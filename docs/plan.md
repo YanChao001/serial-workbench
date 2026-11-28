@@ -26,6 +26,7 @@
 - Windows 无头诊断导出复现并修复分组 HEX 凭据的部分遮蔽。10 项原生诊断和共享脱敏测试与 7 项诊断页 Vitest 通过。导出与预览字节一致，源日志和相邻状态字段保留。隔离原生桌面、物理对端、其他适用平台和发行验收仍需当前候选收据。 [诊断专项及收据](./acceptance.md#桌面诊断包diag-06)
 - Windows 候选 `7b4c01f` 通过前端生产构建、桌面程序开发构建及 Host 和桌面 Clippy。候选提交和可执行文件 SHA-256 记录在 `.cache/recorded-command-sequence/windows-diagnostics-credential-desktop-build.log`。真实桌面专项需要隔离环境或安排前台时段。本机可见 `COM5`，实机发送需先确认已接线的测试对端。 [桌面边界](./testing.md#桌面边界) · [系统密钥专项](./acceptance.md#系统密钥槽的录制和重绑)
 - 版本 3 混合序列通过 Windows 本机回归。11 项录制 Vitest 和 18 项无头 Chromium 核对文件与凭据一起录制、重绑、导出和同键重查。固定 Node 签名 Host 在文件授权前零写入，授权后模拟原生对端收到首帧、凭据帧、偏移 1 开始的三个文件块和尾帧。Raw 保留五笔普通 TX 与一个凭据脱敏区间，文件回执确认 768 字节接纳。隔离原生桌面和已接线对端仍待实测。 [混合序列专项及收据](./acceptance.md#系统密钥槽的录制和重绑)
+- 保留 AUTO-04 的本机候选 `7588698d` 于 `feature/recorded-command-sequence`。取得隔离桌面、可用测试对端或对应平台与发行环境后，在此候选基础上接续专项。等候外部条件期间，从同步的 `main` 在独立短期分支推进 NET-08，为 SEC-05 的证书管理补齐连接入口。
 - 连接响应另保存在 `fix/connection-responsiveness` 的 `7fe53f51`，候选已通过本地复验，待公开仓库推送授权后按 PR 流程合入。
 
 ### Windows 本地验收优先
