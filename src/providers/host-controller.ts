@@ -186,6 +186,7 @@ export function createHostWorkspace(
   let refreshEnumerating = false;
   let enumerationPending: Promise<void> | undefined;
   let operationsRefreshing = false;
+  let resumeOperationHistory: (() => void) | undefined;
   let operationRefresh:
     { summaries: HostState["operationSummaries"]; all: boolean } | undefined;
   const shouldRestartOperations = (all: boolean) =>
@@ -408,6 +409,8 @@ export function createHostWorkspace(
       summaries,
       all: freshSnapshot || operationRefresh?.all === true,
     };
+    // 授权更新可以中断给连接让路的等待，及时复核已缓存的正文。
+    if (freshSnapshot) resumeOperationHistory?.();
     if (operationsRefreshing) return;
     operationsRefreshing = true;
     try {
@@ -431,11 +434,22 @@ export function createHostWorkspace(
         // Bound simultaneous lookups and collapse changes arriving during a refresh.
         for (let offset = 0; offset < ids.length; offset += 8) {
           // 首次补齐和普通增量给用户发起的连接让路。已有详情的授权复核立即执行。
-          if (pendingTrustedConnections.size && (!refresh.all || !details.size))
+          if (
+            pendingTrustedConnections.size &&
+            (!refresh.all || !details.size)
+          ) {
+            const authorizationChanged = new Promise<void>((resolve) => {
+              resumeOperationHistory = resolve;
+            });
             await waitForHost(
-              Promise.allSettled(pendingTrustedConnections.values()),
+              Promise.race([
+                Promise.allSettled(pendingTrustedConnections.values()),
+                authorizationChanged,
+              ]),
               lifetime.signal,
             );
+            resumeOperationHistory = undefined;
+          }
           if (lifetime.signal.aborted) return;
           // 新授权快照必须全量复核；普通增量不能中途取消这一轮脱敏读取。
           // 其余在途轮次按最新投影合并，已开始的读取仍实际结束后再切换。
@@ -473,6 +487,7 @@ export function createHostWorkspace(
         }
       }
     } finally {
+      resumeOperationHistory = undefined;
       operationsRefreshing = false;
     }
   }

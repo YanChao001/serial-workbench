@@ -6,6 +6,7 @@ import { writeFile } from "node:fs/promises";
 test("sidebar icons remain aligned through collapse and expansion without remounting", async ({
   page,
 }, testInfo) => {
+  await page.setViewportSize({ width: 1240, height: 760 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await seedBrowserSettings(page, {
     motion: "full",
@@ -90,6 +91,19 @@ test("sidebar icons remain aligned through collapse and expansion without remoun
     const values = measurement.map((frame) => frame.x[index]!);
     expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.6);
   }
+  const sidebar = page.locator("#app-sidebar");
+  await sidebar.screenshot({
+    path: testInfo.outputPath("sidebar-expanded.png"),
+  });
+  await page.setViewportSize({ width: 840, height: 600 });
+  await sidebar
+    .locator("button[aria-controls='app-sidebar-navigation']")
+    .press("Enter");
+  await expect(sidebar).toHaveAttribute("data-collapsed", "true");
+  await expect(sidebar.getByRole("link", { name: "Settings" })).toBeVisible();
+  await sidebar.screenshot({
+    path: testInfo.outputPath("sidebar-collapsed.png"),
+  });
 });
 
 for (const language of ["zh", "en"] as const) {

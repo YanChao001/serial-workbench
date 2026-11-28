@@ -1978,7 +1978,7 @@ it("closing a view only releases its reader while closing the session calls Host
   );
 });
 
-it("shows busy close feedback before Host confirms and keeps the unsent draft", async () => {
+it("shows busy close feedback until the Host closes and keeps the unsent draft", async () => {
   const adapter = host();
   let finish = () => {};
   const close = vi.fn(
@@ -1987,9 +1987,10 @@ it("shows busy close feedback before Host confirms and keeps the unsent draft", 
         finish = resolve;
       }),
   );
-  render(
-    <WorkspaceLayout host={adapter} labels={labels} onCloseSession={close} />,
+  const content = () => (
+    <WorkspaceLayout host={adapter} labels={labels} onCloseSession={close} />
   );
+  const view = render(content());
   fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
   const button = await screen.findByRole("button", {
     name: labels.closeSession,
@@ -2007,10 +2008,70 @@ it("shows busy close feedback before Host confirms and keeps the unsent draft", 
     fireEvent.click(pending);
     expect(close).toHaveBeenCalledTimes(1);
     expect(draft).toHaveValue("UNSENT");
+
+    const projectedSession = session();
+    adapter.state = {
+      ...adapter.state,
+      sessions: [{ ...projectedSession, state: "closing" }],
+    };
+    view.rerender(content());
+    expect(screen.getByRole("button", { name: labels.closing })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Open Virtual serial" }),
+    ).not.toBeInTheDocument();
+
+    adapter.state = {
+      ...adapter.state,
+      sessions: [{ ...projectedSession, state: "closed" }],
+    };
+    view.rerender(content());
+    expect(
+      screen.getByRole("button", { name: "Open Virtual serial" }),
+    ).toBeEnabled();
+    expect(draft).toHaveValue("UNSENT");
   } finally {
     await act(async () => finish());
   }
 });
+
+it.each([false, true])(
+  "keeps a late close error associated with the initiating port (switched: %s)",
+  async (switched) => {
+    const { adapter, second, document } = deviceSelectionFixture();
+    let reject!: (reason: unknown) => void;
+    const close = vi.fn(
+      () => new Promise<void>((_resolve, fail) => (reject = fail)),
+    );
+    render(
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        initialWorkspace={document}
+        formatError={(error) => error.code ?? "INTERNAL"}
+        onCloseSession={close}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open COM5" }));
+    const button = await screen.findByRole("button", { name: "Close session" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(close).toHaveBeenCalledWith("session", expect.any(AbortSignal));
+    if (switched) {
+      const picker = screen.getByRole("combobox", { name: labels.devices });
+      const user = userEvent.setup();
+      await user.click(picker);
+      await user.click(screen.getByRole("option", { name: second.systemName }));
+      expect(picker).toHaveTextContent(second.systemName);
+    }
+    await act(async () => reject({ code: "PERMISSION_DENIED" }));
+    if (switched)
+      expect(screen.queryByText("PERMISSION_DENIED")).not.toBeInTheDocument();
+    else
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "PERMISSION_DENIED",
+      );
+  },
+);
 
 it("keeps the close action available while a send is still being accepted", async () => {
   const adapter = host();

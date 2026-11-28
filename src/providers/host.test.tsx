@@ -1747,6 +1747,69 @@ it("gives a pending desktop connection priority over historical detail reads", a
   }
 });
 
+it("reauthorizes cached operation details while a desktop connection is still waiting", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "session", value: fixture("SessionSnapshot") },
+  });
+  if (!reply.ok || !("kind" in reply.result) || reply.result.kind !== "session")
+    throw new Error("session fixture");
+  const session = reply.result.value;
+  const { connection, workspace, operation, metadata } =
+    await operationProjection({
+      connectDevice: async () => {
+        await gate;
+        return session;
+      },
+      chooseFile: vi.fn(),
+      applyDocumentIntent: vi.fn(),
+    });
+  const original = connection.client.query.bind(connection.client);
+  let revoked = false;
+  const query = vi
+    .spyOn(connection.client, "query")
+    .mockImplementation(async (input, signal) => {
+      if (input.actionId !== "operation.get") return original(input, signal);
+      if (revoked)
+        throw new HostRequestError({
+          code: "PERMISSION_DENIED",
+          message: "Fixture denied",
+          retryable: false,
+        });
+      return { kind: "operation", value: { operation } };
+    });
+  const ids = [operation.operationId];
+  try {
+    metadata(ids);
+    await waitFor(() =>
+      expect(workspace.getSnapshot().state.operations).toEqual([operation]),
+    );
+    query.mockClear();
+    const pending = workspace.trustedConnect(session.deviceId);
+    try {
+      const revisions = {
+        [operation.operationId]: String(BigInt(operation.revision) + 1n),
+      };
+      metadata(ids, operation, { delta: true, revisions });
+      expect(query).not.toHaveBeenCalled();
+      revoked = true;
+      metadata(ids, operation, { revisions });
+      await waitFor(() =>
+        expect(workspace.getSnapshot().state.operations).toHaveLength(0),
+      );
+    } finally {
+      release();
+      await pending.catch(() => {});
+    }
+  } finally {
+    workspace.dispose();
+  }
+});
+
 it("publishes changed operation details together while retaining unchanged objects", async () => {
   const { connection, workspace, operation, metadata } =
     await operationProjection();

@@ -1897,13 +1897,14 @@ export function WorkspaceLayout({
   async function act(
     action: (signal: AbortSignal) => Promise<unknown>,
     module: UserLogModule = "application",
+    ownsFeedback?: () => boolean,
   ) {
     const controller = new AbortController();
     pending.current.add(controller);
     try {
       await action(controller.signal);
     } catch (reason) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && (ownsFeedback?.() ?? true)) {
         setOpenError(false);
         setError(actionError(reason, module));
       }
@@ -1958,9 +1959,24 @@ export function WorkspaceLayout({
       ? (boundDevice?.deviceId ?? "")
       : (state.devices[0]?.deviceId ?? ""));
   const device = state.devices.find((value) => value.deviceId === deviceId);
+  const closeFeedbackScope = JSON.stringify([
+    nativeOwnershipKey,
+    workspaceKey,
+    selected,
+    deviceId,
+    session?.sessionId,
+    session?.sessionEpoch,
+  ]);
+  const activeCloseFeedbackScope = useRef(closeFeedbackScope);
+  activeCloseFeedbackScope.current = closeFeedbackScope;
   const connectionSession = state.sessions.find(
     (value) => value.deviceId === deviceId && value.state === "open",
   );
+  const connectionSessionForFeedback =
+    connectionSession ??
+    state.sessions.find(
+      (value) => value.deviceId === deviceId && value.state === "closing",
+    );
   const connectionConfiguration =
     connectionSession?.configuration ?? requestedConfiguration(deviceId);
   const canConnectionSequence =
@@ -2451,14 +2467,18 @@ export function WorkspaceLayout({
     if (requests.has(key)) return;
     requests.add(key);
     setClosingSessions(new Set(requests));
-    void act(async (signal) => {
-      try {
-        await onCloseSession(value.sessionId, signal);
-      } finally {
-        requests.delete(key);
-        if (!signal.aborted) setClosingSessions(new Set(requests));
-      }
-    }, "connection");
+    void act(
+      async (signal) => {
+        try {
+          await onCloseSession(value.sessionId, signal);
+        } finally {
+          requests.delete(key);
+          if (!signal.aborted) setClosingSessions(new Set(requests));
+        }
+      },
+      "connection",
+      () => activeCloseFeedbackScope.current === closeFeedbackScope,
+    );
   }
   const takeoverScope = JSON.stringify([
     host.connection?.generation,
@@ -2708,7 +2728,9 @@ export function WorkspaceLayout({
         }
         configuration={connectionConfiguration}
         opening={opening}
-        closing={isClosing(isReplayPeer ? session : connectionSession)}
+        closing={isClosing(
+          isReplayPeer ? session : connectionSessionForFeedback,
+        )}
         recordedPeer={isReplayPeer}
         readOnly={isCapture}
         disabled={disabled || isCapture}
