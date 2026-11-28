@@ -2828,6 +2828,14 @@ export const zhCN = {
   "websocketConnection.text": "UTF-8 文本",
   "websocketConnection.url": "端点 URL",
   "websocketConnection.peerCertificateSha256": "服务器证书 SHA-256 指纹",
+  "websocketConnection.caCertificate": "专用 CA 证书",
+  "websocketConnection.chooseCaCertificate": "选择 CA 文件",
+  "websocketConnection.clearCaCertificate": "清除 CA 文件",
+  "websocketConnection.caCertificateHelp":
+    "选填。本次连接只信任选定的 CA 证书。",
+  "websocketConnection.caRequiresWss": "请使用 wss:// 地址，或清空 CA 文件。",
+  "websocketConnection.caPickFailed":
+    "请选择可读取且不超过 32 KiB 的 PEM 或 DER CA 文件。",
   "websocketConnection.fingerprintHelp": "选填。轮换时用逗号分隔两枚指纹。",
   "websocketConnection.invalidFingerprints":
     "请输入一至两枚不同的 64 位十六进制指纹，支持冒号分隔的字节。",

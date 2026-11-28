@@ -127,6 +127,23 @@ test(
     }
     await assert.rejects(pin([current]), /certificate|issuer/i);
     assert.equal(connections, 0);
+    const ca = new X509Certificate(certificates.ca).raw.toString("base64");
+    const leaf = new X509Certificate(certificates.current).raw.toString(
+      "base64",
+    );
+    await assert.rejects(
+      open({ url, caCertificatesDer: [leaf] }),
+      /Invalid WebSocket CA certificate/,
+    );
+    await (
+      await open({
+        url,
+        peerCertificateSha256: [current],
+        caCertificatesDer: [ca],
+      })
+    ).close();
+    await assert.rejects(pin([current]), /certificate|issuer/i);
+    assert.equal(connections, 1);
 
     const trusted = getCACertificates("default");
     setDefaultCACertificates([...trusted, certificates.ca]);
@@ -150,7 +167,7 @@ test(
       pin([replacement]),
       /SHA-256 fingerprint did not match/,
     );
-    assert.equal(connections, 0);
+    assert.equal(connections, 1);
 
     await (await open({ url })).close();
     const connection = await pin([current]);
@@ -168,7 +185,7 @@ test(
       pin([replacement]),
       /SHA-256 fingerprint did not match/,
     );
-    assert.equal(connections, 5);
+    assert.equal(connections, 6);
   },
 );
 

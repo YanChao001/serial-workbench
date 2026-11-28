@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import type { Socket } from "node:net";
@@ -24,6 +24,7 @@ const openingTimeoutMs = 3000;
 async function connect(
   endpoint: Extract<Endpoint, { role: "client" }>,
   signal: AbortSignal,
+  ca: string[] | undefined,
 ) {
   const fingerprints = endpoint.peerCertificateSha256;
   const socket = new WebSocket(endpoint.url, {
@@ -31,6 +32,7 @@ async function connect(
     followRedirects: false,
     handshakeTimeout: openingTimeoutMs,
     rejectUnauthorized: true,
+    ...(ca && { agent: false, ca }),
     ...(fingerprints && {
       // Check the certificate on a fresh handshake for every pinned connection.
       agent: false,
@@ -56,6 +58,25 @@ async function connect(
     await connection.close();
     throw error;
   }
+}
+
+function configuredCertificateAuthorities(
+  value: unknown,
+): string[] | undefined {
+  if (value === undefined) return;
+  const invalid = () => new Error("Invalid WebSocket CA certificate");
+  if (!Array.isArray(value) || value.length < 1 || value.length > 8)
+    throw invalid();
+  return (value as unknown[]).map((entry) => {
+    if (typeof entry !== "string" || entry.length > 44 * 1024) throw invalid();
+    try {
+      const certificate = new X509Certificate(Buffer.from(entry, "base64"));
+      if (certificate.ca) return certificate.toString();
+    } catch {
+      // Report a fixed diagnostic while the transport rejects the open.
+    }
+    throw invalid();
+  });
 }
 
 async function listen(
@@ -190,14 +211,21 @@ export const register: NodeRegister = (context) => {
   context.transports.register(
     builtinWebsocketProviderId,
     async ({ params, signal }) => {
-      const endpoint = websocketEndpoint(params);
+      const { caCertificatesDer, ...endpointParams } = params;
+      const endpoint = websocketEndpoint(endpointParams);
       if ("error" in endpoint)
         throw new Error("Invalid WebSocket parameter: " + endpoint.error);
+      if (
+        caCertificatesDer !== undefined &&
+        (endpoint.role !== "client" || !endpoint.url.startsWith("wss://"))
+      )
+        throw new Error("A CA certificate requires a WSS client");
+      const ca = configuredCertificateAuthorities(caCertificatesDer);
       const opening = AbortSignal.any([signal, lifetime.signal]);
       opening.throwIfAborted();
       const pending =
         endpoint.role === "client"
-          ? connect(endpoint, opening)
+          ? connect(endpoint, opening, ca)
           : listen(endpoint, opening);
       connections.add(pending);
       try {

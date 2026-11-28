@@ -1,16 +1,16 @@
 {
   "id": "swb.builtin.websocket",
-  "version": "0.1.1",
-  "archiveSha256": "de8a5591fb614dcf3c78d3ba9a3ee17ab3e1a0184ffd9f7c1a479df3c786550e",
-  "compiledModuleSha256": "3206a4336492111b778d59a78cfef154fbc04288884db17d5d5e27de82270f22",
-  "manifestSha256": "d1d1cfb1b245fecc84c568003f7384dd5794f8ce61c15f643b34f48de9c6f363",
+  "version": "0.1.2",
+  "archiveSha256": "e4243f80099b17d30f8120e1977157c7ad220935e59cfd114a8cf1cbf3cd4cbb",
+  "compiledModuleSha256": "151320956d5c20e1cec519f84ab14328ddac8905a78493c3092d860a4ecac5f0",
+  "manifestSha256": "90f3f6c6d8b5acb0c69c0f03cc6cfaff5afb1be3ab7e44df3cd87b1adefd307b",
   "sourceApproval": {
-    "keyId": "built-in-websocket-0.1.1",
+    "keyId": "built-in-websocket-0.1.2",
     "publicKey": [
-      202, 178, 53, 209, 146, 53, 65, 114, 39, 139, 27, 102, 27, 7, 6, 255, 251,
-      209, 45, 135, 117, 203, 23, 230, 166, 160, 164, 232, 106, 136, 8, 84
+      108, 255, 251, 63, 51, 18, 151, 185, 28, 0, 177, 33, 94, 158, 129, 30,
+      223, 180, 21, 90, 33, 177, 97, 138, 243, 136, 54, 39, 45, 126, 1, 74
     ],
-    "publicKeySha256": "f97597cedfdcaf1de1dac0285b849a1c4160bff7f1658f5f3c5d7cfc723b6416",
+    "publicKeySha256": "08756ff8f7863b6adced83bfc9e9ae05495f150ce6f46b0974c6bcbb405876ac",
     "source": "swb.product"
   }
 }

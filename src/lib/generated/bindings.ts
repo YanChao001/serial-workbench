@@ -2440,6 +2440,7 @@ export type FileReadResult_Serialize = {
 export type FileResourceRole =
   | "source"
   | "protocolDefinitionSource"
+  | "certificateSource"
   | "media"
   | "captureTarget"
   | "captureSource"

@@ -13,6 +13,7 @@ use tauri::Manager;
 pub enum FileResourceRole {
     Source,
     ProtocolDefinitionSource,
+    CertificateSource,
     Media,
     CaptureTarget,
     CaptureSource,
@@ -34,6 +35,7 @@ impl FileResourceRole {
             Self::CapturePeerSource => FilePurpose::CapturePeerSource,
             Self::Source
             | Self::ProtocolDefinitionSource
+            | Self::CertificateSource
             | Self::Media
             | Self::CommandArchiveSource => FilePurpose::ReadFile,
         }
@@ -132,6 +134,20 @@ fn inspect_definition_source(path: &Path) -> HostResult<()> {
         return Err(HostError::new(
             "LIMIT_EXCEEDED",
             "Definition file is empty or too large",
+        ));
+    }
+    Ok(())
+}
+
+fn inspect_certificate_source(path: &Path) -> HostResult<()> {
+    let metadata = std::fs::symlink_metadata(path).map_err(|_| invalid())?;
+    if !metadata.is_file() {
+        return Err(invalid());
+    }
+    if !(1..=MAX_CA_CERTIFICATE_BYTES).contains(&metadata.len()) {
+        return Err(HostError::new(
+            "LIMIT_EXCEEDED",
+            "CA file is empty or exceeds 32 KiB",
         ));
     }
     Ok(())
@@ -483,6 +499,12 @@ where
             .await
             .map_err(|_| invalid())??;
     }
+    if matches!(role, FileResourceRole::CertificateSource) {
+        let source = path.clone();
+        tauri::async_runtime::spawn_blocking(move || inspect_certificate_source(&source))
+            .await
+            .map_err(|_| invalid())??;
+    }
     let media = if matches!(role, FileResourceRole::Media) {
         let source = path.clone();
         Some(
@@ -578,6 +600,9 @@ pub async fn choose_file_resource(
                     FileResourceRole::Source => dialog.blocking_pick_file(),
                     FileResourceRole::ProtocolDefinitionSource => dialog
                         .add_filter("JSON / YAML", &["json", "yaml", "yml"])
+                        .blocking_pick_file(),
+                    FileResourceRole::CertificateSource => dialog
+                        .add_filter("CA certificate", &["pem", "crt", "cer", "der"])
                         .blocking_pick_file(),
                     FileResourceRole::Media => dialog
                         .add_filter(

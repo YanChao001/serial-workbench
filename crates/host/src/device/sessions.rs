@@ -49,6 +49,7 @@ pub struct DeviceService {
 pub(crate) struct DeviceInner {
     pub store: Store,
     pub auth: AuthService,
+    pub files: crate::files::FileService,
     pub identity: HostIdentity,
     pub streams: StreamHub,
     pub clock: Arc<dyn Clock>,
@@ -460,6 +461,11 @@ impl DeviceService {
     ) -> Self {
         Self {
             inner: Arc::new(DeviceInner {
+                files: crate::files::FileService::new(
+                    store.clone(),
+                    auth.clone(),
+                    identity.clone(),
+                ),
                 store,
                 auth,
                 identity,
@@ -536,6 +542,8 @@ impl DeviceService {
                     "Plugin transport opens require caller authorization",
                 )
             })?;
+            let files = self.inner.files.clone();
+            let actor = admission.actor.clone();
             let service = self.clone();
             let device_target = target.clone();
             let configuration = params.configuration.clone();
@@ -552,16 +560,36 @@ impl DeviceService {
             });
             let supplied = params.transport_params.clone().unwrap_or_default();
             let validate = provider.clone();
-            let caller = authorize.clone();
-            let normalized = blocking(move || {
-                caller()?;
+            let (normalized, wire_parameters, authorize) = blocking(move || {
+                authorize()?;
                 validate.current()?;
-                validate.normalize_parameters(&supplied)
+                let normalized = validate.normalize_parameters(&supplied)?;
+                let mut wire_parameters = normalized.clone();
+                let authorize =
+                    if let Some(reference) = validate.websocket_ca_reference(&normalized)? {
+                        let certificate = super::websocket_tls::read_ca_certificates(
+                            &files,
+                            &reference,
+                            &actor,
+                            || authorize(),
+                        )?;
+                        let file_check: Arc<dyn Fn() -> HostResult<()> + Send + Sync> =
+                            Arc::new(move || {
+                                authorize()?;
+                                files.require_reference(&reference, &actor, "content.read")
+                            });
+                        wire_parameters.remove("caCertificateRef");
+                        wire_parameters.insert("caCertificatesDer".into(), certificate);
+                        file_check
+                    } else {
+                        authorize
+                    };
+                Ok((normalized, wire_parameters, authorize))
             })
             .await?;
             // RFC 2217 仅在远端确认参数后开启会话。此处用同一组参数生成线路快照。
             provider.apply_session_configuration(&normalized, &mut params.configuration)?;
-            Some((provider, normalized, authorize))
+            Some((provider, normalized, wire_parameters, authorize))
         } else {
             if params.transport_params.is_some() {
                 if let Some(admission) = admission {
@@ -575,9 +603,9 @@ impl DeviceService {
             }
             None
         };
-        let plugin_binding = plugin
-            .as_ref()
-            .map(|(provider, normalized, _)| (provider.instance_id().clone(), normalized.clone()));
+        let plugin_binding = plugin.as_ref().map(|(provider, normalized, _, _)| {
+            (provider.instance_id().clone(), normalized.clone())
+        });
         let slot = {
             let mut slots = self.inner.slots.lock().map_err(|_| unavailable())?;
             let mut retired = Vec::new();
@@ -651,6 +679,9 @@ impl DeviceService {
                 ));
             }
             if snapshot.state == SessionState::Open {
+                if let Some((_, _, _, authorize)) = &plugin {
+                    authorize()?;
+                }
                 if snapshot.configuration != params.configuration
                     || session.plugin_binding != plugin_binding
                 {
@@ -720,7 +751,11 @@ impl DeviceService {
             completed: completed.clone(),
             join: Arc::new(Mutex::new(None)),
         });
-        let open_plugin = plugin.clone();
+        let open_authority = plugin
+            .as_ref()
+            .map(|(provider, _, _, authorize)| (provider.clone(), authorize.clone()));
+        let open_plugin =
+            plugin.map(|(provider, _, parameters, authorize)| (provider, parameters, authorize));
         let device = target.id.clone();
         let config = params.configuration.clone();
         let clock = self.inner.clock.clone();
@@ -840,7 +875,7 @@ impl DeviceService {
                 self.check_open(target, &params.configuration, admission)
                     .await?;
             }
-            if let Some((provider, _, authorize)) = plugin {
+            if let Some((provider, authorize)) = open_authority {
                 blocking(move || {
                     provider.current()?;
                     authorize()

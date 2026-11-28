@@ -63,7 +63,9 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 当前在 `feature/device-tls` 复验 NET-08 候选。
 
-首方 WebSocket 0.1.1 接通 WSS 客户端叶证书指纹校验和双指纹轮换。固定 Node 回环对端核对信任链、主机名和指纹均须通过，删除旧指纹后拒绝旧证书。14 项固定 Node、11 项无头 Chromium、8 项首方归档与升级测试通过。签名 Windows Host 在带指纹的明文请求中核对对端零连接，并复验原有双角色收发。证书导入、系统私钥引用和双向认证继续结合 SEC-05 实现。 [WSS 指纹专项及收据](./acceptance.md#wss-服务器证书指纹net-08) · [需求账本](./feature-status.json)
+首方 WebSocket 0.1.1 接通 WSS 客户端叶证书指纹校验和双指纹轮换。固定 Node 回环对端核对信任链、主机名和指纹均须通过，删除旧指纹后拒绝旧证书。14 项固定 Node、11 项无头 Chromium、8 项首方归档与升级测试通过。签名 Windows Host 在带指纹的明文请求中核对对端零连接，并复验原有双角色收发。 [WSS 指纹专项及收据](./acceptance.md#wss-服务器证书指纹net-08) · [需求账本](./feature-status.json)
+
+首方 WebSocket 0.1.2 接通专用 CA 导入。Windows 签名 Host 从授权的带修订文件引用读取信任根，独立 TLS 对端核对发送 `00 FF`，Host Raw 核对文本回传。默认信任拒绝该对端。未授权、撤权和源文件变化均核对对端零新增连接。固定 Node、CA 解析、归档升级及原生绑定复核通过。客户端证书、系统私钥和双向认证继续结合 SEC-05 实现。 [专用 CA 验收及收据](./acceptance.md#专用-ca-证书导入net-08)
 
 ### Windows 本地验收优先
 

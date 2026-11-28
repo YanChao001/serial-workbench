@@ -939,7 +939,15 @@ node --test scripts/websocket-transport.test.mjs scripts/components-build.test.m
 
 Windows 本机收据为 `.cache/device-tls/fixed-node.log`、`browser.log`、`windows-signed-websocket.log` 和 `windows-product-upgrade.log`。无头 Chromium 宽窄截图位于 `.cache/device-tls/ui/`。首方 0.1.1 归档 SHA-256 为 `de8a5591fb614dcf3c78d3ba9a3ee17ab3e1a0184ffd9f7c1a479df3c786550e`。严格 Clippy 在与 `main` 一致的 `node_backend/owner.rs` 报 `clippy::enum_variant_names`。临时忽略该项后 Host 和 `client_parity` 的 Clippy 通过，原始与定向日志均在同一证据目录。
 
-证书导入、私钥系统存储、客户端证书和双向认证须继续完成。隔离原生窗口、实际 TLS 对端、跨平台产品及正式发行按对应环境取证。 [Node.js 证书验证](https://nodejs.org/api/tls.html#tlscheckserveridentityhostname-cert)
+#### 专用 CA 证书导入（NET-08）
+
+在本机桌面的 WSS 连接窗选择 PEM 或 DER CA 文件。可选择单张 DER 证书，或包含至多八张证书的 PEM 文件，文件上限为 32 KiB。选择后显示文件名，显式连接时才读取信任根。选用的 CA 仅用于此连接，常规证书链、主机名和已填指纹均须通过。清除文件重新连接时使用默认信任根。更换源文件内容后需要重新选择，旧引用应拒绝并保留连接草稿。
+
+固定 Node 使用测试 CA 与独立回环 TLS 对端，核对选中 CA 时连接成立、未选时拒绝、叶证书无法充当 CA，以及下一次连接的默认信任未受影响。原生签名 Host 的 `native_node_dynamic_transport_opens_bundled_websocket_and_preserves_frames` 运行实际 `file.register`、Control IPC 与独立 TLS 对端。CA 内容不得进入普通连接参数，操作者必须具有选定文件的内容和元数据读取权限。分别复验无权限、撤权和修改源文件时的对端连接数，以及授权后准确收发。用 `pnpm bindings:check` 核对原生选择器契约，用无头传输用例核对中文窄窗选取、失败保留和明文地址聚焦。
+
+本机签名 Host 的初始夹具回了 WebSocket 关闭帧，但仍持有 TLS 写端，复现了 `CONTROL_UNKNOWN`。夹具增加 TLS 关闭通知后，Host 主动关闭正常结算，两次复验均通过。`.cache/device-tls/` 保留 `ca-signed-websocket-before-tls-shutdown.log`、`ca-signed-websocket.log`、`ca-signed-websocket-retest.log`、`ca-input.log`、`ca-product-upgrade.log`、`ca-fixed-node.log`、`ca-browser.log`、`ca-keyboard.log` 和 `ca-bindings-check.log`。窄窗按 Tab 到达连接按钮，按 Enter 再次提交同一证书绑定。0.1.2 归档 SHA-256 为 `e4243f80099b17d30f8120e1977157c7ad220935e59cfd114a8cf1cbf3cd4cbb`。
+
+客户端证书、系统私钥存储和双向认证须继续完成。隔离原生窗口、实际 TLS 对端、跨平台产品及正式发行按对应环境取证。 [Node.js 证书验证](https://nodejs.org/api/tls.html#tlscheckserveridentityhostname-cert)
 
 #### RFC 2217（NET-06）
 

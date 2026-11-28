@@ -636,10 +636,22 @@ test("the narrow Chinese WSS client rejects an insecure URL and retains its fing
   page,
 }, info) => {
   await page.setViewportSize({ width: 420, height: 540 });
+  const caCertificateRef = {
+    hostId: "workbench-gui-host",
+    kind: "file",
+    id: "ca",
+    revision: "2",
+  };
   await seedWorkbenchFixture(page, {
     device: builtinWebsocket,
     language: "zh",
     theme: "dark",
+    certificateSource: {
+      reference: caCertificateRef,
+      name: "device-ca.pem",
+      length: "600",
+      mime: "application/x-pem-file",
+    },
     connectFailure: {
       code: "DEVICE_BUSY",
       message: "Fixture device is busy",
@@ -669,6 +681,22 @@ test("the narrow Chinese WSS client rejects an insecure URL and retains its fing
   await connect.click();
   await expect(fingerprint).toBeFocused();
   await expect(fingerprint).toHaveAttribute("aria-invalid", "true");
+  await fingerprint.fill("");
+  const chooseCa = dialog.getByRole("button", { name: "选择 CA 文件" });
+  await chooseCa.click();
+  await expect(
+    dialog.getByText("device-ca.pem", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.filePickerCalls.map(({ role }) => role),
+    ),
+  ).toEqual(["certificateSource"]);
+  await url.fill(secure.replace("wss:", "ws:"));
+  await connect.click();
+  await expect(chooseCa).toBeFocused();
+  await expect(dialog.getByRole("alert")).toContainText("清空 CA 文件");
+  await url.fill(secure);
   const current = Array(32).fill("A1").join(":");
   const next = "b2".repeat(32);
   const fingerprints = `${current}, ${next}`;
@@ -703,10 +731,20 @@ test("the narrow Chinese WSS client rejects an insecure URL and retains its fing
         transportParams: {
           url: secure,
           peerCertificateSha256: ["a1".repeat(32), next],
+          caCertificateRef,
         },
       },
     },
   ]);
+  await dialog.getByRole("button", { name: "清除 CA 文件" }).press("Tab");
+  await expect(connect).toBeFocused();
+  await expect(connect).toBeInViewport({ ratio: 0.95 });
+  await connect.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.connectRequests.length),
+    )
+    .toBe(2);
   await dialog.screenshot({
     path: info.outputPath("websocket-client-narrow.png"),
   });

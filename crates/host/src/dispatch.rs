@@ -278,7 +278,7 @@ impl Host {
                 Arc::new(move |actor, reference| resolver.resolve_device_binding(actor, reference)),
             )?;
         }
-        let files = crate::files::FileService::new(store.clone(), auth.clone(), identity.clone());
+        let files = devices.inner.files.clone();
         #[cfg(test)]
         let node_test_gates = crate::node_test_gates::NodeTestGates::default();
         let node_packages = Arc::new(crate::node_packages::NodePackageManager::new(

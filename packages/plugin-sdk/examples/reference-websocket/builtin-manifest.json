@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.builtin.websocket",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "displayName": "WebSocket Device Transport",
   "description": "Open an independent WebSocket device client or a one-peer listener.",
   "license": "Apache-2.0",
@@ -44,6 +44,20 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2048
+            },
+            "caCertificateRef": {
+              "type": "object",
+              "properties": {
+                "hostId": { "type": "string" },
+                "kind": { "type": "string", "enum": ["file"] },
+                "id": { "type": "string" },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                }
+              },
+              "required": ["hostId", "kind", "id", "revision"],
+              "additionalProperties": false
             },
             "peerCertificateSha256": {
               "type": "array",

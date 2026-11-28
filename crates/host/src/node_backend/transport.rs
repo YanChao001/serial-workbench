@@ -95,6 +95,42 @@ impl RegisteredTransport {
         self.handler.normalize_parameters(params)
     }
 
+    pub(crate) fn websocket_ca_reference(
+        &self,
+        params: &JsonObject,
+    ) -> HostResult<Option<ObjectRef>> {
+        if self.handler.package().as_str() != "swb.builtin.websocket"
+            || self.spec().action_id.as_str() != "swb.builtin.websocket.transport"
+        {
+            return Ok(None);
+        }
+        let Some(reference) = params.get("caCertificateRef") else {
+            return Ok(None);
+        };
+        if !crate::node_packages::is_current_websocket_archive(self.handler.archive_sha256()) {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "CA import requires the signed WebSocket transport",
+            ));
+        }
+        let client =
+            !matches!(params.get("role"), Some(JsonValue::String(role)) if role != "client");
+        let secure = matches!(params.get("url"), Some(JsonValue::String(url))
+            if url.get(..6).is_some_and(|prefix| prefix.eq_ignore_ascii_case("wss://")));
+        let invalid = || {
+            HostError::new(
+                "INVALID_ARGUMENT",
+                "A CA certificate reference requires a WSS client",
+            )
+        };
+        if !client || !secure {
+            return Err(invalid());
+        }
+        serde_json::from_value(serde_json::to_value(reference).map_err(|_| invalid())?)
+            .map(Some)
+            .map_err(|_| invalid())
+    }
+
     fn is_rfc2217(&self) -> bool {
         matches!(
             (

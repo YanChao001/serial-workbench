@@ -3093,6 +3093,14 @@ export const en = {
   "websocketConnection.text": "UTF-8 text",
   "websocketConnection.url": "Endpoint URL",
   "websocketConnection.peerCertificateSha256": "Server certificate SHA-256",
+  "websocketConnection.caCertificate": "Custom CA certificate",
+  "websocketConnection.chooseCaCertificate": "Choose CA file",
+  "websocketConnection.clearCaCertificate": "Clear CA file",
+  "websocketConnection.caCertificateHelp":
+    "Optional. This connection uses only the selected CA certificates.",
+  "websocketConnection.caRequiresWss": "Use a wss:// URL or clear the CA file.",
+  "websocketConnection.caPickFailed":
+    "Choose a readable PEM or DER CA file up to 32 KiB.",
   "websocketConnection.fingerprintHelp":
     "Optional. Separate two fingerprints with a comma during rotation.",
   "websocketConnection.invalidFingerprints":

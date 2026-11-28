@@ -6,6 +6,7 @@ mod reconnect;
 pub mod serial;
 pub(crate) mod sessions;
 pub mod virtual_backend;
+pub(crate) mod websocket_tls;
 pub use discovery::{DeviceDirectory, RecentConnections};
 pub use identity::{IdentityMatcher, MatchResult};
 pub use reconnect::{ReconnectDecision, ReconnectGate, ReconnectResponsibility};

@@ -232,6 +232,7 @@ export type WorkbenchHost = Pick<
 > & {
   trustedConnect?: HostContextValue["open"];
   invoke?: HostContextValue["invoke"];
+  pickFile?: HostContextValue["pickFile"];
 };
 export type WorkbenchTool =
   | "workspace"
@@ -593,7 +594,7 @@ export function WorkspaceLayout({
   unboundDraftMessage,
 }: WorkspaceLayoutProps) {
   const { t } = useI18n();
-  const { state, watchSession, watchActions } = host;
+  const { state, watchSession, watchActions, pickFile } = host;
   const [highlightRules, setHighlightRules] = useState<StreamHighlightRule[]>(
     [],
   );
@@ -3232,6 +3233,14 @@ export function WorkspaceLayout({
             device={promptDevice.systemName}
             labels={labels}
             opening={opening === promptDevice.deviceId}
+            pickCaCertificate={
+              pickFile &&
+              host.connection &&
+              !host.connection.browser &&
+              !host.connection.lanRoute
+                ? (signal: AbortSignal) => pickFile("certificateSource", signal)
+                : undefined
+            }
             error={
               transportForm?.provider === builtinRfc2217ProviderId &&
               promptFailure?.rfc2217
