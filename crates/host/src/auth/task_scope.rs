@@ -45,8 +45,7 @@ impl TaskAuthority {
         if let Some(parent) = &self.inherited {
             parent.require(permission, target)?;
         }
-        // A signed sequence can delegate an already authorized file only to its
-        // specific file-transfer child. Queries and other child actions have no such source.
+        // 只有签名序列的文件子任务及其专用回执查询携带已绑定来源。
         if permission == "content.read" && self.bound_transfer_source.as_ref() == Some(target) {
             return Ok(());
         }

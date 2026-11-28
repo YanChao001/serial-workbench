@@ -756,31 +756,44 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     };
     assert_eq!(receipt.accepted, 768.into());
     assert_eq!(receipt.unknown, 0.into());
-    let raw = host
-        .inner
-        .streams
-        .read_prepared(
-            &readback,
-            StreamReadParams {
-                session_id: session.session_id.unwrap(),
-                session_epoch: session.session_epoch.unwrap(),
-                start_event_seq: start,
-                max_events: 32.into(),
-                max_bytes: 8192.into(),
-            },
-        )
-        .await
-        .unwrap()
-        .into_parts()
-        .0;
-    let writes = raw
-        .events
-        .into_iter()
-        .filter_map(|event| match event.payload {
-            RawPayload::Tx(receipt) => Some(receipt),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
+    let session_id = session.session_id.unwrap();
+    let session_epoch = session.session_epoch.unwrap();
+    let mut start_event_seq = start;
+    let mut writes = Vec::new();
+    let mut pages = 0;
+    loop {
+        let raw = host
+            .inner
+            .streams
+            .read_prepared(
+                &readback,
+                StreamReadParams {
+                    session_id: session_id.clone(),
+                    session_epoch,
+                    start_event_seq,
+                    max_events: 32.into(),
+                    max_bytes: 8192.into(),
+                },
+            )
+            .await
+            .unwrap()
+            .into_parts()
+            .0;
+        pages += 1;
+        writes.extend(
+            raw.events
+                .into_iter()
+                .filter_map(|event| match event.payload {
+                    RawPayload::Tx(receipt) => Some(receipt),
+                    _ => None,
+                }),
+        );
+        if !raw.has_more {
+            break;
+        }
+        assert!(raw.next_event_seq > start_event_seq);
+        start_event_seq = raw.next_event_seq;
+    }
     assert_eq!(writes.len(), 5);
     assert_eq!(writes[0].bytes_base64.as_str(), "/g==");
     for (index, write) in writes[1..4].iter().enumerate() {
@@ -792,6 +805,6 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     }
     assert_eq!(writes[4].bytes_base64.as_str(), "/Q==");
     println!(
-        "sequence_file denied_without_source=true child_receipt=768 raw_order=fe,file256,file256,file256,fd"
+        "sequence_file denied_without_source=true child_receipt=768 raw_pages={pages} raw_order=fe,file256,file256,file256,fd"
     );
 }

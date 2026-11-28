@@ -10,7 +10,7 @@ use crate::{
 };
 
 use serde::Deserialize;
-use std::sync::OnceLock;
+use std::sync::{OnceLock, atomic::AtomicBool};
 
 pub(super) const FILE_SEQUENCE_ACTION: &str = "swb.builtin.automation.sequence";
 
@@ -76,6 +76,16 @@ pub(super) struct TaskScope {
     script_debugger: Option<Arc<ScriptDebugSession>>,
     sequence_files: Vec<ObjectRef>,
 }
+
+enum TaskDelegation<'a> {
+    Read,
+    ReadOperation(&'a OperationGetParams),
+    Invoke {
+        admission: &'a ChildCall,
+        queued: Arc<AtomicBool>,
+    },
+}
+
 impl TaskScope {
     fn remember_connection_session(&self, opened: &Operation) -> HostResult<()> {
         let Some(slot) = &self.connection_session else {
@@ -130,44 +140,85 @@ impl TaskScope {
         }
         self.authority.check()
     }
+    fn bound_transfer_source(&self, target: &Target, params: &JsonObject) -> HostResult<Target> {
+        let source = decode::<FileTransferParams>(params)?.source_ref;
+        if target != &self.operation.target || !self.sequence_files.contains(&source) {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "Transfer source was not bound to the sequence",
+            ));
+        }
+        Ok(Target {
+            host_id: source.host_id,
+            kind: source.kind,
+            id: source.id,
+            session_id: None,
+            session_epoch: None,
+        })
+    }
+
+    fn transfer_receipt_source(
+        &self,
+        host: &Host,
+        selector: &OperationGetParams,
+    ) -> HostResult<Option<Target>> {
+        let OperationGetParams::ById { operation_id, .. } = selector else {
+            return Ok(None);
+        };
+        if self.sequence_files.is_empty() {
+            return Ok(None);
+        }
+        let (child, params) = match host.inner.store.retained_operation(operation_id) {
+            Err(error) if error.code == "NOT_FOUND" => return Ok(None),
+            result => result?,
+        };
+        if child.action_id.as_str() == "transfer.file"
+            && child.actor_id == self.operation.actor_id
+            && child.execution_host_id == self.operation.execution_host_id
+            && child.root_operation_id == self.operation.root_operation_id
+            && matches!(&child.admission, Admission::Child { parent_operation_id, .. }
+                if parent_operation_id == &self.operation.operation_id)
+        {
+            return self
+                .bound_transfer_source(&child.target, &params.ok_or_else(invalid)?)
+                .map(Some);
+        }
+        Ok(None)
+    }
+
     fn delegate(
         self: &Arc<Self>,
         host: &Host,
-        admission: Option<ChildCall>,
-        admission_queued: Arc<std::sync::atomic::AtomicBool>,
+        delegation: TaskDelegation<'_>,
     ) -> HostResult<AuthenticatedActor> {
-        let check: Arc<dyn Fn() -> HostResult<()> + Send + Sync> = if admission.is_some() {
-            self.authority.check()?;
-            let authority = self.authority.clone();
-            Arc::new(move || authority.check())
-        } else {
-            self.check_reader(host)?;
-            let scope = self.clone();
-            let host = host.clone();
-            Arc::new(move || scope.check_reader(&host))
-        };
-        let bound_transfer_source = match admission.as_ref() {
-            Some(child)
-                if child.action_id.as_str() == "transfer.file"
-                    && self.operation.action_id.as_str() == FILE_SEQUENCE_ACTION =>
-            {
-                let params: FileTransferParams = decode(&child.params)?;
-                let source = params.source_ref;
-                if child.target != self.operation.target || !self.sequence_files.contains(&source) {
-                    return Err(HostError::new(
-                        "PERMISSION_DENIED",
-                        "Transfer source was not bound to the sequence",
-                    ));
-                }
-                Some(Target {
-                    host_id: source.host_id,
-                    kind: source.kind,
-                    id: source.id,
-                    session_id: None,
-                    session_epoch: None,
-                })
+        let check: Arc<dyn Fn() -> HostResult<()> + Send + Sync> =
+            if matches!(delegation, TaskDelegation::Invoke { .. }) {
+                self.authority.check()?;
+                let authority = self.authority.clone();
+                Arc::new(move || authority.check())
+            } else {
+                self.check_reader(host)?;
+                let scope = self.clone();
+                let host = host.clone();
+                Arc::new(move || scope.check_reader(&host))
+            };
+        let (admission, admission_queued, bound_transfer_source) = match delegation {
+            TaskDelegation::Invoke { admission, queued } => {
+                let source = if admission.action_id.as_str() == "transfer.file"
+                    && self.operation.action_id.as_str() == FILE_SEQUENCE_ACTION
+                {
+                    Some(self.bound_transfer_source(&admission.target, &admission.params)?)
+                } else {
+                    None
+                };
+                (Some(admission.clone()), queued, source)
             }
-            _ => None,
+            TaskDelegation::ReadOperation(selector) => (
+                None,
+                Arc::default(),
+                self.transfer_receipt_source(host, selector)?,
+            ),
+            TaskDelegation::Read => (None, Arc::default(), None),
         };
         Ok(self.actor.with_task(TaskAuthority {
             admission,
@@ -346,7 +397,7 @@ impl Host {
         let (script_debug, guard) = match params.intent {
             ScriptDebugIntent::Inspect => {
                 let operation_changes = self.inner.store.subscribe_operation_state_changes();
-                let reader = scope.delegate(self, None, Default::default())?;
+                let reader = scope.delegate(self, TaskDelegation::Read)?;
                 let stamp = self.inner.auth.capture_grants(&reader)?.ok_or_else(|| {
                     HostError::new(
                         "PERMISSION_DENIED",
@@ -450,7 +501,7 @@ impl Host {
             session_id: Some(source.session_id.clone()),
             session_epoch: Some(source.session_epoch),
         };
-        let actor = scope.delegate(self, None, Arc::default())?;
+        let actor = scope.delegate(self, TaskDelegation::Read)?;
         self.inner.auth.require(&actor, "content.read", &target)?;
         self.inner
             .streams
@@ -500,7 +551,7 @@ impl Host {
             session_epoch: Some(params.session_epoch),
         };
         let (actor, stamp) = blocking(move || {
-            let actor = scope.delegate(&host, None, Arc::default())?;
+            let actor = scope.delegate(&host, TaskDelegation::Read)?;
             let snapshot = host.inner.auth.snapshot(&actor)?;
             snapshot.require("content.read", &target)?;
             let stamp = snapshot.capture_grants().ok_or_else(|| {
@@ -617,8 +668,13 @@ impl Host {
                             "Child does not match the original caller",
                         ));
                     }
-                    let delegated =
-                        scope.delegate(&check_host, Some(input.clone()), admission_queued)?;
+                    let delegated = scope.delegate(
+                        &check_host,
+                        TaskDelegation::Invoke {
+                            admission: &input,
+                            queued: admission_queued,
+                        },
+                    )?;
                     let call = Call {
                         protocol_version: input.protocol_version,
                         host_id: input.host_id,
@@ -702,7 +758,8 @@ impl Host {
                             let prepare = read_host.clone();
                             let caller = scope.clone();
                             let (actor, query) = blocking(move || {
-                                let actor = caller.delegate(&prepare, None, Arc::default())?;
+                                let actor = caller
+                                    .delegate(&prepare, TaskDelegation::ReadOperation(&selector))?;
                                 let host_id = caller.operation.execution_host_id.clone();
                                 let query = Query {
                                     protocol_version: ProtocolVersion::V1_0,
