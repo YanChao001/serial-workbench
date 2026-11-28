@@ -61,7 +61,7 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 ### NET-08 接续点
 
-当前在 `feature/device-tls` 复验 NET-08 候选。
+NET-08 与 SEC-05 以原候选 `d7c80425` 的功能与本机证据接续，当前在 `feature/device-tls` 复验。隔离的系统身份、原生桌面、跨机与正式发行继续按专项验收。
 
 首方 WebSocket 0.1.1 接通 WSS 客户端叶证书指纹校验和双指纹轮换。固定 Node 回环对端核对信任链、主机名和指纹均须通过，删除旧指纹后拒绝旧证书。14 项固定 Node、11 项无头 Chromium、8 项首方归档与升级测试通过。签名 Windows Host 在带指纹的明文请求中核对对端零连接，并复验原有双角色收发。 [WSS 指纹专项及收据](./acceptance.md#wss-服务器证书指纹net-08) · [需求账本](./feature-status.json)
 
