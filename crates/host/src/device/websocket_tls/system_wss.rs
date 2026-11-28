@@ -1,9 +1,13 @@
 //! 系统身份 WSS。现有设备 owner 持有套接字并结算收发。
 use super::CheckAuthorization;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use super::certificate_usage::is_ca_certificate;
+#[cfg(target_os = "linux")]
+use super::linux_identity;
+#[cfg(target_os = "macos")]
+use super::macos_identity;
 #[cfg(windows)]
 use super::windows_identity::{CertificateStore, is_ca_certificate};
-#[cfg(target_os = "macos")]
-use super::{certificate_usage::is_ca_certificate, macos_identity};
 use crate::{
     device::{plugin_transport, sessions},
     node_backend::RegisteredTransport,
@@ -72,6 +76,9 @@ pub(in crate::device) fn open_with_identity(
     drop(store);
     #[cfg(target_os = "macos")]
     let (identity, signed) = macos_identity::client_identity(&fingerprint, authorize.clone())?;
+    #[cfg(target_os = "linux")]
+    let (identity, signed) =
+        linux_identity::client_identity(&fingerprint, authorize.clone(), &runtime)?;
     let current = Arc::new(move || provider.current());
     open(current, parameters, identity, signed, authorize, runtime)
 }
@@ -234,7 +241,7 @@ fn system_server_verifier(
     )
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn system_server_verifier(
     provider: Arc<CryptoProvider>,
 ) -> HostResult<Arc<dyn ServerCertVerifier>> {
@@ -539,5 +546,5 @@ fn unsupported() -> HostError {
 
 #[cfg(all(test, windows))]
 mod host_tests;
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests;

@@ -771,6 +771,11 @@ for (const { platform, userAgent, label } of [
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     label: "macOS Keychain client certificate SHA-256",
   },
+  {
+    platform: "linux",
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+    label: "Linux PKCS#11 client certificate SHA-256",
+  },
 ]) {
   test(`the ${platform} WSS form binds one system certificate fingerprint to the request`, async ({
     page,

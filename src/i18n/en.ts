@@ -3101,6 +3101,10 @@ export const en = {
     "macOS Keychain client certificate SHA-256",
   "websocketConnection.macClientCertificateHelp":
     "Optional. Use the SHA-256 fingerprint of a certificate in your Keychain search list.",
+  "websocketConnection.linuxClientCertificateSha256":
+    "Linux PKCS#11 client certificate SHA-256",
+  "websocketConnection.linuxClientCertificateHelp":
+    "Optional. Use the SHA-256 fingerprint of a certificate on a system-configured PKCS#11 token.",
   "websocketConnection.invalidClientCertificate":
     "Enter one valid SHA-256 fingerprint.",
   "websocketConnection.caCertificate": "Custom CA certificate",

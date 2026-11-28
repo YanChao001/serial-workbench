@@ -24,6 +24,20 @@ const initial = {
   browserOrigin: "",
 };
 type Field = Exclude<keyof typeof initial, "role" | "sendType">;
+const clientIdentityText = {
+  windows: {
+    label: "websocketConnection.clientCertificateSha256",
+    help: "websocketConnection.clientCertificateHelp",
+  },
+  macos: {
+    label: "websocketConnection.macClientCertificateSha256",
+    help: "websocketConnection.macClientCertificateHelp",
+  },
+  linux: {
+    label: "websocketConnection.linuxClientCertificateSha256",
+    help: "websocketConnection.linuxClientCertificateHelp",
+  },
+} as const;
 
 export function WebsocketConnectionParameters({
   opening,
@@ -34,7 +48,7 @@ export function WebsocketConnectionParameters({
 }: {
   opening: boolean;
   error?: string;
-  clientIdentityPlatform?: "windows" | "macos";
+  clientIdentityPlatform?: keyof typeof clientIdentityText;
   pickCaCertificate?: (
     signal: AbortSignal,
   ) => Promise<SelectedFileResource | null>;
@@ -59,10 +73,11 @@ export function WebsocketConnectionParameters({
   const url = fields.url.trim();
   const fingerprints = fields.peerCertificateSha256.trim();
   const secureUrl = /^wss:\/\//i.test(url);
+  const identityText = clientIdentityPlatform
+    ? clientIdentityText[clientIdentityPlatform]
+    : undefined;
   const identity =
-    !listening && clientIdentityPlatform
-      ? fields.clientCertificateSha256.trim()
-      : "";
+    !listening && identityText ? fields.clientCertificateSha256.trim() : "";
   const clientCertificateSha256 =
     /^(?:[0-9a-f]{64}|(?:[0-9a-f]{2}:){31}[0-9a-f]{2})$/i.test(identity)
       ? identity.replaceAll(":", "").toLowerCase()
@@ -331,25 +346,17 @@ export function WebsocketConnectionParameters({
               ),
               t("websocketConnection.fingerprintHelp"),
             )}
-          {clientIdentityPlatform &&
+          {identityText &&
             (secureUrl || fields.clientCertificateSha256) &&
             field(
               "clientCertificateSha256",
-              t(
-                clientIdentityPlatform === "macos"
-                  ? "websocketConnection.macClientCertificateSha256"
-                  : "websocketConnection.clientCertificateSha256",
-              ),
+              t(identityText.label),
               t(
                 secureUrl
                   ? "websocketConnection.invalidClientCertificate"
                   : "websocketConnection.fingerprintsRequireWss",
               ),
-              t(
-                clientIdentityPlatform === "macos"
-                  ? "websocketConnection.macClientCertificateHelp"
-                  : "websocketConnection.clientCertificateHelp",
-              ),
+              t(identityText.help),
             )}
           {pickCaCertificate && (secureUrl || certificate) && (
             <div

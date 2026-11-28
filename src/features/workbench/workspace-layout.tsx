@@ -888,7 +888,7 @@ export function WorkspaceLayout({
     host.connection &&
     !host.connection.browser &&
     !host.connection.lanRoute &&
-    (platform === "windows" || platform === "macos")
+    platform !== "web"
       ? platform
       : undefined;
   useEffect(() => {

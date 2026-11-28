@@ -2835,6 +2835,10 @@ export const zhCN = {
     "macOS 钥匙串客户端证书 SHA-256",
   "websocketConnection.macClientCertificateHelp":
     "选填。使用当前用户钥匙串搜索列表中证书的 SHA-256 指纹。",
+  "websocketConnection.linuxClientCertificateSha256":
+    "Linux PKCS#11 客户端证书 SHA-256",
+  "websocketConnection.linuxClientCertificateHelp":
+    "选填。使用系统配置的 PKCS#11 令牌中证书的 SHA-256 指纹。",
   "websocketConnection.invalidClientCertificate":
     "请输入一枚有效的 SHA-256 指纹。",
   "websocketConnection.caCertificate": "专用 CA 证书",

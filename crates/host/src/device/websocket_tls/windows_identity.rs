@@ -22,7 +22,7 @@ use windows_sys::{
     core::{PCWSTR, w},
 };
 
-use super::CheckAuthorization;
+use super::{CheckAuthorization, ecdsa_der};
 
 pub(in crate::device) struct CertificateStore(HCERTSTORE);
 
@@ -459,7 +459,7 @@ impl Signer for WindowsSigner {
             }
             ECDSA_NISTP256_SHA256 | ECDSA_NISTP384_SHA384 => {
                 let raw = key.sign_hash(hash, ptr::null(), 0)?;
-                ecdsa_der(&raw, hash.len())
+                ecdsa_der(&raw, hash.len()).ok_or_else(signing_failed)
             }
             _ => Err(signing_failed()),
         }?;
@@ -471,29 +471,6 @@ impl Signer for WindowsSigner {
     fn scheme(&self) -> SignatureScheme {
         self.scheme
     }
-}
-
-fn ecdsa_der(raw: &[u8], width: usize) -> Result<Vec<u8>, Error> {
-    if raw.len() != width * 2 {
-        return Err(signing_failed());
-    }
-    // CNG 返回定宽 r || s，TLS 使用包含两个 INTEGER 的 DER SEQUENCE。
-    let mut der = vec![0x30, 0];
-    for integer in raw.chunks_exact(width) {
-        let start = integer
-            .iter()
-            .position(|byte| *byte != 0)
-            .unwrap_or(width - 1);
-        let value = &integer[start..];
-        let pad = value[0] & 0x80 != 0;
-        der.extend([0x02, (value.len() + usize::from(pad)) as u8]);
-        if pad {
-            der.push(0);
-        }
-        der.extend_from_slice(value);
-    }
-    der[1] = (der.len() - 2) as u8;
-    Ok(der)
 }
 
 fn unavailable() -> HostError {

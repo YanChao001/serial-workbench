@@ -1,6 +1,7 @@
+use super::super::test_peer::{fixture, server_fixture};
 use super::*;
 use crate::{
-    device::websocket_tls::windows_identity::tests::{fixture, server_fixture, temporary_store},
+    device::websocket_tls::windows_identity::tests::temporary_store,
     test_support::node_host_actions::Fixture,
 };
 use futures_util::FutureExt as _;

@@ -1376,12 +1376,12 @@ async fn check_bundled_websocket_tls(
         "bundled_websocket_tls trusted_ca=true tx=00ff rx=verified default_ca_refused=true denied_or_revoked_zero=true changed_source_zero=true"
     );
 
-    #[cfg(windows)]
-    check_windows_client_identity_admission(admin, client, host, device, listener).await;
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    check_system_client_identity_admission(admin, client, host, device, listener).await;
 }
 
-#[cfg(windows)]
-async fn check_windows_client_identity_admission(
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+async fn check_system_client_identity_admission(
     admin: &HostClient,
     client: &HostClient,
     host: &Target,
@@ -1466,7 +1466,8 @@ async fn check_windows_client_identity_admission(
             .is_err()
     );
     println!(
-        "bundled_windows_client_identity local_control_only=true endpoint_bound=true missing_system_identity_refused=true peer_connections=0"
+        "bundled_system_client_identity platform={} local_control_only=true endpoint_bound=true missing_system_identity_refused=true peer_connections=0",
+        std::env::consts::OS
     );
 }
 

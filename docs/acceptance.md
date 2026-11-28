@@ -993,6 +993,31 @@ Windows Host 库全量检查通过 298 项，82 项按测试标记跳过，见 `
 
 Windows 上运行 `cargo check --locked --offline -j1 --target aarch64-apple-darwin -p serial-workbench-host` 时，Clang 在编译 `ring` 时报告缺少 Apple SDK 的 `TargetConditionals.h`，见 `macos-host-cross-check.log`。随后用 `.cache/device-tls/macos-identity-check/Cargo.toml` 引用产品的钥匙串认证与 DER 筛选模块，使用相同版本的 Security.framework 包装和 Rustls 类型。修正 FFI 的 Boolean 转换后局部类型检查与 Clippy 通过，见 `macos-identity-cross-retest.log` 和 `macos-identity-cross-clippy-retest.log`。完整 Host 目标构建、macOS 钥匙串访问及 TLS 握手、隔离原生窗口、实际跨机重建和正式发行仍待验。
 
+本轮使用 Zig 0.15.2 的 Darwin C 头文件通过 `aarch64-apple-darwin` 的 Host 全 target 交叉 Clippy。交叉工具链设置沿用 Linux 专项，目标 C 编译器为 `zig cc -target aarch64-macos.14.0`，并指定 `MACOSX_DEPLOYMENT_TARGET=14.0`，收据为 `.cache/device-tls/macos-host-cross-clippy-zig.log`。原生链接、实际钥匙串及握手仍在待验范围。
+
+#### Linux 系统客户端身份（NET-08、SEC-05）
+
+在独立 Linux 用户环境，通过系统 p11-kit 配置软件或硬件令牌提供方。用 `p11-kit list-modules` 核对模块及令牌已出现。令牌需要可公开查询的 X.509 证书对象，以及相同对象 ID 的签名私钥。所用密钥应支持会话级认证。需要软件 PIN 的令牌可在已解锁的当前用户 Secret Service 登记 PIN。令牌制造商、型号和序列号采用去除末尾填充空格的原值，证书指纹采用小写十六进制。以下命令在终端提示输入 PIN。 [p11-kit 模块配置](https://p11-glue.github.io/p11-glue/p11-kit/manual/pkcs11-conf.html) · [secret-tool 手册](https://manpages.debian.org/trixie/libsecret-tools/secret-tool.1.en.html)
+
+```sh
+secret-tool store --label="Serial Workbench PKCS#11 PIN" \
+  application serial-workbench purpose pkcs11-pin \
+  certificate-sha256 "$cert_sha256" token-manufacturer "$manufacturer" \
+  token-model "$token_model" token-serial "$token_serial"
+```
+
+Linux 和 macOS 共用原生提供方回环用例。在隔离用户环境装入 [合成测试身份](../scripts/test-fixtures/device-websocket-windows-client.json)的 P-256、P-384 与 RSA 证书和对应密钥。Linux 令牌中的每对证书和密钥使用不同对象 ID。macOS 钥匙串应允许正在运行用例的进程签名。用例经真实平台适配器和共享 WSS 后端核对对端收到预期证书和 `00 FF`，以及 Host 收到文本分片、空消息并完成关闭。错误服务端指纹和未发客户端证书挑战均应在签名及 WebSocket 升级前拒绝。
+
+```sh
+cargo test --locked --offline -j1 -p serial-workbench-host --lib installed_system_identity_wss_exchanges_frames_and_releases_socket -- --ignored --nocapture
+```
+
+Linux 产品验收再验证硬件受保护认证、锁定或缺少 PIN 条目、插拔、令牌上两条并行连接、默认系统信任与专用 CA 切换及证书轮换。复用 [Windows 签名 Host 的场景](#windows-系统客户端身份net-08sec-05)，检查从公开配置跨机重建以及录制、诊断包与日志中的凭据边界。原生令牌、桌面与发行候选须按实际环境取证。
+
+Windows 工作区使用 SHA-256 校验过的 Zig 0.15.2 提供 Linux C 工具链。将 `CC_x86_64_unknown_linux_gnu` 设为 `zig cc -target x86_64-linux-gnu.2.35`，归档器使用 LLVM，设置 `CRATE_CC_NO_DEFAULTS=1` 及目标 CFLAGS `-fPIC` 后运行 `cargo clippy --locked --offline -j1 --target x86_64-unknown-linux-gnu -p serial-workbench-host --all-targets -- -D warnings -A clippy::enum_variant_names`。静态检查通过，收据为 `.cache/device-tls/linux-pkcs11-host-clippy-final.log`。14 项无头 Chromium 通过，其中 Linux 工作台验证指纹字段、宽窄窗、拒绝明文端点、输入保留和键盘提交，见 `linux-pkcs11-ui.log`。
+
+共享 TLS 代码在 Windows 复验通过 8 项库测试与两项固定 Node 的签名 Host 专项。正向用例对端实际收到 `00 FF`，日志记录第 2 代会话、重新配置后的第二 Host、公开引用和录制导出。不合法输入与测试私钥标记均未留在操作库。接纳回归复验普通 WebSocket 双角色、专用 CA、仅限本机 Control 发放授权、修改端点导致授权失效和缺少系统身份时对端零连接。收据位于 `.cache/device-tls/` 的 `linux-pkcs11-windows-tests.log`、`linux-pkcs11-windows-signed.log` 和 `linux-pkcs11-windows-admission.log`。
+
 #### RFC 2217（NET-06）
 
 SDK、签名 Host 与工作台命令见[共用传输检查](#签名插件传输)。

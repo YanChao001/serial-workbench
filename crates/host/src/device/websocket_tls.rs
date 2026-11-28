@@ -8,21 +8,49 @@ use serial_workbench_core::{
 
 pub(super) mod grants;
 
-#[cfg(any(test, target_os = "macos"))]
+#[cfg(any(test, target_os = "macos", target_os = "linux"))]
 mod certificate_usage;
+#[cfg(target_os = "linux")]
+mod linux_identity;
 #[cfg(target_os = "macos")]
 mod macos_identity;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod system_wss;
+#[cfg(all(test, any(windows, target_os = "macos", target_os = "linux")))]
+mod test_peer;
 #[cfg(windows)]
 mod windows_identity;
 #[cfg(all(test, windows))]
 pub(super) use system_wss::TestCertificateStore;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub(super) use system_wss::open_with_identity;
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 type CheckAuthorization = std::sync::Arc<dyn Fn() -> HostResult<()> + Send + Sync>;
+
+#[cfg(any(windows, target_os = "linux"))]
+fn ecdsa_der(raw: &[u8], width: usize) -> Option<Vec<u8>> {
+    if !matches!(width, 32 | 48) || raw.len() != width * 2 {
+        return None;
+    }
+    // System providers return fixed-width r || s, while TLS uses a DER sequence.
+    let mut der = vec![0x30, 0];
+    for integer in raw.chunks_exact(width) {
+        let start = integer
+            .iter()
+            .position(|byte| *byte != 0)
+            .unwrap_or(width - 1);
+        let value = &integer[start..];
+        let pad = value[0] & 0x80 != 0;
+        der.extend([0x02, (value.len() + usize::from(pad)) as u8]);
+        if pad {
+            der.push(0);
+        }
+        der.extend_from_slice(value);
+    }
+    der[1] = (der.len() - 2) as u8;
+    Some(der)
+}
 
 const MAX_CERTIFICATES: usize = 8;
 const BEGIN: &str = "-----BEGIN CERTIFICATE-----";

@@ -263,6 +263,8 @@ Windows 客户端身份按叶证书 DER 的 SHA-256 查找当前用户的个人�
 
 macOS 复用同一连接和数据通道，按叶指纹查找当前用户文件型钥匙串搜索列表中的身份。独立 Host 关闭钥匙串交互，要求管理员或用户事先设置好可用的签名身份。Security.framework 在 TLS 1.3 握手内完成签名，客户端链只从本机组装，对端验证该链。默认服务端信任遵循 macOS 的 TLS 信任策略，选定专用 CA 后使用该文件的根。发行验收覆盖实际安装的钥匙串、拒绝情况下无提示窗、握手及证书轮换。 [Apple 钥匙串 API](https://developer.apple.com/documentation/Technotes/tn3137-on-mac-keychains) · [钥匙串交互控制](https://developer.apple.com/documentation/security/seckeychainsetuserinteractionallowed%28_%3A%29)
 
+Linux 通过发行版的 p11-kit 代理访问已配置的 PKCS#11 提供方。按公开叶指纹选择证书，同一令牌的证书与签名键按对象 ID 关联。支持 ECDSA P-256、P-384 和 RSA-PSS。签名及所需的令牌登录留在 TLS 证书挑战内，使用只读会话并在握手签名后释放。已登录的会话可直接签名。需要登录时使用令牌的受保护认证路径，或从当前用户已解锁的 Secret Service 读取与证书指纹和令牌身份绑定的 PIN。连接参数仍只有公开引用。应用不接受模块路径、PIN 或私钥文件作为设备参数。系统提供方方案使私钥留在令牌内，专用 CA 和服务端指纹继续沿用共享 WSS 校验。验收包含软件令牌、硬件认证、移除及轮换、并行会话和导出复查。 [p11-kit 代理](https://p11-glue.github.io/p11-glue/p11-kit/manual/sharing.html) · [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) · [PKCS #11 规范](https://docs.oasis-open.org/pkcs11/pkcs11-spec/v3.1/os/pkcs11-spec-v3.1-os.html)
+
 本机 Control 给现存客户端和业务 actor 颁发 30 秒有效的使用授权。授权绑定打开请求编号、设备与完整打开参数摘要，随调用消耗。客户端不能通过普通设备授权复用身份。Host 按系统信任或已验证的专用 CA 校验对端信任链、主机名与指定的叶指纹，签名前后复核使用授权。每次连接禁用 TLS 会话恢复，收到客户端证书挑战并完成 TLS 后才请求 WebSocket 升级。连接参数只记公开指纹，换机需要用系统工具重新设置信任与客户端身份。
 
 新的 WebSocket 打开在登记操作前，按签名提供方的参数模式校验公开输入、专用 CA 引用及客户端指纹。未知字段和错误类型当场返回参数错误，避免误填的私钥内容进入操作数据库。重新提交已接纳的同一请求时，先按现有规则查询原回执。文件授权、修订、身份使用权限和实际 TLS 握手仍由执行阶段复核。

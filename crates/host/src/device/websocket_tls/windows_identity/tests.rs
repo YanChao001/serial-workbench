@@ -1,11 +1,7 @@
+use super::super::test_peer::{fingerprint, fixture, server_fixture};
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use rustls::{
-    ClientConfig, RootCertStore, ServerConfig,
-    pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, pem::PemObject},
-    server::WebPkiClientVerifier,
-    sign::SingleCertAndKey,
-};
+use rustls::{ClientConfig, RootCertStore, pki_types::ServerName, sign::SingleCertAndKey};
 use serde_json::Value;
 use std::{
     io,
@@ -19,18 +15,6 @@ use tokio::{
     time::timeout,
 };
 use tokio_rustls::{TlsAcceptor, TlsConnector};
-
-pub(in crate::device::websocket_tls) fn fixture() -> Value {
-    serde_json::from_str(include_str!(
-        "../../../../../../scripts/test-fixtures/device-websocket-windows-client.json"
-    ))
-    .unwrap()
-}
-
-pub(in crate::device::websocket_tls) fn fingerprint(fixture: &Value) -> [u8; 32] {
-    let text = fixture["sha256"].as_str().unwrap();
-    std::array::from_fn(|index| u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).unwrap())
-}
 
 pub(in crate::device::websocket_tls) fn temporary_store(fixture: &Value) -> CertificateStore {
     let mut bytes = STANDARD.decode(fixture["pfx"].as_str().unwrap()).unwrap();
@@ -47,52 +31,6 @@ pub(in crate::device::websocket_tls) fn temporary_store(fixture: &Value) -> Cert
         )
     };
     CertificateStore::from_handle(store).unwrap()
-}
-
-pub(in crate::device::websocket_tls) fn server_fixture(
-    client_root: Option<&str>,
-) -> (
-    TlsAcceptor,
-    CertificateDer<'static>,
-    CertificateDer<'static>,
-) {
-    let server: Value = serde_json::from_str(include_str!(
-        "../../../../../../scripts/test-fixtures/device-websocket-certificates.json"
-    ))
-    .unwrap();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let leaf =
-        CertificateDer::from_pem_slice(server["current"].as_str().unwrap().as_bytes()).unwrap();
-    // 沿用签名 WebSocket 测试的合成回环服务器身份。
-    let mut key = vec![
-        0x30, 0x2e, 0x02, 0x01, 0, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
-    ];
-    key.extend([0x37; 32]);
-    let builder = ServerConfig::builder_with_provider(provider.clone())
-        .with_protocol_versions(&[&rustls::version::TLS13])
-        .unwrap();
-    let builder = match client_root {
-        Some(client_root) => {
-            let mut trusted_clients = RootCertStore::empty();
-            trusted_clients
-                .add(CertificateDer::from_pem_slice(client_root.as_bytes()).unwrap())
-                .unwrap();
-            let verifier =
-                WebPkiClientVerifier::builder_with_provider(Arc::new(trusted_clients), provider)
-                    .build()
-                    .unwrap();
-            builder.with_client_cert_verifier(verifier)
-        }
-        None => builder.with_no_client_auth(),
-    };
-    let acceptor = builder
-        .with_single_cert(
-            vec![leaf.clone()],
-            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key)),
-        )
-        .unwrap();
-    let root = CertificateDer::from_pem_slice(server["ca"].as_str().unwrap().as_bytes()).unwrap();
-    (TlsAcceptor::from(Arc::new(acceptor)), root, leaf)
 }
 
 fn tls_configs(client_root: &str, identity: Option<CertifiedKey>) -> (TlsConnector, TlsAcceptor) {
@@ -266,5 +204,5 @@ fn fixed_width_ecdsa_signature_is_encoded_as_positive_integers() {
     assert_eq!(&der[..5], &[0x30, 38, 0x02, 33, 0]);
     assert_eq!(&der[5..37], &raw[..32]);
     assert_eq!(&der[37..], &[0x02, 1, 0x7f]);
-    assert!(ecdsa_der(&raw[..63], 32).is_err());
+    assert!(ecdsa_der(&raw[..63], 32).is_none());
 }
