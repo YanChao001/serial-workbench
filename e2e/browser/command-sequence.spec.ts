@@ -145,11 +145,25 @@ test("command sequence imports a definition and recovers an accepted task until 
   ).toBe(1);
 });
 
-test("a long file step previews its portable range without permitting an unbound run", async ({
+test("a long file step exports its range and runs only after a file is rebound", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 430, height: 620 });
-  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  const sourceRef = {
+    hostId: "workbench-gui-host",
+    kind: "file",
+    id: "replacement-file",
+    revision: "2",
+  };
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready" },
+    transferSource: {
+      reference: sourceRef,
+      name: "replacement.bin",
+      length: "770",
+      mime: "application/octet-stream",
+    },
+  });
   await selectSerial(page);
   const dialog = await openSequence(page);
   const editor = dialog.getByRole("textbox", {
@@ -172,9 +186,8 @@ test("a long file step previews its portable range without permitting an unbound
     { exact: true },
   );
   await expect(preview).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Run sequence" }),
-  ).toBeDisabled();
+  const run = dialog.getByRole("button", { name: "Run sequence" });
+  await expect(run).toBeDisabled();
   await dialog.getByRole("button", { name: "Save JSON" }).click();
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.savedTextExports))
@@ -197,9 +210,35 @@ test("a long file step previews its portable range without permitting an unbound
     dialog.getByText("Check the definition at $.steps[0]."),
   ).toBeVisible();
   await expect(preview).toBeHidden();
-  await expect(
-    dialog.getByRole("button", { name: "Run sequence" }),
-  ).toBeDisabled();
+  await expect(run).toBeDisabled();
+
+  await editor.fill(definition);
+  await dialog
+    .getByRole("button", { name: "Bind file for recorded_file_1" })
+    .click();
+  await expect(dialog.getByText("Bound to replacement.bin")).toBeVisible();
+  await expect(editor).toHaveValue(definition);
+  await expect(run).toBeEnabled();
+  const submissions = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ),
+      builtinCommandSequenceAction,
+    );
+  expect(await submissions()).toHaveLength(0);
+  await run.click();
+  await expect.poll(submissions).toMatchObject([
+    {
+      executionMode: "independent",
+      target: { sessionId: "session", sessionEpoch: "1" },
+      params: {
+        definition,
+        fileBindings: [{ input: "recorded_file_1", sourceRef }],
+      },
+    },
+  ]);
 });
 
 test("closing a sequence drops a late binary input read and leaves its file reference unbound", async ({

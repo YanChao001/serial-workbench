@@ -6,12 +6,13 @@
 
 ## 当前执行与下一步
 
-### 暂停接续点
+### AUTO-04 接续点
 
-2026-11-28 按用户要求暂停开发。AUTO-04 文件重绑和首方签名序列的候选为 `972cf29a`，保存在 `feature/recorded-command-sequence`。候选仍在草稿 PR，逐项状态以账本为准。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117) · [需求账本](./feature-status.json)
+2026-11-28 从 `feature/recorded-command-sequence` 接续 AUTO-04。远端草稿仍停在本地验证前的接续提交 `68ade554`。本地签名回执修复为 `32f880f5d0423d6347fc25ee18dcf2f77166ec5d`。逐项状态以账本为准。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117) · [需求账本](./feature-status.json)
 
 - 已修复 Windows Rust 编译错误 `E0308` 和 `E0527`。加入自动化 0.1.10 前驱归档后，返回类型和缓存的数组长度均调整为 19。通过 `pnpm typecheck`、`pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json --noEmit`、`pnpm build` 和 `cargo build --locked -p serial-workbench --bin serial-workbench --no-default-features`，桌面程序已编译并链接。Host 首方归档与升级测试 8 项通过，序列与归档摘要的 Node 测试 23 项通过。
-- 恢复时先复验签名 Host 的文件子任务。固定 Node 下运行 `cargo test --locked -p serial-workbench-host --lib native_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`，既有脚本调试断言已走完，文件序列完成第一个普通发送步骤后以 `NODE_ACTION_FAILED` 结束，目标文件传输和后续发送的断言尚未通过。本机日志为 `.cache/recorded-command-sequence/pause-file-sequence-native.log`。桌面重绑的完整交互、真实配对文件重放、系统密钥引用和其他适用验收仍待补齐。 [长文件专项](./acceptance.md#长文件范围的录制和重绑)
+- Windows 的固定 Node 26.13.0 和首方自动化 0.1.11 专项复现旧候选的 `NODE_ACTION_FAILED`。隔离失败库核对到文件子任务已写入 768 字节，父任务停在查询该子任务的回执。修复后，Host 在文件来源未获授权时拒绝接纳，获准后报告 3 步完成。独立 Raw 从两页逐字节核对 `FE`、偏移 1 开始的三个 256 字节块、`FD`，传输回执记录 768 字节接纳和 0 字节未知。本机收据为 `.cache/recorded-command-sequence/windows-signed-sequence-paged-raw.log`。通过 14 项 Host 文件传输回归、23 项固定 Node 回归、2,918 项 Vitest 和 20 项无头 Chromium。430×620 的定向浏览器回归另核对选择替换文件只在显式运行时提交精确引用，原序列保持便携。 [长文件专项](./acceptance.md#长文件范围的录制和重绑)
+- Windows 同源正式前端、固定 Node、Host、CLI、MCP 与真实配对 Chromium 复验通过。短 HEX 引用重放由独立 Raw 核对两笔写入，其中重新选择的文件是 `00 FF 3F 2B`。长文件在预览时零 TX，明确发送后从偏移 1 开始写入三个 256 字节块。生成的版本 2 序列保留槽名、偏移、长度和传输参数。本机 `windows-paired-e4d110e4c29445a0aab584ca5f8a9680/evidence-range-order/receipt.json` 的 `manualRecording` 及 `manual-file-range-sequence.json` 保留证据。桌面原生选择器、配对浏览器的长文件重绑和重放、系统密钥引用及其他适用验收继续补齐。 [真实配对工作台](./acceptance.md#真实配对工作台专项)
 
 ### Windows 本地验收优先
 

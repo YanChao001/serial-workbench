@@ -216,6 +216,7 @@ export function createCommandSequence(
     }
 
     async function runFile(step: FileStep) {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 沿用已签名归档的编译字节，解构只为从传输参数排除步骤类型。
       const { input, kind, path, ...options } = step;
       const sourceRef = files.get(input);
       if (

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
 
@@ -267,6 +267,16 @@ export async function checkManualRecording({ page, readRaw, source, output }) {
   await expect(sequence).toBeHidden();
   if (viewport) await page.setViewportSize(viewport);
   await receive.getByRole("radio", { name: /^(Text|文本)$/ }).click();
+  const recordedFileRange = await checkRecordedFileRange({
+    page,
+    readRaw,
+    output,
+    recorder,
+    recorded,
+    sequence,
+    editor,
+    unsaved,
+  });
   return {
     sourceEvent: source.eventSeq,
     sourceHex: "3C 26",
@@ -284,5 +294,126 @@ export async function checkManualRecording({ page, readRaw, source, output }) {
     cancelledPreviewTxCount: 0,
     originalWrites: originalWrites.length,
     replayedWrites: replayedWrites.length - originalWrites.length,
+    recordedFileRange,
+  };
+}
+
+async function checkRecordedFileRange({
+  page,
+  readRaw,
+  output,
+  recorder,
+  recorded,
+  sequence,
+  editor,
+  unsaved,
+}) {
+  const before = await readRaw("manual-recorded-file-before");
+  await recorder.click();
+  await recorded
+    .getByRole("button", { name: /^(Start recording|开始录制)$/ })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(recorded).toBeHidden();
+
+  await page
+    .getByRole("button", { name: /^(Workspace menu|工作区菜单)$/ })
+    .press("ArrowDown");
+  const transferTitle = /^(File transfer|文件传输)$/;
+  await page.getByRole("menuitem", { name: transferTitle }).click();
+  const transfer = page.getByRole("dialog", { name: transferTitle });
+  const fileName = "recorded-long-range.bin";
+  const buffer = Buffer.from(Array.from({ length: 770 }, (_, i) => i % 251));
+  const selected = page.waitForEvent("filechooser");
+  await transfer
+    .getByRole("button", { name: /^(Select source file|选择源文件)$/ })
+    .click();
+  await (
+    await selected
+  ).setFiles({
+    name: fileName,
+    mimeType: "application/octet-stream",
+    buffer,
+  });
+  await transfer.getByLabel(/^(Byte offset|字节偏移)$/).fill("1");
+  await transfer.getByLabel(/^(Length \(bytes\)|长度（字节）)$/).fill("768");
+  await transfer.getByRole("tab", { name: /^(Advanced|高级)$/ }).click();
+  await transfer
+    .getByLabel(/^(Chunk size \(bytes\)|分块大小（字节）)$/)
+    .fill("256");
+  await transfer
+    .getByLabel(/^(Write wait \(ms\)|写入等待（毫秒）)$/)
+    .fill("2000");
+  const writes = async (name) =>
+    (await readRaw(name, before.nextEventSeq)).events.filter(
+      ({ kind }) => kind === "tx",
+    );
+  assert.deepEqual(await writes("manual-recorded-file-preview"), []);
+  await transfer
+    .getByRole("button", { name: /^(Send file|发送文件)$/ })
+    .click();
+  await expect(
+    transfer.getByRole("progressbar", {
+      name: /^(Transfer progress|传输进度)$/,
+    }),
+  ).toHaveAttribute("aria-valuetext", "768 B / 768 B");
+  await transfer
+    .getByRole("button", { name: /^(Close view|关闭视图)$/ })
+    .click();
+  await unsaved
+    .getByRole("button", { name: /^(Discard and continue|放弃并继续)$/ })
+    .click();
+  await expect(transfer).toBeHidden();
+  await recorder.click();
+  await recorded
+    .getByRole("button", { name: /^(Stop recording|停止录制)$/ })
+    .click();
+  await expect(recorded.getByRole("status")).toContainText(
+    /Confirmed sends: 1\.|已确认 1 次发送。/,
+  );
+  await recorded
+    .getByRole("button", {
+      name: /^(Review in command sequence|在命令序列中查看)$/,
+    })
+    .click();
+  const definition = await editor.inputValue();
+  const plan = JSON.parse(definition);
+  assert.equal(plan.version, 2);
+  assert.equal(plan.steps.length, 1);
+  const [range] = plan.steps;
+  assert.equal(range.kind, "file");
+  assert.equal(range.input, "recorded_file_1");
+  assert.equal(range.offset, "1");
+  assert.equal(range.length, "768");
+  assert.equal(range.chunkBytes, "256");
+  assert.ok(
+    !Object.hasOwn(range, "sourceRef") && !definition.includes(fileName),
+  );
+  const transferred = await writes("manual-recorded-file-sent");
+  assert.equal(transferred.length, 3);
+  for (const [index, { payload }] of transferred.entries()) {
+    assert.equal(payload.outcome, "accepted");
+    assert.equal(payload.operationId, transferred[0].payload.operationId);
+    assert.deepEqual(
+      Buffer.from(payload.bytesBase64, "base64"),
+      buffer.subarray(1 + index * 256, 1 + (index + 1) * 256),
+    );
+  }
+  await writeFile(join(output, "manual-file-range-sequence.json"), definition);
+  await expect(
+    sequence.getByRole("button", { name: /^(Run sequence|运行序列)$/ }),
+  ).toBeDisabled();
+  await sequence
+    .getByRole("button", { name: /^(Close view|关闭视图)$/ })
+    .click();
+  await unsaved
+    .getByRole("button", { name: /^(Discard and continue|放弃并继续)$/ })
+    .click();
+  await expect(sequence).toBeHidden();
+  return {
+    input: range.input,
+    offset: range.offset,
+    length: range.length,
+    chunks: transferred.length,
   };
 }
