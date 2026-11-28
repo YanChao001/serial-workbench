@@ -7,6 +7,85 @@ import type { StreamItem } from "@serial-workbench/contracts";
 
 test.use({ timezoneId: "Asia/Shanghai" });
 
+test("shows connection, send and disconnect feedback while the Host is still waiting", async ({
+  page,
+}, testInfo) => {
+  await seedWorkbenchFixture(page, { theme: "dark", backgroundIntensity: 70 });
+  await page.goto("./#/");
+  const gate = await page.evaluateHandle(() => {
+    type Args = {
+      request?: { method?: string; params?: { actionId?: string } };
+    };
+    const native = (
+      window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke(command: string, args?: Args): Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    const invoke = native.invoke.bind(native);
+    const releases = new Map<string, () => void>();
+    const held = new Map(
+      ["device.open", "session.tx", "session.close"].map((action) => [
+        action,
+        new Promise<void>((resolve) => releases.set(action, resolve)),
+      ]),
+    );
+    native.invoke = async (command, args) => {
+      const action =
+        command === "host_connect_device"
+          ? "device.open"
+          : command === "host_request" &&
+              args?.request?.method === "action.invoke"
+            ? args.request.params?.actionId
+            : undefined;
+      if (action) await held.get(action);
+      return invoke(command, args);
+    };
+    return { release: (action: string) => releases.get(action)?.() };
+  });
+
+  const samples: { action: string; ms: number; frame: number }[] = [];
+  for (const [action, label] of [
+    ["device.open", "Open Virtual serial"],
+    ["session.tx", "Send"],
+    ["session.close", "Close session"],
+  ] as const) {
+    if (action === "session.tx")
+      await page
+        .getByRole("textbox", { name: "Send draft", exact: true })
+        .fill("STATUS?");
+    const button = page.getByRole("button", { name: label, exact: true });
+    await expect(button).toBeEnabled();
+    const feedback = await button.evaluate(async (element) => {
+      const started = performance.now();
+      (element as HTMLButtonElement).click();
+      for (let frame = 1; frame <= 3; frame++) {
+        const now = await new Promise<number>((resolve) =>
+          requestAnimationFrame(() => resolve(performance.now())),
+        );
+        if (
+          element.getAttribute("aria-busy") === "true" &&
+          element.querySelector(".animate-spin")
+        ) {
+          return { ms: now - started, frame };
+        }
+      }
+      return null;
+    });
+    expect(feedback, action).not.toBeNull();
+    if (feedback) samples.push({ action, ...feedback });
+    if (action !== "session.close")
+      await gate.evaluate((value, key) => value.release(key), action);
+  }
+  const evidence = testInfo.outputPath("first-button-feedback.json");
+  await writeFile(evidence, JSON.stringify(samples));
+  await testInfo.attach("first-button-feedback", {
+    path: evidence,
+    contentType: "application/json",
+  });
+});
+
 test("keeps editing responsive while fragmented loopback continues after a reader gap", async ({
   page,
 }, testInfo) => {

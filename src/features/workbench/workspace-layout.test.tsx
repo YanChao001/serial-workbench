@@ -1978,6 +1978,40 @@ it("closing a view only releases its reader while closing the session calls Host
   );
 });
 
+it("shows busy close feedback before Host confirms and keeps the unsent draft", async () => {
+  const adapter = host();
+  let finish = () => {};
+  const close = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  render(
+    <WorkspaceLayout host={adapter} labels={labels} onCloseSession={close} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  const button = await screen.findByRole("button", {
+    name: labels.closeSession,
+  });
+  await waitFor(() => expect(button).toBeEnabled());
+  const draft = screen.getByRole("textbox", { name: "Send input" });
+  fireEvent.change(draft, { target: { value: "UNSENT" } });
+  try {
+    fireEvent.click(button);
+    const pending = screen.getByRole("button", { name: labels.closing });
+    expect(pending).toHaveAttribute("aria-busy", "true");
+    expect(pending).toBeDisabled();
+    expect(pending.querySelector(".animate-spin")).not.toBeNull();
+    expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+    fireEvent.click(pending);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(draft).toHaveValue("UNSENT");
+  } finally {
+    await act(async () => finish());
+  }
+});
+
 it("keeps the close action available while a send is still being accepted", async () => {
   const adapter = host();
   let finish = (_result: ReturnType<typeof operation>) => {};
@@ -2000,7 +2034,10 @@ it("keeps the close action available while a send is still being accepted", asyn
   try {
     fireEvent.click(send);
     await waitFor(() => expect(adapter.send).toHaveBeenCalledOnce());
-    expect(screen.getByRole("button", { name: labels.sending })).toBeDisabled();
+    const pending = screen.getByRole("button", { name: labels.sending });
+    expect(pending).toBeDisabled();
+    expect(pending).toHaveAttribute("aria-busy", "true");
+    expect(pending.querySelector(".animate-spin")).not.toBeNull();
     expect(close).toBeEnabled();
   } finally {
     await act(async () => finish(operation()));

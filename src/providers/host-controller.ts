@@ -312,6 +312,26 @@ export function createHostWorkspace(
       );
     }
     if (
+      operation.actionId === "session.close" &&
+      operation.state === "succeeded" &&
+      operation.result?.kind === "session"
+    ) {
+      const closed = operation.result.value;
+      const current = state.sessions.find(
+        (session) =>
+          session.sessionId === closed.sessionId &&
+          session.sessionEpoch === closed.sessionEpoch,
+      );
+      if (
+        current &&
+        current.state !== "closed" &&
+        closed.state === "closed" &&
+        sameTarget(operation.target, sessionTarget(closed)) &&
+        operation.executionHostId === connection.attachment.hostId
+      )
+        updateSession(closed);
+    }
+    if (
       operation.actionId === "replay.peer.close" &&
       operation.state === "succeeded" &&
       operation.result?.kind === "replay_peer_closed"
