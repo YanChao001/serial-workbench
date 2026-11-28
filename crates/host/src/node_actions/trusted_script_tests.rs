@@ -856,6 +856,13 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     let file_child = settle(file_child).await;
     assert_eq!(file_child.action_id.as_str(), "transfer.file");
     assert_eq!(file_child.state, OperationState::Succeeded);
+    assert_eq!(
+        host.read_task_operation_for_test(&parent.operation_id, &transfer_id)
+            .await
+            .unwrap_err()
+            .code,
+        "PERMISSION_DENIED",
+    );
     auth.revoke(
         &operator,
         RevokeParams {
@@ -874,5 +881,7 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     );
     assert_eq!(interrupted.error.unwrap().code, "PERMISSION_DENIED");
     assert_eq!(interrupted.child_high_watermark, 1.into());
-    println!("sequence_file_revoked_at_delivery=true settled_file_child=true tail_admissions=0");
+    println!(
+        "sequence_file_revoked_at_delivery=true other_parent_receipt_denied=true settled_file_child=true tail_admissions=0"
+    );
 }

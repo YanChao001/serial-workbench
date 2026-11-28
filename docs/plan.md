@@ -12,8 +12,9 @@
 
 - 已修复 Windows Rust 编译错误 `E0308` 和 `E0527`。加入自动化 0.1.10 前驱归档后，返回类型和缓存的数组长度均调整为 19。通过 `pnpm typecheck`、`pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json --noEmit`、`pnpm build` 和 `cargo build --locked -p serial-workbench --bin serial-workbench --no-default-features`，桌面程序已编译并链接。Host 首方归档与升级测试 8 项通过，序列与归档摘要的 Node 测试 23 项通过。
 - Windows 的固定 Node 26.13.0 和首方自动化 0.1.11 专项复现旧候选的 `NODE_ACTION_FAILED`。隔离失败库核对到文件子任务已写入 768 字节，父任务停在查询该子任务的回执。修复后，Host 在文件来源未获授权时拒绝接纳，获准后报告 3 步完成。独立 Raw 从两页逐字节核对 `FE`、偏移 1 开始的三个 256 字节块、`FD`，传输回执记录 768 字节接纳和 0 字节未知。本机收据为 `.cache/recorded-command-sequence/windows-signed-sequence-paged-raw.log`。通过 14 项 Host 文件传输回归、23 项固定 Node 回归、2,918 项 Vitest 和 20 项无头 Chromium。430×620 的定向浏览器回归另核对选择替换文件只在显式运行时提交精确引用，原序列保持便携。 [长文件专项](./acceptance.md#长文件范围的录制和重绑)
-- Windows 同源正式前端、固定 Node、Host、CLI、MCP 与真实配对 Chromium 复验通过。短 HEX 引用重放由独立 Raw 核对两笔写入，其中重新选择的文件是 `00 FF 3F 2B`。长文件在预览时零 TX，明确发送后从偏移 1 开始写入三个 256 字节块。生成的版本 2 序列保留槽名、偏移、长度和传输参数。本机 `windows-paired-e4d110e4c29445a0aab584ca5f8a9680/evidence-range-order/receipt.json` 的 `manualRecording` 及 `manual-file-range-sequence.json` 保留证据。桌面原生选择器、配对浏览器的长文件重绑和重放、系统密钥引用及其他适用验收继续补齐。 [真实配对工作台](./acceptance.md#真实配对工作台专项)
-- 签名文件回执交付前的撤权专项通过。持住已准备的回执，独立确认文件子任务真实成功后撤销原文件读取授予。父序列以 `PERMISSION_DENIED` 停止，子操作水位仍为 1，尾部发送未获接纳。本机收据为 `.cache/recorded-command-sequence/windows-signed-sequence-revocation.log`。共享回执交付另复验了工作区撤权与插件停用。
+- Windows 同源正式前端、固定 Node、Host、CLI、MCP 与真实配对 Chromium 复验通过。短 HEX 引用重放由独立 Raw 核对两笔写入，其中重新选择的文件是 `00 FF 3F 2B`。长文件在预览时零 TX，明确发送后从偏移 1 开始写入三个 256 字节块。生成的版本 2 序列保留槽名、偏移、长度和传输参数。收据和生成稿保留在 `.cache/recorded-command-sequence/windows-paired-e4d110e4c29445a0aab584ca5f8a9680/evidence-range-order/`。桌面原生选择器、配对浏览器的长文件重绑和重放、系统密钥引用及其他适用验收继续补齐。 [真实配对工作台](./acceptance.md#真实配对工作台专项)
+- 签名文件回执的父任务归属及交付前撤权专项通过。源授权有效时，后一序列仍无法读取前一序列的文件子任务回执。持住已准备的本次回执，确认该文件子任务真实成功后撤销原文件读取授予。父序列以 `PERMISSION_DENIED` 停止，子操作水位仍为 1，尾部发送未获接纳。本机收据为 `.cache/recorded-command-sequence/windows-signed-sequence-scope.log`。共享回执交付另复验了工作区撤权与插件停用。
+- 按[自动化架构](./architecture.md#可信-node-扩展)接续配对长文件重绑。用同一连接的单次封存上传承载多个槽，核对确认、接纳和资源移交，再实现原生系统密钥引用。连接响应另保存在 `fix/connection-responsiveness` 的 `7fe53f51`，候选已通过本地复验，待公开仓库推送授权后按 PR 流程合入。
 
 ### Windows 本地验收优先
 

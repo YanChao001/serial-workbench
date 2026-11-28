@@ -821,6 +821,31 @@ impl Host {
             }
         })
     }
+    #[cfg(test)]
+    pub(super) async fn read_task_operation_for_test(
+        &self,
+        parent: &Id,
+        operation_id: &Id,
+    ) -> HostResult<Operation> {
+        let scope = self
+            .inner
+            .tasks
+            .lock()
+            .unwrap()
+            .get(parent)
+            .cloned()
+            .expect("active task scope");
+        self.get_task_operation(
+            scope,
+            OperationGetParams::ById {
+                operation_id: operation_id.clone(),
+                request_context: None,
+            },
+        )
+        .await
+        .result
+    }
+
     pub(super) async fn wait_task_children(&self, parent: &Id) -> bool {
         let mut changes = self.inner.store.subscribe_operation_changes();
         loop {
