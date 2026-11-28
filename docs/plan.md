@@ -67,7 +67,7 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 首方 WebSocket 0.1.2 接通专用 CA 导入。Windows 签名 Host 从授权的带修订文件引用读取信任根，独立 TLS 对端核对发送 `00 FF`，Host Raw 核对文本回传。默认信任拒绝该对端。未授权、撤权和源文件变化均核对对端零新增连接。固定 Node、CA 解析、归档升级及原生绑定复核通过。客户端证书、系统私钥和双向认证继续结合 SEC-05 实现。 [专用 CA 验收及收据](./acceptance.md#专用-ca-证书导入net-08)
 
-Windows Host 已在隔离回环验证系统客户端身份。ECDSA P-256、P-384 和 RSA-PSS 通过 TLS 1.3 双向认证，实际对端核对证书与字节，CNG 拒绝私钥明文导出。当前实现由专项测试调用。接续从本机 Control 发放绑定客户端、设备和端点的身份使用授权，再把握手接入签名 WSS 传输和 Raw 收发。NET-08 与 SEC-05 的软件状态均为进行中。 [Windows 系统客户端身份验收](./acceptance.md#windows-系统客户端身份net-08sec-05)
+本机 Windows 工作台接通系统客户端证书指纹。Control 发放绑定客户端、业务 actor、设备、请求和完整打开参数的一次性授权。隔离回环已验证 ECDSA P-256、P-384 和 RSA-PSS 的 TLS 1.3 签名，以及实际 WSS 文本、二进制、空消息、分片和关闭。错误服务端指纹或缺少客户端挑战时未升级 WebSocket。NET-08 与 SEC-05 的软件状态均为进行中。接续在独立 Windows 环境用安装到当前用户个人证书库的身份验证桌面、签名 Host 与 Raw 正向收发，并核对轮换、换机、归档及日志。 [Windows 系统客户端身份验收](./acceptance.md#windows-系统客户端身份net-08sec-05)
 
 ### Windows 本地验收优先
 

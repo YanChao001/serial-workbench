@@ -382,6 +382,16 @@ fn fixtures() -> Result<Fixtures, Box<dyn Error>> {
         json!({"kind":"authorization_changed","value":{"grantRevision":"1","secret":"forbidden"}}),
         false,
     )?;
+    f.add::<ActionResult>(
+        "device-identity-grant-result",
+        json!({"kind":"device_identity_granted","value":{"openRequestId":"00000000-0000-4000-8000-000000000001"}}),
+        true,
+    )?;
+    f.add::<DeviceIdentityGrantParams>(
+        "device-identity-grant-params",
+        json!({"clientId":"desktop","actorId":"operator","deviceId":"websocket","openRequestId":"00000000-0000-4000-8000-000000000001","openParamsDigest":"a".repeat(64)}),
+        true,
+    )?;
     let handoff = json!({
         "packageId": "example.serial-tool",
         "expectedInstallRevision": "1",
@@ -1681,6 +1691,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         ActionCheckParams,
         ActionCheckResult,
         AuthorizeParams,
+        DeviceIdentityGrantParams,
+        DeviceIdentityGrantResult,
         RevokeParams,
         Bytes,
         Timestamp,

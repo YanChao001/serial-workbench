@@ -20,19 +20,19 @@ use tokio::{
 };
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
-fn fixture() -> Value {
+pub(in crate::device::websocket_tls) fn fixture() -> Value {
     serde_json::from_str(include_str!(
         "../../../../../../scripts/test-fixtures/device-websocket-windows-client.json"
     ))
     .unwrap()
 }
 
-fn fingerprint(fixture: &Value) -> [u8; 32] {
+pub(in crate::device::websocket_tls) fn fingerprint(fixture: &Value) -> [u8; 32] {
     let text = fixture["sha256"].as_str().unwrap();
     std::array::from_fn(|index| u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).unwrap())
 }
 
-fn temporary_store(fixture: &Value) -> CertificateStore {
+pub(in crate::device::websocket_tls) fn temporary_store(fixture: &Value) -> CertificateStore {
     let mut bytes = STANDARD.decode(fixture["pfx"].as_str().unwrap()).unwrap();
     let pfx = CRYPT_INTEGER_BLOB {
         cbData: bytes.len() as u32,
@@ -49,20 +49,18 @@ fn temporary_store(fixture: &Value) -> CertificateStore {
     CertificateStore::from_handle(store).unwrap()
 }
 
-fn tls_configs(client_root: &str, identity: Option<CertifiedKey>) -> (TlsConnector, TlsAcceptor) {
+pub(in crate::device::websocket_tls) fn server_fixture(
+    client_root: Option<&str>,
+) -> (
+    TlsAcceptor,
+    CertificateDer<'static>,
+    CertificateDer<'static>,
+) {
     let server: Value = serde_json::from_str(include_str!(
         "../../../../../../scripts/test-fixtures/device-websocket-certificates.json"
     ))
     .unwrap();
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut trusted_clients = RootCertStore::empty();
-    trusted_clients
-        .add(CertificateDer::from_pem_slice(client_root.as_bytes()).unwrap())
-        .unwrap();
-    let verifier =
-        WebPkiClientVerifier::builder_with_provider(Arc::new(trusted_clients), provider.clone())
-            .build()
-            .unwrap();
     let leaf =
         CertificateDer::from_pem_slice(server["current"].as_str().unwrap().as_bytes()).unwrap();
     // 沿用签名 WebSocket 测试的合成回环服务器身份。
@@ -70,33 +68,49 @@ fn tls_configs(client_root: &str, identity: Option<CertifiedKey>) -> (TlsConnect
         0x30, 0x2e, 0x02, 0x01, 0, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
     ];
     key.extend([0x37; 32]);
-    let acceptor = ServerConfig::builder_with_provider(provider.clone())
+    let builder = ServerConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
-        .unwrap()
-        .with_client_cert_verifier(verifier)
+        .unwrap();
+    let builder = match client_root {
+        Some(client_root) => {
+            let mut trusted_clients = RootCertStore::empty();
+            trusted_clients
+                .add(CertificateDer::from_pem_slice(client_root.as_bytes()).unwrap())
+                .unwrap();
+            let verifier =
+                WebPkiClientVerifier::builder_with_provider(Arc::new(trusted_clients), provider)
+                    .build()
+                    .unwrap();
+            builder.with_client_cert_verifier(verifier)
+        }
+        None => builder.with_no_client_auth(),
+    };
+    let acceptor = builder
         .with_single_cert(
-            vec![leaf],
+            vec![leaf.clone()],
             PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key)),
         )
         .unwrap();
+    let root = CertificateDer::from_pem_slice(server["ca"].as_str().unwrap().as_bytes()).unwrap();
+    (TlsAcceptor::from(Arc::new(acceptor)), root, leaf)
+}
+
+fn tls_configs(client_root: &str, identity: Option<CertifiedKey>) -> (TlsConnector, TlsAcceptor) {
+    let (acceptor, root, _) = server_fixture(Some(client_root));
     let mut trusted_servers = RootCertStore::empty();
-    trusted_servers
-        .add(CertificateDer::from_pem_slice(server["ca"].as_str().unwrap().as_bytes()).unwrap())
-        .unwrap();
-    let config = ClientConfig::builder_with_provider(provider)
-        .with_protocol_versions(&[&rustls::version::TLS13])
-        .unwrap()
-        .with_root_certificates(trusted_servers);
+    trusted_servers.add(root).unwrap();
+    let config =
+        ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .with_root_certificates(trusted_servers);
     let config = match identity {
         Some(identity) => {
             config.with_client_cert_resolver(Arc::new(SingleCertAndKey::from(identity)))
         }
         None => config.with_no_client_auth(),
     };
-    (
-        TlsConnector::from(Arc::new(config)),
-        TlsAcceptor::from(Arc::new(acceptor)),
-    )
+    (TlsConnector::from(Arc::new(config)), acceptor)
 }
 
 async fn exchange(
@@ -172,13 +186,14 @@ async fn cng_signs_real_mutual_tls_with_non_exportable_keys() {
         };
         assert_ne!(status, 0, "{algorithm} key permits private export");
         drop(key);
-        let identity = store.identity(&fingerprint, Arc::new(|| Ok(()))).unwrap();
+        let (identity, signed) = store.identity(&fingerprint, Arc::new(|| Ok(()))).unwrap();
         assert_eq!(identity.cert.len(), 2, "leaf and intermediate only");
         drop(store);
 
         let (reply, peer) = exchange(root, Some(identity), "127.0.0.1").await;
         assert_eq!(reply.unwrap(), *b"ACK", "{algorithm}");
         assert_eq!(peer.unwrap(), fingerprint, "{algorithm}");
+        assert!(signed.load(Ordering::Acquire));
     }
 }
 
@@ -216,7 +231,7 @@ async fn client_identity_requires_authority_purpose_and_the_verified_server_name
             Ok(())
         }
     });
-    let identity = store
+    let (identity, _) = store
         .identity(&fingerprint(leaf), authorize.clone())
         .unwrap();
     let before_handshake = checks.load(Ordering::SeqCst);

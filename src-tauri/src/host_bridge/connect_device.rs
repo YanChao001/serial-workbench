@@ -187,9 +187,49 @@ impl DesktopHostBridge {
             &business,
             "device.open",
             device,
-            serde_json::to_value(params)
+            serde_json::to_value(&params)
                 .map_err(|_| HostError::new("INVALID_ARGUMENT", "Invalid device parameters"))?,
         )?;
+        if params
+            .transport_params
+            .as_ref()
+            .is_some_and(|parameters| parameters.contains_key(WSS_CLIENT_CERTIFICATE_PARAMETER))
+            && q.target.id.as_str()
+                == format!(
+                    "plugin:{:x}",
+                    sha2::Sha256::digest(BUILTIN_WEBSOCKET_TRANSPORT_ACTION.as_bytes()),
+                )
+        {
+            trace.begin("tls-client-identity");
+            let encoded = serde_json::to_vec(&params)
+                .map_err(|_| HostError::new("INVALID_ARGUMENT", "Invalid device parameters"))?;
+            let digest = format!("{:x}", sha2::Sha256::digest(encoded));
+            let grant = DeviceIdentityGrantParams {
+                client_id: business.client_id.clone(),
+                actor_id: business.actor_id.clone(),
+                device_id: q.target.id.clone(),
+                open_request_id: q.request_id.clone(),
+                open_params_digest: Digest::try_from(digest.as_str())?,
+            };
+            let result = crate::file_resource_commands::invoke_control(
+                self,
+                window,
+                generation,
+                "auth.authorizeDeviceIdentity",
+                serde_json::to_value(grant).map_err(|_| {
+                    HostError::new("INVALID_ARGUMENT", "Invalid client identity authorization")
+                })?,
+            )
+            .await?;
+            if !matches!(result, ActionResult::DeviceIdentityGranted(granted) if granted.open_request_id == q.request_id)
+            {
+                return Err(HostError::new(
+                    "INTERNAL",
+                    "Invalid client identity authorization response",
+                ));
+            }
+            trace.done();
+        }
         let call = Call {
             protocol_version: q.protocol_version,
             host_id: q.host_id,

@@ -12713,6 +12713,27 @@
       }
     },
     {
+      "name": "device-identity-grant-result",
+      "schema": "ActionResult",
+      "value": {
+        "kind": "device_identity_granted",
+        "value": {
+          "openRequestId": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "device-identity-grant-params",
+      "schema": "DeviceIdentityGrantParams",
+      "value": {
+        "actorId": "operator",
+        "clientId": "desktop",
+        "deviceId": "websocket",
+        "openParamsDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "openRequestId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
       "name": "tool-handoff",
       "schema": "ToolHandoffParams",
       "value": {

@@ -259,7 +259,9 @@ NET-08 的 WSS 客户端可以额外固定一枚或两枚服务器叶证书 SHA-
 
 为设备选择专用 CA 时，前端复用原生文件选择和已有的 `file` 引用。`device.open` 只登记带修订的同 Host 引用。Host 从固定文件句柄读取至多 32 KiB 的 CA 文件，复核权限、修订和内容摘要。解析成功的公开证书只交给当前随包签名的 WebSocket 执行器。每次新连接单独使用选定的信任根，主机名和已填指纹继续验证。源文件变更须重新选择，停用选择不修改系统或进程信任库。验收覆盖真实签名 Host 的授权、修改后拒绝、CA 导入后的加密收发以及普通 WSS 行为。
 
-Windows 客户端身份按叶证书 DER 的 SHA-256 查找当前用户的个人证书库。候选用 Rustls 完成 TLS 1.3 握手，在 Host 中通过 CNG 句柄签名，支持 ECDSA P-256、P-384 和 RSA-PSS。证书链从本机现有证书构建，选中的客户端私钥由系统提供方保管。该路径可使用禁止导出的系统密钥，Node 执行器只需要 WebSocket 数据通道。先在隔离内存证书库验证真实 TLS 握手和句柄释放，再由本机 Control 授权把证书、客户端、设备与端点绑定。产品接入时必须在签名前后复核有效授权，并在会话接纳前复核信任链、主机名和已选的服务端指纹。配置保存公开指纹，换机时使用系统工具重新设置信任与客户端身份。 [CNG 私钥获取](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-cryptacquirecertificateprivatekey) · [CNG 签名](https://learn.microsoft.com/en-us/windows/win32/api/ncrypt/nf-ncrypt-ncryptsignhash)
+Windows 客户端身份按叶证书 DER 的 SHA-256 查找当前用户的个人证书库。系统提供方保管私钥，Host 在 TLS 1.3 握手中用 CNG 句柄完成一次签名，支持 ECDSA P-256、P-384 和 RSA-PSS。选用系统身份时，Host 复用锁定的 Rustls、Tungstenite 与 Windows 系统证书接口，避免复制私钥给 Node，也无需额外的进程间数据线路。当前随包签名的 Node 提供方继续负责设备发现和启停，普通 WebSocket 收发沿用 Node。Host 的身份会话复用设备会话 owner 和 Raw，保持 128 KiB 消息上限及未知写入结算。正式候选需核对包体和系统证书提供方。 [CNG 私钥获取](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-cryptacquirecertificateprivatekey) · [CNG 签名](https://learn.microsoft.com/en-us/windows/win32/api/ncrypt/nf-ncrypt-ncryptsignhash) · [Tungstenite 消息和缓冲限制](https://docs.rs/tungstenite/0.29.0/tungstenite/protocol/struct.WebSocketConfig.html)
+
+本机 Control 给现存客户端和业务 actor 颁发 30 秒有效的使用授权。授权绑定打开请求编号、设备与完整打开参数摘要，随调用消耗。客户端不能通过普通设备授权复用身份。Host 按 Windows 根证书库或已验证的专用 CA 校验对端信任链、主机名与指定的叶指纹，签名前后复核使用授权。每次连接禁用 TLS 会话恢复，收到客户端证书挑战并完成 TLS 后才请求 WebSocket 升级。连接参数只记公开指纹，换机需要用系统工具重新设置信任与客户端身份。
 
 帧解析复用 `ws` 8.23.0，随签名归档提供许可证。限制单消息 128 KiB、帧分片数及接收队列，关闭压缩。一次 `readMessage` 提交一个完整文本或二进制消息，保留空消息和独立边界，Host 记录同一消息的 Raw 分片。会话打开时选择写入帧类型，文本只接纳有效 UTF-8。未接入对端或超限写入接纳零字节，已派发却未获得本机确认时结算未知。对端关闭后先交付已收到的消息，并区分正常结束和接收故障。关闭等待底层套接字实际回收，关闭握手有期限。独立对端核对文本、二进制、分片、超限、关闭和重新绑定。 [ws 协议选项](https://github.com/websockets/ws/blob/8.23.0/doc/ws.md) · [上游队列修复](https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr)
 

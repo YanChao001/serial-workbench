@@ -707,11 +707,12 @@ impl TransmissionService {
             blocking(move || store.mark_dispatch(&id)).await?;
             return Ok(Completion::success(ActionResult::Opened(
                 self.devices
-                    .open_authorized(
+                    .open_authorized_request(
                         &accepted.actor,
                         &accepted.call.target,
                         decode(&accepted.call.params)?,
                         token.cancelled.clone(),
+                        Some(accepted.call.request_id.clone()),
                     )
                     .await?,
             )));

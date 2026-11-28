@@ -1951,9 +1951,9 @@ impl DesktopHostBridge {
                 "Request requires a bridge subscription command",
             ));
         }
-        if matches!(&request, RpcRequest::Query(query) if matches!(query.action_id.as_str(), "state.subscribe" | "stream.subscribe" | "subscription.close" | "file.register" | "auth.authorize" | "auth.revoke" | "client.register" | "client.unregister" | "client.receipt"))
-            || matches!(&request, RpcRequest::Invoke(call) if matches!(call.action_id.as_str(), "file.register" | "auth.authorize" | "auth.revoke" | "session.takeover" | "client.register" | "client.unregister" | "client.receipt"))
-            || matches!(&request, RpcRequest::InvokeChild(call) if matches!(call.action_id.as_str(), "file.register" | "auth.authorize" | "auth.revoke" | "session.takeover" | "client.register" | "client.unregister" | "client.receipt"))
+        if matches!(&request, RpcRequest::Query(query) if matches!(query.action_id.as_str(), "state.subscribe" | "stream.subscribe" | "subscription.close" | "file.register" | "auth.authorize" | "auth.authorizeDeviceIdentity" | "auth.revoke" | "client.register" | "client.unregister" | "client.receipt"))
+            || matches!(&request, RpcRequest::Invoke(call) if matches!(call.action_id.as_str(), "file.register" | "auth.authorize" | "auth.authorizeDeviceIdentity" | "auth.revoke" | "session.takeover" | "client.register" | "client.unregister" | "client.receipt"))
+            || matches!(&request, RpcRequest::InvokeChild(call) if matches!(call.action_id.as_str(), "file.register" | "auth.authorize" | "auth.authorizeDeviceIdentity" | "auth.revoke" | "session.takeover" | "client.register" | "client.unregister" | "client.receipt"))
         {
             return Err(HostError::new(
                 "PERMISSION_DENIED",

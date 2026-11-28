@@ -1375,6 +1375,99 @@ async fn check_bundled_websocket_tls(
     println!(
         "bundled_websocket_tls trusted_ca=true tx=00ff rx=verified default_ca_refused=true denied_or_revoked_zero=true changed_source_zero=true"
     );
+
+    #[cfg(windows)]
+    check_windows_client_identity_admission(admin, client, host, device, listener).await;
+}
+
+#[cfg(windows)]
+async fn check_windows_client_identity_admission(
+    admin: &HostClient,
+    client: &HostClient,
+    host: &Target,
+    device: &Target,
+    listener: TcpListener,
+) {
+    let endpoint = format!("wss://{}/device", listener.local_addr().unwrap());
+    let params = json!({"configuration":SerialConfiguration::default(),"transportParams":{
+        "url":endpoint,"clientCertificateSha256":"0".repeat(64)
+    }});
+    let run = |call: Call| async move {
+        let reply = client.request(RpcRequest::Invoke(call)).await.unwrap();
+        let operation = wait_for_terminal(client, host, success(reply)).await;
+        assert_eq!(operation.state, OperationState::Failed, "{operation:?}");
+        operation.error.unwrap().code
+    };
+    assert_eq!(
+        run(call(client, "device.open", device, params.clone())).await,
+        "PERMISSION_DENIED"
+    );
+
+    let authorize = |open: &Call| {
+        let request: OpenParams =
+            serde_json::from_value(serde_json::to_value(&open.params).unwrap()).unwrap();
+        json!({
+            "actorId":client.attachment().actor_id,
+            "clientId":client.attachment().client_id,
+            "deviceId":device.id,
+            "openRequestId":open.request_id,
+            "openParamsDigest":format!("{:x}", Sha256::digest(serde_json::to_vec(&request).unwrap())),
+        })
+    };
+    let open = call(client, "device.open", device, params.clone());
+    let rejected = client
+        .request(RpcRequest::Invoke(call(
+            client,
+            "auth.authorizeDeviceIdentity",
+            host,
+            authorize(&open),
+        )))
+        .await
+        .unwrap();
+    assert!(
+        matches!(rejected, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED")
+    );
+
+    let mut changed = call(client, "device.open", device, params.clone());
+    let original = authorize(&changed);
+    let operation = completed(
+        admin,
+        host,
+        call(admin, "auth.authorizeDeviceIdentity", host, original),
+    )
+    .await;
+    assert!(
+        matches!(operation.result, Some(ActionResult::DeviceIdentityGranted(grant)) if grant.open_request_id == changed.request_id)
+    );
+    let mut different = params.clone();
+    different["transportParams"]["url"] = json!(format!("{endpoint}/other"));
+    changed.params = serde_json::from_value(different).unwrap();
+    assert_eq!(run(changed).await, "PERMISSION_DENIED");
+
+    completed(
+        admin,
+        host,
+        call(
+            admin,
+            "auth.authorizeDeviceIdentity",
+            host,
+            authorize(&open),
+        ),
+    )
+    .await;
+    assert_eq!(run(open).await, "TLS_CLIENT_IDENTITY_UNAVAILABLE");
+    assert_eq!(
+        run(call(client, "device.open", device, params)).await,
+        "PERMISSION_DENIED"
+    );
+    assert!(
+        timeout(Duration::from_millis(150), listener.accept())
+            .await
+            .is_err()
+    );
+    println!(
+        "bundled_windows_client_identity local_control_only=true endpoint_bound=true missing_system_identity_refused=true peer_connections=0"
+    );
 }
 
 async fn check_bundled_udp(

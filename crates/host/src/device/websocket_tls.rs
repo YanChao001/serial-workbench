@@ -6,9 +6,14 @@ use serial_workbench_core::{
     HostError, HostResult, JsonValue, MAX_CA_CERTIFICATE_BYTES, ObjectRef,
 };
 
-// 先以隔离的 Windows TLS 握手验证系统密钥，随设备授权和连接入口接入产品。
-#[cfg(all(windows, test))]
+pub(super) mod grants;
+
+#[cfg(windows)]
 mod windows_identity;
+#[cfg(windows)]
+mod windows_wss;
+#[cfg(windows)]
+pub(super) use windows_wss::open_with_identity;
 
 const MAX_CERTIFICATES: usize = 8;
 const BEGIN: &str = "-----BEGIN CERTIFICATE-----";

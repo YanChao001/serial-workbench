@@ -21,6 +21,22 @@ pub struct AuthorizeParams {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeviceIdentityGrantParams {
+    pub client_id: Id,
+    pub actor_id: Id,
+    pub device_id: Id,
+    pub open_request_id: RequestId,
+    pub open_params_digest: Digest,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeviceIdentityGrantResult {
+    pub open_request_id: RequestId,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RevokeParams {
     pub actor_id: Id,
     pub permissions: Vec<String>,

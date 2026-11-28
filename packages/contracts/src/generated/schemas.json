@@ -1379,6 +1379,16 @@
           "required": ["transport", "evidence"],
           "type": "object"
         },
+        "DeviceIdentityGrantResult": {
+          "additionalProperties": false,
+          "properties": {
+            "openRequestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["openRequestId"],
+          "type": "object"
+        },
         "DeviceTransportKind": {
           "enum": ["serial", "pty", "virtual", "plugin", "replay"],
           "type": "string"
@@ -2414,6 +2424,10 @@
               "type": "object"
             }
           ]
+        },
+        "RequestId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
         },
         "ResourceKind": {
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
@@ -3744,6 +3758,20 @@
             },
             "value": {
               "$ref": "#/definitions/AuthorizationResult"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "device_identity_granted",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/DeviceIdentityGrantResult"
             }
           },
           "required": ["kind", "value"],
@@ -15020,6 +15048,68 @@
       "title": "DeviceDescriptor",
       "type": "object"
     },
+    "DeviceIdentityGrantParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "RequestId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "actorId": {
+          "$ref": "#/definitions/Id"
+        },
+        "clientId": {
+          "$ref": "#/definitions/Id"
+        },
+        "deviceId": {
+          "$ref": "#/definitions/Id"
+        },
+        "openParamsDigest": {
+          "$ref": "#/definitions/Digest"
+        },
+        "openRequestId": {
+          "$ref": "#/definitions/RequestId"
+        }
+      },
+      "required": [
+        "clientId",
+        "actorId",
+        "deviceId",
+        "openRequestId",
+        "openParamsDigest"
+      ],
+      "title": "DeviceIdentityGrantParams",
+      "type": "object"
+    },
+    "DeviceIdentityGrantResult": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "RequestId": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "openRequestId": {
+          "$ref": "#/definitions/RequestId"
+        }
+      },
+      "required": ["openRequestId"],
+      "title": "DeviceIdentityGrantResult",
+      "type": "object"
+    },
     "DeviceList": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
@@ -20479,6 +20569,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "device_identity_granted",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/DeviceIdentityGrantResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "cancellation_requested",
                   "type": "string"
                 },
@@ -23648,6 +23752,16 @@
             }
           },
           "required": ["transport", "evidence"],
+          "type": "object"
+        },
+        "DeviceIdentityGrantResult": {
+          "additionalProperties": false,
+          "properties": {
+            "openRequestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["openRequestId"],
           "type": "object"
         },
         "DeviceList": {
@@ -34586,6 +34700,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "device_identity_granted",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/DeviceIdentityGrantResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "cancellation_requested",
                   "type": "string"
                 },
@@ -35911,6 +36039,16 @@
             }
           },
           "required": ["transport", "evidence"],
+          "type": "object"
+        },
+        "DeviceIdentityGrantResult": {
+          "additionalProperties": false,
+          "properties": {
+            "openRequestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["openRequestId"],
           "type": "object"
         },
         "DeviceTransportKind": {
@@ -40425,6 +40563,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "device_identity_granted",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/DeviceIdentityGrantResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "cancellation_requested",
                   "type": "string"
                 },
@@ -41750,6 +41902,16 @@
             }
           },
           "required": ["transport", "evidence"],
+          "type": "object"
+        },
+        "DeviceIdentityGrantResult": {
+          "additionalProperties": false,
+          "properties": {
+            "openRequestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["openRequestId"],
           "type": "object"
         },
         "DeviceTransportKind": {
@@ -45257,6 +45419,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "device_identity_granted",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/DeviceIdentityGrantResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "cancellation_requested",
                   "type": "string"
                 },
@@ -47708,6 +47884,16 @@
             }
           },
           "required": ["transport", "evidence"],
+          "type": "object"
+        },
+        "DeviceIdentityGrantResult": {
+          "additionalProperties": false,
+          "properties": {
+            "openRequestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["openRequestId"],
           "type": "object"
         },
         "DeviceList": {
@@ -58510,6 +58696,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "device_identity_granted",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/DeviceIdentityGrantResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "cancellation_requested",
                   "type": "string"
                 },
@@ -61117,6 +61317,16 @@
             }
           },
           "required": ["transport", "evidence"],
+          "type": "object"
+        },
+        "DeviceIdentityGrantResult": {
+          "additionalProperties": false,
+          "properties": {
+            "openRequestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["openRequestId"],
           "type": "object"
         },
         "DeviceList": {
@@ -68791,6 +69001,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "device_identity_granted",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/DeviceIdentityGrantResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "cancellation_requested",
                   "type": "string"
                 },
@@ -71398,6 +71622,16 @@
             }
           },
           "required": ["transport", "evidence"],
+          "type": "object"
+        },
+        "DeviceIdentityGrantResult": {
+          "additionalProperties": false,
+          "properties": {
+            "openRequestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["openRequestId"],
           "type": "object"
         },
         "DeviceList": {
@@ -83161,6 +83395,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "device_identity_granted",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/DeviceIdentityGrantResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "cancellation_requested",
                   "type": "string"
                 },
@@ -86330,6 +86578,16 @@
             }
           },
           "required": ["transport", "evidence"],
+          "type": "object"
+        },
+        "DeviceIdentityGrantResult": {
+          "additionalProperties": false,
+          "properties": {
+            "openRequestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["openRequestId"],
           "type": "object"
         },
         "DeviceList": {

@@ -224,6 +224,7 @@ pub enum BuiltinAction {
     StateSubscribe,
     SubscriptionClose,
     Authorize,
+    AuthorizeDeviceIdentity,
     Revoke,
     DeviceList,
     DeviceOpen,
@@ -253,7 +254,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 126] = [
+    pub const ALL: [Self; 127] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -353,6 +354,7 @@ impl BuiltinAction {
         Self::StateSubscribe,
         Self::SubscriptionClose,
         Self::Authorize,
+        Self::AuthorizeDeviceIdentity,
         Self::Revoke,
         Self::DeviceList,
         Self::DeviceOpen,
@@ -461,6 +463,7 @@ impl BuiltinAction {
             Self::StateSubscribe => "state.subscribe",
             Self::SubscriptionClose => "subscription.close",
             Self::Authorize => "auth.authorize",
+            Self::AuthorizeDeviceIdentity => "auth.authorizeDeviceIdentity",
             Self::Revoke => "auth.revoke",
             Self::DeviceList => "device.list",
             Self::DeviceOpen => "device.open",
@@ -605,6 +608,7 @@ impl BuiltinAction {
                     | Self::NodeSourceApproveKey
                     | Self::NodeSourceRevokeKey
                     | Self::Authorize
+                    | Self::AuthorizeDeviceIdentity
                     | Self::Revoke
                     | Self::HostShutdown
                     | Self::FileRegister
@@ -612,6 +616,7 @@ impl BuiltinAction {
         let auth = matches!(
             self,
             Self::Authorize
+                | Self::AuthorizeDeviceIdentity
                 | Self::Revoke
                 | Self::HostShutdown
                 | Self::FileRegister
@@ -1284,6 +1289,10 @@ impl BuiltinAction {
             Self::Authorize => {
                 ActionSpec::of_with_dialect::<AuthorizeParams, AuthorizationResult>(meta, dialect)
             }
+            Self::AuthorizeDeviceIdentity => ActionSpec::of_with_dialect::<
+                DeviceIdentityGrantParams,
+                DeviceIdentityGrantResult,
+            >(meta, dialect),
             Self::Revoke => {
                 ActionSpec::of_with_dialect::<RevokeParams, AuthorizationResult>(meta, dialect)
             }

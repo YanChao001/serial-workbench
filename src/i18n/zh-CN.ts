@@ -2828,6 +2828,11 @@ export const zhCN = {
   "websocketConnection.text": "UTF-8 文本",
   "websocketConnection.url": "端点 URL",
   "websocketConnection.peerCertificateSha256": "服务器证书 SHA-256 指纹",
+  "websocketConnection.clientCertificateSha256": "Windows 客户端证书 SHA-256",
+  "websocketConnection.clientCertificateHelp":
+    "选填。使用当前用户个人证书库中证书的 SHA-256 指纹。",
+  "websocketConnection.invalidClientCertificate":
+    "请输入一枚有效的 SHA-256 指纹。",
   "websocketConnection.caCertificate": "专用 CA 证书",
   "websocketConnection.chooseCaCertificate": "选择 CA 文件",
   "websocketConnection.clearCaCertificate": "清除 CA 文件",
@@ -2886,6 +2891,10 @@ export const zhCN = {
     "请输入有效的 JSON 对象，数字须为安全整数。",
   "nativeError.deviceBusy": "设备正在使用或上次操作尚未结束，请稍后重试。",
   "nativeError.hostBusy": "本机服务忙，请稍后重试。",
+  "nativeError.tlsClientIdentityUnavailable":
+    "客户端证书或签名密钥不可用。请在 Windows 个人证书库核对指纹和私钥。",
+  "nativeError.tlsClientIdentityUnused":
+    "对端未请求客户端证书。请检查服务端的双向 TLS 配置。",
   "nativeError.limitExceeded":
     "资源容量已达上限，请检查运行状态并释放不再使用的资源后重试。",
   "nativeError.writeTimeout": "发送等待超时，请查看发送详情后决定是否重试。",

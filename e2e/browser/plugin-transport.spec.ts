@@ -760,6 +760,90 @@ const builtinRfc2217 = {
   driver: "swb.builtin.rfc2217",
 } satisfies DeviceDescriptor;
 
+test("the Windows WSS form binds one system certificate fingerprint to the request", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 540 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", {
+      get: () => "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    });
+  });
+  await seedWorkbenchFixture(page, {
+    device: builtinWebsocket,
+    connectFailure: {
+      code: "TLS_CLIENT_IDENTITY_UNAVAILABLE",
+      message: "Certificate unavailable",
+      retryable: false,
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open WebSocket device", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "WebSocket device",
+    exact: true,
+  });
+  const url = dialog.getByRole("textbox", {
+    name: "Endpoint URL",
+    exact: true,
+  });
+  const identity = dialog.getByRole("textbox", {
+    name: "Windows client certificate SHA-256",
+  });
+  const connect = dialog.getByRole("button", { name: "Connect", exact: true });
+  await expect(identity).toHaveCount(0);
+  await url.fill("wss://gateway.example/device");
+  await identity.fill("A1");
+  await connect.click();
+  await expect(identity).toBeFocused();
+  await expect(identity).toHaveAttribute("aria-invalid", "true");
+  await identity.fill(Array(32).fill("A1").join(":"));
+  await url.fill("ws://gateway.example/device");
+  await connect.click();
+  await expect(identity).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await url.fill("wss://gateway.example/device");
+  await identity.press("Tab");
+  const chooseCa = dialog.getByRole("button", { name: "Choose CA file" });
+  await expect(chooseCa).toBeFocused();
+  await chooseCa.press("Tab");
+  await expect(connect).toBeFocused();
+  await connect.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
+    .toMatchObject([
+      {
+        params: {
+          transportParams: {
+            url: "wss://gateway.example/device",
+            clientCertificateSha256: "a1".repeat(32),
+          },
+        },
+      },
+    ]);
+  await expect(identity).toHaveValue(Array(32).fill("A1").join(":"));
+  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 0.95 });
+  await expect(connect).toBeInViewport({ ratio: 0.95 });
+  await dialog.screenshot({
+    path: info.outputPath("windows-client-certificate-narrow.png"),
+  });
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(identity).toBeVisible();
+  const [urlBox, identityBox] = await Promise.all([
+    url.boundingBox(),
+    identity.boundingBox(),
+  ]);
+  expect(identityBox?.x).toBe(urlBox?.x);
+  expect(identityBox?.width).toBe(urlBox?.width);
+  await dialog.screenshot({
+    path: info.outputPath("windows-client-certificate-wide.png"),
+  });
+});
+
 test("the wide RFC 2217 form keeps the negotiated line settings in the session request", async ({
   page,
 }, info) => {

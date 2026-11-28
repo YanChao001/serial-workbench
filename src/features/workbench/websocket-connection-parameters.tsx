@@ -17,6 +17,7 @@ const initial = {
   sendType: "binary" as WebsocketSendType,
   url: "",
   peerCertificateSha256: "",
+  clientCertificateSha256: "",
   bindAddress: "127.0.0.1",
   port: "",
   path: "/device",
@@ -28,10 +29,12 @@ export function WebsocketConnectionParameters({
   opening,
   error,
   pickCaCertificate,
+  allowWindowsClientCertificate = false,
   onSubmit,
 }: {
   opening: boolean;
   error?: string;
+  allowWindowsClientCertificate?: boolean;
   pickCaCertificate?: (
     signal: AbortSignal,
   ) => Promise<SelectedFileResource | null>;
@@ -47,6 +50,7 @@ export function WebsocketConnectionParameters({
   const [certificatePickFailed, setCertificatePickFailed] = useState(false);
   const certificateRequest = useRef<AbortController | undefined>(undefined);
   const certificateButton = useRef<HTMLButtonElement>(null);
+  const connectionActions = useRef<HTMLDivElement>(null);
   useEffect(() => () => certificateRequest.current?.abort(), []);
   const { role, sendType } = fields;
   const listening = role === "server";
@@ -55,6 +59,14 @@ export function WebsocketConnectionParameters({
   const url = fields.url.trim();
   const fingerprints = fields.peerCertificateSha256.trim();
   const secureUrl = /^wss:\/\//i.test(url);
+  const identity =
+    !listening && allowWindowsClientCertificate
+      ? fields.clientCertificateSha256.trim()
+      : "";
+  const clientCertificateSha256 =
+    /^(?:[0-9a-f]{64}|(?:[0-9a-f]{2}:){31}[0-9a-f]{2})$/i.test(identity)
+      ? identity.replaceAll(":", "").toLowerCase()
+      : undefined;
   const caCertificateRef = listening ? undefined : certificate?.reference;
   const certificateNeedsWss = caCertificateRef !== undefined && !secureUrl;
   const busy = opening || choosingCertificate;
@@ -79,12 +91,25 @@ export function WebsocketConnectionParameters({
           }),
         },
   );
-  const invalid = "error" in endpoint ? endpoint.error : undefined;
-  const signature = JSON.stringify([endpoint, caCertificateRef]);
+  const invalid =
+    "error" in endpoint
+      ? endpoint.error
+      : identity && (!secureUrl || !clientCertificateSha256)
+        ? "clientCertificateSha256"
+        : undefined;
+  const signature = JSON.stringify([
+    endpoint,
+    caCertificateRef,
+    clientCertificateSha256,
+  ]);
   const hostError =
     !opening && !invalid && !certificateNeedsWss && submitted === signature
       ? error
       : undefined;
+  useEffect(() => {
+    if (hostError)
+      connectionActions.current?.scrollIntoView({ block: "nearest" });
+  }, [hostError]);
 
   useUnsavedWork({
     id,
@@ -112,7 +137,7 @@ export function WebsocketConnectionParameters({
     event.preventDefault();
     if (opening || certificateRequest.current) return;
     setAttempted(true);
-    if (!endpoint.role) {
+    if (!endpoint.role || invalid) {
       const input = event.currentTarget.elements.namedItem(invalid ?? "");
       if (input instanceof HTMLInputElement) input.focus();
       return;
@@ -139,6 +164,7 @@ export function WebsocketConnectionParameters({
         sendType: endpoint.sendType,
         url: endpoint.url,
         ...(caCertificateRef && { caCertificateRef }),
+        ...(clientCertificateSha256 && { clientCertificateSha256 }),
         ...(endpoint.peerCertificateSha256 && {
           peerCertificateSha256: endpoint.peerCertificateSha256,
         }),
@@ -305,6 +331,18 @@ export function WebsocketConnectionParameters({
               ),
               t("websocketConnection.fingerprintHelp"),
             )}
+          {allowWindowsClientCertificate &&
+            (secureUrl || fields.clientCertificateSha256) &&
+            field(
+              "clientCertificateSha256",
+              t("websocketConnection.clientCertificateSha256"),
+              t(
+                secureUrl
+                  ? "websocketConnection.invalidClientCertificate"
+                  : "websocketConnection.fingerprintsRequireWss",
+              ),
+              t("websocketConnection.clientCertificateHelp"),
+            )}
           {pickCaCertificate && (secureUrl || certificate) && (
             <div
               role="group"
@@ -364,16 +402,18 @@ export function WebsocketConnectionParameters({
           )}
         </>
       )}
-      {hostError ? (
-        <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {hostError}
-        </p>
-      ) : null}
-      <Button type="submit" disabled={busy} className="justify-self-end">
-        {listening
-          ? t(opening ? "tcpConnection.starting" : "tcpConnection.listen")
-          : t(opening ? "tcpConnection.connecting" : "tcpConnection.connect")}
-      </Button>
+      <div className="grid min-w-0 gap-3" ref={connectionActions}>
+        {hostError ? (
+          <p role="alert" className="text-sm text-destructive wrap-anywhere">
+            {hostError}
+          </p>
+        ) : null}
+        <Button type="submit" disabled={busy} className="justify-self-end">
+          {listening
+            ? t(opening ? "tcpConnection.starting" : "tcpConnection.listen")
+            : t(opening ? "tcpConnection.connecting" : "tcpConnection.connect")}
+        </Button>
+      </div>
     </form>
   );
 }

@@ -67,6 +67,7 @@ import { PluginTransportParameters } from "./plugin-transport-parameters";
 import { TcpConnectionParameters } from "./tcp-connection-parameters";
 import { UdpConnectionParameters } from "./udp-connection-parameters";
 import { WebsocketConnectionParameters } from "./websocket-connection-parameters";
+import { getPlatform } from "@/lib/platform";
 import {
   rfc2217OpenDiagnostic,
   rfc2217OpenDiagnosticText,
@@ -3233,6 +3234,12 @@ export function WorkspaceLayout({
             device={promptDevice.systemName}
             labels={labels}
             opening={opening === promptDevice.deviceId}
+            allowWindowsClientCertificate={
+              !!host.connection &&
+              !host.connection.browser &&
+              !host.connection.lanRoute &&
+              getPlatform() === "windows"
+            }
             pickCaCertificate={
               pickFile &&
               host.connection &&

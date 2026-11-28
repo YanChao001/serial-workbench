@@ -285,6 +285,8 @@ pub struct OpenParams {
     #[specta(type = JsonObject, optional)]
     pub transport_params: Option<JsonObject>,
 }
+pub const WSS_CLIENT_CERTIFICATE_PARAMETER: &str = "clientCertificateSha256";
+pub const BUILTIN_WEBSOCKET_TRANSPORT_ACTION: &str = "swb.builtin.websocket.transport";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OpenResult {

@@ -1932,6 +1932,9 @@ impl Host {
                 }
             }
             BuiltinAction::Authorize => normalize::<AuthorizeParams>(&call.params)?,
+            BuiltinAction::AuthorizeDeviceIdentity => {
+                normalize::<DeviceIdentityGrantParams>(&call.params)?
+            }
             BuiltinAction::Revoke => normalize::<RevokeParams>(&call.params)?,
             BuiltinAction::OperationCancel => normalize::<OperationCancelParams>(&call.params)?,
             action if action.is_device_action() => crate::transmission::normalize(action, &call)?,
@@ -2451,6 +2454,9 @@ impl Host {
                     .map(|grant_revision| {
                         ActionResult::AuthorizationChanged(AuthorizationResult { grant_revision })
                     }),
+                BuiltinAction::AuthorizeDeviceIdentity => devices
+                    .authorize_device_identity(&accepted.actor, decode(&accepted.call.params)?)
+                    .map(ActionResult::DeviceIdentityGranted),
                 BuiltinAction::Revoke => auth
                     .revoke(&accepted.actor, decode(&accepted.call.params)?)
                     .map(|grant_revision| {

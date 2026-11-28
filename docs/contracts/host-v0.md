@@ -135,6 +135,8 @@ Host 在 attach 签发带认证码的 requestContext，内部绑定 hostId、act
 
 共享设置与工作区保存的最终验权、实例代次检查及同步CAS，与同一Host的auth.authorize/auth.revoke按共享提交锁排序。撤权先完成则保存拒绝且revision不变；保存先进入同步提交则完成后撤权才返回，已提交的成功回执保留。候选准备和投影发布不持该授权提交锁。
 
+对于 Windows WSS，`device.open` 的 `transportParams.clientCertificateSha256` 是当前用户个人证书库中客户端叶证书 DER 的 SHA-256，使用 64 位小写十六进制。本机 Control 通过 `auth.authorizeDeviceIdentity` 为已获设备权限的业务主体绑定一次打开，提交客户端、actor、设备、打开请求编号和 Rust 序列化 `OpenParams` 的 SHA-256 摘要。回执确认对应的请求编号。使用授权只驻留在当前 Host 内存，有效期 30 秒，精确匹配后消耗。打开接纳与签名继续复核权限及取消。已结算回执可查，Host 重启后需由本机 Control 新建打开请求及授权。
+
 `workspace.list` 是以执行 Host 为目标的只读目录查询。`params={after?: Id}`，结果为 `WorkspaceListResult={workspaces: WorkspaceSummary[],nextCursor?: Id}`，摘要包含 `scope/name/revision`；`action.query` 的判别包装为 `kind: workspaces`。每页最多扫描 64 个已保存工作区，只返回调用者具有 `metadata.read` 权限的条目，空页仍可能带继续游标。游标是不透明的存储顺序标记，不携带被过滤工作区的标识；客户端不得据其构造资源 Target。目录跨 Host 实例保留，不依赖文档投影是否已注册，列举不隐式打开文档或连接设备。
 `workspace.experiment.export` 和 `workspace.experiment.inspect` 用 `action.query` 通过 Control 调用，目标均为已获元数据读权的工作区。导出参数包含 `workspaceRevision`、解析器包 ID `parsers`、录制引用 `recordings`、绑定序号和显式版本 `firmware`、以及已结算操作 ID `operations`。导出将 `experiment_package` 的 value 保存为版本化 JSON。检查接收 `{json:string}`，返回 `experiment_inspection`。其中的解析器、录制状态数组与包中条目依序对应。录制检查对照 Host 登记的固定引用和摘要，实际记录读取与容器完整性沿用各自授权和验证入口。导出和检查均无需接纳操作，工作区保存继续沿用修订合同。 [实验包类型](../../crates/core/src/experiment.rs) · [专项验收](../acceptance.md#复现实验包sess-09)
 

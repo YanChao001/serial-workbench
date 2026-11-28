@@ -34482,6 +34482,20 @@
                 "additionalProperties": false,
                 "properties": {
                   "kind": {
+                    "const": "device_identity_granted",
+                    "type": "string"
+                  },
+                  "value": {
+                    "$ref": "#/definitions/DeviceIdentityGrantResult"
+                  }
+                },
+                "required": ["kind", "value"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
                     "const": "cancellation_requested",
                     "type": "string"
                   },
@@ -35807,6 +35821,16 @@
               }
             },
             "required": ["transport", "evidence"],
+            "type": "object"
+          },
+          "DeviceIdentityGrantResult": {
+            "additionalProperties": false,
+            "properties": {
+              "openRequestId": {
+                "$ref": "#/definitions/RequestId"
+              }
+            },
+            "required": ["openRequestId"],
             "type": "object"
           },
           "DeviceTransportKind": {
@@ -40206,6 +40230,81 @@
         },
         "required": ["grantRevision"],
         "title": "AuthorizationResult",
+        "type": "object"
+      },
+      "permissions": ["auth.manage"],
+      "revealTarget": {
+        "pageId": "workbench"
+      },
+      "stateScopes": ["host.operations"],
+      "targetKinds": ["host"]
+    },
+    {
+      "actionId": "auth.authorizeDeviceIdentity",
+      "cancellation": "none",
+      "eventTypes": ["operations.changed"],
+      "executionLocation": "resource_host",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "definitions": {
+          "Digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "Id": {
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+            "type": "string"
+          },
+          "RequestId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "properties": {
+          "actorId": {
+            "$ref": "#/definitions/Id"
+          },
+          "clientId": {
+            "$ref": "#/definitions/Id"
+          },
+          "deviceId": {
+            "$ref": "#/definitions/Id"
+          },
+          "openParamsDigest": {
+            "$ref": "#/definitions/Digest"
+          },
+          "openRequestId": {
+            "$ref": "#/definitions/RequestId"
+          }
+        },
+        "required": [
+          "clientId",
+          "actorId",
+          "deviceId",
+          "openRequestId",
+          "openParamsDigest"
+        ],
+        "title": "DeviceIdentityGrantParams",
+        "type": "object"
+      },
+      "kind": "action",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "definitions": {
+          "RequestId": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "properties": {
+          "openRequestId": {
+            "$ref": "#/definitions/RequestId"
+          }
+        },
+        "required": ["openRequestId"],
+        "title": "DeviceIdentityGrantResult",
         "type": "object"
       },
       "permissions": ["auth.manage"],

@@ -957,11 +957,19 @@ cargo test --locked --offline -j1 -p serial-workbench-host --lib device::websock
 
 隔离夹具使用仅在内存打开的合成 PFX。通过公开指纹选择客户端叶证书，由 Windows CNG 完成 TLS 1.3 签名。回环服务端要求并校验客户端证书链，记下实际叶证书指纹，核对收到 `00 FF` 并返回 `ACK`。分别覆盖 ECDSA P-256、P-384、RSA-PSS，并确认三个密钥句柄都拒绝明文导出。夹具在握手之前关闭外层证书库句柄，验证签名器保有该证书上下文。 [Windows 临时证书库](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-pfximportcertstore)
 
-拒绝场景覆盖找不到指纹、服务端专用证书、服务端名称错误、证书解析后撤回授权，以及客户端未提供身份证书。名称错误时应在请求 CNG 签名之前拒绝。当前用户的个人证书库以只读方式检查不存在的指纹，测试身份留在隔离库。产品的本机 Control 授权、WSS 连接与 Raw 收发、系统证书换机重建及导出和日志核对仍待验。
+拒绝场景覆盖找不到指纹、服务端专用证书、服务端名称错误、证书解析后撤回授权，以及客户端未提供身份证书。名称错误时应在请求 CNG 签名之前拒绝。当前用户的个人证书库以只读方式检查不存在的指纹，测试身份留在隔离库。
 
 Windows 本机四项定向测试通过，收据为 `.cache/device-tls/windows-client-identity.log` 和 `windows-client-identity-retest.log`。前期收据 `windows-client-identity-initial.log`、`windows-client-identity-cache.log` 和 `windows-client-identity-curves.log` 保留了临时 CNG 密钥获取和 Windows 对 EC 密钥的算法命名差异。最终复验沿用同一夹具。
 
 Host 全 target 的严格 Clippy 命中与 `main` 一致的 `node_backend/owner.rs` 枚举命名告警。排除 `clippy::enum_variant_names` 后通过。收据为同目录的 `windows-client-identity-clippy.log` 和 `windows-client-identity-clippy-retest.log`。
+
+在独立 Windows 环境给当前用户个人证书库配置可签名的 CNG 客户端证书。用公开叶证书 DER 取得 SHA-256。打开工作台的 WebSocket 主动连接窗，填写 `wss://` 端点和客户端证书指纹，按服务端信任配置选择专用 CA 或系统根。服务端须请求客户端证书，并按独立配置校验证书链。使用真实端点核对客户端指纹、Raw 收发和关闭回执。换证时关闭原连接并填写新指纹，移除旧证书后复验旧指纹。换机重建需要在目标机器重新配置证书和信任，导出与日志中应只出现公开引用。
+
+本机自动化使用上述 Host 库命令，并沿用固定 Node 运行 `native_node_dynamic_transport_opens_bundled_websocket_and_preserves_frames`。产品 Host 通过正常 IPC 验证普通身份不能颁发使用授权、修改端点会失去授权、已授权但查不到系统证书时零新增对端连接。隔离内存证书库测试经同一 Windows WSS 后端收发实际 WebSocket 帧，核对 TX 范围、RX 消息分片及零长度消息、关闭、错误服务端指纹和未发出客户端挑战。后两种在 WebSocket 升级前拒绝。无头浏览器用 `pnpm test:ui e2e/browser/plugin-transport.spec.ts --workers=1` 核对本机 Windows 表单。真实原生窗口里的系统证书查找、签名 Host 的正向 Raw 收发、客户端证书轮换、换机、归档与日志还需独立产品候选。
+
+Windows 本机 7 项定向 Host 测试、固定 Node 26.13.0 签名 IPC 专项和 12 项无头 Chromium 复验通过。后端实测发送 `00 FF`，接收文本 `ACK OK` 和空二进制消息。签名 IPC 的三类身份拒绝场景合计对端零新增连接。短窗核对了键盘提交，以及提交失败后错误和重试按钮同时可见。收据位于 `.cache/device-tls/` 的 `windows-wss-host-test.log`、`windows-wss-signed-ipc.log` 和 `windows-wss-browser-retest.log`，最终宽窄图在 `windows-wss-ui/`。
+
+最终源码的常规 Host 库复验因 LLVM 内存不足中止。待前端构建完成，在同一命令增加 `--config profile.test.package.serial-workbench-host.debug=0` 后七项均通过，见 `windows-wss-host-retest.log` 与 `windows-wss-host-low-debug-retest.log`。Host 全 target Clippy 排除既有枚举告警后通过。Host 契约、Tauri 绑定、TypeScript 和桌面前端构建已核对，收据为 `windows-wss-host-clippy.log`、`windows-wss-contracts-check.log`、`windows-wss-bindings-check.log`、`windows-wss-typecheck-final.log` 和 `windows-wss-desktop-build-final.log`。
 
 #### RFC 2217（NET-06）
 

@@ -95,19 +95,27 @@ impl RegisteredTransport {
         self.handler.normalize_parameters(params)
     }
 
+    pub(crate) fn is_websocket(&self) -> bool {
+        self.handler.package().as_str() == "swb.builtin.websocket"
+            && self.spec().action_id.as_str() == BUILTIN_WEBSOCKET_TRANSPORT_ACTION
+    }
+
+    pub(crate) fn is_signed_websocket(&self) -> bool {
+        self.is_websocket()
+            && crate::node_packages::is_current_websocket_archive(self.handler.archive_sha256())
+    }
+
     pub(crate) fn websocket_ca_reference(
         &self,
         params: &JsonObject,
     ) -> HostResult<Option<ObjectRef>> {
-        if self.handler.package().as_str() != "swb.builtin.websocket"
-            || self.spec().action_id.as_str() != "swb.builtin.websocket.transport"
-        {
+        if !self.is_websocket() {
             return Ok(None);
         }
         let Some(reference) = params.get("caCertificateRef") else {
             return Ok(None);
         };
-        if !crate::node_packages::is_current_websocket_archive(self.handler.archive_sha256()) {
+        if !self.is_signed_websocket() {
             return Err(HostError::new(
                 "PERMISSION_DENIED",
                 "CA import requires the signed WebSocket transport",

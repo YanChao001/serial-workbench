@@ -12,19 +12,22 @@ use std::{
     mem::size_of,
     ptr::{self, NonNull},
     slice,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use windows_sys::{
     Win32::Security::Cryptography::*,
     core::{PCWSTR, w},
 };
 
-type CheckAuthorization = Arc<dyn Fn() -> HostResult<()> + Send + Sync>;
+pub(super) type CheckAuthorization = Arc<dyn Fn() -> HostResult<()> + Send + Sync>;
 
-struct CertificateStore(HCERTSTORE);
+pub(super) struct CertificateStore(HCERTSTORE);
 
 impl CertificateStore {
-    fn current_user() -> HostResult<Self> {
+    pub(super) fn current_user() -> HostResult<Self> {
         // SAFETY: MY 是以 NUL 结尾的静态 UTF-16 系统证书库名。
         let store = unsafe {
             CertOpenStore(
@@ -47,25 +50,28 @@ impl CertificateStore {
         Ok(Self(store))
     }
 
-    fn identity(
+    pub(super) fn identity(
         &self,
         fingerprint: &[u8; 32],
         authorize: CheckAuthorization,
-    ) -> HostResult<CertifiedKey> {
+    ) -> HostResult<(CertifiedKey, Arc<AtomicBool>)> {
         authorize()?;
         let certificate = self.find(fingerprint)?;
         let chain = self.client_chain(&certificate)?;
         authorize()?;
         let key = KeyHandle::acquire(certificate)?;
         let algorithm = key.algorithm()?;
-        Ok(CertifiedKey::new(
+        let signed = Arc::new(AtomicBool::new(false));
+        let key = CertifiedKey::new(
             chain,
             Arc::new(WindowsSigningKey {
-                handle: Arc::new(Mutex::new(key)),
+                handle: Arc::new(Mutex::new(Some(key))),
                 algorithm,
                 authorize,
+                signed: signed.clone(),
             }),
-        ))
+        );
+        Ok((key, signed))
     }
 
     fn find(&self, fingerprint: &[u8; 32]) -> HostResult<CertificateContext> {
@@ -141,6 +147,39 @@ impl Drop for CertificateContext {
     fn drop(&mut self) {
         // SAFETY: 对象持有 Windows 返回的一个证书上下文引用。
         unsafe { CertFreeCertificateContext(self.0.as_ptr()) };
+    }
+}
+
+pub(super) fn is_ca_certificate(bytes: &[u8]) -> bool {
+    // SAFETY: 证书字节在调用期间有效。成功后上下文持有解析数据。
+    let raw = unsafe {
+        CertCreateCertificateContext(X509_ASN_ENCODING, bytes.as_ptr(), bytes.len() as u32)
+    };
+    let Some(raw) = NonNull::new(raw) else {
+        return false;
+    };
+    let certificate = CertificateContext(raw);
+    // SAFETY: 上下文持有证书的结构与扩展。解码固定大小的基本约束。
+    unsafe {
+        let info = &*certificate.0.as_ref().pCertInfo;
+        let Some(extension) =
+            CertFindExtension(szOID_BASIC_CONSTRAINTS2, info.cExtension, info.rgExtension).as_ref()
+        else {
+            return false;
+        };
+        let mut constraints = CERT_BASIC_CONSTRAINTS2_INFO::default();
+        let mut size = size_of::<CERT_BASIC_CONSTRAINTS2_INFO>() as u32;
+        CryptDecodeObjectEx(
+            X509_ASN_ENCODING,
+            X509_BASIC_CONSTRAINTS2,
+            extension.Value.pbData,
+            extension.Value.cbData,
+            0,
+            ptr::null(),
+            ptr::from_mut(&mut constraints).cast(),
+            &mut size,
+        ) != 0
+            && constraints.fCA != 0
     }
 }
 
@@ -337,9 +376,10 @@ enum KeyAlgorithm {
 }
 
 struct WindowsSigningKey {
-    handle: Arc<Mutex<KeyHandle>>,
+    handle: Arc<Mutex<Option<KeyHandle>>>,
     algorithm: KeyAlgorithm,
     authorize: CheckAuthorization,
+    signed: Arc<AtomicBool>,
 }
 
 impl Debug for WindowsSigningKey {
@@ -363,6 +403,7 @@ impl SigningKey for WindowsSigningKey {
             scheme: *scheme,
             handle: self.handle.clone(),
             authorize: self.authorize.clone(),
+            signed: self.signed.clone(),
         }))
     }
 
@@ -376,8 +417,9 @@ impl SigningKey for WindowsSigningKey {
 
 struct WindowsSigner {
     scheme: SignatureScheme,
-    handle: Arc<Mutex<KeyHandle>>,
+    handle: Arc<Mutex<Option<KeyHandle>>>,
     authorize: CheckAuthorization,
+    signed: Arc<AtomicBool>,
 }
 
 impl Debug for WindowsSigner {
@@ -399,8 +441,14 @@ impl Signer for WindowsSigner {
         };
         let hash = digest::digest(digest, message);
         let hash = hash.as_ref();
-        let key = self.handle.lock().map_err(|_| signing_failed())?;
         (self.authorize)().map_err(|_| signing_failed())?;
+        // 一个 TLS 握手仅能签名一次。结束签名后释放系统句柄。
+        let key = self
+            .handle
+            .lock()
+            .map_err(|_| signing_failed())?
+            .take()
+            .ok_or_else(signing_failed)?;
         let signature = match self.scheme {
             RSA_PSS_SHA256 | RSA_PSS_SHA384 | RSA_PSS_SHA512 => {
                 let padding = BCRYPT_PSS_PADDING_INFO {
@@ -416,6 +464,7 @@ impl Signer for WindowsSigner {
             _ => Err(signing_failed()),
         }?;
         (self.authorize)().map_err(|_| signing_failed())?;
+        self.signed.store(true, Ordering::Release);
         Ok(signature)
     }
 
@@ -459,4 +508,4 @@ fn signing_failed() -> Error {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
