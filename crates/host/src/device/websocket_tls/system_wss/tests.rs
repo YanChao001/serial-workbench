@@ -20,35 +20,56 @@ fn parameters(
 #[tokio::test]
 #[cfg(windows)]
 async fn windows_identity_wss_exchanges_frames_and_releases_socket() {
-    check_wss_exchange("p256").await;
+    check_wss_exchange("p256", IdentitySource::Memory).await;
 }
 
 #[tokio::test]
-#[cfg(not(windows))]
 #[ignore = "Requires the synthetic loopback client identities in the current user's system provider"]
 async fn installed_system_identity_wss_exchanges_frames_and_releases_socket() {
     for identity in ["p256", "p384", "rsa"] {
-        check_wss_exchange(identity).await;
+        check_wss_exchange(identity, IdentitySource::Installed).await;
+        println!(
+            "installed_wss platform={} identity={identity} peer_certificate_verified=true tx=00ff rx_fragments=true empty_message=true closed=true",
+            std::env::consts::OS
+        );
     }
-    check_rejections().await;
+    check_rejections(IdentitySource::Installed).await;
+    println!("installed_wss wrong_peer_fingerprint_signed=false unchallenged_signed=false");
+}
+
+#[derive(Clone, Copy)]
+enum IdentitySource {
+    Installed,
+    #[cfg(windows)]
+    Memory,
 }
 
 fn load_identity(
     case: serde_json::Value,
     check: CheckAuthorization,
     #[cfg_attr(not(target_os = "linux"), allow(unused_variables))] runtime: &Handle,
+    #[cfg_attr(not(windows), allow(unused_variables))] source: IdentitySource,
 ) -> HostResult<(CertifiedKey, Arc<AtomicBool>)> {
     let selected = fingerprint(&case);
     #[cfg(windows)]
-    return super::super::windows_identity::tests::temporary_store(&case)
-        .identity(&selected, check);
+    {
+        let store = match source {
+            IdentitySource::Installed => CertificateStore::current_user()?,
+            IdentitySource::Memory => super::super::windows_identity::tests::temporary_store(&case),
+        };
+        store.identity(&selected, check)
+    }
     #[cfg(target_os = "macos")]
-    return macos_identity::client_identity(&selected, check);
+    {
+        macos_identity::client_identity(&selected, check)
+    }
     #[cfg(target_os = "linux")]
-    linux_identity::client_identity(&selected, check, runtime)
+    {
+        linux_identity::client_identity(&selected, check, runtime)
+    }
 }
 
-async fn check_wss_exchange(case: &str) {
+async fn check_wss_exchange(case: &str, source: IdentitySource) {
     let fixture = fixture();
     let case = fixture["identities"][case].clone();
     let selected = fingerprint(&case);
@@ -58,7 +79,7 @@ async fn check_wss_exchange(case: &str) {
     let check: CheckAuthorization = Arc::new(|| Ok(()));
     let runtime = Handle::current();
     let owner = tokio::task::spawn_blocking(move || {
-        let (identity, signed) = load_identity(case, check.clone(), &runtime).unwrap();
+        let (identity, signed) = load_identity(case, check.clone(), &runtime, source).unwrap();
         let mut backend =
             open(check.clone(), parameters, identity, signed, check, runtime).unwrap();
         assert_eq!(
@@ -129,10 +150,10 @@ async fn check_wss_exchange(case: &str) {
 #[tokio::test]
 #[cfg(windows)]
 async fn wrong_pin_and_missing_client_challenge_never_upgrade() {
-    check_rejections().await;
+    check_rejections(IdentitySource::Memory).await;
 }
 
-async fn check_rejections() {
+async fn check_rejections(source: IdentitySource) {
     let fixture = fixture();
     let case = &fixture["identities"]["p256"];
     for request_client_auth in [true, false] {
@@ -149,7 +170,7 @@ async fn check_rejections() {
         let runtime = Handle::current();
         let case = case.clone();
         let owner = tokio::task::spawn_blocking(move || {
-            let (identity, signed) = load_identity(case, check.clone(), &runtime).unwrap();
+            let (identity, signed) = load_identity(case, check.clone(), &runtime, source).unwrap();
             let observed = signed.clone();
             let error = open(check.clone(), parameters, identity, signed, check, runtime)
                 .err()

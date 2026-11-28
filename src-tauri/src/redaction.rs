@@ -4,6 +4,13 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
+const SECRET_FIELDS: &str = r"token|password|secret|credential|pairing[_ -]?code|api[_-]?key";
+const TLS_FIELDS: &str = concat!(
+    r"(?:pkcs[_ #-]?11[_ -]?|token[_ -]?)?pin(?:[_ -]?value)?",
+    r"|private[_ -]?key(?:[_ -]?(?:pem|der|base64|bytes))?",
+    r"|(?:pfx|pkcs[_ #-]?12)(?:[_ -]?(?:base64|bytes|password))?",
+);
+
 pub fn redact(text: &str) -> String {
     static PRIVATE_KEY: OnceLock<Regex> = OnceLock::new();
     let keys = PRIVATE_KEY.get_or_init(|| {
@@ -13,8 +20,10 @@ pub fn redact(text: &str) -> String {
     let without_keys = keys.replace_all(text, "[private key omitted]");
     static ESCAPED_SECRET: OnceLock<Regex> = OnceLock::new();
     let escaped = ESCAPED_SECRET.get_or_init(|| {
-        Regex::new(r#"(?i)(\\["'](?:token|password|secret|credential|pairing[_ -]?code|api[_-]?key)\\["'][ \t]*:[ \t]*\\["'])[^\r\n]*"#)
-            .expect("valid escaped secret redaction pattern")
+        Regex::new(&format!(
+            r#"(?i)(\\["'](?:{SECRET_FIELDS}|{TLS_FIELDS})\\["'][ \t]*:[ \t]*(?:\\["']|\[))[^\r\n]*"#
+        ))
+        .expect("valid escaped secret redaction pattern")
     });
     let without_escaped = escaped.replace_all(&without_keys, "$1[redacted]");
     static URL_PATTERN: OnceLock<Regex> = OnceLock::new();
@@ -41,14 +50,18 @@ pub fn redact(text: &str) -> String {
     let sanitized_authorization = authorization.replace_all(&sanitized_urls, "$1[redacted]");
     static SECRET_PATTERN: OnceLock<Regex> = OnceLock::new();
     let pattern = SECRET_PATTERN.get_or_init(|| {
-        Regex::new(concat!(
-            r"(?i)",
-            // 凭据的 HEX 字节可含空白。保留尾部分隔符，避免把下一个键名当作字节。
-            r#"(?P<grouped>credential["']?(?:[ \t\x0C]*[:=][ \t\x0C]*|[ \t\x0C]+))"#,
-            r"[0-9a-f]+(?:[ \t\x0C]+[0-9a-f]+)+(?P<boundary>\z|[^\w=])|",
-            // 引号中的空格、转义引号与日志截断后的未闭合值都需完整脱敏。
-            r#"(?P<standard>bearer\s+|(?:token|password|secret|credential|pairing[_ -]?code|api[_-]?key)["']?(?:\s*[:=]\s*|\s+))"#,
-            r#"(?:"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?|[^\s&"']+)"#,
+        Regex::new(&format!(
+            concat!(
+                r"(?i)",
+                // 凭据 HEX 可分组。保留尾部分隔符，避免把相邻键名当作字节。
+                r#"(?P<grouped>credential["']?(?:[ \t\x0C]*[:=][ \t\x0C]*|[ \t\x0C]+))"#,
+                r"[0-9a-f]+(?:[ \t\x0C]+[0-9a-f]+)+(?P<boundary>\z|[^\w=])|",
+                // TLS 标签之后有值分隔符时才处理，保留描述性日志。
+                r#"(?P<standard>bearer\s+|(?:{common})["']?(?:\s*[:=]\s*|\s+)|\b(?:{tls})["']?[ \t]*[:=][ \t]*)"#,
+                r#"(?:"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?|\[[^\]\r\n]*\]?|[^\s&"']+)"#,
+            ),
+            common = SECRET_FIELDS,
+            tls = TLS_FIELDS,
         ))
         .expect("valid secret redaction pattern")
     });
@@ -163,5 +176,40 @@ mod tests {
         let input = "prefix\n-----BEGIN OPENSSH PRIVATE KEY-----\nfixture-key\n-----END OPENSSH PRIVATE KEY-----\nsuffix";
         assert_eq!(redact(input), "prefix\n[private key omitted]\nsuffix");
         assert!(!redact("-----BEGIN PRIVATE KEY-----\nclipped-key").contains("clipped-key"));
+    }
+
+    #[test]
+    fn tls_credentials_are_omitted_and_certificate_fingerprints_remain() {
+        let public = "12".repeat(32);
+        let input = format!(
+            r#"{{"clientCertificateSha256":"{public}","peerCertificateSha256":["{public}"],"privateKeyBase64":"test-key-bytes","pfx":"test-container","pkcs11Pin":"test-token-pin"}}"#
+        );
+        let redacted = redact(&input);
+        assert_eq!(redacted.matches(&public).count(), 2);
+        for secret in ["test-key-bytes", "test-container", "test-token-pin"] {
+            assert!(
+                !redacted.contains(secret),
+                "TLS credential remained visible"
+            );
+        }
+        for input in [
+            r#"PKCS#11 PIN="test pin value""#,
+            r#"pin-value=test-token-pin"#,
+            r#"pkcs12Base64=test-pfx-data"#,
+            r#"nested {\"private_key_der\":\"test-key-data\"}"#,
+            r#"nested {\"PFX\":\"test-pfx-data\"}"#,
+            r#"nested {\"pin\":\"test-token-pin\"}"#,
+        ] {
+            assert!(
+                !redact(input).contains("test"),
+                "TLS credential remained visible"
+            );
+        }
+        assert_eq!(
+            redact("privateKeyBytes=[91, 92, 93] error=unavailable"),
+            "privateKeyBytes=[redacted] error=unavailable",
+        );
+        assert!(!redact(r#"nested {\"pfxBytes\":[91, 92, 93]}"#).contains("91, 92, 93"));
+        assert_eq!(redact("PKCS#11 PIN required"), "PKCS#11 PIN required");
     }
 }

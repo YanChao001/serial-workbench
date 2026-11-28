@@ -73,6 +73,8 @@ macOS 工作台接通当前用户文件型钥匙串中的客户端身份，经�
 
 Linux 工作台接通系统 p11-kit 提供方。令牌签名复用 WSS 一次性授权，需认证的令牌可用硬件认证或当前用户 Secret Service 中的 PIN。Windows 上使用 Zig 0.15.2 完成 Linux x86_64 Host 全 target 交叉 Clippy，14 项无头 Chromium 通过。Linux 和 macOS 新增同一实际系统身份的回环用例。隔离 Windows 安装身份、Linux 与 macOS 原生令牌、跨机重建、诊断包和正式发行仍待验。 [Linux 系统客户端身份验收](./acceptance.md#linux-系统客户端身份net-08sec-05)
 
+Windows 共用原生回环现可用个人证书库中已安装的三个合成客户端身份运行。本机缺少可直接启动的 Windows Sandbox，安装身份的正向试验留待独立环境。无头桌面诊断复现了 PIN、PFX 和私钥字段残留，修复后复验日志读取、脱敏和原子保存，公开 SHA-256 指纹继续可用于排错。真实窗口保存与实际跨机重建仍待验。 [Windows 身份回环](./acceptance.md#windows-系统客户端身份net-08sec-05) · [诊断包验收](./acceptance.md#桌面诊断包diag-06)
+
 ### Windows 本地验收优先
 
 当前主线优先完成 M1–M6 在 Windows 上的功能开发和本地验收。按需求依赖推进，使用现有共享实现和平台适配接口。macOS 与 Linux 的代码可以随 Windows 功能同步实现，这两个平台的测试及验收统一排到后续阶段。

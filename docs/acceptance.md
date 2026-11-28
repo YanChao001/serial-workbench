@@ -983,6 +983,14 @@ cargo test --locked --offline -j1 --config profile.test.package.serial-workbench
 
 同一候选的七项 TLS 库测试和原有签名 IPC 回归通过。回归核对普通 WebSocket 双角色、专用 CA 和系统身份拒绝，使用生产证书查找入口。收据为 `windows-wss-credential-lib.log` 和 `windows-wss-credential-signed-regression.log`。Host 全 target Clippy 排除既有枚举告警后通过，见 `windows-wss-credential-clippy.log`。
 
+Windows 系统库回环可在独立 Windows 用户环境运行。从 [合成夹具](../scripts/test-fixtures/device-websocket-windows-client.json)的 `identities.p256.pfx`、`identities.p384.pfx` 和 `identities.rsa.pfx` 解码测试 PFX。将 `$fixturePath` 设为解码后的文件路径，逐一导入，再运行[系统身份回环](#系统身份回环net-08sec-05)。测试密码为 `loopback-test-only`。临时 PFX 和证书库随隔离环境清理。 [Certutil 导入参数](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certutil#importpfx)
+
+```powershell
+certutil.exe -user -p loopback-test-only -csp 'Microsoft Software Key Storage Provider' -importPFX My $fixturePath 'NoExport,NoRoot,NoChain'
+```
+
+本机查询 Windows 可选功能时系统要求管理员权限，且没有可执行的 Windows Sandbox 或 `.wsb` 文件关联。使用已安装身份的原生回环保留为独立 Windows 环境取证。
+
 #### macOS 系统客户端身份（NET-08、SEC-05）
 
 在独立 macOS 用户环境，将测试客户端身份装入当前用户文件型钥匙串搜索列表，并允许候选 Host 在无交互下使用签名密钥。源证书的叶 DER SHA-256 即连接参数。复用 Windows 专项的回环对端、Raw、录制和两机重建步骤。分别核对 P-256、P-384、P-521 和 RSA-PSS 的握手与发送回执。增加已锁钥匙串、未获密钥访问、证书仅用于服务端、过期证书以及缺少客户端证书挑战的用例。拒绝时观察钥匙串提示窗、对端连接与 WebSocket 升级次数。默认系统信任和专用 CA 各连接一次，再替换服务端叶指纹复验拒绝。真机改用已签名的候选程序和分别配置身份的机器，记录证书轮换、公开配置导入和诊断包中有无私钥材料。 [Apple 钥匙串 API](https://developer.apple.com/documentation/Technotes/tn3137-on-mac-keychains)
@@ -1006,17 +1014,21 @@ secret-tool store --label="Serial Workbench PKCS#11 PIN" \
   token-model "$token_model" token-serial "$token_serial"
 ```
 
-Linux 和 macOS 共用原生提供方回环用例。在隔离用户环境装入 [合成测试身份](../scripts/test-fixtures/device-websocket-windows-client.json)的 P-256、P-384 与 RSA 证书和对应密钥。Linux 令牌中的每对证书和密钥使用不同对象 ID。macOS 钥匙串应允许正在运行用例的进程签名。用例经真实平台适配器和共享 WSS 后端核对对端收到预期证书和 `00 FF`，以及 Host 收到文本分片、空消息并完成关闭。错误服务端指纹和未发客户端证书挑战均应在签名及 WebSocket 升级前拒绝。
-
-```sh
-cargo test --locked --offline -j1 -p serial-workbench-host --lib installed_system_identity_wss_exchanges_frames_and_releases_socket -- --ignored --nocapture
-```
-
 Linux 产品验收再验证硬件受保护认证、锁定或缺少 PIN 条目、插拔、令牌上两条并行连接、默认系统信任与专用 CA 切换及证书轮换。复用 [Windows 签名 Host 的场景](#windows-系统客户端身份net-08sec-05)，检查从公开配置跨机重建以及录制、诊断包与日志中的凭据边界。原生令牌、桌面与发行候选须按实际环境取证。
 
 Windows 工作区使用 SHA-256 校验过的 Zig 0.15.2 提供 Linux C 工具链。将 `CC_x86_64_unknown_linux_gnu` 设为 `zig cc -target x86_64-linux-gnu.2.35`，归档器使用 LLVM，设置 `CRATE_CC_NO_DEFAULTS=1` 及目标 CFLAGS `-fPIC` 后运行 `cargo clippy --locked --offline -j1 --target x86_64-unknown-linux-gnu -p serial-workbench-host --all-targets -- -D warnings -A clippy::enum_variant_names`。静态检查通过，收据为 `.cache/device-tls/linux-pkcs11-host-clippy-final.log`。14 项无头 Chromium 通过，其中 Linux 工作台验证指纹字段、宽窄窗、拒绝明文端点、输入保留和键盘提交，见 `linux-pkcs11-ui.log`。
 
 共享 TLS 代码在 Windows 复验通过 8 项库测试与两项固定 Node 的签名 Host 专项。正向用例对端实际收到 `00 FF`，日志记录第 2 代会话、重新配置后的第二 Host、公开引用和录制导出。不合法输入与测试私钥标记均未留在操作库。接纳回归复验普通 WebSocket 双角色、专用 CA、仅限本机 Control 发放授权、修改端点导致授权失效和缺少系统身份时对端零连接。收据位于 `.cache/device-tls/` 的 `linux-pkcs11-windows-tests.log`、`linux-pkcs11-windows-signed.log` 和 `linux-pkcs11-windows-admission.log`。
+
+#### 系统身份回环（NET-08、SEC-05）
+
+在隔离用户环境装入 [合成测试身份](../scripts/test-fixtures/device-websocket-windows-client.json)的 P-256、P-384 与 RSA 证书和对应密钥。Windows 使用当前用户的个人证书库，由 CNG 软件提供方持有密钥。Linux 令牌中的每对证书和密钥使用不同对象 ID。macOS 钥匙串应允许正在运行用例的进程签名。用例经真实平台适配器和共享 WSS 后端核对对端收到预期证书和 `00 FF`，以及 Host 收到文本分片、空消息并完成关闭。错误服务端指纹和未发客户端证书挑战均应在签名及 WebSocket 升级前拒绝。
+
+```sh
+cargo test --locked --offline -j1 -p serial-workbench-host --lib installed_system_identity_wss_exchanges_frames_and_releases_socket -- --ignored --nocapture
+```
+
+Windows 通过 8 项普通 TLS 库测试与固定 Node 签名 Host 回归。Host 测试首次在 LLVM 阶段内存不足，关闭增量构建并为 Host 设置 `debug=0` 和 `codegen-units=64` 后复验通过。收据位于 `.cache/device-tls/` 的 `tls-installed-fixture-windows.log`、`tls-installed-fixture-windows-retest.log` 和 `tls-installed-fixture-windows-signed.log`。Linux x86_64 与 macOS Apple arm64 的 Host 全目标交叉 Clippy 通过，收据为同目录的 `tls-installed-fixture-linux-clippy.log` 和 `tls-installed-fixture-macos-clippy.log`。使用系统已安装身份的回环保留为三平台专项待验。
 
 #### RFC 2217（NET-06）
 
@@ -1384,6 +1396,8 @@ HEX 草稿或自定义行尾输入奇数个数字、非法字母及补充平面�
 在速查中修改快速操作、设置、侧栏或全屏的绑定。核对冲突提示、应用新绑定、重新加载、取消与恢复默认键位。F1、Escape 和会话发送键沿用固定作用域。
 
 ### 桌面诊断包（DIAG-06）
+
+NET-08 与 SEC-05 的 Windows 无头回归使用合成 PFX、PIN 和私钥字段。修复前，脱敏和保存用例均复现凭据残留。修复后使用正式日志尾部采集、共用脱敏和原子写入，实际读取保存的 JSON，核对预览字节、公开 SHA-256 指纹和普通失败说明。PIN、PFX、私钥 Base64 与 PEM 正文均未出现。脱敏和诊断各 5 项通过。收据在 `.cache/device-tls/` 的 `tls-diagnostics-before-low-debug.log`、`tls-redaction-after.log` 和 `tls-diagnostics-after.log`。首次编译命中 Windows 页文件错误，复验对桌面和 Host 两个包设置了 `profile.test.package.*.debug=0`。
 
 在诊断页展开报告，核对 JSON 包的 `formatVersion`、采集时间、系统名称和架构、应用与 Tauri 版本、已提交配置修订和日志尾部。保存并逐字节比对预览。用独立 profile 的应用日志核对记录首行的配对码与凭据脱敏，以及截断半行和续行的排除。取消系统保存后可以重试，保存使用本次预览，源日志保持原样。真实对话框按桌面边界安排。
 
