@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { builtinAutomation } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 for (const narrow of [false, true]) {
@@ -152,3 +154,120 @@ for (const narrow of [false, true]) {
     },
   );
 }
+
+test("records a credential as a portable slot between ordinary sends", async ({
+  page,
+}, info) => {
+  const action = builtinAutomation.contributes.actions.find(
+    ({ actionId }) => actionId === "swb.builtin.automation.sequence",
+  );
+  if (!validateActionSpec(action))
+    throw new Error("Missing signed command-sequence action");
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready" },
+    manualSendReceipts: true,
+    device: {
+      deviceId: "credential-recorder-test",
+      hostId: "workbench-gui-host",
+      systemName: "COM4",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+      capabilities: session().capabilities,
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open COM4", exact: true }).click();
+  const credential = page.getByRole("button", {
+    name: "Send credential",
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", {
+    name: "Send credential",
+    exact: true,
+  });
+  await credential.click();
+  await dialog.getByLabel("Local credential name").fill("device-login");
+  await dialog.getByRole("button", { name: "Create local credential" }).click();
+  await dialog.getByLabel("Credential bytes (HEX)").fill("C0 BF");
+  await dialog.getByRole("button", { name: "Save credential" }).click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Credential saved on this computer.",
+  );
+  await page.keyboard.press("Escape");
+
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const composer = sender.getByRole("textbox", { name: "Send draft" });
+  const send = sender.getByRole("button", { name: "Send", exact: true });
+  const recorder = sender.getByRole("button", {
+    name: "Record manual sends",
+    exact: true,
+  });
+  await recorder.click();
+  await page
+    .getByRole("button", { name: "Start recording", exact: true })
+    .click();
+  await composer.fill("A");
+  await send.click();
+  await recorder.click();
+  await expect(page.getByText("Confirmed sends: 1.")).toBeVisible();
+  await recorder.press("Escape");
+
+  await credential.click();
+  await dialog.getByRole("button", { name: "Review send…" }).click();
+  await page
+    .getByRole("button", { name: "Confirm credential send", exact: true })
+    .click();
+  await expect(dialog.getByRole("status")).toHaveText("2 bytes accepted.");
+  await page.keyboard.press("Escape");
+  await composer.fill("B");
+  await send.click();
+  await recorder.click();
+  await page
+    .getByRole("button", { name: "Stop recording", exact: true })
+    .click();
+  await expect(page.getByText("Confirmed sends: 3.")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Review in command sequence" })
+    .click();
+
+  const sequence = page.getByRole("dialog", {
+    name: "Command sequence",
+    exact: true,
+  });
+  const definition = await sequence
+    .getByRole("textbox", { name: "Sequence definition (JSON)" })
+    .inputValue();
+  expect(JSON.parse(definition)).toMatchObject({ version: 3 });
+  expect(definition).toContain('"input": "recorded_credential_2"');
+  expect(definition).not.toContain("device-login");
+  expect(definition).not.toContain("C0 BF");
+  expect(definition).not.toContain("C0BF");
+  expect(definition).not.toContain("wL8=");
+  await expect(sequence.getByText("Send 41", { exact: true })).toBeVisible();
+  await expect(
+    sequence.getByText("Send credential input recorded_credential_2", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(sequence.getByText("Send 42", { exact: true })).toBeVisible();
+  await expect(
+    sequence.getByRole("button", { name: "Run sequence" }),
+  ).toBeDisabled();
+  await sequence.getByRole("button", { name: "Save JSON" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.savedTextExports))
+    .toEqual([{ name: "command-sequence.json", content: definition }]);
+  expect(
+    await page.evaluate(
+      (id) => ({
+        credentialWrites: window.workbenchFixture.credentialWrites.length,
+        runs: window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ).length,
+      }),
+      action.actionId,
+    ),
+  ).toEqual({ credentialWrites: 1, runs: 0 });
+  await sequence.screenshot({
+    path: info.outputPath("credential-slot-preview.png"),
+  });
+});

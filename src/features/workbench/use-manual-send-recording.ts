@@ -159,5 +159,27 @@ export function useManualSendRecording(
     );
   };
 
-  return { snapshot, start, stop, discard, observe, observeFile };
+  function observeCredential(
+    writeWaitMs: string,
+    send: () => Promise<Operation>,
+  ) {
+    return observeAction(
+      (recording) =>
+        recording.addCredential(performance.now(), Number(writeWaitMs)),
+      (recording, index, admitted, settled) => {
+        recording.settleCredential(index, admitted, settled, performance.now());
+      },
+      send,
+    );
+  }
+
+  return {
+    snapshot,
+    start,
+    stop,
+    discard,
+    observe,
+    observeFile,
+    observeCredential,
+  };
 }

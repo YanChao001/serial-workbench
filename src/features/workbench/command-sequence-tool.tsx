@@ -140,6 +140,17 @@ function Plan({
             <span>
               {t("commandSequence.previewDelay", { ms: step.milliseconds })}
             </span>
+          ) : step.kind === "credential" ? (
+            <div className="wrap-anywhere">
+              <span>
+                {t("commandSequence.previewCredential", { name: step.input })}
+              </span>
+              <p className="text-muted-foreground">
+                {t("commandSequence.previewWriteWait", {
+                  ms: step.writeWaitMs,
+                })}
+              </p>
+            </div>
           ) : step.kind === "file" ? (
             <div className="wrap-anywhere">
               <span>
@@ -312,6 +323,8 @@ export function CommandSequenceTool({
     () => preview(definition),
     [definition],
   );
+  const requiresCredentialExecution =
+    plan?.some((step) => step.kind === "credential") ?? false;
   const values =
     provided?.definition === definition ? provided.values : undefined;
   const requiredFiles = useMemo(() => {
@@ -467,7 +480,8 @@ export function CommandSequenceTool({
     if (
       !access ||
       !actionId ||
-      (!recoveryPending && (!runtimeDefinition || !filesReady)) ||
+      (!recoveryPending &&
+        (requiresCredentialExecution || !runtimeDefinition || !filesReady)) ||
       busy ||
       command.current ||
       fileRequest.current
@@ -1072,6 +1086,11 @@ export function CommandSequenceTool({
           )}
         </div>
       </div>
+      {requiresCredentialExecution && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("commandSequence.credentialUnavailable")}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -1079,7 +1098,10 @@ export function CommandSequenceTool({
           disabled={
             !access ||
             !actionId ||
-            (!recoveryPending && (!runtimeDefinition || !filesReady)) ||
+            (!recoveryPending &&
+              (requiresCredentialExecution ||
+                !runtimeDefinition ||
+                !filesReady)) ||
             busy
           }
           onClick={() => void start()}

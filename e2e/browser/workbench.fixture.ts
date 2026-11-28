@@ -772,6 +772,8 @@ export async function seedWorkbenchFixture(
       diagnosticLogs,
     } = JSON.parse(raw) as typeof fixturePayload;
     let automationOperation: Operation | undefined;
+    let manualTxEnd = 0;
+    const credentialRanges = new Map<string, { start: string; end: string }>();
     let scriptDebugSnapshot: ScriptDebugSnapshot | undefined;
     let releaseDebugRead: (() => void) | undefined;
     let operationPosition = 0;
@@ -1584,8 +1586,14 @@ export async function seedWorkbenchFixture(
                 message: "Missing credential",
                 retryable: false,
               };
-            if (!fixture.credentialWrites.includes(intent.requestId))
+            let sourceRange = credentialRanges.get(intent.requestId);
+            if (!sourceRange) {
+              const start = String(manualTxEnd);
+              manualTxEnd += saved.bytes;
+              sourceRange = { start, end: String(manualTxEnd) };
+              credentialRanges.set(intent.requestId, sourceRange);
               fixture.credentialWrites.push(intent.requestId);
+            }
             if (
               loseFirstCredentialReply &&
               fixture.credentialSends.length === 1
@@ -1610,7 +1618,7 @@ export async function seedWorkbenchFixture(
                 kind: "credential_tx",
                 value: {
                   outcome: "accepted",
-                  sourceRange: { start: "0", end: String(saved.bytes) },
+                  sourceRange,
                   acceptedRanges: [{ start: "0", end: String(saved.bytes) }],
                   unknownRanges: [],
                 },
@@ -2939,12 +2947,9 @@ export async function seedWorkbenchFixture(
                     throw new Error("Missing manual session identity");
                   fixture.sentBytes.push(bytesBase64);
                   const operationId = "manual-tx-" + fixture.sentBytes.length;
-                  const end = fixture.sentBytes.reduce(
-                    (offset, chunk) => offset + atob(chunk).length,
-                    0,
-                  );
-                  const start = String(end - length);
-                  const limit = String(end);
+                  const start = String(manualTxEnd);
+                  manualTxEnd += length;
+                  const limit = String(manualTxEnd);
                   const accepted = fixture.manualSendAcceptedBytes ?? length;
                   const operation: Operation = {
                     ...sentOperation,

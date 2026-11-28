@@ -1865,7 +1865,7 @@ export const zhCN = {
   "credential.denied": "本机 Host 拒绝了此凭据操作。",
   "credential.failed": "凭据操作失败。",
   "manualRecording.description":
-    "录制发送区和已确认接收选区的实际字节及等待时间。录制期间请勿发送密钥。",
+    "录制已确认的写入及等待时间。使用「发送凭据」可为密钥记录槽位。",
   "manualRecording.referenceBytes": "将发送字节保存为输入引用",
   "manualRecording.start": "开始录制",
   "manualRecording.stop": "停止录制",
@@ -1902,6 +1902,9 @@ export const zhCN = {
   "commandSequence.previewFile":
     "发送文件输入 {name} · 从偏移 {offset} 起的 {length} 字节",
   "commandSequence.previewWriteWait": "写入期限 {ms} ms",
+  "commandSequence.previewCredential": "发送凭据输入 {name}",
+  "commandSequence.credentialUnavailable":
+    "本序列包含凭据输入。运行这些步骤需要 Host 支持。",
   "commandSequence.previewDelay": "等待 {ms} 毫秒",
   "commandSequence.previewExpect": "{ms} 毫秒内等待应答",
   "commandSequence.previewMatch": "应答匹配时",

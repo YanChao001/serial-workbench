@@ -2195,6 +2195,7 @@ export function WorkspaceLayout({
         }
       : undefined;
   const bookmarkScope = JSON.stringify([captureOwnerScope, target]);
+  const credential = host.credential;
   const credentialDestination =
     historyDestination &&
     session &&
@@ -3005,7 +3006,7 @@ export function WorkspaceLayout({
           commandLibrary={commandLibrary}
           draftActions={
             <>
-              {host.credential && (
+              {credential && (
                 <CredentialSendControl
                   key={JSON.stringify([
                     nativeOwnershipKey,
@@ -3013,7 +3014,14 @@ export function WorkspaceLayout({
                     target?.sessionEpoch,
                   ])}
                   destination={credentialDestination}
-                  credential={host.credential}
+                  credential={{
+                    save: credential.save,
+                    send: (intent, signal) =>
+                      recording.observeCredential(
+                        intent.params.writeWaitMs,
+                        () => credential.send(intent, signal),
+                      ),
+                  }}
                   wait={host.waitForOperation}
                 />
               )}

@@ -2031,7 +2031,7 @@ export const en = {
   "credential.denied": "The local Host denied this credential operation.",
   "credential.failed": "The credential operation failed.",
   "manualRecording.description":
-    "Records bytes and wait times from the send panel and confirmed receive selections. Avoid sending secrets while recording.",
+    "Records confirmed writes and wait times. Use Send credential to record a slot for a secret.",
   "manualRecording.referenceBytes": "Store sent bytes as input references",
   "manualRecording.start": "Start recording",
   "manualRecording.stop": "Stop recording",
@@ -2077,6 +2077,9 @@ export const en = {
   "commandSequence.previewFile":
     "Send file input {name} · {length} bytes from offset {offset}",
   "commandSequence.previewWriteWait": "Write deadline {ms} ms",
+  "commandSequence.previewCredential": "Send credential input {name}",
+  "commandSequence.credentialUnavailable":
+    "This sequence contains credential inputs. Running those steps requires Host support.",
   "commandSequence.previewDelay": "Wait {ms} ms",
   "commandSequence.previewExpect": "Expect within {ms} ms",
   "commandSequence.previewMatch": "On matching reply",

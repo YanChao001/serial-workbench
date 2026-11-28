@@ -18,13 +18,19 @@ import {
   type RecordedFileStep,
 } from "./recorded-file-step";
 import { confirmedSessionWrite, matchesSend } from "./send-history-model";
+import {
+  confirmedCredentialWrite,
+  parseRecordedCredentialStep,
+  type RecordedCredentialStep,
+} from "./recorded-credential-step";
 
 const maxRecordedSends = 32;
 
 type Step =
   | { kind: "send"; hex: string; writeWaitMs: number }
   | { kind: "delay"; milliseconds: number }
-  | RecordedFileStep;
+  | RecordedFileStep
+  | RecordedCredentialStep;
 type Confirmed = { start: bigint; end: bigint; observedAt: number };
 type Attempt = {
   submittedAt: number;
@@ -32,6 +38,7 @@ type Attempt = {
 } & (
   | { kind: "send"; bytes: Uint8Array; writeWaitMs: number }
   | { kind: "file"; step: RecordedFileStep }
+  | { kind: "credential"; step: RecordedCredentialStep }
 );
 type StopReason = "user" | "scope" | "unconfirmed" | "gap" | "limit";
 
@@ -39,7 +46,11 @@ function serialize(steps: readonly Step[], inputs: readonly string[]) {
   const variables = inputs.length
     ? Object.fromEntries(inputs.map((name) => [name, null]))
     : undefined;
-  const version = steps.some(({ kind }) => kind === "file") ? 2 : 1;
+  const version = steps.some(({ kind }) => kind === "credential")
+    ? 3
+    : steps.some(({ kind }) => kind === "file")
+      ? 2
+      : 1;
   return JSON.stringify({ version, variables, steps }, null, 2);
 }
 
@@ -109,6 +120,46 @@ export class ManualSendRecording {
       return;
     }
     return this.append({ kind: "file", step, submittedAt });
+  }
+
+  addCredential(submittedAt: number, writeWaitMs: number) {
+    if (this.reason) return;
+    let step: RecordedCredentialStep;
+    try {
+      step = parseRecordedCredentialStep(
+        {
+          kind: "credential",
+          input: "recorded_credential_" + (this.attempts.length + 1),
+          writeWaitMs,
+        },
+        "$.steps",
+      );
+    } catch (error) {
+      if (!(error instanceof CommandSequenceError)) throw error;
+      this.stop("limit");
+      return;
+    }
+    return this.append({ kind: "credential", step, submittedAt });
+  }
+
+  settleCredential(
+    index: number,
+    admitted: Operation | undefined,
+    settled: Operation | undefined,
+    observedAt: number,
+  ) {
+    const attempt = this.attempts[index];
+    if (
+      this.cut ||
+      attempt?.kind !== "credential" ||
+      attempt.evidence !== undefined
+    )
+      return;
+    const range =
+      admitted && settled
+        ? confirmedCredentialWrite(admitted, settled, this.target)
+        : undefined;
+    this.recordEvidence(attempt, range, observedAt);
   }
 
   async settleFile(
@@ -230,7 +281,7 @@ export class ManualSendRecording {
           ? "recorded_send_" + (this.confirmed + 1)
           : undefined;
       recorded.push(
-        attempt.kind === "file"
+        attempt.kind !== "send"
           ? attempt.step
           : {
               kind: "send",

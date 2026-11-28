@@ -51,6 +51,102 @@ function draft(recording: ManualSendRecording): unknown {
   return definition === undefined ? undefined : JSON.parse(definition);
 }
 
+function credentialReceipt(): Operation {
+  return {
+    ...operation("credential-operation"),
+    actionId: "session.txCredential",
+    target,
+    result: {
+      kind: "credential_tx",
+      value: {
+        outcome: "accepted",
+        sourceRange: { start: "52", end: "55" },
+        acceptedRanges: [
+          { start: "0", end: "1" },
+          { start: "1", end: "3" },
+        ],
+        unknownRanges: [],
+      },
+    },
+  };
+}
+
+it("keeps a credential slot between confirmed ordinary writes without storing a local reference", () => {
+  const recording = new ManualSendRecording("scope", target);
+  const firstIndex = recording.add(first, 10, 1000)!;
+  const credentialIndex = recording.addCredential(16, 2300)!;
+  const tail = recording.add(second, 26, 1000)!;
+  recording.stop("user");
+  recording.settle(tail, tx("three"), receipt("three", second, 55), 30);
+  const credential = credentialReceipt();
+  recording.settleCredential(credentialIndex, credential, credential, 19);
+  recording.settle(firstIndex, tx("one"), receipt("one", first, 50), 12);
+  const definition = recording.snapshot().definition!;
+  expect(draft(recording)).toEqual({
+    version: 3,
+    steps: [
+      { kind: "send", hex: "00 FF", writeWaitMs: 1000 },
+      { kind: "delay", milliseconds: 4 },
+      { kind: "credential", input: "recorded_credential_2", writeWaitMs: 2300 },
+      { kind: "delay", milliseconds: 7 },
+      { kind: "send", hex: "42", writeWaitMs: 1000 },
+    ],
+  });
+  expect(inspectSequenceDraft(definition).plan.map(({ kind }) => kind)).toEqual(
+    ["send", "delay", "credential", "delay", "send"],
+  );
+  expect(definition).not.toContain("credential-operation");
+});
+
+it("stops at the prefix when a credential receipt has an unknown byte range", () => {
+  const recording = new ManualSendRecording("scope", target);
+  const firstIndex = recording.add(first, 10, 1000)!;
+  const secret = recording.addCredential(16, 2300)!;
+  recording.settle(firstIndex, tx("one"), receipt("one", first, 50), 12);
+  const admitted = credentialReceipt();
+  if (admitted.result?.kind !== "credential_tx")
+    throw new Error("Credential fixture invalid");
+  recording.settleCredential(
+    secret,
+    admitted,
+    {
+      ...admitted,
+      state: "unknown",
+      result: {
+        kind: "credential_tx",
+        value: {
+          ...admitted.result.value,
+          outcome: "unknown",
+          unknownRanges: [{ start: "1", end: "3" }],
+        },
+      },
+    },
+    25,
+  );
+  expect(recording.snapshot()).toMatchObject({
+    reason: "unconfirmed",
+    confirmed: 1,
+    phase: "ready",
+  });
+  expect(draft(recording)).toEqual({
+    version: 1,
+    steps: [{ kind: "send", hex: "00 FF", writeWaitMs: 1000 }],
+  });
+});
+
+it("rejects credential reference IDs and content inside a portable step", () => {
+  const step = { kind: "credential", input: "login", writeWaitMs: 2000 };
+  for (const value of [
+    { ...step, referenceId: "native-id" },
+    { ...step, bytesBase64: "AP8=" },
+    { ...step, writeWaitMs: 5001 },
+  ]) {
+    expect(() =>
+      inspectSequenceDraft(JSON.stringify({ version: 3, steps: [value] })),
+    ).toThrow("named credential input");
+  }
+});
+
 it("settles a stopped recording in user order even when receipt observations arrive out of order", () => {
   const recording = new ManualSendRecording("scope", target);
   const one = recording.add(first, 10, 3200)!;

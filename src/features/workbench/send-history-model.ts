@@ -146,9 +146,13 @@ export class SendHistoryError extends Error {
   }
 }
 
-export function matchesSend(operation: Operation, target: Target) {
+export function matchesSend(
+  operation: Operation,
+  target: Target,
+  actionId: "session.tx" | "session.txCredential" = "session.tx",
+) {
   return (
-    operation.actionId === "session.tx" &&
+    operation.actionId === actionId &&
     operation.executionHostId === target.hostId &&
     operation.target.hostId === target.hostId &&
     operation.target.kind === "session" &&
@@ -201,17 +205,25 @@ export function confirmedTxRange(
     end - start !== expectedLength
   )
     return;
+  return fullAcceptedRange(result.acceptedRanges, expectedLength)
+    ? { start, end }
+    : undefined;
+}
+
+export function fullAcceptedRange(
+  accepted: TxReceipt["acceptedRanges"],
+  length: bigint,
+) {
   // Accepted ranges are relative to this write. The outer range locates it in the TX stream.
-  const length = end - start;
   let cursor = 0n;
-  for (const range of result.acceptedRanges) {
+  for (const range of accepted) {
     const from = parseU64(range.start);
     const to = parseU64(range.end);
     if (from !== cursor || to === undefined || to <= cursor || to > length)
-      return;
+      return false;
     cursor = to;
   }
-  return cursor === length ? { start, end } : undefined;
+  return cursor === length;
 }
 
 export async function resendHistoryBatch({
