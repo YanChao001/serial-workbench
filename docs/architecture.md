@@ -391,6 +391,8 @@ JS/TS 调试沿用已确认源码、签名任务和固定 Node。由 worker 的�
 
 本机控制连接以 `credential.sendConfirmed` 确认当前窗口的业务身份和会话。`session.txCredential` 复用正常设备操作的接纳、队列和取消生命周期。独立回执保留实际 TX 区间及确认范围，允许录制器核对连续性。宿主原生写入端独占发送体，插件传输和内置回显会话不接纳凭据发送。Host 在写入前登记脱敏区间与未知结果证据，重启只结算原请求。同键恢复沿用原回执。
 
+本机创建使用窗口当前的 Host 标识和精确名称，直接写当前 Windows 用户的凭据组。读取和创建共用同一命名规则。创建在 profile 的私有锁内完成，同名同值重试返回原引用，同名异值报告冲突。窗口和 Host 只用引用接线发送及持久回执。操作者可按已知名称重新选用，预览不会列举或读取系统凭据。 [Windows 凭据写入](https://learn.microsoft.com/windows/win32/api/wincred/nf-wincred-credwritew)
+
 Windows 优先用当前用户的应用专属通用凭据，按准确引用读取。macOS Keychain 与 Linux Secret Service 按同一引用契约实现。每个平台验收缺项、取消、目标或修订不符、撤权及同键重查。独立对端核对合成密钥实际到达，随后检查数据库、Raw、生成稿、录制及诊断均省略出站密钥正文。换机后由操作者在新 Host 重绑。 [Windows Credential Manager](https://learn.microsoft.com/windows/win32/api/wincred/nf-wincred-credreadw) · [macOS Keychain](<https://developer.apple.com/documentation/security/secitemcopymatching(_:_:)>) · [Linux Secret Service](https://specifications.freedesktop.org/secret-service/latest/ch03.html)
 
 签名序列在本机确认后先检查全部槽位和会话，再接纳父操作，缺少任一凭据时整条序列零写入。每个槽的瞬时发送体由父任务持有，复用只限本次父操作。执行器通过已确认子回执的 TX 区间越过该写入对应的 `redacted` 缺口。遇到相邻但未归属本序列的缺口，沿用已有的源中断规则，保留已确认前缀。

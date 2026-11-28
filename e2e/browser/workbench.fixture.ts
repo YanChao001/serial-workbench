@@ -121,6 +121,9 @@ export type WorkbenchFixture = {
   manualSendAcceptedBytes?: number;
   invocations: Call[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
+  credentialSaves: { name: string; hostId: string; bytes: number }[];
+  credentialSends: import("../../src/lib/tauri").LocalCredentialIntent[];
+  credentialWrites: string[];
   debugCommands: ScriptDebugCommand[];
   debugDenied: boolean;
   holdNextDebugRead: boolean;
@@ -284,6 +287,7 @@ export async function seedWorkbenchFixture(
     definitionFiles,
     sendHistory = false,
     manualSendReceipts = false,
+    loseFirstCredentialReply = false,
     automation,
     diagnosticLogs,
     experiment,
@@ -302,6 +306,7 @@ export async function seedWorkbenchFixture(
     observations?: ObservationFixture;
     sendHistory?: boolean;
     manualSendReceipts?: boolean;
+    loseFirstCredentialReply?: boolean;
     readOnly?: boolean;
     captureTarget?: SelectedFileResource;
     captureRedactionPreview?: CaptureRedactionPreviewResult;
@@ -696,6 +701,7 @@ export async function seedWorkbenchFixture(
     sentOperation: fixtureOperation,
     sendHistory,
     manualSendReceipts,
+    loseFirstCredentialReply,
     txMaxBytes: TX_MAX_BYTES,
     hostStart,
     hostFailure,
@@ -741,6 +747,7 @@ export async function seedWorkbenchFixture(
       sentOperation,
       sendHistory,
       manualSendReceipts,
+      loseFirstCredentialReply,
       txMaxBytes,
       hostStart,
       hostFailure,
@@ -1222,6 +1229,9 @@ export async function seedWorkbenchFixture(
       manualSendRevision: openedSession.revision,
       invocations: [],
       confirmedScripts: [],
+      credentialSaves: [],
+      credentialSends: [],
+      credentialWrites: [],
       debugCommands: [],
       debugDenied: false,
       holdNextDebugRead: false,
@@ -1536,6 +1546,76 @@ export async function seedWorkbenchFixture(
               };
             }
             return { kind: "accepted" };
+          }
+          if (command === "host_save_serial_credential") {
+            const intent =
+              args.intent as import("../../src/lib/tauri").LocalCredentialSave;
+            if (
+              args.generation !== hostAttachment.generation ||
+              intent.hostId !== hostAttachment.attachment.hostId
+            )
+              throw new Error("Credential save scope changed");
+            const bytes = intent.hex.replace(/\s/g, "").length / 2;
+            fixture.credentialSaves.push({
+              name: intent.name,
+              hostId: intent.hostId,
+              bytes,
+            });
+            return {
+              slot: intent.name,
+              hostId: intent.hostId,
+              referenceId: intent.name,
+            };
+          }
+          if (command === "host_send_confirmed_credential") {
+            const intent =
+              args.intent as WorkbenchFixture["credentialSends"][number];
+            if (args.generation !== hostAttachment.generation)
+              throw new Error("Credential send scope changed");
+            fixture.credentialSends.push(intent);
+            const saved = fixture.credentialSaves.find(
+              ({ name, hostId }) =>
+                name === intent.params.credentialRef.referenceId &&
+                hostId === intent.target.hostId,
+            );
+            if (!saved)
+              throw {
+                code: "NOT_FOUND",
+                message: "Missing credential",
+                retryable: false,
+              };
+            if (!fixture.credentialWrites.includes(intent.requestId))
+              fixture.credentialWrites.push(intent.requestId);
+            if (
+              loseFirstCredentialReply &&
+              fixture.credentialSends.length === 1
+            )
+              throw {
+                code: "DISCONNECTED",
+                message: "Lost credential admission reply",
+                retryable: true,
+              };
+            const operationId = "fixture-credential-" + intent.requestId;
+            return {
+              ...sentOperation,
+              operationId,
+              rootOperationId: operationId,
+              actorId: hostAttachment.attachment.actorId,
+              requestId: intent.requestId,
+              actionId: "session.txCredential",
+              target: intent.target,
+              executionMode: "independent",
+              state: "succeeded",
+              result: {
+                kind: "credential_tx",
+                value: {
+                  outcome: "accepted",
+                  sourceRange: { start: "0", end: String(saved.bytes) },
+                  acceptedRanges: [{ start: "0", end: String(saved.bytes) }],
+                  unknownRanges: [],
+                },
+              },
+            };
           }
           if (command === "host_run_confirmed_script") {
             const actionId = "swb.builtin.automation.script";

@@ -1,13 +1,5 @@
 use serial_workbench_core::{HostError, HostResult, Id, WorkspaceCredentialReference};
-use sha2::{Digest as _, Sha256};
-use std::{ptr::NonNull, slice};
-use windows_sys::Win32::{
-    Foundation::{ERROR_NOT_FOUND, GetLastError},
-    Security::Credentials::{CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW},
-};
-use zeroize::{Zeroize, Zeroizing};
-
-const MAX_SEND_BYTES: usize = 256;
+use serial_workbench_ipc::serial_credentials::{self, CredentialBytes};
 
 pub(crate) fn read_send_credential(
     host_id: &Id,
@@ -19,90 +11,7 @@ pub(crate) fn read_send_credential(
             "Bind the credential on this Host",
         ));
     }
-    let target = target_name(host_id, &reference.reference_id);
-    let mut output = std::ptr::null_mut();
-    // 系统返回由 CredFree 释放的单一缓冲区，名称仅来自应用自己的命名空间。
-    if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut output) } == 0 {
-        let code = unsafe { GetLastError() };
-        return Err(if code == ERROR_NOT_FOUND {
-            HostError::new("NOT_FOUND", "The local credential is missing")
-        } else {
-            unavailable()
-        });
-    }
-    let credential = NativeCredential(NonNull::new(output).ok_or_else(unavailable)?);
-    let bytes = credential.bytes()?;
-    if bytes.is_empty() || bytes.len() > MAX_SEND_BYTES {
-        return Err(HostError::new(
-            "LIMIT_EXCEEDED",
-            "A serial credential must contain 1 to 256 bytes",
-        ));
-    }
-    Ok(CredentialBytes(Zeroizing::new(bytes.to_vec())))
-}
-
-pub(crate) struct CredentialBytes(Zeroizing<Vec<u8>>);
-
-impl AsRef<[u8]> for CredentialBytes {
-    fn as_ref(&self) -> &[u8] {
-        &self.0
-    }
-}
-
-impl std::fmt::Debug for CredentialBytes {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("CredentialBytes([redacted])")
-    }
-}
-
-struct NativeCredential(NonNull<CREDENTIALW>);
-
-impl NativeCredential {
-    fn bytes(&self) -> HostResult<&[u8]> {
-        // WinCred 在本对象释放前保有返回的 CREDENTIALW 和 CredentialBlob。
-        let value = unsafe { self.0.as_ref() };
-        if value.CredentialBlobSize == 0 {
-            return Ok(&[]);
-        }
-        let blob = NonNull::new(value.CredentialBlob).ok_or_else(unavailable)?;
-        Ok(unsafe { slice::from_raw_parts(blob.as_ptr(), value.CredentialBlobSize as usize) })
-    }
-}
-
-impl Drop for NativeCredential {
-    fn drop(&mut self) {
-        // CredentialBlob 和其结构处于同一可写系统缓冲区。
-        unsafe {
-            let value = self.0.as_ref();
-            if let Some(blob) = NonNull::new(value.CredentialBlob) {
-                slice::from_raw_parts_mut(blob.as_ptr(), value.CredentialBlobSize as usize)
-                    .zeroize();
-            }
-            CredFree(self.0.as_ptr().cast());
-        }
-    }
-}
-
-fn target_name(host: &Id, reference: &Id) -> Vec<u16> {
-    // Windows 的目标名比较不区分大小写，摘要保留 Id 的区分规则。
-    let mut digest = Sha256::new();
-    digest.update((host.as_str().len() as u64).to_be_bytes());
-    digest.update(host.as_str());
-    digest.update(reference.as_str());
-    format!(
-        "SerialWorkbench:serial-credential:v1:{:x}",
-        digest.finalize()
-    )
-    .encode_utf16()
-    .chain([0])
-    .collect()
-}
-
-fn unavailable() -> HostError {
-    HostError::new(
-        "CREDENTIAL_UNAVAILABLE",
-        "Windows Credential Manager is unavailable",
-    )
+    serial_credentials::read(host_id, &reference.reference_id)
 }
 
 #[cfg(test)]
@@ -111,9 +20,11 @@ mod tests {
     use crate::test_support::{Harness, WriteStep};
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use serial_workbench_core::*;
+    use serial_workbench_ipc::serial_credentials::{MAX_SEND_BYTES, target_name};
     use windows_sys::Win32::Security::Credentials::{
-        CRED_PERSIST_SESSION, CredDeleteW, CredWriteW,
+        CRED_PERSIST_SESSION, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredWriteW,
     };
+    use zeroize::Zeroizing;
 
     struct Fixture(Vec<u16>);
 
@@ -233,13 +144,11 @@ mod tests {
         )
         .unwrap();
         let attachment = client.attachment();
-        let reference = WorkspaceCredentialReference {
-            slot: id("rpc_slot"),
-            host_id: host_id.clone(),
-            reference_id: id(&uuid::Uuid::new_v4().to_string()),
-        };
-        let mut sample = Zeroizing::new(*b"isolated-confirmed-rpc-9263");
-        let _fixture = Fixture::write(&host_id, &reference.reference_id, sample.as_mut_slice());
+        let name = id(&format!("rpc-fixture-{}", uuid::Uuid::new_v4()));
+        let _fixture = Fixture(target_name(&host_id, &name));
+        let sample = Zeroizing::new([0x00_u8, 0xff, 0xd3, 0x86]);
+        let reference =
+            serial_credentials::save_named(profile.path(), &host_id, name, "00 FF D3 86").unwrap();
         let action = BuiltinAction::SessionTxCredential.spec();
         let call = Call {
             protocol_version: attachment.protocol_version,

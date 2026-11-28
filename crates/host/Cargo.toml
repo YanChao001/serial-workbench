@@ -30,7 +30,6 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 ed25519-dalek = { version = "=3.0.0", default-features = false }
 zip = { version = "=9.5.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 unicode-normalization = "=0.1.25"
-zeroize = "=1.9.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Devices_Communication", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_WindowsProgramming", "Win32_Security", "Win32_Security_Credentials"] }
@@ -39,5 +38,6 @@ windows-sys = { version = "0.61", features = ["Win32_Devices_Communication", "Wi
 libc = "0.2"
 
 [dev-dependencies]
+zeroize = "=1.9.1"
 tokio-tungstenite = "=0.29.0"
 rmcp = { version = "=3.9.0", default-features = false, features = ["client", "transport-child-process"] }

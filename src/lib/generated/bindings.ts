@@ -195,6 +195,10 @@ export const commands = {
     typedError<Operation_Serialize, HostError_Serialize>(
       __TAURI_INVOKE("host_send_confirmed_credential", { generation, intent }),
     ),
+  hostSaveSerialCredential: (generation: U64, intent: LocalCredentialSave) =>
+    typedError<WorkspaceCredentialReference, HostError_Serialize>(
+      __TAURI_INVOKE("host_save_serial_credential", { generation, intent }),
+    ),
   hostScriptDebug: (
     generation: U64,
     requestId: RequestId,
@@ -3706,6 +3710,12 @@ export type LocalCredentialIntent_Serialize = {
   target: Target_Serialize;
   sessionRevision: U64;
   params: CredentialTxParams;
+};
+
+export type LocalCredentialSave = {
+  hostId: Id;
+  name: Id;
+  hex: string;
 };
 
 export type LocalDocumentIntent =

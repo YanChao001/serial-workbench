@@ -135,6 +135,7 @@ import {
   ManualRecordingControls,
   type ManualRecordingLabels,
 } from "./manual-recording-controls";
+import { CredentialSendControl } from "./credential-send-control";
 import { createDraftStore } from "./draft-store";
 import { restoreViewDraftIdentity, viewDraftKey } from "./draft-identity";
 import { resolveViewDevice } from "./view-device";
@@ -218,6 +219,7 @@ export type WorkbenchHost = Pick<
   | "refresh"
   | "open"
   | "send"
+  | "credential"
   | "waitForOperation"
   | "readOperationSummary"
   | "connectionSequenceIntent"
@@ -2193,6 +2195,19 @@ export function WorkspaceLayout({
         }
       : undefined;
   const bookmarkScope = JSON.stringify([captureOwnerScope, target]);
+  const credentialDestination =
+    historyDestination &&
+    session &&
+    session.deviceId !== "virtual:echo" &&
+    state.devices.find(({ deviceId }) => deviceId === session.deviceId)
+      ?.fingerprint.transport !== "plugin"
+      ? {
+          target: historyDestination.target,
+          port: historyDestination.port,
+          revision: session.revision,
+          configurationRevision: session.configurationRevision,
+        }
+      : undefined;
   const recordingScope =
     renderTool &&
     toolLabels?.manualRecording &&
@@ -2990,6 +3005,18 @@ export function WorkspaceLayout({
           commandLibrary={commandLibrary}
           draftActions={
             <>
+              {host.credential && (
+                <CredentialSendControl
+                  key={JSON.stringify([
+                    nativeOwnershipKey,
+                    target?.id,
+                    target?.sessionEpoch,
+                  ])}
+                  destination={credentialDestination}
+                  credential={host.credential}
+                  wait={host.waitForOperation}
+                />
+              )}
               {renderTool && toolLabels?.manualRecording && (
                 <ManualRecordingControls
                   labels={toolLabels.manualRecording}

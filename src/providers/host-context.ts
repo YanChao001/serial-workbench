@@ -8,6 +8,8 @@ import type { ReceiveIdleMs } from "@/lib/receive-history";
 import type {
   ConnectionSequenceIntent,
   LocalScriptIntent,
+  LocalCredentialIntent,
+  LocalCredentialSave,
   ConnectionSequenceIntentResult,
   FileResourceRole,
   SelectedFileResource,
@@ -43,6 +45,7 @@ import type {
   Operation,
   OperationInput,
   OperationSummary,
+  WorkspaceCredentialReference,
   ScriptDebugIntent,
   ScriptDebugResult,
   RebindParams,
@@ -156,6 +159,16 @@ export type CommandLibraryAccess = {
 
 export type HostContextValue = {
   commandLibrary?: CommandLibraryAccess;
+  credential?: {
+    save(
+      intent: LocalCredentialSave,
+      signal: AbortSignal,
+    ): Promise<WorkspaceCredentialReference>;
+    send(
+      intent: LocalCredentialIntent,
+      signal: AbortSignal,
+    ): Promise<Operation>;
+  };
   runConfirmedScript?(
     intent: LocalScriptIntent,
     signal: AbortSignal,

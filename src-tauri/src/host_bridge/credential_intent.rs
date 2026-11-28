@@ -11,7 +11,54 @@ pub(crate) struct LocalCredentialIntent {
     params: CredentialTxParams,
 }
 
+#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct LocalCredentialSave {
+    host_id: Id,
+    name: Id,
+    hex: String,
+}
+
 impl DesktopHostBridge {
+    async fn save_serial_credential(
+        &self,
+        window: &str,
+        generation: U64,
+        intent: LocalCredentialSave,
+    ) -> HostResult<WorkspaceCredentialReference> {
+        let LocalCredentialSave { host_id, name, hex } = intent;
+        let hex = zeroize::Zeroizing::new(hex);
+        let attachment = self
+            .control_attachment_at_generation(window, generation)
+            .await?;
+        if attachment.host_id != host_id {
+            return Err(HostError::new(
+                "HOST_MISMATCH",
+                "Choose the current local Host",
+            ));
+        }
+        #[cfg(windows)]
+        {
+            let profile = self.profile.clone();
+            let saved = tokio::task::spawn_blocking(move || {
+                serial_workbench_ipc::serial_credentials::save_named(&profile, &host_id, name, &hex)
+            })
+            .await
+            .map_err(|_| HostError::new("CREDENTIAL_UNAVAILABLE", "Credential saving stopped"))??;
+            self.control_attachment_at_generation(window, generation)
+                .await?;
+            Ok(saved)
+        }
+        #[cfg(not(windows))]
+        {
+            drop((name, hex));
+            Err(HostError::new(
+                "UNSUPPORTED_CAPABILITY",
+                "The local credential provider is unavailable",
+            ))
+        }
+    }
+
     async fn send_confirmed_credential(
         &self,
         window: &str,
@@ -65,6 +112,20 @@ impl DesktopHostBridge {
             RpcReply::Failure { error, .. } => Err(error),
         }
     }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn host_save_serial_credential(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    intent: LocalCredentialSave,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<WorkspaceCredentialReference> {
+    state.bind_window(&window)?;
+    state
+        .save_serial_credential(window.label(), generation, intent)
+        .await
 }
 
 #[tauri::command]

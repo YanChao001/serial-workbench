@@ -57,6 +57,8 @@ import {
   hostConnectDevice,
   hostConnectionSequenceIntent,
   hostRunConfirmedScript,
+  hostSaveSerialCredential,
+  hostSendConfirmedCredential,
   hostScriptDebug,
   chooseFileResource,
   claimTransferDrop,
@@ -107,6 +109,8 @@ type HostUserActions = {
   connectDevice: typeof hostConnectDevice;
   connectionSequenceIntent?: typeof hostConnectionSequenceIntent;
   runConfirmedScript?: typeof hostRunConfirmedScript;
+  saveSerialCredential?: typeof hostSaveSerialCredential;
+  sendConfirmedCredential?: typeof hostSendConfirmedCredential;
   scriptDebug?: typeof hostScriptDebug;
   chooseFile: typeof chooseFileResource;
   claimDrop?: typeof claimTransferDrop;
@@ -135,6 +139,8 @@ export function createHostWorkspace(
     connectDevice: hostConnectDevice,
     connectionSequenceIntent: hostConnectionSequenceIntent,
     runConfirmedScript: hostRunConfirmedScript,
+    saveSerialCredential: hostSaveSerialCredential,
+    sendConfirmedCredential: hostSendConfirmedCredential,
     scriptDebug: hostScriptDebug,
     chooseFile: chooseFileResource,
     claimDrop: claimTransferDrop,
@@ -1673,6 +1679,58 @@ export function createHostWorkspace(
       );
       return waitForHost(pending, waiting);
     });
+  const saveCredential = userActions?.saveSerialCredential;
+  const sendCredential = userActions?.sendConfirmedCredential;
+  const credential: HostContextValue["credential"] =
+    !connection.lanRoute && saveCredential && sendCredential
+      ? {
+          save(intent, signal) {
+            const waiting = AbortSignal.any([signal, lifetime.signal]);
+            waiting.throwIfAborted();
+            const hostId = intent.hostId;
+            const name = intent.name;
+            const pending = saveCredential(connection.generation, intent).then(
+              (reference) => {
+                if (
+                  !reference ||
+                  reference.hostId !== hostId ||
+                  reference.referenceId !== name ||
+                  reference.slot !== name
+                ) {
+                  throw new ContractValidationError(
+                    "Credential reply belongs to another reference",
+                  );
+                }
+                return reference;
+              },
+            );
+            return waitForHost(pending, waiting);
+          },
+          send(intent, signal) {
+            const waiting = AbortSignal.any([signal, lifetime.signal]);
+            waiting.throwIfAborted();
+            const pending = sendCredential(connection.generation, intent).then(
+              (operation) => {
+                lifetime.signal.throwIfAborted();
+                if (
+                  operation.requestId !== intent.requestId ||
+                  operation.actionId !== "session.txCredential" ||
+                  operation.actorId !== connection.attachment.actorId ||
+                  operation.executionHostId !== intent.target.hostId ||
+                  !sameTarget(operation.target, intent.target)
+                ) {
+                  throw new ContractValidationError(
+                    "Credential admission belongs to another request",
+                  );
+                }
+                updateOperation(operation);
+                return operation;
+              },
+            );
+            return waitForHost(pending, waiting);
+          },
+        }
+      : undefined;
   const debugScript = connection.lanRoute
     ? undefined
     : userActions?.scriptDebug;
@@ -2305,6 +2363,7 @@ export function createHostWorkspace(
   const actions = {
     browserFile,
     browserSequence,
+    credential,
     refresh,
     metrics,
     sessionMetrics,

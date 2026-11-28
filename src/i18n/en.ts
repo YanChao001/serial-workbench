@@ -1995,6 +1995,41 @@ export const en = {
   "testSuite.status.skipped": "Skipped",
   "testSuite.status.unverified": "Unverified",
   "manualRecording.title": "Record manual sends",
+  "credential.title": "Send credential",
+  "credential.target": "Target port",
+  "credential.confirmTarget": "{port} · session {epoch}",
+  "credential.name": "Local credential name",
+  "credential.nameHint":
+    "Use the exact name. Names start with a letter or digit and can include periods, underscores and dashes.",
+  "credential.create": "Create local credential",
+  "credential.hex": "Credential bytes (HEX)",
+  "credential.save": "Save credential",
+  "credential.saved": "Credential saved on this computer.",
+  "credential.wait": "Write timeout (ms)",
+  "credential.review": "Review send…",
+  "credential.confirm": "Confirm credential send",
+  "credential.back": "Back",
+  "credential.unavailable":
+    "Choose a writable local port supported by the credential store.",
+  "credential.scopeChanged":
+    "The port or configuration changed. Review the send again.",
+  "credential.saving": "Saving credential…",
+  "credential.submitting": "Requesting send…",
+  "credential.running": "Waiting for the write result…",
+  "credential.written": "{count} bytes accepted.",
+  "credential.incomplete":
+    "{accepted} bytes accepted, {unknown} bytes unconfirmed.",
+  "credential.noReceipt":
+    "The write could not be confirmed. Check the original operation in Activity.",
+  "credential.retry": "Retry original request",
+  "credential.admissionUnconfirmed":
+    "The Host did not confirm acceptance. Retry the original request to check.",
+  "credential.missing": "No credential with that name exists on this Host.",
+  "credential.conflict":
+    "That name already holds a different credential. Enter a new name.",
+  "credential.invalidInput": "Check the name, timeout and complete HEX bytes.",
+  "credential.denied": "The local Host denied this credential operation.",
+  "credential.failed": "The credential operation failed.",
   "manualRecording.description":
     "Records bytes and wait times from the send panel and confirmed receive selections. Avoid sending secrets while recording.",
   "manualRecording.referenceBytes": "Store sent bytes as input references",
