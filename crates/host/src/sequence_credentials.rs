@@ -296,11 +296,15 @@ mod tests {
         }
     }
 
-    async fn settled(store: &Store, id: &Id) -> Operation {
+    async fn observe_operation(
+        store: &Store,
+        id: &Id,
+        ready: impl Fn(&Operation) -> bool,
+    ) -> Operation {
         tokio::time::timeout(Duration::from_secs(15), async {
             loop {
                 let (operation, _) = store.retained_operation(id).unwrap();
-                if operation.state.is_terminal() {
+                if ready(&operation) || operation.state.is_terminal() {
                     break operation;
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;
@@ -313,6 +317,94 @@ mod tests {
                 store.operation_state(id)
             )
         })
+    }
+
+    async fn settled(store: &Store, id: &Id) -> Operation {
+        observe_operation(store, id, |_| false).await
+    }
+
+    fn capture_call(
+        client: &HostClient,
+        action: BuiltinAction,
+        reference: &ObjectRef,
+        params: serde_json::Value,
+    ) -> Call {
+        let attachment = client.attachment();
+        Call {
+            protocol_version: attachment.protocol_version,
+            host_id: attachment.host_id.clone(),
+            instance_epoch: attachment.instance_epoch,
+            actor_id: attachment.actor_id.clone(),
+            request_context: attachment.request_context.clone(),
+            request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
+            action_id: id(action.action_id()),
+            target: Target {
+                host_id: reference.host_id.clone(),
+                kind: reference.kind.clone(),
+                id: reference.id.clone(),
+                session_id: None,
+                session_epoch: None,
+            },
+            params: object(params).unwrap(),
+            reveal_target: action.spec().reveal_target.clone(),
+            expected_revision: None,
+            lease_id: None,
+            execution_mode: (action == BuiltinAction::CaptureStart)
+                .then_some(ExecutionMode::Independent),
+            workspace_startup: None,
+        }
+    }
+
+    async fn verify_capture(
+        client: &HostClient,
+        store: &Store,
+        owner: &Operation,
+        live: &ObjectRef,
+        path: &Path,
+    ) -> crate::capture::verify::VerifiedCapture {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let status = capture_call(
+                    client,
+                    BuiltinAction::CaptureStatus,
+                    live,
+                    json!({"captureRef": live}),
+                );
+                let RpcReply::Success { result, .. } = client
+                    .request(RpcRequest::Query(call_query(&status)))
+                    .await
+                    .unwrap()
+                else {
+                    panic!("Capture status failed");
+                };
+                let RpcResult::Query(QueryResult::CaptureStatus(capture)) = *result else {
+                    panic!("Capture status expected");
+                };
+                if capture.summary.watermarks.written.get() >= 5 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("Capture did not record two ordinary writes and the redacted gap");
+        let stop = capture_call(
+            client,
+            BuiltinAction::CaptureStop,
+            live,
+            json!({"captureRef": live}),
+        );
+        let stopped = submit(client, RpcRequest::Invoke(stop)).await.unwrap();
+        let result = settled(store, &stopped.operation_id).await;
+        assert_eq!(result.state, OperationState::Succeeded, "{result:?}");
+        let finished = settled(store, &owner.operation_id).await;
+        assert_eq!(finished.state, OperationState::Succeeded, "{finished:?}");
+        let mut scan = crate::capture::verify::verify_directory(path).unwrap();
+        assert!(scan.report.container_complete);
+        assert!(!scan.report.source_continuous);
+        assert!(scan.report.unsettled_operations.is_empty());
+        scan.bind_files(path).unwrap();
+        scan
     }
 
     #[tokio::test]
@@ -557,6 +649,65 @@ mod tests {
             "NOT_FOUND"
         );
         assert!(probe.writes.lock().unwrap().is_empty());
+        let record_path = profile.path().join("credential-recording.swbr");
+        let recording_client = HostClient::connect(ConnectOptions::new(
+            profile.path().to_path_buf(),
+            operator.client_id().clone(),
+            ClientKind::Desktop,
+        ))
+        .await
+        .unwrap();
+        auth.authorize(
+            &operator,
+            AuthorizeParams {
+                client_id: recording_client.attachment().client_id.clone(),
+                permissions: vec![
+                    "metadata.read".into(),
+                    "content.read".into(),
+                    "workspace.modify".into(),
+                ],
+                targets: vec![Target {
+                    host_id: identity.host_id.clone(),
+                    kind: ResourceKind::try_from("host").unwrap(),
+                    id: identity.host_id.clone(),
+                    session_id: None,
+                    session_epoch: None,
+                }],
+                expires_at: None,
+            },
+        )
+        .unwrap();
+        let location = host
+            .inner
+            .files
+            .register(
+                RegisterFileParams {
+                    path: record_path.to_str().unwrap().into(),
+                    purpose: FilePurpose::CaptureTarget,
+                },
+                &operator,
+            )
+            .unwrap();
+        let start_capture = capture_call(
+            &recording_client,
+            BuiltinAction::CaptureStart,
+            &location,
+            json!({
+                "sessionRefs": [target], "targetRef": location, "overflowPolicy": "stop",
+            }),
+        );
+        let recorder = submit(&recording_client, RpcRequest::Invoke(start_capture))
+            .await
+            .unwrap();
+        let ready = observe_operation(&store, &recorder.operation_id, |op| {
+            matches!(op.result, Some(ActionResult::Reference(_)))
+        })
+        .await;
+        assert_eq!(ready.state, OperationState::Running, "{ready:?}");
+        let Some(ActionResult::Reference(capture)) = ready.result else {
+            panic!("Live recording reference expected");
+        };
+
         let confirmation = confirm_request(replacement.clone());
         let parent = submit(&operator_client, confirmation.clone())
             .await
@@ -640,6 +791,62 @@ mod tests {
             )
         );
         assert!(events.next().is_none());
+
+        let mut recording = verify_capture(
+            &recording_client,
+            &store,
+            &recorder,
+            &capture.result_ref,
+            &record_path,
+        )
+        .await;
+        let recorded_count = usize::try_from(recording.report.verified_prefix.get()).unwrap();
+        let encoded = STANDARD.encode(expected);
+        let alias = saved.0.reference_id.as_str().as_bytes();
+        let mut recorded_tx = Vec::new();
+        let mut recorded_gaps = Vec::new();
+        for position in 0..recorded_count {
+            let (record, bytes) = recording.read_verified_record_bytes(position).unwrap();
+            for private in [expected.as_slice(), encoded.as_bytes(), alias] {
+                assert!(!bytes.windows(private.len()).any(|window| window == private));
+            }
+            if let CaptureEntry::Event(event) = record.entry {
+                match event.payload {
+                    RawPayload::Tx(receipt) => recorded_tx.push(receipt.bytes_base64),
+                    RawPayload::Gap(gap) if gap.reason == SourceGapReason::Redacted => {
+                        recorded_gaps.push(gap.missing_byte_range.unwrap());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(
+            recorded_tx,
+            [
+                Bytes::try_from("oQ==").unwrap(),
+                Bytes::try_from("og==").unwrap()
+            ]
+        );
+        assert_eq!(
+            recorded_gaps,
+            [DirectionalRange {
+                direction: Direction::Tx,
+                start: 1.into(),
+                end: 9.into()
+            }]
+        );
+        for entry in std::fs::read_dir(&record_path).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_file() {
+                let bytes = std::fs::read(entry.path()).unwrap();
+                for private in [expected.as_slice(), encoded.as_bytes(), alias] {
+                    assert!(!bytes.windows(private.len()).any(|window| window == private));
+                }
+            }
+        }
+        println!(
+            "credential_sequence capture_sealed=true records={recorded_count} raw=tx,redacted,tx private_bytes_absent=true"
+        );
 
         {
             let writes = probe.writes.lock().unwrap();
@@ -852,8 +1059,6 @@ mod tests {
             "REVISION_CONFLICT"
         );
 
-        let encoded = STANDARD.encode(expected);
-        let alias = saved.0.reference_id.as_str().as_bytes();
         let database = profile.path().join("host-v0");
         let mut persisted = vec![std::fs::read(database.join("state.sqlite3")).unwrap()];
         match std::fs::read(database.join("state.sqlite3-wal")) {
