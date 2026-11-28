@@ -490,6 +490,10 @@ recorded_send_2                   recorded_send_2
 
 录制用例由本机控制身份登记 `.swbr` 目标，获准的普通客户端经真实 IPC 开始和停止 Raw 录制。等签名序列结算并完成录制封存后，用容器验证器检查 5 条记录和完整封存状态。精确读回两笔普通 TX 及 `[1, 9)` 的 TX 脱敏区间。容器可完整校验，源连续性按脱敏缺口标记，普通写入均已结算。逐条记录及目录文件均无合成凭据字节、Base64 或本机名称。收据在 `.cache/recorded-command-sequence/windows-signed-credential-capture.log`。
 
+会话换代用例由普通客户端经真实 IPC 关闭、重开同一模拟原生端口，核对会话 ID 保持原值、代次递增。重开前生成的确认在新代次返回 `EPOCH_MISMATCH`，独立对端写入数和新代次 Raw 游标均保持原值。取得新修订、配置修订和 Raw 起点后显式确认，独立对端核对普通首帧、凭据帧和普通尾帧。收据在 `.cache/recorded-command-sequence/windows-signed-credential-session-epoch.log`。
+
+Windows 日志尾部与保存回归另核对分组 HEX 和带引号 Base64 凭据的脱敏。用合成样本从磁盘读取日志尾部并原子写出 JSON，检查保存的字节与预览相同，两个凭据字段完整遮蔽，状态字段和源日志保留。见[桌面诊断包](#桌面诊断包diag-06)的修复前后收据。
+
 生产前端、Host、CLI、MCP 和固定 Node 的真实配对复验以 `6a81d4f4` 为产品候选。长文件重绑仍以一次上传发出七笔匹配范围的 TX。配对浏览器能预览版本 3 并提示在本机桌面端重绑。浏览器无名称绑定字段，运行按钮不可用，独立 CLI Raw 和交接信封核对预览零写入、零新增上传。Host 正常退出。证据在 `.cache/recorded-command-sequence/windows-paired-automation-012-e61561c61ca44b9a8d05d0026d963539/evidence/`。
 
 隔离原生桌面和物理对端复验使用本机临时凭据。从工作台依次发送普通首帧、凭据帧和普通尾帧，停止录制并保存。核对生成稿只保留槽名、顺序和写入期限，预览时没有读取实际凭据或派发写入。重新打开草稿后先以缺失和其他 Host 的引用确认零写入，再绑定同一 Host 的另一项合成凭据。显式运行后由对端核对两个普通帧及替换后的凭据帧，Raw 中间只保留对应 TX 区间的 `redacted` 缺口。检查导出序列、录制文件和诊断省略出站样本的正文及编码形式。另验会话换代、撤权、取消与同键重查，并用新的 Host 复验原引用需要重新绑定。
@@ -1192,6 +1196,8 @@ HEX 草稿或自定义行尾输入奇数个数字、非法字母及补充平面�
 在诊断页展开报告，核对 JSON 包的 `formatVersion`、采集时间、系统名称和架构、应用与 Tauri 版本、已提交配置修订和日志尾部。保存并逐字节比对预览。用独立 profile 的应用日志核对记录首行的配对码与凭据脱敏，以及截断半行和续行的排除。取消系统保存后可以重试，保存使用本次预览，源日志保持原样。真实对话框按桌面边界安排。
 
 Windows 签名终端原生专项在独立 runner 的同一桌面应用中使用真实对话框保存诊断包。候选 `358265d` 已核对当前语言、格式版本、对话框归属、操作后焦点和预览字节。`diagnostics-export.json` 收据记录选择路径、长度和摘要。 [Windows 专项收据](https://github.com/YanChao001/serial-workbench/actions/runs/45180993433/artifacts/14822645595)
+
+Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断导出中保留后续字节。修复后，5 项诊断和 5 项共享脱敏测试通过，核对写入字节与预览相同，凭据正文全部遮蔽，状态字段及源日志保留。7 项诊断页 Vitest 另核对预览、复制与保存的前端接线。修复前后收据为 `.cache/recorded-command-sequence/windows-diagnostics-credential-before.log` 和 `.cache/recorded-command-sequence/windows-diagnostics-credential-after.log`，前端收据为 `.cache/recorded-command-sequence/windows-diagnostics-credential-ui.log`。真实对话框继续随当前候选复验。
 
 ### 文件传输进度（XFER-04）
 

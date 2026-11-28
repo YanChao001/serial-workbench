@@ -1045,7 +1045,7 @@ mod tests {
             );
         }
 
-        let mut stale = confirm(replacement);
+        let mut stale = confirm(replacement.clone());
         stale.call.request_id =
             RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap();
         assert_eq!(
@@ -1083,6 +1083,142 @@ mod tests {
             "REQUEST_CONFLICT"
         );
         assert_eq!(probe.writes.lock().unwrap().len(), 7);
+
+        let saved_again = SampleCredential(
+            serial_workbench_ipc::serial_credentials::save_named(
+                profile.path(),
+                &identity.host_id,
+                replacement.reference_id.clone(),
+                "03 A7 DD 35 BE 11 84 FE",
+            )
+            .unwrap(),
+        );
+        let session_call = |action: BuiltinAction, target: Target, params: serde_json::Value| {
+            let mut next = call.clone();
+            next.request_id =
+                RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap();
+            next.action_id = id(action.action_id());
+            next.reveal_target = action.spec().reveal_target.clone();
+            next.target = target;
+            next.expected_revision = None;
+            next.params = object(params).unwrap();
+            RpcRequest::Invoke(next)
+        };
+        let anchor_confirmation = |intent: &mut ConfirmedCredentialSequence| {
+            let target = &intent.call.target;
+            let snapshot = host.devices().session(target).unwrap().snapshot().unwrap();
+            let start = host
+                .inner
+                .streams
+                .current_cursor(target)
+                .unwrap()
+                .position
+                .checked_next()
+                .unwrap();
+            intent.call.request_id =
+                RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap();
+            intent.call.expected_revision = Some(snapshot.revision);
+            intent.configuration_revision = snapshot.configuration_revision;
+            intent.call.params.insert(
+                "startEventSeq".into(),
+                JsonValue::String(start.get().to_string()),
+            );
+        };
+        let mut old_epoch_intent = confirm(replacement);
+        anchor_confirmation(&mut old_epoch_intent);
+        let close = submit(
+            &client,
+            session_call(BuiltinAction::SessionClose, target.clone(), json!({})),
+        )
+        .await
+        .unwrap();
+        let closed = settled(&store, &close.operation_id).await;
+        assert!(
+            matches!(closed.result, Some(ActionResult::Session(snapshot)) if snapshot.state == SessionState::Closed),
+            "{:?}",
+            closed.error
+        );
+        auth.authorize(
+            &operator,
+            AuthorizeParams {
+                client_id: client_id.clone(),
+                permissions: vec!["device.modify".into()],
+                targets: vec![device.clone()],
+                expires_at: None,
+            },
+        )
+        .unwrap();
+        let open = submit(
+            &client,
+            session_call(
+                BuiltinAction::DeviceOpen,
+                device,
+                json!({"configuration": SerialConfiguration::default()}),
+            ),
+        )
+        .await
+        .unwrap();
+        let reopened = settled(&store, &open.operation_id).await;
+        let Some(ActionResult::Opened(reopened)) = reopened.result else {
+            panic!("Port did not reopen: {:?}", reopened.error);
+        };
+        assert!(!reopened.reused);
+        assert_eq!(reopened.session_id, opened.session_id);
+        assert_eq!(
+            reopened.session_epoch,
+            opened.session_epoch.checked_next().unwrap()
+        );
+        let current_target = Target {
+            session_epoch: Some(reopened.session_epoch),
+            ..target
+        };
+        auth.authorize(
+            &operator,
+            AuthorizeParams {
+                client_id: client_id.clone(),
+                permissions: vec!["device.modify".into(), "content.read".into()],
+                targets: vec![current_target.clone()],
+                expires_at: None,
+            },
+        )
+        .unwrap();
+        let before_old = host.inner.streams.current_cursor(&current_target).unwrap();
+        let previous_epoch = submit(
+            &operator_client,
+            RpcRequest::RunConfirmedCredentialSequence(old_epoch_intent.clone()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(previous_epoch.code, "EPOCH_MISMATCH", "{previous_epoch:?}");
+        assert_eq!(probe.writes.lock().unwrap().len(), 7);
+        assert_eq!(
+            host.inner.streams.current_cursor(&current_target).unwrap(),
+            before_old
+        );
+
+        let mut current_intent = old_epoch_intent;
+        current_intent.call.target = current_target;
+        anchor_confirmation(&mut current_intent);
+        let again = submit(
+            &operator_client,
+            RpcRequest::RunConfirmedCredentialSequence(current_intent),
+        )
+        .await
+        .unwrap();
+        let complete = settled(&store, &again.operation_id).await;
+        assert_eq!(complete.state, OperationState::Succeeded, "{complete:?}");
+        {
+            let writes = probe.writes.lock().unwrap();
+            assert_eq!(writes.len(), 10);
+            assert_eq!(writes[7].1.as_slice(), [0xA1]);
+            assert!(writes[8].1.as_slice() == expected.as_slice());
+            assert_eq!(writes[9].1.as_slice(), [0xA2]);
+        }
+        drop(saved_again);
+        println!(
+            "credential_sequence epoch_advanced=true old_confirmation_denied=true new_confirmation_writes=3"
+        );
+
         stop.send(()).unwrap();
         serving.await.unwrap().unwrap();
         println!(
