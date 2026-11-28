@@ -1,0 +1,658 @@
+//! Only explicit local confirmation can bind a portable sequence to system credentials.
+use super::*;
+use serde::Deserialize;
+use sha2::{Digest as _, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) const BINDING_DIGEST: &str = "credentialBindingDigest";
+pub(super) const SESSION_REVISION: &str = "sessionRevision";
+pub(super) const CONFIGURATION_REVISION: &str = "configurationRevision";
+
+pub(super) struct SequenceCredentialSelection {
+    references: BTreeMap<Id, WorkspaceCredentialReference>,
+    configuration_revision: U64,
+}
+
+pub(super) struct SequenceCredentials {
+    payloads: BTreeMap<Id, WritePayload>,
+    configuration_revision: U64,
+    child_revisions: Mutex<BTreeMap<u64, U64>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CredentialStep {
+    kind: String,
+    input: Id,
+    write_wait_ms: f64,
+}
+
+impl SequenceCredentialSelection {
+    pub(super) fn bind(
+        call: &mut Call,
+        configuration_revision: U64,
+        credentials: Vec<WorkspaceCredentialReference>,
+    ) -> HostResult<Self> {
+        if call.action_id.as_str() != super::task_children::FILE_SEQUENCE_ACTION
+            || call.target.kind.as_str() != "session"
+            || call.workspace_startup.is_some()
+            || call.execution_mode != Some(ExecutionMode::Independent)
+            || call.lease_id.is_some()
+            || configuration_revision.get() == 0
+            || [BINDING_DIGEST, SESSION_REVISION, CONFIGURATION_REVISION]
+                .iter()
+                .any(|key| call.params.contains_key(*key))
+        {
+            return Err(invalid());
+        }
+        let session_revision = call
+            .expected_revision
+            .filter(|revision| revision.get() != 0)
+            .ok_or_else(invalid)?;
+        let required = credential_slots(&call.params)?;
+        if required.len() != credentials.len() {
+            return Err(invalid());
+        }
+        let mut references = BTreeMap::new();
+        for reference in credentials {
+            if reference.host_id != call.target.host_id {
+                return Err(HostError::new(
+                    "HOST_MISMATCH",
+                    "Bind the credential on this Host",
+                ));
+            }
+            if !required.contains(&reference.slot)
+                || references
+                    .insert(reference.slot.clone(), reference)
+                    .is_some()
+            {
+                return Err(invalid());
+            }
+        }
+        let encoded = serde_json::to_vec(&references).map_err(|_| invalid())?;
+        let mut digest = Sha256::new();
+        digest.update(b"serial-workbench-sequence-credential-bindings-v1\0");
+        digest.update(encoded);
+        call.params.insert(
+            BINDING_DIGEST.into(),
+            JsonValue::String(format!("{:x}", digest.finalize())),
+        );
+        call.params.insert(
+            SESSION_REVISION.into(),
+            JsonValue::String(session_revision.get().to_string()),
+        );
+        call.params.insert(
+            CONFIGURATION_REVISION.into(),
+            JsonValue::String(configuration_revision.get().to_string()),
+        );
+        Ok(Self {
+            references,
+            configuration_revision,
+        })
+    }
+
+    pub(super) fn resolve(&self, host: &Host, call: &Call) -> HostResult<SequenceCredentials> {
+        host.inner
+            .sessions
+            .validate_credential_target(call, self.configuration_revision)?;
+        let payloads = self
+            .references
+            .iter()
+            .map(|(slot, reference)| {
+                read_payload(&call.host_id, reference).map(|payload| (slot.clone(), payload))
+            })
+            .collect::<HostResult<_>>()?;
+        Ok(SequenceCredentials {
+            payloads,
+            configuration_revision: self.configuration_revision,
+            child_revisions: Mutex::default(),
+        })
+    }
+}
+
+impl SequenceCredentials {
+    pub(super) fn validate(&self, host: &Host, call: &Call) -> HostResult<()> {
+        host.inner
+            .sessions
+            .validate_credential_target(call, self.configuration_revision)
+    }
+
+    pub(super) fn bind_child(
+        &self,
+        host: &Host,
+        parent: &Target,
+        child: &mut ChildCall,
+    ) -> HostResult<()> {
+        if !matches!(
+            child.action_id.as_str(),
+            "lease.acquire" | "session.tx" | "session.txCredential" | "transfer.file"
+        ) {
+            return Ok(());
+        }
+        if child.target != *parent || child.expected_revision.is_some() {
+            return Err(confirmation_required());
+        }
+        // A lease changes the session revision. Keep each checked revision stable
+        // for retries of that child key even after the next lease transition.
+        let mut children = self.child_revisions.lock().map_err(|_| busy())?;
+        let child_key = child.child_key.get();
+        let revision = match children.get(&child_key) {
+            Some(revision) => *revision,
+            None => {
+                if children.len() >= 256 {
+                    return Err(HostError::new(
+                        "LIMIT_EXCEEDED",
+                        "Credential sequence child limit reached",
+                    ));
+                }
+                let revision = host
+                    .inner
+                    .sessions
+                    .credential_target_revision(parent, self.configuration_revision)?;
+                children.insert(child_key, revision);
+                revision
+            }
+        };
+        child.expected_revision = Some(revision);
+        Ok(())
+    }
+
+    pub(super) fn payload(&self, child: &ChildCall) -> HostResult<WritePayload> {
+        let params: CredentialTxParams = decode(&child.params)?;
+        if params.configuration_revision != self.configuration_revision
+            || params.credential_ref.host_id != child.target.host_id
+            || params.credential_ref.reference_id != params.credential_ref.slot
+            || child.lease_id.is_none()
+        {
+            return Err(invalid());
+        }
+        self.payloads
+            .get(&params.credential_ref.slot)
+            .cloned()
+            .ok_or_else(confirmation_required)
+    }
+}
+
+#[cfg(windows)]
+fn read_payload(
+    host_id: &Id,
+    reference: &WorkspaceCredentialReference,
+) -> HostResult<WritePayload> {
+    crate::credential_store::read_send_credential(host_id, reference).map(WritePayload::private)
+}
+
+#[cfg(not(windows))]
+fn read_payload(_: &Id, _: &WorkspaceCredentialReference) -> HostResult<WritePayload> {
+    Err(HostError::new(
+        "UNSUPPORTED_CAPABILITY",
+        "The system credential provider is unavailable on this Host",
+    ))
+}
+
+pub(super) fn confirmation_required() -> HostError {
+    HostError::new(
+        "PERMISSION_DENIED",
+        "Credential sequences require explicit local user confirmation",
+    )
+}
+
+pub(super) fn is_credential_definition(params: &JsonObject) -> bool {
+    definition(params)
+        .ok()
+        .is_some_and(|root| version_three(&root))
+}
+
+fn version_three(root: &serde_json::Value) -> bool {
+    root.get("version").and_then(serde_json::Value::as_f64) == Some(3.0)
+}
+
+fn definition(params: &JsonObject) -> HostResult<serde_json::Value> {
+    let Some(JsonValue::String(definition)) = params.get("definition") else {
+        return Err(invalid());
+    };
+    if definition.len() > 32_768 {
+        return Err(invalid());
+    }
+    serde_json::from_str(definition).map_err(|_| invalid())
+}
+
+fn credential_slots(params: &JsonObject) -> HostResult<BTreeSet<Id>> {
+    let root = definition(params)?;
+    if !version_three(&root) {
+        return Err(invalid());
+    }
+    let steps = root
+        .get("steps")
+        .and_then(serde_json::Value::as_array)
+        .filter(|steps| steps.len() <= 64)
+        .ok_or_else(invalid)?;
+    let mut required = BTreeSet::new();
+    for step in steps {
+        if step.get("kind").and_then(serde_json::Value::as_str) != Some("credential") {
+            continue;
+        }
+        let CredentialStep {
+            kind,
+            input,
+            write_wait_ms,
+        } = CredentialStep::deserialize(step).map_err(|_| invalid())?;
+        if kind != "credential"
+            || !(1.0..=5000.0).contains(&write_wait_ms)
+            || write_wait_ms.fract() != 0.0
+            || !input
+                .as_str()
+                .as_bytes()
+                .first()
+                .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
+            || input.as_str().contains(':')
+        {
+            return Err(invalid());
+        }
+        required.insert(input);
+    }
+    if required.is_empty() || required.len() > 32 {
+        return Err(invalid());
+    }
+    Ok(required)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use crate::{
+        ipc::HostServer,
+        node_runtime::{NodeRuntimeLimits, verify_node_runtime},
+        test_support::{ManualClock, Probe, Profile, scripted_opener},
+    };
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use serde_json::json;
+    use serial_workbench_client::{ConnectOptions, HostClient};
+    use std::{
+        path::Path,
+        sync::atomic::{AtomicBool, AtomicU64},
+        time::Duration,
+    };
+    use windows_sys::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredDeleteW};
+
+    struct SampleCredential(WorkspaceCredentialReference);
+
+    impl Drop for SampleCredential {
+        fn drop(&mut self) {
+            let name = serial_workbench_ipc::serial_credentials::target_name(
+                &self.0.host_id,
+                &self.0.reference_id,
+            );
+            unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) };
+        }
+    }
+
+    async fn submit(client: &HostClient, request: RpcRequest) -> HostResult<Operation> {
+        match client.request(request).await.unwrap() {
+            RpcReply::Success { result, .. } => match *result {
+                RpcResult::Operation(reply) => Ok(reply.operation),
+                other => panic!("Expected an operation, got {other:?}"),
+            },
+            RpcReply::Failure { error, .. } => Err(error),
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
+    async fn windows_signed_credential_sequence_binds_all_slots_before_writing() {
+        let root = std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap();
+        let runtime = verify_node_runtime(
+            Path::new(&root),
+            &NodeRuntimeLimits::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        let profile = Profile::isolated("host-credential-sequence-");
+        let mut server = HostServer::bind(profile.path()).await.unwrap();
+        let auth = server.auth();
+        let store = server.store();
+        let identity = store.identity().unwrap();
+        let control =
+            serial_workbench_client::read_user_control_credential(profile.path()).unwrap();
+        let operator = auth
+            .authenticate_user_control(&id("sequence-operator"), &control)
+            .unwrap();
+        let client_id = id("sequence-actor");
+        let observer_id = id("sequence-raw-reader");
+        let observer = auth.authenticate(&observer_id, None).unwrap().actor;
+        let clock = Arc::new(ManualClock(AtomicU64::new(0)));
+        let probe = Arc::new(Probe::default());
+        let host = Host::initialize(
+            store.clone(),
+            auth.clone(),
+            clock.clone(),
+            DeviceSource::Opener(scripted_opener(probe.clone(), clock)),
+            Some(StartupConfigSnapshot {
+                profile_reference: StartupProfileReference::HostProfile,
+                profile_source: StartupConfigSource::Argument,
+                log_level: StartupLogLevel::Info,
+                log_level_source: StartupConfigSource::Default,
+            }),
+            Some(runtime),
+        )
+        .await
+        .unwrap();
+        let package = NodePackageId::try_from("swb.builtin.automation").unwrap();
+        let catalog = &host.inner.registry.runtime;
+        let mut changes = catalog.subscribe();
+        tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                let status = catalog.status(&package).unwrap();
+                assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
+                if status.phase == NodePackageRuntimePhase::Active {
+                    break;
+                }
+                changes.changed().await.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+        let device = Target {
+            host_id: identity.host_id.clone(),
+            kind: ResourceKind::try_from("device").unwrap(),
+            id: id("credential-sequence-native-device"),
+            session_id: None,
+            session_epoch: None,
+        };
+        let opened = host
+            .devices()
+            .open(
+                &device,
+                OpenParams {
+                    configuration: SerialConfiguration::default(),
+                    binding: None,
+                    transport_params: None,
+                },
+            )
+            .await
+            .unwrap();
+        let target = Target {
+            host_id: identity.host_id.clone(),
+            kind: ResourceKind::try_from("session").unwrap(),
+            id: opened.session_id.clone(),
+            session_id: Some(opened.session_id.clone()),
+            session_epoch: Some(opened.session_epoch),
+        };
+        let (stop, stopping) = oneshot::channel();
+        let serving_host = Arc::new(host.clone());
+        let serving = tokio::spawn(async move {
+            server
+                .serve_until(serving_host, async {
+                    let _ = stopping.await;
+                })
+                .await
+        });
+        let client = HostClient::connect(ConnectOptions::new(
+            profile.path().to_path_buf(),
+            client_id.clone(),
+            ClientKind::Desktop,
+        ))
+        .await
+        .unwrap();
+        for (client, permissions) in [
+            (&client_id, vec!["device.modify", "content.read"]),
+            (&observer_id, vec!["content.read"]),
+        ] {
+            auth.authorize(
+                &operator,
+                AuthorizeParams {
+                    client_id: client.clone(),
+                    permissions: permissions.into_iter().map(String::from).collect(),
+                    targets: vec![target.clone()],
+                    expires_at: None,
+                },
+            )
+            .unwrap();
+        }
+        let actor = auth
+            .restore_for_operator(
+                &operator,
+                client_id.clone(),
+                client.attachment().actor_id.clone(),
+            )
+            .unwrap();
+        let mut options = ConnectOptions::new(
+            profile.path().to_path_buf(),
+            id("sequence-operator"),
+            ClientKind::Desktop,
+        );
+        options.user_control_credential = Some(control);
+        let operator_client = HostClient::connect(options).await.unwrap();
+        let snapshot = host.devices().session(&target).unwrap().snapshot().unwrap();
+        let cursor = host
+            .inner
+            .streams
+            .current_cursor(&target)
+            .unwrap()
+            .position
+            .checked_next()
+            .unwrap();
+        let definition = json!({"version":3,"steps":[
+            {"kind":"send","hex":"A1"},
+            {"kind":"credential","input":"login","writeWaitMs":500},
+            {"kind":"send","hex":"A2"},
+        ]})
+        .to_string();
+        let call = Call {
+            protocol_version: ProtocolVersion::V1_0,
+            host_id: identity.host_id.clone(),
+            instance_epoch: identity.instance_epoch,
+            actor_id: actor.id().clone(),
+            request_context: client.attachment().request_context.clone(),
+            request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
+            action_id: id(super::super::task_children::FILE_SEQUENCE_ACTION),
+            target: target.clone(),
+            params: object(json!({"definition":definition,"startEventSeq":cursor})).unwrap(),
+            reveal_target: RevealTarget {
+                page_id: id("workbench"),
+                panel_id: None,
+                session_id: Some(opened.session_id.clone()),
+                workspace_id: None,
+                result_ref: None,
+            },
+            expected_revision: Some(snapshot.revision),
+            lease_id: None,
+            execution_mode: Some(ExecutionMode::Independent),
+            workspace_startup: None,
+        };
+        let confirm = |reference: WorkspaceCredentialReference| ConfirmedCredentialSequence {
+            client_id: client_id.clone(),
+            call: Box::new(call.clone()),
+            configuration_revision: snapshot.configuration_revision,
+            credentials: vec![reference],
+        };
+        let denied = submit(&client, RpcRequest::Invoke(call.clone()))
+            .await
+            .unwrap_err();
+        assert_eq!(denied.code, "PERMISSION_DENIED");
+        let missing = WorkspaceCredentialReference {
+            slot: id("login"),
+            host_id: identity.host_id.clone(),
+            reference_id: new_id(),
+        };
+        let mut foreign = missing.clone();
+        foreign.host_id = new_id();
+        let confirm_request =
+            |reference| RpcRequest::RunConfirmedCredentialSequence(confirm(reference));
+        assert_eq!(
+            submit(&client, confirm_request(missing.clone()))
+                .await
+                .unwrap_err()
+                .code,
+            "PERMISSION_DENIED"
+        );
+        assert_eq!(
+            submit(&operator_client, confirm_request(foreign))
+                .await
+                .unwrap_err()
+                .code,
+            "HOST_MISMATCH"
+        );
+        let missing_error = submit(&operator_client, confirm_request(missing.clone()))
+            .await
+            .unwrap_err();
+        assert_eq!(missing_error.code, "NOT_FOUND", "{missing_error:?}");
+        assert!(probe.writes.lock().unwrap().is_empty());
+
+        let name = new_id();
+        let expected = [0x03, 0xA7, 0xDD, 0x35, 0xBE, 0x11, 0x84, 0xFE];
+        let saved = SampleCredential(
+            serial_workbench_ipc::serial_credentials::save_named(
+                profile.path(),
+                &identity.host_id,
+                name,
+                "03 A7 DD 35 BE 11 84 FE",
+            )
+            .unwrap(),
+        );
+        let mut replacement = saved.0.clone();
+        replacement.slot = id("login");
+        let mut incomplete = confirm(replacement.clone());
+        incomplete.call.params.insert(
+            "definition".into(),
+            JsonValue::String(
+                json!({"version":3,"steps":[
+                    {"kind":"send","hex":"A1"},
+                    {"kind":"credential","input":"login","writeWaitMs":500},
+                    {"kind":"credential","input":"second","writeWaitMs":500},
+                ]})
+                .to_string(),
+            ),
+        );
+        incomplete.credentials.push(WorkspaceCredentialReference {
+            slot: id("second"),
+            ..missing.clone()
+        });
+        assert_eq!(
+            submit(
+                &operator_client,
+                RpcRequest::RunConfirmedCredentialSequence(incomplete)
+            )
+            .await
+            .unwrap_err()
+            .code,
+            "NOT_FOUND"
+        );
+        assert!(probe.writes.lock().unwrap().is_empty());
+        let confirmation = confirm_request(replacement);
+        let parent = submit(&operator_client, confirmation.clone())
+            .await
+            .unwrap();
+        let done = tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                let op = store.get(&actor, &parent.operation_id).unwrap();
+                if op.state.is_terminal() {
+                    break op;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
+        let Some(ActionResult::Reference(report)) = done.result else {
+            panic!("missing signed sequence report")
+        };
+        let report = host
+            .inner
+            .files
+            .read(
+                FileReadParams {
+                    file_ref: report.result_ref,
+                    offset: 0.into(),
+                    max_bytes: 8192.into(),
+                },
+                &actor,
+            )
+            .unwrap();
+        let json: serde_json::Value =
+            serde_json::from_slice(&STANDARD.decode(report.bytes_base64.as_str()).unwrap())
+                .unwrap();
+        assert_eq!(json["outcome"], "completed", "{json}");
+        assert_eq!(json["completedSteps"], 3);
+        assert!(!json.to_string().contains(saved.0.reference_id.as_str()));
+        let raw = host
+            .inner
+            .streams
+            .read_prepared(
+                &observer,
+                StreamReadParams {
+                    session_id: opened.session_id,
+                    session_epoch: opened.session_epoch,
+                    start_event_seq: cursor,
+                    max_events: 32.into(),
+                    max_bytes: 8192.into(),
+                },
+            )
+            .await
+            .unwrap()
+            .into_parts()
+            .0;
+        let mut events = raw
+            .events
+            .into_iter()
+            .filter_map(|event| match event.payload {
+                RawPayload::Tx(receipt) => Some((
+                    "tx",
+                    receipt.byte_start,
+                    receipt.byte_end,
+                    Some(receipt.bytes_base64),
+                )),
+                RawPayload::Gap(gap) if gap.reason == SourceGapReason::Redacted => {
+                    let range = gap.missing_byte_range.unwrap();
+                    Some(("redacted", range.start, range.end, None))
+                }
+                _ => None,
+            });
+        assert_eq!(
+            events.next().unwrap(),
+            (
+                "tx",
+                0.into(),
+                1.into(),
+                Some(Bytes::try_from("oQ==").unwrap())
+            )
+        );
+        assert_eq!(
+            events.next().unwrap(),
+            ("redacted", 1.into(), 9.into(), None)
+        );
+        assert_eq!(
+            events.next().unwrap(),
+            (
+                "tx",
+                9.into(),
+                10.into(),
+                Some(Bytes::try_from("og==").unwrap())
+            )
+        );
+        assert!(events.next().is_none());
+
+        drop(saved);
+        let replay = submit(&operator_client, confirmation).await.unwrap();
+        assert_eq!(replay.operation_id, parent.operation_id);
+        assert_eq!(
+            submit(&operator_client, confirm_request(missing))
+                .await
+                .unwrap_err()
+                .code,
+            "REQUEST_CONFLICT"
+        );
+        {
+            let writes = probe.writes.lock().unwrap();
+            assert_eq!(writes.len(), 3);
+            assert_eq!(writes[0].1.as_slice(), [0xA1]);
+            assert!(writes[1].1.as_slice() == expected.as_slice());
+            assert_eq!(writes[2].1.as_slice(), [0xA2]);
+        }
+        stop.send(()).unwrap();
+        serving.await.unwrap().unwrap();
+        println!(
+            "credential_sequence steps=3 raw=tx,redacted,tx rebound=true second_slot_missing_zero=true standard_denied=true replay_once=true"
+        );
+    }
+}

@@ -1904,7 +1904,10 @@ export const zhCN = {
   "commandSequence.previewWriteWait": "写入期限 {ms} ms",
   "commandSequence.previewCredential": "发送凭据输入 {name}",
   "commandSequence.credentialUnavailable":
-    "本序列包含凭据输入。运行这些步骤需要 Host 支持。",
+    "在本机桌面应用打开此序列，即可重绑并运行凭据步骤。",
+  "commandSequence.bindCredential": "{slot} 的本机凭据名称",
+  "commandSequence.reviewCredentialRun": "核对凭据序列…",
+  "commandSequence.confirmCredentialRun": "确认运行凭据序列",
   "commandSequence.previewDelay": "等待 {ms} 毫秒",
   "commandSequence.previewExpect": "{ms} 毫秒内等待应答",
   "commandSequence.previewMatch": "应答匹配时",

@@ -1,5 +1,6 @@
 //! 真实执行上下文只登记到处理器完成；已接纳子项仍由现有Host任务拥有。
 use super::node_actions::ActionAuthority;
+use super::sequence_credentials::{SequenceCredentials, confirmation_required};
 use super::*;
 use crate::{
     auth::TaskAuthority,
@@ -76,6 +77,7 @@ pub(super) struct TaskScope {
     script_debugger: Option<Arc<ScriptDebugSession>>,
     sequence_files: Vec<ObjectRef>,
     browser_file: Option<super::browser_file::BrowserSequence>,
+    credentials: Option<Arc<SequenceCredentials>>,
 }
 
 enum TaskDelegation<'a> {
@@ -270,6 +272,7 @@ impl Host {
         authority: Arc<ActionAuthority>,
         runtime: tokio::runtime::Handle,
         browser_file: Option<super::browser_file::BrowserSequence>,
+        credentials: Option<Arc<SequenceCredentials>>,
     ) -> HostResult<DispatchedTask> {
         authority.check()?;
         let context = self
@@ -329,6 +332,7 @@ impl Host {
             script_debugger,
             sequence_files,
             browser_file,
+            credentials,
         });
         self.inner
             .tasks
@@ -638,9 +642,9 @@ impl Host {
             let result = async {
                 let check_host = host.clone();
                 let original = actor.clone();
-                let input = child.clone();
+                let mut input = child.clone();
                 let admission_queued = queued.clone();
-                let (delegated, call, browser_file) = blocking(move || {
+                let (delegated, call, browser_file, credential) = blocking(move || {
                     let identity = check_host.inner.store.identity()?;
                     if input.instance_epoch != identity.instance_epoch {
                         return Err(HostError::new(
@@ -674,6 +678,10 @@ impl Host {
                             "Child does not match the original caller",
                         ));
                     }
+                    if let Some(credentials) = &scope.credentials {
+                        scope.authority.check()?;
+                        credentials.bind_child(&check_host, &scope.operation.target, &mut input)?;
+                    }
                     let delegated = scope.delegate(
                         &check_host,
                         TaskDelegation::Invoke {
@@ -689,6 +697,22 @@ impl Host {
                             ))
                         }
                         _ => None,
+                    };
+                    let credential = if input.action_id.as_str()
+                        == BuiltinAction::SessionTxCredential.action_id()
+                    {
+                        if scope.operation.target != input.target {
+                            return Err(confirmation_required());
+                        }
+                        Some(CredentialSendSource::SequenceSlot(
+                            scope
+                                .credentials
+                                .as_ref()
+                                .ok_or_else(confirmation_required)?
+                                .payload(&input)?,
+                        ))
+                    } else {
+                        None
                     };
                     let call = Call {
                         protocol_version: input.protocol_version,
@@ -707,10 +731,10 @@ impl Host {
                         execution_mode: Some(scope.operation.execution_mode),
                         workspace_startup: None,
                     };
-                    Ok((delegated, call, browser_file))
+                    Ok((delegated, call, browser_file, credential))
                 })
                 .await?;
-                host.invoke_with_browser_file(&delegated, call, browser_file)
+                host.invoke_with_sources(&delegated, call, browser_file, credential)
                     .await
             }
             .await

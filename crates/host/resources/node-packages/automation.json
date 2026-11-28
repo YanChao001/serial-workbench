@@ -1,16 +1,16 @@
 {
   "id": "swb.builtin.automation",
-  "version": "0.1.11",
-  "archiveSha256": "960af6f936a980a7599878b3cc879180525f982b0cfc3835253f03a120f2ebe6",
-  "compiledModuleSha256": "e6dfb9d71c6d7344195945694c0e438644a0954324e7baad67e28c93db8a148b",
-  "manifestSha256": "eb19ed8f6faa9a510596c54d37a42ae38a583fdb6171d2c51020448e02ca8a2b",
+  "version": "0.1.12",
+  "archiveSha256": "75740d8aff57ffda0f534e60b23cb75d8b00a4df3674d231acb6b4671ac42e1a",
+  "compiledModuleSha256": "25eda938b5a7f5aa377c6447a927f80ca11b35b17247064c82327ee8cde21690",
+  "manifestSha256": "ad4e1a610aad390e2de3427ea4c1ec0055f74ebc437888cc5f1db0fce06d865b",
   "sourceApproval": {
-    "keyId": "built-in-automation-0.1.11",
+    "keyId": "built-in-automation-0.1.12",
     "publicKey": [
-      44, 213, 76, 209, 21, 192, 152, 72, 32, 130, 120, 4, 236, 88, 198, 96,
-      126, 54, 250, 147, 64, 109, 153, 39, 4, 135, 15, 140, 176, 156, 162, 13
+      74, 139, 151, 193, 32, 113, 153, 68, 211, 117, 210, 38, 78, 145, 52, 106,
+      61, 152, 127, 134, 162, 14, 148, 212, 68, 252, 88, 199, 103, 175, 79, 25
     ],
-    "publicKeySha256": "b42f6017af150f556e6d2c7eb508970a1bb2c7ef9b0bb4020bf5fc85949612dd",
+    "publicKeySha256": "7073c2d6c8dd8bc8b40719919c64820ad45b0a5cccf1ac8085c03bd7169463bd",
     "source": "swb.product"
   }
 }

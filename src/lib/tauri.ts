@@ -52,6 +52,7 @@ import type {
   LocalNodeIntent_Deserialize,
   LocalScriptIntent_Deserialize,
   LocalCredentialIntent_Deserialize,
+  LocalCredentialSequenceIntent_Deserialize,
   LocalCredentialSave,
   ConnectionSequenceIntent,
   ConnectionSequenceIntentResult_Serialize,
@@ -78,6 +79,7 @@ export type {
   LocalNodeIntent_Deserialize as LocalNodeIntent,
   LocalScriptIntent_Deserialize as LocalScriptIntent,
   LocalCredentialIntent_Deserialize as LocalCredentialIntent,
+  LocalCredentialSequenceIntent_Deserialize as LocalCredentialSequenceIntent,
   LocalCredentialSave,
   ConnectionSequenceIntent,
   ConnectionSequenceIntentResult_Serialize as ConnectionSequenceIntentResult,
@@ -259,6 +261,16 @@ export async function hostSendConfirmedCredential(
 ): Promise<Operation> {
   const operation = await callHost((commands) =>
     commands.hostSendConfirmedCredential(generation, intent),
+  );
+  return parseHostOperation(operation);
+}
+
+export async function hostRunConfirmedCredentialSequence(
+  generation: U64,
+  intent: LocalCredentialSequenceIntent_Deserialize,
+): Promise<Operation> {
+  const operation = await callHost((commands) =>
+    commands.hostRunConfirmedCredentialSequence(generation, intent),
   );
   return parseHostOperation(operation);
 }

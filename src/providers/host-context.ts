@@ -9,6 +9,7 @@ import type {
   ConnectionSequenceIntent,
   LocalScriptIntent,
   LocalCredentialIntent,
+  LocalCredentialSequenceIntent,
   LocalCredentialSave,
   ConnectionSequenceIntentResult,
   FileResourceRole,
@@ -171,6 +172,10 @@ export type HostContextValue = {
   };
   runConfirmedScript?(
     intent: LocalScriptIntent,
+    signal: AbortSignal,
+  ): Promise<Operation>;
+  runConfirmedCredentialSequence?(
+    intent: LocalCredentialSequenceIntent,
     signal: AbortSignal,
   ): Promise<Operation>;
   scriptDebug?(

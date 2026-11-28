@@ -8,6 +8,7 @@ import {
   commandSequenceAction,
   createCommandSequence,
 } from "../packages/plugin-sdk/examples/reference-automation/command-sequence.ts";
+import { builtinCommandSequenceAction } from "../packages/plugin-sdk/examples/reference-automation/command-sequence-model.ts";
 
 const target = {
   kind: "session",
@@ -27,11 +28,14 @@ function operator({
   pageSize = Infinity,
   cursorExpiry,
   cancelInFlight = false,
+  credentialOutcome = "accepted",
+  credentialGap = "own",
 } = {}) {
   const controller = new AbortController();
   const sent = [];
   const writeWaits = [];
   const events = [];
+  const credentialWrites = [];
   let byteOffset = 0;
   let lease;
   let time = 0;
@@ -100,9 +104,53 @@ function operator({
             },
           };
         }
-        assert.equal(call.actionId, "session.tx");
         assert.ok(lease);
         assert.equal(call.leaseId, lease);
+        if (call.actionId === "session.txCredential") {
+          const { credentialRef, configurationRevision, writeWaitMs } =
+            call.params;
+          assert.equal(call.expectedRevision, undefined);
+          assert.equal(configurationRevision, "4");
+          assert.equal(writeWaitMs, "250");
+          assert.deepEqual(credentialRef, {
+            hostId: "host",
+            slot: "login",
+            referenceId: "login",
+          });
+          credentialWrites.push(credentialRef);
+          const sourceRange = { start: "1", end: "3" };
+          event("gap", {
+            reason: "redacted",
+            knownExtent: true,
+            direction: "tx",
+            missingByteRange: { direction: "tx", ...sourceRange },
+          });
+          if (credentialGap === "adjacent") {
+            event("gap", {
+              reason: "redacted",
+              knownExtent: true,
+              direction: "tx",
+              missingByteRange: { direction: "tx", start: "3", end: "4" },
+            });
+          }
+          return {
+            operationId: "opaque-write-id",
+            actionId: call.actionId,
+            executionHostId: target.hostId,
+            target,
+            state: "succeeded",
+            result: {
+              kind: "credential_tx",
+              value: {
+                outcome: credentialOutcome,
+                sourceRange,
+                acceptedRanges: [{ start: "0", end: "2" }],
+                unknownRanges: [],
+              },
+            },
+          };
+        }
+        assert.equal(call.actionId, "session.tx");
         const { bytesBase64, writeWaitMs } = call.params;
         writeWaits.push(writeWaitMs);
         const operationId = "write-" + (sent.length + 1);
@@ -163,11 +211,17 @@ function operator({
   return {
     sent,
     writeWaits,
-    run: (document) =>
+    credentialWrites,
+    run: (document, actionId, params = {}) =>
       run(
         {
+          actionId,
           target,
-          params: { definition: JSON.stringify(document), startEventSeq: "1" },
+          params: {
+            definition: JSON.stringify(document),
+            startEventSeq: "1",
+            ...params,
+          },
         },
         task,
       ),
@@ -175,6 +229,60 @@ function operator({
 }
 
 const send = (hex) => ({ kind: "send", hex });
+
+test("the product sequence follows only its own confirmed credential redaction", async () => {
+  const document = {
+    version: 3,
+    steps: [
+      send("FE"),
+      { kind: "credential", input: "login", writeWaitMs: 250 },
+      send("FD"),
+    ],
+  };
+  const confirmation = {
+    credentialBindingDigest: "a".repeat(64),
+    sessionRevision: "2",
+    configurationRevision: "4",
+  };
+  const unconfirmed = operator();
+  await assert.rejects(
+    unconfirmed.run(document, builtinCommandSequenceAction),
+    /local confirmation/,
+  );
+  assert.deepEqual(unconfirmed.sent, []);
+  const confirmed = operator({ pageSize: 1 });
+  const replay = await confirmed.run(
+    document,
+    builtinCommandSequenceAction,
+    confirmation,
+  );
+  assert.equal(replay.outcome, "completed");
+  assert.equal(replay.completedSteps, 3);
+  assert.equal(replay.attempts[1].operationId, "opaque-write-id");
+  assert.deepEqual(
+    confirmed.sent.map(({ hex }) => hex),
+    ["fe", "fd"],
+  );
+  assert.equal(confirmed.credentialWrites.length, 1);
+
+  for (const [options, outcome, path] of [
+    [{ credentialGap: "adjacent" }, "source_changed", "$.steps[2]"],
+    [{ credentialOutcome: "unknown" }, "transmit_unconfirmed", "$.steps[1]"],
+  ]) {
+    const device = operator(options);
+    const result = await device.run(
+      document,
+      builtinCommandSequenceAction,
+      confirmation,
+    );
+    assert.equal(result.outcome, outcome);
+    assert.equal(result.stoppedAt, path);
+    assert.deepEqual(
+      device.sent.map(({ hex }) => hex),
+      ["fe"],
+    );
+  }
+});
 
 test("a command sequence expands variables, repeats the ordered steps and chooses the configured branch", async () => {
   const device = operator();

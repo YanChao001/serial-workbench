@@ -250,7 +250,7 @@ test("records a credential as a portable slot between ordinary sends", async ({
   ).toBeVisible();
   await expect(sequence.getByText("Send 42", { exact: true })).toBeVisible();
   await expect(
-    sequence.getByRole("button", { name: "Run sequence" }),
+    sequence.getByRole("button", { name: "Review credential run…" }),
   ).toBeDisabled();
   await sequence.getByRole("button", { name: "Save JSON" }).click();
   await expect
@@ -270,4 +270,131 @@ test("records a credential as a portable slot between ordinary sends", async ({
   await sequence.screenshot({
     path: info.outputPath("credential-slot-preview.png"),
   });
+});
+
+test("requires an explicit slot binding and recovers the same confirmed credential sequence", async ({
+  page,
+}, info) => {
+  const action = builtinAutomation.contributes.actions.find(
+    ({ actionId }) => actionId === "swb.builtin.automation.sequence",
+  );
+  if (!validateActionSpec(action))
+    throw new Error("Missing signed command-sequence action");
+  await page.setViewportSize({ width: 430, height: 620 });
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready" },
+    loseFirstCredentialReply: true,
+    device: {
+      deviceId: "credential-rebind-test",
+      hostId: "workbench-gui-host",
+      systemName: "COM4",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+      capabilities: session().capabilities,
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open COM4", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Send credential", exact: true })
+    .click();
+  const creation = page.getByRole("dialog", {
+    name: "Send credential",
+    exact: true,
+  });
+  await creation.getByLabel("Local credential name").fill("alternate-login");
+  await creation
+    .getByRole("button", { name: "Create local credential" })
+    .click();
+  await creation.getByLabel("Credential bytes (HEX)").fill("03 A7 DD 35");
+  await creation.getByRole("button", { name: "Save credential" }).click();
+  await expect(creation.getByRole("status")).toHaveText(
+    "Credential saved on this computer.",
+  );
+  await page.keyboard.press("Escape");
+
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Command sequence", exact: true })
+    .click();
+  const sequence = page.getByRole("dialog", {
+    name: "Command sequence",
+    exact: true,
+  });
+  const editor = sequence.getByRole("textbox", {
+    name: "Sequence definition (JSON)",
+  });
+  const definition = JSON.stringify({
+    version: 3,
+    steps: [
+      { kind: "send", hex: "A1" },
+      { kind: "credential", input: "login", writeWaitMs: 500 },
+      { kind: "send", hex: "A2" },
+    ],
+  });
+  await editor.fill(definition);
+  const review = sequence.getByRole("button", {
+    name: "Review credential run…",
+  });
+  const binding = sequence.getByRole("textbox", {
+    name: "Local credential name for login",
+  });
+  const confirm = page.getByRole("dialog", {
+    name: "Confirm credential sequence",
+  });
+  const confirmRun = confirm.getByRole("button", {
+    name: "Confirm credential sequence",
+  });
+  await expect(review).toBeDisabled();
+  await binding.fill("missing-login");
+  await review.click();
+  await expect(
+    confirm.getByRole("button", { name: "Back", exact: true }),
+  ).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.credentialSequences),
+  ).toEqual([]);
+  await confirmRun.click();
+  await expect(confirm).toBeHidden();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.credentialSequenceWrites),
+  ).toEqual([]);
+
+  await binding.fill("alternate-login");
+  await expect(editor).toHaveValue(definition);
+  await review.click();
+  await expect(
+    confirm.getByText("alternate-login", { exact: true }),
+  ).toBeVisible();
+  await confirm.screenshot({
+    path: info.outputPath("credential-sequence-narrow.png"),
+  });
+  await confirmRun.click();
+  const retry = confirm.getByRole("button", { name: "Retry original request" });
+  await expect(retry).toBeEnabled();
+  await retry.click();
+  await expect(confirm).toBeHidden();
+  const calls = await page.evaluate(() => ({
+    intents: window.workbenchFixture.credentialSequences,
+    writes: window.workbenchFixture.credentialSequenceWrites,
+    genericCalls: window.workbenchFixture.invocations.filter(
+      ({ actionId }) => actionId === "swb.builtin.automation.sequence",
+    ),
+  }));
+  expect(calls.intents).toHaveLength(3);
+  expect(calls.intents[2]).toEqual(calls.intents[1]);
+  expect(calls.intents[1]).toMatchObject({
+    definition,
+    credentials: [
+      {
+        slot: "login",
+        referenceId: "alternate-login",
+        hostId: "workbench-gui-host",
+      },
+    ],
+  });
+  expect(calls.writes).toEqual([calls.intents[1]?.requestId]);
+  expect(calls.genericCalls).toEqual([]);
+  await expect(editor).toHaveValue(definition);
 });

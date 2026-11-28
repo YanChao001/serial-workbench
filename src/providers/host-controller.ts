@@ -57,6 +57,7 @@ import {
   hostConnectDevice,
   hostConnectionSequenceIntent,
   hostRunConfirmedScript,
+  hostRunConfirmedCredentialSequence,
   hostSaveSerialCredential,
   hostSendConfirmedCredential,
   hostScriptDebug,
@@ -109,6 +110,7 @@ type HostUserActions = {
   connectDevice: typeof hostConnectDevice;
   connectionSequenceIntent?: typeof hostConnectionSequenceIntent;
   runConfirmedScript?: typeof hostRunConfirmedScript;
+  runConfirmedCredentialSequence?: typeof hostRunConfirmedCredentialSequence;
   saveSerialCredential?: typeof hostSaveSerialCredential;
   sendConfirmedCredential?: typeof hostSendConfirmedCredential;
   scriptDebug?: typeof hostScriptDebug;
@@ -139,6 +141,7 @@ export function createHostWorkspace(
     connectDevice: hostConnectDevice,
     connectionSequenceIntent: hostConnectionSequenceIntent,
     runConfirmedScript: hostRunConfirmedScript,
+    runConfirmedCredentialSequence: hostRunConfirmedCredentialSequence,
     saveSerialCredential: hostSaveSerialCredential,
     sendConfirmedCredential: hostSendConfirmedCredential,
     scriptDebug: hostScriptDebug,
@@ -1734,6 +1737,34 @@ export function createHostWorkspace(
   const debugScript = connection.lanRoute
     ? undefined
     : userActions?.scriptDebug;
+  const runSequence = connection.lanRoute
+    ? undefined
+    : userActions?.runConfirmedCredentialSequence;
+  const runConfirmedCredentialSequence: HostContextValue["runConfirmedCredentialSequence"] =
+    runSequence &&
+    ((intent, signal) => {
+      const waiting = AbortSignal.any([signal, lifetime.signal]);
+      waiting.throwIfAborted();
+      const pending = runSequence(connection.generation, intent).then(
+        (operation) => {
+          lifetime.signal.throwIfAborted();
+          if (
+            operation.requestId !== intent.requestId ||
+            operation.actionId !== "swb.builtin.automation.sequence" ||
+            operation.actorId !== connection.attachment.actorId ||
+            operation.executionHostId !== intent.target.hostId ||
+            !sameTarget(operation.target, intent.target)
+          ) {
+            throw new ContractValidationError(
+              "Credential sequence admission belongs to another request",
+            );
+          }
+          updateOperation(operation);
+          return operation;
+        },
+      );
+      return waitForHost(pending, waiting);
+    });
   const scriptDebug: HostContextValue["scriptDebug"] =
     debugScript &&
     ((operation, intent, signal) => {
@@ -2375,6 +2406,7 @@ export function createHostWorkspace(
     trustedConnect,
     connectionSequenceIntent,
     runConfirmedScript,
+    runConfirmedCredentialSequence,
     scriptDebug,
     readFile,
     fileMetadata,

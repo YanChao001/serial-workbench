@@ -1627,6 +1627,24 @@ export type ConfirmedCredentialSend_Serialize = {
   call: Call_Serialize;
 };
 
+export type ConfirmedCredentialSequence =
+  | ConfirmedCredentialSequence_Serialize
+  | ConfirmedCredentialSequence_Deserialize;
+
+export type ConfirmedCredentialSequence_Deserialize = {
+  clientId: Id;
+  call: Call_Deserialize;
+  configurationRevision: U64;
+  credentials: WorkspaceCredentialReference[];
+};
+
+export type ConfirmedCredentialSequence_Serialize = {
+  clientId: Id;
+  call: Call_Serialize;
+  configurationRevision: U64;
+  credentials: WorkspaceCredentialReference[];
+};
+
 export type ConfirmedScriptInvocation =
   ConfirmedScriptInvocation_Serialize | ConfirmedScriptInvocation_Deserialize;
 
@@ -5277,6 +5295,10 @@ export type RpcRequest_Deserialize =
       method: "credential.sendConfirmed";
       params: ConfirmedCredentialSend_Deserialize;
     }
+  | {
+      method: "credential.runSequenceConfirmed";
+      params: ConfirmedCredentialSequence_Deserialize;
+    }
   | { method: "script.debug"; params: ScriptDebugRequest }
   | { method: "action.invokeChild"; params: ChildCall_Deserialize }
   | { method: "operation.get"; params: Query_Deserialize }
@@ -5311,6 +5333,10 @@ export type RpcRequest_Serialize =
   | {
       method: "credential.sendConfirmed";
       params: ConfirmedCredentialSend_Serialize;
+    }
+  | {
+      method: "credential.runSequenceConfirmed";
+      params: ConfirmedCredentialSequence_Serialize;
     }
   | { method: "script.debug"; params: ScriptDebugRequest }
   | { method: "action.invokeChild"; params: ChildCall_Serialize }

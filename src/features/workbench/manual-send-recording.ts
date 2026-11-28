@@ -19,10 +19,10 @@ import {
 } from "./recorded-file-step";
 import { confirmedSessionWrite, matchesSend } from "./send-history-model";
 import {
-  confirmedCredentialWrite,
   parseRecordedCredentialStep,
   type RecordedCredentialStep,
-} from "./recorded-credential-step";
+} from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-credential-model";
+import { confirmedCredentialWrite } from "./recorded-credential-step";
 
 const maxRecordedSends = 32;
 

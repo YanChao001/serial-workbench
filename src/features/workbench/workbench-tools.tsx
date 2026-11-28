@@ -1077,6 +1077,17 @@ export function WorkbenchTools({
             isRecord(spec.inputSchema.properties) &&
             Object.hasOwn(spec.inputSchema.properties, "fileBindings"),
         );
+      const credentialSupport =
+        fileBindingsSupported &&
+        catalog.some(
+          (spec) =>
+            spec.actionId === actionId &&
+            isRecord(spec.inputSchema.properties) &&
+            Object.hasOwn(
+              spec.inputSchema.properties,
+              "credentialBindingDigest",
+            ),
+        );
       return (
         <CommandSequenceTool
           key={key}
@@ -1090,6 +1101,16 @@ export function WorkbenchTools({
               browserSequence: fileBindingsSupported
                 ? host.browserSequence
                 : undefined,
+              credentials:
+                credentialSupport &&
+                session &&
+                host.runConfirmedCredentialSequence
+                  ? {
+                      sessionRevision: session.revision,
+                      configurationRevision: session.configurationRevision,
+                      run: host.runConfirmedCredentialSequence,
+                    }
+                  : undefined,
             }
           }
           actionId={actionId}

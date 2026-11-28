@@ -210,7 +210,7 @@ export function confirmedTxRange(
     : undefined;
 }
 
-export function fullAcceptedRange(
+function fullAcceptedRange(
   accepted: TxReceipt["acceptedRanges"],
   length: bigint,
 ) {

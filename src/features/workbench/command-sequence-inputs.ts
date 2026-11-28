@@ -11,18 +11,13 @@ import {
 import { parseHex } from "../../../packages/plugin-sdk/src/hex";
 import { isRecord } from "@/lib/settings-model";
 import {
-  compilePortableSequence,
-  type PortableSequenceStep,
-} from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-file-model";
-import {
-  parseRecordedCredentialStep,
-  type RecordedCredentialStep,
-} from "./recorded-credential-step";
+  compileCredentialSequence,
+  type CredentialSequenceStep,
+} from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-credential-model";
 
 const maxInputs = 32;
 
-type CredentialPreviewStep = RecordedCredentialStep & { path: string };
-export type SequencePreviewStep = PortableSequenceStep | CredentialPreviewStep;
+export type SequencePreviewStep = CredentialSequenceStep;
 type SequenceDraft = {
   plan: readonly SequencePreviewStep[];
   inputs?: {
@@ -31,38 +26,6 @@ type SequenceDraft = {
     bind: (values: ReadonlyMap<string, string>) => string | undefined;
   };
 };
-
-function compileDraft(
-  definition: string,
-  value: unknown,
-): SequencePreviewStep[] {
-  if (!isRecord(value) || value.version !== 3)
-    return compilePortableSequence(definition);
-  if (!Array.isArray(value.steps) || value.steps.length > 64)
-    throw new CommandSequenceError("$.steps", "Expected a bounded step list");
-  const credentials = new Map<string, CredentialPreviewStep>();
-  const names = new Set<string>();
-  let file = false;
-  const steps = value.steps.map((step: unknown, index) => {
-    if (isRecord(step) && step.kind === "file") file = true;
-    if (!isRecord(step) || step.kind !== "credential") return step;
-    const path = "$.steps[" + index + "]";
-    const typed = parseRecordedCredentialStep(step, path);
-    names.add(typed.input);
-    credentials.set(path, { ...typed, path });
-    // Keep the same step count and definition positions for the common compiler.
-    return { kind: "send", hex: "00", writeWaitMs: typed.writeWaitMs };
-  });
-  if (!names.size || names.size > maxInputs)
-    throw new CommandSequenceError(
-      "$.steps",
-      "Version 3 requires one to 32 credential inputs",
-    );
-  const compiled = compilePortableSequence(
-    JSON.stringify({ ...value, version: file ? 2 : 1, steps }),
-  );
-  return compiled.map((step) => credentials.get(step.path) ?? step);
-}
 
 function previewFrame(
   expectation: unknown,
@@ -114,12 +77,12 @@ export function inspectSequenceDraft(definition: string): SequenceDraft {
     throw new CommandSequenceError("$", "Invalid JSON definition");
   }
   if (!isRecord(value) || !isRecord(value.variables))
-    return { plan: compileDraft(definition, value) };
+    return { plan: compileCredentialSequence(definition) };
   const entries = Object.entries(value.variables);
   const names = entries
     .filter(([, value]) => value === null)
     .map(([name]) => name);
-  if (!names.length) return { plan: compileDraft(definition, value) };
+  if (!names.length) return { plan: compileCredentialSequence(definition) };
   if (
     names.length > maxInputs ||
     names.some((name) => !commandVariablePattern.test(name))
@@ -157,7 +120,7 @@ export function inspectSequenceDraft(definition: string): SequenceDraft {
       "Each input must be referenced by a full top-level send step",
     );
   const preview = { ...value, steps, variables: literalVariables };
-  const plan = compileDraft(JSON.stringify(preview), preview);
+  const plan = compileCredentialSequence(JSON.stringify(preview));
   return {
     plan,
     inputs: {
@@ -180,7 +143,7 @@ export function inspectSequenceDraft(definition: string): SequenceDraft {
           },
         };
         const serialized = JSON.stringify(bound);
-        compileDraft(serialized, bound);
+        compileCredentialSequence(serialized);
         return serialized;
       },
     },

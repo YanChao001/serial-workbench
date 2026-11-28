@@ -18,6 +18,7 @@ import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { commandSequenceMaxWriteWaitMs } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import { WorkbenchIconButton } from "./workbench-icon-button";
+import { credentialName } from "./credential-name";
 
 type Destination = {
   target: Target;
@@ -26,8 +27,6 @@ type Destination = {
   configurationRevision: string;
 };
 type Phase = "saving" | "submitting" | "running";
-
-const credentialName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 function errorLabel(error: unknown) {
   const code = error instanceof HostRequestError ? error.code : undefined;

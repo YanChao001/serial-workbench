@@ -301,6 +301,15 @@ pub struct ConfirmedCredentialSend {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfirmedCredentialSequence {
+    pub client_id: Id,
+    pub call: Box<Call>,
+    pub configuration_revision: U64,
+    pub credentials: Vec<WorkspaceCredentialReference>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum RpcRequest {
     #[serde(rename = "browser.access")]
@@ -329,6 +338,8 @@ pub enum RpcRequest {
     RunConfirmedScript(ConfirmedScriptInvocation),
     #[serde(rename = "credential.sendConfirmed")]
     SendConfirmedCredential(ConfirmedCredentialSend),
+    #[serde(rename = "credential.runSequenceConfirmed")]
+    RunConfirmedCredentialSequence(ConfirmedCredentialSequence),
     #[serde(rename = "script.debug")]
     DebugScript(ScriptDebugRequest),
     #[serde(rename = "action.invokeChild")]

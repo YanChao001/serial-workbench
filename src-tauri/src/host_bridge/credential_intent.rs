@@ -19,6 +19,26 @@ pub(crate) struct LocalCredentialSave {
     hex: String,
 }
 
+#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LocalSequenceFileBinding {
+    input: Id,
+    source_ref: ObjectRef,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct LocalCredentialSequenceIntent {
+    request_id: RequestId,
+    target: Target,
+    session_revision: U64,
+    configuration_revision: U64,
+    definition: String,
+    start_event_seq: U64,
+    file_bindings: Vec<LocalSequenceFileBinding>,
+    credentials: Vec<WorkspaceCredentialReference>,
+}
+
 impl DesktopHostBridge {
     async fn save_serial_credential(
         &self,
@@ -98,6 +118,69 @@ impl DesktopHostBridge {
             client_id: attachment.client_id,
             call: Box::new(call),
         });
+        self.credential_operation(window, generation, request).await
+    }
+
+    async fn run_confirmed_credential_sequence(
+        &self,
+        window: &str,
+        generation: U64,
+        intent: LocalCredentialSequenceIntent,
+    ) -> HostResult<Operation> {
+        let attachment = self.attachment_at_generation(window, generation).await?;
+        let target = intent.target;
+        target.validate()?;
+        if target.kind.as_str() != "session" || target.host_id != attachment.host_id {
+            return Err(HostError::new(
+                "INVALID_ARGUMENT",
+                "Choose an active local session",
+            ));
+        }
+        let mut params = serde_json::json!({
+            "definition": intent.definition,
+            "startEventSeq": intent.start_event_seq,
+        });
+        if !intent.file_bindings.is_empty() {
+            params["fileBindings"] = serde_json::json!(intent.file_bindings);
+        }
+        let call = Call {
+            protocol_version: attachment.protocol_version,
+            host_id: attachment.host_id,
+            instance_epoch: attachment.instance_epoch,
+            actor_id: attachment.actor_id,
+            request_context: attachment.request_context,
+            request_id: intent.request_id,
+            action_id: Id::try_from("swb.builtin.automation.sequence")?,
+            reveal_target: RevealTarget {
+                page_id: Id::try_from("workbench")?,
+                panel_id: Some(Id::try_from("commandSequence")?),
+                session_id: target.session_id.clone(),
+                workspace_id: None,
+                result_ref: None,
+            },
+            target,
+            params: serde_json::from_value(params)
+                .map_err(|_| HostError::new("INVALID_ARGUMENT", "Invalid sequence parameters"))?,
+            expected_revision: Some(intent.session_revision),
+            lease_id: None,
+            execution_mode: Some(ExecutionMode::Independent),
+            workspace_startup: None,
+        };
+        let request = RpcRequest::RunConfirmedCredentialSequence(ConfirmedCredentialSequence {
+            client_id: attachment.client_id,
+            call: Box::new(call),
+            configuration_revision: intent.configuration_revision,
+            credentials: intent.credentials,
+        });
+        self.credential_operation(window, generation, request).await
+    }
+
+    async fn credential_operation(
+        &self,
+        window: &str,
+        generation: U64,
+        request: RpcRequest,
+    ) -> HostResult<Operation> {
         match self
             .control_request_at_generation(window, generation, request)
             .await?
@@ -139,5 +222,19 @@ pub(crate) async fn host_send_confirmed_credential(
     state.bind_window(&window)?;
     state
         .send_confirmed_credential(window.label(), generation, intent)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn host_run_confirmed_credential_sequence(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    intent: LocalCredentialSequenceIntent,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<Operation> {
+    state.bind_window(&window)?;
+    state
+        .run_confirmed_credential_sequence(window.label(), generation, intent)
         .await
 }

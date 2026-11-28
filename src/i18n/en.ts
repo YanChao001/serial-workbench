@@ -2079,7 +2079,10 @@ export const en = {
   "commandSequence.previewWriteWait": "Write deadline {ms} ms",
   "commandSequence.previewCredential": "Send credential input {name}",
   "commandSequence.credentialUnavailable":
-    "This sequence contains credential inputs. Running those steps requires Host support.",
+    "Open this sequence in the local desktop app to bind and run credential steps.",
+  "commandSequence.bindCredential": "Local credential name for {slot}",
+  "commandSequence.reviewCredentialRun": "Review credential run…",
+  "commandSequence.confirmCredentialRun": "Confirm credential sequence",
   "commandSequence.previewDelay": "Wait {ms} ms",
   "commandSequence.previewExpect": "Expect within {ms} ms",
   "commandSequence.previewMatch": "On matching reply",

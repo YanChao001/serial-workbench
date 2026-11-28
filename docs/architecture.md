@@ -395,7 +395,7 @@ JS/TS 调试沿用已确认源码、签名任务和固定 Node。由 worker 的�
 
 Windows 优先用当前用户的应用专属通用凭据，按准确引用读取。macOS Keychain 与 Linux Secret Service 按同一引用契约实现。每个平台验收缺项、取消、目标或修订不符、撤权及同键重查。独立对端核对合成密钥实际到达，随后检查数据库、Raw、生成稿、录制及诊断均省略出站密钥正文。换机后由操作者在新 Host 重绑。 [Windows Credential Manager](https://learn.microsoft.com/windows/win32/api/wincred/nf-wincred-credreadw) · [macOS Keychain](<https://developer.apple.com/documentation/security/secitemcopymatching(_:_:)>) · [Linux Secret Service](https://specifications.freedesktop.org/secret-service/latest/ch03.html)
 
-签名序列在本机确认后先检查全部槽位和会话，再接纳父操作，缺少任一凭据时整条序列零写入。每个槽的瞬时发送体由父任务持有，复用只限本次父操作。执行器通过已确认子回执的 TX 区间越过该写入对应的 `redacted` 缺口。遇到相邻但未归属本序列的缺口，沿用已有的源中断规则，保留已确认前缀。
+签名序列通过 `credential.runSequenceConfirmed` 接收本机确认，先检查全部槽位和会话，再接纳父操作，缺少任一凭据时整条序列零写入。按槽排序的绑定摘要参与请求幂等判断，真实引用和瞬时发送体保留在 Host。每个槽的发送体由父任务持有，复用只限本次父操作。执行器通过已确认子回执的精确 TX 区间越过该写入对应的 `redacted` 缺口。遇到相邻但未归属本序列的缺口，沿用已有的源中断规则，保留已确认前缀。
 
 #### 按范围重放录制文件（AUTO-04）
 

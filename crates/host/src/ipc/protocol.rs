@@ -197,6 +197,18 @@ pub(super) fn validate_request(
             }
             return params.call.target.validate();
         }
+        RpcRequest::RunConfirmedCredentialSequence(params) => {
+            if !context.actor.is_user_control() || context.browser_stopped.is_some() {
+                return Err(HostError::new(
+                    "PERMISSION_DENIED",
+                    "Credential sequence confirmation requires local user control",
+                ));
+            }
+            if &params.call.request_id != outer_id {
+                return Err(invalid());
+            }
+            return params.call.target.validate();
+        }
         RpcRequest::Invoke(call) | RpcRequest::OperationCancel(call) => (
             &call.actor_id,
             &call.host_id,

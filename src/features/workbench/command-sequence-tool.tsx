@@ -12,8 +12,16 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
-import { formatHex } from "@serial-workbench/host-client";
+import { formatHex, HostRequestError } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,6 +30,7 @@ import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import {
   isTauri,
   saveTextExport,
+  type LocalCredentialSequenceIntent,
   type SelectedFileResource,
 } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
@@ -37,6 +46,7 @@ import {
   inspectSequenceDraft,
   type SequencePreviewStep,
 } from "./command-sequence-inputs";
+import { credentialName } from "./credential-name";
 import {
   readSequenceResult,
   sameSequence,
@@ -80,6 +90,11 @@ type Access = Pick<
     signal: AbortSignal,
   ) => Promise<SelectedFileResource | null>;
   browserSequence?: HostContextValue["browserSequence"];
+  credentials?: {
+    sessionRevision: string;
+    configurationRevision: string;
+    run: NonNullable<HostContextValue["runConfirmedCredentialSequence"]>;
+  };
   cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
 };
 
@@ -88,6 +103,22 @@ type SequenceInputSelection = { name: string; definition: string };
 type SequenceInputFileError = SequenceInputSelection & {
   reason: "size" | "read";
 };
+
+type CredentialReview = {
+  intent: Omit<LocalCredentialSequenceIntent, "startEventSeq">;
+  port: string;
+  packet?: LocalCredentialSequenceIntent;
+};
+
+function sameCredentialDestination(a: Target, b: Target) {
+  return (
+    a.hostId === b.hostId &&
+    a.kind === b.kind &&
+    a.id === b.id &&
+    a.sessionId === b.sessionId &&
+    a.sessionEpoch === b.sessionEpoch
+  );
+}
 
 type Run =
   | { phase: "idle" }
@@ -275,6 +306,12 @@ export function CommandSequenceTool({
   const [sequenceFileError, setSequenceFileError] = useState<
     (SequenceInputSelection & { message: string }) | undefined
   >();
+  const [credentialNames, setCredentialNames] = useState(
+    new Map<string, string>(),
+  );
+  const [credentialReview, setCredentialReview] = useState<CredentialReview>();
+  const credentialBack = useRef<HTMLButtonElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
   const sequenceSelection = useRef<SequenceInputSelection | undefined>(
     undefined,
   );
@@ -293,6 +330,8 @@ export function CommandSequenceTool({
     setSequenceFileError(undefined);
     setProvided(undefined);
     setSequenceFiles(undefined);
+    setCredentialNames(new Map());
+    setCredentialReview(undefined);
   }
   const setDefinition = (value: string) => {
     resetInputBindings();
@@ -323,8 +362,32 @@ export function CommandSequenceTool({
     () => preview(definition),
     [definition],
   );
-  const requiresCredentialExecution =
-    plan?.some((step) => step.kind === "credential") ?? false;
+  const credentialSlots = Array.from(
+    new Set(
+      plan?.flatMap((step) =>
+        step.kind === "credential" ? [step.input] : [],
+      ) ?? [],
+    ),
+  );
+  const requiresCredentialExecution = credentialSlots.length > 0;
+  const credentialAccess = access?.credentials;
+  const credentialsReady =
+    !requiresCredentialExecution ||
+    (!!credentialAccess &&
+      credentialSlots.every((slot) =>
+        credentialName.test(credentialNames.get(slot) ?? ""),
+      ));
+  const reviewCurrent = !!(
+    credentialReview &&
+    credentialAccess &&
+    access &&
+    sameCredentialDestination(credentialReview.intent.target, access.target) &&
+    (credentialReview.packet ||
+      (credentialReview.intent.sessionRevision ===
+        credentialAccess.sessionRevision &&
+        credentialReview.intent.configurationRevision ===
+          credentialAccess.configurationRevision))
+  );
   const values =
     provided?.definition === definition ? provided.values : undefined;
   const requiredFiles = useMemo(() => {
@@ -476,12 +539,42 @@ export function CommandSequenceTool({
     discard: () => setDefinition(saved),
   });
 
-  async function start() {
+  function reviewCredentials() {
+    if (
+      !access ||
+      !credentialAccess ||
+      !runtimeDefinition ||
+      !filesReady ||
+      !credentialsReady ||
+      busy
+    )
+      return;
+    setCredentialReview({
+      port: access.port,
+      intent: {
+        requestId: crypto.randomUUID(),
+        target: access.target,
+        sessionRevision: credentialAccess.sessionRevision,
+        configurationRevision: credentialAccess.configurationRevision,
+        definition: runtimeDefinition,
+        fileBindings,
+        credentials: credentialSlots.map((slot) => ({
+          slot,
+          hostId: access.target.hostId,
+          referenceId: credentialNames.get(slot) ?? "",
+        })),
+      },
+    });
+  }
+
+  async function start(review?: CredentialReview) {
     if (
       !access ||
       !actionId ||
-      (!recoveryPending &&
-        (requiresCredentialExecution || !runtimeDefinition || !filesReady)) ||
+      (review
+        ? !reviewCurrent
+        : !recoveryPending &&
+          (requiresCredentialExecution || !runtimeDefinition || !filesReady)) ||
       busy ||
       command.current ||
       fileRequest.current
@@ -494,9 +587,17 @@ export function CommandSequenceTool({
     setRun({ phase: "starting" });
     setNotice(undefined);
     setCancelling(undefined);
+    let submitted = review?.packet;
     try {
       let accepted: Operation | null;
-      if (browserSequence && recoveryPending) {
+      if (review && credentialAccess) {
+        if (!submitted) {
+          const startEventSeq = await access.readCursor(signal);
+          signal.throwIfAborted();
+          submitted = { ...review.intent, startEventSeq };
+        }
+        accepted = await credentialAccess.run(submitted, signal);
+      } else if (browserSequence && recoveryPending) {
         accepted = await browserSequence.recover(access.target, signal);
       } else if (browserSequence && browserFiles.length && runtimeDefinition) {
         uploadCancellation.current = upload;
@@ -559,12 +660,23 @@ export function CommandSequenceTool({
       resetInputBindings();
       setRun({ phase: "accepted", operation: accepted });
     } catch (error) {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        if (review) {
+          if (
+            submitted &&
+            (!(error instanceof HostRequestError) || error.retryable)
+          ) {
+            setCredentialReview({ ...review, packet: submitted });
+          } else {
+            setCredentialReview(undefined);
+          }
+        }
         setRun({
           phase: "failed",
           code: nativeErrorCode(error),
           cancelled: false,
         });
+      }
     } finally {
       if (command.current === controller) {
         command.current = null;
@@ -1086,30 +1198,59 @@ export function CommandSequenceTool({
           )}
         </div>
       </div>
-      {requiresCredentialExecution && (
+      {requiresCredentialExecution && !credentialAccess && (
         <p role="status" className="text-sm text-muted-foreground">
           {t("commandSequence.credentialUnavailable")}
         </p>
       )}
+      {requiresCredentialExecution && credentialAccess && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {credentialSlots.map((slot) => (
+            <label className="grid gap-1 text-sm" key={slot}>
+              <span className="wrap-anywhere">
+                {t("commandSequence.bindCredential", { slot })}
+              </span>
+              <Input
+                value={credentialNames.get(slot) ?? ""}
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={64}
+                disabled={busy}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setCredentialNames((previous) =>
+                    new Map(previous).set(slot, value),
+                  );
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
+          ref={startButton}
           type="button"
           size="sm"
           disabled={
             !access ||
             !actionId ||
             (!recoveryPending &&
-              (requiresCredentialExecution ||
-                !runtimeDefinition ||
-                !filesReady)) ||
+              (!credentialsReady || !runtimeDefinition || !filesReady)) ||
             busy
           }
-          onClick={() => void start()}
+          onClick={() =>
+            requiresCredentialExecution && !recoveryPending
+              ? reviewCredentials()
+              : void start()
+          }
         >
           {t(
             recoveryPending
               ? "commandSequence.checkSubmission"
-              : "commandSequence.start",
+              : requiresCredentialExecution && credentialAccess
+                ? "commandSequence.reviewCredentialRun"
+                : "commandSequence.start",
           )}
         </Button>
         {uploadPercent !== undefined && (
@@ -1147,6 +1288,88 @@ export function CommandSequenceTool({
           </Button>
         )}
       </div>
+      <Dialog
+        open={!!credentialReview}
+        onOpenChange={(open) => {
+          if (!open && !busy) setCredentialReview(undefined);
+        }}
+      >
+        {credentialReview && (
+          <DialogContent
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              credentialBack.current?.focus();
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              startButton.current?.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {t("commandSequence.confirmCredentialRun")}
+              </DialogTitle>
+              <DialogDescription>
+                {t("credential.confirmTarget", {
+                  port: credentialReview.port,
+                  epoch: credentialReview.intent.target.sessionEpoch ?? "",
+                })}
+              </DialogDescription>
+            </DialogHeader>
+            <dl className="grid gap-2 text-sm">
+              {credentialReview.intent.credentials.map(
+                ({ slot, referenceId }) => (
+                  <div
+                    key={slot}
+                    className="grid gap-1 wrap-anywhere sm:grid-cols-2"
+                  >
+                    <dt>{slot}</dt>
+                    <dd className="font-mono">{referenceId}</dd>
+                  </div>
+                ),
+              )}
+            </dl>
+            {!reviewCurrent && (
+              <p className="text-sm text-destructive" role="alert">
+                {t("credential.scopeChanged")}
+              </p>
+            )}
+            {credentialReview.packet && !busy && (
+              <p className="text-sm text-destructive" role="alert">
+                {t("credential.admissionUnconfirmed")}
+              </p>
+            )}
+            {busy && (
+              <p role="status" className="text-sm">
+                {t("commandSequence.submitting")}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                ref={credentialBack}
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setCredentialReview(undefined)}
+              >
+                {t("credential.back")}
+              </Button>
+              <Button
+                type="button"
+                disabled={busy || !reviewCurrent}
+                onClick={() => void start(credentialReview)}
+              >
+                {t(
+                  credentialReview.packet
+                    ? "credential.retry"
+                    : "commandSequence.confirmCredentialRun",
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
       {notice && (
         <p className="text-sm text-destructive" role="alert">
           {notice}

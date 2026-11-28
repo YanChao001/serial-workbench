@@ -195,6 +195,16 @@ export const commands = {
     typedError<Operation_Serialize, HostError_Serialize>(
       __TAURI_INVOKE("host_send_confirmed_credential", { generation, intent }),
     ),
+  hostRunConfirmedCredentialSequence: (
+    generation: U64,
+    intent: LocalCredentialSequenceIntent_Deserialize,
+  ) =>
+    typedError<Operation_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("host_run_confirmed_credential_sequence", {
+        generation,
+        intent,
+      }),
+    ),
   hostSaveSerialCredential: (generation: U64, intent: LocalCredentialSave) =>
     typedError<WorkspaceCredentialReference, HostError_Serialize>(
       __TAURI_INVOKE("host_save_serial_credential", { generation, intent }),
@@ -1893,6 +1903,24 @@ export type ConfirmedCredentialSend_Deserialize = {
 export type ConfirmedCredentialSend_Serialize = {
   clientId: Id;
   call: Call_Serialize;
+};
+
+export type ConfirmedCredentialSequence =
+  | ConfirmedCredentialSequence_Serialize
+  | ConfirmedCredentialSequence_Deserialize;
+
+export type ConfirmedCredentialSequence_Deserialize = {
+  clientId: Id;
+  call: Call_Deserialize;
+  configurationRevision: U64;
+  credentials: WorkspaceCredentialReference[];
+};
+
+export type ConfirmedCredentialSequence_Serialize = {
+  clientId: Id;
+  call: Call_Serialize;
+  configurationRevision: U64;
+  credentials: WorkspaceCredentialReference[];
 };
 
 export type ConfirmedScriptInvocation =
@@ -3718,6 +3746,32 @@ export type LocalCredentialSave = {
   hex: string;
 };
 
+export type LocalCredentialSequenceIntent =
+  | LocalCredentialSequenceIntent_Serialize
+  | LocalCredentialSequenceIntent_Deserialize;
+
+export type LocalCredentialSequenceIntent_Deserialize = {
+  requestId: RequestId;
+  target: Target_Deserialize;
+  sessionRevision: U64;
+  configurationRevision: U64;
+  definition: string;
+  startEventSeq: U64;
+  fileBindings: LocalSequenceFileBinding_Deserialize[];
+  credentials: WorkspaceCredentialReference[];
+};
+
+export type LocalCredentialSequenceIntent_Serialize = {
+  requestId: RequestId;
+  target: Target_Serialize;
+  sessionRevision: U64;
+  configurationRevision: U64;
+  definition: string;
+  startEventSeq: U64;
+  fileBindings: LocalSequenceFileBinding_Serialize[];
+  credentials: WorkspaceCredentialReference[];
+};
+
 export type LocalDocumentIntent =
   LocalDocumentIntent_Serialize | LocalDocumentIntent_Deserialize;
 
@@ -3907,6 +3961,19 @@ export type LocalScriptIntent_Serialize = {
   sessionRevision: U64;
   configurationRevision: U64;
   debugBreakpoints?: number[];
+};
+
+export type LocalSequenceFileBinding =
+  LocalSequenceFileBinding_Serialize | LocalSequenceFileBinding_Deserialize;
+
+export type LocalSequenceFileBinding_Deserialize = {
+  input: Id;
+  sourceRef: ObjectRef_Deserialize;
+};
+
+export type LocalSequenceFileBinding_Serialize = {
+  input: Id;
+  sourceRef: ObjectRef_Serialize;
 };
 
 export type MediaResolution = {
@@ -5127,6 +5194,10 @@ export type RpcRequest_Deserialize =
       method: "credential.sendConfirmed";
       params: ConfirmedCredentialSend_Deserialize;
     }
+  | {
+      method: "credential.runSequenceConfirmed";
+      params: ConfirmedCredentialSequence_Deserialize;
+    }
   | { method: "script.debug"; params: ScriptDebugRequest }
   | { method: "action.invokeChild"; params: ChildCall_Deserialize }
   | { method: "operation.get"; params: Query_Deserialize }
@@ -5161,6 +5232,10 @@ export type RpcRequest_Serialize =
   | {
       method: "credential.sendConfirmed";
       params: ConfirmedCredentialSend_Serialize;
+    }
+  | {
+      method: "credential.runSequenceConfirmed";
+      params: ConfirmedCredentialSequence_Serialize;
     }
   | { method: "script.debug"; params: ScriptDebugRequest }
   | { method: "action.invokeChild"; params: ChildCall_Serialize }

@@ -99,6 +99,10 @@ const AUTOMATION_0_1_10_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/previous/automation-0.1.10.zip");
 const AUTOMATION_0_1_10_DESCRIPTOR: &str =
     include_str!("../../resources/node-packages/previous/automation-0.1.10.json");
+const AUTOMATION_0_1_11_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/previous/automation-0.1.11.zip");
+const AUTOMATION_0_1_11_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/automation-0.1.11.json");
 const AUTOMATION_MARKER: &str = "node-packages:bundled-automation";
 const TCP_ARCHIVE: &[u8] = include_bytes!("../../resources/node-packages/tcp.zip");
 const TCP_DESCRIPTOR: &str = include_str!("../../resources/node-packages/tcp.json");
@@ -234,8 +238,8 @@ pub(super) fn packages() -> &'static [ProductPackage] {
     })
 }
 
-fn previous_packages() -> &'static [ProductPackage; 19] {
-    static PREVIOUS: OnceLock<[ProductPackage; 19]> = OnceLock::new();
+fn previous_packages() -> &'static [ProductPackage; 20] {
+    static PREVIOUS: OnceLock<[ProductPackage; 20]> = OnceLock::new();
     PREVIOUS.get_or_init(|| {
         [
             ProductPackage::new(
@@ -304,6 +308,11 @@ fn previous_packages() -> &'static [ProductPackage; 19] {
             ProductPackage::new(
                 AUTOMATION_0_1_10_DESCRIPTOR,
                 AUTOMATION_0_1_10_ARCHIVE,
+                AUTOMATION_MARKER,
+            ),
+            ProductPackage::new(
+                AUTOMATION_0_1_11_DESCRIPTOR,
+                AUTOMATION_0_1_11_ARCHIVE,
                 AUTOMATION_MARKER,
             ),
             ProductPackage::new(
@@ -442,6 +451,7 @@ mod tests {
             connection_automation,
             script_automation,
             current_script_automation,
+            file_sequence_automation,
             old_rfc2217,
             old_modbus,
             old_modbus_slave,
@@ -451,17 +461,18 @@ mod tests {
         check_predecessor_upgrade(comparison_fields, "0.3.0", "0.4.0");
         check_predecessor_upgrade(old_chart, "0.1.0", "0.1.2");
         check_predecessor_upgrade(recent_chart, "0.1.1", "0.1.2");
-        check_predecessor_upgrade(old_automation, "0.1.0", "0.1.11");
-        check_predecessor_upgrade(recent_automation, "0.1.1", "0.1.11");
-        check_predecessor_upgrade(recording_automation, "0.1.2", "0.1.11");
-        check_predecessor_upgrade(assertion_automation, "0.1.3", "0.1.11");
-        check_predecessor_upgrade(rule_automation, "0.1.4", "0.1.11");
-        check_predecessor_upgrade(calendar_automation, "0.1.5", "0.1.11");
-        check_predecessor_upgrade(response_automation, "0.1.6", "0.1.11");
-        check_predecessor_upgrade(loopback_automation, "0.1.7", "0.1.11");
-        check_predecessor_upgrade(connection_automation, "0.1.8", "0.1.11");
-        check_predecessor_upgrade(script_automation, "0.1.9", "0.1.11");
-        check_predecessor_upgrade(current_script_automation, "0.1.10", "0.1.11");
+        check_predecessor_upgrade(old_automation, "0.1.0", "0.1.12");
+        check_predecessor_upgrade(recent_automation, "0.1.1", "0.1.12");
+        check_predecessor_upgrade(recording_automation, "0.1.2", "0.1.12");
+        check_predecessor_upgrade(assertion_automation, "0.1.3", "0.1.12");
+        check_predecessor_upgrade(rule_automation, "0.1.4", "0.1.12");
+        check_predecessor_upgrade(calendar_automation, "0.1.5", "0.1.12");
+        check_predecessor_upgrade(response_automation, "0.1.6", "0.1.12");
+        check_predecessor_upgrade(loopback_automation, "0.1.7", "0.1.12");
+        check_predecessor_upgrade(connection_automation, "0.1.8", "0.1.12");
+        check_predecessor_upgrade(script_automation, "0.1.9", "0.1.12");
+        check_predecessor_upgrade(current_script_automation, "0.1.10", "0.1.12");
+        check_predecessor_upgrade(file_sequence_automation, "0.1.11", "0.1.12");
         check_predecessor_upgrade(old_rfc2217, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_modbus, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_modbus_slave, "0.1.0", "0.1.1");

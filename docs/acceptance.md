@@ -482,6 +482,10 @@ recorded_send_2                   recorded_send_2
 
 `pnpm test:ui e2e/browser/credential-send.spec.ts e2e/browser/command-sequence.spec.ts --workers=1` 使用桌面桥接夹具，从同一会话依次发送普通首帧、凭据帧和普通尾帧。三个回执确认后，生成稿按顺序显示两条普通帧和一个带写入期限的凭据槽。保存的 JSON 与预览稿一致，省略本机名称、HEX 和 Base64 正文。预览和导出期间没有额外写入或序列提交。截图与结果在 `.cache/recorded-command-sequence/credential-recording-ui-retest/`。定向 Vitest 核对回执乱序、未知写入截停及非法凭据槽字段。
 
+重绑用例在 430×620 的无头窗口录入每槽的本机名称。进入确认页前禁止接纳，确认页初始焦点在「返回」。缺失引用得到拒绝，夹具记录零写入。换为另一凭据后模拟丢失提交回执，重查使用原请求 ID、游标、已选引用和会话修订。夹具记录一次序列执行，定义保持便携。18 项界面回归在 `.cache/recorded-command-sequence/credential-rebind-ui/`，凭据界面复验及窄窗截图在 `.cache/recorded-command-sequence/credential-rebind-final-ui/`。固定 Node 26.13.0 的命令序列与签名产物测试核对只越过本次确切 TX 缺口、相邻缺口截停、未确认凭据写入截停和当前归档摘要。收据在 `.cache/recorded-command-sequence/node-signed-credential-sequence.log`。
+
+设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为已验证的 Windows Node 26.13.0 分发根目录，运行 `cargo test --locked -p serial-workbench-host --lib windows_signed_credential_sequence -- --ignored --nocapture --test-threads=1`。隔离 Host 随包加载签名自动化，从真实本机 Control IPC 使用 Windows 系统凭据。普通连接、跨 Host 引用及第二个槽缺失均在写入前拒绝。模拟原生传输对端核对普通首帧、替换后的凭据帧和普通尾帧。独立 Raw 读者看见两笔普通 TX 及唯一的凭据区间。删除样本凭据后同键查回原操作，替换同键绑定返回冲突。最终收据在 `.cache/recorded-command-sequence/windows-signed-credential-control-ipc-retest.log`。
+
 完整链路待用本机临时凭据和独立对端复验。从工作台依次发送普通首帧、凭据帧和普通尾帧，停止录制并保存。核对生成稿只保留槽名、顺序和写入期限，预览时没有读取实际凭据或派发写入。重新打开草稿后先以缺失和其他 Host 的引用确认零写入，再绑定同一 Host 的另一项合成凭据。显式运行后由对端核对两个普通帧及替换后的凭据帧，Raw 中间只保留对应 TX 区间的 `redacted` 缺口。检查导出序列、录制文件和诊断省略出站样本的正文及编码形式。另验会话换代、撤权、取消与同键重查，并用新的 Host 复验原引用需要重新绑定。
 
 ### 测试用例与断言（AUTO-05）

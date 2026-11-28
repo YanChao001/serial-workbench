@@ -124,6 +124,8 @@ export type WorkbenchFixture = {
   credentialSaves: { name: string; hostId: string; bytes: number }[];
   credentialSends: import("../../src/lib/tauri").LocalCredentialIntent[];
   credentialWrites: string[];
+  credentialSequences: import("../../src/lib/tauri").LocalCredentialSequenceIntent[];
+  credentialSequenceWrites: string[];
   debugCommands: ScriptDebugCommand[];
   debugDenied: boolean;
   holdNextDebugRead: boolean;
@@ -1233,6 +1235,8 @@ export async function seedWorkbenchFixture(
       confirmedScripts: [],
       credentialSaves: [],
       credentialSends: [],
+      credentialSequences: [],
+      credentialSequenceWrites: [],
       credentialWrites: [],
       debugCommands: [],
       debugDenied: false,
@@ -1624,6 +1628,70 @@ export async function seedWorkbenchFixture(
                 },
               },
             };
+          }
+          if (command === "host_run_confirmed_credential_sequence") {
+            const intent =
+              args.intent as WorkbenchFixture["credentialSequences"][number];
+            const actionId = "swb.builtin.automation.sequence";
+            if (
+              automation?.action.actionId !== actionId ||
+              args.generation !== hostAttachment.generation
+            )
+              throw new Error("Unexpected native credential sequence");
+            fixture.credentialSequences.push(intent);
+            if (
+              !intent.credentials.every((reference) =>
+                fixture.credentialSaves.some(
+                  ({ name, hostId }) =>
+                    name === reference.referenceId &&
+                    hostId === reference.hostId,
+                ),
+              )
+            ) {
+              throw {
+                code: "NOT_FOUND",
+                message: "Missing credential",
+                retryable: false,
+              };
+            }
+            const operationId =
+              "fixture-credential-sequence-" + intent.requestId;
+            if (!fixture.credentialSequenceWrites.includes(intent.requestId)) {
+              fixture.credentialSequenceWrites.push(intent.requestId);
+              if (loseFirstCredentialReply)
+                throw {
+                  code: "DISCONNECTED",
+                  message: "Lost sequence admission reply",
+                  retryable: true,
+                };
+            }
+            automationFile = JSON.stringify({
+              outcome: "completed",
+              completedSteps: 3,
+              attempts: [],
+            });
+            automationOperation = {
+              ...sentOperation,
+              operationId,
+              rootOperationId: operationId,
+              actorId: hostAttachment.attachment.actorId,
+              requestId: intent.requestId,
+              target: intent.target,
+              actionId,
+              executionMode: "independent",
+              result: {
+                kind: "reference",
+                value: {
+                  resultRef: {
+                    hostId: intent.target.hostId,
+                    kind: "plugin_result",
+                    id: operationId,
+                    revision: "1",
+                  },
+                },
+              },
+            };
+            return automationOperation;
           }
           if (command === "host_run_confirmed_script") {
             const actionId = "swb.builtin.automation.script";

@@ -182,6 +182,7 @@ impl RpcRequest {
             | Self::ClientReceipt(_)
             | Self::RunConfirmedScript(_)
             | Self::SendConfirmedCredential(_)
+            | Self::RunConfirmedCredentialSequence(_)
             | Self::DebugScript(_) => return Ok(RequestChannel::Control),
             Self::Query(q) => (q.action_id.as_str(), None),
             Self::Invoke(c) => (c.action_id.as_str(), None),

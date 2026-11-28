@@ -194,6 +194,8 @@ Windows 使用当前用户 SID 的显式 DACL、拒绝远程连接的 named pipe
 
 `credential.sendConfirmed` 仅接受本机用户控制的 Control 连接。参数含当前窗口业务身份的 `clientId` 与 `session.txCredential` 的 `call`。外层与内层请求 ID 一致。动作使用 `independent`，绑定会话代次、`expectedRevision` 和 `configurationRevision`。输入保存 `credentialRef` 和 `writeWaitMs`。Host 恢复原业务身份并复核设备授权，再在系统凭据库按引用读取。通用调用、配对浏览器与 LAN 连接拒绝该入口。Windows 支持本机宿主会话的凭据发送。终态 `credential_tx` 提供绝对 TX 区间和区间内的相对确认范围、未知范围及结果。Raw 仅以方向为 TX 的 `redacted` 缺口保留该区间。同键恢复沿用原操作 ID 和回执。
 
+`credential.runSequenceConfirmed` 复用本机 Control 连接及原窗口业务身份。它接收 `clientId`、`configurationRevision`、`credentials` 和 `swb.builtin.automation.sequence` 的 `call`。每个版本 3 顶层凭据槽对应一个本机 `WorkspaceCredentialReference`。同一槽可多次执行，绑定提交一次。Host 复核相同代次和修订，并在接纳前解析全部凭据引用。首方签名执行器只收到序列、修订和绑定摘要。它在事务租约内请求 `session.txCredential` 子动作，凭据引用的 `slot` 与 `referenceId` 都使用便携槽名。真实发送体由父任务保有。同键重查取回原回执，改动绑定或修订触发请求冲突。
+
 通用 `action.query` 与专用 RPC 按同一[通道路由](../../crates/core/src/dispatch.rs)分流：例如 `stream.read`、`file.read`、`capture.tail` 、`replay.read` 与 `replay.search` 走 raw；`subscription.close` 可走任一通道，但必须匹配订阅归属。其余按映射走 control，专用 method 必须匹配信封的 actionId。连接关闭时释放所属订阅，包括晚到的建立结果；已持久接纳的任务仍由 Host 负责。
 
 `lan.access` 仅接受本地用户控制的 Control 连接。状态返回监听、对端和共享目标。启用监听收到具体 IPv4 或 IPv6 地址和端口，绑定失败时保留原监听。配对和共享以同一次授权事务记录，解除配对按 Host ID 与已确认公钥校验。停用监听后，原配对保留，已接纳操作沿用 Host 的结算规则。[LAN DTO](../../crates/core/src/lan.rs)

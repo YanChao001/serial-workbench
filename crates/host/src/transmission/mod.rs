@@ -305,7 +305,37 @@ impl TransmissionService {
     #[cfg(windows)]
     pub(crate) async fn prepare_credential(&self, call: &Call) -> HostResult<OperationPreparation> {
         let params: CredentialTxParams = decode(&call.params)?;
-        let session = self.devices.session(&call.target)?;
+        self.validate_credential_target(call, params.configuration_revision)?;
+        let host_id = call.host_id.clone();
+        let payload = blocking(move || {
+            crate::credential_store::read_send_credential(&host_id, &params.credential_ref)
+                .map(WritePayload::private)
+        })
+        .await?;
+        self.prepare_with_payload(call, Some(payload))
+    }
+
+    pub(crate) fn validate_credential_target(
+        &self,
+        call: &Call,
+        configuration_revision: U64,
+    ) -> HostResult<()> {
+        let revision = self.credential_target_revision(&call.target, configuration_revision)?;
+        if call.expected_revision != Some(revision) {
+            return Err(HostError::new(
+                "REVISION_CONFLICT",
+                "Session revision changed",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn credential_target_revision(
+        &self,
+        target: &Target,
+        configuration_revision: U64,
+    ) -> HostResult<U64> {
+        let session = self.devices.session(target)?;
         let state = session.snapshot()?;
         if !session.allows_credential_write(&state) {
             return Err(HostError::new(
@@ -323,20 +353,22 @@ impl TransmissionService {
             return Err(HostError::new("READ_ONLY", "Session is read only"));
         }
         require_tx_ready(state.tx_gate)?;
-        if call.expected_revision != Some(state.revision)
-            || params.configuration_revision != state.configuration_revision
-        {
+        if configuration_revision != state.configuration_revision {
             return Err(HostError::new(
                 "REVISION_CONFLICT",
                 "Session revision changed",
             ));
         }
-        let host_id = call.host_id.clone();
-        let payload = blocking(move || {
-            crate::credential_store::read_send_credential(&host_id, &params.credential_ref)
-                .map(WritePayload::private)
-        })
-        .await?;
+        Ok(state.revision)
+    }
+
+    pub(crate) fn prepare_bound_credential(
+        &self,
+        call: &Call,
+        payload: WritePayload,
+    ) -> HostResult<OperationPreparation> {
+        let params: CredentialTxParams = decode(&call.params)?;
+        self.validate_credential_target(call, params.configuration_revision)?;
         self.prepare_with_payload(call, Some(payload))
     }
 

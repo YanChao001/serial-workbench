@@ -13,6 +13,8 @@ mod node_queries;
 mod node_views;
 #[path = "operation_inspection.rs"]
 mod operation_inspection;
+#[path = "sequence_credentials.rs"]
+mod sequence_credentials;
 #[path = "shutdown.rs"]
 mod shutdown;
 #[path = "task_children.rs"]
@@ -125,6 +127,10 @@ pub(crate) struct AcceptedCall {
 struct QueryOutput {
     result: QueryResult,
     raw_output_lease: Option<RawOutputLease>,
+}
+enum CredentialSendSource {
+    LocalConfirmation,
+    SequenceSlot(WritePayload),
 }
 enum DeviceSource {
     Native,
@@ -1817,7 +1823,7 @@ impl Host {
         call: Call,
         browser_file: Option<browser_file::BrowserFileAdmission>,
     ) -> HostResult<Operation> {
-        self.invoke_with_sources(actor, call, browser_file, false)
+        self.invoke_with_sources(actor, call, browser_file, None)
             .await
     }
 
@@ -1838,7 +1844,13 @@ impl Host {
         let actor_id = call.actor_id.clone();
         let actor =
             blocking(move || auth.restore_for_operator(&operator, client_id, actor_id)).await?;
-        self.invoke_with_sources(&actor, *call, None, true).await
+        self.invoke_with_sources(
+            &actor,
+            *call,
+            None,
+            Some(CredentialSendSource::LocalConfirmation),
+        )
+        .await
     }
 
     async fn invoke_with_sources(
@@ -1846,10 +1858,10 @@ impl Host {
         actor: &AuthenticatedActor,
         mut call: Call,
         browser_file: Option<browser_file::BrowserFileAdmission>,
-        confirmed_credential: bool,
+        credential: Option<CredentialSendSource>,
     ) -> HostResult<Operation> {
         if call.action_id.as_str() == BuiltinAction::SessionTxCredential.action_id()
-            && !confirmed_credential
+            && credential.is_none()
         {
             return Err(HostError::new(
                 "PERMISSION_DENIED",
@@ -2000,12 +2012,18 @@ impl Host {
                     .admission(crate::limits::is_stop(call.action_id.as_str()), Some(&call))
             })
             .transpose()?;
-        let preparation = if confirmed_credential {
-            Some(self.inner.sessions.prepare_credential(&call).await?)
-        } else if device_action {
-            Some(self.inner.sessions.prepare(&call)?)
-        } else {
-            None
+        let credential_write = credential.is_some();
+        let preparation = match credential {
+            Some(CredentialSendSource::LocalConfirmation) => {
+                Some(self.inner.sessions.prepare_credential(&call).await?)
+            }
+            Some(CredentialSendSource::SequenceSlot(payload)) => Some(
+                self.inner
+                    .sessions
+                    .prepare_bound_credential(&call, payload)?,
+            ),
+            None if device_action => Some(self.inner.sessions.prepare(&call)?),
+            None => None,
         };
         {
             let mut jobs = self.inner.jobs.lock().map_err(|_| busy())?;
@@ -2066,7 +2084,7 @@ impl Host {
                                 operation_source.as_ref(),
                             )
                         };
-                        let accepted = if confirmed_credential && let Some(stamp) = &stamp {
+                        let accepted = if credential_write && let Some(stamp) = &stamp {
                             accept_auth.commit_grant_stamp(stamp, commit)?
                         } else {
                             commit()?
@@ -2685,6 +2703,13 @@ impl RequestHandler for Host {
                 RpcRequest::SendConfirmedCredential(params) => {
                     RpcResult::Operation(Box::new(OperationResult {
                         operation: host.send_confirmed_credential(&actor, params).await?,
+                    }))
+                }
+                RpcRequest::RunConfirmedCredentialSequence(params) => {
+                    RpcResult::Operation(Box::new(OperationResult {
+                        operation: host
+                            .invoke_confirmed_credential_sequence(&actor, params)
+                            .await?,
                     }))
                 }
                 RpcRequest::Invoke(call) | RpcRequest::OperationCancel(call) => {

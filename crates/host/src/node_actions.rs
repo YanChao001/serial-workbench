@@ -1,5 +1,9 @@
 //! 动态动作复用持久接纳与实际派发，工作名额一直跟随真实后台与结果提交。
 use super::node_queries::QueryAuthority;
+use super::sequence_credentials::{
+    BINDING_DIGEST, SequenceCredentialSelection, SequenceCredentials, confirmation_required,
+    is_credential_definition,
+};
 use super::*;
 use crate::{
     node_backend::RegisteredHandler, node_packages::TRUSTED_SCRIPT_ACTION, storage::PluginOperation,
@@ -20,12 +24,19 @@ enum ExtensionRequest {
     New(Box<PreparedExtension>),
     Dormant,
 }
+#[derive(Clone)]
+enum ExtensionSources {
+    Standard,
+    Browser(Box<super::browser_file::BrowserUploadAdmission>),
+    Credentials(Arc<SequenceCredentialSelection>),
+}
 struct PreparedExtension {
     call: Call,
     binding: Arc<RegisteredHandler>,
     authority: Arc<QueryAuthority>,
     plugin: PluginOperation,
     browser_file: Option<super::browser_file::BrowserSequenceAdmission>,
+    credentials: Option<Arc<SequenceCredentials>>,
 }
 fn request_conflict() -> HostError {
     HostError::new(
@@ -133,7 +144,7 @@ impl Host {
         &self,
         actor: &AuthenticatedActor,
         mut call: Call,
-        browser_file: Option<super::browser_file::BrowserUploadAdmission>,
+        sources: ExtensionSources,
     ) -> HostResult<PreparedExtension> {
         let binding = self.inner.registry.runtime.resolve(&call.action_id)?;
         if call.action_id.as_str() == crate::node_packages::CONNECTION_SEQUENCE_ACTION
@@ -171,11 +182,11 @@ impl Host {
         binding.validate_call(&call)?;
         let browser_file = if call.action_id.as_str() == super::task_children::FILE_SEQUENCE_ACTION
         {
-            let sources = super::task_children::sequence_file_bindings(&call, &binding)?;
-            if let Some(upload) = browser_file {
-                Some(upload.prepare_sequence(&call.params, sources)?)
+            let files = super::task_children::sequence_file_bindings(&call, &binding)?;
+            if let ExtensionSources::Browser(upload) = &sources {
+                Some(upload.clone().prepare_sequence(&call.params, files)?)
             } else {
-                for source in sources {
+                for source in files {
                     self.inner.files.require_reference(
                         &source.source_ref,
                         actor,
@@ -184,6 +195,18 @@ impl Host {
                 }
                 None
             }
+        } else {
+            None
+        };
+        let credentials = if let ExtensionSources::Credentials(selection) = sources {
+            if !crate::node_packages::is_current_automation_archive(
+                binding.package(),
+                binding.archive_sha256(),
+            ) {
+                return Err(confirmation_required());
+            }
+            authority.check()?;
+            Some(Arc::new(selection.resolve(self, &call)?))
         } else {
             None
         };
@@ -228,6 +251,7 @@ impl Host {
             authority,
             plugin,
             browser_file,
+            credentials,
         })
     }
     fn validate_script_target(&self, call: &Call) -> HostResult<()> {
@@ -345,9 +369,15 @@ impl Host {
         &self,
         caller: &AuthenticatedActor,
         call: Call,
-        browser_file: Option<super::browser_file::BrowserUploadAdmission>,
+        sources: ExtensionSources,
     ) -> HostResult<ExtensionRequest> {
         self.extension_identity(caller, &call_query(&call))?;
+        if call.action_id.as_str() == super::task_children::FILE_SEQUENCE_ACTION
+            && !matches!(&sources, ExtensionSources::Credentials(_))
+            && (call.params.contains_key(BINDING_DIGEST) || is_credential_definition(&call.params))
+        {
+            return Err(confirmation_required());
+        }
         if let Some(existing) = self.replay_extension_call(caller, &call)? {
             return Ok(ExtensionRequest::Existing(Box::new(existing)));
         }
@@ -355,7 +385,7 @@ impl Host {
         self.inner.node_test_gates.action_lookup_missing.arrive();
         let prepared = self
             .check_workspace_startup(caller, &call)
-            .and_then(|()| self.prepare_extension_call(caller, call.clone(), browser_file));
+            .and_then(|()| self.prepare_extension_call(caller, call.clone(), sources));
         match prepared {
             Ok(prepared) => Ok(ExtensionRequest::New(Box::new(prepared))),
             Err(error) => match self.replay_extension_call(caller, &call)? {
@@ -376,7 +406,8 @@ impl Host {
                 "User scripts require explicit local operator confirmation",
             ));
         }
-        self.invoke_admitted_extension(actor, call, None).await
+        self.invoke_admitted_extension(actor, call, ExtensionSources::Standard)
+            .await
     }
 
     pub(super) async fn invoke_browser_sequence(
@@ -391,8 +422,12 @@ impl Host {
         {
             return Err(invalid());
         }
-        self.invoke_admitted_extension(actor, call, Some(browser_file))
-            .await
+        self.invoke_admitted_extension(
+            actor,
+            call,
+            ExtensionSources::Browser(Box::new(browser_file)),
+        )
+        .await
     }
 
     pub(super) async fn invoke_confirmed_script(
@@ -408,21 +443,49 @@ impl Host {
             self.inner
                 .auth
                 .restore_for_operator(operator, client_id, call.actor_id.clone())?;
-        self.invoke_admitted_extension(&actor, *call, None).await
+        self.invoke_admitted_extension(&actor, *call, ExtensionSources::Standard)
+            .await
+    }
+
+    pub(super) async fn invoke_confirmed_credential_sequence(
+        &self,
+        operator: &AuthenticatedActor,
+        params: ConfirmedCredentialSequence,
+    ) -> HostResult<Operation> {
+        let ConfirmedCredentialSequence {
+            client_id,
+            mut call,
+            configuration_revision,
+            credentials,
+        } = params;
+        let auth = self.inner.auth.clone();
+        let operator = operator.clone();
+        let actor_id = call.actor_id.clone();
+        let actor =
+            blocking(move || auth.restore_for_operator(&operator, client_id, actor_id)).await?;
+        let selection =
+            SequenceCredentialSelection::bind(&mut call, configuration_revision, credentials)?;
+        self.invoke_admitted_extension(
+            &actor,
+            *call,
+            ExtensionSources::Credentials(Arc::new(selection)),
+        )
+        .await
     }
 
     async fn invoke_admitted_extension(
         &self,
         actor: &AuthenticatedActor,
         call: Call,
-        browser_file: Option<super::browser_file::BrowserUploadAdmission>,
+        sources: ExtensionSources,
     ) -> HostResult<Operation> {
         let host = self.clone();
         let caller = actor.clone();
         let raw_call = call.clone();
-        let upload = browser_file.clone();
+        let initial_sources = sources.clone();
         let mut prepared =
-            blocking(move || host.prepare_extension_request(&caller, call, upload)).await?;
+            blocking(move || host.prepare_extension_request(&caller, call, initial_sources))
+                .await?;
         let mut activation_permit = None;
         if matches!(prepared, ExtensionRequest::Dormant) {
             // 懒激活等待也占同一个Host名额，重放仍在此前返回，不占backend执行名额。
@@ -452,7 +515,7 @@ impl Host {
             prepared = blocking(move || {
                 let _budget = preparation_budget;
                 match activation {
-                    Ok(()) => host.prepare_extension_request(&caller, call, browser_file),
+                    Ok(()) => host.prepare_extension_request(&caller, call, sources),
                     Err(error) => host
                         .replay_extension_call(&caller, &call)?
                         .map(|operation| ExtensionRequest::Existing(Box::new(operation)))
@@ -491,6 +554,7 @@ impl Host {
             authority,
             plugin,
             browser_file,
+            credentials,
         } = prepared;
         let backend_permit = binding.reserve_action()?;
         let permit = match activation_permit {
@@ -524,16 +588,18 @@ impl Host {
                 let active = binding.clone();
                 let replay_host = host.clone();
                 let original = raw_call;
+                let confirmed = credentials.clone();
                 #[cfg(test)]
                 let gates = host.inner.node_test_gates.clone();
                 let accepted = blocking(move || {
                     let attempt = (|| {
                         let auth = &replay_host.inner.auth;
-                        let stamp = if accept_call.workspace_startup.is_some() {
-                            auth.capture_grants(&accept_actor)?
-                        } else {
-                            None
-                        };
+                        let stamp =
+                            if accept_call.workspace_startup.is_some() || confirmed.is_some() {
+                                auth.capture_grants(&accept_actor)?
+                            } else {
+                                None
+                            };
                         check.check()?;
                         active.current()?;
                         let startup_revisions = if accept_call.workspace_startup.is_some() {
@@ -548,6 +614,10 @@ impl Host {
                         };
                         #[cfg(test)]
                         gates.action_before_accept.arrive();
+                        if let Some(credentials) = confirmed {
+                            credentials.validate(&replay_host, &accept_call)?;
+                            check.check()?;
+                        }
                         let digest = canonical_digest(&accept_call)?;
                         if let Some(browser_file) = browser_file {
                             return browser_file.accept(
@@ -625,6 +695,7 @@ impl Host {
                             authority,
                             backend_permit,
                             upload,
+                            credentials,
                         )
                         .await;
                     }
@@ -644,6 +715,7 @@ impl Host {
         caller: Arc<QueryAuthority>,
         permit: tokio::sync::OwnedSemaphorePermit,
         browser_file: Option<super::browser_file::BrowserSequence>,
+        credentials: Option<Arc<SequenceCredentials>>,
     ) {
         let host = self.clone();
         let operation_id = accepted.operation.operation_id.clone();
@@ -685,6 +757,9 @@ impl Host {
                     if dispatch_call.call.action_id.as_str() == TRUSTED_SCRIPT_ACTION {
                         dispatcher.validate_script_target(&dispatch_call.call)?;
                     }
+                    if let Some(credentials) = &credentials {
+                        credentials.validate(&dispatcher, &dispatch_call.call)?;
+                    }
                     dispatcher
                         .dispatch_extension_task(
                             &dispatch_call,
@@ -692,6 +767,7 @@ impl Host {
                             dispatch.clone(),
                             runtime.clone(),
                             browser_file.clone(),
+                            credentials.clone(),
                         )
                         .map(Some)
                 },

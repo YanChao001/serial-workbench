@@ -91,10 +91,19 @@ test("the built-in automation matches the locked archive and the reference actio
   );
   assert.equal(sequence.inputSchema.properties.fileBindings.type, "array");
   assert.equal(sequence.inputSchema.properties.fileBindings.maxItems, 32);
+  assert.equal(
+    sequence.inputSchema.properties.credentialBindingDigest.pattern,
+    "^[0-9a-f]{64}$",
+  );
   const productActions = manifest.contributes.actions.map((entry) => {
     if (entry !== sequence) return entry;
-    const { fileBindings: _fileBindings, ...properties } =
-      entry.inputSchema.properties;
+    const {
+      fileBindings: _fileBindings,
+      credentialBindingDigest: _credentialBindingDigest,
+      sessionRevision: _sessionRevision,
+      configurationRevision: _configurationRevision,
+      ...properties
+    } = entry.inputSchema.properties;
     return { ...entry, inputSchema: { ...entry.inputSchema, properties } };
   });
   assert.deepEqual(productActions, [...actions, loopback, connection, script]);
