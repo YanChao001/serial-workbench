@@ -255,6 +255,7 @@ it("describes a complete long file by a slot and confirms only the sealed edge r
   };
   const ordinals: string[] = [];
   let interleaved = false;
+  let transferStart = 52;
   const read = async (
     request: FileTransferReceiptsParams,
   ): Promise<FileTransferReceiptsResult> => {
@@ -264,7 +265,9 @@ it("describes a complete long file by a slot and confirms only the sealed edge r
     expect(["0", "2"]).toContain(ordinal);
     ordinals.push(ordinal);
     const first = ordinal === "0";
-    const start = first ? 52 : interleaved ? 565 : 564;
+    const start = first
+      ? transferStart
+      : transferStart + 512 + Number(interleaved);
     return {
       receiptsRef,
       sealed: true,
@@ -374,6 +377,51 @@ it("describes a complete long file by a slot and confirms only the sealed edge r
     version: 1,
     steps: [{ kind: "send", hex: "00 FF", writeWaitMs: 2000 }],
   });
+
+  transferStart = 55;
+  interleaved = false;
+  const withCredential = new ManualSendRecording("scope", target);
+  const head = withCredential.add(first, 10, 2000)!;
+  const secret = withCredential.addCredential(16, 2300)!;
+  const transfer = withCredential.addFile(params, 50)!;
+  const tail = withCredential.add(second, 81, 2000)!;
+  withCredential.stop("user");
+  withCredential.settle(tail, tx("tail"), receipt("tail", second, 823), 84);
+  await withCredential.settleFile(
+    transfer,
+    admitted,
+    settled,
+    read,
+    new AbortController().signal,
+    80,
+  );
+  const credential = credentialReceipt();
+  withCredential.settleCredential(secret, credential, credential, 19);
+  withCredential.settle(head, tx("head"), receipt("head", first, 50), 12);
+  const combined = withCredential.snapshot();
+  expect(combined).toMatchObject({ phase: "ready", confirmed: 4 });
+  expect(JSON.parse(combined.definition!)).toMatchObject({ version: 3 });
+  const { plan } = inspectSequenceDraft(combined.definition!);
+  expect(plan.map(({ kind }) => kind)).toEqual([
+    "send",
+    "delay",
+    "credential",
+    "delay",
+    "file",
+    "delay",
+    "send",
+  ]);
+  expect(plan[2]).toMatchObject({
+    input: "recorded_credential_2",
+    writeWaitMs: 2300,
+  });
+  expect(plan[4]).toMatchObject({
+    input: "recorded_file_3",
+    offset: "1",
+    length: "768",
+  });
+  expect(combined.definition).not.toContain(sourceRef.id);
+  expect(combined.definition).not.toContain("credential-operation");
 });
 
 it("retains earlier writes when the next manual write has a deadline outside the replay budget", () => {

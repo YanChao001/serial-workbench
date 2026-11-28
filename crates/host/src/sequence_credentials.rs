@@ -1123,6 +1123,7 @@ mod tests {
                 "startEventSeq".into(),
                 JsonValue::String(start.get().to_string()),
             );
+            start
         };
         let mut old_epoch_intent = confirm(replacement);
         anchor_confirmation(&mut old_epoch_intent);
@@ -1197,26 +1198,188 @@ mod tests {
         );
 
         let mut current_intent = old_epoch_intent;
-        current_intent.call.target = current_target;
-        anchor_confirmation(&mut current_intent);
-        let again = submit(
-            &operator_client,
-            RpcRequest::RunConfirmedCredentialSequence(current_intent),
-        )
-        .await
-        .unwrap();
+        current_intent.call.target = current_target.clone();
+        let start = anchor_confirmation(&mut current_intent);
+        let payload: Vec<u8> = (0..770).map(|index| (index % 251) as u8).collect();
+        let path = profile.path().join("mixed-sequence-source.bin");
+        std::fs::write(&path, &payload).unwrap();
+        let source = host
+            .inner
+            .files
+            .register(
+                RegisterFileParams {
+                    path: path.to_str().unwrap().into(),
+                    purpose: FilePurpose::ReadFile,
+                },
+                &operator,
+            )
+            .unwrap();
+        current_intent.call.params.extend(
+            object(json!({
+                "definition": json!({"version":3,"steps":[
+                    {"kind":"send","hex":"A1"},
+                    {"kind":"credential","input":"login","writeWaitMs":500},
+                    {"kind":"file","input":"payload","offset":"1","length":"768",
+                        "chunkBytes":"256","bytesPerSecond":"1048576","interChunkMs":"0",
+                        "writeWaitMs":"2000"},
+                    {"kind":"send","hex":"A2"},
+                ]}).to_string(),
+                "fileBindings": [{"input":"payload","sourceRef":source}],
+            }))
+            .unwrap(),
+        );
+        let mixed = RpcRequest::RunConfirmedCredentialSequence(current_intent);
+        let denied = submit(&operator_client, mixed.clone()).await.unwrap_err();
+        assert_eq!(denied.code, "PERMISSION_DENIED", "{denied:?}");
+        assert_eq!(probe.writes.lock().unwrap().len(), 7);
+        assert_eq!(
+            host.inner.streams.current_cursor(&current_target).unwrap(),
+            before_old
+        );
+        for (client, target) in [
+            (
+                client_id,
+                Target {
+                    host_id: source.host_id,
+                    kind: source.kind,
+                    id: source.id,
+                    session_id: None,
+                    session_epoch: None,
+                },
+            ),
+            (observer_id, current_target),
+        ] {
+            auth.authorize(
+                &operator,
+                AuthorizeParams {
+                    client_id: client,
+                    permissions: vec!["content.read".into()],
+                    targets: vec![target],
+                    expires_at: None,
+                },
+            )
+            .unwrap();
+        }
+        let expected_writes = [
+            &[0xA1][..],
+            &expected,
+            &payload[1..257],
+            &payload[257..513],
+            &payload[513..769],
+            &[0xA2],
+        ];
+        probe
+            .steps
+            .lock()
+            .unwrap()
+            .extend(expected_writes.map(|bytes| WriteStep {
+                accepted: bytes.len(),
+                unknown: false,
+                gate: None,
+                advance_ms: 1,
+            }));
+        let again = submit(&operator_client, mixed.clone()).await.unwrap();
         let complete = settled(&store, &again.operation_id).await;
         assert_eq!(complete.state, OperationState::Succeeded, "{complete:?}");
+        let Some(ActionResult::Reference(report)) = complete.result else {
+            panic!("Missing signed mixed sequence report");
+        };
+        let report = host
+            .inner
+            .files
+            .read(
+                FileReadParams {
+                    file_ref: report.result_ref,
+                    offset: 0.into(),
+                    max_bytes: 8192.into(),
+                },
+                &actor,
+            )
+            .unwrap();
+        let value: serde_json::Value =
+            serde_json::from_slice(&STANDARD.decode(report.bytes_base64.as_str()).unwrap())
+                .unwrap();
+        assert_eq!(value["outcome"], "completed", "{value}");
+        assert_eq!(value["completedSteps"], 4);
+        let file_id = Id::try_from(value["attempts"][2]["operationId"].as_str().unwrap()).unwrap();
+        let child = store.get(&actor, &file_id).unwrap();
+        assert!(
+            matches!(child.admission, Admission::Child { parent_operation_id, .. }
+            if parent_operation_id == complete.operation_id)
+        );
+        let Some(ActionResult::FileTransfer(receipt)) = child.result else {
+            panic!("Missing file receipt");
+        };
+        assert_eq!(receipt.accepted, 768.into());
+        assert_eq!(receipt.unknown, 0.into());
+        assert_eq!(
+            submit(&operator_client, mixed).await.unwrap().operation_id,
+            again.operation_id
+        );
         {
             let writes = probe.writes.lock().unwrap();
-            assert_eq!(writes.len(), 10);
-            assert_eq!(writes[7].1.as_slice(), [0xA1]);
-            assert!(writes[8].1.as_slice() == expected.as_slice());
-            assert_eq!(writes[9].1.as_slice(), [0xA2]);
+            assert_eq!(writes.len(), 7 + expected_writes.len());
+            for ((_, written, _), bytes) in writes[7..].iter().zip(expected_writes) {
+                assert!(written.as_slice() == bytes);
+            }
         }
+        let mut cursor = start;
+        let mut observed = Vec::new();
+        loop {
+            let raw = host
+                .inner
+                .streams
+                .read_prepared(
+                    &observer,
+                    StreamReadParams {
+                        session_id: reopened.session_id.clone(),
+                        session_epoch: reopened.session_epoch,
+                        start_event_seq: cursor,
+                        max_events: 32.into(),
+                        max_bytes: 8192.into(),
+                    },
+                )
+                .await
+                .unwrap()
+                .into_parts()
+                .0;
+            observed.extend(
+                raw.events
+                    .into_iter()
+                    .filter_map(|event| match event.payload {
+                        RawPayload::Tx(tx) => Some((
+                            tx.byte_start,
+                            tx.byte_end,
+                            Some(tx.bytes_base64.as_str().to_owned()),
+                        )),
+                        RawPayload::Gap(gap) if gap.reason == SourceGapReason::Redacted => {
+                            let range = gap.missing_byte_range.unwrap();
+                            Some((range.start, range.end, None))
+                        }
+                        _ => None,
+                    }),
+            );
+            if !raw.has_more {
+                break;
+            }
+            assert!(raw.next_event_seq > cursor);
+            cursor = raw.next_event_seq;
+        }
+        let mut offset = 0u64;
+        let mut expected_raw = Vec::new();
+        for (index, bytes) in expected_writes.into_iter().enumerate() {
+            let end = offset + bytes.len() as u64;
+            expected_raw.push((
+                offset.into(),
+                end.into(),
+                (index != 1).then(|| STANDARD.encode(bytes)),
+            ));
+            offset = end;
+        }
+        assert_eq!(observed, expected_raw);
         drop(saved_again);
         println!(
-            "credential_sequence epoch_advanced=true old_confirmation_denied=true new_confirmation_writes=3"
+            "credential_sequence epoch_advanced=true old_confirmation_denied=true mixed_file_permission_denied_zero=true mixed_file_accepted=768 mixed_writes=6 mixed_replay_once=true"
         );
 
         stop.send(()).unwrap();

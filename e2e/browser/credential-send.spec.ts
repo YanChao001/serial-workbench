@@ -272,7 +272,7 @@ test("records a credential as a portable slot between ordinary sends", async ({
   });
 });
 
-test("requires an explicit slot binding and recovers the same confirmed credential sequence", async ({
+test("requires both file and credential bindings and recovers the same confirmed sequence", async ({
   page,
 }, info) => {
   const action = builtinAutomation.contributes.actions.find(
@@ -280,10 +280,22 @@ test("requires an explicit slot binding and recovers the same confirmed credenti
   );
   if (!validateActionSpec(action))
     throw new Error("Missing signed command-sequence action");
+  const sourceRef = {
+    hostId: "workbench-gui-host",
+    kind: "file",
+    id: "mixed-sequence-file",
+    revision: "2",
+  };
   await page.setViewportSize({ width: 430, height: 620 });
   await seedWorkbenchFixture(page, {
     automation: { action, state: "ready" },
     loseFirstCredentialReply: true,
+    transferSource: {
+      reference: sourceRef,
+      name: "replacement.bin",
+      length: "770",
+      mime: "application/octet-stream",
+    },
     device: {
       deviceId: "credential-rebind-test",
       hostId: "workbench-gui-host",
@@ -330,6 +342,16 @@ test("requires an explicit slot binding and recovers the same confirmed credenti
     steps: [
       { kind: "send", hex: "A1" },
       { kind: "credential", input: "login", writeWaitMs: 500 },
+      {
+        kind: "file",
+        input: "payload",
+        offset: "1",
+        length: "768",
+        chunkBytes: "256",
+        bytesPerSecond: "1048576",
+        interChunkMs: "0",
+        writeWaitMs: "2000",
+      },
       { kind: "send", hex: "A2" },
     ],
   });
@@ -348,6 +370,9 @@ test("requires an explicit slot binding and recovers the same confirmed credenti
   });
   await expect(review).toBeDisabled();
   await binding.fill("missing-login");
+  await expect(review).toBeDisabled();
+  await sequence.getByRole("button", { name: "Bind file for payload" }).click();
+  await expect(sequence.getByText("Bound to replacement.bin")).toBeVisible();
   await review.click();
   await expect(
     confirm.getByRole("button", { name: "Back", exact: true }),
@@ -363,6 +388,10 @@ test("requires an explicit slot binding and recovers the same confirmed credenti
 
   await binding.fill("alternate-login");
   await expect(editor).toHaveValue(definition);
+  await sequence.getByRole("button", { name: "Save JSON" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.savedTextExports))
+    .toEqual([{ name: "command-sequence.json", content: definition }]);
   await review.click();
   await expect(
     confirm.getByText("alternate-login", { exact: true }),
@@ -386,6 +415,7 @@ test("requires an explicit slot binding and recovers the same confirmed credenti
   expect(calls.intents[2]).toEqual(calls.intents[1]);
   expect(calls.intents[1]).toMatchObject({
     definition,
+    fileBindings: [{ input: "payload", sourceRef }],
     credentials: [
       {
         slot: "login",

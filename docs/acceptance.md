@@ -492,6 +492,8 @@ recorded_send_2                   recorded_send_2
 
 会话换代用例由普通客户端经真实 IPC 关闭、重开同一模拟原生端口，核对会话 ID 保持原值、代次递增。重开前生成的确认在新代次返回 `EPOCH_MISMATCH`，独立对端写入数和新代次 Raw 游标均保持原值。取得新修订、配置修订和 Raw 起点后显式确认，独立对端核对普通首帧、凭据帧和普通尾帧。收据在 `.cache/recorded-command-sequence/windows-signed-credential-session-epoch.log`。
 
+换代回归再以版本 3 混合序列复验。录制模型的单测用普通帧、凭据、文件范围和尾帧的连续回执生成 JSON，文件槽保留偏移 1 和长度 768，草稿省略本地文件引用和操作标识。18 项无头 Chromium 中的组合用例核对文件与凭据都绑定后才能确认，导出省略本地绑定，接纳响应丢失后原请求保留两个绑定。Windows 固定 Node 签名执行器经真实 Control IPC 接受混合确认。文件未获读取授权时返回 `PERMISSION_DENIED`，模拟对端和 Raw 没有新增写入。授予该文件的读取权限后，以同一请求发送首帧、凭据帧、三个 256 字节文件块和尾帧。文件子回执属于本次父任务，接纳 768 字节，未知 0 字节。独立 Raw 核对五笔普通 TX 和凭据的 `[1, 9)` 脱敏区间。同键重查返回同一操作，模拟对端仅收到六笔写入。收据为 `.cache/recorded-command-sequence/windows-mixed-recording-unit.log`、`.cache/recorded-command-sequence/windows-mixed-sequence-ui.log` 和 `.cache/recorded-command-sequence/windows-signed-mixed-sequence.log`。
+
 Windows 日志尾部与保存回归另核对分组 HEX 和带引号 Base64 凭据的脱敏。用合成样本从磁盘读取日志尾部并原子写出 JSON，检查保存的字节与预览相同，两个凭据字段完整遮蔽，状态字段和源日志保留。见[桌面诊断包](#桌面诊断包diag-06)的修复前后收据。
 
 生产前端、Host、CLI、MCP 和固定 Node 的真实配对复验以 `6a81d4f4` 为产品候选。长文件重绑仍以一次上传发出七笔匹配范围的 TX。配对浏览器能预览版本 3 并提示在本机桌面端重绑。浏览器无名称绑定字段，运行按钮不可用，独立 CLI Raw 和交接信封核对预览零写入、零新增上传。Host 正常退出。证据在 `.cache/recorded-command-sequence/windows-paired-automation-012-e61561c61ca44b9a8d05d0026d963539/evidence/`。
