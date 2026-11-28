@@ -504,6 +504,41 @@ async function checkRecordedFileRange({
     other.subarray(261, 517),
     Buffer.from([0xfd]),
   ]);
+  const portableCredentials = JSON.stringify({
+    version: 3,
+    steps: [
+      { kind: "send", hex: "FA" },
+      { kind: "credential", input: "login", writeWaitMs: 1000 },
+    ],
+  });
+  const credentialCursor = replay.nextEventSeq;
+  await editor.fill(portableCredentials);
+  await expect(
+    sequence.getByText(/^(Send credential input login|发送凭据输入 login)$/),
+  ).toBeVisible();
+  await expect(
+    sequence.getByText(
+      /Open this sequence in the local desktop app|在本机桌面应用打开此序列/,
+    ),
+  ).toBeVisible();
+  await expect(
+    sequence.getByRole("textbox", {
+      name: /Local credential name|本机凭据名称/,
+    }),
+  ).toHaveCount(0);
+  await expect(run).toBeDisabled();
+  assert.equal(handoffs().length, earlierHandoffs + uploads.length);
+  const credentialPreview = await readRaw(
+    "manual-credential-paired-preview",
+    credentialCursor,
+  );
+  assert.deepEqual(
+    credentialPreview.events.filter(({ kind }) => kind === "tx"),
+    [],
+  );
+  await sequence.screenshot({
+    path: join(output, "manual-credential-paired-preview.png"),
+  });
   if (viewport) await page.setViewportSize(viewport);
   await sequence
     .getByRole("button", { name: /^(Close view|关闭视图)$/ })
@@ -535,5 +570,6 @@ async function checkRecordedFileRange({
       .digest("hex"),
     uploadRequestId: uploads.at(-1).requestId,
     uploadPhases,
+    credentialPreviewRequiresLocalConfirmation: true,
   };
 }
