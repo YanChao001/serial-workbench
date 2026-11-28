@@ -947,7 +947,21 @@ Windows 本机收据为 `.cache/device-tls/fixed-node.log`、`browser.log`、`wi
 
 本机签名 Host 的初始夹具回了 WebSocket 关闭帧，但仍持有 TLS 写端，复现了 `CONTROL_UNKNOWN`。夹具增加 TLS 关闭通知后，Host 主动关闭正常结算，两次复验均通过。`.cache/device-tls/` 保留 `ca-signed-websocket-before-tls-shutdown.log`、`ca-signed-websocket.log`、`ca-signed-websocket-retest.log`、`ca-input.log`、`ca-product-upgrade.log`、`ca-fixed-node.log`、`ca-browser.log`、`ca-keyboard.log` 和 `ca-bindings-check.log`。窄窗按 Tab 到达连接按钮，按 Enter 再次提交同一证书绑定。0.1.2 归档 SHA-256 为 `e4243f80099b17d30f8120e1977157c7ad220935e59cfd114a8cf1cbf3cd4cbb`。
 
-客户端证书、系统私钥存储和双向认证须继续完成。隔离原生窗口、实际 TLS 对端、跨平台产品及正式发行按对应环境取证。 [Node.js 证书验证](https://nodejs.org/api/tls.html#tlscheckserveridentityhostname-cert)
+隔离原生窗口、实际 TLS 对端、跨平台产品及正式发行按对应环境取证。 [Node.js 证书验证](https://nodejs.org/api/tls.html#tlscheckserveridentityhostname-cert)
+
+#### Windows 系统客户端身份（NET-08、SEC-05）
+
+```sh
+cargo test --locked --offline -j1 -p serial-workbench-host --lib device::websocket_tls
+```
+
+隔离夹具使用仅在内存打开的合成 PFX。通过公开指纹选择客户端叶证书，由 Windows CNG 完成 TLS 1.3 签名。回环服务端要求并校验客户端证书链，记下实际叶证书指纹，核对收到 `00 FF` 并返回 `ACK`。分别覆盖 ECDSA P-256、P-384、RSA-PSS，并确认三个密钥句柄都拒绝明文导出。夹具在握手之前关闭外层证书库句柄，验证签名器保有该证书上下文。 [Windows 临时证书库](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-pfximportcertstore)
+
+拒绝场景覆盖找不到指纹、服务端专用证书、服务端名称错误、证书解析后撤回授权，以及客户端未提供身份证书。名称错误时应在请求 CNG 签名之前拒绝。当前用户的个人证书库以只读方式检查不存在的指纹，测试身份留在隔离库。产品的本机 Control 授权、WSS 连接与 Raw 收发、系统证书换机重建及导出和日志核对仍待验。
+
+Windows 本机四项定向测试通过，收据为 `.cache/device-tls/windows-client-identity.log` 和 `windows-client-identity-retest.log`。前期收据 `windows-client-identity-initial.log`、`windows-client-identity-cache.log` 和 `windows-client-identity-curves.log` 保留了临时 CNG 密钥获取和 Windows 对 EC 密钥的算法命名差异。最终复验沿用同一夹具。
+
+Host 全 target 的严格 Clippy 命中与 `main` 一致的 `node_backend/owner.rs` 枚举命名告警。排除 `clippy::enum_variant_names` 后通过。收据为同目录的 `windows-client-identity-clippy.log` 和 `windows-client-identity-clippy-retest.log`。
 
 #### RFC 2217（NET-06）
 
