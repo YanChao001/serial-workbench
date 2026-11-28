@@ -71,15 +71,13 @@ impl SessionObservability {
             self.write_errors = self.write_errors.saturating_add(1);
         }
     }
-    fn settled(&mut self, receipt: &TxReceipt, now: u64) {
+    fn settled(&mut self, accepted_ranges: &[ByteRange], unknown_ranges: &[ByteRange], now: u64) {
         // receipt 已由意图/结算边界验证；未知范围始终与接受字节分开。
-        let accepted = receipt
-            .accepted_ranges
+        let accepted = accepted_ranges
             .iter()
             .map(|r| r.end.get() - r.start.get())
             .sum::<u64>();
-        let unknown = receipt
-            .unknown_ranges
+        let unknown = unknown_ranges
             .iter()
             .map(|r| r.end.get() - r.start.get())
             .sum::<u64>();
@@ -158,10 +156,19 @@ impl DeviceService {
 }
 impl Session {
     pub(crate) fn record_tx(&self, receipt: &TxReceipt, now: u64) -> HostResult<()> {
+        self.record_tx_ranges(&receipt.accepted_ranges, &receipt.unknown_ranges, now)
+    }
+
+    pub(crate) fn record_tx_ranges(
+        &self,
+        accepted_ranges: &[ByteRange],
+        unknown_ranges: &[ByteRange],
+        now: u64,
+    ) -> HostResult<()> {
         self.observability
             .lock()
             .map_err(|_| unavailable())?
-            .settled(receipt, now);
+            .settled(accepted_ranges, unknown_ranges, now);
         Ok(())
     }
 }

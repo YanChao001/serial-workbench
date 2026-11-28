@@ -881,6 +881,13 @@ impl Host {
                 "This action has no read-only permission check",
             ));
         }
+        if action == BuiltinAction::SessionTxCredential {
+            return Ok(ActionCheckResult {
+                action_id: params.action_id,
+                target: target.clone(),
+                allowed: false,
+            });
+        }
         let auth = self.inner.auth.clone();
         let store = self.inner.store.clone();
         let reader = actor.clone();
@@ -1807,9 +1814,48 @@ impl Host {
     async fn invoke_with_browser_file(
         &self,
         actor: &AuthenticatedActor,
-        mut call: Call,
+        call: Call,
         browser_file: Option<browser_file::BrowserFileAdmission>,
     ) -> HostResult<Operation> {
+        self.invoke_with_sources(actor, call, browser_file, false)
+            .await
+    }
+
+    pub(super) async fn send_confirmed_credential(
+        &self,
+        operator: &AuthenticatedActor,
+        params: ConfirmedCredentialSend,
+    ) -> HostResult<Operation> {
+        let ConfirmedCredentialSend { client_id, call } = params;
+        if call.action_id.as_str() != BuiltinAction::SessionTxCredential.action_id()
+            || call.execution_mode != Some(ExecutionMode::Independent)
+            || call.lease_id.is_some()
+        {
+            return Err(invalid());
+        }
+        let auth = self.inner.auth.clone();
+        let operator = operator.clone();
+        let actor_id = call.actor_id.clone();
+        let actor =
+            blocking(move || auth.restore_for_operator(&operator, client_id, actor_id)).await?;
+        self.invoke_with_sources(&actor, *call, None, true).await
+    }
+
+    async fn invoke_with_sources(
+        &self,
+        actor: &AuthenticatedActor,
+        mut call: Call,
+        browser_file: Option<browser_file::BrowserFileAdmission>,
+        confirmed_credential: bool,
+    ) -> HostResult<Operation> {
+        if call.action_id.as_str() == BuiltinAction::SessionTxCredential.action_id()
+            && !confirmed_credential
+        {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "Credential sending requires explicit local user confirmation",
+            ));
+        }
         if BuiltinAction::find(call.action_id.as_str()).is_err() {
             return self.invoke_extension(actor, call).await;
         }
@@ -1822,10 +1868,15 @@ impl Host {
             .await?;
         let replay_session = call.target.kind.as_str() == "session"
             && self.inner.capture_api.owns_replay(&call.target.id);
-        if replay_session && action == BuiltinAction::ToolHandoff {
+        if replay_session
+            && matches!(
+                action,
+                BuiltinAction::ToolHandoff | BuiltinAction::SessionTxCredential
+            )
+        {
             return Err(HostError::new(
                 "UNSUPPORTED_CAPABILITY",
-                "External tools require a native serial session",
+                "This action requires a native session",
             ));
         }
         let device_action = action.is_device_action() && !replay_session;
@@ -1949,7 +2000,9 @@ impl Host {
                     .admission(crate::limits::is_stop(call.action_id.as_str()), Some(&call))
             })
             .transpose()?;
-        let preparation = if device_action {
+        let preparation = if confirmed_credential {
+            Some(self.inner.sessions.prepare_credential(&call).await?)
+        } else if device_action {
             Some(self.inner.sessions.prepare(&call)?)
         } else {
             None
@@ -2005,16 +2058,20 @@ impl Host {
                     let (acceptance, browser_stamp, upload) = if let Some(handoff) = browser_file {
                         handoff.accept(&accept_host, &accept_actor, &accept_call, &digest)?
                     } else {
-                        (
+                        let commit = || {
                             store.accept_with_source(
                                 &accept_actor,
                                 &accept_call,
                                 &digest,
                                 operation_source.as_ref(),
-                            )?,
-                            None,
-                            None,
-                        )
+                            )
+                        };
+                        let accepted = if confirmed_credential && let Some(stamp) = &stamp {
+                            accept_auth.commit_grant_stamp(stamp, commit)?
+                        } else {
+                            commit()?
+                        };
+                        (accepted, None, None)
                     };
                     let stamp = browser_stamp.or(stamp);
                     let operation = match &acceptance {
@@ -2623,6 +2680,11 @@ impl RequestHandler for Host {
                 RpcRequest::RunConfirmedScript(params) => {
                     RpcResult::Operation(Box::new(OperationResult {
                         operation: host.invoke_confirmed_script(&actor, params).await?,
+                    }))
+                }
+                RpcRequest::SendConfirmedCredential(params) => {
+                    RpcResult::Operation(Box::new(OperationResult {
+                        operation: host.send_confirmed_credential(&actor, params).await?,
                     }))
                 }
                 RpcRequest::Invoke(call) | RpcRequest::OperationCancel(call) => {

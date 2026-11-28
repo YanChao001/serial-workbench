@@ -287,12 +287,13 @@ fn authorize_inspection(
         _ if replay => {}
         _ => {
             auth.require(actor, "metadata.read", &operation.target)?;
-            if matches!(action, "session.tx" | "transfer.file" | "transfer.paste")
-                || matches!(
-                    operation.result,
-                    Some(ActionResult::Tx(_) | ActionResult::Reference(_))
-                )
-            {
+            if matches!(
+                action,
+                "session.tx" | "session.txCredential" | "transfer.file" | "transfer.paste"
+            ) || matches!(
+                operation.result,
+                Some(ActionResult::Tx(_) | ActionResult::Reference(_))
+            ) {
                 auth.require(actor, "content.read", &operation.target)?;
             }
             if action == "transfer.file" {
@@ -370,6 +371,7 @@ fn typed_input(operation: &Operation, params: Option<&JsonObject>) -> OperationI
     let decoded = match operation.action_id.as_str() {
         "device.open" => decode(params).map(OperationInput::Open),
         "session.tx" => decode(params).map(OperationInput::Tx),
+        "session.txCredential" => decode(params).map(OperationInput::CredentialTx),
         "transfer.file" => decode(params).map(OperationInput::FileTransfer),
         "transfer.paste" => decode(params).map(OperationInput::PasteTransfer),
         "capture.start" => decode(params).map(OperationInput::CaptureStart),

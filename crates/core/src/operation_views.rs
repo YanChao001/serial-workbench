@@ -123,6 +123,7 @@ pub enum OperationInputRedaction {
 pub enum OperationInput {
     Open(OpenParams),
     Tx(TxParams),
+    CredentialTx(CredentialTxParams),
     FileTransfer(FileTransferParams),
     PasteTransfer(PasteTransferParams),
     CaptureStart(CaptureStartParams),

@@ -192,6 +192,8 @@ Windows 使用当前用户 SID 的显式 DACL、拒绝远程连接的 named pipe
 
 `authenticate` 使用普通客户端凭据，`authenticateUserControl` 使用独立的本地用户控制 capability；选择消息类型或声明 desktop/CLI kind 都不授予权限。Host pin、普通凭据和用户控制 capability 相互独立。用户控制 capability 只从明确的本地用户入口取得，不由普通 IPC 领取；内部启动通过专用继承 stdout pipe 传递四字节大端长度和 1—2048 字节 capability，常规启动不输出 capability。秘密不进入 argv、URL 或日志；Windows 用 current-user DPAPI，Unix 用当前用户私有文件保存。
 
+`credential.sendConfirmed` 仅接受本机用户控制的 Control 连接。参数含当前窗口业务身份的 `clientId` 与 `session.txCredential` 的 `call`。外层与内层请求 ID 一致。动作使用 `independent`，绑定会话代次、`expectedRevision` 和 `configurationRevision`。输入保存 `credentialRef` 和 `writeWaitMs`。Host 恢复原业务身份并复核设备授权，再在系统凭据库按引用读取。通用调用、配对浏览器与 LAN 连接拒绝该入口。Windows 支持本机宿主会话的凭据发送。终态 `credential_tx` 提供绝对 TX 区间和区间内的相对确认范围、未知范围及结果。Raw 仅以方向为 TX 的 `redacted` 缺口保留该区间。同键恢复沿用原操作 ID 和回执。
+
 通用 `action.query` 与专用 RPC 按同一[通道路由](../../crates/core/src/dispatch.rs)分流：例如 `stream.read`、`file.read`、`capture.tail` 、`replay.read` 与 `replay.search` 走 raw；`subscription.close` 可走任一通道，但必须匹配订阅归属。其余按映射走 control，专用 method 必须匹配信封的 actionId。连接关闭时释放所属订阅，包括晚到的建立结果；已持久接纳的任务仍由 Host 负责。
 
 `lan.access` 仅接受本地用户控制的 Control 连接。状态返回监听、对端和共享目标。启用监听收到具体 IPv4 或 IPv6 地址和端口，绑定失败时保留原监听。配对和共享以同一次授权事务记录，解除配对按 Host ID 与已确认公钥校验。停用监听后，原配对保留，已接纳操作沿用 Host 的结算规则。[LAN DTO](../../crates/core/src/lan.rs)

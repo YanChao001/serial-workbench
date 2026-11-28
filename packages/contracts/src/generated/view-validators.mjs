@@ -3913,7 +3913,7 @@ function validate120(
   return errors === 0;
 }
 var schema38 = {
-  enum: ["network_loss", "backend_loss", "purge", "source_unknown"],
+  enum: ["network_loss", "backend_loss", "purge", "redacted", "source_unknown"],
   type: "string",
 };
 function validate126(
@@ -3941,6 +3941,7 @@ function validate126(
     data === "network_loss" ||
     data === "backend_loss" ||
     data === "purge" ||
+    data === "redacted" ||
     data === "source_unknown"
   )) {
     const err1 = {

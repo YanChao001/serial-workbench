@@ -41,25 +41,39 @@ pub struct BackendWrite {
 
 /// 字节与其分配记账具有同一生命周期；未决原生任务必须保留整个载荷。
 #[derive(Clone)]
-pub struct WritePayload {
-    bytes: Arc<[u8]>,
-    _retention: Arc<dyn Send + Sync>,
+pub struct WritePayload(WriteBytes);
+
+#[derive(Clone)]
+enum WriteBytes {
+    Retained {
+        bytes: Arc<[u8]>,
+        _retention: Arc<dyn Send + Sync>,
+    },
+    Private(Arc<dyn AsRef<[u8]> + Send + Sync>),
 }
+
 impl WritePayload {
     pub fn owned(bytes: Arc<[u8]>) -> Self {
         Self::retained(bytes, Arc::new(()))
     }
     pub fn retained(bytes: Arc<[u8]>, retention: Arc<dyn Send + Sync>) -> Self {
-        Self {
+        Self(WriteBytes::Retained {
             bytes,
             _retention: retention,
-        }
+        })
+    }
+    /// 私有发送体沿用自身的析构，调用方无需把凭据复制成普通 Arc<[u8]>。
+    pub fn private(bytes: impl AsRef<[u8]> + Send + Sync + 'static) -> Self {
+        Self(WriteBytes::Private(Arc::new(bytes)))
     }
 }
 impl std::ops::Deref for WritePayload {
     type Target = [u8];
     fn deref(&self) -> &[u8] {
-        &self.bytes
+        match &self.0 {
+            WriteBytes::Retained { bytes, .. } => bytes,
+            WriteBytes::Private(bytes) => bytes.as_ref().as_ref(),
+        }
     }
 }
 #[derive(Debug, Clone)]

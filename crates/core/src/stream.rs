@@ -22,6 +22,7 @@ pub enum SourceGapReason {
     NetworkLoss,
     BackendLoss,
     Purge,
+    Redacted,
     SourceUnknown,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]

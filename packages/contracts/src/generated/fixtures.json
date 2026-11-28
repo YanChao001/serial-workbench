@@ -6802,6 +6802,131 @@
       }
     },
     {
+      "name": "credential-tx-params-unknown-field",
+      "schema": "CredentialTxParams",
+      "value": {
+        "configurationRevision": "1",
+        "credentialRef": {
+          "hostId": "host",
+          "referenceId": "binding",
+          "slot": "login"
+        },
+        "unknown": true,
+        "writeWaitMs": "100"
+      }
+    },
+    {
+      "name": "credential-tx-params-missing-configurationRevision",
+      "schema": "CredentialTxParams",
+      "value": {
+        "credentialRef": {
+          "hostId": "host",
+          "referenceId": "binding",
+          "slot": "login"
+        },
+        "writeWaitMs": "100"
+      }
+    },
+    {
+      "name": "credential-tx-params-missing-credentialRef",
+      "schema": "CredentialTxParams",
+      "value": {
+        "configurationRevision": "1",
+        "writeWaitMs": "100"
+      }
+    },
+    {
+      "name": "credential-tx-params-missing-writeWaitMs",
+      "schema": "CredentialTxParams",
+      "value": {
+        "configurationRevision": "1",
+        "credentialRef": {
+          "hostId": "host",
+          "referenceId": "binding",
+          "slot": "login"
+        }
+      }
+    },
+    {
+      "name": "credential-tx-receipt-unknown-field",
+      "schema": "CredentialTxReceipt",
+      "value": {
+        "acceptedRanges": [
+          {
+            "end": "2",
+            "start": "0"
+          }
+        ],
+        "outcome": "accepted",
+        "sourceRange": {
+          "end": "9",
+          "start": "7"
+        },
+        "unknown": true,
+        "unknownRanges": []
+      }
+    },
+    {
+      "name": "credential-tx-receipt-missing-acceptedRanges",
+      "schema": "CredentialTxReceipt",
+      "value": {
+        "outcome": "accepted",
+        "sourceRange": {
+          "end": "9",
+          "start": "7"
+        },
+        "unknownRanges": []
+      }
+    },
+    {
+      "name": "credential-tx-receipt-missing-outcome",
+      "schema": "CredentialTxReceipt",
+      "value": {
+        "acceptedRanges": [
+          {
+            "end": "2",
+            "start": "0"
+          }
+        ],
+        "sourceRange": {
+          "end": "9",
+          "start": "7"
+        },
+        "unknownRanges": []
+      }
+    },
+    {
+      "name": "credential-tx-receipt-missing-sourceRange",
+      "schema": "CredentialTxReceipt",
+      "value": {
+        "acceptedRanges": [
+          {
+            "end": "2",
+            "start": "0"
+          }
+        ],
+        "outcome": "accepted",
+        "unknownRanges": []
+      }
+    },
+    {
+      "name": "credential-tx-receipt-missing-unknownRanges",
+      "schema": "CredentialTxReceipt",
+      "value": {
+        "acceptedRanges": [
+          {
+            "end": "2",
+            "start": "0"
+          }
+        ],
+        "outcome": "accepted",
+        "sourceRange": {
+          "end": "9",
+          "start": "7"
+        }
+      }
+    },
+    {
       "name": "tx-source-text-unknown-field",
       "schema": "TxSourceText",
       "value": {
@@ -14590,6 +14715,37 @@
           }
         ],
         "writeWaitMs": "1"
+      }
+    },
+    {
+      "name": "credential-tx-params",
+      "schema": "CredentialTxParams",
+      "value": {
+        "configurationRevision": "1",
+        "credentialRef": {
+          "hostId": "host",
+          "referenceId": "binding",
+          "slot": "login"
+        },
+        "writeWaitMs": "100"
+      }
+    },
+    {
+      "name": "credential-tx-receipt",
+      "schema": "CredentialTxReceipt",
+      "value": {
+        "acceptedRanges": [
+          {
+            "end": "2",
+            "start": "0"
+          }
+        ],
+        "outcome": "accepted",
+        "sourceRange": {
+          "end": "9",
+          "start": "7"
+        },
+        "unknownRanges": []
       }
     },
     {

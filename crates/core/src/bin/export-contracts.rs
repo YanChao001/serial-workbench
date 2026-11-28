@@ -1064,6 +1064,16 @@ fn m1_fixtures(f: &mut Fixtures, operation: &Value) -> Result<(), Box<dyn Error>
         json!({"id":"terminal.crlf","version":"1","configurationDigest":"a".repeat(64)});
     f.object::<TransformReference>("transform-reference", transform.clone(), &[])?;
     f.object::<TxParams>("tx-params", json!({"bytesBase64":"DQo=","writeWaitMs":"1","queueWaitMs":"2147483647","sourceInputRef":{"hostId":"host","kind":"file","id":"input"},"transforms":[transform]}), &["queueWaitMs", "sourceInputRef", "transforms"])?;
+    f.object::<CredentialTxParams>(
+        "credential-tx-params",
+        json!({"credentialRef":{"slot":"login","hostId":"host","referenceId":"binding"},"configurationRevision":"1","writeWaitMs":"100"}),
+        &[],
+    )?;
+    f.object::<CredentialTxReceipt>(
+        "credential-tx-receipt",
+        json!({"outcome":"accepted","sourceRange":{"start":"7","end":"9"},"acceptedRanges":[{"start":"0","end":"2"}],"unknownRanges":[]}),
+        &[],
+    )?;
     f.object::<TxSourceText>("tx-source-text", json!({"utf8Base64":"YQo=","encoding":"utf-8","mapping":{"newline":"crlf","backspace":"keep","letterCase":"upper","replacements":[{"source":"a","replacement":"B"}]}}), &[])?;
     f.add::<TxParams>("tx-source-text-empty", json!({"bytesBase64":"DQo=","writeWaitMs":"1","sourceText":{"utf8Base64":"","encoding":"utf-8","mapping":{"newline":"keep","backspace":"keep","letterCase":"keep","replacements":[]}}}), true)?;
     for (name, bytes, valid) in [
@@ -1897,6 +1907,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         TransformReference,
         TxDispatchWindow,
         TxParams,
+        CredentialTxParams,
+        CredentialTxReceipt,
         TxSourceText,
         CharacterRemapRules,
         ConfigureParams,

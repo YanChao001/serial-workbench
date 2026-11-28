@@ -442,7 +442,52 @@ impl StreamSource {
         let mut state = self.0.state.lock().map_err(|_| busy())?;
         state.ensure_open()?;
         state.next.checked_add(1).ok_or_else(limit)?;
-        let allocation = state.allocation(&self.0, Arc::from([]), cost)?;
+        let seq = Self::publish_boundary(&self.0, &mut state, meta, boundary, cost)?;
+        drop(state);
+        self.0.changed.notify_waiters();
+        Ok(seq.into())
+    }
+    pub fn append_redacted_tx(&self, meta: SourceMeta, length: usize) -> HostResult<ByteRange> {
+        if length == 0 || length > TX_MAX_BYTES {
+            return Err(limit());
+        }
+        let mut state = self.0.state.lock().map_err(|_| busy())?;
+        state.ensure_open()?;
+        state.next.checked_add(1).ok_or_else(limit)?;
+        let end = state.tx.checked_add(length as u64).ok_or_else(limit)?;
+        let range = ByteRange {
+            start: state.tx.into(),
+            end: end.into(),
+        };
+        // 在同一锁内留出发送位置，Raw 从未收到该区间的实际字节。
+        let gap = SourceGap {
+            reason: SourceGapReason::Redacted,
+            known_extent: true,
+            missing_event_range: None,
+            missing_byte_range: Some(DirectionalRange {
+                direction: Direction::Tx,
+                start: range.start,
+                end: range.end,
+            }),
+            direction: Some(Direction::Tx),
+        };
+        let cost = meta_cost(&meta)?
+            .checked_add(json_len(&gap, 65536)?.checked_mul(16).ok_or_else(limit)?)
+            .ok_or_else(limit)?;
+        Self::publish_boundary(&self.0, &mut state, meta, SourceBoundary::Gap(gap), cost)?;
+        state.tx = end;
+        drop(state);
+        self.0.changed.notify_waiters();
+        Ok(range)
+    }
+    fn publish_boundary(
+        source: &SourceInner,
+        state: &mut SourceState,
+        meta: SourceMeta,
+        boundary: SourceBoundary,
+        cost: usize,
+    ) -> HostResult<u64> {
+        let allocation = state.allocation(source, Arc::from([]), cost)?;
         let seq = state.next;
         state.publish(Arc::new(SourceEvent {
             seq,
@@ -451,9 +496,7 @@ impl StreamSource {
             allocation,
             cost,
         }));
-        drop(state);
-        self.0.changed.notify_waiters();
-        Ok(seq.into())
+        Ok(seq)
     }
     pub fn close(&self) -> HostResult<()> {
         self.stop(None, Some(SessionEndReason::Closed))
@@ -652,7 +695,7 @@ fn encoded(bytes: &[u8], encode: bool) -> HostResult<Bytes> {
         Bytes::try_from("")
     }
 }
-fn validate_settlement(value: &TxSettlement, length: usize) -> HostResult<()> {
+pub(crate) fn validate_settlement(value: &TxSettlement, length: usize) -> HostResult<()> {
     if value.accepted_ranges.len() + value.unknown_ranges.len() > length {
         return Err(limit());
     }

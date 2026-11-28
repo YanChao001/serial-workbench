@@ -65,6 +65,23 @@ pub struct TxReceipt {
     #[specta(type=HostError, optional)]
     pub backend_error: Option<HostError>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CredentialTxParams {
+    pub credential_ref: WorkspaceCredentialReference,
+    pub configuration_revision: U64,
+    pub write_wait_ms: DurationMs,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CredentialTxReceipt {
+    pub outcome: TxOutcome,
+    pub source_range: ByteRange,
+    pub accepted_ranges: Vec<ByteRange>,
+    pub unknown_ranges: Vec<ByteRange>,
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConfigField {

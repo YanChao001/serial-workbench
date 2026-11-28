@@ -181,6 +181,7 @@ impl RpcRequest {
             | Self::ClientUnregister(_)
             | Self::ClientReceipt(_)
             | Self::RunConfirmedScript(_)
+            | Self::SendConfirmedCredential(_)
             | Self::DebugScript(_) => return Ok(RequestChannel::Control),
             Self::Query(q) => (q.action_id.as_str(), None),
             Self::Invoke(c) => (c.action_id.as_str(), None),
@@ -314,6 +315,7 @@ impl BuiltinAction {
             Self::Revoke => typed!(RevokeParams),
             Self::DeviceOpen => typed!(OpenParams),
             Self::SessionTx => typed!(TxParams),
+            Self::SessionTxCredential => typed!(CredentialTxParams),
             Self::SessionConfigure => typed!(ConfigureParams),
             Self::SessionControl => typed!(ControlParams),
             Self::SessionBreak => typed!(BreakParams),

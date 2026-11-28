@@ -21961,7 +21961,13 @@
             "type": "object"
           },
           "SourceGapReason": {
-            "enum": ["network_loss", "backend_loss", "purge", "source_unknown"],
+            "enum": [
+              "network_loss",
+              "backend_loss",
+              "purge",
+              "redacted",
+              "source_unknown"
+            ],
             "type": "string"
           },
           "TimePrecision": {
@@ -24587,7 +24593,13 @@
             "type": "object"
           },
           "SourceGapReason": {
-            "enum": ["network_loss", "backend_loss", "purge", "source_unknown"],
+            "enum": [
+              "network_loss",
+              "backend_loss",
+              "purge",
+              "redacted",
+              "source_unknown"
+            ],
             "type": "string"
           },
           "TimePrecision": {
@@ -25828,7 +25840,13 @@
             "type": "object"
           },
           "SourceGapReason": {
-            "enum": ["network_loss", "backend_loss", "purge", "source_unknown"],
+            "enum": [
+              "network_loss",
+              "backend_loss",
+              "purge",
+              "redacted",
+              "source_unknown"
+            ],
             "type": "string"
           },
           "TimePrecision": {
@@ -34394,6 +34412,20 @@
                 "additionalProperties": false,
                 "properties": {
                   "kind": {
+                    "const": "credential_tx",
+                    "type": "string"
+                  },
+                  "value": {
+                    "$ref": "#/definitions/CredentialTxReceipt"
+                  }
+                },
+                "required": ["kind", "value"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
                     "const": "configuration",
                     "type": "string"
                   },
@@ -35661,6 +35693,36 @@
               }
             },
             "required": ["status", "at"],
+            "type": "object"
+          },
+          "CredentialTxReceipt": {
+            "additionalProperties": false,
+            "properties": {
+              "acceptedRanges": {
+                "items": {
+                  "$ref": "#/definitions/ByteRange"
+                },
+                "type": "array"
+              },
+              "outcome": {
+                "$ref": "#/definitions/TxOutcome"
+              },
+              "sourceRange": {
+                "$ref": "#/definitions/ByteRange"
+              },
+              "unknownRanges": {
+                "items": {
+                  "$ref": "#/definitions/ByteRange"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "outcome",
+              "sourceRange",
+              "acceptedRanges",
+              "unknownRanges"
+            ],
             "type": "object"
           },
           "DataBits": {
@@ -37216,7 +37278,13 @@
             "type": "object"
           },
           "SourceGapReason": {
-            "enum": ["network_loss", "backend_loss", "purge", "source_unknown"],
+            "enum": [
+              "network_loss",
+              "backend_loss",
+              "purge",
+              "redacted",
+              "source_unknown"
+            ],
             "type": "string"
           },
           "StateScopeRef": {
@@ -38524,6 +38592,26 @@
             "required": ["line", "value"],
             "type": "object"
           },
+          "CredentialTxParams": {
+            "additionalProperties": false,
+            "properties": {
+              "configurationRevision": {
+                "$ref": "#/definitions/U64"
+              },
+              "credentialRef": {
+                "$ref": "#/definitions/WorkspaceCredentialReference"
+              },
+              "writeWaitMs": {
+                "$ref": "#/definitions/DurationMs"
+              }
+            },
+            "required": [
+              "credentialRef",
+              "configurationRevision",
+              "writeWaitMs"
+            ],
+            "type": "object"
+          },
           "DataBits": {
             "enum": ["5", "6", "7", "8"],
             "type": "string"
@@ -39360,6 +39448,22 @@
             "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
             "type": "string"
           },
+          "WorkspaceCredentialReference": {
+            "additionalProperties": false,
+            "properties": {
+              "hostId": {
+                "$ref": "#/definitions/Id"
+              },
+              "referenceId": {
+                "$ref": "#/definitions/Id"
+              },
+              "slot": {
+                "$ref": "#/definitions/Id"
+              }
+            },
+            "required": ["slot", "hostId", "referenceId"],
+            "type": "object"
+          },
           "WorkspaceDocument": {
             "additionalProperties": false,
             "properties": {
@@ -39501,6 +39605,20 @@
               },
               "value": {
                 "$ref": "#/definitions/TxParams"
+              }
+            },
+            "required": ["kind", "value"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "credential_tx",
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/definitions/CredentialTxParams"
               }
             },
             "required": ["kind", "value"],
@@ -42373,6 +42491,126 @@
       "targetKinds": ["session"]
     },
     {
+      "actionId": "session.txCredential",
+      "cancellation": "cooperative",
+      "eventTypes": ["operations.changed"],
+      "executionLocation": "resource_host",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "definitions": {
+          "DurationMs": {
+            "not": {
+              "pattern": "^(?:0|0)$"
+            },
+            "pattern": "^(?:2147483647|[1-1][0-9]{9}|2[0-0][0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]{1}|214748364[0-6][0-9]{0}|[1-9][0-9]{0,8}|0)$",
+            "type": "string"
+          },
+          "Id": {
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+            "type": "string"
+          },
+          "U64": {
+            "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+            "type": "string"
+          },
+          "WorkspaceCredentialReference": {
+            "additionalProperties": false,
+            "properties": {
+              "hostId": {
+                "$ref": "#/definitions/Id"
+              },
+              "referenceId": {
+                "$ref": "#/definitions/Id"
+              },
+              "slot": {
+                "$ref": "#/definitions/Id"
+              }
+            },
+            "required": ["slot", "hostId", "referenceId"],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "configurationRevision": {
+            "$ref": "#/definitions/U64"
+          },
+          "credentialRef": {
+            "$ref": "#/definitions/WorkspaceCredentialReference"
+          },
+          "writeWaitMs": {
+            "$ref": "#/definitions/DurationMs"
+          }
+        },
+        "required": ["credentialRef", "configurationRevision", "writeWaitMs"],
+        "title": "CredentialTxParams",
+        "type": "object"
+      },
+      "kind": "action",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "definitions": {
+          "ByteRange": {
+            "additionalProperties": false,
+            "properties": {
+              "end": {
+                "$ref": "#/definitions/U64"
+              },
+              "start": {
+                "$ref": "#/definitions/U64"
+              }
+            },
+            "required": ["start", "end"],
+            "type": "object"
+          },
+          "TxOutcome": {
+            "enum": ["accepted", "partial", "rejected", "unknown"],
+            "type": "string"
+          },
+          "U64": {
+            "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+            "type": "string"
+          }
+        },
+        "properties": {
+          "acceptedRanges": {
+            "items": {
+              "$ref": "#/definitions/ByteRange"
+            },
+            "type": "array"
+          },
+          "outcome": {
+            "$ref": "#/definitions/TxOutcome"
+          },
+          "sourceRange": {
+            "$ref": "#/definitions/ByteRange"
+          },
+          "unknownRanges": {
+            "items": {
+              "$ref": "#/definitions/ByteRange"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "sourceRange",
+          "acceptedRanges",
+          "unknownRanges"
+        ],
+        "title": "CredentialTxReceipt",
+        "type": "object"
+      },
+      "permissions": ["device.modify"],
+      "revealTarget": {
+        "pageId": "workbench",
+        "panelId": "send"
+      },
+      "stateScopes": ["host.operations"],
+      "targetKinds": ["session"]
+    },
+    {
       "actionId": "session.configure",
       "cancellation": "cooperative",
       "eventTypes": ["operations.changed"],
@@ -44443,7 +44681,13 @@
             "type": "object"
           },
           "SourceGapReason": {
-            "enum": ["network_loss", "backend_loss", "purge", "source_unknown"],
+            "enum": [
+              "network_loss",
+              "backend_loss",
+              "purge",
+              "redacted",
+              "source_unknown"
+            ],
             "type": "string"
           },
           "TimePrecision": {

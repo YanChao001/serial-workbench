@@ -188,6 +188,13 @@ export const commands = {
     typedError<Operation_Serialize, HostError_Serialize>(
       __TAURI_INVOKE("host_run_confirmed_script", { generation, intent }),
     ),
+  hostSendConfirmedCredential: (
+    generation: U64,
+    intent: LocalCredentialIntent_Deserialize,
+  ) =>
+    typedError<Operation_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("host_send_confirmed_credential", { generation, intent }),
+    ),
   hostScriptDebug: (
     generation: U64,
     requestId: RequestId,
@@ -433,6 +440,7 @@ export type ActionResult_Deserialize =
   | { kind: "drained"; value: DrainReceipt }
   | { kind: "purged"; value: PurgeReceipt }
   | { kind: "tx"; value: TxReceipt_Deserialize }
+  | { kind: "credential_tx"; value: CredentialTxReceipt }
   | { kind: "configuration"; value: ConfigReceipt_Deserialize }
   | { kind: "break"; value: BreakReceipt_Deserialize }
   | { kind: "reference"; value: ResultReference_Deserialize }
@@ -470,6 +478,7 @@ export type ActionResult_Serialize =
   | { kind: "drained"; value: DrainReceipt }
   | { kind: "purged"; value: PurgeReceipt }
   | { kind: "tx"; value: TxReceipt_Serialize }
+  | { kind: "credential_tx"; value: CredentialTxReceipt }
   | { kind: "configuration"; value: ConfigReceipt_Serialize }
   | { kind: "break"; value: BreakReceipt_Serialize }
   | { kind: "reference"; value: ResultReference_Serialize }
@@ -1869,6 +1878,19 @@ export type ConfigureParams = {
   requested: SerialConfiguration;
 };
 
+export type ConfirmedCredentialSend =
+  ConfirmedCredentialSend_Serialize | ConfirmedCredentialSend_Deserialize;
+
+export type ConfirmedCredentialSend_Deserialize = {
+  clientId: Id;
+  call: Call_Deserialize;
+};
+
+export type ConfirmedCredentialSend_Serialize = {
+  clientId: Id;
+  call: Call_Serialize;
+};
+
 export type ConfirmedScriptInvocation =
   ConfirmedScriptInvocation_Serialize | ConfirmedScriptInvocation_Deserialize;
 
@@ -1964,6 +1986,19 @@ export type ControlTransition_Serialize = {
   status: ControlStatus;
   at: Timestamp;
   error?: HostError_Serialize;
+};
+
+export type CredentialTxParams = {
+  credentialRef: WorkspaceCredentialReference;
+  configurationRevision: U64;
+  writeWaitMs: DurationMs;
+};
+
+export type CredentialTxReceipt = {
+  outcome: TxOutcome;
+  sourceRange: ByteRange;
+  acceptedRanges: ByteRange[];
+  unknownRanges: ByteRange[];
 };
 
 export type Cursor = {
@@ -3656,6 +3691,23 @@ export type LocalBrowserAccess =
   | { kind: "pair"; mode: BrowserAccessMode }
   | { kind: "revoke" };
 
+export type LocalCredentialIntent =
+  LocalCredentialIntent_Serialize | LocalCredentialIntent_Deserialize;
+
+export type LocalCredentialIntent_Deserialize = {
+  requestId: RequestId;
+  target: Target_Deserialize;
+  sessionRevision: U64;
+  params: CredentialTxParams;
+};
+
+export type LocalCredentialIntent_Serialize = {
+  requestId: RequestId;
+  target: Target_Serialize;
+  sessionRevision: U64;
+  params: CredentialTxParams;
+};
+
 export type LocalDocumentIntent =
   LocalDocumentIntent_Serialize | LocalDocumentIntent_Deserialize;
 
@@ -4307,6 +4359,7 @@ export type OperationInputRedaction =
 export type OperationInput_Deserialize =
   | { kind: "open"; value: OpenParams_Deserialize }
   | { kind: "tx"; value: TxParams_Deserialize }
+  | { kind: "credential_tx"; value: CredentialTxParams }
   | { kind: "file_transfer"; value: FileTransferParams_Deserialize }
   | { kind: "paste_transfer"; value: PasteTransferParams_Deserialize }
   | { kind: "capture_start"; value: CaptureStartParams_Deserialize }
@@ -4326,6 +4379,7 @@ export type OperationInput_Deserialize =
 export type OperationInput_Serialize =
   | { kind: "open"; value: OpenParams_Serialize }
   | { kind: "tx"; value: TxParams_Serialize }
+  | { kind: "credential_tx"; value: CredentialTxParams }
   | { kind: "file_transfer"; value: FileTransferParams_Serialize }
   | { kind: "paste_transfer"; value: PasteTransferParams_Serialize }
   | { kind: "capture_start"; value: CaptureStartParams_Serialize }
@@ -5059,6 +5113,10 @@ export type RpcRequest_Deserialize =
       method: "script.runConfirmed";
       params: ConfirmedScriptInvocation_Deserialize;
     }
+  | {
+      method: "credential.sendConfirmed";
+      params: ConfirmedCredentialSend_Deserialize;
+    }
   | { method: "script.debug"; params: ScriptDebugRequest }
   | { method: "action.invokeChild"; params: ChildCall_Deserialize }
   | { method: "operation.get"; params: Query_Deserialize }
@@ -5089,6 +5147,10 @@ export type RpcRequest_Serialize =
   | {
       method: "script.runConfirmed";
       params: ConfirmedScriptInvocation_Serialize;
+    }
+  | {
+      method: "credential.sendConfirmed";
+      params: ConfirmedCredentialSend_Serialize;
     }
   | { method: "script.debug"; params: ScriptDebugRequest }
   | { method: "action.invokeChild"; params: ChildCall_Serialize }
@@ -5433,7 +5495,7 @@ export type Snapshot = {
 export type SourceGap = SourceGap_Serialize | SourceGap_Deserialize;
 
 export type SourceGapReason =
-  "network_loss" | "backend_loss" | "purge" | "source_unknown";
+  "network_loss" | "backend_loss" | "purge" | "redacted" | "source_unknown";
 
 export type SourceGap_Deserialize = {
   reason: SourceGapReason;

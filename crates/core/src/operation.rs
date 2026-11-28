@@ -115,6 +115,7 @@ pub enum ActionResult {
     Drained(DrainReceipt),
     Purged(PurgeReceipt),
     Tx(TxReceipt),
+    CredentialTx(CredentialTxReceipt),
     Configuration(ConfigReceipt),
     Break(BreakReceipt),
     Reference(ResultReference),

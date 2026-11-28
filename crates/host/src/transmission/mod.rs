@@ -146,6 +146,7 @@ pub(crate) struct OperationPreparation {
     _queue: Option<QueueReservation>,
     session: Option<Arc<Session>>,
     tx: Option<(Arc<[u8]>, PreparedTxIntent)>,
+    credential_tx: Option<WritePayload>,
 }
 impl OperationPreparation {
     pub(crate) fn set_browser_file(
@@ -298,6 +299,63 @@ impl TransmissionService {
             .contains_key(&key))
     }
     pub(crate) fn prepare(&self, call: &Call) -> HostResult<OperationPreparation> {
+        self.prepare_with_payload(call, None)
+    }
+
+    #[cfg(windows)]
+    pub(crate) async fn prepare_credential(&self, call: &Call) -> HostResult<OperationPreparation> {
+        let params: CredentialTxParams = decode(&call.params)?;
+        let session = self.devices.session(&call.target)?;
+        let state = session.snapshot()?;
+        if !session.allows_credential_write(&state) {
+            return Err(HostError::new(
+                "UNSUPPORTED_CAPABILITY",
+                "Credential sending requires a native session without built-in echo",
+            ));
+        }
+        if state.state != SessionState::Open {
+            return Err(HostError::new(
+                "BACKEND_DISCONNECTED",
+                "Session is not open",
+            ));
+        }
+        if state.read_only {
+            return Err(HostError::new("READ_ONLY", "Session is read only"));
+        }
+        require_tx_ready(state.tx_gate)?;
+        if call.expected_revision != Some(state.revision)
+            || params.configuration_revision != state.configuration_revision
+        {
+            return Err(HostError::new(
+                "REVISION_CONFLICT",
+                "Session revision changed",
+            ));
+        }
+        let host_id = call.host_id.clone();
+        let payload = blocking(move || {
+            crate::credential_store::read_send_credential(&host_id, &params.credential_ref)
+                .map(WritePayload::private)
+        })
+        .await?;
+        self.prepare_with_payload(call, Some(payload))
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) async fn prepare_credential(
+        &self,
+        _call: &Call,
+    ) -> HostResult<OperationPreparation> {
+        Err(HostError::new(
+            "UNSUPPORTED_CAPABILITY",
+            "The system credential provider is unavailable on this Host",
+        ))
+    }
+
+    fn prepare_with_payload(
+        &self,
+        call: &Call,
+        credential_tx: Option<WritePayload>,
+    ) -> HostResult<OperationPreparation> {
         let session = if call.target.kind.as_str() == "session" {
             Some(self.devices.session(&call.target)?)
         } else {
@@ -330,6 +388,7 @@ impl TransmissionService {
         let queue = if matches!(
             call.action_id.as_str(),
             "session.tx"
+                | "session.txCredential"
                 | "transfer.file"
                 | "transfer.paste"
                 | "replay.transmit"
@@ -352,6 +411,8 @@ impl TransmissionService {
                     file_transfer::REPLAY_CHUNK_MAX as usize
                 } else if let Some(paste) = &paste {
                     paste.len()
+                } else if let Some(payload) = &credential_tx {
+                    payload.len()
                 } else {
                     bytes.as_ref().map_or(0, |bytes| bytes.len())
                 },
@@ -374,6 +435,7 @@ impl TransmissionService {
             configuration_change: None,
             session,
             tx,
+            credential_tx,
             _queue: queue,
         })
     }
@@ -420,7 +482,11 @@ impl TransmissionService {
                     actor_id: operation.actor_id.clone(),
                     is_tx: matches!(
                         operation.action_id.as_str(),
-                        "session.tx" | "transfer.file" | "transfer.paste" | "replay.transmit"
+                        "session.tx"
+                            | "session.txCredential"
+                            | "transfer.file"
+                            | "transfer.paste"
+                            | "replay.transmit"
                     ),
                     cancelled: Arc::new(AtomicBool::new(should_cancel)),
                     dispatch: tokio::sync::Mutex::new(()),
@@ -643,6 +709,16 @@ impl TransmissionService {
                 )
                 .await
             }
+            "session.txCredential" => {
+                self.submit_credential(
+                    accepted,
+                    token,
+                    session,
+                    &runtime,
+                    preparation.credential_tx.take().ok_or_else(invalid)?,
+                )
+                .await
+            }
             "lease.acquire" | "lease.renew" | "lease.release" => {
                 self.lease_action(accepted, token, session, &runtime).await
             }
@@ -740,6 +816,7 @@ impl TransmissionService {
         if matches!(
             action,
             "session.tx"
+                | "session.txCredential"
                 | "transfer.paste"
                 | "replay.transmit"
                 | "lease.acquire"
@@ -747,22 +824,7 @@ impl TransmissionService {
                 | "session.break"
                 | "tx.drain"
         ) {
-            match state.tx_gate {
-                TxGate::Ready => {}
-                TxGate::ConfigurationPending => {
-                    return Err(HostError::new(
-                        "CONFIGURATION_PENDING",
-                        "Configuration requires confirmation",
-                    ));
-                }
-                TxGate::ControlUnknown => {
-                    return Err(HostError::new(
-                        "CONTROL_UNKNOWN",
-                        "Control line state is unknown",
-                    ));
-                }
-                _ => return Err(HostError::new("BACKEND_DISCONNECTED", "TX gate is closed")),
-            }
+            require_tx_ready(state.tx_gate)?;
         }
         if let Some(revision) = accepted.call.expected_revision
             && revision != state.revision
@@ -973,15 +1035,7 @@ impl TransmissionService {
                         )
                         .await;
                     let settlement = write_settlement(result, bytes.len())?;
-                    let state = if settlement.outcome == TxOutcome::Unknown {
-                        OperationState::Unknown
-                    } else if token.cancelled.load(Ordering::SeqCst)
-                        && settlement.outcome != TxOutcome::Accepted
-                    {
-                        OperationState::Cancelled
-                    } else {
-                        OperationState::Succeeded
-                    };
+                    let state = written_state(settlement.outcome, token);
                     (settlement, state)
                 }
             },
@@ -994,6 +1048,79 @@ impl TransmissionService {
         Ok(Completion {
             state,
             result: ActionResult::Tx(receipt),
+            error: None,
+        })
+    }
+
+    async fn submit_credential(
+        &self,
+        accepted: &AcceptedCall,
+        token: &ControlToken,
+        session: &Session,
+        runtime: &Arc<Runtime>,
+        payload: WritePayload,
+    ) -> HostResult<Completion> {
+        let params: CredentialTxParams = decode(&accepted.call.params)?;
+        let length = payload.len();
+        let _turn = self
+            .acquire(
+                accepted,
+                token,
+                session,
+                runtime,
+                length,
+                QueueWait {
+                    relative_ms: None,
+                    dispatch_fence: None,
+                },
+            )
+            .await?;
+        if session.snapshot()?.configuration_revision != params.configuration_revision {
+            return Err(HostError::new(
+                "REVISION_CONFLICT",
+                "Session configuration changed",
+            ));
+        }
+        self.dispatch(accepted, token, session).await?;
+        let source_range = session
+            .source
+            .append_redacted_tx(self.devices.meta(session)?, length)?;
+        let mut receipt = CredentialTxReceipt {
+            outcome: TxOutcome::Unknown,
+            source_range,
+            accepted_ranges: Vec::new(),
+            unknown_ranges: vec![ByteRange {
+                start: 0.into(),
+                end: (length as u64).into(),
+            }],
+        };
+        let store = self.devices.inner.store.clone();
+        let id = accepted.operation.operation_id.clone();
+        let evidence = ActionResult::CredentialTx(receipt.clone());
+        blocking(move || store.record_result_evidence(&id, &evidence)).await?;
+        let result = session
+            .write(
+                payload,
+                Duration::from_millis(params.write_wait_ms.get()),
+                self.backend_admission(accepted, token, runtime),
+            )
+            .await;
+        // 回执只保存可验证的范围。后端错误原文不随凭据写入流转。
+        if let Ok(settlement) = write_settlement(result, length)
+            && crate::stream::validate_settlement(&settlement, length).is_ok()
+        {
+            receipt.outcome = settlement.outcome;
+            receipt.accepted_ranges = settlement.accepted_ranges;
+            receipt.unknown_ranges = settlement.unknown_ranges;
+        }
+        session.record_tx_ranges(
+            &receipt.accepted_ranges,
+            &receipt.unknown_ranges,
+            self.devices.inner.clock.mono_ns(),
+        )?;
+        Ok(Completion {
+            state: written_state(receipt.outcome, token),
+            result: ActionResult::CredentialTx(receipt),
             error: None,
         })
     }
@@ -1139,6 +1266,31 @@ fn deadline(now: u64, wait: DurationMs, max: u64) -> HostResult<u64> {
     }
     now.checked_add(wait.get() * 1_000_000).ok_or_else(invalid)
 }
+fn require_tx_ready(gate: TxGate) -> HostResult<()> {
+    match gate {
+        TxGate::Ready => Ok(()),
+        TxGate::ConfigurationPending => Err(HostError::new(
+            "CONFIGURATION_PENDING",
+            "Configuration requires confirmation",
+        )),
+        TxGate::ControlUnknown => Err(HostError::new(
+            "CONTROL_UNKNOWN",
+            "Control line state is unknown",
+        )),
+        _ => Err(HostError::new("BACKEND_DISCONNECTED", "TX gate is closed")),
+    }
+}
+
+fn written_state(outcome: TxOutcome, token: &ControlToken) -> OperationState {
+    if outcome == TxOutcome::Unknown {
+        OperationState::Unknown
+    } else if token.cancelled.load(Ordering::SeqCst) && outcome != TxOutcome::Accepted {
+        OperationState::Cancelled
+    } else {
+        OperationState::Succeeded
+    }
+}
+
 fn write_settlement(
     result: BackendResult<BackendWrite>,
     length: usize,
@@ -1240,6 +1392,12 @@ pub(crate) fn normalize(action: BuiltinAction, call: &Call) -> HostResult<JsonOb
             norm::<ToolHandoffParams>(&call.params)
         }
         BuiltinAction::SessionTx => norm::<TxParams>(&call.params),
+        BuiltinAction::SessionTxCredential => {
+            if call.expected_revision.is_none() {
+                return Err(invalid());
+            }
+            norm::<CredentialTxParams>(&call.params)
+        }
         BuiltinAction::SessionConfigure => {
             if call.expected_revision.is_none() {
                 return Err(invalid());

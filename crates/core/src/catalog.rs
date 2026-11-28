@@ -233,6 +233,7 @@ pub enum BuiltinAction {
     SessionClose,
     ToolHandoff,
     SessionTx,
+    SessionTxCredential,
     SessionConfigure,
     SessionControl,
     SessionBreak,
@@ -252,7 +253,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 125] = [
+    pub const ALL: [Self; 126] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -361,6 +362,7 @@ impl BuiltinAction {
         Self::SessionClose,
         Self::ToolHandoff,
         Self::SessionTx,
+        Self::SessionTxCredential,
         Self::SessionConfigure,
         Self::SessionControl,
         Self::SessionBreak,
@@ -468,6 +470,7 @@ impl BuiltinAction {
             Self::SessionClose => "session.close",
             Self::ToolHandoff => "session.toolHandoff",
             Self::SessionTx => "session.tx",
+            Self::SessionTxCredential => "session.txCredential",
             Self::SessionConfigure => "session.configure",
             Self::SessionControl => "session.control",
             Self::SessionBreak => "session.break",
@@ -505,6 +508,7 @@ impl BuiltinAction {
                 | Self::SessionClose
                 | Self::ToolHandoff
                 | Self::SessionTx
+                | Self::SessionTxCredential
                 | Self::SessionConfigure
                 | Self::SessionControl
                 | Self::SessionBreak
@@ -683,6 +687,7 @@ impl BuiltinAction {
             | Self::SessionClose
             | Self::ToolHandoff
             | Self::SessionTx
+            | Self::SessionTxCredential
             | Self::SessionConfigure
             | Self::SessionControl
             | Self::SessionBreak
@@ -741,7 +746,7 @@ impl BuiltinAction {
             | Self::OperationCancel
             | Self::SessionTakeover => Some("activity"),
             Self::SessionGet | Self::DeviceOpen => Some("terminal"),
-            Self::SessionTx => Some("send"),
+            Self::SessionTx | Self::SessionTxCredential => Some("send"),
             action if action.is_capture_api() => Some("capture"),
             _ => None,
         };
@@ -1212,6 +1217,10 @@ impl BuiltinAction {
                 ActionSpec::of_with_dialect::<EmptyParams, SessionInputs>(meta, dialect)
             }
             Self::SessionTx => ActionSpec::of_with_dialect::<TxParams, TxReceipt>(meta, dialect),
+            Self::SessionTxCredential => ActionSpec::of_with_dialect::<
+                CredentialTxParams,
+                CredentialTxReceipt,
+            >(meta, dialect),
             Self::SessionConfigure => {
                 ActionSpec::of_with_dialect::<ConfigureParams, ConfigReceipt>(meta, dialect)
             }

@@ -1234,6 +1234,7 @@ fn queued_action(action: &str) -> bool {
     matches!(
         action,
         "session.tx"
+            | "session.txCredential"
             | "session.configure"
             | "session.control"
             | "session.break"

@@ -81,6 +81,8 @@ import type {
   ControlState,
   ControlStatus,
   ControlTransition,
+  CredentialTxParams,
+  CredentialTxReceipt,
   Cursor,
   DataBits,
   Delta,
@@ -575,6 +577,12 @@ export declare function validateControlStatus(
 export declare function validateControlTransition(
   value: unknown,
 ): value is ControlTransition;
+export declare function validateCredentialTxParams(
+  value: unknown,
+): value is CredentialTxParams;
+export declare function validateCredentialTxReceipt(
+  value: unknown,
+): value is CredentialTxReceipt;
 export declare function validateCursor(value: unknown): value is Cursor;
 export declare function validateDataBits(value: unknown): value is DataBits;
 export declare function validateDelta(value: unknown): value is Delta;
