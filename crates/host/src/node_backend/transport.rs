@@ -53,7 +53,11 @@ impl RegisteredTransport {
     }
 
     pub(crate) fn device_id(&self) -> Id {
-        let digest = crate::auth::hash(self.spec().action_id.as_str().as_bytes());
+        Self::device_id_for_action(self.spec().action_id.as_str())
+    }
+
+    pub(crate) fn device_id_for_action(action: &str) -> Id {
+        let digest = crate::auth::hash(action.as_bytes());
         Id::try_from(format!("plugin:{}", digest.as_str()).as_str())
             .expect("bounded plugin device id")
     }
@@ -91,8 +95,30 @@ impl RegisteredTransport {
             .validate_transport(self.handler.package(), &self.handler.definition)
     }
 
-    pub(crate) fn normalize_parameters(&self, params: &JsonObject) -> HostResult<JsonObject> {
-        self.handler.normalize_parameters(params)
+    pub(crate) fn normalize_open_parameters(
+        &self,
+        mut params: JsonObject,
+    ) -> HostResult<(JsonObject, Option<Digest>)> {
+        let identity = if self.is_websocket() {
+            let invalid = || {
+                HostError::new(
+                    "INVALID_ARGUMENT",
+                    "A client certificate must be a public SHA-256 fingerprint",
+                )
+            };
+            params
+                .remove(WSS_CLIENT_CERTIFICATE_PARAMETER)
+                .map(|value| {
+                    let JsonValue::String(fingerprint) = value else {
+                        return Err(invalid());
+                    };
+                    Digest::try_from(fingerprint.as_str()).map_err(|_| invalid())
+                })
+                .transpose()?
+        } else {
+            None
+        };
+        Ok((self.handler.normalize_parameters(&params)?, identity))
     }
 
     pub(crate) fn is_websocket(&self) -> bool {

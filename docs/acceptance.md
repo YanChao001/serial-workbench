@@ -965,11 +965,23 @@ Host 全 target 的严格 Clippy 命中与 `main` 一致的 `node_backend/owner.
 
 在独立 Windows 环境给当前用户个人证书库配置可签名的 CNG 客户端证书。用公开叶证书 DER 取得 SHA-256。打开工作台的 WebSocket 主动连接窗，填写 `wss://` 端点和客户端证书指纹，按服务端信任配置选择专用 CA 或系统根。服务端须请求客户端证书，并按独立配置校验证书链。使用真实端点核对客户端指纹、Raw 收发和关闭回执。换证时关闭原连接并填写新指纹，移除旧证书后复验旧指纹。换机重建需要在目标机器重新配置证书和信任，导出与日志中应只出现公开引用。
 
-本机自动化使用上述 Host 库命令，并沿用固定 Node 运行 `native_node_dynamic_transport_opens_bundled_websocket_and_preserves_frames`。产品 Host 通过正常 IPC 验证普通身份不能颁发使用授权、修改端点会失去授权、已授权但查不到系统证书时零新增对端连接。隔离内存证书库测试经同一 Windows WSS 后端收发实际 WebSocket 帧，核对 TX 范围、RX 消息分片及零长度消息、关闭、错误服务端指纹和未发出客户端挑战。后两种在 WebSocket 升级前拒绝。无头浏览器用 `pnpm test:ui e2e/browser/plugin-transport.spec.ts --workers=1` 核对本机 Windows 表单。真实原生窗口里的系统证书查找、签名 Host 的正向 Raw 收发、客户端证书轮换、换机、归档与日志还需独立产品候选。
+本机自动化使用上述 Host 库命令，并沿用固定 Node 运行 `native_node_dynamic_transport_opens_bundled_websocket_and_preserves_frames`。产品 Host 通过正常 IPC 验证普通身份不能颁发使用授权、修改端点会失去授权、已授权但查不到系统证书时零新增对端连接。隔离内存证书库测试经同一 Windows WSS 后端收发实际 WebSocket 帧，核对 TX 范围、RX 消息分片及零长度消息、关闭、错误服务端指纹和未发出客户端挑战。后两种在 WebSocket 升级前拒绝。无头浏览器用 `pnpm test:ui e2e/browser/plugin-transport.spec.ts --workers=1` 核对本机 Windows 表单。真实原生窗口使用安装的系统证书、实际跨机重建、桌面诊断包和发行候选仍待独立取证。
 
 Windows 本机 7 项定向 Host 测试、固定 Node 26.13.0 签名 IPC 专项和 12 项无头 Chromium 复验通过。后端实测发送 `00 FF`，接收文本 `ACK OK` 和空二进制消息。签名 IPC 的三类身份拒绝场景合计对端零新增连接。短窗核对了键盘提交，以及提交失败后错误和重试按钮同时可见。收据位于 `.cache/device-tls/` 的 `windows-wss-host-test.log`、`windows-wss-signed-ipc.log` 和 `windows-wss-browser-retest.log`，最终宽窄图在 `windows-wss-ui/`。
 
 最终源码的常规 Host 库复验因 LLVM 内存不足中止。待前端构建完成，在同一命令增加 `--config profile.test.package.serial-workbench-host.debug=0` 后七项均通过，见 `windows-wss-host-retest.log` 与 `windows-wss-host-low-debug-retest.log`。Host 全 target Clippy 排除既有枚举告警后通过。Host 契约、Tauri 绑定、TypeScript 和桌面前端构建已核对，收据为 `windows-wss-host-clippy.log`、`windows-wss-contracts-check.log`、`windows-wss-bindings-check.log`、`windows-wss-typecheck-final.log` 和 `windows-wss-desktop-build-final.log`。
+
+设置固定 Node 的 `SWB_NODE_RUNTIME_TEST_ROOT`，运行正向签名 IPC 专项。夹具使用两个隔离的 Host profile，沿用签名包注册、Control 授权、设备和 Raw 接口。客户端证书查询由 Windows 内存证书库提供。
+
+```sh
+cargo test --locked --offline -j1 --config profile.test.package.serial-workbench-host.debug=0 -p serial-workbench-host --lib signed_host_wss_identity_survives_rotation_with_public_receipts_and_export -- --ignored --nocapture
+```
+
+独立对端收到 `00 FF`，Host Raw 核对对应发送回执、文本和空二进制消息，封存录制后以正式动作导出 JSONL。证书换为 P-384 时，未关闭的 P-256 会话拒绝替换。关闭并移除旧证书后，旧指纹导致零新增对端连接，新指纹在同一端点实际建立第 2 代会话。第二个 Host 通过公开输入重建连接，拒绝原 Host 的 CA 引用。重新登记 CA 后，系统身份缺失仍导致零新增对端连接。为第二个 Host 配置内存证书后重新握手成功。
+
+旧候选接受了误填在客户端指纹中的合成私钥标记，标记出现在隔离 SQLite 中。修复后，分别复验错误指纹、私钥字段和错误 CA 引用，三者均在接纳前拒绝，按请求编号查不到操作。关闭 Host 后核对 SQLite、公开连接输入和 JSONL 导出中的合成私钥、PFX 及测试密码标记。收据位于 `.cache/device-tls/` 的 `windows-wss-credential-admission-before.log`、`windows-wss-credential-admission-before-sqlite.log` 和 `windows-wss-credential-admission-after.log`。
+
+同一候选的七项 TLS 库测试和原有签名 IPC 回归通过。回归核对普通 WebSocket 双角色、专用 CA 和系统身份拒绝，使用生产证书查找入口。收据为 `windows-wss-credential-lib.log` 和 `windows-wss-credential-signed-regression.log`。Host 全 target Clippy 排除既有枚举告警后通过，见 `windows-wss-credential-clippy.log`。
 
 #### RFC 2217（NET-06）
 

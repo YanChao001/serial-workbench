@@ -1961,6 +1961,15 @@ impl Host {
             operation_inspection::redact_error_details(&mut existing);
             return Ok(existing);
         }
+        if action == BuiltinAction::DeviceOpen {
+            let params: OpenParams = decode(&call.params)?;
+            if let Some(supplied) = params.transport_params {
+                let devices = self.inner.devices.clone();
+                let target = call.target.clone();
+                // 先校验签名 WebSocket 的公开连接参数，再记录任何新受理输入。
+                blocking(move || devices.validate_websocket_open_input(&target, supplied)).await?;
+            }
+        }
         if action == BuiltinAction::NodePackagesInstall {
             // 当前读授权已通过；只有尚未接纳的新请求才复核安装输入和来源。
             self.preflight_node_install(actor, &call_query(&call))

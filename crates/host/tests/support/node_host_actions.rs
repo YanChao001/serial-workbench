@@ -230,19 +230,25 @@ impl Fixture {
         permissions: Vec<String>,
         opener: serial_workbench_host::device::TransportOpener,
     ) -> Self {
-        Self::connect_with(permissions, opener, false).await
+        Self::connect_with(permissions, Some(opener), false).await
     }
     pub(crate) async fn connected_with_bundled_packages(permissions: Vec<String>) -> Self {
         Self::connect_with(
             permissions,
-            serial_workbench_host::device::DeviceService::virtual_opener(),
+            Some(serial_workbench_host::device::DeviceService::virtual_opener()),
             true,
         )
         .await
     }
+
+    #[cfg(windows)]
+    pub(crate) async fn bundled_transport(permissions: Vec<String>) -> Self {
+        Self::connect_with(permissions, None, true).await
+    }
+
     async fn connect_with(
         permissions: Vec<String>,
-        opener: serial_workbench_host::device::TransportOpener,
+        opener: Option<serial_workbench_host::device::TransportOpener>,
         provision_bundled: bool,
     ) -> Self {
         let runtime = tokio::task::spawn_blocking(|| {
@@ -255,7 +261,11 @@ impl Fixture {
         })
         .await
         .unwrap();
-        let dir = support::Profile::isolated("host-node-backend-public-");
+        let dir = support::Profile::isolated(if opener.is_some() {
+            "host-node-backend-public-"
+        } else {
+            "host-windows-bundled-transport-"
+        });
         if provision_bundled {
             let server = HostServer::bind(dir.path()).await.unwrap();
             let config =
@@ -279,14 +289,20 @@ impl Fixture {
         let operator = auth
             .authenticate_user_control(&support::id("action-user"), &credential)
             .unwrap();
-        let host = Host::with_verified_node_runtime(
-            store,
-            auth.clone(),
-            Arc::new(SystemClock::new().unwrap()),
-            opener,
-            runtime,
-        )
-        .await
+        let (client_name, client_kind) = if opener.is_some() {
+            ("action-client", ClientKind::Cli)
+        } else {
+            ("action-user", ClientKind::Desktop)
+        };
+        let clock = Arc::new(SystemClock::new().unwrap());
+        let host = match opener {
+            Some(opener) => {
+                Host::with_verified_node_runtime(store, auth.clone(), clock, opener, runtime).await
+            }
+            None => {
+                Host::with_verified_node_runtime_native(store, auth.clone(), clock, runtime).await
+            }
+        }
         .unwrap();
         let (stop, done) = oneshot::channel();
         let running_host = host.clone();
@@ -299,8 +315,8 @@ impl Fixture {
         });
         let client = HostClient::connect(ConnectOptions::new(
             dir.path().to_path_buf(),
-            support::id("action-client"),
-            ClientKind::Cli,
+            support::id(client_name),
+            client_kind,
         ))
         .await
         .unwrap();

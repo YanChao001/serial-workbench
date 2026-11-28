@@ -24,7 +24,7 @@ use windows_sys::{
 
 pub(super) type CheckAuthorization = Arc<dyn Fn() -> HostResult<()> + Send + Sync>;
 
-pub(super) struct CertificateStore(HCERTSTORE);
+pub(in crate::device) struct CertificateStore(HCERTSTORE);
 
 impl CertificateStore {
     pub(super) fn current_user() -> HostResult<Self> {

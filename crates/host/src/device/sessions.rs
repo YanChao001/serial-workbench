@@ -62,6 +62,9 @@ pub(crate) struct DeviceInner {
     reconnect_jobs: Mutex<HashMap<Id, ReconnectJob>>,
     replay_checks: Arc<Semaphore>,
     identity_grants: super::websocket_tls::grants::IdentityGrants,
+    #[cfg(all(test, windows))]
+    pub(super) test_websocket_certificate_store:
+        Mutex<Option<super::websocket_tls::TestCertificateStore>>,
     pub closing: AtomicBool,
     #[cfg(test)]
     owner_exit_gate: Mutex<Option<Arc<crate::test_support::Gate>>>,
@@ -338,6 +341,8 @@ struct PluginOpen {
     wire_parameters: JsonObject,
     authorize: OpenCheck,
     identity: Option<Digest>,
+    #[cfg(all(test, windows))]
+    test_certificate_store: Option<super::websocket_tls::TestCertificateStore>,
 }
 
 impl PluginOpen {
@@ -360,6 +365,8 @@ impl PluginOpen {
                     identity,
                     authorize,
                     runtime.clone(),
+                    #[cfg(test)]
+                    self.test_certificate_store,
                 );
             }
             #[cfg(not(windows))]
@@ -406,6 +413,32 @@ impl ReservedToolPort {
 }
 
 impl DeviceService {
+    pub(crate) fn validate_websocket_open_input(
+        &self,
+        target: &Target,
+        supplied: JsonObject,
+    ) -> HostResult<()> {
+        if target.id
+            != crate::node_backend::RegisteredTransport::device_id_for_action(
+                BUILTIN_WEBSOCKET_TRANSPORT_ACTION,
+            )
+        {
+            return Ok(());
+        }
+        let provider = self
+            .runtime_attachment()?
+            .map(|runtime| runtime.directory.plugin_transport(&target.id))
+            .transpose()?
+            .flatten()
+            .filter(crate::node_backend::RegisteredTransport::is_websocket)
+            .ok_or_else(|| {
+                HostError::new("DEVICE_NOT_FOUND", "The WebSocket transport is unavailable")
+            })?;
+        let (public, _) = provider.normalize_open_parameters(supplied)?;
+        provider.websocket_ca_reference(&public)?;
+        Ok(())
+    }
+
     pub(crate) fn authorize_device_identity(
         &self,
         operator: &AuthenticatedActor,
@@ -579,6 +612,8 @@ impl DeviceService {
                 reconnect_jobs: Mutex::new(HashMap::new()),
                 replay_checks: Arc::new(Semaphore::new(4)),
                 identity_grants: Default::default(),
+                #[cfg(all(test, windows))]
+                test_websocket_certificate_store: Mutex::new(None),
                 closing: AtomicBool::new(false),
                 #[cfg(test)]
                 owner_exit_gate: Mutex::new(None),
@@ -666,13 +701,14 @@ impl DeviceService {
             let plugin = blocking(move || {
                 authorize()?;
                 provider.current()?;
-                let mut supplied = request.transport_params.clone().unwrap_or_default();
-                let identity = if provider.is_websocket() {
-                    supplied.remove(WSS_CLIENT_CERTIFICATE_PARAMETER)
+                let supplied = request.transport_params.clone().unwrap_or_default();
+                let (mut normalized, identity) = provider.normalize_open_parameters(supplied)?;
+                #[cfg(all(test, windows))]
+                let test_certificate_store = if identity.is_some() {
+                    service.inner.test_websocket_certificate_store.lock().map_err(|_| unavailable())?.clone()
                 } else {
                     None
                 };
-                let mut normalized = provider.normalize_parameters(&supplied)?;
                 let mut wire_parameters = normalized.clone();
                 let mut authorize =
                     if let Some(reference) = provider.websocket_ca_reference(&normalized)? {
@@ -706,8 +742,6 @@ impl DeviceService {
                     {
                         return Err(invalid_identity());
                     }
-                    let JsonValue::String(fingerprint) = identity else { return Err(invalid_identity()); };
-                    let identity = Digest::try_from(fingerprint.as_str()).map_err(|_| invalid_identity())?;
                     let OpenAuthority::DeviceModify(Some(request_id)) = &admission.authority else {
                         return Err(HostError::new(
                             "PERMISSION_DENIED", "System identity requires an explicit connection request"
@@ -721,12 +755,16 @@ impl DeviceService {
                         authorize()?;
                         grant.check(&service.inner.auth, service.inner.clock.mono_ns())
                     });
-                    normalized.insert(WSS_CLIENT_CERTIFICATE_PARAMETER.into(), JsonValue::String(fingerprint));
+                    normalized.insert(WSS_CLIENT_CERTIFICATE_PARAMETER.into(), JsonValue::String(identity.as_str().to_owned()));
                     Some(identity)
                 } else {
                     None
                 };
-                Ok(PluginOpen { provider, normalized, wire_parameters, authorize, identity })
+                Ok(PluginOpen {
+                    provider, normalized, wire_parameters, authorize, identity,
+                    #[cfg(all(test, windows))]
+                    test_certificate_store,
+                })
             })
             .await?;
             // RFC 2217 仅在远端确认参数后开启会话。此处用同一组参数生成线路快照。

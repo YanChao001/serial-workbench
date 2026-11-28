@@ -39,16 +39,26 @@ const CLOSE_WAIT: Duration = Duration::from_secs(2);
 type Socket = WebSocketStream<TlsStream<TcpStream>>;
 type OwnedSocket = Arc<Mutex<Option<Socket>>>;
 
+#[cfg(test)]
+pub(in crate::device) type TestCertificateStore = Arc<dyn Fn() -> CertificateStore + Send + Sync>;
+
 pub(in crate::device) fn open_with_identity(
     provider: RegisteredTransport,
     parameters: JsonObject,
     fingerprint: Digest,
     authorize: CheckAuthorization,
     runtime: Handle,
+    #[cfg(test)] test_store: Option<TestCertificateStore>,
 ) -> BackendResult<Box<dyn Transport>> {
     authorize()?;
     provider.current()?;
     let fingerprint = decode_digest(&fingerprint);
+    #[cfg(test)]
+    let store = match test_store {
+        Some(open) => open(),
+        None => CertificateStore::current_user()?,
+    };
+    #[cfg(not(test))]
     let store = CertificateStore::current_user()?;
     let (identity, signed) = store.identity(&fingerprint, authorize.clone())?;
     drop(store);
@@ -498,5 +508,7 @@ fn unsupported() -> HostError {
     HostError::new("UNSUPPORTED_CAPABILITY", "WSS has no serial controls")
 }
 
+#[cfg(test)]
+mod host_tests;
 #[cfg(test)]
 mod tests;

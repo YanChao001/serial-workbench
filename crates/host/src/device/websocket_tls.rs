@@ -12,6 +12,8 @@ pub(super) mod grants;
 mod windows_identity;
 #[cfg(windows)]
 mod windows_wss;
+#[cfg(all(test, windows))]
+pub(super) use windows_wss::TestCertificateStore;
 #[cfg(windows)]
 pub(super) use windows_wss::open_with_identity;
 
