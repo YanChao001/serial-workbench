@@ -348,7 +348,7 @@ struct PluginOpen {
 impl PluginOpen {
     fn open(self, runtime: &Handle, closing: Arc<AtomicBool>) -> BackendResult<Box<dyn Transport>> {
         if let Some(identity) = self.identity {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             {
                 let check = self.authorize;
                 let provider = self.provider.clone();
@@ -365,11 +365,11 @@ impl PluginOpen {
                     identity,
                     authorize,
                     runtime.clone(),
-                    #[cfg(test)]
+                    #[cfg(all(test, windows))]
                     self.test_certificate_store,
                 );
             }
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 let _ = (identity, runtime, closing);
                 return Err(unsupported_system_identity().into());
@@ -445,7 +445,7 @@ impl DeviceService {
         params: DeviceIdentityGrantParams,
     ) -> HostResult<DeviceIdentityGrantResult> {
         self.inner.auth.require_control(operator)?;
-        if !cfg!(windows) {
+        if !cfg!(any(windows, target_os = "macos")) {
             return Err(unsupported_system_identity());
         }
         let provider = self

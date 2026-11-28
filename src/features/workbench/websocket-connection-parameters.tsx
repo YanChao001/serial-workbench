@@ -29,12 +29,12 @@ export function WebsocketConnectionParameters({
   opening,
   error,
   pickCaCertificate,
-  allowWindowsClientCertificate = false,
+  clientIdentityPlatform,
   onSubmit,
 }: {
   opening: boolean;
   error?: string;
-  allowWindowsClientCertificate?: boolean;
+  clientIdentityPlatform?: "windows" | "macos";
   pickCaCertificate?: (
     signal: AbortSignal,
   ) => Promise<SelectedFileResource | null>;
@@ -60,7 +60,7 @@ export function WebsocketConnectionParameters({
   const fingerprints = fields.peerCertificateSha256.trim();
   const secureUrl = /^wss:\/\//i.test(url);
   const identity =
-    !listening && allowWindowsClientCertificate
+    !listening && clientIdentityPlatform
       ? fields.clientCertificateSha256.trim()
       : "";
   const clientCertificateSha256 =
@@ -331,17 +331,25 @@ export function WebsocketConnectionParameters({
               ),
               t("websocketConnection.fingerprintHelp"),
             )}
-          {allowWindowsClientCertificate &&
+          {clientIdentityPlatform &&
             (secureUrl || fields.clientCertificateSha256) &&
             field(
               "clientCertificateSha256",
-              t("websocketConnection.clientCertificateSha256"),
+              t(
+                clientIdentityPlatform === "macos"
+                  ? "websocketConnection.macClientCertificateSha256"
+                  : "websocketConnection.clientCertificateSha256",
+              ),
               t(
                 secureUrl
                   ? "websocketConnection.invalidClientCertificate"
                   : "websocketConnection.fingerprintsRequireWss",
               ),
-              t("websocketConnection.clientCertificateHelp"),
+              t(
+                clientIdentityPlatform === "macos"
+                  ? "websocketConnection.macClientCertificateHelp"
+                  : "websocketConnection.clientCertificateHelp",
+              ),
             )}
           {pickCaCertificate && (secureUrl || certificate) && (
             <div

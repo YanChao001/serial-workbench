@@ -69,6 +69,8 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 本机 Windows 工作台接通系统客户端证书指纹。Control 发放绑定客户端、业务 actor、设备、请求和完整打开参数的一次性授权。隔离回环已验证 ECDSA P-256、P-384 和 RSA-PSS 的 TLS 1.3 签名，以及实际 WSS 文本、二进制、空消息、分片和关闭。错误服务端指纹或缺少客户端挑战时未升级 WebSocket。签名 Host 的正向 IPC 专项已覆盖 Raw 收发、同一端点的证书轮换、两个隔离 Host 的公开配置重建及正式录制导出。误填私钥及类型错误在接纳前被拒绝，复验时未留下操作或 SQLite 标记。NET-08 与 SEC-05 的软件状态均为进行中。接续在独立 Windows 环境验证原生窗口、安装的系统证书、实际跨机重建和桌面诊断包，再按路线完成其他适用平台及发行。 [Windows 系统客户端身份验收](./acceptance.md#windows-系统客户端身份net-08sec-05)
 
+macOS 工作台接通当前用户文件型钥匙串中的客户端身份，经同一 Host WSS 连接和一次性授权执行。Windows 本机通过 8 项 TLS 库测试、签名 IPC 回归和 13 项无头 Chromium，后者覆盖两个平台的指纹表单。钥匙串适配器通过 Apple arm64 Rust 目标的局部类型检查。完整 Host 交叉检查卡在 `ring` 所需的 Apple SDK 头文件。后续补齐 Linux 系统身份实现，并在 macOS 实测钥匙串、原生窗口与发行候选。 [macOS 系统客户端身份验收](./acceptance.md#macos-系统客户端身份net-08sec-05)
+
 ### Windows 本地验收优先
 
 当前主线优先完成 M1–M6 在 Windows 上的功能开发和本地验收。按需求依赖推进，使用现有共享实现和平台适配接口。macOS 与 Linux 的代码可以随 Windows 功能同步实现，这两个平台的测试及验收统一排到后续阶段。

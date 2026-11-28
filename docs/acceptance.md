@@ -983,6 +983,16 @@ cargo test --locked --offline -j1 --config profile.test.package.serial-workbench
 
 同一候选的七项 TLS 库测试和原有签名 IPC 回归通过。回归核对普通 WebSocket 双角色、专用 CA 和系统身份拒绝，使用生产证书查找入口。收据为 `windows-wss-credential-lib.log` 和 `windows-wss-credential-signed-regression.log`。Host 全 target Clippy 排除既有枚举告警后通过，见 `windows-wss-credential-clippy.log`。
 
+#### macOS 系统客户端身份（NET-08、SEC-05）
+
+在独立 macOS 用户环境，将测试客户端身份装入当前用户文件型钥匙串搜索列表，并允许候选 Host 在无交互下使用签名密钥。源证书的叶 DER SHA-256 即连接参数。复用 Windows 专项的回环对端、Raw、录制和两机重建步骤。分别核对 P-256、P-384、P-521 和 RSA-PSS 的握手与发送回执。增加已锁钥匙串、未获密钥访问、证书仅用于服务端、过期证书以及缺少客户端证书挑战的用例。拒绝时观察钥匙串提示窗、对端连接与 WebSocket 升级次数。默认系统信任和专用 CA 各连接一次，再替换服务端叶指纹复验拒绝。真机改用已签名的候选程序和分别配置身份的机器，记录证书轮换、公开配置导入和诊断包中有无私钥材料。 [Apple 钥匙串 API](https://developer.apple.com/documentation/Technotes/tn3137-on-mac-keychains)
+
+本机通过 8 项 TLS 库测试和正向签名 Windows Host WebSocket 专项。合成证书解析核对 CA 标志、客户端用途、有效期和截短拒绝。13 项无头 Chromium 覆盖 Windows 和 macOS 用户代理下的宽窄窗对齐、WSS 指纹规范化、拒绝明文端点、保留草稿与键盘提交。TypeScript 检查通过。收据位于 `.cache/device-tls/` 的 `macos-shared-wss-windows.log`、`macos-shared-wss-windows-signed.log` 和 `macos-shared-wss-ui.log`。
+
+Windows Host 库全量检查通过 298 项，82 项按测试标记跳过，见 `macos-shared-wss-host-lib.log`。Host 全 target Clippy 排除既有枚举命名告警后通过，见 `macos-shared-wss-clippy.log`。本轮修改的 TypeScript 和文档通过 ESLint、格式及需求账本检查。
+
+Windows 上运行 `cargo check --locked --offline -j1 --target aarch64-apple-darwin -p serial-workbench-host` 时，Clang 在编译 `ring` 时报告缺少 Apple SDK 的 `TargetConditionals.h`，见 `macos-host-cross-check.log`。随后用 `.cache/device-tls/macos-identity-check/Cargo.toml` 引用产品的钥匙串认证与 DER 筛选模块，使用相同版本的 Security.framework 包装和 Rustls 类型。修正 FFI 的 Boolean 转换后局部类型检查与 Clippy 通过，见 `macos-identity-cross-retest.log` 和 `macos-identity-cross-clippy-retest.log`。完整 Host 目标构建、macOS 钥匙串访问及 TLS 握手、隔离原生窗口、实际跨机重建和正式发行仍待验。
+
 #### RFC 2217（NET-06）
 
 SDK、签名 Host 与工作台命令见[共用传输检查](#签名插件传输)。

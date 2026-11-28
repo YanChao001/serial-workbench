@@ -8,14 +8,21 @@ use serial_workbench_core::{
 
 pub(super) mod grants;
 
+#[cfg(any(test, target_os = "macos"))]
+mod certificate_usage;
+#[cfg(target_os = "macos")]
+mod macos_identity;
+#[cfg(any(windows, target_os = "macos"))]
+mod system_wss;
 #[cfg(windows)]
 mod windows_identity;
-#[cfg(windows)]
-mod windows_wss;
 #[cfg(all(test, windows))]
-pub(super) use windows_wss::TestCertificateStore;
-#[cfg(windows)]
-pub(super) use windows_wss::open_with_identity;
+pub(super) use system_wss::TestCertificateStore;
+#[cfg(any(windows, target_os = "macos"))]
+pub(super) use system_wss::open_with_identity;
+
+#[cfg(any(windows, target_os = "macos"))]
+type CheckAuthorization = std::sync::Arc<dyn Fn() -> HostResult<()> + Send + Sync>;
 
 const MAX_CERTIFICATES: usize = 8;
 const BEGIN: &str = "-----BEGIN CERTIFICATE-----";

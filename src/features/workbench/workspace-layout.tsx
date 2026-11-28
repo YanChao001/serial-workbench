@@ -883,6 +883,14 @@ export function WorkspaceLayout({
       ? failure
       : undefined;
   const TransportParameters = transportForm?.form ?? PluginTransportParameters;
+  const platform = getPlatform();
+  const clientIdentityPlatform =
+    host.connection &&
+    !host.connection.browser &&
+    !host.connection.lanRoute &&
+    (platform === "windows" || platform === "macos")
+      ? platform
+      : undefined;
   useEffect(() => {
     if (transportPrompt && !promptDevice) setTransportPrompt(undefined);
   }, [promptDevice, transportPrompt]);
@@ -3234,12 +3242,7 @@ export function WorkspaceLayout({
             device={promptDevice.systemName}
             labels={labels}
             opening={opening === promptDevice.deviceId}
-            allowWindowsClientCertificate={
-              !!host.connection &&
-              !host.connection.browser &&
-              !host.connection.lanRoute &&
-              getPlatform() === "windows"
-            }
+            clientIdentityPlatform={clientIdentityPlatform}
             pickCaCertificate={
               pickFile &&
               host.connection &&

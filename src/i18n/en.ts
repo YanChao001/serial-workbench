@@ -3097,6 +3097,10 @@ export const en = {
     "Windows client certificate SHA-256",
   "websocketConnection.clientCertificateHelp":
     "Optional. Use the SHA-256 fingerprint of a certificate in your Windows Personal store.",
+  "websocketConnection.macClientCertificateSha256":
+    "macOS Keychain client certificate SHA-256",
+  "websocketConnection.macClientCertificateHelp":
+    "Optional. Use the SHA-256 fingerprint of a certificate in your Keychain search list.",
   "websocketConnection.invalidClientCertificate":
     "Enter one valid SHA-256 fingerprint.",
   "websocketConnection.caCertificate": "Custom CA certificate",
@@ -3166,7 +3170,7 @@ export const en = {
     "The device is in use or a previous operation is still finishing. Try again shortly.",
   "nativeError.hostBusy": "The local service is busy. Try again shortly.",
   "nativeError.tlsClientIdentityUnavailable":
-    "The client certificate or signing key is unavailable. Check its fingerprint and private key in your Windows Personal store.",
+    "The client certificate or signing key is unavailable. Check the fingerprint and key access in your system certificate store.",
   "nativeError.tlsClientIdentityUnused":
     "The peer did not request a client certificate. Check the server's mutual TLS configuration.",
   "nativeError.limitExceeded":

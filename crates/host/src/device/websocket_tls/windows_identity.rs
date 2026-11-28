@@ -22,7 +22,7 @@ use windows_sys::{
     core::{PCWSTR, w},
 };
 
-pub(super) type CheckAuthorization = Arc<dyn Fn() -> HostResult<()> + Send + Sync>;
+use super::CheckAuthorization;
 
 pub(in crate::device) struct CertificateStore(HCERTSTORE);
 

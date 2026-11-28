@@ -1,5 +1,9 @@
-//! Windows 系统身份 WSS。现有设备 owner 持有套接字并结算收发。
-use super::windows_identity::{CertificateStore, CheckAuthorization, is_ca_certificate};
+//! 系统身份 WSS。现有设备 owner 持有套接字并结算收发。
+use super::CheckAuthorization;
+#[cfg(windows)]
+use super::windows_identity::{CertificateStore, is_ca_certificate};
+#[cfg(target_os = "macos")]
+use super::{certificate_usage::is_ca_certificate, macos_identity};
 use crate::{
     device::{plugin_transport, sessions},
     node_backend::RegisteredTransport,
@@ -12,9 +16,11 @@ use rustls::{
         Resumption, WebPkiServerVerifier,
         danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
     },
+    crypto::CryptoProvider,
     pki_types::{CertificateDer, ServerName, UnixTime},
     sign::{CertifiedKey, SingleCertAndKey},
 };
+#[cfg(windows)]
 use schannel::{cert_context::ValidUses, cert_store::CertStore};
 use serial_workbench_core::*;
 use std::{
@@ -39,7 +45,7 @@ const CLOSE_WAIT: Duration = Duration::from_secs(2);
 type Socket = WebSocketStream<TlsStream<TcpStream>>;
 type OwnedSocket = Arc<Mutex<Option<Socket>>>;
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub(in crate::device) type TestCertificateStore = Arc<dyn Fn() -> CertificateStore + Send + Sync>;
 
 pub(in crate::device) fn open_with_identity(
@@ -48,20 +54,24 @@ pub(in crate::device) fn open_with_identity(
     fingerprint: Digest,
     authorize: CheckAuthorization,
     runtime: Handle,
-    #[cfg(test)] test_store: Option<TestCertificateStore>,
+    #[cfg(all(test, windows))] test_store: Option<TestCertificateStore>,
 ) -> BackendResult<Box<dyn Transport>> {
     authorize()?;
     provider.current()?;
     let fingerprint = decode_digest(&fingerprint);
-    #[cfg(test)]
+    #[cfg(all(test, windows))]
     let store = match test_store {
         Some(open) => open(),
         None => CertificateStore::current_user()?,
     };
-    #[cfg(not(test))]
+    #[cfg(all(not(test), windows))]
     let store = CertificateStore::current_user()?;
+    #[cfg(windows)]
     let (identity, signed) = store.identity(&fingerprint, authorize.clone())?;
+    #[cfg(windows)]
     drop(store);
+    #[cfg(target_os = "macos")]
+    let (identity, signed) = macos_identity::client_identity(&fingerprint, authorize.clone())?;
     let current = Arc::new(move || provider.current());
     open(current, parameters, identity, signed, authorize, runtime)
 }
@@ -136,7 +146,7 @@ fn open(
         .await
         .map_err(|_| open_failed())?
     })?;
-    Ok(Box::new(WindowsWebSocket {
+    Ok(Box::new(SystemWebSocket {
         runtime,
         current,
         socket: Arc::new(Mutex::new(Some(socket))),
@@ -146,9 +156,10 @@ fn open(
 }
 
 fn client_tls_config(params: &JsonObject, identity: CertifiedKey) -> HostResult<ClientConfig> {
-    let mut roots = RootCertStore::empty();
-    match params.get("caCertificatesDer") {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier: Arc<dyn ServerCertVerifier> = match params.get("caCertificatesDer") {
         Some(JsonValue::Array(certificates)) => {
+            let mut roots = RootCertStore::empty();
             for value in certificates {
                 let JsonValue::String(encoded) = value else {
                     return Err(invalid());
@@ -161,27 +172,13 @@ fn client_tls_config(params: &JsonObject, identity: CertifiedKey) -> HostResult<
                     .add(CertificateDer::from(bytes))
                     .map_err(|_| invalid())?;
             }
+            WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider.clone())
+                .build()
+                .map_err(|_| open_failed())?
         }
-        None => {
-            let store = CertStore::open_current_user("ROOT").map_err(|_| open_failed())?;
-            roots.add_parsable_certificates(
-                store
-                    .certs()
-                    .filter(|certificate| {
-                        certificate.is_time_valid().unwrap_or(false)
-                            && match certificate.valid_uses() {
-                                Ok(ValidUses::All) => true,
-                                Ok(ValidUses::Oids(uses)) => {
-                                    uses.iter().any(|oid| oid == "1.3.6.1.5.5.7.3.1")
-                                }
-                                Err(_) => false,
-                            }
-                    })
-                    .map(|certificate| CertificateDer::from(certificate.to_der().to_vec())),
-            );
-        }
+        None => system_server_verifier(provider.clone())?,
         Some(_) => return Err(invalid()),
-    }
+    };
     let fingerprints = match params.get("peerCertificateSha256") {
         None => Vec::new(),
         Some(JsonValue::Array(items)) if (1..=2).contains(&items.len()) => items
@@ -196,10 +193,6 @@ fn client_tls_config(params: &JsonObject, identity: CertifiedKey) -> HostResult<
             .collect::<HostResult<_>>()?,
         _ => return Err(invalid()),
     };
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let verifier = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider.clone())
-        .build()
-        .map_err(|_| open_failed())?;
     let mut config = ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|_| open_failed())?
@@ -213,9 +206,45 @@ fn client_tls_config(params: &JsonObject, identity: CertifiedKey) -> HostResult<
     Ok(config)
 }
 
+#[cfg(windows)]
+fn system_server_verifier(
+    provider: Arc<CryptoProvider>,
+) -> HostResult<Arc<dyn ServerCertVerifier>> {
+    let store = CertStore::open_current_user("ROOT").map_err(|_| open_failed())?;
+    let mut roots = RootCertStore::empty();
+    roots.add_parsable_certificates(
+        store
+            .certs()
+            .filter(|certificate| {
+                certificate.is_time_valid().unwrap_or(false)
+                    && match certificate.valid_uses() {
+                        Ok(ValidUses::All) => true,
+                        Ok(ValidUses::Oids(uses)) => {
+                            uses.iter().any(|oid| oid == "1.3.6.1.5.5.7.3.1")
+                        }
+                        Err(_) => false,
+                    }
+            })
+            .map(|certificate| CertificateDer::from(certificate.to_der().to_vec())),
+    );
+    Ok(
+        WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
+            .build()
+            .map_err(|_| open_failed())?,
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn system_server_verifier(
+    provider: Arc<CryptoProvider>,
+) -> HostResult<Arc<dyn ServerCertVerifier>> {
+    let verifier = rustls_platform_verifier::Verifier::new(provider).map_err(|_| open_failed())?;
+    Ok(Arc::new(verifier))
+}
+
 #[derive(Debug)]
 struct PinnedServer {
-    verifier: Arc<WebPkiServerVerifier>,
+    verifier: Arc<dyn ServerCertVerifier>,
     fingerprints: Vec<[u8; 32]>,
 }
 impl ServerCertVerifier for PinnedServer {
@@ -267,7 +296,7 @@ impl ServerCertVerifier for PinnedServer {
     }
 }
 
-struct WindowsWebSocket {
+struct SystemWebSocket {
     runtime: Handle,
     current: CheckAuthorization,
     socket: OwnedSocket,
@@ -275,7 +304,7 @@ struct WindowsWebSocket {
     fragment: Option<(Vec<u8>, MessageFragment)>,
 }
 
-impl Transport for WindowsWebSocket {
+impl Transport for SystemWebSocket {
     fn capabilities(&self) -> TransportCapabilities {
         TransportCapabilities {
             semantics: TransportSemantics::Message,
@@ -356,7 +385,7 @@ impl Transport for WindowsWebSocket {
         } else {
             Message::Binary(bytes.to_vec().into())
         };
-        Ok(Box::new(WindowsWrite {
+        Ok(Box::new(SystemWrite {
             socket: self.socket.clone(),
             current: self.current.clone(),
             bytes,
@@ -399,7 +428,7 @@ impl Transport for WindowsWebSocket {
     }
 }
 
-struct WindowsWrite {
+struct SystemWrite {
     socket: OwnedSocket,
     current: CheckAuthorization,
     bytes: WritePayload,
@@ -409,7 +438,7 @@ struct WindowsWrite {
     closing: Arc<AtomicBool>,
     dispatched: bool,
 }
-impl WindowsWrite {
+impl SystemWrite {
     fn drive(&mut self) -> Poll<HostResult<()>> {
         (self.current)()?;
         if self.cancelled.load(Ordering::Acquire) || self.closing.load(Ordering::Acquire) {
@@ -447,7 +476,7 @@ impl WindowsWrite {
         plugin_transport::prefix(self.bytes.len())
     }
 }
-impl PendingWrite for WindowsWrite {
+impl PendingWrite for SystemWrite {
     fn poll(&mut self) -> Option<BackendResult<BackendWrite>> {
         match self.drive() {
             Poll::Pending => None,
@@ -477,7 +506,7 @@ impl PendingWrite for WindowsWrite {
         }
     }
 }
-impl Drop for WindowsWrite {
+impl Drop for SystemWrite {
     fn drop(&mut self) {
         self.abort();
     }
@@ -492,11 +521,11 @@ fn decode_digest(digest: &Digest) -> [u8; 32] {
 fn open_failed() -> HostError {
     HostError::new(
         "PLUGIN_TRANSPORT_OPEN_FAILED",
-        "Windows client identity WSS could not connect",
+        "System client identity WSS could not connect",
     )
 }
 fn disconnected() -> HostError {
-    HostError::new("BACKEND_DISCONNECTED", "Windows client identity WSS ended")
+    HostError::new("BACKEND_DISCONNECTED", "System client identity WSS ended")
 }
 fn invalid() -> HostError {
     HostError::new(
@@ -508,7 +537,7 @@ fn unsupported() -> HostError {
     HostError::new("UNSUPPORTED_CAPABILITY", "WSS has no serial controls")
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod host_tests;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests;

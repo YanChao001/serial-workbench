@@ -2831,6 +2831,10 @@ export const zhCN = {
   "websocketConnection.clientCertificateSha256": "Windows 客户端证书 SHA-256",
   "websocketConnection.clientCertificateHelp":
     "选填。使用当前用户个人证书库中证书的 SHA-256 指纹。",
+  "websocketConnection.macClientCertificateSha256":
+    "macOS 钥匙串客户端证书 SHA-256",
+  "websocketConnection.macClientCertificateHelp":
+    "选填。使用当前用户钥匙串搜索列表中证书的 SHA-256 指纹。",
   "websocketConnection.invalidClientCertificate":
     "请输入一枚有效的 SHA-256 指纹。",
   "websocketConnection.caCertificate": "专用 CA 证书",
@@ -2892,7 +2896,7 @@ export const zhCN = {
   "nativeError.deviceBusy": "设备正在使用或上次操作尚未结束，请稍后重试。",
   "nativeError.hostBusy": "本机服务忙，请稍后重试。",
   "nativeError.tlsClientIdentityUnavailable":
-    "客户端证书或签名密钥不可用。请在 Windows 个人证书库核对指纹和私钥。",
+    "客户端证书或签名密钥不可用。请在系统证书库核对指纹和私钥访问权限。",
   "nativeError.tlsClientIdentityUnused":
     "对端未请求客户端证书。请检查服务端的双向 TLS 配置。",
   "nativeError.limitExceeded":

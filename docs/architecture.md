@@ -261,7 +261,9 @@ NET-08 的 WSS 客户端可以额外固定一枚或两枚服务器叶证书 SHA-
 
 Windows 客户端身份按叶证书 DER 的 SHA-256 查找当前用户的个人证书库。系统提供方保管私钥，Host 在 TLS 1.3 握手中用 CNG 句柄完成一次签名，支持 ECDSA P-256、P-384 和 RSA-PSS。选用系统身份时，Host 复用锁定的 Rustls、Tungstenite 与 Windows 系统证书接口，避免复制私钥给 Node，也无需额外的进程间数据线路。当前随包签名的 Node 提供方继续负责设备发现和启停，普通 WebSocket 收发沿用 Node。Host 的身份会话复用设备会话 owner 和 Raw，保持 128 KiB 消息上限及未知写入结算。正式候选需核对包体和系统证书提供方。 [CNG 私钥获取](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-cryptacquirecertificateprivatekey) · [CNG 签名](https://learn.microsoft.com/en-us/windows/win32/api/ncrypt/nf-ncrypt-ncryptsignhash) · [Tungstenite 消息和缓冲限制](https://docs.rs/tungstenite/0.29.0/tungstenite/protocol/struct.WebSocketConfig.html)
 
-本机 Control 给现存客户端和业务 actor 颁发 30 秒有效的使用授权。授权绑定打开请求编号、设备与完整打开参数摘要，随调用消耗。客户端不能通过普通设备授权复用身份。Host 按 Windows 根证书库或已验证的专用 CA 校验对端信任链、主机名与指定的叶指纹，签名前后复核使用授权。每次连接禁用 TLS 会话恢复，收到客户端证书挑战并完成 TLS 后才请求 WebSocket 升级。连接参数只记公开指纹，换机需要用系统工具重新设置信任与客户端身份。
+macOS 复用同一连接和数据通道，按叶指纹查找当前用户文件型钥匙串搜索列表中的身份。独立 Host 关闭钥匙串交互，要求管理员或用户事先设置好可用的签名身份。Security.framework 在 TLS 1.3 握手内完成签名，客户端链只从本机组装，对端验证该链。默认服务端信任遵循 macOS 的 TLS 信任策略，选定专用 CA 后使用该文件的根。发行验收覆盖实际安装的钥匙串、拒绝情况下无提示窗、握手及证书轮换。 [Apple 钥匙串 API](https://developer.apple.com/documentation/Technotes/tn3137-on-mac-keychains) · [钥匙串交互控制](https://developer.apple.com/documentation/security/seckeychainsetuserinteractionallowed%28_%3A%29)
+
+本机 Control 给现存客户端和业务 actor 颁发 30 秒有效的使用授权。授权绑定打开请求编号、设备与完整打开参数摘要，随调用消耗。客户端不能通过普通设备授权复用身份。Host 按系统信任或已验证的专用 CA 校验对端信任链、主机名与指定的叶指纹，签名前后复核使用授权。每次连接禁用 TLS 会话恢复，收到客户端证书挑战并完成 TLS 后才请求 WebSocket 升级。连接参数只记公开指纹，换机需要用系统工具重新设置信任与客户端身份。
 
 新的 WebSocket 打开在登记操作前，按签名提供方的参数模式校验公开输入、专用 CA 引用及客户端指纹。未知字段和错误类型当场返回参数错误，避免误填的私钥内容进入操作数据库。重新提交已接纳的同一请求时，先按现有规则查询原回执。文件授权、修订、身份使用权限和实际 TLS 握手仍由执行阶段复核。
 
