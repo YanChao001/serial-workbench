@@ -25,6 +25,7 @@ struct PreparedExtension {
     binding: Arc<RegisteredHandler>,
     authority: Arc<QueryAuthority>,
     plugin: PluginOperation,
+    browser_file: Option<super::browser_file::BrowserSequenceAdmission>,
 }
 fn request_conflict() -> HostError {
     HostError::new(
@@ -132,6 +133,7 @@ impl Host {
         &self,
         actor: &AuthenticatedActor,
         mut call: Call,
+        browser_file: Option<super::browser_file::BrowserUploadAdmission>,
     ) -> HostResult<PreparedExtension> {
         let binding = self.inner.registry.runtime.resolve(&call.action_id)?;
         if call.action_id.as_str() == crate::node_packages::CONNECTION_SEQUENCE_ACTION
@@ -167,13 +169,24 @@ impl Host {
         )?);
         call.params = binding.normalize_parameters(&call.params)?;
         binding.validate_call(&call)?;
-        if call.action_id.as_str() == super::task_children::FILE_SEQUENCE_ACTION {
-            for source in super::task_children::sequence_file_sources(&call, &binding)? {
-                self.inner
-                    .files
-                    .require_reference(&source, actor, "content.read")?;
+        let browser_file = if call.action_id.as_str() == super::task_children::FILE_SEQUENCE_ACTION
+        {
+            let sources = super::task_children::sequence_file_bindings(&call, &binding)?;
+            if let Some(upload) = browser_file {
+                Some(upload.prepare_sequence(&call.params, sources)?)
+            } else {
+                for source in sources {
+                    self.inner.files.require_reference(
+                        &source.source_ref,
+                        actor,
+                        "content.read",
+                    )?;
+                }
+                None
             }
-        }
+        } else {
+            None
+        };
         if call.action_id.as_str() == TRUSTED_SCRIPT_ACTION {
             Self::validate_script_source(&call)?;
             self.validate_script_target(&call)?;
@@ -214,6 +227,7 @@ impl Host {
             binding,
             authority,
             plugin,
+            browser_file,
         })
     }
     fn validate_script_target(&self, call: &Call) -> HostResult<()> {
@@ -331,6 +345,7 @@ impl Host {
         &self,
         caller: &AuthenticatedActor,
         call: Call,
+        browser_file: Option<super::browser_file::BrowserUploadAdmission>,
     ) -> HostResult<ExtensionRequest> {
         self.extension_identity(caller, &call_query(&call))?;
         if let Some(existing) = self.replay_extension_call(caller, &call)? {
@@ -340,7 +355,7 @@ impl Host {
         self.inner.node_test_gates.action_lookup_missing.arrive();
         let prepared = self
             .check_workspace_startup(caller, &call)
-            .and_then(|()| self.prepare_extension_call(caller, call.clone()));
+            .and_then(|()| self.prepare_extension_call(caller, call.clone(), browser_file));
         match prepared {
             Ok(prepared) => Ok(ExtensionRequest::New(Box::new(prepared))),
             Err(error) => match self.replay_extension_call(caller, &call)? {
@@ -361,7 +376,23 @@ impl Host {
                 "User scripts require explicit local operator confirmation",
             ));
         }
-        self.invoke_admitted_extension(actor, call).await
+        self.invoke_admitted_extension(actor, call, None).await
+    }
+
+    pub(super) async fn invoke_browser_sequence(
+        &self,
+        actor: &AuthenticatedActor,
+        call: Call,
+        browser_file: super::browser_file::BrowserUploadAdmission,
+    ) -> HostResult<Operation> {
+        if call.action_id.as_str() != super::task_children::FILE_SEQUENCE_ACTION
+            || call.workspace_startup.is_some()
+            || call.execution_mode != Some(ExecutionMode::Independent)
+        {
+            return Err(invalid());
+        }
+        self.invoke_admitted_extension(actor, call, Some(browser_file))
+            .await
     }
 
     pub(super) async fn invoke_confirmed_script(
@@ -377,18 +408,21 @@ impl Host {
             self.inner
                 .auth
                 .restore_for_operator(operator, client_id, call.actor_id.clone())?;
-        self.invoke_admitted_extension(&actor, *call).await
+        self.invoke_admitted_extension(&actor, *call, None).await
     }
 
     async fn invoke_admitted_extension(
         &self,
         actor: &AuthenticatedActor,
         call: Call,
+        browser_file: Option<super::browser_file::BrowserUploadAdmission>,
     ) -> HostResult<Operation> {
         let host = self.clone();
         let caller = actor.clone();
         let raw_call = call.clone();
-        let mut prepared = blocking(move || host.prepare_extension_request(&caller, call)).await?;
+        let upload = browser_file.clone();
+        let mut prepared =
+            blocking(move || host.prepare_extension_request(&caller, call, upload)).await?;
         let mut activation_permit = None;
         if matches!(prepared, ExtensionRequest::Dormant) {
             // 懒激活等待也占同一个Host名额，重放仍在此前返回，不占backend执行名额。
@@ -418,7 +452,7 @@ impl Host {
             prepared = blocking(move || {
                 let _budget = preparation_budget;
                 match activation {
-                    Ok(()) => host.prepare_extension_request(&caller, call),
+                    Ok(()) => host.prepare_extension_request(&caller, call, browser_file),
                     Err(error) => host
                         .replay_extension_call(&caller, &call)?
                         .map(|operation| ExtensionRequest::Existing(Box::new(operation)))
@@ -456,6 +490,7 @@ impl Host {
             binding,
             authority,
             plugin,
+            browser_file,
         } = prepared;
         let backend_permit = binding.reserve_action()?;
         let permit = match activation_permit {
@@ -514,6 +549,14 @@ impl Host {
                         #[cfg(test)]
                         gates.action_before_accept.arrive();
                         let digest = canonical_digest(&accept_call)?;
+                        if let Some(browser_file) = browser_file {
+                            return browser_file.accept(
+                                &replay_host,
+                                &accept_call,
+                                &digest,
+                                &plugin,
+                            );
+                        }
                         let commit = || {
                             store.accept_plugin(
                                 &accept_actor,
@@ -523,21 +566,24 @@ impl Host {
                                 startup_revisions,
                             )
                         };
-                        match stamp {
+                        let acceptance = match stamp {
                             Some(stamp) => auth.commit_grant_stamp(&stamp, commit),
                             None => commit(),
-                        }
+                        }?;
+                        Ok((acceptance, None))
                     })();
                     let acceptance = match attempt {
-                        Ok(Acceptance::New(operation)) => Acceptance::New(operation),
+                        Ok((Acceptance::New(operation), upload)) => {
+                            (Acceptance::New(operation), upload)
+                        }
                         other => {
                             match replay_host.replay_extension_call(&accept_actor, &original)? {
-                                Some(operation) => Acceptance::Existing(operation),
+                                Some(operation) => (Acceptance::Existing(operation), None),
                                 None => other?,
                             }
                         }
                     };
-                    let operation = match &acceptance {
+                    let operation = match &acceptance.0 {
                         Acceptance::New(operation) | Acceptance::Existing(operation) => operation,
                     };
                     *accepted_slot.lock().map_err(|_| busy())? =
@@ -549,7 +595,7 @@ impl Host {
                     Err(error) => {
                         let _ = sent.send(Err(error));
                     }
-                    Ok(Acceptance::Existing(operation)) => {
+                    Ok((Acceptance::Existing(operation), _)) => {
                         let replay = host
                             .inspect_operation(
                                 &actor,
@@ -564,7 +610,7 @@ impl Host {
                             .map(|(operation, _)| operation);
                         let _ = sent.send(replay);
                     }
-                    Ok(Acceptance::New(operation)) => {
+                    Ok((Acceptance::New(operation), upload)) => {
                         host.observe_mcp_operation(&actor, &operation).await;
                         let _ = sent.send(Ok(operation.clone()));
                         let mut call = call;
@@ -578,6 +624,7 @@ impl Host {
                             binding,
                             authority,
                             backend_permit,
+                            upload,
                         )
                         .await;
                     }
@@ -596,6 +643,7 @@ impl Host {
         binding: Arc<RegisteredHandler>,
         caller: Arc<QueryAuthority>,
         permit: tokio::sync::OwnedSemaphorePermit,
+        browser_file: Option<super::browser_file::BrowserSequence>,
     ) {
         let host = self.clone();
         let operation_id = accepted.operation.operation_id.clone();
@@ -643,6 +691,7 @@ impl Host {
                             active.clone(),
                             dispatch.clone(),
                             runtime.clone(),
+                            browser_file.clone(),
                         )
                         .map(Some)
                 },

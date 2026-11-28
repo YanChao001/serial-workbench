@@ -15,7 +15,9 @@ import {
 import { formatHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
+import { BROWSER_FILE_LIMIT } from "@/lib/browser-file-transfer";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import {
   isTauri,
@@ -74,7 +76,10 @@ type Access = Pick<
   target: Target;
   port: string;
   readCursor: (signal: AbortSignal) => Promise<string>;
-  pickSequenceFile?: (signal: AbortSignal) => Promise<SelectedFileResource | null>;
+  pickSequenceFile?: (
+    signal: AbortSignal,
+  ) => Promise<SelectedFileResource | null>;
+  browserSequence?: HostContextValue["browserSequence"];
   cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
 };
 
@@ -254,7 +259,7 @@ export function CommandSequenceTool({
   }>();
   const [sequenceFiles, setSequenceFiles] = useState<{
     definition: string;
-    sources: ReadonlyMap<string, SelectedFileResource>;
+    sources: ReadonlyMap<string, SelectedFileResource | File>;
   }>();
   const [sequenceFileError, setSequenceFileError] = useState<
     (SequenceInputSelection & { message: string }) | undefined
@@ -263,6 +268,7 @@ export function CommandSequenceTool({
     undefined,
   );
   const inputFile = useRef<HTMLInputElement>(null);
+  const browserSequenceFile = useRef<HTMLInputElement>(null);
   const inputSelection = useRef<SequenceInputSelection | undefined>(undefined);
   const [inputFileError, setInputFileError] =
     useState<SequenceInputFileError>();
@@ -285,8 +291,10 @@ export function CommandSequenceTool({
   const [cancelling, setCancelling] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [fileBusy, setFileBusy] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState<number>();
   const fileRequest = useRef(false);
   const command = useRef<AbortController | null>(null);
+  const uploadCancellation = useRef<AbortController | null>(null);
   const stopping = useRef<AbortController | null>(null);
   const localFile = useRef<HTMLInputElement | null>(null);
   const lifetime = useRef<AbortController | null>(null);
@@ -321,11 +329,30 @@ export function CommandSequenceTool({
       : undefined;
   const fileBindings = Array.from(requiredFiles.keys()).flatMap((input) => {
     const source = currentFiles?.get(input);
-    return source ? [{ input, sourceRef: source.reference }] : [];
+    return source && "reference" in source
+      ? [{ input, sourceRef: source.reference }]
+      : [];
   });
+  const browserSequence = access?.browserSequence;
+  const browserFiles = Array.from(requiredFiles.keys()).flatMap((input) => {
+    const file = currentFiles?.get(input);
+    return file && !("reference" in file) ? [{ input, file }] : [];
+  });
+  const browserBytes = browserFiles.reduce(
+    (size, { file }) => size + file.size,
+    0,
+  );
+  const tooManyBrowserBytes = browserBytes > BROWSER_FILE_LIMIT;
+  const canChooseSequenceFile = !!(access?.pickSequenceFile || browserSequence);
   const filesReady =
     !requiredFiles.size ||
-    (!!access?.pickSequenceFile && fileBindings.length === requiredFiles.size);
+    (browserSequence
+      ? !tooManyBrowserBytes && browserFiles.length === requiredFiles.size
+      : !!access?.pickSequenceFile &&
+        fileBindings.length === requiredFiles.size);
+  const recoveryPending = !!(
+    access && browserSequence?.hasPending(access.target)
+  );
   const { runtimeDefinition, bindingError } = useMemo(() => {
     if (!plan) return {};
     if (!inputs) return { runtimeDefinition: definition };
@@ -440,8 +467,7 @@ export function CommandSequenceTool({
     if (
       !access ||
       !actionId ||
-      !runtimeDefinition ||
-      !filesReady ||
+      (!recoveryPending && (!runtimeDefinition || !filesReady)) ||
       busy ||
       command.current ||
       fileRequest.current
@@ -450,25 +476,63 @@ export function CommandSequenceTool({
     const controller = new AbortController();
     command.current = controller;
     const { signal } = controller;
+    const upload = new AbortController();
     setRun({ phase: "starting" });
     setNotice(undefined);
     setCancelling(undefined);
     try {
-      const startEventSeq = await access.readCursor(signal);
-      signal.throwIfAborted();
-      const accepted = await access.invoke(
-        {
-          actionId,
-          target: access.target,
-          params: {
+      let accepted: Operation | null;
+      if (browserSequence && recoveryPending) {
+        accepted = await browserSequence.recover(access.target, signal);
+      } else if (browserSequence && browserFiles.length && runtimeDefinition) {
+        uploadCancellation.current = upload;
+        accepted = await browserSequence.send(
+          access.target,
+          {
             definition: runtimeDefinition,
-            startEventSeq,
-            ...(fileBindings.length > 0 && { fileBindings }),
+            files: browserFiles,
+            readCursor: access.readCursor,
           },
-          executionMode: "independent",
-        },
-        signal,
-      );
+          (progress) => {
+            if (!signal.aborted)
+              setUploadPercent(
+                progress.kind === "upload"
+                  ? Math.floor((100 * progress.received) / progress.total)
+                  : undefined,
+              );
+          },
+          AbortSignal.any([signal, upload.signal]),
+        );
+      } else if (runtimeDefinition) {
+        const startEventSeq = await access.readCursor(signal);
+        signal.throwIfAborted();
+        accepted = await access.invoke(
+          {
+            actionId,
+            target: access.target,
+            params: {
+              definition: runtimeDefinition,
+              startEventSeq,
+              ...(fileBindings.length > 0 && { fileBindings }),
+            },
+            executionMode: "independent",
+          },
+          signal,
+        );
+      } else throw new ContractValidationError();
+      if (!accepted) {
+        if (!signal.aborted) {
+          setRun({ phase: "idle" });
+          setNotice(
+            t(
+              upload.signal.aborted
+                ? "workbench.tools.browserFile.uploadCancelled"
+                : "workbench.tools.browserFile.noReceipt",
+            ),
+          );
+        }
+        return;
+      }
       signal.throwIfAborted();
       if (
         accepted.actionId !== actionId ||
@@ -488,7 +552,11 @@ export function CommandSequenceTool({
           cancelled: false,
         });
     } finally {
-      if (command.current === controller) command.current = null;
+      if (command.current === controller) {
+        command.current = null;
+        uploadCancellation.current = null;
+        if (!signal.aborted) setUploadPercent(undefined);
+      }
     }
   }
 
@@ -581,10 +649,37 @@ export function CommandSequenceTool({
     }
   }
 
+  function keepSequenceFile(
+    selection: SequenceInputSelection,
+    file: SelectedFileResource | File,
+    minimum: bigint,
+  ) {
+    const length =
+      "reference" in file ? (parseU64(file.length) ?? 0n) : BigInt(file.size);
+    if (length < minimum) {
+      setSequenceFileError({
+        ...selection,
+        message: t("commandSequence.sequenceFileSmall", {
+          bytes: minimum.toString(),
+        }),
+      });
+      return;
+    }
+    setSequenceFiles((previous) => ({
+      definition: selection.definition,
+      sources: new Map(
+        previous?.definition === selection.definition
+          ? previous.sources
+          : undefined,
+      ).set(selection.name, file),
+    }));
+  }
+
   async function bindSequenceFile(name: string, minimum: bigint) {
     const signal = lifetime.current?.signal;
     if (
-      !access?.pickSequenceFile ||
+      !access ||
+      !canChooseSequenceFile ||
       !signal ||
       signal.aborted ||
       busy ||
@@ -594,38 +689,29 @@ export function CommandSequenceTool({
       return;
     const selection = { name, definition };
     sequenceSelection.current = selection;
+    setSequenceFileError(undefined);
+    if (browserSequence) {
+      browserSequenceFile.current?.click();
+      return;
+    }
+    if (!access.pickSequenceFile) return;
     const isCurrent = () =>
       !signal.aborted &&
       sequenceSelection.current === selection &&
       activeDefinition.current === definition;
     fileRequest.current = true;
     setFileBusy(true);
-    setSequenceFileError(undefined);
     try {
       const selected = await access.pickSequenceFile(signal);
       if (!selected || !isCurrent()) return;
-      const { reference, length } = selected;
+      const { reference } = selected;
       if (
         reference.hostId !== access.target.hostId ||
         reference.kind !== "file" ||
         !parseU64(reference.revision)
       )
         throw new ContractValidationError();
-      if ((parseU64(length) ?? 0n) < minimum) {
-        setSequenceFileError({
-          ...selection,
-          message: t("commandSequence.sequenceFileSmall", {
-            bytes: minimum.toString(),
-          }),
-        });
-        return;
-      }
-      setSequenceFiles((previous) => ({
-        definition,
-        sources: new Map(
-          previous?.definition === definition ? previous.sources : undefined,
-        ).set(name, selected),
-      }));
+      keepSequenceFile(selection, selected, minimum);
     } catch (error) {
       if (isCurrent())
         setSequenceFileError({
@@ -901,10 +987,33 @@ export function CommandSequenceTool({
               <legend className="mb-1 font-medium">
                 {t("commandSequence.sequenceFiles")}
               </legend>
-              {!access?.pickSequenceFile && (
+              {!canChooseSequenceFile && (
                 <p className="text-muted-foreground">
                   {t("commandSequence.sequenceFileUnavailable")}
                 </p>
+              )}
+              {browserSequence && (
+                <input
+                  type="file"
+                  hidden
+                  ref={browserSequenceFile}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    const selection = sequenceSelection.current;
+                    sequenceSelection.current = undefined;
+                    if (
+                      !file ||
+                      !selection ||
+                      selection.definition !== activeDefinition.current ||
+                      command.current
+                    )
+                      return;
+                    const minimum = requiredFiles.get(selection.name);
+                    if (minimum !== undefined)
+                      keepSequenceFile(selection, file, minimum);
+                  }}
+                />
               )}
               {Array.from(requiredFiles, ([name, minimum]) => (
                 <div key={name} className="grid min-w-0 gap-1">
@@ -914,7 +1023,7 @@ export function CommandSequenceTool({
                       type="button"
                       variant="outline"
                       size="sm"
-                      aria-disabled={!access?.pickSequenceFile || busy}
+                      aria-disabled={!canChooseSequenceFile || busy}
                       aria-label={t("commandSequence.bindSequenceFile", {
                         name,
                       })}
@@ -941,6 +1050,11 @@ export function CommandSequenceTool({
                     )}
                 </div>
               ))}
+              {tooManyBrowserBytes && (
+                <p role="status" className="text-destructive">
+                  {t("commandSequence.browserFilesTooLarge")}
+                </p>
+              )}
             </fieldset>
           )}
           {plan ? (
@@ -963,12 +1077,29 @@ export function CommandSequenceTool({
           type="button"
           size="sm"
           disabled={
-            !access || !actionId || !runtimeDefinition || !filesReady || busy
+            !access ||
+            !actionId ||
+            (!recoveryPending && (!runtimeDefinition || !filesReady)) ||
+            busy
           }
           onClick={() => void start()}
         >
-          {t("commandSequence.start")}
+          {t(
+            recoveryPending
+              ? "commandSequence.checkSubmission"
+              : "commandSequence.start",
+          )}
         </Button>
+        {uploadPercent !== undefined && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => uploadCancellation.current?.abort()}
+          >
+            {t("workbench.tools.browserFile.cancelUpload")}
+          </Button>
+        )}
         {access && unobserved && current && (
           <Button
             type="button"
@@ -1000,7 +1131,14 @@ export function CommandSequenceTool({
         </p>
       )}
       <div role="status" className="grid gap-1 text-sm">
-        {run.phase === "starting" && <p>{t("commandSequence.submitting")}</p>}
+        {uploadPercent !== undefined ? (
+          <Progress
+            value={uploadPercent}
+            aria-label={t("workbench.tools.browserFile.upload")}
+          />
+        ) : (
+          run.phase === "starting" && <p>{t("commandSequence.submitting")}</p>
+        )}
         {current && (
           <>
             <p>

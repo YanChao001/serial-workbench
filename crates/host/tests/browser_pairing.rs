@@ -170,10 +170,13 @@ async fn exchange(socket: &mut Socket, channel: IpcChannel, body: IpcMessage) ->
 async fn send_message(socket: &mut Socket, channel: IpcChannel, body: IpcMessage) -> RequestId {
     let inner_id = match &body {
         IpcMessage::Request { request } => match request.as_ref() {
-            RpcRequest::Query(query) | RpcRequest::StreamRead(query) => Some(&query.request_id),
-            RpcRequest::BrowserFileHandoff(BrowserFileHandoffParams::Submit { call, .. }) => {
-                Some(&call.request_id)
-            }
+            RpcRequest::Query(query)
+            | RpcRequest::OperationGet(query)
+            | RpcRequest::StreamRead(query) => Some(&query.request_id),
+            RpcRequest::BrowserFileHandoff(
+                BrowserFileHandoffParams::Submit { call, .. }
+                | BrowserFileHandoffParams::SubmitSequence { call, .. },
+            ) => Some(&call.request_id),
             _ => None,
         },
         _ => None,

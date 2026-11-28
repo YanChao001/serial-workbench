@@ -1071,8 +1071,6 @@ export function WorkbenchTools({
       }
       const fileBindingsSupported =
         actionId === builtinCommandSequenceAction &&
-        !host.browserFile &&
-        isTauri() &&
         catalog.some(
           (spec) =>
             spec.actionId === actionId &&
@@ -1085,8 +1083,12 @@ export function WorkbenchTools({
           access={
             cursorAccess && {
               ...cursorAccess,
-              pickSequenceFile: fileBindingsSupported
-                ? (signal) => host.pickFile("source", signal)
+              pickSequenceFile:
+                fileBindingsSupported && isTauri() && !host.browserSequence
+                  ? (signal) => host.pickFile("source", signal)
+                  : undefined,
+              browserSequence: fileBindingsSupported
+                ? host.browserSequence
                 : undefined,
             }
           }

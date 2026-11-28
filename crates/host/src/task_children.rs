@@ -16,15 +16,15 @@ pub(super) const FILE_SEQUENCE_ACTION: &str = "swb.builtin.automation.sequence";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct SequenceFileBinding {
-    input: Id,
-    source_ref: ObjectRef,
+pub(super) struct SequenceFileBinding {
+    pub(super) input: Id,
+    pub(super) source_ref: ObjectRef,
 }
 
-pub(super) fn sequence_file_sources(
+pub(super) fn sequence_file_bindings(
     call: &Call,
     binding: &RegisteredHandler,
-) -> HostResult<Vec<ObjectRef>> {
+) -> HostResult<Vec<SequenceFileBinding>> {
     let Some(encoded) = call.params.get("fileBindings") else {
         return Ok(Vec::new());
     };
@@ -49,7 +49,7 @@ pub(super) fn sequence_file_sources(
     sources
         .into_iter()
         .map(|source| {
-            if !inputs.insert(source.input)
+            if !inputs.insert(source.input.clone())
                 || source.source_ref.host_id != call.target.host_id
                 || source.source_ref.kind.as_str() != "file"
                 || source
@@ -59,7 +59,7 @@ pub(super) fn sequence_file_sources(
             {
                 return Err(invalid());
             }
-            Ok(source.source_ref)
+            Ok(source)
         })
         .collect()
 }
@@ -75,6 +75,7 @@ pub(super) struct TaskScope {
     connection_session: Option<OnceLock<Target>>,
     script_debugger: Option<Arc<ScriptDebugSession>>,
     sequence_files: Vec<ObjectRef>,
+    browser_file: Option<super::browser_file::BrowserSequence>,
 }
 
 enum TaskDelegation<'a> {
@@ -268,6 +269,7 @@ impl Host {
         binding: Arc<RegisteredHandler>,
         authority: Arc<ActionAuthority>,
         runtime: tokio::runtime::Handle,
+        browser_file: Option<super::browser_file::BrowserSequence>,
     ) -> HostResult<DispatchedTask> {
         authority.check()?;
         let context = self
@@ -311,7 +313,10 @@ impl Host {
             })
             .cloned()
             .collect();
-        let sequence_files = sequence_file_sources(&accepted.call, &binding)?;
+        let sequence_files = sequence_file_bindings(&accepted.call, &binding)?
+            .into_iter()
+            .map(|file| file.source_ref)
+            .collect();
         let scope = Arc::new(TaskScope {
             actor: accepted.actor.clone(),
             operation: accepted.operation.clone(),
@@ -323,6 +328,7 @@ impl Host {
             connection_session: connection_sequence.then(OnceLock::new),
             script_debugger,
             sequence_files,
+            browser_file,
         });
         self.inner
             .tasks
@@ -634,7 +640,7 @@ impl Host {
                 let original = actor.clone();
                 let input = child.clone();
                 let admission_queued = queued.clone();
-                let (delegated, call) = blocking(move || {
+                let (delegated, call, browser_file) = blocking(move || {
                     let identity = check_host.inner.store.identity()?;
                     if input.instance_epoch != identity.instance_epoch {
                         return Err(HostError::new(
@@ -675,6 +681,15 @@ impl Host {
                             queued: admission_queued,
                         },
                     )?;
+                    let browser_file = match &scope.browser_file {
+                        Some(upload) if input.action_id.as_str() == "transfer.file" => {
+                            let params: FileTransferParams = decode(&input.params)?;
+                            Some(super::browser_file::BrowserFileAdmission::Sequence(
+                                upload.source(&params.source_ref)?,
+                            ))
+                        }
+                        _ => None,
+                    };
                     let call = Call {
                         protocol_version: input.protocol_version,
                         host_id: input.host_id,
@@ -692,10 +707,11 @@ impl Host {
                         execution_mode: Some(scope.operation.execution_mode),
                         workspace_startup: None,
                     };
-                    Ok((delegated, call))
+                    Ok((delegated, call, browser_file))
                 })
                 .await?;
-                host.invoke(&delegated, call).await
+                host.invoke_with_browser_file(&delegated, call, browser_file)
+                    .await
             }
             .await
             .map_err(|mut error| {

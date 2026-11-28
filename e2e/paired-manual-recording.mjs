@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
 
-export async function checkManualRecording({ page, readRaw, source, output }) {
+export async function checkManualRecording({
+  page,
+  readRaw,
+  source,
+  output,
+  handoffs,
+}) {
   const before = await readRaw("manual-recording-before");
   const receive = page.getByRole("region", { name: /^(Receive|接收)$/ });
   const send = page.getByRole("region", { name: /^(Send|发送)$/ });
@@ -276,6 +283,7 @@ export async function checkManualRecording({ page, readRaw, source, output }) {
     sequence,
     editor,
     unsaved,
+    handoffs,
   });
   return {
     sourceEvent: source.eventSeq,
@@ -307,6 +315,7 @@ async function checkRecordedFileRange({
   sequence,
   editor,
   unsaved,
+  handoffs,
 }) {
   const before = await readRaw("manual-recorded-file-before");
   await recorder.click();
@@ -399,10 +408,103 @@ async function checkRecordedFileRange({
       buffer.subarray(1 + index * 256, 1 + (index + 1) * 256),
     );
   }
-  await writeFile(join(output, "manual-file-range-sequence.json"), definition);
+  const savedFile = join(output, "manual-file-range-sequence.json");
+  const downloaded = page.waitForEvent("download");
+  await sequence
+    .getByRole("button", { name: /^(Download JSON|下载 JSON)$/ })
+    .click();
+  await (await downloaded).saveAs(savedFile);
+  assert.equal(await readFile(savedFile, "utf8"), definition);
+  await editor.fill("{}");
+  await sequence.locator("input[type=file][accept]").setInputFiles(savedFile);
+  await unsaved
+    .getByRole("button", { name: /^(Discard and continue|放弃并继续)$/ })
+    .click();
+  await expect(editor).toHaveValue(definition);
+  const run = sequence.getByRole("button", {
+    name: /^(Run sequence|运行序列)$/,
+  });
+  await expect(run).toBeDisabled();
+  const second = { ...range, input: "second_file", offset: "5", length: "512" };
+  const edited = JSON.stringify({
+    version: 2,
+    steps: [
+      { kind: "send", hex: "FE" },
+      range,
+      second,
+      { kind: "send", hex: "FD" },
+    ],
+  });
+  await editor.fill(edited);
+  const replacement = Buffer.from(
+    Array.from({ length: 770 }, (_, i) => (i * 3 + 7) % 251),
+  );
+  const other = Buffer.from(
+    Array.from({ length: 520 }, (_, i) => (i * 7 + 3) % 253),
+  );
+  async function bind(input, name, buffer) {
+    const picked = page.waitForEvent("filechooser");
+    await sequence
+      .getByRole("button", {
+        name: new RegExp(`^(Bind file for ${input}|为 ${input} 绑定文件)$`),
+      })
+      .click();
+    await (
+      await picked
+    ).setFiles({ name, mimeType: "application/octet-stream", buffer });
+    await expect(
+      sequence.getByText(new RegExp(`^(Bound to|已绑定) ${name}`)),
+    ).toBeVisible();
+  }
+  const replayStart = (await readRaw("manual-file-replay-start")).nextEventSeq;
+  const earlierHandoffs = handoffs().length;
+  const viewport = page.viewportSize();
+  await sequence.screenshot({
+    path: join(output, "manual-file-rebound-wide.png"),
+  });
+  await page.setViewportSize({ width: 430, height: 640 });
+  await bind(range.input, "replacement.bin", replacement);
+  await expect(run).toBeDisabled();
+  await bind(second.input, "another.bin", other);
+  await expect(editor).toHaveValue(edited);
+  await expect(run).toBeEnabled();
+  const preview = await readRaw("manual-file-replay-preview", replayStart);
+  assert.equal(handoffs().length, earlierHandoffs);
+  assert.deepEqual(
+    preview.events.filter(({ kind }) => kind === "tx"),
+    [],
+  );
+  await sequence.screenshot({
+    path: join(output, "manual-file-rebound-narrow.png"),
+  });
+  await run.focus();
+  await expect(run).toBeInViewport();
+  await run.press("Enter");
   await expect(
-    sequence.getByRole("button", { name: /^(Run sequence|运行序列)$/ }),
-  ).toBeDisabled();
+    sequence
+      .getByRole("status")
+      .filter({ hasText: /Command sequence completed\.|命令序列已完成。/ }),
+  ).toBeVisible({ timeout: 15000 });
+  const replay = await readRaw("manual-file-replay-result", replayStart);
+  const uploads = handoffs().slice(earlierHandoffs);
+  const uploadPhases = uploads.map(({ handoff }) => handoff);
+  assert.deepEqual(uploadPhases, ["begin", "append", "seal", "submitSequence"]);
+  assert.equal(uploads.at(-1).handoffMatchesCall, true);
+  const txEvents = replay.events.filter(({ kind }) => kind === "tx");
+  const emitted = txEvents.map(({ payload }) => {
+    assert.equal(payload.outcome, "accepted");
+    return Buffer.from(payload.bytesBase64, "base64");
+  });
+  assert.deepEqual(emitted, [
+    Buffer.from([0xfe]),
+    replacement.subarray(1, 257),
+    replacement.subarray(257, 513),
+    replacement.subarray(513, 769),
+    other.subarray(5, 261),
+    other.subarray(261, 517),
+    Buffer.from([0xfd]),
+  ]);
+  if (viewport) await page.setViewportSize(viewport);
   await sequence
     .getByRole("button", { name: /^(Close view|关闭视图)$/ })
     .click();
@@ -415,5 +517,23 @@ async function checkRecordedFileRange({
     offset: range.offset,
     length: range.length,
     chunks: transferred.length,
+    reopenedDownloadedDefinition: true,
+    replayedSlots: [range, second].map(({ input, offset, length }) => ({
+      input,
+      offset,
+      length,
+    })),
+    previewTxCount: 0,
+    previewUploadFrameCount: 0,
+    replayedOperations: txEvents.map(({ eventSeq, payload }) => ({
+      eventSeq,
+      operationId: payload.operationId,
+    })),
+    replayedChunkBytes: emitted.map((chunk) => chunk.length),
+    replayedSha256: createHash("sha256")
+      .update(Buffer.concat(emitted))
+      .digest("hex"),
+    uploadRequestId: uploads.at(-1).requestId,
+    uploadPhases,
   };
 }

@@ -1,6 +1,9 @@
 import { createContext, useContext } from "react";
 import type { HostConnection } from "@/lib/host-client";
-import type { BrowserFileProgress } from "@/lib/browser-file-transfer";
+import type {
+  BrowserFileProgress,
+  BrowserSequenceDraft,
+} from "@/lib/browser-file-transfer";
 import type { ReceiveIdleMs } from "@/lib/receive-history";
 import type {
   ConnectionSequenceIntent,
@@ -179,6 +182,16 @@ export type HostContextValue = {
     ): Promise<Operation | null>;
     recover(signal: AbortSignal): Promise<Operation | null>;
     hasPending(): boolean;
+  };
+  browserSequence?: {
+    send(
+      target: Target,
+      draft: BrowserSequenceDraft,
+      report: (progress: BrowserFileProgress) => void,
+      signal: AbortSignal,
+    ): Promise<Operation | null>;
+    recover(target: Target, signal: AbortSignal): Promise<Operation | null>;
+    hasPending(target: Target): boolean;
   };
   refresh(options?: { enumerateDevices?: boolean }): Promise<void>;
   metrics(signal?: AbortSignal): Promise<HostMetrics>;

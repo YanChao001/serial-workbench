@@ -360,6 +360,12 @@ export type BrowserFileHandoffParams_Deserialize =
       offset?: never;
       target?: never;
     })
+  | ({ kind: "submitSequence"; uploadId: Id; call: Call_Deserialize } & {
+      bytesBase64?: never;
+      length?: never;
+      offset?: never;
+      target?: never;
+    })
   | ({ kind: "discard"; uploadId: Id } & {
       bytesBase64?: never;
       call?: never;
@@ -388,6 +394,12 @@ export type BrowserFileHandoffParams_Serialize =
       target?: never;
     })
   | ({ kind: "submit"; uploadId: Id; call: Call_Serialize } & {
+      bytesBase64?: never;
+      length?: never;
+      offset?: never;
+      target?: never;
+    })
+  | ({ kind: "submitSequence"; uploadId: Id; call: Call_Serialize } & {
       bytesBase64?: never;
       length?: never;
       offset?: never;

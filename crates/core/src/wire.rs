@@ -388,6 +388,10 @@ pub enum BrowserFileHandoffParams {
         upload_id: Id,
         call: Box<Call>,
     },
+    SubmitSequence {
+        upload_id: Id,
+        call: Box<Call>,
+    },
     Discard {
         upload_id: Id,
     },

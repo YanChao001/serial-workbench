@@ -148,8 +148,11 @@ pub(crate) struct OperationPreparation {
     tx: Option<(Arc<[u8]>, PreparedTxIntent)>,
 }
 impl OperationPreparation {
-    pub(crate) fn set_browser_file(&mut self, upload: crate::dispatch::browser_file::Upload) {
-        self.transfer_source = Some(file_transfer::PreparedTransfer::Browser(Box::new(upload)));
+    pub(crate) fn set_browser_file(
+        &mut self,
+        upload: crate::dispatch::browser_file::BrowserTransfer,
+    ) {
+        self.transfer_source = Some(file_transfer::PreparedTransfer::Browser(upload));
     }
 }
 impl Drop for AdmissionGuard {

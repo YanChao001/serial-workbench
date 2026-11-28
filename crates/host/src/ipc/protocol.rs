@@ -110,8 +110,10 @@ pub(super) fn validate_request(
                     "File handoff requires a paired browser Control connection",
                 ));
             }
-            let BrowserFileHandoffParams::Submit { call, .. } = params else {
-                return Ok(());
+            let call = match params {
+                BrowserFileHandoffParams::Submit { call, .. }
+                | BrowserFileHandoffParams::SubmitSequence { call, .. } => call,
+                _ => return Ok(()),
             };
             (
                 &call.actor_id,

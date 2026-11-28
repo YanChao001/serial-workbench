@@ -17873,6 +17873,23 @@
             {
               "additionalProperties": false,
               "properties": {
+                "call": {
+                  "$ref": "#/definitions/Call"
+                },
+                "kind": {
+                  "const": "submitSequence",
+                  "type": "string"
+                },
+                "uploadId": {
+                  "$ref": "#/definitions/Id"
+                }
+              },
+              "required": ["kind", "uploadId", "call"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
                 "kind": {
                   "const": "discard",
                   "type": "string"
@@ -20675,6 +20692,23 @@
                 },
                 "kind": {
                   "const": "submit",
+                  "type": "string"
+                },
+                "uploadId": {
+                  "$ref": "#/definitions/Id"
+                }
+              },
+              "required": ["kind", "uploadId", "call"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "call": {
+                  "$ref": "#/definitions/Call"
+                },
+                "kind": {
+                  "const": "submitSequence",
                   "type": "string"
                 },
                 "uploadId": {
@@ -65557,6 +65591,23 @@
             {
               "additionalProperties": false,
               "properties": {
+                "call": {
+                  "$ref": "#/definitions/Call"
+                },
+                "kind": {
+                  "const": "submitSequence",
+                  "type": "string"
+                },
+                "uploadId": {
+                  "$ref": "#/definitions/Id"
+                }
+              },
+              "required": ["kind", "uploadId", "call"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
                 "kind": {
                   "const": "discard",
                   "type": "string"
@@ -82651,6 +82702,23 @@
                 },
                 "kind": {
                   "const": "submit",
+                  "type": "string"
+                },
+                "uploadId": {
+                  "$ref": "#/definitions/Id"
+                }
+              },
+              "required": ["kind", "uploadId", "call"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "call": {
+                  "$ref": "#/definitions/Call"
+                },
+                "kind": {
+                  "const": "submitSequence",
                   "type": "string"
                 },
                 "uploadId": {

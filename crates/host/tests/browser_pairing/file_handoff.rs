@@ -207,7 +207,7 @@ async fn browser_file_upload_sends_the_selected_range_once_and_returns_quota_aft
             json!({
                 "sourceRef": {"hostId": target.host_id, "kind": "file", "id": upload_id, "revision": "1"},
                 "offset": offset.to_string(), "length": length.to_string(),
-                "chunkBytes": "1", "bytesPerSecond": "1024", "interChunkMs": "100",
+                "chunkBytes": "1", "bytesPerSecond": "1024", "interChunkMs": "1000",
                 "writeWaitMs": "1000"
             }),
         );
@@ -270,6 +270,30 @@ async fn browser_file_upload_sends_the_selected_range_once_and_returns_quota_aft
         RpcReply::Failure { error, .. } if error.code == "NOT_FOUND"
     ));
     let accepted = operation(handoff(&mut browser, confirmed.clone()).await);
+    let pending = operation(reply(
+        exchange(
+            &mut browser,
+            IpcChannel::Control,
+            request(RpcRequest::OperationGet(query(
+                &attachment,
+                Target {
+                    host_id: target.host_id.clone(),
+                    kind: ResourceKind::try_from("operation").unwrap(),
+                    id: accepted.operation_id.clone(),
+                    session_id: None,
+                    session_epoch: None,
+                },
+                "operation.get",
+                json!({"operationId": accepted.operation_id}),
+            ))),
+        )
+        .await,
+    ));
+    assert_eq!(pending.operation_id, accepted.operation_id);
+    assert!(matches!(
+        pending.state,
+        OperationState::Queued | OperationState::Running
+    ));
     browser.close(None).await.unwrap();
     let finished = timeout(Duration::from_secs(8), async {
         loop {

@@ -1867,6 +1867,8 @@ export const zhCN = {
   "commandSequence.sequenceFileBound": "已绑定 {name}",
   "commandSequence.sequenceFileRequired": "运行前请选择文件。",
   "commandSequence.sequenceFileSmall": "请选择至少 {bytes} 字节的文件。",
+  "commandSequence.browserFilesTooLarge": "所选文件总大小须在 1 GiB 以内。",
+  "commandSequence.checkSubmission": "查询上次运行回执",
   "commandSequence.sequenceFileUnavailable": "当前客户端无法绑定文件。",
   "commandSequence.previewFile":
     "发送文件输入 {name} · 从偏移 {offset} 起的 {length} 字节",

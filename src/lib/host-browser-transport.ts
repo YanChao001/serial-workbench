@@ -190,7 +190,8 @@ class BrowserSocket {
       "requestId" in request.params ? request.params.requestId : undefined;
     if (
       request.method === "browser.fileHandoff" &&
-      request.params.kind === "submit"
+      (request.params.kind === "submit" ||
+        request.params.kind === "submitSequence")
     ) {
       id = request.params.call.requestId;
     }

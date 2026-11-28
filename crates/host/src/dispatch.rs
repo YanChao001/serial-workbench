@@ -2003,7 +2003,7 @@ impl Host {
                     };
                     let digest = canonical_digest(&accept_call)?;
                     let (acceptance, browser_stamp, upload) = if let Some(handoff) = browser_file {
-                        handoff.accept(&accept_host, &accept_call, &digest)?
+                        handoff.accept(&accept_host, &accept_actor, &accept_call, &digest)?
                     } else {
                         (
                             store.accept_with_source(

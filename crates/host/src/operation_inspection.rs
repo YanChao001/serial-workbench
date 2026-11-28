@@ -38,12 +38,16 @@ impl Host {
                     | "session.close"
                     | "replay.peer.open"
                     | "replay.peer.submit"
+                    | "transfer.file"
             ) {
                 match store.operation_source_authority(&record.0.operation_id) {
                     Ok(source) => Some(source),
                     Err(error)
                         if error.code == "SOURCE_AUTHORITY_UNAVAILABLE"
-                            && record.0.action_id.as_str() == "session.close" =>
+                            && matches!(
+                                record.0.action_id.as_str(),
+                                "session.close" | "transfer.file"
+                            ) =>
                     {
                         None
                     }
@@ -66,10 +70,6 @@ impl Host {
         {
             return Err(invalid());
         }
-        let replay = matches!(
-            operation.action_id.as_str(),
-            "replay.control" | "replay.close" | "replay.peer.open" | "replay.peer.submit"
-        ) || (operation.action_id.as_str() == "session.close" && source.is_some());
         let auth = self.inner.auth.clone();
         let files = self.inner.files.clone();
         let reader = actor.clone();
@@ -88,7 +88,7 @@ impl Host {
                 &reader,
                 &operation,
                 params.as_ref(),
-                replay,
+                source.as_ref(),
                 include_input,
             ) {
                 if include_input
@@ -191,10 +191,14 @@ fn authorize_inspection(
     actor: &AuthenticatedActor,
     operation: &Operation,
     params: Option<&JsonObject>,
-    replay: bool,
+    saved_source: Option<&Target>,
     include_input: bool,
 ) -> HostResult<()> {
     let action = operation.action_id.as_str();
+    let replay = matches!(
+        action,
+        "replay.control" | "replay.close" | "replay.peer.open" | "replay.peer.submit"
+    ) || (action == "session.close" && saved_source.is_some());
     let file_read = |reference: &ObjectRef| {
         files.require_inspection_reference(reference, actor, "metadata.read")?;
         files.require_inspection_reference(reference, actor, "content.read")
@@ -292,6 +296,30 @@ fn authorize_inspection(
                 auth.require(actor, "content.read", &operation.target)?;
             }
             if action == "transfer.file" {
+                if saved_source == Some(&operation.target) {
+                    // 配对临时文件没有可单独打开的文件条目。任务查询仍须对应本父任务的文件槽。
+                    if matches!(&operation.admission, Admission::Child { .. })
+                        && let Some(task) = actor.task()
+                    {
+                        let input: FileTransferParams = decode(stored()?)?;
+                        let source = input.source_ref;
+                        let target = Target {
+                            host_id: source.host_id,
+                            id: source.id,
+                            kind: source.kind,
+                            session_id: None,
+                            session_epoch: None,
+                        };
+                        if task.bound_transfer_source.as_ref() != Some(&target) {
+                            return Err(HostError::new(
+                                "PERMISSION_DENIED",
+                                "File receipt belongs to another task",
+                            ));
+                        }
+                    }
+                    authorize_transfer_result(files, actor, operation)?;
+                    return Ok(());
+                }
                 if matches!(operation.result, Some(ActionResult::FileTransfer(_))) {
                     authorize_transfer_result(files, actor, operation)?;
                 } else {

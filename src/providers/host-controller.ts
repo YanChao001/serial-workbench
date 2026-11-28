@@ -40,8 +40,10 @@ import { bytesToBase64 } from "@/lib/base64";
 import type { SendSourceMetadata } from "./host-context";
 import {
   hasPendingBrowserFile,
+  hasPendingBrowserSequence,
   recoverBrowserFile,
   sendBrowserFile,
+  sendBrowserSequence,
 } from "@/lib/browser-file-transfer";
 import type { HostConnection } from "@/lib/host-client";
 import { confirmProjectionHost, HostProjectionError } from "@/lib/host-client";
@@ -2268,8 +2270,41 @@ export function createHostWorkspace(
       return operation;
     },
   };
+  const browserSequence: HostContextValue["browserSequence"] =
+    connection.browser && {
+      hasPending: (target) => hasPendingBrowserSequence(connection, target),
+      async send(target, draft, report, signal) {
+        try {
+          const operation = await sendBrowserSequence(
+            connection,
+            target,
+            draft,
+            report,
+            AbortSignal.any([signal, lifetime.signal]),
+          );
+          if (operation && !lifetime.signal.aborted) updateOperation(operation);
+          return operation;
+        } catch (error) {
+          if (
+            error instanceof HostRequestError &&
+            error.code === "PERMISSION_DENIED"
+          )
+            invalidateActions();
+          throw error;
+        }
+      },
+      async recover(target, signal) {
+        signal.throwIfAborted();
+        if (!hasPendingBrowserSequence(connection, target)) return null;
+        const operation = await recoverBrowserFile(connection, target);
+        if (operation && !lifetime.signal.aborted) updateOperation(operation);
+        signal.throwIfAborted();
+        return operation;
+      },
+    };
   const actions = {
     browserFile,
+    browserSequence,
     refresh,
     metrics,
     sessionMetrics,

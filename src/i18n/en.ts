@@ -2034,6 +2034,9 @@ export const en = {
   "commandSequence.sequenceFileRequired": "Choose a file before running.",
   "commandSequence.sequenceFileSmall":
     "Choose a file with at least {bytes} bytes.",
+  "commandSequence.browserFilesTooLarge":
+    "Choose files that total 1 GiB or less.",
+  "commandSequence.checkSubmission": "Check previous run receipt",
   "commandSequence.sequenceFileUnavailable":
     "File binding is unavailable in this client.",
   "commandSequence.previewFile":
