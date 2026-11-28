@@ -1099,10 +1099,18 @@ impl Database {
         let mut statement = self
             .connection
             .prepare(
-                // The history is a summary, not a replay of every retained result.
-                // Select only its fields before deserializing: TX bodies, diagnostic
-                // reports and other evidence remain in the authoritative operation.
-                "SELECT json_patch('{}', json_object(
+                // 先限定行号，再解析 JSON，避免每次发布都在写队列中扫描大回执。
+                "WITH active AS MATERIALIZED (
+                    SELECT rowid FROM operations INDEXED BY operation_active
+                    WHERE terminal=0 ORDER BY rowid DESC LIMIT 256
+                ), recent AS MATERIALIZED (
+                    SELECT rowid FROM operations
+                    WHERE terminal=1 ORDER BY rowid DESC
+                    LIMIT (256 - (SELECT count(*) FROM active))
+                ), selected AS (
+                    SELECT rowid FROM active UNION ALL SELECT rowid FROM recent
+                )
+                SELECT json_patch('{}', json_object(
                     'operationId', json_extract(operation_json,'$.operationId'),
                     'executionHostId', json_extract(operation_json,'$.executionHostId'),
                     'actorId', json_extract(operation_json,'$.actorId'),
@@ -1119,7 +1127,9 @@ impl Database {
                     'errorCode', coalesce(json_extract(operation_json,'$.error.code'),
                         CASE WHEN json_extract(operation_json,'$.result.kind')='tx'
                         THEN json_extract(operation_json,'$.result.value.backendError.code') END)
-                )) FROM operations ORDER BY terminal ASC,rowid DESC LIMIT 256",
+                ))
+                FROM selected JOIN operations ON operations.rowid=selected.rowid
+                ORDER BY terminal ASC,operations.rowid DESC",
             )
             .map_err(|_| unavailable())?;
         let rows = statement

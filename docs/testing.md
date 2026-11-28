@@ -79,6 +79,12 @@ cargo fmt --all -- --check
 
 **串口与客户端：** `cargo test --locked -p serial-workbench-host --test serial_backend --test pty_roundtrip` 在目标 OS 上运行；PTY 被 cfg 排除不计通过。先在同一 target 构建 Host、CLI、MCP，再跑 `cargo test --locked -p serial-workbench-host --test client_parity`。Host 夹具普通 Operation 等待为 5 秒，十子动作的 15 秒聚合观察不能算作 5 秒门槛通过。
 
+Windows 连接耗时可在空闲实机端口上复测。先生成桌面 `dist/`，将 `SWB_CONNECT_SAMPLE_PORT` 设为端口名，再执行下列命令。测试在独立 Host 配置上打开并关闭端口三次，不发送字节。默认使用 9600 8N1，可用 `SWB_CONNECT_SAMPLE_CONFIGURATION` 提供 Core `SerialConfiguration` JSON。观察 `serial-connect` 回执中的授权、打开、查询和总耗时。
+
+```sh
+cargo test --locked -p serial-workbench --lib measure_native_serial_connection -- --ignored --nocapture --test-threads=1
+```
+
 需要固定 Node、签名包或实际 SDK 客户端时，见[签名运行时与 SDK](./acceptance.md#签名运行时与-sdk)。
 
 ## 持续集成

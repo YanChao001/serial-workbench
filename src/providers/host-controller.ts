@@ -192,19 +192,16 @@ export function createHostWorkspace(
     operationRefresh !== undefined && (!all || operationRefresh.all);
   let workspaceSelection = 0;
   let snapshot: HostContextValue;
-  let streamNotification: ReturnType<typeof setTimeout> | undefined;
+  let deferredNotification: ReturnType<typeof setTimeout> | undefined;
   const actionObserver = createHostActionObserver(checkAction, lifetime.signal);
   const watchActions = actionObserver.watch;
   const invalidateActions = actionObserver.invalidate;
   const notify = () => {
-    clearTimeout(streamNotification);
-    streamNotification = undefined;
+    clearTimeout(deferredNotification);
+    deferredNotification = undefined;
     if (!lifetime.signal.aborted) for (const listener of listeners) listener();
   };
-  const change = (
-    patch: Partial<HostState>,
-    deferStreamNotification = false,
-  ) => {
+  const change = (patch: Partial<HostState>, deferNotification = false) => {
     if (lifetime.signal.aborted) return;
     state = { ...state, ...patch };
     const commandLibrary =
@@ -212,9 +209,9 @@ export function createHostWorkspace(
         ? snapshot.commandLibrary
         : commandLibraryForState();
     snapshot = { ...actions, state, connection, commandLibrary };
-    // 原始快照和 ACK 即时推进；小读块只合并界面通知，避免每块重渲染整个工作台。
-    if (deferStreamNotification) {
-      streamNotification ??= setTimeout(notify, 16);
+    // 快照即时推进；连续的小读块和后台历史详情共用一次界面通知。
+    if (deferNotification) {
+      deferredNotification ??= setTimeout(notify, 16);
     } else notify();
   };
   const readers = createSessionReaders(
@@ -290,7 +287,7 @@ export function createHostWorkspace(
     });
     readers.update(session);
   }
-  function updateOperation(operation: Operation) {
+  function updateOperation(operation: Operation, deferNotification = false) {
     const previous = state.operations.find(
       (value) => value.operationId === operation.operationId,
     );
@@ -302,14 +299,17 @@ export function createHostWorkspace(
       previous.revision !== operation.revision ||
       JSON.stringify(previous) !== JSON.stringify(operation)
     ) {
-      change({
-        operations: [
-          ...state.operations.filter(
-            (value) => value.operationId !== operation.operationId,
-          ),
-          operation,
-        ].slice(-128),
-      });
+      change(
+        {
+          operations: [
+            ...state.operations.filter(
+              (value) => value.operationId !== operation.operationId,
+            ),
+            operation,
+          ].slice(-128),
+        },
+        deferNotification,
+      );
     }
     if (
       operation.actionId === "replay.peer.close" &&
@@ -410,6 +410,12 @@ export function createHostWorkspace(
           .map((summary) => summary.operationId);
         // Bound simultaneous lookups and collapse changes arriving during a refresh.
         for (let offset = 0; offset < ids.length; offset += 8) {
+          // 首次补齐和普通增量给用户发起的连接让路。已有详情的授权复核立即执行。
+          if (pendingTrustedConnections.size && (!refresh.all || !details.size))
+            await waitForHost(
+              Promise.allSettled(pendingTrustedConnections.values()),
+              lifetime.signal,
+            );
           if (lifetime.signal.aborted) return;
           // 新授权快照必须全量复核；普通增量不能中途取消这一轮脱敏读取。
           // 其余在途轮次按最新投影合并，已开始的读取仍实际结束后再切换。
@@ -425,7 +431,10 @@ export function createHostWorkspace(
               );
               if (result.kind !== "operation")
                 throw new ContractValidationError();
-              updateOperation(result.value.operation);
+              updateOperation(
+                result.value.operation,
+                !refresh.all || !details.has(id),
+              );
             }),
           );
           for (const [index, result] of results.entries()) {
@@ -2157,7 +2166,9 @@ export function createHostWorkspace(
         );
         if (result.kind !== "session") throw new ContractValidationError();
         updateSession(result.value);
-        await syncProjections();
+        void syncProjections().catch((error: unknown) => {
+          if (!lifetime.signal.aborted) report(error);
+        });
         return result.value;
       })();
       pendingOpens.set(deviceId, pending);
@@ -2474,7 +2485,7 @@ export function createHostWorkspace(
     },
     dispose() {
       lifetime.abort();
-      clearTimeout(streamNotification);
+      clearTimeout(deferredNotification);
       for (const projection of projections.values()) projection.close();
       readers.dispose();
       projections.clear();
