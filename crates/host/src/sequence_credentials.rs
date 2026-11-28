@@ -262,7 +262,7 @@ mod tests {
     use crate::{
         ipc::HostServer,
         node_runtime::{NodeRuntimeLimits, verify_node_runtime},
-        test_support::{ManualClock, Probe, Profile, scripted_opener},
+        test_support::{Gate, ManualClock, Probe, Profile, WriteStep, scripted_opener},
     };
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use serde_json::json;
@@ -294,6 +294,25 @@ mod tests {
             },
             RpcReply::Failure { error, .. } => Err(error),
         }
+    }
+
+    async fn settled(store: &Store, id: &Id) -> Operation {
+        tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                let (operation, _) = store.retained_operation(id).unwrap();
+                if operation.state.is_terminal() {
+                    break operation;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| {
+            panic!(
+                "Operation {id} did not settle: {:?}",
+                store.operation_state(id)
+            )
+        })
     }
 
     #[tokio::test]
@@ -538,21 +557,11 @@ mod tests {
             "NOT_FOUND"
         );
         assert!(probe.writes.lock().unwrap().is_empty());
-        let confirmation = confirm_request(replacement);
+        let confirmation = confirm_request(replacement.clone());
         let parent = submit(&operator_client, confirmation.clone())
             .await
             .unwrap();
-        let done = tokio::time::timeout(Duration::from_secs(15), async {
-            loop {
-                let op = store.get(&actor, &parent.operation_id).unwrap();
-                if op.state.is_terminal() {
-                    break op;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        let done = settled(&store, &parent.operation_id).await;
         assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
         let Some(ActionResult::Reference(report)) = done.result else {
             panic!("missing signed sequence report")
@@ -581,7 +590,7 @@ mod tests {
             .read_prepared(
                 &observer,
                 StreamReadParams {
-                    session_id: opened.session_id,
+                    session_id: opened.session_id.clone(),
                     session_epoch: opened.session_epoch,
                     start_event_seq: cursor,
                     max_events: 32.into(),
@@ -632,6 +641,232 @@ mod tests {
         );
         assert!(events.next().is_none());
 
+        {
+            let writes = probe.writes.lock().unwrap();
+            assert_eq!(writes.len(), 3);
+            assert_eq!(writes[0].1.as_slice(), [0xA1]);
+            assert!(writes[1].1.as_slice() == expected.as_slice());
+            assert_eq!(writes[2].1.as_slice(), [0xA2]);
+        }
+
+        for (cancel, terminal, code) in [
+            (true, OperationState::Cancelled, "CANCELLED"),
+            (false, OperationState::Interrupted, "PERMISSION_DENIED"),
+        ] {
+            let writes_before = probe.writes.lock().unwrap().len();
+            let gate = Arc::new(Gate::default());
+            probe.steps.lock().unwrap().extend([
+                WriteStep {
+                    accepted: 1,
+                    unknown: false,
+                    gate: None,
+                    advance_ms: 0,
+                },
+                WriteStep {
+                    accepted: expected.len(),
+                    unknown: false,
+                    gate: Some(gate.clone()),
+                    advance_ms: 0,
+                },
+            ]);
+            let current = host.devices().session(&target).unwrap().snapshot().unwrap();
+            let start = host
+                .inner
+                .streams
+                .current_cursor(&target)
+                .unwrap()
+                .position
+                .checked_next()
+                .unwrap();
+            let mut request = confirm(replacement.clone());
+            request.call.request_id =
+                RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap();
+            request.call.expected_revision = Some(current.revision);
+            request.call.params.insert(
+                "startEventSeq".into(),
+                JsonValue::String(start.get().to_string()),
+            );
+            let request = RpcRequest::RunConfirmedCredentialSequence(request);
+            let interrupted = submit(&operator_client, request.clone()).await.unwrap();
+            gate.entered().await;
+            assert_eq!(probe.writes.lock().unwrap().len(), writes_before + 2);
+            let credential = store
+                .get_selected(
+                    &actor,
+                    &OperationGetParams::ByChild {
+                        parent_operation_id: interrupted.operation_id.clone(),
+                        child_key: PositiveU64::try_from(U64::from(5)).unwrap(),
+                    },
+                )
+                .unwrap();
+            assert_eq!(credential.action_id.as_str(), "session.txCredential");
+            assert_eq!(credential.state, OperationState::Running);
+            assert!(
+                matches!(credential.result, Some(ActionResult::CredentialTx(receipt)) if receipt.outcome == TxOutcome::Unknown)
+            );
+            if cancel {
+                let mut stop_call = call.clone();
+                stop_call.request_id =
+                    RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap();
+                stop_call.action_id = id("operation.cancel");
+                stop_call.target = Target {
+                    host_id: identity.host_id.clone(),
+                    kind: ResourceKind::try_from("operation").unwrap(),
+                    id: interrupted.operation_id.clone(),
+                    session_id: None,
+                    session_epoch: None,
+                };
+                stop_call.expected_revision = None;
+                stop_call.params = object(json!({"reason":"user"})).unwrap();
+                let accepted = submit(&client, RpcRequest::OperationCancel(stop_call))
+                    .await
+                    .unwrap();
+                let receipt = settled(&store, &accepted.operation_id).await;
+                assert!(
+                    matches!(receipt.result, Some(ActionResult::CancellationRequested(result))
+                    if result.operation_id == interrupted.operation_id && result.state == OperationState::CancelRequested)
+                );
+                assert_eq!(
+                    store.operation_state(&interrupted.operation_id).unwrap(),
+                    OperationState::CancelRequested
+                );
+            } else {
+                auth.revoke(
+                    &operator,
+                    RevokeParams {
+                        actor_id: actor.id().clone(),
+                        permissions: vec!["device.modify".into()],
+                        targets: vec![target.clone()],
+                    },
+                )
+                .unwrap();
+                assert!(
+                    !store
+                        .operation_state(&interrupted.operation_id)
+                        .unwrap()
+                        .is_terminal()
+                );
+            }
+            assert!(matches!(
+                store.operation_state(&credential.operation_id).unwrap(),
+                OperationState::Running | OperationState::CancelRequested
+            ));
+            gate.release();
+
+            let completed = settled(&store, &interrupted.operation_id).await;
+            assert_eq!(completed.state, terminal, "{completed:?}");
+            assert_eq!(completed.error.unwrap().code, code);
+            assert_eq!(completed.child_high_watermark, 5.into());
+            let written = settled(&store, &credential.operation_id).await;
+            assert_eq!(written.state, OperationState::Succeeded, "{written:?}");
+            let Some(ActionResult::CredentialTx(written)) = written.result else {
+                panic!("Missing settled credential receipt");
+            };
+            assert_eq!(written.outcome, TxOutcome::Accepted);
+            assert!(written.unknown_ranges.is_empty());
+            assert_eq!(
+                written.accepted_ranges,
+                vec![ByteRange {
+                    start: 0.into(),
+                    end: (expected.len() as u64).into()
+                }]
+            );
+            let after = host.devices().session(&target).unwrap().snapshot().unwrap();
+            assert_eq!(after.tx_gate, TxGate::Ready);
+            assert_eq!(after.lease.unwrap().state, LeaseState::Expired);
+            let raw = host
+                .inner
+                .streams
+                .read_prepared(
+                    &observer,
+                    StreamReadParams {
+                        session_id: opened.session_id.clone(),
+                        session_epoch: opened.session_epoch,
+                        start_event_seq: start,
+                        max_events: 32.into(),
+                        max_bytes: 8192.into(),
+                    },
+                )
+                .await
+                .unwrap()
+                .into_parts()
+                .0;
+            let normal: Vec<_> = raw
+                .events
+                .iter()
+                .filter_map(|event| match &event.payload {
+                    RawPayload::Tx(receipt) => Some(receipt.bytes_base64.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(normal, ["oQ=="]);
+            let redacted: Vec<_> = raw
+                .events
+                .iter()
+                .filter_map(|event| match &event.payload {
+                    RawPayload::Gap(gap) if gap.reason == SourceGapReason::Redacted => {
+                        gap.missing_byte_range.as_ref()
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(redacted.len(), 1);
+            assert_eq!(redacted[0].direction, Direction::Tx);
+            assert_eq!(redacted[0].start, written.source_range.start);
+            assert_eq!(redacted[0].end, written.source_range.end);
+            if !cancel {
+                auth.authorize(
+                    &operator,
+                    AuthorizeParams {
+                        client_id: client_id.clone(),
+                        permissions: vec!["device.modify".into()],
+                        targets: vec![target.clone()],
+                        expires_at: None,
+                    },
+                )
+                .unwrap();
+            }
+            let replay = submit(&operator_client, request).await.unwrap();
+            assert_eq!(replay.operation_id, interrupted.operation_id);
+            assert_eq!(replay.state, terminal);
+            let writes = probe.writes.lock().unwrap();
+            assert_eq!(writes.len(), writes_before + 2);
+            assert_eq!(writes[writes_before].1.as_slice(), [0xA1]);
+            assert!(writes[writes_before + 1].1.as_slice() == expected.as_slice());
+            println!(
+                "credential_sequence interruption={code} child_written=true tail_admissions=0 lease_expired=true raw=tx,redacted replay_once=true"
+            );
+        }
+
+        let mut stale = confirm(replacement);
+        stale.call.request_id =
+            RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap();
+        assert_eq!(
+            submit(
+                &operator_client,
+                RpcRequest::RunConfirmedCredentialSequence(stale)
+            )
+            .await
+            .unwrap_err()
+            .code,
+            "REVISION_CONFLICT"
+        );
+
+        let encoded = STANDARD.encode(expected);
+        let alias = saved.0.reference_id.as_str().as_bytes();
+        let database = profile.path().join("host-v0");
+        let mut persisted = vec![std::fs::read(database.join("state.sqlite3")).unwrap()];
+        match std::fs::read(database.join("state.sqlite3-wal")) {
+            Ok(journal) => persisted.push(journal),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => panic!("Failed to inspect WAL: {error}"),
+        }
+        for bytes in persisted {
+            for private in [expected.as_slice(), encoded.as_bytes(), alias] {
+                assert!(!bytes.windows(private.len()).any(|window| window == private));
+            }
+        }
+
         drop(saved);
         let replay = submit(&operator_client, confirmation).await.unwrap();
         assert_eq!(replay.operation_id, parent.operation_id);
@@ -642,13 +877,7 @@ mod tests {
                 .code,
             "REQUEST_CONFLICT"
         );
-        {
-            let writes = probe.writes.lock().unwrap();
-            assert_eq!(writes.len(), 3);
-            assert_eq!(writes[0].1.as_slice(), [0xA1]);
-            assert!(writes[1].1.as_slice() == expected.as_slice());
-            assert_eq!(writes[2].1.as_slice(), [0xA2]);
-        }
+        assert_eq!(probe.writes.lock().unwrap().len(), 7);
         stop.send(()).unwrap();
         serving.await.unwrap().unwrap();
         println!(
