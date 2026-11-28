@@ -718,7 +718,7 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
         AuthorizeParams {
             client_id: participant,
             permissions: vec!["content.read".into()],
-            targets: vec![file_target],
+            targets: vec![file_target.clone()],
             expires_at: None,
         },
     )
@@ -756,7 +756,7 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     };
     assert_eq!(receipt.accepted, 768.into());
     assert_eq!(receipt.unknown, 0.into());
-    let session_id = session.session_id.unwrap();
+    let session_id = session.session_id.clone().unwrap();
     let session_epoch = session.session_epoch.unwrap();
     let mut start_event_seq = start;
     let mut writes = Vec::new();
@@ -807,4 +807,72 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     println!(
         "sequence_file denied_without_source=true child_receipt=768 raw_pages={pages} raw_order=fe,file256,file256,file256,fd"
     );
+
+    let revoked_start = host
+        .inner
+        .streams
+        .current_cursor(&session)
+        .unwrap()
+        .position
+        .checked_next()
+        .unwrap();
+    let revoke_definition = json!({
+        "version": 2,
+        "steps": [
+            {"kind": "file", "input": "payload", "offset": "1", "length": "16",
+                "chunkBytes": "16", "bytesPerSecond": "1048576", "interChunkMs": "0",
+                "writeWaitMs": "2000"},
+            {"kind": "send", "hex": "F1"}
+        ],
+    })
+    .to_string();
+    let mut receipt_ready = host.inner.node_test_gates.task_operation_read_ready.arm();
+    let parent = host
+        .invoke(
+            &actor,
+            call(
+                &actor,
+                &session,
+                "swb.builtin.automation.sequence",
+                json!({
+                    "definition": revoke_definition,
+                    "startEventSeq": revoked_start,
+                    "fileBindings": [{"input": "payload", "sourceRef": source_ref}],
+                }),
+            ),
+        )
+        .await
+        .unwrap();
+    receipt_ready.entered().await;
+    let file_child = store
+        .get_selected(
+            &actor,
+            &OperationGetParams::ByChild {
+                parent_operation_id: parent.operation_id.clone(),
+                child_key: PositiveU64::try_from(U64::from(1)).unwrap(),
+            },
+        )
+        .unwrap();
+    let file_child = settle(file_child).await;
+    assert_eq!(file_child.action_id.as_str(), "transfer.file");
+    assert_eq!(file_child.state, OperationState::Succeeded);
+    auth.revoke(
+        &operator,
+        RevokeParams {
+            actor_id: actor.id().clone(),
+            permissions: vec!["content.read".into()],
+            targets: vec![file_target],
+        },
+    )
+    .unwrap();
+    receipt_ready.release();
+    let interrupted = settle(parent).await;
+    assert_eq!(
+        interrupted.state,
+        OperationState::Interrupted,
+        "{interrupted:?}"
+    );
+    assert_eq!(interrupted.error.unwrap().code, "PERMISSION_DENIED");
+    assert_eq!(interrupted.child_high_watermark, 1.into());
+    println!("sequence_file_revoked_at_delivery=true settled_file_child=true tail_admissions=0");
 }
