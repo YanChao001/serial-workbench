@@ -3092,6 +3092,13 @@ export const en = {
   "websocketConnection.binary": "Binary",
   "websocketConnection.text": "UTF-8 text",
   "websocketConnection.url": "Endpoint URL",
+  "websocketConnection.peerCertificateSha256": "Server certificate SHA-256",
+  "websocketConnection.fingerprintHelp":
+    "Optional. Separate two fingerprints with a comma during rotation.",
+  "websocketConnection.invalidFingerprints":
+    "Enter one or two distinct 64-digit hexadecimal fingerprints, with or without colons.",
+  "websocketConnection.fingerprintsRequireWss":
+    "Use a wss:// URL or clear the fingerprints for this connection.",
   "websocketConnection.listenerSettings": "Listener settings",
   "websocketConnection.path": "Handshake path",
   "websocketConnection.browserOrigin": "Browser origin",

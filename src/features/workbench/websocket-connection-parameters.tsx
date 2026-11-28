@@ -15,6 +15,7 @@ const initial = {
   role: "client" as WebsocketRole,
   sendType: "binary" as WebsocketSendType,
   url: "",
+  peerCertificateSha256: "",
   bindAddress: "127.0.0.1",
   port: "",
   path: "/device",
@@ -40,6 +41,9 @@ export function WebsocketConnectionParameters({
   const listening = role === "server";
   const common = { role, sendType };
   const browserOrigin = fields.browserOrigin.trim();
+  const url = fields.url.trim();
+  const fingerprints = fields.peerCertificateSha256.trim();
+  const secureUrl = /^wss:\/\//i.test(url);
   const endpoint = websocketEndpoint(
     listening
       ? {
@@ -51,7 +55,15 @@ export function WebsocketConnectionParameters({
           path: fields.path.trim(),
           ...(browserOrigin ? { browserOrigin } : {}),
         }
-      : { ...common, url: fields.url.trim() },
+      : {
+          ...common,
+          url,
+          ...(fingerprints && {
+            peerCertificateSha256: fingerprints
+              .split(",")
+              .map((item) => item.trim()),
+          }),
+        },
   );
   const invalid = "error" in endpoint ? endpoint.error : undefined;
   const signature = JSON.stringify(endpoint);
@@ -99,6 +111,9 @@ export function WebsocketConnectionParameters({
         role: endpoint.role,
         sendType: endpoint.sendType,
         url: endpoint.url,
+        ...(endpoint.peerCertificateSha256 && {
+          peerCertificateSha256: endpoint.peerCertificateSha256,
+        }),
       });
     }
   }
@@ -224,13 +239,26 @@ export function WebsocketConnectionParameters({
           )}
         </fieldset>
       ) : (
-        field(
-          "url",
-          t("websocketConnection.url"),
-          t("websocketConnection.invalidUrl"),
-          undefined,
-          "ws://127.0.0.1:8080/device",
-        )
+        <>
+          {field(
+            "url",
+            t("websocketConnection.url"),
+            t("websocketConnection.invalidUrl"),
+            undefined,
+            "ws://127.0.0.1:8080/device",
+          )}
+          {(secureUrl || fields.peerCertificateSha256) &&
+            field(
+              "peerCertificateSha256",
+              t("websocketConnection.peerCertificateSha256"),
+              t(
+                secureUrl
+                  ? "websocketConnection.invalidFingerprints"
+                  : "websocketConnection.fingerprintsRequireWss",
+              ),
+              t("websocketConnection.fingerprintHelp"),
+            )}
+        </>
       )}
       {hostError ? (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">

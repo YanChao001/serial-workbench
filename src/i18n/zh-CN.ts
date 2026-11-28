@@ -2827,6 +2827,12 @@ export const zhCN = {
   "websocketConnection.binary": "二进制",
   "websocketConnection.text": "UTF-8 文本",
   "websocketConnection.url": "端点 URL",
+  "websocketConnection.peerCertificateSha256": "服务器证书 SHA-256 指纹",
+  "websocketConnection.fingerprintHelp": "选填。轮换时用逗号分隔两枚指纹。",
+  "websocketConnection.invalidFingerprints":
+    "请输入一至两枚不同的 64 位十六进制指纹，支持冒号分隔的字节。",
+  "websocketConnection.fingerprintsRequireWss":
+    "请使用 wss:// 地址，或清空本次连接的指纹。",
   "websocketConnection.listenerSettings": "侦听设置",
   "websocketConnection.path": "握手路径",
   "websocketConnection.browserOrigin": "浏览器来源",

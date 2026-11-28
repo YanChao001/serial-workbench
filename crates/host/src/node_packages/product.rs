@@ -121,6 +121,11 @@ const UDP_ARCHIVE: &[u8] = include_bytes!("../../resources/node-packages/udp.zip
 const UDP_DESCRIPTOR: &str = include_str!("../../resources/node-packages/udp.json");
 const WEBSOCKET_ARCHIVE: &[u8] = include_bytes!("../../resources/node-packages/websocket.zip");
 const WEBSOCKET_DESCRIPTOR: &str = include_str!("../../resources/node-packages/websocket.json");
+const WEBSOCKET_MARKER: &str = "node-packages:bundled-websocket";
+const PREVIOUS_WEBSOCKET_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/previous/websocket-0.1.0.zip");
+const PREVIOUS_WEBSOCKET_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/websocket-0.1.0.json");
 const UART_WAVEFORM_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/uart-waveform.zip");
 const UART_WAVEFORM_DESCRIPTOR: &str =
@@ -241,11 +246,7 @@ pub(super) fn packages() -> &'static [ProductPackage] {
             ProductPackage::new(TCP_DESCRIPTOR, TCP_ARCHIVE, "node-packages:bundled-tcp"),
             ProductPackage::new(RFC2217_DESCRIPTOR, RFC2217_ARCHIVE, RFC2217_MARKER),
             ProductPackage::new(UDP_DESCRIPTOR, UDP_ARCHIVE, "node-packages:bundled-udp"),
-            ProductPackage::new(
-                WEBSOCKET_DESCRIPTOR,
-                WEBSOCKET_ARCHIVE,
-                "node-packages:bundled-websocket",
-            ),
+            ProductPackage::new(WEBSOCKET_DESCRIPTOR, WEBSOCKET_ARCHIVE, WEBSOCKET_MARKER),
             ProductPackage::new(
                 UART_WAVEFORM_DESCRIPTOR,
                 UART_WAVEFORM_ARCHIVE,
@@ -260,8 +261,8 @@ pub(super) fn packages() -> &'static [ProductPackage] {
     })
 }
 
-fn previous_packages() -> &'static [ProductPackage; 21] {
-    static PREVIOUS: OnceLock<[ProductPackage; 21]> = OnceLock::new();
+fn previous_packages() -> &'static [ProductPackage; 22] {
+    static PREVIOUS: OnceLock<[ProductPackage; 22]> = OnceLock::new();
     PREVIOUS.get_or_init(|| {
         [
             ProductPackage::new(
@@ -353,6 +354,11 @@ fn previous_packages() -> &'static [ProductPackage; 21] {
                 MODBUS_SLAVE_MARKER,
             ),
             ProductPackage::new(FIELD_0_4_DESCRIPTOR, FIELD_0_4_ARCHIVE, FIELD_MARKER),
+            ProductPackage::new(
+                PREVIOUS_WEBSOCKET_DESCRIPTOR,
+                PREVIOUS_WEBSOCKET_ARCHIVE,
+                WEBSOCKET_MARKER,
+            ),
         ]
     })
 }
@@ -479,6 +485,7 @@ mod tests {
             old_modbus,
             old_modbus_slave,
             crc_fields,
+            old_websocket,
         ] = previous_packages();
         check_predecessor_upgrade(old_fields, "0.1.0", "0.5.0");
         check_predecessor_upgrade(recent_fields, "0.2.0", "0.5.0");
@@ -501,6 +508,7 @@ mod tests {
         check_predecessor_upgrade(old_rfc2217, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_modbus, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_modbus_slave, "0.1.0", "0.1.1");
+        check_predecessor_upgrade(old_websocket, "0.1.0", "0.1.1");
     }
 
     fn check_predecessor_upgrade(old: &ProductPackage, old_version: &str, next_version: &str) {

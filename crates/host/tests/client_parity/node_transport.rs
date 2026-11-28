@@ -416,8 +416,7 @@ async fn signed_transport(scenario: TransportScenario) {
         grant(&auth, &operator, &client, &device, &["device.modify"]);
         if rfc2217 {
             let listener = listener.as_ref().unwrap();
-            let open_failure =
-                |params| rfc2217_open_failure(&client, &host_target, &device, params);
+            let open_failure = |params| plugin_open_failure(&client, &host_target, &device, params);
             let peer = async {
                 let mut peer = accept_rfc2217(listener, true).await;
                 peer_eof(&mut peer).await;
@@ -1029,6 +1028,15 @@ async fn check_bundled_websocket(
                     .unwrap(),
             );
             grant(auth, operator, client, device, &["device.modify"]);
+            let mut pinned = params.clone();
+            pinned["transportParams"]["peerCertificateSha256"] = json!(["a1".repeat(32)]);
+            plugin_open_failure(client, host, device, pinned).await;
+            assert!(
+                timeout(Duration::from_millis(100), listener.accept())
+                    .await
+                    .is_err()
+            );
+            println!("bundled_websocket pinned_plaintext_refused=true peer_connections=0");
         }
         let remote = if listening {
             drop(listener);
@@ -1820,7 +1828,7 @@ async fn connect_peer(listener: Option<&TcpListener>, endpoint: std::net::Socket
     }
 }
 
-async fn rfc2217_open_failure(
+async fn plugin_open_failure(
     client: &HostClient,
     host_target: &Target,
     device: &Target,

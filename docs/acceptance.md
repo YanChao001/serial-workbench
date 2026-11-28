@@ -931,6 +931,16 @@ node --test scripts/websocket-transport.test.mjs scripts/components-build.test.m
 
 首方 `swb.builtin.websocket` 归档由 `sign_builtin_websocket <编译入口> <32 字节版本种子文件> <新归档> swb.product <版本专用 key ID>` 生成，编译入口位于 `.cache/plugin-sdk/examples/reference-websocket/builtin.js`。归档内的 `third-party/ws.LICENSE` 对照锁定依赖随产品分发。独立设备与网络上的运行、客户证书及正式发行按相应专项继续验收。
 
+#### WSS 服务器证书指纹（NET-08）
+
+从受信任的途径取得对端叶证书的 SHA-256 指纹。在 WebSocket 主动连接窗输入 `wss://` 地址和指纹，可用连续的 64 个十六进制字符或冒号分隔的 32 字节。轮换期间以逗号分隔两枚不同的指纹。对端换证后关闭原会话，用新指纹重新连接，然后复验只允许新证书。字段留空时采用现有信任链和主机名检查。
+
+用固定 Node 运行 `node --test scripts/websocket-transport.test.mjs scripts/components-build.test.mjs`。独立回环 TLS 对端在同一地址轮换两张测试叶证书。核对不受信任、主机名不符、指纹不匹配和明文地址被拒，匹配时可交换字节。测试信任根只装入本次 Node 测试进程。用 `pnpm test:ui e2e/browser/plugin-transport.spec.ts --workers=1` 核对中英宽窄窗、错误聚焦、原输入保留、明文校验及提交的指纹。用 Windows 固定 Node 运行签名 Host 的 `native_node_dynamic_transport_opens_bundled_websocket_and_preserves_frames`，核对带指纹的明文请求在对端零连接，同时复验原有不带指纹的双角色收发。`node_packages::product::tests` 核对同 profile 从 0.1.0 升级时保留已启用、停用或主动卸载的决定。验证日志放在 `.cache/device-tls/`。
+
+Windows 本机收据为 `.cache/device-tls/fixed-node.log`、`browser.log`、`windows-signed-websocket.log` 和 `windows-product-upgrade.log`。无头 Chromium 宽窄截图位于 `.cache/device-tls/ui/`。首方 0.1.1 归档 SHA-256 为 `de8a5591fb614dcf3c78d3ba9a3ee17ab3e1a0184ffd9f7c1a479df3c786550e`。严格 Clippy 在与 `main` 一致的 `node_backend/owner.rs` 报 `clippy::enum_variant_names`。临时忽略该项后 Host 和 `client_parity` 的 Clippy 通过，原始与定向日志均在同一证据目录。
+
+证书导入、私钥系统存储、客户端证书和双向认证须继续完成。隔离原生窗口、实际 TLS 对端、跨平台产品及正式发行按对应环境取证。 [Node.js 证书验证](https://nodejs.org/api/tls.html#tlscheckserveridentityhostname-cert)
+
 #### RFC 2217（NET-06）
 
 SDK、签名 Host 与工作台命令见[共用传输检查](#签名插件传输)。

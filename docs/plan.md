@@ -59,6 +59,12 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 - 最终代码候选保持 `closing` 投影期间的断开反馈，在切换端口后避免显示旧目标的关闭错误，并让新授权快照中断普通历史读取的连接等待。Windows 通过 2,922 项 Vitest、14 项无头 Chromium 和 2 项 Host 历史摘要回归。连接、发送、断开均在第一帧显示忙碌反馈，本轮分别为 28.9、6.7、13.3 毫秒。宽窗 1240×760 与收纳侧栏 840×600 的截图已核对。90 帧采样中两条主导航间距均为 2 CSS 像素，图标横向位置保持稳定。新回执和画面在 `.cache/connection-test-receipts/delivery-final-ui/`。 [无头响应测试](../e2e/browser/responsiveness.spec.ts) · [侧栏测试](../e2e/browser/ui-review-regressions.spec.ts)
 - 原生实窗、其他适用平台、独立实机及发行场景按对应专项继续验收。
 
+### NET-08 接续点
+
+当前在 `feature/device-tls` 复验 NET-08 候选。
+
+首方 WebSocket 0.1.1 接通 WSS 客户端叶证书指纹校验和双指纹轮换。固定 Node 回环对端核对信任链、主机名和指纹均须通过，删除旧指纹后拒绝旧证书。14 项固定 Node、11 项无头 Chromium、8 项首方归档与升级测试通过。签名 Windows Host 在带指纹的明文请求中核对对端零连接，并复验原有双角色收发。证书导入、系统私钥引用和双向认证继续结合 SEC-05 实现。 [WSS 指纹专项及收据](./acceptance.md#wss-服务器证书指纹net-08) · [需求账本](./feature-status.json)
+
 ### Windows 本地验收优先
 
 当前主线优先完成 M1–M6 在 Windows 上的功能开发和本地验收。按需求依赖推进，使用现有共享实现和平台适配接口。macOS 与 Linux 的代码可以随 Windows 功能同步实现，这两个平台的测试及验收统一排到后续阶段。
@@ -71,7 +77,7 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 收尾已有 NET-08 的 TLS 分支，再复验 FUT-07 的宿主市场分支。按各自适用条件登记待验。离线 UART 和学习模式的真实桌面与平台复验在相应环境接续，实时仪器按 FUT-09 推进。 [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
+1. 收尾已有 NET-08 的 TLS 分支，复验 WSS 指纹、证书导入和系统私钥授权，再复验 FUT-07 的宿主市场分支。离线 UART 和学习模式的真实桌面与平台复验在相应环境接续，实时仪器按 FUT-09 推进。 [WSS 指纹专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 

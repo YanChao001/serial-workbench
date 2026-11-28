@@ -550,8 +550,22 @@ test("the wide WebSocket listener sends only its validated role parameters", asy
   ).toEqual([]);
 
   await url.fill("wss://device.example/data");
+  const fingerprint = dialog.getByRole("textbox", {
+    name: "Server certificate SHA-256",
+  });
+  await fingerprint.fill("A1".repeat(32));
+  const [urlBox, fingerprintBox] = await Promise.all([
+    url.boundingBox(),
+    fingerprint.boundingBox(),
+  ]);
+  expect(fingerprintBox!.x).toBe(urlBox!.x);
+  expect(fingerprintBox!.width).toBe(urlBox!.width);
+  await dialog.screenshot({
+    path: info.outputPath("websocket-client-wide.png"),
+  });
   await role.click();
   await page.getByRole("option", { name: "Listen for a peer" }).click();
+  await expect(fingerprint).toBeHidden();
   const port = dialog.getByRole("textbox", { name: "Port", exact: true });
   const local = dialog.getByRole("textbox", {
     name: "Local address",
@@ -576,6 +590,7 @@ test("the wide WebSocket listener sends only its validated role parameters", asy
   await role.click();
   await page.getByRole("option", { name: "Connect to device" }).click();
   await expect(url).toHaveValue("wss://device.example/data");
+  await expect(fingerprint).toHaveValue("A1".repeat(32));
   await role.click();
   await page.getByRole("option", { name: "Listen for a peer" }).click();
   await expect(port).toHaveValue("43100");
@@ -617,7 +632,7 @@ test("the wide WebSocket listener sends only its validated role parameters", asy
   ]);
 });
 
-test("the narrow Chinese WebSocket client retains its draft and returns focus", async ({
+test("the narrow Chinese WSS client rejects an insecure URL and retains its fingerprint draft", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 420, height: 540 });
@@ -644,20 +659,54 @@ test("the narrow Chinese WebSocket client retains its draft and returns focus", 
   const role = dialog.getByRole("combobox", { name: "角色", exact: true });
   const type = dialog.getByRole("combobox", { name: "发送类型", exact: true });
   const url = dialog.getByRole("textbox", { name: "端点 URL", exact: true });
-  await url.fill("ws://[::1]:43100/device");
+  const secure = "wss://[::1]:43100/device";
+  await url.fill(secure);
+  const fingerprint = dialog.getByRole("textbox", {
+    name: "服务器证书 SHA-256 指纹",
+  });
+  const connect = dialog.getByRole("button", { name: "连接", exact: true });
+  await fingerprint.fill("A1");
+  await connect.click();
+  await expect(fingerprint).toBeFocused();
+  await expect(fingerprint).toHaveAttribute("aria-invalid", "true");
+  const current = Array(32).fill("A1").join(":");
+  const next = "b2".repeat(32);
+  const fingerprints = `${current}, ${next}`;
+  await fingerprint.fill(fingerprints);
+  await url.fill(secure.replace("wss:", "ws:"));
+  await connect.click();
+  await expect(fingerprint).toBeFocused();
+  await expect(dialog.getByRole("alert")).toContainText("wss://");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await url.fill(secure);
   const [roleBox, typeBox] = await Promise.all([
     role.boundingBox(),
     type.boundingBox(),
   ]);
   expect(roleBox!.x).toBe(typeBox!.x);
   expect(typeBox!.y).toBeGreaterThanOrEqual(roleBox!.y + roleBox!.height);
-  await dialog.getByRole("button", { name: "连接", exact: true }).click();
+  await connect.click();
   const feedback = dialog.getByRole("alert");
   await expect(feedback).toBeVisible();
   await expect(
     page.getByText(await feedback.innerText(), { exact: true }),
   ).toHaveCount(1);
-  await expect(url).toHaveValue("ws://[::1]:43100/device");
+  await expect(url).toHaveValue(secure);
+  await expect(fingerprint).toHaveValue(fingerprints);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toMatchObject([
+    {
+      params: {
+        transportParams: {
+          url: secure,
+          peerCertificateSha256: ["a1".repeat(32), next],
+        },
+      },
+    },
+  ]);
   await dialog.screenshot({
     path: info.outputPath("websocket-client-narrow.png"),
   });

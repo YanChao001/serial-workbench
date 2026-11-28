@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import type { Socket } from "node:net";
+import { checkServerIdentity, type PeerCertificate } from "node:tls";
 import WebSocket, { WebSocketServer } from "ws";
 import type {
   NodeRegister,
@@ -23,11 +25,27 @@ async function connect(
   endpoint: Extract<Endpoint, { role: "client" }>,
   signal: AbortSignal,
 ) {
+  const fingerprints = endpoint.peerCertificateSha256;
   const socket = new WebSocket(endpoint.url, {
     ...websocketLimits,
     followRedirects: false,
     handshakeTimeout: openingTimeoutMs,
     rejectUnauthorized: true,
+    ...(fingerprints && {
+      // Check the certificate on a fresh handshake for every pinned connection.
+      agent: false,
+      checkServerIdentity(hostname: string, certificate: PeerCertificate) {
+        const hostnameError = checkServerIdentity(hostname, certificate);
+        if (hostnameError) return hostnameError;
+        const fingerprint = createHash("sha256")
+          .update(certificate.raw)
+          .digest("hex");
+        if (!fingerprints.includes(fingerprint))
+          return new Error(
+            "Server certificate SHA-256 fingerprint did not match",
+          );
+      },
+    }),
   });
   const connection = websocketConnection(socket, endpoint.sendType);
   try {
