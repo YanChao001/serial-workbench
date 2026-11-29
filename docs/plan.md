@@ -18,6 +18,8 @@ FUT-07 与 IO-15 的候选在 `feature/host-plugin-marketplace@b3557275`，公�
 
 LOG-08 的只读回放控速、断点和单步随 #59 合入。Windows 从 `main@1dbb7d1b` 复验 39 项 Host、19 项面板单测和 10 项无头 Chromium，含真实 Host 的 Virtual Echo 录制与独立 Raw 回放。隔离原生文件选取、其他适用平台、实际串口源和发行仍待验。 [只读回放控制](./acceptance.md#只读回放控制)
 
+UX-13 的 Windows 配对专项覆盖签名终端和图表加载期间切换语言。现行版本采用新语言，原签名 0.1.2 保持打开语言，四组均确认原读连接继续交付。隔离 Wry 就绪时序、其他适用平台和正式发行仍待验。 [视图语言切换](./acceptance.md#已打开视图的语言切换ux-13)
+
 ### AUTO-04 接续点
 
 2026-11-28 从 `feature/recorded-command-sequence` 接续 AUTO-04。文件回执在 `32f880f5` 修复，随后同步 `main@d4bcfd94` 并复验拆分上传、确切回执、Windows 凭据槽和多项式规则共用的首方包。逐项状态以账本为准。 [PR #117](https://github.com/YanChao001/serial-workbench/pull/117) · [需求账本](./feature-status.json)
