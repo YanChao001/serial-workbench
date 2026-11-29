@@ -3,8 +3,10 @@ import type { Call, RpcRequest, Target } from "@serial-workbench/contracts";
 import { operation } from "@/features/workbench/test-fixtures";
 import {
   hasPendingBrowserFile,
+  hasPendingBrowserSequence,
   recoverBrowserFile,
   sendBrowserFile,
+  sendBrowserSequence,
 } from "./browser-file-transfer";
 
 const target: Target = {
@@ -67,7 +69,7 @@ function receipt(call: Call) {
       requestId: call.requestId,
       actorId: call.actorId,
       target: call.target,
-      actionId: "transfer.file",
+      actionId: call.actionId,
       executionMode: "independent",
       state: "queued",
     },
@@ -81,6 +83,139 @@ function fileReply(total: number, received: number, sealed = false) {
     ...(sealed ? { sealedFingerprint: "a".repeat(64) } : {}),
   });
 }
+
+it("seals one upload for two file slots and checks a lost sequence reply with the same envelope", async () => {
+  const readCursor = vi.fn(async () => "41");
+  let submitted = false;
+  const request = vi.fn((value: RpcRequest) => {
+    if (value.method !== "browser.fileHandoff") throw Error(value.method);
+    const params = value.params;
+    if (params.kind === "begin") return fileReply(5, 0);
+    if (params.kind === "append") return fileReply(5, 5);
+    if (params.kind === "seal") return fileReply(5, 5, true);
+    if (params.kind === "discard") return success({ closed: true });
+    if (params.kind !== "submitSequence") throw Error(params.kind);
+    if (!submitted) {
+      submitted = true;
+      throw Error("Disconnected during reply");
+    }
+    return receipt(params.call);
+  });
+  const sender = connection(request, "sequence-browser");
+  const draft = {
+    definition: '{"version":2,"steps":[]}',
+    files: [
+      { input: "one", file: new File([Uint8Array.of(0, 1)], "one.bin") },
+      { input: "two", file: new File([Uint8Array.of(2, 3, 255)], "two.bin") },
+    ],
+    readCursor,
+  };
+  await expect(
+    sendBrowserSequence(
+      sender,
+      target,
+      draft,
+      vi.fn(),
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow("Disconnected during reply");
+  expect(hasPendingBrowserSequence(sender, target)).toBe(true);
+  expect(
+    hasPendingBrowserSequence(sender, { ...target, sessionEpoch: "4" }),
+  ).toBe(false);
+  expect(hasPendingBrowserFile(sender)).toBe(false);
+  const reopened = { ...target, sessionEpoch: "4" };
+  await expect(
+    sendBrowserSequence(
+      sender,
+      reopened,
+      draft,
+      vi.fn(),
+      new AbortController().signal,
+    ),
+  ).resolves.toMatchObject({ target: reopened });
+  expect(hasPendingBrowserSequence(sender, target)).toBe(true);
+  expect(await recoverBrowserFile(sender, target)).toMatchObject({
+    actionId: "swb.builtin.automation.sequence",
+    target,
+  });
+  expect(hasPendingBrowserSequence(sender, target)).toBe(false);
+  expect(readCursor).toHaveBeenCalledTimes(2);
+  const frames = request.mock.calls.flatMap(([call]) =>
+    call.method === "browser.fileHandoff" ? [call.params] : [],
+  );
+  expect(frames.map(({ kind }) => kind)).toEqual([
+    "begin",
+    "append",
+    "seal",
+    "submitSequence",
+    "discard",
+    "begin",
+    "append",
+    "seal",
+    "submitSequence",
+    "discard",
+    "submitSequence",
+  ]);
+  expect(frames[1]).toMatchObject({ offset: "0", bytesBase64: "AAECA/8=" });
+  expect(frames[3]).toEqual(frames[10]);
+  expect(frames[3]).toMatchObject({
+    call: {
+      params: {
+        definition: draft.definition,
+        startEventSeq: "41",
+        fileBindings: [
+          { input: "one", sourceRef: { id: "upload:0:2", revision: "1" } },
+          { input: "two", sourceRef: { id: "upload:2:3", revision: "1" } },
+        ],
+      },
+    },
+  });
+});
+
+it("returns the accepted sequence when Host admission wins a local upload cancellation", async () => {
+  let finish: ((result: unknown) => void) | undefined;
+  let accepted: unknown;
+  const request = vi.fn((value: RpcRequest) => {
+    if (value.method !== "browser.fileHandoff") throw Error(value.method);
+    const params = value.params;
+    if (params.kind === "begin") return fileReply(3, 0);
+    if (params.kind === "append") return fileReply(3, 3);
+    if (params.kind === "seal") return fileReply(3, 3, true);
+    if (params.kind === "discard") return success({ closed: true });
+    if (params.kind !== "submitSequence") throw Error(params.kind);
+    accepted = receipt(params.call);
+    return new Promise<unknown>((resolve) => {
+      finish = resolve;
+    });
+  });
+  const sender = connection(request, "sequence-cancellation");
+  const cancel = new AbortController();
+  const pending = sendBrowserSequence(
+    sender,
+    target,
+    {
+      definition: '{"version":2,"steps":[]}',
+      files: [
+        { input: "one", file: new File([Uint8Array.of(0, 1, 2)], "one.bin") },
+      ],
+      readCursor: async () => "1",
+    },
+    vi.fn(),
+    cancel.signal,
+  );
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  cancel.abort();
+  finish?.(accepted);
+  await expect(pending).resolves.toMatchObject({
+    actionId: "swb.builtin.automation.sequence",
+    state: "queued",
+  });
+  expect(hasPendingBrowserSequence(sender, target)).toBe(false);
+  expect(request.mock.calls.at(-1)?.[0]).toMatchObject({
+    params: { kind: "discard" },
+  });
+});
 
 it("uploads bounded blocks and submits the exact selected range using the normal action envelope", async () => {
   const size = 65539;
@@ -109,6 +244,7 @@ it("uploads bounded blocks and submits the exact selected range using the normal
     draft,
     report,
     new AbortController().signal,
+    "19",
   );
   expect(result?.requestId).toBe("12345678-1234-4abc-8000-0123456789ab");
   const params = request.mock.calls.map(([request]) =>
@@ -130,6 +266,7 @@ it("uploads bounded blocks and submits the exact selected range using the normal
         target,
         actionId: "transfer.file",
         executionMode: "independent",
+        expectedRevision: "19",
         params: {
           ...draft,
           sourceRef: {

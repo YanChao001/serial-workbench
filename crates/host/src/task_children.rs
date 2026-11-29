@@ -1,5 +1,6 @@
 //! 真实执行上下文只登记到处理器完成；已接纳子项仍由现有Host任务拥有。
 use super::node_actions::ActionAuthority;
+use super::sequence_credentials::{SequenceCredentials, confirmation_required};
 use super::*;
 use crate::{
     auth::TaskAuthority,
@@ -9,7 +10,60 @@ use crate::{
     },
 };
 
-use std::sync::OnceLock;
+use serde::Deserialize;
+use std::sync::{OnceLock, atomic::AtomicBool};
+
+pub(super) const FILE_SEQUENCE_ACTION: &str = "swb.builtin.automation.sequence";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct SequenceFileBinding {
+    pub(super) input: Id,
+    pub(super) source_ref: ObjectRef,
+}
+
+pub(super) fn sequence_file_bindings(
+    call: &Call,
+    binding: &RegisteredHandler,
+) -> HostResult<Vec<SequenceFileBinding>> {
+    let Some(encoded) = call.params.get("fileBindings") else {
+        return Ok(Vec::new());
+    };
+    if call.action_id.as_str() != FILE_SEQUENCE_ACTION
+        || !crate::node_packages::is_current_automation_archive(
+            binding.package(),
+            binding.archive_sha256(),
+        )
+    {
+        return Err(HostError::new(
+            "PERMISSION_DENIED",
+            "File inputs require the signed product sequence executor",
+        ));
+    }
+    let sources: Vec<SequenceFileBinding> =
+        serde_json::from_value(serde_json::to_value(encoded).map_err(|_| invalid())?)
+            .map_err(|_| invalid())?;
+    if sources.is_empty() || sources.len() > 32 {
+        return Err(invalid());
+    }
+    let mut inputs = std::collections::HashSet::new();
+    sources
+        .into_iter()
+        .map(|source| {
+            if !inputs.insert(source.input.clone())
+                || source.source_ref.host_id != call.target.host_id
+                || source.source_ref.kind.as_str() != "file"
+                || source
+                    .source_ref
+                    .revision
+                    .is_none_or(|revision| revision.get() == 0)
+            {
+                return Err(invalid());
+            }
+            Ok(source)
+        })
+        .collect()
+}
 
 pub(super) struct TaskScope {
     actor: AuthenticatedActor,
@@ -21,7 +75,20 @@ pub(super) struct TaskScope {
     configuration_digest: Digest,
     connection_session: Option<OnceLock<Target>>,
     script_debugger: Option<Arc<ScriptDebugSession>>,
+    sequence_files: Vec<ObjectRef>,
+    browser_file: Option<super::browser_file::BrowserSequence>,
+    credentials: Option<Arc<SequenceCredentials>>,
 }
+
+enum TaskDelegation<'a> {
+    Read,
+    ReadOperation(&'a OperationGetParams),
+    Invoke {
+        admission: &'a ChildCall,
+        queued: Arc<AtomicBool>,
+    },
+}
+
 impl TaskScope {
     fn remember_connection_session(&self, opened: &Operation) -> HostResult<()> {
         let Some(slot) = &self.connection_session else {
@@ -76,21 +143,85 @@ impl TaskScope {
         }
         self.authority.check()
     }
+    fn bound_transfer_source(&self, target: &Target, params: &JsonObject) -> HostResult<Target> {
+        let source = decode::<FileTransferParams>(params)?.source_ref;
+        if target != &self.operation.target || !self.sequence_files.contains(&source) {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "Transfer source was not bound to the sequence",
+            ));
+        }
+        Ok(Target {
+            host_id: source.host_id,
+            kind: source.kind,
+            id: source.id,
+            session_id: None,
+            session_epoch: None,
+        })
+    }
+
+    fn transfer_receipt_source(
+        &self,
+        host: &Host,
+        selector: &OperationGetParams,
+    ) -> HostResult<Option<Target>> {
+        let OperationGetParams::ById { operation_id, .. } = selector else {
+            return Ok(None);
+        };
+        if self.sequence_files.is_empty() {
+            return Ok(None);
+        }
+        let (child, params) = match host.inner.store.retained_operation(operation_id) {
+            Err(error) if error.code == "NOT_FOUND" => return Ok(None),
+            result => result?,
+        };
+        if child.action_id.as_str() == "transfer.file"
+            && child.actor_id == self.operation.actor_id
+            && child.execution_host_id == self.operation.execution_host_id
+            && child.root_operation_id == self.operation.root_operation_id
+            && matches!(&child.admission, Admission::Child { parent_operation_id, .. }
+                if parent_operation_id == &self.operation.operation_id)
+        {
+            return self
+                .bound_transfer_source(&child.target, &params.ok_or_else(invalid)?)
+                .map(Some);
+        }
+        Ok(None)
+    }
+
     fn delegate(
         self: &Arc<Self>,
         host: &Host,
-        admission: Option<ChildCall>,
-        admission_queued: Arc<std::sync::atomic::AtomicBool>,
+        delegation: TaskDelegation<'_>,
     ) -> HostResult<AuthenticatedActor> {
-        let check: Arc<dyn Fn() -> HostResult<()> + Send + Sync> = if admission.is_some() {
-            self.authority.check()?;
-            let authority = self.authority.clone();
-            Arc::new(move || authority.check())
-        } else {
-            self.check_reader(host)?;
-            let scope = self.clone();
-            let host = host.clone();
-            Arc::new(move || scope.check_reader(&host))
+        let check: Arc<dyn Fn() -> HostResult<()> + Send + Sync> =
+            if matches!(delegation, TaskDelegation::Invoke { .. }) {
+                self.authority.check()?;
+                let authority = self.authority.clone();
+                Arc::new(move || authority.check())
+            } else {
+                self.check_reader(host)?;
+                let scope = self.clone();
+                let host = host.clone();
+                Arc::new(move || scope.check_reader(&host))
+            };
+        let (admission, admission_queued, bound_transfer_source) = match delegation {
+            TaskDelegation::Invoke { admission, queued } => {
+                let source = if admission.action_id.as_str() == "transfer.file"
+                    && self.operation.action_id.as_str() == FILE_SEQUENCE_ACTION
+                {
+                    Some(self.bound_transfer_source(&admission.target, &admission.params)?)
+                } else {
+                    None
+                };
+                (Some(admission.clone()), queued, source)
+            }
+            TaskDelegation::ReadOperation(selector) => (
+                None,
+                Arc::default(),
+                self.transfer_receipt_source(host, selector)?,
+            ),
+            TaskDelegation::Read => (None, Arc::default(), None),
         };
         Ok(self.actor.with_task(TaskAuthority {
             admission,
@@ -103,6 +234,7 @@ impl TaskScope {
                 .and_then(OnceLock::get)
                 .cloned(),
             host_api: self.host_api.clone(),
+            bound_transfer_source,
             inherited: self.actor.task().cloned(),
             admission_queued,
             check,
@@ -139,6 +271,8 @@ impl Host {
         binding: Arc<RegisteredHandler>,
         authority: Arc<ActionAuthority>,
         runtime: tokio::runtime::Handle,
+        browser_file: Option<super::browser_file::BrowserSequence>,
+        credentials: Option<Arc<SequenceCredentials>>,
     ) -> HostResult<DispatchedTask> {
         authority.check()?;
         let context = self
@@ -182,6 +316,10 @@ impl Host {
             })
             .cloned()
             .collect();
+        let sequence_files = sequence_file_bindings(&accepted.call, &binding)?
+            .into_iter()
+            .map(|file| file.source_ref)
+            .collect();
         let scope = Arc::new(TaskScope {
             actor: accepted.actor.clone(),
             operation: accepted.operation.clone(),
@@ -192,6 +330,9 @@ impl Host {
             configuration_digest,
             connection_session: connection_sequence.then(OnceLock::new),
             script_debugger,
+            sequence_files,
+            browser_file,
+            credentials,
         });
         self.inner
             .tasks
@@ -266,7 +407,7 @@ impl Host {
         let (script_debug, guard) = match params.intent {
             ScriptDebugIntent::Inspect => {
                 let operation_changes = self.inner.store.subscribe_operation_state_changes();
-                let reader = scope.delegate(self, None, Default::default())?;
+                let reader = scope.delegate(self, TaskDelegation::Read)?;
                 let stamp = self.inner.auth.capture_grants(&reader)?.ok_or_else(|| {
                     HostError::new(
                         "PERMISSION_DENIED",
@@ -370,7 +511,7 @@ impl Host {
             session_id: Some(source.session_id.clone()),
             session_epoch: Some(source.session_epoch),
         };
-        let actor = scope.delegate(self, None, Arc::default())?;
+        let actor = scope.delegate(self, TaskDelegation::Read)?;
         self.inner.auth.require(&actor, "content.read", &target)?;
         self.inner
             .streams
@@ -420,7 +561,7 @@ impl Host {
             session_epoch: Some(params.session_epoch),
         };
         let (actor, stamp) = blocking(move || {
-            let actor = scope.delegate(&host, None, Arc::default())?;
+            let actor = scope.delegate(&host, TaskDelegation::Read)?;
             let snapshot = host.inner.auth.snapshot(&actor)?;
             snapshot.require("content.read", &target)?;
             let stamp = snapshot.capture_grants().ok_or_else(|| {
@@ -501,9 +642,9 @@ impl Host {
             let result = async {
                 let check_host = host.clone();
                 let original = actor.clone();
-                let input = child.clone();
+                let mut input = child.clone();
                 let admission_queued = queued.clone();
-                let (delegated, call) = blocking(move || {
+                let (delegated, call, browser_file, credential) = blocking(move || {
                     let identity = check_host.inner.store.identity()?;
                     if input.instance_epoch != identity.instance_epoch {
                         return Err(HostError::new(
@@ -537,8 +678,42 @@ impl Host {
                             "Child does not match the original caller",
                         ));
                     }
-                    let delegated =
-                        scope.delegate(&check_host, Some(input.clone()), admission_queued)?;
+                    if let Some(credentials) = &scope.credentials {
+                        scope.authority.check()?;
+                        credentials.bind_child(&check_host, &scope.operation.target, &mut input)?;
+                    }
+                    let delegated = scope.delegate(
+                        &check_host,
+                        TaskDelegation::Invoke {
+                            admission: &input,
+                            queued: admission_queued,
+                        },
+                    )?;
+                    let browser_file = match &scope.browser_file {
+                        Some(upload) if input.action_id.as_str() == "transfer.file" => {
+                            let params: FileTransferParams = decode(&input.params)?;
+                            Some(super::browser_file::BrowserFileAdmission::Sequence(
+                                upload.source(&params.source_ref)?,
+                            ))
+                        }
+                        _ => None,
+                    };
+                    let credential = if input.action_id.as_str()
+                        == BuiltinAction::SessionTxCredential.action_id()
+                    {
+                        if scope.operation.target != input.target {
+                            return Err(confirmation_required());
+                        }
+                        Some(CredentialSendSource::SequenceSlot(
+                            scope
+                                .credentials
+                                .as_ref()
+                                .ok_or_else(confirmation_required)?
+                                .payload(&input)?,
+                        ))
+                    } else {
+                        None
+                    };
                     let call = Call {
                         protocol_version: input.protocol_version,
                         host_id: input.host_id,
@@ -556,10 +731,11 @@ impl Host {
                         execution_mode: Some(scope.operation.execution_mode),
                         workspace_startup: None,
                     };
-                    Ok((delegated, call))
+                    Ok((delegated, call, browser_file, credential))
                 })
                 .await?;
-                host.invoke(&delegated, call).await
+                host.invoke_with_sources(&delegated, call, browser_file, credential)
+                    .await
             }
             .await
             .map_err(|mut error| {
@@ -622,7 +798,8 @@ impl Host {
                             let prepare = read_host.clone();
                             let caller = scope.clone();
                             let (actor, query) = blocking(move || {
-                                let actor = caller.delegate(&prepare, None, Arc::default())?;
+                                let actor = caller
+                                    .delegate(&prepare, TaskDelegation::ReadOperation(&selector))?;
                                 let host_id = caller.operation.execution_host_id.clone();
                                 let query = Query {
                                     protocol_version: ProtocolVersion::V1_0,
@@ -684,6 +861,31 @@ impl Host {
             }
         })
     }
+    #[cfg(test)]
+    pub(super) async fn read_task_operation_for_test(
+        &self,
+        parent: &Id,
+        operation_id: &Id,
+    ) -> HostResult<Operation> {
+        let scope = self
+            .inner
+            .tasks
+            .lock()
+            .unwrap()
+            .get(parent)
+            .cloned()
+            .expect("active task scope");
+        self.get_task_operation(
+            scope,
+            OperationGetParams::ById {
+                operation_id: operation_id.clone(),
+                request_context: None,
+            },
+        )
+        .await
+        .result
+    }
+
     pub(super) async fn wait_task_children(&self, parent: &Id) -> bool {
         let mut changes = self.inner.store.subscribe_operation_changes();
         loop {

@@ -12,7 +12,7 @@ mod provenance;
 mod reader;
 mod ring;
 pub use reader::{PreparedRawBatch, RawSubscription};
-pub(crate) use ring::{Budget, Lease as RawMemoryLease};
+pub(crate) use ring::{Budget, Lease as RawMemoryLease, validate_settlement};
 use ring::{SourceEvent, SourceInner, SourceState};
 
 #[derive(Clone)]
@@ -544,5 +544,66 @@ mod capture_cursor_tests {
             h.host.streams().current_cursor(&old).unwrap_err().code,
             "EPOCH_MISMATCH"
         );
+    }
+
+    #[tokio::test]
+    async fn redacted_tx_reserves_its_range_between_public_writes() {
+        let h = Harness::new().await;
+        let target = h.open("redacted-tx").await;
+        let source = StreamSource(
+            h.host
+                .streams()
+                .source(&target.id, target.session_epoch.unwrap())
+                .unwrap(),
+        );
+        let first = h.send(&target).await;
+        let Some(ActionResult::Tx(first)) = first.result else {
+            panic!("Missing first write receipt");
+        };
+        let meta = source
+            .0
+            .state
+            .lock()
+            .unwrap()
+            .ring
+            .back()
+            .unwrap()
+            .meta
+            .clone();
+        let range = source.append_redacted_tx(meta, 3).unwrap();
+        let second = h.send(&target).await;
+        let Some(ActionResult::Tx(second)) = second.result else {
+            panic!("Missing second write receipt");
+        };
+        assert_eq!(range.start, first.byte_end);
+        assert_eq!(range.end, second.byte_start);
+        assert_eq!(range.end.get() - range.start.get(), 3);
+
+        let state = source.0.state.lock().unwrap();
+        let mut events = state
+            .ring
+            .iter()
+            .map(|event| event.wire(&source.0).unwrap());
+        let event = events
+            .find(|event| matches!(event.payload, RawPayload::Gap(_)))
+            .unwrap();
+        assert_eq!(
+            event.payload,
+            RawPayload::Gap(SourceGap {
+                reason: SourceGapReason::Redacted,
+                known_extent: true,
+                missing_event_range: None,
+                missing_byte_range: Some(DirectionalRange {
+                    direction: Direction::Tx,
+                    start: range.start,
+                    end: range.end,
+                }),
+                direction: Some(Direction::Tx),
+            })
+        );
+        assert!(matches!(
+            events.next().unwrap().payload,
+            RawPayload::TxIntent(_)
+        ));
     }
 }

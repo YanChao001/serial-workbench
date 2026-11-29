@@ -4,6 +4,8 @@ pub mod capture;
 mod capture_api;
 pub mod client_effects;
 pub mod clock;
+#[cfg(windows)]
+mod credential_store;
 mod derived;
 pub mod device;
 pub mod dispatch;

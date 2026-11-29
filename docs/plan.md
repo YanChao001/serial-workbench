@@ -12,7 +12,34 @@ PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段�
 
 PROTO-12、FUT-05 的真实配对回放收据位于 `.cache/protocol-learning/paired-replay-candidate-receipt.json`，候选为 `feature/protocol-learning@2d5a3e5`。DIAG-08 的首方冷启动、签名参考包和 M3 金样在 `feature/uart-waveform-import@ba5f443` 验过，收据在 `.cache/uart-waveform/cold-start-candidate-receipt.json`。两组候选的原生文件对话框、其他适用平台和正式发行待验，DIAG-08 另需现场仪器。
 
-AUTO-04 的配对长文件、凭据槽和混合序列候选在 `feature/recorded-command-sequence@140be7a4`。接续时按届时的主线重建首方自动化，并从主线保留实际交付的前版签名归档。隔离桌面及测试对端具备后复验。FUT-07 与 IO-15 的候选在 `feature/host-plugin-marketplace@b3557275`，公开目录待正式发行身份、公开评分及 HTTPS 端点。
+AUTO-04 在 `feature/recorded-command-sequence` 接续。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
+
+FUT-07 与 IO-15 的候选在 `feature/host-plugin-marketplace@b3557275`，公开目录待正式发行身份、公开评分及 HTTPS 端点。
+
+### AUTO-04 接续点
+
+2026-11-28 从 `feature/recorded-command-sequence` 接续 AUTO-04。文件回执在 `32f880f5` 修复，随后同步 `main@d4bcfd94` 并复验拆分上传、确切回执、Windows 凭据槽和多项式规则共用的首方包。逐项状态以账本为准。 [PR #117](https://github.com/YanChao001/serial-workbench/pull/117) · [需求账本](./feature-status.json)
+
+- 同步后的 Windows 候选通过 2,935 项 Vitest、18 项无头 Chromium、36 项固定 Node 及 8 项 Host 随包检查。固定 Node 26.13.0 的签名 Host 对照撤权、源拒绝、768 字节分块写入和独立 Raw。签名文件专项连续三次通过。混合凭据序列核对六笔写入，其中凭据正文在 Raw 中保留脱敏区间。升级从 `main` 的 0.1.11 原归档出发，核对启用、停用和卸载分别保留。0.1.12 的归档 SHA-256 为 `6c4a2c94a49a5ae5a963249b891e3c9e6442fcb98cef74af2cf0079c5f780cd7`。 [系统密钥专项](./acceptance.md#系统密钥槽的录制和重绑)
+
+- 已修复 Windows Rust 编译错误 `E0308` 和 `E0527`。加入自动化 0.1.10 前驱归档后，返回类型和缓存的数组长度均调整为 19。通过 `pnpm typecheck`、`pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json --noEmit`、`pnpm build` 和 `cargo build --locked -p serial-workbench --bin serial-workbench --no-default-features`，桌面程序已编译并链接。Host 首方归档与升级测试 8 项通过，序列与归档摘要的 Node 测试 23 项通过。
+- Windows 的固定 Node 26.13.0 和首方自动化 0.1.11 专项复现旧候选的 `NODE_ACTION_FAILED`。隔离失败库核对到文件子任务已写入 768 字节，父任务停在查询该子任务的回执。修复后，Host 在文件来源未获授权时拒绝接纳，获准后报告 3 步完成。独立 Raw 从两页逐字节核对 `FE`、偏移 1 开始的三个 256 字节块、`FD`，传输回执记录 768 字节接纳和 0 字节未知。本机收据为 `.cache/recorded-command-sequence/windows-signed-sequence-paged-raw.log`。通过 14 项 Host 文件传输回归、23 项固定 Node 回归、2,918 项 Vitest 和 20 项无头 Chromium。430×620 的定向浏览器回归另核对选择替换文件只在显式运行时提交精确引用，原序列保持便携。 [长文件专项](./acceptance.md#长文件范围的录制和重绑)
+- Windows 同源正式前端、固定 Node、Host、CLI、MCP 与真实配对 Chromium 复验通过。短 HEX 引用重放由独立 Raw 核对两笔写入，其中重新选择的文件是 `00 FF 3F 2B`。长文件在预览时零 TX，明确发送后从偏移 1 开始写入三个 256 字节块。生成的版本 2 序列保留槽名、偏移、长度和传输参数。收据和生成稿保留在 `.cache/recorded-command-sequence/windows-paired-e4d110e4c29445a0aab584ca5f8a9680/evidence-range-order/`。 [真实配对工作台](./acceptance.md#真实配对工作台专项)
+- 签名文件回执的父任务归属及交付前撤权专项通过。源授权有效时，后一序列仍无法读取前一序列的文件子任务回执。持住已准备的本次回执，确认该文件子任务真实成功后撤销原文件读取授予。父序列以 `PERMISSION_DENIED` 停止，子操作水位仍为 1，尾部发送未获接纳。本机收据为 `.cache/recorded-command-sequence/windows-signed-sequence-scope.log`。共享回执交付另复验了工作区撤权与插件停用。
+- 2026-11-29 的 Windows 配对验收重新导入下载的版本 2 序列，并编辑为两个文件槽。430×640 窄窗按 Enter 前没有上传或 TX，显式运行后一次封存上传承载两个槽。独立 Raw 核对 `FE`、偏移 1 的 768 字节、偏移 5 的 512 字节和 `FD`，共 7 笔确认写入。修复了配对文件传输接纳后、结算前查询偶发 `NOT_FOUND`。通过 2,920 项 Vitest、20 项无头 Chromium 和完整配对套件。桌面原生选择器、系统密钥、实物线路、其他平台与发行继续验收。 [长文件专项及本机收据](./acceptance.md#长文件范围的录制和重绑)
+- 配对长文件实现保存在本地候选 `d1c0db599256009845036333043042d387939ac5`。系统密钥基础通过 Windows 合成凭据、Raw 区间和 31 项录制完整性回归。本机记录在 `.cache/recorded-command-sequence/windows-credential-foundation-6c3ada17be8b421a8fac1158dfb906ca/`。本地 `1db589cedfffe9e6d972bcb3e669941906af25d6` 接通本机确认的凭据发送。四项 Windows 测试核对真实本机 Control IPC、对端实际字节、未知写入范围、派发前撤权和同键重查。Raw 与操作数据库均省略样本正文。通过 3 项 Raw、16 项 Rust 契约、13 项前端回归、桌面编译检查与绑定复核。工作台凭据创建与绑定、录制和签名重放继续接线。 [系统密钥专项](./acceptance.md#系统密钥槽的录制和重绑) · [宽窄草稿](./ui-design.md#凭据发送与序列重绑auto-04sec-05)
+- 2026-11-29 本地候选 `03c0f050` 接通工作台按名称创建、本机选择和显式确认凭据发送。共用 Windows 凭据提供端验证同名同值重试、同名异值拒绝和创建锁。真实 Host 用同一创建接口保存合成样本，经本机 Control IPC 确认，独立对端核对实际字节。通过 5 项 Windows 原生测试、23 项无头 Chromium、109 项 Vitest、桌面编译和契约生成复核。 [专项验收及收据](./acceptance.md#系统密钥槽的录制和重绑)
+- 本地候选 `1bef0d7` 从连续的已确认写入录出版本 3 草稿。普通首帧和尾帧之间只保存凭据槽名和写入期限，导出省略本机名称和样本正文。114 项定向 Vitest 与 17 项无头 Chromium 通过，另复验 3 项凭据界面用例。 [系统密钥专项](./acceptance.md#系统密钥槽的录制和重绑)
+- 首方自动化 0.1.12 接通本机重绑、独立确认和同键重查。18 项无头 Chromium 和 114 项定向 Vitest 通过，覆盖缺失绑定零写入、确认焦点及接纳回执丢失。固定 Node 和归档核对共 24 项通过。Host 接纳前检查全部槽位，子请求由 Host 固定对应会话修订，避免事务租约推进修订后沿用旧值。真实 Windows Control IPC 核对第二槽缺失时零写入，独立模拟对端核对首帧、替换凭据帧、尾帧和同键重查。8 项首方归档测试及签名脚本和长文件序列专项通过。SEC-05 软件记为进行中。隔离桌面、物理对端、其他适用平台和发行继续验收。 [系统密钥专项](./acceptance.md#系统密钥槽的录制和重绑) · [需求账本](./feature-status.json)
+- 产品候选 `6a81d4f4` 的同源 Host、CLI、MCP 和生产前端通过完整真实配对 Chromium。版本 2 重绑仍以一次上传按范围形成七笔 TX。版本 3 可在浏览器预览，独立 Raw 核对零写入，浏览器未增加交接帧。Host 正常退出。 [系统密钥专项及收据](./acceptance.md#系统密钥槽的录制和重绑)
+- Windows 签名凭据序列追加取消和撤权复验。模拟后端暂缓凭据子写入回执，确认父序列待写入真实结算后分别取消或中断。原凭据写入保留确认范围，尾帧无接纳，事务租约到期。同键找回原终态，旧修订新请求拒绝。SQLite 和 WAL 脱敏检查、4 项本机凭据回归及 Host Clippy 通过。 [系统密钥专项及收据](./acceptance.md#系统密钥槽的录制和重绑)
+- Windows 专项追加签名凭据序列的 `.swbr` 录制。普通客户端通过真实 IPC 开始和封存录制，容器核对 5 条记录、两笔普通 TX 及 `[1, 9)` 脱敏区间，扫描确认目录文件省略合成凭据字节、Base64 和本机名称。隔离原生桌面、实际对端、诊断导出及其他适用平台继续验收。 [系统密钥专项及收据](./acceptance.md#系统密钥槽的录制和重绑)
+- Windows 签名凭据序列通过会话换代复验。真实 IPC 关闭并重开同一模拟原生端口，旧确认返回 `EPOCH_MISMATCH`，独立对端写入数和新代次 Raw 游标均保持原值。取得新的代次、修订和游标后重新确认，模拟对端精确收到三帧。 [系统密钥专项及收据](./acceptance.md#系统密钥槽的录制和重绑)
+- Windows 无头诊断导出复现并修复分组 HEX 凭据的部分遮蔽。10 项原生诊断和共享脱敏测试与 7 项诊断页 Vitest 通过。导出与预览字节一致，源日志和相邻状态字段保留。隔离原生桌面、物理对端、其他适用平台和发行验收仍需当前候选收据。 [诊断专项及收据](./acceptance.md#桌面诊断包diag-06)
+- Windows 候选 `7b4c01f` 通过前端生产构建、桌面程序开发构建及 Host 和桌面 Clippy。候选提交和可执行文件 SHA-256 记录在 `.cache/recorded-command-sequence/windows-diagnostics-credential-desktop-build.log`。真实桌面专项需要隔离环境或安排前台时段。本机可见 `COM5`，实机发送需先确认已接线的测试对端。 [桌面边界](./testing.md#桌面边界) · [系统密钥专项](./acceptance.md#系统密钥槽的录制和重绑)
+- 版本 3 混合序列通过 Windows 本机回归。11 项录制 Vitest 和 18 项无头 Chromium 核对文件与凭据一起录制、重绑、导出和同键重查。固定 Node 签名 Host 在文件授权前零写入，授权后模拟原生对端收到首帧、凭据帧、偏移 1 开始的三个文件块和尾帧。Raw 保留五笔普通 TX 与一个凭据脱敏区间，文件回执确认 768 字节接纳。隔离原生桌面和已接线对端仍待实测。 [混合序列专项及收据](./acceptance.md#系统密钥槽的录制和重绑)
+- `7588698d` 保留首次混合序列证据。隔离桌面、可用测试对端、其他适用平台与发行按 PR #117 的集成候选接续。
+- 连接响应另保存在 `fix/connection-responsiveness` 的 `7fe53f51`，候选已通过本地复验，待公开仓库推送授权后按 PR 流程合入。
 
 ### Windows 本地验收优先
 
@@ -26,11 +53,13 @@ AUTO-04 的配对长文件、凭据槽和混合序列候选在 `feature/recorded
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. PROTO-16 已完成上列 Windows 本地验收，按专项补齐剩余适用验收。AUTO-04 按本机接续点补验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [手工发送录制专项](./acceptance.md#手工发送录制auto-04)
+1. AUTO-04 在当前分支复验重签的首方自动化包、实际前版升级和文件与凭据混合序列。PROTO-16 按专项补齐剩余适用验收。 [手工发送录制专项](./acceptance.md#手工发送录制auto-04) · [字段标定专项](./acceptance.md#字段标定proto-16)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
 ### 本轮交付与验收
+
+- AUTO-04 工作分支候选 `0509d236` 已将明确确认的发送历史重发和桌面、配对浏览器的文件传输提交接入录制。通过 16 项无头 Chromium 和 21 项 Vitest，覆盖关传输工具后等待原操作封卷、生成保留范围和时序参数的版本 2 草稿，以及浏览器交接保留会话修订。该分支的 14 项真实 Host 文件传输回归核对偏移 1 的 768 字节范围分三块写入，及其他发送预留打断 TX 连续性的判定。文件重绑、签名执行器、系统密钥引用与真实配对、隔离原生、实机和适用平台验收仍待补齐。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117) · [长文件专项](./acceptance.md#长文件范围的录制和重绑)
 
 - AUTO-03 的 M4 本机 JS/TS 调试交付断点、暂停位置、单步、调用栈及有界变量预览。Windows 产品候选 `541afd74` 通过 22 项 Node、17 项 Host 连接回归、真实签名 Host 专项、7 项无头 Chromium 和 2,917 项 Vitest。真实 Host 核对 TS 第 3 行到第 4 行单步、暂停时独立 Raw 读取、旧暂停版本和其他业务身份拒绝。取消和撤权后 worker 存活数均为 0，排队快照失效，Raw 仅有原普通脚本的 `00 FF`。Node 专项核对暂停期间相邻任务与插件管理。工作台回归覆盖英文宽窗、中文窄窗、继续等待、键盘焦点和撤权晚结果。调试隔离可用 Virtual Echo 验证，实机收发归 AUTO-01。隔离原生桌面、其他适用平台、M5 外部语言和正式发行待验。 [交付 PR #116](https://github.com/YanChao001/serial-workbench/pull/116) · [调试专项](./acceptance.md#用户脚本调试auto-03)
 

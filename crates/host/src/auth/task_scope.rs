@@ -8,6 +8,7 @@ pub(crate) struct TaskAuthority {
     pub execution_mode: ExecutionMode,
     pub scope: Target,
     pub opened_session: Option<Target>,
+    pub bound_transfer_source: Option<Target>,
     pub host_api: Vec<NodeHostApiScope>,
     pub inherited: Option<Arc<TaskAuthority>>,
     pub admission_queued: Arc<std::sync::atomic::AtomicBool>,
@@ -43,6 +44,10 @@ impl TaskAuthority {
         (self.check)()?;
         if let Some(parent) = &self.inherited {
             parent.require(permission, target)?;
+        }
+        // 只有签名序列的文件子任务及其专用回执查询携带已绑定来源。
+        if permission == "content.read" && self.bound_transfer_source.as_ref() == Some(target) {
+            return Ok(());
         }
         self.check_target_scope(target)?;
         if !self.host_api.iter().any(|scope| {
@@ -130,6 +135,7 @@ mod tests {
             execution_mode: ExecutionMode::Independent,
             scope,
             opened_session: None,
+            bound_transfer_source: None,
             host_api: Vec::new(),
             inherited,
             admission_queued: Arc::default(),

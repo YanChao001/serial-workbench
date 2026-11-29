@@ -258,4 +258,36 @@ mod tests {
                 .is_empty()
         );
     }
+
+    #[test]
+    fn diagnostics_export_omits_the_entire_formatted_credential() {
+        let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let source = directory.path().join("app.log");
+        let destination = directory.path().join("diagnostics.json");
+        let prefix = "[2026-11-29][12:00:00][WARN][frontend] ";
+        let hex = "3E 7C 52 A4 C9";
+        let base64 = "PnxSpMk=";
+        let source_text = format!(
+            "{prefix}credential={hex} status=failed\n{prefix}credential=\"{base64}\" status=failed\n"
+        );
+        std::fs::write(&source, &source_text).unwrap();
+        let preview = serde_json::to_string_pretty(&serde_json::json!({
+            "formatVersion": "0.1",
+            "recentLogs": collect_log_tail(&source).unwrap(),
+        }))
+        .unwrap();
+        save_text_content_with_picker(&preview, 512 * 1024, || {
+            diagnostics_destination(destination.clone()).map(Some)
+        })
+        .unwrap();
+
+        let exported = std::fs::read_to_string(destination).unwrap();
+        assert_eq!(exported, preview);
+        let report: serde_json::Value = serde_json::from_str(&exported).unwrap();
+        assert_eq!(
+            report["recentLogs"].as_str().unwrap(),
+            format!("{prefix}credential=[redacted] status=failed\n").repeat(2)
+        );
+        assert_eq!(std::fs::read_to_string(source).unwrap(), source_text);
+    }
 }

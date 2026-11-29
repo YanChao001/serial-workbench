@@ -280,6 +280,10 @@ function recordWire(socket, direction) {
       type: body.type,
       method: body.request?.method,
       action: body.request?.params?.actionId,
+      ...(body.request?.method === "browser.fileHandoff" && {
+        handoff: body.request.params.kind,
+        handoffMatchesCall: requestId === body.request.params.call?.requestId,
+      }),
       result: body.reply?.result?.kind,
       operation: body.reply?.result?.operation?.state,
       scope: body.delta?.cursor?.scopeId,
@@ -603,7 +607,13 @@ try {
     readRaw,
     source: firstExport,
     output,
+    handoffs: () => frames.filter(({ handoff }) => handoff !== undefined),
   });
+  await writeFile(
+    join(output, "manual-recording-receipt.json"),
+    JSON.stringify(manualRecording, null, 2) + "\n",
+    { flag: "wx" },
+  );
   await expect
     .poll(async () => {
       const { result } = await query("device.refresh", hostTargetPath);

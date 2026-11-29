@@ -425,7 +425,7 @@ UTC 预览 [武装] [停止]                 [次数] [发送字节 / 载入]
                                 实际回执
 ```
 
-打开可写会话，在发送区选择「录制手工发送」，明确开始后手工发送一段普通字节。从接收区选取连续 HEX 字节，先预览并取消，再打开预览并明确确认。停止录制并检查完整回执计数，在命令序列中预览相同的 HEX、写入期限和有证据的等待。单次写入期限超出 5 秒时，录制保留已确认前缀。等待用工作台观察到完整写入后到下次手工提交的单调时钟，线级时序继续用实际线路采样核对。预览、另存和运行分别触发。生成到编辑器前后的未保存内容受同一离开流程保护。独立对端验收记录原始 TX 和发送顺序。
+打开可写会话，在发送区选择「录制手工发送」，明确开始后手工发送一段普通字节。从接收区选取连续 HEX 字节，先预览并取消，再打开预览并明确确认。再在发送历史预览一条旧发送，确认重发前没有新增写入。明确确认重发后，以本次写入的回执加入录制。停止录制并检查完整回执计数，在命令序列中预览相同的 HEX、写入期限和有证据的等待。单次写入期限超出 5 秒时，录制保留已确认前缀。等待用工作台观察到完整写入后到下次手工提交的单调时钟，线级时序继续用实际线路采样核对。预览、另存和运行分别触发。生成到编辑器前后的未保存内容受同一离开流程保护。独立对端验收记录原始 TX 和发送顺序。
 
 用 `pnpm test src/features/workbench/manual-send-recording.test.ts src/features/workbench/send-history.test.tsx` 核对完整回执、顺序、缺失证据、写入交错及等待上限。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts e2e/browser/receive-context.spec.ts --workers 1` 核对录制稿、选区取消、精确修订和显式运行。真实配对浏览器沿用本章的 `e2e/paired-browser.mjs`。先用 CLI 核对取消选区预览后仅有原手工 TX，再确认发送两字节并立即关闭预览，观察录制仍保留两项真实回执。复核草稿的发送顺序、写入期限和选区 HEX，显式运行后用独立 Raw 读数核对新增两次 TX。`receipt.json` 的 `manualRecording` 保存证据。用 `node --test scripts/command-sequence.test.mjs` 核对执行器使用指定写入期限，旧定义沿用默认期限。首方自动化 0.1.2 保留 0.1.0、0.1.1 作为可验证前驱。其他手工动作、系统密钥解析和长文件动作继续按同项验收。
 
@@ -457,6 +457,48 @@ recorded_send_2                   recorded_send_2
 重新打开带引用的 JSON 后，用文件选择器为其中一项绑定含 00 和 FF 的短文件。复验取消、257 字节越界、重新导出、输入清空以及显式运行后的独立 Raw TX。序列不包含本地文件路径，打开时由用户重新选择。`receipt.json` 中的 `manualRecording.selectedFileHex` 记录独立 TX 已核对的四字节样本。无头回归持住已选文件的读取，关窗后重新导入同一引用，再释放旧读，核对新窗口仍缺输入且没有 Host 接纳。桌面原生文件选择器沿用隔离环境的原生窗口验收。
 
 为含输入引用的发送步骤配置三个重试帧，其中一个由普通变量展开为 `00`。打开草稿能预览全部重试，输入绑定为 `00` 后定位到冲突的重试帧并禁用运行。改用不同的输入后，显式运行只提交一次，Host 入参包含实际绑定值。配对验收先通过独立 Raw 端确认冲突期间没有新增 TX，再由 Virtual Echo 返回预期应答，核对实际文件字节及匹配后没有多发重试帧。
+
+#### 长文件范围的录制和重绑
+
+命令序列宽窗仍用「序列定义」和「执行预览」两栏。预览中每个文件槽按名称显示偏移、长度和写入期限，临时绑定在同一槽内。窄窗按定义、文件操作、槽位、预览和运行纵排。取消选择保留原绑定，换定义或关窗清除各次运行的文件选择。
+
+文件传输专项用一个 770 字节文件，从偏移 1 发送 768 字节，按 256 字节分块。用 `cargo test --locked -p serial-workbench-host --test file_transfer -- --test-threads=1` 核对实际写入的三个分块、封卷首尾页和原 TX 区间。另在首块阻塞时接纳一笔普通发送，核对整段文件的物理写入独占保持，但首尾 TX 跨度含其他请求的预留位置。录制遇这种证据只保留前缀。用 `pnpm exec vitest run src/features/workbench/manual-send-recording.test.ts` 检查生成的版本 2 定义只含槽位、偏移、长度和时序参数。无头工作台检查窄窗预览、导出和未绑定零写入。使用 `pnpm test:ui e2e/browser/command-sequence.spec.ts e2e/browser/transfer-progress.spec.ts --workers=1` 从传输表单确认同样的范围，关窗时丢弃表单草稿，停止录制后等待原操作封卷，核对文件槽位和确切参数。
+
+完整重绑验收须从实际传输入口录制，另存并重开，将另一份满足范围的文件选入同一槽位。确认前用独立 Raw 核对零写入，显式运行后核对文件写入子任务、偏移和三个实际分块。另验缺文件、文件长度不足、版本过期、关闭后晚结果和中途取消。原生选择器、配对文件交接、系统密钥及实物线路按各自路径取证。
+
+签名 Host 回执专项复用固定 Node 资源根 `SWB_NODE_RUNTIME_TEST_ROOT`。运行 `cargo test --locked -p serial-workbench-host --lib native_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --nocapture --test-threads=1`。文件来源无读取权时，序列在接纳前返回 `PERMISSION_DENIED`。授权后以同一会话执行 `FE`、文件范围、`FD`，查询父子记录和 768 字节接纳回执，再从独立 Raw 按游标读完所有页，逐字节核对两个普通发送和三个文件分块。第二次执行在源授权有效时查询前一序列的文件回执，期望 `PERMISSION_DENIED`。再在本次文件子任务回执交付前撤权，核对原文件子任务终态仍为成功，父任务以 `PERMISSION_DENIED` 停止，尾部 `F1` 的发送未接纳。
+
+实际配对录制和重绑沿用 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP>`。同源 Host 相邻放置固定 Node 资源。独立 CLI 从录制前的游标核对浏览器预览零 TX，显式发送后同一操作留下三个分块。停止录制后下载 `manual-file-range-sequence.json`，重新导入并核对偏移、长度、时序和文件槽。编辑时添加第二槽和首尾字节。分别选择两份替换文件，核对预览没有任何上传或 TX。用键盘显式运行，检查只有一次 `begin`、`append`、`seal` 和 `submitSequence`，后者与内部调用共用请求 ID。独立 Raw 逐字节核对 `FE`、第一槽 `[1, 769)` 的三个分块、第二槽 `[5, 517)` 的两个分块和 `FD`。`manual-recording-receipt.json` 保留事件号、操作 ID、范围、分块长度和 SHA-256。完整配对套件通过时，`receipt.json` 同时记录 Host 的正常退出结果。
+
+2026-11-29 的 Windows 签名 Host 与配对 Chromium 通过完整配对套件。两个文件槽合计 1,280 字节，加上首尾两次普通发送，共 7 笔确认写入。本机收据和宽窄窗截图在 `.cache/recorded-command-sequence/paired-multi-slot-079a8000afa94e428f76ca778801575b/evidence-verified/`。另用 `cargo test --locked -p serial-workbench-host --test browser_pairing` 回归进行中的浏览器文件回执、跨连接上传拒绝、同键查回和撤权回收。
+
+#### 系统密钥槽的录制和重绑
+
+先运行 `cargo test --locked -p serial-workbench-host --lib credential_store::tests -- --test-threads=1`。Windows 测试以独有名称创建并清理合成系统凭据。真实本机 IPC 核对普通连接拒绝、用户控制连接接纳与客户端原身份。隔离 Host 对端回查完整写入和部分未知范围，检查缺失、跨 Host、修订冲突、派发前撤权时无凭据写入，同键查回只用原回执。Raw 和操作数据库用字节及 Base64 检查样本正文；存在 WAL 时同样检查。当前 Windows 本机证明保留在 `.cache/recorded-command-sequence/windows-confirmed-credential-retest.log`。
+
+`cargo test --locked -p serial-workbench-ipc --lib serial_credentials::tests -- --test-threads=1` 使用私有 profile 验证创建锁、同名同值重试和同名异值拒绝。Host 用例再从同一原生创建接口保存测试凭据，经真实 Control IPC 显式确认，并由独立测试对端核对实际写入。两部分日志为 `.cache/recorded-command-sequence/windows-named-credential.log`。
+
+`pnpm test:ui e2e/browser/credential-send.spec.ts --workers=1` 用桌面桥接夹具验证英文宽窗和中文窄窗。遮罩输入只进入保存命令，保存后清空。凭据名称、端口、代次与时限进入发送确认，返回和重新预览期间均零次写入。模拟接纳回执丢失后，重查复用原请求 ID，夹具记录一次写入。模拟 Host 保留未知终态时，界面显示 1 字节已接纳和 1 字节未确认，确认面退出且原请求只派发一次。窗口截图和回归结果保留在 `.cache/recorded-command-sequence/credential-workbench-ui/`。本机真实窗口按原生桌面门禁复验。
+
+`pnpm test:ui e2e/browser/credential-send.spec.ts e2e/browser/command-sequence.spec.ts --workers=1` 使用桌面桥接夹具，从同一会话依次发送普通首帧、凭据帧和普通尾帧。三个回执确认后，生成稿按顺序显示两条普通帧和一个带写入期限的凭据槽。保存的 JSON 与预览稿一致，省略本机名称、HEX 和 Base64 正文。预览和导出期间没有额外写入或序列提交。截图与结果在 `.cache/recorded-command-sequence/credential-recording-ui-retest/`。定向 Vitest 核对回执乱序、未知写入截停及非法凭据槽字段。
+
+重绑用例在 430×620 的无头窗口录入每槽的本机名称。进入确认页前禁止接纳，确认页初始焦点在「返回」。缺失引用得到拒绝，夹具记录零写入。换为另一凭据后模拟丢失提交回执，重查使用原请求 ID、游标、已选引用和会话修订。夹具记录一次序列执行，定义保持便携。18 项界面回归在 `.cache/recorded-command-sequence/credential-rebind-ui/`，凭据界面复验及窄窗截图在 `.cache/recorded-command-sequence/credential-rebind-final-ui/`。固定 Node 26.13.0 的命令序列与签名产物测试核对只越过本次确切 TX 缺口、相邻缺口截停、未确认凭据写入截停和当前归档摘要。收据在 `.cache/recorded-command-sequence/node-signed-credential-sequence.log`。
+
+设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为已验证的 Windows Node 26.13.0 分发根目录，运行 `cargo test --locked -p serial-workbench-host --lib windows_signed_credential_sequence -- --ignored --nocapture --test-threads=1`。隔离 Host 随包加载签名自动化，从真实本机 Control IPC 使用 Windows 系统凭据。普通连接、跨 Host 引用及第二个槽缺失均在写入前拒绝。模拟原生传输对端核对普通首帧、替换后的凭据帧和普通尾帧。独立 Raw 读者看见两笔普通 TX 及唯一的凭据区间。删除样本凭据后同键查回原操作，替换同键绑定返回冲突。最终收据在 `.cache/recorded-command-sequence/windows-signed-credential-control-ipc-retest.log`。
+
+同一用例分别在凭据子写入已进入后端、实际回执仍等待时提交用户取消或撤销该会话的写入授权。取消回执先报告父操作「取消中」，两个场景均等子写入结算。后端报告已接纳后，保留子写入的完整范围，父操作分别结算 `CANCELLED` 和 `PERMISSION_DENIED`，持有的事务租约到期，尾帧无接纳。独立对端与 Raw 核对首帧及唯一凭据区间。同键重查回到原终态，旧会话修订的新请求被拒绝。SQLite 和存在的 WAL 中均无合成凭据字节、Base64 或本机名称。收据在 `.cache/recorded-command-sequence/windows-signed-credential-interruption.log`。
+
+录制用例由本机控制身份登记 `.swbr` 目标，获准的普通客户端经真实 IPC 开始和停止 Raw 录制。等签名序列结算并完成录制封存后，用容器验证器检查 5 条记录和完整封存状态。精确读回两笔普通 TX 及 `[1, 9)` 的 TX 脱敏区间。容器可完整校验，源连续性按脱敏缺口标记，普通写入均已结算。逐条记录及目录文件均无合成凭据字节、Base64 或本机名称。收据在 `.cache/recorded-command-sequence/windows-signed-credential-capture.log`。
+
+会话换代用例由普通客户端经真实 IPC 关闭、重开同一模拟原生端口，核对会话 ID 保持原值、代次递增。重开前生成的确认在新代次返回 `EPOCH_MISMATCH`，独立对端写入数和新代次 Raw 游标均保持原值。取得新修订、配置修订和 Raw 起点后显式确认，独立对端核对普通首帧、凭据帧和普通尾帧。收据在 `.cache/recorded-command-sequence/windows-signed-credential-session-epoch.log`。
+
+换代回归再以版本 3 混合序列复验。录制模型的单测用普通帧、凭据、文件范围和尾帧的连续回执生成 JSON，文件槽保留偏移 1 和长度 768，草稿省略本地文件引用和操作标识。18 项无头 Chromium 中的组合用例核对文件与凭据都绑定后才能确认，导出省略本地绑定，接纳响应丢失后原请求保留两个绑定。Windows 固定 Node 签名执行器经真实 Control IPC 接受混合确认。文件未获读取授权时返回 `PERMISSION_DENIED`，模拟对端和 Raw 没有新增写入。授予该文件的读取权限后，以同一请求发送首帧、凭据帧、三个 256 字节文件块和尾帧。文件子回执属于本次父任务，接纳 768 字节，未知 0 字节。独立 Raw 核对五笔普通 TX 和凭据的 `[1, 9)` 脱敏区间。同键重查返回同一操作，模拟对端仅收到六笔写入。收据为 `.cache/recorded-command-sequence/windows-mixed-recording-unit.log`、`.cache/recorded-command-sequence/windows-mixed-sequence-ui.log` 和 `.cache/recorded-command-sequence/windows-signed-mixed-sequence.log`。
+
+Windows 日志尾部与保存回归另核对分组 HEX 和带引号 Base64 凭据的脱敏。用合成样本从磁盘读取日志尾部并原子写出 JSON，检查保存的字节与预览相同，两个凭据字段完整遮蔽，状态字段和源日志保留。见[桌面诊断包](#桌面诊断包diag-06)的修复前后收据。
+
+生产前端、Host、CLI、MCP 和固定 Node 的真实配对复验以 `6a81d4f4` 为产品候选。长文件重绑仍以一次上传发出七笔匹配范围的 TX。配对浏览器能预览版本 3 并提示在本机桌面端重绑。浏览器无名称绑定字段，运行按钮不可用，独立 CLI Raw 和交接信封核对预览零写入、零新增上传。Host 正常退出。证据在 `.cache/recorded-command-sequence/windows-paired-automation-012-e61561c61ca44b9a8d05d0026d963539/evidence/`。
+
+隔离原生桌面和物理对端复验使用本机临时凭据。从工作台依次发送普通首帧、凭据帧和普通尾帧，停止录制并保存。核对生成稿只保留槽名、顺序和写入期限，预览时没有读取实际凭据或派发写入。重新打开草稿后先以缺失和其他 Host 的引用确认零写入，再绑定同一 Host 的另一项合成凭据。显式运行后由对端核对两个普通帧及替换后的凭据帧，Raw 中间只保留对应 TX 区间的 `redacted` 缺口。检查导出序列、录制文件和诊断省略出站样本的正文及编码形式。另验会话换代、撤权、取消与同键重查，并用新的 Host 复验原引用需要重新绑定。
 
 ### 测试用例与断言（AUTO-05）
 
@@ -1171,6 +1213,8 @@ HEX 草稿或自定义行尾输入奇数个数字、非法字母及补充平面�
 在诊断页展开报告，核对 JSON 包的 `formatVersion`、采集时间、系统名称和架构、应用与 Tauri 版本、已提交配置修订和日志尾部。保存并逐字节比对预览。用独立 profile 的应用日志核对记录首行的配对码与凭据脱敏，以及截断半行和续行的排除。取消系统保存后可以重试，保存使用本次预览，源日志保持原样。真实对话框按桌面边界安排。
 
 Windows 签名终端原生专项在独立 runner 的同一桌面应用中使用真实对话框保存诊断包。候选 `358265d` 已核对当前语言、格式版本、对话框归属、操作后焦点和预览字节。`diagnostics-export.json` 收据记录选择路径、长度和摘要。 [Windows 专项收据](https://github.com/YanChao001/serial-workbench/actions/runs/45180993433/artifacts/14822645595)
+
+Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断导出中保留后续字节。修复后，5 项诊断和 5 项共享脱敏测试通过，核对写入字节与预览相同，凭据正文全部遮蔽，状态字段及源日志保留。7 项诊断页 Vitest 另核对预览、复制与保存的前端接线。修复前后收据为 `.cache/recorded-command-sequence/windows-diagnostics-credential-before.log` 和 `.cache/recorded-command-sequence/windows-diagnostics-credential-after.log`，前端收据为 `.cache/recorded-command-sequence/windows-diagnostics-credential-ui.log`。真实对话框继续随当前候选复验。
 
 ### 文件传输进度（XFER-04）
 

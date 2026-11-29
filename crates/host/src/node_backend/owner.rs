@@ -80,7 +80,8 @@ enum Command<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         script_breakpoints: Option<&'a [u32]>,
     },
-    ScriptDebugCommand {
+    #[serde(rename = "script_debug_command")]
+    ScriptDebug {
         request_id: U64,
         action_request_id: U64,
         command: &'a ScriptDebugCommand,
@@ -751,7 +752,7 @@ impl Owner {
         for (id, debugger, command) in commands {
             let request_id = self.next()?;
             let effect_started = self.effect_started;
-            let sent = self.send(Command::ScriptDebugCommand {
+            let sent = self.send(Command::ScriptDebug {
                 request_id,
                 action_request_id: id.into(),
                 command: &command,

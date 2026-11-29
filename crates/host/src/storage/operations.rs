@@ -352,7 +352,7 @@ impl Database {
         digest: &Digest,
         commit: impl FnOnce(Transaction<'_>) -> HostResult<()>,
     ) -> HostResult<Acceptance> {
-        self.accept_with_metadata(actor, call, digest, None, None, commit)
+        self.accept_with_metadata(actor, call, digest, Some(&call.target), None, commit)
     }
     pub(super) fn accept_plugin(
         &mut self,
@@ -361,6 +361,7 @@ impl Database {
         digest: &Digest,
         plugin: &super::plugin_operations::PluginOperation,
         startup_revisions: Option<[(Id, U64); 2]>,
+        commit: impl FnOnce(Transaction<'_>) -> HostResult<()>,
     ) -> HostResult<Acceptance> {
         plugin.validate_call(call)?;
         self.accept_with_metadata(actor, call, digest, None, Some(plugin), |transaction| {
@@ -368,7 +369,7 @@ impl Database {
                 let revisions = startup_revisions.ok_or_else(unavailable)?;
                 check_workspace_startup(&transaction, selection, &revisions)?;
             }
-            commit_operation(transaction)
+            commit(transaction)
         })
     }
     fn accept_with_metadata(
@@ -1233,6 +1234,7 @@ fn queued_action(action: &str) -> bool {
     matches!(
         action,
         "session.tx"
+            | "session.txCredential"
             | "session.configure"
             | "session.control"
             | "session.break"

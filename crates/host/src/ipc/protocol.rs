@@ -110,8 +110,10 @@ pub(super) fn validate_request(
                     "File handoff requires a paired browser Control connection",
                 ));
             }
-            let BrowserFileHandoffParams::Submit { call, .. } = params else {
-                return Ok(());
+            let call = match params {
+                BrowserFileHandoffParams::Submit { call, .. }
+                | BrowserFileHandoffParams::SubmitSequence { call, .. } => call,
+                _ => return Ok(()),
             };
             (
                 &call.actor_id,
@@ -176,6 +178,30 @@ pub(super) fn validate_request(
                 return Err(HostError::new(
                     "PERMISSION_DENIED",
                     "Script confirmation requires local user control",
+                ));
+            }
+            if &params.call.request_id != outer_id {
+                return Err(invalid());
+            }
+            return params.call.target.validate();
+        }
+        RpcRequest::SendConfirmedCredential(params) => {
+            if !context.actor.is_user_control() || context.browser_stopped.is_some() {
+                return Err(HostError::new(
+                    "PERMISSION_DENIED",
+                    "Credential confirmation requires local user control",
+                ));
+            }
+            if &params.call.request_id != outer_id {
+                return Err(invalid());
+            }
+            return params.call.target.validate();
+        }
+        RpcRequest::RunConfirmedCredentialSequence(params) => {
+            if !context.actor.is_user_control() || context.browser_stopped.is_some() {
+                return Err(HostError::new(
+                    "PERMISSION_DENIED",
+                    "Credential sequence confirmation requires local user control",
                 ));
             }
             if &params.call.request_id != outer_id {

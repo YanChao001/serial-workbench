@@ -1,10 +1,16 @@
 import { createContext, useContext } from "react";
 import type { HostConnection } from "@/lib/host-client";
-import type { BrowserFileProgress } from "@/lib/browser-file-transfer";
+import type {
+  BrowserFileProgress,
+  BrowserSequenceDraft,
+} from "@/lib/browser-file-transfer";
 import type { ReceiveIdleMs } from "@/lib/receive-history";
 import type {
   ConnectionSequenceIntent,
   LocalScriptIntent,
+  LocalCredentialIntent,
+  LocalCredentialSequenceIntent,
+  LocalCredentialSave,
   ConnectionSequenceIntentResult,
   FileResourceRole,
   SelectedFileResource,
@@ -40,6 +46,7 @@ import type {
   Operation,
   OperationInput,
   OperationSummary,
+  WorkspaceCredentialReference,
   ScriptDebugIntent,
   ScriptDebugResult,
   RebindParams,
@@ -153,8 +160,22 @@ export type CommandLibraryAccess = {
 
 export type HostContextValue = {
   commandLibrary?: CommandLibraryAccess;
+  credential?: {
+    save(
+      intent: LocalCredentialSave,
+      signal: AbortSignal,
+    ): Promise<WorkspaceCredentialReference>;
+    send(
+      intent: LocalCredentialIntent,
+      signal: AbortSignal,
+    ): Promise<Operation>;
+  };
   runConfirmedScript?(
     intent: LocalScriptIntent,
+    signal: AbortSignal,
+  ): Promise<Operation>;
+  runConfirmedCredentialSequence?(
+    intent: LocalCredentialSequenceIntent,
     signal: AbortSignal,
   ): Promise<Operation>;
   scriptDebug?(
@@ -175,9 +196,20 @@ export type HostContextValue = {
       draft: Omit<FileTransferParams, "sourceRef">,
       report: (progress: BrowserFileProgress) => void,
       signal: AbortSignal,
+      expectedRevision?: string,
     ): Promise<Operation | null>;
     recover(signal: AbortSignal): Promise<Operation | null>;
     hasPending(): boolean;
+  };
+  browserSequence?: {
+    send(
+      target: Target,
+      draft: BrowserSequenceDraft,
+      report: (progress: BrowserFileProgress) => void,
+      signal: AbortSignal,
+    ): Promise<Operation | null>;
+    recover(target: Target, signal: AbortSignal): Promise<Operation | null>;
+    hasPending(target: Target): boolean;
   };
   refresh(options?: { enumerateDevices?: boolean }): Promise<void>;
   metrics(signal?: AbortSignal): Promise<HostMetrics>;
@@ -309,7 +341,7 @@ export type HostContextValue = {
   waitForOperation(
     operation: Operation,
     signal?: AbortSignal,
-    until?: "running" | "succeeded",
+    until?: "running" | "succeeded" | "terminal",
     pollIntervalMs?: number,
   ): Promise<Operation>;
   checkAction(

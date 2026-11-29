@@ -192,6 +192,10 @@ Windows 使用当前用户 SID 的显式 DACL、拒绝远程连接的 named pipe
 
 `authenticate` 使用普通客户端凭据，`authenticateUserControl` 使用独立的本地用户控制 capability；选择消息类型或声明 desktop/CLI kind 都不授予权限。Host pin、普通凭据和用户控制 capability 相互独立。用户控制 capability 只从明确的本地用户入口取得，不由普通 IPC 领取；内部启动通过专用继承 stdout pipe 传递四字节大端长度和 1—2048 字节 capability，常规启动不输出 capability。秘密不进入 argv、URL 或日志；Windows 用 current-user DPAPI，Unix 用当前用户私有文件保存。
 
+`credential.sendConfirmed` 仅接受本机用户控制的 Control 连接。参数含当前窗口业务身份的 `clientId` 与 `session.txCredential` 的 `call`。外层与内层请求 ID 一致。动作使用 `independent`，绑定会话代次、`expectedRevision` 和 `configurationRevision`。输入保存 `credentialRef` 和 `writeWaitMs`。Host 恢复原业务身份并复核设备授权，再在系统凭据库按引用读取。通用调用、配对浏览器与 LAN 连接拒绝该入口。Windows 支持本机宿主会话的凭据发送。终态 `credential_tx` 提供绝对 TX 区间和区间内的相对确认范围、未知范围及结果。Raw 仅以方向为 TX 的 `redacted` 缺口保留该区间。同键恢复沿用原操作 ID 和回执。
+
+`credential.runSequenceConfirmed` 复用本机 Control 连接及原窗口业务身份。它接收 `clientId`、`configurationRevision`、`credentials` 和 `swb.builtin.automation.sequence` 的 `call`。每个版本 3 顶层凭据槽对应一个本机 `WorkspaceCredentialReference`。同一槽可多次执行，绑定提交一次。Host 复核相同代次和修订，并在接纳前解析全部凭据引用。首方签名执行器只收到序列、修订和绑定摘要。它在事务租约内请求 `session.txCredential` 子动作，凭据引用的 `slot` 与 `referenceId` 都使用便携槽名。真实发送体由父任务保有。同键重查取回原回执，改动绑定或修订触发请求冲突。
+
 通用 `action.query` 与专用 RPC 按同一[通道路由](../../crates/core/src/dispatch.rs)分流：例如 `stream.read`、`file.read`、`capture.tail` 、`replay.read` 与 `replay.search` 走 raw；`subscription.close` 可走任一通道，但必须匹配订阅归属。其余按映射走 control，专用 method 必须匹配信封的 actionId。连接关闭时释放所属订阅，包括晚到的建立结果；已持久接纳的任务仍由 Host 负责。
 
 `lan.access` 仅接受本地用户控制的 Control 连接。状态返回监听、对端和共享目标。启用监听收到具体 IPv4 或 IPv6 地址和端口，绑定失败时保留原监听。配对和共享以同一次授权事务记录，解除配对按 Host ID 与已确认公钥校验。停用监听后，原配对保留，已接纳操作沿用 Host 的结算规则。[LAN DTO](../../crates/core/src/lan.rs)
@@ -236,15 +240,18 @@ LAN 入口显式启用，配对绑定 Host 密钥身份并使用认证加密链�
 
 `browser.fileHandoff` 仅接受通过配对认证的 Control 通道。开始时绑定当前连接、目标串口会话及代次，并校验 `device.modify` 权限。请求携带字节数与分块数据，Host 保存文件句柄并返回短期交接编号。同一浏览器身份另开连接需要重新交接。
 
-| 请求 `kind` | 参数                                | 结果                               |
-| ----------- | ----------------------------------- | ---------------------------------- |
-| `begin`     | `target`、`length`                  | 新上传编号、零已接收量和总长       |
-| `append`    | `uploadId`、`offset`、`bytesBase64` | 当前已接收量和总长                 |
-| `seal`      | `uploadId`                          | 完整量和 `sealedFingerprint`       |
-| `submit`    | `uploadId`、`call`                  | 已接纳的 `transfer.file` Operation |
-| `discard`   | `uploadId`                          | `{ closed: true }`                 |
+| 请求 `kind`      | 参数                                | 结果                               |
+| ---------------- | ----------------------------------- | ---------------------------------- |
+| `begin`          | `target`、`length`                  | 新上传编号、零已接收量和总长       |
+| `append`         | `uploadId`、`offset`、`bytesBase64` | 当前已接收量和总长                 |
+| `seal`           | `uploadId`                          | 完整量和 `sealedFingerprint`       |
+| `submit`         | `uploadId`、`call`                  | 已接纳的 `transfer.file` Operation |
+| `submitSequence` | `uploadId`、`call`                  | 已接纳的签名命令序列 Operation     |
+| `discard`        | `uploadId`                          | `{ closed: true }`                 |
 
-分块最多 64 KiB，首块从 0 开始，下一块从上次回执的 `receivedBytes` 开始。封存核对实际长度并返回 SHA-256。错序、超长、写入失败、主动丢弃、撤权和断开回收文件与配额，连续 60 秒无操作也回收。部分交接在新连接上需要重新开始。封存回执确认 Host 已接收文件。提交时，调用的目标与代次必须和开始交接时一致，`sourceRef` 必须指向当前上传的临时文件（`kind: file`、`revision: 1`）。外层消息与 `call` 使用同一请求 ID。持久接纳后，交接槽将文件所有权交给 `transfer.file` Operation；同一请求上下文中的原请求可恢复该回执。连接关闭或停止配对先于持久接纳时，回收上传和配额。实际发送结果从 Operation 终态读取。
+分块最多 64 KiB，首块从 0 开始，下一块从上次回执的 `receivedBytes` 开始。封存核对实际长度并返回 SHA-256。错序、超长、写入失败、主动丢弃、撤权和断开回收文件与配额，连续 60 秒无操作也回收。部分交接在新连接上需要重新开始。封存回执确认 Host 已接收文件。提交时，调用的目标与代次必须和开始交接时一致，`sourceRef` 必须指向当前上传的临时文件（`kind: file`、`revision: 1`）。外层消息与 `call` 使用同一请求 ID。持久接纳后，交接槽将文件所有权交给 `transfer.file` Operation。同一请求上下文中的原请求可恢复该回执。连接关闭或停止配对先于持久接纳时，回收上传和配额。实际发送结果从 Operation 终态读取。
+
+`submitSequence` 携带同一交接编号 `uploadId` 及 `swb.builtin.automation.sequence` 的独立 `call`。每个 `fileBindings` 项的 `sourceRef.id` 由上传编号、槽位起点和槽位字节长度用冒号连接，例如 `uploadId:0:770`。数字均为规范十进制。槽位区间连续、互不重叠，并覆盖完整封存上传。版本 2 定义中的文件步骤以本槽起点计算偏移，Host 在接纳前校验所有请求范围。浏览器在封存后读取本次 Raw 游标并提交。持久接纳后，签名父操作持有该匿名文件，子操作沿用 `transfer.file` 的调度、取消及回执。重复请求只读取原回执。槽位和文件句柄的映射随任务实际结算释放，导出的序列只保存槽名及范围参数。
 
 ## Host 验收向量
 

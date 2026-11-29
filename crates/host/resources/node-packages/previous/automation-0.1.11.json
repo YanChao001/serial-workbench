@@ -1,0 +1,16 @@
+{
+  "id": "swb.builtin.automation",
+  "version": "0.1.11",
+  "archiveSha256": "6aaf151ed89918f307b15d50d7bdeb95c9d87844aa19c46d69c21cee18b5a444",
+  "compiledModuleSha256": "0f5df6b9a6c8155b0207522bafb864757249d4fac9e65f1edf027821dbd7fdc5",
+  "manifestSha256": "19534eacd865d3648e857a918e12c421279b28959fab901ea497a1082f34809a",
+  "sourceApproval": {
+    "keyId": "built-in-automation-0.1.11",
+    "publicKey": [
+      185, 25, 191, 244, 89, 213, 161, 216, 62, 230, 217, 51, 249, 34, 30, 242,
+      221, 86, 63, 126, 70, 222, 225, 22, 55, 158, 90, 198, 255, 112, 191, 102
+    ],
+    "publicKeySha256": "7715f887bda4facef60176a6c5a27d840778ce1549606f1e07b52a9478c65f6f",
+    "source": "swb.product"
+  }
+}

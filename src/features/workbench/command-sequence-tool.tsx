@@ -12,12 +12,28 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
-import { formatHex } from "@serial-workbench/host-client";
+import { formatHex, HostRequestError } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
+import { BROWSER_FILE_LIMIT } from "@/lib/browser-file-transfer";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
-import { isTauri, saveTextExport } from "@/lib/tauri";
+import {
+  isTauri,
+  saveTextExport,
+  type LocalCredentialSequenceIntent,
+  type SelectedFileResource,
+} from "@/lib/tauri";
+import { parseU64 } from "@/lib/u64";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -25,9 +41,12 @@ import {
   commandSequenceFrameBytes,
   commandSequenceMaxBytes,
   CommandSequenceError,
-  type CommandSequenceStep,
 } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
-import { inspectSequenceDraft } from "./command-sequence-inputs";
+import {
+  inspectSequenceDraft,
+  type SequencePreviewStep,
+} from "./command-sequence-inputs";
+import { credentialName } from "./credential-name";
 import {
   readSequenceResult,
   sameSequence,
@@ -67,6 +86,15 @@ type Access = Pick<
   target: Target;
   port: string;
   readCursor: (signal: AbortSignal) => Promise<string>;
+  pickSequenceFile?: (
+    signal: AbortSignal,
+  ) => Promise<SelectedFileResource | null>;
+  browserSequence?: HostContextValue["browserSequence"];
+  credentials?: {
+    sessionRevision: string;
+    configurationRevision: string;
+    run: NonNullable<HostContextValue["runConfirmedCredentialSequence"]>;
+  };
   cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
 };
 
@@ -75,6 +103,22 @@ type SequenceInputSelection = { name: string; definition: string };
 type SequenceInputFileError = SequenceInputSelection & {
   reason: "size" | "read";
 };
+
+type CredentialReview = {
+  intent: Omit<LocalCredentialSequenceIntent, "startEventSeq">;
+  port: string;
+  packet?: LocalCredentialSequenceIntent;
+};
+
+function sameCredentialDestination(a: Target, b: Target) {
+  return (
+    a.hostId === b.hostId &&
+    a.kind === b.kind &&
+    a.id === b.id &&
+    a.sessionId === b.sessionId &&
+    a.sessionEpoch === b.sessionEpoch
+  );
+}
 
 type Run =
   | { phase: "idle" }
@@ -115,7 +159,7 @@ function Plan({
   steps,
   inputPaths,
 }: {
-  steps: readonly CommandSequenceStep[];
+  steps: readonly SequencePreviewStep[];
   inputPaths?: ReadonlyMap<string, string>;
 }) {
   const { t } = useI18n();
@@ -127,6 +171,32 @@ function Plan({
             <span>
               {t("commandSequence.previewDelay", { ms: step.milliseconds })}
             </span>
+          ) : step.kind === "credential" ? (
+            <div className="wrap-anywhere">
+              <span>
+                {t("commandSequence.previewCredential", { name: step.input })}
+              </span>
+              <p className="text-muted-foreground">
+                {t("commandSequence.previewWriteWait", {
+                  ms: step.writeWaitMs,
+                })}
+              </p>
+            </div>
+          ) : step.kind === "file" ? (
+            <div className="wrap-anywhere">
+              <span>
+                {t("commandSequence.previewFile", {
+                  name: step.input,
+                  offset: step.offset,
+                  length: step.length,
+                })}
+              </span>
+              <p className="text-muted-foreground">
+                {t("commandSequence.previewWriteWait", {
+                  ms: step.writeWaitMs,
+                })}
+              </p>
+            </div>
           ) : (
             <>
               <div>
@@ -229,7 +299,24 @@ export function CommandSequenceTool({
     definition: string;
     values: ReadonlyMap<string, SequenceInputValue>;
   }>();
+  const [sequenceFiles, setSequenceFiles] = useState<{
+    definition: string;
+    sources: ReadonlyMap<string, SelectedFileResource | File>;
+  }>();
+  const [sequenceFileError, setSequenceFileError] = useState<
+    (SequenceInputSelection & { message: string }) | undefined
+  >();
+  const [credentialNames, setCredentialNames] = useState(
+    new Map<string, string>(),
+  );
+  const [credentialReview, setCredentialReview] = useState<CredentialReview>();
+  const credentialBack = useRef<HTMLButtonElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
+  const sequenceSelection = useRef<SequenceInputSelection | undefined>(
+    undefined,
+  );
   const inputFile = useRef<HTMLInputElement>(null);
+  const browserSequenceFile = useRef<HTMLInputElement>(null);
   const inputSelection = useRef<SequenceInputSelection | undefined>(undefined);
   const [inputFileError, setInputFileError] =
     useState<SequenceInputFileError>();
@@ -238,8 +325,13 @@ export function CommandSequenceTool({
 
   function resetInputBindings() {
     inputSelection.current = undefined;
+    sequenceSelection.current = undefined;
     setInputFileError(undefined);
+    setSequenceFileError(undefined);
     setProvided(undefined);
+    setSequenceFiles(undefined);
+    setCredentialNames(new Map());
+    setCredentialReview(undefined);
   }
   const setDefinition = (value: string) => {
     resetInputBindings();
@@ -249,8 +341,10 @@ export function CommandSequenceTool({
   const [cancelling, setCancelling] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [fileBusy, setFileBusy] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState<number>();
   const fileRequest = useRef(false);
   const command = useRef<AbortController | null>(null);
+  const uploadCancellation = useRef<AbortController | null>(null);
   const stopping = useRef<AbortController | null>(null);
   const localFile = useRef<HTMLInputElement | null>(null);
   const lifetime = useRef<AbortController | null>(null);
@@ -268,8 +362,73 @@ export function CommandSequenceTool({
     () => preview(definition),
     [definition],
   );
+  const credentialSlots = Array.from(
+    new Set(
+      plan?.flatMap((step) =>
+        step.kind === "credential" ? [step.input] : [],
+      ) ?? [],
+    ),
+  );
+  const requiresCredentialExecution = credentialSlots.length > 0;
+  const credentialAccess = access?.credentials;
+  const credentialsReady =
+    !requiresCredentialExecution ||
+    (!!credentialAccess &&
+      credentialSlots.every((slot) =>
+        credentialName.test(credentialNames.get(slot) ?? ""),
+      ));
+  const reviewCurrent = !!(
+    credentialReview &&
+    credentialAccess &&
+    access &&
+    sameCredentialDestination(credentialReview.intent.target, access.target) &&
+    (credentialReview.packet ||
+      (credentialReview.intent.sessionRevision ===
+        credentialAccess.sessionRevision &&
+        credentialReview.intent.configurationRevision ===
+          credentialAccess.configurationRevision))
+  );
   const values =
     provided?.definition === definition ? provided.values : undefined;
+  const requiredFiles = useMemo(() => {
+    const files = new Map<string, bigint>();
+    for (const step of plan ?? []) {
+      if (step.kind !== "file") continue;
+      const end = BigInt(step.offset) + BigInt(step.length);
+      if (end > (files.get(step.input) ?? 0n)) files.set(step.input, end);
+    }
+    return files;
+  }, [plan]);
+  const currentFiles =
+    sequenceFiles?.definition === definition
+      ? sequenceFiles.sources
+      : undefined;
+  const fileBindings = Array.from(requiredFiles.keys()).flatMap((input) => {
+    const source = currentFiles?.get(input);
+    return source && "reference" in source
+      ? [{ input, sourceRef: source.reference }]
+      : [];
+  });
+  const browserSequence = access?.browserSequence;
+  const browserFiles = Array.from(requiredFiles.keys()).flatMap((input) => {
+    const file = currentFiles?.get(input);
+    return file && !("reference" in file) ? [{ input, file }] : [];
+  });
+  const browserBytes = browserFiles.reduce(
+    (size, { file }) => size + file.size,
+    0,
+  );
+  const tooManyBrowserBytes = browserBytes > BROWSER_FILE_LIMIT;
+  const canChooseSequenceFile = !!(access?.pickSequenceFile || browserSequence);
+  const filesReady =
+    !requiredFiles.size ||
+    (browserSequence
+      ? !tooManyBrowserBytes && browserFiles.length === requiredFiles.size
+      : !!access?.pickSequenceFile &&
+        fileBindings.length === requiredFiles.size);
+  const recoveryPending = !!(
+    access && browserSequence?.hasPending(access.target)
+  );
   const { runtimeDefinition, bindingError } = useMemo(() => {
     if (!plan) return {};
     if (!inputs) return { runtimeDefinition: definition };
@@ -380,11 +539,42 @@ export function CommandSequenceTool({
     discard: () => setDefinition(saved),
   });
 
-  async function start() {
+  function reviewCredentials() {
+    if (
+      !access ||
+      !credentialAccess ||
+      !runtimeDefinition ||
+      !filesReady ||
+      !credentialsReady ||
+      busy
+    )
+      return;
+    setCredentialReview({
+      port: access.port,
+      intent: {
+        requestId: crypto.randomUUID(),
+        target: access.target,
+        sessionRevision: credentialAccess.sessionRevision,
+        configurationRevision: credentialAccess.configurationRevision,
+        definition: runtimeDefinition,
+        fileBindings,
+        credentials: credentialSlots.map((slot) => ({
+          slot,
+          hostId: access.target.hostId,
+          referenceId: credentialNames.get(slot) ?? "",
+        })),
+      },
+    });
+  }
+
+  async function start(review?: CredentialReview) {
     if (
       !access ||
       !actionId ||
-      !runtimeDefinition ||
+      (review
+        ? !reviewCurrent
+        : !recoveryPending &&
+          (requiresCredentialExecution || !runtimeDefinition || !filesReady)) ||
       busy ||
       command.current ||
       fileRequest.current
@@ -393,21 +583,71 @@ export function CommandSequenceTool({
     const controller = new AbortController();
     command.current = controller;
     const { signal } = controller;
+    const upload = new AbortController();
     setRun({ phase: "starting" });
     setNotice(undefined);
     setCancelling(undefined);
+    let submitted = review?.packet;
     try {
-      const startEventSeq = await access.readCursor(signal);
-      signal.throwIfAborted();
-      const accepted = await access.invoke(
-        {
-          actionId,
-          target: access.target,
-          params: { definition: runtimeDefinition, startEventSeq },
-          executionMode: "independent",
-        },
-        signal,
-      );
+      let accepted: Operation | null;
+      if (review && credentialAccess) {
+        if (!submitted) {
+          const startEventSeq = await access.readCursor(signal);
+          signal.throwIfAborted();
+          submitted = { ...review.intent, startEventSeq };
+        }
+        accepted = await credentialAccess.run(submitted, signal);
+      } else if (browserSequence && recoveryPending) {
+        accepted = await browserSequence.recover(access.target, signal);
+      } else if (browserSequence && browserFiles.length && runtimeDefinition) {
+        uploadCancellation.current = upload;
+        accepted = await browserSequence.send(
+          access.target,
+          {
+            definition: runtimeDefinition,
+            files: browserFiles,
+            readCursor: access.readCursor,
+          },
+          (progress) => {
+            if (!signal.aborted)
+              setUploadPercent(
+                progress.kind === "upload"
+                  ? Math.floor((100 * progress.received) / progress.total)
+                  : undefined,
+              );
+          },
+          AbortSignal.any([signal, upload.signal]),
+        );
+      } else if (runtimeDefinition) {
+        const startEventSeq = await access.readCursor(signal);
+        signal.throwIfAborted();
+        accepted = await access.invoke(
+          {
+            actionId,
+            target: access.target,
+            params: {
+              definition: runtimeDefinition,
+              startEventSeq,
+              ...(fileBindings.length > 0 && { fileBindings }),
+            },
+            executionMode: "independent",
+          },
+          signal,
+        );
+      } else throw new ContractValidationError();
+      if (!accepted) {
+        if (!signal.aborted) {
+          setRun({ phase: "idle" });
+          setNotice(
+            t(
+              upload.signal.aborted
+                ? "workbench.tools.browserFile.uploadCancelled"
+                : "workbench.tools.browserFile.noReceipt",
+            ),
+          );
+        }
+        return;
+      }
       signal.throwIfAborted();
       if (
         accepted.actionId !== actionId ||
@@ -420,14 +660,29 @@ export function CommandSequenceTool({
       resetInputBindings();
       setRun({ phase: "accepted", operation: accepted });
     } catch (error) {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        if (review) {
+          if (
+            submitted &&
+            (!(error instanceof HostRequestError) || error.retryable)
+          ) {
+            setCredentialReview({ ...review, packet: submitted });
+          } else {
+            setCredentialReview(undefined);
+          }
+        }
         setRun({
           phase: "failed",
           code: nativeErrorCode(error),
           cancelled: false,
         });
+      }
     } finally {
-      if (command.current === controller) command.current = null;
+      if (command.current === controller) {
+        command.current = null;
+        uploadCancellation.current = null;
+        if (!signal.aborted) setUploadPercent(undefined);
+      }
     }
   }
 
@@ -515,6 +770,83 @@ export function CommandSequenceTool({
     } finally {
       if (inputSelection.current === selection)
         inputSelection.current = undefined;
+      fileRequest.current = false;
+      if (!signal.aborted) setFileBusy(false);
+    }
+  }
+
+  function keepSequenceFile(
+    selection: SequenceInputSelection,
+    file: SelectedFileResource | File,
+    minimum: bigint,
+  ) {
+    const length =
+      "reference" in file ? (parseU64(file.length) ?? 0n) : BigInt(file.size);
+    if (length < minimum) {
+      setSequenceFileError({
+        ...selection,
+        message: t("commandSequence.sequenceFileSmall", {
+          bytes: minimum.toString(),
+        }),
+      });
+      return;
+    }
+    setSequenceFiles((previous) => ({
+      definition: selection.definition,
+      sources: new Map(
+        previous?.definition === selection.definition
+          ? previous.sources
+          : undefined,
+      ).set(selection.name, file),
+    }));
+  }
+
+  async function bindSequenceFile(name: string, minimum: bigint) {
+    const signal = lifetime.current?.signal;
+    if (
+      !access ||
+      !canChooseSequenceFile ||
+      !signal ||
+      signal.aborted ||
+      busy ||
+      fileRequest.current ||
+      command.current
+    )
+      return;
+    const selection = { name, definition };
+    sequenceSelection.current = selection;
+    setSequenceFileError(undefined);
+    if (browserSequence) {
+      browserSequenceFile.current?.click();
+      return;
+    }
+    if (!access.pickSequenceFile) return;
+    const isCurrent = () =>
+      !signal.aborted &&
+      sequenceSelection.current === selection &&
+      activeDefinition.current === definition;
+    fileRequest.current = true;
+    setFileBusy(true);
+    try {
+      const selected = await access.pickSequenceFile(signal);
+      if (!selected || !isCurrent()) return;
+      const { reference } = selected;
+      if (
+        reference.hostId !== access.target.hostId ||
+        reference.kind !== "file" ||
+        !parseU64(reference.revision)
+      )
+        throw new ContractValidationError();
+      keepSequenceFile(selection, selected, minimum);
+    } catch (error) {
+      if (isCurrent())
+        setSequenceFileError({
+          ...selection,
+          message: nativeErrorText(error, t),
+        });
+    } finally {
+      if (sequenceSelection.current === selection)
+        sequenceSelection.current = undefined;
       fileRequest.current = false;
       if (!signal.aborted) setFileBusy(false);
     }
@@ -776,6 +1108,81 @@ export function CommandSequenceTool({
               )}
             </fieldset>
           )}
+          {requiredFiles.size > 0 && (
+            <fieldset className="mb-3 grid min-w-0 gap-2 text-sm">
+              <legend className="mb-1 font-medium">
+                {t("commandSequence.sequenceFiles")}
+              </legend>
+              {!canChooseSequenceFile && (
+                <p className="text-muted-foreground">
+                  {t("commandSequence.sequenceFileUnavailable")}
+                </p>
+              )}
+              {browserSequence && (
+                <input
+                  type="file"
+                  hidden
+                  ref={browserSequenceFile}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    const selection = sequenceSelection.current;
+                    sequenceSelection.current = undefined;
+                    if (
+                      !file ||
+                      !selection ||
+                      selection.definition !== activeDefinition.current ||
+                      command.current
+                    )
+                      return;
+                    const minimum = requiredFiles.get(selection.name);
+                    if (minimum !== undefined)
+                      keepSequenceFile(selection, file, minimum);
+                  }}
+                />
+              )}
+              {Array.from(requiredFiles, ([name, minimum]) => (
+                <div key={name} className="grid min-w-0 gap-1">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono wrap-anywhere">{name}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-disabled={!canChooseSequenceFile || busy}
+                      aria-label={t("commandSequence.bindSequenceFile", {
+                        name,
+                      })}
+                      onClick={() => void bindSequenceFile(name, minimum)}
+                    >
+                      {t("workbench.tools.chooseConfigurationFile")}
+                    </Button>
+                  </div>
+                  <p className="text-muted-foreground wrap-anywhere">
+                    {currentFiles?.has(name)
+                      ? t("commandSequence.sequenceFileBound", {
+                          name: currentFiles.get(name)?.name ?? "",
+                        })
+                      : t("commandSequence.sequenceFileRequired")}
+                  </p>
+                  {sequenceFileError?.name === name &&
+                    sequenceFileError.definition === definition && (
+                      <p
+                        role="status"
+                        className="text-destructive wrap-anywhere"
+                      >
+                        {sequenceFileError.message}
+                      </p>
+                    )}
+                </div>
+              ))}
+              {tooManyBrowserBytes && (
+                <p role="status" className="text-destructive">
+                  {t("commandSequence.browserFilesTooLarge")}
+                </p>
+              )}
+            </fieldset>
+          )}
           {plan ? (
             <div
               className="max-h-72 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -791,15 +1198,71 @@ export function CommandSequenceTool({
           )}
         </div>
       </div>
+      {requiresCredentialExecution && !credentialAccess && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("commandSequence.credentialUnavailable")}
+        </p>
+      )}
+      {requiresCredentialExecution && credentialAccess && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {credentialSlots.map((slot) => (
+            <label className="grid gap-1 text-sm" key={slot}>
+              <span className="wrap-anywhere">
+                {t("commandSequence.bindCredential", { slot })}
+              </span>
+              <Input
+                value={credentialNames.get(slot) ?? ""}
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={64}
+                disabled={busy}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setCredentialNames((previous) =>
+                    new Map(previous).set(slot, value),
+                  );
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
+          ref={startButton}
           type="button"
           size="sm"
-          disabled={!access || !actionId || !runtimeDefinition || busy}
-          onClick={() => void start()}
+          disabled={
+            !access ||
+            !actionId ||
+            (!recoveryPending &&
+              (!credentialsReady || !runtimeDefinition || !filesReady)) ||
+            busy
+          }
+          onClick={() =>
+            requiresCredentialExecution && !recoveryPending
+              ? reviewCredentials()
+              : void start()
+          }
         >
-          {t("commandSequence.start")}
+          {t(
+            recoveryPending
+              ? "commandSequence.checkSubmission"
+              : requiresCredentialExecution && credentialAccess
+                ? "commandSequence.reviewCredentialRun"
+                : "commandSequence.start",
+          )}
         </Button>
+        {uploadPercent !== undefined && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => uploadCancellation.current?.abort()}
+          >
+            {t("workbench.tools.browserFile.cancelUpload")}
+          </Button>
+        )}
         {access && unobserved && current && (
           <Button
             type="button"
@@ -825,13 +1288,102 @@ export function CommandSequenceTool({
           </Button>
         )}
       </div>
+      <Dialog
+        open={!!credentialReview}
+        onOpenChange={(open) => {
+          if (!open && !busy) setCredentialReview(undefined);
+        }}
+      >
+        {credentialReview && (
+          <DialogContent
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              credentialBack.current?.focus();
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              startButton.current?.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {t("commandSequence.confirmCredentialRun")}
+              </DialogTitle>
+              <DialogDescription>
+                {t("credential.confirmTarget", {
+                  port: credentialReview.port,
+                  epoch: credentialReview.intent.target.sessionEpoch ?? "",
+                })}
+              </DialogDescription>
+            </DialogHeader>
+            <dl className="grid gap-2 text-sm">
+              {credentialReview.intent.credentials.map(
+                ({ slot, referenceId }) => (
+                  <div
+                    key={slot}
+                    className="grid gap-1 wrap-anywhere sm:grid-cols-2"
+                  >
+                    <dt>{slot}</dt>
+                    <dd className="font-mono">{referenceId}</dd>
+                  </div>
+                ),
+              )}
+            </dl>
+            {!reviewCurrent && (
+              <p className="text-sm text-destructive" role="alert">
+                {t("credential.scopeChanged")}
+              </p>
+            )}
+            {credentialReview.packet && !busy && (
+              <p className="text-sm text-destructive" role="alert">
+                {t("credential.admissionUnconfirmed")}
+              </p>
+            )}
+            {busy && (
+              <p role="status" className="text-sm">
+                {t("commandSequence.submitting")}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                ref={credentialBack}
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setCredentialReview(undefined)}
+              >
+                {t("credential.back")}
+              </Button>
+              <Button
+                type="button"
+                disabled={busy || !reviewCurrent}
+                onClick={() => void start(credentialReview)}
+              >
+                {t(
+                  credentialReview.packet
+                    ? "credential.retry"
+                    : "commandSequence.confirmCredentialRun",
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
       {notice && (
         <p className="text-sm text-destructive" role="alert">
           {notice}
         </p>
       )}
       <div role="status" className="grid gap-1 text-sm">
-        {run.phase === "starting" && <p>{t("commandSequence.submitting")}</p>}
+        {uploadPercent !== undefined ? (
+          <Progress
+            value={uploadPercent}
+            aria-label={t("workbench.tools.browserFile.upload")}
+          />
+        ) : (
+          run.phase === "starting" && <p>{t("commandSequence.submitting")}</p>
+        )}
         {current && (
           <>
             <p>

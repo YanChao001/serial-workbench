@@ -5,6 +5,7 @@ import {
   type OperationSummary,
   type SessionSnapshot,
   type Target,
+  type TxReceipt,
 } from "@serial-workbench/contracts";
 import { bytesToBase64 } from "@/lib/base64";
 import { parseU64 } from "@/lib/u64";
@@ -145,9 +146,13 @@ export class SendHistoryError extends Error {
   }
 }
 
-export function matchesSend(operation: Operation, target: Target) {
+export function matchesSend(
+  operation: Operation,
+  target: Target,
+  actionId: "session.tx" | "session.txCredential" = "session.tx",
+) {
   return (
-    operation.actionId === "session.tx" &&
+    operation.actionId === actionId &&
     operation.executionHostId === target.hostId &&
     operation.target.hostId === target.hostId &&
     operation.target.kind === "session" &&
@@ -169,12 +174,26 @@ export function confirmedSessionWrite(
   )
     return;
   const result = operation.result.value;
+  if (result.bytesBase64 !== planned.bytesBase64) return;
+  return confirmedTxRange(
+    result,
+    operation.operationId,
+    target,
+    BigInt(planned.bytes.length),
+  );
+}
+
+export function confirmedTxRange(
+  result: TxReceipt,
+  operationId: string,
+  target: Target,
+  expectedLength: bigint,
+) {
   if (
-    result.operationId !== operation.operationId ||
+    result.operationId !== operationId ||
     result.sessionId !== target.sessionId ||
     result.sessionEpoch !== target.sessionEpoch ||
     result.outcome !== "accepted" ||
-    result.bytesBase64 !== planned.bytesBase64 ||
     result.unknownRanges.length !== 0
   )
     return;
@@ -183,20 +202,28 @@ export function confirmedSessionWrite(
   if (
     start === undefined ||
     end === undefined ||
-    end - start !== BigInt(planned.bytes.length)
+    end - start !== expectedLength
   )
     return;
+  return fullAcceptedRange(result.acceptedRanges, expectedLength)
+    ? { start, end }
+    : undefined;
+}
+
+function fullAcceptedRange(
+  accepted: TxReceipt["acceptedRanges"],
+  length: bigint,
+) {
   // Accepted ranges are relative to this write. The outer range locates it in the TX stream.
-  const length = end - start;
   let cursor = 0n;
-  for (const range of result.acceptedRanges) {
+  for (const range of accepted) {
     const from = parseU64(range.start);
     const to = parseU64(range.end);
     if (from !== cursor || to === undefined || to <= cursor || to > length)
-      return;
+      return false;
     cursor = to;
   }
-  return cursor === length ? { start, end } : undefined;
+  return cursor === length;
 }
 
 export async function resendHistoryBatch({

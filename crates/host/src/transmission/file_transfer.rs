@@ -3,7 +3,7 @@ use super::*;
 use crate::auth::{AuthService, AuthenticatedActor, GrantStamp};
 use crate::capture::format::REPLAY_PEER_SOURCE_BYTES;
 use crate::device::sessions::BackendReplaySource;
-use crate::dispatch::browser_file::Upload;
+use crate::dispatch::browser_file::BrowserTransfer;
 use crate::files::{FileService, FixedFile};
 use crate::storage::Store;
 use serde::{Deserialize, Serialize};
@@ -126,7 +126,7 @@ impl PreparedPaste {
 
 pub(super) enum PreparedTransfer {
     Paste(PreparedPaste),
-    Browser(Box<Upload>),
+    Browser(BrowserTransfer),
 }
 
 struct RecordedTransferSource {
@@ -141,7 +141,7 @@ struct RecordedTransferSource {
 enum TransferSource {
     File(Box<FixedFile>),
     Paste(Arc<[u8]>),
-    Browser(Box<Upload>),
+    Browser(BrowserTransfer),
     Replay(Box<RecordedTransferSource>),
 }
 
@@ -267,7 +267,7 @@ impl TransmissionService {
     async fn open_file_transfer(
         &self,
         accepted: &AcceptedCall,
-        browser_file: Option<Box<Upload>>,
+        browser_file: Option<BrowserTransfer>,
     ) -> HostResult<TransferInput> {
         let params: FileTransferParams = decode(&accepted.call.params)?;
         validate_params(&params)?;

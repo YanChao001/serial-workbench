@@ -41,12 +41,22 @@ pub fn redact(text: &str) -> String {
     let sanitized_authorization = authorization.replace_all(&sanitized_urls, "$1[redacted]");
     static SECRET_PATTERN: OnceLock<Regex> = OnceLock::new();
     let pattern = SECRET_PATTERN.get_or_init(|| {
-        // 引号中的空格、转义引号与日志截断后的未闭合值都需完整脱敏。
-        Regex::new(r#"(?i)(bearer\s+|(?:token|password|secret|credential|pairing[_ -]?code|api[_-]?key)["']?(?:\s*[:=]\s*|\s+))(?:"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?|[^\s&"']+)"#)
-            .expect("valid secret redaction pattern")
+        Regex::new(concat!(
+            r"(?i)",
+            // 凭据的 HEX 字节可含空白。保留尾部分隔符，避免把下一个键名当作字节。
+            r#"(?P<grouped>credential["']?(?:[ \t\x0C]*[:=][ \t\x0C]*|[ \t\x0C]+))"#,
+            r"[0-9a-f]+(?:[ \t\x0C]+[0-9a-f]+)+(?P<boundary>\z|[^\w=])|",
+            // 引号中的空格、转义引号与日志截断后的未闭合值都需完整脱敏。
+            r#"(?P<standard>bearer\s+|(?:token|password|secret|credential|pairing[_ -]?code|api[_-]?key)["']?(?:\s*[:=]\s*|\s+))"#,
+            r#"(?:"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?|[^\s&"']+)"#,
+        ))
+        .expect("valid secret redaction pattern")
     });
     let mut redacted = pattern
-        .replace_all(&sanitized_authorization, "$1[redacted]")
+        .replace_all(
+            &sanitized_authorization,
+            "$grouped$standard[redacted]$boundary",
+        )
         .into_owned();
     for variable in ["USERPROFILE", "HOME"] {
         if let Some(value) = std::env::var_os(variable) {
@@ -128,6 +138,22 @@ mod tests {
             assert!(!redacted.contains("private"), "{redacted}");
             assert!(redacted.ends_with("\nnext log entry"));
         }
+    }
+
+    #[test]
+    fn unquoted_grouped_credentials_preserve_neighboring_fields_and_records() {
+        let value = "Credential: a\tB CD face=present, credential ef 01\nnext log entry";
+        let expected = "Credential: [redacted] face=present, credential [redacted]\nnext log entry";
+        assert_eq!(redact(value), expected);
+        assert_eq!(redact(expected), expected);
+        assert_eq!(
+            redact("serial_credential=AB CD"),
+            "serial_credential=[redacted]"
+        );
+        assert_eq!(
+            redact("credential=AB CD,credential=EF 01"),
+            "credential=[redacted],credential=[redacted]"
+        );
     }
 
     #[test]

@@ -40,8 +40,10 @@ import { bytesToBase64 } from "@/lib/base64";
 import type { SendSourceMetadata } from "./host-context";
 import {
   hasPendingBrowserFile,
+  hasPendingBrowserSequence,
   recoverBrowserFile,
   sendBrowserFile,
+  sendBrowserSequence,
 } from "@/lib/browser-file-transfer";
 import type { HostConnection } from "@/lib/host-client";
 import { confirmProjectionHost, HostProjectionError } from "@/lib/host-client";
@@ -55,6 +57,9 @@ import {
   hostConnectDevice,
   hostConnectionSequenceIntent,
   hostRunConfirmedScript,
+  hostRunConfirmedCredentialSequence,
+  hostSaveSerialCredential,
+  hostSendConfirmedCredential,
   hostScriptDebug,
   chooseFileResource,
   claimTransferDrop,
@@ -105,6 +110,9 @@ type HostUserActions = {
   connectDevice: typeof hostConnectDevice;
   connectionSequenceIntent?: typeof hostConnectionSequenceIntent;
   runConfirmedScript?: typeof hostRunConfirmedScript;
+  runConfirmedCredentialSequence?: typeof hostRunConfirmedCredentialSequence;
+  saveSerialCredential?: typeof hostSaveSerialCredential;
+  sendConfirmedCredential?: typeof hostSendConfirmedCredential;
   scriptDebug?: typeof hostScriptDebug;
   chooseFile: typeof chooseFileResource;
   claimDrop?: typeof claimTransferDrop;
@@ -133,6 +141,9 @@ export function createHostWorkspace(
     connectDevice: hostConnectDevice,
     connectionSequenceIntent: hostConnectionSequenceIntent,
     runConfirmedScript: hostRunConfirmedScript,
+    runConfirmedCredentialSequence: hostRunConfirmedCredentialSequence,
+    saveSerialCredential: hostSaveSerialCredential,
+    sendConfirmedCredential: hostSendConfirmedCredential,
     scriptDebug: hostScriptDebug,
     chooseFile: chooseFileResource,
     claimDrop: claimTransferDrop,
@@ -1671,9 +1682,89 @@ export function createHostWorkspace(
       );
       return waitForHost(pending, waiting);
     });
+  const saveCredential = userActions?.saveSerialCredential;
+  const sendCredential = userActions?.sendConfirmedCredential;
+  const credential: HostContextValue["credential"] =
+    !connection.lanRoute && saveCredential && sendCredential
+      ? {
+          save(intent, signal) {
+            const waiting = AbortSignal.any([signal, lifetime.signal]);
+            waiting.throwIfAborted();
+            const hostId = intent.hostId;
+            const name = intent.name;
+            const pending = saveCredential(connection.generation, intent).then(
+              (reference) => {
+                if (
+                  !reference ||
+                  reference.hostId !== hostId ||
+                  reference.referenceId !== name ||
+                  reference.slot !== name
+                ) {
+                  throw new ContractValidationError(
+                    "Credential reply belongs to another reference",
+                  );
+                }
+                return reference;
+              },
+            );
+            return waitForHost(pending, waiting);
+          },
+          send(intent, signal) {
+            const waiting = AbortSignal.any([signal, lifetime.signal]);
+            waiting.throwIfAborted();
+            const pending = sendCredential(connection.generation, intent).then(
+              (operation) => {
+                lifetime.signal.throwIfAborted();
+                if (
+                  operation.requestId !== intent.requestId ||
+                  operation.actionId !== "session.txCredential" ||
+                  operation.actorId !== connection.attachment.actorId ||
+                  operation.executionHostId !== intent.target.hostId ||
+                  !sameTarget(operation.target, intent.target)
+                ) {
+                  throw new ContractValidationError(
+                    "Credential admission belongs to another request",
+                  );
+                }
+                updateOperation(operation);
+                return operation;
+              },
+            );
+            return waitForHost(pending, waiting);
+          },
+        }
+      : undefined;
   const debugScript = connection.lanRoute
     ? undefined
     : userActions?.scriptDebug;
+  const runSequence = connection.lanRoute
+    ? undefined
+    : userActions?.runConfirmedCredentialSequence;
+  const runConfirmedCredentialSequence: HostContextValue["runConfirmedCredentialSequence"] =
+    runSequence &&
+    ((intent, signal) => {
+      const waiting = AbortSignal.any([signal, lifetime.signal]);
+      waiting.throwIfAborted();
+      const pending = runSequence(connection.generation, intent).then(
+        (operation) => {
+          lifetime.signal.throwIfAborted();
+          if (
+            operation.requestId !== intent.requestId ||
+            operation.actionId !== "swb.builtin.automation.sequence" ||
+            operation.actorId !== connection.attachment.actorId ||
+            operation.executionHostId !== intent.target.hostId ||
+            !sameTarget(operation.target, intent.target)
+          ) {
+            throw new ContractValidationError(
+              "Credential sequence admission belongs to another request",
+            );
+          }
+          updateOperation(operation);
+          return operation;
+        },
+      );
+      return waitForHost(pending, waiting);
+    });
   const scriptDebug: HostContextValue["scriptDebug"] =
     debugScript &&
     ((operation, intent, signal) => {
@@ -1947,7 +2038,7 @@ export function createHostWorkspace(
   async function waitForOperation(
     operation: Operation,
     signal?: AbortSignal,
-    until: "running" | "succeeded" = "succeeded",
+    until: "running" | "succeeded" | "terminal" = "succeeded",
     pollIntervalMs = 50,
   ) {
     const waiting = signal
@@ -1999,8 +2090,9 @@ export function createHostWorkspace(
       updateOperation(operation);
     }
     if (
-      operation.error ||
-      (operation.state !== "succeeded" && operation.state !== until)
+      until !== "terminal" &&
+      (operation.error ||
+        (operation.state !== "succeeded" && operation.state !== until))
     ) {
       const error = operation.error
         ? new HostRequestError(operation.error)
@@ -2238,7 +2330,7 @@ export function createHostWorkspace(
   }
   const browserFile: HostContextValue["browserFile"] = connection.browser && {
     hasPending: () => hasPendingBrowserFile(connection),
-    async send(target, file, draft, report, signal) {
+    async send(target, file, draft, report, signal, expectedRevision) {
       try {
         const operation = await sendBrowserFile(
           connection,
@@ -2247,6 +2339,7 @@ export function createHostWorkspace(
           draft,
           report,
           AbortSignal.any([signal, lifetime.signal]),
+          expectedRevision,
         );
         if (operation && !lifetime.signal.aborted) updateOperation(operation);
         return operation;
@@ -2267,8 +2360,42 @@ export function createHostWorkspace(
       return operation;
     },
   };
+  const browserSequence: HostContextValue["browserSequence"] =
+    connection.browser && {
+      hasPending: (target) => hasPendingBrowserSequence(connection, target),
+      async send(target, draft, report, signal) {
+        try {
+          const operation = await sendBrowserSequence(
+            connection,
+            target,
+            draft,
+            report,
+            AbortSignal.any([signal, lifetime.signal]),
+          );
+          if (operation && !lifetime.signal.aborted) updateOperation(operation);
+          return operation;
+        } catch (error) {
+          if (
+            error instanceof HostRequestError &&
+            error.code === "PERMISSION_DENIED"
+          )
+            invalidateActions();
+          throw error;
+        }
+      },
+      async recover(target, signal) {
+        signal.throwIfAborted();
+        if (!hasPendingBrowserSequence(connection, target)) return null;
+        const operation = await recoverBrowserFile(connection, target);
+        if (operation && !lifetime.signal.aborted) updateOperation(operation);
+        signal.throwIfAborted();
+        return operation;
+      },
+    };
   const actions = {
     browserFile,
+    browserSequence,
+    credential,
     refresh,
     metrics,
     sessionMetrics,
@@ -2280,6 +2407,7 @@ export function createHostWorkspace(
     trustedConnect,
     connectionSequenceIntent,
     runConfirmedScript,
+    runConfirmedCredentialSequence,
     scriptDebug,
     readFile,
     fileMetadata,

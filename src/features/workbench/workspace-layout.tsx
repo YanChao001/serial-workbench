@@ -127,11 +127,15 @@ import {
   WorkspaceSendPanel,
   type SendPermissionPreview,
 } from "./workspace-send-panel";
-import { useManualSendRecording } from "./use-manual-send-recording";
+import {
+  useManualSendRecording,
+  type ObserveFileTransfer,
+} from "./use-manual-send-recording";
 import {
   ManualRecordingControls,
   type ManualRecordingLabels,
 } from "./manual-recording-controls";
+import { CredentialSendControl } from "./credential-send-control";
 import { createDraftStore } from "./draft-store";
 import { restoreViewDraftIdentity, viewDraftKey } from "./draft-identity";
 import { resolveViewDevice } from "./view-device";
@@ -215,6 +219,7 @@ export type WorkbenchHost = Pick<
   | "refresh"
   | "open"
   | "send"
+  | "credential"
   | "waitForOperation"
   | "readOperationSummary"
   | "connectionSequenceIntent"
@@ -342,6 +347,7 @@ export type WorkbenchToolContext = {
     onApplySend?: (rules: CharacterRemapRules) => void;
   };
   sequenceRecording?: { revision: number; definition: string };
+  observeFileTransfer?: ObserveFileTransfer;
   testSuiteWorkspace?: TestSuiteWorkspace;
   onWriteWaitModeChange: (value: WriteWaitMode) => void;
   diagnostic?: Pick<
@@ -2184,11 +2190,25 @@ export function WorkspaceLayout({
           port:
             state.devices.find((item) => item.deviceId === session.deviceId)
               ?.systemName ?? session.deviceId,
-          send: submitBytes,
+          send: submitManualBytes,
           wait: host.waitForOperation,
         }
       : undefined;
   const bookmarkScope = JSON.stringify([captureOwnerScope, target]);
+  const credential = host.credential;
+  const credentialDestination =
+    historyDestination &&
+    session &&
+    session.deviceId !== "virtual:echo" &&
+    state.devices.find(({ deviceId }) => deviceId === session.deviceId)
+      ?.fingerprint.transport !== "plugin"
+      ? {
+          target: historyDestination.target,
+          port: historyDestination.port,
+          revision: session.revision,
+          configurationRevision: session.configurationRevision,
+        }
+      : undefined;
   const recordingScope =
     renderTool &&
     toolLabels?.manualRecording &&
@@ -2208,6 +2228,7 @@ export function WorkspaceLayout({
     recordingScope,
     historyDestination?.target,
     host.waitForOperation,
+    readFileReceipts,
     toolLabels?.manualRecording?.title ?? "",
   );
   const invoke = host.invoke;
@@ -2985,6 +3006,25 @@ export function WorkspaceLayout({
           commandLibrary={commandLibrary}
           draftActions={
             <>
+              {credential && (
+                <CredentialSendControl
+                  key={JSON.stringify([
+                    nativeOwnershipKey,
+                    target?.id,
+                    target?.sessionEpoch,
+                  ])}
+                  destination={credentialDestination}
+                  credential={{
+                    save: credential.save,
+                    send: (intent, signal) =>
+                      recording.observeCredential(
+                        intent.params.writeWaitMs,
+                        () => credential.send(intent, signal),
+                      ),
+                  }}
+                  wait={host.waitForOperation}
+                />
+              )}
               {renderTool && toolLabels?.manualRecording && (
                 <ManualRecordingControls
                   labels={toolLabels.manualRecording}
@@ -3379,6 +3419,8 @@ export function WorkspaceLayout({
                 revealedOperationId,
                 sequenceRecording:
                   dialog === "commandSequence" ? sequenceRecording : undefined,
+                observeFileTransfer:
+                  dialog === "transfer" ? recording.observeFile : undefined,
                 testSuiteWorkspace:
                   dialog === "testSuite" && suiteSessions
                     ? {

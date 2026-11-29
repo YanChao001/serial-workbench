@@ -3,6 +3,7 @@ pub(crate) mod browser_access;
 mod client_effects;
 pub(crate) use client_effects::UpdatePreparation;
 mod connect_device;
+pub(crate) mod credential_intent;
 pub(crate) mod document_intents;
 pub(crate) use document_intents::document_request_id as local_request_id;
 pub(crate) mod lan;

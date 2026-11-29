@@ -93,7 +93,7 @@ export type WorkbenchFixture = {
   setTransferProgress: (
     accepted: string,
     unknown: string,
-    state: "running" | "cancel_requested" | "cancelled",
+    state: "running" | "cancel_requested" | "cancelled" | "succeeded",
     read?: string,
   ) => number;
   browserTakeoverDecisions: { takeoverId: string; approve: boolean }[];
@@ -121,6 +121,11 @@ export type WorkbenchFixture = {
   manualSendAcceptedBytes?: number;
   invocations: Call[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
+  credentialSaves: { name: string; hostId: string; bytes: number }[];
+  credentialSends: import("../../src/lib/tauri").LocalCredentialIntent[];
+  credentialWrites: string[];
+  credentialSequences: import("../../src/lib/tauri").LocalCredentialSequenceIntent[];
+  credentialSequenceWrites: string[];
   debugCommands: ScriptDebugCommand[];
   debugDenied: boolean;
   holdNextDebugRead: boolean;
@@ -284,6 +289,8 @@ export async function seedWorkbenchFixture(
     definitionFiles,
     sendHistory = false,
     manualSendReceipts = false,
+    loseFirstCredentialReply = false,
+    credentialOutcomeUnknown = false,
     automation,
     diagnosticLogs,
     experiment,
@@ -302,6 +309,8 @@ export async function seedWorkbenchFixture(
     observations?: ObservationFixture;
     sendHistory?: boolean;
     manualSendReceipts?: boolean;
+    loseFirstCredentialReply?: boolean;
+    credentialOutcomeUnknown?: boolean;
     readOnly?: boolean;
     captureTarget?: SelectedFileResource;
     captureRedactionPreview?: CaptureRedactionPreviewResult;
@@ -696,6 +705,8 @@ export async function seedWorkbenchFixture(
     sentOperation: fixtureOperation,
     sendHistory,
     manualSendReceipts,
+    loseFirstCredentialReply,
+    credentialOutcomeUnknown,
     txMaxBytes: TX_MAX_BYTES,
     hostStart,
     hostFailure,
@@ -741,6 +752,8 @@ export async function seedWorkbenchFixture(
       sentOperation,
       sendHistory,
       manualSendReceipts,
+      loseFirstCredentialReply,
+      credentialOutcomeUnknown,
       txMaxBytes,
       hostStart,
       hostFailure,
@@ -765,10 +778,13 @@ export async function seedWorkbenchFixture(
       diagnosticLogs,
     } = JSON.parse(raw) as typeof fixturePayload;
     let automationOperation: Operation | undefined;
+    let manualTxEnd = 0;
+    const credentialRanges = new Map<string, { start: string; end: string }>();
     let scriptDebugSnapshot: ScriptDebugSnapshot | undefined;
     let releaseDebugRead: (() => void) | undefined;
     let operationPosition = 0;
     let transferOperation: Operation | undefined;
+    let transferCall: Call | undefined;
     let sourceRead = "0";
     let delayedCancellationReply = automation?.delayFirstCancellationReply;
     let releaseCancellationReply: (() => void) | undefined;
@@ -1075,7 +1091,9 @@ export async function seedWorkbenchFixture(
           state,
           revision: String(BigInt(transferOperation.revision) + 1n),
           settledAt:
-            state === "cancelled" ? sentOperation.settledAt : undefined,
+            state === "cancelled" || state === "succeeded"
+              ? sentOperation.settledAt
+              : undefined,
           result: {
             kind: "file_transfer",
             value: {
@@ -1084,7 +1102,9 @@ export async function seedWorkbenchFixture(
               unknown,
               receiptsRef: {
                 ...transferOperation.result.value.receiptsRef,
-                ...(state === "cancelled" ? { revision: "1" } : {}),
+                ...(state === "cancelled" || state === "succeeded"
+                  ? { revision: "1" }
+                  : {}),
               },
             },
           },
@@ -1217,6 +1237,11 @@ export async function seedWorkbenchFixture(
       manualSendRevision: openedSession.revision,
       invocations: [],
       confirmedScripts: [],
+      credentialSaves: [],
+      credentialSends: [],
+      credentialSequences: [],
+      credentialSequenceWrites: [],
+      credentialWrites: [],
       debugCommands: [],
       debugDenied: false,
       holdNextDebugRead: false,
@@ -1531,6 +1556,153 @@ export async function seedWorkbenchFixture(
               };
             }
             return { kind: "accepted" };
+          }
+          if (command === "host_save_serial_credential") {
+            const intent =
+              args.intent as import("../../src/lib/tauri").LocalCredentialSave;
+            if (
+              args.generation !== hostAttachment.generation ||
+              intent.hostId !== hostAttachment.attachment.hostId
+            )
+              throw new Error("Credential save scope changed");
+            const bytes = intent.hex.replace(/\s/g, "").length / 2;
+            fixture.credentialSaves.push({
+              name: intent.name,
+              hostId: intent.hostId,
+              bytes,
+            });
+            return {
+              slot: intent.name,
+              hostId: intent.hostId,
+              referenceId: intent.name,
+            };
+          }
+          if (command === "host_send_confirmed_credential") {
+            const intent =
+              args.intent as WorkbenchFixture["credentialSends"][number];
+            if (args.generation !== hostAttachment.generation)
+              throw new Error("Credential send scope changed");
+            fixture.credentialSends.push(intent);
+            const saved = fixture.credentialSaves.find(
+              ({ name, hostId }) =>
+                name === intent.params.credentialRef.referenceId &&
+                hostId === intent.target.hostId,
+            );
+            if (!saved)
+              throw {
+                code: "NOT_FOUND",
+                message: "Missing credential",
+                retryable: false,
+              };
+            let sourceRange = credentialRanges.get(intent.requestId);
+            if (!sourceRange) {
+              const start = String(manualTxEnd);
+              manualTxEnd += saved.bytes;
+              sourceRange = { start, end: String(manualTxEnd) };
+              credentialRanges.set(intent.requestId, sourceRange);
+              fixture.credentialWrites.push(intent.requestId);
+            }
+            if (
+              loseFirstCredentialReply &&
+              fixture.credentialSends.length === 1
+            )
+              throw {
+                code: "DISCONNECTED",
+                message: "Lost credential admission reply",
+                retryable: true,
+              };
+            const operationId = "fixture-credential-" + intent.requestId;
+            return {
+              ...sentOperation,
+              operationId,
+              rootOperationId: operationId,
+              actorId: hostAttachment.attachment.actorId,
+              requestId: intent.requestId,
+              actionId: "session.txCredential",
+              target: intent.target,
+              executionMode: "independent",
+              state: credentialOutcomeUnknown ? "unknown" : "succeeded",
+              result: {
+                kind: "credential_tx",
+                value: {
+                  outcome: credentialOutcomeUnknown ? "unknown" : "accepted",
+                  sourceRange,
+                  acceptedRanges: [
+                    {
+                      start: "0",
+                      end: String(credentialOutcomeUnknown ? 1 : saved.bytes),
+                    },
+                  ],
+                  unknownRanges: credentialOutcomeUnknown
+                    ? [{ start: "1", end: String(saved.bytes) }]
+                    : [],
+                },
+              },
+            };
+          }
+          if (command === "host_run_confirmed_credential_sequence") {
+            const intent =
+              args.intent as WorkbenchFixture["credentialSequences"][number];
+            const actionId = "swb.builtin.automation.sequence";
+            if (
+              automation?.action.actionId !== actionId ||
+              args.generation !== hostAttachment.generation
+            )
+              throw new Error("Unexpected native credential sequence");
+            fixture.credentialSequences.push(intent);
+            if (
+              !intent.credentials.every((reference) =>
+                fixture.credentialSaves.some(
+                  ({ name, hostId }) =>
+                    name === reference.referenceId &&
+                    hostId === reference.hostId,
+                ),
+              )
+            ) {
+              throw {
+                code: "NOT_FOUND",
+                message: "Missing credential",
+                retryable: false,
+              };
+            }
+            const operationId =
+              "fixture-credential-sequence-" + intent.requestId;
+            if (!fixture.credentialSequenceWrites.includes(intent.requestId)) {
+              fixture.credentialSequenceWrites.push(intent.requestId);
+              if (loseFirstCredentialReply)
+                throw {
+                  code: "DISCONNECTED",
+                  message: "Lost sequence admission reply",
+                  retryable: true,
+                };
+            }
+            automationFile = JSON.stringify({
+              outcome: "completed",
+              completedSteps: 3,
+              attempts: [],
+            });
+            automationOperation = {
+              ...sentOperation,
+              operationId,
+              rootOperationId: operationId,
+              actorId: hostAttachment.attachment.actorId,
+              requestId: intent.requestId,
+              target: intent.target,
+              actionId,
+              executionMode: "independent",
+              result: {
+                kind: "reference",
+                value: {
+                  resultRef: {
+                    hostId: intent.target.hostId,
+                    kind: "plugin_result",
+                    id: operationId,
+                    revision: "1",
+                  },
+                },
+              },
+            };
+            return automationOperation;
           }
           if (command === "host_run_confirmed_script") {
             const actionId = "swb.builtin.automation.script";
@@ -2162,6 +2334,7 @@ export async function seedWorkbenchFixture(
               if (transferSource && request.method === "action.invoke") {
                 const call = request.params;
                 if (call.actionId === "transfer.file") {
+                  transferCall = call;
                   sourceRead = "0";
                   transferOperation = {
                     ...sentOperation,
@@ -2183,7 +2356,7 @@ export async function seedWorkbenchFixture(
                         receiptsRef: {
                           hostId: call.target.hostId,
                           kind: "transfer_receipts",
-                          id: "fixture-file-transfer-receipts",
+                          id: "fixture-file-transfer",
                         },
                       },
                     },
@@ -2853,12 +3026,9 @@ export async function seedWorkbenchFixture(
                     throw new Error("Missing manual session identity");
                   fixture.sentBytes.push(bytesBase64);
                   const operationId = "manual-tx-" + fixture.sentBytes.length;
-                  const end = fixture.sentBytes.reduce(
-                    (offset, chunk) => offset + atob(chunk).length,
-                    0,
-                  );
-                  const start = String(end - length);
-                  const limit = String(end);
+                  const start = String(manualTxEnd);
+                  manualTxEnd += length;
+                  const limit = String(manualTxEnd);
                   const accepted = fixture.manualSendAcceptedBytes ?? length;
                   const operation: Operation = {
                     ...sentOperation,
@@ -3065,7 +3235,11 @@ export async function seedWorkbenchFixture(
                 query.actionId === "file.read" &&
                 query.target.id === transferSource.reference.id
               ) {
-                const bytes = [0, 0xfe, 0x23, 0xff, 1, 2, 3, 4, 5, 6];
+                const prefix = [0, 0xfe, 0x23, 0xff, 1, 2, 3, 4, 5, 6];
+                const bytes = Array.from(
+                  { length: Number(transferSource.length) },
+                  (_, index) => prefix[index] ?? index % 251,
+                );
                 const offset = Number(query.params.offset);
                 const limit = Number(query.params.maxBytes);
                 if (
@@ -3613,6 +3787,58 @@ export async function seedWorkbenchFixture(
                     value: { operation: transferOperation },
                   },
                 };
+              if (
+                query.actionId === "transfer.receiptsRead" &&
+                transferOperation?.state === "succeeded" &&
+                transferOperation.result?.kind === "file_transfer" &&
+                transferCall
+              ) {
+                const { receiptsRef } = transferOperation.result.value;
+                const ordinal = Number(query.params.startOrdinal);
+                const chunk = Number(transferCall.params.chunkBytes);
+                const length = Number(transferCall.params.length);
+                const count = Math.ceil(length / chunk);
+                const start = ordinal * chunk;
+                const size = Math.min(chunk, length - start);
+                const sourceOffset = Number(transferCall.params.offset) + start;
+                if (
+                  command !== "host_raw_request" ||
+                  query.target.id !== receiptsRef.id ||
+                  query.params.maxReceipts !== "1" ||
+                  (ordinal !== 0 && ordinal !== count - 1)
+                )
+                  throw new Error("Unexpected recording receipt query");
+                return {
+                  ok: true,
+                  result: {
+                    kind: "file_transfer_receipts",
+                    value: {
+                      receiptsRef,
+                      count: String(count),
+                      nextOrdinal: String(ordinal + 1),
+                      hasMore: ordinal + 1 < count,
+                      sealed: true,
+                      receipts: [
+                        {
+                          sourceOffset: String(sourceOffset),
+                          receipt: {
+                            operationId: transferOperation.operationId,
+                            sessionId: transferOperation.target.sessionId,
+                            sessionEpoch: transferOperation.target.sessionEpoch,
+                            byteStart: String(start),
+                            byteEnd: String(start + size),
+                            bytesBase64: btoa("\0".repeat(size)),
+                            acceptedRanges: [{ start: "0", end: String(size) }],
+                            unknownRanges: [],
+                            outcome: "accepted",
+                            peerAcknowledged: false,
+                          },
+                        },
+                      ],
+                    },
+                  },
+                };
+              }
               if (
                 query.actionId === "transfer.readProgress" &&
                 transferOperation?.result?.kind === "file_transfer"

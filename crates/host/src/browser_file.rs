@@ -1,9 +1,11 @@
 use super::{Acceptance, Host, blocking, busy, decode, invalid};
 use crate::{auth::GrantStamp, ipc::ConnectionContext};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use serde::Deserialize;
 use serial_workbench_core::*;
 use sha2::{Digest as _, Sha256};
 use std::{
+    collections::{HashMap, HashSet},
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
@@ -246,14 +248,15 @@ impl BrowserUploadSlot {
     }
 }
 
-pub(super) struct BrowserFileAdmission {
+#[derive(Clone)]
+pub(super) struct BrowserUploadAdmission {
     context: ConnectionContext,
     slot: Arc<BrowserUploadSlot>,
     upload_id: Id,
 }
 
-impl BrowserFileAdmission {
-    pub(super) fn validate_reference(&self, query: &Query) -> HostResult<()> {
+impl BrowserUploadAdmission {
+    fn validate_reference(&self, query: &Query) -> HostResult<()> {
         let params: FileTransferParams = decode(&query.params)?;
         let reference = &params.source_ref;
         if reference.host_id != query.target.host_id
@@ -266,11 +269,13 @@ impl BrowserFileAdmission {
         Ok(())
     }
 
-    pub(super) fn accept(
+    fn accept_upload(
         &self,
         host: &Host,
         call: &Call,
         digest: &Digest,
+        validate: impl FnOnce(&Upload) -> HostResult<()>,
+        commit: impl FnOnce(Instant) -> HostResult<Acceptance>,
     ) -> HostResult<(Acceptance, Option<GrantStamp>, Option<Upload>)> {
         let mut current = self.slot.upload.lock().map_err(|_| busy())?;
         let store = &host.inner.store;
@@ -289,30 +294,17 @@ impl BrowserFileAdmission {
             current.take();
             return Err(closed());
         }
-        let params: FileTransferParams = decode(&call.params)?;
-        if upload.sealed.is_none()
-            || params
-                .offset
-                .get()
-                .checked_add(params.length.get())
-                .is_none_or(|end| end > upload.length.get())
-        {
+        if upload.sealed.is_none() {
             return Err(invalid());
         }
+        validate(upload)?;
         let initial = upload.grant.as_ref().ok_or_else(denied)?;
         let grant = host.browser_file_grants(&self.context, &upload.target, Some(initial))?;
         let acceptance = host.inner.auth.commit_grant_stamp(&grant, || {
             host.inner
                 .auth
                 .require(actor, "content.read", &upload.target)?;
-            let slot = self.slot.clone();
-            let context = self.context.clone();
-            let deadline = upload.deadline;
-            store.accept_browser_file(actor, call, digest, move |transaction| {
-                slot.commit_if_open(&context, deadline, || {
-                    transaction.commit().map_err(|_| storage())
-                })
-            })
+            commit(upload.deadline)
         })?;
         let owned = if matches!(acceptance, Acceptance::New(_)) {
             let upload = current.take().expect("matched browser upload");
@@ -323,6 +315,308 @@ impl BrowserFileAdmission {
         };
         Ok((acceptance, Some(grant), owned))
     }
+
+    fn guarded_commit(
+        &self,
+        deadline: Instant,
+    ) -> impl FnOnce(rusqlite::Transaction<'_>) -> HostResult<()> + Send + 'static {
+        let slot = self.slot.clone();
+        let context = self.context.clone();
+        move |transaction| {
+            slot.commit_if_open(&context, deadline, || {
+                transaction.commit().map_err(|_| storage())
+            })
+        }
+    }
+
+    pub(super) fn prepare_sequence(
+        self,
+        params: &JsonObject,
+        bindings: Vec<super::task_children::SequenceFileBinding>,
+    ) -> HostResult<BrowserSequenceAdmission> {
+        let (ranges, length) = sequence_ranges(&self.upload_id, params, bindings)?;
+        Ok(BrowserSequenceAdmission {
+            upload: self,
+            ranges,
+            length,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct BrowserSequenceLayout {
+    version: u8,
+    steps: Vec<BrowserSequenceStep>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum BrowserSequenceStep {
+    File {
+        input: Id,
+        offset: U64,
+        length: U64,
+    },
+    #[serde(other)]
+    Other,
+}
+
+fn sequence_ranges(
+    upload_id: &Id,
+    params: &JsonObject,
+    bindings: Vec<super::task_children::SequenceFileBinding>,
+) -> HostResult<(Vec<SequenceRange>, u64)> {
+    let Some(JsonValue::String(definition)) = params.get("definition") else {
+        return Err(invalid());
+    };
+    let layout: BrowserSequenceLayout = serde_json::from_str(definition).map_err(|_| invalid())?;
+    if layout.version != 2 {
+        return Err(invalid());
+    }
+    let prefix = format!("{upload_id}:");
+    let mut sizes = HashMap::new();
+    let mut ranges = bindings
+        .into_iter()
+        .map(|binding| {
+            let reference = binding.source_ref;
+            let (start, len) = reference
+                .id
+                .as_str()
+                .strip_prefix(&prefix)
+                .and_then(|range| range.split_once(':'))
+                .ok_or_else(invalid)?;
+            let start = U64::try_from(start)?.get();
+            let len = U64::try_from(len)?.get();
+            if len == 0 || reference.revision != Some(1.into()) {
+                return Err(invalid());
+            }
+            sizes.insert(binding.input, len);
+            Ok(SequenceRange {
+                reference,
+                start,
+                len,
+            })
+        })
+        .collect::<HostResult<Vec<_>>>()?;
+    ranges.sort_unstable_by_key(|range| range.start);
+    let mut length = 0_u64;
+    for range in &ranges {
+        if range.start != length {
+            return Err(invalid());
+        }
+        length = length.checked_add(range.len).ok_or_else(invalid)?;
+    }
+    if length == 0 || length > MAX_UPLOAD_BYTES {
+        return Err(invalid());
+    }
+    let mut used = HashSet::new();
+    for step in layout.steps {
+        if let BrowserSequenceStep::File {
+            input,
+            offset,
+            length,
+        } = step
+        {
+            if length.get() == 0
+                || !sizes
+                    .get(&input)
+                    .is_some_and(|size| range_fits(offset.get(), length.get(), *size))
+            {
+                return Err(invalid());
+            }
+            used.insert(input);
+        }
+    }
+    if used.len() != sizes.len() {
+        return Err(invalid());
+    }
+    Ok((ranges, length))
+}
+
+struct SequenceRange {
+    reference: ObjectRef,
+    start: u64,
+    len: u64,
+}
+
+pub(super) struct BrowserSequenceAdmission {
+    upload: BrowserUploadAdmission,
+    ranges: Vec<SequenceRange>,
+    length: u64,
+}
+
+impl BrowserSequenceAdmission {
+    pub(super) fn accept(
+        self,
+        host: &Host,
+        call: &Call,
+        digest: &Digest,
+        plugin: &crate::storage::PluginOperation,
+    ) -> HostResult<(Acceptance, Option<BrowserSequence>)> {
+        let (accepted, _, upload) = self.upload.accept_upload(
+            host,
+            call,
+            digest,
+            |upload| {
+                (upload.length.get() == self.length)
+                    .then_some(())
+                    .ok_or_else(invalid)
+            },
+            |deadline| {
+                host.inner.store.accept_plugin_with_commit(
+                    &self.upload.context.actor,
+                    call,
+                    digest,
+                    plugin,
+                    None,
+                    self.upload.guarded_commit(deadline),
+                )
+            },
+        )?;
+        let source = upload.map(|upload| BrowserSequence {
+            target: upload.target.clone(),
+            upload: Arc::new(Mutex::new(upload)),
+            ranges: self.ranges.into(),
+        });
+        Ok((accepted, source))
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct BrowserSequence {
+    target: Target,
+    upload: Arc<Mutex<Upload>>,
+    ranges: Arc<[SequenceRange]>,
+}
+
+impl BrowserSequence {
+    pub(super) fn source(&self, reference: &ObjectRef) -> HostResult<BrowserSequenceFile> {
+        let range = self
+            .ranges
+            .iter()
+            .find(|range| &range.reference == reference)
+            .ok_or_else(denied)?;
+        Ok(BrowserSequenceFile {
+            target: self.target.clone(),
+            upload: self.upload.clone(),
+            reference: range.reference.clone(),
+            start: range.start,
+            len: range.len,
+        })
+    }
+}
+
+pub(crate) struct BrowserSequenceFile {
+    target: Target,
+    upload: Arc<Mutex<Upload>>,
+    reference: ObjectRef,
+    start: u64,
+    len: u64,
+}
+
+pub(crate) enum BrowserTransfer {
+    Upload(Box<Upload>),
+    Sequence(Box<BrowserSequenceFile>),
+}
+
+impl BrowserTransfer {
+    pub(crate) fn read_chunk(&mut self, offset: u64, len: usize) -> HostResult<Vec<u8>> {
+        match self {
+            Self::Upload(upload) => upload.read_chunk(offset, len),
+            Self::Sequence(source) => {
+                if !range_fits(offset, len as u64, source.len) {
+                    return Err(invalid());
+                }
+                source
+                    .upload
+                    .lock()
+                    .map_err(|_| busy())?
+                    .read_chunk(source.start + offset, len)
+            }
+        }
+    }
+}
+
+pub(super) enum BrowserFileAdmission {
+    Upload(BrowserUploadAdmission),
+    Sequence(BrowserSequenceFile),
+}
+
+impl BrowserFileAdmission {
+    pub(super) fn validate_reference(&self, query: &Query) -> HostResult<()> {
+        match self {
+            Self::Upload(upload) => upload.validate_reference(query),
+            Self::Sequence(source) => {
+                let params: FileTransferParams = decode(&query.params)?;
+                if params.source_ref != source.reference
+                    || query.target != source.target
+                    || !range_fits(params.offset.get(), params.length.get(), source.len)
+                {
+                    return Err(invalid());
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn accept(
+        self,
+        host: &Host,
+        actor: &crate::auth::AuthenticatedActor,
+        call: &Call,
+        digest: &Digest,
+    ) -> HostResult<(Acceptance, Option<GrantStamp>, Option<BrowserTransfer>)> {
+        let auth = &host.inner.auth;
+        let store = &host.inner.store;
+        match self {
+            Self::Upload(handoff) => {
+                let params: FileTransferParams = decode(&call.params)?;
+                let (acceptance, stamp, upload) = handoff.accept_upload(
+                    host,
+                    call,
+                    digest,
+                    |upload| {
+                        range_fits(
+                            params.offset.get(),
+                            params.length.get(),
+                            upload.length.get(),
+                        )
+                        .then_some(())
+                        .ok_or_else(invalid)
+                    },
+                    |deadline| {
+                        store.accept_browser_file(
+                            actor,
+                            call,
+                            digest,
+                            handoff.guarded_commit(deadline),
+                        )
+                    },
+                )?;
+                Ok((
+                    acceptance,
+                    stamp,
+                    upload.map(|upload| BrowserTransfer::Upload(Box::new(upload))),
+                ))
+            }
+            Self::Sequence(source) => {
+                let grants = auth.snapshot(actor)?;
+                grants.require("device.modify", &call.target)?;
+                grants.require("content.read", &call.target)?;
+                let stamp = grants.capture_grants().ok_or_else(denied)?;
+                let accepted = auth.commit_grant_stamp(&stamp, || {
+                    store.accept_with_source(actor, call, digest, Some(&call.target))
+                })?;
+                let source = matches!(accepted, Acceptance::New(_))
+                    .then(|| BrowserTransfer::Sequence(Box::new(source)));
+                Ok((accepted, Some(stamp), source))
+            }
+        }
+    }
+}
+
+fn range_fits(offset: u64, len: u64, bytes: u64) -> bool {
+    offset.checked_add(len).is_some_and(|end| end <= bytes)
 }
 
 impl Host {
@@ -368,11 +662,25 @@ impl Host {
                 self.invoke_with_browser_file(
                     &actor,
                     *call,
-                    Some(BrowserFileAdmission {
+                    Some(BrowserFileAdmission::Upload(BrowserUploadAdmission {
                         context,
                         slot,
                         upload_id,
-                    }),
+                    })),
+                )
+                .await
+                .map(|operation| RpcResult::Operation(Box::new(OperationResult { operation })))
+            }
+            BrowserFileHandoffParams::SubmitSequence { upload_id, call } => {
+                let actor = context.actor.clone();
+                self.invoke_browser_sequence(
+                    &actor,
+                    *call,
+                    BrowserUploadAdmission {
+                        context,
+                        slot,
+                        upload_id,
+                    },
                 )
                 .await
                 .map(|operation| RpcResult::Operation(Box::new(OperationResult { operation })))
@@ -526,6 +834,79 @@ fn storage() -> HostError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sequence_packs_complete_disjoint_slots_and_checks_each_requested_range() {
+        let id = Id::try_from("upload").unwrap();
+        let bindings = |second: &str| {
+            [("a", "upload:0:4"), ("b", second)]
+                .into_iter()
+                .map(
+                    |(input, source)| super::super::task_children::SequenceFileBinding {
+                        input: Id::try_from(input).unwrap(),
+                        source_ref: ObjectRef {
+                            host_id: target().host_id,
+                            kind: ResourceKind::try_from("file").unwrap(),
+                            id: Id::try_from(source).unwrap(),
+                            revision: Some(1.into()),
+                        },
+                    },
+                )
+                .collect()
+        };
+        let plan = |length: &str| {
+            let definition = serde_json::json!({"version": 2, "steps":[
+                {"kind":"send", "hex":"FE"},
+                {"kind":"file", "input":"a", "offset":"1", "length":length},
+                {"kind":"file", "input":"b", "offset":"0", "length":"2"},
+            ]});
+            JsonObject::from([(
+                "definition".to_owned(),
+                JsonValue::String(definition.to_string()),
+            )])
+        };
+        let (ranges, total) = sequence_ranges(&id, &plan("3"), bindings("upload:4:2")).unwrap();
+        assert_eq!(total, 6);
+        assert_eq!(
+            ranges
+                .iter()
+                .map(|range| (range.start, range.len))
+                .collect::<Vec<_>>(),
+            [(0, 4), (4, 2)]
+        );
+        for source in ["upload:3:2", "upload:5:2", "foreign:4:2", "upload:4:0"] {
+            assert!(sequence_ranges(&id, &plan("3"), bindings(source)).is_err());
+        }
+        assert!(sequence_ranges(&id, &plan("4"), bindings("upload:4:2")).is_err());
+        assert!(
+            sequence_ranges(&id, &plan("18446744073709551615"), bindings("upload:4:2")).is_err()
+        );
+
+        let spool = directory();
+        let budget = BrowserFileBudget::new();
+        let mut upload = budget
+            .open(&spool.path().join("private"), target(), total.into())
+            .unwrap();
+        upload
+            .append(0.into(), &bytes(&[1, 2, 3, 4, 200, 201]))
+            .unwrap();
+        upload.seal().unwrap();
+        let sequence = BrowserSequence {
+            target: target(),
+            upload: Arc::new(Mutex::new(upload)),
+            ranges: ranges.into(),
+        };
+        let mut source = BrowserTransfer::Sequence(Box::new(
+            sequence.source(&sequence.ranges[1].reference).unwrap(),
+        ));
+        assert_eq!(source.read_chunk(0, 2).unwrap(), [200, 201]);
+        assert!(source.read_chunk(1, 2).is_err());
+        drop(sequence);
+        assert_eq!(source.read_chunk(1, 1).unwrap(), [201]);
+        assert_eq!(budget.slots.available_permits(), MAX_UPLOADS - 1);
+        drop(source);
+        assert_eq!(budget.slots.available_permits(), MAX_UPLOADS);
+    }
     use std::io::{Read, Seek, SeekFrom};
 
     fn directory() -> tempfile::TempDir {

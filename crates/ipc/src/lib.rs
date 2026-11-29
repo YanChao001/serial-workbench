@@ -5,6 +5,8 @@ pub mod identity;
 #[cfg(windows)]
 pub mod install_switch;
 mod instance;
+#[cfg(windows)]
+pub mod serial_credentials;
 pub mod shutdown;
 pub mod startup_config;
 pub use discovery::{DiscoveryFormat, DiscoveryRecord};

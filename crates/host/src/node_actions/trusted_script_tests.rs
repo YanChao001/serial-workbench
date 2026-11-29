@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     ipc::HostServer,
+    node_packages::NodePackageInstaller,
     node_runtime::{NodeRuntimeLimits, verify_node_runtime},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -47,14 +48,28 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     .await
     .unwrap();
 
-    let package = NodePackageId::try_from("swb.builtin.automation").unwrap();
+    let installed = NodePackageInstaller::new(store.clone(), profile.path())
+        .unwrap()
+        .snapshot()
+        .unwrap();
+    assert!(installed.packages.iter().any(|package| {
+        package.enabled && package.manifest.id.as_str() == "swb.builtin.automation"
+    }));
     let catalog = &host.inner.registry.runtime;
     let mut changes = catalog.subscribe();
     tokio::time::timeout(Duration::from_secs(20), async {
         loop {
-            let status = catalog.status(&package).unwrap();
-            assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
-            if status.phase == NodePackageRuntimePhase::Active {
+            // 等待同一 Host 的首包注册完毕，避免目录重建打断权限用例。
+            let ready = installed
+                .packages
+                .iter()
+                .filter(|package| package.enabled)
+                .all(|package| {
+                    let status = catalog.status(&package.manifest.id).unwrap();
+                    assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
+                    status.phase == NodePackageRuntimePhase::Active
+                });
+            if ready {
                 break;
             }
             changes.changed().await.unwrap();
@@ -626,7 +641,7 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
         .read_prepared(
             &readback,
             StreamReadParams {
-                session_id: session.session_id.unwrap(),
+                session_id: session.session_id.clone().unwrap(),
                 session_epoch: session.session_epoch.unwrap(),
                 start_event_seq: 1.into(),
                 max_events: 32.into(),
@@ -653,5 +668,235 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     );
     println!(
         "script_host raw_writes=1 bytes=00ff cancelled_live_workers=0 revoked_live_workers=0 shared_result_denied=true paused_lines=3,4 debug_cancel_live_workers=0 stale_debug_denied=true other_debug_actor_denied=true debug_revoked_live_workers=0 queued_snapshot_denied=true raw_during_pause=true"
+    );
+
+    let payload: Vec<u8> = (0..770).map(|index| ((index * 3) % 251) as u8).collect();
+    let path = profile.path().join("recorded-sequence-file.bin");
+    std::fs::write(&path, &payload).unwrap();
+    let source_ref = host
+        .inner
+        .files
+        .register(
+            RegisterFileParams {
+                path: path.to_str().unwrap().into(),
+                purpose: FilePurpose::ReadFile,
+            },
+            &operator,
+        )
+        .unwrap();
+    let file_target = Target {
+        host_id: source_ref.host_id.clone(),
+        id: source_ref.id.clone(),
+        kind: source_ref.kind.clone(),
+        session_id: None,
+        session_epoch: None,
+    };
+    auth.authorize(
+        &operator,
+        AuthorizeParams {
+            client_id: participant.clone(),
+            permissions: vec!["device.modify".into()],
+            targets: vec![session.clone()],
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    let cursor = host.inner.streams.current_cursor(&session).unwrap();
+    let start = cursor.position.checked_next().unwrap();
+    let definition = json!({
+        "version": 2,
+        "steps": [
+            {"kind": "send", "hex": "FE"},
+            {"kind": "file", "input": "payload", "offset": "1", "length": "768",
+                "chunkBytes": "256", "bytesPerSecond": "1048576", "interChunkMs": "0",
+                "writeWaitMs": "2000"},
+            {"kind": "send", "hex": "FD"}
+        ],
+    })
+    .to_string();
+    let file_call = || {
+        call(
+            &actor,
+            &session,
+            "swb.builtin.automation.sequence",
+            json!({
+                "definition": definition,
+                "startEventSeq": start,
+                "fileBindings": [{"input": "payload", "sourceRef": source_ref}],
+            }),
+        )
+    };
+    let denied = host.invoke(&actor, file_call()).await.unwrap_err();
+    assert_eq!(denied.code, "PERMISSION_DENIED");
+    auth.authorize(
+        &operator,
+        AuthorizeParams {
+            client_id: participant,
+            permissions: vec!["content.read".into()],
+            targets: vec![file_target.clone()],
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    let done = settle(host.invoke(&actor, file_call()).await.unwrap()).await;
+    assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
+    let Some(ActionResult::Reference(report)) = done.result else {
+        panic!("Expected a sequence report");
+    };
+    let report = host
+        .inner
+        .files
+        .read(
+            FileReadParams {
+                file_ref: report.result_ref,
+                offset: 0.into(),
+                max_bytes: 8192.into(),
+            },
+            &actor,
+        )
+        .unwrap();
+    let value: serde_json::Value =
+        serde_json::from_slice(&STANDARD.decode(report.bytes_base64.as_str()).unwrap()).unwrap();
+    assert_eq!(value["outcome"], "completed", "{value}");
+    assert_eq!(value["completedSteps"], 3);
+    let transfer_id = Id::try_from(value["attempts"][1]["operationId"].as_str().unwrap()).unwrap();
+    let transfer = store.get(&actor, &transfer_id).unwrap();
+    assert_eq!(transfer.action_id.as_str(), "transfer.file");
+    assert!(
+        matches!(transfer.admission, Admission::Child { parent_operation_id, .. }
+        if parent_operation_id == done.operation_id)
+    );
+    let Some(ActionResult::FileTransfer(receipt)) = transfer.result else {
+        panic!("Expected file-transfer result");
+    };
+    assert_eq!(receipt.accepted, 768.into());
+    assert_eq!(receipt.unknown, 0.into());
+    let session_id = session.session_id.clone().unwrap();
+    let session_epoch = session.session_epoch.unwrap();
+    let mut start_event_seq = start;
+    let mut writes = Vec::new();
+    let mut pages = 0;
+    loop {
+        let raw = host
+            .inner
+            .streams
+            .read_prepared(
+                &readback,
+                StreamReadParams {
+                    session_id: session_id.clone(),
+                    session_epoch,
+                    start_event_seq,
+                    max_events: 32.into(),
+                    max_bytes: 8192.into(),
+                },
+            )
+            .await
+            .unwrap()
+            .into_parts()
+            .0;
+        pages += 1;
+        writes.extend(
+            raw.events
+                .into_iter()
+                .filter_map(|event| match event.payload {
+                    RawPayload::Tx(receipt) => Some(receipt),
+                    _ => None,
+                }),
+        );
+        if !raw.has_more {
+            break;
+        }
+        assert!(raw.next_event_seq > start_event_seq);
+        start_event_seq = raw.next_event_seq;
+    }
+    assert_eq!(writes.len(), 5);
+    assert_eq!(writes[0].bytes_base64.as_str(), "/g==");
+    for (index, write) in writes[1..4].iter().enumerate() {
+        assert_eq!(write.operation_id, transfer_id);
+        assert_eq!(
+            STANDARD.decode(write.bytes_base64.as_str()).unwrap(),
+            &payload[(1 + 256 * index)..(1 + 256 * (index + 1))],
+        );
+    }
+    assert_eq!(writes[4].bytes_base64.as_str(), "/Q==");
+    println!(
+        "sequence_file denied_without_source=true child_receipt=768 raw_pages={pages} raw_order=fe,file256,file256,file256,fd"
+    );
+
+    let revoked_start = host
+        .inner
+        .streams
+        .current_cursor(&session)
+        .unwrap()
+        .position
+        .checked_next()
+        .unwrap();
+    let revoke_definition = json!({
+        "version": 2,
+        "steps": [
+            {"kind": "file", "input": "payload", "offset": "1", "length": "16",
+                "chunkBytes": "16", "bytesPerSecond": "1048576", "interChunkMs": "0",
+                "writeWaitMs": "2000"},
+            {"kind": "send", "hex": "F1"}
+        ],
+    })
+    .to_string();
+    let mut receipt_ready = host.inner.node_test_gates.task_operation_read_ready.arm();
+    let parent = host
+        .invoke(
+            &actor,
+            call(
+                &actor,
+                &session,
+                "swb.builtin.automation.sequence",
+                json!({
+                    "definition": revoke_definition,
+                    "startEventSeq": revoked_start,
+                    "fileBindings": [{"input": "payload", "sourceRef": source_ref}],
+                }),
+            ),
+        )
+        .await
+        .unwrap();
+    receipt_ready.entered().await;
+    let file_child = store
+        .get_selected(
+            &actor,
+            &OperationGetParams::ByChild {
+                parent_operation_id: parent.operation_id.clone(),
+                child_key: PositiveU64::try_from(U64::from(1)).unwrap(),
+            },
+        )
+        .unwrap();
+    let file_child = settle(file_child).await;
+    assert_eq!(file_child.action_id.as_str(), "transfer.file");
+    assert_eq!(file_child.state, OperationState::Succeeded);
+    assert_eq!(
+        host.read_task_operation_for_test(&parent.operation_id, &transfer_id)
+            .await
+            .unwrap_err()
+            .code,
+        "PERMISSION_DENIED",
+    );
+    auth.revoke(
+        &operator,
+        RevokeParams {
+            actor_id: actor.id().clone(),
+            permissions: vec!["content.read".into()],
+            targets: vec![file_target],
+        },
+    )
+    .unwrap();
+    receipt_ready.release();
+    let interrupted = settle(parent).await;
+    assert_eq!(
+        interrupted.state,
+        OperationState::Interrupted,
+        "{interrupted:?}"
+    );
+    assert_eq!(interrupted.error.unwrap().code, "PERMISSION_DENIED");
+    assert_eq!(interrupted.child_high_watermark, 1.into());
+    println!(
+        "sequence_file_revoked_at_delivery=true other_parent_receipt_denied=true settled_file_child=true tail_admissions=0"
     );
 }

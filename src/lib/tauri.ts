@@ -51,6 +51,9 @@ import type {
   LocalBrowserAccess,
   LocalNodeIntent_Deserialize,
   LocalScriptIntent_Deserialize,
+  LocalCredentialIntent_Deserialize,
+  LocalCredentialSequenceIntent_Deserialize,
+  LocalCredentialSave,
   ConnectionSequenceIntent,
   ConnectionSequenceIntentResult_Serialize,
 } from "./generated/bindings";
@@ -75,6 +78,9 @@ export type {
   MediaResolution,
   LocalNodeIntent_Deserialize as LocalNodeIntent,
   LocalScriptIntent_Deserialize as LocalScriptIntent,
+  LocalCredentialIntent_Deserialize as LocalCredentialIntent,
+  LocalCredentialSequenceIntent_Deserialize as LocalCredentialSequenceIntent,
+  LocalCredentialSave,
   ConnectionSequenceIntent,
   ConnectionSequenceIntentResult_Serialize as ConnectionSequenceIntentResult,
 } from "./generated/bindings";
@@ -247,6 +253,35 @@ export async function hostRunConfirmedScript(
     commands.hostRunConfirmedScript(generation, intent),
   );
   return parseHostOperation(operation);
+}
+
+export async function hostSendConfirmedCredential(
+  generation: U64,
+  intent: LocalCredentialIntent_Deserialize,
+): Promise<Operation> {
+  const operation = await callHost((commands) =>
+    commands.hostSendConfirmedCredential(generation, intent),
+  );
+  return parseHostOperation(operation);
+}
+
+export async function hostRunConfirmedCredentialSequence(
+  generation: U64,
+  intent: LocalCredentialSequenceIntent_Deserialize,
+): Promise<Operation> {
+  const operation = await callHost((commands) =>
+    commands.hostRunConfirmedCredentialSequence(generation, intent),
+  );
+  return parseHostOperation(operation);
+}
+
+export function hostSaveSerialCredential(
+  generation: U64,
+  intent: LocalCredentialSave,
+) {
+  return callHost((commands) =>
+    commands.hostSaveSerialCredential(generation, intent),
+  );
 }
 
 export function hostScriptDebug(

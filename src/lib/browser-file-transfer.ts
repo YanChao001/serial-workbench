@@ -14,7 +14,10 @@ import type { HostConnection } from "./host-client";
 export const BROWSER_FILE_LIMIT = 1024 ** 3;
 const chunkSize = 64 * 1024;
 type Draft = Omit<FileTransferParams, "sourceRef">;
-type Submission = Extract<BrowserFileHandoffParams, { kind: "submit" }>;
+type Submission = Extract<
+  BrowserFileHandoffParams,
+  { kind: "submit" | "submitSequence" }
+>;
 export type BrowserFileProgress =
   { kind: "upload"; received: number; total: number } | { kind: "submitting" };
 
@@ -25,18 +28,35 @@ type BrowserFileConnection = Pick<HostConnection, "buildCall"> & {
   >;
   transport: Pick<HostConnection["transport"], "request">;
 };
-type Pending = { clientId: string; submission: Submission };
-let pending: Pending | undefined;
+type Pending = { key: string; submission: Submission };
+const pending = new Map<string, Pending>();
+
+function handoffKey(connection: BrowserFileConnection, target?: Target) {
+  const { clientId, hostId, instanceEpoch, actorId } = connection.attachment;
+  return JSON.stringify([
+    clientId,
+    hostId,
+    instanceEpoch,
+    actorId,
+    target && [
+      target.hostId,
+      target.kind,
+      target.id,
+      target.sessionId,
+      target.sessionEpoch,
+    ],
+  ]);
+}
 
 export function hasPendingBrowserFile(connection: BrowserFileConnection) {
-  const attachment = connection.attachment;
-  const call = pending?.submission.call;
-  return (
-    pending?.clientId === attachment.clientId &&
-    call?.hostId === attachment.hostId &&
-    call.instanceEpoch === attachment.instanceEpoch &&
-    call.actorId === attachment.actorId
-  );
+  return pending.has(handoffKey(connection));
+}
+
+export function hasPendingBrowserSequence(
+  connection: BrowserFileConnection,
+  target: Target,
+) {
+  return pending.has(handoffKey(connection, target));
 }
 
 async function request(
@@ -85,8 +105,11 @@ async function submit(
 ) {
   const reply = await request(connection, owner.submission);
   if (!reply.ok) {
-    if (pending === owner && (!recovering || reply.error.code === "NOT_FOUND"))
-      pending = undefined;
+    if (
+      pending.get(owner.key) === owner &&
+      (!recovering || reply.error.code === "NOT_FOUND")
+    )
+      pending.delete(owner.key);
     throw new HostRequestError(reply.error);
   }
   if (
@@ -95,13 +118,16 @@ async function submit(
   ) {
     throw new ContractValidationError("Invalid browser file operation receipt");
   }
-  if (pending === owner) pending = undefined;
+  if (pending.get(owner.key) === owner) pending.delete(owner.key);
   return reply.result.operation;
 }
 
-export async function recoverBrowserFile(connection: BrowserFileConnection) {
-  const owner = pending;
-  if (!owner || !hasPendingBrowserFile(connection)) return null;
+export async function recoverBrowserFile(
+  connection: BrowserFileConnection,
+  sequenceTarget?: Target,
+) {
+  const owner = pending.get(handoffKey(connection, sequenceTarget));
+  if (!owner) return null;
   // 先移除连接上可能尚未交接的源，复用请求号只会取回已接纳的操作。
   await discard(connection, owner.submission.uploadId);
   try {
@@ -113,15 +139,16 @@ export async function recoverBrowserFile(connection: BrowserFileConnection) {
   }
 }
 
-export async function sendBrowserFile(
+async function sendBrowserUpload(
   connection: BrowserFileConnection,
   target: Target,
-  file: File,
-  draft: Draft,
+  file: Blob,
   report: (progress: BrowserFileProgress) => void,
   signal: AbortSignal,
+  ownerKey: string,
+  prepare: (uploadId: string) => Submission | Promise<Submission>,
 ): Promise<Operation | null> {
-  if (hasPendingBrowserFile(connection))
+  if (pending.has(ownerKey))
     throw new HostRequestError({
       code: "REQUEST_CONFLICT",
       message: "Check the previous browser file submission first",
@@ -186,25 +213,13 @@ export async function sendBrowserFile(
         "Missing sealed browser file fingerprint",
       );
     signal.throwIfAborted();
-    const call: Call = connection.buildCall(
-      "transfer.file",
-      target,
-      {
-        ...draft,
-        sourceRef: {
-          hostId: target.hostId,
-          kind: "file",
-          id: uploadId,
-          revision: "1",
-        },
-      },
-      { executionMode: "independent" },
-    );
+    const submission = await prepare(uploadId);
+    signal.throwIfAborted();
     const owner: Pending = {
-      clientId: connection.attachment.clientId,
-      submission: { kind: "submit", uploadId, call },
+      key: ownerKey,
+      submission,
     };
-    pending = owner;
+    pending.set(ownerKey, owner);
     submitted = true;
     report({ kind: "submitting" });
     const operation = await submit(connection, owner);
@@ -232,4 +247,87 @@ export async function sendBrowserFile(
       await cleanup?.catch(() => {});
     }
   }
+}
+
+export function sendBrowserFile(
+  connection: BrowserFileConnection,
+  target: Target,
+  file: File,
+  draft: Draft,
+  report: (progress: BrowserFileProgress) => void,
+  signal: AbortSignal,
+  expectedRevision?: string,
+) {
+  return sendBrowserUpload(
+    connection,
+    target,
+    file,
+    report,
+    signal,
+    handoffKey(connection),
+    (uploadId) => {
+      const call: Call = connection.buildCall(
+        "transfer.file",
+        target,
+        {
+          ...draft,
+          sourceRef: {
+            hostId: target.hostId,
+            kind: "file",
+            id: uploadId,
+            revision: "1",
+          },
+        },
+        { executionMode: "independent", expectedRevision },
+      );
+      return { kind: "submit", uploadId, call };
+    },
+  );
+}
+
+export type BrowserSequenceDraft = {
+  definition: string;
+  files: readonly { input: string; file: File }[];
+  readCursor: (signal: AbortSignal) => Promise<string>;
+};
+
+export function sendBrowserSequence(
+  connection: BrowserFileConnection,
+  target: Target,
+  draft: BrowserSequenceDraft,
+  report: (progress: BrowserFileProgress) => void,
+  signal: AbortSignal,
+) {
+  const combined = new Blob(draft.files.map(({ file }) => file));
+  return sendBrowserUpload(
+    connection,
+    target,
+    combined,
+    report,
+    signal,
+    handoffKey(connection, target),
+    async (uploadId) => {
+      let offset = 0;
+      const fileBindings = draft.files.map(({ input, file }) => {
+        const id = `${uploadId}:${offset}:${file.size}`;
+        offset += file.size;
+        return {
+          input,
+          sourceRef: { hostId: target.hostId, kind: "file", id, revision: "1" },
+        };
+      });
+      const startEventSeq = await draft.readCursor(signal);
+      const call = connection.buildCall(
+        "swb.builtin.automation.sequence",
+        target,
+        {
+          definition: draft.definition,
+          startEventSeq,
+          fileBindings,
+        },
+        { executionMode: "independent" },
+      );
+      return { kind: "submitSequence", uploadId, call };
+    },
+  );
 }

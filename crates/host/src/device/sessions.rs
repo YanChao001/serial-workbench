@@ -1345,6 +1345,9 @@ impl Session {
             .map(|v| v.clone())
             .map_err(|_| unavailable())
     }
+    pub(crate) fn allows_credential_write(&self, state: &SessionSnapshot) -> bool {
+        self.plugin_binding.is_none() && state.device_id.as_str() != "virtual:echo"
+    }
     pub async fn write(
         &self,
         bytes: WritePayload,
