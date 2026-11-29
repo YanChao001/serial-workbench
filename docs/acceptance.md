@@ -939,6 +939,8 @@ node --test scripts/websocket-transport.test.mjs scripts/components-build.test.m
 
 Windows 本机收据为 `.cache/device-tls/fixed-node.log`、`browser.log`、`windows-signed-websocket.log` 和 `windows-product-upgrade.log`。无头 Chromium 宽窄截图位于 `.cache/device-tls/ui/`。首方 0.1.1 归档 SHA-256 为 `de8a5591fb614dcf3c78d3ba9a3ee17ab3e1a0184ffd9f7c1a479df3c786550e`。严格 Clippy 在与 `main` 一致的 `node_backend/owner.rs` 报 `clippy::enum_variant_names`。临时忽略该项后 Host 和 `client_parity` 的 Clippy 通过，原始与定向日志均在同一证据目录。
 
+合入候选以 `main@c9eb3f40` 为基线。14 项固定 Node、14 项无头 Chromium、8 项 TLS Host 库、8 项归档升级和两项签名 Host 专项通过。签名 IPC 核对明文地址带指纹、失去 CA 授权、CA 源变化和未获系统身份时的零新增连接，正向场景用独立对端核对 `00 FF` 与 Raw 文本回传。双向认证专项核对 CNG、会话关闭后换证、两个隔离 Host 的公开配置重建、录制导出和错误凭据在持久接纳前拒绝。当前首方 0.1.2 归档经复核，SHA-256 为 `e4243f80099b17d30f8120e1977157c7ad220935e59cfd114a8cf1cbf3cd4cbb`。从 `.cache/device-tls/main-sync-evidence-path.txt` 定位候选收据与日志。 [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
+
 #### 专用 CA 证书导入（NET-08）
 
 在本机桌面的 WSS 连接窗选择 PEM 或 DER CA 文件。可选择单张 DER 证书，或包含至多八张证书的 PEM 文件，文件上限为 32 KiB。选择后显示文件名，显式连接时才读取信任根。选用的 CA 仅用于此连接，常规证书链、主机名和已填指纹均须通过。清除文件重新连接时使用默认信任根。更换源文件内容后需要重新选择，旧引用应拒绝并保留连接草稿。
@@ -1398,6 +1400,8 @@ HEX 草稿或自定义行尾输入奇数个数字、非法字母及补充平面�
 ### 桌面诊断包（DIAG-06）
 
 NET-08 与 SEC-05 的 Windows 无头回归使用合成 PFX、PIN 和私钥字段。修复前，脱敏和保存用例均复现凭据残留。修复后使用正式日志尾部采集、共用脱敏和原子写入，实际读取保存的 JSON，核对预览字节、公开 SHA-256 指纹和普通失败说明。PIN、PFX、私钥 Base64 与 PEM 正文均未出现。脱敏和诊断各 5 项通过。收据在 `.cache/device-tls/` 的 `tls-diagnostics-before-low-debug.log`、`tls-redaction-after.log` 和 `tls-diagnostics-after.log`。首次编译命中 Windows 页文件错误，复验对桌面和 Host 两个包设置了 `profile.test.package.*.debug=0`。
+
+合入候选保留了主线原有的分组 HEX 与 TLS 脱敏。6 项共享脱敏和 6 项桌面诊断库测试通过，使用实际日志尾部与原子保存核对公开指纹、预览字节、分组 HEX、令牌 PIN、PFX 和私钥。候选收据包含 `redaction.log`、`diagnostics.log`、Host 契约及原生绑定检查。 [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
 
 在诊断页展开报告，核对 JSON 包的 `formatVersion`、采集时间、系统名称和架构、应用与 Tauri 版本、已提交配置修订和日志尾部。保存并逐字节比对预览。用独立 profile 的应用日志核对记录首行的配对码与凭据脱敏，以及截断半行和续行的排除。取消系统保存后可以重试，保存使用本次预览，源日志保持原样。真实对话框按桌面边界安排。
 

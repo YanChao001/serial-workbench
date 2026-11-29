@@ -61,7 +61,7 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 ### NET-08 接续点
 
-NET-08 与 SEC-05 以原候选 `d7c80425` 的功能与本机证据接续，当前在 `feature/device-tls` 复验。隔离的系统身份、原生桌面、跨机与正式发行继续按专项验收。
+NET-08 与 SEC-05 的 Windows 切片复验 WSS 指纹、专用 CA、系统身份双向认证与换证。固定 Node、真实签名 Host 和无头 Chromium 的本轮证据见专项。隔离环境中已安装的系统身份、原生桌面、跨机、其他适用平台和正式发行继续验收。 [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
 
 首方 WebSocket 0.1.1 接通 WSS 客户端叶证书指纹校验和双指纹轮换。固定 Node 回环对端核对信任链、主机名和指纹均须通过，删除旧指纹后拒绝旧证书。14 项固定 Node、11 项无头 Chromium、8 项首方归档与升级测试通过。签名 Windows Host 在带指纹的明文请求中核对对端零连接，并复验原有双角色收发。 [WSS 指纹专项及收据](./acceptance.md#wss-服务器证书指纹net-08) · [需求账本](./feature-status.json)
 
@@ -87,7 +87,7 @@ Windows 共用原生回环现可用个人证书库中已安装的三个合成客
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 收尾已有 NET-08 的 TLS 分支，复验 WSS 指纹、证书导入和系统私钥授权，再复验 FUT-07 的宿主市场分支。离线 UART 和学习模式的真实桌面与平台复验在相应环境接续，实时仪器按 FUT-09 推进。 [WSS 指纹专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
+1. 复验 FUT-07 的宿主市场分支。TLS、离线 UART 和学习模式按各自专项接续环境相关验收，实时仪器按 FUT-09 推进。 [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
