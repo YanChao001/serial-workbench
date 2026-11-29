@@ -138,6 +138,10 @@ const LEARNING_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/protocol-learning.zip");
 const LEARNING_DESCRIPTOR: &str =
     include_str!("../../resources/node-packages/protocol-learning.json");
+const FILE_PROTOCOL_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/file-protocol.zip");
+const FILE_PROTOCOL_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/file-protocol.json");
 const PRODUCT_SOURCE: &str = "swb.product";
 
 #[derive(Deserialize)]
@@ -230,7 +234,7 @@ impl ProductPackage {
 }
 
 pub(super) fn packages() -> &'static [ProductPackage] {
-    static PACKAGES: OnceLock<[ProductPackage; 12]> = OnceLock::new();
+    static PACKAGES: OnceLock<[ProductPackage; 13]> = OnceLock::new();
     PACKAGES.get_or_init(|| {
         [
             ProductPackage::new(
@@ -260,6 +264,11 @@ pub(super) fn packages() -> &'static [ProductPackage] {
                 LEARNING_DESCRIPTOR,
                 LEARNING_ARCHIVE,
                 "node-packages:bundled-protocol-learning",
+            ),
+            ProductPackage::new(
+                FILE_PROTOCOL_DESCRIPTOR,
+                FILE_PROTOCOL_ARCHIVE,
+                "node-packages:bundled-file-protocol",
             ),
         ]
     })
@@ -387,6 +396,13 @@ pub(crate) fn is_current_websocket_archive(digest: &Digest) -> bool {
     packages().iter().any(|bundle| {
         bundle.marker == WEBSOCKET_MARKER && &bundle.descriptor.archive_sha256 == digest
     })
+}
+
+pub(crate) fn is_current_file_protocol_archive(id: &NodePackageId, digest: &Digest) -> bool {
+    id.as_str() == "swb.builtin.file-protocol"
+        && packages()
+            .iter()
+            .any(|package| package.id() == id && &package.descriptor.archive_sha256 == digest)
 }
 
 pub(crate) fn is_connection_sequence_device_scope(

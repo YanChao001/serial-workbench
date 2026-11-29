@@ -24,8 +24,13 @@ pub(crate) enum TaskRawRequest {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum SessionRawRequest {
-    SessionEvents { params: StreamReadParams },
+    SessionEvents {
+        params: StreamReadParams,
+    },
     CloseSessionEvents,
+    FileProtocol {
+        request: serial_workbench_core::NodeProtocolFileRequest,
+    },
 }
 
 #[derive(Serialize)]
@@ -39,6 +44,9 @@ pub(crate) enum TaskRawResult {
         end: Option<SessionSourceEnd>,
     },
     SessionEventsClosed,
+    FileProtocol {
+        value: serial_workbench_core::NodeProtocolFileResult,
+    },
 }
 
 type Guard = (Authority, Option<RawOutputLease>);

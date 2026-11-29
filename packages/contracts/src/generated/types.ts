@@ -3980,6 +3980,76 @@ export type NodePackageWebUi = {
   entry: NodePackagePath;
 };
 
+/**  数据调用只能访问根操作在接纳时绑定的文件。 */
+export type NodeProtocolFileRequest =
+  | { kind: "describe" }
+  | { kind: "read"; offset: U64; maxBytes: U64 }
+  | { kind: "append"; offset: U64; bytesBase64: Bytes }
+  | { kind: "publish"; length: U64 };
+
+export type NodeProtocolFileResult =
+  NodeProtocolFileResult_Serialize | NodeProtocolFileResult_Deserialize;
+
+export type NodeProtocolFileResult_Deserialize =
+  | ({ kind: "source"; length: U64 } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      maximumBytes?: never;
+      offset?: never;
+    })
+  | ({ kind: "destination"; maximumBytes: U64 } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      length?: never;
+      offset?: never;
+    })
+  | ({ kind: "read"; offset: U64; bytesBase64: Bytes } & {
+      fileRef?: never;
+      length?: never;
+      maximumBytes?: never;
+    })
+  | ({ kind: "appended"; length: U64 } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      maximumBytes?: never;
+      offset?: never;
+    })
+  | ({ kind: "published"; length: U64; fileRef: ObjectRef_Deserialize } & {
+      bytesBase64?: never;
+      maximumBytes?: never;
+      offset?: never;
+    });
+
+export type NodeProtocolFileResult_Serialize =
+  | ({ kind: "source"; length: U64 } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      maximumBytes?: never;
+      offset?: never;
+    })
+  | ({ kind: "destination"; maximumBytes: U64 } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      length?: never;
+      offset?: never;
+    })
+  | ({ kind: "read"; offset: U64; bytesBase64: Bytes } & {
+      fileRef?: never;
+      length?: never;
+      maximumBytes?: never;
+    })
+  | ({ kind: "appended"; length: U64 } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      maximumBytes?: never;
+      offset?: never;
+    })
+  | ({ kind: "published"; length: U64; fileRef: ObjectRef_Serialize } & {
+      bytesBase64?: never;
+      maximumBytes?: never;
+      offset?: never;
+    });
+
 export type NodeRuntimeArch = "x64" | "arm64";
 
 export type NodeRuntimeArchive = {
@@ -6535,8 +6605,43 @@ export type WorkspaceView = {
   bindingId: Id;
 };
 
+export type XmodemReceiveParams =
+  XmodemReceiveParams_Serialize | XmodemReceiveParams_Deserialize;
+
+export type XmodemReceiveParams_Deserialize = {
+  targetRef: ObjectRef_Deserialize;
+  startEventSeq: U64;
+  maximumBytes: U64;
+  expectedBytes?: U64;
+};
+
+export type XmodemReceiveParams_Serialize = {
+  targetRef: ObjectRef_Serialize;
+  startEventSeq: U64;
+  maximumBytes: U64;
+  expectedBytes?: U64;
+};
+
+export type XmodemSendParams =
+  XmodemSendParams_Serialize | XmodemSendParams_Deserialize;
+
+export type XmodemSendParams_Deserialize = {
+  sourceRef: ObjectRef_Deserialize;
+  startEventSeq: U64;
+  blockBytes: U64;
+};
+
+export type XmodemSendParams_Serialize = {
+  sourceRef: ObjectRef_Serialize;
+  startEventSeq: U64;
+  blockBytes: U64;
+};
+
 /** 单次手动 TX 的最终字节上限，来源为 Rust 契约。 */
 export const TX_MAX_BYTES = 131072;
+
+/** XMODEM 任务的文件字节上限。 */
+export const XMODEM_FILE_MAX_BYTES = 67108864;
 
 /** 正式 Node 包的签名域前缀，来源为 Rust 契约。 */
 export const NODE_PACKAGE_SIGNATURE_PREFIX =

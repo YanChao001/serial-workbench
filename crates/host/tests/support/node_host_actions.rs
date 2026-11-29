@@ -234,12 +234,18 @@ impl Fixture {
         Self::connect_with(permissions, Some(opener), false).await
     }
     pub(crate) async fn connected_with_bundled_packages(permissions: Vec<String>) -> Self {
-        Self::connect_with(
+        Self::connected_with_bundled_packages_on(
             permissions,
-            Some(serial_workbench_host::device::DeviceService::virtual_opener()),
-            true,
+            serial_workbench_host::device::DeviceService::virtual_opener(),
         )
         .await
+    }
+
+    pub(crate) async fn connected_with_bundled_packages_on(
+        permissions: Vec<String>,
+        opener: serial_workbench_host::device::TransportOpener,
+    ) -> Self {
+        Self::connect_with(permissions, Some(opener), true).await
     }
 
     #[cfg(windows)]

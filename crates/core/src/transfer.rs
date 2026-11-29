@@ -3,6 +3,63 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+pub const NODE_PROTOCOL_FILE_MAX_CHUNK_BYTES: usize = 4096;
+pub const XMODEM_FILE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XmodemSendParams {
+    pub source_ref: ObjectRef,
+    pub start_event_seq: U64,
+    pub block_bytes: U64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct XmodemReceiveParams {
+    pub target_ref: ObjectRef,
+    pub start_event_seq: U64,
+    pub maximum_bytes: U64,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "U64")]
+    #[specta(type=U64, optional)]
+    pub expected_bytes: Option<U64>,
+}
+
+/// 数据调用只能访问根操作在接纳时绑定的文件。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum NodeProtocolFileRequest {
+    Describe,
+    Read { offset: U64, max_bytes: U64 },
+    Append { offset: U64, bytes_base64: Bytes },
+    Publish { length: U64 },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum NodeProtocolFileResult {
+    Source { length: U64 },
+    Destination { maximum_bytes: U64 },
+    Read { offset: U64, bytes_base64: Bytes },
+    Appended { length: U64 },
+    Published { length: U64, file_ref: ObjectRef },
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FileTransferParams {

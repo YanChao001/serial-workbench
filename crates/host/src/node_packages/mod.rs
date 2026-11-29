@@ -21,7 +21,7 @@ pub(crate) use manager::NodePackageManager;
 pub(crate) use product::is_connection_sequence_device_scope;
 pub(crate) use product::{
     CONNECTION_SEQUENCE_ACTION, TRUSTED_SCRIPT_ACTION, is_current_automation_archive,
-    is_current_websocket_archive, is_product_connection_sequence,
+    is_current_file_protocol_archive, is_current_websocket_archive, is_product_connection_sequence,
 };
 use serial_workbench_core::{
     Digest, HostError, HostResult, Id, JsonObject, NodePackageIntegrity, NodePackageManifest,
@@ -29,6 +29,8 @@ use serial_workbench_core::{
 };
 pub use serial_workbench_core::{NodeExecutionTrust, VerifiedNodePackageSource};
 pub use source_store::{NodePackageSourceKey, NodePackageSourceSnapshot, NodePackageSources};
+pub(crate) const XMODEM_SEND: &str = "swb.builtin.file-protocol.xmodem-send";
+pub(crate) const XMODEM_RECEIVE: &str = "swb.builtin.file-protocol.xmodem-receive";
 pub(crate) fn is_protocol_learning_action(action: &str) -> bool {
     matches!(
         action,

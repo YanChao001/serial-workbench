@@ -94,9 +94,14 @@ impl Owner {
         )?;
         let raw_request = serde_json::from_value(request.params)
             .map_err(|_| error("INVALID_ARGUMENT", "backendRawReadParams"))?;
-        let (params, ordered) = match raw_request {
-            TaskRawRequest::Read(params) => (params, false),
-            TaskRawRequest::Session(SessionRawRequest::SessionEvents { params }) => (params, true),
+        let future = match raw_request {
+            TaskRawRequest::Read(params) => (task.read_raw)(params, false),
+            TaskRawRequest::Session(SessionRawRequest::SessionEvents { params }) => {
+                (task.read_raw)(params, true)
+            }
+            TaskRawRequest::Session(SessionRawRequest::FileProtocol { request }) => {
+                (task.protocol_file)(request)
+            }
             TaskRawRequest::Session(SessionRawRequest::CloseSessionEvents) => {
                 // 已退休的读工作可能仍占全部名额。所属任务仍可归还跟随读取器。
                 return (task.close_session_events)().map(Accepted::Closed);
@@ -105,7 +110,6 @@ impl Owner {
         if self.raw.pending.len() >= raw::SLOTS {
             return Err(error("HOST_BUSY", "backendRawCapacity"));
         }
-        let future = (task.read_raw)(params, ordered);
         let (reply, response) = oneshot::channel();
         let owner = std::thread::current();
         let work = task.runtime.spawn(async move {

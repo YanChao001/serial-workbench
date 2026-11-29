@@ -2069,7 +2069,11 @@ export async function seedWorkbenchFixture(
                   length: "64",
                   mime: "application/octet-stream",
                 };
-              if (args.role === "captureTarget" && captureTarget)
+              if (
+                (args.role === "captureTarget" ||
+                  args.role === "protocolTarget") &&
+                captureTarget
+              )
                 return captureTarget;
               if (args.role === "certificateSource")
                 return certificateSource ?? null;
@@ -4151,6 +4155,13 @@ export async function seedWorkbenchFixture(
               }
               if (query.actionId === "stream.cursor") {
                 if (fixture.rawCursorGate) await fixture.rawCursorGate;
+                const sessionScoped =
+                  [".sequence", ".rule", ".loopback"].some((suffix) =>
+                    automation?.action.actionId.endsWith(suffix),
+                  ) ||
+                  hostQueryResults["catalog.list"].value.items.some((entry) =>
+                    entry.actionId.startsWith("swb.builtin.file-protocol."),
+                  );
                 return {
                   ok: true,
                   result: {
@@ -4160,10 +4171,7 @@ export async function seedWorkbenchFixture(
                       cursor: {
                         hostId: hostAttachment.attachment.hostId,
                         instanceEpoch: "1",
-                        scopeId: [".sequence", ".rule", ".loopback"].some(
-                          (suffix) =>
-                            automation?.action.actionId.endsWith(suffix),
-                        )
+                        scopeId: sessionScoped
                           ? (fixture.automationCursorScope ??
                             [
                               "raw",

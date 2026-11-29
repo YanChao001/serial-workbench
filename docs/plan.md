@@ -8,6 +8,8 @@
 
 ### 本机接续点
 
+XFER-01 的 XMODEM 128/1K Windows 切片接入文件传输工具。首方签名包与独立字节对端双向各传 1,025 字节，核对重发、重复块、接收文件在最终 ACK 前发布、外部业务身份拒绝与取消清理。7 项 Node 协议、92 项定向 Vitest、5 项无头 Chromium、桌面与 Web 构建及契约检查通过。软件保持进行中，接续 YMODEM 批传、ZMODEM 双向与续传及自动接收。隔离原生工作台、适用平台、实机和发行分别验收。 [XMODEM 专项](./acceptance.md#xmodem-收发xfer-01) · [交付 PR #128](https://github.com/YanChao001/serial-workbench/pull/128)
+
 XFER-10 的 Windows 切片通过签名 Node 任务验证同根租约、原始 `00 0A 0A FF`、其他根操作拒绝和显式重启。独立 Raw 读端核对 RX 和 TX 各 12 字节，持租父任务取消后可新发。隔离原生工作台、其他适用平台、实机和发行继续验收。 [文件协议独占专项](./acceptance.md#文件协议独占会话xfer-10) · [交付 PR #127](https://github.com/YanChao001/serial-workbench/pull/127)
 
 PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段共用精确解码、唯一反解、范围外标记、图表回指和自动化条件。无头工作台以 137 位物理值构造并读回 64 位最大无符号码。原生 Host 冷启动以固定 Node 26.13.0 装载字段包 0.5.0 与首方自动化 0.1.11，核对真实编解码。专用标定扩展、其他适用平台、独立设备与发行仍待验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [交付 PR #118](https://github.com/YanChao001/serial-workbench/pull/118)
@@ -103,7 +105,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续 XFER-01 的 XMODEM 收发，复用 XFER-10 的文件协议独占租约。先交付 XMODEM 的独立对端验证和实际停止，随后逐项接续 YMODEM、ZMODEM 及 XFER-01 的剩余验收。市场、TLS、离线 UART 和学习模式按各自专项接续环境相关验收。 [需求矩阵](./requirements.md) · [文件协议独占专项](./acceptance.md#文件协议独占会话xfer-10) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
+1. 接续 XFER-01 的 YMODEM 批传，复用 XFER-10 的文件协议独占租约。先验收多文件双向收发、真实停止及收到的文件名处理，再接续 ZMODEM 和自动接收。市场、TLS、离线 UART 和学习模式按各自专项接续环境相关验收。 [需求矩阵](./requirements.md) · [XMODEM 专项](./acceptance.md#xmodem-收发xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
@@ -221,10 +223,10 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 | M1       |   14 |    2 |     12 |      0 |
 | M2       |    8 |    0 |      8 |      0 |
 | M3       |   19 |    0 |     19 |      0 |
-| M4       |  136 |   27 |     95 |     14 |
+| M4       |  136 |   27 |     96 |     13 |
 | M5       |   41 |    3 |     14 |     24 |
 | M6       |   26 |    0 |     20 |      6 |
-| 合计     |  244 |   32 |    168 |     44 |
+| 合计     |  244 |   32 |    169 |     43 |
 
 IO-18 的真实桌面拖放继续验收，FUT-07 的 Windows 市场集成与正式发行接续点见本页专项。实际串口、跨物理机和正式发行各有专项验收条件。
 

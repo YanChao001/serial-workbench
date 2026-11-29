@@ -52,6 +52,10 @@ export function operationText(
       "auth.authorize": t("workbench.operation.authorize"),
       "auth.authenticate": t("workbench.operation.authorize"),
       "transfer.file": t("workbench.tools.sendFile"),
+      "swb.builtin.file-protocol.xmodem-send": t("workbench.xmodem.startSend"),
+      "swb.builtin.file-protocol.xmodem-receive": t(
+        "workbench.xmodem.startReceive",
+      ),
       "transfer.paste": t("workbench.ansiPaste"),
       "capture.start": t("workbench.tools.startCapture"),
       "capture.stop": t("workbench.stopCapture"),

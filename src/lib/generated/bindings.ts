@@ -2463,6 +2463,7 @@ export type FileResourceRole =
   | "certificateSource"
   | "media"
   | "captureTarget"
+  | "protocolTarget"
   | "captureSource"
   | "capturePeerSource"
   | "exportCsvTarget"

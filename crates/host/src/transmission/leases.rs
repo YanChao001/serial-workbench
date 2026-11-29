@@ -354,6 +354,6 @@ fn require_raw_file_protocol_tx(call: &Call) -> HostResult<()> {
         "File protocol leases accept only direct raw TX bytes",
     ))
 }
-fn expired() -> HostError {
+pub(super) fn expired() -> HostError {
     HostError::new("LEASE_EXPIRED", "Lease is no longer active for this owner")
 }
