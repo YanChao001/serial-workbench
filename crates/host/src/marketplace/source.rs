@@ -2,12 +2,15 @@ use super::{
     MAX_CATALOG_BYTES, MarketCatalogTrust, VerifiedMarketCatalog, canonical_https, failure,
     https::MarketHttps, invalid,
 };
-use crate::storage::Store;
+use crate::{
+    files::references::{PathGuard, change_stamp},
+    storage::Store,
+};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serial_workbench_core::{Digest, HostResult, NodePackageId};
 use std::{
-    fs::{self, File},
+    fs,
     io::{ErrorKind, Read},
     path::Path,
 };
@@ -54,15 +57,19 @@ impl MarketSourceConfig {
         if !metadata.is_file() || metadata.len() > MAX_CONFIG_BYTES as u64 {
             return Err(invalid("sourceConfigFile"));
         }
+        let guard = PathGuard::new(&path)?;
+        let mut file = guard.open_pinned_file()?;
+        let before = change_stamp(&file)?;
         let mut contents = Vec::new();
-        File::open(path)
-            .and_then(|file| {
-                file.take(MAX_CONFIG_BYTES as u64 + 1)
-                    .read_to_end(&mut contents)
-            })
+        (&mut file)
+            .take(MAX_CONFIG_BYTES as u64 + 1)
+            .read_to_end(&mut contents)
             .map_err(|_| failure("STORAGE_UNAVAILABLE", "sourceConfigRead"))?;
         if contents.len() > MAX_CONFIG_BYTES {
             return Err(failure("LIMIT_EXCEEDED", "sourceConfigBytes"));
+        }
+        if change_stamp(&file)? != before {
+            return Err(failure("REVISION_CONFLICT", "sourceConfigChanged"));
         }
         let document: ConfigDocument =
             serde_json::from_slice(&contents).map_err(|_| invalid("sourceConfigJson"))?;
