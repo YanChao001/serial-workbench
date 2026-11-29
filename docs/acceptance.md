@@ -187,6 +187,8 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 
 运行 `cargo test --locked -p serial-workbench-host --example stage_market_release`，按[整理市场发布候选](./development.md#整理市场发布候选)生成实际静态目录。Windows 8 项测试覆盖原样目录、签名、所有版本的归档、签名来源和清单、摘要不符、静态路径冲突、后续归档缺失时清理，以及过期前版的回退和同序号变更拒绝。独立 Node 签发工具使用临时目录密钥为实际 IO-15 ZIP 签发两个序号，候选工具保留原始索引、签名与归档字节，Node 搜索复核第二版摘要和包 ID。回环 HTTPS 用例读取候选工具生成的静态文件并经真实 Host 安装同一个 ZIP，之后运行 IO-15 收发闭环。日志及收据在 `.cache/host-marketplace/publication/`。正式目录仍需发行者签发，以及实际公开评分来源和 HTTPS 端点验收。
 
+在 `main@35a21f15` 上复验时，8 项发布整理、7 项市场 Host、3 项真实 HTTPS、10 项固定 Node 和 17 项无头 Chromium 通过。真实 HTTPS 核对兼容升级、旧目录选择拒绝、取消和撤权后的下载连接关闭。IO-15 的测试归档 SHA-256 为 `834bed7081d941430fd66e09d97320ff216313cc11836fed2ece96cabbe106d2`。收发各 450 字节，独立接收端校验认证标签并恢复 `00 41 FF`。无效公钥及仅有查询权时均为零 TX。浏览器复验评分出处、版本选择、取消及预览失败时零发送。同源 CLI 在隔离 profile 核对同键回执、缺少市场来源的失败终态、取消后的终态保持及调用方提供 URL 时的拒绝，Host 正常结束。从 `.cache/host-marketplace/main-sync-evidence-path.txt` 定位带二进制摘要的收据、日志和宽窄窗截图。 [交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
+
 ## 签名参考包
 
 桌面 Rust 用例先运行 `pnpm build` 准备 dist。真实窗口使用[同源原生构建](#原生桌面)。

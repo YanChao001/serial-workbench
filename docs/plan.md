@@ -14,7 +14,7 @@ PROTO-12、FUT-05 的 Windows 切片覆盖实时 RX 和封存回放选样、原�
 
 AUTO-04 的 Windows 切片随 #117 合入 `main@9c357018`。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [交付 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
 
-FUT-07 与 IO-15 的本机候选保留在 `feature/host-plugin-marketplace@b3557275`。该分支已复验静态发布整理、隔离 HTTPS 安装和 IO-15 回环，收据在 `.cache/host-marketplace/publication/candidate-receipt.json`。正式发行身份、公开评分和 HTTPS 端点具备后，在该候选接续公开目录验收。独立原生、跨平台和实机仍按各自环境验收。
+FUT-07 与 IO-15 的 Windows 切片复验签名目录、评分出处、安装和升级、取消下载及专用预处理。独立接收端验证 450 字节回环并恢复原始数据。公开发行身份、评分来源和正式 HTTPS 端点具备后复验公开目录，独立原生、其他适用平台和实机按专项接续。 [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
 
 DIAG-08 的 Windows 离线切片复验覆盖首方空配置启动、参考包安装、M3 双路金样、原文件撤权、VCD 双路位索引与公开实测采样。通过 3 项固定 Node 原生 Host、22 项 Node、2 项 Vitest 和 7 项无头 Chromium。真实桌面文件选择器、现场仪器、其他适用平台和发行仍待验。 [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08) · [交付 PR #123](https://github.com/YanChao001/serial-workbench/pull/123)
 
@@ -89,7 +89,6 @@ FUT-07 增加离线发布整理。Windows 8 项测试验证从签发材料生成
 
 Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` 在 Windows 链接阶段报 `LNK1102`。加 `--config profile.dev.package.serial-workbench.debug=0 --config profile.dev.package.serial-workbench.codegen-units=64` 运行同一 `export-bindings` 后，两次独立导出及格式化结果一致。日志在同一证据目录的 `windows-bindings-*-no-debug.log`。
 
-
 ### Windows 本地验收优先
 
 当前主线优先完成 M1–M6 在 Windows 上的功能开发和本地验收。按需求依赖推进，使用现有共享实现和平台适配接口。macOS 与 Linux 的代码可以随 Windows 功能同步实现，这两个平台的测试及验收统一排到后续阶段。
@@ -102,7 +101,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 复验 FUT-07 的宿主市场分支，核对 HTTPS 目录搜索、评分出处、安装与升级授权，以及通过市场安装的 IO-15 扩展。TLS、离线 UART 和学习模式按各自专项接续环境相关验收，实时仪器按 FUT-09 推进。 [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
+1. 接续 XFER-10 文件协议独占会话，复用 Host 租约和裸字节 TX，先核对冲突任务的停止、实际结束后的释放及显式恢复。它为 XFER-01 至 XFER-04 提供执行前置。市场、TLS、离线 UART 和学习模式按各自专项接续环境相关验收。 [需求矩阵](./requirements.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
@@ -213,7 +212,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 每项按需求矩阵的最终目标里程碑计入一次。M0 基座见下方验证基线。软件通过以逐项适用的软件验收证据为准，阶段出口证据的覆盖见下方验证基线。实机和发行按账本及专项分别登记。
 
-「待补齐」对应账本的 `in-progress`，统计仍缺实现或适用软件验收证据的需求。第 86 号 PR 核对主线后有 161 项，随后 10 项转为软件通过，IO-15 在通用预处理合入后新增为待补齐，LOG-09、LOG-14、CONN-10、DISP-18、UX-07、UX-09 交付后合计 158 项。#109 推进 DISP-15 和 PERF-06 后共有 160 项待补齐，#114 推进 AUTO-01 后为 161 项，#115 推进 AUTO-02 后为 162 项，#116 推进 AUTO-03 后为 163 项。本分支推进 NET-08 和 SEC-05 后为 165 项。实际执行队列见[当前任务顺序](#当前任务顺序)。 [第 86 号 PR](https://github.com/YanChao001/serial-workbench/pull/86) · [IO-15 交付](https://github.com/YanChao001/serial-workbench/pull/95)
+「待补齐」对应账本的 `in-progress`，统计仍缺实现或适用软件验收证据的需求。第 86 号 PR 核对主线后有 161 项，随后 10 项转为软件通过，IO-15 在通用预处理合入后新增为待补齐，LOG-09、LOG-14、CONN-10、DISP-18、UX-07、UX-09 交付后合计 158 项。#109 推进 DISP-15 和 PERF-06 后共有 160 项待补齐，#114 推进 AUTO-01 后为 161 项，#115 推进 AUTO-02 后为 162 项，#116 推进 AUTO-03 后为 163 项。按 #126 候选账本复算为 167 项。 [当前任务顺序](#当前任务顺序) · [需求账本](./feature-status.json)
 
 | 软件需求 | 纳入 | 通过 | 待补齐 | 未启动 |
 | -------- | ---: | ---: | -----: | -----: |
@@ -221,11 +220,11 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 | M2       |    8 |    0 |      8 |      0 |
 | M3       |   19 |    0 |     19 |      0 |
 | M4       |  136 |   27 |     94 |     15 |
-| M5       |   41 |    3 |     12 |     26 |
+| M5       |   41 |    3 |     14 |     24 |
 | M6       |   26 |    0 |     20 |      6 |
-| 合计     |  244 |   32 |    165 |     47 |
+| 合计     |  244 |   32 |    167 |     45 |
 
-本次补录了 M3 会话钩子、M4 传输与复现实验、M5 专业分析等主线证据。IO-18 的真实桌面拖放继续验收，FUT-07 的工作树实现与待验阶段见本页接续点。实际串口、跨物理机和正式发行各有专项验收条件。
+IO-18 的真实桌面拖放继续验收，FUT-07 的 Windows 市场集成与正式发行接续点见本页专项。实际串口、跨物理机和正式发行各有专项验收条件。
 
 ### 已合入的旧分支收敛组
 
