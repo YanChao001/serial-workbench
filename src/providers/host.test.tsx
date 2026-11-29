@@ -1329,7 +1329,9 @@ it("preserves explicit independent execution, revision and lease through generic
   workspace.dispose();
 });
 
-async function operationProjection() {
+async function operationProjection(
+  userActions?: Parameters<typeof createHostWorkspace>[1],
+) {
   const connection = await createHostConnection(port());
   const reply = parseReply({
     ok: true,
@@ -1347,7 +1349,7 @@ async function operationProjection() {
       return () => {};
     },
   );
-  const workspace = createHostWorkspace(connection);
+  const workspace = createHostWorkspace(connection, userActions);
   await workspace.refresh();
   return {
     connection,
@@ -1698,10 +1700,120 @@ it("does not republish unchanged operation details while still reading each oper
   }
 });
 
-it("publishes a new operation revision once while retaining other operation objects", async () => {
+it("gives a pending desktop connection priority over historical detail reads", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "session", value: fixture("SessionSnapshot") },
+  });
+  if (!reply.ok || !("kind" in reply.result) || reply.result.kind !== "session")
+    throw new Error("session fixture");
+  const session = reply.result.value;
+  const { connection, workspace, operation, metadata } =
+    await operationProjection({
+      connectDevice: async () => {
+        await gate;
+        return session;
+      },
+      chooseFile: vi.fn(),
+      applyDocumentIntent: vi.fn(),
+    });
+  const original = connection.client.query.bind(connection.client);
+  const reads = vi.fn();
+  vi.spyOn(connection.client, "query").mockImplementation(
+    async (input, signal) => {
+      if (input.actionId !== "operation.get") return original(input, signal);
+      reads(input.params.operationId);
+      return { kind: "operation", value: { operation } };
+    },
+  );
+  const pending = workspace.trustedConnect(session.deviceId);
+  try {
+    metadata([operation.operationId]);
+    expect(workspace.getSnapshot().state.operationSummaries).toHaveLength(1);
+    expect(reads).not.toHaveBeenCalled();
+    release();
+    await expect(pending).resolves.toEqual(session);
+    await waitFor(() =>
+      expect(reads).toHaveBeenCalledExactlyOnceWith(operation.operationId),
+    );
+  } finally {
+    release();
+    await pending.catch(() => {});
+    workspace.dispose();
+  }
+});
+
+it("reauthorizes cached operation details while a desktop connection is still waiting", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "session", value: fixture("SessionSnapshot") },
+  });
+  if (!reply.ok || !("kind" in reply.result) || reply.result.kind !== "session")
+    throw new Error("session fixture");
+  const session = reply.result.value;
+  const { connection, workspace, operation, metadata } =
+    await operationProjection({
+      connectDevice: async () => {
+        await gate;
+        return session;
+      },
+      chooseFile: vi.fn(),
+      applyDocumentIntent: vi.fn(),
+    });
+  const original = connection.client.query.bind(connection.client);
+  let revoked = false;
+  const query = vi
+    .spyOn(connection.client, "query")
+    .mockImplementation(async (input, signal) => {
+      if (input.actionId !== "operation.get") return original(input, signal);
+      if (revoked)
+        throw new HostRequestError({
+          code: "PERMISSION_DENIED",
+          message: "Fixture denied",
+          retryable: false,
+        });
+      return { kind: "operation", value: { operation } };
+    });
+  const ids = [operation.operationId];
+  try {
+    metadata(ids);
+    await waitFor(() =>
+      expect(workspace.getSnapshot().state.operations).toEqual([operation]),
+    );
+    query.mockClear();
+    const pending = workspace.trustedConnect(session.deviceId);
+    try {
+      const revisions = {
+        [operation.operationId]: String(BigInt(operation.revision) + 1n),
+      };
+      metadata(ids, operation, { delta: true, revisions });
+      expect(query).not.toHaveBeenCalled();
+      revoked = true;
+      metadata(ids, operation, { revisions });
+      await waitFor(() =>
+        expect(workspace.getSnapshot().state.operations).toHaveLength(0),
+      );
+    } finally {
+      release();
+      await pending.catch(() => {});
+    }
+  } finally {
+    workspace.dispose();
+  }
+});
+
+it("publishes changed operation details together while retaining unchanged objects", async () => {
   const { connection, workspace, operation, metadata } =
     await operationProjection();
-  const ids = ["stable-a", "stable-b", "stable-c", "changing"];
+  const ids = ["stable-a", "stable-b", "changing-c", "changing-d"];
   let changed = false;
   const query = vi
     .spyOn(connection.client, "query")
@@ -1715,7 +1827,7 @@ it("publishes a new operation revision once while retaining other operation obje
             ...operation,
             operationId: id,
             revision:
-              id === "changing" && changed
+              changed && id.startsWith("changing-")
                 ? String(BigInt(operation.revision) + 1n)
                 : operation.revision,
           }),
@@ -1732,18 +1844,24 @@ it("publishes a new operation revision once while retaining other operation obje
   try {
     changed = true;
     query.mockClear();
-    metadata(ids);
-    await waitFor(() => expect(query).toHaveBeenCalledTimes(ids.length));
+    const revision = String(BigInt(operation.revision) + 1n);
+    metadata(ids, operation, {
+      delta: true,
+      revisions: { "changing-c": revision, "changing-d": revision },
+    });
+    await waitFor(() => expect(query).toHaveBeenCalledTimes(2));
     await Promise.all(query.mock.results.map((result) => result.value));
-    expect(published).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(published).toHaveBeenCalledTimes(2));
     const current = workspace.getSnapshot().state.operations;
-    for (const id of ids.slice(0, -1))
+    for (const id of ids.slice(0, 2))
       expect(current.find((value) => value.operationId === id)).toBe(
         before.find((value) => value.operationId === id),
       );
-    expect(
-      current.find((value) => value.operationId === "changing"),
-    ).toHaveProperty("revision", String(BigInt(operation.revision) + 1n));
+    for (const id of ids.slice(2))
+      expect(current.find((value) => value.operationId === id)).toHaveProperty(
+        "revision",
+        String(BigInt(operation.revision) + 1n),
+      );
   } finally {
     stop();
     workspace.dispose();

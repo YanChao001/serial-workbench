@@ -834,6 +834,22 @@
   color: var(--muted-foreground);
   border-color: var(--border);
 }
+.workbench-device-action,
+.workbench-send-button {
+  transition-duration: 0s;
+}
+:is(
+    .workbench-device-action,
+    .workbench-send-button
+  )[aria-busy="true"]:disabled {
+  opacity: 1;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+:is(.workbench-device-action, .workbench-send-button):active:not(:disabled) {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
 .workbench-detail-popover {
   width: min(26rem, calc(100vw - 1rem));
   max-height: min(20rem, var(--radix-popover-content-available-height));

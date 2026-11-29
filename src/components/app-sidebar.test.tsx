@@ -482,43 +482,31 @@ describe("persisted application sidebar", () => {
     expect(sidebar).toHaveAttribute("data-resizing", "false");
   });
 
-  it("groups visible routes by metadata and omits empty groups", () => {
-    const view = renderSidebar();
-    expect(
-      within(
-        screen.getByRole("group", { name: zhCN["navGroup.experience"] }),
-      ).getByRole("link"),
-    ).toHaveAttribute("href", "/");
-    expect(
-      screen.queryByRole("group", { name: zhCN["navGroup.system"] }),
-    ).not.toBeInTheDocument();
-    view.unmount();
+  it("lists workbench and plugins together above the settings footer", () => {
     renderSidebar([
       footerRoute,
       routes[0]!,
       {
         ...routes[0]!,
-        path: "/desktop",
-        labelKey: "nav.settings",
+        path: "/plugins",
+        labelKey: "nav.plugins",
         group: "system",
       },
     ]);
+    const navigation = screen.getByRole("navigation", {
+      name: zhCN["navGroup.experience"],
+    });
     expect(
-      screen
-        .getAllByRole("group")
-        .map((group) => group.getAttribute("aria-labelledby")),
-    ).toHaveLength(2);
-    expect(
-      screen.getByRole("group", { name: zhCN["navGroup.system"] }),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("navigation"))
+      within(navigation)
         .getAllByRole("link")
         .map((link) => link.getAttribute("href")),
-    ).toEqual(["/", "/desktop"]);
+    ).toEqual(["/", "/plugins"]);
+    expect(
+      within(navigation).queryByText(zhCN["navGroup.system"]),
+    ).not.toBeInTheDocument();
     expect(
       screen.getAllByRole("link").map((link) => link.getAttribute("href")),
-    ).toEqual(["/", "/desktop", "/preferences"]);
+    ).toEqual(["/", "/plugins", "/preferences"]);
   });
 
   it("keeps footer routes named and active with an expanded label and a collapsed keyboard tooltip", async () => {

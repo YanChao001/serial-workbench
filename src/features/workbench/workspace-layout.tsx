@@ -729,6 +729,10 @@ export function WorkspaceLayout({
     draftStore.isDirty,
   );
   const [opening, setOpening] = useState<string | null>(null);
+  const closeRequests = useRef(new Set<string>());
+  const [closingSessions, setClosingSessions] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [choosing, setChoosing] = useState(false);
   const choosingResource = useRef(false);
   const [error, setError] = useState<WorkbenchActionFailure>();
@@ -1893,13 +1897,14 @@ export function WorkspaceLayout({
   async function act(
     action: (signal: AbortSignal) => Promise<unknown>,
     module: UserLogModule = "application",
+    ownsFeedback?: () => boolean,
   ) {
     const controller = new AbortController();
     pending.current.add(controller);
     try {
       await action(controller.signal);
     } catch (reason) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && (ownsFeedback?.() ?? true)) {
         setOpenError(false);
         setError(actionError(reason, module));
       }
@@ -1954,9 +1959,24 @@ export function WorkspaceLayout({
       ? (boundDevice?.deviceId ?? "")
       : (state.devices[0]?.deviceId ?? ""));
   const device = state.devices.find((value) => value.deviceId === deviceId);
+  const closeFeedbackScope = JSON.stringify([
+    nativeOwnershipKey,
+    workspaceKey,
+    selected,
+    deviceId,
+    session?.sessionId,
+    session?.sessionEpoch,
+  ]);
+  const activeCloseFeedbackScope = useRef(closeFeedbackScope);
+  activeCloseFeedbackScope.current = closeFeedbackScope;
   const connectionSession = state.sessions.find(
     (value) => value.deviceId === deviceId && value.state === "open",
   );
+  const connectionSessionForFeedback =
+    connectionSession ??
+    state.sessions.find(
+      (value) => value.deviceId === deviceId && value.state === "closing",
+    );
   const connectionConfiguration =
     connectionSession?.configuration ?? requestedConfiguration(deviceId);
   const canConnectionSequence =
@@ -2144,6 +2164,20 @@ export function WorkspaceLayout({
             (value.result?.allowed === false ||
               nativeErrorCode(value.error) === "PERMISSION_DENIED"),
         )));
+  function closingKey(value: SessionSnapshot) {
+    return JSON.stringify([
+      nativeOwnershipKey,
+      value.sessionId,
+      value.sessionEpoch,
+    ]);
+  }
+  function isClosing(value: SessionSnapshot | undefined) {
+    return (
+      !!value &&
+      value.state !== "closed" &&
+      (value.state === "closing" || closingSessions.has(closingKey(value)))
+    );
+  }
   const sendAllowed = !isReplay && !!target && mayAttempt("session.tx");
   const draftSendMode =
     draftStore.getCommand(draftKey)?.mode ??
@@ -2426,13 +2460,26 @@ export function WorkspaceLayout({
     });
     if (!aborted) setSavingLayout(false);
   }
-  const closeSession = () => {
-    if (!draftsReady || !session || !onCloseSession) return;
+  function closeSession(value: SessionSnapshot | undefined) {
+    if (!draftsReady || !value || !onCloseSession || isClosing(value)) return;
+    const key = closingKey(value);
+    const requests = closeRequests.current;
+    if (requests.has(key)) return;
+    requests.add(key);
+    setClosingSessions(new Set(requests));
     void act(
-      (signal) => onCloseSession(session.sessionId, signal),
+      async (signal) => {
+        try {
+          await onCloseSession(value.sessionId, signal);
+        } finally {
+          requests.delete(key);
+          if (!signal.aborted) setClosingSessions(new Set(requests));
+        }
+      },
       "connection",
+      () => activeCloseFeedbackScope.current === closeFeedbackScope,
     );
-  };
+  }
   const takeoverScope = JSON.stringify([
     host.connection?.generation,
     target,
@@ -2568,8 +2615,9 @@ export function WorkspaceLayout({
               allowed(closeActionId) &&
               !!onCloseSession &&
               !!session &&
-              session.state !== "closed",
-            run: closeSession,
+              session.state !== "closed" &&
+              !isClosing(session),
+            run: () => closeSession(session),
           },
         ]}
       />
@@ -2680,6 +2728,9 @@ export function WorkspaceLayout({
         }
         configuration={connectionConfiguration}
         opening={opening}
+        closing={isClosing(
+          isReplayPeer ? session : connectionSessionForFeedback,
+        )}
         recordedPeer={isReplayPeer}
         readOnly={isCapture}
         disabled={disabled || isCapture}
@@ -2724,18 +2775,7 @@ export function WorkspaceLayout({
         }}
         onTool={showDialog}
         onOpen={() => void open(deviceId)}
-        onClose={
-          isReplayPeer
-            ? closeSession
-            : () =>
-                connectionSession &&
-                onCloseSession &&
-                void act(
-                  (signal) =>
-                    onCloseSession(connectionSession.sessionId, signal),
-                  "connection",
-                )
-        }
+        onClose={() => closeSession(isReplayPeer ? session : connectionSession)}
         onSave={() => void saveWindowLayout()}
         onRefresh={() =>
           void act(() => host.refresh({ enumerateDevices: true }), "connection")
@@ -3116,6 +3156,7 @@ export function WorkspaceLayout({
               : undefined
           }
           session={session}
+          closing={isClosing(session)}
           permissionAllowed={sendAllowed}
           onPreviewChange={setSendPermissionPreview}
           drafts={draftStore}

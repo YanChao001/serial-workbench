@@ -6,6 +6,7 @@ import { writeFile } from "node:fs/promises";
 test("sidebar icons remain aligned through collapse and expansion without remounting", async ({
   page,
 }, testInfo) => {
+  await page.setViewportSize({ width: 1240, height: 760 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await seedBrowserSettings(page, {
     motion: "full",
@@ -21,7 +22,8 @@ test("sidebar icons remain aligned through collapse and expansion without remoun
   const measurement = await page.evaluate(async () => {
     const sidebar = document.querySelector("#app-sidebar");
     const links = sidebar?.querySelectorAll("a.app-sidebar-link");
-    if (!sidebar || !links || links.length < 2)
+    const primaryLinks = sidebar?.querySelectorAll("nav a.app-sidebar-link");
+    if (!sidebar || !links || links.length < 3 || primaryLinks?.length !== 2)
       throw new Error("Sidebar navigation unavailable");
     const targets = [links[0]!, links[links.length - 1]!];
     const icons = targets.map((link) => link.querySelector("svg"));
@@ -32,6 +34,7 @@ test("sidebar icons remain aligned through collapse and expansion without remoun
       x: number[];
       padding: string[];
       parentPadding: string[];
+      rowGap: number;
       opacity: string[];
       sameNodes: boolean;
     }> = [];
@@ -59,6 +62,9 @@ test("sidebar icons remain aligned through collapse and expansion without remoun
             getComputedStyle(link.closest("nav, .app-sidebar-tools")!)
               .paddingInlineStart,
         ),
+        rowGap:
+          primaryLinks[1]!.getBoundingClientRect().top -
+          primaryLinks[0]!.getBoundingClientRect().bottom,
         opacity: targets.map(
           (link) => getComputedStyle(link.querySelector("svg")!).opacity,
         ),
@@ -78,10 +84,26 @@ test("sidebar icons remain aligned through collapse and expansion without remoun
   expect(measurement.some((frame) => frame.collapsed === "true")).toBe(true);
   expect(measurement.at(-1)?.collapsed).toBe("false");
   expect(measurement.every((frame) => frame.sameNodes)).toBe(true);
+  expect(measurement.every(({ rowGap }) => rowGap >= 0 && rowGap <= 4)).toBe(
+    true,
+  );
   for (const index of [0, 1]) {
     const values = measurement.map((frame) => frame.x[index]!);
     expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.6);
   }
+  const sidebar = page.locator("#app-sidebar");
+  await sidebar.screenshot({
+    path: testInfo.outputPath("sidebar-expanded.png"),
+  });
+  await page.setViewportSize({ width: 840, height: 600 });
+  await sidebar
+    .locator("button[aria-controls='app-sidebar-navigation']")
+    .press("Enter");
+  await expect(sidebar).toHaveAttribute("data-collapsed", "true");
+  await expect(sidebar.getByRole("link", { name: "Settings" })).toBeVisible();
+  await sidebar.screenshot({
+    path: testInfo.outputPath("sidebar-collapsed.png"),
+  });
 });
 
 for (const language of ["zh", "en"] as const) {

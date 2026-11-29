@@ -909,7 +909,7 @@ export default function Overview({
             }}
           />
         )}
-        onCloseSession={(sessionId, signal) => {
+        onCloseSession={async (sessionId, signal) => {
           const session = host.state.sessions.find(
             (value) => value.sessionId === sessionId,
           );
@@ -917,9 +917,8 @@ export default function Overview({
             host.state.devices.find(
               (value) => value.deviceId === session?.deviceId,
             )?.hostId ?? host.connection?.attachment.hostId;
-          if (!session || !hostId)
-            return Promise.reject(new Error("SESSION_NOT_FOUND"));
-          return host.invoke(
+          if (!session || !hostId) throw new Error("SESSION_NOT_FOUND");
+          const accepted = await host.invoke(
             {
               actionId:
                 sessionId.startsWith("replay-peer-") &&
@@ -939,6 +938,7 @@ export default function Overview({
             },
             signal,
           );
+          return host.waitForOperation(accepted, signal, "succeeded", 20);
         }}
         onCancelOperation={cancelWorkbenchOperation}
         initialDrafts={draftLoad.drafts}

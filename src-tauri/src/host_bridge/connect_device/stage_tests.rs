@@ -337,3 +337,84 @@ async fn retiring_window_keeps_original_error_and_marks_incomplete_stage_failed(
     }
     fixture.stop().await;
 }
+
+/// 显式指定实机，使用独立 Host 配置、真实设备打开和完整授权路径。
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "requires an explicit, available hardware COM port"]
+async fn measure_native_serial_connection() {
+    use super::{query, unpack};
+
+    let port = std::env::var("SWB_CONNECT_SAMPLE_PORT").expect("Set SWB_CONNECT_SAMPLE_PORT");
+    let configuration = std::env::var("SWB_CONNECT_SAMPLE_CONFIGURATION")
+        .ok()
+        .map(|value| serde_json::from_str::<SerialConfiguration>(&value).unwrap())
+        .unwrap_or_default();
+
+    for sample in 1..=3 {
+        let fixture = Fixture::new("", Duration::ZERO).await;
+        let attached = fixture
+            .bridge
+            .attachment_at_generation("main", fixture.generation)
+            .await
+            .unwrap();
+        let target = Target {
+            host_id: attached.host_id.clone(),
+            kind: ResourceKind::try_from("host").unwrap(),
+            id: attached.host_id.clone(),
+            session_id: None,
+            session_epoch: None,
+        };
+        let refresh = query(&attached, "device.refresh", target, serde_json::json!({})).unwrap();
+        let RpcResult::Query(QueryResult::Devices(directory)) = unpack(
+            fixture
+                .bridge
+                .request_at_generation("main", fixture.generation, RpcRequest::Query(refresh))
+                .await
+                .unwrap(),
+        )
+        .unwrap() else {
+            panic!("Expected a device directory");
+        };
+        assert!(!directory.stale, "Serial device discovery is stale");
+        let device = directory
+            .devices
+            .into_iter()
+            .find(|device| {
+                device.system_name == port
+                    && device.fingerprint.transport == DeviceTransportKind::Serial
+            })
+            .expect("Selected serial port is absent");
+        let session = fixture
+            .bridge
+            .connect_device_intent_with_trace(
+                "main",
+                fixture.generation,
+                device.device_id.clone(),
+                OpenParams {
+                    transport_params: None,
+                    configuration: configuration.clone(),
+                    binding: None,
+                },
+                ConnectTrace::observed(move |event| {
+                    if event.event != "start" {
+                        println!(
+                            "serial-connect sample={sample} phase={} event={} elapsed_ms={} phase_ms={} polls={} error_code={}",
+                            event.phase,
+                            event.event,
+                            event.elapsed_ms,
+                            event.phase_ms,
+                            event.polls,
+                            event.error_code.as_deref().unwrap_or("-"),
+                        );
+                    }
+                }),
+            )
+            .await;
+        fixture.stop().await;
+        let session = session.expect("Physical serial connection failed");
+        assert_eq!(session.device_id, device.device_id);
+        assert_eq!(session.state, SessionState::Open);
+        assert_eq!(session.configuration, configuration);
+    }
+}

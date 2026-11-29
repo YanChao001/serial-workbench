@@ -13,6 +13,7 @@ import {
   Eraser,
   FileUp,
   Send,
+  LoaderCircle,
   Save,
   Settings2,
   ReceiptText,
@@ -185,6 +186,7 @@ export type SendPanelProps = {
   /** 最终发送字节的不可变快照，非法输入和卸载时为 null。 */
   onPreviewChange?: (preview: TextSendPreview | null) => void;
   permissionAllowed?: boolean;
+  closing?: boolean;
   onSendFile?: () => void;
   onOpenTransfer?: () => void;
   transferLabel?: string;
@@ -267,6 +269,7 @@ export function SendPanel({
   onClearSendRemap,
   onPreviewChange,
   permissionAllowed,
+  closing = false,
   onSendFile,
   onOpenTransfer,
   transferLabel,
@@ -581,25 +584,28 @@ export function SendPanel({
   const disabled =
     draftReadOnly ||
     readOnly ||
+    closing ||
     permissionAllowed === false ||
     !session ||
     session.readOnly ||
     session.state !== "open" ||
     session.txGate !== "ready";
-  const disabledReason = draftReadOnly
-    ? labels.unavailable
-    : readOnly
-      ? labels.readOnly
-      : !session || session.state !== "open"
-        ? (disconnectedReason ?? labels.disconnected)
-        : session.readOnly
-          ? labels.readOnly
-          : session.txGate !== "ready"
-            ? workbenchStatus(session.txGate, labels)
-            : permissionAllowed === false &&
-                (preview.prepared?.byteLength ?? 0) > 0
-              ? labels.sendNotAllowed
-              : undefined;
+  const disabledReason = closing
+    ? labels.closing
+    : draftReadOnly
+      ? labels.unavailable
+      : readOnly
+        ? labels.readOnly
+        : !session || session.state !== "open"
+          ? (disconnectedReason ?? labels.disconnected)
+          : session.readOnly
+            ? labels.readOnly
+            : session.txGate !== "ready"
+              ? workbenchStatus(session.txGate, labels)
+              : permissionAllowed === false &&
+                  (preview.prepared?.byteLength ?? 0) > 0
+                ? labels.sendNotAllowed
+                : undefined;
   const sendHint =
     disabledReason ??
     (preview.invalid
@@ -1202,6 +1208,7 @@ export function SendPanel({
           tooltip={sendHint}
           variant="default"
           className="workbench-send-button"
+          aria-busy={busy || undefined}
           aria-describedby={`${id}-send-reason`}
           onClick={sendOnce}
           disabled={
@@ -1212,7 +1219,14 @@ export function SendPanel({
             hold.holding
           }
         >
-          <Send aria-hidden="true" />
+          {busy ? (
+            <LoaderCircle
+              aria-hidden="true"
+              className="animate-spin motion-reduce:animate-none"
+            />
+          ) : (
+            <Send aria-hidden="true" />
+          )}
         </WorkbenchIconButton>
       </div>
       {preview.invalid && (

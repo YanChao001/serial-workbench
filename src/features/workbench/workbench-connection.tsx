@@ -77,6 +77,7 @@ export function WorkbenchConnection({
   viewTabs,
   configuration,
   opening,
+  closing,
   recordedPeer = false,
   readOnly = false,
   disabled,
@@ -114,6 +115,7 @@ export function WorkbenchConnection({
   viewTabs?: ReactNode;
   configuration: SerialConfiguration;
   opening: string | null;
+  closing: boolean;
   recordedPeer?: boolean;
   readOnly?: boolean;
   disabled: boolean;
@@ -210,11 +212,20 @@ export function WorkbenchConnection({
       </WorkbenchIconButton>
       {recordedPeer ? (
         <WorkbenchIconButton
-          label={labels.closeSession}
-          disabled={!canClose}
+          label={closing ? labels.closing : labels.closeSession}
+          className="workbench-device-action"
+          aria-busy={closing || undefined}
+          disabled={!canClose || closing}
           onClick={onClose}
         >
-          <X aria-hidden="true" />
+          {closing ? (
+            <LoaderCircle
+              aria-hidden="true"
+              className="animate-spin motion-reduce:animate-none"
+            />
+          ) : (
+            <X aria-hidden="true" />
+          )}
         </WorkbenchIconButton>
       ) : (
         <>
@@ -308,22 +319,33 @@ export function WorkbenchConnection({
             >
               <RotateCw aria-hidden="true" />
             </WorkbenchIconButton>
-          ) : session?.state === "open" &&
-            session.deviceId === deviceId &&
-            session.sessionId === viewSessionId ? (
+          ) : closing ||
+            (session?.state === "open" &&
+              session.deviceId === deviceId &&
+              session.sessionId === viewSessionId) ? (
             <WorkbenchIconButton
-              label={labels.closeSession}
-              tooltip={labels.disconnect}
+              label={closing ? labels.closing : labels.closeSession}
+              tooltip={closing ? labels.closing : labels.disconnect}
+              className="workbench-device-action"
               variant="default"
               aria-pressed="true"
-              disabled={!canClose || opening !== null}
+              aria-busy={closing || undefined}
+              disabled={!canClose || closing || opening !== null}
               onClick={onClose}
             >
-              <Unplug aria-hidden="true" />
+              {closing ? (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="animate-spin motion-reduce:animate-none"
+                />
+              ) : (
+                <Unplug aria-hidden="true" />
+              )}
             </WorkbenchIconButton>
           ) : (
             <WorkbenchIconButton
               variant="outline"
+              className="workbench-device-action"
               aria-busy={opening === deviceId || undefined}
               disabled={opening !== null || disabled || !device || devicesStale}
               label={labels.open + " " + (deviceName(device) ?? "")}
