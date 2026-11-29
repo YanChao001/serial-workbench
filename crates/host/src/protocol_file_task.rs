@@ -6,7 +6,9 @@ use crate::{
         references::{PathGuard, PendingFile, io_error},
     },
     node_backend::{RegisteredHandler, TaskRawFuture, TaskRawPage, TaskRawResult},
-    node_packages::{XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND},
+    node_packages::{
+        XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_RECEIVE, ZMODEM_SEND,
+    },
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::{collections::HashSet, io::Write};
@@ -20,6 +22,10 @@ enum Intent {
     },
     BatchSend(Vec<ObjectRef>),
     BatchReceive(ObjectRef),
+    ResumeReceive {
+        reference: ObjectRef,
+        prefix: Option<ObjectRef>,
+    },
 }
 
 enum TaskFile {
@@ -44,6 +50,7 @@ enum TaskFile {
 
 struct FileState {
     current: TaskFile,
+    prefix: Option<FixedFile>,
     batch_names: HashSet<String>,
     batch_bytes: u64,
 }
@@ -119,6 +126,21 @@ impl ProtocolFileAccess {
                     params.start_event_seq,
                 )
             }
+            ZMODEM_SEND => {
+                let params: ZmodemSendParams = decode(&call.params)?;
+                file_name_key(&params.name)?;
+                (Intent::Send(params.source_ref), params.start_event_seq)
+            }
+            ZMODEM_RECEIVE => {
+                let params: ZmodemReceiveParams = decode(&call.params)?;
+                (
+                    Intent::ResumeReceive {
+                        reference: params.target_ref,
+                        prefix: params.prefix_ref,
+                    },
+                    params.start_event_seq,
+                )
+            }
             _ => return Ok(None),
         };
         if !crate::node_packages::is_current_file_protocol_archive(
@@ -138,15 +160,25 @@ impl ProtocolFileAccess {
             ));
         }
         let files = &host.inner.files;
-        let (references, permission) = match &intent {
-            Intent::Send(reference) => (std::slice::from_ref(reference), "content.read"),
+        let bindings = match &intent {
+            Intent::Send(reference) => vec![(reference, "content.read")],
             Intent::Receive { reference, .. } | Intent::BatchReceive(reference) => {
-                (std::slice::from_ref(reference), "workspace.modify")
+                vec![(reference, "workspace.modify")]
             }
-            Intent::BatchSend(sources) => (sources.as_slice(), "content.read"),
+            Intent::BatchSend(sources) => sources
+                .iter()
+                .map(|source| (source, "content.read"))
+                .collect(),
+            Intent::ResumeReceive { reference, prefix } => {
+                let mut sources = vec![(reference, "workspace.modify")];
+                if let Some(prefix) = prefix {
+                    sources.push((prefix, "content.read"));
+                }
+                sources
+            }
         };
-        let mut path_targets = Vec::with_capacity(references.len());
-        for reference in references {
+        let mut path_targets = Vec::with_capacity(bindings.len());
+        for (reference, permission) in bindings {
             if reference.kind.as_str() != "file"
                 || reference
                     .revision
@@ -154,13 +186,20 @@ impl ProtocolFileAccess {
             {
                 return Err(invalid());
             }
-            path_targets.push(files.authorization_target(reference, actor, permission)?);
+            path_targets.push((
+                permission,
+                files.authorization_target(reference, actor, permission)?,
+            ));
         }
         let mut required = vec![
             ("device.modify", &call.target),
             ("content.read", &call.target),
         ];
-        required.extend(path_targets.iter().map(|target| (permission, target)));
+        required.extend(
+            path_targets
+                .iter()
+                .map(|(permission, target)| (*permission, target)),
+        );
         let grants = host
             .inner
             .auth
@@ -174,6 +213,7 @@ impl ProtocolFileAccess {
             grants,
             file: Arc::new(tokio::sync::Mutex::new(FileState {
                 current: TaskFile::Unopened,
+                prefix: None,
                 batch_names: HashSet::new(),
                 batch_bytes: 0,
             })),
@@ -187,6 +227,7 @@ impl ProtocolFileAccess {
     pub(super) async fn retire(&self) {
         let mut file = self.file.lock().await;
         file.current = TaskFile::Failed;
+        file.prefix = None;
     }
 
     pub(super) fn request(
@@ -233,6 +274,12 @@ impl ProtocolFileAccess {
         let files = &self.host.inner.files;
         match request {
             Request::Describe => {
+                if let Intent::ResumeReceive { reference, .. } = &self.intent {
+                    files.resolve(reference, &self.actor, true)?;
+                    return Ok(Result::Destination {
+                        maximum_bytes: XMODEM_FILE_MAX_BYTES.into(),
+                    });
+                }
                 if let Intent::BatchReceive(reference) = &self.intent {
                     files.protocol_directory(reference, &self.actor)?;
                 }
@@ -358,15 +405,75 @@ impl ProtocolFileAccess {
                 let TaskFile::Source { file, .. } = &mut state.current else {
                     return Err(denied());
                 };
-                let size = max_bytes.get();
-                if size == 0 || size > NODE_PROTOCOL_FILE_MAX_CHUNK_BYTES as u64 {
-                    return Err(limit());
+                read_protocol_chunk(file, offset, max_bytes, check)
+            }
+            Request::DescribePrefix => {
+                let Intent::ResumeReceive {
+                    prefix: Some(reference),
+                    ..
+                } = &self.intent
+                else {
+                    return Err(denied());
+                };
+                if !matches!(state.current, TaskFile::Unopened) {
+                    return Err(denied());
                 }
-                let data = file.read_chunk(offset.get(), size as usize)?;
+                if state.prefix.is_none() {
+                    state.prefix = Some(self.open_source(reference, check)?);
+                }
+                let file = state.prefix.as_ref().ok_or_else(denied)?;
+                Ok(Result::Source {
+                    length: file.len().into(),
+                })
+            }
+            Request::ReadPrefix { offset, max_bytes } => {
+                let file = state.prefix.as_mut().ok_or_else(denied)?;
+                read_protocol_chunk(file, offset, max_bytes, check)
+            }
+            Request::OpenResumableDestination {
+                resumed_from,
+                expected_bytes,
+            } => {
+                let Intent::ResumeReceive { reference, .. } = &self.intent else {
+                    return Err(denied());
+                };
+                if !matches!(state.current, TaskFile::Unopened)
+                    || resumed_from.get() > XMODEM_FILE_MAX_BYTES
+                    || expected_bytes.is_some_and(|length| {
+                        length.get() > XMODEM_FILE_MAX_BYTES || length < resumed_from
+                    })
+                {
+                    return Err(invalid());
+                }
+                let destination = files.resolve(reference, &self.actor, true)?;
+                let mut pending = PendingFile::new(&destination, "zmodem")?;
+                if resumed_from.get() != 0 {
+                    let prefix = state.prefix.as_mut().ok_or_else(denied)?;
+                    if prefix.len() != resumed_from.get() {
+                        return Err(invalid());
+                    }
+                    let mut offset = 0;
+                    while offset < prefix.len() {
+                        check()?;
+                        let length = (prefix.len() - offset)
+                            .min(NODE_PROTOCOL_FILE_MAX_CHUNK_BYTES as u64)
+                            as usize;
+                        let bytes = prefix.read_chunk(offset, length)?;
+                        pending.file().write_all(&bytes).map_err(io_error)?;
+                        offset += bytes.len() as u64;
+                    }
+                }
                 check()?;
-                Ok(Result::Read {
-                    offset,
-                    bytes_base64: Bytes::try_from(STANDARD.encode(data).as_str())?,
+                state.prefix = None;
+                state.current = TaskFile::Destination {
+                    destination,
+                    pending,
+                    length: resumed_from,
+                    maximum: XMODEM_FILE_MAX_BYTES.into(),
+                    expected: expected_bytes,
+                };
+                Ok(Result::Appended {
+                    length: resumed_from,
                 })
             }
             Request::Append {
@@ -415,7 +522,9 @@ impl ProtocolFileAccess {
                     });
                 }
                 let (reference, batch) = match &self.intent {
-                    Intent::Receive { reference, .. } => (reference, false),
+                    Intent::Receive { reference, .. } | Intent::ResumeReceive { reference, .. } => {
+                        (reference, false)
+                    }
                     Intent::BatchReceive(reference) => (reference, true),
                     _ => return Err(denied()),
                 };
@@ -495,6 +604,24 @@ impl ProtocolFileAccess {
         }
         Ok(file)
     }
+}
+
+fn read_protocol_chunk(
+    file: &mut FixedFile,
+    offset: U64,
+    maximum: U64,
+    check: impl Fn() -> HostResult<()>,
+) -> HostResult<NodeProtocolFileResult> {
+    let size = maximum.get();
+    if size == 0 || size > NODE_PROTOCOL_FILE_MAX_CHUNK_BYTES as u64 {
+        return Err(limit());
+    }
+    let data = file.read_chunk(offset.get(), size as usize)?;
+    check()?;
+    Ok(NodeProtocolFileResult::Read {
+        offset,
+        bytes_base64: Bytes::try_from(STANDARD.encode(data).as_str())?,
+    })
 }
 
 fn file_name_key(name: &str) -> HostResult<String> {

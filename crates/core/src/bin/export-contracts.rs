@@ -2021,6 +2021,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         YmodemSourceFile,
         YmodemSendParams,
         YmodemReceiveParams,
+        ZmodemSendParams,
+        ZmodemReceiveParams,
         ProtocolBatchFiles,
         XmodemReceiveParams,
         NodePackageIntegrity,

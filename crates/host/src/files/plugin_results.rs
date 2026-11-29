@@ -75,11 +75,18 @@ impl FileService {
         params: Option<&JsonObject>,
         actor: &AuthenticatedActor,
     ) -> HostResult<()> {
-        use crate::node_packages::{XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND};
+        use crate::node_packages::{
+            XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_RECEIVE, ZMODEM_SEND,
+        };
         let action = operation.action_id.as_str();
         if !matches!(
             action,
-            XMODEM_SEND | XMODEM_RECEIVE | YMODEM_SEND | YMODEM_RECEIVE
+            XMODEM_SEND
+                | XMODEM_RECEIVE
+                | YMODEM_SEND
+                | YMODEM_RECEIVE
+                | ZMODEM_SEND
+                | ZMODEM_RECEIVE
         ) {
             return Ok(());
         }
@@ -96,8 +103,17 @@ impl FileService {
             }
             return Ok(());
         }
+        if action == ZMODEM_RECEIVE {
+            let params: ZmodemReceiveParams =
+                serde_json::from_value(serde_json::to_value(params).map_err(|_| invalid())?)
+                    .map_err(|_| invalid())?;
+            if let Some(prefix) = params.prefix_ref {
+                self.require_inspection_reference(&prefix, actor, "content.read")?;
+            }
+            return self.require_reference(&params.target_ref, actor, "workspace.modify");
+        }
         let field = match action {
-            XMODEM_SEND => "sourceRef",
+            XMODEM_SEND | ZMODEM_SEND => "sourceRef",
             XMODEM_RECEIVE => "targetRef",
             _ => "directoryRef",
         };
@@ -105,7 +121,7 @@ impl FileService {
         let file: ObjectRef =
             serde_json::from_value(serde_json::to_value(value).map_err(|_| invalid())?)
                 .map_err(|_| invalid())?;
-        if action == XMODEM_SEND {
+        if matches!(action, XMODEM_SEND | ZMODEM_SEND) {
             self.require_inspection_reference(&file, actor, "content.read")
         } else {
             self.require_reference(&file, actor, "workspace.modify")

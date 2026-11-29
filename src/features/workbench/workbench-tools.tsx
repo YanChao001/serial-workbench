@@ -57,9 +57,12 @@ import {
   xmodemSend,
   ymodemReceive,
   ymodemSend,
+  zmodemReceive,
+  zmodemSend,
 } from "./file-protocol-actions";
 import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
 import { YmodemTransfer } from "./ymodem-transfer";
+import { ZmodemTransfer } from "./zmodem-transfer";
 import { CaptureTools } from "./capture-tools";
 import { DiagnosticPanel } from "./diagnostic-panel";
 import { FramingTool } from "./framing-tool";
@@ -770,6 +773,11 @@ export function WorkbenchTools({
         batch={
           nativeProtocol && available([ymodemSend, ymodemReceive]) ? (
             <YmodemTransfer key={key} {...nativeProtocol} />
+          ) : undefined
+        }
+        resumable={
+          nativeProtocol && available([zmodemSend, zmodemReceive]) ? (
+            <ZmodemTransfer key={key} {...nativeProtocol} />
           ) : undefined
         }
       >

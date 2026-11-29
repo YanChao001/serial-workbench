@@ -1487,6 +1487,14 @@ Windows 代码候选 `a673b7a0` 的 0.2.0 签名包 SHA-256 为 `d99ccc23d56dd1d
 
 运行 `pnpm test:ui e2e/browser/ymodem-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`，核对光标焦点、英文宽窗发送清单、中文深色窄窗接收目录以及选取后保持等待。隔离原生工作台用真实系统选择器复验。实际串口以独立对端核对文件名、长度、EOT 序列及取消，不同平台和正式发行按同一场景验收。
 
+### ZMODEM 双向与续传（XFER-01）
+
+在可写的本机流式会话打开「文件传输」的 ZMODEM 页。发送选择固定文件和对端文件名。接收选保存位置，并可另选已有前缀。每次选取后维持等待，明确开始后核对独占租约。测试接收从零开始、前缀校验成功后的非零偏移、前缀不符时从零重新接收、源前缀保留、取消和保存结果。单文件上限为 64 MiB。
+
+运行 `node --test scripts/zmodem-wire.test.mjs scripts/ymodem.test.mjs scripts/xmodem.test.mjs`，检查十六进制与两种 CRC 的二进制帧、转义、全部 256 种字节、坏包后的精确偏移、双方 FIN、匹配和不匹配的前缀、以及对端命令帧拒绝。用固定 Node 26.13.0 和首方签名包运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_ -- --ignored --nocapture --test-threads=1`。Windows 独立对端核对 1,025 字节文件的双向续传，起点为 512，余量为 513。CRC 不匹配时重收全部 1,025 字节。接收返回确认前读取完成文件，检查原前缀保持 512 字节，取消后目标及临时文件均清理。
+
+运行 `pnpm test:ui e2e/browser/zmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`，核对中英文、宽窄窗、焦点、显式开始和前缀移除。隔离原生工作台复验实际系统选择器。实机用独立串口对端核对续传协商与文件摘要，适用平台和发行分别登记。自动接收需另做目标策略与启动时点验收。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。

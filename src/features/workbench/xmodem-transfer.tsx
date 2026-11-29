@@ -20,20 +20,23 @@ export function FileTransferModes({
   t,
   protocol,
   batch,
+  resumable,
   children,
 }: {
   t: Translate;
   protocol?: ReactNode;
   batch?: ReactNode;
+  resumable?: ReactNode;
   children: ReactNode;
 }) {
-  if (!protocol && !batch) return children;
+  if (!protocol && !batch && !resumable) return children;
   return (
     <Tabs defaultValue="raw">
       <TabsList aria-label={t("workbench.tools.transferOptions")}>
         <TabsTrigger value="raw">{t("workbench.xmodem.raw")}</TabsTrigger>
         {protocol && <TabsTrigger value="xmodem">XMODEM</TabsTrigger>}
         {batch && <TabsTrigger value="ymodem">YMODEM</TabsTrigger>}
+        {resumable && <TabsTrigger value="zmodem">ZMODEM</TabsTrigger>}
       </TabsList>
       <TabsContent
         value="raw"
@@ -58,6 +61,15 @@ export function FileTransferModes({
           className="data-[state=inactive]:hidden"
         >
           {batch}
+        </TabsContent>
+      )}
+      {resumable && (
+        <TabsContent
+          value="zmodem"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          {resumable}
         </TabsContent>
       )}
     </Tabs>

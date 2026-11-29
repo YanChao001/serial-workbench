@@ -4000,6 +4000,7 @@ export type NodeProtocolFileRequest_Deserialize =
       name?: never;
       offset?: never;
       ordinal?: never;
+      resumedFrom?: never;
     })
   | ({ kind: "read"; offset: U64; maxBytes: U64 } & {
       bytesBase64?: never;
@@ -4007,6 +4008,7 @@ export type NodeProtocolFileRequest_Deserialize =
       length?: never;
       name?: never;
       ordinal?: never;
+      resumedFrom?: never;
     })
   | ({ kind: "append"; offset: U64; bytesBase64: Bytes } & {
       expectedBytes?: never;
@@ -4014,6 +4016,7 @@ export type NodeProtocolFileRequest_Deserialize =
       maxBytes?: never;
       name?: never;
       ordinal?: never;
+      resumedFrom?: never;
     })
   | ({ kind: "publish"; length: U64 } & {
       bytesBase64?: never;
@@ -4022,6 +4025,7 @@ export type NodeProtocolFileRequest_Deserialize =
       name?: never;
       offset?: never;
       ordinal?: never;
+      resumedFrom?: never;
     })
   | ({ kind: "select_source"; ordinal: U64 } & {
       bytesBase64?: never;
@@ -4030,6 +4034,37 @@ export type NodeProtocolFileRequest_Deserialize =
       maxBytes?: never;
       name?: never;
       offset?: never;
+      resumedFrom?: never;
+    })
+  | ({ kind: "describe_prefix" } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+      resumedFrom?: never;
+    })
+  | ({ kind: "read_prefix"; offset: U64; maxBytes: U64 } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      name?: never;
+      ordinal?: never;
+      resumedFrom?: never;
+    })
+  | ({
+      kind: "open_resumable_destination";
+      resumedFrom: U64;
+      expectedBytes?: U64;
+    } & {
+      bytesBase64?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
     })
   | ({ kind: "open_destination"; name: string; expectedBytes?: U64 } & {
       bytesBase64?: never;
@@ -4037,6 +4072,7 @@ export type NodeProtocolFileRequest_Deserialize =
       maxBytes?: never;
       offset?: never;
       ordinal?: never;
+      resumedFrom?: never;
     });
 
 /**  数据调用只能访问根操作在接纳时绑定的文件。 */
@@ -4049,6 +4085,7 @@ export type NodeProtocolFileRequest_Serialize =
       name?: never;
       offset?: never;
       ordinal?: never;
+      resumedFrom?: never;
     })
   | ({ kind: "read"; offset: U64; maxBytes: U64 } & {
       bytesBase64?: never;
@@ -4056,6 +4093,7 @@ export type NodeProtocolFileRequest_Serialize =
       length?: never;
       name?: never;
       ordinal?: never;
+      resumedFrom?: never;
     })
   | ({ kind: "append"; offset: U64; bytesBase64: Bytes } & {
       expectedBytes?: never;
@@ -4063,6 +4101,7 @@ export type NodeProtocolFileRequest_Serialize =
       maxBytes?: never;
       name?: never;
       ordinal?: never;
+      resumedFrom?: never;
     })
   | ({ kind: "publish"; length: U64 } & {
       bytesBase64?: never;
@@ -4071,6 +4110,7 @@ export type NodeProtocolFileRequest_Serialize =
       name?: never;
       offset?: never;
       ordinal?: never;
+      resumedFrom?: never;
     })
   | ({ kind: "select_source"; ordinal: U64 } & {
       bytesBase64?: never;
@@ -4079,6 +4119,37 @@ export type NodeProtocolFileRequest_Serialize =
       maxBytes?: never;
       name?: never;
       offset?: never;
+      resumedFrom?: never;
+    })
+  | ({ kind: "describe_prefix" } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+      resumedFrom?: never;
+    })
+  | ({ kind: "read_prefix"; offset: U64; maxBytes: U64 } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      name?: never;
+      ordinal?: never;
+      resumedFrom?: never;
+    })
+  | ({
+      kind: "open_resumable_destination";
+      resumedFrom: U64;
+      expectedBytes?: U64;
+    } & {
+      bytesBase64?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
     })
   | ({ kind: "open_destination"; name: string; expectedBytes?: U64 } & {
       bytesBase64?: never;
@@ -4086,6 +4157,7 @@ export type NodeProtocolFileRequest_Serialize =
       maxBytes?: never;
       offset?: never;
       ordinal?: never;
+      resumedFrom?: never;
     });
 
 export type NodeProtocolFileResult =
@@ -6847,6 +6919,36 @@ export type YmodemSourceFile_Deserialize = {
 export type YmodemSourceFile_Serialize = {
   sourceRef: ObjectRef_Serialize;
   name: string;
+};
+
+export type ZmodemReceiveParams =
+  ZmodemReceiveParams_Serialize | ZmodemReceiveParams_Deserialize;
+
+export type ZmodemReceiveParams_Deserialize = {
+  targetRef: ObjectRef_Deserialize;
+  startEventSeq: U64;
+  prefixRef?: ObjectRef_Deserialize;
+};
+
+export type ZmodemReceiveParams_Serialize = {
+  targetRef: ObjectRef_Serialize;
+  startEventSeq: U64;
+  prefixRef?: ObjectRef_Serialize;
+};
+
+export type ZmodemSendParams =
+  ZmodemSendParams_Serialize | ZmodemSendParams_Deserialize;
+
+export type ZmodemSendParams_Deserialize = {
+  sourceRef: ObjectRef_Deserialize;
+  name: string;
+  startEventSeq: U64;
+};
+
+export type ZmodemSendParams_Serialize = {
+  sourceRef: ObjectRef_Serialize;
+  name: string;
+  startEventSeq: U64;
 };
 
 /** 单次手动 TX 的最终字节上限，来源为 Rust 契约。 */

@@ -60,6 +60,10 @@ export function operationText(
       "swb.builtin.file-protocol.ymodem-receive": t(
         "workbench.ymodem.startReceive",
       ),
+      "swb.builtin.file-protocol.zmodem-send": t("workbench.zmodem.startSend"),
+      "swb.builtin.file-protocol.zmodem-receive": t(
+        "workbench.zmodem.startReceive",
+      ),
       "transfer.paste": t("workbench.ansiPaste"),
       "capture.start": t("workbench.tools.startCapture"),
       "capture.stop": t("workbench.stopCapture"),

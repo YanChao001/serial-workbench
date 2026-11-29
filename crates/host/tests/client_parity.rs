@@ -28,6 +28,9 @@ mod file_protocol_lease;
 #[path = "client_parity/xmodem.rs"]
 mod xmodem;
 
+#[path = "client_parity/zmodem.rs"]
+mod zmodem;
+
 fn id(value: &str) -> Id {
     Id::try_from(value).unwrap()
 }

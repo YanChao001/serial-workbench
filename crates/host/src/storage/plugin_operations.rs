@@ -490,9 +490,9 @@ fn batch_publication_conflict() -> HostError {
 }
 
 fn confirms_protocol_publication(operation: &Operation, document: &PluginResult) -> bool {
-    use crate::node_packages::{XMODEM_RECEIVE, YMODEM_RECEIVE};
+    use crate::node_packages::{XMODEM_RECEIVE, YMODEM_RECEIVE, ZMODEM_RECEIVE};
     let action_id = operation.action_id.as_str();
-    if !matches!(action_id, XMODEM_RECEIVE | YMODEM_RECEIVE) {
+    if !matches!(action_id, XMODEM_RECEIVE | YMODEM_RECEIVE | ZMODEM_RECEIVE) {
         return false;
     }
     // 最终报告沿用已持久化的文件 ID，取消或回执失败仍保留发布证据。
@@ -504,10 +504,11 @@ fn confirms_protocol_publication(operation: &Operation, document: &PluginResult)
     };
     let outcome = report.get("outcome").and_then(serde_json::Value::as_str);
     match (action_id, &operation.result) {
-        (XMODEM_RECEIVE, Some(ActionResult::Reference(saved))) => {
+        (XMODEM_RECEIVE | ZMODEM_RECEIVE, Some(ActionResult::Reference(saved))) => {
             saved.result_ref.kind.as_str() == "file"
                 && saved.result_ref.host_id == operation.execution_host_id
-                && outcome == Some("completed")
+                && (outcome == Some("completed")
+                    || action_id == ZMODEM_RECEIVE && outcome == Some("failed"))
                 && report.get("fileId").and_then(serde_json::Value::as_str)
                     == Some(saved.result_ref.id.as_str())
         }

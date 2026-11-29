@@ -437,6 +437,7 @@ async function receiveFrame(
     const packet = await context.wire.readPacket(
       header.encoding,
       context.waitMs,
+      frameBytes,
     );
     if (packet.bytes.length > maximum - cursor.position)
       throw new ZmodemTransferError("ZMODEM_FILE_LENGTH");

@@ -16,11 +16,15 @@ export const xmodemSend = "swb.builtin.file-protocol.xmodem-send";
 export const xmodemReceive = "swb.builtin.file-protocol.xmodem-receive";
 export const ymodemSend = "swb.builtin.file-protocol.ymodem-send";
 export const ymodemReceive = "swb.builtin.file-protocol.ymodem-receive";
+export const zmodemSend = "swb.builtin.file-protocol.zmodem-send";
+export const zmodemReceive = "swb.builtin.file-protocol.zmodem-receive";
 
 const actions = {
   xmodem: [xmodemSend, xmodemReceive],
   ymodem: [ymodemSend, ymodemReceive],
+  zmodem: [zmodemSend, zmodemReceive],
 };
+const protocolActions = Object.values(actions).flat();
 
 export type FileProtocolProps = {
   t: Translate;
@@ -85,8 +89,7 @@ export function useFileProtocolTask(
     session.some(
       (entry) =>
         entry.operationId !== operationId &&
-        (actions.xmodem.includes(entry.actionId) ||
-          actions.ymodem.includes(entry.actionId)) &&
+        protocolActions.includes(entry.actionId) &&
         isTransferActive(entry.state),
     );
 
@@ -132,16 +135,21 @@ export function useFileProtocolTask(
               bytes: formatByteSize(String(value.dataBytes)),
             })
           : undefined;
+      const resumed =
+        kind === "zmodem" && typeof value.resumedFrom === "string"
+          ? parseU64(value.resumedFrom)
+          : undefined;
       let text = t("workbench.xmodem.receiptUnavailable");
       if (value.outcome === "failed" && typeof value.errorCode === "string") {
         text = operationText.failure(value.errorCode);
         if (receiptSummary) text = [text, receiptSummary].join(" ");
       } else if (value.outcome === "completed" && hasBytes) {
+        const bytes = formatByteSize(String(value.dataBytes));
         text =
           receiptSummary ??
-          t("workbench.xmodem.completed", {
-            bytes: formatByteSize(String(value.dataBytes)),
-          });
+          (resumed && resumed > 0n
+            ? t("workbench.zmodem.resumed", { offset: String(resumed), bytes })
+            : t("workbench.xmodem.completed", { bytes }));
       }
       if (!signal.aborted) setOutcome({ id: key, text });
     } catch {
