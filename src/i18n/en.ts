@@ -2305,6 +2305,52 @@ export const en = {
   "workbench.framing.idle": "Idle interval (ms)",
   "workbench.framing.limit": "Maximum frame length (bytes)",
   "workbench.framing.scan": "Scan frames",
+  "workbench.learning.title": "Protocol learning",
+  "workbench.learning.unavailable":
+    "Enable the protocol learning package to analyze frames.",
+  "workbench.learning.noFrames":
+    "Scan a capture range to choose complete frames.",
+  "workbench.learning.samples": "Capture samples",
+  "workbench.learning.sampleRange": "Frame {index} · bytes [{start}, {end})",
+  "workbench.learning.selected": "{count} of {limit} samples selected",
+  "workbench.learning.analyze": "Analyze selected frames",
+  "workbench.learning.analyzing": "Analyzing selected frames…",
+  "workbench.learning.insufficient":
+    "{count} distinct samples. Select at least three distinct frames.",
+  "workbench.learning.observed":
+    "{distinct} distinct samples · {duplicates} duplicates",
+  "workbench.learning.candidate": "Field candidate",
+  "workbench.learning.candidateLabel":
+    "{kind} · {anchor} offset {offset} · {width} B",
+  "workbench.learning.anchor.start": "frame start",
+  "workbench.learning.anchor.end": "frame end",
+  "workbench.learning.kind.constant": "Constant",
+  "workbench.learning.kind.length": "Length",
+  "workbench.learning.kind.enum": "Enum",
+  "workbench.learning.kind.counter": "Counter",
+  "workbench.learning.kind.text": "Text",
+  "workbench.learning.kind.checksum": "Checksum",
+  "workbench.learning.order.big": "big endian",
+  "workbench.learning.order.little": "little endian",
+  "workbench.learning.noCandidates": "No matching fields in these samples.",
+  "workbench.learning.evidence": "Sample evidence",
+  "workbench.learning.evidenceRange": "Sample {index} [{start}, {end})",
+  "workbench.learning.lengthRule":
+    "Value plus {adjustment} equals frame length · {order}",
+  "workbench.learning.checksumRule":
+    "Covers bytes from {from} up to the checksum field · {order}",
+  "workbench.learning.reveal": "View source bytes",
+  "workbench.learning.sourceChanged":
+    "The source bytes are no longer available. Scan the current capture range again.",
+  "workbench.learning.draft": "Suggested draft",
+  "workbench.learning.draftSize": "{bytes}-byte frames",
+  "workbench.learning.edit": "Edit this draft",
+  "workbench.learning.editor": "Protocol draft JSON",
+  "workbench.learning.save": "Save draft",
+  "workbench.learning.discard": "Discard changes",
+  "workbench.learning.saved": "Protocol draft saved.",
+  "workbench.learning.invalidDraft": "Fix the protocol draft before saving.",
+  "workbench.learning.saveCancelled": "Draft save cancelled.",
   "workbench.framing.scanning": "Scanning frames",
   "workbench.framing.invalid":
     "Check the event range, numeric limits, and complete HEX bytes.",

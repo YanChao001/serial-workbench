@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { lazy, Suspense, useId, useState, type FormEvent } from "react";
 import {
   ContractValidationError,
   type Call,
@@ -35,6 +35,9 @@ import { fixedFramingRules } from "./live-fixed-framing";
 import type { FramingInspection } from "./framing-anomalies-model";
 import { WorkbenchNotice } from "./workbench-notice";
 import type { ChartSourceSelection } from "./stream-chart-selection";
+import type { ProtocolLearningAccess } from "./protocol-learning-model";
+
+const ProtocolLearningTool = lazy(() => import("./protocol-learning-tool"));
 
 const modes: readonly [FramingMode, MessageKey][] = [
   ["fixed", "workbench.framing.fixed"],
@@ -55,6 +58,7 @@ export function FramingTool({
   definitionFileAccess,
   modbusTimeline,
   modbusSlave,
+  learningAccess,
   sourceSelection,
   onRevealSource,
 }: {
@@ -68,6 +72,7 @@ export function FramingTool({
   definitionFileAccess?: ProtocolDefinitionFileAccess;
   modbusTimeline?: ModbusTransactionAccess;
   modbusSlave?: ModbusSlaveAccess;
+  learningAccess?: ProtocolLearningAccess;
   sourceSelection?: ChartSourceSelection;
   onRevealSource?: (source: ChartSourceSelection) => void;
 }) {
@@ -77,6 +82,7 @@ export function FramingTool({
     initialFramingDraft(selectedFramingRange(items, target, sourceSelection)),
   );
   const [applied, setApplied] = useState(draft);
+  const [learningOpened, setLearningOpened] = useState(false);
   const [result, setResult] = useState<{
     params: Call["params"];
     sourceKey?: string;
@@ -376,6 +382,30 @@ export function FramingTool({
           ) : null}
         </section>
       ) : null}
+      <details
+        className="rounded-md border p-3"
+        onToggle={(event) => {
+          if (event.currentTarget.open) setLearningOpened(true);
+        }}
+      >
+        <summary className="cursor-pointer text-sm font-medium">
+          {t("workbench.learning.title")}
+        </summary>
+        {learningOpened && (
+          <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+            <ProtocolLearningTool
+              inspection={
+                !dirty && !action.busy && result?.sourceKey === rawSourceKey
+                  ? result?.inspection
+                  : undefined
+              }
+              items={items}
+              access={learningAccess}
+              onRevealSource={onRevealSource}
+            />
+          </Suspense>
+        )}
+      </details>
       <ProtocolFieldsTool
         frames={result?.page.frames ?? []}
         inspection={result?.inspection}

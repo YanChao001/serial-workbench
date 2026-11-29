@@ -5,10 +5,9 @@ import {
   type ChecksumOrder,
 } from "../../src/wire-checksum.ts";
 import { ProtocolFieldError } from "../reference-framing/protocol-fields.ts";
+import { maxLearningFrameBytes, maxLearningSamples } from "./action-id.ts";
 import { protocolDrafts } from "./protocol-draft.ts";
 
-export const maxLearningSamples = 16;
-export const maxLearningFrameBytes = 4096;
 const maxLearningPrefixBytes = 32;
 const maxLearningTrailingBytes = 4;
 

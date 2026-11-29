@@ -10,7 +10,7 @@
 
 PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段共用精确解码、唯一反解、范围外标记、图表回指和自动化条件。无头工作台以 137 位物理值构造并读回 64 位最大无符号码。原生 Host 冷启动以固定 Node 26.13.0 装载字段包 0.5.0 与首方自动化 0.1.11，核对真实编解码。专用标定扩展、其他适用平台、独立设备与发行仍待验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [交付 PR #118](https://github.com/YanChao001/serial-workbench/pull/118)
 
-PROTO-12、FUT-05 的实时 RX 选样、原字节回指、版本 1 草案编辑与显式保存先在 `b3422da` 验证，收据为 `.cache/protocol-learning/workbench-candidate-receipt.json`。真实配对回放在后续候选 `feature/protocol-learning@2d5a3e5` 验证，收据为 `.cache/protocol-learning/paired-replay-candidate-receipt.json`。原生保存对话框、其他适用平台和正式市场分发待验。
+PROTO-12、FUT-05 的实时 RX 选样、原字节回指、版本 1 草案编辑与显式保存先在 `b3422da` 验证，包含 17 项固定 Node、2 项签名 Host、28 项定向 Vitest 和 2 项无头 Chromium。收据为 `.cache/protocol-learning/workbench-candidate-receipt.json`。真实配对回放在后续候选 `feature/protocol-learning@2d5a3e5` 验证，收据为 `.cache/protocol-learning/paired-replay-candidate-receipt.json`。原生保存对话框、其他适用平台和正式市场分发待验。 [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 
 AUTO-04 的 Windows 切片随 #117 合入 `main@9c357018`。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [交付 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
 

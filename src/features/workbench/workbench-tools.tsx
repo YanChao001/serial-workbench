@@ -74,6 +74,10 @@ import { builtinRepeatSendAction, repeatSendAction } from "./repeat-send-model";
 import { ProtocolFieldsTool } from "./protocol-fields-tool";
 import { framingAction } from "./framing-model";
 import {
+  builtinProtocolLearningAction,
+  protocolLearningAction,
+} from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
+import {
   modbusStartEventSeq,
   modbusTimelineAction,
 } from "./modbus-timeline-model";
@@ -1203,6 +1207,24 @@ export function WorkbenchTools({
       available: hasModbusSlave,
       cancel: onCancelOperation,
     };
+    const learningAction = [
+      builtinProtocolLearningAction,
+      protocolLearningAction,
+    ].find((id) =>
+      catalog.some(
+        (spec) => spec.actionId === id && spec.targetKinds.includes("host"),
+      ),
+    );
+    const learningAccess =
+      learningAction && connection?.hostTarget.hostId === target.hostId
+        ? {
+            actionId: learningAction,
+            target: connection.hostTarget,
+            invoke,
+            readFile: host.readFile,
+            waitForOperation: host.waitForOperation,
+          }
+        : undefined;
     if (
       !catalog.some(
         (spec) =>
@@ -1244,6 +1266,7 @@ export function WorkbenchTools({
         definitionFileAccess={definitionFileAccess}
         modbusTimeline={modbusTimeline}
         modbusSlave={modbusSlave}
+        learningAccess={learningAccess}
         sourceSelection={context.chartSelection}
         onRevealSource={context.onRevealChartSource}
       />
