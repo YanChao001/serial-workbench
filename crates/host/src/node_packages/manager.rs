@@ -1,23 +1,29 @@
 //! 管理动作复用真实任务责任；安装与来源写入分别限流，最终提交串行验权。
 use super::{
     NodePackageInstaller, NodePackageLimits, NodePackageSource, NodePackageSources,
-    VerifiedNodePackageSource, failure, verify_node_package,
+    VerifiedNodePackage, VerifiedNodePackageSource, failure, verify_node_package,
 };
 use crate::{
     auth::{AuthService, AuthenticatedActor, GrantStamp},
     dispatch::AcceptedCall,
     files::FileService,
+    marketplace::{
+        MarketCatalogDownload, MarketHttps, MarketSelection, MarketSourceConfig,
+        VerifiedMarketCatalog,
+    },
     storage::{Settlement, Store},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use chrono::{DateTime, Utc};
 use serial_workbench_core::*;
 use sha2::{Digest as _, Sha256};
 use std::{
+    future::Future,
     sync::{
-        Arc, Mutex, MutexGuard, TryLockError,
+        Arc, Mutex, MutexGuard, OnceLock, TryLockError,
         atomic::{AtomicBool, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 use tokio::sync::{Semaphore, watch};
 
@@ -46,11 +52,14 @@ pub(crate) struct NodePackageManager {
     activation_changes: watch::Sender<()>,
     runtime: super::runtime::PackageRuntime,
     effect_gate: Arc<Mutex<()>>,
+    clock: Arc<dyn Clock>,
+    market_transport: Arc<OnceLock<MarketHttps>>,
 }
 
 #[derive(Clone)]
 enum NodeMutation {
     Install(NodePackageInstallParams),
+    MarketInstall(NodeMarketInstallParams),
     ConfirmExecution(NodePackageIdentityParams),
     RevokeExecution(NodePackageIdentityParams),
     Uninstall(NodePackageIdentityParams),
@@ -64,6 +73,9 @@ impl NodeMutation {
             serde_json::to_value(&call.params).map_err(|_| super::invalid("managementParams"))?;
         match BuiltinAction::find(call.action_id.as_str())? {
             BuiltinAction::NodePackagesInstall => serde_json::from_value(value).map(Self::Install),
+            BuiltinAction::NodeMarketInstall => {
+                serde_json::from_value(value).map(Self::MarketInstall)
+            }
             BuiltinAction::NodePackageConfirmExecutionTrust => {
                 serde_json::from_value(value).map(Self::ConfirmExecution)
             }
@@ -188,6 +200,23 @@ impl MutationControl<'_> {
             ..NodePackageLimits::default()
         }
     }
+
+    fn wait_network<T>(&self, request: impl Future<Output = HostResult<T>>) -> HostResult<T> {
+        self.check()?;
+        // 实际 HTTPS future 随此 owner 被丢弃，取消不会留下另一个等待响应的任务。
+        tokio::runtime::Handle::current().block_on(async {
+            tokio::pin!(request);
+            loop {
+                tokio::select! {
+                    result = &mut request => {
+                        self.check()?;
+                        return result;
+                    }
+                    _ = tokio::time::sleep(Duration::from_millis(50)) => self.check()?,
+                }
+            }
+        })
+    }
 }
 struct CancelOnDrop(Arc<AtomicBool>);
 impl Drop for CancelOnDrop {
@@ -239,6 +268,7 @@ impl NodePackageManager {
         auth: AuthService,
         files: FileService,
         catalog: Arc<crate::registry::RuntimeCatalog>,
+        clock: Arc<dyn Clock>,
         #[cfg(test)] gates: crate::node_test_gates::NodeTestGates,
     ) -> Self {
         Self {
@@ -261,7 +291,44 @@ impl NodePackageManager {
                 gates,
             ),
             effect_gate: Arc::new(Mutex::new(())),
+            clock,
+            market_transport: Arc::default(),
         }
+    }
+
+    pub(crate) fn initialize_market_tls(&self, tls: rustls::ClientConfig) -> HostResult<()> {
+        self.market_transport
+            .set(MarketHttps::with_tls(tls)?)
+            .map_err(|_| failure("REVISION_CONFLICT", "marketTlsInitialized"))
+    }
+
+    pub(crate) fn market_catalog_inputs(&self) -> HostResult<(MarketSourceConfig, MarketHttps)> {
+        let config = MarketSourceConfig::read(self.store.profile())?;
+        let transport = match self.market_transport.get() {
+            Some(transport) => transport,
+            None => {
+                let transport = MarketHttps::new()?;
+                self.market_transport.get_or_init(|| transport)
+            }
+        };
+        Ok((config, transport.clone()))
+    }
+
+    pub(crate) fn market_now(&self) -> HostResult<DateTime<Utc>> {
+        DateTime::parse_from_rfc3339(self.clock.wall_time().as_str())
+            .map(|value| value.with_timezone(&Utc))
+            .map_err(|_| HostError::new("INTERNAL", "Host clock is unavailable"))
+    }
+
+    pub(crate) fn accept_market_catalog(
+        &self,
+        downloaded: MarketCatalogDownload,
+    ) -> HostResult<VerifiedMarketCatalog> {
+        let _effects = self
+            .effect_gate
+            .lock()
+            .map_err(|_| failure("HOST_BUSY", "managementCommitGate"))?;
+        downloaded.accept(&self.store, self.market_now()?)
     }
 
     pub(crate) fn request_quiesce(&self, cancel: bool) {
@@ -624,6 +691,7 @@ impl NodePackageManager {
         let capacity = if matches!(
             mutation,
             NodeMutation::Install(_)
+                | NodeMutation::MarketInstall(_)
                 | NodeMutation::ConfirmExecution(_)
                 | NodeMutation::RevokeExecution(_)
                 | NodeMutation::Uninstall(_)
@@ -676,7 +744,7 @@ impl NodePackageManager {
                 break permit;
             }
             let waits_for_recovery = match (&authority.mutation, recovering) {
-                (NodeMutation::Install(_), Some(_)) => true,
+                (NodeMutation::Install(_) | NodeMutation::MarketInstall(_), Some(_)) => true,
                 (NodeMutation::SetEnabled(params), Some(id)) => params.enabled && params.id == id,
                 _ => false,
             };
@@ -821,6 +889,9 @@ impl NodePackageManager {
         match &authority.mutation {
             NodeMutation::Install(params) => self
                 .install(authority, params, &control)
+                .map(|result| ActionResult::NodePackageInstalled(Box::new(result))),
+            NodeMutation::MarketInstall(params) => self
+                .install_market(authority, params, &control)
                 .map(|result| ActionResult::NodePackageInstalled(Box::new(result))),
             NodeMutation::ConfirmExecution(params) => self
                 .confirm_execution_trust(authority, params, &control)
@@ -990,10 +1061,64 @@ impl NodePackageManager {
             }
         }?;
         authority.pin_source(package.verified_source().cloned(), control)?;
+        self.install_verified(authority, control, package, None)
+    }
+
+    fn install_market(
+        &self,
+        authority: &ManagementAuthority,
+        params: &NodeMarketInstallParams,
+        control: &MutationControl<'_>,
+    ) -> HostResult<NodePackageChangeResult> {
+        let snapshot = NodePackageInstaller::read_snapshot(&self.store)?;
+        if Some(snapshot.revision) != authority.call.expected_revision {
+            return Err(failure("REVISION_CONFLICT", "installationRevision"));
+        }
+        let (config, client) = self.market_catalog_inputs()?;
+        let downloaded = control.wait_network(config.fetch_with(&client))?;
+        authority.check()?;
+        let catalog = self.accept_market_catalog(downloaded)?;
+        if catalog.digest() != &params.catalog_digest {
+            return Err(crate::marketplace::failure(
+                "REVISION_CONFLICT",
+                "catalogChanged",
+            ));
+        }
+        let selected = catalog.select(&params.package_id, &params.version)?;
+        if selected.release().archive.sha256 != params.archive_sha256 {
+            return Err(crate::marketplace::failure(
+                "INTEGRITY_FAILED",
+                "archiveSelection",
+            ));
+        }
+        authority.pin_source(Some(selected.source()), control)?;
+        selected.require_current(&self.store, self.market_now()?)?;
+        let bytes = control.wait_network(selected.fetch_archive(&client))?;
+        let package = selected.verify_archive(
+            &self.store,
+            self.market_now()?,
+            bytes,
+            &control.remaining(),
+            control.cancel,
+        )?;
+        self.install_verified(authority, control, package, Some(&selected))
+    }
+
+    fn install_verified(
+        &self,
+        authority: &ManagementAuthority,
+        control: &MutationControl<'_>,
+        package: VerifiedNodePackage,
+        market: Option<&MarketSelection<'_>>,
+    ) -> HostResult<NodePackageChangeResult> {
         let package_id = package.manifest().id.clone();
         let installer = NodePackageInstaller::new(self.store.clone(), self.store.profile())?;
         let mut last_progress: Option<Instant> = None;
         let mut actual_progress = None;
+        let check_market = || match market {
+            Some(selected) => selected.require_current(&self.store, self.market_now()?),
+            None => Ok(()),
+        };
         let outcome = installer.install_authorized(
             package,
             authority
@@ -1003,8 +1128,15 @@ impl NodePackageManager {
             &control.remaining(),
             control.cancel,
             super::install::InstallLifecycle {
-                authorize: || self.commit_guard(authority, control),
-                before_commit: || self.settle_before_upgrade(authority, control, &package_id),
+                authorize: || {
+                    let guard = self.commit_guard(authority, control)?;
+                    check_market()?;
+                    Ok(guard)
+                },
+                before_commit: || {
+                    check_market()?;
+                    self.settle_before_upgrade(authority, control, &package_id)
+                },
                 product_marker: None,
                 product_upgrade: None,
             },

@@ -24738,6 +24738,115 @@
           "enum": ["system", "direct"],
           "type": "string"
         },
+        "NodeMarketPackage": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "id": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "license": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "rating": {
+              "$ref": "#/definitions/NodeMarketRating"
+            },
+            "releases": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketRelease"
+              },
+              "type": "array"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "license",
+            "tags",
+            "releases"
+          ],
+          "type": "object"
+        },
+        "NodeMarketRating": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "$ref": "#/definitions/U64"
+            },
+            "discussionUrl": {
+              "type": "string"
+            },
+            "observedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": ["score", "count", "observedAt", "discussionUrl"],
+          "type": "object"
+        },
+        "NodeMarketRelease": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveBytes": {
+              "$ref": "#/definitions/U64"
+            },
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "publishedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "source": {
+              "$ref": "#/definitions/VerifiedNodePackageSource"
+            },
+            "version": {
+              "$ref": "#/definitions/NodePackageVersion"
+            }
+          },
+          "required": [
+            "version",
+            "publishedAt",
+            "archiveSha256",
+            "archiveBytes",
+            "source"
+          ],
+          "type": "object"
+        },
+        "NodeMarketSearchResult": {
+          "additionalProperties": false,
+          "properties": {
+            "catalogDigest": {
+              "$ref": "#/definitions/Digest"
+            },
+            "nextAfter": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "packages": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketPackage"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["catalogDigest", "packages"],
+          "type": "object"
+        },
         "NodeMetrics": {
           "additionalProperties": false,
           "description": "真实 Node owner 的聚合观测；RSS 属于整个 Node 进程，不按 worker 重复计数。",
@@ -25915,6 +26024,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/NodePackageListResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "node_market_search",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/NodeMarketSearchResult"
                 }
               },
               "required": ["kind", "value"],
@@ -29136,6 +29259,22 @@
           ],
           "type": "object"
         },
+        "VerifiedNodePackageSource": {
+          "additionalProperties": false,
+          "properties": {
+            "keyId": {
+              "$ref": "#/definitions/Id"
+            },
+            "publicKeySha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["source", "keyId", "publicKeySha256"],
+          "type": "object"
+        },
         "WaitBoundaryReceipt": {
           "additionalProperties": false,
           "properties": {
@@ -30712,6 +30851,455 @@
       },
       "required": ["archiveSha256", "permissions"],
       "title": "NodeExecutionTrust",
+      "type": "object"
+    },
+    "NodeMarketInstallParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
+        "NodePackageVersion": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "archiveSha256": {
+          "$ref": "#/definitions/Digest"
+        },
+        "catalogDigest": {
+          "$ref": "#/definitions/Digest"
+        },
+        "packageId": {
+          "$ref": "#/definitions/NodePackageId"
+        },
+        "version": {
+          "$ref": "#/definitions/NodePackageVersion"
+        }
+      },
+      "required": ["catalogDigest", "packageId", "version", "archiveSha256"],
+      "title": "NodeMarketInstallParams",
+      "type": "object"
+    },
+    "NodeMarketPackage": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "NodeMarketRating": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "$ref": "#/definitions/U64"
+            },
+            "discussionUrl": {
+              "type": "string"
+            },
+            "observedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": ["score", "count", "observedAt", "discussionUrl"],
+          "type": "object"
+        },
+        "NodeMarketRelease": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveBytes": {
+              "$ref": "#/definitions/U64"
+            },
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "publishedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "source": {
+              "$ref": "#/definitions/VerifiedNodePackageSource"
+            },
+            "version": {
+              "$ref": "#/definitions/NodePackageVersion"
+            }
+          },
+          "required": [
+            "version",
+            "publishedAt",
+            "archiveSha256",
+            "archiveBytes",
+            "source"
+          ],
+          "type": "object"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
+        "NodePackageVersion": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+          "type": "string"
+        },
+        "Timestamp": {
+          "pattern": "^(?:(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]|(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-31|(?:04|06|09|11)-30)|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|(?!(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00))-)[0-9]{4}-02-28)[Tt]23:59:60)(?:\\.[0-9]+)?(?:[Zz]|\\+00:00)$",
+          "type": "string"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        },
+        "VerifiedNodePackageSource": {
+          "additionalProperties": false,
+          "properties": {
+            "keyId": {
+              "$ref": "#/definitions/Id"
+            },
+            "publicKeySha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["source", "keyId", "publicKeySha256"],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/definitions/NodePackageId"
+        },
+        "license": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "rating": {
+          "$ref": "#/definitions/NodeMarketRating"
+        },
+        "releases": {
+          "items": {
+            "$ref": "#/definitions/NodeMarketRelease"
+          },
+          "type": "array"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["id", "name", "description", "license", "tags", "releases"],
+      "title": "NodeMarketPackage",
+      "type": "object"
+    },
+    "NodeMarketRating": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Timestamp": {
+          "pattern": "^(?:(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]|(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-31|(?:04|06|09|11)-30)|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|(?!(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00))-)[0-9]{4}-02-28)[Tt]23:59:60)(?:\\.[0-9]+)?(?:[Zz]|\\+00:00)$",
+          "type": "string"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "count": {
+          "$ref": "#/definitions/U64"
+        },
+        "discussionUrl": {
+          "type": "string"
+        },
+        "observedAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "score": {
+          "maximum": 5,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": ["score", "count", "observedAt", "discussionUrl"],
+      "title": "NodeMarketRating",
+      "type": "object"
+    },
+    "NodeMarketRelease": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "NodePackageVersion": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+          "type": "string"
+        },
+        "Timestamp": {
+          "pattern": "^(?:(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]|(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-31|(?:04|06|09|11)-30)|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|(?!(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00))-)[0-9]{4}-02-28)[Tt]23:59:60)(?:\\.[0-9]+)?(?:[Zz]|\\+00:00)$",
+          "type": "string"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        },
+        "VerifiedNodePackageSource": {
+          "additionalProperties": false,
+          "properties": {
+            "keyId": {
+              "$ref": "#/definitions/Id"
+            },
+            "publicKeySha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["source", "keyId", "publicKeySha256"],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "archiveBytes": {
+          "$ref": "#/definitions/U64"
+        },
+        "archiveSha256": {
+          "$ref": "#/definitions/Digest"
+        },
+        "publishedAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "source": {
+          "$ref": "#/definitions/VerifiedNodePackageSource"
+        },
+        "version": {
+          "$ref": "#/definitions/NodePackageVersion"
+        }
+      },
+      "required": [
+        "version",
+        "publishedAt",
+        "archiveSha256",
+        "archiveBytes",
+        "source"
+      ],
+      "title": "NodeMarketRelease",
+      "type": "object"
+    },
+    "NodeMarketSearchParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "after": {
+          "$ref": "#/definitions/NodePackageId"
+        },
+        "catalogDigest": {
+          "$ref": "#/definitions/Digest"
+        },
+        "text": {
+          "maxLength": 256,
+          "type": "string"
+        }
+      },
+      "required": ["text"],
+      "title": "NodeMarketSearchParams",
+      "type": "object"
+    },
+    "NodeMarketSearchResult": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "NodeMarketPackage": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "id": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "license": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "rating": {
+              "$ref": "#/definitions/NodeMarketRating"
+            },
+            "releases": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketRelease"
+              },
+              "type": "array"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "license",
+            "tags",
+            "releases"
+          ],
+          "type": "object"
+        },
+        "NodeMarketRating": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "$ref": "#/definitions/U64"
+            },
+            "discussionUrl": {
+              "type": "string"
+            },
+            "observedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": ["score", "count", "observedAt", "discussionUrl"],
+          "type": "object"
+        },
+        "NodeMarketRelease": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveBytes": {
+              "$ref": "#/definitions/U64"
+            },
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "publishedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "source": {
+              "$ref": "#/definitions/VerifiedNodePackageSource"
+            },
+            "version": {
+              "$ref": "#/definitions/NodePackageVersion"
+            }
+          },
+          "required": [
+            "version",
+            "publishedAt",
+            "archiveSha256",
+            "archiveBytes",
+            "source"
+          ],
+          "type": "object"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
+        "NodePackageVersion": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)\\.(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+          "type": "string"
+        },
+        "Timestamp": {
+          "pattern": "^(?:(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12][0-9]|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]|(?:[0-9]{4}-(?:(?:01|03|05|07|08|10|12)-31|(?:04|06|09|11)-30)|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29|(?!(?:(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00))-)[0-9]{4}-02-28)[Tt]23:59:60)(?:\\.[0-9]+)?(?:[Zz]|\\+00:00)$",
+          "type": "string"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        },
+        "VerifiedNodePackageSource": {
+          "additionalProperties": false,
+          "properties": {
+            "keyId": {
+              "$ref": "#/definitions/Id"
+            },
+            "publicKeySha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["source", "keyId", "publicKeySha256"],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "catalogDigest": {
+          "$ref": "#/definitions/Digest"
+        },
+        "nextAfter": {
+          "$ref": "#/definitions/NodePackageId"
+        },
+        "packages": {
+          "items": {
+            "$ref": "#/definitions/NodeMarketPackage"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["catalogDigest", "packages"],
+      "title": "NodeMarketSearchResult",
       "type": "object"
     },
     "NodeMetrics": {
@@ -48657,6 +49245,115 @@
           "enum": ["system", "direct"],
           "type": "string"
         },
+        "NodeMarketPackage": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "id": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "license": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "rating": {
+              "$ref": "#/definitions/NodeMarketRating"
+            },
+            "releases": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketRelease"
+              },
+              "type": "array"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "license",
+            "tags",
+            "releases"
+          ],
+          "type": "object"
+        },
+        "NodeMarketRating": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "$ref": "#/definitions/U64"
+            },
+            "discussionUrl": {
+              "type": "string"
+            },
+            "observedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": ["score", "count", "observedAt", "discussionUrl"],
+          "type": "object"
+        },
+        "NodeMarketRelease": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveBytes": {
+              "$ref": "#/definitions/U64"
+            },
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "publishedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "source": {
+              "$ref": "#/definitions/VerifiedNodePackageSource"
+            },
+            "version": {
+              "$ref": "#/definitions/NodePackageVersion"
+            }
+          },
+          "required": [
+            "version",
+            "publishedAt",
+            "archiveSha256",
+            "archiveBytes",
+            "source"
+          ],
+          "type": "object"
+        },
+        "NodeMarketSearchResult": {
+          "additionalProperties": false,
+          "properties": {
+            "catalogDigest": {
+              "$ref": "#/definitions/Digest"
+            },
+            "nextAfter": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "packages": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketPackage"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["catalogDigest", "packages"],
+          "type": "object"
+        },
         "NodeMetrics": {
           "additionalProperties": false,
           "description": "真实 Node owner 的聚合观测；RSS 属于整个 Node 进程，不按 worker 重复计数。",
@@ -51474,6 +52171,22 @@
           ],
           "type": "object"
         },
+        "VerifiedNodePackageSource": {
+          "additionalProperties": false,
+          "properties": {
+            "keyId": {
+              "$ref": "#/definitions/Id"
+            },
+            "publicKeySha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["source", "keyId", "publicKeySha256"],
+          "type": "object"
+        },
         "WaitBoundaryReceipt": {
           "additionalProperties": false,
           "properties": {
@@ -52031,6 +52744,20 @@
             },
             "value": {
               "$ref": "#/definitions/NodePackageListResult"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "node_market_search",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/NodeMarketSearchResult"
             }
           },
           "required": ["kind", "value"],
@@ -62216,6 +62943,115 @@
           "enum": ["system", "direct"],
           "type": "string"
         },
+        "NodeMarketPackage": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "id": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "license": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "rating": {
+              "$ref": "#/definitions/NodeMarketRating"
+            },
+            "releases": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketRelease"
+              },
+              "type": "array"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "license",
+            "tags",
+            "releases"
+          ],
+          "type": "object"
+        },
+        "NodeMarketRating": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "$ref": "#/definitions/U64"
+            },
+            "discussionUrl": {
+              "type": "string"
+            },
+            "observedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": ["score", "count", "observedAt", "discussionUrl"],
+          "type": "object"
+        },
+        "NodeMarketRelease": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveBytes": {
+              "$ref": "#/definitions/U64"
+            },
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "publishedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "source": {
+              "$ref": "#/definitions/VerifiedNodePackageSource"
+            },
+            "version": {
+              "$ref": "#/definitions/NodePackageVersion"
+            }
+          },
+          "required": [
+            "version",
+            "publishedAt",
+            "archiveSha256",
+            "archiveBytes",
+            "source"
+          ],
+          "type": "object"
+        },
+        "NodeMarketSearchResult": {
+          "additionalProperties": false,
+          "properties": {
+            "catalogDigest": {
+              "$ref": "#/definitions/Digest"
+            },
+            "nextAfter": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "packages": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketPackage"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["catalogDigest", "packages"],
+          "type": "object"
+        },
         "NodeMetrics": {
           "additionalProperties": false,
           "description": "真实 Node owner 的聚合观测；RSS 属于整个 Node 进程，不按 worker 重复计数。",
@@ -63346,6 +64182,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/NodePackageListResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "node_market_search",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/NodeMarketSearchResult"
                 }
               },
               "required": ["kind", "value"],
@@ -65990,6 +66840,22 @@
             "sourceContinuous",
             "unsettledOperations"
           ],
+          "type": "object"
+        },
+        "VerifiedNodePackageSource": {
+          "additionalProperties": false,
+          "properties": {
+            "keyId": {
+              "$ref": "#/definitions/Id"
+            },
+            "publicKeySha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["source", "keyId", "publicKeySha256"],
           "type": "object"
         },
         "WaitBoundaryReceipt": {
@@ -72521,6 +73387,115 @@
           "enum": ["system", "direct"],
           "type": "string"
         },
+        "NodeMarketPackage": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "id": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "license": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "rating": {
+              "$ref": "#/definitions/NodeMarketRating"
+            },
+            "releases": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketRelease"
+              },
+              "type": "array"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "license",
+            "tags",
+            "releases"
+          ],
+          "type": "object"
+        },
+        "NodeMarketRating": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "$ref": "#/definitions/U64"
+            },
+            "discussionUrl": {
+              "type": "string"
+            },
+            "observedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": ["score", "count", "observedAt", "discussionUrl"],
+          "type": "object"
+        },
+        "NodeMarketRelease": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveBytes": {
+              "$ref": "#/definitions/U64"
+            },
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "publishedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "source": {
+              "$ref": "#/definitions/VerifiedNodePackageSource"
+            },
+            "version": {
+              "$ref": "#/definitions/NodePackageVersion"
+            }
+          },
+          "required": [
+            "version",
+            "publishedAt",
+            "archiveSha256",
+            "archiveBytes",
+            "source"
+          ],
+          "type": "object"
+        },
+        "NodeMarketSearchResult": {
+          "additionalProperties": false,
+          "properties": {
+            "catalogDigest": {
+              "$ref": "#/definitions/Digest"
+            },
+            "nextAfter": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "packages": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketPackage"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["catalogDigest", "packages"],
+          "type": "object"
+        },
         "NodeMetrics": {
           "additionalProperties": false,
           "description": "真实 Node owner 的聚合观测；RSS 属于整个 Node 进程，不按 worker 重复计数。",
@@ -73651,6 +74626,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/NodePackageListResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "node_market_search",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/NodeMarketSearchResult"
                 }
               },
               "required": ["kind", "value"],
@@ -76243,6 +77232,22 @@
             "sourceContinuous",
             "unsettledOperations"
           ],
+          "type": "object"
+        },
+        "VerifiedNodePackageSource": {
+          "additionalProperties": false,
+          "properties": {
+            "keyId": {
+              "$ref": "#/definitions/Id"
+            },
+            "publicKeySha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["source", "keyId", "publicKeySha256"],
           "type": "object"
         },
         "WaitBoundaryReceipt": {
@@ -87893,6 +88898,115 @@
           "enum": ["system", "direct"],
           "type": "string"
         },
+        "NodeMarketPackage": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "id": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "license": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "rating": {
+              "$ref": "#/definitions/NodeMarketRating"
+            },
+            "releases": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketRelease"
+              },
+              "type": "array"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "license",
+            "tags",
+            "releases"
+          ],
+          "type": "object"
+        },
+        "NodeMarketRating": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "$ref": "#/definitions/U64"
+            },
+            "discussionUrl": {
+              "type": "string"
+            },
+            "observedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "score": {
+              "maximum": 5,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "required": ["score", "count", "observedAt", "discussionUrl"],
+          "type": "object"
+        },
+        "NodeMarketRelease": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveBytes": {
+              "$ref": "#/definitions/U64"
+            },
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "publishedAt": {
+              "$ref": "#/definitions/Timestamp"
+            },
+            "source": {
+              "$ref": "#/definitions/VerifiedNodePackageSource"
+            },
+            "version": {
+              "$ref": "#/definitions/NodePackageVersion"
+            }
+          },
+          "required": [
+            "version",
+            "publishedAt",
+            "archiveSha256",
+            "archiveBytes",
+            "source"
+          ],
+          "type": "object"
+        },
+        "NodeMarketSearchResult": {
+          "additionalProperties": false,
+          "properties": {
+            "catalogDigest": {
+              "$ref": "#/definitions/Digest"
+            },
+            "nextAfter": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "packages": {
+              "items": {
+                "$ref": "#/definitions/NodeMarketPackage"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["catalogDigest", "packages"],
+          "type": "object"
+        },
         "NodeMetrics": {
           "additionalProperties": false,
           "description": "真实 Node owner 的聚合观测；RSS 属于整个 Node 进程，不按 worker 重复计数。",
@@ -89070,6 +90184,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/NodePackageListResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "node_market_search",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/NodeMarketSearchResult"
                 }
               },
               "required": ["kind", "value"],
@@ -92289,6 +93417,22 @@
             "sourceContinuous",
             "unsettledOperations"
           ],
+          "type": "object"
+        },
+        "VerifiedNodePackageSource": {
+          "additionalProperties": false,
+          "properties": {
+            "keyId": {
+              "$ref": "#/definitions/Id"
+            },
+            "publicKeySha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["source", "keyId", "publicKeySha256"],
           "type": "object"
         },
         "WaitBoundaryReceipt": {

@@ -689,6 +689,7 @@ async fn native_node_recovery_retries_a_full_storage_queue_without_other_changes
             auth,
             files,
             registry.runtime,
+            Arc::new(crate::clock::SystemClock::default()),
             gates,
         ));
         manager.provide_runtime(runtime).unwrap();

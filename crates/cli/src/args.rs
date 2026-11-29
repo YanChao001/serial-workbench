@@ -14,6 +14,11 @@ Commands:
     [--context-out <new-file> | --request-context-json <file>]
   context --out <file>
   query <actionId> --target-json <file> --params-json <file>
+  market search [--text <query>] [--after <packageId> --catalog-digest <sha256>]
+  market context --out <file>
+  market install --params-json <file> --expected-revision <u64>
+    [--request-id <uuid> --request-context-json <file>]
+  market cancel <operationId>
   invoke <actionId> --target-json <file> --params-json <file> --request-id <uuid> --request-context-json <file>
     [--expected-revision <u64>] [--lease-id <id>] [--execution-mode interactive|independent]
   operation get <id>
@@ -28,7 +33,7 @@ Commands:
   host stop [--request-id <uuid>]
 
 All results are JSON. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
-Authorize, revoke, LAN management, and host stop use local user-control credentials.
+Authorize, revoke, market commands, LAN management, and host stop use local user-control credentials.
 LAN configuration files accept the Core LanAccessParams JSON.
 For a paired Host, add --lan-peer <hostId> and --lan-address <ip:port> to ordinary commands.
 Host stop waits for the attached Host instance to end; another instance may start.
@@ -49,9 +54,17 @@ pub struct Args {
 }
 pub enum Command {
     Catalog,
+    MarketSearch(NodeMarketSearchParams),
+    MarketInstall {
+        params: NodeMarketInstallParams,
+        revision: U64,
+        request_id: RequestId,
+        context: Option<Box<AttachResult>>,
+    },
     Batch(Box<crate::batch::Options>),
     Context {
         out: PathBuf,
+        user_control: bool,
     },
     Query {
         action_id: Id,
@@ -73,6 +86,7 @@ pub enum Command {
     OperationCancel {
         id: Id,
         request_id: RequestId,
+        market_only: bool,
     },
     UserControl {
         action: UserControl,
@@ -216,13 +230,65 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             allowed(&options, &[])?;
             Command::Catalog
         }
-        ["context"] => {
+        ["market", "search"] => {
+            allowed(&options, &["--text", "--after", "--catalog-digest"])?;
+            let after = text(&mut options, "--after")?
+                .as_deref()
+                .map(NodePackageId::try_from)
+                .transpose()?;
+            let catalog_digest = text(&mut options, "--catalog-digest")?
+                .as_deref()
+                .map(Digest::try_from)
+                .transpose()?;
+            if after.is_some() != catalog_digest.is_some() {
+                return Err(invalid(
+                    "--after and --catalog-digest must be used together",
+                ));
+            }
+            Command::MarketSearch(NodeMarketSearchParams {
+                text: text(&mut options, "--text")?.unwrap_or_default(),
+                after,
+                catalog_digest,
+            })
+        }
+        ["market", "install"] => {
+            allowed(
+                &options,
+                &[
+                    "--params-json",
+                    "--expected-revision",
+                    "--request-id",
+                    "--request-context-json",
+                ],
+            )?;
+            let has_context = options.contains_key("--request-context-json");
+            if has_context != options.contains_key("--request-id") {
+                return Err(invalid(
+                    "--request-id and --request-context-json must be used together",
+                ));
+            }
+            let context = if has_context {
+                Some(Box::new(file(&mut options, "--request-context-json")?))
+            } else {
+                None
+            };
+            Command::MarketInstall {
+                params: file(&mut options, "--params-json")?,
+                revision: U64::try_from(
+                    required_text(&mut options, "--expected-revision")?.as_str(),
+                )?,
+                request_id: request_id(&mut options)?,
+                context,
+            }
+        }
+        ["context"] | ["market", "context"] => {
             allowed(&options, &["--out"])?;
             Command::Context {
                 out: options
                     .remove("--out")
                     .ok_or_else(|| invalid("Missing --out"))?
                     .into(),
+                user_control: words[0] == "market",
             }
         }
         ["query", action] => {
@@ -291,6 +357,15 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             Command::OperationCancel {
                 id: Id::try_from(*id)?,
                 request_id: request_id(&mut options)?,
+                market_only: false,
+            }
+        }
+        ["market", "cancel", id] => {
+            allowed(&options, &[])?;
+            Command::OperationCancel {
+                id: Id::try_from(*id)?,
+                request_id: new_request_id(),
+                market_only: true,
             }
         }
         [action @ ("authorize" | "revoke")] => {
@@ -337,7 +412,19 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
     if lan_route.is_some()
         && matches!(
             command,
-            Command::UserControl { .. } | Command::Lan(_) | Command::HostStop { .. }
+            Command::UserControl { .. }
+                | Command::Lan(_)
+                | Command::HostStop { .. }
+                | Command::Context {
+                    user_control: true,
+                    ..
+                }
+                | Command::MarketSearch(_)
+                | Command::MarketInstall { .. }
+                | Command::OperationCancel {
+                    market_only: true,
+                    ..
+                }
         )
     {
         return Err(invalid(

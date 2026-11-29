@@ -14,6 +14,7 @@ pub mod files;
 pub mod ipc;
 pub mod lan;
 mod limits;
+pub mod marketplace;
 pub mod metrics;
 pub mod node_backend;
 pub mod node_packages;

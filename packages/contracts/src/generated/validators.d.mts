@@ -158,6 +158,12 @@ import type {
   Motion,
   NetworkMode,
   NodeExecutionTrust,
+  NodeMarketInstallParams,
+  NodeMarketPackage,
+  NodeMarketRating,
+  NodeMarketRelease,
+  NodeMarketSearchParams,
+  NodeMarketSearchResult,
   NodeMetrics,
   NodePackageChangeResult,
   NodePackageDetailsReadParams,
@@ -764,6 +770,24 @@ export declare function validateNetworkMode(
 export declare function validateNodeExecutionTrust(
   value: unknown,
 ): value is NodeExecutionTrust;
+export declare function validateNodeMarketInstallParams(
+  value: unknown,
+): value is NodeMarketInstallParams;
+export declare function validateNodeMarketPackage(
+  value: unknown,
+): value is NodeMarketPackage;
+export declare function validateNodeMarketRating(
+  value: unknown,
+): value is NodeMarketRating;
+export declare function validateNodeMarketRelease(
+  value: unknown,
+): value is NodeMarketRelease;
+export declare function validateNodeMarketSearchParams(
+  value: unknown,
+): value is NodeMarketSearchParams;
+export declare function validateNodeMarketSearchResult(
+  value: unknown,
+): value is NodeMarketSearchResult;
 export declare function validateNodeMetrics(
   value: unknown,
 ): value is NodeMetrics;

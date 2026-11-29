@@ -34,6 +34,8 @@ pub fn exit_code(error: &HostError) -> u8 {
         | "LAN_BIND_FAILED"
         | "LAN_UNAVAILABLE"
         | "LAN_CONNECTION_UNAVAILABLE"
+        | "MARKET_NOT_CONFIGURED"
+        | "MARKET_DOWNLOAD_FAILED"
         | "HOST_STOP_TIMEOUT" => 5,
         _ => 1,
     }

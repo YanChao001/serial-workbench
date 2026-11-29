@@ -62,6 +62,7 @@ fn queued_install_deadline_settles_without_dispatching_or_reading_the_archive() 
             h.auth.clone(),
             h.host.files().clone(),
             catalog,
+            Arc::new(crate::clock::SystemClock::default()),
             crate::node_test_gates::NodeTestGates::default(),
         );
         let params = NodePackageInstallParams {

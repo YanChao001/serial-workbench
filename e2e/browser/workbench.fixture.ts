@@ -24,6 +24,8 @@ import type {
   CaptureRedactionPreviewResult,
   FileMetadata,
   FileReadResult,
+  NodeMarketSearchParams,
+  NodeMarketSearchResult,
   NodePackageInstallation,
   NodePackageSourceKey,
   NodePackageSummary,
@@ -84,7 +86,14 @@ export type ReplayLayoutFixture = {
     { reference: ObjectRef; bytesBase64: string; fingerprint: string }
   >;
 };
+type FixtureExtensionReply =
+  Extract<QueryResult, { kind: "extension" }> | { error: HostError };
+
 export type WorkbenchFixture = {
+  setExtensionQueryReply: (
+    actionId: string,
+    reply: FixtureExtensionReply,
+  ) => void;
   setExperimentRecordingReadable: (readable: boolean, notify: boolean) => void;
   setNodeThemes: (themes: FixtureNodeThemes) => void;
   registerFramingAction: () => void;
@@ -107,6 +116,9 @@ export type WorkbenchFixture = {
   unexpectedCommands: string[];
   hostQueries: string[];
   pluginIntents: LocalNodeIntent[];
+  marketReads: NodeMarketSearchParams[];
+  marketCancels: string[];
+  finishMarketCancellation: () => void;
   pluginInstallFailure: boolean;
   limitPluginReads: boolean;
   queryInputs: Query[];
@@ -355,15 +367,17 @@ export async function seedWorkbenchFixture(
       sequenceSuiteOutcomes?: ("passed" | "failed" | "written")[];
     };
     extraActions?: ActionSpec[];
-    extensionQueryResults?: Record<
-      string,
-      Extract<QueryResult, { kind: "extension" }>
-    >;
+    extensionQueryResults?: Record<string, FixtureExtensionReply>;
     plugin?: {
       archive: SelectedFileResource;
       installation: NodePackageInstallation;
       source?: NodePackageSourceKey;
       initiallyInstalled?: boolean;
+      market?: {
+        first: NodeMarketSearchResult;
+        next: NodeMarketSearchResult;
+        holdInstall?: boolean;
+      };
     };
   },
 ) {
@@ -904,6 +918,7 @@ export async function seedWorkbenchFixture(
     }
     let pluginRevision = plugin?.initiallyInstalled ? 1 : 0;
     let activePluginReads = 0;
+    let marketOperation: Operation | undefined;
     let pluginSummary = plugin?.initiallyInstalled
       ? summarizePlugin(plugin.installation)
       : undefined;
@@ -1230,6 +1245,25 @@ export async function seedWorkbenchFixture(
       unexpectedCommands: [],
       hostQueries: [],
       pluginIntents: [],
+      setExtensionQueryReply: (actionId, reply) => {
+        extensionQueryResults[actionId] = reply;
+      },
+      marketReads: [],
+      marketCancels: [],
+      finishMarketCancellation: () => {
+        if (!marketOperation || marketOperation.state !== "running")
+          throw new Error("No running market installation");
+        marketOperation = {
+          ...marketOperation,
+          revision: "2",
+          state: "cancelled",
+          error: {
+            code: "CANCELLED",
+            message: "Download canceled",
+            retryable: false,
+          },
+        };
+      },
       pluginInstallFailure: false,
       limitPluginReads: false,
       queryInputs: [],
@@ -2079,6 +2113,54 @@ export async function seedWorkbenchFixture(
             case "media_release":
               fixture.releasedMedia.push(String(args.ticket));
               return null;
+            case "host_search_node_market": {
+              const market = plugin?.market;
+              if (!market)
+                throw {
+                  code: "MARKET_NOT_CONFIGURED",
+                  message: "Missing catalog",
+                  retryable: false,
+                };
+              const params = args.params as NodeMarketSearchParams;
+              fixture.marketReads.push(params);
+              if (params.after) {
+                if (
+                  params.after !== market.first.nextAfter ||
+                  params.catalogDigest !== market.first.catalogDigest
+                )
+                  throw new Error("Market continuation lost its snapshot");
+                return market.next;
+              }
+              return market.first;
+            }
+            case "host_cancel_node_market_install": {
+              if (
+                !marketOperation ||
+                args.operationId !== marketOperation.operationId
+              )
+                throw new Error("Unexpected market cancellation target");
+              fixture.marketCancels.push(marketOperation.operationId);
+              const hostId = marketOperation.executionHostId;
+              return {
+                ...marketOperation,
+                operationId: "fixture-market-cancel",
+                rootOperationId: "fixture-market-cancel",
+                actionId: "operation.cancel",
+                target: {
+                  kind: "operation",
+                  hostId,
+                  id: marketOperation.operationId,
+                },
+                state: "succeeded",
+                result: {
+                  kind: "cancellation_requested",
+                  value: {
+                    operationId: marketOperation.operationId,
+                    state: "cancel_requested",
+                  },
+                },
+              } satisfies Operation;
+            }
             case "host_apply_node_intent": {
               if (!plugin) break;
               const intent = args.intent as LocalNodeIntent;
@@ -2092,6 +2174,46 @@ export async function seedWorkbenchFixture(
               if (intent.expectedRevision !== String(pluginRevision))
                 throw new Error("Unexpected plugin revision");
               const { archiveSha256 } = plugin.installation;
+              if (intent.kind === "marketInstall") {
+                const market = plugin.market;
+                if (
+                  !market ||
+                  intent.params.catalogDigest !== market.first.catalogDigest ||
+                  intent.params.packageId !== plugin.installation.manifest.id ||
+                  intent.params.version !==
+                    plugin.installation.manifest.version ||
+                  intent.params.archiveSha256 !== archiveSha256
+                )
+                  throw new Error("Unexpected market release");
+                const hostId = sentOperation.executionHostId;
+                const operationId = "fixture-market-install";
+                const current = {
+                  ...sentOperation,
+                  operationId,
+                  rootOperationId: operationId,
+                  actionId: "node.market.install",
+                  target: { kind: "host", hostId, id: hostId },
+                  executionMode: "independent",
+                } as const;
+                if (market.holdInstall) {
+                  const { result: _result, ...running } = current;
+                  marketOperation = { ...running, state: "running" };
+                } else {
+                  pluginSummary = summarizePlugin(plugin.installation);
+                  marketOperation = {
+                    ...current,
+                    state: "succeeded",
+                    result: {
+                      kind: "node_package_installed",
+                      value: {
+                        revision: String(++pluginRevision),
+                        package: pluginSummary,
+                      },
+                    },
+                  };
+                }
+                return marketOperation;
+              }
               if (intent.kind === "install") {
                 pluginSummary = summarizePlugin({
                   ...plugin.installation,
@@ -3090,11 +3212,13 @@ export async function seedWorkbenchFixture(
               const query = request.params;
               fixture.hostQueries.push(query.actionId);
               fixture.queryInputs.push(query);
-              if (Object.hasOwn(extensionQueryResults, query.actionId))
-                return {
-                  ok: true,
-                  result: extensionQueryResults[query.actionId],
-                };
+              if (Object.hasOwn(extensionQueryResults, query.actionId)) {
+                const entry = extensionQueryResults[query.actionId];
+                if (!entry) throw new Error("Missing fixture extension reply");
+                return "error" in entry
+                  ? { ok: false, error: entry.error }
+                  : { ok: true, result: entry };
+              }
               if (
                 query.actionId === "workspace.experiment.export" &&
                 Array.isArray(query.params.recordings) &&
@@ -3107,6 +3231,18 @@ export async function seedWorkbenchFixture(
                     code: "PERMISSION_DENIED",
                     message: "Recording grant was revoked",
                     retryable: false,
+                  },
+                };
+              if (
+                marketOperation &&
+                query.actionId === "operation.get" &&
+                query.params.operationId === marketOperation.operationId
+              )
+                return {
+                  ok: true,
+                  result: {
+                    kind: "operation",
+                    value: { operation: marketOperation },
                   },
                 };
               if (

@@ -54,7 +54,18 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
     let client = HostClient::connect_or_start(options.clone()).await?;
     let client = if matches!(
         arguments.command,
-        Command::UserControl { .. } | Command::Lan(_)
+        Command::UserControl { .. }
+            | Command::Lan(_)
+            | Command::Context {
+                user_control: true,
+                ..
+            }
+            | Command::MarketSearch(_)
+            | Command::MarketInstall { .. }
+            | Command::OperationCancel {
+                market_only: true,
+                ..
+            }
     ) {
         drop(client);
         // 只有显式本地用户入口读取该凭据，clientKind 本身不授予权限。
@@ -65,7 +76,40 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
     };
     let reply = match arguments.command {
         Command::Lan(params) => client.request(RpcRequest::LanAccess(params)).await?,
-        Command::Context { out } => {
+        Command::MarketSearch(params) => {
+            send(
+                &client,
+                RpcRequest::Query(query(
+                    &client,
+                    id("node.market.search"),
+                    host_target(&client),
+                    args::object(params)?,
+                )),
+            )
+            .await?
+        }
+        Command::MarketInstall {
+            params,
+            revision,
+            request_id,
+            context,
+        } => {
+            let mut options = InvokeOptions::new(request_id);
+            options.expected_revision = Some(revision);
+            let mut request = call(
+                &client,
+                id("node.market.install"),
+                host_target(&client),
+                args::object(params)?,
+                options,
+            );
+            if let Some(context) = context {
+                validate_context(&client, &context, false)?;
+                request.request_context = context.request_context;
+            }
+            client.request(RpcRequest::Invoke(request)).await?
+        }
+        Command::Context { out, .. } => {
             save_context(&out, client.attachment())?;
             return serde_json::to_value(client.attachment())
                 .map_err(|_| HostError::new("OUTPUT_UNAVAILABLE", "Cannot encode Host context"));
@@ -141,12 +185,38 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
         Command::OperationCancel {
             id: operation_id,
             request_id,
+            market_only,
         } => {
+            let target = operation_target(&client, operation_id.clone());
+            if market_only {
+                let reply = client
+                    .request(RpcRequest::OperationGet(query(
+                        &client,
+                        id("operation.get"),
+                        target.clone(),
+                        args::object(OperationGetParams::ById {
+                            operation_id,
+                            request_context: None,
+                        })?,
+                    )))
+                    .await?;
+                match reply {
+                    RpcReply::Failure { error, .. } => return Err(error),
+                    RpcReply::Success { result, .. } if matches!(*result, RpcResult::Operation(ref operation) if operation.operation.action_id.as_str() == "node.market.install") =>
+                        {}
+                    _ => {
+                        return Err(HostError::new(
+                            "INVALID_ARGUMENT",
+                            "Operation is not a market installation",
+                        ));
+                    }
+                }
+            }
             client
                 .request(RpcRequest::OperationCancel(call(
                     &client,
                     id("operation.cancel"),
-                    operation_target(&client, operation_id),
+                    target,
                     args::object(OperationCancelParams {
                         reason: CancelReason::User,
                     })?,

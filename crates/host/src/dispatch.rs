@@ -5,6 +5,8 @@ pub(crate) mod browser_file;
 mod browser_takeover;
 #[path = "experiment_api.rs"]
 mod experiment_api;
+#[path = "marketplace/api.rs"]
+mod marketplace_api;
 #[path = "node_actions.rs"]
 mod node_actions;
 #[path = "node_queries.rs"]
@@ -56,6 +58,7 @@ struct HostInner {
     files: crate::files::FileService,
     browser_file_budget: browser_file::BrowserFileBudget,
     node_packages: Arc<crate::node_packages::NodePackageManager>,
+    market_capacity: Arc<Semaphore>,
     node_query_capacity: Arc<Semaphore>,
     node_raw_read_capacity: Arc<Semaphore>,
     node_derived_capacity: Arc<Semaphore>,
@@ -138,6 +141,11 @@ enum DeviceSource {
     Opener(TransportOpener),
 }
 impl Host {
+    /// 可信嵌入方可在首次市场请求前提供连接 TLS 配置。
+    pub fn initialize_market_tls(&self, tls: rustls::ClientConfig) -> HostResult<()> {
+        self.inner.node_packages.initialize_market_tls(tls)
+    }
+
     pub async fn with_device_provider(
         store: Store,
         auth: AuthService,
@@ -286,6 +294,7 @@ impl Host {
             auth.clone(),
             files.clone(),
             registry.runtime.clone(),
+            clock.clone(),
             #[cfg(test)]
             node_test_gates.clone(),
         ));
@@ -350,6 +359,7 @@ impl Host {
                 files,
                 browser_file_budget: browser_file::BrowserFileBudget::new(),
                 node_packages,
+                market_capacity: Arc::new(Semaphore::new(1)),
                 node_query_capacity: Arc::new(Semaphore::new(2)),
                 node_raw_read_capacity: Arc::new(Semaphore::new(
                     crate::node_backend::RAW_READ_SLOTS,
@@ -490,7 +500,12 @@ impl Host {
                     "This Host has no contained external serial tool executor",
                 ));
             }
-            if action == BuiltinAction::ToolHandoff {
+            if matches!(
+                action,
+                BuiltinAction::ToolHandoff
+                    | BuiltinAction::NodeMarketSearch
+                    | BuiltinAction::NodeMarketInstall
+            ) {
                 auth.require_control(&actor)?;
             }
             let spec = action.spec();
@@ -1080,6 +1095,10 @@ impl Host {
                 })
                 .await
             }
+            BuiltinAction::NodeMarketSearch => self
+                .search_market(actor, query.target, decode(&query.params)?)
+                .await
+                .map(QueryResult::NodeMarketSearch),
             BuiltinAction::NodeViewAssetRead => self
                 .read_node_view_asset(actor, query.target, decode(&query.params)?, paired_browser)
                 .await
@@ -1914,6 +1933,9 @@ impl Host {
                     BuiltinAction::NodePackagesInstall => {
                         normalize::<NodePackageInstallParams>(&call.params)?
                     }
+                    BuiltinAction::NodeMarketInstall => {
+                        normalize::<NodeMarketInstallParams>(&call.params)?
+                    }
                     BuiltinAction::NodePackageConfirmExecutionTrust
                     | BuiltinAction::NodePackageRevokeExecutionTrust
                     | BuiltinAction::NodePackageUninstall => {
@@ -1940,6 +1962,9 @@ impl Host {
             action if action.is_device_action() => crate::transmission::normalize(action, &call)?,
             _ => return Err(invalid()),
         };
+        if action == BuiltinAction::NodeMarketInstall && call.execution_mode.is_none() {
+            call.execution_mode = Some(ExecutionMode::Independent);
+        }
         call.reveal_target = action_reveal(action, &call.target);
         let lookup_store = self.inner.store.clone();
         let lookup_actor = actor.clone();
@@ -2066,7 +2091,10 @@ impl Host {
                 let accept_files = host.inner.files.clone();
                 let accept_host = host.clone();
                 let acceptance = blocking(move || {
-                    if action == BuiltinAction::ToolHandoff {
+                    if matches!(
+                        action,
+                        BuiltinAction::ToolHandoff | BuiltinAction::NodeMarketInstall
+                    ) {
                         accept_auth.require_control(&accept_actor)?;
                     }
                     let authority = accept_auth.snapshot(&accept_actor)?;

@@ -169,6 +169,26 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 这组通过官方 MCP SDK 和实际 CLI 检查公开目录、动作/查询、重放、结果读取与窄撤权，不替代 GUI、隔离视图或真实 MCP 产品客户端。
 
+### 宿主市场目录与归档（FUT-07）
+
+从仓库根运行 `cargo test --locked -p serial-workbench-host --test marketplace`。初始化 `marketplace/` 并将固定 Node 26.13.0 放到 `PATH` 后，用 `-- --include-ignored` 同时运行独立市场签发互通。测试使用隔离 Host 存储和临时目录，不需要公网服务。核对签名覆盖原始字节、目录身份与公钥、有效期、序号并发和重启后的回退拒绝。搜索核对兼容版本顺序、中文与全角检索、评分时间和公开讨论出处。
+
+Windows 的归档用例核对来源未获认可及已撤销时拒绝、归档字节变化及清单版本不符时拒绝、同源相容升级继承启用和执行信任、扩张用途后要求重新确认。独立市场使用固定 Node 的五项检查也通过。Host 初次归档集成日志在 `.cache/host-marketplace/windows-host-upgrade.log`。
+
+本机操作入口用 `market search`，配置方法见[宿主市场来源](./development.md#宿主市场来源)。Windows 的七项 `marketplace` 集成测试通过，其中实际 IPC 核对普通身份、缺失配置、HTTP URL 和将来配置格式的拒绝，签名目录核对两页评分投影与摘要变化。另有一项隔离 HTTPS 测试通过，覆盖临时 CA 信任链、未受信证书、分块响应、重定向、压缩及超额数据。用 `cargo test --locked -p serial-workbench-host --test marketplace_https market_https_checks_tls -- --ignored` 复验传输边界，机器上需有 OpenSSL 3 或将 `SWB_TEST_OPENSSL` 指向其绝对路径。日志在 `.cache/host-marketplace/https/windows-https-tests.log`。公开正式目录、独立原生桌面和跨平台发行继续验收。
+
+同源 CLI 与 Host 在独立 profile 检查缺失配置、HTTP 来源、续页缺少摘要和选择 LAN 路由这四种调用，确认 JSON 错误及退出码。自有 Host 用 `host stop` 正常结束。带二进制摘要的收据在 `.cache/host-marketplace/https/cli-receipt.json`。
+
+Windows 的联网安装用例在同一 Host 进程启用临时 CA，使用真实本机 IPC、回环 HTTPS 和签名 ZIP。普通身份和未经认可的来源均被拒绝。旧目录选择不触发 ZIP 请求。首次安装生成停用包，重试返回同一操作且仅下载一次。夹具批准并启用该包后，同源相容升级保留执行信任和启用状态。取消下载和撤销来源分别让服务端观察到连接关闭，两个失败路径均保留升级后的安装摘要和 revision 4。结果为 7 项市场集成和 2 项隔离 HTTPS 测试通过。日志在 `.cache/host-marketplace/install/windows-market-install.log`。
+
+同源 CLI 冒烟取当前安装 revision 后提交独立操作。两个 CLI 进程复用保存的市场上下文和请求 ID，得到同一操作 ID。无市场配置的操作以 `MARKET_NOT_CONFIGURED` 结算，向已结算操作请求取消不改变终态。普通上下文、调用方提供的归档 URL 和对非市场操作的市场取消均被拒绝。隔离 Host 正常退出，候选二进制摘要与结果见 `.cache/host-marketplace/install/cli-install-receipt.json`。
+
+Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --workers=1`，10 项通过。1240 × 840 英文场景核对显式搜索、评分数量与时间、讨论 URL、分页摘要、公钥指纹、版本切换和准确安装回执。410 × 520 中文场景实测展开侧栏时的窄正文，收起后核对按钮可达。取消接纳时焦点移至等待状态，实际结算后在同一处读到取消终态，安装列表保持原值。无头场景使用受控 Native IPC，与隔离 HTTPS 集成共同取证。日志和宽窄画面在 `.cache/host-marketplace/workbench/`。正式目录、原生窗口和适用平台按阶段接续验收。
+
+运行 `cargo test --locked -p serial-workbench-host --example stage_market_release`，按[整理市场发布候选](./development.md#整理市场发布候选)生成实际静态目录。Windows 8 项测试覆盖原样目录、签名、所有版本的归档、签名来源和清单、摘要不符、静态路径冲突、后续归档缺失时清理，以及过期前版的回退和同序号变更拒绝。独立 Node 签发工具使用临时目录密钥为实际 IO-15 ZIP 签发两个序号，候选工具保留原始索引、签名与归档字节，Node 搜索复核第二版摘要和包 ID。回环 HTTPS 用例读取候选工具生成的静态文件并经真实 Host 安装同一个 ZIP，之后运行 IO-15 收发闭环。日志及收据在 `.cache/host-marketplace/publication/`。正式目录仍需发行者签发，以及实际公开评分来源和 HTTPS 端点验收。
+
+在 `main@35a21f15` 上复验时，8 项发布整理、7 项市场 Host、3 项真实 HTTPS、10 项固定 Node 和 17 项无头 Chromium 通过。真实 HTTPS 核对兼容升级、旧目录选择拒绝、取消和撤权后的下载连接关闭。IO-15 的测试归档 SHA-256 为 `834bed7081d941430fd66e09d97320ff216313cc11836fed2ece96cabbe106d2`。收发各 450 字节，独立接收端校验认证标签并恢复 `00 41 FF`。无效公钥及仅有查询权时均为零 TX。浏览器复验评分出处、版本选择、取消及预览失败时零发送。同源 CLI 在隔离 profile 核对同键回执、缺少市场来源的失败终态、取消后的终态保持及调用方提供 URL 时的拒绝，Host 正常结束。从 `.cache/host-marketplace/main-sync-evidence-path.txt` 定位带二进制摘要的收据、日志和宽窄窗截图。 [交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
+
 ## 签名参考包
 
 桌面 Rust 用例先运行 `pnpm build` 准备 dist。真实窗口使用[同源原生构建](#原生桌面)。
@@ -1184,7 +1204,37 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 M4 的签名 Host 检查使用固定 Node 和独立的 Virtual Echo 会话。按[签名运行时与 SDK](#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_send_preprocess_ -- --ignored --test-threads=1`。独立客户端先因缺少会话读取权限被拒，获准后查询将 `00 41 FF` 转换为 `FF 41 00`。继续核对查询授权不包含发送，另获写入授权后仅接纳 3 个转换字节，回执属于原会话和代次。 [签名用例](../crates/host/tests/client_parity/node_plugins.rs)
 
-M5 的宿主市场接入（FUT-07）提供专用加密、压缩包后，安装已签名候选并以对应金样核对精确字节和失败时零发送。实机使用独立对端比对最终字节。正式签名候选在独立环境断网安装后，复验固定运行时、已取得的扩展和同一发送路径。
+M5 的市场包 `swb.reference.send-preprocess` 提供 zlib 及 JWE 查询。通过市场安装，明确执行信任后启用。在发送预处理编辑器填写步骤。压缩可以独立使用，也可以放在加密之前。把下面的占位值换成接收方 2048 至 4096 位 RSA 公钥的 DER SPKI 标准 Base64。
+
+```json
+[
+  {
+    "kind": "query",
+    "actionId": "swb.reference.send-preprocess.compressZlib",
+    "input": "payload",
+    "output": "output"
+  },
+  {
+    "kind": "query",
+    "actionId": "swb.reference.send-preprocess.encryptJwe",
+    "input": "payload",
+    "output": "output",
+    "params": { "recipientPublicKey": "<Base64 DER SPKI>" }
+  }
+]
+```
+
+压缩输出是 zlib 帧。加密输出是 ASCII JWE 紧凑序列化，接收端用 RSA-OAEP-256 解封内容密钥，验证 A256GCM 标签并解密。每次重新生成加密预览均使用新的内容密钥和随机 IV。写入使用已确认的完整预览。 [JWE](https://www.rfc-editor.org/rfc/rfc7516.html) · [算法定义](https://www.rfc-editor.org/rfc/rfc7518.html)
+
+运行 `pnpm plugin-sdk:fixture`，再用 Host 示例 `sign_reference_send_preprocess` 签发 ZIP。参数依次为 `.cache/plugin-sdk/examples/reference-send-preprocess/main.mjs`、发行者 32 字节种子文件、新 ZIP、来源 ID、密钥 ID。签发收据的 `archiveSha256` 和 `sourceApproval` 用于目录发布。复现隔离验收时用测试来源 `test-source`、密钥 ID `test-key` 和 32 个值为 7 的字节作为临时种子。设置 `SWB_TEST_SEND_PREPROCESS_ARCHIVE` 为输出 ZIP 的绝对路径，并依照[签名运行时](#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`。构建 `cargo build --locked -p serial-workbench-host --example stage_market_release`，将 `SWB_TEST_MARKET_STAGE_TOOL` 指向生成的程序绝对路径。同时准备 OpenSSL 3，可通过 `SWB_TEST_OPENSSL` 指定路径。
+
+```sh
+node --test scripts/reference-send-preprocess.test.mjs
+cargo test --locked -p serial-workbench-host --test marketplace_https market_https_installs_preprocessing -- --ignored --nocapture
+pnpm test:ui e2e/browser/send-preprocess.spec.ts e2e/browser/hold-send.spec.ts e2e/browser/global-send.spec.ts --workers=1
+```
+
+Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，经本机 IPC 确认执行信任并启用。固定 Node 将输入 `00 41 FF` 压缩为 `78 9C 63 70 FC 0F 00 01 84 01 41`。无效公钥和仅查询授权期间 Raw 均为零 TX。补授写入后仅接纳一笔 450 字节的 JWE，Virtual Echo 回显完全一致。独立接收进程使用 Web Crypto 验证认证标签并解密，解压后恢复原 3 字节。5 项 Node、10 项 Host 市场集成和 7 项无头工作台用例通过。无头工作台用实际处理器结果核对两步顺序、失败时零发送和预览字节与写入完全一致。签发收据、ZIP 和日志在 `.cache/host-marketplace/preprocess/`。实机使用独立对端比对最终字节，正式签名候选在独立环境断网安装后复验固定运行时、已取得的扩展和同一发送路径。
 
 ### CRC 识别与验证（PROTO-03）
 

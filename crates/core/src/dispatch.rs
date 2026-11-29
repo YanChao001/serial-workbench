@@ -120,6 +120,7 @@ pub enum QueryResult {
     HostMetrics(HostMetrics),
     StartupConfig(StartupConfigSnapshot),
     NodePackages(NodePackageListResult),
+    NodeMarketSearch(NodeMarketSearchResult),
     NodePackageDetails(NodePackageDetailsReadResult),
     NodePackageRuntime(NodePackageRuntimeStatus),
     NodeViewAsset(Box<NodeViewAssetReadResult>),
@@ -273,6 +274,7 @@ impl BuiltinAction {
             Self::FavoritesSave => typed!(FavoritesSaveParams),
             Self::FileRegister => typed!(RegisterFileParams),
             Self::NodePackagesInstall => typed!(NodePackageInstallParams),
+            Self::NodeMarketInstall => typed!(NodeMarketInstallParams),
             Self::NodePackageSetEnabled => typed!(NodePackageSetEnabledParams),
             Self::NodePackageRuntime => typed!(NodePackageRuntimeParams),
             Self::NodeViewAssetRead => typed!(NodeViewAssetReadParams),
@@ -283,6 +285,7 @@ impl BuiltinAction {
                 typed!(NodePackageIdentityParams)
             }
             Self::NodePackagesList => typed!(NodePackageListParams),
+            Self::NodeMarketSearch => typed!(NodeMarketSearchParams),
             Self::NodePackageDetailsRead => typed!(NodePackageDetailsReadParams),
             Self::NodeSourcesList => typed!(NodeSourceListParams),
             Self::NodeSourceApproveKey => typed!(NodeSourceApproveParams),

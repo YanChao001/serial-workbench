@@ -673,6 +673,35 @@
       }
     },
     {
+      "name": "node-market-install-caller-url",
+      "schema": "NodeMarketInstallParams",
+      "value": {
+        "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "catalogDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "packageId": "example.terminal",
+        "url": "https://example.org/archive.zip",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "name": "node-market-search-null-after",
+      "schema": "NodeMarketSearchParams",
+      "value": {
+        "after": null,
+        "text": ""
+      }
+    },
+    {
+      "name": "node-market-score-out-of-range",
+      "schema": "NodeMarketRating",
+      "value": {
+        "count": "12",
+        "discussionUrl": "https://plugins.example.org/discussions/1",
+        "observedAt": "2026-11-24T00:00:00.000Z",
+        "score": 5.1
+      }
+    },
+    {
       "name": "node-packages-null-parser-filter",
       "schema": "NodePackageListParams",
       "value": {
@@ -11941,6 +11970,41 @@
       "name": "node-packages-default-page",
       "schema": "NodePackageListParams",
       "value": {}
+    },
+    {
+      "name": "node-market-search",
+      "schema": "NodeMarketSearchParams",
+      "value": {
+        "text": "统计"
+      }
+    },
+    {
+      "name": "node-market-install",
+      "schema": "NodeMarketInstallParams",
+      "value": {
+        "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "catalogDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "packageId": "example.terminal",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "name": "node-market-search-empty",
+      "schema": "NodeMarketSearchResult",
+      "value": {
+        "catalogDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "packages": []
+      }
+    },
+    {
+      "name": "node-market-fractional-score",
+      "schema": "NodeMarketRating",
+      "value": {
+        "count": "12",
+        "discussionUrl": "https://plugins.example.org/discussions/1",
+        "observedAt": "2026-11-24T00:00:00.000Z",
+        "score": 4.25
+      }
     },
     {
       "name": "node-packages-parser-page",

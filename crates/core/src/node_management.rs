@@ -1,13 +1,104 @@
 //! 插件管理的公共快照；启用意图与历史执行确认不代表后台已经激活。
 use crate::{
     Bytes, Digest, Id, NodePackageId, NodePackageManifest, NodePackagePath, NodePackagePermissions,
-    NodePackageVersion, NodePackageView, ObjectRef, Target, U64,
+    NodePackageVersion, NodePackageView, ObjectRef, Target, Timestamp, U64,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 pub const NODE_VIEW_ASSET_CHUNK_BYTES: usize = 32768;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeMarketSearchParams {
+    #[schemars(length(max = 256))]
+    pub text: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "NodePackageId")]
+    #[specta(type = NodePackageId, optional)]
+    pub after: Option<NodePackageId>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "Digest")]
+    #[specta(type = Digest, optional)]
+    pub catalog_digest: Option<Digest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeMarketSearchResult {
+    pub catalog_digest: Digest,
+    pub packages: Vec<NodeMarketPackage>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "NodePackageId")]
+    #[specta(type = NodePackageId, optional)]
+    pub next_after: Option<NodePackageId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeMarketPackage {
+    pub id: NodePackageId,
+    pub name: String,
+    pub description: String,
+    pub license: String,
+    pub tags: Vec<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "NodeMarketRating")]
+    #[specta(type = NodeMarketRating, optional)]
+    pub rating: Option<NodeMarketRating>,
+    pub releases: Vec<NodeMarketRelease>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeMarketRating {
+    #[serde(deserialize_with = "market_score")]
+    #[schemars(schema_with = "market_score_schema")]
+    #[specta(type = specta_typescript::Number)]
+    pub score: f64,
+    pub count: U64,
+    pub observed_at: Timestamp,
+    pub discussion_url: String,
+}
+
+fn market_score<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
+    let score = f64::deserialize(deserializer)?;
+    if !(0.0..=5.0).contains(&score) {
+        return Err(serde::de::Error::custom("Expected a score between 0 and 5"));
+    }
+    Ok(score)
+}
+
+fn market_score_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({"type":"number","minimum":0,"maximum":5})
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeMarketRelease {
+    pub version: NodePackageVersion,
+    pub published_at: Timestamp,
+    pub archive_sha256: Digest,
+    pub archive_bytes: U64,
+    pub source: VerifiedNodePackageSource,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -213,6 +304,15 @@ pub enum NodePackageInstallSource {
 pub struct NodePackageInstallParams {
     pub archive_ref: ObjectRef,
     pub source: NodePackageInstallSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeMarketInstallParams {
+    pub catalog_digest: Digest,
+    pub package_id: NodePackageId,
+    pub version: NodePackageVersion,
+    pub archive_sha256: Digest,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]

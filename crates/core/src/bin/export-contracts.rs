@@ -1471,6 +1471,25 @@ fn node_package_fixtures(f: &mut Fixtures) -> Result<(), Box<dyn Error>> {
         true,
     )?;
     f.add::<NodePackageListParams>("node-packages-default-page", json!({}), true)?;
+    f.add::<NodeMarketSearchParams>("node-market-search", json!({"text":"统计"}), true)?;
+    let mut install = json!({"catalogDigest":"a".repeat(64),"packageId":"example.terminal","version":"1.0.0","archiveSha256":"b".repeat(64)});
+    f.add::<NodeMarketInstallParams>("node-market-install", install.clone(), true)?;
+    install["url"] = json!("https://example.org/archive.zip");
+    f.add::<NodeMarketInstallParams>("node-market-install-caller-url", install, false)?;
+    f.add::<NodeMarketSearchParams>(
+        "node-market-search-null-after",
+        json!({"text":"","after":null}),
+        false,
+    )?;
+    f.add::<NodeMarketSearchResult>(
+        "node-market-search-empty",
+        json!({"catalogDigest":"a".repeat(64),"packages":[]}),
+        true,
+    )?;
+    let mut rating = json!({"score":4.25,"count":"12","observedAt":"2026-11-24T00:00:00.000Z","discussionUrl":"https://plugins.example.org/discussions/1"});
+    f.add::<NodeMarketRating>("node-market-fractional-score", rating.clone(), true)?;
+    rating["score"] = json!(5.1);
+    f.add::<NodeMarketRating>("node-market-score-out-of-range", rating, false)?;
     f.add::<NodePackageListParams>(
         "node-packages-parser-page",
         json!({"parserOnly":true}),
@@ -2005,6 +2024,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         NodePackageSummary,
         NodePackageListParams,
         NodePackageListResult,
+        NodeMarketSearchParams,
+        NodeMarketInstallParams,
+        NodeMarketSearchResult,
+        NodeMarketPackage,
+        NodeMarketRating,
+        NodeMarketRelease,
         NodePackageDetailsReadParams,
         NodePackageDetailsReadResult,
         NodePackageInstallSource,

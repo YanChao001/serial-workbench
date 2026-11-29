@@ -115,6 +115,195 @@ function terminalPlugin() {
   };
 }
 
+function terminalMarket(holdInstall = false) {
+  const plugin = terminalPlugin();
+  const release = {
+    version: terminalManifest.version,
+    publishedAt: "2026-11-24T01:00:00Z",
+    archiveSha256,
+    archiveBytes: "4096",
+    source: plugin.installation.verifiedSource,
+  };
+  const terminal = {
+    id: terminalManifest.id,
+    name: "Serial Terminal Market",
+    description: "Monitor and respond to serial data.",
+    license: "Apache-2.0",
+    tags: ["terminal"],
+    rating: {
+      score: 4.25,
+      count: "12",
+      observedAt: "2026-11-24T00:00:00Z",
+      discussionUrl: "https://example.invalid/discussions/terminal",
+    },
+    releases: [
+      release,
+      { ...release, version: "0.1.2", archiveSha256: "1".repeat(64) },
+    ],
+  };
+  const catalogDigest = "d".repeat(64);
+  const market = {
+    first: { catalogDigest, packages: [terminal], nextAfter: terminal.id },
+    next: {
+      catalogDigest,
+      packages: [
+        {
+          ...terminal,
+          id: "terminal.unapproved",
+          name: "Additional Terminal",
+          releases: [
+            {
+              ...release,
+              source: { ...release.source, publicKeySha256: "f".repeat(64) },
+            },
+          ],
+        },
+      ],
+    },
+    holdInstall,
+  } satisfies NonNullable<
+    NonNullable<Parameters<typeof seedWorkbenchFixture>[1]["plugin"]>["market"]
+  >;
+  return { ...plugin, market };
+}
+
+test("market searches, cites ratings, binds pagination and installs the selected release", async ({
+  page,
+}, testInfo) => {
+  const plugin = terminalMarket();
+  await page.setViewportSize({ width: 1240, height: 840 });
+  await seedWorkbenchFixture(page, { plugin });
+  await page.goto("./#/plugins");
+  const market = page.getByRole("region", { name: "Plugin market" });
+  const input = market.getByRole("textbox", { name: "Search plugins" });
+  await input.fill(" terminal ");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.marketReads))
+    .toHaveLength(0);
+  await input.press("Enter");
+  await expect(input).toBeFocused();
+  await expect(market.getByText("4.25 / 5 (12)")).toBeVisible();
+  await expect(market.locator("time")).toHaveAttribute(
+    "datetime",
+    "2026-11-24T00:00:00Z",
+  );
+  await market.getByRole("button", { name: "View discussion" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.openedExternalLinks),
+    )
+    .toEqual(["https://example.invalid/discussions/terminal"]);
+  await market.getByRole("button", { name: "Load more" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.marketReads))
+    .toEqual([
+      { text: "terminal" },
+      {
+        text: "terminal",
+        after: terminalManifest.id,
+        catalogDigest: plugin.market.first.catalogDigest,
+      },
+    ]);
+
+  const additional = market
+    .getByRole("listitem")
+    .filter({ hasText: "Additional Terminal" });
+  await additional.getByRole("button", { name: "Details" }).click();
+  await expect(
+    additional.getByRole("button", { name: "Install 0.1.3" }),
+  ).toBeDisabled();
+  await additional.getByRole("button", { name: "Manage sources" }).click();
+  const sourceFocus = page
+    .getByRole("button", { name: "Manage sources", exact: true })
+    .last();
+  await expect(sourceFocus).toBeFocused();
+  await expect(sourceFocus).toHaveAttribute("aria-expanded", "true");
+
+  const terminal = market
+    .getByRole("listitem")
+    .filter({ hasText: "Serial Terminal Market" });
+  await terminal.getByRole("button", { name: "Details" }).click();
+  const versions = terminal.getByRole("combobox", {
+    name: "Available version",
+  });
+  await versions.press("Enter");
+  await page.getByRole("option", { name: "0.1.2", exact: true }).click();
+  await expect(
+    terminal.getByRole("button", { name: "Install 0.1.2" }),
+  ).toBeEnabled();
+  await versions.press("Enter");
+  await page.getByRole("option", { name: "0.1.3", exact: true }).click();
+  await market.screenshot({
+    path: testInfo.outputPath("market-search-wide.png"),
+  });
+  await terminal.getByRole("button", { name: "Install 0.1.3" }).click();
+  await expect(
+    market
+      .getByRole("status")
+      .filter({ hasText: "Installed Serial Monitor 0.1.3." }),
+  ).toBeVisible();
+  await expect(terminal.getByText("This release is installed.")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([
+    {
+      kind: "marketInstall",
+      expectedRevision: "0",
+      params: {
+        catalogDigest: plugin.market.first.catalogDigest,
+        packageId: terminalManifest.id,
+        version: terminalManifest.version,
+        archiveSha256,
+      },
+    },
+  ]);
+});
+
+test("narrow Chinese market waits for the original download to cancel", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 410, height: 520 });
+  await seedWorkbenchFixture(page, {
+    plugin: terminalMarket(true),
+    language: "zh",
+  });
+  await page.goto("./#/plugins");
+  const market = page.getByRole("region", { name: "插件市场" });
+  await market.getByRole("button", { name: "搜索", exact: true }).click();
+  await market.getByRole("button", { name: "详情", exact: true }).click();
+  const noOverflow = await market.evaluate(
+    (element) => element.scrollWidth <= element.clientWidth,
+  );
+  expect(noOverflow).toBe(true);
+  const title = market.getByRole("heading", { name: "Serial Terminal Market" });
+  expect((await title.boundingBox())?.width).toBeGreaterThan(90);
+  await page.getByRole("button", { name: "折叠侧栏", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "展开侧栏", exact: true }),
+  ).toBeVisible();
+  await market
+    .getByRole("button", { name: "安装 0.1.3" })
+    .scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: testInfo.outputPath("market-search-narrow.png"),
+  });
+  await market.getByRole("button", { name: "安装 0.1.3" }).click();
+  const cancel = market.getByRole("button", { name: "取消安装" });
+  await cancel.click();
+  await expect(cancel).toBeDisabled();
+  await expect(market.getByText("正在等待安装停止…")).toBeFocused();
+  await expect(market.getByText("安装已取消。")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.marketCancels))
+    .toEqual(["fixture-market-install"]);
+  await page.evaluate(() => window.workbenchFixture.finishMarketCancellation());
+  await expect(market.getByText("安装已取消。")).toBeFocused();
+  await expect(
+    market.getByRole("button", { name: "安装 0.1.3" }),
+  ).toBeEnabled();
+  await expect(page.getByText("还没有安装插件")).toBeVisible();
+});
+
 test("an active bundled plugin shows its product source without a user key", async ({
   page,
 }) => {

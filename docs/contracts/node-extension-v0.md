@@ -92,6 +92,10 @@ Windows 的证明对象持有拒绝写入/删除共享的文件句柄及目录�
 
 `node.packages.list` 是 Host 目标的只读分页查询，要求当前 `metadata.read`，回复为 `QueryResult` 的 `node_packages` 分支。[Rust 管理 DTO](../../crates/core/src/node_management.rs) 的输入为 `{pageSize?,after?,expectedRevision?,parserOnly?}`。pageSize 默认 20、范围 1—100。after 必须同时携带首张快照的 expectedRevision。返回同一次安装文档读取的 revision、packages 与可选 nextAfter。续页期间安装记录改变返回 `REVISION_CONFLICT`，客户端重新取首张快照。
 
+`node.market.search` 是 Host 目标的本机用户控制查询。输入为 `{text,after?,catalogDigest?}`，续页同时使用返回的 `nextAfter` 和 `catalogDigest`。每页最多 20 个插件。结果 `node_market_search` 包含当前兼容的正式版本，附签名目录中声明的来源标识、归档摘要与评分出处。续页时重新验证目录，摘要变化返回 `REVISION_CONFLICT`。目录和签名端点来自当前 Host profile。 [本机配置](../development.md#宿主市场来源)
+
+`node.market.install` 是 Host 目标的本机用户控制操作。输入为 `{catalogDigest,packageId,version,archiveSha256}`，调用须提交安装列表的 `expectedRevision`，缺省执行模式为 `independent`。调用不携带下载 URL、文件路径或来源公钥。Host 从重新验证的目录解析位置，确认所选版本和本机已批准的归档签名来源，再下载并验包。成功终态沿用 `node_package_installed` 回执。撤权和取消按原管理操作结算，重复的原请求沿用已接纳操作。 [本机命令](../development.md#宿主市场来源)
+
 省略 `parserOnly` 即读取完整安装目录。传入 `true` 时只返回签名清单声明 `contributes.parsers` 的包，包含已禁用的版本。筛选在分页前执行，续页沿用同一筛选。游标指向筛选范围以外的包时返回 `INVALID_ARGUMENT`。实验包的解析器选择、导出与依赖检查使用这个目录。
 
 每项为有界的 `NodePackageSummary`，包含 `{id,displayName?,version?,archiveSha256,enabled,sourceVerified,executionApproved}`。Host 从已校验的安装清单生成显示名称与版本。名称超过 96 个 Unicode 标量时提供带省略号的预览，版本超过 128 字节时省略该字段。完整清单可通过详读接口读取，历史操作回执也可省略这两项。sourceVerified 表示安装记录带有来源验证收据；executionApproved 表示持久确认仍精确绑定该记录的归档、权限声明和来源。它们是历史记录投影，enabled 也仅为启用意图，均不表示后台已激活、当前来源仍可信或调用者仍有执行权限。实际接纳与效果边界仍按下述生命周期复核。

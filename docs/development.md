@@ -57,6 +57,38 @@ CLI 的 `query`、`invoke` 和 MCP 的 `tools/list` 使用当前身份可见的�
 
 Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。相对路径绑定启动 cwd，变量和 `~` 保持原样。Windows 盘符相对或根相对路径会被拒绝。日志写 stderr，CLI JSON 和 MCP 协议写 stdout。`SWB_LOG_LEVEL` 的可用级别及默认值由[启动配置](../crates/ipc/src/startup_config.rs)维护，`startup.config.get` 可查看脱敏来源。
 
+### 宿主市场来源
+
+本机操作者可在实际 Host profile 根目录写入 `marketplace-v1.json`，以发布端通过独立渠道提供的目录 ID、公钥和 HTTPS 地址为准。
+
+```json
+{
+  "formatVersion": "1",
+  "catalogId": "swb.market.example",
+  "catalogPublicKey": "<64 位小写十六进制 Ed25519 公钥>",
+  "catalogUrl": "https://plugins.example.org/catalog.json",
+  "signatureUrl": "https://plugins.example.org/catalog.sig"
+}
+```
+
+目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。文件只含公共信息。使用本机 CLI `market search --text "统计" --profile <实际绝对目录> --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](../marketplace/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+
+安装时从检索结果取 `catalogDigest`、插件 `id`、版本 `version` 与该版本的 `archiveSha256`，以 `{catalogDigest,packageId,version,archiveSha256}` 写入参数 JSON。用 `node.packages.list` 的当前 `revision` 作为 `--expected-revision`，再运行 `market install --params-json <文件> --expected-revision <revision> --profile <实际绝对目录> --json`。发行来源需已在插件管理中认可。CLI 返回已接纳操作，使用 `operation get <操作 ID>` 查询终态，使用 `market cancel <操作 ID>` 请求停止下载或安装。首次安装后可按工作台原有流程分别确认执行信任并启用。需要跨 CLI 进程重试时，先用 `market context --out <新文件>` 保存本机控制上下文，重试沿用同一 `--request-id` 和 `--request-context-json <文件>`。 [市场 RPC](./contracts/node-extension-v0.md#2-正式包与-manifest)
+
+在本机工作台的「插件 → 插件市场」搜索并展开结果。已配置目录后可查看公开讨论、评分日期和兼容版本。选择版本后核对发布来源和公钥指纹。需要认可来源时，在「管理来源」使用从发布者取得的准确公钥。页面取消操作会等待 Host 确认安装终态，首次安装后的执行信任和启用仍在已安装包详情。 [桌面流程](./ui-design.md#插件市场草稿fut-07)
+
+### 整理市场发布候选
+
+先用独立市场的 `catalog.mjs sign` 签发目录。在输入目录保留原始 `catalog.json`、`catalog.sig` 和[来源配置](#宿主市场来源)。目录公钥由发布者通过独立渠道确认。静态布局使用同一个 HTTPS 基础目录，目录和签名分别命名为 `catalog.json` 和 `catalog.sig`，每项归档的 URL 采用 `packages/<sha256>.zip`。把原始签名 ZIP 按 `<sha256>.zip` 命名放入第二个输入目录。
+
+```sh
+cargo run --locked -p serial-workbench-host --example stage_market_release -- <已签发目录> <归档目录> <现有输出父目录> [上次已发布的public目录]
+```
+
+首次整理省略最后一个参数。更新时传入同一目录身份和公钥此前已发布的索引与签名。工具按签发时间验证前版，随后以其签名序号和摘要检查候选。较低序号或同序号换内容均拒绝。每个 ZIP 通过原始长度、摘要、包签名及清单 ID、版本、协议和运行时核验后，工具输出一个新候选目录。主命令返回候选路径和收据，目录内的 `receipt.json` 可供交付核对。
+
+把候选的 `public/` 对应到配置中的 HTTPS 基础目录，核对索引、签名和归档均直接返回原字节。在托管端将整份候选作为同一版本切换，之后按实际端点复验工作台检索、评分出处、安装及升级。外层的 `marketplace-v1.json` 和 `receipt.json` 用于分发与验收交接。 [独立目录签发](../marketplace/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+
 ### 局域网共享
 
 在两台桌面的「局域网共享」设置交换并核对配对信息。持口端 B 连接串口，选择对端的查看或操作权限，并在对端可达的地址开启监听。使用端 A 从工作台打开「局域网连接」，粘贴 B 开启监听后复制的信息，再选择共享串口。设置和工作区仍保存在 A。停止监听保留配对，解除配对收回对端身份。

@@ -1,6 +1,11 @@
 /// <reference lib="dom" />
+import { generateKeyPairSync } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import type { ActionSpec } from "@serial-workbench/contracts";
+import type { ActionSpec, Query } from "@serial-workbench/contracts";
+import type { NodeQueryHandler } from "../../packages/plugin-sdk/src/node";
+import { register } from "../../packages/plugin-sdk/examples/reference-send-preprocess/main";
+import manifest from "../../packages/plugin-sdk/examples/reference-send-preprocess/manifest.json" with { type: "json" };
+import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 for (const [width, language] of [
@@ -225,4 +230,162 @@ test("send preprocessing uses the current session query and sends only its previ
     .poll(async () => (await requests()).sent)
     .toEqual(["QgA=", "QgA="]);
   expect((await requests()).queries).toHaveLength(1);
+});
+
+test("the two market queries compose one preview and an encryption failure sends nothing", async ({
+  page,
+}) => {
+  const packageManifest: unknown = manifest;
+  if (!validateNodePackageManifest(packageManifest))
+    throw new Error("Invalid preprocessing manifest");
+  const extraActions = packageManifest.contributes.queries;
+  const compress = "swb.reference.send-preprocess.compressZlib";
+  const encrypt = "swb.reference.send-preprocess.encryptJwe";
+  const handlers = new Map<string, NodeQueryHandler>();
+  const unexpected = (): never => {
+    throw new Error("Preprocessing requires only the query registrar");
+  };
+  const dispose = await register({
+    onDispose: unexpected,
+    actions: { register: unexpected },
+    parsers: { register: unexpected },
+    contributions: { register: unexpected },
+    configuration: { registerQuery: unexpected, registerAction: unexpected },
+    transports: { register: unexpected },
+    workers: { runConfirmedScript: unexpected, start: unexpected },
+    queries: {
+      register: (id, handler) => {
+        handlers.set(id, handler);
+      },
+    },
+  });
+  const run = async (actionId: string, params: Query["params"]) => {
+    const handler = handlers.get(actionId);
+    if (!handler) throw new Error("Missing registered transform");
+    const result = await handler({
+      protocolVersion: "1.0",
+      hostId: "fixture",
+      instanceEpoch: "1",
+      actorId: "fixture",
+      requestId: crypto.randomUUID(),
+      actionId,
+      target: {
+        hostId: "fixture",
+        kind: "session",
+        id: "session",
+        sessionId: "session",
+        sessionEpoch: "1",
+      },
+      params,
+      revealTarget: { pageId: "workbench" },
+    });
+    if (
+      typeof result !== "object" ||
+      result === null ||
+      Array.isArray(result) ||
+      typeof result.output !== "string"
+    )
+      throw new Error("Missing SDK output");
+    return { output: result.output };
+  };
+  const digest = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey;
+  const recipientPublicKey = digest
+    .export({ format: "der", type: "spki" })
+    .toString("base64");
+  const initial = "QQ==";
+  const compressed = await run(compress, { payload: initial });
+  await expect(
+    run(encrypt, { payload: compressed.output, recipientPublicKey: "AAAA" }),
+  ).rejects.toThrow("RSA SPKI");
+  const encrypted = await run(encrypt, {
+    payload: compressed.output,
+    recipientPublicKey,
+  });
+  await dispose();
+  const definitionFor = (key: string) =>
+    JSON.stringify([
+      { kind: "query", actionId: compress, input: "payload", output: "output" },
+      {
+        kind: "query",
+        actionId: encrypt,
+        input: "payload",
+        output: "output",
+        params: { recipientPublicKey: key },
+      },
+    ]);
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    extraActions,
+    extensionQueryResults: {
+      [compress]: { kind: "extension", value: compressed },
+      [encrypt]: {
+        error: {
+          code: "NODE_QUERY_FAILED",
+          message: "Query failed",
+          retryable: false,
+        },
+      },
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const send = sender.getByRole("button", { name: "Send", exact: true });
+  await sender.locator("textarea.workbench-draft").fill("A");
+  await sender.getByRole("button", { name: "Send preprocessing" }).click();
+  const dialog = page.getByRole("dialog", { name: "Send preprocessing" });
+  await dialog.getByRole("switch", { name: "Enable preprocessing" }).click();
+  const definition = dialog.getByRole("textbox", { name: "Step definition" });
+  const generate = dialog.getByRole("button", { name: "Generate preview" });
+  const observed = () =>
+    page.evaluate(
+      (actions) => ({
+        queries: window.workbenchFixture.queryInputs.filter(({ actionId }) =>
+          actions.includes(actionId),
+        ),
+        sent: window.workbenchFixture.sentBytes,
+      }),
+      [compress, encrypt],
+    );
+  await definition.fill(definitionFor("AAAA"));
+  await generate.click();
+  await expect(dialog.getByRole("status")).toContainText("Step 2");
+  await expect(send).toBeDisabled();
+  expect((await observed()).sent).toEqual([]);
+  await page.evaluate(
+    ({ actionId, value }) => {
+      window.workbenchFixture.setExtensionQueryReply(actionId, {
+        kind: "extension",
+        value,
+      });
+    },
+    { actionId: encrypt, value: encrypted },
+  );
+  await definition.fill(definitionFor(recipientPublicKey));
+  await generate.click();
+  const length = Buffer.from(encrypted.output, "base64").length;
+  await expect(
+    dialog.getByRole("region", { name: "Final HEX · " + length + " bytes" }),
+  ).toContainText("65 79 4A");
+  const result = await observed();
+  expect(
+    result.queries.map(({ actionId, params }) => ({ actionId, params })),
+  ).toEqual([
+    { actionId: compress, params: { payload: initial } },
+    {
+      actionId: encrypt,
+      params: { payload: compressed.output, recipientPublicKey: "AAAA" },
+    },
+    { actionId: compress, params: { payload: initial } },
+    {
+      actionId: encrypt,
+      params: { payload: compressed.output, recipientPublicKey },
+    },
+  ]);
+  expect(result.sent).toEqual([]);
+  await page.keyboard.press("Escape");
+  await send.click();
+  await expect
+    .poll(async () => (await observed()).sent)
+    .toEqual([encrypted.output]);
 });

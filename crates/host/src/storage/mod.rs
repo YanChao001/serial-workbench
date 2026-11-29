@@ -3,6 +3,7 @@ mod child_operations;
 mod command_library;
 mod db;
 mod documents;
+mod marketplace;
 mod operations;
 #[cfg(test)]
 mod plugin_observation_tests;
