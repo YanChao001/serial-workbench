@@ -8,7 +8,12 @@ use serial_workbench_host::{
     node_runtime::{NodeRuntimeLimits, verify_node_runtime},
 };
 use sha2::{Digest as _, Sha256};
-use std::{collections::BTreeMap, net::Ipv4Addr, path::Path, sync::atomic::AtomicBool};
+use std::{
+    collections::BTreeMap,
+    net::{Ipv4Addr, SocketAddr},
+    path::Path,
+    sync::atomic::AtomicBool,
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -347,9 +352,19 @@ async fn signed_transport(scenario: TransportScenario) {
             .await;
             return;
         }
-        let reserved = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-        let endpoint = reserved.local_addr().unwrap();
-        let (listener, transport_params) = if scenario == TransportScenario::Server {
+        let scoped = if rfc2217 {
+            support::scoped_ipv6_test_endpoint()
+        } else {
+            None
+        };
+        let bind = scoped.as_ref().map_or(
+            SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+            |(address, _)| *address,
+        );
+        let reserved = TcpListener::bind(bind).await.unwrap();
+        let mut endpoint = bind;
+        endpoint.set_port(reserved.local_addr().unwrap().port());
+        let (listener, mut transport_params) = if scenario == TransportScenario::Server {
             drop(reserved);
             (None, json!({"role":"server","port":endpoint.port()}))
         } else {
@@ -360,6 +375,9 @@ async fn signed_transport(scenario: TransportScenario) {
             };
             (Some(reserved), params)
         };
+        if let Some((_, ref address)) = scoped {
+            transport_params["host"] = json!(address);
+        }
         let mut requested = SerialConfiguration::default();
         if rfc2217 {
             requested.data_bits = DataBits::Seven;
@@ -927,7 +945,8 @@ async fn signed_transport(scenario: TransportScenario) {
         peer_eof(&mut peer).await;
         if rfc2217 {
             eprintln!(
-                "rfc2217_verified configured_baud=115200 raw_bytes=7 telnet_bytes=8 rejected_mismatch_before_session=true reopened_and_peer_closed=true"
+                "rfc2217_verified scoped_ipv6={} configured_baud=115200 raw_bytes=7 telnet_bytes=8 rejected_mismatch_before_session=true reopened_and_peer_closed=true",
+                scoped.is_some()
             );
         }
         if listener.is_none() {
@@ -1828,7 +1847,7 @@ async fn rfc2217_open_failure(
 
 async fn accept_rfc2217(listener: &TcpListener, different_baud: bool) -> TcpStream {
     let (mut peer, address) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
-    assert!(address.ip().is_loopback());
+    assert_eq!(address.ip(), listener.local_addr().unwrap().ip());
     let mut options = [0; 9];
     timeout(WAIT, peer.read_exact(&mut options))
         .await

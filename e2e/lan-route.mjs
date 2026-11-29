@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createConnection } from "node:net";
+import { createConnection, isIP, isIPv6 } from "node:net";
 import {
   mkdir,
   mkdtemp,
@@ -19,16 +19,19 @@ import { queryArgs } from "./cli-query.mjs";
 import { startMcpFixture } from "./mcp-fixture.mjs";
 import { spawnOwned, stopOwned, waitOwned } from "./process.mjs";
 
-const [hostPath, cliPath, mcpPath, outputPath, mode, ...extra] =
+const [hostPath, cliPath, mcpPath, outputPath, mode, scopeInput, ...extra] =
   process.argv.slice(2);
+const scopedHost = mode === "--link-local" && linkLocalHost(scopeInput);
 assert.ok(
   hostPath &&
     cliPath &&
     mcpPath &&
     outputPath &&
-    (mode === undefined || mode === "--loopback-roles") &&
+    (scopedHost ||
+      (scopeInput === undefined &&
+        (mode === undefined || mode === "--loopback-roles"))) &&
     extra.length === 0,
-  "Usage: node e2e/lan-route.mjs <Host> <CLI> <MCP> <new evidence directory> [--loopback-roles]",
+  "Usage: node e2e/lan-route.mjs <Host> <CLI> <MCP> <new evidence directory> [--loopback-roles | --link-local <fe80::address%interface-index>]",
 );
 const host = resolve(hostPath);
 const cli = resolve(cliPath);
@@ -45,6 +48,21 @@ const commands = [];
 const failures = [];
 const ownedHosts = {};
 let assistant;
+
+function linkLocalHost(value) {
+  const [literal, zone, ...extra] = (value ?? "").split("%");
+  if (
+    extra.length ||
+    !/^fe[89ab][0-9a-f]:/i.test(literal) ||
+    !isIPv6(literal) ||
+    !zone ||
+    !/^[1-9]\d{0,9}$/.test(zone) ||
+    Number(zone) > 0xffff_ffff
+  )
+    return;
+  const normalized = new URL(`http://[${literal}]`).hostname.slice(1, -1);
+  return `${normalized}%${zone}`;
+}
 
 async function runCli(role, args) {
   let response;
@@ -326,11 +344,13 @@ async function verifyRawTransfer({
 }
 
 async function checkListenerClosed(address) {
-  const endpoint = new URL("tcp://" + address);
-  const socket = createConnection({
-    host: endpoint.hostname.replace(/^\[|\]$/g, ""),
-    port: Number(endpoint.port),
-  });
+  // The socket accepts a numeric IPv6 zone, which URL host parsing rejects.
+  const parts = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(address);
+  assert.ok(parts, "Expected a numeric listening address");
+  const host = parts[1] ?? parts[2];
+  const port = Number(parts[3]);
+  assert.ok(isIP(host) && port > 0 && port <= 65_535);
+  const socket = createConnection({ host, port });
   try {
     await assert.rejects(
       once(socket, "connect", { signal: AbortSignal.timeout(5_000) }),
@@ -341,8 +361,10 @@ async function checkListenerClosed(address) {
   }
 }
 
-async function verifyLoopbackRoles() {
-  evidence.mode = "virtual-echo-loopback-roles";
+async function verifyLocalRoles() {
+  evidence.mode = scopedHost
+    ? "virtual-echo-link-local-roles"
+    : "virtual-echo-loopback-roles";
   evidence.hosts = {};
   evidence.cases = [];
   const hosts = {};
@@ -422,10 +444,13 @@ async function verifyLoopbackRoles() {
     }
   }
 
-  for (const [family, bind] of [
-    ["IPv4", "127.0.0.1:0"],
-    ["IPv6", "[::1]:0"],
-  ]) {
+  const endpoints = scopedHost
+    ? [["IPv6-link-local", `[${scopedHost}]:0`]]
+    : [
+        ["IPv4", "127.0.0.1:0"],
+        ["IPv6", "[::1]:0"],
+      ];
+  for (const [family, bind] of endpoints) {
     for (const [caller, owner] of directions) {
       const { peer, session } = hosts[owner];
       const { address } = (await run(owner, ["lan", "enable", bind])).result
@@ -811,7 +836,7 @@ async function verifyApplicationRoute() {
   });
 }
 try {
-  if (mode === "--loopback-roles") await verifyLoopbackRoles();
+  if (mode !== undefined) await verifyLocalRoles();
   else await verifyApplicationRoute();
 } catch (error) {
   failures.push(error);
@@ -826,7 +851,7 @@ try {
   evidence.stopped = {};
   for (const role of Object.keys(profiles)) {
     const owned = ownedHosts[role];
-    if (mode === "--loopback-roles" && !owned) continue;
+    if (mode !== undefined && !owned) continue;
     try {
       evidence.stopped[role] = (await run(role, ["host", "stop"])).stopped;
       assert.equal(evidence.stopped[role], true);

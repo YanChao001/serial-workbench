@@ -31,6 +31,21 @@ function publishMarker(path, contents) {
 pub fn id(value: &str) -> Id {
     Id::try_from(value).unwrap()
 }
+
+pub fn scoped_ipv6_test_endpoint() -> Option<(std::net::SocketAddr, String)> {
+    let value = match std::env::var("SWB_TEST_LINK_LOCAL_IPV6") {
+        Err(std::env::VarError::NotPresent) => return None,
+        result => result.expect("Expected a Unicode IPv6 link-local address and scope"),
+    };
+    let endpoint = parse_lan_socket_address(&format!("[{value}]:0"))
+        .expect("Expected an IPv6 link-local address with a numeric interface index");
+    assert!(
+        matches!(endpoint, std::net::SocketAddr::V6(v6) if v6.ip().is_unicast_link_local()),
+        "Expected an IPv6 link-local address"
+    );
+    Some((endpoint, value))
+}
+
 pub struct ManualClock(pub AtomicU64);
 impl Clock for ManualClock {
     fn mono_ns(&self) -> u64 {
