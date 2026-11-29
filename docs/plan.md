@@ -8,7 +8,9 @@
 
 ### 本机接续点
 
-XFER-02 的 ASCII 文本发送通过 Windows 本地验收。独立流对端验证行尾转换后的 7 字节、首两行实测相隔 615 毫秒、非法源字节的偏移和取消后的 2 字节前缀。33 项协议、6 项原生 Host、8 项产品包、214 项定向 Vitest 和 12 项无头 Chromium 通过。现接续同一需求的 Kermit。隔离原生选择器、其他适用平台、物理串口和正式发行继续取证。 [ASCII 专项](./acceptance.md#ascii-文本文件发送xfer-02) · [交付 PR #132](https://github.com/YanChao001/serial-workbench/pull/132)
+XFER-02 的 Kermit 经典短包单文件收发通过 Windows 本地验收。独立 E-Kermit 1.8 对端双向各比对 4,097 字节。签名 Host 的独立串流对端核对 1,025 字节发送、6 字节按固定目标接收、原包重试、重复确认、先发布再确认与取消清理。38 项协议、7 项原生测试、8 项归档测试、214 项定向 Vitest 和 14 项无头 Chromium 通过。隔离原生选择器、其他适用平台、物理串口和正式发行继续验收。 [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [交付 PR #133](https://github.com/YanChao001/serial-workbench/pull/133)
+
+XFER-02 的 ASCII 文本发送通过 Windows 本地验收。独立流对端验证行尾转换后的 7 字节、首两行实测相隔 615 毫秒、非法源字节的偏移和取消后的 2 字节前缀。33 项协议、6 项原生 Host、8 项产品包、214 项定向 Vitest 和 12 项无头 Chromium 通过。隔离原生选择器、其他适用平台、物理串口和正式发行继续取证。 [ASCII 专项](./acceptance.md#ascii-文本文件发送xfer-02) · [交付 PR #132](https://github.com/YanChao001/serial-workbench/pull/132)
 
 XFER-01 的 ZMODEM 单次自动接收在 Windows 通过完整等待和保存流程。用户先选保存位置，任务只读取接纳水位之后的 RX，合法分片在原操作中取得租约并发布 4 字节文件。核对等待期间普通发送、旧帧和坏帧忽略、取消无晚触发、60 秒实等后超时且零协议写入。29 项协议、4 项原生签名 Host、97 项定向 Vitest、10 项无头 Chromium、桌面和 Web 构建及契约通过。XFER-01 的隔离原生工作台、其他适用平台、物理串口和正式发行仍待验。 [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [交付 PR #131](https://github.com/YanChao001/serial-workbench/pull/131)
 
@@ -113,7 +115,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续 XFER-02 的 Kermit 模式，先核对协商、双向文件传输、对端确认和取消。ASCII 及 XFER-01 的环境相关验收沿用各自专项。市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [需求矩阵](./requirements.md) · [ASCII 专项](./acceptance.md#ascii-文本文件发送xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
+1. 接续 XFER-05 传后校验。先核对已接纳文件的确切范围、设备回读结果和本机摘要的归属，再核对校验失败后的重传范围。XFER-01 和 XFER-02 的环境相关验收沿用各自专项。市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [需求矩阵](./requirements.md) · [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
