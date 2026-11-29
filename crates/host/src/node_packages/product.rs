@@ -142,6 +142,11 @@ const FILE_PROTOCOL_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/file-protocol.zip");
 const FILE_PROTOCOL_DESCRIPTOR: &str =
     include_str!("../../resources/node-packages/file-protocol.json");
+const FILE_PROTOCOL_MARKER: &str = "node-packages:bundled-file-protocol";
+const PREVIOUS_FILE_PROTOCOL_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/previous/file-protocol-0.1.0.zip");
+const PREVIOUS_FILE_PROTOCOL_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/file-protocol-0.1.0.json");
 const PRODUCT_SOURCE: &str = "swb.product";
 
 #[derive(Deserialize)]
@@ -268,14 +273,14 @@ pub(super) fn packages() -> &'static [ProductPackage] {
             ProductPackage::new(
                 FILE_PROTOCOL_DESCRIPTOR,
                 FILE_PROTOCOL_ARCHIVE,
-                "node-packages:bundled-file-protocol",
+                FILE_PROTOCOL_MARKER,
             ),
         ]
     })
 }
 
-fn previous_packages() -> &'static [ProductPackage; 23] {
-    static PREVIOUS: OnceLock<[ProductPackage; 23]> = OnceLock::new();
+fn previous_packages() -> &'static [ProductPackage; 24] {
+    static PREVIOUS: OnceLock<[ProductPackage; 24]> = OnceLock::new();
     PREVIOUS.get_or_init(|| {
         [
             ProductPackage::new(
@@ -376,6 +381,11 @@ fn previous_packages() -> &'static [ProductPackage; 23] {
                 WEBSOCKET_0_1_1_DESCRIPTOR,
                 WEBSOCKET_0_1_1_ARCHIVE,
                 WEBSOCKET_MARKER,
+            ),
+            ProductPackage::new(
+                PREVIOUS_FILE_PROTOCOL_DESCRIPTOR,
+                PREVIOUS_FILE_PROTOCOL_ARCHIVE,
+                FILE_PROTOCOL_MARKER,
             ),
         ]
     })
@@ -518,6 +528,7 @@ mod tests {
             crc_fields,
             old_websocket,
             websocket_fingerprints,
+            old_file_protocol,
         ] = previous_packages();
         check_predecessor_upgrade(old_fields, "0.1.0", "0.5.0");
         check_predecessor_upgrade(recent_fields, "0.2.0", "0.5.0");
@@ -542,6 +553,7 @@ mod tests {
         check_predecessor_upgrade(old_modbus_slave, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_websocket, "0.1.0", "0.1.2");
         check_predecessor_upgrade(websocket_fingerprints, "0.1.1", "0.1.2");
+        check_predecessor_upgrade(old_file_protocol, "0.1.0", "0.2.0");
     }
 
     fn check_predecessor_upgrade(old: &ProductPackage, old_version: &str, next_version: &str) {

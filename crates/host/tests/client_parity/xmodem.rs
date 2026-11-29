@@ -1,4 +1,4 @@
-//! 签名 XMODEM 包经真实 Host IPC 和独立串口字节对端传输已登记文件。
+//! 签名文件协议包经真实 Host IPC 和独立串口字节对端传输已登记文件。
 use super::*;
 use futures_util::FutureExt;
 use std::{collections::VecDeque, sync::Mutex};
@@ -6,6 +6,8 @@ use support::node_host_actions::Fixture;
 
 const SEND: &str = "swb.builtin.file-protocol.xmodem-send";
 const RECEIVE: &str = "swb.builtin.file-protocol.xmodem-receive";
+const SEND_BATCH: &str = "swb.builtin.file-protocol.ymodem-send";
+const RECEIVE_BATCH: &str = "swb.builtin.file-protocol.ymodem-receive";
 
 struct Peer {
     rx: Arc<Mutex<VecDeque<Vec<u8>>>>,
@@ -48,7 +50,7 @@ impl Peer {
             }
         })
         .await
-        .unwrap_or_else(|_| panic!("XMODEM peer did not receive Host write {index}"))
+        .unwrap_or_else(|_| panic!("File protocol peer did not receive Host write {index}"))
     }
 }
 
@@ -74,7 +76,233 @@ async fn native_node_builtin_xmodem_transfers_registered_files_with_independent_
     }
 }
 
-async fn exercise(fixture: &Fixture, peer: &Peer) {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
+async fn native_node_builtin_ymodem_transfers_batches_and_preserves_published_files_on_cancel() {
+    let peer = Peer::new();
+    let fixture = Fixture::connected_with_bundled_packages_on(
+        vec![
+            "device.modify".into(),
+            "metadata.read".into(),
+            "content.read".into(),
+        ],
+        support::scripted_opener(peer.probe.clone(), Arc::new(support::ManualClock(0.into()))),
+    )
+    .await;
+    let checked = std::panic::AssertUnwindSafe(exercise_batch(&fixture, &peer))
+        .catch_unwind()
+        .await;
+    let _profile = fixture.finish().await;
+    if let Err(failure) = checked {
+        std::panic::resume_unwind(failure);
+    }
+}
+
+async fn exercise_batch(fixture: &Fixture, peer: &Peer) {
+    let client = &fixture.client;
+    let (operator, session, archive) = open_protocol_session(fixture).await;
+    let raw = client.connect_raw().await.unwrap();
+    let root = fixture.dir.path();
+    let content: Vec<_> = (0..1025).map(|index| (index * 73) as u8).collect();
+    let first = root.join("source-one.bin");
+    let second = root.join("source-two.bin");
+    std::fs::write(&first, &content).unwrap();
+    std::fs::write(&second, []).unwrap();
+    let first = register(fixture, &operator, &first, "read_file", "content.read").await;
+    let second = register(fixture, &operator, &second, "read_file", "content.read").await;
+    let send = fixture
+        .invoke(
+            client,
+            fixture.call(
+                client,
+                &session,
+                SEND_BATCH,
+                json!({
+                    "sources":[{"sourceRef":first,"name":"first.bin"},{"sourceRef":second,"name":"empty.bin"}],
+                    "startEventSeq":cursor(fixture, &raw, &session).await,
+                    "blockBytes":"1024"
+                }),
+            ),
+        )
+        .await;
+    peer.send([0x43]);
+    assert_eq!(peer.received(0).await, batch_header("first.bin", 1025));
+    peer.send([0x06, 0x43]);
+    let first_block = frame(1, 1024, &content[..1024]);
+    assert_eq!(peer.received(1).await, first_block);
+    peer.send([0x15]);
+    assert_eq!(peer.received(2).await, first_block);
+    peer.send([0x06]);
+    assert_eq!(peer.received(3).await, frame(2, 128, &content[1024..]));
+    peer.send([0x06]);
+    assert_eq!(peer.received(4).await, [0x04]);
+    peer.send([0x15]);
+    assert_eq!(peer.received(5).await, [0x04]);
+    peer.send([0x06, 0x43]);
+    assert_eq!(peer.received(6).await, batch_header("empty.bin", 0));
+    peer.send([0x06, 0x43]);
+    assert_eq!(peer.received(7).await, [0x04]);
+    peer.send([0x15]);
+    assert_eq!(peer.received(8).await, [0x04]);
+    peer.send([0x06, 0x43]);
+    assert_eq!(peer.received(9).await, frame(0, 128, &[0; 128]));
+    peer.send([0x06]);
+    let sent = fixture.wait(client, &send.operation_id).await;
+    assert_eq!(sent.state, OperationState::Succeeded, "{sent:?}");
+    assert_eq!(
+        fixture.result_on_raw(client, &raw, &sent).await,
+        json!({"outcome":"completed","dataBytes":"1025","files":[
+            {"name":"first.bin","dataBytes":"1025"},{"name":"empty.bin","dataBytes":"0"}
+        ]})
+    );
+
+    let destination = root.join("batch-output");
+    std::fs::create_dir(&destination).unwrap();
+    let target = register(
+        fixture,
+        &operator,
+        &destination,
+        "protocol_directory",
+        "workspace.modify",
+    )
+    .await;
+    let start_receive = || async {
+        fixture
+            .invoke(
+                client,
+                fixture.call(
+                    client,
+                    &session,
+                    RECEIVE_BATCH,
+                    json!({
+                        "directoryRef":target,
+                        "startEventSeq":cursor(fixture, &raw, &session).await
+                    }),
+                ),
+            )
+            .await
+    };
+    let receive = start_receive().await;
+    assert_eq!(peer.received(10).await, [0x43]);
+    peer.send(batch_header("first.bin", 1025));
+    assert_eq!(peer.received(11).await, [0x06, 0x43]);
+    peer.send(first_block.clone());
+    assert_eq!(peer.received(12).await, [0x06]);
+    peer.send(first_block);
+    assert_eq!(peer.received(13).await, [0x06]);
+    peer.send(frame(2, 128, &content[1024..]));
+    assert_eq!(peer.received(14).await, [0x06]);
+    assert!(!destination.join("first.bin").exists());
+    peer.send([0x04]);
+    assert_eq!(peer.received(15).await, [0x15]);
+    peer.send([0x04]);
+    assert_eq!(peer.received(16).await, [0x06, 0x43]);
+    assert_eq!(
+        std::fs::read(destination.join("first.bin")).unwrap(),
+        content
+    );
+    peer.send(batch_header("empty.bin", 0));
+    assert_eq!(peer.received(17).await, [0x06, 0x43]);
+    peer.send([0x04]);
+    assert_eq!(peer.received(18).await, [0x15]);
+    peer.send([0x04]);
+    assert_eq!(peer.received(19).await, [0x06, 0x43]);
+    assert_eq!(
+        std::fs::metadata(destination.join("empty.bin"))
+            .unwrap()
+            .len(),
+        0
+    );
+    peer.send(frame(0, 128, &[0; 128]));
+    assert_eq!(peer.received(20).await, [0x06]);
+    let received = fixture.wait(client, &receive.operation_id).await;
+    assert_eq!(received.state, OperationState::Succeeded, "{received:?}");
+    let result = fixture.result_on_raw(client, &raw, &received).await;
+    assert_eq!(result["dataBytes"], "1025");
+    assert_eq!(result["outcome"], "completed");
+    let receipts = result["files"]
+        .as_array()
+        .expect("File publication receipts");
+    assert_eq!(receipts.len(), 2);
+    assert_eq!(receipts[0]["name"], "first.bin");
+    assert_eq!(receipts[1]["name"], "empty.bin");
+    assert_ne!(receipts[0]["fileId"], receipts[1]["fileId"]);
+
+    let exists = start_receive().await;
+    assert_eq!(peer.received(21).await, [0x43]);
+    peer.send(batch_header("first.bin", 1));
+    assert_eq!(peer.received(22).await, [0x18, 0x18]);
+    assert_ne!(
+        fixture.wait(client, &exists.operation_id).await.state,
+        OperationState::Succeeded
+    );
+    assert_eq!(
+        std::fs::read(destination.join("first.bin")).unwrap(),
+        content
+    );
+
+    let cancel = start_receive().await;
+    assert_eq!(peer.received(23).await, [0x43]);
+    peer.send(batch_header("saved.bin", 3));
+    assert_eq!(peer.received(24).await, [0x06, 0x43]);
+    peer.send(frame(1, 128, &[0, 0x1a, 0xff]));
+    assert_eq!(peer.received(25).await, [0x06]);
+    peer.send([0x04]);
+    assert_eq!(peer.received(26).await, [0x15]);
+    peer.send([0x04]);
+    assert_eq!(peer.received(27).await, [0x06, 0x43]);
+    peer.send(batch_header("cancelled.bin", 6));
+    assert_eq!(peer.received(28).await, [0x06, 0x43]);
+    peer.send(frame(1, 128, &[0, 1, 2, 3, 4, 5]));
+    assert_eq!(peer.received(29).await, [0x06]);
+    assert!(has_pending_file(&destination, ".ymodem-pending-"));
+    let stop_target = Target {
+        kind: ResourceKind::try_from("operation").unwrap(),
+        id: cancel.operation_id.clone(),
+        ..fixture.target.clone()
+    };
+    let stop = fixture
+        .invoke(
+            client,
+            fixture.call(
+                client,
+                &stop_target,
+                "operation.cancel",
+                json!({"reason":"user"}),
+            ),
+        )
+        .await;
+    assert_eq!(
+        fixture.wait(client, &stop.operation_id).await.state,
+        OperationState::Succeeded
+    );
+    let cancelled = fixture.wait(client, &cancel.operation_id).await;
+    assert_eq!(cancelled.state, OperationState::Cancelled, "{cancelled:?}");
+    let Some(ActionResult::ProtocolBatchFiles(files)) = cancelled.result else {
+        panic!("Previously published file was lost from cancellation evidence: {cancelled:?}")
+    };
+    assert_eq!(files.bytes.get(), 3);
+    assert_eq!(files.file_refs.len(), 1);
+    assert_eq!(files.file_refs[0].kind.as_str(), "file");
+    assert_eq!(
+        std::fs::read(destination.join("saved.bin")).unwrap(),
+        [0, 0x1a, 0xff]
+    );
+    assert!(!destination.join("cancelled.bin").exists());
+    assert!(!has_pending_file(&destination, ".ymodem-pending-"));
+    assert_eq!(peer.probe.writes.lock().unwrap().len(), 30);
+    eprintln!(
+        "ymodem_native archive={archive:?} sent_files=2 received_files=2 bytes_per_direction=1025 no_overwrite=true atomic_publish_before_ack=true cancelled_second_preserved_first=true"
+    );
+}
+
+fn batch_header(name: &str, length: usize) -> Vec<u8> {
+    let mut payload = format!("{name}\0{length}\0").into_bytes();
+    payload.resize(128, 0);
+    frame(0, 128, &payload)
+}
+
+async fn open_protocol_session(fixture: &Fixture) -> (HostClient, Target, Option<Digest>) {
     let client = &fixture.client;
     let mut control_options = ConnectOptions::new(
         fixture.dir.path().to_path_buf(),
@@ -138,6 +366,12 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
         session_epoch: Some(opened.session_epoch),
         ..fixture.target.clone()
     };
+    (operator, session, archive)
+}
+
+async fn exercise(fixture: &Fixture, peer: &Peer) {
+    let client = &fixture.client;
+    let (operator, session, archive) = open_protocol_session(fixture).await;
     let source_path = fixture.dir.path().join("xmodem-source.bin");
     let source: Vec<u8> = (0..1025).map(|index| index as u8).collect();
     std::fs::write(&source_path, &source).unwrap();
@@ -316,12 +550,16 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
 }
 
 fn partial_file_exists(parent: &std::path::Path) -> bool {
+    has_pending_file(parent, ".xmodem-pending-")
+}
+
+fn has_pending_file(parent: &std::path::Path, prefix: &str) -> bool {
     std::fs::read_dir(parent).unwrap().any(|entry| {
         entry
             .unwrap()
             .file_name()
             .to_string_lossy()
-            .starts_with(".xmodem-pending-")
+            .starts_with(prefix)
     })
 }
 

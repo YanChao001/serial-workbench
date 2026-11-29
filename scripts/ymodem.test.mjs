@@ -63,9 +63,13 @@ function scriptedPeer(inbound, timeline = []) {
 function localFile(name, bytes) {
   return {
     name,
-    size: bytes.length,
-    async read(offset, length) {
-      return bytes.subarray(offset, offset + length);
+    async open() {
+      return {
+        size: bytes.length,
+        async read(offset, length) {
+          return bytes.subarray(offset, offset + length);
+        },
+      };
     },
   };
 }
@@ -232,6 +236,40 @@ test("sends an empty batch and honors a peer's checksum selection for its termin
   });
   deepEqual(remote.written, [frame(0, 128, [], 0, true)]);
   deepEqual(report, { files: [], dataBytes: 0 });
+});
+
+test("accepts a checksum-only 1K filename header before negotiating CRC for file data", async () => {
+  const name = "long-" + "b".repeat(125) + ".bin";
+  const remote = scriptedPeer([
+    undefined,
+    undefined,
+    undefined,
+    frame(0, 1024, name + "\0" + "0\0", 0, true),
+    EOT,
+    EOT,
+    header(""),
+  ]);
+  const report = await receiveYmodem(
+    remote.channel,
+    async (received) => {
+      deepEqual(received, { name, size: 0 });
+      return {
+        async append() {
+          throw new Error("Unexpected data for an empty file");
+        },
+        async finish() {},
+      };
+    },
+    settings(),
+  );
+  deepEqual(remote.written.slice(0, 5), [
+    Buffer.of(C),
+    Buffer.of(C),
+    Buffer.of(C),
+    Buffer.of(NAK),
+    Buffer.of(ACK, C),
+  ]);
+  equal(report.files[0].check, "crc16");
 });
 
 test("rejects path names, malformed length and excess size before creating a destination", async () => {

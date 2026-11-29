@@ -1733,6 +1733,12 @@ function validProtocolFileResult(value) {
       return progressU64(value.length);
     case "destination":
       return progressU64(value.maximumBytes);
+    case "batch":
+      return (
+        progressU64(value.maximumFiles) &&
+        progressU64(value.maximumFileBytes) &&
+        progressU64(value.maximumBatchBytes)
+      );
     case "read":
       return progressU64(value.offset) && typeof value.bytesBase64 === "string";
     case "published":

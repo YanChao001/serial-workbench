@@ -318,8 +318,6 @@ function checkedPayload(body: Uint8Array, size: number, check: Check) {
 }
 
 export async function readBlock(wire: Wire, header: number, check: Check) {
-  if (header === STX && check === "checksum")
-    throw new XmodemError("XMODEM_FRAME_SEQUENCE");
   const size = header === STX ? longBlock : shortBlock;
   const body = await wire.readFrameBody(2 + size + (check === "crc16" ? 2 : 1));
   if (!body) {
@@ -381,6 +379,8 @@ export async function receiveBlocks(
   let failures = 0;
   let previous: Uint8Array | undefined;
   while (header !== EOT) {
+    if (header === STX && check === "checksum")
+      throw new XmodemError("XMODEM_FRAME_SEQUENCE");
     const frame =
       header === undefined ? undefined : await readBlock(wire, header, check);
     if (!frame) {

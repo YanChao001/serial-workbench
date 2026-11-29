@@ -34,7 +34,10 @@ type FileHeader = {
   size?: number;
 };
 
-export type YmodemSource = XmodemSource & { name: string };
+export type YmodemSource = {
+  name: string;
+  open(signal: AbortSignal): Promise<XmodemSource>;
+};
 
 export type YmodemDestination = (
   header: FileHeader,
@@ -123,11 +126,9 @@ export async function sendYmodem(
   options: BatchOptions & { blockSize: 128 | 1024 },
 ): Promise<YmodemReport> {
   const names = new Set<string>();
-  let total = 0;
   for (const [index, source] of sources.entries()) {
     claimName(source.name, names);
-    assertWindow(options, index, total, source.size);
-    total += source.size;
+    assertWindow(options, index, 0);
   }
   return exchange(
     channel,
@@ -136,12 +137,14 @@ export async function sendYmodem(
       const report: YmodemReport = { files: [], dataBytes: 0 };
       for (const source of sources) {
         const metadataCheck = await waitForStart(wire);
-        const metadata = fileHeader(source.name, source.size, metadataCheck);
+        const file = await source.open(options.signal);
+        assertWindow(options, report.files.length, report.dataBytes, file.size);
+        const metadata = fileHeader(source.name, file.size, metadataCheck);
         await writeUntilAcknowledged(wire, metadata, metadataCheck === "crc16");
         const dataCheck = await waitForStart(wire);
         const stats = await sendBlocks(
           wire,
-          source,
+          file,
           {
             ...options,
             onProgress: (bytes) =>

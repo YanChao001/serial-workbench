@@ -1904,10 +1904,12 @@
   color: var(--muted-foreground);
   font-size: 0.8rem;
 }
-.workbench-dialog-body:has(.workbench-command-editor) {
+.workbench-dialog-body:has(.workbench-command-editor),
+.workbench-dialog-body:has([data-state="active"] .workbench-batch-transfer) {
   scroll-padding-block-end: calc(2 * var(--workbench-control-size) + 1.75rem);
 }
-.workbench-command-editor > .workbench-tool-footer {
+.workbench-command-editor > .workbench-tool-footer,
+.workbench-batch-transfer > .workbench-tool-footer {
   position: sticky;
   z-index: 1;
   inset-block-end: 0;
@@ -1962,6 +1964,10 @@
   min-height: var(--workbench-control-size);
 }
 @container workbench-tool (min-width: 29rem) {
+  .workbench-batch-file {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
   .workbench-remap-row {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
   }

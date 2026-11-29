@@ -279,6 +279,8 @@ export async function seedWorkbenchFixture(
     captureRedactionPreview,
     certificateSource,
     transferSource,
+    batchSources,
+    batchDirectory,
     fileMetadata,
     hostStart = "ready",
     hostFailure,
@@ -329,6 +331,8 @@ export async function seedWorkbenchFixture(
     captureRedactionPreview?: CaptureRedactionPreviewResult;
     certificateSource?: SelectedFileResource;
     transferSource?: SelectedFileResource;
+    batchSources?: SelectedFileResource[];
+    batchDirectory?: SelectedFileResource;
     fileMetadata?: FileMetadata;
     hostStart?: "ready" | "failed" | "pending";
     hostFailure?: HostError;
@@ -718,6 +722,8 @@ export async function seedWorkbenchFixture(
     captureRedactionPreview,
     certificateSource,
     transferSource,
+    batchSources,
+    batchDirectory,
     fileMetadata: fileMetadata ?? null,
     sentOperation: fixtureOperation,
     sendHistory,
@@ -766,6 +772,8 @@ export async function seedWorkbenchFixture(
       captureRedactionPreview,
       certificateSource,
       transferSource,
+      batchSources,
+      batchDirectory,
       fileMetadata,
       sentOperation,
       sendHistory,
@@ -2081,6 +2089,10 @@ export async function seedWorkbenchFixture(
                 chosenDefinition = definitionFiles.shift();
                 return chosenDefinition?.selected ?? null;
               }
+              if (args.role === "protocolDirectory")
+                return batchDirectory ?? null;
+              if (args.role === "source" && batchSources)
+                return batchSources.shift() ?? null;
               if (args.role === "source" && transferSource)
                 return transferSource;
               if (args.role === "source" && plugin) return plugin.archive;

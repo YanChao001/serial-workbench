@@ -5,6 +5,38 @@ use specta::Type;
 
 pub const NODE_PROTOCOL_FILE_MAX_CHUNK_BYTES: usize = 4096;
 pub const XMODEM_FILE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+pub const YMODEM_BATCH_MAX_FILES: usize = 32;
+pub const YMODEM_BATCH_MAX_BYTES: u64 = 256 * 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct YmodemSourceFile {
+    pub source_ref: ObjectRef,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct YmodemSendParams {
+    pub sources: Vec<YmodemSourceFile>,
+    pub start_event_seq: U64,
+    pub block_bytes: U64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct YmodemReceiveParams {
+    pub directory_ref: ObjectRef,
+    pub start_event_seq: U64,
+}
+
+/// 已经实际发布的文件。后续文件取消或失败时仍保留这些回执。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProtocolBatchFiles {
+    pub file_refs: Vec<ObjectRef>,
+    pub bytes: U64,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -40,9 +72,31 @@ pub struct XmodemReceiveParams {
 )]
 pub enum NodeProtocolFileRequest {
     Describe,
-    Read { offset: U64, max_bytes: U64 },
-    Append { offset: U64, bytes_base64: Bytes },
-    Publish { length: U64 },
+    Read {
+        offset: U64,
+        max_bytes: U64,
+    },
+    Append {
+        offset: U64,
+        bytes_base64: Bytes,
+    },
+    Publish {
+        length: U64,
+    },
+    SelectSource {
+        ordinal: U64,
+    },
+    OpenDestination {
+        name: String,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::identity::non_null_option"
+        )]
+        #[schemars(with = "U64")]
+        #[specta(type=U64, optional)]
+        expected_bytes: Option<U64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
@@ -53,11 +107,28 @@ pub enum NodeProtocolFileRequest {
     deny_unknown_fields
 )]
 pub enum NodeProtocolFileResult {
-    Source { length: U64 },
-    Destination { maximum_bytes: U64 },
-    Read { offset: U64, bytes_base64: Bytes },
-    Appended { length: U64 },
-    Published { length: U64, file_ref: ObjectRef },
+    Source {
+        length: U64,
+    },
+    Destination {
+        maximum_bytes: U64,
+    },
+    Batch {
+        maximum_files: U64,
+        maximum_file_bytes: U64,
+        maximum_batch_bytes: U64,
+    },
+    Read {
+        offset: U64,
+        bytes_base64: Bytes,
+    },
+    Appended {
+        length: U64,
+    },
+    Published {
+        length: U64,
+        file_ref: ObjectRef,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]

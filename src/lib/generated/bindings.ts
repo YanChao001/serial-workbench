@@ -450,6 +450,7 @@ export type ActionResult_Deserialize =
   | { kind: "node_package_uninstalled"; value: NodePackageUninstallResult }
   | { kind: "node_source_changed"; value: NodeSourceChangeResult }
   | { kind: "file_transfer"; value: FileTransferResult_Deserialize }
+  | { kind: "protocol_batch_files"; value: ProtocolBatchFiles_Deserialize }
   | { kind: "settings"; value: SettingsDocumentResult_Deserialize }
   | { kind: "workspace"; value: WorkspaceDocumentResult_Deserialize }
   | {
@@ -489,6 +490,7 @@ export type ActionResult_Serialize =
   | { kind: "node_package_uninstalled"; value: NodePackageUninstallResult }
   | { kind: "node_source_changed"; value: NodeSourceChangeResult }
   | { kind: "file_transfer"; value: FileTransferResult_Serialize }
+  | { kind: "protocol_batch_files"; value: ProtocolBatchFiles_Serialize }
   | { kind: "settings"; value: SettingsDocumentResult_Serialize }
   | { kind: "workspace"; value: WorkspaceDocumentResult_Serialize }
   | {
@@ -2432,7 +2434,11 @@ export type FileMetadata_Serialize = {
 };
 
 export type FilePurpose =
-  "read_file" | "capture_source" | "capture_peer_source" | "capture_target";
+  | "read_file"
+  | "capture_source"
+  | "capture_peer_source"
+  | "capture_target"
+  | "protocol_directory";
 
 export type FileReadResult =
   FileReadResult_Serialize | FileReadResult_Deserialize;
@@ -2464,6 +2470,7 @@ export type FileResourceRole =
   | "media"
   | "captureTarget"
   | "protocolTarget"
+  | "protocolDirectory"
   | "captureSource"
   | "capturePeerSource"
   | "exportCsvTarget"
@@ -4725,6 +4732,22 @@ export type Progress_Serialize = {
   completed: U64;
   unit: string;
   total?: U64;
+};
+
+/**  已经实际发布的文件。后续文件取消或失败时仍保留这些回执。 */
+export type ProtocolBatchFiles =
+  ProtocolBatchFiles_Serialize | ProtocolBatchFiles_Deserialize;
+
+/**  已经实际发布的文件。后续文件取消或失败时仍保留这些回执。 */
+export type ProtocolBatchFiles_Deserialize = {
+  fileRefs: ObjectRef_Deserialize[];
+  bytes: U64;
+};
+
+/**  已经实际发布的文件。后续文件取消或失败时仍保留这些回执。 */
+export type ProtocolBatchFiles_Serialize = {
+  fileRefs: ObjectRef_Serialize[];
+  bytes: U64;
 };
 
 export type ProtocolVersion = "1.0";

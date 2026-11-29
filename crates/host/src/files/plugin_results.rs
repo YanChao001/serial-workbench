@@ -21,28 +21,7 @@ impl FileService {
             return Err(denied());
         }
         let (operation, params) = self.store.retained_operation(&id)?;
-        let protocol_source = match operation.action_id.as_str() {
-            crate::node_packages::XMODEM_SEND => Some(("sourceRef", "content.read")),
-            crate::node_packages::XMODEM_RECEIVE => Some(("targetRef", "workspace.modify")),
-            _ => None,
-        };
-        if let Some((field, file_permission)) = protocol_source {
-            if &operation.actor_id != actor.id() {
-                return Err(denied());
-            }
-            let value = params
-                .as_ref()
-                .and_then(|params| params.get(field))
-                .ok_or_else(denied)?;
-            let file: ObjectRef =
-                serde_json::from_value(serde_json::to_value(value).map_err(|_| invalid())?)
-                    .map_err(|_| invalid())?;
-            if file_permission == "content.read" {
-                self.require_inspection_reference(&file, actor, file_permission)?;
-            } else {
-                self.require_reference(&file, actor, file_permission)?;
-            }
-        }
+        self.require_protocol_result_sources(&operation, params.as_ref(), actor)?;
         if operation.action_id.as_str() == crate::node_packages::TRUSTED_SCRIPT_ACTION
             && &operation.actor_id != actor.id()
         {
@@ -89,6 +68,48 @@ impl FileService {
             return Err(changed());
         }
         Ok(Some(authority))
+    }
+    fn require_protocol_result_sources(
+        &self,
+        operation: &Operation,
+        params: Option<&JsonObject>,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<()> {
+        use crate::node_packages::{XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND};
+        let action = operation.action_id.as_str();
+        if !matches!(
+            action,
+            XMODEM_SEND | XMODEM_RECEIVE | YMODEM_SEND | YMODEM_RECEIVE
+        ) {
+            return Ok(());
+        }
+        if &operation.actor_id != actor.id() {
+            return Err(denied());
+        }
+        let params = params.ok_or_else(denied)?;
+        if action == YMODEM_SEND {
+            let params: YmodemSendParams =
+                serde_json::from_value(serde_json::to_value(params).map_err(|_| invalid())?)
+                    .map_err(|_| invalid())?;
+            for source in params.sources {
+                self.require_inspection_reference(&source.source_ref, actor, "content.read")?;
+            }
+            return Ok(());
+        }
+        let field = match action {
+            XMODEM_SEND => "sourceRef",
+            XMODEM_RECEIVE => "targetRef",
+            _ => "directoryRef",
+        };
+        let value = params.get(field).ok_or_else(denied)?;
+        let file: ObjectRef =
+            serde_json::from_value(serde_json::to_value(value).map_err(|_| invalid())?)
+                .map_err(|_| invalid())?;
+        if action == XMODEM_SEND {
+            self.require_inspection_reference(&file, actor, "content.read")
+        } else {
+            self.require_reference(&file, actor, "workspace.modify")
+        }
     }
     pub(super) fn read_plugin_result(
         &self,

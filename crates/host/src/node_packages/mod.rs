@@ -31,6 +31,8 @@ pub use serial_workbench_core::{NodeExecutionTrust, VerifiedNodePackageSource};
 pub use source_store::{NodePackageSourceKey, NodePackageSourceSnapshot, NodePackageSources};
 pub(crate) const XMODEM_SEND: &str = "swb.builtin.file-protocol.xmodem-send";
 pub(crate) const XMODEM_RECEIVE: &str = "swb.builtin.file-protocol.xmodem-receive";
+pub(crate) const YMODEM_SEND: &str = "swb.builtin.file-protocol.ymodem-send";
+pub(crate) const YMODEM_RECEIVE: &str = "swb.builtin.file-protocol.ymodem-receive";
 pub(crate) fn is_protocol_learning_action(action: &str) -> bool {
     matches!(
         action,

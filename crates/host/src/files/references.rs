@@ -442,6 +442,8 @@ impl FileService {
                 length,
                 hash_reader(&mut file, &self.read_bytes)?.0,
             )
+        } else if purpose == FilePurpose::ProtocolDirectory {
+            (guard.directory_identity()?, 0, zero_digest())
         } else if path.exists() {
             if !fs::metadata(&path).map_err(io_error)?.is_dir() {
                 return Err(invalid());
@@ -589,7 +591,8 @@ impl FileService {
             let authority = if let Some(parent) = &binding.parent_ref {
                 let (_, parent_document) = load(parent)?;
                 if parent_document.capture_id.is_some()
-                    || parent_document.purpose != FilePurpose::CaptureTarget
+                    || !(parent_document.purpose == FilePurpose::CaptureTarget
+                        || (reading && parent_document.purpose == FilePurpose::ProtocolDirectory))
                     || !parent_document.bindings.iter().any(|b| {
                         (reading || b.client_id == *actor.client_id()) && b.parent_ref.is_none()
                     })
@@ -655,7 +658,10 @@ impl FileService {
         self.require_inspection_reference(reference, actor, "metadata.read")?;
         let (_, document) = self.load(reference)?;
         if document.live
-            || document.purpose == FilePurpose::ReadFile
+            || matches!(
+                document.purpose,
+                FilePurpose::ReadFile | FilePurpose::ProtocolDirectory
+            )
             || (document.purpose == FilePurpose::CaptureTarget && document.capture_id.is_none())
         {
             return Err(HostError::new(
@@ -715,6 +721,23 @@ impl FileService {
     ) -> HostResult<PathGuard> {
         self.resolve_authorized(reference, actor, "content.read", Some(bytes))
     }
+    pub(crate) fn protocol_directory(
+        &self,
+        reference: &ObjectRef,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<PathGuard> {
+        let document = self.document(reference, actor, "workspace.modify")?;
+        if document.purpose != FilePurpose::ProtocolDirectory || document.capture_id.is_some() {
+            return Err(denied());
+        }
+        let guard = PathGuard::new(&document.path)?;
+        if guard.parent_identity()? != document.parent_identity
+            || guard.directory_identity()? != document.identity
+        {
+            return Err(changed());
+        }
+        Ok(guard)
+    }
     pub(crate) fn prove_replay_source(
         &self,
         reference: &ObjectRef,
@@ -769,7 +792,9 @@ impl FileService {
     ) -> HostResult<(FileDocument, PathGuard)> {
         let d = self.document(reference, actor, permission)?;
         let write = permission == "workspace.modify";
-        if write && d.purpose != FilePurpose::CaptureTarget && d.capture_id.is_none() {
+        if d.purpose == FilePurpose::ProtocolDirectory
+            || (write && d.purpose != FilePurpose::CaptureTarget && d.capture_id.is_none())
+        {
             return Err(denied());
         }
         let guard = PathGuard::new(&d.path)?;
@@ -1044,11 +1069,42 @@ impl FileService {
         destination: &'a PathGuard,
         actor: &AuthenticatedActor,
     ) -> HostResult<impl FnOnce() -> HostResult<ObjectRef> + 'a> {
-        let parent = self.document(location, actor, "workspace.modify")?;
+        self.prepare_publication(location, temporary, destination, actor, None)
+    }
+    pub(crate) fn prepare_batch_file_publication<'a>(
+        &'a self,
+        location: &ObjectRef,
+        temporary: &'a PathGuard,
+        destination: &'a PathGuard,
+        actor: &AuthenticatedActor,
+        operation: &'a Id,
+    ) -> HostResult<impl FnOnce() -> HostResult<ObjectRef> + 'a> {
+        self.prepare_publication(location, temporary, destination, actor, Some(operation))
+    }
+    fn prepare_publication<'a>(
+        &'a self,
+        location: &ObjectRef,
+        temporary: &'a PathGuard,
+        destination: &'a PathGuard,
+        actor: &AuthenticatedActor,
+        batch_operation: Option<&'a Id>,
+    ) -> HostResult<impl FnOnce() -> HostResult<ObjectRef> + 'a> {
         let path = destination.checked_path();
-        if parent.purpose != FilePurpose::CaptureTarget || path != parent.path {
-            return Err(denied());
-        }
+        let batch_directory = if batch_operation.is_some() {
+            let guard = self.protocol_directory(location, actor)?;
+            if path.parent() != Some(guard.checked_path())
+                || destination.parent_identity()? != guard.directory_identity()?
+            {
+                return Err(denied());
+            }
+            Some(guard)
+        } else {
+            let parent = self.document(location, actor, "workspace.modify")?;
+            if parent.purpose != FilePurpose::CaptureTarget || path != parent.path {
+                return Err(denied());
+            }
+            None
+        };
         let mut file = temporary.open_file()?;
         let stamp = change_stamp(&file)?;
         let document = FileDocument {
@@ -1083,9 +1139,26 @@ impl FileService {
             }
             drop(current);
             temporary.rename_to(destination, false)?;
-            let result = destination
-                .sync_parent()
-                .and_then(|()| self.save(&reference.id, 0.into(), &document));
+            let result = destination.sync_parent().and_then(|()| {
+                if let Some((operation, parent)) = batch_operation.zip(batch_directory.as_ref()) {
+                    if directory_identity(parent.checked_path())? != parent.directory_identity()? {
+                        return Err(changed());
+                    }
+                    let value = serde_json::from_value(
+                        serde_json::to_value(&document).map_err(|_| invalid())?,
+                    )
+                    .map_err(|_| invalid())?;
+                    self.store.record_protocol_file(
+                        operation,
+                        doc_key(&reference.id)?,
+                        value,
+                        reference.clone(),
+                        document.length,
+                    )
+                } else {
+                    self.save(&reference.id, 0.into(), &document)
+                }
+            });
             if result.is_err() {
                 destination.discard_created_file(&document.identity);
                 let _ = destination.sync_parent();
