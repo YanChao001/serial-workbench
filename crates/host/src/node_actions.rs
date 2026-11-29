@@ -180,6 +180,9 @@ impl Host {
         )?);
         call.params = binding.normalize_parameters(&call.params)?;
         binding.validate_call(&call)?;
+        if crate::node_packages::is_uart_waveform_action(call.action_id.as_str()) {
+            self.validate_uart_waveform_source(actor, &call)?;
+        }
         let browser_file = if call.action_id.as_str() == super::task_children::FILE_SEQUENCE_ACTION
         {
             let files = super::task_children::sequence_file_bindings(&call, &binding)?;
@@ -253,6 +256,43 @@ impl Host {
             browser_file,
             credentials,
         })
+    }
+
+    fn validate_uart_waveform_source(
+        &self,
+        actor: &AuthenticatedActor,
+        call: &Call,
+    ) -> HostResult<()> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use sha2::{Digest as _, Sha256};
+
+        let source = crate::node_packages::uart_waveform_source(&call.params)?;
+        if call.target.kind.as_str() == "host" && source.is_none() {
+            return Ok(());
+        }
+        let source = source.ok_or_else(invalid)?;
+        if source.host_id != call.target.host_id
+            || source.id != call.target.id
+            || source.kind != call.target.kind
+        {
+            return Err(invalid());
+        }
+        let metadata = self.inner.files.metadata(&source, actor)?;
+        let Some(JsonValue::String(encoded)) = call.params.get("captureBase64") else {
+            return Err(invalid());
+        };
+        let bytes = STANDARD.decode(encoded).map_err(|_| invalid())?;
+        if metadata.purpose != FilePurpose::ReadFile
+            || metadata.file_ref != source
+            || bytes.len() as u64 != metadata.length.get()
+            || format!("{:x}", Sha256::digest(&bytes)) != metadata.fingerprint.as_str()
+        {
+            return Err(HostError::new(
+                "REVISION_CONFLICT",
+                "Waveform input no longer matches its source file",
+            ));
+        }
+        Ok(())
     }
     fn validate_script_target(&self, call: &Call) -> HostResult<()> {
         let session = self.inner.devices.session(&call.target)?.snapshot()?;

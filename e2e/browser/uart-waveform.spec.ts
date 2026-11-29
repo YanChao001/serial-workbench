@@ -1,0 +1,189 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { measuredCaptureInputs } from "../../scripts/test-fixtures/uart/capture";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
+import {
+  seedMeasuredUartWorkbench,
+  uartWaveformActions,
+} from "./uart-waveform.fixture";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+
+function measuredSamples(name: string) {
+  return readFileSync(
+    new URL(`../../scripts/test-fixtures/uart/${name}.bin`, import.meta.url),
+  );
+}
+
+async function openWaveformTool(page: Page, strings = en) {
+  const menu = page.getByRole("button", {
+    name: strings["workbench.tools.more"],
+    exact: true,
+  });
+  await menu.press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: strings["workbench.uart.title"] })
+    .click();
+  return {
+    menu,
+    dialog: page.getByRole("dialog", { name: strings["workbench.uart.title"] }),
+  };
+}
+
+for (const { language, width, height, strings } of [
+  { language: "en", width: 1240, height: 760, strings: en },
+  { language: "zh", width: 410, height: 460, strings: zhCN },
+] as const) {
+  test(`offline UART file selection and validation fit at ${width}px`, async ({
+    page,
+  }, info) => {
+    const hostId = "workbench-gui-host";
+    const name = "controller-".repeat(12) + "logic-export.txt";
+    await page.setViewportSize({ width, height });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      sidebarCollapsed: true,
+      extraActions: uartWaveformActions,
+      transferSource: {
+        reference: { hostId, id: "logic-source", kind: "file", revision: "1" },
+        name,
+        mime: "text/plain",
+        length: "32",
+      },
+    });
+    await page.goto("./#/");
+    const { menu, dialog } = await openWaveformTool(page, strings);
+    const choose = dialog.getByRole("button", {
+      name: strings["workbench.uart.choose"],
+    });
+    await expect(choose).toBeEnabled();
+    await choose.focus();
+    await choose.press("Enter");
+    await expect(
+      dialog.getByText(strings["workbench.uart.fileType"]),
+    ).toBeVisible();
+    const picked = await page.evaluate(
+      () => window.workbenchFixture.filePickerCalls,
+    );
+    expect(picked).toMatchObject([{ role: "source" }]);
+    const box = await choose.boundingBox();
+    if (!box) throw new Error("Missing file chooser geometry");
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(
+      await dialog.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    await info.attach("uart-waveform-dialog", {
+      body: await dialog.screenshot(),
+      contentType: "image/png",
+    });
+    await dialog.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(menu).toBeFocused();
+  });
+}
+
+test("imports measured CSV and shows overlapping RX and TX on the same source timeline", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 410, height: 600 });
+  const [, capture] = measuredCaptureInputs(
+    measuredSamples("rx-tx-overlapped"),
+    [
+      { name: "RX", bit: 3 },
+      { name: "TX", bit: 4 },
+    ],
+    2_000_000,
+  );
+  const calls = await seedMeasuredUartWorkbench(page, {
+    ...capture,
+    name: "overlapped.csv",
+  });
+  const { dialog } = await openWaveformTool(page);
+  await dialog.getByRole("button", { name: "Choose capture" }).click();
+  await expect(dialog.getByText("overlapped.csv")).toBeVisible();
+  const inspect = dialog.getByRole("button", { name: "Read channels" });
+  await expect(inspect).toBeDisabled();
+  await dialog
+    .getByRole("textbox", { name: "Sample rate (Hz)" })
+    .fill(capture.sampleRateHz);
+  await inspect.click();
+  await dialog.getByRole("button", { name: "Decode", exact: true }).click();
+
+  await expect(
+    dialog.getByRole("heading", { name: "Source tick timeline" }),
+  ).toBeVisible();
+  const rx = dialog.getByRole("region", { name: "RX", exact: true });
+  const tx = dialog.getByRole("region", { name: "TX", exact: true });
+  await expect(rx.locator("summary")).toHaveCount(10);
+  await expect(tx.locator("summary")).toHaveCount(7);
+  await expect(rx.getByText("58–232", { exact: true })).toBeVisible();
+  await expect(tx.getByText("500–674", { exact: true })).toBeVisible();
+  await rx.getByText("1617–1786", { exact: true }).click();
+  await expect(
+    rx.getByText("Capture ended before frame completion"),
+  ).toBeVisible();
+  await expect(rx.getByText("1 @ 1781", { exact: true })).toBeVisible();
+  expect(
+    calls.map(({ actionId, params }) => [actionId, params.sampleRateHz]),
+  ).toEqual([
+    ["swb.builtin.uart-waveform.inspect", "2000000"],
+    ["swb.builtin.uart-waveform.decode", "2000000"],
+  ]);
+  expect(calls[1]?.params).toMatchObject({ rx: "RX", tx: "TX" });
+});
+
+test("imports measured VCD and follows the exact continuation after 48 parity-checked frames", async ({
+  page,
+}) => {
+  const [capture] = measuredCaptureInputs(
+    measuredSamples("hello-world-8e1"),
+    [{ name: "TX", bit: 0 }],
+    1_000_000,
+  );
+  const calls = await seedMeasuredUartWorkbench(page, {
+    ...capture,
+    name: "hello-even.vcd",
+  });
+  const { dialog } = await openWaveformTool(page);
+  await dialog.getByRole("button", { name: "Choose capture" }).click();
+  await expect(dialog.getByText("hello-even.vcd")).toBeVisible();
+  await dialog.getByRole("button", { name: "Read channels" }).click();
+  await dialog.getByRole("combobox", { name: "Parity", exact: true }).click();
+  await page.getByRole("option", { name: "Even", exact: true }).click();
+  await dialog.getByRole("button", { name: "Decode", exact: true }).click();
+  const tx = dialog.getByRole("region", { name: "TX", exact: true });
+  await expect(tx.locator("summary")).toHaveCount(48);
+  const firstFrame = tx.locator("details").filter({ hasText: "1270–2225" });
+  await firstFrame.locator("summary").click();
+  await expect(
+    firstFrame.getByText("Parity valid", { exact: true }),
+  ).toBeVisible();
+  await expect(firstFrame.getByText("0 @ 1313", { exact: true })).toBeVisible();
+
+  const next = dialog.getByRole("button", {
+    name: "Next segment",
+    exact: true,
+  });
+  await next.click();
+  await expect(tx.locator("summary")).toHaveCount(8);
+  await expect(tx.locator("summary").last()).toContainText("0x0A");
+  await expect(next).toHaveCount(0);
+  expect(calls.map(({ params }) => params.txAfter)).toEqual([
+    undefined,
+    undefined,
+    expect.stringMatching(/^\d+$/),
+  ]);
+  expect(calls.slice(1).map(({ params }) => params.uart)).toEqual([
+    expect.objectContaining({ parity: "even" }),
+    expect.objectContaining({ parity: "even" }),
+  ]);
+  const firstRemainingRange = await tx
+    .locator("summary span")
+    .nth(1)
+    .textContent();
+  expect(firstRemainingRange?.split("–")[0]).toBe(calls[2]?.params.txAfter);
+});

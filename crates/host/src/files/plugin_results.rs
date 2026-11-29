@@ -20,13 +20,23 @@ impl FileService {
         if !matches!(permission, "metadata.read" | "content.read") {
             return Err(denied());
         }
-        let (operation, _) = self.store.retained_operation(&id)?;
+        let (operation, params) = self.store.retained_operation(&id)?;
         if operation.action_id.as_str() == crate::node_packages::TRUSTED_SCRIPT_ACTION
             && &operation.actor_id != actor.id()
         {
             return Err(denied());
         }
         self.auth.require(actor, permission, &operation.target)?;
+        if crate::node_packages::is_uart_waveform_action(operation.action_id.as_str())
+            && operation.target.kind.as_str() == "file"
+        {
+            let params = params.as_ref().ok_or_else(denied)?;
+            let source = crate::node_packages::uart_waveform_source(params)?.ok_or_else(denied)?;
+            if source.host_id != operation.target.host_id || source.id != operation.target.id {
+                return Err(denied());
+            }
+            self.require_inspection_reference(&source, actor, permission)?;
+        }
         self.store.plugin_operation(&id)?;
         let Some(ActionResult::Reference(result)) = &operation.result else {
             return Err(HostError::new(

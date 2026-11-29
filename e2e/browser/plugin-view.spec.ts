@@ -137,7 +137,10 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
   let stops = 0;
   let dataReady = false;
   let snapshotRequested = false;
-  const snapshotResponse = Promise.withResolvers<void>();
+  let releaseSnapshot!: () => void;
+  const snapshotResponse = new Promise<void>((resolve) => {
+    releaseSnapshot = resolve;
+  });
   const unexpected: string[] = [];
   await page.route("https://unexpected.example/**", (route) => {
     unexpected.push(route.request().url());
@@ -170,7 +173,7 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
     if (path === "/next.js") {
       if (pulls === 0) {
         snapshotRequested = true;
-        await snapshotResponse.promise;
+        await snapshotResponse;
       }
       const payload = (pulls === 0 || dataReady
         ? payloads[pulls++]
@@ -219,7 +222,7 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
   } finally {
-    snapshotResponse.resolve();
+    releaseSnapshot();
   }
   await expect(view.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator("iframe")).toHaveAttribute(

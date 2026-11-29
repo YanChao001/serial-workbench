@@ -181,6 +181,7 @@ pub(super) fn durable_input(action: &Id, input: Vec<u8>) -> HostResult<Vec<u8>> 
     let private_field = match action.as_str() {
         "capture.start" => "redactionRules",
         crate::node_packages::TRUSTED_SCRIPT_ACTION => "source",
+        action if crate::node_packages::is_uart_waveform_action(action) => "captureBase64",
         _ => return Ok(input),
     };
     let mut value: serde_json::Value = serde_json::from_slice(&input).map_err(|_| unavailable())?;

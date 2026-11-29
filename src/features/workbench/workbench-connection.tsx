@@ -18,6 +18,7 @@ import {
   Clapperboard,
   Brackets,
   Stethoscope,
+  Activity,
   ListTodo,
   ListOrdered,
   History,
@@ -501,6 +502,14 @@ export function WorkbenchConnection({
                   {toolLabels.framing}
                 </DropdownMenuItem>
               ) : null}
+              {toolLabels?.uartWaveform && (
+                <DropdownMenuItem
+                  onSelect={() => selectToolFromMenu("uartWaveform")}
+                >
+                  <Activity aria-hidden="true" />
+                  {toolLabels.uartWaveform}
+                </DropdownMenuItem>
+              )}
               {toolLabels?.liveComparison && (
                 <DropdownMenuItem
                   onSelect={() => selectToolFromMenu("liveComparison")}

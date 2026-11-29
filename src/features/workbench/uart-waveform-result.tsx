@@ -1,0 +1,204 @@
+import { useId } from "react";
+import { useI18n } from "@/providers/i18n";
+import type { MessageKey } from "@/i18n/zh-CN";
+import type {
+  WaveformClock,
+  WaveformEvent,
+  WaveformPage,
+} from "./uart-waveform-model";
+
+const frameErrors: Record<string, MessageKey> = {
+  parity: "workbench.uart.error.parity",
+  framing: "workbench.uart.error.framing",
+  unknown: "workbench.uart.error.unknown",
+  truncated: "workbench.uart.error.truncated",
+};
+
+function position(tick: string, first: bigint, span: bigint) {
+  return Number(((BigInt(tick) - first) * 10_000n) / span) / 100;
+}
+
+function eventColor(event: WaveformEvent) {
+  if (event.kind === "break") return "bg-destructive";
+  if (event.kind === "glitch" || event.errors.length)
+    return "bg-muted-foreground";
+  return "bg-primary";
+}
+
+export function UartWaveformResult({
+  clock,
+  page,
+  rx,
+  tx,
+  dataBits,
+  parity,
+}: {
+  clock: WaveformClock;
+  page: WaveformPage;
+  rx: string | undefined;
+  tx: string | undefined;
+  dataBits: number;
+  parity: boolean;
+}) {
+  const { t } = useI18n();
+  const label = useId();
+  const lanes = [
+    { direction: "RX", name: rx, lane: page.rx },
+    { direction: "TX", name: tx, lane: page.tx },
+  ];
+  const events = [...(page.rx?.events ?? []), ...(page.tx?.events ?? [])];
+  let first = events.length
+    ? BigInt(events[0]!.startTick)
+    : BigInt(clock.startTick);
+  let last = events.length ? BigInt(events[0]!.endTick) : BigInt(clock.endTick);
+  for (const event of events) {
+    const start = BigInt(event.startTick);
+    const end = BigInt(event.endTick);
+    if (start < first) first = start;
+    if (end > last) last = end;
+  }
+  const span = last - first;
+
+  function eventName(event: WaveformEvent) {
+    if (event.kind === "break") return "BREAK";
+    if (event.kind === "glitch") return t("workbench.uart.glitch");
+    if (event.byte === undefined) return t("workbench.uart.frame");
+    return `0x${event.byte.toString(16).toUpperCase().padStart(2, "0")}`;
+  }
+
+  function bitName(index: number) {
+    if (!index) return t("workbench.uart.startBit");
+    if (index <= dataBits)
+      return t("workbench.uart.dataBit", { index: index - 1 });
+    if (parity && index === dataBits + 1) return t("workbench.uart.parity");
+    return t("workbench.uart.stopBit", {
+      index: index - dataBits - Number(parity),
+    });
+  }
+
+  return (
+    <section aria-labelledby={label} className="space-y-3 border-t pt-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 id={label} className="text-sm font-semibold">
+          {t("workbench.uart.timeline")}
+        </h3>
+        <p className="break-all font-mono text-xs text-muted-foreground">
+          {t("workbench.uart.clock", {
+            tick: clock.tickFs,
+            divisor: clock.tickDivisor,
+          })}
+        </p>
+      </div>
+      <div className="space-y-1 rounded-md border p-2" aria-hidden="true">
+        <div className="ml-8 flex flex-wrap justify-between gap-x-2 break-all font-mono text-xs text-muted-foreground">
+          <span>{String(first)}</span>
+          <span>{String(last)}</span>
+        </div>
+        {lanes.map(
+          ({ direction, lane }) =>
+            lane && (
+              <div
+                key={direction}
+                className="grid grid-cols-[2rem_1fr] items-center"
+              >
+                <span className="font-mono text-xs">{direction}</span>
+                <div className="relative h-5 overflow-hidden rounded-sm bg-muted">
+                  {lane.events.map((event) => {
+                    const left = position(event.startTick, first, span);
+                    const right = position(event.endTick, first, span);
+                    return (
+                      <div
+                        key={event.startTick}
+                        className={`absolute top-1 h-3 min-w-px rounded-sm ${eventColor(event)}`}
+                        style={{ left: `${left}%`, width: `${right - left}%` }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            ),
+        )}
+      </div>
+      {lanes.map(
+        ({ direction, name, lane }) =>
+          lane && (
+            <section
+              key={direction}
+              className="min-w-0 space-y-1"
+              aria-label={direction}
+            >
+              <h4 className="break-all text-sm font-medium">
+                {direction} {name}
+              </h4>
+              {lane.events.length ? (
+                <ul className="divide-y rounded-md border text-sm">
+                  {lane.events.map((event) => (
+                    <li key={event.startTick} className="min-w-0 px-2 py-1">
+                      <details>
+                        <summary className="cursor-pointer break-all focus-visible:outline-ring">
+                          <span className="font-mono font-medium">
+                            {eventName(event)}
+                          </span>{" "}
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {event.startTick}–{event.endTick}
+                          </span>
+                        </summary>
+                        {event.kind === "frame" && (
+                          <>
+                            {event.errors.length > 0 ? (
+                              <ul className="py-1 text-xs text-destructive">
+                                {event.errors.map((error) => (
+                                  <li key={error}>{t(frameErrors[error]!)}</li>
+                                ))}
+                              </ul>
+                            ) : (
+                              parity && (
+                                <p className="py-1 text-xs">
+                                  {t("workbench.uart.parityValid")}
+                                </p>
+                              )
+                            )}
+                            <ol className="flex flex-wrap gap-1 py-1">
+                              {event.bits.map((bit, index) => (
+                                <li
+                                  key={bit.tick}
+                                  className="grid max-w-full gap-px rounded-sm bg-muted px-2 py-1 text-xs"
+                                >
+                                  {bitName(index)}
+                                  <span className="break-all font-mono">
+                                    {bit.level} @ {bit.tick}
+                                  </span>
+                                </li>
+                              ))}
+                            </ol>
+                          </>
+                        )}
+                        {event.kind === "break" && (
+                          <p className="py-1 text-xs">
+                            {t(
+                              event.startObserved && event.endObserved
+                                ? "workbench.uart.breakObserved"
+                                : "workbench.uart.breakClipped",
+                            )}
+                          </p>
+                        )}
+                        {event.kind === "glitch" && (
+                          <p className="py-1 text-xs">
+                            {t("workbench.uart.glitchDetail")}
+                          </p>
+                        )}
+                      </details>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {t("workbench.uart.noEvents")}
+                </p>
+              )}
+            </section>
+          ),
+      )}
+    </section>
+  );
+}

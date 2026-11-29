@@ -834,6 +834,37 @@ Node reader 不依赖 Rust parser/SDK/IPC，扫描全部卷核对字节、索引
 
 录制的结构化文本导出复用 `capture.export`。运行 `cargo test --locked -p serial-workbench-host --lib capture::text_export` 和 `cargo test --locked -p serial-workbench-host --test capture_api_host`，核对源字节定位、跨记录编码、CSV 往返、冲突与源变更时的原件。桌面为 CSV 和 JSONL 分别选择文件，恢复目标单独登记。参数与操作可用性通过 `pnpm exec vitest run src/features/workbench/capture-tools.test.tsx` 复验。格式见[录制容器契约](./contracts/capture-container-v0.md)。
 
+### 离线 UART 波形包（DIAG-08）
+
+`swb.reference.uart-waveform.inspect` 接收 `format` 和原文件的 `captureBase64`。选 `csv` 时另传十进制字符串 `sampleRateHz`。支持 VCD 的一位数字变量、分层作用域、位索引和 `s` 至 `fs` 的 timescale，以及带表头的数字 CSV。按样本导出时首列用 `Sample Number`、`Sample Index` 或 `Sample`。按数字状态变化导出时首列用 `Time [s]`，支持精确十进制秒。保留 CSV 采样编号缺口、VCD 停止采集区间及 `X/Z`。单次输入上限为 384 KiB。
+
+`swb.reference.uart-waveform.decode` 在相同输入上增加 `rx`、`tx` 中至少一个通道名，以及 `uart`。`baud` 为十进制字符串，数据位可选 5–8，校验支持无、奇、偶、mark、space，停止位支持 `"1"`、`"1.5"`、`"2"`，`inverted` 控制极性。结果按方向报告起始位、数据位、校验位和停止位的采样 tick，并区分 BREAK、毛刺、校验或停止位错误、未知和截断。时钟描述中的每 tick 时长是 `tickFs / tickDivisor` 飞秒。每路最多返回 48 个区间，续页向同一输入传相应的 `rxAfter` 或 `txAfter`，值为上一页的 `nextTick`。
+
+工作台以所选 `file` 为动作目标，在 `sourceRef` 提供带修订的原文件引用。Host 校验该文件引用及字节，再交给签名动作。已有报告及操作回执的读取随原文件的读取授权生效或撤销。历史保存文件引用和分析参数，完整样本正文只用于本次执行。SDK 可用 `host` 目标直接提供样本，读取权限限定在调用目标。
+
+运行 `pnpm plugin-sdk:fixture` 构建入口并准备[固定 Node 资源根](#签名运行时与-sdk)。Host 用例在隔离 profile 中以固定测试种子签发参考归档。复验独立签发时，可调用 `sign_reference_uart_waveform`，参数依次为 `.cache/plugin-sdk/examples/reference-uart-waveform/main.mjs`、32 字节测试种子文件、新 ZIP、来源 ID 和密钥 ID。隔离测试使用 `test-source`、`test-key` 及 32 个值为 7 的字节。将 `SWB_TEST_SIGNED_UART_WAVEFORM` 设为该归档的绝对路径。
+
+首方 `swb.builtin.uart-waveform` 使用同一分析代码。用 esbuild 对 `reference-uart-waveform/builtin.ts` 加 `--bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none` 构建，再以 `sign_builtin_uart_waveform <编译入口> <32 字节版本种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 生成归档和收据。更新 `crates/host/resources/node-packages/uart-waveform.json` 中的归档、入口摘要及来源公钥，随同 ZIP 登记到 Host 内嵌列表。发行组件清单登记相同归档摘要。专项目标检查从空 profile 预置首方归档，启动固定 Node 并等待动作目录发布，再按动作依赖核对实际归档摘要。
+
+```sh
+node --test scripts/reference-uart-waveform.test.mjs
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_uart_ -- --ignored --test-threads=1 --nocapture
+pnpm exec vitest run src/features/workbench/uart-waveform-tool.test.tsx
+pnpm test:ui e2e/browser/uart-waveform.spec.ts
+```
+
+Windows 前一轮签名 Host 专项 2 项通过，覆盖 M3 金样回归及实际安装、显式批准后的参考归档。VCD 解得 `0x53`、有效偶校验、位中心 `8` 和 `108`、BREAK `115..247`，采样 CSV 解得 `0x53`、原始范围 `9007199254740998..9007199254741158`，倒序 CSV 得到拒绝。该参考归档 SHA-256 为 `c6ce217567fd5e4928f3d867f82662e6f1ced20b5e2cdab5dd73ad06820b33c9`。加入首方归档后固定 Node 专项 11 项通过，覆盖当前归档与重建入口摘要、超过安全整数的大样本、双向金样、非整数倍时钟、校验、BREAK、缺口和分页。日志放在 `.cache/uart-waveform/`。
+
+追加 [sigrok 原始采样与来源](../scripts/test-fixtures/uart/README.md) 后，固定 Node 专项 14 项通过。ChronoVu LA8 在 1 MHz 下采集 115200 baud 的 8E1 和 8N1。转换前保留每个原样本，VCD 和数字 CSV 解码后逐位对照原电平与索引。8E1 的 56 字节和 8N1 的 41 个完整字节均与 sigrok 基准一致。2 MHz 双路捕获共核对 9 个完整 RX 字节、7 个完整 TX 字节与重叠区间。8N1 和双路捕获分别在 `[3564,3650)`、`[1617,1786)` 保留末帧的位观察并标记截断。前两段也从内嵌 ZIP 取出已核对入口摘要的实际模块，在固定 Node 中复验。日志与源哈希收据位于 `.cache/uart-waveform/sigrok-hardware/`。
+
+从工作台菜单打开「离线 UART 波形」，选择文件。数字 CSV 填实际采样率，读取通道后为 RX、TX 指定线路和串口参数，再解码。对照两路时间轴、帧的原始范围和逐位 tick，检查空通道、校验错误、BREAK 两端及下一段。组件夹具覆盖 CSV 采样率、取消选择、两路原始位置与异 Host 回执拒绝。无头 Chromium 的 UART 和诊断回归 4 项通过，核对 1240 px 英文宽窗、410 px 中文窄窗、文件选择错误和关闭后焦点归还。Windows 构建时以 `RAYON_NUM_THREADS=1` 降低打包内存峰值。
+
+工作台无头实测回归使用同一候选的生产页面。隔离桌面桥接按工作台实际请求读取原文件，运行与首方归档入口摘要一致的 Node 模块，并以文件引用、长度及 SHA-256 返回操作结果。CSV 路径核对 2 MHz 下 RX `58–232`、TX `500–674` 及 RX 截断采样 `1 @ 1781`。VCD 路径核对首帧 `1270–2225`、校验和位中心 `0 @ 1313`，并用原续页游标从 48 帧连续读完余下 8 帧。UART 4 项、诊断 2 项无头 Chromium 通过，日志为 `.cache/uart-waveform/windows-measured-uart-browser.log`。
+
+本机资源恢复后，Windows 固定 Node 的三项原生 Host 复验通过。M3 双路金样和正式参考包安装均通过，空 profile 启动也进入首方检查、解码动作。首方依赖摘要为 `9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45`，本轮参考包为 `398e18f404f447508653add76d8a349762120be144cb761215ffed91a4cc593e`。两包均核对 VCD 的 `0x53`、有效偶校验和 BREAK `115..247`，CSV 的 `0x53` 与样本范围 `9007199254740998..9007199254741158`，以及倒序 CSV 拒绝。日志为 `.cache/uart-waveform/windows-uart-cold-start-confirmed.log`。真实系统文件对话框、现场仪器及其他适用平台继续在独立环境验收。
+
+在 `main@e95f4781` 上复验的 [PR #123](https://github.com/YanChao001/serial-workbench/pull/123) 通过 3 项固定 Node 原生 Host、22 项 Node、2 项 Vitest 和 7 项无头 Chromium。Host 识别 `instrument.uart[0]` 与 `instrument.uart[1]`，拒绝等长但内容不同的输入和错误目标，接受同键重查并从历史省略原始样本。撤销原文件内容读取权后，真实 Raw 报告读取和操作回执查询均得到 `PERMISSION_DENIED`。空 profile 的首方归档 SHA-256 为 `0579b1e51e5f5c1707d9a292b147bad7c2a47e0225138ba0c35b01ebd76b9f45`。可从 `.cache/uart-waveform/file-authority-evidence-path.txt` 定位带摘要的本机收据。适用平台、隔离原生桌面、现场仪器和发行保留待验。
+
 ## M3 契约冻结
 
 以至少两个仅使用公开 SDK 的参考插件验证终端、协议事务、长脚本、网络和独占工具交接、合成 UART 波形及图表离屏导出。核对 schema 与类型、获准入口的结果、revision/epoch、撤权、取消、unknown、写盘恢复及未来格式。完成不兼容版本拒绝、实际 MCP 产品客户端、正式 Node 离线包、后台整套升级和故障回收后冻结 v1。
