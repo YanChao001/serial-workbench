@@ -1120,7 +1120,7 @@ pnpm test:ui e2e/browser/protocol-learning.spec.ts --workers=1
 
 Windows 固定 Node 的 17 项通过，覆盖两字节长度、枚举证据、回绕序号、尾部 CRC、有冲突的校验假设、去重、取消、草案编译、首方入口复建摘要和发行清单。另用打包入口执行 16 帧、每帧 4096 字节的边界语料。两项签名 Host 用例通过。首方从空配置等待动作目录发布，动作依赖摘要为 `977121871300f76a13ea53afbbaf2d051e18b56bd675158c2eade7ee49de433b`。参考包经来源验证、执行信任和启用，动作依赖摘要为 `6bfbf74da9a6d23eb0ed2bd7b289842b63f2f1538b48f63f1f20523246ea41bf`。两条路径均核对六个独立样本、长度调整量 6、距帧尾 1 字节的 SUM 位置及六份草案。 [签名 Host 用例](../crates/host/tests/client_parity/protocol_learning.rs)
 
-28 项定向 Vitest 与 2 项无头 Chromium 通过。覆盖跨 RX 事件和超过 JavaScript 安全整数的源偏移、回执内容校验、换选区后的晚回执、取消保存后继续编辑，以及 420 px 中文窄窗中的首方优先与 1240 px 英文宽窗中的参考动作、保存内容和原文回指。Chromium 使用桌面桥接夹具，保存路径由夹具提供。日志保存在 `.cache/protocol-learning/`。已封存录制的回放选样、真实桌面保存对话框、公开市场分发及其他适用平台待验。
+28 项定向 Vitest 与 2 项无头 Chromium 通过。覆盖跨 RX 事件和超过 JavaScript 安全整数的源偏移、回执内容校验、换选区后的晚回执、取消保存后继续编辑，以及 420 px 中文窄窗中的首方优先与 1240 px 英文宽窗中的参考动作、保存内容和原文回指。Chromium 使用桌面桥接夹具，保存路径由夹具提供。日志保存在 `.cache/protocol-learning/`。已封存录制的回放选样待接线。真实桌面保存对话框、公开市场分发及其他适用平台待验。
 
 ### 字段标定（PROTO-16）
 
