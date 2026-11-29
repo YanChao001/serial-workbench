@@ -136,12 +136,14 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
   let pulls = 0;
   let stops = 0;
   let dataReady = false;
+  let snapshotRequested = false;
+  const snapshotResponse = Promise.withResolvers<void>();
   const unexpected: string[] = [];
   await page.route("https://unexpected.example/**", (route) => {
     unexpected.push(route.request().url());
     return route.abort();
   });
-  await page.route(`${shellOrigin}/**`, (route) => {
+  await page.route(`${shellOrigin}/**`, async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/index.html") {
       return route.fulfill({
@@ -166,6 +168,10 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
         body: shellCss,
       });
     if (path === "/next.js") {
+      if (pulls === 0) {
+        snapshotRequested = true;
+        await snapshotResponse.promise;
+      }
       const payload = (pulls === 0 || dataReady
         ? payloads[pulls++]
         : undefined) ?? { frame: null };
@@ -195,8 +201,32 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
     return route.fulfill({ status: 404 });
   });
 
-  await page.goto(`${shellOrigin}/index.html`);
+  const changeShellLanguage = (locale: "en" | "zh-CN") =>
+    page.evaluate((language) => {
+      const shell = globalThis as typeof globalThis & {
+        swbViewSetLocale: (value: typeof language) => void;
+      };
+      shell.swbViewSetLocale(language);
+    }, locale);
   const view = page.frameLocator('iframe[title="Plugin view"]');
+  try {
+    await page.goto(`${shellOrigin}/index.html`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect.poll(() => snapshotRequested).toBe(true);
+    await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+    await changeShellLanguage("en");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+  } finally {
+    snapshotResponse.resolve();
+  }
+  await expect(view.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("iframe")).toHaveAttribute(
+    "src",
+    `${assetOrigin}/index.html#${identity}.zh-CN.dark.locale`,
+  );
+  await changeShellLanguage("zh-CN");
   await expect(view.getByRole("status")).toHaveText("等待串口数据…");
   await expect(page.getByRole("status")).toBeHidden();
   const frameBox = await page.locator("iframe").boundingBox();
@@ -216,13 +246,6 @@ test("signed monitor renderer accepts scoped read-only batches in an opaque ifra
   expect(unexpected).toEqual([]);
   await expect.poll(() => pulls).toBeGreaterThanOrEqual(5);
 
-  const changeShellLanguage = (locale: "en" | "zh-CN") =>
-    page.evaluate((language) => {
-      const shell = globalThis as typeof globalThis & {
-        swbViewSetLocale: (value: typeof language) => void;
-      };
-      shell.swbViewSetLocale(language);
-    }, locale);
   await changeShellLanguage("en");
   await expect(view.locator("html")).toHaveAttribute("lang", "en");
   await changeShellLanguage("zh-CN");

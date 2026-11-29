@@ -388,6 +388,18 @@ try {
   });
   const iframe = dialog.locator('iframe[title="' + packageName + '"]');
   const frame = dialog.frameLocator("iframe");
+  const pageLanguage = page.locator("html");
+  const language = dialog.getByRole("combobox", { name: /^(Language|语言)$/ });
+  const selectLanguage = async (locale) => {
+    await language.click();
+    await page
+      .getByRole("option", {
+        name: locale === "zh-CN" ? "简体中文" : "English",
+        exact: true,
+      })
+      .click();
+    await expect(pageLanguage).toHaveAttribute("lang", locale, wait);
+  };
   const text = frame.getByLabel(/^(Serial data|串口数据)$/);
   const samplesToggle = frame.locator("summary#samples");
   const statisticsToggle = frame.locator("summary#statistics-label");
@@ -473,14 +485,52 @@ try {
   };
 
   const earlier = new Set(subscriptions.keys());
-  await open.click();
-  await expect(dialog).toBeVisible(wait);
+  const openingLocale = await pageLanguage.getAttribute("lang");
+  assert.ok(openingLocale === "en" || openingLocale === "zh-CN");
+  const loadingLocale = openingLocale === "en" ? "zh-CN" : "en";
+  const frameResponse = Promise.withResolvers();
+  let heldFrame = false;
+  await page.route(
+    `**${framePath}`,
+    async (route) => {
+      heldFrame = true;
+      await frameResponse.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  let originalUrl;
+  try {
+    await open.click();
+    await expect(dialog).toBeVisible(wait);
+    await expect.poll(() => heldFrame, wait).toBe(true);
+    originalUrl = await iframe.getAttribute("src");
+    assert.ok(originalUrl?.includes(`.${openingLocale}.`));
+    terminal.phase = "change-language-before-frame-load";
+    await selectLanguage(loadingLocale);
+    assert.equal(policies.length, 0);
+  } finally {
+    frameResponse.resolve();
+  }
   if (chart) {
     await expectCommand("FIRST_SAMPLE_WRITTEN");
     await checkChart([1.25]);
   } else {
     await checkDisplay(fixture.first);
   }
+  const initialViewLocale = mode === "legacy" ? openingLocale : loadingLocale;
+  await expect(frame.locator("html")).toHaveAttribute(
+    "lang",
+    initialViewLocale,
+    wait,
+  );
+  await expect(iframe).toHaveAttribute("src", originalUrl, wait);
+  assert.equal(policies.length, 1);
+  terminal.localeDuringLoad = {
+    opening: openingLocale,
+    workbench: loadingLocale,
+    view: initialViewLocale,
+  };
   await expect(iframe).toHaveAttribute("sandbox", "allow-scripts");
   const isolation = await frame.locator("html").evaluate(() => {
     let parentDocument = false;
@@ -521,20 +571,10 @@ try {
     await observeChartAck(firstReader, "1");
   } else terminal.subscriptions.push(firstReader.id);
   terminal.phase = "change-open-view-language";
-  const originalUrl = await iframe.getAttribute("src");
   const frameRequestCount = policies.length;
-  const language = dialog.getByRole("combobox", { name: /^(Language|语言)$/ });
-  const initialLocale = await frame.locator("html").getAttribute("lang");
-  for (const locale of initialLocale === "zh-CN"
-    ? ["en", "zh-CN"]
-    : ["zh-CN", "en"]) {
-    const zh = locale === "zh-CN";
-    await language.click();
-    await page
-      .getByRole("option", { name: zh ? "简体中文" : "English", exact: true })
-      .click();
-    await expect(page.locator("html")).toHaveAttribute("lang", locale, wait);
-    const viewLocale = mode === "legacy" ? initialLocale : locale;
+  for (const locale of [openingLocale, loadingLocale]) {
+    await selectLanguage(locale);
+    const viewLocale = mode === "legacy" ? openingLocale : locale;
     await expect(frame.locator("html")).toHaveAttribute(
       "lang",
       viewLocale,
