@@ -8,6 +8,7 @@ import type {
   FileReadResult,
   Operation,
   RpcRequest,
+  Target,
 } from "../../packages/contracts/src/generated/types";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { inferProtocol } from "../../packages/plugin-sdk/examples/reference-protocol-learning/infer-protocol";
@@ -104,6 +105,8 @@ async function runLearningInFixture(
   page: Page,
   actionId: string,
   samplesToAnalyze: readonly Buffer[],
+  sourceSessionId = sessionId,
+  sourceSessionEpoch = sessionEpoch,
 ) {
   let completed: Operation | undefined;
   let result: FileReadResult | undefined;
@@ -116,7 +119,14 @@ async function runLearningInFixture(
         request.params.actionId === actionId
       ) {
         const call = request.params;
-        assert.deepEqual(call.target, { hostId, kind: "host", id: hostId });
+        const expected: Target = {
+          hostId,
+          kind: "session",
+          id: sourceSessionId,
+          sessionId: sourceSessionId,
+          sessionEpoch: sourceSessionEpoch,
+        };
+        assert.deepEqual(call.target, expected);
         assert.deepEqual(
           call.params.samples,
           samplesToAnalyze.map((sample) => sample.toString("base64")),
@@ -435,6 +445,8 @@ test("learns variable-length samples on one archive page and reveals their recor
     page,
     builtinProtocolLearningAction,
     input,
+    "learning-replay",
+    session("learning-replay").sessionEpoch,
   );
   await expect(page.locator(".workbench")).toBeVisible();
   await page.evaluate(() => window.workbenchFixture.releaseHost());

@@ -154,8 +154,10 @@ try {
     calls.map(({ samples }) => samples),
     [["pRAB", "pSACzA==", "pTAD3X4="]],
   );
-  assert.equal(calls[0].target.kind, "host");
-  assert.equal(calls[0].target.id, calls[0].target.hostId);
+  assert.equal(calls[0].target.kind, "session");
+  assert.equal(calls[0].target.id, fixture.replaySessionId);
+  assert.equal(calls[0].target.sessionId, fixture.replaySessionId);
+  assert.equal(calls[0].target.sessionEpoch, fixture.replaySessionEpoch);
   assert.ok(replayChecks.length >= 3);
   assert.ok(
     replayChecks.every(

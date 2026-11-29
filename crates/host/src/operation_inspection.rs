@@ -39,7 +39,9 @@ impl Host {
                     | "replay.peer.open"
                     | "replay.peer.submit"
                     | "transfer.file"
-            ) {
+            ) || (record.0.target.kind.as_str() == "session"
+                && crate::node_packages::is_protocol_learning_action(record.0.action_id.as_str()))
+            {
                 match store.operation_source_authority(&record.0.operation_id) {
                     Ok(source) => Some(source),
                     Err(error)
@@ -284,6 +286,8 @@ fn authorize_inspection(
             }
         }
         "session.toolHandoff" => auth.require_control(actor)?,
+        _ if saved_source.is_some()
+            && crate::node_packages::is_protocol_learning_action(action) => {}
         _ if replay => {}
         _ => {
             auth.require(actor, "metadata.read", &operation.target)?;

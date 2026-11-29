@@ -121,7 +121,7 @@ async fn check(host: &Fixture, output: &Path) {
     let query = host.query(
         &host.user,
         "replay.read",
-        replay_target,
+        replay_target.clone(),
         json!({"sessionId":session.session_id,"sessionEpoch":session.session_epoch,
             "maxRecords":"100","maxBytes":"65536","archive":{"kind":"from","record":"1"}}),
     );
@@ -221,7 +221,7 @@ async fn check(host: &Fixture, output: &Path) {
         .get(&host.operator, &id(event["operationId"].as_str().unwrap()))
         .unwrap();
     assert_eq!(learned.action_id.as_str(), ACTION);
-    assert_eq!(learned.target, host.host());
+    assert_eq!(learned.target, replay_target);
     assert_eq!(learned.state, OperationState::Succeeded);
     assert!(learned.dependencies.as_ref().is_some_and(|dependencies| {
         dependencies
@@ -231,14 +231,16 @@ async fn check(host: &Fixture, output: &Path) {
     let Some(ActionResult::Reference(reference)) = &learned.result else {
         panic!("Expected verified plugin result reference");
     };
-    let request = host.query(
-        &host.user,
-        "file.read",
-        host.reference_target(&reference.result_ref),
-        json!({"fileRef":reference.result_ref,"offset":"0","maxBytes":"65536"}),
-    );
+    let read_report = || {
+        RpcRequest::Query(host.query(
+            &host.user,
+            "file.read",
+            host.reference_target(&reference.result_ref),
+            json!({"fileRef":reference.result_ref,"offset":"0","maxBytes":"65536"}),
+        ))
+    };
     let RpcResult::Query(QueryResult::FileRead(file)) =
-        success(raw.request(RpcRequest::Query(request)).await.unwrap())
+        success(raw.request(read_report()).await.unwrap())
     else {
         panic!("Expected verified protocol analysis");
     };
@@ -260,16 +262,54 @@ async fn check(host: &Fixture, output: &Path) {
         format!("{:x}", sha2::Sha256::digest(&download))
     );
 
+    let saved_input: String = rusqlite::Connection::open_with_flags(
+        host.dir.path().join("host-v0/state.sqlite3"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap()
+    .query_row(
+        "SELECT input_json FROM operations WHERE operation_id=?1",
+        [learned.operation_id.as_str()],
+        |row| row.get(0),
+    )
+    .unwrap();
+    let saved_input: Value = serde_json::from_str(&saved_input).unwrap();
+    assert!(saved_input["params"].get("samples").is_none());
+
     host.auth
         .revoke(
             &host.operator,
             RevokeParams {
                 actor_id: learned.actor_id.clone(),
                 permissions: vec!["content.read".into()],
+                targets: vec![authority.clone()],
+            },
+        )
+        .unwrap();
+    host.auth
+        .revoke(
+            &host.operator,
+            RevokeParams {
+                actor_id: host.user.attachment().actor_id.clone(),
+                permissions: vec!["content.read".into()],
                 targets: vec![authority],
             },
         )
         .unwrap();
+    assert_eq!(
+        failure(raw.request(read_report()).await.unwrap()).code,
+        "PERMISSION_DENIED"
+    );
+    let observe = host.query(
+        &host.user,
+        "operation.get",
+        host.host(),
+        json!({"operationId":learned.operation_id}),
+    );
+    assert_eq!(
+        failure(host.user.request(RpcRequest::Query(observe)).await.unwrap()).code,
+        "PERMISSION_DENIED"
+    );
     input.write_all(b"source-revoked\n").await.unwrap();
     drop(input);
     let status = timeout(WAIT, child.wait())
@@ -298,7 +338,7 @@ async fn check(host: &Fixture, output: &Path) {
         "downloadSha256":event["downloadSha256"],
     })).unwrap()).unwrap();
     eprintln!(
-        "paired_protocol_learning archive={digest} distinct=3 length_adjustment=2 evidence=01 source_revoked=true"
+        "paired_protocol_learning archive={digest} distinct=3 length_adjustment=2 evidence=01 source_revoked=true result_denied=true receipt_denied=true samples_ephemeral=true"
     );
     raw.close().await.unwrap();
 }
@@ -364,6 +404,60 @@ async fn record_samples(host: &Fixture) -> (CaptureStatusResult, Target) {
     let capture = host.stop_capture(&owner, &live).await;
     assert_eq!(capture.summary.state, CaptureState::Complete);
     assert!(capture.summary.source_fingerprint.is_some());
+    check_live_source(host, &session).await;
     raw.close().await.unwrap();
     (capture, host.reference_target(&destination))
+}
+
+async fn check_live_source(host: &Fixture, session: &Target) {
+    let client = &host.user;
+    let samples = [
+        CHUNKS[0..2].concat(),
+        CHUNKS[2].to_vec(),
+        CHUNKS[3].to_vec(),
+    ];
+    let mut call = host.call(
+        client,
+        ACTION,
+        session.clone(),
+        json!({"samples":samples.iter().map(|sample| STANDARD.encode(sample)).collect::<Vec<_>>() }),
+    );
+    call.execution_mode = Some(ExecutionMode::Independent);
+    let RpcResult::Operation(accepted) = success(
+        client
+            .request(RpcRequest::Invoke(call.clone()))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("Expected live learning admission");
+    };
+    let settled = host.wait(&accepted.operation, false).await;
+    assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
+    assert_eq!(&settled.target, session);
+    let RpcResult::Operation(replayed) = success(
+        client
+            .request(RpcRequest::Invoke(call.clone()))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("Expected the original live learning receipt");
+    };
+    assert_eq!(replayed.operation.operation_id, settled.operation_id);
+    host.auth
+        .revoke(
+            &host.operator,
+            RevokeParams {
+                actor_id: client.attachment().actor_id.clone(),
+                permissions: vec!["content.read".into()],
+                targets: vec![session.clone()],
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        failure(client.request(RpcRequest::Invoke(call)).await.unwrap()).code,
+        "PERMISSION_DENIED"
+    );
+    println!(
+        "live_protocol_learning session_scope=true same_request=true revoked_same_request_denied=true"
+    );
 }

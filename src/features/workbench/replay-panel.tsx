@@ -384,6 +384,7 @@ export function ReplayPanel({
     learning.target.hostId === learningSource.target.hostId
       ? {
           ...learning,
+          target: learningSource.target,
           invoke: async (input, signal) => {
             await requireLearningSource(signal);
             return learning.invoke(input, signal);

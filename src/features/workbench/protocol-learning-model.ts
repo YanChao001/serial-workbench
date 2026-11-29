@@ -33,7 +33,7 @@ export type ReplayProtocolLearningAccess = ProtocolLearningAccess &
 export function protocolLearningActionFor(catalog: readonly ActionSpec[]) {
   return [builtinProtocolLearningAction, protocolLearningAction].find((id) =>
     catalog.some(
-      (spec) => spec.actionId === id && spec.targetKinds.includes("host"),
+      (spec) => spec.actionId === id && spec.targetKinds.includes("session"),
     ),
   );
 }
@@ -237,6 +237,8 @@ export async function runProtocolLearning(
     completed.target.hostId !== target.hostId ||
     completed.target.kind !== target.kind ||
     completed.target.id !== target.id ||
+    completed.target.sessionId !== target.sessionId ||
+    completed.target.sessionEpoch !== target.sessionEpoch ||
     reference.hostId !== target.hostId ||
     reference.kind !== "plugin_result" ||
     reference.id !== operation.operationId

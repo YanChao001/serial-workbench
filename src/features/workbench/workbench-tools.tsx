@@ -1209,7 +1209,7 @@ export function WorkbenchTools({
       learningAction && connection?.hostTarget.hostId === target.hostId
         ? {
             actionId: learningAction,
-            target: connection.hostTarget,
+            target,
             invoke,
             readFile: host.readFile,
             waitForOperation: host.waitForOperation,

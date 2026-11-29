@@ -26,13 +26,29 @@ impl FileService {
         {
             return Err(denied());
         }
-        self.auth.require(actor, permission, &operation.target)?;
+        let authority =
+            if crate::node_packages::is_protocol_learning_action(operation.action_id.as_str())
+                && operation.target.kind.as_str() == "session"
+            {
+                self.store
+                    .operation_source_authority(&id)
+                    .map_err(|error| {
+                        if error.code == "SOURCE_AUTHORITY_UNAVAILABLE" {
+                            denied()
+                        } else {
+                            error
+                        }
+                    })?
+            } else {
+                operation.target
+            };
+        self.auth.require(actor, permission, &authority)?;
         if crate::node_packages::is_uart_waveform_action(operation.action_id.as_str())
-            && operation.target.kind.as_str() == "file"
+            && authority.kind.as_str() == "file"
         {
             let params = params.as_ref().ok_or_else(denied)?;
             let source = crate::node_packages::uart_waveform_source(params)?.ok_or_else(denied)?;
-            if source.host_id != operation.target.host_id || source.id != operation.target.id {
+            if source.host_id != authority.host_id || source.id != authority.id {
                 return Err(denied());
             }
             self.require_inspection_reference(&source, actor, permission)?;
@@ -50,7 +66,7 @@ impl FileService {
         {
             return Err(changed());
         }
-        Ok(Some(operation.target))
+        Ok(Some(authority))
     }
     pub(super) fn read_plugin_result(
         &self,

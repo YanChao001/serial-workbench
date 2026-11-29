@@ -235,7 +235,9 @@ test("registers the explicit-input action and validates the result against the p
     validateNodePackageManifest(manifest),
     JSON.stringify(validateNodePackageManifest.errors),
   );
-  assert.deepEqual(manifest.permissions.hostApi, []);
+  assert.deepEqual(manifest.permissions.hostApi, [
+    { permissions: ["content.read"], targetKinds: ["host", "session"] },
+  ]);
   assert.deepEqual(manifest.permissions.externalTools, []);
   const [spec] = manifest.contributes.actions;
   const ajv = new Ajv();

@@ -652,6 +652,14 @@ impl CaptureApi {
     pub(crate) fn owns_replay(&self, id: &Id) -> bool {
         self.replays.owns(id)
     }
+    pub(crate) fn replay_read_authority(
+        &self,
+        target: &Target,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<Target> {
+        self.replays
+            .authorization_target(target, actor, "content.read")
+    }
     pub(crate) fn memory_usage(&self) -> crate::capture::CaptureMemory {
         self.captures.memory_usage()
     }

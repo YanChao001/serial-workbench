@@ -182,6 +182,7 @@ pub(super) fn durable_input(action: &Id, input: Vec<u8>) -> HostResult<Vec<u8>> 
         "capture.start" => "redactionRules",
         crate::node_packages::TRUSTED_SCRIPT_ACTION => "source",
         action if crate::node_packages::is_uart_waveform_action(action) => "captureBase64",
+        action if crate::node_packages::is_protocol_learning_action(action) => "samples",
         _ => return Ok(input),
     };
     let mut value: serde_json::Value = serde_json::from_slice(&input).map_err(|_| unavailable())?;
@@ -361,17 +362,24 @@ impl Database {
         call: &Call,
         digest: &Digest,
         plugin: &super::plugin_operations::PluginOperation,
-        startup_revisions: Option<[(Id, U64); 2]>,
+        admission: super::PluginAdmission,
         commit: impl FnOnce(Transaction<'_>) -> HostResult<()>,
     ) -> HostResult<Acceptance> {
         plugin.validate_call(call)?;
-        self.accept_with_metadata(actor, call, digest, None, Some(plugin), |transaction| {
-            if let Some(selection) = &call.workspace_startup {
-                let revisions = startup_revisions.ok_or_else(unavailable)?;
-                check_workspace_startup(&transaction, selection, &revisions)?;
-            }
-            commit(transaction)
-        })
+        self.accept_with_metadata(
+            actor,
+            call,
+            digest,
+            admission.source.as_ref(),
+            Some(plugin),
+            |transaction| {
+                if let Some(selection) = &call.workspace_startup {
+                    let revisions = admission.startup_revisions.ok_or_else(unavailable)?;
+                    check_workspace_startup(&transaction, selection, &revisions)?;
+                }
+                commit(transaction)
+            },
+        )
     }
     fn accept_with_metadata(
         &mut self,

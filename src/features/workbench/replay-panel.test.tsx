@@ -714,7 +714,19 @@ it("checks replay authority before submitting samples and discards a late learni
   );
   const target = { hostId: "host", kind: "host", id: "host" };
   const actionId = "swb.builtin.protocol-learning.infer";
-  const accepted = { ...operation("replay-learn"), target, actionId };
+  const replaySession = session("replay");
+  const replayTarget = {
+    hostId: "host",
+    kind: "session",
+    id: replaySession.sessionId,
+    sessionId: replaySession.sessionId,
+    sessionEpoch: replaySession.sessionEpoch,
+  };
+  const accepted = {
+    ...operation("replay-learn"),
+    target: replayTarget,
+    actionId,
+  };
   let complete = () => {};
   const waitForOperation = vi.fn<
     ReplayProtocolLearningAccess["waitForOperation"]
@@ -842,6 +854,10 @@ it("checks replay authority before submitting samples and discards a late learni
   allowed = true;
   fireEvent.click(analyze);
   await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
+  expect(invoke).toHaveBeenCalledWith(
+    expect.objectContaining({ target: replayTarget }),
+    expect.any(AbortSignal),
+  );
   allowed = false;
   await act(async () => complete());
   await dialog.findByRole("alert");

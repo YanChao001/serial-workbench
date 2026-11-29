@@ -13,7 +13,9 @@
   "platformResources": [],
   "activation": ["startup"],
   "permissions": {
-    "hostApi": [],
+    "hostApi": [
+      { "permissions": ["content.read"], "targetKinds": ["host", "session"] }
+    ],
     "executionPurposes": ["protocol-learning"],
     "externalTools": []
   },
@@ -233,9 +235,9 @@
             }
           ]
         },
-        "targetKinds": ["host"],
+        "targetKinds": ["host", "session"],
         "executionLocation": "resource_host",
-        "permissions": [],
+        "permissions": ["content.read"],
         "stateScopes": [],
         "eventTypes": [],
         "cancellation": "cooperative",

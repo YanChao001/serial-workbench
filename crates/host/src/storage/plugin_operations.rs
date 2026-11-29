@@ -118,6 +118,12 @@ impl PluginResult {
         Ok(result)
     }
 }
+#[derive(Default)]
+pub(crate) struct PluginAdmission {
+    pub source: Option<Target>,
+    pub startup_revisions: Option<[(Id, U64); 2]>,
+}
+
 impl Store {
     pub(crate) fn accept_plugin(
         &self,
@@ -125,16 +131,11 @@ impl Store {
         call: &Call,
         digest: &Digest,
         plugin: &PluginOperation,
-        startup_revisions: Option<[(Id, U64); 2]>,
+        admission: PluginAdmission,
     ) -> HostResult<Acceptance> {
-        self.accept_plugin_with_commit(
-            actor,
-            call,
-            digest,
-            plugin,
-            startup_revisions,
-            |transaction| transaction.commit().map_err(|_| unavailable()),
-        )
+        self.accept_plugin_with_commit(actor, call, digest, plugin, admission, |transaction| {
+            transaction.commit().map_err(|_| unavailable())
+        })
     }
 
     pub(crate) fn accept_plugin_with_commit(
@@ -143,13 +144,13 @@ impl Store {
         call: &Call,
         digest: &Digest,
         plugin: &PluginOperation,
-        startup_revisions: Option<[(Id, U64); 2]>,
+        admission: PluginAdmission,
         commit: impl FnOnce(rusqlite::Transaction<'_>) -> HostResult<()> + Send + 'static,
     ) -> HostResult<Acceptance> {
         let (actor, call, digest, plugin) =
             (actor.clone(), call.clone(), digest.clone(), plugin.clone());
         let result = self.request(move |database| {
-            database.accept_plugin(&actor, &call, &digest, &plugin, startup_revisions, commit)
+            database.accept_plugin(&actor, &call, &digest, &plugin, admission, commit)
         })?;
         if matches!(result, Acceptance::New(_)) {
             self.publish_operation_change();
