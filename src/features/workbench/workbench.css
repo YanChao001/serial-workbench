@@ -1905,11 +1905,11 @@
   font-size: 0.8rem;
 }
 .workbench-dialog-body:has(.workbench-command-editor),
-.workbench-dialog-body:has([data-state="active"] .workbench-batch-transfer) {
+.workbench-dialog-body:has([data-state="active"] .workbench-file-protocol) {
   scroll-padding-block-end: calc(2 * var(--workbench-control-size) + 1.75rem);
 }
 .workbench-command-editor > .workbench-tool-footer,
-.workbench-batch-transfer > .workbench-tool-footer {
+.workbench-file-protocol > .workbench-tool-footer {
   position: sticky;
   z-index: 1;
   inset-block-end: 0;

@@ -1583,6 +1583,30 @@ export const en = {
   "workbench.tools.editedWhileSaving": "New changes need saving",
   "workbench.tools.transferOptions": "File transfer options",
   "workbench.xmodem.raw": "Raw stream",
+  "workbench.zmodem.startSend": "Send with ZMODEM",
+  "workbench.zmodem.startReceive": "Receive with ZMODEM",
+  "workbench.zmodem.unavailable": "Open a writable byte stream to use ZMODEM.",
+  "workbench.zmodem.invalidName":
+    "Use an ASCII file name without spaces, paths, or reserved device names.",
+  "workbench.zmodem.prefix": "Previous partial file (optional)",
+  "workbench.zmodem.pickPrefix": "Choose partial file",
+  "workbench.zmodem.removePrefix": "Remove partial file",
+  "workbench.zmodem.prefixHint":
+    "The peer verifies the selected prefix before resuming. The completed file is saved separately.",
+  "workbench.zmodem.resumed": "Resumed at byte {offset} · Completed {bytes}",
+  "workbench.zmodem.tooLarge": "ZMODEM supports files up to 64 MiB.",
+  "workbench.zmodem.retryLimit":
+    "The peer did not confirm the ZMODEM transfer. Check the connection and try again.",
+  "workbench.zmodem.peerCancelled": "The peer stopped the ZMODEM transfer.",
+  "workbench.zmodem.badFrame": "The peer sent an invalid ZMODEM frame.",
+  "workbench.zmodem.badCheck": "The ZMODEM checksum did not match.",
+  "workbench.zmodem.packetLimit":
+    "The peer exceeded the negotiated packet size.",
+  "workbench.zmodem.position": "The peer sent an invalid file offset.",
+  "workbench.zmodem.length": "The ZMODEM file length did not match.",
+  "workbench.zmodem.unsupported":
+    "The peer requested an unsupported ZMODEM option.",
+  "workbench.zmodem.skipped": "The peer skipped the file.",
   "workbench.ymodem.startSend": "Send batch with YMODEM",
   "workbench.ymodem.startReceive": "Receive batch with YMODEM",
   "workbench.ymodem.sources": "Files in send order",

@@ -9,13 +9,13 @@ const RECEIVE: &str = "swb.builtin.file-protocol.xmodem-receive";
 const SEND_BATCH: &str = "swb.builtin.file-protocol.ymodem-send";
 const RECEIVE_BATCH: &str = "swb.builtin.file-protocol.ymodem-receive";
 
-struct Peer {
+pub(super) struct Peer {
     rx: Arc<Mutex<VecDeque<Vec<u8>>>>,
-    probe: Arc<support::Probe>,
+    pub(super) probe: Arc<support::Probe>,
 }
 
 impl Peer {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let rx = Arc::new(Mutex::new(VecDeque::<Vec<u8>>::new()));
         let incoming = rx.clone();
         let probe = Arc::new(support::Probe {
@@ -36,11 +36,11 @@ impl Peer {
         Self { rx, probe }
     }
 
-    fn send(&self, bytes: impl Into<Vec<u8>>) {
+    pub(super) fn send(&self, bytes: impl Into<Vec<u8>>) {
         self.rx.lock().unwrap().push_back(bytes.into());
     }
 
-    async fn received(&self, index: usize) -> Vec<u8> {
+    pub(super) async fn received(&self, index: usize) -> Vec<u8> {
         timeout(Duration::from_secs(7), async {
             loop {
                 if let Some((_, bytes, _)) = self.probe.writes.lock().unwrap().get(index) {
@@ -302,7 +302,9 @@ fn batch_header(name: &str, length: usize) -> Vec<u8> {
     frame(0, 128, &payload)
 }
 
-async fn open_protocol_session(fixture: &Fixture) -> (HostClient, Target, Option<Digest>) {
+pub(super) async fn open_protocol_session(
+    fixture: &Fixture,
+) -> (HostClient, Target, Option<Digest>) {
     let client = &fixture.client;
     let mut control_options = ConnectOptions::new(
         fixture.dir.path().to_path_buf(),
@@ -553,7 +555,7 @@ fn partial_file_exists(parent: &std::path::Path) -> bool {
     has_pending_file(parent, ".xmodem-pending-")
 }
 
-fn has_pending_file(parent: &std::path::Path, prefix: &str) -> bool {
+pub(super) fn has_pending_file(parent: &std::path::Path, prefix: &str) -> bool {
     std::fs::read_dir(parent).unwrap().any(|entry| {
         entry
             .unwrap()
@@ -563,7 +565,7 @@ fn has_pending_file(parent: &std::path::Path, prefix: &str) -> bool {
     })
 }
 
-async fn register(
+pub(super) async fn register(
     fixture: &Fixture,
     operator: &HostClient,
     path: &std::path::Path,
@@ -610,7 +612,7 @@ async fn register(
     reference
 }
 
-async fn cursor(
+pub(super) async fn cursor(
     fixture: &Fixture,
     raw: &serial_workbench_client::RawConnection,
     session: &Target,

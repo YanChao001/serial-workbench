@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.builtin.file-protocol",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "Serial File Protocols",
-  "description": "Transfer registered files through XMODEM and YMODEM with exclusive session ownership.",
+  "description": "Transfer registered files through XMODEM, YMODEM and ZMODEM with exclusive session ownership.",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE"],
   "hostProtocolVersion": "0.1",
@@ -512,6 +512,257 @@
                 }
               },
               "required": ["outcome", "errorCode", "dataBytes", "files"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "fileTransfer"
+        }
+      },
+      {
+        "actionId": "swb.builtin.file-protocol.zmodem-send",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sourceRef": {
+              "type": "object",
+              "properties": {
+                "hostId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "const": "file"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["hostId", "kind", "id", "revision"],
+              "additionalProperties": false
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            }
+          },
+          "required": ["sourceRef", "name", "startEventSeq"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "dataBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "resumedFrom": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["outcome", "name", "dataBytes", "resumedFrom"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "type": "string",
+                  "enum": [
+                    "ZMODEM_TIMEOUT",
+                    "ZMODEM_PEER_CANCELLED",
+                    "ZMODEM_BAD_FRAME",
+                    "ZMODEM_BAD_CHECK",
+                    "ZMODEM_PACKET_LIMIT",
+                    "ZMODEM_RETRY_LIMIT",
+                    "ZMODEM_BAD_POSITION",
+                    "ZMODEM_FILE_NAME",
+                    "ZMODEM_FILE_LENGTH",
+                    "ZMODEM_UNSUPPORTED_FRAME",
+                    "ZMODEM_PEER_ABORTED",
+                    "ZMODEM_PEER_SKIPPED"
+                  ]
+                }
+              },
+              "required": ["outcome", "errorCode"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "fileTransfer"
+        }
+      },
+      {
+        "actionId": "swb.builtin.file-protocol.zmodem-receive",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "targetRef": {
+              "type": "object",
+              "properties": {
+                "hostId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "const": "file"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["hostId", "kind", "id", "revision"],
+              "additionalProperties": false
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            },
+            "prefixRef": {
+              "type": "object",
+              "properties": {
+                "hostId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "const": "file"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["hostId", "kind", "id", "revision"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["targetRef", "startEventSeq"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "dataBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "resumedFrom": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "fileId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "outcome",
+                "name",
+                "dataBytes",
+                "resumedFrom",
+                "fileId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "type": "string",
+                  "enum": [
+                    "ZMODEM_TIMEOUT",
+                    "ZMODEM_PEER_CANCELLED",
+                    "ZMODEM_BAD_FRAME",
+                    "ZMODEM_BAD_CHECK",
+                    "ZMODEM_PACKET_LIMIT",
+                    "ZMODEM_RETRY_LIMIT",
+                    "ZMODEM_BAD_POSITION",
+                    "ZMODEM_FILE_NAME",
+                    "ZMODEM_FILE_LENGTH",
+                    "ZMODEM_UNSUPPORTED_FRAME",
+                    "ZMODEM_PEER_ABORTED",
+                    "ZMODEM_PEER_SKIPPED"
+                  ]
+                },
+                "fileId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": ["outcome", "errorCode"],
               "additionalProperties": false
             }
           ]

@@ -369,6 +369,8 @@ import type {
   YmodemReceiveParams,
   YmodemSendParams,
   YmodemSourceFile,
+  ZmodemReceiveParams,
+  ZmodemSendParams,
 } from "./types.ts";
 export declare function validateAccent(value: unknown): value is Accent;
 export declare function validateActionCheckParams(
@@ -1337,3 +1339,9 @@ export declare function validateYmodemSendParams(
 export declare function validateYmodemSourceFile(
   value: unknown,
 ): value is YmodemSourceFile;
+export declare function validateZmodemReceiveParams(
+  value: unknown,
+): value is ZmodemReceiveParams;
+export declare function validateZmodemSendParams(
+  value: unknown,
+): value is ZmodemSendParams;

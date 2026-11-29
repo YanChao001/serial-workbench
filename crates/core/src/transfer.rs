@@ -30,6 +30,29 @@ pub struct YmodemReceiveParams {
     pub start_event_seq: U64,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ZmodemSendParams {
+    pub source_ref: ObjectRef,
+    pub name: String,
+    pub start_event_seq: U64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ZmodemReceiveParams {
+    pub target_ref: ObjectRef,
+    pub start_event_seq: U64,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "ObjectRef")]
+    #[specta(type=ObjectRef, optional)]
+    pub prefix_ref: Option<ObjectRef>,
+}
+
 /// 已经实际发布的文件。后续文件取消或失败时仍保留这些回执。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -85,6 +108,22 @@ pub enum NodeProtocolFileRequest {
     },
     SelectSource {
         ordinal: U64,
+    },
+    DescribePrefix,
+    ReadPrefix {
+        offset: U64,
+        max_bytes: U64,
+    },
+    OpenResumableDestination {
+        resumed_from: U64,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::identity::non_null_option"
+        )]
+        #[schemars(with = "U64")]
+        #[specta(type=U64, optional)]
+        expected_bytes: Option<U64>,
     },
     OpenDestination {
         name: String,

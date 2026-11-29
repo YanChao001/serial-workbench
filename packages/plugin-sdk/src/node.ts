@@ -45,6 +45,8 @@ export type {
   YmodemReceiveParams,
   YmodemSendParams,
   YmodemSourceFile,
+  ZmodemReceiveParams,
+  ZmodemSendParams,
 } from "@serial-workbench/contracts";
 
 /** 子身份、调用者和执行模式由 Host 与任务桥持有，插件只提供业务意图。 */

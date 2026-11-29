@@ -70,7 +70,7 @@ export function YmodemTransfer(props: FileProtocolProps) {
   }
 
   return (
-    <div className="workbench-batch-transfer grid min-w-0 gap-2">
+    <div className="workbench-file-protocol grid min-w-0 gap-2">
       {disabled && <p role="status">{t("workbench.ymodem.unavailable")}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <span id={id + "-direction"}>{t("workbench.xmodem.direction")}</span>

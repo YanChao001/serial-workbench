@@ -33,6 +33,8 @@ pub(crate) const XMODEM_SEND: &str = "swb.builtin.file-protocol.xmodem-send";
 pub(crate) const XMODEM_RECEIVE: &str = "swb.builtin.file-protocol.xmodem-receive";
 pub(crate) const YMODEM_SEND: &str = "swb.builtin.file-protocol.ymodem-send";
 pub(crate) const YMODEM_RECEIVE: &str = "swb.builtin.file-protocol.ymodem-receive";
+pub(crate) const ZMODEM_SEND: &str = "swb.builtin.file-protocol.zmodem-send";
+pub(crate) const ZMODEM_RECEIVE: &str = "swb.builtin.file-protocol.zmodem-receive";
 pub(crate) fn is_protocol_learning_action(action: &str) -> bool {
     matches!(
         action,

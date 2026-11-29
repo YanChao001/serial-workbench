@@ -13,11 +13,20 @@ import {
   type XmodemReport,
 } from "./xmodem.ts";
 import { receiveYmodem, sendYmodem } from "./ymodem.ts";
+import {
+  receiveZmodem,
+  sendZmodem,
+  zmodemPrefixCrc,
+  ZmodemTransferError,
+} from "./zmodem.ts";
+import { ZmodemWireError } from "./zmodem-wire.ts";
 
 export const sendAction = "swb.builtin.file-protocol.xmodem-send";
 export const receiveAction = "swb.builtin.file-protocol.xmodem-receive";
 export const sendBatchAction = "swb.builtin.file-protocol.ymodem-send";
 export const receiveBatchAction = "swb.builtin.file-protocol.ymodem-receive";
+export const sendZmodemAction = "swb.builtin.file-protocol.zmodem-send";
+export const receiveZmodemAction = "swb.builtin.file-protocol.zmodem-receive";
 
 async function batchLimits(task: NodeTaskContext) {
   const limit = await task.files.protocol({ kind: "describe" });
@@ -70,13 +79,17 @@ function report(result: XmodemReport) {
   };
 }
 
-function sourceReader(task: NodeTaskContext, size: number) {
+function sourceReader(
+  task: NodeTaskContext,
+  size: number,
+  kind: "read" | "read_prefix" = "read",
+) {
   return {
     size,
     async read(offset: number, length: number, signal: AbortSignal) {
       signal.throwIfAborted();
       const chunk = await task.files.protocol({
-        kind: "read",
+        kind,
         offset: String(offset),
         maxBytes: String(length),
       });
@@ -90,8 +103,9 @@ function sourceReader(task: NodeTaskContext, size: number) {
 function destinationWriter(
   task: NodeTaskContext,
   onPublished: (id: string, length: string) => void,
+  initialLength = 0,
 ) {
-  let length = 0;
+  let length = initialLength;
   return {
     async append(bytes: Uint8Array, signal: AbortSignal) {
       signal.throwIfAborted();
@@ -295,10 +309,150 @@ async function receiveBatch(
   }
 }
 
+function zmodemFailure(cause: unknown, task: NodeTaskContext) {
+  task.signal.throwIfAborted();
+  if (
+    !(cause instanceof ZmodemTransferError) &&
+    !(cause instanceof ZmodemWireError)
+  )
+    throw cause;
+  return { outcome: "failed", errorCode: cause.code };
+}
+
+async function sendResumable(
+  call: Readonly<Call>,
+  task: NodeTaskContext,
+): Promise<QueryValue> {
+  const name = call.params.name;
+  if (typeof name !== "string") throw new Error("Invalid ZMODEM file name");
+  try {
+    const result = await onSession(call, task, async (channel) => {
+      const file = await task.files.protocol({ kind: "describe" });
+      if (file.kind !== "source")
+        throw new Error("The task has no ZMODEM source");
+      return sendZmodem(
+        channel,
+        { ...sourceReader(task, Number(file.length)), name },
+        {
+          signal: task.signal,
+          onProgress(completed) {
+            task.progress.report({
+              completed: String(completed),
+              total: file.length,
+              unit: "bytes",
+            });
+          },
+        },
+      );
+    });
+    return {
+      outcome: "completed",
+      name: result.name,
+      dataBytes: String(result.dataBytes),
+      resumedFrom: String(result.resumedFrom),
+    };
+  } catch (cause) {
+    return zmodemFailure(cause, task);
+  }
+}
+
+async function receiveResumable(
+  call: Readonly<Call>,
+  task: NodeTaskContext,
+): Promise<QueryValue> {
+  let fileId: string | undefined;
+  try {
+    const result = await onSession(call, task, async (channel) => {
+      const target = await task.files.protocol({ kind: "describe" });
+      if (target.kind !== "destination")
+        throw new Error("The task has no ZMODEM destination");
+      return receiveZmodem(
+        channel,
+        {
+          maximumBytes: Number(target.maximumBytes),
+          async prepare(file, signal) {
+            signal.throwIfAborted();
+            let prefix: { length: number; crc: number } | undefined;
+            if (call.params.prefixRef !== undefined) {
+              const bound = await task.files.protocol({
+                kind: "describe_prefix",
+              });
+              if (bound.kind !== "source")
+                throw new Error("The task has no ZMODEM prefix");
+              const length = Number(bound.length);
+              if (
+                length > 0 &&
+                length <= (file.size ?? Number(target.maximumBytes))
+              ) {
+                const crc = await zmodemPrefixCrc(
+                  sourceReader(task, length, "read_prefix"),
+                  length,
+                  signal,
+                );
+                prefix = { length, crc };
+              }
+            }
+            return {
+              prefix,
+              async open(resumedFrom, signal) {
+                signal.throwIfAborted();
+                const opened = await task.files.protocol({
+                  kind: "open_resumable_destination",
+                  resumedFrom: String(resumedFrom),
+                  ...(file.size === undefined
+                    ? {}
+                    : { expectedBytes: String(file.size) }),
+                });
+                if (
+                  opened.kind !== "appended" ||
+                  opened.length !== String(resumedFrom)
+                )
+                  throw new Error(
+                    "The Host did not open the ZMODEM destination",
+                  );
+                return destinationWriter(
+                  task,
+                  (id) => {
+                    fileId = id;
+                  },
+                  resumedFrom,
+                );
+              },
+            };
+          },
+        },
+        {
+          signal: task.signal,
+          onProgress(completed) {
+            task.progress.report({
+              completed: String(completed),
+              unit: "bytes",
+            });
+          },
+        },
+      );
+    });
+    if (fileId === undefined)
+      throw new Error("The ZMODEM destination has no publication receipt");
+    return {
+      outcome: "completed",
+      name: result.name,
+      fileId,
+      dataBytes: String(result.dataBytes),
+      resumedFrom: String(result.resumedFrom),
+    };
+  } catch (cause) {
+    const result = zmodemFailure(cause, task);
+    return fileId === undefined ? result : { ...result, fileId };
+  }
+}
+
 export const register: NodeRegister = (context) => {
   context.actions.register(sendAction, send);
   context.actions.register(receiveAction, receive);
   context.actions.register(sendBatchAction, sendBatch);
   context.actions.register(receiveBatchAction, receiveBatch);
+  context.actions.register(sendZmodemAction, sendResumable);
+  context.actions.register(receiveZmodemAction, receiveResumable);
   return () => {};
 };
