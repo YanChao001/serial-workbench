@@ -1507,6 +1507,16 @@ Windows 代码候选 `b1dd662a` 的 0.4.0 签名包 SHA-256 为 `04c6b44746a05d9
 
 运行 `pnpm test:ui e2e/browser/zmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`。核对窄窗等待与直接接收入口、目标选择后的焦点及等待和解除的操作标识。真实原生窗口、独立串口对端、适用平台和正式发行沿用此场景验收。
 
+### ASCII 文本文件发送（XFER-02）
+
+Windows 代码候选 `3de64c10be95e0492b1222ed02fcdc2feda6a7ea` 的随包 0.5.0 归档 SHA-256 为 `4094668d37ac5a27ca77bbac20b256ec4f05277eb67fd3287fbfdb3e5cb7921a`。通过 33 项协议、5 项随包原生 Host 和 1 项独占租约回归、8 项签名归档与升级、214 项定向 Vitest 和 12 项无头 Chromium。TypeScript、SDK 夹具类型、定向 lint、Host 契约和桌面及 Web 前端构建通过。测试命令、截图和摘要见本机 `.cache/ascii-file-transfer/candidate-receipt.json`。 [交付 PR #132](https://github.com/YanChao001/serial-workbench/pull/132)
+
+在可写流会话的「文件传输」切到「ASCII」。先让独立对端准备接收文本，再选文件、保留或选择行尾、输入字节速率及行间等待。选文件、修改参数和切换页签时，检查对端无写入。按「用 ASCII 发送」后逐字节对照 CR、LF、CRLF、跨 4096 字节读块和无末行换行。按「停止」时查看同一操作的取消回执和对端已接收字节，待终态后从工作台发送一笔普通字节。独立对端分别记录接收量和实测间隔，Host 回执呈现本地已接受字节及对端未确认。
+
+运行 `node --test scripts/ascii-transfer.test.mjs scripts/xmodem.test.mjs scripts/ymodem.test.mjs scripts/zmodem-wire.test.mjs scripts/zmodem-arm.test.mjs`。用固定 Node 26.13.0 及本机运行时资源运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_ -- --ignored --nocapture --test-threads=1`。Windows 独立流对端收到确切的 `A\nB\nC\nD`，在配置 100 字节/秒和 500 毫秒行间等待后，首两次写入实测相隔 615 毫秒。带高位字节的文件在源偏移 3 返回错误，保留 Host 已接受的 3 字节。另一次在行间等待取消，保留 2 字节，核对无迟到写入且普通发送有回执。
+
+运行 `pnpm test:ui e2e/browser/ascii-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/zmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`，核对显式开始、宽窄窗、翻译、焦点和相邻模式。软件账本保留进行中，接续 Kermit、隔离原生文件选择器和其他适用平台。实机以独立串口接收端和相同样本留档，发行按正式安装包复验。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。
