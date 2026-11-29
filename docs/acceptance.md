@@ -1527,6 +1527,14 @@ Windows 代码候选 `d5a301c513e114a62293e6fa42c512e14201f050` 的 0.6.0 签名
 
 运行 `pnpm test:ui e2e/browser/kermit-transfer.spec.ts e2e/browser/ascii-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/zmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`。对照两方向、宽窄窗、名称校验、用户明确开始和选择器焦点。实际系统选择器、其他适用平台、物理串口和正式发行沿用同一范围分别复验。
 
+### 设备回读摘要比对（XFER-05）
+
+Windows 代码候选 `30d5f07fecd00774ec3220ad291d073e71a4c607` 的 0.7.0 签名归档 SHA-256 为 `83d5bc8ba540e3f4e6a62dbebddedecb25fd0eaec2ed493e12ef7f24205c4292`，可从源码重建的入口模块 SHA-256 为 `b6e5379144b47ae81e1060acf93b5c4ab949a6e487a8b802c2384090842d8e78`。41 项协议及摘要、7 项原生签名 Host、1 项独占租约、8 项签名包与升级、215 项定向 Vitest 和 16 项无头 Chromium 通过。日志、宽窄截图和候选校验见 `.cache/transfer-readback-verification/candidate-receipt.json`。 [交付 PR #134](https://github.com/YanChao001/serial-workbench/pull/134)
+
+运行 `node --test scripts/transfer-readback.test.mjs` 验证 MD5、SHA-256、CRC-32 的已知向量、分块边界、短读和取消。用固定 Node 26.13.0 运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_readback -- --ignored --nocapture --test-threads=1`。同一会话向独立流对端发送 6 个字节并等待最终确认，再通过两次 Kermit 接收保存匹配和等长但不同内容的样本。校验绑定两次原操作 ID、会话和确切文件。核对撤去回读内容权限后请求被拒、回执互换被拒、改变源文件版本后校验失败且无摘要结果，校验期间零新增 TX。
+
+运行 `pnpm test:ui e2e/browser/transfer-readback.spec.ts --workers=1`，核对英文宽窗的并排证据选择、中文深色窄窗的换行和键盘算法选择。定向组件测试覆盖实际提交、两份来源摘要、早期回读和不同会话过滤，以及改选算法后清除活动摘要。继续验收允许重写的设备适配、显式启用后的有限重传、重传后二次比对、隔离原生工作台、其他适用平台、物理串口及正式发行。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。
