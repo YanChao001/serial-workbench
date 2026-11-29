@@ -8,7 +8,7 @@
 
 ### 本机接续点
 
-PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段共用精确解码、唯一反解、范围外标记、图表回指和自动化条件。无头工作台以 137 位物理值构造并读回 64 位最大无符号码。原生 Host 冷启动以固定 Node 26.13.0 装载字段包 0.5.0 与首方自动化 0.1.11，核对真实编解码。专用标定扩展、其他适用平台、独立设备与发行仍待验。 [字段标定专项](./acceptance.md#字段标定proto-16)
+PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段共用精确解码、唯一反解、范围外标记、图表回指和自动化条件。无头工作台以 137 位物理值构造并读回 64 位最大无符号码。原生 Host 冷启动以固定 Node 26.13.0 装载字段包 0.5.0 与首方自动化 0.1.11，核对真实编解码。专用标定扩展、其他适用平台、独立设备与发行仍待验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [交付 PR #118](https://github.com/YanChao001/serial-workbench/pull/118)
 
 PROTO-12、FUT-05 的真实配对回放收据位于 `.cache/protocol-learning/paired-replay-candidate-receipt.json`，候选为 `feature/protocol-learning@2d5a3e5`。DIAG-08 的首方冷启动、签名参考包和 M3 金样在 `feature/uart-waveform-import@ba5f443` 验过，收据在 `.cache/uart-waveform/cold-start-candidate-receipt.json`。两组候选的原生文件对话框、其他适用平台和正式发行待验，DIAG-08 另需现场仪器。
 
