@@ -23,6 +23,8 @@ mod million_row_workload;
 mod operation_source_host;
 #[path = "support/polynomial_calibration_host.rs"]
 mod polynomial_calibration_host;
+#[path = "support/protocol_learning_browser.rs"]
+mod protocol_learning_browser;
 #[path = "support/replay_search_host.rs"]
 mod replay_search_host;
 mod support;

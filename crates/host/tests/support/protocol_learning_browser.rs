@@ -1,0 +1,369 @@
+use super::*;
+use serial_workbench_host::node_runtime::{NodeRuntimeLimits, verify_node_runtime};
+use std::{path::Path, path::PathBuf, process::Stdio, sync::atomic::AtomicBool};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    time::timeout,
+};
+
+const PACKAGE: &str = "swb.builtin.protocol-learning";
+const ACTION: &str = "swb.builtin.protocol-learning.infer";
+const CHUNKS: &[&[u8]] = &[
+    &[0xa5, 0x10],
+    &[1],
+    &[0xa5, 0x20, 2, 0xcc],
+    &[0xa5, 0x30, 3, 0xdd, 0x7e],
+];
+const WAIT: Duration = Duration::from_secs(30);
+
+#[tokio::test]
+#[ignore = "Requires built web assets, Chromium and SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn paired_browser_learns_from_a_sealed_replay_with_the_signed_host() {
+    let runtime = tokio::task::spawn_blocking(|| {
+        let root = PathBuf::from(
+            std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").expect("Verified fixed Node runtime"),
+        );
+        verify_node_runtime(
+            &root,
+            &NodeRuntimeLimits::default(),
+            &AtomicBool::new(false),
+        )
+        .unwrap()
+    })
+    .await
+    .unwrap();
+    let output = PathBuf::from(
+        std::env::var_os("SWB_TEST_PROTOCOL_LEARNING_OUTPUT").expect("Learning evidence directory"),
+    );
+    std::fs::create_dir_all(&output).unwrap();
+    let host = Fixture::with_runtime(true, Some(runtime)).await;
+    use futures_util::FutureExt;
+    let result = std::panic::AssertUnwindSafe(check(&host, &output))
+        .catch_unwind()
+        .await;
+    host.finish().await;
+    if let Err(failure) = result {
+        std::panic::resume_unwind(failure);
+    }
+}
+
+async fn check(host: &Fixture, output: &Path) {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let assets = repository
+        .join("dist-web")
+        .canonicalize()
+        .expect("Build dist-web");
+    let settings = serial_workbench_host::settings::SettingsService::new(host.store.clone());
+    let current = settings.read().unwrap();
+    settings
+        .save(
+            current.revision,
+            SharedSettings {
+                language: Language::En,
+                ..current.value
+            },
+        )
+        .unwrap();
+    let descriptor: Value = serde_json::from_str(include_str!(
+        "../../resources/node-packages/protocol-learning.json"
+    ))
+    .unwrap();
+    let digest = Digest::try_from(descriptor["archiveSha256"].as_str().unwrap()).unwrap();
+    timeout(WAIT, async {
+        loop {
+            let request = host.query(
+                &host.control,
+                "node.packages.runtime",
+                host.host(),
+                json!({"id":PACKAGE}),
+            );
+            let RpcResult::Query(QueryResult::NodePackageRuntime(runtime)) = success(
+                host.control
+                    .request(RpcRequest::Query(request))
+                    .await
+                    .unwrap(),
+            ) else {
+                panic!("Expected protocol learning runtime state");
+            };
+            assert_ne!(
+                runtime.phase,
+                NodePackageRuntimePhase::Failed,
+                "{runtime:?}"
+            );
+            if runtime.phase == NodePackageRuntimePhase::Active {
+                assert_eq!(runtime.archive_sha256.as_ref(), Some(&digest));
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("Bundled protocol learning must register");
+
+    let (capture, authority) = record_samples(host).await;
+    let replay = host
+        .action(
+            &host.user,
+            "replay.open",
+            host.reference_target(&capture.capture_ref),
+            json!({"captureRef":capture.capture_ref,"mode":"fastest"}),
+        )
+        .await;
+    let Some(ActionResult::Opened(session)) = &replay.result else {
+        panic!("Expected sealed replay: {:?}", replay.error);
+    };
+    let replay_target = Target {
+        session_id: Some(session.session_id.clone()),
+        session_epoch: Some(session.session_epoch),
+        ..host.target("session", session.session_id.as_str())
+    };
+    let raw = host.user.connect_raw().await.unwrap();
+    let query = host.query(
+        &host.user,
+        "replay.read",
+        replay_target,
+        json!({"sessionId":session.session_id,"sessionEpoch":session.session_epoch,
+            "maxRecords":"100","maxBytes":"65536","archive":{"kind":"from","record":"1"}}),
+    );
+    let RpcResult::Query(QueryResult::ReplayRead(page)) =
+        success(raw.request(RpcRequest::Query(query)).await.unwrap())
+    else {
+        panic!("Expected original replay records");
+    };
+    assert!(page.at_end);
+    assert_eq!(page.mode, CaptureMode::Raw);
+    let recorded_rx: Vec<_> = page
+        .records
+        .iter()
+        .filter_map(|record| {
+            let ReplayRecord::Inline { record } = record else {
+                panic!("Expected inline records");
+            };
+            let CaptureEntry::Event(event) = &record.entry else {
+                return None;
+            };
+            let RawPayload::Rx(rx) = &event.payload else {
+                return None;
+            };
+            Some((
+                record.record_ordinal,
+                event.event_seq,
+                rx.byte_start,
+                rx.byte_end,
+                STANDARD.decode(rx.bytes_base64.as_str()).unwrap(),
+            ))
+        })
+        .collect();
+    let [head, tail, second, third] = recorded_rx.as_slice() else {
+        panic!("Expected four recorded RX events: {recorded_rx:?}");
+    };
+    for ((_, _, _, _, bytes), expected) in recorded_rx.iter().zip(CHUNKS) {
+        assert_eq!(bytes, expected);
+    }
+    assert_eq!(head.2.get(), 0);
+    assert_eq!(head.3, tail.2);
+    assert_eq!(tail.3, second.2);
+    assert_eq!(second.3, third.2);
+    assert_eq!(third.3.get(), 12);
+
+    let RpcResult::BrowserAccess(BrowserAccessResult {
+        browser_access: BrowserAccessState::Pairing { entry, .. },
+    }) = success(
+        host.control
+            .request(RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+                assets_dir: assets.to_str().unwrap().into(),
+                mode: BrowserAccessMode::Operate,
+            }))
+            .await
+            .unwrap(),
+    )
+    else {
+        panic!("Expected real Host pairing");
+    };
+    host.auth
+        .authorize(
+            &host.operator,
+            AuthorizeParams {
+                client_id: entry.client_id.clone(),
+                permissions: vec!["metadata.read".into(), "content.read".into()],
+                targets: vec![host.host()],
+                expires_at: None,
+            },
+        )
+        .unwrap();
+
+    let mut child = tokio::process::Command::new("node")
+        .arg(repository.join("e2e/paired-browser-protocol-learning.mjs"))
+        .arg(output)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut events = BufReader::new(child.stdout.take().unwrap()).lines();
+    let pairing = json!({"url":entry.url,"pairingCode":entry.pairing_code,
+        "replayOperationId":replay.operation_id, "replaySessionId":session.session_id,
+        "replaySessionEpoch":session.session_epoch, "actionId":ACTION});
+    input
+        .write_all(format!("{pairing}\n").as_bytes())
+        .await
+        .unwrap();
+    let event = timeout(Duration::from_secs(75), events.next_line())
+        .await
+        .expect("Chromium did not finish analyzing and downloading")
+        .unwrap()
+        .expect("Chromium exited before learning");
+    let event: Value = serde_json::from_str(&event).unwrap();
+    assert_eq!(event["stage"], "learned");
+    let learned = host
+        .store
+        .get(&host.operator, &id(event["operationId"].as_str().unwrap()))
+        .unwrap();
+    assert_eq!(learned.action_id.as_str(), ACTION);
+    assert_eq!(learned.target, host.host());
+    assert_eq!(learned.state, OperationState::Succeeded);
+    assert!(learned.dependencies.as_ref().is_some_and(|dependencies| {
+        dependencies
+            .iter()
+            .any(|dependency| dependency.id.as_str() == PACKAGE && dependency.digest == digest)
+    }));
+    let Some(ActionResult::Reference(reference)) = &learned.result else {
+        panic!("Expected verified plugin result reference");
+    };
+    let request = host.query(
+        &host.user,
+        "file.read",
+        host.reference_target(&reference.result_ref),
+        json!({"fileRef":reference.result_ref,"offset":"0","maxBytes":"65536"}),
+    );
+    let RpcResult::Query(QueryResult::FileRead(file)) =
+        success(raw.request(RpcRequest::Query(request)).await.unwrap())
+    else {
+        panic!("Expected verified protocol analysis");
+    };
+    let analysis: Value =
+        serde_json::from_slice(&STANDARD.decode(file.bytes_base64.as_str()).unwrap()).unwrap();
+    assert_eq!(analysis["distinctSamples"], 3);
+    assert_eq!(analysis["candidates"][0]["kind"], "length");
+    assert_eq!(analysis["candidates"][0]["offset"], 2);
+    assert_eq!(analysis["candidates"][0]["adjustment"], 2);
+    assert_eq!(analysis["candidates"][0]["evidence"][0]["hex"], "01");
+    assert_eq!(event["resultSha256"], file.fingerprint.as_str());
+    let download = std::fs::read(output.join("protocol-draft.json")).unwrap();
+    let draft: Value = serde_json::from_slice(&download).unwrap();
+    let mut expected = analysis["drafts"][0]["definition"].clone();
+    expected["fields"][0]["id"] = "recorded_header".into();
+    assert_eq!(draft, expected);
+    assert_eq!(
+        event["downloadSha256"],
+        format!("{:x}", sha2::Sha256::digest(&download))
+    );
+
+    host.auth
+        .revoke(
+            &host.operator,
+            RevokeParams {
+                actor_id: learned.actor_id.clone(),
+                permissions: vec!["content.read".into()],
+                targets: vec![authority],
+            },
+        )
+        .unwrap();
+    input.write_all(b"source-revoked\n").await.unwrap();
+    drop(input);
+    let status = timeout(WAIT, child.wait())
+        .await
+        .expect("Chromium revocation timeout")
+        .unwrap();
+    assert!(
+        status.success(),
+        "Paired protocol learning Chromium: {status}"
+    );
+    let browser: Value =
+        serde_json::from_slice(&std::fs::read(output.join("browser-receipt.json")).unwrap())
+            .unwrap();
+    assert_eq!(browser["sourceRevoked"], true);
+    assert_eq!(browser["operationId"], learned.operation_id.as_str());
+    assert_eq!(browser["selectedSourceByte"], "01");
+    std::fs::write(output.join("host-receipt.json"), serde_json::to_vec_pretty(&json!({
+        "archiveSha256":digest,
+        "browserOperationId":learned.operation_id,
+        "replayOperationId":replay.operation_id,
+        "resultSha256":file.fingerprint,
+        "recordedSourceFingerprint":capture.summary.source_fingerprint,
+        "evidenceRecord":{"recordOrdinal":tail.0,"eventSeq":tail.1,"byteStart":tail.2,"byteEnd":tail.3},
+        "captureRecords":page.records.len(),
+        "sampleWidths":[3,4,5],
+        "downloadSha256":event["downloadSha256"],
+    })).unwrap()).unwrap();
+    eprintln!(
+        "paired_protocol_learning archive={digest} distinct=3 length_adjustment=2 evidence=01 source_revoked=true"
+    );
+    raw.close().await.unwrap();
+}
+
+async fn record_samples(host: &Fixture) -> (CaptureStatusResult, Target) {
+    let session = host.open().await;
+    let destination = host.register("protocol-learning.swbc").await;
+    let (owner, live) = host.start(&host.user, &session, &destination).await;
+    let raw = host.user.connect_raw().await.unwrap();
+    let query = host.query(
+        &host.user,
+        "stream.read",
+        session.clone(),
+        json!({"sessionId":session.session_id,"sessionEpoch":session.session_epoch,
+            "startEventSeq":"1","maxEvents":"100","maxBytes":"65536"}),
+    );
+    let mut prefix = Vec::new();
+    for chunk in CHUNKS {
+        let written = host
+            .action(
+                &host.user,
+                "session.tx",
+                session.clone(),
+                json!({"bytesBase64":STANDARD.encode(chunk),"writeWaitMs":"1000"}),
+            )
+            .await;
+        assert_eq!(
+            written.state,
+            OperationState::Succeeded,
+            "{:?}",
+            written.error
+        );
+        prefix.extend_from_slice(chunk);
+        timeout(WAIT, async {
+            loop {
+                let RpcResult::Query(QueryResult::StreamRead(read)) =
+                    success(raw.request(RpcRequest::Query(query.clone())).await.unwrap())
+                else {
+                    panic!("Expected Virtual Echo Raw stream");
+                };
+                let seen: Vec<_> = read
+                    .events
+                    .into_iter()
+                    .filter_map(|event| {
+                        let RawPayload::Rx(rx) = event.payload else {
+                            return None;
+                        };
+                        Some(STANDARD.decode(rx.bytes_base64.as_str()).unwrap())
+                    })
+                    .flatten()
+                    .collect();
+                if seen == prefix {
+                    break;
+                }
+                assert!(prefix.starts_with(&seen), "Unexpected Virtual Echo bytes");
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("Virtual Echo did not fill the expected prefix");
+    }
+    host.wait_written(&live, (2 * CHUNKS.len()) as u64).await;
+    let capture = host.stop_capture(&owner, &live).await;
+    assert_eq!(capture.summary.state, CaptureState::Complete);
+    assert!(capture.summary.source_fingerprint.is_some());
+    raw.close().await.unwrap();
+    (capture, host.reference_target(&destination))
+}

@@ -1124,7 +1124,18 @@ Windows 固定 Node 的 17 项通过，覆盖两字节长度、枚举证据、�
 
 48 项定向 Vitest 和 13 项无头 Chromium 通过。覆盖跨 RX 事件和超过 JavaScript 安全整数的源偏移、回执内容校验、换选区后的晚回执、取消保存后继续编辑、提交前拒权、回执读前权限变化及在途撤权。实时学习的 Chromium 场景覆盖 420 px 中文窄窗中的首方优先与 1240 px 英文宽窗中的参考动作、保存内容和原文回指。
 
-回放学习的 420 px 英文 Chromium 场景从 HEX 选区带入 `9007199254740997`，登记 3、4、5 字节的完整帧。核对跨事件样本、缺口拒绝、切换来源后旧样本清除、翻页后新页从空选区开始、宿主回放会话参与授权。在相同三帧上识别帧首偏移 2 的长度字段，三份观测值分别为 `01`、`02`、`03`，值加 2 等于帧长。点击第一份证据回到第二条原始记录并选中 `01`。Chromium 使用桌面桥接夹具，保存路径由夹具提供。日志保存在 `.cache/protocol-learning/`。真实配对回放整链路、桌面文件对话框、公开市场分发及其他适用平台待验。
+回放学习的 420 px 英文 Chromium 场景从 HEX 选区带入 `9007199254740997`，登记 3、4、5 字节的完整帧。核对跨事件样本、缺口拒绝、切换来源后旧样本清除、翻页后新页从空选区开始、宿主回放会话参与授权。在相同三帧上识别帧首偏移 2 的长度字段，三份观测值分别为 `01`、`02`、`03`，值加 2 等于帧长。点击第一份证据回到第二条原始记录并选中 `01`。这组 Chromium 场景使用桌面桥接夹具，保存路径由夹具提供。日志保存在 `.cache/protocol-learning/`。
+
+真实配对回放专项使用 `dist-web/`、固定 Node 和独立 Host profile。按[签名运行时与 SDK](#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`，并将 `SWB_TEST_PROTOCOL_LEARNING_OUTPUT` 指向新的绝对路径。
+
+```sh
+pnpm build:web
+cargo test --locked -p serial-workbench-host --test capture_api_host paired_browser_learns_from_a_sealed_replay_with_the_signed_host -- --ignored --test-threads=1 --nocapture
+```
+
+Host 录制 Virtual Echo 的四条 RX 事件并封存，首帧跨前两条事件。配对 Chromium 从「活动」定位回放，读取归档并分析用户勾选的 3、4、5 字节帧。核对浏览器动作地址与样本、Host 操作所依赖的首方归档、已验证分析文件摘要、回指原文和编辑后的下载字节。撤销录制读取授权后检查归档内容和分析入口收回。用例输出 Host 与浏览器两份收据、字段定义及原文与证据截图。 [配对 Host 用例](../crates/host/tests/support/protocol_learning_browser.rs)
+
+Windows 的真实配对专项通过。封存归档含 12 条记录，浏览器回指并选中第 5 条记录的 RX 区间 `[2,3)`。首方归档摘要与冷启动专项相同，Host 与 Chromium 各自读取的分析结果 SHA-256 为 `94a65d047d942fd71d0cb302cde5f0b32e0469b1729fe1b6a03b7dd43ac3ae07`。显式下载的版本 1 草案保留改名为 `recorded_header` 的字段，两端核对相同下载摘要。撤销录制内容授权后，归档字节收回，分析入口关闭。首次构建在 LLVM 代码生成时耗尽 Windows 提交内存，限制 Rust 后端为单作业后编译及验收通过。候选与证据摘要记录在 `.cache/protocol-learning/paired-replay-candidate-receipt.json`。桌面保存对话框、公开市场分发及其他适用平台待验。
 
 ### 字段标定（PROTO-16）
 
