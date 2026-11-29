@@ -1461,6 +1461,8 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 ### 文件协议独占会话（XFER-10）
 
+Windows 候选 `6d6e54a` 使用固定 Node 26.13.0、签名测试包、Host IPC 和 Virtual Echo。独立 Raw 分页核对 RX、TX 各 12 字节。旧循环达到冲突终态，同键查询返回原操作，显式新操作才追加发送。取消父任务后留存过期租约，同会话可发出新字节。21 项 Host 调度、27 项会话和文件发送、80 项定向 Vitest、5 项无头 Chromium、Host 契约及原生绑定通过。本机命令输出和散列见 `.cache/file-protocol-lease/candidate-receipt.json`。 [交付 PR #127](https://github.com/YanChao001/serial-workbench/pull/127)
+
 用固定 Node 运行时在隔离的 Host profile 安装并授权签名测试包。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_file_protocol_lease -- --ignored --nocapture`。同一会话的普通身份只能操作通用租约，签名任务通过 `lease.acquire` 得到活动 `file_protocol` 租约。用同一身份的其他根操作尝试复用租约，核对写入、续租和释放均失败。核对携带转换参数的写入拒绝，协议写入 `00 0A 0A FF` 由独立客户端从 Raw 的 TX 和 RX 逐字节对照。
 
 让循环第一笔写入结算后等待，再获取和释放协议租约。在原循环被唤醒时核对零后续写入，同键重试返回原操作。明确启动新操作并核对后续字节。取消另一笔持租父任务，核对实际终态、原租约过期和新手动发送。工作台连发通过 `pnpm exec vitest run src/features/workbench/send-panel.test.tsx` 核对租约到来时结束当前按住动作，释放后由新手势触发。实际串口对端、独立原生工作台及正式包继续使用同一场景复验。

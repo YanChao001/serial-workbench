@@ -8,6 +8,8 @@
 
 ### 本机接续点
 
+XFER-10 的 Windows 切片通过签名 Node 任务验证同根租约、原始 `00 0A 0A FF`、其他根操作拒绝和显式重启。独立 Raw 读端核对 RX 和 TX 各 12 字节，持租父任务取消后可新发。隔离原生工作台、其他适用平台、实机和发行继续验收。 [文件协议独占专项](./acceptance.md#文件协议独占会话xfer-10) · [交付 PR #127](https://github.com/YanChao001/serial-workbench/pull/127)
+
 PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段共用精确解码、唯一反解、范围外标记、图表回指和自动化条件。无头工作台以 137 位物理值构造并读回 64 位最大无符号码。原生 Host 冷启动以固定 Node 26.13.0 装载字段包 0.5.0 与首方自动化 0.1.11，核对真实编解码。专用标定扩展、其他适用平台、独立设备与发行仍待验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [交付 PR #118](https://github.com/YanChao001/serial-workbench/pull/118)
 
 PROTO-12、FUT-05 的 Windows 切片覆盖实时 RX 和封存回放选样、原字节回指、版本 1 草案编辑与显式保存。当前候选通过真实配对回放、2 项签名 Host、32 项 Node、28 项定向 Vitest 和 13 项无头 Chromium。实时同键和封存回放报告均按源权限重查，历史省略原始样本。原生保存对话框、其他适用平台和正式市场分发待验。 [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [交付 PR #124](https://github.com/YanChao001/serial-workbench/pull/124)
@@ -101,7 +103,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续 XFER-10 文件协议独占会话，复用 Host 租约和裸字节 TX，先核对冲突任务的停止、实际结束后的释放及显式恢复。它为 XFER-01 至 XFER-04 提供执行前置。市场、TLS、离线 UART 和学习模式按各自专项接续环境相关验收。 [需求矩阵](./requirements.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
+1. 接续 XFER-01 的 XMODEM 收发，复用 XFER-10 的文件协议独占租约。先交付 XMODEM 的独立对端验证和实际停止，随后逐项接续 YMODEM、ZMODEM 及 XFER-01 的剩余验收。市场、TLS、离线 UART 和学习模式按各自专项接续环境相关验收。 [需求矩阵](./requirements.md) · [文件协议独占专项](./acceptance.md#文件协议独占会话xfer-10) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
@@ -219,10 +221,10 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 | M1       |   14 |    2 |     12 |      0 |
 | M2       |    8 |    0 |      8 |      0 |
 | M3       |   19 |    0 |     19 |      0 |
-| M4       |  136 |   27 |     94 |     15 |
+| M4       |  136 |   27 |     95 |     14 |
 | M5       |   41 |    3 |     14 |     24 |
 | M6       |   26 |    0 |     20 |      6 |
-| 合计     |  244 |   32 |    167 |     45 |
+| 合计     |  244 |   32 |    168 |     44 |
 
 IO-18 的真实桌面拖放继续验收，FUT-07 的 Windows 市场集成与正式发行接续点见本页专项。实际串口、跨物理机和正式发行各有专项验收条件。
 
