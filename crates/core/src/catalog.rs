@@ -159,6 +159,7 @@ pub enum BuiltinAction {
     HostMetrics,
     StartupConfigGet,
     NodePackagesList,
+    NodeMarketSearch,
     NodePackageDetailsRead,
     NodePackagesInstall,
     NodePackageSetEnabled,
@@ -254,7 +255,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 127] = [
+    pub const ALL: [Self; 128] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -289,6 +290,7 @@ impl BuiltinAction {
         Self::HostMetrics,
         Self::StartupConfigGet,
         Self::NodePackagesList,
+        Self::NodeMarketSearch,
         Self::NodePackageDetailsRead,
         Self::NodePackagesInstall,
         Self::NodePackageSetEnabled,
@@ -390,6 +392,7 @@ impl BuiltinAction {
             Self::HostMetrics => "host.metrics",
             Self::StartupConfigGet => "startup.config.get",
             Self::NodePackagesList => "node.packages.list",
+            Self::NodeMarketSearch => "node.market.search",
             Self::NodePackageDetailsRead => "node.packages.detailsRead",
             Self::NodePackagesInstall => "node.packages.install",
             Self::NodePackageSetEnabled => "node.packages.setEnabled",
@@ -621,6 +624,7 @@ impl BuiltinAction {
                 | Self::HostShutdown
                 | Self::FileRegister
                 | Self::ToolHandoff
+                | Self::NodeMarketSearch
                 | Self::NodeSourceApproveKey
                 | Self::NodePackageConfirmExecutionTrust
                 | Self::NodePackageRevokeExecutionTrust
@@ -959,6 +963,10 @@ impl BuiltinAction {
             Self::NodePackagesList => ActionSpec::of_with_dialect::<
                 NodePackageListParams,
                 NodePackageListResult,
+            >(meta, dialect),
+            Self::NodeMarketSearch => ActionSpec::of_with_dialect::<
+                NodeMarketSearchParams,
+                NodeMarketSearchResult,
             >(meta, dialect),
             Self::NodePackageDetailsRead => ActionSpec::of_with_dialect::<
                 NodePackageDetailsReadParams,

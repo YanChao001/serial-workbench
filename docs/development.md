@@ -57,6 +57,22 @@ CLI 的 `query`、`invoke` 和 MCP 的 `tools/list` 使用当前身份可见的�
 
 Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。相对路径绑定启动 cwd，变量和 `~` 保持原样。Windows 盘符相对或根相对路径会被拒绝。日志写 stderr，CLI JSON 和 MCP 协议写 stdout。`SWB_LOG_LEVEL` 的可用级别及默认值由[启动配置](../crates/ipc/src/startup_config.rs)维护，`startup.config.get` 可查看脱敏来源。
 
+### 宿主市场来源
+
+本机操作者可在实际 Host profile 根目录写入 `marketplace-v1.json`，以发布端通过独立渠道提供的目录 ID、公钥和 HTTPS 地址为准。
+
+```json
+{
+  "formatVersion": "1",
+  "catalogId": "swb.market.example",
+  "catalogPublicKey": "<64 位小写十六进制 Ed25519 公钥>",
+  "catalogUrl": "https://plugins.example.org/catalog.json",
+  "signatureUrl": "https://plugins.example.org/catalog.sig"
+}
+```
+
+目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。文件只含公共信息。使用本机 CLI `market search --text "统计" --profile <实际绝对目录> --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](../marketplace/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+
 ### 局域网共享
 
 在两台桌面的「局域网共享」设置交换并核对配对信息。持口端 B 连接串口，选择对端的查看或操作权限，并在对端可达的地址开启监听。使用端 A 从工作台打开「局域网连接」，粘贴 B 开启监听后复制的信息，再选择共享串口。设置和工作区仍保存在 A。停止监听保留配对，解除配对收回对端身份。

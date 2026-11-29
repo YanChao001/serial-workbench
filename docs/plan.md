@@ -77,7 +77,11 @@ Windows 共用原生回环现可用个人证书库中已安装的三个合成客
 
 ### FUT-07 接续点
 
-`feature/host-plugin-marketplace` 从 `main@1dbb7d1b` 接入 Host 对 v1 市场目录的签名、有效期、持久检查点及兼容搜索。五项 Windows Host 集成测试验证独立签发互通、重启后拒绝回退、选中归档与清单绑定，以及既有安装器的相容升级和扩权处理。独立市场固定 Node 的五项测试通过。首次 Host 单测二进制编译遇 LLVM 内存不足，专项切到集成测试入口后通过。继续在本分支接入真实 HTTPS、Host 安装事务和工作台市场入口，正式目录和跨平台待验。 [市场架构](./architecture.md#宿主插件市场fut-07) · [本机验收](./acceptance.md#宿主市场目录与归档fut-07)
+`feature/host-plugin-marketplace` 从 `main@1dbb7d1b` 接入 Host 对 v1 市场目录的签名、有效期、持久检查点及兼容搜索。初次五项 Windows Host 集成测试验证独立签发互通、重启后拒绝回退、选中归档与清单绑定，以及既有安装器的相容升级和扩权处理。独立市场固定 Node 的五项测试通过。首次 Host 单测二进制编译遇 LLVM 内存不足，专项切到集成测试入口后通过。 [市场架构](./architecture.md#宿主插件市场fut-07) · [本机验收](./acceptance.md#宿主市场目录与归档fut-07)
+
+本分支随后接入 profile 的 HTTPS 目录来源、本机用户控制查询及 CLI `market search`。Windows 七项市场集成测试和一项隔离 HTTPS 用例通过，复核签名、分页快照、IPC 权限和传输限额，日志在 `.cache/host-marketplace/https/`。当前待接入所选 ZIP 的联网下载、安装命令及工作台入口，再验正式目录和适用平台。 [来源配置](./development.md#宿主市场来源)
+
+Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` 在 Windows 链接阶段报 `LNK1102`。加 `--config profile.dev.package.serial-workbench.debug=0 --config profile.dev.package.serial-workbench.codegen-units=64` 运行同一 `export-bindings` 后，两次独立导出及格式化结果一致。日志在同一证据目录的 `windows-bindings-*-no-debug.log`。
 
 
 ### Windows 本地验收优先

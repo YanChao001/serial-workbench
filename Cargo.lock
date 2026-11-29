@@ -4759,6 +4759,7 @@ dependencies = [
  "libc",
  "referencing",
  "regex",
+ "reqwest",
  "ring",
  "rmcp",
  "rusqlite",

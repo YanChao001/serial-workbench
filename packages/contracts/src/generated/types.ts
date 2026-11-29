@@ -3481,6 +3481,84 @@ export type NodeHostApiScope = {
   targetKinds: ResourceKind[];
 };
 
+export type NodeMarketPackage =
+  NodeMarketPackage_Serialize | NodeMarketPackage_Deserialize;
+
+export type NodeMarketPackage_Deserialize = {
+  id: NodePackageId;
+  name: string;
+  description: string;
+  license: string;
+  tags: string[];
+  rating?: NodeMarketRating_Deserialize;
+  releases: NodeMarketRelease[];
+};
+
+export type NodeMarketPackage_Serialize = {
+  id: NodePackageId;
+  name: string;
+  description: string;
+  license: string;
+  tags: string[];
+  rating?: NodeMarketRating_Serialize;
+  releases: NodeMarketRelease[];
+};
+
+export type NodeMarketRating =
+  NodeMarketRating_Serialize | NodeMarketRating_Deserialize;
+
+export type NodeMarketRating_Deserialize = {
+  score: number;
+  count: U64;
+  observedAt: Timestamp;
+  discussionUrl: string;
+};
+
+export type NodeMarketRating_Serialize = {
+  score: number;
+  count: U64;
+  observedAt: Timestamp;
+  discussionUrl: string;
+};
+
+export type NodeMarketRelease = {
+  version: NodePackageVersion;
+  publishedAt: Timestamp;
+  archiveSha256: Digest;
+  archiveBytes: U64;
+  source: VerifiedNodePackageSource;
+};
+
+export type NodeMarketSearchParams =
+  NodeMarketSearchParams_Serialize | NodeMarketSearchParams_Deserialize;
+
+export type NodeMarketSearchParams_Deserialize = {
+  text: string;
+  after?: NodePackageId;
+  catalogDigest?: Digest;
+};
+
+export type NodeMarketSearchParams_Serialize = {
+  text: string;
+  after?: NodePackageId;
+  catalogDigest?: Digest;
+};
+
+export type NodeMarketSearchResult =
+  NodeMarketSearchResult_Serialize | NodeMarketSearchResult_Deserialize;
+
+export type NodeMarketSearchResult_Deserialize = {
+  catalogDigest: Digest;
+  packages: NodeMarketPackage_Deserialize[];
+  nextAfter?: NodePackageId;
+};
+
+export type NodeMarketSearchResult_Serialize = {
+  catalogDigest: Digest;
+  packages: NodeMarketPackage_Serialize[];
+  nextAfter?: NodePackageId;
+};
+
 /**  真实 Node owner 的聚合观测；RSS 属于整个 Node 进程，不按 worker 重复计数。 */
 export type NodeMetrics = NodeMetrics_Serialize | NodeMetrics_Deserialize;
 
@@ -4569,6 +4647,7 @@ export type QueryResult_Deserialize =
   | { kind: "host_metrics"; value: HostMetrics_Deserialize }
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
+  | { kind: "node_market_search"; value: NodeMarketSearchResult_Deserialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | {
       kind: "node_package_runtime";
@@ -4637,6 +4716,7 @@ export type QueryResult_Serialize =
   | { kind: "host_metrics"; value: HostMetrics_Serialize }
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
+  | { kind: "node_market_search"; value: NodeMarketSearchResult_Serialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | { kind: "node_package_runtime"; value: NodePackageRuntimeStatus_Serialize }
   | { kind: "node_view_asset"; value: NodeViewAssetReadResult_Serialize }

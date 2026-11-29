@@ -5,8 +5,13 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
-use serial_workbench_core::{Digest, HostResult, Id, NodePackageId, NodePackageVersion};
+use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_credential};
+use serial_workbench_core::{
+    Digest, HostResult, Id, NodeMarketSearchParams, NodePackageId, NodePackageVersion,
+};
 use serial_workbench_host::{
+    Host,
+    ipc::HostServer,
     marketplace::{MarketCatalogTrust, MarketSearchResult, VerifiedMarketCatalog},
     node_packages::{NodePackageInstaller, NodePackageLimits, NodePackageSources},
     storage::Store,
@@ -22,6 +27,108 @@ const NOW: &str = "2026-11-24T12:00:00.000Z";
 const SOURCE: &str = "test-source";
 const KEY_ID: &str = "test-key";
 const PACKAGE: &str = "example.terminal";
+
+#[tokio::test]
+async fn marketplace_query_requires_local_user_control_and_checked_profile_source() {
+    use serial_workbench_core::{
+        ClientKind, Query, RequestId, ResourceKind, RevealTarget, RpcReply, RpcRequest, Target,
+    };
+    use std::{sync::Arc, time::Duration};
+
+    let directory = tempfile::tempdir().unwrap();
+    let profile = directory.path().canonicalize().unwrap();
+    let mut server = HostServer::bind(&profile).await.unwrap();
+    let host = Host::new(server.store(), server.auth()).await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let running = tokio::spawn(async move {
+        server
+            .serve_until(Arc::new(host), async {
+                let _ = stopped.await;
+            })
+            .await
+    });
+    let parse_id = |id| Id::try_from(id).unwrap();
+    let mut options =
+        ConnectOptions::new(profile.clone(), parse_id("market-reader"), ClientKind::Cli);
+    let ordinary = HostClient::connect(options.clone()).await.unwrap();
+    options.user_control_credential = Some(read_user_control_credential(&profile).unwrap());
+    let operator = HostClient::connect(options).await.unwrap();
+    async fn search(client: &HostClient, params: Value) -> serial_workbench_core::HostError {
+        let attachment = client.attachment();
+        let query = Query {
+            protocol_version: attachment.protocol_version,
+            host_id: attachment.host_id.clone(),
+            instance_epoch: attachment.instance_epoch,
+            actor_id: attachment.actor_id.clone(),
+            request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
+            action_id: Id::try_from("node.market.search").unwrap(),
+            target: Target {
+                host_id: attachment.host_id.clone(),
+                id: attachment.host_id.clone(),
+                kind: ResourceKind::try_from("host").unwrap(),
+                session_id: None,
+                session_epoch: None,
+            },
+            params: serde_json::from_value(params).unwrap(),
+            reveal_target: RevealTarget {
+                page_id: Id::try_from("plugins").unwrap(),
+                workspace_id: None,
+                session_id: None,
+                panel_id: None,
+                result_ref: None,
+            },
+        };
+        let reply = client.request(RpcRequest::Query(query)).await.unwrap();
+        match reply {
+            RpcReply::Failure { error, .. } => error,
+            other => panic!("Expected market query failure, got {other:?}"),
+        }
+    }
+    assert_eq!(
+        search(&ordinary, json!({"text":""})).await.code.as_str(),
+        "PERMISSION_DENIED"
+    );
+    assert_eq!(
+        search(&operator, json!({"text":""})).await.code.as_str(),
+        "MARKET_NOT_CONFIGURED"
+    );
+    assert_eq!(
+        search(&operator, json!({"text":"", "after":"example.terminal"}))
+            .await
+            .code
+            .as_str(),
+        "INVALID_ARGUMENT"
+    );
+    let key = SigningKey::from_bytes(&[33; 32]).verifying_key().to_bytes();
+    let key_hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+    let mut config = json!({
+        "formatVersion":"1", "catalogId":CATALOG, "catalogPublicKey":key_hex,
+        "catalogUrl":"http://127.0.0.1/catalog.json",
+        "signatureUrl":"https://127.0.0.1/catalog.sig",
+    });
+    let path = profile.join("marketplace-v1.json");
+    std::fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
+    assert_eq!(
+        search(&operator, json!({"text":""})).await.code.as_str(),
+        "INVALID_ARGUMENT"
+    );
+    config["formatVersion"] = json!("2");
+    std::fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
+    assert_eq!(
+        search(&operator, json!({"text":""})).await.code.as_str(),
+        "FUTURE_FORMAT"
+    );
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        serde_json::to_vec(&config).unwrap()
+    );
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(8), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
 
 fn time(value: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(value)
@@ -95,6 +202,59 @@ fn releases() -> Vec<Value> {
     .into_iter()
     .map(|(version, runtime)| release(version, runtime, b"fixture"))
     .collect()
+}
+
+#[test]
+fn marketplace_pages_project_signed_ratings_and_bind_the_continuation_to_the_digest() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::open(directory.path()).unwrap();
+    let key = SigningKey::from_bytes(&[33; 32]);
+    let mut first = document("1", releases());
+    let sample = first["packages"][0].clone();
+    first["packages"] = (0..24)
+        .map(|index| {
+            let mut package = sample.clone();
+            package["id"] = json!(format!("example.market-{index:02}"));
+            package
+        })
+        .collect::<Vec<_>>()
+        .into();
+    let catalog = accept(&store, &key, &first).unwrap();
+    let initial = catalog
+        .search_page(
+            &store,
+            time(NOW),
+            NodeMarketSearchParams {
+                text: "统计".into(),
+                after: None,
+                catalog_digest: None,
+            },
+        )
+        .unwrap();
+    assert_eq!(initial.packages.len(), 20);
+    assert_eq!(initial.packages[0].rating.as_ref().unwrap().score, 4.25);
+    assert_eq!(initial.packages[0].releases[0].version.as_str(), "1.10.0");
+    let continuation = NodeMarketSearchParams {
+        text: "统计".into(),
+        after: initial.next_after,
+        catalog_digest: Some(initial.catalog_digest),
+    };
+    let final_page = catalog
+        .search_page(&store, time(NOW), continuation.clone())
+        .unwrap();
+    assert_eq!(final_page.packages.len(), 4);
+    assert_eq!(final_page.packages[0].id.as_str(), "example.market-20");
+    assert!(final_page.next_after.is_none());
+    first["sequence"] = json!("2");
+    let refreshed = accept(&store, &key, &first).unwrap();
+    assert_eq!(
+        refreshed
+            .search_page(&store, time(NOW), continuation)
+            .unwrap_err()
+            .code
+            .as_str(),
+        "REVISION_CONFLICT"
+    );
 }
 
 fn proof(key: &SigningKey, bytes: &[u8]) -> String {

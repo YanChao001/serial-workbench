@@ -54,7 +54,7 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
     let client = HostClient::connect_or_start(options.clone()).await?;
     let client = if matches!(
         arguments.command,
-        Command::UserControl { .. } | Command::Lan(_)
+        Command::UserControl { .. } | Command::Lan(_) | Command::MarketSearch(_)
     ) {
         drop(client);
         // 只有显式本地用户入口读取该凭据，clientKind 本身不授予权限。
@@ -65,6 +65,18 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
     };
     let reply = match arguments.command {
         Command::Lan(params) => client.request(RpcRequest::LanAccess(params)).await?,
+        Command::MarketSearch(params) => {
+            send(
+                &client,
+                RpcRequest::Query(query(
+                    &client,
+                    id("node.market.search"),
+                    host_target(&client),
+                    args::object(params)?,
+                )),
+            )
+            .await?
+        }
         Command::Context { out } => {
             save_context(&out, client.attachment())?;
             return serde_json::to_value(client.attachment())

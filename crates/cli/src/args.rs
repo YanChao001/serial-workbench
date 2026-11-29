@@ -14,6 +14,7 @@ Commands:
     [--context-out <new-file> | --request-context-json <file>]
   context --out <file>
   query <actionId> --target-json <file> --params-json <file>
+  market search [--text <query>] [--after <packageId> --catalog-digest <sha256>]
   invoke <actionId> --target-json <file> --params-json <file> --request-id <uuid> --request-context-json <file>
     [--expected-revision <u64>] [--lease-id <id>] [--execution-mode interactive|independent]
   operation get <id>
@@ -28,7 +29,7 @@ Commands:
   host stop [--request-id <uuid>]
 
 All results are JSON. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
-Authorize, revoke, LAN management, and host stop use local user-control credentials.
+Authorize, revoke, market search, LAN management, and host stop use local user-control credentials.
 LAN configuration files accept the Core LanAccessParams JSON.
 For a paired Host, add --lan-peer <hostId> and --lan-address <ip:port> to ordinary commands.
 Host stop waits for the attached Host instance to end; another instance may start.
@@ -49,6 +50,7 @@ pub struct Args {
 }
 pub enum Command {
     Catalog,
+    MarketSearch(NodeMarketSearchParams),
     Batch(Box<crate::batch::Options>),
     Context {
         out: PathBuf,
@@ -216,6 +218,27 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             allowed(&options, &[])?;
             Command::Catalog
         }
+        ["market", "search"] => {
+            allowed(&options, &["--text", "--after", "--catalog-digest"])?;
+            let after = text(&mut options, "--after")?
+                .as_deref()
+                .map(NodePackageId::try_from)
+                .transpose()?;
+            let catalog_digest = text(&mut options, "--catalog-digest")?
+                .as_deref()
+                .map(Digest::try_from)
+                .transpose()?;
+            if after.is_some() != catalog_digest.is_some() {
+                return Err(invalid(
+                    "--after and --catalog-digest must be used together",
+                ));
+            }
+            Command::MarketSearch(NodeMarketSearchParams {
+                text: text(&mut options, "--text")?.unwrap_or_default(),
+                after,
+                catalog_digest,
+            })
+        }
         ["context"] => {
             allowed(&options, &["--out"])?;
             Command::Context {
@@ -337,7 +360,10 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
     if lan_route.is_some()
         && matches!(
             command,
-            Command::UserControl { .. } | Command::Lan(_) | Command::HostStop { .. }
+            Command::UserControl { .. }
+                | Command::Lan(_)
+                | Command::HostStop { .. }
+                | Command::MarketSearch(_)
         )
     {
         return Err(invalid(

@@ -1,4 +1,8 @@
 //! 验证独立市场签发的目录，按现有安装与来源信任边界校验所选归档。
+mod https;
+mod page;
+mod source;
+
 use crate::{
     node_packages::{NodePackageLimits, NodePackageSources, VerifiedNodePackage},
     storage::Store,
@@ -13,6 +17,7 @@ use serial_workbench_core::{
     bundled_node_runtime_release, non_null_option,
 };
 use sha2::{Digest as _, Sha256};
+pub use source::{MarketCatalogDownload, MarketSourceConfig};
 use std::{cmp::Ordering, collections::HashSet, sync::atomic::AtomicBool};
 use unicode_normalization::UnicodeNormalization;
 use url::Url;
@@ -21,7 +26,7 @@ pub const MAX_CATALOG_BYTES: usize = 1024 * 1024;
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 const SIGNATURE_DOMAIN: &[u8] = b"serial-workbench-market-catalog-v1\n";
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct MarketCatalogTrust {
     pub catalog_id: NodePackageId,
     pub public_key: [u8; 32],
