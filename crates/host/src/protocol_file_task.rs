@@ -7,7 +7,7 @@ use crate::{
     },
     node_backend::{RegisteredHandler, TaskRawFuture, TaskRawPage, TaskRawResult},
     node_packages::{
-        XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE,
+        ASCII_SEND, XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE,
         ZMODEM_RECEIVE, ZMODEM_SEND,
     },
 };
@@ -74,12 +74,24 @@ impl ProtocolFileAccess {
         binding: &RegisteredHandler,
     ) -> HostResult<Option<Arc<Self>>> {
         let (intent, start) = match call.action_id.as_str() {
+            ASCII_SEND => {
+                let params: AsciiSendParams = decode(&call.params)?;
+                if !(1..=ASCII_MAX_BYTES_PER_SECOND).contains(&params.bytes_per_second.get())
+                    || params.inter_line_ms.get() > ASCII_MAX_LINE_DELAY_MS
+                {
+                    return Err(invalid());
+                }
+                (Intent::Send(params.source_ref), None)
+            }
             XMODEM_SEND => {
                 let params: XmodemSendParams = decode(&call.params)?;
                 if !matches!(params.block_bytes.get(), 128 | 1024) {
                     return Err(invalid());
                 }
-                (Intent::Send(params.source_ref), params.start_event_seq)
+                (
+                    Intent::Send(params.source_ref),
+                    Some(params.start_event_seq),
+                )
             }
             XMODEM_RECEIVE => {
                 let params: XmodemReceiveParams = decode(&call.params)?;
@@ -97,7 +109,7 @@ impl ProtocolFileAccess {
                         maximum: params.maximum_bytes,
                         expected: params.expected_bytes,
                     },
-                    params.start_event_seq,
+                    Some(params.start_event_seq),
                 )
             }
             YMODEM_SEND => {
@@ -119,19 +131,22 @@ impl ProtocolFileAccess {
                         Ok(source.source_ref)
                     })
                     .collect::<HostResult<Vec<_>>>()?;
-                (Intent::BatchSend(sources), params.start_event_seq)
+                (Intent::BatchSend(sources), Some(params.start_event_seq))
             }
             YMODEM_RECEIVE => {
                 let params: YmodemReceiveParams = decode(&call.params)?;
                 (
                     Intent::BatchReceive(params.directory_ref),
-                    params.start_event_seq,
+                    Some(params.start_event_seq),
                 )
             }
             ZMODEM_SEND => {
                 let params: ZmodemSendParams = decode(&call.params)?;
                 file_name_key(&params.name)?;
-                (Intent::Send(params.source_ref), params.start_event_seq)
+                (
+                    Intent::Send(params.source_ref),
+                    Some(params.start_event_seq),
+                )
             }
             ZMODEM_RECEIVE | ZMODEM_ARM_RECEIVE => {
                 let params: ZmodemReceiveParams = decode(&call.params)?;
@@ -140,7 +155,7 @@ impl ProtocolFileAccess {
                         reference: params.target_ref,
                         prefix: params.prefix_ref,
                     },
-                    params.start_event_seq,
+                    Some(params.start_event_seq),
                 )
             }
             _ => return Ok(None),
@@ -151,7 +166,7 @@ impl ProtocolFileAccess {
         ) {
             return Err(denied());
         }
-        if call.target.kind.as_str() != "session" || start.get() == 0 {
+        if call.target.kind.as_str() != "session" || start.is_some_and(|value| value.get() == 0) {
             return Err(invalid());
         }
         let session = host.inner.devices.session(&call.target)?.snapshot()?;
@@ -209,7 +224,11 @@ impl ProtocolFileAccess {
             .capture_bound_grants(&required)?;
         let armed_cursor = if call.action_id.as_str() == ZMODEM_ARM_RECEIVE {
             let cursor = host.inner.streams.current_cursor(&call.target)?;
-            Some(start.max(cursor.position.checked_next()?))
+            Some(
+                start
+                    .ok_or_else(invalid)?
+                    .max(cursor.position.checked_next()?),
+            )
         } else {
             None
         };

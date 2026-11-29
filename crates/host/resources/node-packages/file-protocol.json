@@ -1,16 +1,16 @@
 {
   "id": "swb.builtin.file-protocol",
-  "version": "0.4.0",
-  "compiledModuleSha256": "19a82192cbabe24f02a94fb2ccf07c314171315e6a032a7d68c725369e678883",
-  "manifestSha256": "f8d0700eea0df49a5295f77552f79aa6461279d80704e5f271d3cd36030776b3",
+  "version": "0.5.0",
+  "compiledModuleSha256": "2cb7e81a427a060ad2f71991d6c913eb53ca79e26d1a6b5e4229b31f0c3c7093",
+  "manifestSha256": "dccb1900b3f3118575c3f1726fc5f55bc6153c7e1975ab97a18447486f3b848e",
   "sourceApproval": {
-    "keyId": "built-in-file-protocol-0.4.0",
+    "keyId": "built-in-file-protocol-0.5.0",
     "publicKey": [
-      78, 124, 70, 173, 147, 237, 64, 240, 186, 39, 1, 128, 250, 52, 79, 153,
-      174, 147, 50, 219, 49, 161, 30, 206, 102, 12, 119, 40, 104, 107, 186, 87
+      153, 250, 120, 55, 255, 37, 130, 22, 254, 3, 87, 232, 31, 208, 6, 76, 229,
+      198, 17, 221, 237, 7, 99, 105, 81, 75, 173, 199, 16, 147, 167, 231
     ],
-    "publicKeySha256": "e3c389bc3704e8a973f0b2956b5cd50066a7ca1ffa1c944ae618a703f5acdb4a",
+    "publicKeySha256": "56164ede1c1b5b5f7d393d636f6b94e615e2fd4cd31790742fd7c31d00b919d6",
     "source": "swb.product"
   },
-  "archiveSha256": "04c6b44746a05d95ec4855d786400d67a821ee717c60a9cf69cdb1f9144624fd"
+  "archiveSha256": "4094668d37ac5a27ca77bbac20b256ec4f05277eb67fd3287fbfdb3e5cb7921a"
 }

@@ -145,7 +145,7 @@ async function control(
 export async function withFileProtocolSession<T>(
   task: NodeTaskContext,
   session: Session,
-  startEventSeq: string,
+  startEventSeq: string | undefined,
   run: (channel: XmodemChannel) => Promise<T>,
   expectedRevision?: string,
 ): Promise<T> {
@@ -188,14 +188,13 @@ export async function withFileProtocolSession<T>(
     signal.throwIfAborted();
   }
 
-  const readInput = readFileProtocolInput(
-    task,
-    session,
-    startEventSeq,
-    requireLease,
-  );
+  const readInput =
+    startEventSeq === undefined
+      ? undefined
+      : readFileProtocolInput(task, session, startEventSeq, requireLease);
   const channel: XmodemChannel = {
     async read(waitMs, signal) {
+      if (!readInput) throw new Error("This file protocol has no RX cursor");
       const chunks = await readInput(waitMs, signal);
       return chunks
         ? Buffer.concat(chunks.map(({ bytes }) => bytes))

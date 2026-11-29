@@ -19,11 +19,13 @@ export const ymodemReceive = "swb.builtin.file-protocol.ymodem-receive";
 export const zmodemSend = "swb.builtin.file-protocol.zmodem-send";
 export const zmodemReceive = "swb.builtin.file-protocol.zmodem-receive";
 export const zmodemArmReceive = "swb.builtin.file-protocol.zmodem-arm-receive";
+export const asciiSend = "swb.builtin.file-protocol.ascii-send";
 
 const actions = {
   xmodem: [xmodemSend, xmodemReceive],
   ymodem: [ymodemSend, ymodemReceive],
   zmodem: [zmodemSend, zmodemReceive, zmodemArmReceive],
+  ascii: [asciiSend],
 };
 const protocolActions = Object.values(actions).flat();
 
@@ -145,7 +147,29 @@ export function useFileProtocolTask(
           ? parseU64(value.resumedFrom)
           : undefined;
       let text = t("workbench.xmodem.receiptUnavailable");
-      if (value.outcome === "failed" && typeof value.errorCode === "string") {
+      if (kind === "ascii") {
+        const bytes = hasBytes
+          ? formatByteSize(String(value.dataBytes))
+          : undefined;
+        if (bytes && value.peerAcknowledged === false) {
+          if (value.outcome === "completed") {
+            text = t("workbench.ascii.completed", { bytes });
+          } else if (
+            value.outcome === "failed" &&
+            value.errorCode === "ASCII_NON_ASCII" &&
+            typeof value.sourceOffset === "string" &&
+            parseU64(value.sourceOffset) !== undefined
+          ) {
+            text = t("workbench.ascii.invalidByte", {
+              offset: value.sourceOffset,
+              bytes,
+            });
+          }
+        }
+      } else if (
+        value.outcome === "failed" &&
+        typeof value.errorCode === "string"
+      ) {
         text = operationText.failure(value.errorCode);
         if (receiptSummary) text = [text, receiptSummary].join(" ");
       } else if (value.outcome === "completed" && hasBytes) {
@@ -199,7 +223,8 @@ export function useFileProtocolTask(
   function start(actionId: string, params: Call["params"]) {
     if (!target || busy || !actions[kind].includes(actionId)) return;
     void work.run(async (signal) => {
-      const startEventSeq = await readCursor(signal);
+      const startEventSeq =
+        kind === "ascii" ? undefined : await readCursor(signal);
       signal.throwIfAborted();
       const accepted = await host.invoke(
         {
@@ -207,7 +232,8 @@ export function useFileProtocolTask(
           target,
           expectedRevision: revision,
           executionMode: "independent",
-          params: { ...params, startEventSeq },
+          params:
+            startEventSeq === undefined ? params : { ...params, startEventSeq },
         },
         signal,
       );

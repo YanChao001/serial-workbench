@@ -203,6 +203,25 @@ export type Admission =
       childKey: PositiveU64;
     };
 
+export type AsciiLineEnding = "preserve" | "lf" | "cr" | "crlf";
+
+export type AsciiSendParams =
+  AsciiSendParams_Serialize | AsciiSendParams_Deserialize;
+
+export type AsciiSendParams_Deserialize = {
+  sourceRef: ObjectRef_Deserialize;
+  lineEnding: AsciiLineEnding;
+  bytesPerSecond: U64;
+  interLineMs: U64;
+};
+
+export type AsciiSendParams_Serialize = {
+  sourceRef: ObjectRef_Serialize;
+  lineEnding: AsciiLineEnding;
+  bytesPerSecond: U64;
+  interLineMs: U64;
+};
+
 export type AttachParams = AttachParams_Serialize | AttachParams_Deserialize;
 
 export type AttachParams_Deserialize = {
@@ -7011,6 +7030,9 @@ export const XMODEM_FILE_MAX_BYTES = 67108864;
 
 export const YMODEM_BATCH_MAX_FILES = 32;
 export const YMODEM_BATCH_MAX_BYTES = 268435456;
+
+export const ASCII_MAX_BYTES_PER_SECOND = 65536;
+export const ASCII_MAX_LINE_DELAY_MS = 5000;
 
 /** 正式 Node 包的签名域前缀，来源为 Rust 契约。 */
 export const NODE_PACKAGE_SIGNATURE_PREFIX =

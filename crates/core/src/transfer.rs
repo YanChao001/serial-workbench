@@ -7,6 +7,26 @@ pub const NODE_PROTOCOL_FILE_MAX_CHUNK_BYTES: usize = 4096;
 pub const XMODEM_FILE_MAX_BYTES: u64 = 64 * 1024 * 1024;
 pub const YMODEM_BATCH_MAX_FILES: usize = 32;
 pub const YMODEM_BATCH_MAX_BYTES: u64 = 256 * 1024 * 1024;
+pub const ASCII_MAX_BYTES_PER_SECOND: u64 = 65_536;
+pub const ASCII_MAX_LINE_DELAY_MS: u64 = 5_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AsciiLineEnding {
+    Preserve,
+    Lf,
+    Cr,
+    Crlf,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AsciiSendParams {
+    pub source_ref: ObjectRef,
+    pub line_ending: AsciiLineEnding,
+    pub bytes_per_second: U64,
+    pub inter_line_ms: U64,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

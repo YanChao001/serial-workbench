@@ -1583,6 +1583,19 @@ export const en = {
   "workbench.tools.editedWhileSaving": "New changes need saving",
   "workbench.tools.transferOptions": "File transfer options",
   "workbench.xmodem.raw": "Raw stream",
+  "workbench.ascii.startSend": "Send with ASCII",
+  "workbench.ascii.unavailable":
+    "Open a writable byte stream to send an ASCII file.",
+  "workbench.ascii.preserve": "Preserve",
+  "workbench.ascii.lineDelay": "Between lines (ms)",
+  "workbench.ascii.hint":
+    "Prepare the peer to receive 7-bit ASCII text. This mode provides no peer confirmation.",
+  "workbench.ascii.completed": "Host accepted {bytes} · Peer unconfirmed",
+  "workbench.ascii.invalidByte":
+    "Stopped at source byte offset {offset}. Host accepted {bytes} · Peer unconfirmed.",
+  "workbench.ascii.invalidRate": "Enter 1 to {max} bytes per second.",
+  "workbench.ascii.invalidDelay": "Enter 0 to {max} milliseconds.",
+  "workbench.ascii.tooLarge": "ASCII supports files up to 64 MiB.",
   "workbench.zmodem.startSend": "Send with ZMODEM",
   "workbench.zmodem.startReceive": "Receive with ZMODEM",
   "workbench.zmodem.waitForPeer": "Wait for peer",

@@ -52,6 +52,7 @@ import { resolveViewDevice } from "./view-device";
 import { connectionKey } from "@/lib/client-connection-defaults";
 import { TransferOptions } from "./transfer-options";
 import {
+  asciiSend,
   type FileProtocolProps,
   xmodemReceive,
   xmodemSend,
@@ -61,6 +62,7 @@ import {
   zmodemSend,
   zmodemArmReceive,
 } from "./file-protocol-actions";
+import { AsciiTransfer } from "./ascii-transfer";
 import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
 import { YmodemTransfer } from "./ymodem-transfer";
 import { ZmodemTransfer } from "./zmodem-transfer";
@@ -783,6 +785,11 @@ export function WorkbenchTools({
               {...nativeProtocol}
               canArmReceive={available([zmodemArmReceive])}
             />
+          ) : undefined
+        }
+        textFile={
+          nativeProtocol && available([asciiSend]) ? (
+            <AsciiTransfer key={key} {...nativeProtocol} />
           ) : undefined
         }
       >

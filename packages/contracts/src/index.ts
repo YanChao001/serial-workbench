@@ -43,6 +43,8 @@ export {
   validateNodeSourceApproveParams,
 } from "./generated/validators.mjs";
 export {
+  ASCII_MAX_BYTES_PER_SECOND,
+  ASCII_MAX_LINE_DELAY_MS,
   HOST_PROTOCOL_VERSION,
   NODE_PACKAGE_SIGNATURE_PREFIX,
   TX_MAX_BYTES,

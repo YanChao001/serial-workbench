@@ -1466,6 +1466,18 @@ export const zhCN = {
   "workbench.tools.editedWhileSaving": "仍有新改动需要保存",
   "workbench.tools.transferOptions": "文件传输选项",
   "workbench.xmodem.raw": "原始流",
+  "workbench.ascii.startSend": "用 ASCII 发送",
+  "workbench.ascii.unavailable": "打开可写的字节流会话后发送 ASCII 文件。",
+  "workbench.ascii.preserve": "保留",
+  "workbench.ascii.lineDelay": "行间等待（毫秒）",
+  "workbench.ascii.hint":
+    "请先让对端准备接收 7 位 ASCII 文本。此模式无对端确认。",
+  "workbench.ascii.completed": "Host 已接受 {bytes} · 对端未确认",
+  "workbench.ascii.invalidByte":
+    "遇到非 ASCII 字节，停止于源文件偏移 {offset}。Host 已接受 {bytes} · 对端未确认。",
+  "workbench.ascii.invalidRate": "请输入 1 到 {max} 字节/秒。",
+  "workbench.ascii.invalidDelay": "请输入 0 到 {max} 毫秒。",
+  "workbench.ascii.tooLarge": "ASCII 支持最大 64 MiB 的文件。",
   "workbench.zmodem.startSend": "用 ZMODEM 发送",
   "workbench.zmodem.startReceive": "用 ZMODEM 接收",
   "workbench.zmodem.waitForPeer": "等待对端发起",

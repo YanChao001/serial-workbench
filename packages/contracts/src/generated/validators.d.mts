@@ -8,6 +8,8 @@ import type {
   ActionSpec,
   ActivitySnapshot,
   Admission,
+  AsciiLineEnding,
+  AsciiSendParams,
   AttachParams,
   AttachResult,
   AuthorizationResult,
@@ -388,6 +390,12 @@ export declare function validateActivitySnapshot(
   value: unknown,
 ): value is ActivitySnapshot;
 export declare function validateAdmission(value: unknown): value is Admission;
+export declare function validateAsciiLineEnding(
+  value: unknown,
+): value is AsciiLineEnding;
+export declare function validateAsciiSendParams(
+  value: unknown,
+): value is AsciiSendParams;
 export declare function validateAttachParams(
   value: unknown,
 ): value is AttachParams;
