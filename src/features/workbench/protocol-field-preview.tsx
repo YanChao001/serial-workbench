@@ -15,6 +15,7 @@ import {
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import {
+  integerFieldInputMaxLength,
   ProtocolFieldError,
   type FieldReading,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
@@ -497,7 +498,7 @@ export default function ProtocolFieldPreview({
               const invalid = construction.invalidField === path;
               const byteWidth = reading.bytes.end - reading.bytes.start;
               let description: string;
-              let maxLength = 81;
+              let maxLength: number;
               switch (reading.kind) {
                 case "bytes":
                   description = t("workbench.fields.hexInput", {
@@ -519,6 +520,9 @@ export default function ProtocolFieldPreview({
                   maxLength = 64;
                   break;
                 default:
+                  maxLength = integerFieldInputMaxLength(
+                    reading.calibration?.kind,
+                  );
                   description = t(
                     signed
                       ? "workbench.fields.signed"

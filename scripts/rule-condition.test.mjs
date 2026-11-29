@@ -109,6 +109,62 @@ test("borrows calibrated units and explicit raw codes from the shared field deco
   );
 });
 
+test("rules compare polynomial physical values and uncalibrated raw codes separately", () => {
+  const condition = {
+    kind: "field",
+    definition: {
+      version: "1",
+      byteLength: 1,
+      fields: [
+        {
+          kind: "integer",
+          id: "sensor",
+          byteOffset: 0,
+          width: 1,
+          order: "big",
+          calibration: {
+            kind: "polynomial",
+            revision: "probe-3",
+            coefficients: ["1", "0", "0.25"],
+            rawRange: { min: "0", max: "3" },
+          },
+        },
+      ],
+    },
+    fieldId: "sensor",
+    operator: "gt",
+    expected: "3",
+  };
+  const physical = compileRuleCondition(condition);
+  assert.equal(physical.matches(Uint8Array.of(2)), false);
+  assert.equal(physical.matches(Uint8Array.of(3)), true);
+  assert.equal(physical.matches(Uint8Array.of(4)), false);
+  const raw = compileRuleCondition({ ...condition, compare: "raw" });
+  assert.equal(raw.matches(Uint8Array.of(4)), true);
+
+  const coefficient = "9".repeat(40);
+  const highest = (1n << 64n) - 1n;
+  const wide = compileRuleCondition({
+    ...condition,
+    definition: {
+      ...uint64,
+      fields: [
+        {
+          ...uint64.fields[0],
+          calibration: {
+            kind: "polynomial",
+            revision: "wide",
+            coefficients: ["0", "0", "0", "0", "0", coefficient],
+          },
+        },
+      ],
+    },
+    fieldId: "counter",
+    expected: (BigInt(coefficient) * highest ** 5n - 1n).toString(),
+  });
+  assert.equal(wide.matches(new Uint8Array(8).fill(255)), true);
+});
+
 test("invalid checksums and invalid frame encodings never trigger a field effect", () => {
   const definition = {
     version: "1",

@@ -6,6 +6,14 @@
 
 ## 当前执行与下一步
 
+### 本机接续点
+
+PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段共用精确解码、唯一反解、范围外标记、图表回指和自动化条件。无头工作台以 137 位物理值构造并读回 64 位最大无符号码。原生 Host 冷启动以固定 Node 26.13.0 装载字段包 0.5.0 与首方自动化 0.1.11，核对真实编解码。专用标定扩展、其他适用平台、独立设备与发行仍待验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [交付 PR #118](https://github.com/YanChao001/serial-workbench/pull/118)
+
+PROTO-12、FUT-05 的真实配对回放收据位于 `.cache/protocol-learning/paired-replay-candidate-receipt.json`，候选为 `feature/protocol-learning@2d5a3e5`。DIAG-08 的首方冷启动、签名参考包和 M3 金样在 `feature/uart-waveform-import@ba5f443` 验过，收据在 `.cache/uart-waveform/cold-start-candidate-receipt.json`。两组候选的原生文件对话框、其他适用平台和正式发行待验，DIAG-08 另需现场仪器。
+
+AUTO-04 的配对长文件、凭据槽和混合序列候选在 `feature/recorded-command-sequence@140be7a4`。接续时按届时的主线重建首方自动化，并从主线保留实际交付的前版签名归档。隔离桌面及测试对端具备后复验。FUT-07 与 IO-15 的候选在 `feature/host-plugin-marketplace@b3557275`，公开目录待正式发行身份、公开评分及 HTTPS 端点。
+
 ### Windows 本地验收优先
 
 当前主线优先完成 M1–M6 在 Windows 上的功能开发和本地验收。按需求依赖推进，使用现有共享实现和平台适配接口。macOS 与 Linux 的代码可以随 Windows 功能同步实现，这两个平台的测试及验收统一排到后续阶段。
@@ -18,7 +26,7 @@
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续录制生成脚本（AUTO-04）。从已交付的手工发送录制和命令序列接续，核对可重放动作、瞬时文件和系统密钥引用，补齐生成后的预览、编辑与显式运行。按真实回执验证动作顺序和参数。 [手工发送录制专项](./acceptance.md#手工发送录制auto-04)
+1. PROTO-16 已完成上列 Windows 本地验收，按专项补齐剩余适用验收。AUTO-04 按本机接续点补验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [手工发送录制专项](./acceptance.md#手工发送录制auto-04)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 

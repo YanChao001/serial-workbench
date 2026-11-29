@@ -21,6 +21,8 @@ mod mapped_capture_browser;
 mod million_row_workload;
 #[path = "support/operation_source_host.rs"]
 mod operation_source_host;
+#[path = "support/polynomial_calibration_host.rs"]
+mod polynomial_calibration_host;
 #[path = "support/replay_search_host.rs"]
 mod replay_search_host;
 mod support;

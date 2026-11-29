@@ -11,15 +11,24 @@ import {
   type CalibrationPoint,
   type CalibrationTable,
 } from "./calibration-table.ts";
+import {
+  calibratePolynomial,
+  uncalibratePolynomial,
+  type CalibrationPolynomial,
+} from "./calibration-polynomial.ts";
 
 const maxFrameBytes = 4096;
 const maxFields = 128;
+const maxPolynomialCoefficients = 6;
 const precision = 18;
 const decimalUnit = 10n ** BigInt(precision);
 
 type Range = { start: number; end: number };
 type FieldBase = { id: string; bytes: Range; unit?: string };
-type Calibration = { kind: "linear" | "table"; revision: string };
+type Calibration = {
+  kind: "linear" | "table" | "polynomial";
+  revision: string;
+};
 type Numeric = { scale: bigint; bias: bigint; calibration?: Calibration };
 type IntegerField = FieldBase &
   Numeric & {
@@ -30,6 +39,7 @@ type IntegerField = FieldBase &
     bitLength: number;
     labels: ReadonlyMap<bigint, string>;
     table?: CalibrationTable;
+    polynomial?: CalibrationPolynomial;
   };
 type FloatField = FieldBase & Numeric & { kind: "float"; order: ChecksumOrder };
 type DataField = FieldBase & { kind: "bytes" | "utf8" };
@@ -117,6 +127,17 @@ function fixed(value: unknown, path: string, maxWholeDigits = 40): bigint {
   return negative ? -coefficient : coefficient;
 }
 
+function integerValueWholeDigits(coefficientCount = 2) {
+  // 64 位码值最多 20 位，系数最多 40 位。再为多项相加的进位留一位。
+  return 41 + 20 * (coefficientCount - 1);
+}
+
+export function integerFieldInputMaxLength(calibration?: Calibration["kind"]) {
+  const coefficientCount =
+    calibration === "polynomial" ? maxPolynomialCoefficients : undefined;
+  return integerValueWholeDigits(coefficientCount) + precision + 2;
+}
+
 function decimal(value: bigint) {
   const magnitude = value < 0n ? -value : value;
   const whole = magnitude / decimalUnit;
@@ -130,6 +151,12 @@ function decimal(value: bigint) {
 function integerLimits(bits: number, signed: boolean) {
   const half = 1n << BigInt(bits - Number(signed));
   return { min: signed ? -half : 0n, max: half - 1n };
+}
+
+function rawCode(value: unknown, path: string) {
+  if (typeof value !== "string" || !/^-?(?:0|[1-9]\d{0,19})$/.test(value))
+    invalid(path, "Expected a decimal raw integer string");
+  return BigInt(value);
 }
 
 function calibrationProfile(input: Record<string, unknown>, path: string) {
@@ -165,6 +192,15 @@ function calibrationProfile(input: Record<string, unknown>, path: string) {
       calibration: { kind, revision },
     } as const;
   }
+  if (kind === "polynomial") {
+    only(config, ["kind", "revision", "coefficients", "rawRange"], location);
+    return {
+      scale: decimalUnit,
+      bias: 0n,
+      calibration: { kind, revision },
+      polynomial: config,
+    } as const;
+  }
   if (kind !== "table")
     return invalid(`${location}.kind`, "Unknown calibration method");
   only(config, ["kind", "revision", "points", "interpolation"], location);
@@ -174,6 +210,37 @@ function calibrationProfile(input: Record<string, unknown>, path: string) {
     calibration: { kind, revision },
     table: config,
   } as const;
+}
+
+function parseCalibrationPolynomial(
+  config: Record<string, unknown>,
+  limits: ReturnType<typeof integerLimits>,
+  path: string,
+): CalibrationPolynomial {
+  const { coefficients } = config;
+  if (
+    !Array.isArray(coefficients) ||
+    !coefficients.length ||
+    coefficients.length > maxPolynomialCoefficients
+  )
+    invalid(`${path}.coefficients`, "Expected one to six decimal coefficients");
+  const terms = coefficients.map((value: unknown, index: number) =>
+    fixed(value, `${path}.coefficients[${index}]`),
+  );
+  if (config.rawRange === undefined) return { ...limits, coefficients: terms };
+  const rangePath = `${path}.rawRange`;
+  const range = record(config.rawRange, rangePath);
+  only(range, ["min", "max"], rangePath);
+  const min = rawCode(range.min, `${rangePath}.min`);
+  const max = rawCode(range.max, `${rangePath}.max`);
+  if (min < limits.min || min > limits.max)
+    invalid(`${rangePath}.min`, "Raw code exceeds the field range");
+  if (max < min || max > limits.max)
+    invalid(
+      `${rangePath}.max`,
+      "Raw range must increase within the field range",
+    );
+  return { min, max, coefficients: terms };
 }
 
 function parseCalibrationTable(
@@ -199,12 +266,7 @@ function parseCalibrationTable(
     const location = `${path}.points[${index}]`;
     const sample = record(point, location);
     only(sample, ["raw", "value"], location);
-    if (
-      typeof sample.raw !== "string" ||
-      !/^-?(?:0|[1-9]\d{0,19})$/.test(sample.raw)
-    )
-      invalid(`${location}.raw`, "Expected a decimal raw integer string");
-    const raw = BigInt(sample.raw);
+    const raw = rawCode(sample.raw, `${location}.raw`);
     const value = fixed(sample.value, `${location}.value`);
     const previous = result.at(-1);
     if (raw < min || raw > max || (previous && raw <= previous.raw))
@@ -324,17 +386,22 @@ function parseField(raw: unknown, frameLength: number, index: number): Field {
   if (kind !== "integer" && kind !== "bits" && kind !== "float")
     return invalid(`${path}.kind`, "Unknown field type");
   const numeric = [...common, "width", "order", "scale", "bias", "calibration"];
-  const { scale, bias, calibration, table } = calibrationProfile(input, path);
+  const { scale, bias, calibration, table, polynomial } = calibrationProfile(
+    input,
+    path,
+  );
   if (scale === 0n) invalid(`${path}.scale`, "Scale must be nonzero");
   const byteOrder = order(input.order, `${path}.order`);
   if (kind === "float") {
     only(input, numeric, path);
     if (width !== 4 && width !== 8)
       invalid(`${path}.width`, "Expected a 4- or 8-byte float");
-    if (table)
+    if (table || polynomial)
       invalid(
         `${path}.calibration.kind`,
-        "Table calibration requires raw integer codes",
+        table
+          ? "Table calibration requires raw integer codes"
+          : "Polynomial calibration requires raw integer codes",
       );
     return { ...base, kind, order: byteOrder, scale, bias, calibration };
   }
@@ -372,6 +439,13 @@ function parseField(raw: unknown, frameLength: number, index: number): Field {
     table:
       table &&
       parseCalibrationTable(table, bitLength, signed, `${path}.calibration`),
+    polynomial:
+      polynomial &&
+      parseCalibrationPolynomial(
+        polynomial,
+        integerLimits(bitLength, signed),
+        `${path}.calibration`,
+      ),
     signed,
     bitOffset,
     bitLength,
@@ -510,9 +584,11 @@ function decodeField(frame: Uint8Array, field: Field): FieldReading {
       const raw = field.signed
         ? BigInt.asIntN(field.bitLength, masked)
         : BigInt.asUintN(field.bitLength, masked);
-      const physical = field.table
-        ? calibrate(field.table, raw)
-        : raw * field.scale + field.bias;
+      const physical = field.polynomial
+        ? calibratePolynomial(field.polynomial, raw)
+        : field.table
+          ? calibrate(field.table, raw)
+          : raw * field.scale + field.bias;
       return {
         ...result,
         value: physical === undefined ? "" : decimal(physical),
@@ -611,18 +687,24 @@ function encodeField(
     }
     case "integer":
     case "bits": {
-      // 64 位原值乘以允许的 40 位系数后，仍可从显示值构造。
-      const physical = fixed(value, path, 61);
+      const digits = integerValueWholeDigits(
+        field.polynomial?.coefficients.length,
+      );
+      const physical = fixed(value, path, digits);
       const shifted = physical - field.bias;
-      const raw = field.table
-        ? uncalibrate(field.table, physical)
-        : shifted % field.scale === 0n
-          ? shifted / field.scale
-          : undefined;
+      const raw = field.polynomial
+        ? uncalibratePolynomial(field.polynomial, physical)
+        : field.table
+          ? uncalibrate(field.table, physical)
+          : shifted % field.scale === 0n
+            ? shifted / field.scale
+            : undefined;
+      if (raw === "ambiguous")
+        invalid(path, "Value matches multiple calibrated raw codes");
       if (raw === undefined)
         invalid(
           path,
-          field.table
+          field.table || field.polynomial
             ? "Value does not match any calibrated raw code"
             : "Value does not align with the field scale",
         );
