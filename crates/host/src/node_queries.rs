@@ -49,10 +49,14 @@ impl QueryAuthority {
         if self.binding.spec().kind == ActionKind::Query {
             cached.0.require("metadata.read", &self.target)?;
         }
-        for permission in &self.binding.spec().permissions {
-            cached.0.require(permission, &self.target)?;
+        let permissions = &self.binding.spec().permissions;
+        let source = self.protocol_learning_source()?;
+        for permission in permissions {
+            cached
+                .0
+                .require(permission, source.as_ref().unwrap_or(&self.target))?;
         }
-        if self.target.kind.as_str() == "session" {
+        if self.target.kind.as_str() == "session" && source.is_none() {
             self.host.inner.devices.session(&self.target)?;
         }
         // 物理登记仍可存续至dispose；接纳与交付还必须属于当前公开的同一绑定。
@@ -61,6 +65,25 @@ impl QueryAuthority {
             .registry
             .runtime
             .validate_binding(&self.binding)
+    }
+    pub(super) fn protocol_learning_source(&self) -> HostResult<Option<Target>> {
+        if self.target.kind.as_str() != "session"
+            || !crate::node_packages::is_protocol_learning_action(
+                self.binding.spec().action_id.as_str(),
+            )
+        {
+            return Ok(None);
+        }
+        if self.host.inner.capture_api.owns_replay(&self.target.id) {
+            return self
+                .host
+                .inner
+                .capture_api
+                .replay_read_authority(&self.target, &self.actor)
+                .map(Some);
+        }
+        self.host.inner.devices.session(&self.target)?;
+        Ok(Some(self.target.clone()))
     }
 }
 impl Host {

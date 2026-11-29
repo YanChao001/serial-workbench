@@ -178,7 +178,12 @@ export function fieldChartPairs(
   return segments;
 }
 
-export function fieldChartSpans(entry: FieldChartFrame, reading: FieldReading) {
+type FieldSourceReading = Pick<FieldReading, "bytes" | "rawHex">;
+
+export function fieldChartSpans(
+  entry: FieldChartFrame,
+  reading: FieldSourceReading,
+) {
   const start = BigInt(entry.frame.byteStart) + BigInt(reading.bytes.start);
   const end = BigInt(entry.frame.byteStart) + BigInt(reading.bytes.end);
   const bytes = parseHex(reading.rawHex);
@@ -201,7 +206,7 @@ export function fieldChartSpans(entry: FieldChartFrame, reading: FieldReading) {
 
 export function fieldChartSelection(
   entry: FieldChartFrame,
-  reading: FieldReading,
+  reading: FieldSourceReading,
 ): ChartSourceSelection | undefined {
   if (!entry.source) return;
   const spans = fieldChartSpans(entry, reading);

@@ -1,0 +1,15 @@
+{
+  "id": "swb.builtin.protocol-learning",
+  "version": "0.1.0",
+  "archiveSha256": "daded5961fff517e09d9e54202f0ac90a917b7ebddcc8e41eb5a0b356a1f9503",
+  "compiledModuleSha256": "2d9774ee6d29075c1dba5ccd0f5c3aa2a594d674ef1c4a389ed43179204bfa48",
+  "sourceApproval": {
+    "keyId": "built-in-protocol-learning-0.1.0",
+    "publicKey": [
+      244, 74, 140, 173, 241, 51, 221, 231, 32, 200, 107, 166, 80, 77, 179, 7,
+      107, 94, 20, 71, 240, 254, 168, 39, 160, 244, 157, 215, 101, 198, 44, 183
+    ],
+    "publicKeySha256": "4c3e4d77829454224463a77fbce786d45fdbd205b10d04f4210cc865b6cad9f8",
+    "source": "swb.product"
+  }
+}

@@ -73,6 +73,7 @@ import { CalendarTaskMemoryContext } from "./calendar-task-memory";
 import { builtinRepeatSendAction, repeatSendAction } from "./repeat-send-model";
 import { ProtocolFieldsTool } from "./protocol-fields-tool";
 import { framingAction } from "./framing-model";
+import { protocolLearningActionFor } from "./protocol-learning-model";
 import {
   modbusStartEventSeq,
   modbusTimelineAction,
@@ -1203,6 +1204,17 @@ export function WorkbenchTools({
       available: hasModbusSlave,
       cancel: onCancelOperation,
     };
+    const learningAction = protocolLearningActionFor(catalog);
+    const learningAccess =
+      learningAction && connection?.hostTarget.hostId === target.hostId
+        ? {
+            actionId: learningAction,
+            target,
+            invoke,
+            readFile: host.readFile,
+            waitForOperation: host.waitForOperation,
+          }
+        : undefined;
     if (
       !catalog.some(
         (spec) =>
@@ -1244,6 +1256,7 @@ export function WorkbenchTools({
         definitionFileAccess={definitionFileAccess}
         modbusTimeline={modbusTimeline}
         modbusSlave={modbusSlave}
+        learningAccess={learningAccess}
         sourceSelection={context.chartSelection}
         onRevealSource={context.onRevealChartSource}
       />

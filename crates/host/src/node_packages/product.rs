@@ -125,6 +125,10 @@ const UART_WAVEFORM_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/uart-waveform.zip");
 const UART_WAVEFORM_DESCRIPTOR: &str =
     include_str!("../../resources/node-packages/uart-waveform.json");
+const LEARNING_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/protocol-learning.zip");
+const LEARNING_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/protocol-learning.json");
 const PRODUCT_SOURCE: &str = "swb.product";
 
 #[derive(Deserialize)]
@@ -217,7 +221,7 @@ impl ProductPackage {
 }
 
 pub(super) fn packages() -> &'static [ProductPackage] {
-    static PACKAGES: OnceLock<[ProductPackage; 11]> = OnceLock::new();
+    static PACKAGES: OnceLock<[ProductPackage; 12]> = OnceLock::new();
     PACKAGES.get_or_init(|| {
         [
             ProductPackage::new(
@@ -246,6 +250,11 @@ pub(super) fn packages() -> &'static [ProductPackage] {
                 UART_WAVEFORM_DESCRIPTOR,
                 UART_WAVEFORM_ARCHIVE,
                 "node-packages:bundled-uart-waveform",
+            ),
+            ProductPackage::new(
+                LEARNING_DESCRIPTOR,
+                LEARNING_ARCHIVE,
+                "node-packages:bundled-protocol-learning",
             ),
         ]
     })

@@ -23,6 +23,7 @@ import udp from "../crates/host/resources/node-packages/udp.json" with { type: "
 import websocket from "../crates/host/resources/node-packages/websocket.json" with { type: "json" };
 import protocolFields from "../crates/host/resources/node-packages/protocol-fields.json" with { type: "json" };
 import uartWaveform from "../crates/host/resources/node-packages/uart-waveform.json" with { type: "json" };
+import protocolLearning from "../crates/host/resources/node-packages/protocol-learning.json" with { type: "json" };
 import hostCatalog from "../packages/contracts/src/generated/catalog.json" with { type: "json" };
 import * as components from "./components-build.mjs";
 import { buildApplication } from "./build-lib.mjs";
@@ -264,6 +265,12 @@ test("components build first with one target and manifest hashes real bytes", as
       id: uartWaveform.id,
       version: uartWaveform.version,
       archiveSha256: uartWaveform.archiveSha256,
+      hostComponent: "serial-workbench-host.exe",
+    },
+    {
+      id: protocolLearning.id,
+      version: protocolLearning.version,
+      archiveSha256: protocolLearning.archiveSha256,
       hostComponent: "serial-workbench-host.exe",
     },
   ]);

@@ -487,6 +487,7 @@ export type WorkspaceLayoutProps = {
     | "playbackSupported"
     | "archiveAccess"
     | "search"
+    | "learning"
   >;
   initialWorkspace?: WorkspaceDocument;
   savedWorkspace?: WorkspaceDocument;

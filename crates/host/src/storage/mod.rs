@@ -16,7 +16,9 @@ pub(crate) use command_library::{StagedCommandArchive, WorkspaceConfigurationCom
 use db::Database;
 pub use documents::StoredDocument;
 pub use operations::{Acceptance, Settlement, canonical_digest};
-pub(crate) use plugin_operations::{PluginOperation, result_operation as plugin_result_operation};
+pub(crate) use plugin_operations::{
+    PluginAdmission, PluginOperation, result_operation as plugin_result_operation,
+};
 use serial_workbench_core::*;
 use std::{
     path::{Path, PathBuf},

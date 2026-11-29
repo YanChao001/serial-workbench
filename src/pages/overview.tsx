@@ -39,6 +39,10 @@ import { createWorkbenchFileActions } from "@/features/workbench/file-actions";
 import { connectionKey } from "@/lib/client-connection-defaults";
 import { HostConnectionNotice } from "@/features/workbench/host-connection-notice";
 import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
+import {
+  protocolLearningActionFor,
+  type ReplayProtocolLearningAccess,
+} from "@/features/workbench/protocol-learning-model";
 import { settingsLocation } from "@/routes";
 import { HostRequestError } from "@serial-workbench/host-client";
 
@@ -196,6 +200,40 @@ export default function Overview({
     [],
   );
   const replayConnection = host.connection;
+  const learningAction = protocolLearningActionFor(host.state.catalog);
+  const replayLearning = useMemo<
+    ReplayProtocolLearningAccess | undefined
+  >(() => {
+    if (!replayConnection || !learningAction) return;
+    function replayOwner() {
+      const owner = currentHost.current;
+      if (
+        owner.connection !== replayConnection ||
+        protocolLearningActionFor(owner.state.catalog) !== learningAction
+      )
+        throw new DOMException("Replay learning scope changed", "AbortError");
+      return owner;
+    }
+    return {
+      actionId: learningAction,
+      target: replayConnection.hostTarget,
+      checkAction: (input, signal) => replayOwner().checkAction(input, signal),
+      watchActions: currentHost.current.watchActions,
+      invoke: async (input, signal) => {
+        const { actionId, target, params } = input;
+        const check = await replayOwner().checkAction(
+          { actionId, target, params },
+          signal,
+        );
+        signal?.throwIfAborted();
+        if (!check.allowed) throw { code: "PERMISSION_DENIED" };
+        return replayOwner().invoke(input, signal);
+      },
+      waitForOperation: (operation, signal) =>
+        replayOwner().waitForOperation(operation, signal),
+      readFile: (params, signal) => replayOwner().readFile(params, signal),
+    };
+  }, [replayConnection, learningAction]);
   const replayPlaybackSupported =
     advertisesReplayParam(host.state.catalog, "replay.read", "singleStep") &&
     advertisesReplayParam(
@@ -988,6 +1026,7 @@ export default function Overview({
           readRecord: host.readReplayRecord,
           control: replayControl,
           playbackSupported: replayPlaybackSupported,
+          learning: replayLearning,
           archiveAccess:
             host.connection &&
             advertisesReplayParam(host.state.catalog, "replay.read", "archive")

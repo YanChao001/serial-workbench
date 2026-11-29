@@ -10,6 +10,9 @@ mod reference_theme;
 #[path = "reference_statistics.rs"]
 mod reference_statistics;
 
+#[path = "protocol_learning.rs"]
+mod protocol_learning;
+
 #[path = "uart_gold.rs"]
 mod uart_gold;
 

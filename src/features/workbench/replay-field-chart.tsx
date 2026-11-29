@@ -9,7 +9,14 @@ import { Input } from "@/components/ui/input";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
 import { streamSourceKey } from "@/lib/stream-source";
+import { maxLearningSamples } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import ProtocolFieldPreview from "./protocol-field-preview";
+import type { FramingInspection } from "./framing-anomalies-model";
+import ProtocolLearningTool from "./protocol-learning-tool";
+import {
+  learningSources,
+  type ProtocolLearningAccess,
+} from "./protocol-learning-model";
 import { replayFieldPage, replayFieldSources } from "./replay-field-source";
 import {
   projectReplayComparison,
@@ -25,12 +32,14 @@ export default function ReplayFieldChart({
   records,
   replaySession,
   sourceSelection,
+  learning,
   onRevealSource,
   onStageComparison,
 }: {
   records: readonly CaptureRecord[];
   replaySession: Pick<SessionSnapshot, "sessionId" | "sessionEpoch">;
   sourceSelection?: ChartSourceSelection;
+  learning?: ProtocolLearningAccess;
   onRevealSource?: (source: ChartSourceSelection) => void;
   onStageComparison?: (
     side: ComparisonSide,
@@ -52,8 +61,20 @@ export default function ReplayFieldChart({
     [records, sourceSelection],
   );
   const [sourceKey, setSourceKey] = useState("");
-  const [offset, setOffset] = useState("");
-  const [width, setWidth] = useState("");
+  const selection = learning ? sourceSelection?.range : undefined;
+  const [offset, setOffset] = useState(
+    () => selection?.start.offset.toString() ?? "",
+  );
+  const [width, setWidth] = useState(() =>
+    selection ? (selection.end.offset - selection.start.offset).toString() : "",
+  );
+  const [samples, setSamples] = useState<{
+    records: readonly CaptureRecord[];
+    sourceKey: string;
+    inspection: FramingInspection;
+  }>();
+  const [sampleError, setSampleError] = useState(false);
+  const [learningOpen, setLearningOpen] = useState(false);
   const [attempt, setAttempt] = useState<{
     records: readonly CaptureRecord[];
     sourceKey: string;
@@ -78,6 +99,40 @@ export default function ReplayFieldChart({
       ? attempt
       : undefined;
   const outcome = current?.result;
+  const retained =
+    learning && samples?.records === records && samples.sourceKey === key
+      ? samples.inspection
+      : undefined;
+  if (samples && !retained) setSamples(undefined);
+  const learningInspection = retained ?? outcome?.inspection;
+  const sampleCount = retained?.frames.length ?? 0;
+
+  function addSample() {
+    if (!valid) return;
+    const next = replayFieldPage(records, source, at, length, 1)?.inspection;
+    const frame = next?.frames[0];
+    if (
+      !next ||
+      !frame ||
+      frame.byteStart !== String(at) ||
+      !learningSources(next.target, next.items)(frame)
+    ) {
+      setSampleError(true);
+      return;
+    }
+    const frames =
+      retained?.frames.filter(
+        (sample) => sample.byteStart !== frame.byteStart,
+      ) ?? [];
+    if (frames.length >= maxLearningSamples) return;
+    frames.push(frame);
+    frames.sort((left, right) =>
+      BigInt(left.byteStart) < BigInt(right.byteStart) ? -1 : 1,
+    );
+    setSamples({ records, sourceKey: key, inspection: { ...next, frames } });
+    setSampleError(false);
+    setLearningOpen(true);
+  }
 
   function analyze(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -107,7 +162,10 @@ export default function ReplayFieldChart({
           <OptionsSelect
             id={id + "-source"}
             value={key}
-            onValueChange={setSourceKey}
+            onValueChange={(value) => {
+              setSourceKey(value);
+              setSampleError(false);
+            }}
             options={Array.from(sources, ([value, entry]) => ({
               value,
               label: `${entry.hostId} @ ${entry.instanceEpoch} / ${entry.sessionId} @ ${entry.sessionEpoch}`,
@@ -121,7 +179,10 @@ export default function ReplayFieldChart({
               value={offset}
               inputMode="numeric"
               maxLength={20}
-              onChange={(event) => setOffset(event.currentTarget.value)}
+              onChange={(event) => {
+                setOffset(event.currentTarget.value);
+                setSampleError(false);
+              }}
             />
           </label>
           <label className="grid gap-1">
@@ -130,13 +191,47 @@ export default function ReplayFieldChart({
               value={width}
               inputMode="numeric"
               maxLength={4}
-              onChange={(event) => setWidth(event.currentTarget.value)}
+              onChange={(event) => {
+                setWidth(event.currentTarget.value);
+                setSampleError(false);
+              }}
             />
           </label>
         </div>
-        <Button type="submit" variant="outline" disabled={!valid}>
-          {t("workbench.framing.scan")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="outline" disabled={!valid}>
+            {t("workbench.framing.scan")}
+          </Button>
+          {learning && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!valid || sampleCount >= maxLearningSamples}
+                onClick={addSample}
+              >
+                {t("workbench.learning.addReplaySample")}
+              </Button>
+              {!!sampleCount && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setSamples(undefined);
+                    setSampleError(false);
+                  }}
+                >
+                  {t("workbench.learning.clearReplaySamples")}
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+        {learning && sampleError && (
+          <p role="alert" className="break-words text-sm text-destructive">
+            {t("workbench.learning.invalidReplaySample")}
+          </p>
+        )}
       </form>
       {current && !outcome ? (
         <p role="alert" className="text-destructive">
@@ -176,6 +271,23 @@ export default function ReplayFieldChart({
           ) : null}
         </>
       ) : null}
+      {learning && (
+        <details
+          className="min-w-0 rounded-md border p-3"
+          open={learningOpen}
+          onToggle={(event) => setLearningOpen(event.currentTarget.open)}
+        >
+          <summary className="cursor-pointer text-sm font-medium">
+            {t("workbench.learning.title")}
+          </summary>
+          <ProtocolLearningTool
+            inspection={learningInspection}
+            items={learningInspection?.items ?? []}
+            access={learning}
+            onRevealSource={onRevealSource}
+          />
+        </details>
+      )}
       {attempt ? (
         <ProtocolFieldPreview
           frames={outcome?.inspection.frames ?? []}

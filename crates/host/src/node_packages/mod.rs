@@ -29,6 +29,13 @@ use serial_workbench_core::{
 };
 pub use serial_workbench_core::{NodeExecutionTrust, VerifiedNodePackageSource};
 pub use source_store::{NodePackageSourceKey, NodePackageSourceSnapshot, NodePackageSources};
+pub(crate) fn is_protocol_learning_action(action: &str) -> bool {
+    matches!(
+        action,
+        "swb.builtin.protocol-learning.infer" | "swb.reference.protocol-learning.infer"
+    )
+}
+
 pub(crate) fn is_uart_waveform_action(action: &str) -> bool {
     matches!(
         action,

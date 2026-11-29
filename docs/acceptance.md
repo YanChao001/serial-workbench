@@ -1103,6 +1103,42 @@ M5 的宿主市场接入（FUT-07）提供专用加密、压缩包后，安装�
 
 用独立对端发送回绕、跳号、重复、错误校验和长度不符的帧，核对每条异常的原字节与事件区间。断开源事件或换时钟再比较，检查证据不足提示。最后一帧以后需有同源原始事件才能确认超时。运行 `pnpm exec vitest run src/features/workbench/framing-anomalies-model.test.ts` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "scans only visible"`。真实对端和发行实装按同一候选验证。
 
+### 协议学习模式（PROTO-12、FUT-05）
+
+从工作台「协议分帧」扫描实时 RX 留存选区，再在「协议学习模式」勾选完整帧。工作台优先调用首方 `swb.builtin.protocol-learning.infer`，动作目录仅有参考包时调用 `swb.reference.protocol-learning.infer`。两者的 `samples` 都是按原顺序排列的 1–16 帧 canonical Base64，每帧 1–4096 字节。回执保留独立样本及重复计数。独立样本不足三帧时返回 `insufficient`。
+
+封存录制从「回放字段图」选样。可扫描当前来源的固定宽度帧，也可在 HEX 原文选区带入的偏移和长度上逐个添加样本，再勾选送分析的帧。已登记样本按源字节偏移排序。学习动作以当前实时或回放会话为目标，由持有会话的 Host 按当前读取授权接纳。回放结果随原录制的授权收回。SDK 自带样本使用 Host 目标及 Host 内容读取权。操作数据库保留源授权和调用摘要，省略样本正文。
+
+候选给出帧首或帧尾锚点、宽度和各样本的原序号、半开区间与观测值。当前分析在前 32 字节比较固定区、长度、枚举、文本与回绕序号。校验检查帧末以及最多四个公共末尾字节之前的字段，覆盖从帧首或公共帧头之后到校验字段之前。算法沿用字段编解码器的 SUM、XOR、Modbus CRC、CCITT 与 CRC-32。生成的版本 1 草案按实际帧长分组，固定样本支持多个重叠解释时保留原始字节。草案可交由现有字段定义编译器复验。
+
+```sh
+pnpm plugin-sdk:fixture
+node --test scripts/reference-protocol-learning.test.mjs scripts/crc-recognition.test.mjs scripts/components-build.test.mjs
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_protocol_learning -- --ignored --test-threads=1 --nocapture
+pnpm test:ui e2e/browser/protocol-learning.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
+```
+
+参考与首方编译入口分别是 `.cache/plugin-sdk/examples/reference-protocol-learning/main.mjs` 和同目录下的 `builtin.mjs`。签发器 `sign_reference_protocol_learning` 与 `sign_builtin_protocol_learning` 接受对应编译入口、32 字节种子文件、新 ZIP、来源 ID 和密钥 ID。首方使用 `swb.product` 及版本专用密钥 ID，归档 SHA-256 和编译入口 SHA-256 见[首方描述符](../crates/host/resources/node-packages/protocol-learning.json)。发行组件清单登记相同归档摘要。运行 Host 用例前准备 `SWB_NODE_RUNTIME_TEST_ROOT`。可将 `SWB_TEST_SIGNED_PROTOCOL_LEARNING` 指向通过测试来源签发的独立归档，用实际签发产物复验参考包安装。
+
+Windows 固定 Node 的 17 项通过，覆盖两字节长度、枚举证据、回绕序号、尾部 CRC、有冲突的校验假设、去重、取消、草案编译、首方入口复建摘要和发行清单。另用打包入口执行 16 帧、每帧 4096 字节的边界语料。两项签名 Host 用例通过。首方从空配置等待动作目录发布，动作依赖摘要为 `977121871300f76a13ea53afbbaf2d051e18b56bd675158c2eade7ee49de433b`。参考包经来源验证、执行信任和启用，动作依赖摘要为 `6bfbf74da9a6d23eb0ed2bd7b289842b63f2f1538b48f63f1f20523246ea41bf`。两条路径均核对六个独立样本、长度调整量 6、距帧尾 1 字节的 SUM 位置及六份草案。 [签名 Host 用例](../crates/host/tests/client_parity/protocol_learning.rs)
+
+48 项定向 Vitest 和 13 项无头 Chromium 通过。覆盖跨 RX 事件和超过 JavaScript 安全整数的源偏移、回执内容校验、换选区后的晚回执、取消保存后继续编辑、提交前拒权、回执读前权限变化及在途撤权。实时学习的 Chromium 场景覆盖 420 px 中文窄窗中的首方优先与 1240 px 英文宽窗中的参考动作、保存内容和原文回指。
+
+回放学习的 420 px 英文 Chromium 场景从 HEX 选区带入 `9007199254740997`，登记 3、4、5 字节的完整帧。核对跨事件样本、缺口拒绝、切换来源后旧样本清除、翻页后新页从空选区开始、宿主回放会话参与授权。在相同三帧上识别帧首偏移 2 的长度字段，三份观测值分别为 `01`、`02`、`03`，值加 2 等于帧长。点击第一份证据回到第二条原始记录并选中 `01`。这组 Chromium 场景使用桌面桥接夹具，保存路径由夹具提供。日志保存在 `.cache/protocol-learning/`。
+
+真实配对回放专项使用 `dist-web/`、固定 Node 和独立 Host profile。按[签名运行时与 SDK](#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`，并将 `SWB_TEST_PROTOCOL_LEARNING_OUTPUT` 指向新的绝对路径。
+
+```sh
+pnpm build:web
+cargo test --locked -p serial-workbench-host --test capture_api_host paired_browser_learns_from_a_sealed_replay_with_the_signed_host -- --ignored --test-threads=1 --nocapture
+```
+
+Host 录制 Virtual Echo 的四条 RX 事件并封存，首帧跨前两条事件。配对 Chromium 从「活动」定位回放，读取归档并分析用户勾选的 3、4、5 字节帧。核对浏览器动作地址与样本、Host 操作所依赖的首方归档、已验证分析文件摘要、回指原文和编辑后的下载字节。撤销录制读取授权后检查归档内容和分析入口收回。用例输出 Host 与浏览器两份收据、字段定义及原文与证据截图。 [配对 Host 用例](../crates/host/tests/support/protocol_learning_browser.rs)
+
+Windows 的真实配对专项通过。封存归档含 12 条记录，浏览器回指并选中第 5 条记录的 RX 区间 `[2,3)`。首方归档摘要与冷启动专项相同，Host 与 Chromium 各自读取的分析结果 SHA-256 为 `94a65d047d942fd71d0cb302cde5f0b32e0469b1729fe1b6a03b7dd43ac3ae07`。显式下载的版本 1 草案保留改名为 `recorded_header` 的字段，两端核对相同下载摘要。撤销录制内容授权后，归档字节收回，分析入口关闭。首次构建在 LLVM 代码生成时耗尽 Windows 提交内存，限制 Rust 后端为单作业后编译及验收通过。候选与证据摘要记录在 `.cache/protocol-learning/paired-replay-candidate-receipt.json`。桌面保存对话框、公开市场分发及其他适用平台待验。
+
+在 `main@906b3e0a` 上重建协议学习签名入口。首方归档 SHA-256 为 `daded5961fff517e09d9e54202f0ac90a917b7ebddcc8e41eb5a0b356a1f9503`。两项签名 Host、32 项固定 Node、28 项定向 Vitest、13 项无头 Chromium 和真实配对专项通过。实时会话核对同键回执及撤权后重查拒绝。回放核对原字段证据与草案下载，单独撤销原录制读取权后，Raw 报告读取和操作查询均得 `PERMISSION_DENIED`。本机隔离库确认持久输入省略样本。可从 `.cache/protocol-learning/main-sync-evidence-path.txt` 定位候选、摘要和浏览器收据。 [交付 PR #124](https://github.com/YanChao001/serial-workbench/pull/124)
+
 ### 字段标定（PROTO-16）
 
 字段可用 `calibration: {kind: "linear", revision: "probe-1", scale: "0.25", bias: "-1"}` 标识一组线性系数。原始码值 8 应显示物理值 1，结果保留码值 8、原字节及系数版本。已有 `scale` 和 `bias` 定义继续按原格式读写。

@@ -38,7 +38,7 @@ fn plugin_observations_bind_dispatch_owner_and_preserve_terminal_facts() {
             &call,
             &canonical_digest(&call).unwrap(),
             &plugin,
-            None,
+            Default::default(),
         )
         .unwrap()
     else {

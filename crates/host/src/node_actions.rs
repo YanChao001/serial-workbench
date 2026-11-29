@@ -6,7 +6,9 @@ use super::sequence_credentials::{
 };
 use super::*;
 use crate::{
-    node_backend::RegisteredHandler, node_packages::TRUSTED_SCRIPT_ACTION, storage::PluginOperation,
+    node_backend::RegisteredHandler,
+    node_packages::TRUSTED_SCRIPT_ACTION,
+    storage::{PluginAdmission, PluginOperation},
 };
 use serial_workbench_core::{
     MDF4_SIGNATURE, NODE_CSV_RESULT_MAX_BYTES, NODE_FILE_RESULT_KEY, NODE_MDF4_RESULT_MAX_BYTES,
@@ -634,13 +636,17 @@ impl Host {
                 let accepted = blocking(move || {
                     let attempt = (|| {
                         let auth = &replay_host.inner.auth;
-                        let stamp =
-                            if accept_call.workspace_startup.is_some() || confirmed.is_some() {
-                                auth.capture_grants(&accept_actor)?
-                            } else {
-                                None
-                            };
+                        let stamp = if accept_call.workspace_startup.is_some()
+                            || confirmed.is_some()
+                            || crate::node_packages::is_protocol_learning_action(
+                                accept_call.action_id.as_str(),
+                            ) {
+                            auth.capture_grants(&accept_actor)?
+                        } else {
+                            None
+                        };
                         check.check()?;
+                        let source = check.protocol_learning_source()?;
                         active.current()?;
                         let startup_revisions = if accept_call.workspace_startup.is_some() {
                             let revisions = replay_host
@@ -673,7 +679,10 @@ impl Host {
                                 &accept_call,
                                 &digest,
                                 &plugin,
-                                startup_revisions,
+                                PluginAdmission {
+                                    source,
+                                    startup_revisions,
+                                },
                             )
                         };
                         let acceptance = match stamp {
