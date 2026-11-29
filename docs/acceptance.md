@@ -1107,20 +1107,24 @@ M5 的宿主市场接入（FUT-07）提供专用加密、压缩包后，安装�
 
 从工作台「协议分帧」扫描实时 RX 留存选区，再在「协议学习模式」勾选完整帧。工作台优先调用首方 `swb.builtin.protocol-learning.infer`，动作目录仅有参考包时调用 `swb.reference.protocol-learning.infer`。两者的 `samples` 都是按原顺序排列的 1–16 帧 canonical Base64，每帧 1–4096 字节。回执保留独立样本及重复计数。独立样本不足三帧时返回 `insufficient`。
 
+封存录制从「回放字段图」选样。可扫描当前来源的固定宽度帧，也可在 HEX 原文选区带入的偏移和长度上逐个添加样本，再勾选送分析的帧。已登记样本按源字节偏移排序。读取、提交和回指始终关联当前页的回放会话与原录制来源。学习动作发给持有回放的 Host。
+
 候选给出帧首或帧尾锚点、宽度和各样本的原序号、半开区间与观测值。当前分析在前 32 字节比较固定区、长度、枚举、文本与回绕序号。校验检查帧末以及最多四个公共末尾字节之前的字段，覆盖从帧首或公共帧头之后到校验字段之前。算法沿用字段编解码器的 SUM、XOR、Modbus CRC、CCITT 与 CRC-32。生成的版本 1 草案按实际帧长分组，固定样本支持多个重叠解释时保留原始字节。草案可交由现有字段定义编译器复验。
 
 ```sh
 pnpm plugin-sdk:fixture
 node --test scripts/reference-protocol-learning.test.mjs scripts/crc-recognition.test.mjs scripts/components-build.test.mjs
 cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_protocol_learning -- --ignored --test-threads=1 --nocapture
-pnpm test:ui e2e/browser/protocol-learning.spec.ts --workers=1
+pnpm test:ui e2e/browser/protocol-learning.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
 ```
 
 参考与首方编译入口分别是 `.cache/plugin-sdk/examples/reference-protocol-learning/main.mjs` 和同目录下的 `builtin.mjs`。签发器 `sign_reference_protocol_learning` 与 `sign_builtin_protocol_learning` 接受对应编译入口、32 字节种子文件、新 ZIP、来源 ID 和密钥 ID。首方使用 `swb.product` 及版本专用密钥 ID，归档 SHA-256 和编译入口 SHA-256 见[首方描述符](../crates/host/resources/node-packages/protocol-learning.json)。发行组件清单登记相同归档摘要。运行 Host 用例前准备 `SWB_NODE_RUNTIME_TEST_ROOT`。可将 `SWB_TEST_SIGNED_PROTOCOL_LEARNING` 指向通过测试来源签发的独立归档，用实际签发产物复验参考包安装。
 
 Windows 固定 Node 的 17 项通过，覆盖两字节长度、枚举证据、回绕序号、尾部 CRC、有冲突的校验假设、去重、取消、草案编译、首方入口复建摘要和发行清单。另用打包入口执行 16 帧、每帧 4096 字节的边界语料。两项签名 Host 用例通过。首方从空配置等待动作目录发布，动作依赖摘要为 `977121871300f76a13ea53afbbaf2d051e18b56bd675158c2eade7ee49de433b`。参考包经来源验证、执行信任和启用，动作依赖摘要为 `6bfbf74da9a6d23eb0ed2bd7b289842b63f2f1538b48f63f1f20523246ea41bf`。两条路径均核对六个独立样本、长度调整量 6、距帧尾 1 字节的 SUM 位置及六份草案。 [签名 Host 用例](../crates/host/tests/client_parity/protocol_learning.rs)
 
-28 项定向 Vitest 与 2 项无头 Chromium 通过。覆盖跨 RX 事件和超过 JavaScript 安全整数的源偏移、回执内容校验、换选区后的晚回执、取消保存后继续编辑，以及 420 px 中文窄窗中的首方优先与 1240 px 英文宽窗中的参考动作、保存内容和原文回指。Chromium 使用桌面桥接夹具，保存路径由夹具提供。日志保存在 `.cache/protocol-learning/`。已封存录制的回放选样待接线。真实桌面保存对话框、公开市场分发及其他适用平台待验。
+48 项定向 Vitest 和 13 项无头 Chromium 通过。覆盖跨 RX 事件和超过 JavaScript 安全整数的源偏移、回执内容校验、换选区后的晚回执、取消保存后继续编辑、提交前拒权、回执读前权限变化及在途撤权。实时学习的 Chromium 场景覆盖 420 px 中文窄窗中的首方优先与 1240 px 英文宽窗中的参考动作、保存内容和原文回指。
+
+回放学习的 420 px 英文 Chromium 场景从 HEX 选区带入 `9007199254740997`，登记 3、4、5 字节的完整帧。核对跨事件样本、缺口拒绝、切换来源后旧样本清除、翻页后新页从空选区开始、宿主回放会话参与授权。在相同三帧上识别帧首偏移 2 的长度字段，三份观测值分别为 `01`、`02`、`03`，值加 2 等于帧长。点击第一份证据回到第二条原始记录并选中 `01`。Chromium 使用桌面桥接夹具，保存路径由夹具提供。日志保存在 `.cache/protocol-learning/`。真实配对回放整链路、桌面文件对话框、公开市场分发及其他适用平台待验。
 
 ### 字段标定（PROTO-16）
 

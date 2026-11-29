@@ -225,7 +225,7 @@ export default function ProtocolLearningTool({
                     }
                   />
                   <span className="min-w-0">
-                    <span className="block break-all">
+                    <span className="block break-words">
                       {t("workbench.learning.sampleRange", {
                         index: index + 1,
                         start: frame.byteStart,

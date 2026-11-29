@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type {
+  CaptureRecord,
   FileReadResult,
   Operation,
   RpcRequest,
@@ -16,7 +17,7 @@ import {
 } from "../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
-import { operation } from "../../src/features/workbench/test-fixtures";
+import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
@@ -99,6 +100,94 @@ const capture = samples.map((sample, index) => ({
   },
 }));
 
+async function runLearningInFixture(
+  page: Page,
+  actionId: string,
+  samplesToAnalyze: readonly Buffer[],
+) {
+  let completed: Operation | undefined;
+  let result: FileReadResult | undefined;
+  let analyses = 0;
+  await page.exposeBinding(
+    "runMeasuredProtocolLearning",
+    (_source, request: RpcRequest) => {
+      if (
+        request.method === "action.invoke" &&
+        request.params.actionId === actionId
+      ) {
+        const call = request.params;
+        assert.deepEqual(call.target, { hostId, kind: "host", id: hostId });
+        assert.deepEqual(
+          call.params.samples,
+          samplesToAnalyze.map((sample) => sample.toString("base64")),
+        );
+        analyses++;
+        result = fileResult(
+          hostId,
+          "protocol-learning-op",
+          inferProtocol(samplesToAnalyze, new AbortController().signal),
+        );
+        completed = {
+          ...operation("protocol-learning-op"),
+          executionHostId: hostId,
+          actorId: call.actorId,
+          requestId: call.requestId,
+          target: call.target,
+          actionId: call.actionId,
+          executionMode: "independent",
+          revealTarget: { pageId: "workbench", panelId: "framing" },
+          result: { kind: "reference", value: { resultRef: result.fileRef } },
+        };
+        return {
+          ok: true,
+          result: {
+            operation: { ...completed, state: "queued", result: undefined },
+          },
+        };
+      }
+      if (request.method !== "action.query" || !completed || !result) return;
+      const query = request.params;
+      if (
+        query.actionId === "operation.get" &&
+        query.params.operationId === completed.operationId
+      )
+        return {
+          ok: true,
+          result: { kind: "operation", value: { operation: completed } },
+        };
+      if (
+        query.actionId === "file.read" &&
+        query.target.id === result.fileRef.id
+      )
+        return { ok: true, result: { kind: "file_read", value: result } };
+    },
+  );
+  await page.goto("./#/");
+  await page.evaluate(() => {
+    const native: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
+    const learn: unknown = Reflect.get(window, "runMeasuredProtocolLearning");
+    if (!native || typeof native !== "object" || typeof learn !== "function")
+      throw new Error("Missing learning bridge");
+    const invoke: unknown = Reflect.get(native, "invoke");
+    if (typeof invoke !== "function") throw new Error("Missing desktop invoke");
+    Reflect.set(
+      native,
+      "invoke",
+      async (command: string, args?: { request?: RpcRequest }) => {
+        if (
+          (command === "host_request" || command === "host_raw_request") &&
+          args?.request
+        ) {
+          const response: unknown = await learn(args.request);
+          if (response !== undefined) return response;
+        }
+        return invoke.call(native, command, args);
+      },
+    );
+  });
+  return () => analyses;
+}
+
 for (const { width, height, language, theme, strings, hasBuiltin } of [
   {
     width: 420,
@@ -128,90 +217,11 @@ for (const { width, height, language, theme, strings, hasBuiltin } of [
       framing: { action: framing, page: frameResult },
       extraActions: hasBuiltin ? [learning, builtinLearning] : [learning],
     });
-    let completed: Operation | undefined;
-    let result: FileReadResult | undefined;
-    let analyses = 0;
-    await page.exposeBinding(
-      "runMeasuredProtocolLearning",
-      (_source, request: RpcRequest) => {
-        if (
-          request.method === "action.invoke" &&
-          request.params.actionId ===
-            (hasBuiltin
-              ? builtinProtocolLearningAction
-              : protocolLearningAction)
-        ) {
-          const call = request.params;
-          assert.deepEqual(call.target, { hostId, kind: "host", id: hostId });
-          assert.deepEqual(
-            call.params.samples,
-            samples.map((sample) => sample.toString("base64")),
-          );
-          analyses++;
-          result = fileResult(
-            hostId,
-            "protocol-learning-op",
-            inferProtocol(samples, new AbortController().signal),
-          );
-          completed = {
-            ...operation("protocol-learning-op"),
-            executionHostId: hostId,
-            actorId: call.actorId,
-            requestId: call.requestId,
-            target: call.target,
-            actionId: call.actionId,
-            executionMode: "independent",
-            revealTarget: { pageId: "workbench", panelId: "framing" },
-            result: { kind: "reference", value: { resultRef: result.fileRef } },
-          };
-          return {
-            ok: true,
-            result: {
-              operation: { ...completed, state: "queued", result: undefined },
-            },
-          };
-        }
-        if (request.method !== "action.query" || !completed || !result) return;
-        const query = request.params;
-        if (
-          query.actionId === "operation.get" &&
-          query.params.operationId === completed.operationId
-        )
-          return {
-            ok: true,
-            result: { kind: "operation", value: { operation: completed } },
-          };
-        if (
-          query.actionId === "file.read" &&
-          query.target.id === result.fileRef.id
-        )
-          return { ok: true, result: { kind: "file_read", value: result } };
-      },
+    const analyses = await runLearningInFixture(
+      page,
+      hasBuiltin ? builtinProtocolLearningAction : protocolLearningAction,
+      samples,
     );
-    await page.goto("./#/");
-    await page.evaluate(() => {
-      const native: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
-      const learn: unknown = Reflect.get(window, "runMeasuredProtocolLearning");
-      if (!native || typeof native !== "object" || typeof learn !== "function")
-        throw new Error("Missing learning bridge");
-      const invoke: unknown = Reflect.get(native, "invoke");
-      if (typeof invoke !== "function")
-        throw new Error("Missing desktop invoke");
-      Reflect.set(
-        native,
-        "invoke",
-        async (command: string, args?: { request?: RpcRequest }) => {
-          if (
-            (command === "host_request" || command === "host_raw_request") &&
-            args?.request
-          ) {
-            const response: unknown = await learn(args.request);
-            if (response !== undefined) return response;
-          }
-          return invoke.call(native, command, args);
-        },
-      );
-    });
 
     await page
       .getByRole("button", { name: /^(Open|打开).*Virtual serial/ })
@@ -270,7 +280,7 @@ for (const { width, height, language, theme, strings, hasBuiltin } of [
       name: strings["workbench.learning.evidence"],
     });
     await expect(evidence.getByText("A5F1", { exact: true })).toHaveCount(3);
-    expect(analyses).toBe(1);
+    expect(analyses()).toBe(1);
     await dialog
       .getByRole("button", { name: strings["workbench.learning.edit"] })
       .click();
@@ -314,3 +324,229 @@ for (const { width, height, language, theme, strings, hasBuiltin } of [
     await expect(page.getByRole("log")).toContainText("A5 F1");
   });
 }
+
+test("learns variable-length samples on one archive page and reveals their recorded bytes", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 610 });
+  const input = ["A51001", "A52002CC", "A53003DD7E"].map((hex) =>
+    Buffer.from(hex, "hex"),
+  );
+  const origin = 9_007_199_254_740_997n;
+  const blocks = [
+    input[0]!.subarray(0, 2),
+    input[0]!.subarray(2),
+    input[1]!,
+    input[2]!,
+  ];
+  function recorded(
+    bytes: Buffer,
+    byteStart: bigint,
+    ordinal: number,
+    sessionId = "recorded-line",
+  ) {
+    const record: CaptureRecord = {
+      recordOrdinal: String(ordinal),
+      entry: {
+        kind: "event",
+        value: {
+          ...base,
+          hostId: "recorded-host",
+          sessionId,
+          eventSeq: String(ordinal),
+          kind: "rx",
+          payload: {
+            byteStart: String(byteStart),
+            byteEnd: String(byteStart + BigInt(bytes.length)),
+            bytesBase64: bytes.toString("base64"),
+          },
+        },
+      },
+    };
+    return { kind: "inline" as const, record };
+  }
+  let position = origin;
+  const records = blocks.map((bytes, index) => {
+    const record = recorded(bytes, position, index + 1);
+    position += BigInt(bytes.length);
+    return record;
+  });
+  const gap: CaptureRecord = {
+    recordOrdinal: "5",
+    entry: {
+      kind: "reader_gap",
+      value: {
+        hostId: "recorded-host",
+        instanceEpoch: base.instanceEpoch,
+        sessionId: "recorded-line",
+        sessionEpoch,
+        reason: "capture_overflow",
+        missingEventRange: { start: "5", end: "6" },
+        missingByteRanges: [
+          {
+            direction: "rx",
+            start: String(position),
+            end: String(position + 2n),
+          },
+        ],
+      },
+    },
+  };
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sidebarCollapsed: true,
+    hostStart: "pending",
+    extraActions: [builtinLearning],
+    replay: {
+      session: { ...session("learning-replay"), readOnly: true },
+      files: {},
+      page: {
+        records: [],
+        readerGeneration: "1",
+        nextRecord: "1",
+        atEnd: true,
+      },
+      archivePages: {
+        "from:1": {
+          mode: "raw",
+          records: [
+            ...records,
+            { kind: "inline", record: gap },
+            recorded(Buffer.from("EE04", "hex"), position + 2n, 6),
+            recorded(Buffer.from("F10203", "hex"), origin, 7, "other-line"),
+          ],
+          readerGeneration: "1",
+          archiveTotalRecords: "8",
+          nextRecord: "8",
+          atEnd: false,
+        },
+        "from:8": {
+          mode: "raw",
+          records: [recorded(Buffer.from("F14005", "hex"), position + 4n, 8)],
+          readerGeneration: "1",
+          archiveTotalRecords: "8",
+          nextRecord: "9",
+          atEnd: true,
+        },
+      },
+    },
+  });
+  const analyses = await runLearningInFixture(
+    page,
+    builtinProtocolLearningAction,
+    input,
+  );
+  await expect(page.locator(".workbench")).toBeVisible();
+  await page.evaluate(() => window.workbenchFixture.releaseHost());
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Locate fixture-attached-replay" })
+    .click();
+  const replay = page.getByRole("region", { name: "Replay", exact: true });
+  await replay
+    .getByRole("button", { name: en["workbench.browseReplay"] })
+    .click();
+  await replay.getByRole("radio", { name: "HEX", exact: true }).click();
+  const raw = replay.getByRole("log").locator("[data-hex-source]");
+  await expect(raw).toHaveCount(6);
+  await raw.evaluateAll(([first, second]) => {
+    const start = first?.firstChild;
+    const end = second?.firstChild;
+    if (!start || !end)
+      throw new Error("Missing recorded HEX selection endpoints");
+    document.getSelection()?.setBaseAndExtent(start, 0, end, 2);
+  });
+  await replay
+    .getByRole("button", { name: en["workbench.fieldChart.fromReceive"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.fieldChart.replayTitle"],
+  });
+  const offset = dialog.getByLabel(en["workbench.fieldChart.replayOffset"]);
+  const width = dialog.getByLabel(en["workbench.framing.fixedLength"]);
+  await expect(offset).toHaveValue(String(origin));
+  await expect(width).toHaveValue("3");
+  const add = dialog.getByRole("button", {
+    name: en["workbench.learning.addReplaySample"],
+  });
+  const choices = dialog
+    .getByRole("group", { name: en["workbench.learning.samples"] })
+    .getByRole("checkbox");
+  await add.click();
+  await expect(choices).toHaveCount(1);
+  const source = dialog.getByRole("combobox", {
+    name: en["workbench.framing.source"],
+  });
+  await source.click();
+  await page.getByRole("option", { name: /other-line/ }).click();
+  await expect(choices).toHaveCount(0);
+  await source.click();
+  await page.getByRole("option", { name: /recorded-line/ }).click();
+  await expect(choices).toHaveCount(0);
+  await width.fill("13");
+  await add.click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    en["workbench.learning.invalidReplaySample"],
+  );
+  position = origin;
+  for (const sample of input) {
+    await offset.fill(String(position));
+    await width.fill(String(sample.length));
+    await add.click();
+    position += BigInt(sample.length);
+  }
+  await expect(choices).toHaveCount(input.length);
+  for (const choice of await choices.all()) await choice.check();
+  await dialog
+    .getByRole("button", { name: en["workbench.learning.analyze"] })
+    .click();
+  const evidence = dialog.getByRole("region", {
+    name: en["workbench.learning.evidence"],
+  });
+  for (const hex of ["01", "02", "03"])
+    await expect(evidence.getByText(hex, { exact: true })).toBeVisible();
+  await expect(evidence).toContainText("plus 2");
+  expect(analyses()).toBe(1);
+  const checks = await page.evaluate(() =>
+    window.workbenchFixture.queryInputs.filter(
+      (query) =>
+        query.actionId === "action.check" &&
+        query.params.actionId === "replay.read",
+    ),
+  );
+  expect(checks.length).toBeGreaterThanOrEqual(3);
+  expect(checks.every((query) => query.target.id === "learning-replay")).toBe(
+    true,
+  );
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await info.attach("replay-learning-evidence", {
+    body: await evidence.screenshot({
+      style: "[data-sonner-toaster] { visibility: hidden; }",
+    }),
+    contentType: "image/png",
+  });
+  await evidence
+    .getByRole("button", { name: en["workbench.learning.reveal"] })
+    .first()
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.getSelection()?.toString()))
+    .toBe("01");
+  await replay
+    .getByRole("button", { name: en["workbench.nextReplayPage"] })
+    .click();
+  await expect(replay.getByRole("log")).toContainText("F1 40 05");
+  await replay
+    .getByRole("button", { name: en["workbench.fieldChart.replayTitle"] })
+    .click();
+  await dialog
+    .getByText(en["workbench.learning.title"], { exact: true })
+    .click();
+  await expect(
+    dialog.getByText(en["workbench.learning.noFrames"]),
+  ).toBeVisible();
+  await expect(choices).toHaveCount(0);
+});

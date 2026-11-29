@@ -2312,6 +2312,10 @@ export const en = {
     "Scan a capture range to choose complete frames.",
   "workbench.learning.samples": "Capture samples",
   "workbench.learning.sampleRange": "Frame {index} · bytes [{start}, {end})",
+  "workbench.learning.addReplaySample": "Add range as learning sample",
+  "workbench.learning.clearReplaySamples": "Clear learning samples",
+  "workbench.learning.invalidReplaySample":
+    "Choose a complete range within the current recording page. The range must have continuous RX bytes.",
   "workbench.learning.selected": "{count} of {limit} samples selected",
   "workbench.learning.analyze": "Analyze selected frames",
   "workbench.learning.analyzing": "Analyzing selected frames…",

@@ -73,10 +73,7 @@ import { CalendarTaskMemoryContext } from "./calendar-task-memory";
 import { builtinRepeatSendAction, repeatSendAction } from "./repeat-send-model";
 import { ProtocolFieldsTool } from "./protocol-fields-tool";
 import { framingAction } from "./framing-model";
-import {
-  builtinProtocolLearningAction,
-  protocolLearningAction,
-} from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
+import { protocolLearningActionFor } from "./protocol-learning-model";
 import {
   modbusStartEventSeq,
   modbusTimelineAction,
@@ -1207,14 +1204,7 @@ export function WorkbenchTools({
       available: hasModbusSlave,
       cancel: onCancelOperation,
     };
-    const learningAction = [
-      builtinProtocolLearningAction,
-      protocolLearningAction,
-    ].find((id) =>
-      catalog.some(
-        (spec) => spec.actionId === id && spec.targetKinds.includes("host"),
-      ),
-    );
+    const learningAction = protocolLearningActionFor(catalog);
     const learningAccess =
       learningAction && connection?.hostTarget.hostId === target.hostId
         ? {

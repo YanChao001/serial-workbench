@@ -1,5 +1,6 @@
 import {
   ContractValidationError,
+  type ActionSpec,
   type RawEvent,
   type StreamItem,
   type Target,
@@ -11,6 +12,10 @@ import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 import type { HostContextValue } from "@/providers/host-context";
 import { compileProtocolFields } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
+import {
+  builtinProtocolLearningAction,
+  protocolLearningAction,
+} from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import type { ProtocolCandidate } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/infer-protocol";
 import { fieldChartSelection, retainedSource } from "./field-chart-model";
 import type { FramingInspection } from "./framing-anomalies-model";
@@ -21,6 +26,17 @@ export type ProtocolLearningAccess = Pick<
   HostContextValue,
   "invoke" | "readFile" | "waitForOperation"
 > & { actionId: string; target: Target };
+
+export type ReplayProtocolLearningAccess = ProtocolLearningAccess &
+  Pick<HostContextValue, "checkAction" | "watchActions">;
+
+export function protocolLearningActionFor(catalog: readonly ActionSpec[]) {
+  return [builtinProtocolLearningAction, protocolLearningAction].find((id) =>
+    catalog.some(
+      (spec) => spec.actionId === id && spec.targetKinds.includes("host"),
+    ),
+  );
+}
 
 function invalid(): never {
   throw new ContractValidationError("Invalid protocol learning result");

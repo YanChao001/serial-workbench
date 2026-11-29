@@ -60,6 +60,10 @@ import type {
   ReplayComparisonSample,
 } from "./session-comparison-model";
 import { captureRecordItems } from "./capture-record-items";
+import type {
+  ProtocolLearningAccess,
+  ReplayProtocolLearningAccess,
+} from "./protocol-learning-model";
 import { replaySourceUnavailable } from "./replay-source-unavailable";
 import { StreamView } from "./stream-view";
 import { CaptureRedactedRecords } from "./capture-redacted-records";
@@ -98,6 +102,7 @@ export type ReplayPanelProps = {
   playbackSupported?: boolean;
   archiveAccess?: Pick<ReplaySearchOptions, "hostId" | "watchActions">;
   search?: ReplaySearchOptions;
+  learning?: ReplayProtocolLearningAccess;
   recordingName?: string;
   searchEncoding?: TextEncoding;
   disabled: boolean;
@@ -185,6 +190,7 @@ export function ReplayPanel({
   playbackSupported = false,
   archiveAccess,
   search,
+  learning,
   recordingName,
   searchEncoding = "utf-8",
   disabled,
@@ -302,7 +308,7 @@ export function ReplayPanel({
   };
   const sourceAccess =
     archiveAccess ?? (playbackSupported ? search : undefined);
-  const sourceHostId = sourceAccess?.hostId;
+  const sourceHostId = sourceAccess?.hostId ?? learning?.target.hostId;
   const sourceChecks = useMemo<HostActionCheckInput[]>(
     () =>
       sourceHostId && !disabled
@@ -329,7 +335,7 @@ export function ReplayPanel({
   );
   const canReadSource = useToolActionAvailability(
     sourceChecks,
-    sourceAccess?.watchActions,
+    sourceAccess?.watchActions ?? learning?.watchActions,
   )(sourceChecks[0]);
   const archiveAllowed = !!archiveAccess && canReadSource;
   const activeArchive = archiveAllowed ? archivePage : undefined;
@@ -366,6 +372,48 @@ export function ReplayPanel({
       ? `${labels.receipt} #${firstRecord.recordOrdinal} · ${workbenchStatus(firstRecord.entry.value.receipt.outcome, labels)}`
       : undefined;
   const redacted = page?.mode === "redacted";
+  const learningSource = sourceChecks[0];
+  const latestLearning = useRef({ access: learning, canReadSource });
+  latestLearning.current = { access: learning, canReadSource };
+  const learningForPage: ProtocolLearningAccess | undefined =
+    page &&
+    !redacted &&
+    canReadSource &&
+    learningSource &&
+    learning &&
+    learning.target.hostId === learningSource.target.hostId
+      ? {
+          ...learning,
+          invoke: async (input, signal) => {
+            await requireLearningSource(signal);
+            return learning.invoke(input, signal);
+          },
+          readFile: async (params, signal) => {
+            await requireLearningSource(signal);
+            const value = await learning.readFile(params, signal);
+            await requireLearningSource(signal);
+            return value;
+          },
+        }
+      : undefined;
+
+  async function requireLearningSource(signal?: AbortSignal) {
+    function requireCurrent() {
+      signal?.throwIfAborted();
+      if (
+        latestPage.current !== page ||
+        latestLearning.current.access !== learning
+      )
+        throw new DOMException("Replay learning source changed", "AbortError");
+      if (!latestLearning.current.canReadSource)
+        throw { code: "PERMISSION_DENIED" };
+    }
+    requireCurrent();
+    if (!learning || !learningSource) throw { code: "PERMISSION_DENIED" };
+    const access = await learning.checkAction(learningSource, signal);
+    requireCurrent();
+    if (!access.allowed) throw { code: "PERMISSION_DENIED" };
+  }
   const linked = chartLink?.page === page ? chartLink : undefined;
   const searchAllowed =
     !redacted && canReadSource && (playbackSupported || !!activeArchive);
@@ -1029,6 +1077,7 @@ export function ReplayPanel({
               records={records}
               replaySession={session}
               sourceSelection={linked?.selection}
+              learning={learningForPage}
               onStageComparison={
                 page && comparison && !disabled
                   ? (side, sample) =>
@@ -1044,6 +1093,12 @@ export function ReplayPanel({
                   ? (source) =>
                       void beforeReplace().then((allowed) => {
                         if (!allowed || latestPage.current !== page) return;
+                        if (
+                          learningForPage &&
+                          (!latestLearning.current.canReadSource ||
+                            latestLearning.current.access !== learning)
+                        )
+                          return;
                         setChartLink({ page, reveal: source });
                         setChartOpen(false);
                       })

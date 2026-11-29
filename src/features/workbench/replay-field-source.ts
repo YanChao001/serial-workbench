@@ -26,6 +26,7 @@ export function replayFieldPage(
   source: Extract<RawEvent, { kind: "rx" }>,
   anchor: bigint,
   width: number,
+  frameLimit = 128,
 ) {
   const key = streamSourceKey(source);
   const target: Target = {
@@ -138,7 +139,10 @@ export function replayFieldPage(
     if (aligned >= end) continue;
 
     const remaining = BigInt(
-      Math.min(65_536 - consumed, (128 - frames.length) * width - filled),
+      Math.min(
+        65_536 - consumed,
+        (frameLimit - frames.length) * width - filled,
+      ),
     );
     const sliceEnd = aligned + remaining < end ? aligned + remaining : end;
     const data = sliceRawBytes(

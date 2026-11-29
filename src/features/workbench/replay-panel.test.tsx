@@ -19,10 +19,12 @@ import type {
 } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
+import { I18nContext } from "@/providers/i18n-context";
 import type { HostContextValue } from "@/providers/host-context";
 import { ReplayPanel } from "./replay-panel";
 import { compactStreamTime } from "./stream-presentation";
-import { labels, session } from "./test-fixtures";
+import { labels, operation, session } from "./test-fixtures";
+import type { ReplayProtocolLearningAccess } from "./protocol-learning-model";
 import { Toaster, toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 afterEach(() => {
@@ -691,6 +693,172 @@ const allowSearch: HostContextValue["watchActions"] = (inputs, publish) => {
   );
   return () => {};
 };
+
+it("checks replay authority before submitting samples and discards a late learning receipt after revocation", async () => {
+  let publishAccess = (_allowed: boolean) => {};
+  const watchActions: HostContextValue["watchActions"] = (inputs, publish) => {
+    publishAccess = (allowed) =>
+      publish(
+        inputs.map((input) => ({
+          input,
+          result: { actionId: input.actionId, target: input.target, allowed },
+          error: null,
+        })),
+      );
+    publishAccess(true);
+    return () => {};
+  };
+  let allowed = false;
+  const checkAction = vi.fn<ReplayProtocolLearningAccess["checkAction"]>(
+    async ({ actionId, target }) => ({ actionId, target, allowed }),
+  );
+  const target = { hostId: "host", kind: "host", id: "host" };
+  const actionId = "swb.builtin.protocol-learning.infer";
+  const accepted = { ...operation("replay-learn"), target, actionId };
+  let complete = () => {};
+  const waitForOperation = vi.fn<
+    ReplayProtocolLearningAccess["waitForOperation"]
+  >(
+    () =>
+      new Promise((resolve) => {
+        complete = () =>
+          resolve({
+            ...accepted,
+            result: {
+              kind: "reference",
+              value: {
+                resultRef: {
+                  hostId: "host",
+                  kind: "plugin_result",
+                  id: accepted.operationId,
+                  revision: "1",
+                },
+              },
+            },
+          });
+      }),
+  );
+  const invoke = vi.fn(async () => accepted);
+  const readFile = vi.fn();
+  const read = vi.fn(async (): Promise<ReplayReadResult> => ({
+    mode: "raw",
+    atEnd: false,
+    nextRecord: "2",
+    readerGeneration: "1",
+    records: [
+      {
+        kind: "inline",
+        record: {
+          recordOrdinal: "1",
+          entry: {
+            kind: "event",
+            value: {
+              kind: "rx",
+              hostId: "recording-host",
+              instanceEpoch: "2",
+              sessionId: "recorded-line",
+              sessionEpoch: "3",
+              configurationRevision: "1",
+              eventSeq: "11",
+              time: {
+                sourceMonoNs: "10",
+                clockId: "capture-clock",
+                receivedWallTime: "2026-11-24T00:00:00Z",
+                precision: {
+                  source: "host_read",
+                  resolutionNs: "1",
+                  syncMethod: "none",
+                },
+              },
+              payload: {
+                byteStart: "9007199254740997",
+                byteEnd: "9007199254741005",
+                bytesBase64: "pQEBAqUCAwQ=",
+              },
+            },
+          },
+        },
+      },
+    ],
+  }));
+  render(
+    <I18nContext.Provider value={{ language: "en", t: searchLabels }}>
+      <ReplayPanel
+        session={session("replay")}
+        labels={labels}
+        disabled={false}
+        read={read}
+        readRecord={vi.fn()}
+        control={vi.fn()}
+        learning={{
+          target,
+          actionId,
+          watchActions,
+          checkAction,
+          invoke,
+          waitForOperation,
+          readFile,
+        }}
+      />
+    </I18nContext.Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: labels.readReplay }));
+  const trigger = screen.getByRole("button", { name: labels.replayFieldChart });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  fireEvent.click(trigger);
+  const dialog = within(
+    screen.getByRole("dialog", { name: labels.replayFieldChart }),
+  );
+  fireEvent.change(
+    await dialog.findByLabelText(en["workbench.fieldChart.replayOffset"]),
+    {
+      target: { value: "9007199254740997" },
+    },
+  );
+  fireEvent.change(dialog.getByLabelText(en["workbench.framing.fixedLength"]), {
+    target: { value: "4" },
+  });
+  fireEvent.click(
+    dialog.getByRole("button", {
+      name: en["workbench.learning.addReplaySample"],
+    }),
+  );
+  const group = within(
+    await dialog.findByRole("group", {
+      name: en["workbench.learning.samples"],
+    }),
+  );
+  fireEvent.click(group.getByRole("checkbox"));
+  const analyze = group.getByRole("button", {
+    name: en["workbench.learning.analyze"],
+  });
+  fireEvent.click(analyze);
+  await dialog.findByRole("alert");
+  expect(invoke).not.toHaveBeenCalled();
+  expect(checkAction.mock.calls[0]?.[0]).toMatchObject({
+    actionId: "replay.read",
+    target: { hostId: "host", kind: "session", id: "replay" },
+  });
+  allowed = true;
+  fireEvent.click(analyze);
+  await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
+  allowed = false;
+  await act(async () => complete());
+  await dialog.findByRole("alert");
+  expect(readFile).not.toHaveBeenCalled();
+
+  allowed = true;
+  fireEvent.click(analyze);
+  await waitFor(() => expect(waitForOperation).toHaveBeenCalledTimes(2));
+  await act(async () => publishAccess(false));
+  expect(
+    dialog.queryByText(en["workbench.learning.title"]),
+  ).not.toBeInTheDocument();
+  await act(async () => complete());
+  expect(readFile).not.toHaveBeenCalled();
+  await act(async () => publishAccess(true));
+  expect(dialog.queryByRole("checkbox")).not.toBeInTheDocument();
+});
 
 it("removes a visible search page on source revocation and starts clean after regrant", async () => {
   let publishAccess = (_allowed: boolean) => {};
