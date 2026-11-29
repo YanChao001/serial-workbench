@@ -8,6 +8,8 @@
 
 ### 本机接续点
 
+XFER-01 的 ZMODEM 单次自动接收在 Windows 通过完整等待和保存流程。用户先选保存位置，任务只读取接纳水位之后的 RX，合法分片在原操作中取得租约并发布 4 字节文件。核对等待期间普通发送、旧帧和坏帧忽略、取消无晚触发、60 秒实等后超时且零协议写入。29 项协议、4 项原生签名 Host、97 项定向 Vitest、10 项无头 Chromium、桌面和 Web 构建及契约通过。XFER-01 的隔离原生工作台、其他适用平台、物理串口和正式发行仍待验。 [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [交付 PR #131](https://github.com/YanChao001/serial-workbench/pull/131)
+
 XFER-01 的 ZMODEM Windows 切片交付手动二进制双向传输及已有前缀续传。独立对端用 1,025 字节文件验证从 512 起双向续传，校验不符从零重收，接收确认前原子发布，取消释放租约并清理临时文件。26 项协议、3 项 Windows 原生签名 Host、96 项定向 Vitest、9 项无头 Chromium、产品包升级、构建和契约检查通过。当前接续自动接收策略。隔离原生工作台、其他适用平台、实机和发行分别验收。 [ZMODEM 专项](./acceptance.md#zmodem-双向与续传xfer-01) · [交付 PR #130](https://github.com/YanChao001/serial-workbench/pull/130)
 
 XFER-01 的 YMODEM 批传 Windows 切片接入有序清单、对端文件名和接收目录。签名包独立对端双向各传两份文件，正文各 1,025 字节。核对旧文件保护、发布后确认和取消第二份时保留第一份及回执。14 项协议、94 项定向 Vitest、7 项无头 Chromium、产品包签名与升级、桌面和 Web 构建及契约检查通过。接续 ZMODEM 双向与续传，之后核对自动接收目标策略。隔离原生工作台、适用平台、实机和发行分别验收。 [YMODEM 专项](./acceptance.md#ymodem-批量收发xfer-01) · [交付 PR #129](https://github.com/YanChao001/serial-workbench/pull/129)
@@ -109,7 +111,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续 XFER-01 的自动触发接收，先定已授权目标、触发范围与停止条件，再用同一会话的独立对端核对启动和文件结算。市场、TLS、离线 UART 和学习模式按各自专项接续环境相关验收。 [需求矩阵](./requirements.md) · [ZMODEM 专项](./acceptance.md#zmodem-双向与续传xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
+1. 接续 XFER-02 的 ASCII 文本文件传输，先核对行尾、节流、显式开始和停止，再推进同一需求的 Kermit 模式。XFER-01 的环境相关验收沿用各自专项。市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [需求矩阵](./requirements.md) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 

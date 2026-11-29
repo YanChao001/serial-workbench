@@ -1499,6 +1499,8 @@ Windows 代码候选 `5acaf320` 的 0.3.0 签名包 SHA-256 为 `7daee212e4fd933
 
 ### ZMODEM 单次自动接收（XFER-01）
 
+Windows 代码候选 `b1dd662a` 的 0.4.0 签名包 SHA-256 为 `04c6b44746a05d95ec4855d786400d67a821ee717c60a9cf69cdb1f9144624fd`。29 项协议、4 项原生签名 Host、8 项产品包、8 项文件回执、97 项定向 Vitest、10 项无头 Chromium 及构建与契约检查通过。并行构建时首轮 XMODEM 接纳遇到一次目录版本变化，同候选串行复验四项全部通过。首次和最终运行、60 秒超时输出及无头截图散列见 `.cache/zmodem-auto-receive/candidate-receipt.json`。 [交付 PR #131](https://github.com/YanChao001/serial-workbench/pull/131)
+
 在 ZMODEM 接收页选择保存位置和可选前缀，再按「等待对端发起」。观察在没有保存位置时等待按钮禁用。已进入等待时查看同一操作，继续从工作台普通发送，核对独占租约尚未建立。让独立对端发出有效启动帧，对照收到帧的会话代次和 Raw 事件序号。任务在匹配后申请独占租约，并沿用已选择的位置发布一次。
 
 运行 `node --test scripts/zmodem-arm.test.mjs scripts/zmodem-wire.test.mjs scripts/ymodem.test.mjs scripts/xmodem.test.mjs`，核对边界分片、坏校验、停止时的晚结果、TX 过滤和会话结束。固定 Node 26.13.0 和签名包复跑 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_ -- --ignored --nocapture --test-threads=1`。原生对端检查历史 RX、TX、坏帧和半帧保持等待，完整合法分片只触发一次。同一操作保存 `00 18 11 FF`，先发布再发完成确认。等待取消后发启动帧，核对零新协议写入。空等 60 秒后读超时报告，核对没有目标文件、临时文件或协议写入。
