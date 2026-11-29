@@ -274,6 +274,7 @@ impl BuiltinAction {
             Self::FavoritesSave => typed!(FavoritesSaveParams),
             Self::FileRegister => typed!(RegisterFileParams),
             Self::NodePackagesInstall => typed!(NodePackageInstallParams),
+            Self::NodeMarketInstall => typed!(NodeMarketInstallParams),
             Self::NodePackageSetEnabled => typed!(NodePackageSetEnabledParams),
             Self::NodePackageRuntime => typed!(NodePackageRuntimeParams),
             Self::NodeViewAssetRead => typed!(NodeViewAssetReadParams),

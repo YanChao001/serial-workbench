@@ -73,6 +73,8 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 
 目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。文件只含公共信息。使用本机 CLI `market search --text "统计" --profile <实际绝对目录> --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](../marketplace/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
 
+安装时从检索结果取 `catalogDigest`、插件 `id`、版本 `version` 与该版本的 `archiveSha256`，以 `{catalogDigest,packageId,version,archiveSha256}` 写入参数 JSON。用 `node.packages.list` 的当前 `revision` 作为 `--expected-revision`，再运行 `market install --params-json <文件> --expected-revision <revision> --profile <实际绝对目录> --json`。发行来源需已在插件管理中认可。CLI 返回已接纳操作，使用 `operation get <操作 ID>` 查询终态，使用 `market cancel <操作 ID>` 请求停止下载或安装。首次安装后可按工作台原有流程分别确认执行信任并启用。需要跨 CLI 进程重试时，先用 `market context --out <新文件>` 保存本机控制上下文，重试沿用同一 `--request-id` 和 `--request-context-json <文件>`。 [市场 RPC](./contracts/node-extension-v0.md#2-正式包与-manifest)
+
 ### 局域网共享
 
 在两台桌面的「局域网共享」设置交换并核对配对信息。持口端 B 连接串口，选择对端的查看或操作权限，并在对端可达的地址开启监听。使用端 A 从工作台打开「局域网连接」，粘贴 B 开启监听后复制的信息，再选择共享串口。设置和工作区仍保存在 A。停止监听保留配对，解除配对收回对端身份。

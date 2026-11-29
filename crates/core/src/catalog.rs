@@ -160,6 +160,7 @@ pub enum BuiltinAction {
     StartupConfigGet,
     NodePackagesList,
     NodeMarketSearch,
+    NodeMarketInstall,
     NodePackageDetailsRead,
     NodePackagesInstall,
     NodePackageSetEnabled,
@@ -255,7 +256,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 128] = [
+    pub const ALL: [Self; 129] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -291,6 +292,7 @@ impl BuiltinAction {
         Self::StartupConfigGet,
         Self::NodePackagesList,
         Self::NodeMarketSearch,
+        Self::NodeMarketInstall,
         Self::NodePackageDetailsRead,
         Self::NodePackagesInstall,
         Self::NodePackageSetEnabled,
@@ -393,6 +395,7 @@ impl BuiltinAction {
             Self::StartupConfigGet => "startup.config.get",
             Self::NodePackagesList => "node.packages.list",
             Self::NodeMarketSearch => "node.market.search",
+            Self::NodeMarketInstall => "node.market.install",
             Self::NodePackageDetailsRead => "node.packages.detailsRead",
             Self::NodePackagesInstall => "node.packages.install",
             Self::NodePackageSetEnabled => "node.packages.setEnabled",
@@ -532,6 +535,7 @@ impl BuiltinAction {
         matches!(
             self,
             Self::NodePackagesInstall
+                | Self::NodeMarketInstall
                 | Self::NodePackageSetEnabled
                 | Self::NodePackageUninstall
                 | Self::NodePackageConfirmExecutionTrust
@@ -604,6 +608,7 @@ impl BuiltinAction {
                 self,
                 Self::OperationCancel
                     | Self::NodePackagesInstall
+                    | Self::NodeMarketInstall
                     | Self::NodePackageSetEnabled
                     | Self::NodePackageUninstall
                     | Self::NodePackageConfirmExecutionTrust
@@ -625,6 +630,7 @@ impl BuiltinAction {
                 | Self::FileRegister
                 | Self::ToolHandoff
                 | Self::NodeMarketSearch
+                | Self::NodeMarketInstall
                 | Self::NodeSourceApproveKey
                 | Self::NodePackageConfirmExecutionTrust
                 | Self::NodePackageRevokeExecutionTrust
@@ -967,6 +973,10 @@ impl BuiltinAction {
             Self::NodeMarketSearch => ActionSpec::of_with_dialect::<
                 NodeMarketSearchParams,
                 NodeMarketSearchResult,
+            >(meta, dialect),
+            Self::NodeMarketInstall => ActionSpec::of_with_dialect::<
+                NodeMarketInstallParams,
+                NodePackageChangeResult,
             >(meta, dialect),
             Self::NodePackageDetailsRead => ActionSpec::of_with_dialect::<
                 NodePackageDetailsReadParams,

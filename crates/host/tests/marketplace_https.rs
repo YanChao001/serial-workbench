@@ -1,5 +1,9 @@
 #[path = "../src/marketplace/https.rs"]
 mod https;
+#[path = "marketplace_https/install.rs"]
+mod install;
+#[path = "support/node_package.rs"]
+mod node_package;
 
 use https::MarketHttps;
 use rustls::{

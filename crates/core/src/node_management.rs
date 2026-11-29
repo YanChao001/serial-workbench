@@ -306,6 +306,15 @@ pub struct NodePackageInstallParams {
     pub source: NodePackageInstallSource,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeMarketInstallParams {
+    pub catalog_digest: Digest,
+    pub package_id: NodePackageId,
+    pub version: NodePackageVersion,
+    pub archive_sha256: Digest,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NodePackageChangeResult {

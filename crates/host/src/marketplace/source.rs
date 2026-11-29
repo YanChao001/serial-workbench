@@ -92,6 +92,13 @@ impl MarketSourceConfig {
 
     pub async fn fetch(self) -> HostResult<MarketCatalogDownload> {
         let client = MarketHttps::new()?;
+        self.fetch_with(&client).await
+    }
+
+    pub(crate) async fn fetch_with(
+        self,
+        client: &MarketHttps,
+    ) -> HostResult<MarketCatalogDownload> {
         let (bytes, signature) = tokio::try_join!(
             client.read(self.catalog_url.clone(), MAX_CATALOG_BYTES, None),
             client.read(self.signature_url.clone(), MAX_SIGNATURE_BYTES, None),
@@ -103,21 +110,28 @@ impl MarketSourceConfig {
             signature,
         })
     }
+
+    pub(super) fn require_current(&self, store: &Store) -> HostResult<()> {
+        if &Self::read(store.profile())? != self {
+            return Err(failure("REVISION_CONFLICT", "sourceConfigChanged"));
+        }
+        Ok(())
+    }
 }
 
 impl MarketCatalogDownload {
     /// 在提交检查点前复核本机配置，丢弃来源已换代时的迟到结果。
     pub fn accept(self, store: &Store, now: DateTime<Utc>) -> HostResult<VerifiedMarketCatalog> {
-        if MarketSourceConfig::read(store.profile())? != self.config {
-            return Err(failure("REVISION_CONFLICT", "sourceConfigChanged"));
-        }
-        VerifiedMarketCatalog::accept(
+        self.config.require_current(store)?;
+        let mut catalog = VerifiedMarketCatalog::accept(
             store,
             &self.config.trust,
             &self.bytes,
             self.signature.trim(),
             now,
-        )
+        )?;
+        catalog.configured_source = Some(self.config);
+        Ok(catalog)
     }
 }
 

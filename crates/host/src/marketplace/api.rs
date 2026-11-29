@@ -1,6 +1,4 @@
 use super::{Host, blocking, busy};
-use crate::marketplace::MarketSourceConfig;
-use chrono::{DateTime, Utc};
 use serial_workbench_core::{
     HostError, HostResult, NodeMarketSearchParams, NodeMarketSearchResult, Target,
 };
@@ -26,13 +24,13 @@ impl Host {
             .clone()
             .try_acquire_owned()
             .map_err(|_| busy())?;
-        let profile = self.inner.store.profile().to_owned();
-        let config = blocking(move || MarketSourceConfig::read(&profile)).await?;
+        let manager = self.inner.node_packages.clone();
+        let (config, client) = blocking(move || manager.market_catalog_inputs()).await?;
         let mut stopping = self.inner.stop_requested.subscribe();
         let downloaded = tokio::select! {
             biased;
             _ = stopping.wait_for(|stopping| *stopping) => return Err(closing()),
-            download = config.fetch() => download?,
+            download = config.fetch_with(&client) => download?,
         };
         let host = self.clone();
         let actor = actor.clone();
@@ -46,10 +44,9 @@ impl Host {
                 .auth
                 .snapshot(&actor)?
                 .require("auth.manage", &target)?;
-            let now = DateTime::parse_from_rfc3339(host.inner.clock.wall_time().as_str())
-                .map_err(|_| HostError::new("INTERNAL", "Host clock is unavailable"))?
-                .with_timezone(&Utc);
-            let catalog = downloaded.accept(&host.inner.store, now)?;
+            let manager = &host.inner.node_packages;
+            let catalog = manager.accept_market_catalog(downloaded)?;
+            let now = manager.market_now()?;
             catalog.search_page(&host.inner.store, now, params)
         })
         .await

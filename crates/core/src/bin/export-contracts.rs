@@ -1472,6 +1472,10 @@ fn node_package_fixtures(f: &mut Fixtures) -> Result<(), Box<dyn Error>> {
     )?;
     f.add::<NodePackageListParams>("node-packages-default-page", json!({}), true)?;
     f.add::<NodeMarketSearchParams>("node-market-search", json!({"text":"统计"}), true)?;
+    let mut install = json!({"catalogDigest":"a".repeat(64),"packageId":"example.terminal","version":"1.0.0","archiveSha256":"b".repeat(64)});
+    f.add::<NodeMarketInstallParams>("node-market-install", install.clone(), true)?;
+    install["url"] = json!("https://example.org/archive.zip");
+    f.add::<NodeMarketInstallParams>("node-market-install-caller-url", install, false)?;
     f.add::<NodeMarketSearchParams>(
         "node-market-search-null-after",
         json!({"text":"","after":null}),
@@ -2021,6 +2025,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         NodePackageListParams,
         NodePackageListResult,
         NodeMarketSearchParams,
+        NodeMarketInstallParams,
         NodeMarketSearchResult,
         NodeMarketPackage,
         NodeMarketRating,

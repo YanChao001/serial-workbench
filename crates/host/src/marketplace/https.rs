@@ -5,10 +5,11 @@ use serial_workbench_core::{HostError, HostResult};
 use std::{sync::Arc, time::Duration};
 use url::Url;
 
-pub(super) struct MarketHttps(Client);
+#[derive(Clone)]
+pub(crate) struct MarketHttps(Client);
 
 impl MarketHttps {
-    pub(super) fn new() -> HostResult<Self> {
+    pub(crate) fn new() -> HostResult<Self> {
         let tls = ClientConfig::builder_with_provider(Arc::new(default_provider()))
             .with_safe_default_protocol_versions()
             .and_then(BuilderVerifierExt::with_platform_verifier)
@@ -17,7 +18,7 @@ impl MarketHttps {
         Self::with_tls(tls)
     }
 
-    pub(super) fn with_tls(tls: ClientConfig) -> HostResult<Self> {
+    pub(crate) fn with_tls(tls: ClientConfig) -> HostResult<Self> {
         Client::builder()
             .tls_backend_preconfigured(tls)
             .https_only(true)

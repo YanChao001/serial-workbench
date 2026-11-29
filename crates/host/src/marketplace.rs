@@ -10,6 +10,7 @@ use crate::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, SecondsFormat, Utc};
 use ed25519_dalek::{Signature, VerifyingKey};
+pub(crate) use https::MarketHttps;
 use serde::{Deserialize, Deserializer, Serialize};
 use serial_workbench_core::{
     Digest, HostError, HostResult, Id, NodePackageHostProtocolVersion, NodePackageId,
@@ -104,6 +105,7 @@ enum CheckpointFormat {
 #[derive(Debug)]
 pub struct VerifiedMarketCatalog {
     document: CatalogDocument,
+    configured_source: Option<MarketSourceConfig>,
     checkpoint: MarketCheckpoint,
     storage_id: Id,
     published_at: DateTime<Utc>,
@@ -154,6 +156,7 @@ impl VerifiedMarketCatalog {
         let storage_id = Id::try_from(format!("market-catalog:{}", sha256(&identity)).as_str())?;
         let catalog = Self {
             document,
+            configured_source: None,
             checkpoint,
             storage_id,
             published_at,
@@ -251,6 +254,9 @@ impl VerifiedMarketCatalog {
 
     fn require_current(&self, store: &Store, now: DateTime<Utc>) -> HostResult<()> {
         self.require_validity(now)?;
+        if let Some(config) = &self.configured_source {
+            config.require_current(store)?;
+        }
         if store.market_checkpoint(&self.storage_id)?.as_ref() != Some(&self.checkpoint) {
             return Err(failure("REVISION_CONFLICT", "catalogChanged"));
         }
@@ -261,6 +267,14 @@ impl VerifiedMarketCatalog {
 impl MarketSelection<'_> {
     pub fn release(&self) -> &MarketRelease {
         self.release
+    }
+
+    pub(crate) async fn fetch_archive(&self, client: &MarketHttps) -> HostResult<Vec<u8>> {
+        let archive = &self.release.archive;
+        let url = Url::parse(&archive.url).map_err(|_| invalid("archiveUrl"))?;
+        let length = usize::try_from(archive.bytes)
+            .map_err(|_| failure("LIMIT_EXCEEDED", "archiveBytes"))?;
+        client.read(url, length, Some(length)).await
     }
 
     /// 验证结果用于既有安装事务。提交前调用方仍需复核目录、授权和来源。
@@ -301,7 +315,7 @@ impl MarketSelection<'_> {
         NodePackageSources::new(store.clone()).require_current(&self.source())
     }
 
-    fn source(&self) -> VerifiedNodePackageSource {
+    pub(crate) fn source(&self) -> VerifiedNodePackageSource {
         let approval = &self.release.source_approval;
         VerifiedNodePackageSource {
             source: approval.source.clone(),

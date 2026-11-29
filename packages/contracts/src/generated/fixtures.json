@@ -673,6 +673,17 @@
       }
     },
     {
+      "name": "node-market-install-caller-url",
+      "schema": "NodeMarketInstallParams",
+      "value": {
+        "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "catalogDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "packageId": "example.terminal",
+        "url": "https://example.org/archive.zip",
+        "version": "1.0.0"
+      }
+    },
+    {
       "name": "node-market-search-null-after",
       "schema": "NodeMarketSearchParams",
       "value": {
@@ -11965,6 +11976,16 @@
       "schema": "NodeMarketSearchParams",
       "value": {
         "text": "统计"
+      }
+    },
+    {
+      "name": "node-market-install",
+      "schema": "NodeMarketInstallParams",
+      "value": {
+        "archiveSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "catalogDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "packageId": "example.terminal",
+        "version": "1.0.0"
       }
     },
     {

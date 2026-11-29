@@ -1,0 +1,527 @@
+use super::{fixture_tls, node_package};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use chrono::{DateTime, Duration as ChronoDuration, SecondsFormat, Utc};
+use ed25519_dalek::{Signer, SigningKey};
+use serde_json::{Value, json};
+use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_credential};
+use serial_workbench_core::*;
+use serial_workbench_host::{Host, ipc::HostServer, node_packages::NodePackageInstaller};
+use sha2::{Digest as _, Sha256};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, SystemTime},
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+    sync::{Notify, oneshot},
+    task::{JoinHandle, JoinSet},
+    time::{sleep, timeout},
+};
+use tokio_rustls::TlsAcceptor;
+
+const PACKAGE: &str = "example.terminal";
+const CATALOG: &str = "swb.market.testing";
+const SOURCE: &str = "test-source";
+const KEY_ID: &str = "test-key";
+const SEARCH: &str = "node.market.search";
+const INSTALL: &str = "node.market.install";
+
+#[derive(Clone)]
+struct Reply {
+    bytes: Vec<u8>,
+    stall: bool,
+}
+
+#[derive(Default)]
+struct Responses {
+    routes: Mutex<BTreeMap<String, Reply>>,
+    zip_gets: AtomicUsize,
+    stalled: Notify,
+    closed: Notify,
+}
+
+struct Market {
+    origin: String,
+    key: SigningKey,
+    responses: Arc<Responses>,
+    task: JoinHandle<()>,
+}
+
+impl Drop for Market {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl Market {
+    async fn start() -> (Self, rustls::ClientConfig) {
+        let (client, server) = fixture_tls();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let origin = format!("https://{}", listener.local_addr().unwrap());
+        let responses = Arc::<Responses>::default();
+        let serving = responses.clone();
+        let task = tokio::spawn(async move {
+            let mut workers = JoinSet::new();
+            let acceptor = TlsAcceptor::from(server);
+            loop {
+                tokio::select! {
+                    result = listener.accept() => {
+                        let (stream, _) = result.unwrap();
+                        let acceptor = acceptor.clone();
+                        let responses = serving.clone();
+                        workers.spawn(async move {
+                            let Ok(mut stream) = acceptor.accept(stream).await else { return };
+                            let mut header = Vec::new();
+                            while !header.ends_with(b"\r\n\r\n") && header.len() < 4096 {
+                                let Ok(byte) = stream.read_u8().await else { return };
+                                header.push(byte);
+                            }
+                            let text = String::from_utf8(header).unwrap();
+                            let path = text.split_whitespace().nth(1).unwrap();
+                            let reply = responses.routes.lock().unwrap().get(path).cloned().unwrap();
+                            if path.ends_with(".zip") {
+                                responses.zip_gets.fetch_add(1, Ordering::Relaxed);
+                            }
+                            let header = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", reply.bytes.len());
+                            if stream.write_all(header.as_bytes()).await.is_err() { return };
+                            if reply.stall {
+                                responses.stalled.notify_one();
+                                let _ = stream.read_u8().await;
+                                responses.closed.notify_one();
+                            } else {
+                                let _ = stream.write_all(&reply.bytes).await;
+                                let _ = stream.shutdown().await;
+                            }
+                        });
+                    }
+                    joined = workers.join_next(), if !workers.is_empty() => {
+                        joined.unwrap().unwrap();
+                    }
+                }
+            }
+        });
+        (
+            Self {
+                origin,
+                key: SigningKey::from_bytes(&[33; 32]),
+                responses,
+                task,
+            },
+            client,
+        )
+    }
+
+    fn configure(&self, profile: &Path) {
+        let key: String = self
+            .key
+            .verifying_key()
+            .to_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let document = json!({
+            "formatVersion":"1", "catalogId":CATALOG, "catalogPublicKey":key,
+            "catalogUrl":format!("{}/catalog.json", self.origin),
+            "signatureUrl":format!("{}/catalog.sig", self.origin),
+        });
+        std::fs::write(
+            profile.join("marketplace-v1.json"),
+            serde_json::to_vec(&document).unwrap(),
+        )
+        .unwrap();
+    }
+
+    fn publish(&self, sequence: u64, version: &str, stall: bool) -> NodeMarketInstallParams {
+        let mut manifest = node_package::manifest();
+        manifest["version"] = json!(version);
+        let mut files = node_package::payloads();
+        files.insert(
+            "manifest.json".into(),
+            serde_json::to_vec(&manifest).unwrap(),
+        );
+        let archive = node_package::archive(&node_package::with_metadata(files, true));
+        let archive_sha256 = digest(&archive);
+        let archive_path = format!("/package-{sequence}.zip");
+        let now: DateTime<Utc> = SystemTime::now().into();
+        let published =
+            (now - ChronoDuration::minutes(1)).to_rfc3339_opts(SecondsFormat::Millis, true);
+        let expires = (now + ChronoDuration::hours(1)).to_rfc3339_opts(SecondsFormat::Millis, true);
+        let package_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+        let index = serde_json::to_vec(&json!({
+            "schemaVersion":1, "catalogId":CATALOG, "sequence":sequence.to_string(),
+            "publishedAt":published, "expiresAt":expires,
+            "packages":[{"id":PACKAGE,"name":"Market Terminal","description":"HTTPS install fixture","license":"MIT","tags":["terminal"],
+                "releases":[{"version":version,"hostProtocolVersion":"0.1","runtimeRef":"node-26.13.0","publishedAt":published,
+                    "archive":{"url":format!("{}{}",self.origin,archive_path),"sha256":archive_sha256,"bytes":archive.len()},
+                    "sourceApproval":{"source":SOURCE,"keyId":KEY_ID,"publicKey":package_key,"publicKeySha256":digest(&package_key)}
+                }]
+            }]
+        })).unwrap();
+        let catalog_digest = digest(&index);
+        let signature = self
+            .key
+            .sign(&[b"serial-workbench-market-catalog-v1\n".as_slice(), &index].concat());
+        let mut routes = self.responses.routes.lock().unwrap();
+        routes.insert(
+            archive_path,
+            Reply {
+                bytes: archive,
+                stall,
+            },
+        );
+        routes.insert(
+            "/catalog.json".into(),
+            Reply {
+                bytes: index,
+                stall: false,
+            },
+        );
+        routes.insert(
+            "/catalog.sig".into(),
+            Reply {
+                bytes: STANDARD.encode(signature.to_bytes()).into_bytes(),
+                stall: false,
+            },
+        );
+        NodeMarketInstallParams {
+            catalog_digest,
+            package_id: NodePackageId::try_from(PACKAGE).unwrap(),
+            version: NodePackageVersion::try_from(version).unwrap(),
+            archive_sha256,
+        }
+    }
+
+    fn downloads(&self) -> usize {
+        self.responses.zip_gets.load(Ordering::Relaxed)
+    }
+
+    async fn await_stall(&self) {
+        timeout(Duration::from_secs(6), self.responses.stalled.notified())
+            .await
+            .unwrap();
+    }
+
+    async fn await_disconnect(&self) {
+        timeout(Duration::from_secs(6), self.responses.closed.notified())
+            .await
+            .unwrap();
+    }
+}
+
+fn id(value: &str) -> Id {
+    Id::try_from(value).unwrap()
+}
+
+fn digest(bytes: &[u8]) -> Digest {
+    Digest::try_from(format!("{:x}", Sha256::digest(bytes)).as_str()).unwrap()
+}
+
+fn target(client: &HostClient, operation: Option<&Id>) -> Target {
+    let host_id = client.attachment().host_id.clone();
+    Target {
+        id: operation.cloned().unwrap_or_else(|| host_id.clone()),
+        host_id,
+        kind: ResourceKind::try_from(if operation.is_some() {
+            "operation"
+        } else {
+            "host"
+        })
+        .unwrap(),
+        session_id: None,
+        session_epoch: None,
+    }
+}
+
+fn query(client: &HostClient, target: Target, action: &str, params: Value) -> Query {
+    let attachment = client.attachment();
+    Query {
+        protocol_version: attachment.protocol_version,
+        host_id: attachment.host_id.clone(),
+        instance_epoch: attachment.instance_epoch,
+        actor_id: attachment.actor_id.clone(),
+        request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
+        action_id: id(action),
+        target,
+        params: serde_json::from_value(params).unwrap(),
+        reveal_target: RevealTarget {
+            page_id: id("plugins"),
+            workspace_id: None,
+            session_id: None,
+            panel_id: None,
+            result_ref: None,
+        },
+    }
+}
+
+fn invoke(
+    client: &HostClient,
+    target: Target,
+    action: &str,
+    params: Value,
+    revision: Option<U64>,
+) -> Call {
+    let query = query(client, target, action, params);
+    Call {
+        protocol_version: query.protocol_version,
+        host_id: query.host_id,
+        instance_epoch: query.instance_epoch,
+        actor_id: query.actor_id,
+        request_id: query.request_id,
+        request_context: client.attachment().request_context.clone(),
+        action_id: query.action_id,
+        target: query.target,
+        params: query.params,
+        reveal_target: query.reveal_target,
+        expected_revision: revision,
+        lease_id: None,
+        execution_mode: None,
+        workspace_startup: None,
+    }
+}
+
+async fn submit(client: &HostClient, call: Call) -> Operation {
+    let reply = client.request(RpcRequest::Invoke(call)).await.unwrap();
+    let RpcReply::Success { result, .. } = reply else {
+        panic!("Failed admission: {reply:?}")
+    };
+    let RpcResult::Operation(value) = *result else {
+        panic!("Expected operation")
+    };
+    value.operation
+}
+
+async fn finish(client: &HostClient, operation: &Operation) -> Operation {
+    timeout(Duration::from_secs(8), async {
+        loop {
+            let reply = client
+                .request(RpcRequest::OperationGet(query(
+                    client,
+                    target(client, Some(&operation.operation_id)),
+                    "operation.get",
+                    json!({"operationId":operation.operation_id}),
+                )))
+                .await
+                .unwrap();
+            let RpcReply::Success { result, .. } = reply else {
+                panic!("Cannot read operation: {reply:?}")
+            };
+            let RpcResult::Operation(value) = *result else {
+                panic!("Expected operation")
+            };
+            if value.operation.state.is_terminal() {
+                return value.operation;
+            }
+            sleep(Duration::from_millis(15)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+fn installation(client: &HostClient, params: &NodeMarketInstallParams, revision: U64) -> Call {
+    invoke(
+        client,
+        target(client, None),
+        INSTALL,
+        serde_json::to_value(params).unwrap(),
+        Some(revision),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Requires OpenSSL 3 to issue an isolated market HTTPS certificate"]
+async fn market_https_installs_upgrades_and_stops_the_actual_download() {
+    let (market, tls) = Market::start().await;
+    let profile = tempfile::tempdir().unwrap();
+    let directory = profile.path().canonicalize().unwrap();
+    market.configure(&directory);
+    let mut server = HostServer::bind(&directory).await.unwrap();
+    let store = server.store();
+    let host = Host::new(store.clone(), server.auth()).await.unwrap();
+    host.initialize_market_tls(tls).unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let serving = tokio::spawn(async move {
+        server
+            .serve_until(Arc::new(host), async {
+                let _ = stopped.await;
+            })
+            .await
+    });
+    let mut options =
+        ConnectOptions::new(directory.clone(), id("market-acceptance"), ClientKind::Cli);
+    let ordinary = HostClient::connect(options.clone()).await.unwrap();
+    options.user_control_credential = Some(read_user_control_credential(&directory).unwrap());
+    let operator = HostClient::connect(options).await.unwrap();
+    let first = market.publish(1, "1.0.0", false);
+    let read = operator
+        .request(RpcRequest::Query(query(
+            &operator,
+            target(&operator, None),
+            SEARCH,
+            json!({"text":"terminal"}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = read else {
+        panic!("Market search failed: {read:?}")
+    };
+    let RpcResult::Query(QueryResult::NodeMarketSearch(page)) = *result else {
+        panic!("Missing market page")
+    };
+    assert_eq!(page.catalog_digest, first.catalog_digest);
+    assert_eq!(
+        page.packages[0].releases[0].archive_sha256,
+        first.archive_sha256
+    );
+    let denied = ordinary
+        .request(RpcRequest::Invoke(installation(
+            &ordinary,
+            &first,
+            0.into(),
+        )))
+        .await
+        .unwrap();
+    assert!(matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"));
+    let without_trust = finish(
+        &operator,
+        &submit(&operator, installation(&operator, &first, 0.into())).await,
+    )
+    .await;
+    assert_eq!(without_trust.state, OperationState::Interrupted);
+    assert_eq!(without_trust.error.unwrap().code, "PERMISSION_DENIED");
+    assert_eq!(market.downloads(), 0);
+    let key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+    let approval = invoke(
+        &operator,
+        target(&operator, None),
+        "node.sources.approveKey",
+        json!({
+            "source":SOURCE,"keyId":KEY_ID,"publicKey":key,"publicKeySha256":digest(&key),
+        }),
+        Some(0.into()),
+    );
+    assert_eq!(
+        finish(&operator, &submit(&operator, approval).await)
+            .await
+            .state,
+        OperationState::Succeeded
+    );
+
+    let original_call = installation(&operator, &first, 0.into());
+    let accepted = submit(&operator, original_call.clone()).await;
+    let installed = finish(&operator, &accepted).await;
+    assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
+    let Some(ActionResult::NodePackageInstalled(receipt)) = installed.result else {
+        panic!("Missing install receipt")
+    };
+    assert_eq!(receipt.package.archive_sha256, first.archive_sha256);
+    assert!(!receipt.package.enabled);
+    assert_eq!(
+        submit(&operator, original_call).await.operation_id,
+        accepted.operation_id
+    );
+    assert_eq!(market.downloads(), 1);
+
+    let installer = NodePackageInstaller::new(store.clone(), &directory).unwrap();
+    let approved = installer
+        .confirm_execution_trust(&first.package_id, receipt.revision, &first.archive_sha256)
+        .unwrap();
+    let enabled = installer
+        .set_enabled(
+            &first.package_id,
+            true,
+            approved.revision,
+            &first.archive_sha256,
+        )
+        .unwrap();
+    let second = market.publish(2, "1.1.0", false);
+    let stale = finish(
+        &operator,
+        &submit(&operator, installation(&operator, &first, enabled.revision)).await,
+    )
+    .await;
+    assert_eq!(stale.error.unwrap().code, "REVISION_CONFLICT");
+    assert_eq!(market.downloads(), 1);
+    let upgraded = finish(
+        &operator,
+        &submit(
+            &operator,
+            installation(&operator, &second, enabled.revision),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(upgraded.state, OperationState::Succeeded, "{upgraded:?}");
+    let Some(ActionResult::NodePackageInstalled(upgrade)) = upgraded.result else {
+        panic!("Missing upgrade receipt")
+    };
+    assert_eq!(upgrade.package.archive_sha256, second.archive_sha256);
+    assert!(upgrade.package.enabled && upgrade.package.execution_approved);
+    assert_eq!(market.downloads(), 2);
+
+    let third = market.publish(3, "1.2.0", true);
+    let cancelling = submit(&operator, installation(&operator, &third, upgrade.revision)).await;
+    market.await_stall().await;
+    let cancellation = invoke(
+        &operator,
+        target(&operator, Some(&cancelling.operation_id)),
+        "operation.cancel",
+        json!({"reason":"user"}),
+        None,
+    );
+    let notice = operator
+        .request(RpcRequest::OperationCancel(cancellation))
+        .await
+        .unwrap();
+    assert!(matches!(notice, RpcReply::Success { .. }), "{notice:?}");
+    assert_eq!(
+        finish(&operator, &cancelling).await.state,
+        OperationState::Cancelled
+    );
+    market.await_disconnect().await;
+
+    let revoking = submit(&operator, installation(&operator, &third, upgrade.revision)).await;
+    market.await_stall().await;
+    let revoke = invoke(
+        &operator,
+        target(&operator, None),
+        "node.sources.revokeKey",
+        json!({
+            "source":SOURCE,"keyId":KEY_ID,"publicKeySha256":digest(&key),
+        }),
+        Some(1.into()),
+    );
+    assert_eq!(
+        finish(&operator, &submit(&operator, revoke).await)
+            .await
+            .state,
+        OperationState::Succeeded
+    );
+    let interrupted = finish(&operator, &revoking).await;
+    assert_eq!(interrupted.state, OperationState::Interrupted);
+    assert_eq!(interrupted.error.unwrap().code, "PERMISSION_DENIED");
+    market.await_disconnect().await;
+    let final_snapshot = installer.snapshot().unwrap();
+    assert_eq!(final_snapshot.revision, upgrade.revision);
+    assert_eq!(
+        final_snapshot.packages[0].archive_sha256,
+        second.archive_sha256
+    );
+    assert_eq!(market.downloads(), 4);
+    eprintln!(
+        "market_https installed=true idempotent=true upgraded=true stale_selection_no_zip=true cancelled_connection_closed=true revoked_connection_closed=true revision_retained={}",
+        final_snapshot.revision
+    );
+    stop.send(()).unwrap();
+    timeout(Duration::from_secs(8), serving)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}

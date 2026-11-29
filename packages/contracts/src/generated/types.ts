@@ -3481,6 +3481,13 @@ export type NodeHostApiScope = {
   targetKinds: ResourceKind[];
 };
 
+export type NodeMarketInstallParams = {
+  catalogDigest: Digest;
+  packageId: NodePackageId;
+  version: NodePackageVersion;
+  archiveSha256: Digest;
+};
+
 export type NodeMarketPackage =
   NodeMarketPackage_Serialize | NodeMarketPackage_Deserialize;
 

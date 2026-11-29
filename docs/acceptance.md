@@ -175,9 +175,13 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 Windows 的归档用例核对来源未获认可及已撤销时拒绝、归档字节变化及清单版本不符时拒绝、同源相容升级继承启用和执行信任、扩张用途后要求重新确认。独立市场使用固定 Node 的五项检查也通过。Host 初次归档集成日志在 `.cache/host-marketplace/windows-host-upgrade.log`。
 
-本机操作入口用 `market search`，配置方法见[宿主市场来源](./development.md#宿主市场来源)。Windows 的七项 `marketplace` 集成测试通过，其中实际 IPC 核对普通身份、缺失配置、HTTP URL 和将来配置格式的拒绝，签名目录核对两页评分投影与摘要变化。另有一项隔离 HTTPS 测试通过，覆盖临时 CA 信任链、未受信证书、分块响应、重定向、压缩及超额数据。用 `cargo test --locked -p serial-workbench-host --test marketplace_https -- --ignored` 复验，机器上需有 OpenSSL 3 或将 `SWB_TEST_OPENSSL` 指向其绝对路径。日志在 `.cache/host-marketplace/https/windows-https-tests.log`。公开正式目录、联网安装接线、工作台和跨平台发行继续验收。
+本机操作入口用 `market search`，配置方法见[宿主市场来源](./development.md#宿主市场来源)。Windows 的七项 `marketplace` 集成测试通过，其中实际 IPC 核对普通身份、缺失配置、HTTP URL 和将来配置格式的拒绝，签名目录核对两页评分投影与摘要变化。另有一项隔离 HTTPS 测试通过，覆盖临时 CA 信任链、未受信证书、分块响应、重定向、压缩及超额数据。用 `cargo test --locked -p serial-workbench-host --test marketplace_https -- --ignored` 复验，机器上需有 OpenSSL 3 或将 `SWB_TEST_OPENSSL` 指向其绝对路径。日志在 `.cache/host-marketplace/https/windows-https-tests.log`。公开正式目录、工作台和跨平台发行继续验收。
 
 同源 CLI 与 Host 在独立 profile 检查缺失配置、HTTP 来源、续页缺少摘要和选择 LAN 路由这四种调用，确认 JSON 错误及退出码。自有 Host 用 `host stop` 正常结束。带二进制摘要的收据在 `.cache/host-marketplace/https/cli-receipt.json`。
+
+Windows 的联网安装用例在同一 Host 进程启用临时 CA，使用真实本机 IPC、回环 HTTPS 和签名 ZIP。普通身份和未经认可的来源均被拒绝。旧目录选择不触发 ZIP 请求。首次安装生成停用包，重试返回同一操作且仅下载一次。夹具批准并启用该包后，同源相容升级保留执行信任和启用状态。取消下载和撤销来源分别让服务端观察到连接关闭，两个失败路径均保留升级后的安装摘要和 revision 4。结果为 7 项市场集成和 2 项隔离 HTTPS 测试通过。日志在 `.cache/host-marketplace/install/windows-market-install.log`。
+
+同源 CLI 冒烟取当前安装 revision 后提交独立操作。两个 CLI 进程复用保存的市场上下文和请求 ID，得到同一操作 ID。无市场配置的操作以 `MARKET_NOT_CONFIGURED` 结算，向已结算操作请求取消不改变终态。普通上下文、调用方提供的归档 URL 和对非市场操作的市场取消均被拒绝。隔离 Host 正常退出，候选二进制摘要与结果见 `.cache/host-marketplace/install/cli-install-receipt.json`。
 
 ## 签名参考包
 
