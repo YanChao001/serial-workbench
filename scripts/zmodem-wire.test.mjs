@@ -2,6 +2,11 @@ import { deepEqual, equal, rejects, throws } from "node:assert/strict";
 import { test } from "node:test";
 import { crc32 } from "node:zlib";
 import {
+  receiveZmodem,
+  sendZmodem,
+  zmodemPrefixCrc,
+} from "../packages/plugin-sdk/examples/reference-file-protocol/zmodem.ts";
+import {
   encodeZHeader,
   encodeZPacket,
   zEnd,
@@ -14,18 +19,15 @@ const timeout = 150;
 function wireFrom(chunks, signal = new AbortController().signal) {
   let index = 0;
   const written = [];
-  const wire = new ZmodemWire(
-    {
-      async read() {
-        return chunks[index++];
-      },
-      async write(bytes) {
-        written.push(Buffer.from(bytes));
-      },
+  const channel = {
+    async read() {
+      return chunks[index++];
     },
-    signal,
-  );
-  return { wire, written };
+    async write(bytes) {
+      written.push(Buffer.from(bytes));
+    },
+  };
+  return { wire: new ZmodemWire(channel, signal), written, channel };
 }
 
 function crc16(bytes) {
@@ -62,6 +64,18 @@ function referenceBinaryHeader(type, value, mode) {
   return Buffer.concat([
     Buffer.of(42, 24, mode === "crc16" ? 65 : 67),
     quote(Buffer.concat([data, referenceChecksum(data, mode)])),
+  ]);
+}
+
+function referenceHexHeader(type, value = 0) {
+  const data = Buffer.of(type, 0, 0, 0, 0);
+  data.writeUInt32LE(value, 1);
+  return Buffer.concat([
+    Buffer.from("**\x18B"),
+    Buffer.from(
+      data.toString("hex") + Buffer.from(crc16(data)).toString("hex"),
+    ),
+    Buffer.of(13, 0x8a),
   ]);
 }
 
@@ -229,4 +243,221 @@ test("bounds packets, rejects incomplete frames and recognizes over-and-out acro
     ]).wire.readOverAndOut(timeout),
     true,
   );
+});
+
+function options(signal = new AbortController().signal) {
+  return { signal, waitMs: timeout, attempts: 5 };
+}
+
+function source(bytes, reads = []) {
+  return {
+    name: "payload.bin",
+    size: bytes.length,
+    async read(offset, length) {
+      reads.push([offset, length]);
+      return bytes.subarray(offset, offset + length);
+    },
+  };
+}
+
+function offered(name, size, encoding = "crc32") {
+  return [
+    referenceBinaryHeader(zFrame.ZFILE, 0x01000000, encoding),
+    referencePacket(
+      Buffer.from(name + "\0" + size + "\0"),
+      zEnd.ZCRCW,
+      encoding,
+    ),
+  ];
+}
+
+async function expectNext(wire, type, value, encoding = "hex") {
+  deepEqual(await wire.readHeader(timeout), { type, value, encoding });
+}
+
+test("sends a bounded binary window, answers prefix CRC and restarts at the peer's exact position", async () => {
+  const bytes = Buffer.alloc(140).map((_, index) => (index * 97) & 0xff);
+  const remote = wireFrom([
+    referenceHexHeader(zFrame.ZRINIT, 0x21000080),
+    referenceHexHeader(zFrame.ZCRC, 4),
+    referenceHexHeader(zFrame.ZRPOS, 4),
+    referenceHexHeader(zFrame.ZRPOS, 4),
+    referenceHexHeader(zFrame.ZACK, 132),
+    referenceHexHeader(zFrame.ZACK, 140),
+    referenceHexHeader(zFrame.ZRINIT, 0x21000080),
+    referenceHexHeader(zFrame.ZFIN),
+  ]);
+  const reads = [];
+  const progress = [];
+  const report = await sendZmodem(remote.channel, source(bytes, reads), {
+    ...options(),
+    onProgress: (value) => progress.push(value),
+  });
+  deepEqual(report, { name: "payload.bin", dataBytes: 140, resumedFrom: 4 });
+  deepEqual(reads, [
+    [0, 4],
+    [4, 128],
+    [4, 128],
+    [132, 8],
+  ]);
+  deepEqual(progress, [4, 132, 140]);
+  const actual = wireFrom(remote.written).wire;
+  await expectNext(actual, zFrame.ZRQINIT, 0);
+  await expectNext(actual, zFrame.ZFILE, 0x01000000, "crc32");
+  const metadata = await actual.readPacket("crc32", timeout);
+  equal(Buffer.from(metadata.bytes).toString(), "payload.bin\0" + "140\0");
+  await expectNext(actual, zFrame.ZCRC, crc32(bytes.subarray(0, 4)));
+  for (const offset of [4, 4, 132]) {
+    await expectNext(actual, zFrame.ZDATA, offset, "crc32");
+    const packet = await actual.readPacket("crc32", timeout);
+    equal(packet.end, zEnd.ZCRCW);
+    deepEqual(
+      Buffer.from(packet.bytes),
+      bytes.subarray(offset, Math.min(140, offset + 128)),
+    );
+  }
+  await expectNext(actual, zFrame.ZEOF, 140);
+  await expectNext(actual, zFrame.ZFIN, 0);
+  equal(await actual.readOverAndOut(timeout), true);
+});
+
+test("computes the full prefix CRC incrementally across Host-sized read ranges", async () => {
+  const bytes = Buffer.alloc(3051).map((_, index) => (index * 13) & 0xff);
+  const reads = [];
+  equal(
+    await zmodemPrefixCrc(source(bytes, reads), 2777, options().signal),
+    crc32(bytes.subarray(0, 2777)),
+  );
+  deepEqual(reads, [
+    [0, 1024],
+    [1024, 1024],
+    [2048, 729],
+  ]);
+});
+
+test("validates a selected prefix, requests only missing bytes and acknowledges after publication", async () => {
+  const prefix = Buffer.of(0x18, 0x93, 0xff);
+  const bytes = Buffer.concat([prefix, Buffer.of(2, 3, 4, 5)]);
+  const faulty = referencePacket(bytes.subarray(5), zEnd.ZCRCW, "crc32");
+  faulty[0] ^= 1;
+  const remote = wireFrom([
+    ...offered("payload.bin", bytes.length),
+    referenceHexHeader(zFrame.ZCRC, crc32(prefix)),
+    referenceBinaryHeader(zFrame.ZDATA, 3, "crc32"),
+    referencePacket(bytes.subarray(3, 5), zEnd.ZCRCG, "crc32"),
+    faulty,
+    referenceBinaryHeader(zFrame.ZDATA, 5, "crc32"),
+    referencePacket(bytes.subarray(5), zEnd.ZCRCW, "crc32"),
+    referenceHexHeader(zFrame.ZEOF, bytes.length),
+    referenceHexHeader(zFrame.ZFIN),
+    Buffer.from("O"),
+    Buffer.from("O"),
+  ]);
+  const saved = [];
+  const progress = [];
+  const report = await receiveZmodem(
+    remote.channel,
+    {
+      maximumBytes: 1024,
+      async prepare(file) {
+        deepEqual(file, { name: "payload.bin", size: 7 });
+        return {
+          prefix: { length: 3, crc: crc32(prefix) },
+          async open(position) {
+            equal(position, 3);
+            saved.push(prefix);
+            return {
+              async append(bytes) {
+                saved.push(Buffer.from(bytes));
+              },
+              async finish() {
+                equal(remote.written.length, 5);
+              },
+            };
+          },
+        };
+      },
+    },
+    { ...options(), onProgress: (value) => progress.push(value) },
+  );
+  deepEqual(report, { name: "payload.bin", dataBytes: 7, resumedFrom: 3 });
+  deepEqual(Buffer.concat(saved), bytes);
+  deepEqual(progress, [3, 5, 7]);
+  const actual = wireFrom(remote.written).wire;
+  await expectNext(actual, zFrame.ZRINIT, 0x21000400);
+  await expectNext(actual, zFrame.ZCRC, 3);
+  await expectNext(actual, zFrame.ZRPOS, 3);
+  await expectNext(actual, zFrame.ZRPOS, 5);
+  await expectNext(actual, zFrame.ZACK, 7);
+  await expectNext(actual, zFrame.ZRINIT, 0x21000400);
+  await expectNext(actual, zFrame.ZFIN, 0);
+});
+
+test("falls back to offset zero on a wrong prefix CRC and publishes only once after a duplicate EOF", async () => {
+  const bytes = Buffer.of(0x18, 0x42, 0x43);
+  const remote = wireFrom([
+    ...offered("payload.bin", bytes.length, "crc16"),
+    referenceHexHeader(zFrame.ZCRC, 1),
+    referenceBinaryHeader(zFrame.ZDATA, 0, "crc16"),
+    referencePacket(bytes, zEnd.ZCRCE, "crc16"),
+    referenceHexHeader(zFrame.ZEOF, bytes.length),
+    referenceHexHeader(zFrame.ZEOF, bytes.length),
+    referenceHexHeader(zFrame.ZFIN),
+    Buffer.from("OO"),
+  ]);
+  let publications = 0;
+  const report = await receiveZmodem(
+    remote.channel,
+    {
+      maximumBytes: 10,
+      async prepare() {
+        return {
+          prefix: { length: 2, crc: 2 },
+          async open(position) {
+            equal(position, 0);
+            return {
+              async append(received) {
+                deepEqual(Buffer.from(received), bytes);
+              },
+              async finish() {
+                publications++;
+              },
+            };
+          },
+        };
+      },
+    },
+    options(),
+  );
+  equal(report.resumedFrom, 0);
+  equal(publications, 1);
+  const actual = wireFrom(remote.written).wire;
+  await expectNext(actual, zFrame.ZRINIT, 0x21000400);
+  await expectNext(actual, zFrame.ZCRC, 2);
+  await expectNext(actual, zFrame.ZRPOS, 0);
+  await expectNext(actual, zFrame.ZRINIT, 0x21000400);
+  await expectNext(actual, zFrame.ZRINIT, 0x21000400);
+  await expectNext(actual, zFrame.ZFIN, 0);
+});
+
+test("rejects a command frame before opening any file", async () => {
+  const remote = wireFrom([referenceBinaryHeader(zFrame.ZCOMMAND, 0, "crc32")]);
+  let opened = 0;
+  await rejects(
+    receiveZmodem(
+      remote.channel,
+      {
+        maximumBytes: 100,
+        async prepare() {
+          opened++;
+        },
+      },
+      options(),
+    ),
+    { code: "ZMODEM_UNSUPPORTED_FRAME" },
+  );
+  equal(opened, 0);
+  const actual = wireFrom(remote.written).wire;
+  await expectNext(actual, zFrame.ZRINIT, 0x21000400);
+  await expectNext(actual, zFrame.ZFERR, 0);
 });
