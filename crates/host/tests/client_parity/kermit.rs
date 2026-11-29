@@ -4,10 +4,12 @@ use super::{
     *,
 };
 use futures_util::FutureExt;
+use sha2::{Digest as _, Sha256};
 use support::node_host_actions::Fixture;
 
 const SEND: &str = "swb.builtin.file-protocol.kermit-send";
 const RECEIVE: &str = "swb.builtin.file-protocol.kermit-receive";
+const VERIFY: &str = "swb.builtin.file-protocol.verify-readback";
 const DATA: &[u8] = &[0, 10, 35, 38, 128, 255];
 const QUOTED: &[u8] = b"#@#J###&&#@&#?";
 const SETTINGS: &[u8] = b"~% @-#&1  ";
@@ -236,4 +238,211 @@ fn packet(seq: u8, kind: u8, data: &[u8]) -> Vec<u8> {
     bytes.push(check(&bytes[1..]));
     bytes.push(13);
     bytes
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
+async fn native_node_builtin_readback_compares_two_fixed_kermit_operations_without_tx() {
+    let peer = Peer::new();
+    let fixture = Fixture::connected_with_bundled_packages_on(
+        vec!["device.modify".into(), "metadata.read".into()],
+        support::scripted_opener(peer.probe.clone(), Arc::new(support::ManualClock(0.into()))),
+    )
+    .await;
+    let checked = std::panic::AssertUnwindSafe(exercise_readback(&fixture, &peer))
+        .catch_unwind()
+        .await;
+    let _profile = fixture.finish().await;
+    if let Err(failure) = checked {
+        std::panic::resume_unwind(failure);
+    }
+}
+
+async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
+    let client = &fixture.client;
+    let (operator, session, archive) = open_protocol_session(fixture).await;
+    grant_readback_content(fixture, &operator, &session).await;
+    let raw = client.connect_raw().await.unwrap();
+    let root = fixture.dir.path();
+    let source_path = root.join("verified-source.bin");
+    std::fs::write(&source_path, DATA).unwrap();
+    let source = register(
+        fixture,
+        &operator,
+        &source_path,
+        "read_file",
+        "content.read",
+    )
+    .await;
+    let send_call = fixture.call(client, &session, SEND, json!({
+        "sourceRef":source,"name":"SOURCE.BIN","startEventSeq":cursor(fixture,&raw,&session).await,
+    }));
+    let operation = fixture.invoke(client, send_call).await;
+    for (index, kind, bytes) in [
+        (0, b'S', SETTINGS),
+        (1, b'F', b"SOURCE.BIN"),
+        (2, b'D', QUOTED),
+        (3, b'Z', b""),
+        (4, b'B', b""),
+    ] {
+        assert_eq!(peer.received(index).await, packet(index as u8, kind, bytes));
+        peer.send(packet(
+            index as u8,
+            b'Y',
+            if index == 0 { SETTINGS } else { b"" },
+        ));
+    }
+    let sent = fixture.wait(client, &operation.operation_id).await;
+    assert_eq!(sent.state, OperationState::Succeeded, "{sent:?}");
+    let complete_send = fixture.result_on_raw(client, &raw, &sent).await;
+    assert_eq!(complete_send["peerAcknowledged"], true);
+
+    let mut sample_ids = Vec::new();
+    for (readback_index, body) in [QUOTED, b"#A#J###&&#@&#?"].into_iter().enumerate() {
+        let output = root.join(format!("verified-readback-{readback_index}.bin"));
+        let target = register(
+            fixture,
+            &operator,
+            &output,
+            "capture_target",
+            "workspace.modify",
+        )
+        .await;
+        let target_authority = Target {
+            host_id: target.host_id.clone(),
+            kind: target.kind.clone(),
+            id: target.id.clone(),
+            session_id: None,
+            session_epoch: None,
+        };
+        grant_readback_content(fixture, &operator, &target_authority).await;
+        let call = fixture.call(
+            client,
+            &session,
+            RECEIVE,
+            json!({
+                "targetRef":target,"startEventSeq":cursor(fixture,&raw,&session).await,
+            }),
+        );
+        let receive = fixture.invoke(client, call).await;
+        for (index, kind, bytes) in [
+            (0, b'S', SETTINGS),
+            (1, b'F', b"SOURCE.BIN"),
+            (2, b'D', body),
+            (3, b'Z', b""),
+            (4, b'B', b""),
+        ] {
+            peer.send(packet(index as u8, kind, bytes));
+            assert_eq!(
+                peer.received(5 + readback_index * 5 + index).await,
+                packet(index as u8, b'Y', if index == 0 { SETTINGS } else { b"" })
+            );
+        }
+        let received = fixture.wait(client, &receive.operation_id).await;
+        assert_eq!(received.state, OperationState::Succeeded, "{received:?}");
+        let params = json!({
+            "sendOperationId":sent.operation_id,
+            "readbackOperationId":received.operation_id,
+            "algorithm":"sha256",
+        });
+        let revoke = fixture
+            .invoke(
+                &operator,
+                fixture.call(
+                    &operator,
+                    &fixture.target,
+                    "auth.revoke",
+                    json!({
+                        "actorId":client.attachment().actor_id,
+                        "permissions":["content.read"],
+                        "targets":[target_authority],
+                    }),
+                ),
+            )
+            .await;
+        assert_eq!(
+            fixture.wait(&operator, &revoke.operation_id).await.state,
+            OperationState::Succeeded
+        );
+        let request = RpcRequest::Invoke(fixture.call(client, &session, VERIFY, params.clone()));
+        let denied = client.request(request).await.unwrap();
+        assert!(
+            matches!(&denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"),
+            "Verification must enforce the readback file grant: {denied:?}"
+        );
+        grant_readback_content(fixture, &operator, &target_authority).await;
+        let verification = fixture
+            .invoke(
+                client,
+                fixture.call(client, &session, VERIFY, params.clone()),
+            )
+            .await;
+        let done = fixture.wait(client, &verification.operation_id).await;
+        assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
+        let result = fixture.result_on_raw(client, &raw, &done).await;
+        let expected = if readback_index == 0 {
+            "matched"
+        } else {
+            "mismatch"
+        };
+        assert_eq!(
+            result,
+            json!({
+                "outcome":expected,
+                "algorithm":"sha256",
+                "sendOperationId":sent.operation_id,
+                "readbackOperationId":received.operation_id,
+                "offset":"0",
+                "original":{"bytes":"6","digest":format!("{:x}", Sha256::digest(DATA))},
+                "readback":{"bytes":"6","digest":format!("{:x}", Sha256::digest(std::fs::read(output).unwrap()))},
+            })
+        );
+        assert_eq!(
+            peer.probe.writes.lock().unwrap().len(),
+            5 + (readback_index + 1) * 5
+        );
+        sample_ids.push(received.operation_id);
+    }
+
+    let reversed = client.request(RpcRequest::Invoke(fixture.call(
+        client, &session, VERIFY,
+        json!({"sendOperationId":sample_ids[0],"readbackOperationId":sent.operation_id,"algorithm":"md5"}),
+    ))).await.unwrap();
+    assert!(
+        matches!(reversed, RpcReply::Failure{error,..} if error.code == "READBACK_EVIDENCE_UNAVAILABLE")
+    );
+    std::fs::write(source_path, b"change").unwrap();
+    let changed = fixture.invoke(client, fixture.call(client, &session, VERIFY,
+        json!({"sendOperationId":sent.operation_id,"readbackOperationId":sample_ids[0],"algorithm":"crc32"}),
+    )).await;
+    let changed = fixture.wait(client, &changed.operation_id).await;
+    assert_ne!(changed.state, OperationState::Succeeded);
+    assert!(changed.result.is_none());
+    assert_eq!(peer.probe.writes.lock().unwrap().len(), 15);
+    println!(
+        "kermit_readback archive={} matched=6 mismatched=6 source_revision_checked=true denied_file_scope=true zero_extra_tx=true",
+        archive.unwrap()
+    );
+}
+
+async fn grant_readback_content(fixture: &Fixture, operator: &HostClient, target: &Target) {
+    let grant = fixture
+        .invoke(
+            operator,
+            fixture.call(
+                operator,
+                &fixture.target,
+                "auth.authorize",
+                json!({
+                    "clientId":fixture.client.attachment().client_id,
+                    "permissions":["content.read"],
+                    "targets":[target],
+                }),
+            ),
+        )
+        .await;
+    assert_eq!(
+        fixture.wait(operator, &grant.operation_id).await.state,
+        OperationState::Succeeded
+    );
 }

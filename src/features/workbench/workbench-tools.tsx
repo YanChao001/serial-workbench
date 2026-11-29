@@ -55,6 +55,7 @@ import {
   asciiSend,
   kermitReceive,
   kermitSend,
+  verifyReadback,
   type FileProtocolProps,
   xmodemReceive,
   xmodemSend,
@@ -65,6 +66,7 @@ import {
   zmodemArmReceive,
 } from "./file-protocol-actions";
 import { AsciiTransfer } from "./ascii-transfer";
+import { TransferReadback } from "./transfer-readback";
 import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
 import { YmodemTransfer } from "./ymodem-transfer";
 import { KermitTransfer, ZmodemTransfer } from "./zmodem-transfer";
@@ -797,6 +799,21 @@ export function WorkbenchTools({
         kermit={
           nativeProtocol && available([kermitSend, kermitReceive]) ? (
             <KermitTransfer key={key} {...nativeProtocol} />
+          ) : undefined
+        }
+        readback={
+          nativeProtocol && available([verifyReadback]) ? (
+            <TransferReadback
+              key={key}
+              {...nativeProtocol}
+              disabled={
+                !ready ||
+                !target ||
+                context.isReplay ||
+                session?.state !== "open" ||
+                session.capabilities.semantics !== "stream"
+              }
+            />
           ) : undefined
         }
       >

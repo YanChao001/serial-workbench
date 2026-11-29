@@ -163,6 +163,10 @@ const FILE_PROTOCOL_0_5_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/previous/file-protocol-0.5.0.zip");
 const FILE_PROTOCOL_0_5_DESCRIPTOR: &str =
     include_str!("../../resources/node-packages/previous/file-protocol-0.5.0.json");
+const FILE_PROTOCOL_0_6_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/previous/file-protocol-0.6.0.zip");
+const FILE_PROTOCOL_0_6_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/file-protocol-0.6.0.json");
 const PRODUCT_SOURCE: &str = "swb.product";
 
 #[derive(Deserialize)]
@@ -295,8 +299,8 @@ pub(super) fn packages() -> &'static [ProductPackage] {
     })
 }
 
-fn previous_packages() -> &'static [ProductPackage; 28] {
-    static PREVIOUS: OnceLock<[ProductPackage; 28]> = OnceLock::new();
+fn previous_packages() -> &'static [ProductPackage; 29] {
+    static PREVIOUS: OnceLock<[ProductPackage; 29]> = OnceLock::new();
     PREVIOUS.get_or_init(|| {
         [
             ProductPackage::new(
@@ -423,6 +427,11 @@ fn previous_packages() -> &'static [ProductPackage; 28] {
                 FILE_PROTOCOL_0_5_ARCHIVE,
                 FILE_PROTOCOL_MARKER,
             ),
+            ProductPackage::new(
+                FILE_PROTOCOL_0_6_DESCRIPTOR,
+                FILE_PROTOCOL_0_6_ARCHIVE,
+                FILE_PROTOCOL_MARKER,
+            ),
         ]
     })
 }
@@ -449,6 +458,15 @@ pub(crate) fn is_current_file_protocol_archive(id: &NodePackageId, digest: &Dige
         && packages()
             .iter()
             .any(|package| package.id() == id && &package.descriptor.archive_sha256 == digest)
+}
+
+pub(crate) fn is_known_file_protocol_archive(id: &NodePackageId, digest: &Digest) -> bool {
+    is_current_file_protocol_archive(id, digest)
+        || previous_packages().iter().any(|package| {
+            package.marker == FILE_PROTOCOL_MARKER
+                && package.id() == id
+                && &package.descriptor.archive_sha256 == digest
+        })
 }
 
 pub(crate) fn is_connection_sequence_device_scope(
@@ -569,6 +587,7 @@ mod tests {
             zmodem_file_protocol,
             armed_zmodem_file_protocol,
             ascii_file_protocol,
+            kermit_file_protocol,
         ] = previous_packages();
         check_predecessor_upgrade(old_fields, "0.1.0", "0.5.0");
         check_predecessor_upgrade(recent_fields, "0.2.0", "0.5.0");
@@ -593,11 +612,12 @@ mod tests {
         check_predecessor_upgrade(old_modbus_slave, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_websocket, "0.1.0", "0.1.2");
         check_predecessor_upgrade(websocket_fingerprints, "0.1.1", "0.1.2");
-        check_predecessor_upgrade(old_file_protocol, "0.1.0", "0.6.0");
-        check_predecessor_upgrade(ymodem_file_protocol, "0.2.0", "0.6.0");
-        check_predecessor_upgrade(zmodem_file_protocol, "0.3.0", "0.6.0");
-        check_predecessor_upgrade(armed_zmodem_file_protocol, "0.4.0", "0.6.0");
-        check_predecessor_upgrade(ascii_file_protocol, "0.5.0", "0.6.0");
+        check_predecessor_upgrade(old_file_protocol, "0.1.0", "0.7.0");
+        check_predecessor_upgrade(ymodem_file_protocol, "0.2.0", "0.7.0");
+        check_predecessor_upgrade(zmodem_file_protocol, "0.3.0", "0.7.0");
+        check_predecessor_upgrade(armed_zmodem_file_protocol, "0.4.0", "0.7.0");
+        check_predecessor_upgrade(ascii_file_protocol, "0.5.0", "0.7.0");
+        check_predecessor_upgrade(kermit_file_protocol, "0.6.0", "0.7.0");
     }
 
     fn check_predecessor_upgrade(old: &ProductPackage, old_version: &str, next_version: &str) {

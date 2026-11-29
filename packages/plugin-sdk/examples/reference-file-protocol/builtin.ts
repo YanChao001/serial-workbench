@@ -28,10 +28,12 @@ import { waitForZmodemRequest } from "./zmodem-arm.ts";
 import { sendAscii } from "./ascii.ts";
 import { receiveKermit, sendKermit } from "./kermit.ts";
 import { KermitError } from "./kermit-wire.ts";
+import { digestReadback } from "./readback-digest.ts";
 
 export const sendAsciiAction = "swb.builtin.file-protocol.ascii-send";
 export const sendKermitAction = "swb.builtin.file-protocol.kermit-send";
 export const receiveKermitAction = "swb.builtin.file-protocol.kermit-receive";
+export const verifyReadbackAction = "swb.builtin.file-protocol.verify-readback";
 export const sendAction = "swb.builtin.file-protocol.xmodem-send";
 export const receiveAction = "swb.builtin.file-protocol.xmodem-receive";
 export const sendBatchAction = "swb.builtin.file-protocol.ymodem-send";
@@ -604,10 +606,67 @@ async function receiveKermitFile(
   }
 }
 
+async function verifyReadback(
+  call: Readonly<Call>,
+  task: NodeTaskContext,
+): Promise<QueryValue> {
+  const { algorithm, sendOperationId, readbackOperationId } = call.params;
+  if (
+    (algorithm !== "md5" && algorithm !== "sha256" && algorithm !== "crc32") ||
+    typeof sendOperationId !== "string" ||
+    typeof readbackOperationId !== "string"
+  ) {
+    throw new Error("Invalid transfer readback parameters");
+  }
+  const selected = await task.files.protocol({
+    kind: "select_source",
+    ordinal: "0",
+  });
+  if (selected.kind !== "source")
+    throw new Error("The task has no confirmed original");
+  const originalLength = Number(selected.length);
+  const original = await digestReadback(
+    sourceReader(task, originalLength),
+    algorithm,
+    task.signal,
+    (bytes) =>
+      task.progress.report({ completed: String(bytes), unit: "bytes" }),
+  );
+  const received = await task.files.protocol({
+    kind: "select_source",
+    ordinal: "1",
+  });
+  if (received.kind !== "source")
+    throw new Error("The task has no published readback");
+  const readback = await digestReadback(
+    sourceReader(task, Number(received.length)),
+    algorithm,
+    task.signal,
+    (bytes) =>
+      task.progress.report({
+        completed: String(originalLength + bytes),
+        unit: "bytes",
+      }),
+  );
+  return {
+    outcome:
+      original.bytes === readback.bytes && original.digest === readback.digest
+        ? "matched"
+        : "mismatch",
+    algorithm,
+    sendOperationId,
+    readbackOperationId,
+    offset: "0",
+    original,
+    readback,
+  };
+}
+
 export const register: NodeRegister = (context) => {
   context.actions.register(sendAsciiAction, sendText);
   context.actions.register(sendKermitAction, sendKermitFile);
   context.actions.register(receiveKermitAction, receiveKermitFile);
+  context.actions.register(verifyReadbackAction, verifyReadback);
   context.actions.register(sendAction, send);
   context.actions.register(receiveAction, receive);
   context.actions.register(sendBatchAction, sendBatch);
