@@ -66,6 +66,203 @@ const encode = (text) => Buffer.from(text).toString("base64");
 const laneEvents = (capture, channel = 0, options = uart, after) =>
   decodeLane(capture, capture.lanes[channel], options, signal(), after);
 
+function measuredCaptureInputs(samples, channels, rate) {
+  const ticksPerSample = 10_000_000 / rate;
+  const vcd = [
+    "$timescale 100 ns $end",
+    "$scope module capture $end",
+    ...channels.map((lane, index) => `$var wire 1 ${index} ${lane.name} $end`),
+    "$upscope $end",
+    "$enddefinitions $end",
+  ];
+  const csv = [`Sample Number,${channels.map((lane) => lane.name).join(",")}`];
+  let previous = [];
+  for (const [sample, byte] of samples.entries()) {
+    const levels = channels.map(({ bit }) => (byte >> bit) & 1);
+    csv.push(`${sample},${levels.join(",")}`);
+    const edges = levels.flatMap((level, index) =>
+      previous[index] === level ? [] : [`${level}${index}`],
+    );
+    if (edges.length) vcd.push(`#${sample * ticksPerSample}`, ...edges);
+    previous = levels;
+  }
+  vcd.push(`#${samples.length * ticksPerSample}`);
+  return [
+    {
+      format: "vcd",
+      captureBase64: encode(vcd.join("\n")),
+      scale: ticksPerSample,
+    },
+    {
+      format: "csv",
+      captureBase64: encode(csv.join("\n")),
+      sampleRateHz: String(rate),
+      scale: 1,
+    },
+  ];
+}
+
+async function decodeMeasuredCapture(samples, channels, rate, parity) {
+  const handlers = new Map();
+  registerBuiltin({
+    actions: { register: (id, handler) => handlers.set(id, handler) },
+  });
+  const call = (action, params) =>
+    handlers.get(`swb.builtin.uart-waveform.${action}`)(
+      { params },
+      { signal: signal() },
+    );
+  const outputs = [];
+  for (const { scale, ...input } of measuredCaptureInputs(
+    samples,
+    channels,
+    rate,
+  )) {
+    const clock = await call("inspect", input);
+    assert.equal(clock.channels.length, channels.length);
+    assert.equal(clock.startTick, "0");
+    assert.equal(Number(clock.endTick) / scale, samples.length);
+    assert.equal(
+      BigInt(clock.tickFs) * BigInt(scale) * BigInt(rate),
+      1000000000000000n * BigInt(clock.tickDivisor),
+    );
+    const directions = channels.map(({ name }) => name.toLowerCase());
+    let remaining = Object.fromEntries(
+      directions.map((dir, index) => [dir, clock.channels[index]]),
+    );
+    let offsets = {};
+    const output = Object.fromEntries(directions.map((dir) => [dir, []]));
+    while (Object.keys(remaining).length) {
+      const result = await call("decode", {
+        ...input,
+        ...remaining,
+        ...offsets,
+        uart: { ...uart, baud: String(uart.baud), parity },
+      });
+      const next = {};
+      const nextOffsets = {};
+      for (const [direction, name] of Object.entries(remaining)) {
+        const lane = channels.find(
+          (channel) => channel.name.toLowerCase() === direction,
+        );
+        const page = result[direction];
+        for (const event of page.events) {
+          assert.equal(event.kind, "frame");
+          const indices = event.bits.map(({ tick, level }) => {
+            const sample = Math.floor(Number(tick) / scale);
+            const expected =
+              sample < samples.length
+                ? String((samples[sample] >> lane.bit) & 1)
+                : "x";
+            assert.equal(level, expected);
+            return sample;
+          });
+          const start = Number(event.startTick) / scale;
+          assert.ok(Number.isInteger(start));
+          output[direction].push({
+            start,
+            end: Math.ceil(Number(event.endTick) / scale),
+            value: event.value,
+            errors: event.errors,
+            indices,
+          });
+        }
+        if (page.nextTick !== undefined) {
+          const key = `${direction}After`;
+          assert.ok(BigInt(page.nextTick) > BigInt(offsets[key] ?? "0"));
+          next[direction] = name;
+          nextOffsets[key] = page.nextTick;
+        }
+      }
+      remaining = next;
+      offsets = nextOffsets;
+    }
+    outputs.push(output);
+  }
+  assert.deepEqual(outputs[0], outputs[1]);
+  return outputs[0];
+}
+
+for (const [mode, parity, count, text, first, last] of [
+  ["8e1", "even", 56, "Hello World!\r\n".repeat(4), [127, 223], [6863, 6959]],
+  [
+    "8n1",
+    "none",
+    42,
+    "Hello World!\r\n".repeat(3).slice(0, -1),
+    [5, 92],
+    [3564, 3650],
+  ],
+]) {
+  test(`ChronoVu LA8 ${mode} capture keeps the same bytes and source positions in VCD and CSV`, async () => {
+    const samples = readFileSync(
+      new URL(`./test-fixtures/uart/hello-world-${mode}.bin`, import.meta.url),
+    );
+    const { tx } = await decodeMeasuredCapture(
+      samples,
+      [{ name: "TX", bit: 0 }],
+      1_000_000,
+      parity,
+    );
+    assert.equal(tx.length, count);
+    assert.equal(
+      Buffer.from(
+        tx.filter(({ value }) => value !== undefined).map(({ value }) => value),
+      ).toString(),
+      text,
+    );
+    assert.deepEqual([tx[0].start, tx[0].end], first);
+    assert.deepEqual([tx.at(-1).start, tx.at(-1).end], last);
+    assert.deepEqual(
+      tx.flatMap(({ errors }) => errors),
+      mode === "8n1" ? ["truncated"] : [],
+    );
+    if (mode === "8n1") assert.equal(tx.at(-1).value, undefined);
+  });
+}
+
+test("overlapping sigrok RX and TX match the independent expected bytes on one clock", async () => {
+  const samples = readFileSync(
+    new URL("./test-fixtures/uart/rx-tx-overlapped.bin", import.meta.url),
+  );
+  const { rx, tx } = await decodeMeasuredCapture(
+    samples,
+    [
+      { name: "RX", bit: 3 },
+      { name: "TX", bit: 4 },
+    ],
+    2_000_000,
+    "none",
+  );
+  assert.deepEqual(
+    rx.flatMap(({ errors }) => errors),
+    ["truncated"],
+  );
+  assert.deepEqual(
+    tx.flatMap(({ errors }) => errors),
+    [],
+  );
+  assert.equal(
+    Buffer.from(rx.slice(0, -1).map(({ value }) => value)).toString("hex"),
+    "7e00102001c0a8b01f",
+  );
+  const tail = rx.at(-1);
+  assert.equal(tail.value, undefined);
+  assert.deepEqual(
+    [tail.start, tail.end, tail.indices.at(-1)],
+    [1617, 1786, 1781],
+  );
+  assert.equal(
+    Buffer.from(tx.map(({ value }) => value)).toString("hex"),
+    "7e000389010075",
+  );
+  assert.ok(
+    rx.some(({ start, end }) =>
+      tx.some((frame) => start < frame.end && frame.start < end),
+    ),
+  );
+});
+
 function indexedCsv(rx, tx, origin = 9007199254740997n) {
   return [
     'Sample Number,"Serial, RX",TX',

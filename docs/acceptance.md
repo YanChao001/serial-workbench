@@ -853,9 +853,13 @@ pnpm test:ui e2e/browser/uart-waveform.spec.ts
 
 Windows 前一轮签名 Host 专项 2 项通过，覆盖 M3 金样回归及实际安装、显式批准后的参考归档。VCD 解得 `0x53`、有效偶校验、位中心 `8` 和 `108`、BREAK `115..247`，采样 CSV 解得 `0x53`、原始范围 `9007199254740998..9007199254741158`，倒序 CSV 得到拒绝。该参考归档 SHA-256 为 `c6ce217567fd5e4928f3d867f82662e6f1ced20b5e2cdab5dd73ad06820b33c9`。加入首方归档后固定 Node 专项 11 项通过，覆盖当前归档与重建入口摘要、超过安全整数的大样本、双向金样、非整数倍时钟、校验、BREAK、缺口和分页。日志放在 `.cache/uart-waveform/`。
 
+追加 [sigrok 原始采样与来源](../scripts/test-fixtures/uart/README.md) 后，固定 Node 专项 14 项通过。ChronoVu LA8 在 1 MHz 下采集 115200 baud 的 8E1 和 8N1。转换前保留每个原样本，VCD 和数字 CSV 解码后逐位对照原电平与索引。8E1 的 56 字节和 8N1 的 41 个完整字节均与 sigrok 基准一致。2 MHz 双路捕获共核对 9 个完整 RX 字节、7 个完整 TX 字节与重叠区间。8N1 和双路捕获分别在 `[3564,3650)`、`[1617,1786)` 保留末帧的位观察并标记截断。前两段也从内嵌 ZIP 取出已核对入口摘要的实际模块，在固定 Node 中复验。日志与源哈希收据位于 `.cache/uart-waveform/sigrok-hardware/`。
+
 从工作台菜单打开「离线 UART 波形」，选择文件。数字 CSV 填实际采样率，读取通道后为 RX、TX 指定线路和串口参数，再解码。对照两路时间轴、帧的原始范围和逐位 tick，检查空通道、校验错误、BREAK 两端及下一段。组件夹具覆盖 CSV 采样率、取消选择、两路原始位置与异 Host 回执拒绝。无头 Chromium 的 UART 和诊断回归 4 项通过，核对 1240 px 英文宽窗、410 px 中文窄窗、文件选择错误和关闭后焦点归还。Windows 构建时以 `RAYON_NUM_THREADS=1` 降低打包内存峰值。
 
 内嵌归档 SHA-256 为 `9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45`。当前源码的 Host Clippy 通过。Windows 以单 Cargo 作业、无 Host 调试符号和 256/512 个代码生成单元复跑首方冷启动，编译 Host 库时仍出现 `rustc-LLVM ERROR: out of memory` 或 `memory allocation ... failed`。恢复运行资源后使用上面的 Host 专项目标复验。真实系统文件对话框与实测捕获在独立环境复验。
+
+固定工具链验收重试在 `afd19c74` 用临时 Cargo 配置将 Host 后端并发限为 1，并启用 rustc 阶段计时。Host 仍在 `monomorphization_collector_root_collections` 后报告 50,855,952 字节分配失败，尚未进入 LLVM 代码生成。日志为 `.cache/uart-waveform/windows-uart-serial-backend.log`。
 
 ## M3 契约冻结
 
