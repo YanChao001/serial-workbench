@@ -1469,11 +1469,13 @@ Windows 候选 `6d6e54a` 使用固定 Node 26.13.0、签名测试包、Host IPC 
 
 ### XMODEM 收发（XFER-01）
 
+Windows 代码候选 `c53ce453` 的签名包 SHA-256 为 `e41bc38296bb6b7f29302a9ae7ded6ffe654aed2e475f05c1b5369715b4230ba`。7 项 Node 字节协议、2 项原生 Host 签名专项、8 项产品包签名和启动测试、92 项定向 Vitest、5 项无头 Chromium、桌面与 Web 构建和契约检查通过。本机输出、截图散列和合入核对见 `.cache/xmodem-transfer/candidate-receipt.json`。 [交付 PR #128](https://github.com/YanChao001/serial-workbench/pull/128)
+
 在可写的本机流式会话中打开「文件传输」，切换到 XMODEM。发送时选固定源和 128 字节或 1K 块，明确开始后等待对端协商。接收时选保存位置，可填预期长度。已知长度时核对最终文件的精确长度和二进制字节。留空时按协议保留最后一块填充。单文件上限为 64 MiB。接收逐块写入目标同目录的临时文件，发布完成后才发最终 ACK。核对现有目标保护、实际取消终态及未发布临时文件回收。
 
 Windows 使用首方签名文件协议包和固定 Node 26.13.0。运行 `node --test scripts/xmodem.test.mjs`，以独立编解码检查 CRC 与校验和协商、混合块、块号回绕、重复块、取消和长度。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_xmodem -- --ignored --nocapture`，由独立字节对端经原生 Host 双向传输各 1,025 字节。验证 NAK 后重发原帧、重复块只保存一次、最终 ACK 前已发布、其他业务身份的目标被拒绝及取消清理。另复验 XFER-10 的原始流和租约隔离。
 
-运行 `pnpm test:ui e2e/browser/xmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`。核对原始流默认入口、键盘切换、1240 与 420 像素宽度、系统选取请求的目标角色、预期长度校验和显式开始。隔离原生窗口使用真实文件对话框重复操作。实机用独立串口对端对照字节、EOT 和取消，其他适用平台及正式包按同一场景验收。YMODEM 批传、ZMODEM 双向与续传、目标策略和自动接收按 XFER-01 后续交付验收。
+运行 `pnpm test:ui e2e/browser/xmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`。核对原始流默认入口、键盘切换、英文浅色 1240 和 420 像素、中文深色 420 像素、系统选取请求的目标角色、预期长度校验和显式开始。隔离原生窗口使用真实文件对话框重复操作。实机用独立串口对端对照字节、EOT 和取消，其他适用平台及正式包按同一场景验收。YMODEM 批传、ZMODEM 双向与续传、目标策略和自动接收按 XFER-01 后续交付验收。
 
 ### 文件传输进度（XFER-04）
 
