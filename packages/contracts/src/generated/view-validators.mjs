@@ -7978,7 +7978,7 @@ function validate201(
   return errors === 0;
 }
 var schema62 = {
-  enum: ["ordinary", "transaction", "exclusive"],
+  enum: ["ordinary", "transaction", "exclusive", "file_protocol"],
   type: "string",
 };
 function validate204(
@@ -8005,7 +8005,8 @@ function validate204(
   if (!(
     data === "ordinary" ||
     data === "transaction" ||
-    data === "exclusive"
+    data === "exclusive" ||
+    data === "file_protocol"
   )) {
     const err1 = {
       instancePath,

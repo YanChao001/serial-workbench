@@ -19,6 +19,10 @@ import type {
 
 export type {
   Call,
+  Lease,
+  LeaseAcquireParams,
+  LeaseReleaseParams,
+  LeaseRenewParams,
   NodeContributionSelection,
   NodePackagePath,
   Operation,
@@ -43,6 +47,7 @@ export type ChildActionIntent = Pick<
 
 /** 返回的是接纳 Operation；实际结果通过 operations.get 读取。 */
 export interface TaskActions {
+  /** 文件协议用 kind 为 file_protocol 的 lease.acquire。取得活动租约后用同一任务的 leaseId 提交原始 session.tx，结束时调用 lease.release。 */
   invokeChild(intent: ChildActionIntent): Promise<Operation>;
 }
 

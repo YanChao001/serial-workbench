@@ -9,6 +9,7 @@ use crate::{
     node_backend::RegisteredHandler,
     node_packages::TRUSTED_SCRIPT_ACTION,
     storage::{PluginAdmission, PluginOperation},
+    transmission::FileProtocolCheckpoint,
 };
 use serial_workbench_core::{
     MDF4_SIGNATURE, NODE_CSV_RESULT_MAX_BYTES, NODE_FILE_RESULT_KEY, NODE_MDF4_RESULT_MAX_BYTES,
@@ -18,7 +19,8 @@ use serial_workbench_core::{
 pub(super) struct ActionAuthority {
     host: Host,
     operation: Id,
-    caller: Arc<QueryAuthority>,
+    root: Id,
+    authority: ExtensionAuthority,
     cached: Mutex<(OperationState, tokio::sync::watch::Receiver<()>)>,
 }
 enum ExtensionRequest {
@@ -32,10 +34,15 @@ enum ExtensionSources {
     Browser(Box<super::browser_file::BrowserUploadAdmission>),
     Credentials(Arc<SequenceCredentialSelection>),
 }
+struct ExtensionAuthority {
+    caller: Arc<QueryAuthority>,
+    file_protocol: Option<FileProtocolCheckpoint>,
+    file_protocol_order: u64,
+}
 struct PreparedExtension {
     call: Call,
     binding: Arc<RegisteredHandler>,
-    authority: Arc<QueryAuthority>,
+    authority: ExtensionAuthority,
     plugin: PluginOperation,
     browser_file: Option<super::browser_file::BrowserSequenceAdmission>,
     credentials: Option<Arc<SequenceCredentials>>,
@@ -47,19 +54,27 @@ fn request_conflict() -> HostError {
     )
 }
 impl ActionAuthority {
-    fn new(host: Host, operation: Id, caller: Arc<QueryAuthority>) -> HostResult<Self> {
+    pub(super) fn file_protocol_order(&self) -> u64 {
+        self.authority.file_protocol_order
+    }
+
+    fn new(host: Host, operation: Id, root: Id, authority: ExtensionAuthority) -> HostResult<Self> {
         let mut changes = host.inner.store.subscribe_operation_state_changes();
         changes.borrow_and_update();
         let state = host.inner.store.operation_state(&operation)?;
         Ok(Self {
             host,
             operation,
-            caller,
+            root,
+            authority,
             cached: Mutex::new((state, changes)),
         })
     }
     pub(super) fn check(&self) -> HostResult<()> {
-        self.caller.check()?;
+        self.authority.caller.check()?;
+        if let Some(checkpoint) = &self.authority.file_protocol {
+            checkpoint.check_task(&self.root)?;
+        }
         let mut cached = self.cached.lock().map_err(|_| busy())?;
         if cached.1.has_changed().unwrap_or(true) {
             cached.1.borrow_and_update();
@@ -174,7 +189,7 @@ impl Host {
         if binding.spec().kind != ActionKind::Action {
             return Err(invalid());
         }
-        let authority = Arc::new(QueryAuthority::new(
+        let caller = Arc::new(QueryAuthority::new(
             self.clone(),
             actor.clone(),
             call.target.clone(),
@@ -182,6 +197,32 @@ impl Host {
         )?);
         call.params = binding.normalize_parameters(&call.params)?;
         binding.validate_call(&call)?;
+        let file_protocol = (call.target.kind.as_str() == "session"
+            && (binding
+                .spec()
+                .permissions
+                .iter()
+                .any(|permission| permission == "device.modify")
+                || binding.host_api().iter().any(|scope| {
+                    scope
+                        .target_kinds
+                        .iter()
+                        .any(|kind| kind.as_str() == "session")
+                        && scope
+                            .permissions
+                            .iter()
+                            .any(|permission| permission == "device.modify")
+                })))
+        .then(|| self.inner.sessions.capture_file_protocol_task(&call.target))
+        .transpose()?;
+        let authority = ExtensionAuthority {
+            caller,
+            file_protocol,
+            file_protocol_order: actor.task().map_or_else(
+                || self.inner.sessions.next_file_protocol_order(),
+                |task| task.file_protocol_order,
+            ),
+        };
         if crate::node_packages::is_uart_waveform_action(call.action_id.as_str()) {
             self.validate_uart_waveform_source(actor, &call)?;
         }
@@ -210,7 +251,7 @@ impl Host {
             ) {
                 return Err(confirmation_required());
             }
-            authority.check()?;
+            authority.caller.check()?;
             Some(Arc::new(selection.resolve(self, &call)?))
         } else {
             None
@@ -626,7 +667,7 @@ impl Host {
                 let store = host.inner.store.clone();
                 let accept_actor = actor.clone();
                 let accept_call = call.clone();
-                let check = authority.clone();
+                let check = authority.caller.clone();
                 let active = binding.clone();
                 let replay_host = host.clone();
                 let original = raw_call;
@@ -761,7 +802,7 @@ impl Host {
         &self,
         accepted: AcceptedCall,
         binding: Arc<RegisteredHandler>,
-        caller: Arc<QueryAuthority>,
+        authority: ExtensionAuthority,
         permit: tokio::sync::OwnedSemaphorePermit,
         browser_file: Option<super::browser_file::BrowserSequence>,
         credentials: Option<Arc<SequenceCredentials>>,
@@ -772,7 +813,12 @@ impl Host {
         let runtime = tokio::runtime::Handle::current();
         let script_action = accepted.call.action_id.as_str() == TRUSTED_SCRIPT_ACTION;
         let output = blocking(move || {
-            let authority = Arc::new(ActionAuthority::new(host.clone(), id.clone(), caller)?);
+            let authority = Arc::new(ActionAuthority::new(
+                host.clone(),
+                id.clone(),
+                accepted.operation.root_operation_id.clone(),
+                authority,
+            )?);
             authority.check()?;
             if accepted.actor.mcp_client_id().is_none() {
                 host.activity_with_reveal(

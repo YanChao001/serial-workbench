@@ -154,8 +154,8 @@ wire_enum!(ControlLine { Dtr => "dtr", Rts => "rts" });
 wire_enum!(PurgeDirection { Rx => "rx", Tx => "tx", Both => "both" });
 wire_enum!(PurgeScope { Application => "application", Driver => "driver", Both => "both" });
 wire_enum!(PurgeOutcome { Completed => "completed", Partial => "partial", Unknown => "unknown" });
-wire_enum!(LeaseKind { Ordinary => "ordinary", Transaction => "transaction", Exclusive => "exclusive" });
-wire_enum!(ExplicitLeaseKind { Transaction => "transaction", Exclusive => "exclusive" });
+wire_enum!(LeaseKind { Ordinary => "ordinary", Transaction => "transaction", Exclusive => "exclusive", FileProtocol => "file_protocol" });
+wire_enum!(ExplicitLeaseKind { Transaction => "transaction", Exclusive => "exclusive", FileProtocol => "file_protocol" });
 wire_enum!(LeaseState { Active => "active", Revoking => "revoking", Released => "released", Expired => "expired" });
 wire_enum!(TakeoverReason { User => "user" });
 

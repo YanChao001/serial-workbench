@@ -2927,6 +2927,8 @@ export const zhCN = {
   "workbench.pluginTransportInvalid":
     "请输入有效的 JSON 对象，数字须为安全整数。",
   "nativeError.deviceBusy": "设备正在使用或上次操作尚未结束，请稍后重试。",
+  "nativeError.fileProtocolConflict":
+    "文件协议独占了此会话。请在协议结束后重新启动发送。",
   "nativeError.hostBusy": "本机服务忙，请稍后重试。",
   "nativeError.tlsClientIdentityUnavailable":
     "客户端证书或签名密钥不可用。请在系统证书库核对指纹和私钥访问权限。",

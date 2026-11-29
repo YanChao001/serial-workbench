@@ -24,6 +24,7 @@ pub(super) struct Runtime {
     pub queue: Mutex<Queue>,
     pub changed: Notify,
     pub lease: Arc<Mutex<Option<Lease>>>,
+    pub(super) file_protocol: Mutex<Option<super::file_protocol::FileProtocolMark>>,
     pub lease_transition: tokio::sync::Mutex<()>,
     pub closing: AtomicBool,
 }

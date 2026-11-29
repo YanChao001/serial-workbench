@@ -1394,6 +1394,51 @@ it("stops repeating and keeps the admitted receipt when status cannot be read", 
   }
 });
 
+it("ends a held send when a file protocol starts and waits for a fresh press after release", async () => {
+  vi.useFakeTimers();
+  try {
+    const { full, send, wait, props } = holdSendFixture();
+    wait.mockResolvedValue(full);
+    const view = render(<SendPanel {...props} />);
+    const hold = screen.getByRole("button", { name: labels.holdSend });
+    fireEvent.keyDown(hold, { key: " " });
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    expect(send).toHaveBeenCalledOnce();
+
+    const lease = {
+      kind: "file_protocol",
+      state: "active",
+      leaseId: "file-lease",
+      sessionId: props.session.sessionId,
+      sessionEpoch: props.session.sessionEpoch,
+      actorId: "protocol-actor",
+      ownerOperationId: "protocol-owner",
+      executionMode: "independent",
+      expiresAtMonoNs: "5000",
+    } as const;
+    view.rerender(
+      <SendPanel {...props} session={{ ...props.session, lease }} />,
+    );
+    expect(hold).toBeDisabled();
+    view.rerender(
+      <SendPanel
+        {...props}
+        session={{ ...props.session, lease: { ...lease, state: "released" } }}
+      />,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(send).toHaveBeenCalledOnce();
+
+    fireEvent.keyUp(hold, { key: " " });
+    fireEvent.keyDown(hold, { key: " " });
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    expect(send).toHaveBeenCalledTimes(2);
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
 it.each([
   "short press",
   "release",

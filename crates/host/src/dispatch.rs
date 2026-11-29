@@ -1962,6 +1962,12 @@ impl Host {
             action if action.is_device_action() => crate::transmission::normalize(action, &call)?,
             _ => return Err(invalid()),
         };
+        if action == BuiltinAction::LeaseAcquire
+            && matches!(call.params.get("kind"), Some(JsonValue::String(kind)) if kind == "file_protocol")
+            && actor.task().is_none()
+        {
+            return Err(crate::transmission::file_protocol_task_required());
+        }
         if action == BuiltinAction::NodeMarketInstall && call.execution_mode.is_none() {
             call.execution_mode = Some(ExecutionMode::Independent);
         }

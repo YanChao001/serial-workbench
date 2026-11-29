@@ -14,6 +14,10 @@ impl TransmissionService {
             if lease.state != LeaseState::Active || self.now() >= lease.expires_at_mono_ns.get() {
                 return Err(expired());
             }
+            if lease.kind == LeaseKind::FileProtocol {
+                runtime.require_file_protocol_owner(id, &accepted.operation.root_operation_id)?;
+                require_raw_file_protocol_tx(&accepted.call)?;
+            }
         }
         Ok(())
     }
@@ -27,6 +31,10 @@ impl TransmissionService {
         match accepted.call.action_id.as_str() {
             "lease.acquire" => {
                 let params: LeaseAcquireParams = decode(&accepted.call.params)?;
+                if params.kind == ExplicitLeaseKind::FileProtocol && accepted.actor.task().is_none()
+                {
+                    return Err(file_protocol_task_required());
+                }
                 let expires_at = deadline(token.accepted_mono_ns, params.ttl_ms, 30000)?;
                 if self.now() >= expires_at {
                     return Err(expired());
@@ -64,24 +72,53 @@ impl TransmissionService {
                     kind: match params.kind {
                         ExplicitLeaseKind::Transaction => LeaseKind::Transaction,
                         ExplicitLeaseKind::Exclusive => LeaseKind::Exclusive,
+                        ExplicitLeaseKind::FileProtocol => LeaseKind::FileProtocol,
                     },
                     state: LeaseState::Active,
                     execution_mode: accepted.operation.execution_mode,
                     expires_at_mono_ns: expires_at.into(),
                 };
                 {
-                    let _transition = runtime.lease_transition.lock().await;
+                    let transition = runtime.lease_transition.lock().await;
                     if self.now() >= expires_at {
                         return Err(expired());
                     }
+                    if lease.kind == LeaseKind::FileProtocol {
+                        // 工具接管和关闭沿用 token 锁，避免在它们封闭会话的同时授予文件租约。
+                        let _tokens = self.tokens.lock().map_err(|_| invalid())?;
+                        if runtime.closing.load(Ordering::SeqCst)
+                            || token.cancelled.load(Ordering::SeqCst)
+                        {
+                            return Err(cancelled());
+                        }
+                        runtime.start_file_protocol(
+                            &lease.lease_id,
+                            &accepted.operation.root_operation_id,
+                            &self.file_protocol_order,
+                        )?;
+                    }
                     *runtime.lease.lock().map_err(|_| invalid())? = Some(lease.clone());
-                    self.devices
-                        .publish_lease(session, Some(lease.clone()))
-                        .await?;
-                    let store = self.devices.inner.store.clone();
-                    let id = accepted.operation.operation_id.clone();
-                    let evidence = ActionResult::Lease(lease.clone());
-                    blocking(move || store.record_result_evidence(&id, &evidence)).await?;
+                    let published = async {
+                        self.devices
+                            .publish_lease(session, Some(lease.clone()))
+                            .await?;
+                        let store = self.devices.inner.store.clone();
+                        let id = accepted.operation.operation_id.clone();
+                        let evidence = ActionResult::Lease(lease.clone());
+                        blocking(move || store.record_result_evidence(&id, &evidence)).await
+                    }
+                    .await;
+                    drop(transition);
+                    if published.is_err()
+                        && lease.kind == LeaseKind::FileProtocol
+                        && self
+                            .revoke_lease(session, runtime, &lease.lease_id, LeaseState::Expired)
+                            .await
+                            .is_err()
+                    {
+                        self.isolate_lease(session).await?;
+                    }
+                    published?;
                 }
                 drop(turn);
                 runtime.changed.notify_waiters();
@@ -134,6 +171,10 @@ impl TransmissionService {
             }
             "lease.renew" => {
                 let params: LeaseRenewParams = decode(&accepted.call.params)?;
+                runtime.require_file_protocol_owner(
+                    &params.lease_id,
+                    &accepted.operation.root_operation_id,
+                )?;
                 let expires_at = deadline(token.accepted_mono_ns, params.ttl_ms, 30000)?;
                 if self.now() >= expires_at {
                     return Err(expired());
@@ -166,6 +207,10 @@ impl TransmissionService {
             }
             "lease.release" => {
                 let params: LeaseReleaseParams = decode(&accepted.call.params)?;
+                runtime.require_file_protocol_owner(
+                    &params.lease_id,
+                    &accepted.operation.root_operation_id,
+                )?;
                 let lease = runtime
                     .lease
                     .lock()
@@ -251,10 +296,13 @@ impl TransmissionService {
             self.isolate_lease(session).await?;
         }
         lease.state = state;
-        *runtime.lease.lock().map_err(|_| invalid())? = Some(lease.clone());
         self.devices
             .publish_lease(session, Some(lease.clone()))
             .await?;
+        *runtime.lease.lock().map_err(|_| invalid())? = Some(lease.clone());
+        if lease.kind == LeaseKind::FileProtocol {
+            runtime.finish_file_protocol(id)?;
+        }
         runtime.changed.notify_waiters();
         Ok(lease)
     }
@@ -290,6 +338,21 @@ impl TransmissionService {
             }),
         })
     }
+}
+
+fn require_raw_file_protocol_tx(call: &Call) -> HostResult<()> {
+    if call.action_id.as_str() == "session.tx"
+        && call
+            .params
+            .keys()
+            .all(|key| matches!(key.as_str(), "bytesBase64" | "writeWaitMs" | "queueWaitMs"))
+    {
+        return Ok(());
+    }
+    Err(HostError::new(
+        "INVALID_ARGUMENT",
+        "File protocol leases accept only direct raw TX bytes",
+    ))
 }
 fn expired() -> HostError {
     HostError::new("LEASE_EXPIRED", "Lease is no longer active for this owner")

@@ -3711,7 +3711,8 @@ export type Lease = {
   expiresAtMonoNs: U64;
 };
 
-export type LeaseKind = "ordinary" | "transaction" | "exclusive";
+export type LeaseKind =
+  "ordinary" | "transaction" | "exclusive" | "file_protocol";
 
 export type LeaseState = "active" | "revoking" | "released" | "expired";
 

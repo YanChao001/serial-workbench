@@ -8,22 +8,24 @@
 
 Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevision,state,configuration,readOnly,txGate,controlState,capabilities,lease?`。`state=closed|opening|open|disconnected|closing`；打开成功进入 open 并发布新 sessionEpoch，失败回 closed/disconnected 且保存稳定错误。连接重开先完成上代关闭/清线结算，再递增代次，不自动重放旧队列。`txGate=ready|configuration_pending|control_unknown|closing|disconnected`；gate 非 ready 拒绝新 TX。capabilities 按真实后端声明字段配置、信号、队列、drain、purge、有限 BREAK、流控、时间精度与报文语义；不支持的能力返回 UNSUPPORTED_CAPABILITY，不伪造成功。
 
-普通发送也经过仲裁，但无需独占持有整个观察会话。Host 为单次普通动作创建内部 `ordinary` 调度占用，确保一次 TX 提交的字节不与其他发送穿插；其余调用者只能观察/排队。显式租约类型为 `transaction`（发出至响应/超时全过程）和 `exclusive`（传输/工具任务全过程）；两者互斥且阻止普通 TX、配置和控制线插入。观察者和 reader 不获得写权。
+普通发送也经过仲裁，但无需独占持有整个观察会话。Host 为单次普通动作创建内部 `ordinary` 调度占用，确保一次 TX 提交的字节不与其他发送穿插；其余调用者只能观察/排队。显式租约类型为 `transaction`（发出至响应/超时全过程）、`exclusive`（传输/工具任务全过程）和 `file_protocol`（文件协议全过程）。显式租约彼此互斥，阻止普通 TX、配置和控制线插入。观察者和 reader 不获得写权。
 
-`Lease={leaseId,sessionId,sessionEpoch,actorId,ownerOperationId,kind,state,executionMode,expiresAtMonoNs}`，kind 为 `ordinary|transaction|exclusive`，state 为 `active|revoking|released|expired`。`expiresAtMonoNs` 是资源 Host 的单调时钟 U64，不可拿 A 的时钟比较 B 的期限。Lease 由 Host 创建，不能客户端自造。
+`Lease={leaseId,sessionId,sessionEpoch,actorId,ownerOperationId,kind,state,executionMode,expiresAtMonoNs}`，kind 为 `ordinary|transaction|exclusive|file_protocol`，state 为 `active|revoking|released|expired`。`expiresAtMonoNs` 是资源 Host 的单调时钟 U64，不可拿 A 的时钟比较 B 的期限。Lease 由 Host 创建，不能客户端自造。
 
-| 动作 ID            | params                                    | 结果/语义                                                                       |
-| ------------------ | ----------------------------------------- | ------------------------------------------------------------------------------- |
-| `device.open`      | `configuration: SerialConfiguration`      | `sessionId,sessionEpoch,revision,reused: boolean`；相同资源/config 并发只开一次 |
-| `session.close`    | 空对象                                    | 等待句柄、在途写入及清线结算后返回最终 session 状态                             |
-| `lease.acquire`    | `kind: transaction\|exclusive,ttlMs: U64` | Lease；需要 device.modify；目标 epoch 与 txGate 检查                            |
-| `lease.renew`      | `leaseId,ttlMs`                           | 当前 Lease；只允许同 actor/owner 与 active 租约，不能续活已失效租约             |
-| `lease.release`    | `leaseId`                                 | 先结算在途工作，再 released；未完成清线不释放为可写                             |
-| `session.takeover` | `actorId,reason: user`                    | 由有控制管理权限的用户操作，撤销指定 actor 对该会话的修改权并返回结算状态       |
+| 动作 ID            | params                                                   | 结果/语义                                                                       |
+| ------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `device.open`      | `configuration: SerialConfiguration`                     | `sessionId,sessionEpoch,revision,reused: boolean`；相同资源/config 并发只开一次 |
+| `session.close`    | 空对象                                                   | 等待句柄、在途写入及清线结算后返回最终 session 状态                             |
+| `lease.acquire`    | `kind: transaction\|exclusive\|file_protocol,ttlMs: U64` | Lease；需要 device.modify；目标 epoch 与 txGate 检查                            |
+| `lease.renew`      | `leaseId,ttlMs`                                          | 当前 Lease；只允许同 actor/owner 与 active 租约，不能续活已失效租约             |
+| `lease.release`    | `leaseId`                                                | 先结算在途工作，再 released；未完成清线不释放为可写                             |
+| `session.takeover` | `actorId,reason: user`                                   | 由有控制管理权限的用户操作，撤销指定 actor 对该会话的修改权并返回结算状态       |
 
 接管撤销指定 actor 对该 session 代次的 `device.modify`，取消并等待其排队、执行和持租操作真实结算，其他 actor 的任务继续。接管按已认证的 actor 寻址。对于 LAN 转发身份，B 保留同一配对内的客户端级撤权，重连仍按该规则验权。B 可在共享操作权限内向该附着返回的 `clientId` 明确重新授权。重新获准后用新编号发起写入。重复提交已接纳的旧编号返回原回执。
 
 显式 acquire 自身 operation 成为 ownerOperationId，并在持租期间 running；释放/过期完成后才结算。普通动作 operation 为自己的 owner。独立任务 handler 可在内部申请租约，ownerOperationId 固定任务 ID。租约 TTL 与操作 deadline 分别控制控制权和业务时限。续租 TTL 必须受 Host 协商上限约束，租约既在入队也在真正提交后端前检查，权限/epoch 同时复核。
+
+文件协议租约仅由受监督的 Node 子动作申请。同一根任务内的子动作使用活动 `leaseId` 调用 `session.tx`，参数只接受 `bytesBase64`、`writeWaitMs` 和可选的 `queueWaitMs`，协议字节直接进入原始 TX。续租和释放也校验根任务归属。租约在当前发送真实结算后取得，持有期间冲突动作得到 `FILE_PROTOCOL_CONFLICT`。取得租约之前已接纳的冲突队列和会话写任务在释放后也不能继续，用户需用新操作明确启动。原始观察与捕获持续读取同一 RX/TX 流。
 
 交互执行 `executionMode=interactive` 依赖发起 Host 的续租；A Host 失联后 B 到期将 active→revoking，终结未开始 TX，为已开始的写入请求合作取消，结算后 expired。独立执行 `executionMode=independent` 在 B 接纳后由 B 的任务负责人续租，A 断网不取消；创建时向用户显示执行 Host 和断网行为。B 撤销共享/人工接管均停止该远端 actor 新修改并取消其在途独立任务，按真实取消点结算；B 本地独立任务继续。
 

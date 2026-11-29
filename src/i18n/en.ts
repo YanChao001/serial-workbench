@@ -3208,6 +3208,8 @@ export const en = {
     "Enter a valid JSON object. Numbers must be safe integers.",
   "nativeError.deviceBusy":
     "The device is in use or a previous operation is still finishing. Try again shortly.",
+  "nativeError.fileProtocolConflict":
+    "A file protocol took exclusive control of this session. Restart sending after it finishes.",
   "nativeError.hostBusy": "The local service is busy. Try again shortly.",
   "nativeError.tlsClientIdentityUnavailable":
     "The client certificate or signing key is unavailable. Check the fingerprint and key access in your system certificate store.",

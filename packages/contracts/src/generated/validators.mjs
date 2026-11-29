@@ -22510,7 +22510,7 @@ function validate702(
   return errors === 0;
 }
 var schema196 = {
-  enum: ["ordinary", "transaction", "exclusive"],
+  enum: ["ordinary", "transaction", "exclusive", "file_protocol"],
   type: "string",
 };
 function validate705(
@@ -22537,7 +22537,8 @@ function validate705(
   if (!(
     data === "ordinary" ||
     data === "transaction" ||
-    data === "exclusive"
+    data === "exclusive" ||
+    data === "file_protocol"
   )) {
     const err1 = {
       instancePath,
@@ -67306,7 +67307,7 @@ function validate2110(
 var validateExplicitLeaseKind = validate2124;
 var schema486 = {
   $schema: "http://json-schema.org/draft-07/schema#",
-  enum: ["transaction", "exclusive"],
+  enum: ["transaction", "exclusive", "file_protocol"],
   title: "ExplicitLeaseKind",
   type: "string",
 };
@@ -67331,7 +67332,11 @@ function validate2124(
     }
     errors++;
   }
-  if (!(data === "transaction" || data === "exclusive")) {
+  if (!(
+    data === "transaction" ||
+    data === "exclusive" ||
+    data === "file_protocol"
+  )) {
     const err1 = {
       instancePath,
       schemaPath: "#/enum",
@@ -124616,7 +124621,10 @@ function validate2156(
   return errors === 0;
 }
 var validateLeaseAcquireParams = validate2237;
-var schema516 = { enum: ["transaction", "exclusive"], type: "string" };
+var schema516 = {
+  enum: ["transaction", "exclusive", "file_protocol"],
+  type: "string",
+};
 function validate2238(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -124638,7 +124646,11 @@ function validate2238(
     }
     errors++;
   }
-  if (!(data === "transaction" || data === "exclusive")) {
+  if (!(
+    data === "transaction" ||
+    data === "exclusive" ||
+    data === "file_protocol"
+  )) {
     const err1 = {
       instancePath,
       schemaPath: "#/enum",
@@ -124763,7 +124775,7 @@ function validate2237(
 var validateLeaseKind = validate2123;
 var schema485 = {
   $schema: "http://json-schema.org/draft-07/schema#",
-  enum: ["ordinary", "transaction", "exclusive"],
+  enum: ["ordinary", "transaction", "exclusive", "file_protocol"],
   title: "LeaseKind",
   type: "string",
 };
@@ -124791,7 +124803,8 @@ function validate2123(
   if (!(
     data === "ordinary" ||
     data === "transaction" ||
-    data === "exclusive"
+    data === "exclusive" ||
+    data === "file_protocol"
   )) {
     const err1 = {
       instancePath,

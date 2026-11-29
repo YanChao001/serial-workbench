@@ -1459,6 +1459,12 @@ Windows 签名终端原生专项在独立 runner 的同一桌面应用中使用�
 
 Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断导出中保留后续字节。修复后，5 项诊断和 5 项共享脱敏测试通过，核对写入字节与预览相同，凭据正文全部遮蔽，状态字段及源日志保留。7 项诊断页 Vitest 另核对预览、复制与保存的前端接线。修复前后收据为 `.cache/recorded-command-sequence/windows-diagnostics-credential-before.log` 和 `.cache/recorded-command-sequence/windows-diagnostics-credential-after.log`，前端收据为 `.cache/recorded-command-sequence/windows-diagnostics-credential-ui.log`。真实对话框继续随当前候选复验。
 
+### 文件协议独占会话（XFER-10）
+
+用固定 Node 运行时在隔离的 Host profile 安装并授权签名测试包。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_file_protocol_lease -- --ignored --nocapture`。同一会话的普通身份只能操作通用租约，签名任务通过 `lease.acquire` 得到活动 `file_protocol` 租约。用同一身份的其他根操作尝试复用租约，核对写入、续租和释放均失败。核对携带转换参数的写入拒绝，协议写入 `00 0A 0A FF` 由独立客户端从 Raw 的 TX 和 RX 逐字节对照。
+
+让循环第一笔写入结算后等待，再获取和释放协议租约。在原循环被唤醒时核对零后续写入，同键重试返回原操作。明确启动新操作并核对后续字节。取消另一笔持租父任务，核对实际终态、原租约过期和新手动发送。工作台连发通过 `pnpm exec vitest run src/features/workbench/send-panel.test.tsx` 核对租约到来时结束当前按住动作，释放后由新手势触发。实际串口对端、独立原生工作台及正式包继续使用同一场景复验。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。

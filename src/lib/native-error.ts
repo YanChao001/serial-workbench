@@ -4,6 +4,7 @@ import { isRecord } from "./settings-model";
 const ERROR_KEYS: Record<string, MessageKey> = {
   ACCESS_DENIED: "nativeError.accessDenied",
   DEVICE_BUSY: "nativeError.deviceBusy",
+  FILE_PROTOCOL_CONFLICT: "nativeError.fileProtocolConflict",
   LOOPBACK_TARGET_UNAVAILABLE: "loopback.unavailable",
   SCRIPT_TARGET_UNAVAILABLE: "trustedScript.unavailable",
   SCRIPT_SOURCE_CHANGED: "trustedScript.sourceChanged",

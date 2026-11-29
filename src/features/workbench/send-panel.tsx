@@ -679,9 +679,13 @@ export function SendPanel({
       if (pending.current === controller) pending.current = null;
     }
   }
+  const protocolBusy =
+    session?.lease?.kind === "file_protocol" &&
+    (session.lease.state === "active" || session.lease.state === "revoking");
   const canHold =
     !!holdSend &&
     !disabled &&
+    !protocolBusy &&
     !preview.invalid &&
     !!preview.prepared?.byteLength;
   const sendScope =
