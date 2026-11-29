@@ -19,6 +19,7 @@ import {
 
 const maxFrameBytes = 4096;
 const maxFields = 128;
+const maxPolynomialCoefficients = 6;
 const precision = 18;
 const decimalUnit = 10n ** BigInt(precision);
 
@@ -126,6 +127,17 @@ function fixed(value: unknown, path: string, maxWholeDigits = 40): bigint {
   return negative ? -coefficient : coefficient;
 }
 
+function integerValueWholeDigits(coefficientCount = 2) {
+  // 64 位码值最多 20 位，系数最多 40 位。再为多项相加的进位留一位。
+  return 41 + 20 * (coefficientCount - 1);
+}
+
+export function integerFieldInputMaxLength(calibration?: Calibration["kind"]) {
+  const coefficientCount =
+    calibration === "polynomial" ? maxPolynomialCoefficients : undefined;
+  return integerValueWholeDigits(coefficientCount) + precision + 2;
+}
+
 function decimal(value: bigint) {
   const magnitude = value < 0n ? -value : value;
   const whole = magnitude / decimalUnit;
@@ -209,7 +221,7 @@ function parseCalibrationPolynomial(
   if (
     !Array.isArray(coefficients) ||
     !coefficients.length ||
-    coefficients.length > 6
+    coefficients.length > maxPolynomialCoefficients
   )
     invalid(`${path}.coefficients`, "Expected one to six decimal coefficients");
   const terms = coefficients.map((value: unknown, index: number) =>
@@ -675,11 +687,9 @@ function encodeField(
     }
     case "integer":
     case "bits": {
-      // A 64-bit code has at most 20 decimal digits. Allow one extra
-      // digit for the sum of up to six terms with 40-digit coefficients.
-      const digits = field.polynomial
-        ? 41 + 20 * (field.polynomial.coefficients.length - 1)
-        : 61;
+      const digits = integerValueWholeDigits(
+        field.polynomial?.coefficients.length,
+      );
       const physical = fixed(value, path, digits);
       const shifted = physical - field.bias;
       const raw = field.polynomial

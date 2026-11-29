@@ -19,7 +19,7 @@ export function calibratePolynomial(
   return evaluate(profile.coefficients, raw);
 }
 
-/** Exact coefficients of P(x+1) - P(x), from the binomial expansion. */
+/** 用二项式展开得到 P(x+1) - P(x) 的精确系数。 */
 function difference(coefficients: readonly bigint[]) {
   const result = new Array<bigint>(coefficients.length - 1).fill(0n);
   for (let power = 1; power < coefficients.length; power++) {
@@ -50,8 +50,8 @@ function monotoneDomains(
   return monotoneDomains(step, { min, max: max - 1n }).flatMap((edge) => {
     const left = evaluate(step, edge.min);
     const right = evaluate(step, edge.max);
-    // A step at x links the two raw codes x and x+1. Adjacent domains
-    // share endpoint codes so extremal and flat values are still searched.
+    // 差分位置 x 对应两个原始码 x 与 x+1。相邻区段共用端点，
+    // 使极值和平台值都能参与查找。
     if ((left < 0n && right > 0n) || (left > 0n && right < 0n)) {
       const turn = lowerBound(edge.min, edge.max, (raw) => {
         const value = evaluate(step, raw);

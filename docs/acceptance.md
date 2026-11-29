@@ -1026,11 +1026,11 @@ cargo test --locked -p serial-workbench-host --lib known_predecessor_upgrades_an
 pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "packet editor constructs"
 ```
 
-Windows 的 44 项 Node、26 项 Vitest 与 2 项无头 Chromium 通过。图表按系数版本 `sensor-3` 从 258 得到 `16642 V`，原字节 `01 02` 跨两个 RX 事件，范围外码值 8 留存并形成图表断点。工作台从 `3.25 V` 构造 `03` 并拒绝无法精确构造的 `3.251 V`。规则用同一编解码器核对多项式阈值和显式原值比较。
+图表按系数版本 `sensor-3` 从 258 得到 `16642 V`，原字节 `01 02` 跨两个 RX 事件，范围外码值 8 留存并形成图表断点。工作台从 `3.25 V` 构造 `03` 并拒绝无法精确构造的 `3.251 V`。再向 64 位无符号五次标定字段粘贴 137 位物理值。输入应完整保留，构造出 `FF FF FF FF FF FF FF FF`，解码仍显示精确值、原始码 `18446744073709551615` 和版本 `wide-sensor`。规则用同一编解码器核对多项式阈值和显式原值比较。
 
-字段包 0.5.0 与首方自动化 0.1.11 的归档通过 Host 的 Rust ZIP、清单、摘要和 Ed25519 独立校验。字段包 SHA-256 为 `5917cbe687bb08579105f612421bf879ece6084c841f5048e745ebc9f3b18700`，自动化包为 `e46680a591a8d9cd6ade587493f5ab54841d2489a53608445f73c8058936d0e6`。Windows 原生 Host 冷启动装载两份归档，以固定 Node 26.13.0 调用字段动作。从 `2 V` 构造 `E000`，解回码值 `-2`、物理值 `2 V`、位区间 `[4, 8)` 和版本 `probe-3`。`2000` 解回原码 `2` 并标记为未映射。
+字段包 0.5.0 和首方自动化 0.1.11 由仓库的 Rust 签名器生成，并通过 Host 的 ZIP、清单、摘要及 Ed25519 校验。字段包 SHA-256 为 `21d2f632c4df218a46a7a4032766e1d9d4d154b654cef639338a830e55ce8f2e`，自动化包为 `6aaf151ed89918f307b15d50d7bdeb95c9d87844aa19c46d69c21cee18b5a444`。在 Windows 原生 Host 冷启动装载两份归档，以固定 Node 26.13.0 调用字段动作。从 `2 V` 构造 `E000`，解回码值 `-2`、物理值 `2 V`、位区间 `[4, 8)` 和版本 `probe-3`。`2000` 解回原码 `2` 并标记为未映射。
 
-Windows 的 Host 升级回归通过。字段包 0.4.0 和首方自动化 0.1.10 的原归档及清单与前次随包交付逐字节相同。在独立 profile 核对已启用、已停用及已卸载的状态，重复初始化确认快照幂等。可在 `.cache/polynomial-calibration/candidate-receipt.json` 复核归档和日志摘要。其他适用平台、独立设备、发行实装及版本回退待验。
+字段包 0.4.0 和首方自动化 0.1.10 的原归档及清单与前次随包交付逐字节相同。在独立 profile 核对已启用、已停用及已卸载的状态，重复初始化确认快照幂等。归档和日志摘要见 `.cache/polynomial-calibration/candidate-receipt.json`。专用标定扩展、其他适用平台、独立设备、发行实装及版本回退待验。
 
 ### 字段图表 CSV（VIZ-13）
 

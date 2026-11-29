@@ -1097,6 +1097,37 @@ test("the packet editor constructs and reads back numeric fields without a sessi
   await preview.click();
   await expect(generated).toHaveCount(0);
   await expect(dialog.getByRole("alert")).toContainText("values.sensor");
+
+  await definition.fill(
+    [
+      'version: "1"',
+      "byteLength: 8",
+      "fields:",
+      "  - id: sensor",
+      "    kind: integer",
+      "    byteOffset: 0",
+      "    width: 8",
+      "    order: big",
+      "    unit: V",
+      "    calibration:",
+      "      kind: polynomial",
+      "      revision: wide-sensor",
+      `      coefficients: ["0", "0", "0", "0", "0", "${"9".repeat(40)}"]`,
+    ].join("\n"),
+  );
+  await dialog
+    .getByRole("button", { name: en["workbench.fields.edit"] })
+    .click();
+  const widePhysical =
+    "21359870359209100818160612599829711375474070159634879473074651489308858879960799100126209415055434353244943115814890165327925912350490625";
+  await physical.fill(widePhysical);
+  await expect(physical).toHaveValue(widePhysical);
+  await preview.click();
+  await expect(generated).toHaveText("FF FF FF FF FF FF FF FF");
+  await expect(calibrated).toContainText(widePhysical + " V");
+  await expect(calibrated).toContainText(
+    "Raw 18446744073709551615 · calibration wide-sensor",
+  );
 });
 
 for (const { width, height, language, theme, t } of [
