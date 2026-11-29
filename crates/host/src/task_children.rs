@@ -237,6 +237,7 @@ impl TaskScope {
             bound_transfer_source,
             inherited: self.actor.task().cloned(),
             admission_queued,
+            file_protocol_order: self.authority.file_protocol_order(),
             check,
         }))
     }

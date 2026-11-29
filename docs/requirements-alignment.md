@@ -236,7 +236,7 @@
 | `XFER-07` 固件烧录集成 | 未启动 / 未启动 / 未启动 | 部分或可复用 | 有受控外部工具和端口交接。五种目标工具配方、许可和真板验收仍缺。 | [tool_handoff.rs](../crates/host/src/transmission/tool_handoff.rs) · [external_tool.rs](../crates/host/src/node_packages/external_tool.rs) |
 | `XFER-08` ISP / Bootloader 流程 | 未启动 / 未启动 / 未启动 | 未定位闭环 | 已有线动作和交接可复用。未定位 STM32 ISP/Bootloader 配方、实测时序和失败恢复。 | [controls.rs](../crates/host/src/transmission/controls.rs) · [tool_handoff.rs](../crates/host/src/transmission/tool_handoff.rs) |
 | `XFER-09` 批量烧录 | 未启动 / 未启动 / 未启动 | 未定位闭环 | 工具交接与广播各已实现。未定位批量烧录编排及逐板结果。 | [tool_handoff.rs](../crates/host/src/transmission/tool_handoff.rs) · [broadcast-send-tool.tsx](../src/features/workbench/broadcast-send-tool.tsx) |
-| `XFER-10` 文件协议独占会话 | 未启动 / 未启动 / 未启动 | 部分或可复用 | 已有 Host 租约及裸字节 TX 可复用。待真实文件协议独占、结束释放和副作用任务重启。 | [leases.rs](../crates/host/src/transmission/leases.rs) · [file_transfer.rs](../crates/host/src/transmission/file_transfer.rs) · [scheduler.rs](../crates/host/src/transmission/scheduler.rs) |
+| `XFER-10` 文件协议独占会话 | 进行中 [#127](https://github.com/YanChao001/serial-workbench/pull/127) / 未启动 / 未启动 | 已有主要入口 | Windows 签名 Node 独占租约覆盖原始协议写入、冲突停止、正常释放和取消。待隔离原生工作台、其他适用平台、真实串口对端和正式发行。 | [专项验收](./acceptance.md#文件协议独占会话xfer-10) · [leases.rs](../crates/host/src/transmission/leases.rs) |
 
 ## 自动化与扩展（AUTO）
 

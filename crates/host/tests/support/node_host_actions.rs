@@ -99,6 +99,7 @@ impl Fixture {
             source,
             vec![
                 "plugins.manage".into(),
+                "metadata.read".into(),
                 "content.read".into(),
                 "device.modify".into(),
             ],

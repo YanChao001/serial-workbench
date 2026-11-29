@@ -1,4 +1,5 @@
 mod controls;
+mod file_protocol;
 pub(crate) mod file_transfer;
 #[cfg(test)]
 mod fix_round1_tests;
@@ -25,14 +26,15 @@ use crate::{
     stream::{PreparedTxIntent, SourceBoundary, TxSettlement},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+pub(crate) use file_protocol::{FileProtocolCheckpoint, file_protocol_task_required};
 use scheduler::{Entry, QueueReservation, Runtime, Turn};
 use serial_workbench_core::*;
 use sha2::{Digest as _, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -93,6 +95,7 @@ pub struct TransmissionService {
     pending_cancels: Arc<Mutex<HashSet<Id>>>,
     ready: Arc<Notify>,
     runtimes: Arc<Mutex<RuntimeMap>>,
+    file_protocol_order: Arc<AtomicU64>,
     admissions: Arc<AtomicUsize>,
     session_admissions: Arc<Mutex<HashMap<AdmissionScope, usize>>>,
     quiescing: Arc<AtomicBool>,
@@ -125,9 +128,21 @@ struct ControlToken {
     holds_tool_gate: AtomicBool,
     grant_stamp: Option<crate::auth::GrantStamp>,
     lease_id: Option<Id>,
+    file_protocol: OnceLock<FileProtocolCheckpoint>,
     accepted_mono_ns: u64,
 }
 impl ControlToken {
+    fn check_file_protocol(&self, accepted: &AcceptedCall) -> HostResult<()> {
+        if let Some(checkpoint) = self.file_protocol.get() {
+            checkpoint.check_write(
+                &accepted.operation.root_operation_id,
+                accepted.call.lease_id.as_ref(),
+                accepted.actor.task().map(|task| task.file_protocol_order),
+            )?;
+        }
+        Ok(())
+    }
+
     fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
         self.wake.notify_one();
@@ -147,6 +162,7 @@ pub(crate) struct OperationPreparation {
     session: Option<Arc<Session>>,
     tx: Option<(Arc<[u8]>, PreparedTxIntent)>,
     credential_tx: Option<WritePayload>,
+    file_protocol: Option<FileProtocolCheckpoint>,
 }
 impl OperationPreparation {
     pub(crate) fn set_browser_file(
@@ -196,6 +212,7 @@ impl TransmissionService {
             pending_cancels: Arc::new(Mutex::new(HashSet::new())),
             ready: Arc::new(Notify::new()),
             runtimes: Arc::new(Mutex::new(HashMap::new())),
+            file_protocol_order: Arc::default(),
             admissions: Arc::new(AtomicUsize::new(0)),
             session_admissions: Arc::default(),
             quiescing: Arc::new(AtomicBool::new(false)),
@@ -417,7 +434,7 @@ impl TransmissionService {
         } else {
             None
         };
-        let queue = if matches!(
+        let (queue, file_protocol) = if matches!(
             call.action_id.as_str(),
             "session.tx"
                 | "session.txCredential"
@@ -431,26 +448,35 @@ impl TransmissionService {
                 | "tx.drain"
                 | "lease.acquire"
         ) {
-            Some(self.runtime(&call.target)?.reserve(
-                if call.action_id.as_str() == "transfer.file" {
-                    usize::try_from(
-                        decode::<FileTransferParams>(&call.params)?
-                            .chunk_bytes
-                            .get(),
-                    )
-                    .map_err(|_| invalid())?
-                } else if call.action_id.as_str() == "replay.transmit" {
-                    file_transfer::REPLAY_CHUNK_MAX as usize
-                } else if let Some(paste) = &paste {
-                    paste.len()
-                } else if let Some(payload) = &credential_tx {
-                    payload.len()
-                } else {
-                    bytes.as_ref().map_or(0, |bytes| bytes.len())
-                },
-            )?)
+            let runtime = self.runtime(&call.target)?;
+            let file_protocol = runtime.capture_file_protocol(call.lease_id.as_ref())?;
+            let queue = runtime.reserve(if call.action_id.as_str() == "transfer.file" {
+                usize::try_from(
+                    decode::<FileTransferParams>(&call.params)?
+                        .chunk_bytes
+                        .get(),
+                )
+                .map_err(|_| invalid())?
+            } else if call.action_id.as_str() == "replay.transmit" {
+                file_transfer::REPLAY_CHUNK_MAX as usize
+            } else if let Some(paste) = &paste {
+                paste.len()
+            } else if let Some(payload) = &credential_tx {
+                payload.len()
+            } else {
+                bytes.as_ref().map_or(0, |bytes| bytes.len())
+            })?;
+            (Some(queue), Some(file_protocol))
+        } else if matches!(
+            call.action_id.as_str(),
+            "session.toolHandoff" | "session.purge"
+        ) {
+            (
+                None,
+                Some(self.runtime(&call.target)?.capture_file_protocol(None)?),
+            )
         } else {
-            None
+            (None, None)
         };
         let tx = bytes
             .map(|bytes| -> HostResult<_> {
@@ -468,6 +494,7 @@ impl TransmissionService {
             session,
             tx,
             credential_tx,
+            file_protocol,
             _queue: queue,
         })
     }
@@ -534,6 +561,7 @@ impl TransmissionService {
                     } else {
                         lease_id
                     },
+                    file_protocol: OnceLock::new(),
                     accepted_mono_ns: self.now(),
                 }),
             );
@@ -580,6 +608,9 @@ impl TransmissionService {
             .get(&accepted.operation.operation_id)
             .cloned()
             .ok_or_else(invalid)?;
+        if let Some(checkpoint) = preparation.file_protocol.take() {
+            token.file_protocol.set(checkpoint).map_err(|_| invalid())?;
+        }
         let mut grants = self.devices.inner.auth.subscribe_changes();
         if self.require_token(&accepted, &token).await.is_err() {
             token.cancel();
@@ -898,6 +929,7 @@ impl TransmissionService {
         self.require_token(accepted, token).await?;
         self.devices.session(&accepted.call.target)?;
         self.gate(session, accepted)?;
+        token.check_file_protocol(accepted)?;
         let store = self.devices.inner.store.clone();
         let id = accepted.operation.operation_id.clone();
         blocking(move || store.mark_dispatch(&id)).await?;
@@ -959,6 +991,7 @@ impl TransmissionService {
             if end.is_some_and(|end| self.now() >= end) {
                 return Err(HostError::new("QUEUE_TIMEOUT", "Queue wait expired"));
             }
+            token.check_file_protocol(accepted)?;
             self.gate(session, accepted)?;
             self.check_lease(runtime, accepted)?;
             let lease = runtime

@@ -232,6 +232,7 @@ impl TransmissionService {
             // 在同一队列锁下只取消尚未成为 active 的 TX，避免把已提交驱动的写当成应用队列。
             let queue = runtime.queue.lock().map_err(|_| invalid())?;
             let tokens = self.tokens.lock().map_err(|_| invalid())?;
+            token.check_file_protocol(accepted)?;
             for entry in &queue.entries {
                 if let Some(other) = tokens.get(&entry.id).filter(|other| other.is_tx) {
                     other.cancel();

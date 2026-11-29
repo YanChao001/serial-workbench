@@ -12,6 +12,7 @@ pub(crate) struct TaskAuthority {
     pub host_api: Vec<NodeHostApiScope>,
     pub inherited: Option<Arc<TaskAuthority>>,
     pub admission_queued: Arc<std::sync::atomic::AtomicBool>,
+    pub file_protocol_order: u64,
     pub check: Arc<dyn Fn() -> HostResult<()> + Send + Sync>,
 }
 impl fmt::Debug for TaskAuthority {
@@ -139,6 +140,7 @@ mod tests {
             host_api: Vec::new(),
             inherited,
             admission_queued: Arc::default(),
+            file_protocol_order: 0,
             check: Arc::new(move || {
                 if alive.load(Ordering::Acquire) {
                     Ok(())

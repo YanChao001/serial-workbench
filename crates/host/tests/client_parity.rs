@@ -22,6 +22,9 @@ mod node_plugins;
 #[path = "client_parity/node_transport.rs"]
 mod node_transport;
 
+#[path = "client_parity/file_protocol_lease.rs"]
+mod file_protocol_lease;
+
 fn id(value: &str) -> Id {
     Id::try_from(value).unwrap()
 }
