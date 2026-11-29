@@ -8,6 +8,8 @@
 
 ### 本机接续点
 
+XFER-01 的 YMODEM 批传 Windows 切片接入有序清单、对端文件名和接收目录。签名包独立对端双向各传两份文件，正文各 1,025 字节。核对旧文件保护、发布后确认和取消第二份时保留第一份及回执。14 项协议、94 项定向 Vitest、7 项无头 Chromium、产品包签名与升级、桌面和 Web 构建及契约检查通过。接续 ZMODEM 双向与续传，之后核对自动接收目标策略。隔离原生工作台、适用平台、实机和发行分别验收。 [YMODEM 专项](./acceptance.md#ymodem-批量收发xfer-01) · [交付 PR #129](https://github.com/YanChao001/serial-workbench/pull/129)
+
 XFER-01 的 XMODEM 128/1K Windows 切片接入文件传输工具。首方签名包与独立字节对端双向各传 1,025 字节，核对重发、重复块、接收文件在最终 ACK 前发布、外部业务身份拒绝与取消清理。7 项 Node 协议、92 项定向 Vitest、5 项无头 Chromium、桌面与 Web 构建及契约检查通过。软件保持进行中，接续 YMODEM 批传、ZMODEM 双向与续传及自动接收。隔离原生工作台、适用平台、实机和发行分别验收。 [XMODEM 专项](./acceptance.md#xmodem-收发xfer-01) · [交付 PR #128](https://github.com/YanChao001/serial-workbench/pull/128)
 
 XFER-10 的 Windows 切片通过签名 Node 任务验证同根租约、原始 `00 0A 0A FF`、其他根操作拒绝和显式重启。独立 Raw 读端核对 RX 和 TX 各 12 字节，持租父任务取消后可新发。隔离原生工作台、其他适用平台、实机和发行继续验收。 [文件协议独占专项](./acceptance.md#文件协议独占会话xfer-10) · [交付 PR #127](https://github.com/YanChao001/serial-workbench/pull/127)
@@ -105,7 +107,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续 XFER-01 的 YMODEM 批传，复用 XFER-10 的文件协议独占租约。先验收多文件双向收发、真实停止及收到的文件名处理，再接续 ZMODEM 和自动接收。市场、TLS、离线 UART 和学习模式按各自专项接续环境相关验收。 [需求矩阵](./requirements.md) · [XMODEM 专项](./acceptance.md#xmodem-收发xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
+1. 接续 XFER-01 的 ZMODEM 双向二进制传输与断点续传协商，复用 XFER-10 的独占租约与已登记文件。随后验收自动接收的目标策略。市场、TLS、离线 UART 和学习模式按各自专项接续环境相关验收。 [需求矩阵](./requirements.md) · [YMODEM 专项](./acceptance.md#ymodem-批量收发xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 

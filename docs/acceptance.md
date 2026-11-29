@@ -1479,6 +1479,8 @@ Windows 使用首方签名文件协议包和固定 Node 26.13.0。运行 `node -
 
 ### YMODEM 批量收发（XFER-01）
 
+Windows 代码候选 `a673b7a0` 的 0.2.0 签名包 SHA-256 为 `d99ccc23d56dd1de1348f6381073da9dc542f94104c3128ac9b3282fd27e4525`。14 项 Node 协议、2 项原生 Host 签名回归、8 项产品包、8 项文件回执回归、94 项定向 Vitest、7 项无头 Chromium、桌面与 Web 构建、Host 契约和 Tauri 绑定通过。测试输出和两张无头截图的散列见 `.cache/ymodem-batch/candidate-receipt.json`。 [交付 PR #129](https://github.com/YanChao001/serial-workbench/pull/129)
+
 在可写的本机流式会话打开「文件传输」的 YMODEM 页。发送添加两份文件，核对选取顺序和可编辑的对端文件名。接收选择系统保存文件夹，检查现有文件保持原内容。选取文件或文件夹后核对零发送，明确开始后核对会话独占。单文件 64 MiB，一批最多 32 个文件和 256 MiB。长度缺失时保留尾块填充。文件名限定为互不重复的 ASCII 单段名。
 
 运行 `node --test scripts/xmodem.test.mjs scripts/ymodem.test.mjs`，以独立对端验证分片、短块和长块、0 号头块的重发、空文件与空批次、非法文件名和长度、已完成文件与后续取消。使用固定 Node 26.13.0 和首方签名包运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_ -- --ignored --nocapture --test-threads=1`，核对双向各两份文件，正文各 1,025 字节。对端收到 EOT 确认时，逐字节读取保存的文件。取消第二份文件后检查终态、第一份文件和登记回执、第二份文件及临时文件清理。用原 XMODEM 测试复验旧入口，产品包专项复验 0.1.0 到 0.2.0 的升级和已有启停设置。
