@@ -155,6 +155,10 @@ const FILE_PROTOCOL_0_3_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/previous/file-protocol-0.3.0.zip");
 const FILE_PROTOCOL_0_3_DESCRIPTOR: &str =
     include_str!("../../resources/node-packages/previous/file-protocol-0.3.0.json");
+const FILE_PROTOCOL_0_4_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/previous/file-protocol-0.4.0.zip");
+const FILE_PROTOCOL_0_4_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/file-protocol-0.4.0.json");
 const PRODUCT_SOURCE: &str = "swb.product";
 
 #[derive(Deserialize)]
@@ -287,8 +291,8 @@ pub(super) fn packages() -> &'static [ProductPackage] {
     })
 }
 
-fn previous_packages() -> &'static [ProductPackage; 26] {
-    static PREVIOUS: OnceLock<[ProductPackage; 26]> = OnceLock::new();
+fn previous_packages() -> &'static [ProductPackage; 27] {
+    static PREVIOUS: OnceLock<[ProductPackage; 27]> = OnceLock::new();
     PREVIOUS.get_or_init(|| {
         [
             ProductPackage::new(
@@ -403,6 +407,11 @@ fn previous_packages() -> &'static [ProductPackage; 26] {
             ProductPackage::new(
                 FILE_PROTOCOL_0_3_DESCRIPTOR,
                 FILE_PROTOCOL_0_3_ARCHIVE,
+                FILE_PROTOCOL_MARKER,
+            ),
+            ProductPackage::new(
+                FILE_PROTOCOL_0_4_DESCRIPTOR,
+                FILE_PROTOCOL_0_4_ARCHIVE,
                 FILE_PROTOCOL_MARKER,
             ),
         ]
@@ -549,6 +558,7 @@ mod tests {
             old_file_protocol,
             ymodem_file_protocol,
             zmodem_file_protocol,
+            armed_zmodem_file_protocol,
         ] = previous_packages();
         check_predecessor_upgrade(old_fields, "0.1.0", "0.5.0");
         check_predecessor_upgrade(recent_fields, "0.2.0", "0.5.0");
@@ -573,9 +583,10 @@ mod tests {
         check_predecessor_upgrade(old_modbus_slave, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_websocket, "0.1.0", "0.1.2");
         check_predecessor_upgrade(websocket_fingerprints, "0.1.1", "0.1.2");
-        check_predecessor_upgrade(old_file_protocol, "0.1.0", "0.4.0");
-        check_predecessor_upgrade(ymodem_file_protocol, "0.2.0", "0.4.0");
-        check_predecessor_upgrade(zmodem_file_protocol, "0.3.0", "0.4.0");
+        check_predecessor_upgrade(old_file_protocol, "0.1.0", "0.5.0");
+        check_predecessor_upgrade(ymodem_file_protocol, "0.2.0", "0.5.0");
+        check_predecessor_upgrade(zmodem_file_protocol, "0.3.0", "0.5.0");
+        check_predecessor_upgrade(armed_zmodem_file_protocol, "0.4.0", "0.5.0");
     }
 
     fn check_predecessor_upgrade(old: &ProductPackage, old_version: &str, next_version: &str) {
@@ -652,6 +663,7 @@ mod tests {
         for (archive, descriptor) in [
             (FRAMING_ARCHIVE, FRAMING_DESCRIPTOR),
             (AUTOMATION_ARCHIVE, AUTOMATION_DESCRIPTOR),
+            (FILE_PROTOCOL_ARCHIVE, FILE_PROTOCOL_DESCRIPTOR),
         ] {
             let package = verify(archive.to_vec(), &limits, &cancel).unwrap();
             let raw: serde_json::Value = serde_json::from_str(descriptor).unwrap();

@@ -25,7 +25,9 @@ import {
 } from "./zmodem.ts";
 import { ZmodemWireError } from "./zmodem-wire.ts";
 import { waitForZmodemRequest } from "./zmodem-arm.ts";
+import { sendAscii } from "./ascii.ts";
 
+export const sendAsciiAction = "swb.builtin.file-protocol.ascii-send";
 export const sendAction = "swb.builtin.file-protocol.xmodem-send";
 export const receiveAction = "swb.builtin.file-protocol.xmodem-receive";
 export const sendBatchAction = "swb.builtin.file-protocol.ymodem-send";
@@ -487,7 +489,40 @@ async function armReceive(
   return receiveResumable(call, task, eventSeq);
 }
 
+async function sendText(call: Readonly<Call>, task: NodeTaskContext) {
+  const { lineEnding, bytesPerSecond, interLineMs } = call.params;
+  if (
+    lineEnding !== "preserve" &&
+    lineEnding !== "lf" &&
+    lineEnding !== "cr" &&
+    lineEnding !== "crlf"
+  ) {
+    throw new Error("Invalid ASCII line ending");
+  }
+  return withFileProtocolSession(
+    task,
+    fileProtocolSession(call),
+    undefined,
+    async (channel) => {
+      const file = await task.files.protocol({ kind: "describe" });
+      if (file.kind !== "source")
+        throw new Error("The task has no file source");
+      return sendAscii(channel, sourceReader(task, Number(file.length)), {
+        lineEnding,
+        bytesPerSecond: Number(bytesPerSecond),
+        interLineMs: Number(interLineMs),
+        signal: task.signal,
+        onProgress(completed) {
+          task.progress.report({ completed: String(completed), unit: "bytes" });
+        },
+      });
+    },
+    call.expectedRevision,
+  );
+}
+
 export const register: NodeRegister = (context) => {
+  context.actions.register(sendAsciiAction, sendText);
   context.actions.register(sendAction, send);
   context.actions.register(receiveAction, receive);
   context.actions.register(sendBatchAction, sendBatch);

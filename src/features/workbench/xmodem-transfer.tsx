@@ -8,6 +8,7 @@ import type { Translate } from "@/i18n/translate";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
 import {
+  asciiSend,
   type FileProtocolProps,
   useFileProtocolTask,
   xmodemReceive,
@@ -21,22 +22,28 @@ export function FileTransferModes({
   protocol,
   batch,
   resumable,
+  textFile,
   children,
 }: {
   t: Translate;
   protocol?: ReactNode;
   batch?: ReactNode;
   resumable?: ReactNode;
+  textFile?: ReactNode;
   children: ReactNode;
 }) {
-  if (!protocol && !batch && !resumable) return children;
+  if (!protocol && !batch && !resumable && !textFile) return children;
   return (
     <Tabs defaultValue="raw">
-      <TabsList aria-label={t("workbench.tools.transferOptions")}>
+      <TabsList
+        aria-label={t("workbench.tools.transferOptions")}
+        className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:min-h-7 [&>[data-slot=tabs-trigger]]:flex-none"
+      >
         <TabsTrigger value="raw">{t("workbench.xmodem.raw")}</TabsTrigger>
         {protocol && <TabsTrigger value="xmodem">XMODEM</TabsTrigger>}
         {batch && <TabsTrigger value="ymodem">YMODEM</TabsTrigger>}
         {resumable && <TabsTrigger value="zmodem">ZMODEM</TabsTrigger>}
+        {textFile && <TabsTrigger value="ascii">ASCII</TabsTrigger>}
       </TabsList>
       <TabsContent
         value="raw"
@@ -70,6 +77,15 @@ export function FileTransferModes({
           className="data-[state=inactive]:hidden"
         >
           {resumable}
+        </TabsContent>
+      )}
+      {textFile && (
+        <TabsContent
+          value="ascii"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          {textFile}
         </TabsContent>
       )}
     </Tabs>
@@ -250,11 +266,12 @@ export function FileProtocolStatus({
   return (
     <div role="status">
       {text ?? props.operationText.states[operation.state]}
-      {active && operation.progress && (
-        <span className="ml-2 tabular-nums">
-          {formatByteSize(operation.progress.completed)}
-        </span>
-      )}
+      {(active || (operation.actionId === asciiSend && !text)) &&
+        operation.progress && (
+          <span className="ml-2 tabular-nums">
+            {formatByteSize(operation.progress.completed)}
+          </span>
+        )}
       {files && (
         <span className="ml-2">
           {props.t("workbench.ymodem.saved", {

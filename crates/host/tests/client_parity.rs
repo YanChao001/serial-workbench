@@ -31,6 +31,9 @@ mod xmodem;
 #[path = "client_parity/zmodem.rs"]
 mod zmodem;
 
+#[path = "client_parity/ascii_transfer.rs"]
+mod ascii_transfer;
+
 fn id(value: &str) -> Id {
     Id::try_from(value).unwrap()
 }

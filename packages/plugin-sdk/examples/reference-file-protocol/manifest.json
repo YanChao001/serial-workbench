@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.builtin.file-protocol",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "displayName": "Serial File Protocols",
-  "description": "Transfer registered files using XMODEM, YMODEM and ZMODEM, including a one-shot ZMODEM receive wait.",
+  "description": "Transfer registered files using ASCII, XMODEM, YMODEM or ZMODEM, including a one-shot ZMODEM receive wait.",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE"],
   "hostProtocolVersion": "0.1",
@@ -907,6 +907,119 @@
                 }
               },
               "required": ["outcome", "errorCode"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "fileTransfer"
+        }
+      },
+      {
+        "actionId": "swb.builtin.file-protocol.ascii-send",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sourceRef": {
+              "type": "object",
+              "properties": {
+                "hostId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "const": "file"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["hostId", "kind", "id", "revision"],
+              "additionalProperties": false
+            },
+            "lineEnding": {
+              "type": "string",
+              "enum": ["preserve", "lf", "cr", "crlf"]
+            },
+            "bytesPerSecond": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            },
+            "interLineMs": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            }
+          },
+          "required": [
+            "sourceRef",
+            "lineEnding",
+            "bytesPerSecond",
+            "interLineMs"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "dataBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "peerAcknowledged": {
+                  "const": false
+                }
+              },
+              "required": ["outcome", "dataBytes", "peerAcknowledged"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "const": "ASCII_NON_ASCII"
+                },
+                "sourceOffset": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "dataBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "peerAcknowledged": {
+                  "const": false
+                }
+              },
+              "required": [
+                "outcome",
+                "errorCode",
+                "sourceOffset",
+                "dataBytes",
+                "peerAcknowledged"
+              ],
               "additionalProperties": false
             }
           ]
