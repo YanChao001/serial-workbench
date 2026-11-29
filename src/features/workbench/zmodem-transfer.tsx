@@ -9,13 +9,16 @@ import { isYmodemFileName } from "../../../packages/plugin-sdk/examples/referenc
 import {
   type FileProtocolProps,
   useFileProtocolTask,
+  zmodemArmReceive,
   zmodemReceive,
   zmodemSend,
 } from "./file-protocol-actions";
 import { FileProtocolCancel, FileProtocolStatus } from "./xmodem-transfer";
 
-export function ZmodemTransfer(props: FileProtocolProps) {
-  const { t, disabled } = props;
+export function ZmodemTransfer(
+  props: FileProtocolProps & { canArmReceive?: boolean },
+) {
+  const { t, disabled, canArmReceive } = props;
   const id = useId();
   const [direction, setDirection] = useState<"send" | "receive">("send");
   const [source, setSource] = useState<SelectedFileResource>();
@@ -37,12 +40,12 @@ export function ZmodemTransfer(props: FileProtocolProps) {
     sending ? "workbench.zmodem.startSend" : "workbench.zmodem.startReceive",
   );
 
-  function start() {
+  function start(arm = false) {
     if (!canStart) return;
     if (sending && source) {
       task.start(zmodemSend, { sourceRef: source.reference, name });
     } else if (target) {
-      task.start(zmodemReceive, {
+      task.start(arm ? zmodemArmReceive : zmodemReceive, {
         targetRef: target.reference,
         ...(prefix ? { prefixRef: prefix.reference } : {}),
       });
@@ -162,10 +165,28 @@ export function ZmodemTransfer(props: FileProtocolProps) {
       {work.error && <p role="alert">{work.error}</p>}
       <FileProtocolStatus task={task} props={props} />
       <div className="workbench-tool-footer flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={start} disabled={!canStart}>
+        {!sending && canArmReceive && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => start(true)}
+            disabled={!canStart}
+          >
+            {t("workbench.zmodem.waitForPeer")}
+          </Button>
+        )}
+        <Button type="button" onClick={() => start()} disabled={!canStart}>
           {label}
         </Button>
-        <FileProtocolCancel task={task} props={props} label={label} />
+        <FileProtocolCancel
+          task={task}
+          props={props}
+          label={
+            task.operation?.actionId === zmodemArmReceive
+              ? t("workbench.zmodem.waitForPeer")
+              : label
+          }
+        />
       </div>
     </div>
   );

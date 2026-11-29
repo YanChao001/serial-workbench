@@ -18,11 +18,12 @@ export const ymodemSend = "swb.builtin.file-protocol.ymodem-send";
 export const ymodemReceive = "swb.builtin.file-protocol.ymodem-receive";
 export const zmodemSend = "swb.builtin.file-protocol.zmodem-send";
 export const zmodemReceive = "swb.builtin.file-protocol.zmodem-receive";
+export const zmodemArmReceive = "swb.builtin.file-protocol.zmodem-arm-receive";
 
 const actions = {
   xmodem: [xmodemSend, xmodemReceive],
   ymodem: [ymodemSend, ymodemReceive],
-  zmodem: [zmodemSend, zmodemReceive],
+  zmodem: [zmodemSend, zmodemReceive, zmodemArmReceive],
 };
 const protocolActions = Object.values(actions).flat();
 
@@ -82,6 +83,10 @@ export function useFileProtocolTask(
       : submitted;
   const operationId = operation?.operationId;
   const active = operation && isTransferActive(operation.state);
+  const waitingForPeer =
+    operation?.actionId === zmodemArmReceive &&
+    (operation.state === "queued" || operation.state === "running") &&
+    operation.progress === undefined;
   const busy =
     disabled ||
     work.busy ||
@@ -217,7 +222,12 @@ export function useFileProtocolTask(
     operation,
     active,
     busy,
-    text: outcome?.id === operationId && outcome ? outcome.text : undefined,
+    text:
+      outcome?.id === operationId && outcome
+        ? outcome.text
+        : waitingForPeer
+          ? t("workbench.zmodem.waiting")
+          : undefined,
     start,
     chooseFile,
   };

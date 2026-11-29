@@ -95,6 +95,7 @@ pub struct XmodemReceiveParams {
 )]
 pub enum NodeProtocolFileRequest {
     Describe,
+    ArmedCursor,
     Read {
         offset: U64,
         max_bytes: U64,
@@ -146,6 +147,9 @@ pub enum NodeProtocolFileRequest {
     deny_unknown_fields
 )]
 pub enum NodeProtocolFileResult {
+    ArmedCursor {
+        start_event_seq: U64,
+    },
     Source {
         length: U64,
     },

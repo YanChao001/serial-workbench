@@ -76,7 +76,8 @@ impl FileService {
         actor: &AuthenticatedActor,
     ) -> HostResult<()> {
         use crate::node_packages::{
-            XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_RECEIVE, ZMODEM_SEND,
+            XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE,
+            ZMODEM_RECEIVE, ZMODEM_SEND,
         };
         let action = operation.action_id.as_str();
         if !matches!(
@@ -87,6 +88,7 @@ impl FileService {
                 | YMODEM_RECEIVE
                 | ZMODEM_SEND
                 | ZMODEM_RECEIVE
+                | ZMODEM_ARM_RECEIVE
         ) {
             return Ok(());
         }
@@ -103,7 +105,7 @@ impl FileService {
             }
             return Ok(());
         }
-        if action == ZMODEM_RECEIVE {
+        if matches!(action, ZMODEM_RECEIVE | ZMODEM_ARM_RECEIVE) {
             let params: ZmodemReceiveParams =
                 serde_json::from_value(serde_json::to_value(params).map_err(|_| invalid())?)
                     .map_err(|_| invalid())?;

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Operation, Target } from "@serial-workbench/contracts";
@@ -6,9 +6,10 @@ import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import type { SelectedFileResource } from "@/lib/tauri";
 import type { HostContextValue } from "@/providers/host-context";
-import { zmodemReceive } from "./file-protocol-actions";
+import { zmodemArmReceive, zmodemReceive } from "./file-protocol-actions";
 import { operationText } from "./operation-text";
 import { operation } from "./test-fixtures";
+import { allowControlActions } from "./session-controls.test-fixtures";
 import { ZmodemTransfer } from "./zmodem-transfer";
 
 const t = createTranslator(en);
@@ -109,3 +110,74 @@ it.each([true, false])(
     );
   },
 );
+
+it("arms the selected destination and reports cancellation only after the same operation settles", async () => {
+  const destination = selected("destination", "received.bin", "0");
+  const armed: Operation = {
+    ...operation(),
+    target,
+    actionId: zmodemArmReceive,
+    state: "running",
+  };
+  let settle: ((value: Operation) => void) | undefined;
+  const cancel = vi.fn().mockResolvedValue(undefined);
+  const host = {
+    pickFile: vi
+      .fn<HostContextValue["pickFile"]>()
+      .mockResolvedValue(destination),
+    invoke: vi.fn<HostContextValue["invoke"]>().mockResolvedValue(armed),
+    readFile: vi.fn<HostContextValue["readFile"]>(),
+    waitForOperation: vi
+      .fn<HostContextValue["waitForOperation"]>()
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            settle = resolve;
+          }),
+      ),
+    watchActions: allowControlActions,
+  };
+  const user = userEvent.setup();
+  render(
+    <ZmodemTransfer
+      t={t}
+      host={host}
+      target={target}
+      operations={[]}
+      disabled={false}
+      canArmReceive
+      readCursor={async () => "741"}
+      operationText={operationText(t, (code) => code ?? "Failed")}
+      cancel={cancel}
+    />,
+  );
+  await user.click(screen.getByRole("radio", { name: "Receive" }));
+  const wait = screen.getByRole("button", { name: "Wait for peer" });
+  expect(wait).toBeDisabled();
+  await user.click(
+    screen.getByRole("button", { name: "Choose save location" }),
+  );
+  expect(host.invoke).not.toHaveBeenCalled();
+  await user.click(wait);
+  expect(host.invoke).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      actionId: zmodemArmReceive,
+      target,
+      params: { targetRef: destination.reference, startEventSeq: "741" },
+    }),
+    expect.any(AbortSignal),
+  );
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Waiting for the peer to start",
+  );
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(cancel).toHaveBeenCalledWith(armed, expect.any(AbortSignal));
+  expect(wait).toBeDisabled();
+  expect(screen.queryByText("Stopped")).toBeNull();
+  expect(settle).toBeDefined();
+  await act(async () =>
+    settle?.({ ...armed, state: "cancelled", revision: "10" }),
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("Stopped");
+  expect(wait).toBeEnabled();
+});

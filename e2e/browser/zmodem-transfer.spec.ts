@@ -163,3 +163,51 @@ test("ZMODEM receive binds two distinct resources in a Chinese dark narrow dialo
       },
     ]);
 });
+
+test("automatic ZMODEM waits only after explicitly arming a selected target", async ({
+  page,
+}, testInfo) => {
+  const target = file("auto-target", "received.bin", "0");
+  await page.setViewportSize({ width: 420, height: 540 });
+  await seedWorkbenchFixture(page, {
+    extraActions: manifest.contributes.actions,
+    captureTarget: target,
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await page.getByRole("button", { name: "Workspace menu" }).press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "File transfer", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "File transfer",
+    exact: true,
+  });
+  await dialog.getByRole("tab", { name: "ZMODEM" }).click();
+  const panel = dialog.getByRole("tabpanel", { name: "ZMODEM" });
+  await panel.getByRole("radio", { name: "Receive", exact: true }).click();
+  const wait = panel.getByRole("button", { name: "Wait for peer" });
+  await expect(wait).toBeDisabled();
+  await panel.getByRole("button", { name: "Choose save location" }).click();
+  await expect(wait).toBeEnabled();
+  await expect(wait).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({
+    path: testInfo.outputPath("zmodem-auto-narrow.png"),
+  });
+  const armCalls = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter(({ actionId }) =>
+          actionId.startsWith("swb.builtin.file-protocol."),
+        )
+        .map(({ actionId, params }) => ({ actionId, params })),
+    );
+  expect(await armCalls()).toEqual([]);
+  await wait.click();
+  await expect.poll(armCalls).toEqual([
+    {
+      actionId: "swb.builtin.file-protocol.zmodem-arm-receive",
+      params: { targetRef: target.reference, startEventSeq: "1" },
+    },
+  ]);
+});

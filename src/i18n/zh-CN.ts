@@ -1468,6 +1468,9 @@ export const zhCN = {
   "workbench.xmodem.raw": "原始流",
   "workbench.zmodem.startSend": "用 ZMODEM 发送",
   "workbench.zmodem.startReceive": "用 ZMODEM 接收",
+  "workbench.zmodem.waitForPeer": "等待对端发起",
+  "workbench.zmodem.waiting": "等待对端发起，最多 60 秒",
+  "workbench.zmodem.armExpired": "对端未在 60 秒内发起传输。",
   "workbench.zmodem.unavailable": "打开可写的字节流会话后使用 ZMODEM。",
   "workbench.zmodem.invalidName":
     "请使用 ASCII 文件名，避开空格、路径和设备保留名。",

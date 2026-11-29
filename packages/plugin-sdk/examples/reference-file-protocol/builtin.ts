@@ -4,7 +4,11 @@ import type {
   NodeTaskContext,
   QueryValue,
 } from "@serial-workbench/plugin-sdk/node";
-import { withFileProtocolSession } from "./session.ts";
+import {
+  readFileProtocolInput,
+  withFileProtocolSession,
+  type Session,
+} from "./session.ts";
 import {
   receiveXmodem,
   sendXmodem,
@@ -20,6 +24,7 @@ import {
   ZmodemTransferError,
 } from "./zmodem.ts";
 import { ZmodemWireError } from "./zmodem-wire.ts";
+import { waitForZmodemRequest } from "./zmodem-arm.ts";
 
 export const sendAction = "swb.builtin.file-protocol.xmodem-send";
 export const receiveAction = "swb.builtin.file-protocol.xmodem-receive";
@@ -27,6 +32,8 @@ export const sendBatchAction = "swb.builtin.file-protocol.ymodem-send";
 export const receiveBatchAction = "swb.builtin.file-protocol.ymodem-receive";
 export const sendZmodemAction = "swb.builtin.file-protocol.zmodem-send";
 export const receiveZmodemAction = "swb.builtin.file-protocol.zmodem-receive";
+export const armZmodemAction = "swb.builtin.file-protocol.zmodem-arm-receive";
+const armWaitMs = 60_000;
 
 async function batchLimits(task: NodeTaskContext) {
   const limit = await task.files.protocol({ kind: "describe" });
@@ -38,31 +45,33 @@ async function batchLimits(task: NodeTaskContext) {
   };
 }
 
-async function onSession<T>(
-  call: Readonly<Call>,
-  task: NodeTaskContext,
-  run: (channel: XmodemChannel) => Promise<T>,
-) {
+function fileProtocolSession(call: Readonly<Call>): Session {
   const target = call.target;
-  const cursor = call.params.startEventSeq;
-  if (
-    target.kind !== "session" ||
-    !target.sessionId ||
-    !target.sessionEpoch ||
-    typeof cursor !== "string"
-  ) {
+  if (target.kind !== "session" || !target.sessionId || !target.sessionEpoch) {
     throw new Error(
       "File protocol requires a live stream session and event cursor",
     );
   }
+  return {
+    ...target,
+    kind: target.kind,
+    sessionId: target.sessionId,
+    sessionEpoch: target.sessionEpoch,
+  };
+}
+
+async function onSession<T>(
+  call: Readonly<Call>,
+  task: NodeTaskContext,
+  run: (channel: XmodemChannel) => Promise<T>,
+  triggeredEventSeq?: string,
+) {
+  const cursor = triggeredEventSeq ?? call.params.startEventSeq;
+  if (typeof cursor !== "string")
+    throw new Error("File protocol requires an event cursor");
   return withFileProtocolSession(
     task,
-    {
-      ...target,
-      kind: target.kind,
-      sessionId: target.sessionId,
-      sessionEpoch: target.sessionEpoch,
-    },
+    fileProtocolSession(call),
     cursor,
     run,
     call.expectedRevision,
@@ -359,79 +368,85 @@ async function sendResumable(
 async function receiveResumable(
   call: Readonly<Call>,
   task: NodeTaskContext,
+  triggeredEventSeq?: string,
 ): Promise<QueryValue> {
   let fileId: string | undefined;
   try {
-    const result = await onSession(call, task, async (channel) => {
-      const target = await task.files.protocol({ kind: "describe" });
-      if (target.kind !== "destination")
-        throw new Error("The task has no ZMODEM destination");
-      return receiveZmodem(
-        channel,
-        {
-          maximumBytes: Number(target.maximumBytes),
-          async prepare(file, signal) {
-            signal.throwIfAborted();
-            let prefix: { length: number; crc: number } | undefined;
-            if (call.params.prefixRef !== undefined) {
-              const bound = await task.files.protocol({
-                kind: "describe_prefix",
-              });
-              if (bound.kind !== "source")
-                throw new Error("The task has no ZMODEM prefix");
-              const length = Number(bound.length);
-              if (
-                length > 0 &&
-                length <= (file.size ?? Number(target.maximumBytes))
-              ) {
-                const crc = await zmodemPrefixCrc(
-                  sourceReader(task, length, "read_prefix"),
-                  length,
-                  signal,
-                );
-                prefix = { length, crc };
-              }
-            }
-            return {
-              prefix,
-              async open(resumedFrom, signal) {
-                signal.throwIfAborted();
-                const opened = await task.files.protocol({
-                  kind: "open_resumable_destination",
-                  resumedFrom: String(resumedFrom),
-                  ...(file.size === undefined
-                    ? {}
-                    : { expectedBytes: String(file.size) }),
+    const result = await onSession(
+      call,
+      task,
+      async (channel) => {
+        const target = await task.files.protocol({ kind: "describe" });
+        if (target.kind !== "destination")
+          throw new Error("The task has no ZMODEM destination");
+        return receiveZmodem(
+          channel,
+          {
+            maximumBytes: Number(target.maximumBytes),
+            async prepare(file, signal) {
+              signal.throwIfAborted();
+              let prefix: { length: number; crc: number } | undefined;
+              if (call.params.prefixRef !== undefined) {
+                const bound = await task.files.protocol({
+                  kind: "describe_prefix",
                 });
+                if (bound.kind !== "source")
+                  throw new Error("The task has no ZMODEM prefix");
+                const length = Number(bound.length);
                 if (
-                  opened.kind !== "appended" ||
-                  opened.length !== String(resumedFrom)
-                )
-                  throw new Error(
-                    "The Host did not open the ZMODEM destination",
+                  length > 0 &&
+                  length <= (file.size ?? Number(target.maximumBytes))
+                ) {
+                  const crc = await zmodemPrefixCrc(
+                    sourceReader(task, length, "read_prefix"),
+                    length,
+                    signal,
                   );
-                return destinationWriter(
-                  task,
-                  (id) => {
-                    fileId = id;
-                  },
-                  resumedFrom,
-                );
-              },
-            };
+                  prefix = { length, crc };
+                }
+              }
+              return {
+                prefix,
+                async open(resumedFrom, signal) {
+                  signal.throwIfAborted();
+                  const opened = await task.files.protocol({
+                    kind: "open_resumable_destination",
+                    resumedFrom: String(resumedFrom),
+                    ...(file.size === undefined
+                      ? {}
+                      : { expectedBytes: String(file.size) }),
+                  });
+                  if (
+                    opened.kind !== "appended" ||
+                    opened.length !== String(resumedFrom)
+                  )
+                    throw new Error(
+                      "The Host did not open the ZMODEM destination",
+                    );
+                  return destinationWriter(
+                    task,
+                    (id) => {
+                      fileId = id;
+                    },
+                    resumedFrom,
+                  );
+                },
+              };
+            },
           },
-        },
-        {
-          signal: task.signal,
-          onProgress(completed) {
-            task.progress.report({
-              completed: String(completed),
-              unit: "bytes",
-            });
+          {
+            signal: task.signal,
+            onProgress(completed) {
+              task.progress.report({
+                completed: String(completed),
+                unit: "bytes",
+              });
+            },
           },
-        },
-      );
-    });
+        );
+      },
+      triggeredEventSeq,
+    );
     if (fileId === undefined)
       throw new Error("The ZMODEM destination has no publication receipt");
     return {
@@ -447,6 +462,31 @@ async function receiveResumable(
   }
 }
 
+async function armReceive(
+  call: Readonly<Call>,
+  task: NodeTaskContext,
+): Promise<QueryValue> {
+  const armed = await task.files.protocol({ kind: "armed_cursor" });
+  if (armed.kind !== "armed_cursor")
+    throw new Error("The task has no armed file protocol cursor");
+  const readInput = readFileProtocolInput(
+    task,
+    fileProtocolSession(call),
+    armed.startEventSeq,
+    (signal) => signal.throwIfAborted(),
+  );
+  let eventSeq: string | undefined;
+  try {
+    eventSeq = await waitForZmodemRequest(readInput, armWaitMs, task.signal);
+  } catch (cause) {
+    return zmodemFailure(cause, task);
+  }
+  task.signal.throwIfAborted();
+  if (!eventSeq) return { outcome: "failed", errorCode: "ZMODEM_ARM_EXPIRED" };
+  task.progress.report({ completed: "0", unit: "bytes" });
+  return receiveResumable(call, task, eventSeq);
+}
+
 export const register: NodeRegister = (context) => {
   context.actions.register(sendAction, send);
   context.actions.register(receiveAction, receive);
@@ -454,5 +494,6 @@ export const register: NodeRegister = (context) => {
   context.actions.register(receiveBatchAction, receiveBatch);
   context.actions.register(sendZmodemAction, sendResumable);
   context.actions.register(receiveZmodemAction, receiveResumable);
+  context.actions.register(armZmodemAction, armReceive);
   return () => {};
 };
