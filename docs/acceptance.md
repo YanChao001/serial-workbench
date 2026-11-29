@@ -169,6 +169,12 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 这组通过官方 MCP SDK 和实际 CLI 检查公开目录、动作/查询、重放、结果读取与窄撤权，不替代 GUI、隔离视图或真实 MCP 产品客户端。
 
+### 宿主市场目录与归档（FUT-07）
+
+从仓库根运行 `cargo test --locked -p serial-workbench-host --test marketplace`。初始化 `marketplace/` 并将固定 Node 26.13.0 放到 `PATH` 后，用 `-- --include-ignored` 同时运行独立市场签发互通。测试使用隔离 Host 存储和临时目录，不需要公网服务。核对签名覆盖原始字节、目录身份与公钥、有效期、序号并发和重启后的回退拒绝。搜索核对兼容版本顺序、中文与全角检索、评分时间和公开讨论出处。
+
+Windows 的五项 Host 集成测试通过。归档用例核对来源未获认可及已撤销时拒绝、归档字节变化及清单版本不符时拒绝、同源相容升级继承启用和执行信任、扩张用途后要求重新确认。独立市场使用固定 Node 的五项检查也通过。Host 日志在 `.cache/host-marketplace/windows-host-upgrade.log`。生产 HTTPS 获取、来源配置、安装命令接线、工作台和正式目录继续验收。
+
 ## 签名参考包
 
 桌面 Rust 用例先运行 `pnpm build` 准备 dist。真实窗口使用[同源原生构建](#原生桌面)。

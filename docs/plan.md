@@ -75,6 +75,11 @@ Linux 工作台接通系统 p11-kit 提供方。令牌签名复用 WSS 一次性
 
 Windows 共用原生回环现可用个人证书库中已安装的三个合成客户端身份运行。本机缺少可直接启动的 Windows Sandbox，安装身份的正向试验留待独立环境。无头桌面诊断复现了 PIN、PFX 和私钥字段残留，修复后复验日志读取、脱敏和原子保存，公开 SHA-256 指纹继续可用于排错。真实窗口保存与实际跨机重建仍待验。 [Windows 身份回环](./acceptance.md#windows-系统客户端身份net-08sec-05) · [诊断包验收](./acceptance.md#桌面诊断包diag-06)
 
+### FUT-07 接续点
+
+`feature/host-plugin-marketplace` 从 `main@1dbb7d1b` 接入 Host 对 v1 市场目录的签名、有效期、持久检查点及兼容搜索。五项 Windows Host 集成测试验证独立签发互通、重启后拒绝回退、选中归档与清单绑定，以及既有安装器的相容升级和扩权处理。独立市场固定 Node 的五项测试通过。首次 Host 单测二进制编译遇 LLVM 内存不足，专项切到集成测试入口后通过。继续在本分支接入真实 HTTPS、Host 安装事务和工作台市场入口，正式目录和跨平台待验。 [市场架构](./architecture.md#宿主插件市场fut-07) · [本机验收](./acceptance.md#宿主市场目录与归档fut-07)
+
+
 ### Windows 本地验收优先
 
 当前主线优先完成 M1–M6 在 Windows 上的功能开发和本地验收。按需求依赖推进，使用现有共享实现和平台适配接口。macOS 与 Linux 的代码可以随 Windows 功能同步实现，这两个平台的测试及验收统一排到后续阶段。
@@ -87,7 +92,7 @@ Windows 共用原生回环现可用个人证书库中已安装的三个合成客
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 复验 FUT-07 的宿主市场分支。TLS、离线 UART 和学习模式按各自专项接续环境相关验收，实时仪器按 FUT-09 推进。 [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
+1. 复验 FUT-07 的宿主市场分支，核对 HTTPS 目录搜索、评分出处、安装与升级授权，以及通过市场安装的 IO-15 扩展。TLS、离线 UART 和学习模式按各自专项接续环境相关验收，实时仪器按 FUT-09 推进。 [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
