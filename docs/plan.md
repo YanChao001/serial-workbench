@@ -10,13 +10,13 @@
 
 PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段共用精确解码、唯一反解、范围外标记、图表回指和自动化条件。无头工作台以 137 位物理值构造并读回 64 位最大无符号码。原生 Host 冷启动以固定 Node 26.13.0 装载字段包 0.5.0 与首方自动化 0.1.11，核对真实编解码。专用标定扩展、其他适用平台、独立设备与发行仍待验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [交付 PR #118](https://github.com/YanChao001/serial-workbench/pull/118)
 
-PROTO-12、FUT-05 的真实配对回放收据位于 `.cache/protocol-learning/paired-replay-candidate-receipt.json`，候选为 `feature/protocol-learning@2d5a3e5`。DIAG-08 的首方冷启动、签名参考包和 M3 金样在 `feature/uart-waveform-import@ba5f443` 验过，收据在 `.cache/uart-waveform/cold-start-candidate-receipt.json`。两组候选的原生文件对话框、其他适用平台和正式发行待验，DIAG-08 另需现场仪器。
+PROTO-12、FUT-05 的实时 RX 选样、原字节回指、版本 1 草案编辑与显式保存先在 `b3422da` 验证，收据为 `.cache/protocol-learning/workbench-candidate-receipt.json`。真实配对回放在后续候选 `feature/protocol-learning@2d5a3e5` 验证，收据为 `.cache/protocol-learning/paired-replay-candidate-receipt.json`。原生保存对话框、其他适用平台和正式市场分发待验。
 
-AUTO-04 的 Windows 切片随 #117 合入 `main@9c357018`。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
+AUTO-04 的 Windows 切片随 #117 合入 `main@9c357018`。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [交付 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
 
 FUT-07 与 IO-15 的本机候选保留在 `feature/host-plugin-marketplace@b3557275`。该分支已复验静态发布整理、隔离 HTTPS 安装和 IO-15 回环，收据在 `.cache/host-marketplace/publication/candidate-receipt.json`。正式发行身份、公开评分和 HTTPS 端点具备后，在该候选接续公开目录验收。独立原生、跨平台和实机仍按各自环境验收。
 
-当前从同步主线 `main@1dbb7d1b` 切到 `feature/uart-waveform-import`，接续 DIAG-08 的 M5 离线分析。`173240e2` 的签名参考包已通过 2 项 Windows Host 专项。候选增加桌面文件选择、双路原始时间轴、逐位结果与首方随包归档。固定 Node 专项 14 项通过，新增 3 段公开采样的 VCD 与数字 CSV 逐位对照。无头 Chromium 6 项通过，含真实采样经首方 Node 入口到工作台的双路展示、偶校验与续页。证据放在 `.cache/uart-waveform/`。单后端重试仍在 Host 单态化收集时耗尽系统提交内存。资源恢复后复验首方冷启动，真实桌面文件对话框和现场仪器另在独立环境复验。 [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
+DIAG-08 的原 Windows 候选 `ba5f443` 从基线 `1dbb7d1b` 验证首方空配置启动、参考包安装及 M3 双路金样，另通过 14 项固定 Node 和 6 项无头 Chromium，覆盖公开实测采样、双路展示、偶校验和续页。收据为 `.cache/uart-waveform/cold-start-candidate-receipt.json`。真实桌面文件选择器、现场仪器及其他适用平台仍待验。 [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
 
 LOG-08 的只读回放控速、断点和单步随 #59 合入。Windows 从 `main@1dbb7d1b` 复验 39 项 Host、19 项面板单测和 10 项无头 Chromium，含真实 Host 的 Virtual Echo 录制与独立 Raw 回放。隔离原生文件选取、其他适用平台、实际串口源和发行仍待验。 [只读回放控制](./acceptance.md#只读回放控制)
 
@@ -71,7 +71,7 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 继续现行 DIAG-08 离线 UART 波形解码。完成工作台文件导入、位级显示和适用软件验收，实时仪器按 FUT-09 接续。 [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
+1. 复验 DIAG-08 合入候选的首方冷启动、文件导入和位级显示。再收尾 PROTO-12、FUT-05 的录制回放选样，核对原始证据回指、换页和换源。实时仪器按 FUT-09 接续。 [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 

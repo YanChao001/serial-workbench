@@ -842,7 +842,7 @@ Node reader 不依赖 Rust parser/SDK/IPC，扫描全部卷核对字节、索引
 
 运行 `pnpm plugin-sdk:fixture` 构建入口并准备[固定 Node 资源根](#签名运行时与-sdk)。Host 用例在隔离 profile 中以固定测试种子签发参考归档。复验独立签发时，可调用 `sign_reference_uart_waveform`，参数依次为 `.cache/plugin-sdk/examples/reference-uart-waveform/main.mjs`、32 字节测试种子文件、新 ZIP、来源 ID 和密钥 ID。隔离测试使用 `test-source`、`test-key` 及 32 个值为 7 的字节。将 `SWB_TEST_SIGNED_UART_WAVEFORM` 设为该归档的绝对路径。
 
-首方 `swb.builtin.uart-waveform` 使用同一分析代码。用 esbuild 对 `reference-uart-waveform/builtin.ts` 加 `--bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none` 构建，再以 `sign_builtin_uart_waveform <编译入口> <32 字节版本种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 生成归档和收据。更新 `crates/host/resources/node-packages/uart-waveform.json` 中的归档、入口摘要及来源公钥，随同 ZIP 登记到 Host 内嵌列表。专项目标检查从空 profile 预置首方归档，启动固定 Node 后按动作依赖核对实际归档摘要。
+首方 `swb.builtin.uart-waveform` 使用同一分析代码。用 esbuild 对 `reference-uart-waveform/builtin.ts` 加 `--bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none` 构建，再以 `sign_builtin_uart_waveform <编译入口> <32 字节版本种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 生成归档和收据。更新 `crates/host/resources/node-packages/uart-waveform.json` 中的归档、入口摘要及来源公钥，随同 ZIP 登记到 Host 内嵌列表。发行组件清单登记相同归档摘要。专项目标检查从空 profile 预置首方归档，启动固定 Node 并等待动作目录发布，再按动作依赖核对实际归档摘要。
 
 ```sh
 node --test scripts/reference-uart-waveform.test.mjs
@@ -859,9 +859,7 @@ Windows 前一轮签名 Host 专项 2 项通过，覆盖 M3 金样回归及实�
 
 工作台无头实测回归使用同一候选的生产页面。隔离桌面桥接按工作台实际请求读取原文件，运行与首方归档入口摘要一致的 Node 模块，并以文件引用、长度及 SHA-256 返回操作结果。CSV 路径核对 2 MHz 下 RX `58–232`、TX `500–674` 及 RX 截断采样 `1 @ 1781`。VCD 路径核对首帧 `1270–2225`、校验和位中心 `0 @ 1313`，并用原续页游标从 48 帧连续读完余下 8 帧。UART 4 项、诊断 2 项无头 Chromium 通过，日志为 `.cache/uart-waveform/windows-measured-uart-browser.log`。
 
-内嵌归档 SHA-256 为 `9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45`。当前源码的 Host Clippy 通过。Windows 以单 Cargo 作业、无 Host 调试符号和 256/512 个代码生成单元复跑首方冷启动，编译 Host 库时仍出现 `rustc-LLVM ERROR: out of memory` 或 `memory allocation ... failed`。恢复运行资源后使用上面的 Host 专项目标复验。真实系统文件对话框与实测捕获在独立环境复验。
-
-固定工具链验收重试在 `afd19c74` 用临时 Cargo 配置将 Host 后端并发限为 1，并启用 rustc 阶段计时。Host 仍在 `monomorphization_collector_root_collections` 后报告 50,855,952 字节分配失败，尚未进入 LLVM 代码生成。日志为 `.cache/uart-waveform/windows-uart-serial-backend.log`。
+本机资源恢复后，Windows 固定 Node 的三项原生 Host 复验通过。M3 双路金样和正式参考包安装均通过，空 profile 启动也进入首方检查、解码动作。首方依赖摘要为 `9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45`，本轮参考包为 `398e18f404f447508653add76d8a349762120be144cb761215ffed91a4cc593e`。两包均核对 VCD 的 `0x53`、有效偶校验和 BREAK `115..247`，CSV 的 `0x53` 与样本范围 `9007199254740998..9007199254741158`，以及倒序 CSV 拒绝。日志为 `.cache/uart-waveform/windows-uart-cold-start-confirmed.log`。真实系统文件对话框、现场仪器及其他适用平台继续在独立环境验收。
 
 ## M3 契约冻结
 
