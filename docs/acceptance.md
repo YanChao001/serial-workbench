@@ -857,6 +857,8 @@ Windows 前一轮签名 Host 专项 2 项通过，覆盖 M3 金样回归及实�
 
 从工作台菜单打开「离线 UART 波形」，选择文件。数字 CSV 填实际采样率，读取通道后为 RX、TX 指定线路和串口参数，再解码。对照两路时间轴、帧的原始范围和逐位 tick，检查空通道、校验错误、BREAK 两端及下一段。组件夹具覆盖 CSV 采样率、取消选择、两路原始位置与异 Host 回执拒绝。无头 Chromium 的 UART 和诊断回归 4 项通过，核对 1240 px 英文宽窗、410 px 中文窄窗、文件选择错误和关闭后焦点归还。Windows 构建时以 `RAYON_NUM_THREADS=1` 降低打包内存峰值。
 
+工作台无头实测回归使用同一候选的生产页面。隔离桌面桥接按工作台实际请求读取原文件，运行与首方归档入口摘要一致的 Node 模块，并以文件引用、长度及 SHA-256 返回操作结果。CSV 路径核对 2 MHz 下 RX `58–232`、TX `500–674` 及 RX 截断采样 `1 @ 1781`。VCD 路径核对首帧 `1270–2225`、校验和位中心 `0 @ 1313`，并用原续页游标从 48 帧连续读完余下 8 帧。UART 4 项、诊断 2 项无头 Chromium 通过，日志为 `.cache/uart-waveform/windows-measured-uart-browser.log`。
+
 内嵌归档 SHA-256 为 `9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45`。当前源码的 Host Clippy 通过。Windows 以单 Cargo 作业、无 Host 调试符号和 256/512 个代码生成单元复跑首方冷启动，编译 Host 库时仍出现 `rustc-LLVM ERROR: out of memory` 或 `memory allocation ... failed`。恢复运行资源后使用上面的 Host 专项目标复验。真实系统文件对话框与实测捕获在独立环境复验。
 
 固定工具链验收重试在 `afd19c74` 用临时 Cargo 配置将 Host 后端并发限为 1，并启用 rustc 阶段计时。Host 仍在 `monomorphization_collector_root_collections` 后报告 50,855,952 字节分配失败，尚未进入 LLVM 代码生成。日志为 `.cache/uart-waveform/windows-uart-serial-backend.log`。

@@ -11,6 +11,7 @@ import { parseVcd } from "../packages/plugin-sdk/examples/reference-uart-wavefor
 import { decodeLane } from "../packages/plugin-sdk/examples/reference-uart-waveform/decode.ts";
 import { register } from "../packages/plugin-sdk/examples/reference-uart-waveform/main.ts";
 import { register as registerBuiltin } from "../packages/plugin-sdk/examples/reference-uart-waveform/builtin.ts";
+import { measuredCaptureInputs } from "./test-fixtures/uart/capture.ts";
 
 test("the bundled package locks the compiled implementation and registers separate action IDs", () => {
   const root = new URL("../", import.meta.url);
@@ -65,42 +66,6 @@ const expand = (bits) => [...bits].map((bit) => bit.repeat(16)).join("");
 const encode = (text) => Buffer.from(text).toString("base64");
 const laneEvents = (capture, channel = 0, options = uart, after) =>
   decodeLane(capture, capture.lanes[channel], options, signal(), after);
-
-function measuredCaptureInputs(samples, channels, rate) {
-  const ticksPerSample = 10_000_000 / rate;
-  const vcd = [
-    "$timescale 100 ns $end",
-    "$scope module capture $end",
-    ...channels.map((lane, index) => `$var wire 1 ${index} ${lane.name} $end`),
-    "$upscope $end",
-    "$enddefinitions $end",
-  ];
-  const csv = [`Sample Number,${channels.map((lane) => lane.name).join(",")}`];
-  let previous = [];
-  for (const [sample, byte] of samples.entries()) {
-    const levels = channels.map(({ bit }) => (byte >> bit) & 1);
-    csv.push(`${sample},${levels.join(",")}`);
-    const edges = levels.flatMap((level, index) =>
-      previous[index] === level ? [] : [`${level}${index}`],
-    );
-    if (edges.length) vcd.push(`#${sample * ticksPerSample}`, ...edges);
-    previous = levels;
-  }
-  vcd.push(`#${samples.length * ticksPerSample}`);
-  return [
-    {
-      format: "vcd",
-      captureBase64: encode(vcd.join("\n")),
-      scale: ticksPerSample,
-    },
-    {
-      format: "csv",
-      captureBase64: encode(csv.join("\n")),
-      sampleRateHz: String(rate),
-      scale: 1,
-    },
-  ];
-}
 
 async function decodeMeasuredCapture(samples, channels, rate, parity) {
   const handlers = new Map();
