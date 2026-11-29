@@ -278,7 +278,7 @@ impl Host {
                 Arc::new(move |actor, reference| resolver.resolve_device_binding(actor, reference)),
             )?;
         }
-        let files = crate::files::FileService::new(store.clone(), auth.clone(), identity.clone());
+        let files = devices.inner.files.clone();
         #[cfg(test)]
         let node_test_gates = crate::node_test_gates::NodeTestGates::default();
         let node_packages = Arc::new(crate::node_packages::NodePackageManager::new(
@@ -1932,6 +1932,9 @@ impl Host {
                 }
             }
             BuiltinAction::Authorize => normalize::<AuthorizeParams>(&call.params)?,
+            BuiltinAction::AuthorizeDeviceIdentity => {
+                normalize::<DeviceIdentityGrantParams>(&call.params)?
+            }
             BuiltinAction::Revoke => normalize::<RevokeParams>(&call.params)?,
             BuiltinAction::OperationCancel => normalize::<OperationCancelParams>(&call.params)?,
             action if action.is_device_action() => crate::transmission::normalize(action, &call)?,
@@ -1957,6 +1960,15 @@ impl Host {
         {
             operation_inspection::redact_error_details(&mut existing);
             return Ok(existing);
+        }
+        if action == BuiltinAction::DeviceOpen {
+            let params: OpenParams = decode(&call.params)?;
+            if let Some(supplied) = params.transport_params {
+                let devices = self.inner.devices.clone();
+                let target = call.target.clone();
+                // 先校验签名 WebSocket 的公开连接参数，再记录任何新受理输入。
+                blocking(move || devices.validate_websocket_open_input(&target, supplied)).await?;
+            }
         }
         if action == BuiltinAction::NodePackagesInstall {
             // 当前读授权已通过；只有尚未接纳的新请求才复核安装输入和来源。
@@ -2451,6 +2463,9 @@ impl Host {
                     .map(|grant_revision| {
                         ActionResult::AuthorizationChanged(AuthorizationResult { grant_revision })
                     }),
+                BuiltinAction::AuthorizeDeviceIdentity => devices
+                    .authorize_device_identity(&accepted.actor, decode(&accepted.call.params)?)
+                    .map(ActionResult::DeviceIdentityGranted),
                 BuiltinAction::Revoke => auth
                     .revoke(&accepted.actor, decode(&accepted.call.params)?)
                     .map(|grant_revision| {

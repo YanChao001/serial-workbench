@@ -241,6 +241,44 @@ mod tests {
     }
 
     #[test]
+    fn tls_diagnostics_export_keeps_public_fingerprint_and_omits_key_material() {
+        let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let path = directory.path().join("app.log");
+        let public = "ab".repeat(32);
+        let prefix = "[2026-11-23][12:00:00][INFO][frontend] ";
+        let log = format!(
+            "{prefix}clientCertificateSha256={public} pfx=test-pfx-bytes pkcs11Pin=\"test protected PIN\"\n\
+             {prefix}privateKeyBase64=test-key-bytes\n\
+             {prefix}-----BEGIN PRIVATE KEY-----\ntest-pem-body\n-----END PRIVATE KEY-----\n\
+             {prefix}WSS connection refused\n"
+        );
+        std::fs::write(&path, log).unwrap();
+        let logs = collect_log_tail(&path).unwrap();
+        let preview =
+            serde_json::to_string_pretty(&serde_json::json!({"recentLogs": logs})).unwrap();
+        let destination = directory.path().join("diagnostics.json");
+        save_text_content_with_picker(&preview, 512 * 1024, || {
+            diagnostics_destination(destination.clone()).map(Some)
+        })
+        .unwrap();
+        let exported = std::fs::read_to_string(destination).unwrap();
+        assert_eq!(exported, preview);
+        assert!(exported.contains(&public));
+        assert!(exported.contains("WSS connection refused"));
+        for secret in [
+            "test-pfx-bytes",
+            "test protected PIN",
+            "test-key-bytes",
+            "test-pem-body",
+        ] {
+            assert!(
+                !exported.contains(secret),
+                "TLS credential entered diagnostics"
+            );
+        }
+    }
+
+    #[test]
     fn export_excludes_a_clipped_credential_and_redacts_visible_fields() {
         let prefix = "[2026-11-23][12:00:00][INFO][frontend] ";
         let bytes = format!(

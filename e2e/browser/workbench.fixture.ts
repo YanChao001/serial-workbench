@@ -265,6 +265,7 @@ export async function seedWorkbenchFixture(
     readOnly = false,
     captureTarget,
     captureRedactionPreview,
+    certificateSource,
     transferSource,
     fileMetadata,
     hostStart = "ready",
@@ -314,6 +315,7 @@ export async function seedWorkbenchFixture(
     readOnly?: boolean;
     captureTarget?: SelectedFileResource;
     captureRedactionPreview?: CaptureRedactionPreviewResult;
+    certificateSource?: SelectedFileResource;
     transferSource?: SelectedFileResource;
     fileMetadata?: FileMetadata;
     hostStart?: "ready" | "failed" | "pending";
@@ -700,6 +702,7 @@ export async function seedWorkbenchFixture(
     observationProfile: observations ?? null,
     captureTarget: captureTarget ?? null,
     captureRedactionPreview,
+    certificateSource,
     transferSource,
     fileMetadata: fileMetadata ?? null,
     sentOperation: fixtureOperation,
@@ -747,6 +750,7 @@ export async function seedWorkbenchFixture(
       observationProfile,
       captureTarget,
       captureRedactionPreview,
+      certificateSource,
       transferSource,
       fileMetadata,
       sentOperation,
@@ -2033,6 +2037,8 @@ export async function seedWorkbenchFixture(
                 };
               if (args.role === "captureTarget" && captureTarget)
                 return captureTarget;
+              if (args.role === "certificateSource")
+                return certificateSource ?? null;
               if (args.role === "protocolDefinitionSource" && definitionFiles) {
                 chosenDefinition = definitionFiles.shift();
                 return chosenDefinition?.selected ?? null;

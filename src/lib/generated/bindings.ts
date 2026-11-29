@@ -459,6 +459,7 @@ export type ActionResult_Deserialize =
   | { kind: "break"; value: BreakReceipt_Deserialize }
   | { kind: "reference"; value: ResultReference_Deserialize }
   | { kind: "authorization_changed"; value: AuthorizationResult }
+  | { kind: "device_identity_granted"; value: DeviceIdentityGrantResult }
   | { kind: "cancellation_requested"; value: CancellationResult };
 
 export type ActionResult_Serialize =
@@ -497,6 +498,7 @@ export type ActionResult_Serialize =
   | { kind: "break"; value: BreakReceipt_Serialize }
   | { kind: "reference"; value: ResultReference_Serialize }
   | { kind: "authorization_changed"; value: AuthorizationResult }
+  | { kind: "device_identity_granted"; value: DeviceIdentityGrantResult }
   | { kind: "cancellation_requested"; value: CancellationResult };
 
 export type ActionSpec = ActionSpec_Serialize | ActionSpec_Deserialize;
@@ -2216,6 +2218,10 @@ export type DeviceFingerprint_Serialize = {
   evidence: IdentityEvidence;
 };
 
+export type DeviceIdentityGrantResult = {
+  openRequestId: RequestId;
+};
+
 export type DeviceList = DeviceList_Serialize | DeviceList_Deserialize;
 
 export type DeviceList_Deserialize = {
@@ -2440,6 +2446,7 @@ export type FileReadResult_Serialize = {
 export type FileResourceRole =
   | "source"
   | "protocolDefinitionSource"
+  | "certificateSource"
   | "media"
   | "captureTarget"
   | "captureSource"

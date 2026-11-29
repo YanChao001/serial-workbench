@@ -313,6 +313,7 @@ impl BuiltinAction {
             Self::StateSubscribe => typed!(StateSubscribeParams),
             Self::SubscriptionClose => typed!(SubscriptionCloseParams),
             Self::Authorize => typed!(AuthorizeParams),
+            Self::AuthorizeDeviceIdentity => typed!(DeviceIdentityGrantParams),
             Self::Revoke => typed!(RevokeParams),
             Self::DeviceOpen => typed!(OpenParams),
             Self::SessionTx => typed!(TxParams),

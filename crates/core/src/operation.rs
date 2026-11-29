@@ -120,6 +120,7 @@ pub enum ActionResult {
     Break(BreakReceipt),
     Reference(ResultReference),
     AuthorizationChanged(AuthorizationResult),
+    DeviceIdentityGranted(DeviceIdentityGrantResult),
     CancellationRequested(CancellationResult),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]

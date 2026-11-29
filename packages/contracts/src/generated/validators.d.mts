@@ -97,6 +97,8 @@ import type {
   DerivedSample,
   DeviceBindingReference,
   DeviceDescriptor,
+  DeviceIdentityGrantParams,
+  DeviceIdentityGrantResult,
   DeviceList,
   Digest,
   Direction,
@@ -617,6 +619,12 @@ export declare function validateDeviceBindingReference(
 export declare function validateDeviceDescriptor(
   value: unknown,
 ): value is DeviceDescriptor;
+export declare function validateDeviceIdentityGrantParams(
+  value: unknown,
+): value is DeviceIdentityGrantParams;
+export declare function validateDeviceIdentityGrantResult(
+  value: unknown,
+): value is DeviceIdentityGrantResult;
 export declare function validateDeviceList(value: unknown): value is DeviceList;
 export declare function validateDigest(value: unknown): value is Digest;
 export declare function validateDirection(value: unknown): value is Direction;

@@ -53,7 +53,11 @@ impl RegisteredTransport {
     }
 
     pub(crate) fn device_id(&self) -> Id {
-        let digest = crate::auth::hash(self.spec().action_id.as_str().as_bytes());
+        Self::device_id_for_action(self.spec().action_id.as_str())
+    }
+
+    pub(crate) fn device_id_for_action(action: &str) -> Id {
+        let digest = crate::auth::hash(action.as_bytes());
         Id::try_from(format!("plugin:{}", digest.as_str()).as_str())
             .expect("bounded plugin device id")
     }
@@ -91,8 +95,74 @@ impl RegisteredTransport {
             .validate_transport(self.handler.package(), &self.handler.definition)
     }
 
-    pub(crate) fn normalize_parameters(&self, params: &JsonObject) -> HostResult<JsonObject> {
-        self.handler.normalize_parameters(params)
+    pub(crate) fn normalize_open_parameters(
+        &self,
+        mut params: JsonObject,
+    ) -> HostResult<(JsonObject, Option<Digest>)> {
+        let identity = if self.is_websocket() {
+            let invalid = || {
+                HostError::new(
+                    "INVALID_ARGUMENT",
+                    "A client certificate must be a public SHA-256 fingerprint",
+                )
+            };
+            params
+                .remove(WSS_CLIENT_CERTIFICATE_PARAMETER)
+                .map(|value| {
+                    let JsonValue::String(fingerprint) = value else {
+                        return Err(invalid());
+                    };
+                    Digest::try_from(fingerprint.as_str()).map_err(|_| invalid())
+                })
+                .transpose()?
+        } else {
+            None
+        };
+        Ok((self.handler.normalize_parameters(&params)?, identity))
+    }
+
+    pub(crate) fn is_websocket(&self) -> bool {
+        self.handler.package().as_str() == "swb.builtin.websocket"
+            && self.spec().action_id.as_str() == BUILTIN_WEBSOCKET_TRANSPORT_ACTION
+    }
+
+    pub(crate) fn is_signed_websocket(&self) -> bool {
+        self.is_websocket()
+            && crate::node_packages::is_current_websocket_archive(self.handler.archive_sha256())
+    }
+
+    pub(crate) fn websocket_ca_reference(
+        &self,
+        params: &JsonObject,
+    ) -> HostResult<Option<ObjectRef>> {
+        if !self.is_websocket() {
+            return Ok(None);
+        }
+        let Some(reference) = params.get("caCertificateRef") else {
+            return Ok(None);
+        };
+        if !self.is_signed_websocket() {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "CA import requires the signed WebSocket transport",
+            ));
+        }
+        let client =
+            !matches!(params.get("role"), Some(JsonValue::String(role)) if role != "client");
+        let secure = matches!(params.get("url"), Some(JsonValue::String(url))
+            if url.get(..6).is_some_and(|prefix| prefix.eq_ignore_ascii_case("wss://")));
+        let invalid = || {
+            HostError::new(
+                "INVALID_ARGUMENT",
+                "A CA certificate reference requires a WSS client",
+            )
+        };
+        if !client || !secure {
+            return Err(invalid());
+        }
+        serde_json::from_value(serde_json::to_value(reference).map_err(|_| invalid())?)
+            .map(Some)
+            .map_err(|_| invalid())
     }
 
     fn is_rfc2217(&self) -> bool {

@@ -3092,6 +3092,35 @@ export const en = {
   "websocketConnection.binary": "Binary",
   "websocketConnection.text": "UTF-8 text",
   "websocketConnection.url": "Endpoint URL",
+  "websocketConnection.peerCertificateSha256": "Server certificate SHA-256",
+  "websocketConnection.clientCertificateSha256":
+    "Windows client certificate SHA-256",
+  "websocketConnection.clientCertificateHelp":
+    "Optional. Use the SHA-256 fingerprint of a certificate in your Windows Personal store.",
+  "websocketConnection.macClientCertificateSha256":
+    "macOS Keychain client certificate SHA-256",
+  "websocketConnection.macClientCertificateHelp":
+    "Optional. Use the SHA-256 fingerprint of a certificate in your Keychain search list.",
+  "websocketConnection.linuxClientCertificateSha256":
+    "Linux PKCS#11 client certificate SHA-256",
+  "websocketConnection.linuxClientCertificateHelp":
+    "Optional. Use the SHA-256 fingerprint of a certificate on a system-configured PKCS#11 token.",
+  "websocketConnection.invalidClientCertificate":
+    "Enter one valid SHA-256 fingerprint.",
+  "websocketConnection.caCertificate": "Custom CA certificate",
+  "websocketConnection.chooseCaCertificate": "Choose CA file",
+  "websocketConnection.clearCaCertificate": "Clear CA file",
+  "websocketConnection.caCertificateHelp":
+    "Optional. This connection uses only the selected CA certificates.",
+  "websocketConnection.caRequiresWss": "Use a wss:// URL or clear the CA file.",
+  "websocketConnection.caPickFailed":
+    "Choose a readable PEM or DER CA file up to 32 KiB.",
+  "websocketConnection.fingerprintHelp":
+    "Optional. Separate two fingerprints with a comma during rotation.",
+  "websocketConnection.invalidFingerprints":
+    "Enter one or two distinct 64-digit hexadecimal fingerprints, with or without colons.",
+  "websocketConnection.fingerprintsRequireWss":
+    "Use a wss:// URL or clear the fingerprints for this connection.",
   "websocketConnection.listenerSettings": "Listener settings",
   "websocketConnection.path": "Handshake path",
   "websocketConnection.browserOrigin": "Browser origin",
@@ -3144,6 +3173,10 @@ export const en = {
   "nativeError.deviceBusy":
     "The device is in use or a previous operation is still finishing. Try again shortly.",
   "nativeError.hostBusy": "The local service is busy. Try again shortly.",
+  "nativeError.tlsClientIdentityUnavailable":
+    "The client certificate or signing key is unavailable. Check the fingerprint and key access in your system certificate store.",
+  "nativeError.tlsClientIdentityUnused":
+    "The peer did not request a client certificate. Check the server's mutual TLS configuration.",
   "nativeError.limitExceeded":
     "Resource capacity is full. Check runtime status and release unused resources, then retry.",
   "nativeError.writeTimeout":

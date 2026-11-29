@@ -255,6 +255,20 @@ UDP 提供方复用固定 Node 的数据报套接字与公开消息 SDK。每个
 
 设备 WebSocket 是签名 Node 传输，沿用 Host 设备授权、会话代次、写入回执和 Raw。客户端接受显式 `ws://` 或 `wss://` 地址，按固定 Node 进程的信任配置校验证书，握手不跟随重定向。侦听由用户指定本机 IP、端口和路径，默认仅在 IPv4 回环绑定。每个侦听会话只接纳一个对端，浏览器握手须和会话指定的 HTTP 来源一致。侦听有自己的端口和握手路径，配对浏览器继续使用 Host 的原有授权与控制通道。TLS 私钥及双向认证按 NET-08 验收。
 
+NET-08 的 WSS 客户端可以额外固定一枚或两枚服务器叶证书 SHA-256 指纹。固定 Node 先验证信任链，再验证主机名和叶证书指纹。带指纹的连接独立完成 TLS 握手，轮换时暂时允许当前和下一枚，再显式移除上一枚。Host 把指纹随其余传输参数纳入当前会话的复用条件。修改指纹需关闭原会话并建立新连接。带指纹的请求只接受 WSS 客户端模式。验收用独立 TLS 对端核对当前指纹、双指纹重叠、移除后拒绝旧证书、错误主机名和不受信任的证书。
+
+为设备选择专用 CA 时，前端复用原生文件选择和已有的 `file` 引用。`device.open` 只登记带修订的同 Host 引用。Host 从固定文件句柄读取至多 32 KiB 的 CA 文件，复核权限、修订和内容摘要。解析成功的公开证书只交给当前随包签名的 WebSocket 执行器。每次新连接单独使用选定的信任根，主机名和已填指纹继续验证。源文件变更须重新选择，停用选择不修改系统或进程信任库。验收覆盖真实签名 Host 的授权、修改后拒绝、CA 导入后的加密收发以及普通 WSS 行为。
+
+Windows 客户端身份按叶证书 DER 的 SHA-256 查找当前用户的个人证书库。系统提供方保管私钥，Host 在 TLS 1.3 握手中用 CNG 句柄完成一次签名，支持 ECDSA P-256、P-384 和 RSA-PSS。选用系统身份时，Host 复用锁定的 Rustls、Tungstenite 与 Windows 系统证书接口，避免复制私钥给 Node，也无需额外的进程间数据线路。当前随包签名的 Node 提供方继续负责设备发现和启停，普通 WebSocket 收发沿用 Node。Host 的身份会话复用设备会话 owner 和 Raw，保持 128 KiB 消息上限及未知写入结算。正式候选需核对包体和系统证书提供方。 [CNG 私钥获取](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-cryptacquirecertificateprivatekey) · [CNG 签名](https://learn.microsoft.com/en-us/windows/win32/api/ncrypt/nf-ncrypt-ncryptsignhash) · [Tungstenite 消息和缓冲限制](https://docs.rs/tungstenite/0.29.0/tungstenite/protocol/struct.WebSocketConfig.html)
+
+macOS 复用同一连接和数据通道，按叶指纹查找当前用户文件型钥匙串搜索列表中的身份。独立 Host 关闭钥匙串交互，要求管理员或用户事先设置好可用的签名身份。Security.framework 在 TLS 1.3 握手内完成签名，客户端链只从本机组装，对端验证该链。默认服务端信任遵循 macOS 的 TLS 信任策略，选定专用 CA 后使用该文件的根。发行验收覆盖实际安装的钥匙串、拒绝情况下无提示窗、握手及证书轮换。 [Apple 钥匙串 API](https://developer.apple.com/documentation/Technotes/tn3137-on-mac-keychains) · [钥匙串交互控制](https://developer.apple.com/documentation/security/seckeychainsetuserinteractionallowed%28_%3A%29)
+
+Linux 通过发行版的 p11-kit 代理访问已配置的 PKCS#11 提供方。按公开叶指纹选择证书，同一令牌的证书与签名键按对象 ID 关联。支持 ECDSA P-256、P-384 和 RSA-PSS。签名及所需的令牌登录留在 TLS 证书挑战内，使用只读会话并在握手签名后释放。已登录的会话可直接签名。需要登录时使用令牌的受保护认证路径，或从当前用户已解锁的 Secret Service 读取与证书指纹和令牌身份绑定的 PIN。连接参数仍只有公开引用。应用不接受模块路径、PIN 或私钥文件作为设备参数。系统提供方方案使私钥留在令牌内，专用 CA 和服务端指纹继续沿用共享 WSS 校验。验收包含软件令牌、硬件认证、移除及轮换、并行会话和导出复查。 [p11-kit 代理](https://p11-glue.github.io/p11-glue/p11-kit/manual/sharing.html) · [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) · [PKCS #11 规范](https://docs.oasis-open.org/pkcs11/pkcs11-spec/v3.1/os/pkcs11-spec-v3.1-os.html)
+
+本机 Control 给现存客户端和业务 actor 颁发 30 秒有效的使用授权。授权绑定打开请求编号、设备与完整打开参数摘要，随调用消耗。客户端不能通过普通设备授权复用身份。Host 按系统信任或已验证的专用 CA 校验对端信任链、主机名与指定的叶指纹，签名前后复核使用授权。每次连接禁用 TLS 会话恢复，收到客户端证书挑战并完成 TLS 后才请求 WebSocket 升级。连接参数只记公开指纹，换机需要用系统工具重新设置信任与客户端身份。
+
+新的 WebSocket 打开在登记操作前，按签名提供方的参数模式校验公开输入、专用 CA 引用及客户端指纹。未知字段和错误类型当场返回参数错误，避免误填的私钥内容进入操作数据库。重新提交已接纳的同一请求时，先按现有规则查询原回执。文件授权、修订、身份使用权限和实际 TLS 握手仍由执行阶段复核。
+
 帧解析复用 `ws` 8.23.0，随签名归档提供许可证。限制单消息 128 KiB、帧分片数及接收队列，关闭压缩。一次 `readMessage` 提交一个完整文本或二进制消息，保留空消息和独立边界，Host 记录同一消息的 Raw 分片。会话打开时选择写入帧类型，文本只接纳有效 UTF-8。未接入对端或超限写入接纳零字节，已派发却未获得本机确认时结算未知。对端关闭后先交付已收到的消息，并区分正常结束和接收故障。关闭等待底层套接字实际回收，关闭握手有期限。独立对端核对文本、二进制、分片、超限、关闭和重新绑定。 [ws 协议选项](https://github.com/websockets/ws/blob/8.23.0/doc/ws.md) · [上游队列修复](https://github.com/websockets/ws/security/advisories/GHSA-37g9-w4hg-h9qr)
 
 文件发送和任务面板从同一 Host 操作结果显示请求字节、后端已接纳字节、未知范围和设备确认状态。进度条的分子是已接纳写入，分母是请求范围。速率按两次实际增长的 Host 累计值与客户端观察的单调时间差估算，至少相隔 250 毫秒，5 秒无新量或离开运行状态时停止显示估算。剩余时间按剩余请求字节和观测速率取整。取消调用由既有操作权限核对，用户请求与主操作终态分别显示；任务结算沿用同一操作的累计值和回执。文件源读取量统计校验成功的逻辑数据块，同一块的派发前复核仍计一次。计数与操作的写入证据在同一事务提交，保留期随原回执。Raw 查询 `transfer.readProgress` 沿用回执的源资源读取授权，旧回执缺少证据时显示未知。
@@ -650,7 +664,7 @@ CLI 的无头批次使用同一已认证 Host 客户端与操作目录。附着�
 
 ### 控制与诊断
 
-桌面诊断包采用带格式版本和采集时间的 JSON。预览、复制和保存使用同一份已脱敏报告。它包含系统平台、桌面运行状态、同一已提交修订的语言和网络等运行偏好，以及有界的应用日志尾部。日志按完整起始行裁剪并走现有脱敏入口，显式标记的凭据字段完整遮蔽，包括用空白分组的 HEX。日志路径无法安全读取时以 `null` 表示并保留其余报告。保存沿用原生文件对话框和原子写入。
+桌面诊断包采用带格式版本和采集时间的 JSON。预览、复制和保存使用同一份已脱敏报告。它包含系统平台、桌面运行状态、同一已提交修订的语言和网络等运行偏好，以及有界的应用日志尾部。日志按完整起始行裁剪，遮蔽显式标记的凭据及用空白分组的 HEX。TLS 日志中的令牌 PIN、PFX 和私钥字段按原始或转义形式脱敏，公开证书 SHA-256 指纹可用于定位连接。日志路径无法安全读取时以 `null` 表示并保留其余报告。保存沿用原生文件对话框和原子写入。
 
 - Windows 使用 SetupAPI 枚举 present Ports，读取受控 PortName、说明、厂商、硬件标识、拓扑及驱动信息；Linux 读取 sysfs tty 与 USB 祖先属性；macOS 使用 IOKit IOSerialBSDClient 与 USB 注册表属性。
 - 序列号缺失不补默认值。Windows 不把任意实例 ID 的末段当序列号；目录还会检查候选唯一性和拓扑变化。

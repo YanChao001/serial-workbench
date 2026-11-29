@@ -49,6 +49,23 @@ function handshakePath(value: unknown) {
   if (url?.pathname === value) return value;
 }
 
+function certificateFingerprints(value: unknown) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 2) return;
+  const fingerprints: string[] = [];
+  for (const item of value as unknown[]) {
+    if (
+      typeof item !== "string" ||
+      (item.length !== 64 && item.length !== 95) ||
+      !/^(?:[0-9a-f]{64}|(?:[0-9a-f]{2}:){31}[0-9a-f]{2})$/i.test(item)
+    )
+      return;
+    const fingerprint = item.replaceAll(":", "").toLowerCase();
+    if (fingerprints.includes(fingerprint)) return;
+    fingerprints.push(fingerprint);
+  }
+  return fingerprints;
+}
+
 export function websocketEndpoint(params: Record<string, unknown>) {
   const { role = "client", sendType = "binary" } = params;
   if (role !== "client" && role !== "server") return { error: "role" } as const;
@@ -56,7 +73,7 @@ export function websocketEndpoint(params: Record<string, unknown>) {
     return { error: "sendType" } as const;
   const keys =
     role === "client"
-      ? ["role", "sendType", "url"]
+      ? ["role", "sendType", "url", "peerCertificateSha256"]
       : ["role", "sendType", "bindAddress", "port", "path", "browserOrigin"];
   if (Object.keys(params).some((key) => !keys.includes(key)))
     return { error: "params" } as const;
@@ -69,7 +86,17 @@ export function websocketEndpoint(params: Record<string, unknown>) {
       !/^wss?:\/\//i.test(params.url)
     )
       return { error: "url" } as const;
-    return { role, sendType, url: url.href } as const;
+    if (params.peerCertificateSha256 === undefined)
+      return { role, sendType, url: url.href } as const;
+    const fingerprints = certificateFingerprints(params.peerCertificateSha256);
+    if (url.protocol !== "wss:" || !fingerprints)
+      return { error: "peerCertificateSha256" } as const;
+    return {
+      role,
+      sendType,
+      url: url.href,
+      peerCertificateSha256: fingerprints,
+    } as const;
   }
 
   const {

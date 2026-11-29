@@ -5,6 +5,8 @@ use std::{
     time::Duration,
 };
 
+pub const MAX_CA_CERTIFICATE_BYTES: u64 = 32 * 1024;
+
 pub type BackendResult<T> = Result<T, BackendError>;
 /// 等待结果超时后仍由调用方持有的原生清理责任；poll 不阻塞。
 pub trait BackendCleanup: std::fmt::Debug + Send + Sync {

@@ -550,8 +550,22 @@ test("the wide WebSocket listener sends only its validated role parameters", asy
   ).toEqual([]);
 
   await url.fill("wss://device.example/data");
+  const fingerprint = dialog.getByRole("textbox", {
+    name: "Server certificate SHA-256",
+  });
+  await fingerprint.fill("A1".repeat(32));
+  const [urlBox, fingerprintBox] = await Promise.all([
+    url.boundingBox(),
+    fingerprint.boundingBox(),
+  ]);
+  expect(fingerprintBox!.x).toBe(urlBox!.x);
+  expect(fingerprintBox!.width).toBe(urlBox!.width);
+  await dialog.screenshot({
+    path: info.outputPath("websocket-client-wide.png"),
+  });
   await role.click();
   await page.getByRole("option", { name: "Listen for a peer" }).click();
+  await expect(fingerprint).toBeHidden();
   const port = dialog.getByRole("textbox", { name: "Port", exact: true });
   const local = dialog.getByRole("textbox", {
     name: "Local address",
@@ -576,6 +590,7 @@ test("the wide WebSocket listener sends only its validated role parameters", asy
   await role.click();
   await page.getByRole("option", { name: "Connect to device" }).click();
   await expect(url).toHaveValue("wss://device.example/data");
+  await expect(fingerprint).toHaveValue("A1".repeat(32));
   await role.click();
   await page.getByRole("option", { name: "Listen for a peer" }).click();
   await expect(port).toHaveValue("43100");
@@ -617,14 +632,26 @@ test("the wide WebSocket listener sends only its validated role parameters", asy
   ]);
 });
 
-test("the narrow Chinese WebSocket client retains its draft and returns focus", async ({
+test("the narrow Chinese WSS client rejects an insecure URL and retains its fingerprint draft", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 420, height: 540 });
+  const caCertificateRef = {
+    hostId: "workbench-gui-host",
+    kind: "file",
+    id: "ca",
+    revision: "2",
+  };
   await seedWorkbenchFixture(page, {
     device: builtinWebsocket,
     language: "zh",
     theme: "dark",
+    certificateSource: {
+      reference: caCertificateRef,
+      name: "device-ca.pem",
+      length: "600",
+      mime: "application/x-pem-file",
+    },
     connectFailure: {
       code: "DEVICE_BUSY",
       message: "Fixture device is busy",
@@ -644,20 +671,80 @@ test("the narrow Chinese WebSocket client retains its draft and returns focus", 
   const role = dialog.getByRole("combobox", { name: "角色", exact: true });
   const type = dialog.getByRole("combobox", { name: "发送类型", exact: true });
   const url = dialog.getByRole("textbox", { name: "端点 URL", exact: true });
-  await url.fill("ws://[::1]:43100/device");
+  const secure = "wss://[::1]:43100/device";
+  await url.fill(secure);
+  const fingerprint = dialog.getByRole("textbox", {
+    name: "服务器证书 SHA-256 指纹",
+  });
+  const connect = dialog.getByRole("button", { name: "连接", exact: true });
+  await fingerprint.fill("A1");
+  await connect.click();
+  await expect(fingerprint).toBeFocused();
+  await expect(fingerprint).toHaveAttribute("aria-invalid", "true");
+  await fingerprint.fill("");
+  const chooseCa = dialog.getByRole("button", { name: "选择 CA 文件" });
+  await chooseCa.click();
+  await expect(
+    dialog.getByText("device-ca.pem", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.filePickerCalls.map(({ role }) => role),
+    ),
+  ).toEqual(["certificateSource"]);
+  await url.fill(secure.replace("wss:", "ws:"));
+  await connect.click();
+  await expect(chooseCa).toBeFocused();
+  await expect(dialog.getByRole("alert")).toContainText("清空 CA 文件");
+  await url.fill(secure);
+  const current = Array(32).fill("A1").join(":");
+  const next = "b2".repeat(32);
+  const fingerprints = `${current}, ${next}`;
+  await fingerprint.fill(fingerprints);
+  await url.fill(secure.replace("wss:", "ws:"));
+  await connect.click();
+  await expect(fingerprint).toBeFocused();
+  await expect(dialog.getByRole("alert")).toContainText("wss://");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await url.fill(secure);
   const [roleBox, typeBox] = await Promise.all([
     role.boundingBox(),
     type.boundingBox(),
   ]);
   expect(roleBox!.x).toBe(typeBox!.x);
   expect(typeBox!.y).toBeGreaterThanOrEqual(roleBox!.y + roleBox!.height);
-  await dialog.getByRole("button", { name: "连接", exact: true }).click();
+  await connect.click();
   const feedback = dialog.getByRole("alert");
   await expect(feedback).toBeVisible();
   await expect(
     page.getByText(await feedback.innerText(), { exact: true }),
   ).toHaveCount(1);
-  await expect(url).toHaveValue("ws://[::1]:43100/device");
+  await expect(url).toHaveValue(secure);
+  await expect(fingerprint).toHaveValue(fingerprints);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toMatchObject([
+    {
+      params: {
+        transportParams: {
+          url: secure,
+          peerCertificateSha256: ["a1".repeat(32), next],
+          caCertificateRef,
+        },
+      },
+    },
+  ]);
+  await dialog.getByRole("button", { name: "清除 CA 文件" }).press("Tab");
+  await expect(connect).toBeFocused();
+  await expect(connect).toBeInViewport({ ratio: 0.95 });
+  await connect.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.connectRequests.length),
+    )
+    .toBe(2);
   await dialog.screenshot({
     path: info.outputPath("websocket-client-narrow.png"),
   });
@@ -672,6 +759,111 @@ const builtinRfc2217 = {
   systemName: "swb.builtin.rfc2217.transport",
   driver: "swb.builtin.rfc2217",
 } satisfies DeviceDescriptor;
+
+for (const { platform, userAgent, label } of [
+  {
+    platform: "windows",
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    label: "Windows client certificate SHA-256",
+  },
+  {
+    platform: "macos",
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    label: "macOS Keychain client certificate SHA-256",
+  },
+  {
+    platform: "linux",
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+    label: "Linux PKCS#11 client certificate SHA-256",
+  },
+]) {
+  test(`the ${platform} WSS form binds one system certificate fingerprint to the request`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 420, height: 540 });
+    await page.addInitScript((ua) => {
+      Object.defineProperty(navigator, "userAgent", {
+        get: () => ua,
+      });
+    }, userAgent);
+    await seedWorkbenchFixture(page, {
+      device: builtinWebsocket,
+      connectFailure: {
+        code: "TLS_CLIENT_IDENTITY_UNAVAILABLE",
+        message: "Certificate unavailable",
+        retryable: false,
+      },
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", { name: "Open WebSocket device", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: "WebSocket device",
+      exact: true,
+    });
+    const url = dialog.getByRole("textbox", {
+      name: "Endpoint URL",
+      exact: true,
+    });
+    const identity = dialog.getByRole("textbox", {
+      name: label,
+    });
+    const connect = dialog.getByRole("button", {
+      name: "Connect",
+      exact: true,
+    });
+    await expect(identity).toHaveCount(0);
+    await url.fill("wss://gateway.example/device");
+    await identity.fill("A1");
+    await connect.click();
+    await expect(identity).toBeFocused();
+    await expect(identity).toHaveAttribute("aria-invalid", "true");
+    await identity.fill(Array(32).fill("A1").join(":"));
+    await url.fill("ws://gateway.example/device");
+    await connect.click();
+    await expect(identity).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+    await url.fill("wss://gateway.example/device");
+    await identity.press("Tab");
+    const chooseCa = dialog.getByRole("button", { name: "Choose CA file" });
+    await expect(chooseCa).toBeFocused();
+    await chooseCa.press("Tab");
+    await expect(connect).toBeFocused();
+    await connect.press("Enter");
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
+      .toMatchObject([
+        {
+          params: {
+            transportParams: {
+              url: "wss://gateway.example/device",
+              clientCertificateSha256: "a1".repeat(32),
+            },
+          },
+        },
+      ]);
+    await expect(identity).toHaveValue(Array(32).fill("A1").join(":"));
+    await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 0.95 });
+    await expect(connect).toBeInViewport({ ratio: 0.95 });
+    await dialog.screenshot({
+      path: info.outputPath(`${platform}-client-certificate-narrow.png`),
+    });
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect(identity).toBeVisible();
+    const [urlBox, identityBox] = await Promise.all([
+      url.boundingBox(),
+      identity.boundingBox(),
+    ]);
+    expect(identityBox?.x).toBe(urlBox?.x);
+    expect(identityBox?.width).toBe(urlBox?.width);
+    await dialog.screenshot({
+      path: info.outputPath(`${platform}-client-certificate-wide.png`),
+    });
+  });
+}
 
 test("the wide RFC 2217 form keeps the negotiated line settings in the session request", async ({
   page,

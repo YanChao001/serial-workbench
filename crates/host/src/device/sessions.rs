@@ -49,6 +49,7 @@ pub struct DeviceService {
 pub(crate) struct DeviceInner {
     pub store: Store,
     pub auth: AuthService,
+    pub files: crate::files::FileService,
     pub identity: HostIdentity,
     pub streams: StreamHub,
     pub clock: Arc<dyn Clock>,
@@ -60,6 +61,10 @@ pub(crate) struct DeviceInner {
     runtime: Mutex<Option<RuntimeAttachment>>,
     reconnect_jobs: Mutex<HashMap<Id, ReconnectJob>>,
     replay_checks: Arc<Semaphore>,
+    identity_grants: super::websocket_tls::grants::IdentityGrants,
+    #[cfg(all(test, windows))]
+    pub(super) test_websocket_certificate_store:
+        Mutex<Option<super::websocket_tls::TestCertificateStore>>,
     pub closing: AtomicBool,
     #[cfg(test)]
     owner_exit_gate: Mutex<Option<Arc<crate::test_support::Gate>>>,
@@ -298,20 +303,20 @@ struct RuntimeAttachment {
     directory: Arc<super::DeviceRuntime>,
     resolver: BindingResolver,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum OpenAuthority {
-    DeviceModify,
+    DeviceModify(Option<RequestId>),
     ToolReturn,
 }
 impl OpenAuthority {
     fn require(
-        self,
+        &self,
         auth: &AuthService,
         actor: &AuthenticatedActor,
         target: &Target,
     ) -> HostResult<()> {
         match self {
-            Self::DeviceModify => auth.require(actor, "device.modify", target),
+            Self::DeviceModify(_) => auth.require(actor, "device.modify", target),
             Self::ToolReturn => {
                 auth.require_control(actor)?;
                 auth.require(actor, "auth.manage", target)
@@ -327,6 +332,58 @@ struct OpenAdmission {
     binding: Option<(DeviceBindingReference, DeviceBinding)>,
     cancelled: Arc<AtomicBool>,
     expected_session: Option<(Id, U64)>,
+}
+type OpenCheck = Arc<dyn Fn() -> HostResult<()> + Send + Sync>;
+
+struct PluginOpen {
+    provider: crate::node_backend::RegisteredTransport,
+    normalized: JsonObject,
+    wire_parameters: JsonObject,
+    authorize: OpenCheck,
+    identity: Option<Digest>,
+    #[cfg(all(test, windows))]
+    test_certificate_store: Option<super::websocket_tls::TestCertificateStore>,
+}
+
+impl PluginOpen {
+    fn open(self, runtime: &Handle, closing: Arc<AtomicBool>) -> BackendResult<Box<dyn Transport>> {
+        if let Some(identity) = self.identity {
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+            {
+                let check = self.authorize;
+                let provider = self.provider.clone();
+                let authorize: OpenCheck = Arc::new(move || {
+                    if closing.load(Ordering::Acquire) {
+                        return Err(open_cancelled());
+                    }
+                    provider.current()?;
+                    check()
+                });
+                return super::websocket_tls::open_with_identity(
+                    self.provider,
+                    self.wire_parameters,
+                    identity,
+                    authorize,
+                    runtime.clone(),
+                    #[cfg(all(test, windows))]
+                    self.test_certificate_store,
+                );
+            }
+            #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+            {
+                let _ = (identity, runtime, closing);
+                return Err(unsupported_system_identity().into());
+            }
+        }
+        self.provider.open(self.wire_parameters, self.authorize)
+    }
+}
+
+fn unsupported_system_identity() -> HostError {
+    HostError::new(
+        "UNSUPPORTED_CAPABILITY",
+        "System TLS client identity is unavailable on this platform",
+    )
 }
 struct ResponsibilityPin(Arc<super::DeviceRuntime>, Id);
 struct ReconnectJob {
@@ -356,6 +413,70 @@ impl ReservedToolPort {
 }
 
 impl DeviceService {
+    pub(crate) fn validate_websocket_open_input(
+        &self,
+        target: &Target,
+        supplied: JsonObject,
+    ) -> HostResult<()> {
+        if target.id
+            != crate::node_backend::RegisteredTransport::device_id_for_action(
+                BUILTIN_WEBSOCKET_TRANSPORT_ACTION,
+            )
+        {
+            return Ok(());
+        }
+        let provider = self
+            .runtime_attachment()?
+            .map(|runtime| runtime.directory.plugin_transport(&target.id))
+            .transpose()?
+            .flatten()
+            .filter(crate::node_backend::RegisteredTransport::is_websocket)
+            .ok_or_else(|| {
+                HostError::new("DEVICE_NOT_FOUND", "The WebSocket transport is unavailable")
+            })?;
+        let (public, _) = provider.normalize_open_parameters(supplied)?;
+        provider.websocket_ca_reference(&public)?;
+        Ok(())
+    }
+
+    pub(crate) fn authorize_device_identity(
+        &self,
+        operator: &AuthenticatedActor,
+        params: DeviceIdentityGrantParams,
+    ) -> HostResult<DeviceIdentityGrantResult> {
+        self.inner.auth.require_control(operator)?;
+        if !cfg!(any(windows, target_os = "macos", target_os = "linux")) {
+            return Err(unsupported_system_identity());
+        }
+        let provider = self
+            .runtime_attachment()?
+            .ok_or_else(invalid)?
+            .directory
+            .plugin_transport(&params.device_id)?
+            .filter(|provider| provider.is_signed_websocket())
+            .ok_or_else(|| {
+                HostError::new(
+                    "PERMISSION_DENIED",
+                    "Client identity requires the signed WebSocket transport",
+                )
+            })?;
+        provider.current()?;
+        let target = Target {
+            host_id: self.inner.identity.host_id.clone(),
+            kind: ResourceKind::try_from("device")?,
+            id: params.device_id.clone(),
+            session_id: None,
+            session_epoch: None,
+        };
+        self.inner.identity_grants.issue(
+            &self.inner.auth,
+            operator,
+            &target,
+            params,
+            self.inner.clock.mono_ns(),
+        )
+    }
+
     pub fn attach_runtime(
         &self,
         runtime: Arc<super::DeviceRuntime>,
@@ -381,13 +502,25 @@ impl DeviceService {
         params: OpenParams,
         cancelled: Arc<AtomicBool>,
     ) -> HostResult<OpenResult> {
+        self.open_authorized_request(actor, target, params, cancelled, None)
+            .await
+    }
+
+    pub(crate) async fn open_authorized_request(
+        &self,
+        actor: &AuthenticatedActor,
+        target: &Target,
+        params: OpenParams,
+        cancelled: Arc<AtomicBool>,
+        request_id: Option<RequestId>,
+    ) -> HostResult<OpenResult> {
         self.open_authorized_with(
             actor,
             target,
             params,
             cancelled,
             self.inner.opener.clone(),
-            OpenAuthority::DeviceModify,
+            OpenAuthority::DeviceModify(request_id),
         )
         .await
     }
@@ -460,6 +593,11 @@ impl DeviceService {
     ) -> Self {
         Self {
             inner: Arc::new(DeviceInner {
+                files: crate::files::FileService::new(
+                    store.clone(),
+                    auth.clone(),
+                    identity.clone(),
+                ),
                 store,
                 auth,
                 identity,
@@ -473,6 +611,9 @@ impl DeviceService {
                 runtime: Mutex::new(None),
                 reconnect_jobs: Mutex::new(HashMap::new()),
                 replay_checks: Arc::new(Semaphore::new(4)),
+                identity_grants: Default::default(),
+                #[cfg(all(test, windows))]
+                test_websocket_certificate_store: Mutex::new(None),
                 closing: AtomicBool::new(false),
                 #[cfg(test)]
                 owner_exit_gate: Mutex::new(None),
@@ -536,32 +677,101 @@ impl DeviceService {
                     "Plugin transport opens require caller authorization",
                 )
             })?;
+            let files = self.inner.files.clone();
+            let actor = admission.actor.clone();
             let service = self.clone();
             let device_target = target.clone();
             let configuration = params.configuration.clone();
             let permissions = provider.spec().permissions.clone();
-            let authorize: Arc<dyn Fn() -> HostResult<()> + Send + Sync> = Arc::new(move || {
-                service.check_open_now(&device_target, &configuration, &admission)?;
+            let request_admission = admission.clone();
+            let authorize: OpenCheck = Arc::new(move || {
+                service.check_open_now(&device_target, &configuration, &request_admission)?;
                 for permission in &permissions {
-                    service
-                        .inner
-                        .auth
-                        .require(&admission.actor, permission, &device_target)?;
+                    service.inner.auth.require(
+                        &request_admission.actor,
+                        permission,
+                        &device_target,
+                    )?;
                 }
                 Ok(())
             });
-            let supplied = params.transport_params.clone().unwrap_or_default();
-            let validate = provider.clone();
-            let caller = authorize.clone();
-            let normalized = blocking(move || {
-                caller()?;
-                validate.current()?;
-                validate.normalize_parameters(&supplied)
+            let request = params.clone();
+            let request_target = target.clone();
+            let service = self.clone();
+            let plugin = blocking(move || {
+                authorize()?;
+                provider.current()?;
+                let supplied = request.transport_params.clone().unwrap_or_default();
+                let (mut normalized, identity) = provider.normalize_open_parameters(supplied)?;
+                #[cfg(all(test, windows))]
+                let test_certificate_store = if identity.is_some() {
+                    service.inner.test_websocket_certificate_store.lock().map_err(|_| unavailable())?.clone()
+                } else {
+                    None
+                };
+                let mut wire_parameters = normalized.clone();
+                let mut authorize =
+                    if let Some(reference) = provider.websocket_ca_reference(&normalized)? {
+                        let certificate = super::websocket_tls::read_ca_certificates(
+                            &files,
+                            &reference,
+                            &actor,
+                            || authorize(),
+                        )?;
+                        let file_check: OpenCheck =
+                            Arc::new(move || {
+                                authorize()?;
+                                files.require_reference(&reference, &actor, "content.read")
+                            });
+                        wire_parameters.remove("caCertificateRef");
+                        wire_parameters.insert("caCertificatesDer".into(), certificate);
+                        file_check
+                    } else {
+                        authorize
+                    };
+                let identity = if let Some(identity) = identity {
+                    let invalid_identity = || HostError::new(
+                        "INVALID_ARGUMENT", "A client certificate SHA-256 requires a WSS client"
+                    );
+                    if !provider.is_signed_websocket() {
+                        return Err(HostError::new("PERMISSION_DENIED", "Client identity requires the signed WebSocket transport"));
+                    }
+                    if matches!(normalized.get("role"), Some(JsonValue::String(role)) if role != "client")
+                        || !matches!(normalized.get("url"), Some(JsonValue::String(url))
+                            if url.get(..6).is_some_and(|scheme| scheme.eq_ignore_ascii_case("wss://")))
+                    {
+                        return Err(invalid_identity());
+                    }
+                    let OpenAuthority::DeviceModify(Some(request_id)) = &admission.authority else {
+                        return Err(HostError::new(
+                            "PERMISSION_DENIED", "System identity requires an explicit connection request"
+                        ));
+                    };
+                    let grant = service.inner.identity_grants.claim(
+                        &service.inner.auth, &admission.actor, &request_target, request_id,
+                        &request, service.inner.clock.mono_ns(),
+                    )?;
+                    authorize = Arc::new(move || {
+                        authorize()?;
+                        grant.check(&service.inner.auth, service.inner.clock.mono_ns())
+                    });
+                    normalized.insert(WSS_CLIENT_CERTIFICATE_PARAMETER.into(), JsonValue::String(identity.as_str().to_owned()));
+                    Some(identity)
+                } else {
+                    None
+                };
+                Ok(PluginOpen {
+                    provider, normalized, wire_parameters, authorize, identity,
+                    #[cfg(all(test, windows))]
+                    test_certificate_store,
+                })
             })
             .await?;
             // RFC 2217 仅在远端确认参数后开启会话。此处用同一组参数生成线路快照。
-            provider.apply_session_configuration(&normalized, &mut params.configuration)?;
-            Some((provider, normalized, authorize))
+            plugin
+                .provider
+                .apply_session_configuration(&plugin.normalized, &mut params.configuration)?;
+            Some(plugin)
         } else {
             if params.transport_params.is_some() {
                 if let Some(admission) = admission {
@@ -575,9 +785,12 @@ impl DeviceService {
             }
             None
         };
-        let plugin_binding = plugin
-            .as_ref()
-            .map(|(provider, normalized, _)| (provider.instance_id().clone(), normalized.clone()));
+        let plugin_binding = plugin.as_ref().map(|plugin| {
+            (
+                plugin.provider.instance_id().clone(),
+                plugin.normalized.clone(),
+            )
+        });
         let slot = {
             let mut slots = self.inner.slots.lock().map_err(|_| unavailable())?;
             let mut retired = Vec::new();
@@ -651,6 +864,9 @@ impl DeviceService {
                 ));
             }
             if snapshot.state == SessionState::Open {
+                if let Some(plugin) = &plugin {
+                    (plugin.authorize)()?;
+                }
                 if snapshot.configuration != params.configuration
                     || session.plugin_binding != plugin_binding
                 {
@@ -720,7 +936,9 @@ impl DeviceService {
             completed: completed.clone(),
             join: Arc::new(Mutex::new(None)),
         });
-        let open_plugin = plugin.clone();
+        let open_authority = plugin
+            .as_ref()
+            .map(|plugin| (plugin.provider.clone(), plugin.authorize.clone()));
         let device = target.id.clone();
         let config = params.configuration.clone();
         let clock = self.inner.clock.clone();
@@ -778,8 +996,8 @@ impl DeviceService {
             let join = thread::Builder::new()
                 .name(format!("device-{}", target.id.as_str()))
                 .spawn(move || {
-                    let opened = match open_plugin {
-                        Some((provider, params, authorize)) => provider.open(params, authorize),
+                    let opened = match plugin {
+                        Some(plugin) => plugin.open(&runtime, owner_closing.clone()),
                         None => opener(&device, &config),
                     };
                     let mut backend = match opened {
@@ -840,7 +1058,7 @@ impl DeviceService {
                 self.check_open(target, &params.configuration, admission)
                     .await?;
             }
-            if let Some((provider, _, authorize)) = plugin {
+            if let Some((provider, authorize)) = open_authority {
                 blocking(move || {
                     provider.current()?;
                     authorize()
@@ -2480,7 +2698,7 @@ mod mailbox_tests {
                     configuration: SerialConfiguration::default(),
                 },
                 Some(&OpenAdmission {
-                    authority: OpenAuthority::DeviceModify,
+                    authority: OpenAuthority::DeviceModify(None),
                     actor: h.actor.clone(),
                     grant_stamp: None,
                     binding: None,

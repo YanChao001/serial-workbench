@@ -997,14 +997,14 @@ fn wait_until(deadline: Instant) -> bool {
     true
 }
 
-fn empty_read() -> ReadBlock {
+pub(super) fn empty_read() -> ReadBlock {
     ReadBlock {
         bytes: Arc::from([]),
         message: None,
     }
 }
 
-fn prefix(length: usize) -> Vec<ByteRange> {
+pub(super) fn prefix(length: usize) -> Vec<ByteRange> {
     if length == 0 {
         vec![]
     } else {

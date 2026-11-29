@@ -931,6 +931,107 @@ node --test scripts/websocket-transport.test.mjs scripts/components-build.test.m
 
 首方 `swb.builtin.websocket` 归档由 `sign_builtin_websocket <编译入口> <32 字节版本种子文件> <新归档> swb.product <版本专用 key ID>` 生成，编译入口位于 `.cache/plugin-sdk/examples/reference-websocket/builtin.js`。归档内的 `third-party/ws.LICENSE` 对照锁定依赖随产品分发。独立设备与网络上的运行、客户证书及正式发行按相应专项继续验收。
 
+#### WSS 服务器证书指纹（NET-08）
+
+从受信任的途径取得对端叶证书的 SHA-256 指纹。在 WebSocket 主动连接窗输入 `wss://` 地址和指纹，可用连续的 64 个十六进制字符或冒号分隔的 32 字节。轮换期间以逗号分隔两枚不同的指纹。对端换证后关闭原会话，用新指纹重新连接，然后复验只允许新证书。字段留空时采用现有信任链和主机名检查。
+
+用固定 Node 运行 `node --test scripts/websocket-transport.test.mjs scripts/components-build.test.mjs`。独立回环 TLS 对端在同一地址轮换两张测试叶证书。核对不受信任、主机名不符、指纹不匹配和明文地址被拒，匹配时可交换字节。测试信任根只装入本次 Node 测试进程。用 `pnpm test:ui e2e/browser/plugin-transport.spec.ts --workers=1` 核对中英宽窄窗、错误聚焦、原输入保留、明文校验及提交的指纹。用 Windows 固定 Node 运行签名 Host 的 `native_node_dynamic_transport_opens_bundled_websocket_and_preserves_frames`，核对带指纹的明文请求在对端零连接，同时复验原有不带指纹的双角色收发。`node_packages::product::tests` 核对同 profile 从 0.1.0 升级时保留已启用、停用或主动卸载的决定。验证日志放在 `.cache/device-tls/`。
+
+Windows 本机收据为 `.cache/device-tls/fixed-node.log`、`browser.log`、`windows-signed-websocket.log` 和 `windows-product-upgrade.log`。无头 Chromium 宽窄截图位于 `.cache/device-tls/ui/`。首方 0.1.1 归档 SHA-256 为 `de8a5591fb614dcf3c78d3ba9a3ee17ab3e1a0184ffd9f7c1a479df3c786550e`。严格 Clippy 在与 `main` 一致的 `node_backend/owner.rs` 报 `clippy::enum_variant_names`。临时忽略该项后 Host 和 `client_parity` 的 Clippy 通过，原始与定向日志均在同一证据目录。
+
+合入候选以 `main@c9eb3f40` 为基线。14 项固定 Node、14 项无头 Chromium、8 项 TLS Host 库、8 项归档升级和两项签名 Host 专项通过。签名 IPC 核对明文地址带指纹、失去 CA 授权、CA 源变化和未获系统身份时的零新增连接，正向场景用独立对端核对 `00 FF` 与 Raw 文本回传。双向认证专项核对 CNG、会话关闭后换证、两个隔离 Host 的公开配置重建、录制导出和错误凭据在持久接纳前拒绝。当前首方 0.1.2 归档经复核，SHA-256 为 `e4243f80099b17d30f8120e1977157c7ad220935e59cfd114a8cf1cbf3cd4cbb`。从 `.cache/device-tls/main-sync-evidence-path.txt` 定位候选收据与日志。 [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
+
+#### 专用 CA 证书导入（NET-08）
+
+在本机桌面的 WSS 连接窗选择 PEM 或 DER CA 文件。可选择单张 DER 证书，或包含至多八张证书的 PEM 文件，文件上限为 32 KiB。选择后显示文件名，显式连接时才读取信任根。选用的 CA 仅用于此连接，常规证书链、主机名和已填指纹均须通过。清除文件重新连接时使用默认信任根。更换源文件内容后需要重新选择，旧引用应拒绝并保留连接草稿。
+
+固定 Node 使用测试 CA 与独立回环 TLS 对端，核对选中 CA 时连接成立、未选时拒绝、叶证书无法充当 CA，以及下一次连接的默认信任未受影响。原生签名 Host 的 `native_node_dynamic_transport_opens_bundled_websocket_and_preserves_frames` 运行实际 `file.register`、Control IPC 与独立 TLS 对端。CA 内容不得进入普通连接参数，操作者必须具有选定文件的内容和元数据读取权限。分别复验无权限、撤权和修改源文件时的对端连接数，以及授权后准确收发。用 `pnpm bindings:check` 核对原生选择器契约，用无头传输用例核对中文窄窗选取、失败保留和明文地址聚焦。
+
+本机签名 Host 的初始夹具回了 WebSocket 关闭帧，但仍持有 TLS 写端，复现了 `CONTROL_UNKNOWN`。夹具增加 TLS 关闭通知后，Host 主动关闭正常结算，两次复验均通过。`.cache/device-tls/` 保留 `ca-signed-websocket-before-tls-shutdown.log`、`ca-signed-websocket.log`、`ca-signed-websocket-retest.log`、`ca-input.log`、`ca-product-upgrade.log`、`ca-fixed-node.log`、`ca-browser.log`、`ca-keyboard.log` 和 `ca-bindings-check.log`。窄窗按 Tab 到达连接按钮，按 Enter 再次提交同一证书绑定。0.1.2 归档 SHA-256 为 `e4243f80099b17d30f8120e1977157c7ad220935e59cfd114a8cf1cbf3cd4cbb`。
+
+隔离原生窗口、实际 TLS 对端、跨平台产品及正式发行按对应环境取证。 [Node.js 证书验证](https://nodejs.org/api/tls.html#tlscheckserveridentityhostname-cert)
+
+#### Windows 系统客户端身份（NET-08、SEC-05）
+
+```sh
+cargo test --locked --offline -j1 -p serial-workbench-host --lib device::websocket_tls
+```
+
+隔离夹具使用仅在内存打开的合成 PFX。通过公开指纹选择客户端叶证书，由 Windows CNG 完成 TLS 1.3 签名。回环服务端要求并校验客户端证书链，记下实际叶证书指纹，核对收到 `00 FF` 并返回 `ACK`。分别覆盖 ECDSA P-256、P-384、RSA-PSS，并确认三个密钥句柄都拒绝明文导出。夹具在握手之前关闭外层证书库句柄，验证签名器保有该证书上下文。 [Windows 临时证书库](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-pfximportcertstore)
+
+拒绝场景覆盖找不到指纹、服务端专用证书、服务端名称错误、证书解析后撤回授权，以及客户端未提供身份证书。名称错误时应在请求 CNG 签名之前拒绝。当前用户的个人证书库以只读方式检查不存在的指纹，测试身份留在隔离库。
+
+Windows 本机四项定向测试通过，收据为 `.cache/device-tls/windows-client-identity.log` 和 `windows-client-identity-retest.log`。前期收据 `windows-client-identity-initial.log`、`windows-client-identity-cache.log` 和 `windows-client-identity-curves.log` 保留了临时 CNG 密钥获取和 Windows 对 EC 密钥的算法命名差异。最终复验沿用同一夹具。
+
+Host 全 target 的严格 Clippy 命中与 `main` 一致的 `node_backend/owner.rs` 枚举命名告警。排除 `clippy::enum_variant_names` 后通过。收据为同目录的 `windows-client-identity-clippy.log` 和 `windows-client-identity-clippy-retest.log`。
+
+在独立 Windows 环境给当前用户个人证书库配置可签名的 CNG 客户端证书。用公开叶证书 DER 取得 SHA-256。打开工作台的 WebSocket 主动连接窗，填写 `wss://` 端点和客户端证书指纹，按服务端信任配置选择专用 CA 或系统根。服务端须请求客户端证书，并按独立配置校验证书链。使用真实端点核对客户端指纹、Raw 收发和关闭回执。换证时关闭原连接并填写新指纹，移除旧证书后复验旧指纹。换机重建需要在目标机器重新配置证书和信任，导出与日志中应只出现公开引用。
+
+本机自动化使用上述 Host 库命令，并沿用固定 Node 运行 `native_node_dynamic_transport_opens_bundled_websocket_and_preserves_frames`。产品 Host 通过正常 IPC 验证普通身份不能颁发使用授权、修改端点会失去授权、已授权但查不到系统证书时零新增对端连接。隔离内存证书库测试经同一 Windows WSS 后端收发实际 WebSocket 帧，核对 TX 范围、RX 消息分片及零长度消息、关闭、错误服务端指纹和未发出客户端挑战。后两种在 WebSocket 升级前拒绝。无头浏览器用 `pnpm test:ui e2e/browser/plugin-transport.spec.ts --workers=1` 核对本机 Windows 表单。真实原生窗口使用安装的系统证书、实际跨机重建、桌面诊断包和发行候选仍待独立取证。
+
+Windows 本机 7 项定向 Host 测试、固定 Node 26.13.0 签名 IPC 专项和 12 项无头 Chromium 复验通过。后端实测发送 `00 FF`，接收文本 `ACK OK` 和空二进制消息。签名 IPC 的三类身份拒绝场景合计对端零新增连接。短窗核对了键盘提交，以及提交失败后错误和重试按钮同时可见。收据位于 `.cache/device-tls/` 的 `windows-wss-host-test.log`、`windows-wss-signed-ipc.log` 和 `windows-wss-browser-retest.log`，最终宽窄图在 `windows-wss-ui/`。
+
+最终源码的常规 Host 库复验因 LLVM 内存不足中止。待前端构建完成，在同一命令增加 `--config profile.test.package.serial-workbench-host.debug=0` 后七项均通过，见 `windows-wss-host-retest.log` 与 `windows-wss-host-low-debug-retest.log`。Host 全 target Clippy 排除既有枚举告警后通过。Host 契约、Tauri 绑定、TypeScript 和桌面前端构建已核对，收据为 `windows-wss-host-clippy.log`、`windows-wss-contracts-check.log`、`windows-wss-bindings-check.log`、`windows-wss-typecheck-final.log` 和 `windows-wss-desktop-build-final.log`。
+
+设置固定 Node 的 `SWB_NODE_RUNTIME_TEST_ROOT`，运行正向签名 IPC 专项。夹具使用两个隔离的 Host profile，沿用签名包注册、Control 授权、设备和 Raw 接口。客户端证书查询由 Windows 内存证书库提供。
+
+```sh
+cargo test --locked --offline -j1 --config profile.test.package.serial-workbench-host.debug=0 -p serial-workbench-host --lib signed_host_wss_identity_survives_rotation_with_public_receipts_and_export -- --ignored --nocapture
+```
+
+独立对端收到 `00 FF`，Host Raw 核对对应发送回执、文本和空二进制消息，封存录制后以正式动作导出 JSONL。证书换为 P-384 时，未关闭的 P-256 会话拒绝替换。关闭并移除旧证书后，旧指纹导致零新增对端连接，新指纹在同一端点实际建立第 2 代会话。第二个 Host 通过公开输入重建连接，拒绝原 Host 的 CA 引用。重新登记 CA 后，系统身份缺失仍导致零新增对端连接。为第二个 Host 配置内存证书后重新握手成功。
+
+旧候选接受了误填在客户端指纹中的合成私钥标记，标记出现在隔离 SQLite 中。修复后，分别复验错误指纹、私钥字段和错误 CA 引用，三者均在接纳前拒绝，按请求编号查不到操作。关闭 Host 后核对 SQLite、公开连接输入和 JSONL 导出中的合成私钥、PFX 及测试密码标记。收据位于 `.cache/device-tls/` 的 `windows-wss-credential-admission-before.log`、`windows-wss-credential-admission-before-sqlite.log` 和 `windows-wss-credential-admission-after.log`。
+
+同一候选的七项 TLS 库测试和原有签名 IPC 回归通过。回归核对普通 WebSocket 双角色、专用 CA 和系统身份拒绝，使用生产证书查找入口。收据为 `windows-wss-credential-lib.log` 和 `windows-wss-credential-signed-regression.log`。Host 全 target Clippy 排除既有枚举告警后通过，见 `windows-wss-credential-clippy.log`。
+
+Windows 系统库回环可在独立 Windows 用户环境运行。从 [合成夹具](../scripts/test-fixtures/device-websocket-windows-client.json)的 `identities.p256.pfx`、`identities.p384.pfx` 和 `identities.rsa.pfx` 解码测试 PFX。将 `$fixturePath` 设为解码后的文件路径，逐一导入，再运行[系统身份回环](#系统身份回环net-08sec-05)。测试密码为 `loopback-test-only`。临时 PFX 和证书库随隔离环境清理。 [Certutil 导入参数](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certutil#importpfx)
+
+```powershell
+certutil.exe -user -p loopback-test-only -csp 'Microsoft Software Key Storage Provider' -importPFX My $fixturePath 'NoExport,NoRoot,NoChain'
+```
+
+本机查询 Windows 可选功能时系统要求管理员权限，且没有可执行的 Windows Sandbox 或 `.wsb` 文件关联。使用已安装身份的原生回环保留为独立 Windows 环境取证。
+
+#### macOS 系统客户端身份（NET-08、SEC-05）
+
+在独立 macOS 用户环境，将测试客户端身份装入当前用户文件型钥匙串搜索列表，并允许候选 Host 在无交互下使用签名密钥。源证书的叶 DER SHA-256 即连接参数。复用 Windows 专项的回环对端、Raw、录制和两机重建步骤。分别核对 P-256、P-384、P-521 和 RSA-PSS 的握手与发送回执。增加已锁钥匙串、未获密钥访问、证书仅用于服务端、过期证书以及缺少客户端证书挑战的用例。拒绝时观察钥匙串提示窗、对端连接与 WebSocket 升级次数。默认系统信任和专用 CA 各连接一次，再替换服务端叶指纹复验拒绝。真机改用已签名的候选程序和分别配置身份的机器，记录证书轮换、公开配置导入和诊断包中有无私钥材料。 [Apple 钥匙串 API](https://developer.apple.com/documentation/Technotes/tn3137-on-mac-keychains)
+
+本机通过 8 项 TLS 库测试和正向签名 Windows Host WebSocket 专项。合成证书解析核对 CA 标志、客户端用途、有效期和截短拒绝。13 项无头 Chromium 覆盖 Windows 和 macOS 用户代理下的宽窄窗对齐、WSS 指纹规范化、拒绝明文端点、保留草稿与键盘提交。TypeScript 检查通过。收据位于 `.cache/device-tls/` 的 `macos-shared-wss-windows.log`、`macos-shared-wss-windows-signed.log` 和 `macos-shared-wss-ui.log`。
+
+Windows Host 库全量检查通过 298 项，82 项按测试标记跳过，见 `macos-shared-wss-host-lib.log`。Host 全 target Clippy 排除既有枚举命名告警后通过，见 `macos-shared-wss-clippy.log`。本轮修改的 TypeScript 和文档通过 ESLint、格式及需求账本检查。
+
+Windows 上运行 `cargo check --locked --offline -j1 --target aarch64-apple-darwin -p serial-workbench-host` 时，Clang 在编译 `ring` 时报告缺少 Apple SDK 的 `TargetConditionals.h`，见 `macos-host-cross-check.log`。随后用 `.cache/device-tls/macos-identity-check/Cargo.toml` 引用产品的钥匙串认证与 DER 筛选模块，使用相同版本的 Security.framework 包装和 Rustls 类型。修正 FFI 的 Boolean 转换后局部类型检查与 Clippy 通过，见 `macos-identity-cross-retest.log` 和 `macos-identity-cross-clippy-retest.log`。完整 Host 目标构建、macOS 钥匙串访问及 TLS 握手、隔离原生窗口、实际跨机重建和正式发行仍待验。
+
+本轮使用 Zig 0.15.2 的 Darwin C 头文件通过 `aarch64-apple-darwin` 的 Host 全 target 交叉 Clippy。交叉工具链设置沿用 Linux 专项，目标 C 编译器为 `zig cc -target aarch64-macos.14.0`，并指定 `MACOSX_DEPLOYMENT_TARGET=14.0`，收据为 `.cache/device-tls/macos-host-cross-clippy-zig.log`。原生链接、实际钥匙串及握手仍在待验范围。
+
+#### Linux 系统客户端身份（NET-08、SEC-05）
+
+在独立 Linux 用户环境，通过系统 p11-kit 配置软件或硬件令牌提供方。用 `p11-kit list-modules` 核对模块及令牌已出现。令牌需要可公开查询的 X.509 证书对象，以及相同对象 ID 的签名私钥。所用密钥应支持会话级认证。需要软件 PIN 的令牌可在已解锁的当前用户 Secret Service 登记 PIN。令牌制造商、型号和序列号采用去除末尾填充空格的原值，证书指纹采用小写十六进制。以下命令在终端提示输入 PIN。 [p11-kit 模块配置](https://p11-glue.github.io/p11-glue/p11-kit/manual/pkcs11-conf.html) · [secret-tool 手册](https://manpages.debian.org/trixie/libsecret-tools/secret-tool.1.en.html)
+
+```sh
+secret-tool store --label="Serial Workbench PKCS#11 PIN" \
+  application serial-workbench purpose pkcs11-pin \
+  certificate-sha256 "$cert_sha256" token-manufacturer "$manufacturer" \
+  token-model "$token_model" token-serial "$token_serial"
+```
+
+Linux 产品验收再验证硬件受保护认证、锁定或缺少 PIN 条目、插拔、令牌上两条并行连接、默认系统信任与专用 CA 切换及证书轮换。复用 [Windows 签名 Host 的场景](#windows-系统客户端身份net-08sec-05)，检查从公开配置跨机重建以及录制、诊断包与日志中的凭据边界。原生令牌、桌面与发行候选须按实际环境取证。
+
+Windows 工作区使用 SHA-256 校验过的 Zig 0.15.2 提供 Linux C 工具链。将 `CC_x86_64_unknown_linux_gnu` 设为 `zig cc -target x86_64-linux-gnu.2.35`，归档器使用 LLVM，设置 `CRATE_CC_NO_DEFAULTS=1` 及目标 CFLAGS `-fPIC` 后运行 `cargo clippy --locked --offline -j1 --target x86_64-unknown-linux-gnu -p serial-workbench-host --all-targets -- -D warnings -A clippy::enum_variant_names`。静态检查通过，收据为 `.cache/device-tls/linux-pkcs11-host-clippy-final.log`。14 项无头 Chromium 通过，其中 Linux 工作台验证指纹字段、宽窄窗、拒绝明文端点、输入保留和键盘提交，见 `linux-pkcs11-ui.log`。
+
+共享 TLS 代码在 Windows 复验通过 8 项库测试与两项固定 Node 的签名 Host 专项。正向用例对端实际收到 `00 FF`，日志记录第 2 代会话、重新配置后的第二 Host、公开引用和录制导出。不合法输入与测试私钥标记均未留在操作库。接纳回归复验普通 WebSocket 双角色、专用 CA、仅限本机 Control 发放授权、修改端点导致授权失效和缺少系统身份时对端零连接。收据位于 `.cache/device-tls/` 的 `linux-pkcs11-windows-tests.log`、`linux-pkcs11-windows-signed.log` 和 `linux-pkcs11-windows-admission.log`。
+
+#### 系统身份回环（NET-08、SEC-05）
+
+在隔离用户环境装入 [合成测试身份](../scripts/test-fixtures/device-websocket-windows-client.json)的 P-256、P-384 与 RSA 证书和对应密钥。Windows 使用当前用户的个人证书库，由 CNG 软件提供方持有密钥。Linux 令牌中的每对证书和密钥使用不同对象 ID。macOS 钥匙串应允许正在运行用例的进程签名。用例经真实平台适配器和共享 WSS 后端核对对端收到预期证书和 `00 FF`，以及 Host 收到文本分片、空消息并完成关闭。错误服务端指纹和未发客户端证书挑战均应在签名及 WebSocket 升级前拒绝。
+
+```sh
+cargo test --locked --offline -j1 -p serial-workbench-host --lib installed_system_identity_wss_exchanges_frames_and_releases_socket -- --ignored --nocapture
+```
+
+Windows 通过 8 项普通 TLS 库测试与固定 Node 签名 Host 回归。Host 测试首次在 LLVM 阶段内存不足，关闭增量构建并为 Host 设置 `debug=0` 和 `codegen-units=64` 后复验通过。收据位于 `.cache/device-tls/` 的 `tls-installed-fixture-windows.log`、`tls-installed-fixture-windows-retest.log` 和 `tls-installed-fixture-windows-signed.log`。Linux x86_64 与 macOS Apple arm64 的 Host 全目标交叉 Clippy 通过，收据为同目录的 `tls-installed-fixture-linux-clippy.log` 和 `tls-installed-fixture-macos-clippy.log`。使用系统已安装身份的回环保留为三平台专项待验。
+
 #### RFC 2217（NET-06）
 
 SDK、签名 Host 与工作台命令见[共用传输检查](#签名插件传输)。
@@ -1297,6 +1398,10 @@ HEX 草稿或自定义行尾输入奇数个数字、非法字母及补充平面�
 在速查中修改快速操作、设置、侧栏或全屏的绑定。核对冲突提示、应用新绑定、重新加载、取消与恢复默认键位。F1、Escape 和会话发送键沿用固定作用域。
 
 ### 桌面诊断包（DIAG-06）
+
+NET-08 与 SEC-05 的 Windows 无头回归使用合成 PFX、PIN 和私钥字段。修复前，脱敏和保存用例均复现凭据残留。修复后使用正式日志尾部采集、共用脱敏和原子写入，实际读取保存的 JSON，核对预览字节、公开 SHA-256 指纹和普通失败说明。PIN、PFX、私钥 Base64 与 PEM 正文均未出现。脱敏和诊断各 5 项通过。收据在 `.cache/device-tls/` 的 `tls-diagnostics-before-low-debug.log`、`tls-redaction-after.log` 和 `tls-diagnostics-after.log`。首次编译命中 Windows 页文件错误，复验对桌面和 Host 两个包设置了 `profile.test.package.*.debug=0`。
+
+合入候选保留了主线原有的分组 HEX 与 TLS 脱敏。6 项共享脱敏和 6 项桌面诊断库测试通过，使用实际日志尾部与原子保存核对公开指纹、预览字节、分组 HEX、令牌 PIN、PFX 和私钥。候选收据包含 `redaction.log`、`diagnostics.log`、Host 契约及原生绑定检查。 [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
 
 在诊断页展开报告，核对 JSON 包的 `formatVersion`、采集时间、系统名称和架构、应用与 Tauri 版本、已提交配置修订和日志尾部。保存并逐字节比对预览。用独立 profile 的应用日志核对记录首行的配对码与凭据脱敏，以及截断半行和续行的排除。取消系统保存后可以重试，保存使用本次预览，源日志保持原样。真实对话框按桌面边界安排。
 

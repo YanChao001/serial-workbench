@@ -2827,6 +2827,33 @@ export const zhCN = {
   "websocketConnection.binary": "二进制",
   "websocketConnection.text": "UTF-8 文本",
   "websocketConnection.url": "端点 URL",
+  "websocketConnection.peerCertificateSha256": "服务器证书 SHA-256 指纹",
+  "websocketConnection.clientCertificateSha256": "Windows 客户端证书 SHA-256",
+  "websocketConnection.clientCertificateHelp":
+    "选填。使用当前用户个人证书库中证书的 SHA-256 指纹。",
+  "websocketConnection.macClientCertificateSha256":
+    "macOS 钥匙串客户端证书 SHA-256",
+  "websocketConnection.macClientCertificateHelp":
+    "选填。使用当前用户钥匙串搜索列表中证书的 SHA-256 指纹。",
+  "websocketConnection.linuxClientCertificateSha256":
+    "Linux PKCS#11 客户端证书 SHA-256",
+  "websocketConnection.linuxClientCertificateHelp":
+    "选填。使用系统配置的 PKCS#11 令牌中证书的 SHA-256 指纹。",
+  "websocketConnection.invalidClientCertificate":
+    "请输入一枚有效的 SHA-256 指纹。",
+  "websocketConnection.caCertificate": "专用 CA 证书",
+  "websocketConnection.chooseCaCertificate": "选择 CA 文件",
+  "websocketConnection.clearCaCertificate": "清除 CA 文件",
+  "websocketConnection.caCertificateHelp":
+    "选填。本次连接只信任选定的 CA 证书。",
+  "websocketConnection.caRequiresWss": "请使用 wss:// 地址，或清空 CA 文件。",
+  "websocketConnection.caPickFailed":
+    "请选择可读取且不超过 32 KiB 的 PEM 或 DER CA 文件。",
+  "websocketConnection.fingerprintHelp": "选填。轮换时用逗号分隔两枚指纹。",
+  "websocketConnection.invalidFingerprints":
+    "请输入一至两枚不同的 64 位十六进制指纹，支持冒号分隔的字节。",
+  "websocketConnection.fingerprintsRequireWss":
+    "请使用 wss:// 地址，或清空本次连接的指纹。",
   "websocketConnection.listenerSettings": "侦听设置",
   "websocketConnection.path": "握手路径",
   "websocketConnection.browserOrigin": "浏览器来源",
@@ -2872,6 +2899,10 @@ export const zhCN = {
     "请输入有效的 JSON 对象，数字须为安全整数。",
   "nativeError.deviceBusy": "设备正在使用或上次操作尚未结束，请稍后重试。",
   "nativeError.hostBusy": "本机服务忙，请稍后重试。",
+  "nativeError.tlsClientIdentityUnavailable":
+    "客户端证书或签名密钥不可用。请在系统证书库核对指纹和私钥访问权限。",
+  "nativeError.tlsClientIdentityUnused":
+    "对端未请求客户端证书。请检查服务端的双向 TLS 配置。",
   "nativeError.limitExceeded":
     "资源容量已达上限，请检查运行状态并释放不再使用的资源后重试。",
   "nativeError.writeTimeout": "发送等待超时，请查看发送详情后决定是否重试。",

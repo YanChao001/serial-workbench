@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createPrivateKey, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { createConnection, createServer } from "node:net";
 import test from "node:test";
+import { getCACertificates, setDefaultCACertificates } from "node:tls";
 import WebSocket, { WebSocketServer } from "ws";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import descriptor from "../crates/host/resources/node-packages/websocket.json" with { type: "json" };
 import { register } from "../packages/plugin-sdk/examples/reference-websocket/builtin.ts";
 import { websocketMessageLimit } from "../packages/plugin-sdk/examples/reference-websocket/endpoint.ts";
 import { buildDeviceWebsocket } from "./build-device-websocket.mjs";
+import certificates from "./test-fixtures/device-websocket-certificates.json" with { type: "json" };
 
 const host = "127.0.0.1";
 const signal = new AbortController().signal;
@@ -76,6 +79,115 @@ async function independentServer(t, address = host) {
   const urlHost = address.includes(":") ? "[" + address + "]" : address;
   return { server, url: "ws://" + urlHost + ":" + server.address().port };
 }
+
+test(
+  "WSS validates trust and hostname before checking both certificate fingerprints during rotation",
+  { timeout: 12_000 },
+  async (t) => {
+    // The public test seed matches both fixture leaves and is never used outside loopback.
+    const key = createPrivateKey({
+      key: Buffer.concat([
+        Buffer.from("302e020100300506032b657004220420", "hex"),
+        Buffer.alloc(32, 0x37),
+      ]),
+      format: "der",
+      type: "pkcs8",
+    }).export({ format: "pem", type: "pkcs8" });
+    const https = createHttpsServer({ key, cert: certificates.current });
+    const server = new WebSocketServer({ server: https });
+    let connections = 0;
+    server.on("connection", (peer) => {
+      connections++;
+      peer.on("message", (data, binary) => peer.send(data, { binary }));
+    });
+    const live = once(https, "listening");
+    https.listen(0, host);
+    await live;
+    t.after(async () => {
+      for (const peer of server.clients) peer.terminate();
+      await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => https.close(resolve));
+    });
+    const current = new X509Certificate(certificates.current).fingerprint256;
+    const replacement = new X509Certificate(
+      certificates.replacement,
+    ).fingerprint256
+      .replaceAll(":", "")
+      .toLowerCase();
+    const url = "wss://" + host + ":" + https.address().port;
+    const { open } = harness(t);
+    const pin = (peerCertificateSha256) => open({ url, peerCertificateSha256 });
+    for (const malformed of [
+      current,
+      [],
+      [current, current.replaceAll(":", "").toLowerCase()],
+      [current, replacement, "ab".repeat(32)],
+    ]) {
+      await assert.rejects(pin(malformed), /Invalid WebSocket parameter/);
+    }
+    await assert.rejects(pin([current]), /certificate|issuer/i);
+    assert.equal(connections, 0);
+    const ca = new X509Certificate(certificates.ca).raw.toString("base64");
+    const leaf = new X509Certificate(certificates.current).raw.toString(
+      "base64",
+    );
+    await assert.rejects(
+      open({ url, caCertificatesDer: [leaf] }),
+      /Invalid WebSocket CA certificate/,
+    );
+    await (
+      await open({
+        url,
+        peerCertificateSha256: [current],
+        caCertificatesDer: [ca],
+      })
+    ).close();
+    await assert.rejects(pin([current]), /certificate|issuer/i);
+    assert.equal(connections, 1);
+
+    const trusted = getCACertificates("default");
+    setDefaultCACertificates([...trusted, certificates.ca]);
+    t.after(() => setDefaultCACertificates(trusted));
+
+    await assert.rejects(
+      open({
+        url: url.replace(host, "localhost"),
+        peerCertificateSha256: [current],
+      }),
+      { code: "ERR_TLS_CERT_ALTNAME_INVALID" },
+    );
+    await assert.rejects(
+      open({
+        url: url.replace("wss:", "ws:"),
+        peerCertificateSha256: [current],
+      }),
+      /Invalid WebSocket parameter: peerCertificateSha256/,
+    );
+    await assert.rejects(
+      pin([replacement]),
+      /SHA-256 fingerprint did not match/,
+    );
+    assert.equal(connections, 1);
+
+    await (await open({ url })).close();
+    const connection = await pin([current]);
+    const payload = Buffer.of(0, 255);
+    assert.equal(await send(connection, payload), payload.length);
+    assert.deepEqual((await read(connection)).bytes, payload);
+    await connection.close();
+    await (await pin([current, replacement])).close();
+    https.setSecureContext({ key, cert: certificates.replacement });
+    await (await pin([current, replacement])).close();
+    await assert.rejects(pin([current]), /SHA-256 fingerprint did not match/);
+    await (await pin([replacement])).close();
+    https.setSecureContext({ key, cert: certificates.current });
+    await assert.rejects(
+      pin([replacement]),
+      /SHA-256 fingerprint did not match/,
+    );
+    assert.equal(connections, 6);
+  },
+);
 
 function deadlineEvent(target, event) {
   return once(target, event, { signal: AbortSignal.timeout(waitMs) });

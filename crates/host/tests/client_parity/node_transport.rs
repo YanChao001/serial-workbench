@@ -335,6 +335,16 @@ async fn signed_transport(scenario: TransportScenario) {
                 check_bundled_udp(&client, &auth, &operator, &host_target, &device).await;
             } else {
                 check_bundled_websocket(&client, &auth, &operator, &host_target, &device).await;
+                check_bundled_websocket_tls(
+                    &admin,
+                    &client,
+                    &auth,
+                    &operator,
+                    &host_target,
+                    &device,
+                    &path,
+                )
+                .await;
             }
             return;
         }
@@ -416,8 +426,7 @@ async fn signed_transport(scenario: TransportScenario) {
         grant(&auth, &operator, &client, &device, &["device.modify"]);
         if rfc2217 {
             let listener = listener.as_ref().unwrap();
-            let open_failure =
-                |params| rfc2217_open_failure(&client, &host_target, &device, params);
+            let open_failure = |params| plugin_open_failure(&client, &host_target, &device, params);
             let peer = async {
                 let mut peer = accept_rfc2217(listener, true).await;
                 peer_eof(&mut peer).await;
@@ -1029,6 +1038,15 @@ async fn check_bundled_websocket(
                     .unwrap(),
             );
             grant(auth, operator, client, device, &["device.modify"]);
+            let mut pinned = params.clone();
+            pinned["transportParams"]["peerCertificateSha256"] = json!(["a1".repeat(32)]);
+            plugin_open_failure(client, host, device, pinned).await;
+            assert!(
+                timeout(Duration::from_millis(100), listener.accept())
+                    .await
+                    .is_err()
+            );
+            println!("bundled_websocket pinned_plaintext_refused=true peer_connections=0");
         }
         let remote = if listening {
             drop(listener);
@@ -1178,6 +1196,279 @@ async fn check_bundled_websocket(
             binary.len()
         );
     }
+}
+
+async fn check_bundled_websocket_tls(
+    admin: &HostClient,
+    client: &HostClient,
+    auth: &AuthService,
+    operator: &AuthenticatedActor,
+    host: &Target,
+    device: &Target,
+    profile: &Path,
+) {
+    use futures_util::{SinkExt, StreamExt};
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, pem::PemObject};
+    use tokio_tungstenite::{accept_async, tungstenite::Message};
+
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../scripts/test-fixtures/device-websocket-certificates.json"
+    ))
+    .unwrap();
+    let ca = fixture["ca"].as_str().unwrap();
+    let leaf =
+        CertificateDer::from_pem_slice(fixture["current"].as_str().unwrap().as_bytes()).unwrap();
+    // The key is a public test fixture and applies only to the loopback peer.
+    let mut key = vec![
+        0x30, 0x2e, 0x02, 0x01, 0, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
+    ];
+    key.extend([0x37; 32]);
+    let pins = format!("{:x}", Sha256::digest(leaf.as_ref()));
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(
+        vec![leaf],
+        PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key)),
+    )
+    .unwrap();
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let url = format!("wss://{}/device", listener.local_addr().unwrap());
+    let ca_path = profile.join("device-ca.pem");
+    std::fs::write(&ca_path, ca).unwrap();
+    let registered = completed(
+        admin,
+        host,
+        call(
+            admin,
+            "file.register",
+            host,
+            json!({"path":ca_path,"purpose":"read_file"}),
+        ),
+    )
+    .await;
+    let Some(ActionResult::FileMetadata(file)) = registered.result else {
+        panic!("Expected CA file reference")
+    };
+    let file_target = capture_target(host, &file.file_ref);
+    let pinned = json!({"configuration":SerialConfiguration::default(),"transportParams":{
+        "url":url,"peerCertificateSha256":[pins],"caCertificateRef":file.file_ref,
+    }});
+    let failed_ca_open = |expected| {
+        let params = pinned.clone();
+        let listener = &listener;
+        async move {
+            let reply = client
+                .request(RpcRequest::Invoke(call(
+                    client,
+                    "device.open",
+                    device,
+                    params,
+                )))
+                .await
+                .unwrap();
+            let operation = wait_for_terminal(client, host, success(reply)).await;
+            assert_eq!(operation.state, OperationState::Failed, "{operation:?}");
+            assert_eq!(operation.error.unwrap().code, expected);
+            assert!(
+                timeout(Duration::from_millis(100), listener.accept())
+                    .await
+                    .is_err()
+            );
+        }
+    };
+    failed_ca_open("PERMISSION_DENIED").await;
+    grant(
+        auth,
+        operator,
+        client,
+        &file_target,
+        &["metadata.read", "content.read"],
+    );
+
+    let next_tls = || async {
+        let (socket, _) = listener.accept().await.unwrap();
+        acceptor.accept(socket).await
+    };
+    let default_params =
+        json!({"configuration":SerialConfiguration::default(),"transportParams":{"url":url}});
+    let (_, refused) = tokio::join!(
+        plugin_open_failure(client, host, device, default_params),
+        timeout(WAIT, next_tls()),
+    );
+    assert!(refused.unwrap().is_err());
+    let (session, peer) = tokio::join!(
+        open_session(client, host, device, pinned.clone()),
+        timeout(WAIT, async {
+            accept_async(next_tls().await.unwrap()).await.unwrap()
+        }),
+    );
+    let mut peer = peer.unwrap();
+    grant(
+        auth,
+        operator,
+        client,
+        &session,
+        &["metadata.read", "content.read", "device.modify"],
+    );
+    completed(client, host, tx_call(client, &session, &[0, 255])).await;
+    assert_eq!(
+        timeout(WAIT, peer.next()).await.unwrap().unwrap().unwrap(),
+        Message::Binary([0, 255].as_slice().into())
+    );
+    peer.send(Message::Text("verified".into())).await.unwrap();
+    let raw = client.connect_raw().await.unwrap();
+    let echoed = timeout(WAIT, async {
+        loop {
+            let QueryResult::StreamRead(page) = query_result(success(raw.request(RpcRequest::Query(query(
+                client, "stream.read", &session,
+                json!({"sessionId":session.session_id,"sessionEpoch":session.session_epoch,"startEventSeq":"1","maxEvents":"20","maxBytes":"65536"}),
+            ))).await.unwrap())) else { panic!("Expected TLS Raw events") };
+            if let Some(rx) = page.events.into_iter().find_map(|event| match event.payload {
+                RawPayload::Rx(rx) => Some(rx),
+                _ => None,
+            }) {
+                break rx;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }).await.unwrap();
+    assert_eq!(
+        STANDARD.decode(echoed.bytes_base64.as_str()).unwrap(),
+        b"verified"
+    );
+    raw.close().await.unwrap();
+    tokio::join!(
+        completed(
+            client,
+            host,
+            call(client, "session.close", &session, json!({}))
+        ),
+        async {
+            assert!(matches!(
+                timeout(WAIT, peer.next()).await.unwrap(),
+                Some(Ok(Message::Close(_)))
+            ));
+            peer.flush().await.unwrap();
+            peer.get_mut().shutdown().await.unwrap();
+        },
+    );
+    drop(peer);
+
+    auth.revoke(
+        operator,
+        RevokeParams {
+            actor_id: client.attachment().actor_id.clone(),
+            permissions: vec!["content.read".into()],
+            targets: vec![file_target.clone()],
+        },
+    )
+    .unwrap();
+    failed_ca_open("PERMISSION_DENIED").await;
+    grant(auth, operator, client, &file_target, &["content.read"]);
+    std::fs::write(&ca_path, format!("{ca}\n")).unwrap();
+    failed_ca_open("SOURCE_CHANGED").await;
+    println!(
+        "bundled_websocket_tls trusted_ca=true tx=00ff rx=verified default_ca_refused=true denied_or_revoked_zero=true changed_source_zero=true"
+    );
+
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    check_system_client_identity_admission(admin, client, host, device, listener).await;
+}
+
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+async fn check_system_client_identity_admission(
+    admin: &HostClient,
+    client: &HostClient,
+    host: &Target,
+    device: &Target,
+    listener: TcpListener,
+) {
+    let endpoint = format!("wss://{}/device", listener.local_addr().unwrap());
+    let params = json!({"configuration":SerialConfiguration::default(),"transportParams":{
+        "url":endpoint,"clientCertificateSha256":"0".repeat(64)
+    }});
+    let run = |call: Call| async move {
+        let reply = client.request(RpcRequest::Invoke(call)).await.unwrap();
+        let operation = wait_for_terminal(client, host, success(reply)).await;
+        assert_eq!(operation.state, OperationState::Failed, "{operation:?}");
+        operation.error.unwrap().code
+    };
+    assert_eq!(
+        run(call(client, "device.open", device, params.clone())).await,
+        "PERMISSION_DENIED"
+    );
+
+    let authorize = |open: &Call| {
+        let request: OpenParams =
+            serde_json::from_value(serde_json::to_value(&open.params).unwrap()).unwrap();
+        json!({
+            "actorId":client.attachment().actor_id,
+            "clientId":client.attachment().client_id,
+            "deviceId":device.id,
+            "openRequestId":open.request_id,
+            "openParamsDigest":format!("{:x}", Sha256::digest(serde_json::to_vec(&request).unwrap())),
+        })
+    };
+    let open = call(client, "device.open", device, params.clone());
+    let rejected = client
+        .request(RpcRequest::Invoke(call(
+            client,
+            "auth.authorizeDeviceIdentity",
+            host,
+            authorize(&open),
+        )))
+        .await
+        .unwrap();
+    assert!(
+        matches!(rejected, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED")
+    );
+
+    let mut changed = call(client, "device.open", device, params.clone());
+    let original = authorize(&changed);
+    let operation = completed(
+        admin,
+        host,
+        call(admin, "auth.authorizeDeviceIdentity", host, original),
+    )
+    .await;
+    assert!(
+        matches!(operation.result, Some(ActionResult::DeviceIdentityGranted(grant)) if grant.open_request_id == changed.request_id)
+    );
+    let mut different = params.clone();
+    different["transportParams"]["url"] = json!(format!("{endpoint}/other"));
+    changed.params = serde_json::from_value(different).unwrap();
+    assert_eq!(run(changed).await, "PERMISSION_DENIED");
+
+    completed(
+        admin,
+        host,
+        call(
+            admin,
+            "auth.authorizeDeviceIdentity",
+            host,
+            authorize(&open),
+        ),
+    )
+    .await;
+    assert_eq!(run(open).await, "TLS_CLIENT_IDENTITY_UNAVAILABLE");
+    assert_eq!(
+        run(call(client, "device.open", device, params)).await,
+        "PERMISSION_DENIED"
+    );
+    assert!(
+        timeout(Duration::from_millis(150), listener.accept())
+            .await
+            .is_err()
+    );
+    println!(
+        "bundled_system_client_identity platform={} local_control_only=true endpoint_bound=true missing_system_identity_refused=true peer_connections=0",
+        std::env::consts::OS
+    );
 }
 
 async fn check_bundled_udp(
@@ -1820,7 +2111,7 @@ async fn connect_peer(listener: Option<&TcpListener>, endpoint: std::net::Socket
     }
 }
 
-async fn rfc2217_open_failure(
+async fn plugin_open_failure(
     client: &HostClient,
     host_target: &Target,
     device: &Target,

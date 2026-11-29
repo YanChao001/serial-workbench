@@ -11,6 +11,8 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   INVALID_SCRIPT_SOURCE: "trustedScript.limit",
   SCRIPT_EXECUTION_FAILED: "trustedScript.executionFailed",
   PLUGIN_TRANSPORT_OPEN_FAILED: "nativeError.pluginTransportOpenFailed",
+  TLS_CLIENT_IDENTITY_UNAVAILABLE: "nativeError.tlsClientIdentityUnavailable",
+  TLS_CLIENT_IDENTITY_UNUSED: "nativeError.tlsClientIdentityUnused",
   HOST_BUSY: "nativeError.hostBusy",
   BROWSER_CONNECTION_CLOSED: "workbench.hostUnavailable",
   BROWSER_ASSETS_UNAVAILABLE: "browserAccess.assetsUnavailable",

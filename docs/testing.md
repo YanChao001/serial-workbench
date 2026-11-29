@@ -143,4 +143,5 @@ Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑
 - [离线 UART 波形包](./acceptance.md#离线-uart-波形包diag-08)
 - [协议学习模式](./acceptance.md#协议学习模式proto-12fut-05)
 - <a name="host-软件验收"></a>[Host 软件场景](./acceptance.md#host-软件验收) · <a name="独立录制格式"></a>[独立录制格式](./acceptance.md#独立录制格式)
+- [WSS 服务器证书指纹](./acceptance.md#wss-服务器证书指纹net-08) · [专用 CA 导入](./acceptance.md#专用-ca-证书导入net-08) · [Windows 系统客户端身份](./acceptance.md#windows-系统客户端身份net-08sec-05)
 - <a name="m3-契约冻结"></a>[M3 契约冻结](./acceptance.md#m3-契约冻结) · <a name="安装与发行验收"></a>[安装与发行验收](./acceptance.md#安装与发行验收)
