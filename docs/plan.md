@@ -20,6 +20,8 @@ LOG-08 的只读回放控速、断点和单步随 #59 合入。Windows 从 `main
 
 UX-13 的 Windows 配对专项覆盖签名终端和图表加载期间切换语言。现行版本采用新语言，原签名 0.1.2 保持打开语言，四组均确认原读连接继续交付。隔离 Wry 就绪时序、其他适用平台和正式发行仍待验。 [视图语言切换](./acceptance.md#已打开视图的语言切换ux-13)
 
+NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换角色及监听恢复、IPv4 和 IPv6 四组回环，以及签名 TCP 和 RFC 2217 对端收发。原始候选、命令和收据见专项。跨机纯 IPv6、实际串口、其他适用平台和发行继续验收。 [IPv6 专项](./acceptance.md#ipv6-链路本地地址net-09)
+
 ### AUTO-04 接续点
 
 2026-11-28 从 `feature/recorded-command-sequence` 接续 AUTO-04。文件回执在 `32f880f5` 修复，随后同步 `main@d4bcfd94` 并复验拆分上传、确切回执、Windows 凭据槽和多项式规则共用的首方包。逐项状态以账本为准。 [PR #117](https://github.com/YanChao001/serial-workbench/pull/117) · [需求账本](./feature-status.json)

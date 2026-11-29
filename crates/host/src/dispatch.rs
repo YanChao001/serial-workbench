@@ -3650,7 +3650,11 @@ mod tests {
     async fn native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes() {
         use crate::node_runtime::{NodeRuntimeLimits, verify_node_runtime};
         use base64::{Engine, engine::general_purpose::STANDARD};
-        use std::{net::Ipv4Addr, path::Path, time::Duration};
+        use std::{
+            net::{Ipv4Addr, SocketAddr},
+            path::Path,
+            time::Duration,
+        };
         use tokio::{
             io::AsyncReadExt,
             net::{TcpListener, TcpStream},
@@ -3826,16 +3830,22 @@ mod tests {
 
                 grant(&device, vec!["device.modify".into()]);
                 let mut previous_epoch = None;
+                let scoped = crate::test_support::scoped_ipv6_test_endpoint();
+                let (bind, tcp_host) = scoped.as_ref().map_or(
+                    (SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), "127.0.0.1"),
+                    |(address, host)| (*address, host.as_str()),
+                );
                 for role in ["client", "server"] {
-                    let reserved = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-                    let endpoint = reserved.local_addr().unwrap();
+                    let reserved = TcpListener::bind(bind).await.unwrap();
+                    let mut endpoint = bind;
+                    endpoint.set_port(reserved.local_addr().unwrap().port());
                     let mut listener = Some(reserved);
                     if role == "server" {
                         drop(listener.take());
                     }
                     let opened = host.invoke(&actor, call(&device, "device.open", serde_json::json!({
                         "configuration": SerialConfiguration::default(),
-                        "transportParams": {"role":role,"host":"127.0.0.1","port":endpoint.port()},
+                        "transportParams": {"role":role,"host":tcp_host,"port":endpoint.port()},
                     }))).await.unwrap();
                     let ActionResult::Opened(opened) = settled(opened).await else {
                         panic!("Expected a live TCP session");
@@ -3871,7 +3881,7 @@ mod tests {
                     let closing = host.invoke(&actor, call(&session, "session.close", serde_json::json!({}))).await.unwrap();
                     settled(closing).await;
                     assert_eq!(timeout(wait, peer.read(&mut received)).await.unwrap().unwrap(), 0);
-                    eprintln!("bundled_tcp role={role} epoch={:?} peer_closed=true exact_bytes={}", opened.session_epoch, received.len());
+                    eprintln!("bundled_tcp role={role} scoped_ipv6={} epoch={:?} peer_closed=true exact_bytes={}", scoped.is_some(), opened.session_epoch, received.len());
                 }
             }
         }).await;

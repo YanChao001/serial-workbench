@@ -107,6 +107,19 @@ CLI 授权或撤权后按操作 ID 读到 `authorization_changed` 终态，再�
 
 在本机监听和远端路由输入中，IPv6 端点使用方括号和端口。链路本地地址须包含这台机器使用的数字接口索引，例如 `[fe80::1%12]:8022`。在接收端填写监听网卡的索引，在发起端填写通往对端的本地网卡索引，两台机器的索引可以不同。先核对缺失或为零的索引被拒绝，再使用各机实测索引检查端点和配对指纹。普通 IPv6 回环、ULA 和 IPv4 继续沿用现有格式。 [IPv6 区域索引](https://datatracker.ietf.org/doc/html/rfc4007#section-11) · [Rust 套接字地址](https://doc.rust-lang.org/std/net/struct.SocketAddrV6.html)
 
+同机链路本地专项运行 `node e2e/lan-route.mjs <Host> <CLI> <MCP> <新证据目录> --link-local '<本机 IPv6 地址%数字接口索引>'`。使用可用网卡的链路本地地址，由系统分配端口。恢复步骤通过停用并重开本轮 Host 的监听完成。Windows 的两种角色均通过，实际监听地址保留作用域，停用后套接字和 CLI 路由都拒绝连接，重开后沿用原配对身份、会话代次、TX 回执和 Raw 游标。两份本地 Raw 与相应远端 Raw 一致，两个自有进程正常退出。候选使用 `main@1dbb7d1b` 的同源应用程序，证据在 `.cache/ipv6-link-local/windows-scoped-initial/receipt.json`。
+
+同源 Windows 应用程序用 `--loopback-roles` 复验 IPv4 和 IPv6 的四种家族与角色组合。四个场景及两个进程的退出均通过，收据在 `.cache/ipv6-link-local/windows-loopback-roles/receipt.json`。
+
+签名 TCP 和 RFC 2217 专项可用 `SWB_TEST_LINK_LOCAL_IPV6=fe80::…%<数字接口索引>` 指定独立对端的本机 IPv6 地址。按[签名运行时与 SDK](#签名运行时与-sdk)准备固定 Node 和参考包夹具，再运行以下用例。
+
+```sh
+cargo test --locked --offline -j1 -p serial-workbench-host --lib native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes -- --ignored --nocapture
+cargo test --locked --offline -j1 -p serial-workbench-host --test client_parity native_node_dynamic_transport_rfc2217_requires_confirmed_serial_settings -- --ignored --nocapture
+```
+
+在 Windows 上，随包签名 TCP 的客户端与服务端均和独立对端逐字节核对 5 字节，关闭会话后对端读到 EOF。RFC 2217 使用签名参考包，核对波特率不匹配及静默对端会关闭连接、协商成功后读回 7 字节、重开后取得新会话代次。两项的链路本地和默认 IPv4 回归均通过。日志在 `.cache/ipv6-link-local/` 的 `windows-scoped-tcp.log`、`windows-loopback-tcp.log`、`windows-scoped-rfc2217-retry.log` 和 `windows-loopback-rfc2217.log`。
+
 在两台独立机器上互换角色，检查纯 IPv6 环境中的实际串口和链路本地地址。断开链路后核对未确认写入及旧会话的实际状态。链路恢复后显式打开同一配对路由，校验当前 Host 与会话代次，再从已知游标恢复观察。通过 TCP 和 RFC 2217 连接的 IPv6 收发分别保留对端和 Raw 证据。同机回环、作用域解析和独立 IPv6 套接字用例提供软件证据。两台 Windows 实机、USB 串口及安装验证继续按 M6 执行。
 
 活动跟随核对两个 Host 所见的活动编号和操作者一致。A 只能订阅获准会话的活动，B 收回共享后终止订阅。工作台按所选客户端定位共享会话和配置面板。
