@@ -1,0 +1,179 @@
+//! 固定 Node 验证实际签发的离线波形分析包。
+use super::*;
+use base64::{Engine, engine::general_purpose::STANDARD};
+
+const PACKAGE: &str = "swb.reference.uart-waveform";
+const INSPECT: &str = "swb.reference.uart-waveform.inspect";
+const DECODE: &str = "swb.reference.uart-waveform.decode";
+const VCD: &str = r#"$timescale 100ns $end
+$scope module instrument $end
+$var wire 1 ! RX $end
+$var wire 1 ? TX $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+1!
+1?
+$end
+#3
+0!
+#13
+1!
+#33
+0!
+#53
+1!
+#63
+0!
+#73
+1!
+#83
+0!
+#103
+1!
+#115
+0!
+#247
+1!
+#251
+"#;
+
+async fn execute(fixture: &Fixture, action: &str, params: Value) -> Operation {
+    let accepted = fixture
+        .invoke(
+            &fixture.client,
+            fixture.call(&fixture.client, &fixture.target, action, params),
+        )
+        .await;
+    fixture.wait(&fixture.client, &accepted.operation_id).await
+}
+
+#[tokio::test]
+#[ignore = "Requires SWB_TEST_SIGNED_UART_WAVEFORM and SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
+    let candidate = PathBuf::from(std::env::var_os("SWB_TEST_SIGNED_UART_WAVEFORM").unwrap());
+    let fixture = Fixture::connected(
+        vec![
+            "plugins.manage".into(),
+            "metadata.read".into(),
+            "content.read".into(),
+        ],
+        serial_workbench_host::device::DeviceService::virtual_opener(),
+    )
+    .await;
+    fixture.approve_test_source().await;
+    let path = fixture.dir.path().join("uart-waveform.zip");
+    std::fs::copy(candidate, &path).unwrap();
+    let installed = fixture
+        .install_archive(
+            &path,
+            json!({"kind":"trusted","source":"test-source","keyId":"test-key"}),
+        )
+        .await;
+    assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
+    let Some(ActionResult::NodePackageInstalled(package)) = installed.result else {
+        panic!("Expected the signed UART package");
+    };
+    assert_eq!(package.package.id.as_str(), PACKAGE);
+    assert!(
+        package.package.source_verified
+            && !package.package.enabled
+            && !package.package.execution_approved
+    );
+    let identity = json!({"id":PACKAGE, "archiveSha256":package.package.archive_sha256});
+    let trusted = fixture
+        .mutate(
+            &fixture.user,
+            "node.packages.confirmExecutionTrust",
+            identity.clone(),
+            package.revision.get(),
+        )
+        .await;
+    assert_eq!(trusted.state, OperationState::Succeeded, "{trusted:?}");
+    let Some(ActionResult::NodePackageChanged(trusted)) = trusted.result else {
+        panic!("Expected explicit execution trust");
+    };
+    let mut activation = identity;
+    activation["enabled"] = json!(true);
+    let enabled = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.setEnabled",
+            activation,
+            trusted.revision.get(),
+        )
+        .await;
+    assert_eq!(enabled.state, OperationState::Succeeded, "{enabled:?}");
+
+    let capture = STANDARD.encode(VCD);
+    let metadata = execute(
+        &fixture,
+        INSPECT,
+        json!({"format":"vcd","captureBase64":capture}),
+    )
+    .await;
+    assert_eq!(metadata.state, OperationState::Succeeded, "{metadata:?}");
+    let metadata = fixture.result(&fixture.client, &metadata).await;
+    assert_eq!(
+        metadata["channels"],
+        json!(["instrument.RX", "instrument.TX"])
+    );
+    assert_eq!(metadata["tickFs"], "100000000");
+    let vcd = execute(
+        &fixture,
+        DECODE,
+        json!({
+            "format":"vcd","captureBase64":capture,"rx":"instrument.RX","tx":"instrument.TX",
+            "uart":{"baud":"1000000","dataBits":8,"parity":"even","stopBits":"1","inverted":false}
+        }),
+    )
+    .await;
+    assert_eq!(vcd.state, OperationState::Succeeded, "{vcd:?}");
+    let decoded = fixture.result(&fixture.client, &vcd).await;
+    let frames = decoded["rx"]["events"].as_array().unwrap();
+    assert_eq!(frames.len(), 2);
+    assert_eq!(frames[0]["value"], 83);
+    assert_eq!(frames[0]["errors"], json!([]));
+    assert_eq!(frames[0]["bits"][0], json!({"tick":"8","level":"0"}));
+    assert_eq!(frames[0]["bits"][10], json!({"tick":"108","level":"1"}));
+    assert_eq!(
+        frames[1],
+        json!({
+            "kind":"break","startTick":"115","endTick":"247","startObserved":true,"endObserved":true
+        })
+    );
+    assert_eq!(decoded["tx"]["events"], json!([]));
+
+    let origin = 9_007_199_254_740_997u64;
+    let bits = "0110010101";
+    let levels = std::iter::once('1')
+        .chain(bits.chars().flat_map(|bit| std::iter::repeat_n(bit, 16)))
+        .chain(std::iter::repeat_n('1', 3));
+    let mut csv = String::from("Sample Number,RX,TX\n");
+    for (index, level) in levels.enumerate() {
+        use std::fmt::Write as _;
+        writeln!(&mut csv, "{},{level},1", origin + index as u64).unwrap();
+    }
+    let csv = execute(&fixture, DECODE, json!({
+        "format":"csv","captureBase64":STANDARD.encode(csv),"sampleRateHz":"1843200","rx":"RX","tx":"TX",
+        "uart":{"baud":"115200","dataBits":8,"parity":"none","stopBits":"1","inverted":false}
+    })).await;
+    assert_eq!(csv.state, OperationState::Succeeded, "{csv:?}");
+    let decoded = fixture.result(&fixture.client, &csv).await;
+    assert_eq!(decoded["clock"]["sampleRateHz"], "1843200");
+    assert_eq!(decoded["rx"]["events"][0]["startTick"], "9007199254740998");
+    assert_eq!(decoded["rx"]["events"][0]["endTick"], "9007199254741158");
+    assert_eq!(decoded["rx"]["events"][0]["value"], 83);
+    let malformed = execute(&fixture, INSPECT, json!({
+        "format":"csv","sampleRateHz":"1843200","captureBase64":STANDARD.encode("Sample,RX\n2,1\n1,0\n"),
+    })).await;
+    assert_eq!(malformed.state, OperationState::Failed, "{malformed:?}");
+    assert!(malformed.result.is_none() && malformed.error.is_some());
+
+    eprintln!(
+        "uart_waveform signed_archive={} vcd_decoded=53 parity=valid break=115..247 csv_decoded=53 csv_source=9007199254740998..9007199254741158 invalid_capture=rejected",
+        package.package.archive_sha256
+    );
+    let _profile = fixture.finish().await;
+}

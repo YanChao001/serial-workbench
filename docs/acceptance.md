@@ -834,6 +834,21 @@ Node reader 不依赖 Rust parser/SDK/IPC，扫描全部卷核对字节、索引
 
 录制的结构化文本导出复用 `capture.export`。运行 `cargo test --locked -p serial-workbench-host --lib capture::text_export` 和 `cargo test --locked -p serial-workbench-host --test capture_api_host`，核对源字节定位、跨记录编码、CSV 往返、冲突与源变更时的原件。桌面为 CSV 和 JSONL 分别选择文件，恢复目标单独登记。参数与操作可用性通过 `pnpm exec vitest run src/features/workbench/capture-tools.test.tsx` 复验。格式见[录制容器契约](./contracts/capture-container-v0.md)。
 
+### 离线 UART 波形包（DIAG-08）
+
+`swb.reference.uart-waveform.inspect` 接收 `format` 和原文件的 `captureBase64`。选 `csv` 时另传十进制字符串 `sampleRateHz`。支持 VCD 的一位数字变量、分层作用域和 `s` 至 `fs` 的 timescale，以及带表头的数字 CSV。按样本导出时首列用 `Sample Number`、`Sample Index` 或 `Sample`。按数字状态变化导出时首列用 `Time [s]`，支持精确十进制秒。保留 CSV 采样编号缺口、VCD 停止采集区间及 `X/Z`。单次输入上限为 384 KiB。
+
+`swb.reference.uart-waveform.decode` 在相同输入上增加 `rx`、`tx` 中至少一个通道名，以及 `uart`。`baud` 为十进制字符串，数据位可选 5–8，校验支持无、奇、偶、mark、space，停止位支持 `"1"`、`"1.5"`、`"2"`，`inverted` 控制极性。结果按方向报告起始位、数据位、校验位和停止位的采样 tick，并区分 BREAK、毛刺、校验或停止位错误、未知和截断。时钟描述中的每 tick 时长是 `tickFs / tickDivisor` 飞秒。每路最多返回 48 个区间，续页向同一输入传相应的 `rxAfter` 或 `txAfter`，值为上一页的 `nextTick`。
+
+运行 `pnpm plugin-sdk:fixture` 构建入口，再通过 `sign_reference_uart_waveform` 签发。参数依次为 `.cache/plugin-sdk/examples/reference-uart-waveform/main.mjs`、32 字节签名种子文件、新 ZIP、来源 ID 和密钥 ID。隔离测试使用 `test-source`、`test-key` 及 32 个值为 7 的字节。用绝对路径设置 `SWB_TEST_SIGNED_UART_WAVEFORM` 和[固定 Node 资源根](#签名运行时与-sdk)。
+
+```sh
+node --test scripts/reference-uart-waveform.test.mjs
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_uart_ -- --ignored --test-threads=1 --nocapture
+```
+
+Windows 固定 Node 专项 10 项通过，核对超过 JavaScript 安全整数的原样本编号、双向金样、非整数倍时钟、校验、BREAK、缺口和分页。签名 Host 专项 2 项通过，覆盖 M3 金样回归及实际安装、显式批准后调用新归档。VCD 解得 `0x53`、有效偶校验、位中心 `8` 和 `108`、BREAK `115..247`，采样 CSV 解得 `0x53`、原始范围 `9007199254740998..9007199254741158`，倒序 CSV 得到拒绝。实际测试归档 SHA-256 为 `c6ce217567fd5e4928f3d867f82662e6f1ced20b5e2cdab5dd73ad06820b33c9`。日志放在 `.cache/uart-waveform/`。工作台导入与位级呈现、随包交付和实测捕获按各自范围验收。
+
 ## M3 契约冻结
 
 以至少两个仅使用公开 SDK 的参考插件验证终端、协议事务、长脚本、网络和独占工具交接、合成 UART 波形及图表离屏导出。核对 schema 与类型、获准入口的结果、revision/epoch、撤权、取消、unknown、写盘恢复及未来格式。完成不兼容版本拒绝、实际 MCP 产品客户端、正式 Node 离线包、后台整套升级和故障回收后冻结 v1。

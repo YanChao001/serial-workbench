@@ -14,7 +14,9 @@ PROTO-12、FUT-05 的真实配对回放收据位于 `.cache/protocol-learning/pa
 
 AUTO-04 的 Windows 切片随 #117 合入 `main@9c357018`。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
 
-FUT-07 与 IO-15 的候选在 `feature/host-plugin-marketplace@b3557275`，公开目录待正式发行身份、公开评分及 HTTPS 端点。
+FUT-07 与 IO-15 的本机候选保留在 `feature/host-plugin-marketplace@b3557275`。该分支已复验静态发布整理、隔离 HTTPS 安装和 IO-15 回环，收据在 `.cache/host-marketplace/publication/candidate-receipt.json`。正式发行身份、公开评分和 HTTPS 端点具备后，在该候选接续公开目录验收。独立原生、跨平台和实机仍按各自环境验收。
+
+当前从同步主线 `main@1dbb7d1b` 切到 `feature/uart-waveform-import`，接续 DIAG-08 的 M5 离线分析。已实现签名 Node 包的 VCD 和数字 CSV 导入、双路位级解码、校验、BREAK 和原样本定位。Windows 固定 Node 测试 10 项、签名 Host 专项 2 项通过，证据放在 `.cache/uart-waveform/`。工作台的文件选择、时间轴、双路结果、随包交付及实测捕获继续验收。 [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
 
 LOG-08 的只读回放控速、断点和单步随 #59 合入。Windows 从 `main@1dbb7d1b` 复验 39 项 Host、19 项面板单测和 10 项无头 Chromium，含真实 Host 的 Virtual Echo 录制与独立 Raw 回放。隔离原生文件选取、其他适用平台、实际串口源和发行仍待验。 [只读回放控制](./acceptance.md#只读回放控制)
 
@@ -69,7 +71,7 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. AUTO-04 在当前分支复验重签的首方自动化包、实际前版升级和文件与凭据混合序列。PROTO-16 按专项补齐剩余适用验收。 [手工发送录制专项](./acceptance.md#手工发送录制auto-04) · [字段标定专项](./acceptance.md#字段标定proto-16)
+1. 继续现行 DIAG-08 离线 UART 波形解码。完成工作台文件导入、位级显示和适用软件验收，实时仪器按 FUT-09 接续。 [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 

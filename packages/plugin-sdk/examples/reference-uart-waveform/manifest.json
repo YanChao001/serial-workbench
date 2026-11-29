@@ -1,0 +1,508 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.uart-waveform",
+  "version": "0.1.0",
+  "displayName": "UART Waveform Analysis",
+  "description": "Inspect and decode offline VCD and digital CSV UART captures",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [],
+    "executionPurposes": ["uart-waveform-analysis"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.reference.uart-waveform.inspect",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "format": {
+              "type": "string",
+              "enum": ["vcd", "csv"]
+            },
+            "captureBase64": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 524288
+            },
+            "sampleRateHz": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
+          },
+          "required": ["format", "captureBase64"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["vcd", "sampleCsv", "timeCsv"]
+            },
+            "startTick": {
+              "type": "string",
+              "pattern": "^-?[0-9]{1,36}$"
+            },
+            "endTick": {
+              "type": "string",
+              "pattern": "^-?[0-9]{1,36}$"
+            },
+            "tickFs": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            },
+            "tickDivisor": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            },
+            "sampleRateHz": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            },
+            "channels": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "startTick",
+            "endTick",
+            "tickFs",
+            "tickDivisor",
+            "channels"
+          ],
+          "additionalProperties": false
+        },
+        "targetKinds": ["host"],
+        "executionLocation": "resource_host",
+        "permissions": [],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench"
+        }
+      },
+      {
+        "actionId": "swb.reference.uart-waveform.decode",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "format": {
+              "type": "string",
+              "enum": ["vcd", "csv"]
+            },
+            "captureBase64": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 524288
+            },
+            "sampleRateHz": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            },
+            "rx": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "tx": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "rxAfter": {
+              "type": "string",
+              "pattern": "^-?[0-9]{1,36}$"
+            },
+            "txAfter": {
+              "type": "string",
+              "pattern": "^-?[0-9]{1,36}$"
+            },
+            "uart": {
+              "type": "object",
+              "properties": {
+                "baud": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                },
+                "dataBits": {
+                  "type": "integer",
+                  "enum": [5, 6, 7, 8]
+                },
+                "parity": {
+                  "type": "string",
+                  "enum": ["none", "even", "odd", "mark", "space"]
+                },
+                "stopBits": {
+                  "type": "string",
+                  "enum": ["1", "1.5", "2"]
+                },
+                "inverted": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "baud",
+                "dataBits",
+                "parity",
+                "stopBits",
+                "inverted"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": ["format", "captureBase64", "uart"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "clock": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["vcd", "sampleCsv", "timeCsv"]
+                },
+                "startTick": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]{1,36}$"
+                },
+                "endTick": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]{1,36}$"
+                },
+                "tickFs": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                },
+                "tickDivisor": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                },
+                "sampleRateHz": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                },
+                "channels": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 64,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "startTick",
+                "endTick",
+                "tickFs",
+                "tickDivisor",
+                "channels"
+              ],
+              "additionalProperties": false
+            },
+            "rx": {
+              "type": "object",
+              "properties": {
+                "events": {
+                  "type": "array",
+                  "maxItems": 48,
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "startTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "endTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "kind": {
+                            "const": "break"
+                          },
+                          "startObserved": {
+                            "type": "boolean"
+                          },
+                          "endObserved": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "startTick",
+                          "endTick",
+                          "kind",
+                          "startObserved",
+                          "endObserved"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "startTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "endTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "kind": {
+                            "const": "glitch"
+                          }
+                        },
+                        "required": ["startTick", "endTick", "kind"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "startTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "endTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "kind": {
+                            "const": "frame"
+                          },
+                          "bits": {
+                            "type": "array",
+                            "minItems": 7,
+                            "maxItems": 12,
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "tick": {
+                                  "type": "string",
+                                  "pattern": "^-?[0-9]{1,36}$"
+                                },
+                                "level": {
+                                  "type": "string",
+                                  "enum": ["0", "1", "x"]
+                                }
+                              },
+                              "required": ["tick", "level"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "value": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          "errors": {
+                            "type": "array",
+                            "maxItems": 4,
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "truncated",
+                                "parity",
+                                "framing"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "startTick",
+                          "endTick",
+                          "kind",
+                          "bits",
+                          "errors"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "nextTick": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]{1,36}$"
+                }
+              },
+              "required": ["events"],
+              "additionalProperties": false
+            },
+            "tx": {
+              "type": "object",
+              "properties": {
+                "events": {
+                  "type": "array",
+                  "maxItems": 48,
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "startTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "endTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "kind": {
+                            "const": "break"
+                          },
+                          "startObserved": {
+                            "type": "boolean"
+                          },
+                          "endObserved": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "startTick",
+                          "endTick",
+                          "kind",
+                          "startObserved",
+                          "endObserved"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "startTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "endTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "kind": {
+                            "const": "glitch"
+                          }
+                        },
+                        "required": ["startTick", "endTick", "kind"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "startTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "endTick": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]{1,36}$"
+                          },
+                          "kind": {
+                            "const": "frame"
+                          },
+                          "bits": {
+                            "type": "array",
+                            "minItems": 7,
+                            "maxItems": 12,
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "tick": {
+                                  "type": "string",
+                                  "pattern": "^-?[0-9]{1,36}$"
+                                },
+                                "level": {
+                                  "type": "string",
+                                  "enum": ["0", "1", "x"]
+                                }
+                              },
+                              "required": ["tick", "level"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "value": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 255
+                          },
+                          "errors": {
+                            "type": "array",
+                            "maxItems": 4,
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "unknown",
+                                "truncated",
+                                "parity",
+                                "framing"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "startTick",
+                          "endTick",
+                          "kind",
+                          "bits",
+                          "errors"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "nextTick": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]{1,36}$"
+                }
+              },
+              "required": ["events"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["clock"],
+          "additionalProperties": false
+        },
+        "targetKinds": ["host"],
+        "executionLocation": "resource_host",
+        "permissions": [],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench"
+        }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}
