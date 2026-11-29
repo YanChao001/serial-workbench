@@ -1,5 +1,11 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import type { Call, Operation, Target } from "@serial-workbench/contracts";
+import {
+  validateTransferReadbackResult,
+  type Call,
+  type Operation,
+  type Target,
+  type TransferReadbackResult,
+} from "@serial-workbench/contracts";
 import type { Translate } from "@/i18n/translate";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -22,6 +28,7 @@ export const zmodemArmReceive = "swb.builtin.file-protocol.zmodem-arm-receive";
 export const asciiSend = "swb.builtin.file-protocol.ascii-send";
 export const kermitSend = "swb.builtin.file-protocol.kermit-send";
 export const kermitReceive = "swb.builtin.file-protocol.kermit-receive";
+export const verifyReadback = "swb.builtin.file-protocol.verify-readback";
 
 const actions = {
   xmodem: [xmodemSend, xmodemReceive],
@@ -29,6 +36,7 @@ const actions = {
   zmodem: [zmodemSend, zmodemReceive, zmodemArmReceive],
   ascii: [asciiSend],
   kermit: [kermitSend, kermitReceive],
+  readback: [verifyReadback],
 };
 const protocolActions = Object.values(actions).flat();
 
@@ -47,7 +55,7 @@ export type FileProtocolProps = {
   cancel?: (operation: Operation, signal?: AbortSignal) => Promise<void>;
 };
 
-function sameSession(operation: Operation, target: Target | undefined) {
+export function sameSession(operation: Operation, target: Target | undefined) {
   return (
     target !== undefined &&
     operation.target.hostId === target.hostId &&
@@ -70,7 +78,11 @@ export function useFileProtocolTask(
   kind: keyof typeof actions,
 ) {
   const [submitted, setSubmitted] = useState<Operation>();
-  const [outcome, setOutcome] = useState<{ id: string; text: string }>();
+  const [outcome, setOutcome] = useState<{
+    id: string;
+    text: string;
+    readback?: TransferReadbackResult;
+  }>();
   const work = useToolAction((error) =>
     operationText.failure(nativeErrorCode(error)),
   );
@@ -150,6 +162,20 @@ export function useFileProtocolTask(
           ? parseU64(value.resumedFrom)
           : undefined;
       let text = t("workbench.xmodem.receiptUnavailable");
+      if (kind === "readback" && validateTransferReadbackResult(value)) {
+        if (!signal.aborted) {
+          setOutcome({
+            id: key,
+            text: t(
+              value.outcome === "matched"
+                ? "workbench.readback.matched"
+                : "workbench.readback.mismatch",
+            ),
+            readback: value,
+          });
+        }
+        return;
+      }
       if (kind === "ascii") {
         const bytes = hasBytes
           ? formatByteSize(String(value.dataBytes))
@@ -248,7 +274,9 @@ export function useFileProtocolTask(
     if (!target || busy || !actions[kind].includes(actionId)) return;
     void work.run(async (signal) => {
       const startEventSeq =
-        kind === "ascii" ? undefined : await readCursor(signal);
+        kind === "ascii" || kind === "readback"
+          ? undefined
+          : await readCursor(signal);
       signal.throwIfAborted();
       const accepted = await host.invoke(
         {
@@ -272,6 +300,7 @@ export function useFileProtocolTask(
     operation,
     active,
     busy,
+    readback: outcome?.id === operationId ? outcome?.readback : undefined,
     text:
       outcome?.id === operationId && outcome
         ? outcome.text

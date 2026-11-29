@@ -76,13 +76,16 @@ impl FileService {
         actor: &AuthenticatedActor,
     ) -> HostResult<()> {
         use crate::node_packages::{
-            XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE,
-            ZMODEM_RECEIVE, ZMODEM_SEND,
+            KERMIT_RECEIVE, KERMIT_SEND, VERIFY_READBACK, XMODEM_RECEIVE, XMODEM_SEND,
+            YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE, ZMODEM_SEND,
         };
         let action = operation.action_id.as_str();
         if !matches!(
             action,
-            XMODEM_SEND
+            KERMIT_SEND
+                | KERMIT_RECEIVE
+                | VERIFY_READBACK
+                | XMODEM_SEND
                 | XMODEM_RECEIVE
                 | YMODEM_SEND
                 | YMODEM_RECEIVE
@@ -96,6 +99,15 @@ impl FileService {
             return Err(denied());
         }
         let params = params.ok_or_else(denied)?;
+        if action == VERIFY_READBACK {
+            let params = crate::transfer_readback::decode::<TransferReadbackParams>(params)?;
+            let comparison =
+                crate::transfer_readback::bind(&self.store, actor.id(), &operation.target, params)?;
+            for file in comparison.files {
+                self.require_inspection_reference(&file, actor, "content.read")?;
+            }
+            return Ok(());
+        }
         if action == YMODEM_SEND {
             let params: YmodemSendParams =
                 serde_json::from_value(serde_json::to_value(params).map_err(|_| invalid())?)
@@ -115,15 +127,15 @@ impl FileService {
             return self.require_reference(&params.target_ref, actor, "workspace.modify");
         }
         let field = match action {
-            XMODEM_SEND | ZMODEM_SEND => "sourceRef",
-            XMODEM_RECEIVE => "targetRef",
+            KERMIT_SEND | XMODEM_SEND | ZMODEM_SEND => "sourceRef",
+            KERMIT_RECEIVE | XMODEM_RECEIVE => "targetRef",
             _ => "directoryRef",
         };
         let value = params.get(field).ok_or_else(denied)?;
         let file: ObjectRef =
             serde_json::from_value(serde_json::to_value(value).map_err(|_| invalid())?)
                 .map_err(|_| invalid())?;
-        if matches!(action, XMODEM_SEND | ZMODEM_SEND) {
+        if matches!(action, KERMIT_SEND | XMODEM_SEND | ZMODEM_SEND) {
             self.require_inspection_reference(&file, actor, "content.read")
         } else {
             self.require_reference(&file, actor, "workspace.modify")

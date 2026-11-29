@@ -7,15 +7,17 @@ use crate::{
     },
     node_backend::{RegisteredHandler, TaskRawFuture, TaskRawPage, TaskRawResult},
     node_packages::{
-        ASCII_SEND, KERMIT_RECEIVE, KERMIT_SEND, XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE,
-        YMODEM_SEND, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE, ZMODEM_SEND,
+        ASCII_SEND, KERMIT_RECEIVE, KERMIT_SEND, VERIFY_READBACK, XMODEM_RECEIVE, XMODEM_SEND,
+        YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE, ZMODEM_SEND,
     },
+    transfer_readback::{self, ReadbackFiles},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::{collections::HashSet, io::Write};
 
 enum Intent {
     Send(ObjectRef),
+    VerifyReadback(ReadbackFiles),
     Receive {
         reference: ObjectRef,
         maximum: U64,
@@ -74,6 +76,24 @@ impl ProtocolFileAccess {
         binding: &RegisteredHandler,
     ) -> HostResult<Option<Arc<Self>>> {
         let (intent, start) = match call.action_id.as_str() {
+            VERIFY_READBACK => {
+                if !crate::node_packages::is_current_file_protocol_archive(
+                    binding.package(),
+                    binding.archive_sha256(),
+                ) {
+                    return Err(denied());
+                }
+                let params: TransferReadbackParams = decode(&call.params)?;
+                host.inner
+                    .auth
+                    .require(actor, "metadata.read", &call.target)?;
+                host.inner
+                    .auth
+                    .require(actor, "content.read", &call.target)?;
+                let files =
+                    transfer_readback::bind(&host.inner.store, actor.id(), &call.target, params)?;
+                (Intent::VerifyReadback(files), None)
+            }
             KERMIT_SEND => {
                 let params: KermitSendParams = decode(&call.params)?;
                 if params.name.len() > KERMIT_FILE_NAME_MAX_BYTES {
@@ -201,6 +221,11 @@ impl ProtocolFileAccess {
         let files = &host.inner.files;
         let bindings = match &intent {
             Intent::Send(reference) => vec![(reference, "content.read")],
+            Intent::VerifyReadback(verification) => verification
+                .files
+                .iter()
+                .map(|source| (source, "content.read"))
+                .collect(),
             Intent::Receive { reference, .. } | Intent::BatchReceive(reference) => {
                 vec![(reference, "workspace.modify")]
             }
@@ -230,10 +255,10 @@ impl ProtocolFileAccess {
                 files.authorization_target(reference, actor, permission)?,
             ));
         }
-        let mut required = vec![
-            ("device.modify", &call.target),
-            ("content.read", &call.target),
-        ];
+        let mut required = vec![("content.read", &call.target)];
+        if !matches!(&intent, Intent::VerifyReadback(_)) {
+            required.push(("device.modify", &call.target));
+        }
         required.extend(
             path_targets
                 .iter()
@@ -303,11 +328,14 @@ impl ProtocolFileAccess {
             let lease_owner = self.clone();
             let check = Arc::new(move || {
                 authority.check()?;
-                lease_owner
-                    .host
-                    .inner
-                    .sessions
-                    .require_live_file_protocol(&lease_owner.session, &root)
+                if !matches!(&lease_owner.intent, Intent::VerifyReadback(_)) {
+                    lease_owner
+                        .host
+                        .inner
+                        .sessions
+                        .require_live_file_protocol(&lease_owner.session, &root)?;
+                }
+                Ok(())
             });
             let read_authority = check.clone();
             let response = blocking(move || {
@@ -390,8 +418,12 @@ impl ProtocolFileAccess {
                 }
             }
             Request::SelectSource { ordinal } => {
-                let Intent::BatchSend(sources) = &self.intent else {
-                    return Err(denied());
+                let (sources, expected) = match &self.intent {
+                    Intent::BatchSend(sources) => (sources.as_slice(), None),
+                    Intent::VerifyReadback(comparison) => {
+                        (comparison.files.as_slice(), Some(&comparison.lengths))
+                    }
+                    _ => return Err(denied()),
                 };
                 let ordinal = usize::try_from(ordinal.get()).map_err(|_| invalid())?;
                 let reference = sources.get(ordinal).ok_or_else(invalid)?;
@@ -415,6 +447,12 @@ impl ProtocolFileAccess {
                 }
                 let file = self.open_source(reference, &check)?;
                 let length = file.len();
+                if expected.is_some_and(|sizes| sizes[ordinal].get() != length) {
+                    return Err(HostError::new(
+                        "REFERENCE_CHANGED",
+                        "File length does not match the transfer evidence",
+                    ));
+                }
                 if length > YMODEM_BATCH_MAX_BYTES - state.batch_bytes {
                     return Err(limit());
                 }

@@ -1583,6 +1583,22 @@ export const en = {
   "workbench.tools.editedWhileSaving": "New changes need saving",
   "workbench.tools.transferOptions": "File transfer options",
   "workbench.xmodem.raw": "Raw stream",
+  "workbench.readback.tab": "Verify",
+  "workbench.readback.verify": "Verify readback",
+  "workbench.readback.sent": "Kermit send",
+  "workbench.readback.received": "Device readback",
+  "workbench.readback.algorithm": "Digest algorithm",
+  "workbench.readback.unavailable":
+    "Open the original byte-stream session to verify the readback.",
+  "workbench.readback.hint":
+    "Complete a Kermit send, then receive the stored file from the device in the same session.",
+  "workbench.readback.notAvailable":
+    "Select a confirmed Kermit send and a later device readback from the same session.",
+  "workbench.readback.matched": "The readback matches the complete sent file.",
+  "workbench.readback.mismatch":
+    "The readback differs from the complete sent file.",
+  "workbench.readback.originalDigest": "Original file · {bytes}",
+  "workbench.readback.deviceDigest": "Device readback file · {bytes}",
   "workbench.kermit.startSend": "Send with Kermit",
   "workbench.kermit.startReceive": "Receive with Kermit",
   "workbench.kermit.unavailable": "Open a writable byte stream to use Kermit.",

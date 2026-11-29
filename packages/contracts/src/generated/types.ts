@@ -6510,6 +6510,31 @@ export type ToolHandoffResult_Serialize = {
   ownershipUnconfirmed: boolean;
 };
 
+export type TransferDigestAlgorithm = "md5" | "sha256" | "crc32";
+
+export type TransferDigestSummary = {
+  bytes: U64;
+  digest: string;
+};
+
+export type TransferReadbackOutcome = "matched" | "mismatch";
+
+export type TransferReadbackParams = {
+  sendOperationId: Id;
+  readbackOperationId: Id;
+  algorithm: TransferDigestAlgorithm;
+};
+
+export type TransferReadbackResult = {
+  outcome: TransferReadbackOutcome;
+  algorithm: TransferDigestAlgorithm;
+  sendOperationId: Id;
+  readbackOperationId: Id;
+  offset: U64;
+  original: TransferDigestSummary;
+  readback: TransferDigestSummary;
+};
+
 export type TransformReference = {
   id: Id;
   version: string;

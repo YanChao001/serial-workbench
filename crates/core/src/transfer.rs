@@ -11,6 +11,48 @@ pub const ASCII_MAX_BYTES_PER_SECOND: u64 = 65_536;
 pub const ASCII_MAX_LINE_DELAY_MS: u64 = 5_000;
 pub const KERMIT_FILE_NAME_MAX_BYTES: usize = 64;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TransferDigestAlgorithm {
+    Md5,
+    Sha256,
+    Crc32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TransferReadbackParams {
+    pub send_operation_id: Id,
+    pub readback_operation_id: Id,
+    pub algorithm: TransferDigestAlgorithm,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TransferReadbackOutcome {
+    Matched,
+    Mismatch,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TransferDigestSummary {
+    pub bytes: U64,
+    pub digest: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TransferReadbackResult {
+    pub outcome: TransferReadbackOutcome,
+    pub algorithm: TransferDigestAlgorithm,
+    pub send_operation_id: Id,
+    pub readback_operation_id: Id,
+    pub offset: U64,
+    pub original: TransferDigestSummary,
+    pub readback: TransferDigestSummary,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KermitSendParams {

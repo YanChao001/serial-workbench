@@ -53,6 +53,9 @@ export function operationText(
       "auth.authenticate": t("workbench.operation.authorize"),
       "transfer.file": t("workbench.tools.sendFile"),
       "swb.builtin.file-protocol.ascii-send": t("workbench.ascii.startSend"),
+      "swb.builtin.file-protocol.verify-readback": t(
+        "workbench.readback.verify",
+      ),
       "swb.builtin.file-protocol.kermit-send": t("workbench.kermit.startSend"),
       "swb.builtin.file-protocol.kermit-receive": t(
         "workbench.kermit.startReceive",

@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.builtin.file-protocol",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "displayName": "Serial File Protocols",
-  "description": "Transfer registered files using ASCII, Kermit, XMODEM, YMODEM or ZMODEM.",
+  "description": "Transfer registered files with ASCII, Kermit, XMODEM, YMODEM or ZMODEM, and compare a confirmed Kermit send with its device readback.",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE"],
   "hostProtocolVersion": "0.1",
@@ -1237,6 +1237,107 @@
         "targetKinds": ["session"],
         "executionLocation": "resource_host",
         "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "fileTransfer"
+        }
+      },
+      {
+        "actionId": "swb.builtin.file-protocol.verify-readback",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sendOperationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "readbackOperationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "algorithm": {
+              "type": "string",
+              "enum": ["md5", "sha256", "crc32"]
+            }
+          },
+          "required": ["sendOperationId", "readbackOperationId", "algorithm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "enum": ["matched", "mismatch"]
+            },
+            "algorithm": {
+              "type": "string",
+              "enum": ["md5", "sha256", "crc32"]
+            },
+            "sendOperationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "readbackOperationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "offset": {
+              "const": "0"
+            },
+            "original": {
+              "type": "object",
+              "properties": {
+                "bytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^([0-9a-f]{8}|[0-9a-f]{32}|[0-9a-f]{64})$"
+                }
+              },
+              "required": ["bytes", "digest"],
+              "additionalProperties": false
+            },
+            "readback": {
+              "type": "object",
+              "properties": {
+                "bytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^([0-9a-f]{8}|[0-9a-f]{32}|[0-9a-f]{64})$"
+                }
+              },
+              "required": ["bytes", "digest"],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "outcome",
+            "algorithm",
+            "sendOperationId",
+            "readbackOperationId",
+            "offset",
+            "original",
+            "readback"
+          ],
+          "additionalProperties": false
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read"],
         "stateScopes": [],
         "eventTypes": [],
         "cancellation": "cooperative",

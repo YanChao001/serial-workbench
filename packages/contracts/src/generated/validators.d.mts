@@ -336,6 +336,11 @@ import type {
   Timestamp,
   ToolHandoffParams,
   ToolHandoffResult,
+  TransferDigestAlgorithm,
+  TransferDigestSummary,
+  TransferReadbackOutcome,
+  TransferReadbackParams,
+  TransferReadbackResult,
   TransformReference,
   TransportCapabilities,
   TransportSemantics,
@@ -1258,6 +1263,21 @@ export declare function validateToolHandoffParams(
 export declare function validateToolHandoffResult(
   value: unknown,
 ): value is ToolHandoffResult;
+export declare function validateTransferDigestAlgorithm(
+  value: unknown,
+): value is TransferDigestAlgorithm;
+export declare function validateTransferDigestSummary(
+  value: unknown,
+): value is TransferDigestSummary;
+export declare function validateTransferReadbackOutcome(
+  value: unknown,
+): value is TransferReadbackOutcome;
+export declare function validateTransferReadbackParams(
+  value: unknown,
+): value is TransferReadbackParams;
+export declare function validateTransferReadbackResult(
+  value: unknown,
+): value is TransferReadbackResult;
 export declare function validateTransformReference(
   value: unknown,
 ): value is TransformReference;
