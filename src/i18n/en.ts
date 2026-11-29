@@ -7,6 +7,42 @@ export const en = {
   ...enRecovery,
   ...enShell,
   "nav.plugins": "Plugins",
+  "plugins.market.title": "Plugin market",
+  "plugins.market.searchLabel": "Search plugins",
+  "plugins.market.search": "Search",
+  "plugins.market.more": "Load more",
+  "plugins.market.searching": "Searching the plugin market…",
+  "plugins.market.empty": "No matching plugins.",
+  "plugins.market.unconfigured":
+    "A market source has not been configured for this Host.",
+  "plugins.market.searchError":
+    "Could not load the market. Try searching again.",
+  "plugins.market.changed":
+    "The catalog has changed. Search again to get the current versions.",
+  "plugins.market.rating": "{score} / 5 ({count})",
+  "plugins.market.observed": "Rating as of {date}",
+  "plugins.market.discussion": "View discussion",
+  "plugins.market.discussionError": "Could not open the discussion.",
+  "plugins.market.details": "Details",
+  "plugins.market.version": "Available version",
+  "plugins.market.installedVersion": "Installed {version}",
+  "plugins.market.installVersion": "Install {version}",
+  "plugins.market.installedArchive": "This release is installed.",
+  "plugins.market.source": "Publisher {source} / {key}",
+  "plugins.market.fingerprint": "Public key fingerprint {digest}",
+  "plugins.market.sourceRequired":
+    "Trust this exact publisher key in Manage sources before installing.",
+  "plugins.market.submitting": "Submitting installation…",
+  "plugins.market.installing":
+    "Downloading and verifying the selected release…",
+  "plugins.market.stop": "Cancel installation",
+  "plugins.market.stopping": "Waiting for installation to stop…",
+  "plugins.market.cancelled": "Installation canceled.",
+  "plugins.market.cancelError":
+    "Could not request cancellation. The installation is still being tracked.",
+  "plugins.market.installError":
+    "Could not install the selected release. Verify its source and search again.",
+  "plugins.market.installed": "Installed {name} {version}.",
   "plugins.installed": "Installed",
   "plugins.empty": "No plugins installed yet",
   "plugins.emptyDescription":

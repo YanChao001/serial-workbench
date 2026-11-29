@@ -7,6 +7,12 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
+import type {
+  NodeMarketInstallParams,
+  Operation,
+} from "@serial-workbench/contracts";
+import { HostRequestError } from "@serial-workbench/host-client";
+import type { MessageKey } from "@/i18n/zh-CN";
 import { useLocation } from "react-router-dom";
 import { statisticsPackage } from "@/features/plugins/analysis-report";
 import type { NodePackageSourceKey } from "@serial-workbench/contracts";
@@ -32,9 +38,14 @@ import {
 import { useNativeResource } from "@/hooks/use-native-resource";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
-import { hostApplyNodeIntent, type LocalNodeIntent } from "@/lib/tauri";
+import {
+  hostApplyNodeIntent,
+  hostCancelNodeMarketInstall,
+  type LocalNodeIntent,
+} from "@/lib/tauri";
 import type { HostConnection } from "@/lib/host-client";
 import { PluginError } from "@/features/plugins/plugin-error";
+import { PluginMarket } from "@/features/plugins/plugin-market";
 import { PackageDetails } from "@/features/plugins/package-details";
 import { SourceForm } from "@/features/plugins/source-form";
 import {
@@ -73,6 +84,12 @@ function sourceLabel(key: NodePackageSourceKey, keys: NodePackageSourceKey[]) {
     : key.source;
 }
 
+type MarketInstallation =
+  | { phase: "submitting" | "cancelled" }
+  | { phase: "running"; operation: Operation; cancelError?: unknown }
+  | { phase: "stopping"; operation: Operation }
+  | { phase: "installed"; name: string; version: string };
+
 function PluginManager({ connection }: { connection: HostConnection }) {
   const { t } = useI18n();
   const { pickFile, waitForOperation } = useHost();
@@ -80,9 +97,13 @@ function PluginManager({ connection }: { connection: HostConnection }) {
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
-  const [actionErrorMessage, setActionErrorMessage] = useState<
-    "plugins.installError" | "plugins.actionError"
-  >("plugins.actionError");
+  const [actionErrorMessage, setActionErrorMessage] = useState<MessageKey>(
+    "plugins.actionError",
+  );
+  const [marketInstallation, setMarketInstallation] =
+    useState<MarketInstallation>();
+  const sourceButton = useRef<HTMLButtonElement>(null);
+  const marketStatus = useRef<HTMLParagraphElement>(null);
   const [installOpen, setInstallOpen] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [installedName, setInstalledName] = useState<string | null>(null);
@@ -131,7 +152,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
 
   async function run(
     prepare: (signal: AbortSignal) => Promise<LocalNodeIntent | null>,
-    isInstall = false,
+    purpose: "manage" | "localInstall" | "marketInstall" = "manage",
   ) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || running.current || blocked) return;
@@ -140,8 +161,15 @@ function PluginManager({ connection }: { connection: HostConnection }) {
     setActionError(null);
     setInstalledName(null);
     setActionErrorMessage(
-      isInstall ? "plugins.installError" : "plugins.actionError",
+      purpose === "marketInstall"
+        ? "plugins.market.installError"
+        : purpose === "localInstall"
+          ? "plugins.installError"
+          : "plugins.actionError",
     );
+    if (purpose === "marketInstall") {
+      setMarketInstallation({ phase: "submitting" });
+    }
     let submitted = false;
     try {
       const intent = await prepare(signal);
@@ -150,9 +178,14 @@ function PluginManager({ connection }: { connection: HostConnection }) {
       submitted = true;
       const initial = await hostApplyNodeIntent(connection.generation, intent);
       signal.throwIfAborted();
+      if (intent.kind === "marketInstall") {
+        if (initial.actionId !== "node.market.install")
+          throw new ContractValidationError();
+        setMarketInstallation({ phase: "running", operation: initial });
+      }
       const completed = await waitForOperation(initial, signal);
       const expected =
-        intent.kind === "install"
+        intent.kind === "install" || intent.kind === "marketInstall"
           ? "node_package_installed"
           : intent.kind === "uninstall"
             ? "node_package_uninstalled"
@@ -163,13 +196,41 @@ function PluginManager({ connection }: { connection: HostConnection }) {
         throw new ContractValidationError();
       if (completed.result.kind === "node_package_installed") {
         const plugin = completed.result.value.package;
+        const name = plugin.displayName ?? t("plugins.unnamed");
+        if (intent.kind === "marketInstall") {
+          if (
+            plugin.id !== intent.params.packageId ||
+            plugin.version !== intent.params.version ||
+            plugin.archiveSha256 !== intent.params.archiveSha256
+          )
+            throw new ContractValidationError();
+          setMarketInstallation({
+            phase: "installed",
+            name,
+            version: plugin.version,
+          });
+        }
         setActiveId(plugin.id);
-        setInstalledName(plugin.displayName ?? t("plugins.unnamed"));
+        setInstalledName(name);
       }
       if (intent.kind === "approveSource")
         setSourceFormEpoch((epoch) => epoch + 1);
     } catch (reason) {
-      if (!signal.aborted) setActionError(reason);
+      if (!signal.aborted) {
+        if (purpose === "marketInstall") {
+          if (
+            reason instanceof HostRequestError &&
+            reason.code === "CANCELLED"
+          ) {
+            setMarketInstallation({ phase: "cancelled" });
+          } else {
+            setMarketInstallation(undefined);
+            setActionError(reason);
+          }
+        } else {
+          setActionError(reason);
+        }
+      }
     } finally {
       if (!signal.aborted && submitted) await reload();
       running.current = false;
@@ -203,8 +264,93 @@ function PluginManager({ connection }: { connection: HostConnection }) {
             : { kind: "local" },
         },
       };
-    }, true);
+    }, "localInstall");
   }
+
+  function installFromMarket(params: NodeMarketInstallParams) {
+    if (!installed) return;
+    const expectedRevision = installed.revision;
+    void run(
+      async () => ({ kind: "marketInstall", expectedRevision, params }),
+      "marketInstall",
+    );
+  }
+
+  async function cancelMarketInstallation() {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || marketInstallation?.phase !== "running")
+      return;
+    const operation = marketInstallation.operation;
+    marketStatus.current?.focus();
+    setMarketInstallation({ phase: "stopping", operation });
+    try {
+      const accepted = await hostCancelNodeMarketInstall(
+        connection.generation,
+        operation.operationId,
+      );
+      signal.throwIfAborted();
+      if (
+        accepted.actionId !== "operation.cancel" ||
+        accepted.target.id !== operation.operationId
+      )
+        throw new ContractValidationError();
+      const receipt = await waitForOperation(accepted, signal);
+      signal.throwIfAborted();
+      if (
+        receipt.result?.kind !== "cancellation_requested" ||
+        receipt.result.value.operationId !== operation.operationId
+      )
+        throw new ContractValidationError();
+    } catch (reason) {
+      if (signal.aborted) return;
+      setMarketInstallation((current) =>
+        current?.phase === "stopping" &&
+        current.operation.operationId === operation.operationId
+          ? { phase: "running", operation, cancelError: reason }
+          : current,
+      );
+    }
+  }
+
+  const marketActivity = marketInstallation && (
+    <div className="grid gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <p ref={marketStatus} role="status" tabIndex={-1}>
+          {marketInstallation.phase === "installed"
+            ? t("plugins.market.installed", {
+                name: marketInstallation.name,
+                version: marketInstallation.version,
+              })
+            : t(
+                marketInstallation.phase === "running"
+                  ? "plugins.market.installing"
+                  : marketInstallation.phase === "stopping"
+                    ? "plugins.market.stopping"
+                    : marketInstallation.phase === "submitting"
+                      ? "plugins.market.submitting"
+                      : "plugins.market.cancelled",
+              )}
+        </p>
+        {marketInstallation.phase === "running" ||
+        marketInstallation.phase === "stopping" ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={marketInstallation.phase === "stopping"}
+            onClick={() => void cancelMarketInstallation()}
+          >
+            {t("plugins.market.stop")}
+          </Button>
+        ) : null}
+      </div>
+      {marketInstallation.phase === "running" ? (
+        <PluginError
+          error={marketInstallation.cancelError}
+          message="plugins.market.cancelError"
+        />
+      ) : null}
+    </div>
+  );
 
   return (
     <div className="max-w-5xl space-y-4">
@@ -395,9 +541,25 @@ function PluginManager({ connection }: { connection: HostConnection }) {
           ))}
       </section>
 
+      {!connection.browser && !connection.lanRoute ? (
+        <PluginMarket
+          generation={connection.generation}
+          installed={installed}
+          sourceKeys={sources?.keys}
+          blocked={blocked}
+          activity={marketActivity}
+          install={installFromMarket}
+          manageSources={() => {
+            setSourcesOpen(true);
+            sourceButton.current?.focus();
+          }}
+        />
+      ) : null}
+
       {!connection.browser && sources ? (
         <div>
           <Button
+            ref={sourceButton}
             variant="ghost"
             size="sm"
             className="text-muted-foreground"

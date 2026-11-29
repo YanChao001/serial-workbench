@@ -33,6 +33,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             host_bridge::document_intents::host_apply_document_intent,
             host_bridge::document_intents::host_open_command_library,
             host_bridge::node_intents::host_apply_node_intent,
+            host_bridge::node_intents::market::host_search_node_market,
+            host_bridge::node_intents::market::host_cancel_node_market_install,
             host_bridge::script_intent::host_run_confirmed_script,
             host_bridge::credential_intent::host_send_confirmed_credential,
             host_bridge::credential_intent::host_run_confirmed_credential_sequence,

@@ -9,6 +9,8 @@ import type {
   LanAccessParams,
   LanAccessResult,
   LanRoute,
+  NodeMarketSearchParams,
+  NodeMarketSearchResult,
   ObjectRef,
   OpenParams,
   Query,
@@ -241,6 +243,36 @@ export async function hostApplyNodeIntent(
 ): Promise<Operation> {
   const operation = await callHost((commands) =>
     commands.hostApplyNodeIntent(generation, intent),
+  );
+  return parseHostOperation(operation);
+}
+
+export async function hostSearchNodeMarket(
+  generation: U64,
+  params: NodeMarketSearchParams,
+): Promise<NodeMarketSearchResult> {
+  const page: unknown = await callHost((commands) =>
+    commands.hostSearchNodeMarket(generation, params),
+  );
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "node_market_search", value: page },
+  });
+  if (
+    !reply.ok ||
+    !("kind" in reply.result) ||
+    reply.result.kind !== "node_market_search"
+  )
+    throw new ContractValidationError();
+  return reply.result.value;
+}
+
+export async function hostCancelNodeMarketInstall(
+  generation: U64,
+  operationId: string,
+): Promise<Operation> {
+  const operation = await callHost((commands) =>
+    commands.hostCancelNodeMarketInstall(generation, operationId),
   );
   return parseHostOperation(operation);
 }

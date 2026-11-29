@@ -181,6 +181,20 @@ export const commands = {
     typedError<Operation_Serialize, HostError_Serialize>(
       __TAURI_INVOKE("host_apply_node_intent", { generation, intent }),
     ),
+  hostSearchNodeMarket: (
+    generation: U64,
+    params: NodeMarketSearchParams_Deserialize,
+  ) =>
+    typedError<NodeMarketSearchResult_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("host_search_node_market", { generation, params }),
+    ),
+  hostCancelNodeMarketInstall: (generation: U64, operationId: Id) =>
+    typedError<Operation_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("host_cancel_node_market_install", {
+        generation,
+        operationId,
+      }),
+    ),
   hostRunConfirmedScript: (
     generation: U64,
     intent: LocalScriptIntent_Deserialize,
@@ -3878,6 +3892,11 @@ export type LocalNodeIntent_Deserialize =
       params: NodePackageInstallParams_Deserialize;
     }
   | {
+      kind: "marketInstall";
+      expectedRevision: U64;
+      params: NodeMarketInstallParams;
+    }
+  | {
       kind: "setEnabled";
       expectedRevision: U64;
       params: NodePackageSetEnabledParams;
@@ -3913,6 +3932,11 @@ export type LocalNodeIntent_Serialize =
       kind: "install";
       expectedRevision: U64;
       params: NodePackageInstallParams_Serialize;
+    }
+  | {
+      kind: "marketInstall";
+      expectedRevision: U64;
+      params: NodeMarketInstallParams;
     }
   | {
       kind: "setEnabled";
@@ -4014,6 +4038,13 @@ export type NativeError = {
 
 export type NetworkMode = "system" | "direct";
 
+export type NodeMarketInstallParams = {
+  catalogDigest: Digest;
+  packageId: NodePackageId;
+  version: NodePackageVersion;
+  archiveSha256: Digest;
+};
+
 export type NodeMarketPackage =
   NodeMarketPackage_Serialize | NodeMarketPackage_Deserialize;
 
@@ -4060,6 +4091,21 @@ export type NodeMarketRelease = {
   archiveSha256: Digest;
   archiveBytes: U64;
   source: VerifiedNodePackageSource;
+};
+
+export type NodeMarketSearchParams =
+  NodeMarketSearchParams_Serialize | NodeMarketSearchParams_Deserialize;
+
+export type NodeMarketSearchParams_Deserialize = {
+  text: string;
+  after?: NodePackageId;
+  catalogDigest?: Digest;
+};
+
+export type NodeMarketSearchParams_Serialize = {
+  text: string;
+  after?: NodePackageId;
+  catalogDigest?: Digest;
 };
 
 export type NodeMarketSearchResult =

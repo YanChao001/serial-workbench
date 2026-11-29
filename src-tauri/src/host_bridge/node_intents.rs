@@ -2,6 +2,8 @@
 use super::{DesktopHostBridge, document_intents::document_request_id};
 use serial_workbench_core::*;
 
+pub(crate) mod market;
+
 #[cfg(test)]
 mod terminal_tests;
 
@@ -16,6 +18,10 @@ pub(crate) enum LocalNodeIntent {
     Install {
         expected_revision: U64,
         params: NodePackageInstallParams,
+    },
+    MarketInstall {
+        expected_revision: U64,
+        params: NodeMarketInstallParams,
     },
     SetEnabled {
         expected_revision: U64,
@@ -62,6 +68,10 @@ impl DesktopHostBridge {
                 expected_revision,
                 params: value,
             } => (NodePackagesInstall, expected_revision, params(value)?),
+            LocalNodeIntent::MarketInstall {
+                expected_revision,
+                params: value,
+            } => (NodeMarketInstall, expected_revision, params(value)?),
             LocalNodeIntent::SetEnabled {
                 expected_revision,
                 params: value,
@@ -97,7 +107,8 @@ impl DesktopHostBridge {
         };
         let is_control = matches!(
             action,
-            NodePackageConfirmExecutionTrust
+            NodeMarketInstall
+                | NodePackageConfirmExecutionTrust
                 | NodePackageRevokeExecutionTrust
                 | NodeSourceApproveKey
                 | NodeSourceRevokeKey
@@ -128,7 +139,11 @@ impl DesktopHostBridge {
             reveal_target: spec.reveal_target.clone(),
             expected_revision: Some(revision),
             lease_id: None,
-            execution_mode: Some(ExecutionMode::Interactive),
+            execution_mode: Some(if action == NodeMarketInstall {
+                ExecutionMode::Independent
+            } else {
+                ExecutionMode::Interactive
+            }),
             workspace_startup: None,
         };
         if !is_control {
