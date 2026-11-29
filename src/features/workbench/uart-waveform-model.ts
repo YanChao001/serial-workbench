@@ -1,5 +1,6 @@
 import {
   ContractValidationError,
+  type ObjectRef,
   type Target,
 } from "@serial-workbench/contracts";
 import type { MessageKey } from "@/i18n/zh-CN";
@@ -29,6 +30,7 @@ export type WaveformAccess = Pick<
 export type WaveformInput = {
   name: string;
   format: "vcd" | "csv";
+  sourceRef: ObjectRef;
   captureBase64: string;
 };
 export class WaveformInputError extends Error {
@@ -51,22 +53,27 @@ export async function pickWaveform(
   if (!size || size > BigInt(maxCaptureBytes))
     throw new WaveformInputError("workbench.uart.fileSize");
   const metadata = await access.fileMetadata(file.reference, signal);
-  if (metadata.purpose !== "read_file" || metadata.length !== file.length)
+  const sourceRef = metadata.fileRef;
+  if (
+    metadata.purpose !== "read_file" ||
+    metadata.length !== file.length ||
+    sourceRef.kind !== "file" ||
+    sourceRef.hostId !== file.reference.hostId ||
+    sourceRef.id !== file.reference.id ||
+    !sourceRef.revision ||
+    (file.reference.revision && sourceRef.revision !== file.reference.revision)
+  )
     throw new WaveformInputError("workbench.uart.fileChanged");
   try {
-    const bytes = await readVerifiedFile(
-      file.reference,
-      access.readFile,
-      signal,
-      {
-        totalBytes: metadata.length,
-        fingerprint: metadata.fingerprint,
-      },
-    );
+    const bytes = await readVerifiedFile(sourceRef, access.readFile, signal, {
+      totalBytes: metadata.length,
+      fingerprint: metadata.fingerprint,
+    });
     signal.throwIfAborted();
     return {
       name: file.name,
       format,
+      sourceRef,
       captureBase64: bytesToBase64(bytes),
     } satisfies WaveformInput;
   } catch (error) {
@@ -78,13 +85,26 @@ export async function pickWaveform(
 
 export async function callWaveform(
   access: WaveformAccess,
-  target: Target,
+  host: Target,
+  sourceRef: ObjectRef,
   actionId: string,
   params: HostInvocation["params"],
   signal: AbortSignal,
 ): Promise<unknown> {
+  if (sourceRef.hostId !== host.hostId || sourceRef.kind !== "file")
+    throw new ContractValidationError("UART input belongs to another Host");
+  const target: Target = {
+    hostId: sourceRef.hostId,
+    id: sourceRef.id,
+    kind: sourceRef.kind,
+  };
   const operation = await access.invoke(
-    { actionId, target, params, executionMode: "independent" },
+    {
+      actionId,
+      target,
+      params: { ...params, sourceRef },
+      executionMode: "independent",
+    },
     signal,
   );
   const result = await access.waitForOperation(operation, signal);

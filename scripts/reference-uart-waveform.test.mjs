@@ -291,6 +291,18 @@ test("sample CSV preserves both signed-waveform gold channels beyond JavaScript 
   );
 });
 
+test("VCD preserves separate bit selections as distinct scoped lanes", () => {
+  const text = vcd("111000111", "101110111")
+    .replace("! RX $end", "! uart [0] $end")
+    .replace("? TX $end", "? uart [ 1 ] $end");
+  const capture = parseVcd(text, signal());
+  assert.deepEqual(
+    capture.lanes.map(({ name }) => name),
+    ["instrument.uart[0]", "instrument.uart[1]"],
+  );
+  assert.notDeepEqual(capture.lanes[0].changes, capture.lanes[1].changes);
+});
+
 test("VCD reports UART start and stop samples, correct parity, mismatch and BREAK", () => {
   const bits = (value) => [...value].map((bit) => bit.repeat(10)).join("");
   const correct = bits("01100101001");
@@ -447,7 +459,9 @@ test("signed manifest declares only explicit-input actions and bounds capture an
     [...handlers.keys()],
     manifest.contributes.actions.map(({ actionId }) => actionId),
   );
-  assert.deepEqual(manifest.permissions.hostApi, []);
+  assert.deepEqual(manifest.permissions.hostApi, [
+    { permissions: ["content.read"], targetKinds: ["host", "file"] },
+  ]);
   assert.equal(typeof cleanup, "function");
   const text = "11" + [...frame53].map((bit) => bit.repeat(10)).join("") + "11";
   const params = {

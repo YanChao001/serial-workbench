@@ -119,7 +119,8 @@ export async function seedMeasuredUartWorkbench(
         const call = request.params;
         const handler = handlers.get(call.actionId);
         if (!handler) return;
-        assert.deepEqual(call.target, { hostId, kind: "host", id: hostId });
+        assert.deepEqual(call.target, { hostId, kind: "file", id: source.id });
+        assert.deepEqual(call.params.sourceRef, source);
         assert.equal(call.params.captureBase64, capture.captureBase64);
         assert.equal(call.executionMode, "independent");
         calls.push(call);

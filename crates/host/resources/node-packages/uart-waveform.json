@@ -1,15 +1,15 @@
 {
   "id": "swb.builtin.uart-waveform",
   "version": "0.1.0",
-  "archiveSha256": "9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45",
-  "compiledModuleSha256": "86b05de4a779acdeb79160aa11cddea1332555328c9c219de4cb4e4cbc7f4045",
+  "archiveSha256": "0579b1e51e5f5c1707d9a292b147bad7c2a47e0225138ba0c35b01ebd76b9f45",
+  "compiledModuleSha256": "2ee6e15cf4d20305bd1d1a03ef33884d5fee019563db184df752b0594ee1ea05",
   "sourceApproval": {
     "keyId": "built-in-uart-waveform-0.1.0",
     "publicKey": [
-      155, 1, 169, 39, 199, 85, 101, 218, 217, 160, 39, 182, 47, 200, 6, 33, 53,
-      206, 125, 95, 46, 73, 18, 72, 237, 35, 242, 232, 103, 194, 53, 193
+      24, 75, 203, 114, 49, 115, 39, 210, 255, 230, 141, 62, 62, 195, 236, 188,
+      82, 172, 55, 227, 94, 244, 74, 213, 130, 241, 141, 239, 25, 116, 87, 25
     ],
-    "publicKeySha256": "ff4bc0066479d92b91fe4fb86470cb83c33d07c2b532f868982b0e7e539c3d67",
+    "publicKeySha256": "14663265960a9cb10f7f34d7fe0615badaf685039a9a2fd412531d9ba1f6c782",
     "source": "swb.product"
   }
 }

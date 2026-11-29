@@ -69,7 +69,7 @@ export function parseVcd(text: string, signal: AbortSignal): Capture {
           throw new Error("Invalid VCD upscope");
         break;
       case "$var": {
-        const [type, width, code, name] = fields;
+        const [type, width, code, name, ...indexTokens] = fields;
         if (!type || !width || !code || !name || !/^[1-9]\d*$/.test(width))
           throw new Error("Invalid VCD variable");
         if (
@@ -77,7 +77,11 @@ export function parseVcd(text: string, signal: AbortSignal): Capture {
           ["real", "realtime", "string", "event"].includes(type)
         )
           break;
-        const fullName = requireLaneName([...scopes, name].join("."));
+        const index = indexTokens.join(" ");
+        if (index && !/^\[\s*-?\d+\s*(?::\s*-?\d+\s*)?\]$/.test(index))
+          throw new Error("Invalid VCD variable index");
+        const reference = name + index.replace(/\s+/g, "");
+        const fullName = requireLaneName([...scopes, reference].join("."));
         if (names.has(fullName) || names.size >= 64)
           throw new Error("Invalid VCD channel list");
         names.add(fullName);

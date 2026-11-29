@@ -1149,7 +1149,7 @@ export function WorkbenchTools({
     const actions = waveformActions.find((pair) =>
       Object.values(pair).every((id) =>
         catalog.some(
-          (spec) => spec.actionId === id && spec.targetKinds.includes("host"),
+          (spec) => spec.actionId === id && spec.targetKinds.includes("file"),
         ),
       ),
     );

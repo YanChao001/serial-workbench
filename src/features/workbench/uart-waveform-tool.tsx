@@ -129,11 +129,18 @@ export function UartWaveformTool({
   }
 
   function inspect() {
-    if (!input || !rateValid) return;
+    if (!capture || !input || !rateValid) return;
     void action.run(async (signal) => {
       setStage("inspect");
       const found = waveformClock(
-        await callWaveform(access, target, actions.inspect, input, signal),
+        await callWaveform(
+          access,
+          target,
+          capture.sourceRef,
+          actions.inspect,
+          input,
+          signal,
+        ),
       );
       signal.throwIfAborted();
       function find(direction: "rx" | "tx") {
@@ -158,7 +165,7 @@ export function UartWaveformTool({
 
   function decode(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (!input || !clock || !canDecode) return;
+    if (!capture || !input || !clock || !canDecode) return;
     const rxAfter = event ? undefined : result?.rx?.nextTick;
     const txAfter = event ? undefined : result?.tx?.nextTick;
     const receive = event || rxAfter ? rx : undefined;
@@ -170,6 +177,7 @@ export function UartWaveformTool({
         await callWaveform(
           access,
           target,
+          capture.sourceRef,
           actions.decode,
           {
             ...input,

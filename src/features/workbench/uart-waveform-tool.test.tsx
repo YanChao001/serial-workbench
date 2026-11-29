@@ -103,7 +103,7 @@ function fixture() {
       .fn<WaveformAccess["invoke"]>()
       .mockImplementation(async (request) => ({
         ...operation(request.actionId),
-        target,
+        target: request.target,
         actionId: request.actionId,
         state: "queued",
       })),
@@ -164,9 +164,10 @@ it("uses explicit CSV timing, preserves a cancelled selection, and displays exac
   expect(access.invoke).toHaveBeenCalledWith(
     expect.objectContaining({
       actionId: actions.decode,
-      target,
+      target: { hostId: source.hostId, kind: source.kind, id: source.id },
       params: expect.objectContaining({
         captureBase64: capture.bytesBase64,
+        sourceRef: source,
         sampleRateHz: "1843200",
         rx: "top.rx",
         tx: "top.tx",

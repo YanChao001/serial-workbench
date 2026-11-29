@@ -11,8 +11,8 @@ const BUILTIN_INSPECT: &str = "swb.builtin.uart-waveform.inspect";
 const BUILTIN_DECODE: &str = "swb.builtin.uart-waveform.decode";
 const VCD: &str = r#"$timescale 100ns $end
 $scope module instrument $end
-$var wire 1 ! RX $end
-$var wire 1 ? TX $end
+$var wire 1 ! uart [0] $end
+$var wire 1 ? uart [ 1 ] $end
 $upscope $end
 $enddefinitions $end
 #0
@@ -193,7 +193,145 @@ async fn native_node_dynamic_uart_waveform_uses_the_bundled_archive_on_first_sta
         &digest,
     )
     .await;
+    check_source_authority(&fixture).await;
     let _profile = fixture.finish().await;
+}
+
+async fn check_source_authority(fixture: &Fixture) {
+    let path = fixture.dir.path().join("selected-uart-capture.vcd");
+    std::fs::write(&path, VCD).unwrap();
+    let registered = fixture
+        .invoke(
+            &fixture.user,
+            fixture.call(
+                &fixture.user,
+                &fixture.target,
+                "file.register",
+                json!({"path":path.to_str().unwrap(),"purpose":"read_file"}),
+            ),
+        )
+        .await;
+    let registered = fixture.wait(&fixture.user, &registered.operation_id).await;
+    let Some(ActionResult::FileMetadata(file)) = registered.result else {
+        panic!("Expected registered waveform source");
+    };
+    let source = file.file_ref;
+    let target = Target {
+        host_id: source.host_id.clone(),
+        id: source.id.clone(),
+        kind: source.kind.clone(),
+        session_id: None,
+        session_epoch: None,
+    };
+    let client = &fixture.client;
+    let capture = STANDARD.encode(VCD);
+    let params = json!({"format":"vcd","captureBase64":capture,"sourceRef":source});
+    let mut changed = params.clone();
+    changed["captureBase64"] = json!(STANDARD.encode(VCD.replace("100ns", "100ps")));
+    let wrong = client
+        .request(RpcRequest::Invoke(fixture.call(
+            client,
+            &target,
+            BUILTIN_INSPECT,
+            changed,
+        )))
+        .await
+        .unwrap();
+    assert_error(wrong, "REVISION_CONFLICT");
+    let wrong_target = client
+        .request(RpcRequest::Invoke(fixture.call(
+            client,
+            &fixture.target,
+            BUILTIN_INSPECT,
+            params.clone(),
+        )))
+        .await
+        .unwrap();
+    assert!(
+        matches!(wrong_target, RpcReply::Failure { .. }),
+        "{wrong_target:?}"
+    );
+    let call = fixture.call(client, &target, BUILTIN_INSPECT, params);
+    let accepted = fixture.invoke(client, call.clone()).await;
+    let report = fixture.wait(client, &accepted.operation_id).await;
+    assert_eq!(report.state, OperationState::Succeeded, "{report:?}");
+    assert_eq!(report.target, target);
+    let raw = client.connect_raw().await.unwrap();
+    assert_eq!(
+        fixture.result_on_raw(client, &raw, &report).await["channels"],
+        json!(["instrument.uart[0]", "instrument.uart[1]"])
+    );
+    let replay = fixture.invoke(client, call).await;
+    assert_eq!(replay.operation_id, report.operation_id);
+    let stored: String = rusqlite::Connection::open_with_flags(
+        fixture.dir.path().join("host-v0/state.sqlite3"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap()
+    .query_row(
+        "SELECT input_json FROM operations WHERE operation_id=?1",
+        [report.operation_id.as_str()],
+        |row| row.get(0),
+    )
+    .unwrap();
+    let stored: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(stored["params"]["sourceRef"], json!(source));
+    assert!(stored["params"].get("captureBase64").is_none());
+
+    let revoked = fixture
+        .invoke(
+            &fixture.user,
+            fixture.call(
+                &fixture.user,
+                &fixture.target,
+                "auth.revoke",
+                json!({"actorId":client.attachment().actor_id,"permissions":["content.read"],"targets":[target]}),
+            ),
+        )
+        .await;
+    let revoked = fixture.wait(&fixture.user, &revoked.operation_id).await;
+    assert_eq!(revoked.state, OperationState::Succeeded, "{revoked:?}");
+    let Some(ActionResult::Reference(result)) = &report.result else {
+        panic!("Expected protected waveform report");
+    };
+    let reference = &result.result_ref;
+    let result_target = Target {
+        host_id: reference.host_id.clone(),
+        id: reference.id.clone(),
+        kind: reference.kind.clone(),
+        session_id: None,
+        session_epoch: None,
+    };
+    let read = raw
+        .request(RpcRequest::Query(fixture.query_call(
+            client,
+            &result_target,
+            "file.read",
+            json!({"fileRef":reference,"offset":"0","maxBytes":"65536"}),
+        )))
+        .await
+        .unwrap();
+    assert_error(read, "PERMISSION_DENIED");
+    let observed = client
+        .request(RpcRequest::Query(fixture.query_call(
+            client,
+            &fixture.target,
+            "operation.get",
+            json!({"operationId":report.operation_id}),
+        )))
+        .await
+        .unwrap();
+    assert_error(observed, "PERMISSION_DENIED");
+    println!(
+        "uart_source indexed_channels=true exact_source=true input_body_ephemeral=true replay_same=true revoked_raw_and_receipt_denied=true"
+    );
+}
+
+fn assert_error(reply: RpcReply, expected: &str) {
+    assert!(
+        matches!(&reply, RpcReply::Failure { error, .. } if error.code == expected),
+        "{reply:?}"
+    );
 }
 
 async fn check_waveforms(
@@ -226,14 +364,14 @@ async fn check_waveforms(
     let metadata = fixture.result(&fixture.client, &metadata).await;
     assert_eq!(
         metadata["channels"],
-        json!(["instrument.RX", "instrument.TX"])
+        json!(["instrument.uart[0]", "instrument.uart[1]"])
     );
     assert_eq!(metadata["tickFs"], "100000000");
     let vcd = execute(
         fixture,
         decode,
         json!({
-            "format":"vcd","captureBase64":capture,"rx":"instrument.RX","tx":"instrument.TX",
+            "format":"vcd","captureBase64":capture,"rx":"instrument.uart[0]","tx":"instrument.uart[1]",
             "uart":{"baud":"1000000","dataBits":8,"parity":"even","stopBits":"1","inverted":false}
         }),
     )

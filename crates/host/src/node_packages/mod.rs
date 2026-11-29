@@ -24,10 +24,36 @@ pub(crate) use product::{
     is_product_connection_sequence,
 };
 use serial_workbench_core::{
-    Digest, HostError, HostResult, Id, NodePackageIntegrity, NodePackageManifest,
+    Digest, HostError, HostResult, Id, JsonObject, NodePackageIntegrity, NodePackageManifest,
+    ObjectRef,
 };
 pub use serial_workbench_core::{NodeExecutionTrust, VerifiedNodePackageSource};
 pub use source_store::{NodePackageSourceKey, NodePackageSourceSnapshot, NodePackageSources};
+pub(crate) fn is_uart_waveform_action(action: &str) -> bool {
+    matches!(
+        action,
+        "swb.builtin.uart-waveform.inspect"
+            | "swb.builtin.uart-waveform.decode"
+            | "swb.reference.uart-waveform.inspect"
+            | "swb.reference.uart-waveform.decode"
+    )
+}
+
+pub(crate) fn uart_waveform_source(params: &JsonObject) -> HostResult<Option<ObjectRef>> {
+    let Some(source) = params.get("sourceRef") else {
+        return Ok(None);
+    };
+    let invalid = |_| HostError::new("INVALID_ARGUMENT", "Invalid waveform source reference");
+    let source: ObjectRef =
+        serde_json::from_value(serde_json::to_value(source).map_err(invalid)?).map_err(invalid)?;
+    if source.kind.as_str() != "file" || source.revision.is_none() {
+        return Err(HostError::new(
+            "INVALID_ARGUMENT",
+            "Waveform analysis needs a fixed file reference",
+        ));
+    }
+    Ok(Some(source))
+}
 use std::{
     fmt,
     sync::atomic::{AtomicBool, Ordering},
