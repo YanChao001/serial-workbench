@@ -290,6 +290,7 @@ export async function seedWorkbenchFixture(
     sendHistory = false,
     manualSendReceipts = false,
     loseFirstCredentialReply = false,
+    credentialOutcomeUnknown = false,
     automation,
     diagnosticLogs,
     experiment,
@@ -309,6 +310,7 @@ export async function seedWorkbenchFixture(
     sendHistory?: boolean;
     manualSendReceipts?: boolean;
     loseFirstCredentialReply?: boolean;
+    credentialOutcomeUnknown?: boolean;
     readOnly?: boolean;
     captureTarget?: SelectedFileResource;
     captureRedactionPreview?: CaptureRedactionPreviewResult;
@@ -704,6 +706,7 @@ export async function seedWorkbenchFixture(
     sendHistory,
     manualSendReceipts,
     loseFirstCredentialReply,
+    credentialOutcomeUnknown,
     txMaxBytes: TX_MAX_BYTES,
     hostStart,
     hostFailure,
@@ -750,6 +753,7 @@ export async function seedWorkbenchFixture(
       sendHistory,
       manualSendReceipts,
       loseFirstCredentialReply,
+      credentialOutcomeUnknown,
       txMaxBytes,
       hostStart,
       hostFailure,
@@ -1617,14 +1621,21 @@ export async function seedWorkbenchFixture(
               actionId: "session.txCredential",
               target: intent.target,
               executionMode: "independent",
-              state: "succeeded",
+              state: credentialOutcomeUnknown ? "unknown" : "succeeded",
               result: {
                 kind: "credential_tx",
                 value: {
-                  outcome: "accepted",
+                  outcome: credentialOutcomeUnknown ? "unknown" : "accepted",
                   sourceRange,
-                  acceptedRanges: [{ start: "0", end: String(saved.bytes) }],
-                  unknownRanges: [],
+                  acceptedRanges: [
+                    {
+                      start: "0",
+                      end: String(credentialOutcomeUnknown ? 1 : saved.bytes),
+                    },
+                  ],
+                  unknownRanges: credentialOutcomeUnknown
+                    ? [{ start: "1", end: String(saved.bytes) }]
+                    : [],
                 },
               },
             };

@@ -478,7 +478,7 @@ recorded_send_2                   recorded_send_2
 
 `cargo test --locked -p serial-workbench-ipc --lib serial_credentials::tests -- --test-threads=1` 使用私有 profile 验证创建锁、同名同值重试和同名异值拒绝。Host 用例再从同一原生创建接口保存测试凭据，经真实 Control IPC 显式确认，并由独立测试对端核对实际写入。两部分日志为 `.cache/recorded-command-sequence/windows-named-credential.log`。
 
-`pnpm test:ui e2e/browser/credential-send.spec.ts --workers=1` 用桌面桥接夹具验证英文宽窗和中文窄窗。遮罩输入只进入保存命令，保存后清空。凭据名称、端口、代次与时限进入发送确认，返回和重新预览期间均零次写入。模拟接纳回执丢失后，重查复用原请求 ID，夹具记录一次写入。窗口截图和回归结果保留在 `.cache/recorded-command-sequence/credential-workbench-ui/`。本机真实窗口按原生桌面门禁复验。
+`pnpm test:ui e2e/browser/credential-send.spec.ts --workers=1` 用桌面桥接夹具验证英文宽窗和中文窄窗。遮罩输入只进入保存命令，保存后清空。凭据名称、端口、代次与时限进入发送确认，返回和重新预览期间均零次写入。模拟接纳回执丢失后，重查复用原请求 ID，夹具记录一次写入。模拟 Host 保留未知终态时，界面显示 1 字节已接纳和 1 字节未确认，确认面退出且原请求只派发一次。窗口截图和回归结果保留在 `.cache/recorded-command-sequence/credential-workbench-ui/`。本机真实窗口按原生桌面门禁复验。
 
 `pnpm test:ui e2e/browser/credential-send.spec.ts e2e/browser/command-sequence.spec.ts --workers=1` 使用桌面桥接夹具，从同一会话依次发送普通首帧、凭据帧和普通尾帧。三个回执确认后，生成稿按顺序显示两条普通帧和一个带写入期限的凭据槽。保存的 JSON 与预览稿一致，省略本机名称、HEX 和 Base64 正文。预览和导出期间没有额外写入或序列提交。截图与结果在 `.cache/recorded-command-sequence/credential-recording-ui-retest/`。定向 Vitest 核对回执乱序、未知写入截停及非法凭据槽字段。
 

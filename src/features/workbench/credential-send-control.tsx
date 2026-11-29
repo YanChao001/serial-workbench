@@ -177,7 +177,7 @@ export function CredentialSendControl({
       if (controller.signal.aborted) return;
       admitted = true;
       setPhase("running");
-      const settled = await wait(operation, controller.signal);
+      const settled = await wait(operation, controller.signal, "terminal");
       if (controller.signal.aborted) return;
       setConfirmation(undefined);
       if (

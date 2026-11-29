@@ -2038,7 +2038,7 @@ export function createHostWorkspace(
   async function waitForOperation(
     operation: Operation,
     signal?: AbortSignal,
-    until: "running" | "succeeded" = "succeeded",
+    until: "running" | "succeeded" | "terminal" = "succeeded",
     pollIntervalMs = 50,
   ) {
     const waiting = signal
@@ -2090,8 +2090,9 @@ export function createHostWorkspace(
       updateOperation(operation);
     }
     if (
-      operation.error ||
-      (operation.state !== "succeeded" && operation.state !== until)
+      until !== "terminal" &&
+      (operation.error ||
+        (operation.state !== "succeeded" && operation.state !== until))
     ) {
       const error = operation.error
         ? new HostRequestError(operation.error)

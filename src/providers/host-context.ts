@@ -341,7 +341,7 @@ export type HostContextValue = {
   waitForOperation(
     operation: Operation,
     signal?: AbortSignal,
-    until?: "running" | "succeeded",
+    until?: "running" | "succeeded" | "terminal",
     pollIntervalMs?: number,
   ): Promise<Operation>;
   checkAction(

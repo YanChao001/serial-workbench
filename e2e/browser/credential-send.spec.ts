@@ -4,11 +4,17 @@ import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
-for (const narrow of [false, true]) {
+for (const { narrow, unknown } of [
+  { narrow: false, unknown: false },
+  { narrow: true, unknown: false },
+  { narrow: false, unknown: true },
+]) {
   test(
-    narrow
-      ? "credential send retries the same confirmed request in a narrow window"
-      : "credential creation and explicit send stay separate",
+    unknown
+      ? "credential send displays the retained unknown write range"
+      : narrow
+        ? "credential send retries the same confirmed request in a narrow window"
+        : "credential creation and explicit send stay separate",
     async ({ page }, info) => {
       const label = (english: string, chinese: string) =>
         narrow ? chinese : english;
@@ -19,6 +25,7 @@ for (const narrow of [false, true]) {
         language: narrow ? "zh" : "en",
         theme: narrow ? "dark" : "light",
         loseFirstCredentialReply: narrow,
+        credentialOutcomeUnknown: unknown,
         device: {
           deviceId: "com4-test",
           hostId: "workbench-gui-host",
@@ -114,8 +121,13 @@ for (const narrow of [false, true]) {
           .press("Enter");
       }
       await expect(dialog.getByRole("status")).toHaveText(
-        label("2 bytes accepted.", "已接纳 2 字节。"),
+        unknown
+          ? "1 bytes accepted, 1 bytes unconfirmed."
+          : label("2 bytes accepted.", "已接纳 2 字节。"),
       );
+      await expect(
+        dialog.getByRole("button", { name: "Retry original request" }),
+      ).toHaveCount(0);
       const sends = await page.evaluate(() => ({
         intents: window.workbenchFixture.credentialSends,
         writes: window.workbenchFixture.credentialWrites,
@@ -144,11 +156,13 @@ for (const narrow of [false, true]) {
         },
       });
       expect(JSON.stringify(sends.intents)).not.toContain("00 FF");
-      await dialog.screenshot({
-        path: info.outputPath(
-          narrow ? "credential-send-narrow.png" : "credential-send-wide.png",
-        ),
-      });
+      if (!unknown) {
+        await dialog.screenshot({
+          path: info.outputPath(
+            narrow ? "credential-send-narrow.png" : "credential-send-wide.png",
+          ),
+        });
+      }
       await page.keyboard.press("Escape");
       await expect(trigger).toBeFocused();
     },
