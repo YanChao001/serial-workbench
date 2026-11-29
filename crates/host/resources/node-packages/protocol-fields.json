@@ -1,16 +1,16 @@
 {
   "id": "swb.reference.fields",
-  "version": "0.4.0",
-  "archiveSha256": "a9864aa62e2cd3ad97accbfac30f52c425fac8b4a82b96c4d1c2ffa89bdfdcbf",
-  "compiledModuleSha256": "d575217afed8d80e3d35ec80af3036e505714721f549d8b4abe8948629db1f93",
-  "manifestSha256": "7e73692c53ce9c6346ec78d4a5c754956eca0967eba0c30207e9ddcc3efb45dd",
+  "version": "0.5.0",
+  "archiveSha256": "5917cbe687bb08579105f612421bf879ece6084c841f5048e745ebc9f3b18700",
+  "compiledModuleSha256": "d189064aec5e0d2809aa114721718f898b5843c5591aa437bdb89e4189380902",
+  "manifestSha256": "65caffce3e7b8c6e80930ca257dcffa98a33e2c02d2d7cc9d0a3fd760df75c6c",
   "sourceApproval": {
-    "keyId": "built-in-protocol-fields-0.4.0",
+    "keyId": "built-in-protocol-fields-0.5.0",
     "publicKey": [
-      137, 36, 97, 75, 211, 128, 134, 109, 6, 139, 194, 107, 92, 131, 167, 213,
-      137, 80, 69, 45, 8, 189, 139, 166, 47, 4, 222, 82, 146, 55, 115, 111
+      214, 12, 68, 150, 227, 184, 188, 7, 168, 172, 82, 197, 10, 222, 232, 203,
+      158, 99, 199, 136, 74, 234, 57, 7, 68, 89, 191, 90, 142, 168, 163, 225
     ],
-    "publicKeySha256": "8893c0a8547d0a6cb43e751600d3464383a5e6e2fe5937132f9e29767486a6de",
+    "publicKeySha256": "49cb55edb156e4b9fa6ce0b52ee44cbe09c38308dbff301da8b8efe0655eacf0",
     "source": "swb.product"
   }
 }

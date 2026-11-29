@@ -112,6 +112,56 @@ const frames = [
   },
 ];
 
+test("polynomial chart samples preserve the coefficient revision and split Raw origin", () => {
+  const polynomial = compileProtocolFields({
+    version: "1",
+    byteLength: 3,
+    fields: [
+      {
+        id: "value",
+        kind: "integer",
+        byteOffset: 0,
+        width: 2,
+        order: "big",
+        unit: "V",
+        calibration: {
+          kind: "polynomial",
+          revision: "sensor-3",
+          coefficients: ["1", "0", "0.25"],
+          rawRange: { min: "100", max: "300" },
+        },
+      },
+    ],
+  });
+  const items = [
+    source(11, 0, [255, 1]),
+    source(12, 2, [2, 3, 0]),
+    source(13, 5, [8, 8]),
+  ];
+  const [first, second] = fieldChartFrames(
+    { target, frames: frames.slice(0, 2), items },
+    polynomial,
+  );
+  expect(chartValue(first!, "value")).toBe(16642);
+  expect(first!.readings![0]).toMatchObject({
+    rawValue: "258",
+    rawHex: "0102",
+    value: "16642",
+    calibration: { revision: "sensor-3", status: "applied" },
+  });
+  const linked = fieldChartSelection(first!, first!.readings![0]!);
+  expect(retainedChartSelection(items, linked!.range)).toEqual({
+    first: 0,
+    last: 1,
+    hex: "01 02",
+  });
+  expect(chartValue(second!, "value")).toBeUndefined();
+  expect(second!.readings![0]).toMatchObject({
+    rawValue: "8",
+    calibration: { revision: "sensor-3", status: "unmapped" },
+  });
+});
+
 test("field cursor keeps exact Raw byte pieces for a reading split across RX events", () => {
   const items = [
     source(11, 0, [255, 1]),
