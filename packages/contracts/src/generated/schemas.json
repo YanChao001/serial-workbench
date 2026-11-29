@@ -33490,6 +33490,17 @@
           "additionalProperties": false,
           "properties": {
             "kind": {
+              "const": "armed_cursor",
+              "type": "string"
+            }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
               "const": "read",
               "type": "string"
             },
@@ -33653,6 +33664,20 @@
         }
       },
       "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "armed_cursor",
+              "type": "string"
+            },
+            "startEventSeq": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["kind", "startEventSeq"],
+          "type": "object"
+        },
         {
           "additionalProperties": false,
           "properties": {

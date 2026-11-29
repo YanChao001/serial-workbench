@@ -1728,6 +1728,8 @@ function dispatch(message) {
 }
 function validProtocolFileResult(value) {
   switch (value?.kind) {
+    case "armed_cursor":
+      return progressU64(value.startEventSeq) && value.startEventSeq !== "0";
     case "source":
     case "appended":
       return progressU64(value.length);

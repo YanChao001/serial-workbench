@@ -1585,6 +1585,10 @@ export const en = {
   "workbench.xmodem.raw": "Raw stream",
   "workbench.zmodem.startSend": "Send with ZMODEM",
   "workbench.zmodem.startReceive": "Receive with ZMODEM",
+  "workbench.zmodem.waitForPeer": "Wait for peer",
+  "workbench.zmodem.waiting":
+    "Waiting for the peer to start · up to 60 seconds",
+  "workbench.zmodem.armExpired": "The peer did not start within 60 seconds.",
   "workbench.zmodem.unavailable": "Open a writable byte stream to use ZMODEM.",
   "workbench.zmodem.invalidName":
     "Use an ASCII file name without spaces, paths, or reserved device names.",

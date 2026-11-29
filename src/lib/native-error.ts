@@ -25,6 +25,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   ZMODEM_FILE_LENGTH: "workbench.zmodem.length",
   ZMODEM_UNSUPPORTED_FRAME: "workbench.zmodem.unsupported",
   ZMODEM_PEER_SKIPPED: "workbench.zmodem.skipped",
+  ZMODEM_ARM_EXPIRED: "workbench.zmodem.armExpired",
   LOOPBACK_TARGET_UNAVAILABLE: "loopback.unavailable",
   SCRIPT_TARGET_UNAVAILABLE: "trustedScript.unavailable",
   SCRIPT_SOURCE_CHANGED: "trustedScript.sourceChanged",

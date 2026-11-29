@@ -1497,6 +1497,14 @@ Windows 代码候选 `5acaf320` 的 0.3.0 签名包 SHA-256 为 `7daee212e4fd933
 
 运行 `pnpm test:ui e2e/browser/zmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`，核对中英文、宽窄窗、焦点、显式开始和前缀移除。隔离原生工作台复验实际系统选择器。实机用独立串口对端核对续传协商与文件摘要，适用平台和发行分别登记。自动接收需另做目标策略与启动时点验收。
 
+### ZMODEM 单次自动接收（XFER-01）
+
+在 ZMODEM 接收页选择保存位置和可选前缀，再按「等待对端发起」。观察在没有保存位置时等待按钮禁用。已进入等待时查看同一操作，继续从工作台普通发送，核对独占租约尚未建立。让独立对端发出有效启动帧，对照收到帧的会话代次和 Raw 事件序号。任务在匹配后申请独占租约，并沿用已选择的位置发布一次。
+
+运行 `node --test scripts/zmodem-arm.test.mjs scripts/zmodem-wire.test.mjs scripts/ymodem.test.mjs scripts/xmodem.test.mjs`，核对边界分片、坏校验、停止时的晚结果、TX 过滤和会话结束。固定 Node 26.13.0 和签名包复跑 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_ -- --ignored --nocapture --test-threads=1`。原生对端检查历史 RX、TX、坏帧和半帧保持等待，完整合法分片只触发一次。同一操作保存 `00 18 11 FF`，先发布再发完成确认。等待取消后发启动帧，核对零新协议写入。空等 60 秒后读超时报告，核对没有目标文件、临时文件或协议写入。
+
+运行 `pnpm test:ui e2e/browser/zmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`。核对窄窗等待与直接接收入口、目标选择后的焦点及等待和解除的操作标识。真实原生窗口、独立串口对端、适用平台和正式发行沿用此场景验收。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。

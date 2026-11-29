@@ -59,6 +59,7 @@ import {
   ymodemSend,
   zmodemReceive,
   zmodemSend,
+  zmodemArmReceive,
 } from "./file-protocol-actions";
 import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
 import { YmodemTransfer } from "./ymodem-transfer";
@@ -777,7 +778,11 @@ export function WorkbenchTools({
         }
         resumable={
           nativeProtocol && available([zmodemSend, zmodemReceive]) ? (
-            <ZmodemTransfer key={key} {...nativeProtocol} />
+            <ZmodemTransfer
+              key={key}
+              {...nativeProtocol}
+              canArmReceive={available([zmodemArmReceive])}
+            />
           ) : undefined
         }
       >

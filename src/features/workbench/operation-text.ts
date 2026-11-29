@@ -64,6 +64,9 @@ export function operationText(
       "swb.builtin.file-protocol.zmodem-receive": t(
         "workbench.zmodem.startReceive",
       ),
+      "swb.builtin.file-protocol.zmodem-arm-receive": t(
+        "workbench.zmodem.waitForPeer",
+      ),
       "transfer.paste": t("workbench.ansiPaste"),
       "capture.start": t("workbench.tools.startCapture"),
       "capture.stop": t("workbench.stopCapture"),

@@ -7,7 +7,8 @@ use crate::{
     },
     node_backend::{RegisteredHandler, TaskRawFuture, TaskRawPage, TaskRawResult},
     node_packages::{
-        XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_RECEIVE, ZMODEM_SEND,
+        XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE,
+        ZMODEM_RECEIVE, ZMODEM_SEND,
     },
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -61,6 +62,7 @@ pub(super) struct ProtocolFileAccess {
     session: Target,
     intent: Intent,
     grants: GrantStamp,
+    armed_cursor: Option<U64>,
     file: Arc<tokio::sync::Mutex<FileState>>,
 }
 
@@ -131,7 +133,7 @@ impl ProtocolFileAccess {
                 file_name_key(&params.name)?;
                 (Intent::Send(params.source_ref), params.start_event_seq)
             }
-            ZMODEM_RECEIVE => {
+            ZMODEM_RECEIVE | ZMODEM_ARM_RECEIVE => {
                 let params: ZmodemReceiveParams = decode(&call.params)?;
                 (
                     Intent::ResumeReceive {
@@ -205,12 +207,19 @@ impl ProtocolFileAccess {
             .auth
             .snapshot(actor)?
             .capture_bound_grants(&required)?;
+        let armed_cursor = if call.action_id.as_str() == ZMODEM_ARM_RECEIVE {
+            let cursor = host.inner.streams.current_cursor(&call.target)?;
+            Some(start.max(cursor.position.checked_next()?))
+        } else {
+            None
+        };
         Ok(Some(Arc::new(Self {
             host: host.clone(),
             actor: actor.clone(),
             session: call.target.clone(),
             intent,
             grants,
+            armed_cursor,
             file: Arc::new(tokio::sync::Mutex::new(FileState {
                 current: TaskFile::Unopened,
                 prefix: None,
@@ -238,6 +247,17 @@ impl ProtocolFileAccess {
         root: Id,
     ) -> TaskRawFuture {
         Box::pin(async move {
+            if matches!(request, NodeProtocolFileRequest::ArmedCursor) {
+                let start_event_seq = self.armed_cursor.ok_or_else(denied)?;
+                authority.check()?;
+                return Ok(TaskRawPage::protected(
+                    Ok(TaskRawResult::FileProtocol {
+                        value: NodeProtocolFileResult::ArmedCursor { start_event_seq },
+                    }),
+                    Arc::new(move || authority.check()),
+                    None,
+                ));
+            }
             let mut file = self.file.clone().try_lock_owned().map_err(|_| busy())?;
             let lease_owner = self.clone();
             let check = Arc::new(move || {
@@ -273,6 +293,7 @@ impl ProtocolFileAccess {
         use NodeProtocolFileResult as Result;
         let files = &self.host.inner.files;
         match request {
+            Request::ArmedCursor => Err(denied()),
             Request::Describe => {
                 if let Intent::ResumeReceive { reference, .. } = &self.intent {
                     files.resolve(reference, &self.actor, true)?;

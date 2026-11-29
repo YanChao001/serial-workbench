@@ -4002,6 +4002,16 @@ export type NodeProtocolFileRequest_Deserialize =
       ordinal?: never;
       resumedFrom?: never;
     })
+  | ({ kind: "armed_cursor" } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+      resumedFrom?: never;
+    })
   | ({ kind: "read"; offset: U64; maxBytes: U64 } & {
       bytesBase64?: never;
       expectedBytes?: never;
@@ -4078,6 +4088,16 @@ export type NodeProtocolFileRequest_Deserialize =
 /**  数据调用只能访问根操作在接纳时绑定的文件。 */
 export type NodeProtocolFileRequest_Serialize =
   | ({ kind: "describe" } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+      resumedFrom?: never;
+    })
+  | ({ kind: "armed_cursor" } & {
       bytesBase64?: never;
       expectedBytes?: never;
       length?: never;
@@ -4164,6 +4184,16 @@ export type NodeProtocolFileResult =
   NodeProtocolFileResult_Serialize | NodeProtocolFileResult_Deserialize;
 
 export type NodeProtocolFileResult_Deserialize =
+  | ({ kind: "armed_cursor"; startEventSeq: U64 } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      length?: never;
+      maximumBatchBytes?: never;
+      maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
+      offset?: never;
+    })
   | ({ kind: "source"; length: U64 } & {
       bytesBase64?: never;
       fileRef?: never;
@@ -4172,6 +4202,7 @@ export type NodeProtocolFileResult_Deserialize =
       maximumFileBytes?: never;
       maximumFiles?: never;
       offset?: never;
+      startEventSeq?: never;
     })
   | ({ kind: "destination"; maximumBytes: U64 } & {
       bytesBase64?: never;
@@ -4181,6 +4212,7 @@ export type NodeProtocolFileResult_Deserialize =
       maximumFileBytes?: never;
       maximumFiles?: never;
       offset?: never;
+      startEventSeq?: never;
     })
   | ({
       kind: "batch";
@@ -4193,6 +4225,7 @@ export type NodeProtocolFileResult_Deserialize =
       length?: never;
       maximumBytes?: never;
       offset?: never;
+      startEventSeq?: never;
     })
   | ({ kind: "read"; offset: U64; bytesBase64: Bytes } & {
       fileRef?: never;
@@ -4201,6 +4234,7 @@ export type NodeProtocolFileResult_Deserialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      startEventSeq?: never;
     })
   | ({ kind: "appended"; length: U64 } & {
       bytesBase64?: never;
@@ -4210,6 +4244,7 @@ export type NodeProtocolFileResult_Deserialize =
       maximumFileBytes?: never;
       maximumFiles?: never;
       offset?: never;
+      startEventSeq?: never;
     })
   | ({ kind: "published"; length: U64; fileRef: ObjectRef_Deserialize } & {
       bytesBase64?: never;
@@ -4218,9 +4253,20 @@ export type NodeProtocolFileResult_Deserialize =
       maximumFileBytes?: never;
       maximumFiles?: never;
       offset?: never;
+      startEventSeq?: never;
     });
 
 export type NodeProtocolFileResult_Serialize =
+  | ({ kind: "armed_cursor"; startEventSeq: U64 } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      length?: never;
+      maximumBatchBytes?: never;
+      maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
+      offset?: never;
+    })
   | ({ kind: "source"; length: U64 } & {
       bytesBase64?: never;
       fileRef?: never;
@@ -4229,6 +4275,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumFileBytes?: never;
       maximumFiles?: never;
       offset?: never;
+      startEventSeq?: never;
     })
   | ({ kind: "destination"; maximumBytes: U64 } & {
       bytesBase64?: never;
@@ -4238,6 +4285,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumFileBytes?: never;
       maximumFiles?: never;
       offset?: never;
+      startEventSeq?: never;
     })
   | ({
       kind: "batch";
@@ -4250,6 +4298,7 @@ export type NodeProtocolFileResult_Serialize =
       length?: never;
       maximumBytes?: never;
       offset?: never;
+      startEventSeq?: never;
     })
   | ({ kind: "read"; offset: U64; bytesBase64: Bytes } & {
       fileRef?: never;
@@ -4258,6 +4307,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      startEventSeq?: never;
     })
   | ({ kind: "appended"; length: U64 } & {
       bytesBase64?: never;
@@ -4267,6 +4317,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumFileBytes?: never;
       maximumFiles?: never;
       offset?: never;
+      startEventSeq?: never;
     })
   | ({ kind: "published"; length: U64; fileRef: ObjectRef_Serialize } & {
       bytesBase64?: never;
@@ -4275,6 +4326,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumFileBytes?: never;
       maximumFiles?: never;
       offset?: never;
+      startEventSeq?: never;
     });
 
 export type NodeRuntimeArch = "x64" | "arm64";

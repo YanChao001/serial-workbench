@@ -6,7 +6,7 @@ import type {
 } from "@serial-workbench/plugin-sdk/node";
 import type { XmodemChannel } from "./xmodem.ts";
 
-type Session = Call["target"] & {
+export type Session = Call["target"] & {
   kind: "session";
   sessionId: string;
   sessionEpoch: string;
@@ -16,6 +16,67 @@ const ttlMs = 30000;
 const renewAfterMs = 10000;
 const pollMs = 20;
 const settlementMs = 5000;
+
+export type ProtocolRxChunk = { eventSeq: string; bytes: Buffer };
+
+export function readFileProtocolInput(
+  task: NodeTaskContext,
+  session: Session,
+  startEventSeq: string,
+  beforeRead: (signal: AbortSignal) => void | Promise<void>,
+) {
+  let nextEventSeq = startEventSeq;
+  let nextRxOffset: string | undefined;
+  return async (waitMs: number, signal: AbortSignal) => {
+    const end = performance.now() + waitMs;
+    while (performance.now() < end) {
+      await beforeRead(signal);
+      const page = await task.streams.read({
+        sessionId: session.sessionId,
+        sessionEpoch: session.sessionEpoch,
+        startEventSeq: nextEventSeq,
+        maxEvents: "32",
+        maxBytes: "65536",
+      });
+      signal.throwIfAborted();
+      const chunks: ProtocolRxChunk[] = [];
+      for (const event of page.events) {
+        if (
+          event.hostId !== session.hostId ||
+          event.sessionId !== session.sessionId ||
+          event.sessionEpoch !== session.sessionEpoch ||
+          event.kind === "gap" ||
+          event.kind === "configuration_boundary" ||
+          (event.kind === "lifecycle" &&
+            (event.payload.state === "closed" ||
+              event.payload.state === "disconnected" ||
+              event.payload.state === "closing"))
+        ) {
+          throw new Error("The file protocol source lost continuity");
+        }
+        if (event.kind !== "rx") continue;
+        const { byteStart, byteEnd, bytesBase64, message } = event.payload;
+        const bytes = Buffer.from(bytesBase64, "base64");
+        if (
+          message ||
+          (nextRxOffset !== undefined && byteStart !== nextRxOffset) ||
+          BigInt(byteEnd) - BigInt(byteStart) !== BigInt(bytes.length)
+        ) {
+          throw new Error("The file protocol source lost continuity");
+        }
+        if (bytes.length) chunks.push({ eventSeq: event.eventSeq, bytes });
+        nextRxOffset = byteEnd;
+      }
+      nextEventSeq = page.nextEventSeq;
+      if (chunks.length) return chunks;
+      if (!page.hasMore) {
+        const wait = Math.min(pollMs, end - performance.now());
+        if (wait > 0) await sleep(wait, undefined, { signal });
+      }
+    }
+    return undefined;
+  };
+}
 
 function pending(operation: Operation) {
   return (
@@ -127,52 +188,18 @@ export async function withFileProtocolSession<T>(
     signal.throwIfAborted();
   }
 
-  let nextEventSeq = startEventSeq;
-  let nextRxOffset: string | undefined;
+  const readInput = readFileProtocolInput(
+    task,
+    session,
+    startEventSeq,
+    requireLease,
+  );
   const channel: XmodemChannel = {
     async read(waitMs, signal) {
-      const end = performance.now() + waitMs;
-      while (performance.now() < end) {
-        await requireLease(signal);
-        const page = await task.streams.read({
-          sessionId: session.sessionId,
-          sessionEpoch: session.sessionEpoch,
-          startEventSeq: nextEventSeq,
-          maxEvents: "32",
-          maxBytes: "65536",
-        });
-        signal.throwIfAborted();
-        const chunks: Buffer[] = [];
-        for (const event of page.events) {
-          if (
-            event.sessionId !== session.sessionId ||
-            event.sessionEpoch !== session.sessionEpoch ||
-            event.kind === "gap" ||
-            event.kind === "configuration_boundary"
-          ) {
-            throw new Error("The file protocol source lost continuity");
-          }
-          if (event.kind !== "rx") continue;
-          const { byteStart, byteEnd, bytesBase64, message } = event.payload;
-          const data = Buffer.from(bytesBase64, "base64");
-          if (
-            message ||
-            (nextRxOffset !== undefined && byteStart !== nextRxOffset) ||
-            BigInt(byteEnd) - BigInt(byteStart) !== BigInt(data.length)
-          ) {
-            throw new Error("The file protocol source lost continuity");
-          }
-          chunks.push(data);
-          nextRxOffset = byteEnd;
-        }
-        nextEventSeq = page.nextEventSeq;
-        if (chunks.length) return Buffer.concat(chunks);
-        if (!page.hasMore) {
-          const wait = Math.min(pollMs, end - performance.now());
-          if (wait > 0) await sleep(wait, undefined, { signal });
-        }
-      }
-      return undefined;
+      const chunks = await readInput(waitMs, signal);
+      return chunks
+        ? Buffer.concat(chunks.map(({ bytes }) => bytes))
+        : undefined;
     },
     async write(bytes, signal) {
       await requireLease(signal);
