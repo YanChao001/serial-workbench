@@ -16,7 +16,7 @@ AUTO-04 的 Windows 切片随 #117 合入 `main@9c357018`。合并 PROTO-16 后�
 
 FUT-07 与 IO-15 的本机候选保留在 `feature/host-plugin-marketplace@b3557275`。该分支已复验静态发布整理、隔离 HTTPS 安装和 IO-15 回环，收据在 `.cache/host-marketplace/publication/candidate-receipt.json`。正式发行身份、公开评分和 HTTPS 端点具备后，在该候选接续公开目录验收。独立原生、跨平台和实机仍按各自环境验收。
 
-当前从同步主线 `main@1dbb7d1b` 切到 `feature/uart-waveform-import`，接续 DIAG-08 的 M5 离线分析。已实现签名 Node 包的 VCD 和数字 CSV 导入、双路位级解码、校验、BREAK 和原样本定位。Windows 固定 Node 测试 10 项、签名 Host 专项 2 项通过，证据放在 `.cache/uart-waveform/`。工作台的文件选择、时间轴、双路结果、随包交付及实测捕获继续验收。 [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
+当前从同步主线 `main@1dbb7d1b` 切到 `feature/uart-waveform-import`，接续 DIAG-08 的 M5 离线分析。`173240e2` 的签名参考包已通过 2 项 Windows Host 专项。当前候选增加桌面文件选择、双路原始时间轴、逐位结果与首方随包归档。固定 Node 专项 11 项、无头 Chromium 4 项通过，证据放在 `.cache/uart-waveform/`。首方冷启动受本机 Host 编译内存阻塞。恢复后复验该候选，真实桌面文件对话框和实测捕获在独立环境复验。 [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
 
 LOG-08 的只读回放控速、断点和单步随 #59 合入。Windows 从 `main@1dbb7d1b` 复验 39 项 Host、19 项面板单测和 10 项无头 Chromium，含真实 Host 的 Virtual Echo 录制与独立 Raw 回放。隔离原生文件选取、其他适用平台、实际串口源和发行仍待验。 [只读回放控制](./acceptance.md#只读回放控制)
 

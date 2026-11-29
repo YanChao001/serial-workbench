@@ -230,6 +230,21 @@ impl Fixture {
         permissions: Vec<String>,
         opener: serial_workbench_host::device::TransportOpener,
     ) -> Self {
+        Self::connect_with(permissions, opener, false).await
+    }
+    pub(crate) async fn connected_with_bundled_packages(permissions: Vec<String>) -> Self {
+        Self::connect_with(
+            permissions,
+            serial_workbench_host::device::DeviceService::virtual_opener(),
+            true,
+        )
+        .await
+    }
+    async fn connect_with(
+        permissions: Vec<String>,
+        opener: serial_workbench_host::device::TransportOpener,
+        provision_bundled: bool,
+    ) -> Self {
         let runtime = tokio::task::spawn_blocking(|| {
             verify_node_runtime(
                 std::path::Path::new(&std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap()),
@@ -241,6 +256,18 @@ impl Fixture {
         .await
         .unwrap();
         let dir = support::Profile::isolated("host-node-backend-public-");
+        if provision_bundled {
+            let server = HostServer::bind(dir.path()).await.unwrap();
+            let config =
+                serial_workbench_ipc::startup_config::resolve(Some(dir.path().to_path_buf()))
+                    .unwrap();
+            Host::with_startup_config(server.store(), server.auth(), config.snapshot())
+                .await
+                .unwrap()
+                .shutdown()
+                .await
+                .unwrap();
+        }
         let mut server = HostServer::bind(dir.path()).await.unwrap();
         let store = server.store();
         let auth = server.auth();

@@ -140,5 +140,6 @@ Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑
 跨进程或实机步骤见[专项验收指南](./acceptance.md)。
 
 - <a name="终端参考包验收"></a>[签名终端](./acceptance.md#终端参考包验收) · <a name="图表参考包后台采样"></a>[图表](./acceptance.md#图表参考包后台采样) · <a name="自动化参考包后台应答"></a>[自动化](./acceptance.md#自动化参考包后台应答)
+- [离线 UART 波形包](./acceptance.md#离线-uart-波形包diag-08)
 - <a name="host-软件验收"></a>[Host 软件场景](./acceptance.md#host-软件验收) · <a name="独立录制格式"></a>[独立录制格式](./acceptance.md#独立录制格式)
 - <a name="m3-契约冻结"></a>[M3 契约冻结](./acceptance.md#m3-契约冻结) · <a name="安装与发行验收"></a>[安装与发行验收](./acceptance.md#安装与发行验收)

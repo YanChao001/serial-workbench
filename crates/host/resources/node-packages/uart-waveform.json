@@ -1,0 +1,15 @@
+{
+  "id": "swb.builtin.uart-waveform",
+  "version": "0.1.0",
+  "archiveSha256": "9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45",
+  "compiledModuleSha256": "86b05de4a779acdeb79160aa11cddea1332555328c9c219de4cb4e4cbc7f4045",
+  "sourceApproval": {
+    "keyId": "built-in-uart-waveform-0.1.0",
+    "publicKey": [
+      155, 1, 169, 39, 199, 85, 101, 218, 217, 160, 39, 182, 47, 200, 6, 33, 53,
+      206, 125, 95, 46, 73, 18, 72, 237, 35, 242, 232, 103, 194, 53, 193
+    ],
+    "publicKeySha256": "ff4bc0066479d92b91fe4fb86470cb83c33d07c2b532f868982b0e7e539c3d67",
+    "source": "swb.product"
+  }
+}

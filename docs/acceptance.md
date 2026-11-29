@@ -840,14 +840,22 @@ Node reader 不依赖 Rust parser/SDK/IPC，扫描全部卷核对字节、索引
 
 `swb.reference.uart-waveform.decode` 在相同输入上增加 `rx`、`tx` 中至少一个通道名，以及 `uart`。`baud` 为十进制字符串，数据位可选 5–8，校验支持无、奇、偶、mark、space，停止位支持 `"1"`、`"1.5"`、`"2"`，`inverted` 控制极性。结果按方向报告起始位、数据位、校验位和停止位的采样 tick，并区分 BREAK、毛刺、校验或停止位错误、未知和截断。时钟描述中的每 tick 时长是 `tickFs / tickDivisor` 飞秒。每路最多返回 48 个区间，续页向同一输入传相应的 `rxAfter` 或 `txAfter`，值为上一页的 `nextTick`。
 
-运行 `pnpm plugin-sdk:fixture` 构建入口，再通过 `sign_reference_uart_waveform` 签发。参数依次为 `.cache/plugin-sdk/examples/reference-uart-waveform/main.mjs`、32 字节签名种子文件、新 ZIP、来源 ID 和密钥 ID。隔离测试使用 `test-source`、`test-key` 及 32 个值为 7 的字节。用绝对路径设置 `SWB_TEST_SIGNED_UART_WAVEFORM` 和[固定 Node 资源根](#签名运行时与-sdk)。
+运行 `pnpm plugin-sdk:fixture` 构建入口并准备[固定 Node 资源根](#签名运行时与-sdk)。Host 用例在隔离 profile 中以固定测试种子签发参考归档。复验独立签发时，可调用 `sign_reference_uart_waveform`，参数依次为 `.cache/plugin-sdk/examples/reference-uart-waveform/main.mjs`、32 字节测试种子文件、新 ZIP、来源 ID 和密钥 ID。隔离测试使用 `test-source`、`test-key` 及 32 个值为 7 的字节。将 `SWB_TEST_SIGNED_UART_WAVEFORM` 设为该归档的绝对路径。
+
+首方 `swb.builtin.uart-waveform` 使用同一分析代码。用 esbuild 对 `reference-uart-waveform/builtin.ts` 加 `--bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none` 构建，再以 `sign_builtin_uart_waveform <编译入口> <32 字节版本种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 生成归档和收据。更新 `crates/host/resources/node-packages/uart-waveform.json` 中的归档、入口摘要及来源公钥，随同 ZIP 登记到 Host 内嵌列表。专项目标检查从空 profile 预置首方归档，启动固定 Node 后按动作依赖核对实际归档摘要。
 
 ```sh
 node --test scripts/reference-uart-waveform.test.mjs
 cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_uart_ -- --ignored --test-threads=1 --nocapture
+pnpm exec vitest run src/features/workbench/uart-waveform-tool.test.tsx
+pnpm test:ui e2e/browser/uart-waveform.spec.ts
 ```
 
-Windows 固定 Node 专项 10 项通过，核对超过 JavaScript 安全整数的原样本编号、双向金样、非整数倍时钟、校验、BREAK、缺口和分页。签名 Host 专项 2 项通过，覆盖 M3 金样回归及实际安装、显式批准后调用新归档。VCD 解得 `0x53`、有效偶校验、位中心 `8` 和 `108`、BREAK `115..247`，采样 CSV 解得 `0x53`、原始范围 `9007199254740998..9007199254741158`，倒序 CSV 得到拒绝。实际测试归档 SHA-256 为 `c6ce217567fd5e4928f3d867f82662e6f1ced20b5e2cdab5dd73ad06820b33c9`。日志放在 `.cache/uart-waveform/`。工作台导入与位级呈现、随包交付和实测捕获按各自范围验收。
+Windows 前一轮签名 Host 专项 2 项通过，覆盖 M3 金样回归及实际安装、显式批准后的参考归档。VCD 解得 `0x53`、有效偶校验、位中心 `8` 和 `108`、BREAK `115..247`，采样 CSV 解得 `0x53`、原始范围 `9007199254740998..9007199254741158`，倒序 CSV 得到拒绝。该参考归档 SHA-256 为 `c6ce217567fd5e4928f3d867f82662e6f1ced20b5e2cdab5dd73ad06820b33c9`。加入首方归档后固定 Node 专项 11 项通过，覆盖当前归档与重建入口摘要、超过安全整数的大样本、双向金样、非整数倍时钟、校验、BREAK、缺口和分页。日志放在 `.cache/uart-waveform/`。
+
+从工作台菜单打开「离线 UART 波形」，选择文件。数字 CSV 填实际采样率，读取通道后为 RX、TX 指定线路和串口参数，再解码。对照两路时间轴、帧的原始范围和逐位 tick，检查空通道、校验错误、BREAK 两端及下一段。组件夹具覆盖 CSV 采样率、取消选择、两路原始位置与异 Host 回执拒绝。无头 Chromium 的 UART 和诊断回归 4 项通过，核对 1240 px 英文宽窗、410 px 中文窄窗、文件选择错误和关闭后焦点归还。Windows 构建时以 `RAYON_NUM_THREADS=1` 降低打包内存峰值。
+
+内嵌归档 SHA-256 为 `9822bbad0586ed0d38e84cf772ab3aacba8e65f3779c9ba8fb96542d8b50ce45`。当前源码的 Host Clippy 通过。Windows 以单 Cargo 作业、无 Host 调试符号和 256/512 个代码生成单元复跑首方冷启动，编译 Host 库时仍出现 `rustc-LLVM ERROR: out of memory` 或 `memory allocation ... failed`。恢复运行资源后使用上面的 Host 专项目标复验。真实系统文件对话框与实测捕获在独立环境复验。
 
 ## M3 契约冻结
 

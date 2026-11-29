@@ -1,6 +1,8 @@
 //! 固定 Node 验证实际签发的离线波形分析包。
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
+use std::collections::BTreeMap;
+use support::node_package::{archive, with_metadata};
 
 const PACKAGE: &str = "swb.reference.uart-waveform";
 const INSPECT: &str = "swb.reference.uart-waveform.inspect";
@@ -50,9 +52,8 @@ async fn execute(fixture: &Fixture, action: &str, params: Value) -> Operation {
 }
 
 #[tokio::test]
-#[ignore = "Requires SWB_TEST_SIGNED_UART_WAVEFORM and SWB_NODE_RUNTIME_TEST_ROOT"]
+#[ignore = "Requires pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
 async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
-    let candidate = PathBuf::from(std::env::var_os("SWB_TEST_SIGNED_UART_WAVEFORM").unwrap());
     let fixture = Fixture::connected(
         vec![
             "plugins.manage".into(),
@@ -64,7 +65,34 @@ async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
     .await;
     fixture.approve_test_source().await;
     let path = fixture.dir.path().join("uart-waveform.zip");
-    std::fs::copy(candidate, &path).unwrap();
+    if let Some(candidate) = std::env::var_os("SWB_TEST_SIGNED_UART_WAVEFORM") {
+        std::fs::copy(candidate, &path).unwrap();
+    } else {
+        let module = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.cache/plugin-sdk/examples/reference-uart-waveform/main.mjs");
+        let payloads = BTreeMap::from([
+            (
+                "dist/main.mjs".into(),
+                std::fs::read(module).expect("Compile the waveform fixture"),
+            ),
+            (
+                "manifest.json".into(),
+                include_bytes!(
+                    "../../../../packages/plugin-sdk/examples/reference-uart-waveform/manifest.json"
+                )
+                .to_vec(),
+            ),
+            (
+                "LICENSE".into(),
+                include_bytes!("../../../../LICENSE").to_vec(),
+            ),
+            (
+                "NOTICE".into(),
+                include_bytes!("../../../../NOTICE").to_vec(),
+            ),
+        ]);
+        std::fs::write(&path, archive(&with_metadata(payloads, true))).unwrap();
+    }
     let installed = fixture
         .install_archive(
             &path,
@@ -106,14 +134,68 @@ async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
         .await;
     assert_eq!(enabled.state, OperationState::Succeeded, "{enabled:?}");
 
-    let capture = STANDARD.encode(VCD);
-    let metadata = execute(
+    check_waveforms(
         &fixture,
         INSPECT,
+        DECODE,
+        PACKAGE,
+        &package.package.archive_sha256,
+    )
+    .await;
+    let _profile = fixture.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_dynamic_uart_waveform_uses_the_bundled_archive_on_first_start() {
+    let fixture = Fixture::connected_with_bundled_packages(vec![
+        "metadata.read".into(),
+        "content.read".into(),
+    ])
+    .await;
+    let descriptor: Value = serde_json::from_str(include_str!(
+        "../../resources/node-packages/uart-waveform.json"
+    ))
+    .unwrap();
+    let digest = Digest::try_from(descriptor["archiveSha256"].as_str().unwrap()).unwrap();
+    check_waveforms(
+        &fixture,
+        "swb.builtin.uart-waveform.inspect",
+        "swb.builtin.uart-waveform.decode",
+        "swb.builtin.uart-waveform",
+        &digest,
+    )
+    .await;
+    let _profile = fixture.finish().await;
+}
+
+async fn check_waveforms(
+    fixture: &Fixture,
+    inspect: &str,
+    decode: &str,
+    package: &str,
+    digest: &Digest,
+) {
+    let capture = STANDARD.encode(VCD);
+    let metadata = execute(
+        fixture,
+        inspect,
         json!({"format":"vcd","captureBase64":capture}),
     )
     .await;
     assert_eq!(metadata.state, OperationState::Succeeded, "{metadata:?}");
+    assert!(
+        metadata
+            .dependencies
+            .as_ref()
+            .is_some_and(
+                |dependencies| dependencies
+                    .iter()
+                    .any(|dependency| dependency.id.as_str() == package
+                        && &dependency.digest == digest)
+            ),
+        "{metadata:?}"
+    );
     let metadata = fixture.result(&fixture.client, &metadata).await;
     assert_eq!(
         metadata["channels"],
@@ -121,8 +203,8 @@ async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
     );
     assert_eq!(metadata["tickFs"], "100000000");
     let vcd = execute(
-        &fixture,
-        DECODE,
+        fixture,
+        decode,
         json!({
             "format":"vcd","captureBase64":capture,"rx":"instrument.RX","tx":"instrument.TX",
             "uart":{"baud":"1000000","dataBits":8,"parity":"even","stopBits":"1","inverted":false}
@@ -155,7 +237,7 @@ async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
         use std::fmt::Write as _;
         writeln!(&mut csv, "{},{level},1", origin + index as u64).unwrap();
     }
-    let csv = execute(&fixture, DECODE, json!({
+    let csv = execute(fixture, decode, json!({
         "format":"csv","captureBase64":STANDARD.encode(csv),"sampleRateHz":"1843200","rx":"RX","tx":"TX",
         "uart":{"baud":"115200","dataBits":8,"parity":"none","stopBits":"1","inverted":false}
     })).await;
@@ -165,7 +247,7 @@ async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
     assert_eq!(decoded["rx"]["events"][0]["startTick"], "9007199254740998");
     assert_eq!(decoded["rx"]["events"][0]["endTick"], "9007199254741158");
     assert_eq!(decoded["rx"]["events"][0]["value"], 83);
-    let malformed = execute(&fixture, INSPECT, json!({
+    let malformed = execute(fixture, inspect, json!({
         "format":"csv","sampleRateHz":"1843200","captureBase64":STANDARD.encode("Sample,RX\n2,1\n1,0\n"),
     })).await;
     assert_eq!(malformed.state, OperationState::Failed, "{malformed:?}");
@@ -173,7 +255,6 @@ async fn native_node_dynamic_uart_waveform_decodes_signed_vcd_and_csv() {
 
     eprintln!(
         "uart_waveform signed_archive={} vcd_decoded=53 parity=valid break=115..247 csv_decoded=53 csv_source=9007199254740998..9007199254741158 invalid_capture=rejected",
-        package.package.archive_sha256
+        digest
     );
-    let _profile = fixture.finish().await;
 }

@@ -54,6 +54,8 @@ import { TransferOptions } from "./transfer-options";
 import { CaptureTools } from "./capture-tools";
 import { DiagnosticPanel } from "./diagnostic-panel";
 import { FramingTool } from "./framing-tool";
+import { UartWaveformTool } from "./uart-waveform-tool";
+import { waveformActions } from "./uart-waveform-model";
 import {
   CommandSequenceTool,
   type CommandSequenceDraft,
@@ -1138,6 +1140,34 @@ export function WorkbenchTools({
         )}
         operations={host.state.operations}
         draftBytes={context.draftBytes}
+      />
+    );
+  }
+  if (tool === "uartWaveform") {
+    if (!isTauri() || !ready || !connection)
+      return <p>{t("workbench.uart.localUnavailable")}</p>;
+    const actions = waveformActions.find((pair) =>
+      Object.values(pair).every((id) =>
+        catalog.some(
+          (spec) => spec.actionId === id && spec.targetKinds.includes("host"),
+        ),
+      ),
+    );
+    if (!actions)
+      return (
+        <div className="space-y-2">
+          <p>{t("workbench.uart.actionUnavailable")}</p>
+          <Link className="underline underline-offset-4" to="/plugins">
+            {t("workbench.framing.openPlugins")}
+          </Link>
+        </div>
+      );
+    return (
+      <UartWaveformTool
+        key={JSON.stringify([generation, actions.inspect])}
+        actions={actions}
+        target={connection.hostTarget}
+        access={{ ...host, invoke }}
       />
     );
   }

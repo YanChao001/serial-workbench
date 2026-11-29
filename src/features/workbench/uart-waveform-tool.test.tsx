@@ -1,0 +1,212 @@
+import { createHash, webcrypto } from "node:crypto";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type {
+  FileReadResult,
+  ObjectRef,
+  Target,
+} from "@serial-workbench/contracts";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { I18nContext } from "@/providers/i18n-context";
+import { operation } from "./test-fixtures";
+import { UartWaveformTool } from "./uart-waveform-tool";
+import { waveformActions, type WaveformAccess } from "./uart-waveform-model";
+
+const target: Target = { hostId: "host", id: "host", kind: "host" };
+const actions = waveformActions[0]!;
+const source: ObjectRef = {
+  hostId: "host",
+  id: "file",
+  kind: "file",
+  revision: "1",
+};
+const startTick = "9007199254740998";
+const endTick = "9007199254741158";
+const clock = {
+  startTick,
+  endTick: "9007199254742000",
+  tickFs: "1000000000000000",
+  tickDivisor: "1843200",
+  channels: ["top.rx", "top.tx"],
+};
+const decoded = {
+  clock,
+  rx: {
+    events: [
+      {
+        kind: "frame",
+        startTick,
+        endTick,
+        value: 83,
+        errors: [],
+        bits: [..."0110010101"].map((level, i) => ({
+          level,
+          tick: String(BigInt(startTick) + 8n + BigInt(i) * 16n),
+        })),
+      },
+    ],
+  },
+  tx: {
+    events: [
+      {
+        kind: "break",
+        startTick: endTick,
+        endTick: "9007199254741350",
+        startObserved: true,
+        endObserved: true,
+      },
+    ],
+  },
+};
+
+function file(fileRef: ObjectRef, text: string): FileReadResult {
+  const bytes = Buffer.from(text, "utf-8");
+  return {
+    fileRef,
+    offset: "0",
+    nextOffset: String(bytes.length),
+    totalBytes: String(bytes.length),
+    bytesBase64: bytes.toString("base64"),
+    fingerprint: createHash("sha256").update(bytes).digest("hex"),
+    atEnd: true,
+  };
+}
+
+function fixture() {
+  const capture = file(source, "Sample,top.rx,top.tx\n9007199254740998,0,1");
+  const reference = (id: string): ObjectRef => ({
+    ...source,
+    id,
+    kind: "plugin_result",
+  });
+  const access = {
+    pickFile: vi.fn<WaveformAccess["pickFile"]>().mockResolvedValue({
+      name: "logic.csv",
+      reference: source,
+      length: capture.totalBytes,
+      mime: "text/csv",
+    }),
+    fileMetadata: vi.fn<WaveformAccess["fileMetadata"]>().mockResolvedValue({
+      fileRef: source,
+      purpose: "read_file",
+      length: capture.totalBytes,
+      fingerprint: capture.fingerprint,
+    }),
+    invoke: vi
+      .fn<WaveformAccess["invoke"]>()
+      .mockImplementation(async (request) => ({
+        ...operation(request.actionId),
+        target,
+        actionId: request.actionId,
+        state: "queued",
+      })),
+    waitForOperation: vi
+      .fn<WaveformAccess["waitForOperation"]>()
+      .mockImplementation(async (accepted) => ({
+        ...accepted,
+        state: "succeeded",
+        result: {
+          kind: "reference",
+          value: { resultRef: reference(accepted.operationId) },
+        },
+      })),
+    readFile: vi
+      .fn<WaveformAccess["readFile"]>()
+      .mockImplementation(async ({ fileRef }) => {
+        if (fileRef.id === source.id) return capture;
+        return file(
+          fileRef,
+          JSON.stringify(fileRef.id === actions.inspect ? clock : decoded),
+        );
+      }),
+  } satisfies WaveformAccess;
+
+  const view = render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <UartWaveformTool access={access} target={target} actions={actions} />
+    </I18nContext.Provider>,
+  );
+  return { access, capture, view };
+}
+
+beforeEach(() => vi.stubGlobal("crypto", webcrypto));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("uses explicit CSV timing, preserves a cancelled selection, and displays exact RX and TX source locations", async () => {
+  const { access, capture } = fixture();
+  const choose = screen.getByRole("button", { name: "Choose capture" });
+  fireEvent.click(choose);
+  await screen.findByText("logic.csv");
+  const inspect = screen.getByRole("button", { name: "Read channels" });
+  expect(inspect).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Sample rate (Hz)"), {
+    target: { value: "1843200" },
+  });
+  fireEvent.click(inspect);
+  const decode = await screen.findByRole("button", { name: "Decode" });
+  await waitFor(() => expect(decode).toBeEnabled());
+  access.pickFile.mockResolvedValueOnce(null);
+  fireEvent.click(choose);
+  await waitFor(() => expect(decode).toBeEnabled());
+  expect(screen.getByText("logic.csv")).toBeInTheDocument();
+  fireEvent.click(decode);
+  await screen.findByRole("heading", { name: "Source tick timeline" });
+  expect(access.invoke).toHaveBeenCalledWith(
+    expect.objectContaining({
+      actionId: actions.decode,
+      target,
+      params: expect.objectContaining({
+        captureBase64: capture.bytesBase64,
+        sampleRateHz: "1843200",
+        rx: "top.rx",
+        tx: "top.tx",
+      }),
+    }),
+    expect.any(AbortSignal),
+  );
+  expect(screen.getByText(`${startTick}–${endTick}`)).toBeInTheDocument();
+  expect(screen.getByText("0x53")).toBeInTheDocument();
+  expect(screen.getByText("BREAK")).toBeInTheDocument();
+  expect(screen.getByText("Start bit")).toBeInTheDocument();
+  expect(screen.getByText("Stop bit 1")).toBeInTheDocument();
+});
+
+it("rejects a result from another Host before reading its file", async () => {
+  const { access } = fixture();
+  fireEvent.click(screen.getByRole("button", { name: "Choose capture" }));
+  await screen.findByText("logic.csv");
+  fireEvent.change(screen.getByLabelText("Sample rate (Hz)"), {
+    target: { value: "1843200" },
+  });
+  access.waitForOperation.mockImplementationOnce(async (accepted) => ({
+    ...accepted,
+    state: "succeeded",
+    executionHostId: "different",
+    result: {
+      kind: "reference",
+      value: {
+        resultRef: {
+          ...source,
+          kind: "plugin_result",
+          id: accepted.operationId,
+        },
+      },
+    },
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "Read channels" }));
+  await screen.findByRole("alert");
+  expect(access.readFile).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByRole("button", { name: "Decode" }),
+  ).not.toBeInTheDocument();
+});

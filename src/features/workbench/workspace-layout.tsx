@@ -244,6 +244,7 @@ export type WorkbenchTool =
   | "captureTools"
   | "replayTransmit"
   | "framing"
+  | "uartWaveform"
   | "liveComparison"
   | "repeatSend"
   | "broadcastSend"
@@ -284,6 +285,7 @@ function activityPanel(
     case "captureTools":
     case "replayTransmit":
     case "framing":
+    case "uartWaveform":
     case "liveComparison":
     case "repeatSend":
     case "broadcastSend":
@@ -424,6 +426,7 @@ export type WorkspaceLayoutProps = {
     | Exclude<
         WorkbenchTool,
         | "framing"
+        | "uartWaveform"
         | "liveComparison"
         | "sessionTemplates"
         | "connectionSequence"
@@ -449,6 +452,7 @@ export type WorkspaceLayoutProps = {
   > & {
     saveCurrentLayoutHint?: string;
     framing?: string;
+    uartWaveform?: string;
     liveComparison?: string;
     sessionTemplates?: string;
     connectionSequence?: string;

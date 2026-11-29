@@ -1,11 +1,54 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildSync } from "esbuild";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import manifest from "../packages/plugin-sdk/examples/reference-uart-waveform/manifest.json" with { type: "json" };
 import { parseDigitalCsv } from "../packages/plugin-sdk/examples/reference-uart-waveform/digital-csv.ts";
 import { parseVcd } from "../packages/plugin-sdk/examples/reference-uart-waveform/vcd.ts";
 import { decodeLane } from "../packages/plugin-sdk/examples/reference-uart-waveform/decode.ts";
 import { register } from "../packages/plugin-sdk/examples/reference-uart-waveform/main.ts";
+import { register as registerBuiltin } from "../packages/plugin-sdk/examples/reference-uart-waveform/builtin.ts";
+
+test("the bundled package locks the compiled implementation and registers separate action IDs", () => {
+  const root = new URL("../", import.meta.url);
+  const path = "crates/host/resources/node-packages/uart-waveform";
+  const read = (suffix) => readFileSync(new URL(path + suffix, root));
+  const descriptor = JSON.parse(read(".json"));
+  const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  assert.equal(descriptor.id, "swb.builtin.uart-waveform");
+  assert.equal(descriptor.version, manifest.version);
+  assert.equal(descriptor.sourceApproval.source, "swb.product");
+  assert.equal(descriptor.archiveSha256, sha256(read(".zip")));
+  const { outputFiles } = buildSync({
+    absWorkingDir: fileURLToPath(root),
+    entryPoints: [
+      "packages/plugin-sdk/examples/reference-uart-waveform/builtin.ts",
+    ],
+    bundle: true,
+    write: false,
+    platform: "node",
+    format: "esm",
+    target: "node26",
+    charset: "utf8",
+    legalComments: "none",
+  });
+  assert.equal(outputFiles.length, 1);
+  assert.equal(
+    descriptor.compiledModuleSha256,
+    sha256(outputFiles[0].contents),
+  );
+  const actions = [];
+  registerBuiltin({ actions: { register: (id) => actions.push(id) } });
+  assert.deepEqual(
+    actions,
+    manifest.contributes.actions.map(({ actionId }) =>
+      actionId.replace("swb.reference.", "swb.builtin."),
+    ),
+  );
+});
 
 const signal = () => new AbortController().signal;
 const uart = {
