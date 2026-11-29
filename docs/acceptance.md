@@ -1137,6 +1137,8 @@ Host 录制 Virtual Echo 的四条 RX 事件并封存，首帧跨前两条事件
 
 Windows 的真实配对专项通过。封存归档含 12 条记录，浏览器回指并选中第 5 条记录的 RX 区间 `[2,3)`。首方归档摘要与冷启动专项相同，Host 与 Chromium 各自读取的分析结果 SHA-256 为 `94a65d047d942fd71d0cb302cde5f0b32e0469b1729fe1b6a03b7dd43ac3ae07`。显式下载的版本 1 草案保留改名为 `recorded_header` 的字段，两端核对相同下载摘要。撤销录制内容授权后，归档字节收回，分析入口关闭。首次构建在 LLVM 代码生成时耗尽 Windows 提交内存，限制 Rust 后端为单作业后编译及验收通过。候选与证据摘要记录在 `.cache/protocol-learning/paired-replay-candidate-receipt.json`。桌面保存对话框、公开市场分发及其他适用平台待验。
 
+在 `main@906b3e0a` 上重建协议学习签名入口。首方归档 SHA-256 为 `daded5961fff517e09d9e54202f0ac90a917b7ebddcc8e41eb5a0b356a1f9503`。两项签名 Host、32 项固定 Node、28 项定向 Vitest、13 项无头 Chromium 和真实配对专项通过。实时会话核对同键回执及撤权后重查拒绝。回放核对原字段证据与草案下载，单独撤销原录制读取权后，Raw 报告读取和操作查询均得 `PERMISSION_DENIED`。本机隔离库确认持久输入省略样本。可从 `.cache/protocol-learning/main-sync-evidence-path.txt` 定位候选、摘要和浏览器收据。 [交付 PR #124](https://github.com/YanChao001/serial-workbench/pull/124)
+
 ### 字段标定（PROTO-16）
 
 字段可用 `calibration: {kind: "linear", revision: "probe-1", scale: "0.25", bias: "-1"}` 标识一组线性系数。原始码值 8 应显示物理值 1，结果保留码值 8、原字节及系数版本。已有 `scale` 和 `bias` 定义继续按原格式读写。
