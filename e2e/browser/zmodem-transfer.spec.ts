@@ -53,6 +53,7 @@ test("ZMODEM sends only after explicit selection and a valid peer file name", as
   const zmodem = dialog.getByRole("tab", { name: "ZMODEM" });
   await raw.press("End");
   await dialog.getByRole("tab", { name: "ASCII" }).press("ArrowLeft");
+  await dialog.getByRole("tab", { name: "Kermit" }).press("ArrowLeft");
   await expect(zmodem).toBeFocused();
   await expect(zmodem).toHaveAttribute("aria-selected", "true");
 

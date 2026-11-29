@@ -26,8 +26,12 @@ import {
 import { ZmodemWireError } from "./zmodem-wire.ts";
 import { waitForZmodemRequest } from "./zmodem-arm.ts";
 import { sendAscii } from "./ascii.ts";
+import { receiveKermit, sendKermit } from "./kermit.ts";
+import { KermitError } from "./kermit-wire.ts";
 
 export const sendAsciiAction = "swb.builtin.file-protocol.ascii-send";
+export const sendKermitAction = "swb.builtin.file-protocol.kermit-send";
+export const receiveKermitAction = "swb.builtin.file-protocol.kermit-receive";
 export const sendAction = "swb.builtin.file-protocol.xmodem-send";
 export const receiveAction = "swb.builtin.file-protocol.xmodem-receive";
 export const sendBatchAction = "swb.builtin.file-protocol.ymodem-send";
@@ -521,8 +525,89 @@ async function sendText(call: Readonly<Call>, task: NodeTaskContext) {
   );
 }
 
+async function sendKermitFile(
+  call: Readonly<Call>,
+  task: NodeTaskContext,
+): Promise<QueryValue> {
+  const name = call.params.name;
+  if (typeof name !== "string") throw new Error("Invalid Kermit file name");
+  try {
+    const sent = await onSession(call, task, async (channel) => {
+      const file = await task.files.protocol({ kind: "describe" });
+      if (file.kind !== "source")
+        throw new Error("The task has no file source");
+      return sendKermit(
+        channel,
+        sourceReader(task, Number(file.length)),
+        name,
+        {
+          signal: task.signal,
+          onProgress(completed) {
+            task.progress.report({
+              completed: String(completed),
+              total: file.length,
+              unit: "bytes",
+            });
+          },
+        },
+      );
+    });
+    return {
+      outcome: "completed",
+      name,
+      dataBytes: String(sent.dataBytes),
+      peerAcknowledged: true,
+    };
+  } catch (error) {
+    task.signal.throwIfAborted();
+    if (!(error instanceof KermitError)) throw error;
+    return { outcome: "failed", errorCode: error.code };
+  }
+}
+
+async function receiveKermitFile(
+  call: Readonly<Call>,
+  task: NodeTaskContext,
+): Promise<QueryValue> {
+  let published: { fileId: string; dataBytes: string } | undefined;
+  try {
+    const received = await onSession(call, task, async (channel) => {
+      const file = await task.files.protocol({ kind: "describe" });
+      if (file.kind !== "destination")
+        throw new Error("The task has no destination");
+      return receiveKermit(
+        channel,
+        {
+          maximumBytes: Number(file.maximumBytes),
+          ...destinationWriter(task, (fileId, dataBytes) => {
+            published = { fileId, dataBytes };
+          }),
+        },
+        {
+          signal: task.signal,
+          onProgress(completed) {
+            task.progress.report({
+              completed: String(completed),
+              unit: "bytes",
+            });
+          },
+        },
+      );
+    });
+    if (!published)
+      throw new Error("The Kermit destination has no publication receipt");
+    return { outcome: "completed", name: received.name, ...published };
+  } catch (error) {
+    task.signal.throwIfAborted();
+    if (!(error instanceof KermitError)) throw error;
+    return { outcome: "failed", errorCode: error.code, ...published };
+  }
+}
+
 export const register: NodeRegister = (context) => {
   context.actions.register(sendAsciiAction, sendText);
+  context.actions.register(sendKermitAction, sendKermitFile);
+  context.actions.register(receiveKermitAction, receiveKermitFile);
   context.actions.register(sendAction, send);
   context.actions.register(receiveAction, receive);
   context.actions.register(sendBatchAction, sendBatch);

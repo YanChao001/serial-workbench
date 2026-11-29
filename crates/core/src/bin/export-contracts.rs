@@ -2019,6 +2019,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         NodeProtocolFileResult,
         AsciiLineEnding,
         AsciiSendParams,
+        KermitSendParams,
+        KermitReceiveParams,
         XmodemSendParams,
         YmodemSourceFile,
         YmodemSendParams,
@@ -2075,6 +2077,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     ts.push_str(&format!("\n/** XMODEM 任务的文件字节上限。 */\nexport const XMODEM_FILE_MAX_BYTES = {XMODEM_FILE_MAX_BYTES};\n"));
     ts.push_str(&format!("\nexport const YMODEM_BATCH_MAX_FILES = {YMODEM_BATCH_MAX_FILES};\nexport const YMODEM_BATCH_MAX_BYTES = {YMODEM_BATCH_MAX_BYTES};\n"));
     ts.push_str(&format!("\nexport const ASCII_MAX_BYTES_PER_SECOND = {ASCII_MAX_BYTES_PER_SECOND};\nexport const ASCII_MAX_LINE_DELAY_MS = {ASCII_MAX_LINE_DELAY_MS};\n"));
+    ts.push_str(&format!(
+        "\nexport const KERMIT_FILE_NAME_MAX_BYTES = {KERMIT_FILE_NAME_MAX_BYTES};\n"
+    ));
     ts.push_str(&format!(
         "\n/** 正式 Node 包的签名域前缀，来源为 Rust 契约。 */\nexport const NODE_PACKAGE_SIGNATURE_PREFIX = {};\n",
         serde_json::to_string(std::str::from_utf8(NODE_PACKAGE_SIGNATURE_PREFIX)?)?

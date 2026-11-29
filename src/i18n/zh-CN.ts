@@ -1466,6 +1466,24 @@ export const zhCN = {
   "workbench.tools.editedWhileSaving": "仍有新改动需要保存",
   "workbench.tools.transferOptions": "文件传输选项",
   "workbench.xmodem.raw": "原始流",
+  "workbench.kermit.startSend": "用 Kermit 发送",
+  "workbench.kermit.startReceive": "用 Kermit 接收",
+  "workbench.kermit.unavailable": "打开可写的字节流会话后使用 Kermit。",
+  "workbench.kermit.invalidName":
+    "请输入最长 {max} 字符的单段 ASCII 文件名，避免空格和保留设备名。",
+  "workbench.kermit.tooLarge": "Kermit 支持最大 64 MiB 的文件。",
+  "workbench.kermit.confirmed": "对端已确认 {bytes}",
+  "workbench.kermit.saved": "已保存 {bytes}",
+  "workbench.kermit.retryLimit":
+    "对端未确认 Kermit 传输。请检查对端的传输模式与连接。",
+  "workbench.kermit.peerStopped": "对端停止了 Kermit 传输。",
+  "workbench.kermit.negotiation":
+    "对端使用了当前接收端无法处理的 Kermit 参数。",
+  "workbench.kermit.badPacket": "Kermit 收到了格式无效的文件数据。",
+  "workbench.kermit.fileName": "Kermit 文件名超出对端的单包容量或格式无效。",
+  "workbench.kermit.destinationLimit": "Kermit 文件超出了接收上限。",
+  "workbench.kermit.unsupportedPacket":
+    "对端发送了单文件 Kermit 传输之外的包。",
   "workbench.ascii.startSend": "用 ASCII 发送",
   "workbench.ascii.unavailable": "打开可写的字节流会话后发送 ASCII 文件。",
   "workbench.ascii.preserve": "保留",

@@ -143,6 +143,8 @@ import type {
   IpcChannel,
   IpcMessage,
   JsonValue,
+  KermitReceiveParams,
+  KermitSendParams,
   LanAccessParams,
   LanAccessResult,
   Language,
@@ -751,6 +753,12 @@ export declare function validateId(value: unknown): value is Id;
 export declare function validateIpcChannel(value: unknown): value is IpcChannel;
 export declare function validateIpcMessage(value: unknown): value is IpcMessage;
 export declare function validateJsonValue(value: unknown): value is JsonValue;
+export declare function validateKermitReceiveParams(
+  value: unknown,
+): value is KermitReceiveParams;
+export declare function validateKermitSendParams(
+  value: unknown,
+): value is KermitSendParams;
 export declare function validateLanAccessParams(
   value: unknown,
 ): value is LanAccessParams;

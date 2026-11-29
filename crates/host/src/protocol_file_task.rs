@@ -7,8 +7,8 @@ use crate::{
     },
     node_backend::{RegisteredHandler, TaskRawFuture, TaskRawPage, TaskRawResult},
     node_packages::{
-        ASCII_SEND, XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE,
-        ZMODEM_RECEIVE, ZMODEM_SEND,
+        ASCII_SEND, KERMIT_RECEIVE, KERMIT_SEND, XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE,
+        YMODEM_SEND, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE, ZMODEM_SEND,
     },
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -74,6 +74,28 @@ impl ProtocolFileAccess {
         binding: &RegisteredHandler,
     ) -> HostResult<Option<Arc<Self>>> {
         let (intent, start) = match call.action_id.as_str() {
+            KERMIT_SEND => {
+                let params: KermitSendParams = decode(&call.params)?;
+                if params.name.len() > KERMIT_FILE_NAME_MAX_BYTES {
+                    return Err(invalid());
+                }
+                file_name_key(&params.name)?;
+                (
+                    Intent::Send(params.source_ref),
+                    Some(params.start_event_seq),
+                )
+            }
+            KERMIT_RECEIVE => {
+                let params: KermitReceiveParams = decode(&call.params)?;
+                (
+                    Intent::Receive {
+                        reference: params.target_ref,
+                        maximum: XMODEM_FILE_MAX_BYTES.into(),
+                        expected: None,
+                    },
+                    Some(params.start_event_seq),
+                )
+            }
             ASCII_SEND => {
                 let params: AsciiSendParams = decode(&call.params)?;
                 if !(1..=ASCII_MAX_BYTES_PER_SECOND).contains(&params.bytes_per_second.get())

@@ -53,6 +53,8 @@ import { connectionKey } from "@/lib/client-connection-defaults";
 import { TransferOptions } from "./transfer-options";
 import {
   asciiSend,
+  kermitReceive,
+  kermitSend,
   type FileProtocolProps,
   xmodemReceive,
   xmodemSend,
@@ -65,7 +67,7 @@ import {
 import { AsciiTransfer } from "./ascii-transfer";
 import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
 import { YmodemTransfer } from "./ymodem-transfer";
-import { ZmodemTransfer } from "./zmodem-transfer";
+import { KermitTransfer, ZmodemTransfer } from "./zmodem-transfer";
 import { CaptureTools } from "./capture-tools";
 import { DiagnosticPanel } from "./diagnostic-panel";
 import { FramingTool } from "./framing-tool";
@@ -790,6 +792,11 @@ export function WorkbenchTools({
         textFile={
           nativeProtocol && available([asciiSend]) ? (
             <AsciiTransfer key={key} {...nativeProtocol} />
+          ) : undefined
+        }
+        kermit={
+          nativeProtocol && available([kermitSend, kermitReceive]) ? (
+            <KermitTransfer key={key} {...nativeProtocol} />
           ) : undefined
         }
       >

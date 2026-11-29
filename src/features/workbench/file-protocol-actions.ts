@@ -20,12 +20,15 @@ export const zmodemSend = "swb.builtin.file-protocol.zmodem-send";
 export const zmodemReceive = "swb.builtin.file-protocol.zmodem-receive";
 export const zmodemArmReceive = "swb.builtin.file-protocol.zmodem-arm-receive";
 export const asciiSend = "swb.builtin.file-protocol.ascii-send";
+export const kermitSend = "swb.builtin.file-protocol.kermit-send";
+export const kermitReceive = "swb.builtin.file-protocol.kermit-receive";
 
 const actions = {
   xmodem: [xmodemSend, xmodemReceive],
   ymodem: [ymodemSend, ymodemReceive],
   zmodem: [zmodemSend, zmodemReceive, zmodemArmReceive],
   ascii: [asciiSend],
+  kermit: [kermitSend, kermitReceive],
 };
 const protocolActions = Object.values(actions).flat();
 
@@ -166,6 +169,27 @@ export function useFileProtocolTask(
             });
           }
         }
+      } else if (
+        kind === "kermit" &&
+        hasBytes &&
+        typeof value.fileId === "string"
+      ) {
+        const saved = t("workbench.kermit.saved", {
+          bytes: formatByteSize(String(value.dataBytes)),
+        });
+        text =
+          value.outcome === "failed" && typeof value.errorCode === "string"
+            ? [operationText.failure(value.errorCode), saved].join(" ")
+            : saved;
+      } else if (
+        kind === "kermit" &&
+        hasBytes &&
+        value.outcome === "completed" &&
+        value.peerAcknowledged === true
+      ) {
+        text = t("workbench.kermit.confirmed", {
+          bytes: formatByteSize(String(value.dataBytes)),
+        });
       } else if (
         value.outcome === "failed" &&
         typeof value.errorCode === "string"

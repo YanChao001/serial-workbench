@@ -1517,6 +1517,16 @@ Windows 代码候选 `3de64c10be95e0492b1222ed02fcdc2feda6a7ea` 的随包 0.5.0 
 
 运行 `pnpm test:ui e2e/browser/ascii-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/zmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`，核对显式开始、宽窄窗、翻译、焦点和相邻模式。软件账本保留进行中，接续 Kermit、隔离原生文件选择器和其他适用平台。实机以独立串口接收端和相同样本留档，发行按正式安装包复验。
 
+### Kermit 短包单文件收发（XFER-02）
+
+Windows 代码候选 `d5a301c513e114a62293e6fa42c512e14201f050` 的 0.6.0 签名包 SHA-256 为 `40550dd27627b99de4b1b442f3cebf28d61be57f3233704ec3651e1964e26914`。38 项协议、6 项原生签名 Host、1 项独占租约、8 项签名包与升级、214 项定向 Vitest、14 项无头 Chromium、契约和桌面与 Web 前端构建通过。初次原生接收已发布文件，查询最终报告时遇到 `REQUEST_CONFLICT`。收敛到既有的文件 ID 匹配规则后，原生测试核对同一操作先持久保留文件，再给出最终结构化报告。日志、独立对端源码与截图摘要见 `.cache/kermit-file-transfer/candidate-receipt.json`。 [交付 PR #133](https://github.com/YanChao001/serial-workbench/pull/133)
+
+运行 `node --test scripts/kermit-transfer.test.mjs scripts/ascii-transfer.test.mjs scripts/xmodem.test.mjs scripts/ymodem.test.mjs scripts/zmodem-wire.test.mjs scripts/zmodem-arm.test.mjs`，核对独立短包金样、全字节引用、对端包宽和包尾、序列回绕、原包重试、重复数据、发布顺序及越限停止。独立互通复验使用 E-Kermit 1.8 官方归档 `ek18.zip`，SHA-256 为 `48c00f2ed27d7e85c28859ca4c8df6366e5fc464ef9cf9d697c0fd34102e8fc3`。用 MinGW `gcc -O0 -DNODEBUG -DP_PKTLEN=94` 编译原协议引擎和本机管道适配，固定 Node 与独立进程逐字节对照双向各 4,097 字节。样本和两份输出的 SHA-256 都是 `3b34ef01bf0b26b74e23f75c8752791b406c4befbc271b68dd7f015fbd4b7891`。握手显式声明零扩展能力位，避免旧实现保留默认扩展。 [E-Kermit 1.8](https://kermitproject.org/ek.html) · [短包参考](https://www.kermitproject.org/kpackets.html)
+
+用固定 Node 26.13.0 运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_ -- --ignored --nocapture --test-threads=1`。独立流对端收到 1,025 字节发送，拒绝一次数据包后收到完全相同的重传，发出最终确认前原操作保持运行。接收侧送入分片握手、包含路径片段的对端名字、坏包和重复包。选定目标最后只有 6 个预期字节，文件在结束确认前发布。中途停止另一笔操作，检查实际取消、临时文件清除和未生成目标。
+
+运行 `pnpm test:ui e2e/browser/kermit-transfer.spec.ts e2e/browser/ascii-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/zmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`。对照两方向、宽窄窗、名称校验、用户明确开始和选择器焦点。实际系统选择器、其他适用平台、物理串口和正式发行沿用同一范围分别复验。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。
