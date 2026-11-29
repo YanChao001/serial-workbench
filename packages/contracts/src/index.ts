@@ -47,6 +47,8 @@ export {
   NODE_PACKAGE_SIGNATURE_PREFIX,
   TX_MAX_BYTES,
   XMODEM_FILE_MAX_BYTES,
+  YMODEM_BATCH_MAX_BYTES,
+  YMODEM_BATCH_MAX_FILES,
 } from "./generated/types.ts";
 
 const {

@@ -6,24 +6,34 @@ use crate::{
         references::{PathGuard, PendingFile, io_error},
     },
     node_backend::{RegisteredHandler, TaskRawFuture, TaskRawPage, TaskRawResult},
-    node_packages::{XMODEM_RECEIVE, XMODEM_SEND},
+    node_packages::{XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use std::io::Write;
+use std::{collections::HashSet, io::Write};
 
-#[derive(Clone, Copy)]
 enum Intent {
-    Send,
-    Receive { maximum: U64, expected: Option<U64> },
+    Send(ObjectRef),
+    Receive {
+        reference: ObjectRef,
+        maximum: U64,
+        expected: Option<U64>,
+    },
+    BatchSend(Vec<ObjectRef>),
+    BatchReceive(ObjectRef),
 }
 
 enum TaskFile {
     Unopened,
-    Source(FixedFile),
+    Source {
+        ordinal: usize,
+        file: FixedFile,
+    },
     Destination {
         destination: PathGuard,
         pending: PendingFile,
         length: U64,
+        maximum: U64,
+        expected: Option<U64>,
     },
     Published {
         file_ref: ObjectRef,
@@ -32,14 +42,19 @@ enum TaskFile {
     Failed,
 }
 
+struct FileState {
+    current: TaskFile,
+    batch_names: HashSet<String>,
+    batch_bytes: u64,
+}
+
 pub(super) struct ProtocolFileAccess {
     host: Host,
     actor: AuthenticatedActor,
     session: Target,
-    reference: ObjectRef,
     intent: Intent,
     grants: GrantStamp,
-    file: Arc<tokio::sync::Mutex<TaskFile>>,
+    file: Arc<tokio::sync::Mutex<FileState>>,
 }
 
 impl ProtocolFileAccess {
@@ -49,18 +64,13 @@ impl ProtocolFileAccess {
         call: &Call,
         binding: &RegisteredHandler,
     ) -> HostResult<Option<Arc<Self>>> {
-        let (intent, reference, permission, start) = match call.action_id.as_str() {
+        let (intent, start) = match call.action_id.as_str() {
             XMODEM_SEND => {
                 let params: XmodemSendParams = decode(&call.params)?;
                 if !matches!(params.block_bytes.get(), 128 | 1024) {
                     return Err(invalid());
                 }
-                (
-                    Intent::Send,
-                    params.source_ref,
-                    "content.read",
-                    params.start_event_seq,
-                )
+                (Intent::Send(params.source_ref), params.start_event_seq)
             }
             XMODEM_RECEIVE => {
                 let params: XmodemReceiveParams = decode(&call.params)?;
@@ -74,11 +84,38 @@ impl ProtocolFileAccess {
                 }
                 (
                     Intent::Receive {
+                        reference: params.target_ref,
                         maximum: params.maximum_bytes,
                         expected: params.expected_bytes,
                     },
-                    params.target_ref,
-                    "workspace.modify",
+                    params.start_event_seq,
+                )
+            }
+            YMODEM_SEND => {
+                let params: YmodemSendParams = decode(&call.params)?;
+                if !matches!(params.block_bytes.get(), 128 | 1024)
+                    || params.sources.is_empty()
+                    || params.sources.len() > YMODEM_BATCH_MAX_FILES
+                {
+                    return Err(invalid());
+                }
+                let mut names = HashSet::new();
+                let sources = params
+                    .sources
+                    .into_iter()
+                    .map(|source| {
+                        if !names.insert(file_name_key(&source.name)?) {
+                            return Err(invalid());
+                        }
+                        Ok(source.source_ref)
+                    })
+                    .collect::<HostResult<Vec<_>>>()?;
+                (Intent::BatchSend(sources), params.start_event_seq)
+            }
+            YMODEM_RECEIVE => {
+                let params: YmodemReceiveParams = decode(&call.params)?;
+                (
+                    Intent::BatchReceive(params.directory_ref),
                     params.start_event_seq,
                 )
             }
@@ -90,35 +127,56 @@ impl ProtocolFileAccess {
         ) {
             return Err(denied());
         }
-        if call.target.kind.as_str() != "session"
-            || start.get() == 0
-            || reference.kind.as_str() != "file"
-            || reference.revision.is_none()
-        {
+        if call.target.kind.as_str() != "session" || start.get() == 0 {
             return Err(invalid());
         }
         let session = host.inner.devices.session(&call.target)?.snapshot()?;
         if session.capabilities.semantics != TransportSemantics::Stream {
             return Err(HostError::new(
                 "UNSUPPORTED_CAPABILITY",
-                "XMODEM requires a stream session",
+                "File protocols require a stream session",
             ));
         }
         let files = &host.inner.files;
-        let path_target = files.authorization_target(&reference, actor, permission)?;
-        let grants = host.inner.auth.snapshot(actor)?.capture_bound_grants(&[
+        let (references, permission) = match &intent {
+            Intent::Send(reference) => (std::slice::from_ref(reference), "content.read"),
+            Intent::Receive { reference, .. } | Intent::BatchReceive(reference) => {
+                (std::slice::from_ref(reference), "workspace.modify")
+            }
+            Intent::BatchSend(sources) => (sources.as_slice(), "content.read"),
+        };
+        let mut path_targets = Vec::with_capacity(references.len());
+        for reference in references {
+            if reference.kind.as_str() != "file"
+                || reference
+                    .revision
+                    .is_none_or(|revision| revision.get() == 0)
+            {
+                return Err(invalid());
+            }
+            path_targets.push(files.authorization_target(reference, actor, permission)?);
+        }
+        let mut required = vec![
             ("device.modify", &call.target),
             ("content.read", &call.target),
-            (permission, &path_target),
-        ])?;
+        ];
+        required.extend(path_targets.iter().map(|target| (permission, target)));
+        let grants = host
+            .inner
+            .auth
+            .snapshot(actor)?
+            .capture_bound_grants(&required)?;
         Ok(Some(Arc::new(Self {
             host: host.clone(),
             actor: actor.clone(),
             session: call.target.clone(),
-            reference,
             intent,
             grants,
-            file: Arc::new(tokio::sync::Mutex::new(TaskFile::Unopened)),
+            file: Arc::new(tokio::sync::Mutex::new(FileState {
+                current: TaskFile::Unopened,
+                batch_names: HashSet::new(),
+                batch_bytes: 0,
+            })),
         })))
     }
 
@@ -128,7 +186,7 @@ impl ProtocolFileAccess {
 
     pub(super) async fn retire(&self) {
         let mut file = self.file.lock().await;
-        *file = TaskFile::Failed;
+        file.current = TaskFile::Failed;
     }
 
     pub(super) fn request(
@@ -165,7 +223,7 @@ impl ProtocolFileAccess {
 
     fn execute(
         &self,
-        state: &mut TaskFile,
+        state: &mut FileState,
         request: NodeProtocolFileRequest,
         operation: &Id,
         check: impl Fn() -> HostResult<()>,
@@ -175,30 +233,43 @@ impl ProtocolFileAccess {
         let files = &self.host.inner.files;
         match request {
             Request::Describe => {
-                if matches!(state, TaskFile::Unopened) {
-                    *state = match self.intent {
-                        Intent::Send => {
-                            let file =
-                                files.open_fixed_checked(&self.reference, &self.actor, &check)?;
-                            if file.len() > XMODEM_FILE_MAX_BYTES {
-                                return Err(limit());
-                            }
-                            TaskFile::Source(file)
+                if let Intent::BatchReceive(reference) = &self.intent {
+                    files.protocol_directory(reference, &self.actor)?;
+                }
+                if matches!(&self.intent, Intent::BatchSend(_) | Intent::BatchReceive(_)) {
+                    return Ok(Result::Batch {
+                        maximum_files: (YMODEM_BATCH_MAX_FILES as u64).into(),
+                        maximum_file_bytes: XMODEM_FILE_MAX_BYTES.into(),
+                        maximum_batch_bytes: YMODEM_BATCH_MAX_BYTES.into(),
+                    });
+                }
+                if matches!(state.current, TaskFile::Unopened) {
+                    state.current = match &self.intent {
+                        Intent::Send(reference) => {
+                            let file = self.open_source(reference, &check)?;
+                            TaskFile::Source { ordinal: 0, file }
                         }
-                        Intent::Receive { .. } => {
-                            let destination = files.resolve(&self.reference, &self.actor, true)?;
+                        Intent::Receive {
+                            reference,
+                            maximum,
+                            expected,
+                        } => {
+                            let destination = files.resolve(reference, &self.actor, true)?;
                             let pending = PendingFile::new(&destination, "xmodem")?;
                             check()?;
                             TaskFile::Destination {
                                 destination,
                                 pending,
                                 length: 0.into(),
+                                maximum: *maximum,
+                                expected: *expected,
                             }
                         }
+                        _ => return Err(denied()),
                     };
                 }
-                match (&self.intent, state) {
-                    (Intent::Send, TaskFile::Source(file)) => Ok(Result::Source {
+                match (&self.intent, &state.current) {
+                    (Intent::Send(_), TaskFile::Source { file, .. }) => Ok(Result::Source {
                         length: file.len().into(),
                     }),
                     (Intent::Receive { maximum, .. }, TaskFile::Destination { .. }) => {
@@ -209,8 +280,82 @@ impl ProtocolFileAccess {
                     _ => Err(denied()),
                 }
             }
+            Request::SelectSource { ordinal } => {
+                let Intent::BatchSend(sources) = &self.intent else {
+                    return Err(denied());
+                };
+                let ordinal = usize::try_from(ordinal.get()).map_err(|_| invalid())?;
+                let reference = sources.get(ordinal).ok_or_else(invalid)?;
+                let next = match &state.current {
+                    TaskFile::Unopened => 0,
+                    TaskFile::Source {
+                        ordinal: current,
+                        file,
+                    } if ordinal == *current => {
+                        return Ok(Result::Source {
+                            length: file.len().into(),
+                        });
+                    }
+                    TaskFile::Source {
+                        ordinal: current, ..
+                    } => current + 1,
+                    _ => return Err(denied()),
+                };
+                if ordinal != next {
+                    return Err(invalid());
+                }
+                let file = self.open_source(reference, &check)?;
+                let length = file.len();
+                if length > YMODEM_BATCH_MAX_BYTES - state.batch_bytes {
+                    return Err(limit());
+                }
+                state.batch_bytes += length;
+                state.current = TaskFile::Source { ordinal, file };
+                Ok(Result::Source {
+                    length: length.into(),
+                })
+            }
+            Request::OpenDestination {
+                name,
+                expected_bytes,
+            } => {
+                let Intent::BatchReceive(reference) = &self.intent else {
+                    return Err(denied());
+                };
+                if !matches!(
+                    state.current,
+                    TaskFile::Unopened | TaskFile::Published { .. }
+                ) {
+                    return Err(denied());
+                }
+                let maximum = XMODEM_FILE_MAX_BYTES.min(YMODEM_BATCH_MAX_BYTES - state.batch_bytes);
+                if state.batch_names.len() >= YMODEM_BATCH_MAX_FILES
+                    || expected_bytes.is_some_and(|bytes| bytes.get() > maximum)
+                {
+                    return Err(limit());
+                }
+                let name_key = file_name_key(&name)?;
+                if state.batch_names.contains(&name_key) {
+                    return Err(invalid());
+                }
+                let directory = files.protocol_directory(reference, &self.actor)?;
+                let destination = directory.child(&name)?;
+                let pending = PendingFile::new(&destination, "ymodem")?;
+                check()?;
+                state.batch_names.insert(name_key);
+                state.current = TaskFile::Destination {
+                    destination,
+                    pending,
+                    length: 0.into(),
+                    maximum: maximum.into(),
+                    expected: expected_bytes,
+                };
+                Ok(Result::Destination {
+                    maximum_bytes: maximum.into(),
+                })
+            }
             Request::Read { offset, max_bytes } => {
-                let TaskFile::Source(file) = state else {
+                let TaskFile::Source { file, .. } = &mut state.current else {
                     return Err(denied());
                 };
                 let size = max_bytes.get();
@@ -228,12 +373,13 @@ impl ProtocolFileAccess {
                 offset,
                 bytes_base64,
             } => {
-                let Intent::Receive { maximum, .. } = self.intent else {
-                    return Err(denied());
-                };
                 let TaskFile::Destination {
-                    pending, length, ..
-                } = state
+                    pending,
+                    length,
+                    maximum,
+                    expected,
+                    ..
+                } = &mut state.current
                 else {
                     return Err(denied());
                 };
@@ -245,12 +391,12 @@ impl ProtocolFileAccess {
                     .map_err(|_| invalid())?;
                 if bytes.is_empty()
                     || bytes.len() > NODE_PROTOCOL_FILE_MAX_CHUNK_BYTES
-                    || bytes.len() as u64 > maximum.get() - length.get()
+                    || bytes.len() as u64 > expected.unwrap_or(*maximum).get() - length.get()
                 {
                     return Err(limit());
                 }
                 if let Err(error) = pending.file().write_all(&bytes) {
-                    *state = TaskFile::Failed;
+                    state.current = TaskFile::Failed;
                     return Err(io_error(error));
                 }
                 *length = (offset.get() + bytes.len() as u64).into();
@@ -260,7 +406,7 @@ impl ProtocolFileAccess {
                 if let TaskFile::Published {
                     file_ref,
                     length: saved,
-                } = state
+                } = &state.current
                     && length == *saved
                 {
                     return Ok(Result::Published {
@@ -268,10 +414,17 @@ impl ProtocolFileAccess {
                         file_ref: file_ref.clone(),
                     });
                 }
-                let Intent::Receive { expected, .. } = self.intent else {
-                    return Err(denied());
+                let (reference, batch) = match &self.intent {
+                    Intent::Receive { reference, .. } => (reference, false),
+                    Intent::BatchReceive(reference) => (reference, true),
+                    _ => return Err(denied()),
                 };
-                let TaskFile::Destination { length: saved, .. } = state else {
+                let TaskFile::Destination {
+                    length: saved,
+                    expected,
+                    ..
+                } = &state.current
+                else {
                     return Err(denied());
                 };
                 if length != *saved || expected.is_some_and(|size| length != size) {
@@ -281,37 +434,90 @@ impl ProtocolFileAccess {
                     destination,
                     pending,
                     ..
-                } = std::mem::replace(state, TaskFile::Failed)
+                } = std::mem::replace(&mut state.current, TaskFile::Failed)
                 else {
                     return Err(invalid());
                 };
                 let file_ref = pending.publish(&destination, |temporary, target| {
-                    let publish = files.prepare_file_publication(
-                        &self.reference,
-                        temporary,
-                        target,
-                        &self.actor,
-                    )?;
-                    check()?;
-                    self.host
-                        .inner
-                        .auth
-                        .commit_grant_stamp(&self.grants, publish)
+                    let auth = &self.host.inner.auth;
+                    if batch {
+                        let publish = files.prepare_batch_file_publication(
+                            reference,
+                            temporary,
+                            target,
+                            &self.actor,
+                            operation,
+                        )?;
+                        check()?;
+                        auth.commit_grant_stamp(&self.grants, publish)
+                    } else {
+                        let publish = files.prepare_file_publication(
+                            reference,
+                            temporary,
+                            target,
+                            &self.actor,
+                        )?;
+                        check()?;
+                        auth.commit_grant_stamp(&self.grants, publish)
+                    }
                 })?;
-                *state = TaskFile::Published {
+                state.current = TaskFile::Published {
                     file_ref: file_ref.clone(),
                     length,
                 };
-                self.host.inner.store.record_result_evidence(
-                    operation,
-                    &ActionResult::Reference(ResultReference {
-                        result_ref: file_ref.clone(),
-                    }),
-                )?;
+                if batch {
+                    state.batch_bytes += length.get();
+                } else {
+                    self.host.inner.store.record_result_evidence(
+                        operation,
+                        &ActionResult::Reference(ResultReference {
+                            result_ref: file_ref.clone(),
+                        }),
+                    )?;
+                }
                 Ok(Result::Published { length, file_ref })
             }
         }
     }
+
+    fn open_source(
+        &self,
+        reference: &ObjectRef,
+        check: impl Fn() -> HostResult<()>,
+    ) -> HostResult<FixedFile> {
+        let file = self
+            .host
+            .inner
+            .files
+            .open_fixed_checked(reference, &self.actor, check)?;
+        if file.len() > XMODEM_FILE_MAX_BYTES {
+            return Err(limit());
+        }
+        Ok(file)
+    }
+}
+
+fn file_name_key(name: &str) -> HostResult<String> {
+    if name.is_empty()
+        || name.len() > 255
+        || name.ends_with('.')
+        || !name
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && !b"<>:\"/\\|?*".contains(&byte))
+    {
+        return Err(invalid());
+    }
+    let key = name.to_ascii_lowercase();
+    let stem = key.split('.').next().unwrap_or_default();
+    let device_number = stem
+        .get(3..)
+        .is_some_and(|digit| matches!(digit.as_bytes(), [b'1'..=b'9']));
+    if matches!(stem, "con" | "prn" | "aux" | "nul")
+        || (device_number && (stem.starts_with("com") || stem.starts_with("lpt")))
+    {
+        return Err(invalid());
+    }
+    Ok(key)
 }
 
 pub(super) fn denied() -> HostError {

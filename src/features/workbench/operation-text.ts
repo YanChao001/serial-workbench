@@ -56,6 +56,10 @@ export function operationText(
       "swb.builtin.file-protocol.xmodem-receive": t(
         "workbench.xmodem.startReceive",
       ),
+      "swb.builtin.file-protocol.ymodem-send": t("workbench.ymodem.startSend"),
+      "swb.builtin.file-protocol.ymodem-receive": t(
+        "workbench.ymodem.startReceive",
+      ),
       "transfer.paste": t("workbench.ansiPaste"),
       "capture.start": t("workbench.tools.startCapture"),
       "capture.stop": t("workbench.stopCapture"),

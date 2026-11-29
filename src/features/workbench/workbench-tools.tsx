@@ -52,11 +52,14 @@ import { resolveViewDevice } from "./view-device";
 import { connectionKey } from "@/lib/client-connection-defaults";
 import { TransferOptions } from "./transfer-options";
 import {
-  FileTransferModes,
-  XmodemTransfer,
+  type FileProtocolProps,
   xmodemReceive,
   xmodemSend,
-} from "./xmodem-transfer";
+  ymodemReceive,
+  ymodemSend,
+} from "./file-protocol-actions";
+import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
+import { YmodemTransfer } from "./ymodem-transfer";
 import { CaptureTools } from "./capture-tools";
 import { DiagnosticPanel } from "./diagnostic-panel";
 import { FramingTool } from "./framing-tool";
@@ -731,38 +734,45 @@ export function WorkbenchTools({
     const target = context.target;
     const session = context.session;
     const key = `${generation}:${target?.hostId}:${session?.sessionId}:${session?.sessionEpoch}`;
-    const protocol =
-      connection &&
-      !host.browserFile &&
-      [xmodemSend, xmodemReceive].every((id) =>
-        catalog.some((entry) => entry.actionId === id),
-      ) ? (
-        <XmodemTransfer
-          key={key}
-          t={t}
-          host={host}
-          operations={host.state.operations}
-          target={target}
-          disabled={
-            !ready ||
-            !target ||
-            context.isReplay ||
-            session?.state !== "open" ||
-            session.readOnly ||
-            session.capabilities.semantics !== "stream"
+    const nativeProtocol: FileProtocolProps | undefined =
+      connection && !host.browserFile
+        ? {
+            t,
+            host,
+            operations: host.state.operations,
+            target,
+            disabled:
+              !ready ||
+              !target ||
+              context.isReplay ||
+              session?.state !== "open" ||
+              session.readOnly ||
+              session.capabilities.semantics !== "stream",
+            revision: session?.revision,
+            operationText: labels.transfer.operationText,
+            readCursor: (signal) =>
+              target
+                ? readSequenceCursor(connection, target, signal)
+                : Promise.reject(new Error("SESSION_NOT_OPEN")),
+            cancel: onCancelOperation,
           }
-          revision={session?.revision}
-          operationText={labels.transfer.operationText}
-          readCursor={(signal) =>
-            target
-              ? readSequenceCursor(connection, target, signal)
-              : Promise.reject(new Error("SESSION_NOT_OPEN"))
-          }
-          cancel={onCancelOperation}
-        />
-      ) : undefined;
+        : undefined;
+    const available = (actions: readonly string[]) =>
+      actions.every((id) => catalog.some((entry) => entry.actionId === id));
     return (
-      <FileTransferModes t={t} protocol={protocol}>
+      <FileTransferModes
+        t={t}
+        protocol={
+          nativeProtocol && available([xmodemSend, xmodemReceive]) ? (
+            <XmodemTransfer key={key} {...nativeProtocol} />
+          ) : undefined
+        }
+        batch={
+          nativeProtocol && available([ymodemSend, ymodemReceive]) ? (
+            <YmodemTransfer key={key} {...nativeProtocol} />
+          ) : undefined
+        }
+      >
         <TransferOptions
           operations={host.state.operations}
           onCancel={onCancelOperation}

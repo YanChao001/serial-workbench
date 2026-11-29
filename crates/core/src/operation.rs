@@ -100,6 +100,7 @@ pub enum ActionResult {
     NodePackageUninstalled(Box<NodePackageUninstallResult>),
     NodeSourceChanged(Box<NodeSourceChangeResult>),
     FileTransfer(FileTransferResult),
+    ProtocolBatchFiles(ProtocolBatchFiles),
     Settings(SettingsDocumentResult),
     Workspace(WorkspaceDocumentResult),
     WorkspaceConfigurationImport(Box<WorkspaceConfigurationImportResult>),

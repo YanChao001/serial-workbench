@@ -255,6 +255,7 @@ pub enum FilePurpose {
     CaptureSource,
     CapturePeerSource,
     CaptureTarget,
+    ProtocolDirectory,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

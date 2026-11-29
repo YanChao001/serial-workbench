@@ -8,7 +8,8 @@ import { createTranslator } from "@/i18n/translate";
 import type { HostContextValue } from "@/providers/host-context";
 import { operationText } from "./operation-text";
 import { operation } from "./test-fixtures";
-import { XmodemTransfer, xmodemReceive, xmodemSend } from "./xmodem-transfer";
+import { xmodemReceive, xmodemSend } from "./file-protocol-actions";
+import { XmodemTransfer } from "./xmodem-transfer";
 
 const t = createTranslator(en);
 afterEach(cleanup);

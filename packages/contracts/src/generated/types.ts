@@ -55,6 +55,7 @@ export type ActionResult_Deserialize =
   | { kind: "node_package_uninstalled"; value: NodePackageUninstallResult }
   | { kind: "node_source_changed"; value: NodeSourceChangeResult }
   | { kind: "file_transfer"; value: FileTransferResult_Deserialize }
+  | { kind: "protocol_batch_files"; value: ProtocolBatchFiles_Deserialize }
   | { kind: "settings"; value: SettingsDocumentResult_Deserialize }
   | { kind: "workspace"; value: WorkspaceDocumentResult_Deserialize }
   | {
@@ -94,6 +95,7 @@ export type ActionResult_Serialize =
   | { kind: "node_package_uninstalled"; value: NodePackageUninstallResult }
   | { kind: "node_source_changed"; value: NodeSourceChangeResult }
   | { kind: "file_transfer"; value: FileTransferResult_Serialize }
+  | { kind: "protocol_batch_files"; value: ProtocolBatchFiles_Serialize }
   | { kind: "settings"; value: SettingsDocumentResult_Serialize }
   | { kind: "workspace"; value: WorkspaceDocumentResult_Serialize }
   | {
@@ -2111,7 +2113,11 @@ export type FileMetadata_Serialize = {
 };
 
 export type FilePurpose =
-  "read_file" | "capture_source" | "capture_peer_source" | "capture_target";
+  | "read_file"
+  | "capture_source"
+  | "capture_peer_source"
+  | "capture_target"
+  | "protocol_directory";
 
 export type FileReadParams =
   FileReadParams_Serialize | FileReadParams_Deserialize;
@@ -3982,10 +3988,105 @@ export type NodePackageWebUi = {
 
 /**  数据调用只能访问根操作在接纳时绑定的文件。 */
 export type NodeProtocolFileRequest =
-  | { kind: "describe" }
-  | { kind: "read"; offset: U64; maxBytes: U64 }
-  | { kind: "append"; offset: U64; bytesBase64: Bytes }
-  | { kind: "publish"; length: U64 };
+  NodeProtocolFileRequest_Serialize | NodeProtocolFileRequest_Deserialize;
+
+/**  数据调用只能访问根操作在接纳时绑定的文件。 */
+export type NodeProtocolFileRequest_Deserialize =
+  | ({ kind: "describe" } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+    })
+  | ({ kind: "read"; offset: U64; maxBytes: U64 } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      name?: never;
+      ordinal?: never;
+    })
+  | ({ kind: "append"; offset: U64; bytesBase64: Bytes } & {
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      ordinal?: never;
+    })
+  | ({ kind: "publish"; length: U64 } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+    })
+  | ({ kind: "select_source"; ordinal: U64 } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+    })
+  | ({ kind: "open_destination"; name: string; expectedBytes?: U64 } & {
+      bytesBase64?: never;
+      length?: never;
+      maxBytes?: never;
+      offset?: never;
+      ordinal?: never;
+    });
+
+/**  数据调用只能访问根操作在接纳时绑定的文件。 */
+export type NodeProtocolFileRequest_Serialize =
+  | ({ kind: "describe" } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+    })
+  | ({ kind: "read"; offset: U64; maxBytes: U64 } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      name?: never;
+      ordinal?: never;
+    })
+  | ({ kind: "append"; offset: U64; bytesBase64: Bytes } & {
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      ordinal?: never;
+    })
+  | ({ kind: "publish"; length: U64 } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+    })
+  | ({ kind: "select_source"; ordinal: U64 } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+    })
+  | ({ kind: "open_destination"; name: string; expectedBytes?: U64 } & {
+      bytesBase64?: never;
+      length?: never;
+      maxBytes?: never;
+      offset?: never;
+      ordinal?: never;
+    });
 
 export type NodeProtocolFileResult =
   NodeProtocolFileResult_Serialize | NodeProtocolFileResult_Deserialize;
@@ -3994,29 +4095,56 @@ export type NodeProtocolFileResult_Deserialize =
   | ({ kind: "source"; length: U64 } & {
       bytesBase64?: never;
       fileRef?: never;
+      maximumBatchBytes?: never;
       maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
       offset?: never;
     })
   | ({ kind: "destination"; maximumBytes: U64 } & {
       bytesBase64?: never;
       fileRef?: never;
       length?: never;
+      maximumBatchBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
+      offset?: never;
+    })
+  | ({
+      kind: "batch";
+      maximumFiles: U64;
+      maximumFileBytes: U64;
+      maximumBatchBytes: U64;
+    } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      length?: never;
+      maximumBytes?: never;
       offset?: never;
     })
   | ({ kind: "read"; offset: U64; bytesBase64: Bytes } & {
       fileRef?: never;
       length?: never;
+      maximumBatchBytes?: never;
       maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
     })
   | ({ kind: "appended"; length: U64 } & {
       bytesBase64?: never;
       fileRef?: never;
+      maximumBatchBytes?: never;
       maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
       offset?: never;
     })
   | ({ kind: "published"; length: U64; fileRef: ObjectRef_Deserialize } & {
       bytesBase64?: never;
+      maximumBatchBytes?: never;
       maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
       offset?: never;
     });
 
@@ -4024,29 +4152,56 @@ export type NodeProtocolFileResult_Serialize =
   | ({ kind: "source"; length: U64 } & {
       bytesBase64?: never;
       fileRef?: never;
+      maximumBatchBytes?: never;
       maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
       offset?: never;
     })
   | ({ kind: "destination"; maximumBytes: U64 } & {
       bytesBase64?: never;
       fileRef?: never;
       length?: never;
+      maximumBatchBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
+      offset?: never;
+    })
+  | ({
+      kind: "batch";
+      maximumFiles: U64;
+      maximumFileBytes: U64;
+      maximumBatchBytes: U64;
+    } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      length?: never;
+      maximumBytes?: never;
       offset?: never;
     })
   | ({ kind: "read"; offset: U64; bytesBase64: Bytes } & {
       fileRef?: never;
       length?: never;
+      maximumBatchBytes?: never;
       maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
     })
   | ({ kind: "appended"; length: U64 } & {
       bytesBase64?: never;
       fileRef?: never;
+      maximumBatchBytes?: never;
       maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
       offset?: never;
     })
   | ({ kind: "published"; length: U64; fileRef: ObjectRef_Serialize } & {
       bytesBase64?: never;
+      maximumBatchBytes?: never;
       maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
       offset?: never;
     });
 
@@ -4681,6 +4836,22 @@ export type Progress_Serialize = {
   completed: U64;
   unit: string;
   total?: U64;
+};
+
+/**  已经实际发布的文件。后续文件取消或失败时仍保留这些回执。 */
+export type ProtocolBatchFiles =
+  ProtocolBatchFiles_Serialize | ProtocolBatchFiles_Deserialize;
+
+/**  已经实际发布的文件。后续文件取消或失败时仍保留这些回执。 */
+export type ProtocolBatchFiles_Deserialize = {
+  fileRefs: ObjectRef_Deserialize[];
+  bytes: U64;
+};
+
+/**  已经实际发布的文件。后续文件取消或失败时仍保留这些回执。 */
+export type ProtocolBatchFiles_Serialize = {
+  fileRefs: ObjectRef_Serialize[];
+  bytes: U64;
 };
 
 export type ProtocolVersion = "1.0";
@@ -6637,11 +6808,55 @@ export type XmodemSendParams_Serialize = {
   blockBytes: U64;
 };
 
+export type YmodemReceiveParams =
+  YmodemReceiveParams_Serialize | YmodemReceiveParams_Deserialize;
+
+export type YmodemReceiveParams_Deserialize = {
+  directoryRef: ObjectRef_Deserialize;
+  startEventSeq: U64;
+};
+
+export type YmodemReceiveParams_Serialize = {
+  directoryRef: ObjectRef_Serialize;
+  startEventSeq: U64;
+};
+
+export type YmodemSendParams =
+  YmodemSendParams_Serialize | YmodemSendParams_Deserialize;
+
+export type YmodemSendParams_Deserialize = {
+  sources: YmodemSourceFile_Deserialize[];
+  startEventSeq: U64;
+  blockBytes: U64;
+};
+
+export type YmodemSendParams_Serialize = {
+  sources: YmodemSourceFile_Serialize[];
+  startEventSeq: U64;
+  blockBytes: U64;
+};
+
+export type YmodemSourceFile =
+  YmodemSourceFile_Serialize | YmodemSourceFile_Deserialize;
+
+export type YmodemSourceFile_Deserialize = {
+  sourceRef: ObjectRef_Deserialize;
+  name: string;
+};
+
+export type YmodemSourceFile_Serialize = {
+  sourceRef: ObjectRef_Serialize;
+  name: string;
+};
+
 /** 单次手动 TX 的最终字节上限，来源为 Rust 契约。 */
 export const TX_MAX_BYTES = 131072;
 
 /** XMODEM 任务的文件字节上限。 */
 export const XMODEM_FILE_MAX_BYTES = 67108864;
+
+export const YMODEM_BATCH_MAX_FILES = 32;
+export const YMODEM_BATCH_MAX_BYTES = 268435456;
 
 /** 正式 Node 包的签名域前缀，来源为 Rust 契约。 */
 export const NODE_PACKAGE_SIGNATURE_PREFIX =

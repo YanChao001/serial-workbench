@@ -2018,6 +2018,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         NodeProtocolFileRequest,
         NodeProtocolFileResult,
         XmodemSendParams,
+        YmodemSourceFile,
+        YmodemSendParams,
+        YmodemReceiveParams,
+        ProtocolBatchFiles,
         XmodemReceiveParams,
         NodePackageIntegrity,
         NodePackageSignature,
@@ -2065,6 +2069,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         specta_typescript::Typescript::default().export(&types, specta_serde::PhasesFormat)?;
     ts.push_str(&format!("\n/** 单次手动 TX 的最终字节上限，来源为 Rust 契约。 */\nexport const TX_MAX_BYTES = {TX_MAX_BYTES};\n"));
     ts.push_str(&format!("\n/** XMODEM 任务的文件字节上限。 */\nexport const XMODEM_FILE_MAX_BYTES = {XMODEM_FILE_MAX_BYTES};\n"));
+    ts.push_str(&format!("\nexport const YMODEM_BATCH_MAX_FILES = {YMODEM_BATCH_MAX_FILES};\nexport const YMODEM_BATCH_MAX_BYTES = {YMODEM_BATCH_MAX_BYTES};\n"));
     ts.push_str(&format!(
         "\n/** 正式 Node 包的签名域前缀，来源为 Rust 契约。 */\nexport const NODE_PACKAGE_SIGNATURE_PREFIX = {};\n",
         serde_json::to_string(std::str::from_utf8(NODE_PACKAGE_SIGNATURE_PREFIX)?)?

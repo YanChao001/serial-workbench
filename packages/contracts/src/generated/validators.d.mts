@@ -226,6 +226,7 @@ import type {
   PasteTransferParams,
   PositiveU64,
   Progress,
+  ProtocolBatchFiles,
   ProtocolVersion,
   PurgeDirection,
   PurgeOutcome,
@@ -365,6 +366,9 @@ import type {
   WorkspaceView,
   XmodemReceiveParams,
   XmodemSendParams,
+  YmodemReceiveParams,
+  YmodemSendParams,
+  YmodemSourceFile,
 } from "./types.ts";
 export declare function validateAccent(value: unknown): value is Accent;
 export declare function validateActionCheckParams(
@@ -962,6 +966,9 @@ export declare function validatePositiveU64(
   value: unknown,
 ): value is PositiveU64;
 export declare function validateProgress(value: unknown): value is Progress;
+export declare function validateProtocolBatchFiles(
+  value: unknown,
+): value is ProtocolBatchFiles;
 export declare function validateProtocolVersion(
   value: unknown,
 ): value is ProtocolVersion;
@@ -1321,3 +1328,12 @@ export declare function validateXmodemReceiveParams(
 export declare function validateXmodemSendParams(
   value: unknown,
 ): value is XmodemSendParams;
+export declare function validateYmodemReceiveParams(
+  value: unknown,
+): value is YmodemReceiveParams;
+export declare function validateYmodemSendParams(
+  value: unknown,
+): value is YmodemSendParams;
+export declare function validateYmodemSourceFile(
+  value: unknown,
+): value is YmodemSourceFile;

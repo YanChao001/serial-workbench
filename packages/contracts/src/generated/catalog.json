@@ -28002,7 +28002,8 @@
               "read_file",
               "capture_source",
               "capture_peer_source",
-              "capture_target"
+              "capture_target",
+              "protocol_directory"
             ],
             "type": "string"
           }
@@ -28033,7 +28034,8 @@
               "read_file",
               "capture_source",
               "capture_peer_source",
-              "capture_target"
+              "capture_target",
+              "protocol_directory"
             ],
             "type": "string"
           },
@@ -28158,7 +28160,8 @@
               "read_file",
               "capture_source",
               "capture_peer_source",
-              "capture_target"
+              "capture_target",
+              "protocol_directory"
             ],
             "type": "string"
           },
@@ -34512,6 +34515,20 @@
                 "additionalProperties": false,
                 "properties": {
                   "kind": {
+                    "const": "protocol_batch_files",
+                    "type": "string"
+                  },
+                  "value": {
+                    "$ref": "#/definitions/ProtocolBatchFiles"
+                  }
+                },
+                "required": ["kind", "value"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
                     "const": "settings",
                     "type": "string"
                   },
@@ -36251,7 +36268,8 @@
               "read_file",
               "capture_source",
               "capture_peer_source",
-              "capture_target"
+              "capture_target",
+              "protocol_directory"
             ],
             "type": "string"
           },
@@ -36855,6 +36873,23 @@
               }
             },
             "required": ["completed", "unit"],
+            "type": "object"
+          },
+          "ProtocolBatchFiles": {
+            "additionalProperties": false,
+            "description": "已经实际发布的文件。后续文件取消或失败时仍保留这些回执。",
+            "properties": {
+              "bytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "fileRefs": {
+                "items": {
+                  "$ref": "#/definitions/ObjectRef"
+                },
+                "type": "array"
+              }
+            },
+            "required": ["fileRefs", "bytes"],
             "type": "object"
           },
           "PurgeDirection": {

@@ -125,6 +125,21 @@ pub(crate) struct PluginAdmission {
 }
 
 impl Store {
+    pub(crate) fn record_protocol_file(
+        &self,
+        operation: &Id,
+        document_key: Id,
+        document: JsonObject,
+        reference: ObjectRef,
+        bytes: U64,
+    ) -> HostResult<()> {
+        let operation = operation.clone();
+        self.request(move |database| {
+            database.record_protocol_file(&operation, &document_key, &document, reference, bytes)
+        })?;
+        self.publish_operation_change();
+        Ok(())
+    }
     pub(crate) fn accept_plugin(
         &self,
         actor: &AuthenticatedActor,
@@ -204,6 +219,56 @@ impl Store {
     }
 }
 impl Database {
+    fn record_protocol_file(
+        &mut self,
+        operation: &Id,
+        document_key: &Id,
+        document: &JsonObject,
+        reference: ObjectRef,
+        bytes: U64,
+    ) -> HostResult<()> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| unavailable())?;
+        let saved = operations::load(&transaction, operation)?;
+        if saved.action_id.as_str() != crate::node_packages::YMODEM_RECEIVE
+            || saved.execution_host_id != reference.host_id
+        {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "Operation cannot publish a batch file",
+            ));
+        }
+        let mut files = match saved.result {
+            None => ProtocolBatchFiles {
+                file_refs: Vec::new(),
+                bytes: 0.into(),
+            },
+            Some(ActionResult::ProtocolBatchFiles(files)) => files,
+            _ => return Err(batch_publication_conflict()),
+        };
+        let total = files
+            .bytes
+            .get()
+            .checked_add(bytes.get())
+            .filter(|value| *value <= YMODEM_BATCH_MAX_BYTES);
+        if files.file_refs.len() >= YMODEM_BATCH_MAX_FILES
+            || bytes.get() > XMODEM_FILE_MAX_BYTES
+            || files.file_refs.contains(&reference)
+        {
+            return Err(batch_publication_conflict());
+        }
+        files.bytes = total.ok_or_else(batch_publication_conflict)?.into();
+        files.file_refs.push(reference);
+        Self::write_document(&transaction, document_key, 0.into(), document)?;
+        operations::record_result_evidence_in(
+            &transaction,
+            operation,
+            ActionResult::ProtocolBatchFiles(files),
+        )?;
+        transaction.commit().map_err(|_| unavailable())
+    }
     fn record_plugin_observation(
         &mut self,
         id: &Id,
@@ -386,7 +451,7 @@ impl Database {
             }
             return Ok(result);
         }
-        if operation.result.is_some() && !confirms_xmodem_publication(&operation, &document) {
+        if operation.result.is_some() && !confirms_protocol_publication(&operation, &document) {
             return Err(HostError::new(
                 "REQUEST_CONFLICT",
                 "Operation already has different result evidence",
@@ -417,27 +482,55 @@ impl Database {
     }
 }
 
-fn confirms_xmodem_publication(operation: &Operation, document: &PluginResult) -> bool {
-    if operation.action_id.as_str() != crate::node_packages::XMODEM_RECEIVE {
-        return false;
-    }
-    let Some(ActionResult::Reference(saved)) = &operation.result else {
-        return false;
-    };
-    if saved.result_ref.kind.as_str() != "file"
-        || saved.result_ref.host_id != operation.execution_host_id
-    {
+fn batch_publication_conflict() -> HostError {
+    HostError::new(
+        "REQUEST_CONFLICT",
+        "Batch file publication differs from the operation evidence",
+    )
+}
+
+fn confirms_protocol_publication(operation: &Operation, document: &PluginResult) -> bool {
+    use crate::node_packages::{XMODEM_RECEIVE, YMODEM_RECEIVE};
+    let action_id = operation.action_id.as_str();
+    if !matches!(action_id, XMODEM_RECEIVE | YMODEM_RECEIVE) {
         return false;
     }
     // 最终报告沿用已持久化的文件 ID，取消或回执失败仍保留发布证据。
     let Ok(bytes) = STANDARD.decode(document.bytes_base64.as_str()) else {
         return false;
     };
-    serde_json::from_slice::<serde_json::Value>(&bytes).is_ok_and(|report| {
-        report.get("outcome").and_then(serde_json::Value::as_str) == Some("completed")
-            && report.get("fileId").and_then(serde_json::Value::as_str)
-                == Some(saved.result_ref.id.as_str())
-    })
+    let Ok(report) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return false;
+    };
+    let outcome = report.get("outcome").and_then(serde_json::Value::as_str);
+    match (action_id, &operation.result) {
+        (XMODEM_RECEIVE, Some(ActionResult::Reference(saved))) => {
+            saved.result_ref.kind.as_str() == "file"
+                && saved.result_ref.host_id == operation.execution_host_id
+                && outcome == Some("completed")
+                && report.get("fileId").and_then(serde_json::Value::as_str)
+                    == Some(saved.result_ref.id.as_str())
+        }
+        (YMODEM_RECEIVE, Some(ActionResult::ProtocolBatchFiles(saved))) => {
+            matches!(outcome, Some("completed" | "failed"))
+                && report.get("dataBytes").and_then(serde_json::Value::as_str)
+                    == Some(saved.bytes.to_string().as_str())
+                && report
+                    .get("files")
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|files| {
+                        files.len() == saved.file_refs.len()
+                            && files
+                                .iter()
+                                .zip(&saved.file_refs)
+                                .all(|(entry, reference)| {
+                                    entry.get("fileId").and_then(serde_json::Value::as_str)
+                                        == Some(reference.id.as_str())
+                                })
+                    })
+        }
+        _ => false,
+    }
 }
 pub(super) fn prune(connection: &Connection, id: &Id) -> HostResult<()> {
     for key in [key(id), result_key(id)] {

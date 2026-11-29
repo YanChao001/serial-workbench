@@ -3,15 +3,15 @@ import { checksumBytes } from "../../src/wire-checksum.ts";
 
 const SOH = 0x01;
 const STX = 0x02;
-const EOT = 0x04;
-const ACK = 0x06;
-const NAK = 0x15;
+export const EOT = 0x04;
+export const ACK = 0x06;
+export const NAK = 0x15;
 const CAN = 0x18;
-const CRC = 0x43;
+export const CRC = 0x43;
 const PAD = 0x1a;
-const shortBlock = 128;
-const longBlock = 1024;
-const headers = [SOH, STX, EOT];
+export const shortBlock = 128;
+export const longBlock = 1024;
+export const headers = [SOH, STX, EOT];
 const crcParameters = {
   width: 16,
   polynomial: 0x1021,
@@ -21,7 +21,7 @@ const crcParameters = {
   finalXor: 0,
 } as const;
 
-type Check = "crc16" | "checksum";
+export type Check = "crc16" | "checksum";
 
 export interface XmodemChannel {
   /** 返回有内容的下一个原始 RX 块。等待超时返回 undefined。 */
@@ -61,7 +61,7 @@ type Timing = {
   attempts: number;
 };
 
-type Options = {
+export type Options = {
   signal: AbortSignal;
   timing?: Partial<Timing>;
   onProgress?: (dataBytes: number) => void;
@@ -79,7 +79,10 @@ type ErrorCode =
   | "XMODEM_PEER_CANCELLED"
   | "XMODEM_FRAME_SEQUENCE"
   | "XMODEM_LENGTH_MISMATCH"
-  | "XMODEM_DESTINATION_LIMIT";
+  | "XMODEM_DESTINATION_LIMIT"
+  | "YMODEM_FILE_NAME"
+  | "YMODEM_HEADER"
+  | "YMODEM_BATCH_LIMIT";
 
 export class XmodemError extends Error {
   readonly code: ErrorCode;
@@ -90,7 +93,7 @@ export class XmodemError extends Error {
   }
 }
 
-class Wire {
+export class Wire {
   private chunk: Uint8Array = new Uint8Array();
   private offset = 0;
   private readonly channel: XmodemChannel;
@@ -173,25 +176,27 @@ function trailer(payload: Uint8Array, check: Check) {
   return Uint8Array.of(crc >>> 8, crc & 0xff);
 }
 
-function encodeFrame(
+export function encodeFrame(
   sequence: number,
   size: number,
   data: Uint8Array,
   check: Check,
+  padding = PAD,
 ) {
   const frame = new Uint8Array(3 + size + (check === "crc16" ? 2 : 1));
   frame.set([size === longBlock ? STX : SOH, sequence, sequence ^ 0xff]);
   const payload = frame.subarray(3, 3 + size);
-  payload.fill(PAD);
+  payload.fill(padding);
   payload.set(data);
   frame.set(trailer(payload, check), 3 + size);
   return frame;
 }
 
-async function exchange(
+export async function exchange<Report>(
   channel: XmodemChannel,
   options: Options,
-  run: (wire: Wire) => Promise<XmodemReport>,
+  run: (wire: Wire) => Promise<Report>,
+  cancelOnIoError = false,
 ) {
   const wire = new Wire(channel, options.signal, {
     ...defaultTiming,
@@ -201,8 +206,9 @@ async function exchange(
     return await run(wire);
   } catch (error) {
     if (
-      error instanceof XmodemError &&
-      error.code !== "XMODEM_PEER_CANCELLED" &&
+      (error instanceof XmodemError
+        ? error.code !== "XMODEM_PEER_CANCELLED"
+        : cancelOnIoError) &&
       !options.signal.aborted
     ) {
       try {
@@ -215,7 +221,7 @@ async function exchange(
   }
 }
 
-async function waitForStart(wire: Wire): Promise<Check> {
+export async function waitForStart(wire: Wire): Promise<Check> {
   for (let attempt = 0; attempt < wire.timing.attempts; attempt++) {
     const reply = await wire.scan([CRC, NAK], wire.timing.handshakeMs);
     if (reply !== undefined) return reply === CRC ? "crc16" : "checksum";
@@ -223,7 +229,7 @@ async function waitForStart(wire: Wire): Promise<Check> {
   throw new XmodemError("XMODEM_RETRY_LIMIT");
 }
 
-async function writeUntilAcknowledged(
+export async function writeUntilAcknowledged(
   wire: Wire,
   frame: Uint8Array,
   firstCrcBlock: boolean,
@@ -241,41 +247,50 @@ export async function sendXmodem(
   source: XmodemSource,
   options: Options & { blockSize: 128 | 1024 },
 ): Promise<XmodemReport> {
-  const sourceBytes = source.size;
-  if (!Number.isSafeInteger(sourceBytes) || sourceBytes < 0) {
+  if (!Number.isSafeInteger(source.size) || source.size < 0) {
     throw new XmodemError("XMODEM_LENGTH_MISMATCH");
   }
   return exchange(channel, options, async (wire) => {
     const check = await waitForStart(wire);
-    let dataBytes = 0;
-    let paddingBytes = 0;
-    let blocks = 0;
-    while (dataBytes < sourceBytes) {
-      const remaining = sourceBytes - dataBytes;
-      const size =
-        options.blockSize === longBlock &&
-        check === "crc16" &&
-        remaining > shortBlock
-          ? longBlock
-          : shortBlock;
-      const length = Math.min(size, remaining);
-      const data = await source.read(dataBytes, length, options.signal);
-      if (data.length !== length)
-        throw new XmodemError("XMODEM_LENGTH_MISMATCH");
-      const frame = encodeFrame((blocks + 1) & 0xff, size, data, check);
-      await writeUntilAcknowledged(
-        wire,
-        frame,
-        blocks === 0 && check === "crc16",
-      );
-      dataBytes += length;
-      paddingBytes += size - length;
-      blocks++;
-      options.onProgress?.(dataBytes);
-    }
+    const report = await sendBlocks(wire, source, options, check);
     await writeUntilAcknowledged(wire, Uint8Array.of(EOT), false);
-    return { check, dataBytes, paddingBytes, blocks };
+    return report;
   });
+}
+
+export async function sendBlocks(
+  wire: Wire,
+  source: XmodemSource,
+  options: Options & { blockSize: 128 | 1024 },
+  check: Check,
+): Promise<XmodemReport> {
+  const sourceBytes = source.size;
+  let dataBytes = 0;
+  let paddingBytes = 0;
+  let blocks = 0;
+  while (dataBytes < sourceBytes) {
+    const remaining = sourceBytes - dataBytes;
+    const size =
+      options.blockSize === longBlock &&
+      check === "crc16" &&
+      remaining > shortBlock
+        ? longBlock
+        : shortBlock;
+    const length = Math.min(size, remaining);
+    const data = await source.read(dataBytes, length, options.signal);
+    if (data.length !== length) throw new XmodemError("XMODEM_LENGTH_MISMATCH");
+    const frame = encodeFrame((blocks + 1) & 0xff, size, data, check);
+    await writeUntilAcknowledged(
+      wire,
+      frame,
+      blocks === 0 && check === "crc16",
+    );
+    dataBytes += length;
+    paddingBytes += size - length;
+    blocks++;
+    options.onProgress?.(dataBytes);
+  }
+  return { check, dataBytes, paddingBytes, blocks };
 }
 
 async function requestStart(wire: Wire) {
@@ -302,6 +317,24 @@ function checkedPayload(body: Uint8Array, size: number, check: Check) {
   return payload;
 }
 
+export async function readBlock(wire: Wire, header: number, check: Check) {
+  const size = header === STX ? longBlock : shortBlock;
+  const body = await wire.readFrameBody(2 + size + (check === "crc16" ? 2 : 1));
+  if (!body) {
+    await wire.discardIncompleteFrame();
+    return undefined;
+  }
+  const payload = checkedPayload(body, size, check);
+  return payload && { body, payload, sequence: body[0] };
+}
+
+function sameBlock(left: Uint8Array, right: Uint8Array | undefined) {
+  return (
+    left.length === right?.length &&
+    left.every((byte, index) => right[index] === byte)
+  );
+}
+
 export async function receiveXmodem(
   channel: XmodemChannel,
   destination: XmodemDestination,
@@ -320,62 +353,74 @@ export async function receiveXmodem(
   }
   return exchange(channel, options, async (wire) => {
     const start = await requestStart(wire);
-    const { check } = start;
-    let header: number | undefined = start.header;
-    let dataBytes = 0;
-    let paddingBytes = 0;
-    let blocks = 0;
-    let failures = 0;
-    let previous: Uint8Array | undefined;
-    while (header !== EOT) {
-      if (header === STX && check === "checksum") {
-        throw new XmodemError("XMODEM_FRAME_SEQUENCE");
-      }
-      const size = header === STX ? longBlock : shortBlock;
-      const body =
-        header === undefined
-          ? undefined
-          : await wire.readFrameBody(2 + size + (check === "crc16" ? 2 : 1));
-      const payload = body && checkedPayload(body, size, check);
-      if (!body || !payload) {
-        if (++failures >= wire.timing.attempts)
-          throw new XmodemError("XMODEM_RETRY_LIMIT");
-        if (header !== undefined && !body) await wire.discardIncompleteFrame();
-        await wire.control(NAK);
-      } else if (body[0] === ((blocks + 1) & 0xff)) {
-        const length =
-          expectedBytes === undefined
-            ? size
-            : Math.min(size, expectedBytes - dataBytes);
-        if (length <= 0) throw new XmodemError("XMODEM_LENGTH_MISMATCH");
-        if (length > maximumBytes - dataBytes)
-          throw new XmodemError("XMODEM_DESTINATION_LIMIT");
-        await destination.append(payload.slice(0, length), options.signal);
-        dataBytes += length;
-        paddingBytes += size - length;
-        blocks++;
-        failures = 0;
-        previous = body;
-        await wire.control(ACK);
-        options.onProgress?.(dataBytes);
-      } else if (
-        previous &&
-        previous.length === body.length &&
-        previous.every((byte, index) => body[index] === byte)
-      ) {
-        if (++failures >= wire.timing.attempts)
-          throw new XmodemError("XMODEM_RETRY_LIMIT");
-        await wire.control(ACK);
-      } else {
-        throw new XmodemError("XMODEM_FRAME_SEQUENCE");
-      }
-      header = await wire.scan(headers, wire.timing.replyMs);
-    }
-    if (expectedBytes !== undefined && dataBytes !== expectedBytes) {
-      throw new XmodemError("XMODEM_LENGTH_MISMATCH");
-    }
+    const report = await receiveBlocks(wire, destination, options, start);
     await destination.finish(options.signal);
     await wire.control(ACK);
-    return { check, dataBytes, paddingBytes, blocks };
+    return report;
   });
+}
+
+export async function receiveBlocks(
+  wire: Wire,
+  destination: XmodemDestination,
+  options: Options,
+  start: {
+    header: number | undefined;
+    check: Check;
+    batchHeader?: Uint8Array;
+  },
+): Promise<XmodemReport> {
+  const { maximumBytes, expectedBytes } = destination;
+  const { check } = start;
+  let header: number | undefined = start.header;
+  let dataBytes = 0;
+  let paddingBytes = 0;
+  let blocks = 0;
+  let failures = 0;
+  let previous: Uint8Array | undefined;
+  while (header !== EOT) {
+    if (header === STX && check === "checksum")
+      throw new XmodemError("XMODEM_FRAME_SEQUENCE");
+    const frame =
+      header === undefined ? undefined : await readBlock(wire, header, check);
+    if (!frame) {
+      if (++failures >= wire.timing.attempts)
+        throw new XmodemError("XMODEM_RETRY_LIMIT");
+      await wire.control(
+        header === undefined && blocks === 0 && start.batchHeader ? CRC : NAK,
+      );
+    } else if (frame.sequence === ((blocks + 1) & 0xff)) {
+      const size = frame.payload.length;
+      const length =
+        expectedBytes === undefined
+          ? size
+          : Math.min(size, expectedBytes - dataBytes);
+      if (length <= 0) throw new XmodemError("XMODEM_LENGTH_MISMATCH");
+      if (length > maximumBytes - dataBytes)
+        throw new XmodemError("XMODEM_DESTINATION_LIMIT");
+      await destination.append(frame.payload.slice(0, length), options.signal);
+      dataBytes += length;
+      paddingBytes += size - length;
+      blocks++;
+      failures = 0;
+      previous = frame.body;
+      await wire.control(ACK);
+      options.onProgress?.(dataBytes);
+    } else if (sameBlock(frame.body, previous)) {
+      if (++failures >= wire.timing.attempts)
+        throw new XmodemError("XMODEM_RETRY_LIMIT");
+      await wire.control(ACK);
+    } else if (blocks === 0 && sameBlock(frame.body, start.batchHeader)) {
+      if (++failures >= wire.timing.attempts)
+        throw new XmodemError("XMODEM_RETRY_LIMIT");
+      await wire.write(Uint8Array.of(ACK, CRC));
+    } else {
+      throw new XmodemError("XMODEM_FRAME_SEQUENCE");
+    }
+    header = await wire.scan(headers, wire.timing.replyMs);
+  }
+  if (expectedBytes !== undefined && dataBytes !== expectedBytes) {
+    throw new XmodemError("XMODEM_LENGTH_MISMATCH");
+  }
+  return { check, dataBytes, paddingBytes, blocks };
 }

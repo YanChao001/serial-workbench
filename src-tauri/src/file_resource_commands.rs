@@ -17,6 +17,7 @@ pub enum FileResourceRole {
     Media,
     CaptureTarget,
     ProtocolTarget,
+    ProtocolDirectory,
     CaptureSource,
     CapturePeerSource,
     ExportCsvTarget,
@@ -33,6 +34,7 @@ impl FileResourceRole {
             | Self::ExportCsvTarget
             | Self::ExportJsonlTarget
             | Self::CommandArchiveTarget => FilePurpose::CaptureTarget,
+            Self::ProtocolDirectory => FilePurpose::ProtocolDirectory,
             Self::CaptureSource => FilePurpose::CaptureSource,
             Self::CapturePeerSource => FilePurpose::CapturePeerSource,
             Self::Source
@@ -537,14 +539,16 @@ where
     // The successful native picker is the explicit user-control gesture. Grant only
     // its newly registered Ref to this generation's authenticated business client.
     let business = bridge.attachment_at_generation(window, generation).await?;
-    let permission = if role.purpose() == FilePurpose::CaptureTarget {
-        "workspace.modify"
-    } else {
-        "content.read"
+    let permissions = match role.purpose() {
+        FilePurpose::CaptureTarget => vec!["workspace.modify".into()],
+        FilePurpose::ProtocolDirectory => {
+            vec!["workspace.modify".into(), "content.read".into()]
+        }
+        _ => vec!["content.read".into()],
     };
     let authorization = AuthorizeParams {
         client_id: business.client_id,
-        permissions: vec![permission.into()],
+        permissions,
         targets: vec![resource_target(&metadata.file_ref)],
         expires_at: None,
     };
@@ -638,9 +642,9 @@ pub async fn choose_file_resource(
                         .add_filter("Command library archive", &["jsonl"])
                         .set_file_name("command-library.swb-commands.jsonl")
                         .blocking_save_file(),
-                    FileResourceRole::CaptureSource | FileResourceRole::CapturePeerSource => {
-                        dialog.blocking_pick_folder()
-                    }
+                    FileResourceRole::CaptureSource
+                    | FileResourceRole::CapturePeerSource
+                    | FileResourceRole::ProtocolDirectory => dialog.blocking_pick_folder(),
                 };
                 selected
                     .map(|path| path.into_path().map_err(|_| invalid()))

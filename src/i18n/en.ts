@@ -1583,6 +1583,26 @@ export const en = {
   "workbench.tools.editedWhileSaving": "New changes need saving",
   "workbench.tools.transferOptions": "File transfer options",
   "workbench.xmodem.raw": "Raw stream",
+  "workbench.ymodem.startSend": "Send batch with YMODEM",
+  "workbench.ymodem.startReceive": "Receive batch with YMODEM",
+  "workbench.ymodem.sources": "Files in send order",
+  "workbench.ymodem.addSource": "Add file",
+  "workbench.ymodem.name": "Name on peer",
+  "workbench.ymodem.remove": "Remove",
+  "workbench.ymodem.removeSource": "Remove {name}",
+  "workbench.ymodem.selected": "Selected files ({count})",
+  "workbench.ymodem.invalidName":
+    "Use a unique ASCII file name without spaces, paths, or reserved device names.",
+  "workbench.ymodem.invalidHeader":
+    "The peer sent an invalid YMODEM file header.",
+  "workbench.ymodem.tooLarge":
+    "Limit per file is 64 MiB and per batch is 256 MiB for up to 32 files.",
+  "workbench.ymodem.pickDirectory": "Choose save folder",
+  "workbench.ymodem.directoryRules":
+    "Files are saved under the names sent by the peer. A name conflict stops the batch.",
+  "workbench.ymodem.unavailable": "Open a writable byte stream to use YMODEM.",
+  "workbench.ymodem.saved": "Saved files ({count}) · {bytes}",
+  "workbench.ymodem.completed": "Completed files ({count}) · {bytes}",
   "workbench.xmodem.direction": "Direction",
   "workbench.xmodem.send": "Send",
   "workbench.xmodem.receive": "Receive",
