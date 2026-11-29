@@ -9,6 +9,22 @@ pub const YMODEM_BATCH_MAX_FILES: usize = 32;
 pub const YMODEM_BATCH_MAX_BYTES: u64 = 256 * 1024 * 1024;
 pub const ASCII_MAX_BYTES_PER_SECOND: u64 = 65_536;
 pub const ASCII_MAX_LINE_DELAY_MS: u64 = 5_000;
+pub const KERMIT_FILE_NAME_MAX_BYTES: usize = 64;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KermitSendParams {
+    pub source_ref: ObjectRef,
+    pub name: String,
+    pub start_event_seq: U64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KermitReceiveParams {
+    pub target_ref: ObjectRef,
+    pub start_event_seq: U64,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "snake_case")]

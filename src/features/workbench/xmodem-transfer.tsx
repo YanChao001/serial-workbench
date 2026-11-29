@@ -22,6 +22,7 @@ export function FileTransferModes({
   protocol,
   batch,
   resumable,
+  kermit,
   textFile,
   children,
 }: {
@@ -29,10 +30,12 @@ export function FileTransferModes({
   protocol?: ReactNode;
   batch?: ReactNode;
   resumable?: ReactNode;
+  kermit?: ReactNode;
   textFile?: ReactNode;
   children: ReactNode;
 }) {
-  if (!protocol && !batch && !resumable && !textFile) return children;
+  if (!protocol && !batch && !resumable && !kermit && !textFile)
+    return children;
   return (
     <Tabs defaultValue="raw">
       <TabsList
@@ -43,6 +46,7 @@ export function FileTransferModes({
         {protocol && <TabsTrigger value="xmodem">XMODEM</TabsTrigger>}
         {batch && <TabsTrigger value="ymodem">YMODEM</TabsTrigger>}
         {resumable && <TabsTrigger value="zmodem">ZMODEM</TabsTrigger>}
+        {kermit && <TabsTrigger value="kermit">Kermit</TabsTrigger>}
         {textFile && <TabsTrigger value="ascii">ASCII</TabsTrigger>}
       </TabsList>
       <TabsContent
@@ -77,6 +81,15 @@ export function FileTransferModes({
           className="data-[state=inactive]:hidden"
         >
           {resumable}
+        </TabsContent>
+      )}
+      {kermit && (
+        <TabsContent
+          value="kermit"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          {kermit}
         </TabsContent>
       )}
       {textFile && (

@@ -1583,6 +1583,26 @@ export const en = {
   "workbench.tools.editedWhileSaving": "New changes need saving",
   "workbench.tools.transferOptions": "File transfer options",
   "workbench.xmodem.raw": "Raw stream",
+  "workbench.kermit.startSend": "Send with Kermit",
+  "workbench.kermit.startReceive": "Receive with Kermit",
+  "workbench.kermit.unavailable": "Open a writable byte stream to use Kermit.",
+  "workbench.kermit.invalidName":
+    "Use a single ASCII file name up to {max} characters, without spaces or a reserved device name.",
+  "workbench.kermit.tooLarge": "Kermit supports files up to 64 MiB.",
+  "workbench.kermit.confirmed": "Peer confirmed {bytes}",
+  "workbench.kermit.saved": "Saved {bytes}",
+  "workbench.kermit.retryLimit":
+    "The peer did not confirm the Kermit transfer. Check its transfer mode and the connection.",
+  "workbench.kermit.peerStopped": "The peer stopped the Kermit transfer.",
+  "workbench.kermit.negotiation":
+    "The peer's Kermit packet settings are unsupported.",
+  "workbench.kermit.badPacket": "Kermit received malformed file data.",
+  "workbench.kermit.fileName":
+    "The Kermit file name does not fit the peer's packet limit.",
+  "workbench.kermit.destinationLimit":
+    "The Kermit file exceeds the receiving limit.",
+  "workbench.kermit.unsupportedPacket":
+    "The peer sent a packet outside the single-file Kermit transfer.",
   "workbench.ascii.startSend": "Send with ASCII",
   "workbench.ascii.unavailable":
     "Open a writable byte stream to send an ASCII file.",

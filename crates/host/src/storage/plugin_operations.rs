@@ -491,12 +491,12 @@ fn batch_publication_conflict() -> HostError {
 
 fn confirms_protocol_publication(operation: &Operation, document: &PluginResult) -> bool {
     use crate::node_packages::{
-        XMODEM_RECEIVE, YMODEM_RECEIVE, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE,
+        KERMIT_RECEIVE, XMODEM_RECEIVE, YMODEM_RECEIVE, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE,
     };
     let action_id = operation.action_id.as_str();
     if !matches!(
         action_id,
-        XMODEM_RECEIVE | YMODEM_RECEIVE | ZMODEM_RECEIVE | ZMODEM_ARM_RECEIVE
+        KERMIT_RECEIVE | XMODEM_RECEIVE | YMODEM_RECEIVE | ZMODEM_RECEIVE | ZMODEM_ARM_RECEIVE
     ) {
         return false;
     }
@@ -510,14 +510,16 @@ fn confirms_protocol_publication(operation: &Operation, document: &PluginResult)
     let outcome = report.get("outcome").and_then(serde_json::Value::as_str);
     match (action_id, &operation.result) {
         (
-            XMODEM_RECEIVE | ZMODEM_RECEIVE | ZMODEM_ARM_RECEIVE,
+            KERMIT_RECEIVE | XMODEM_RECEIVE | ZMODEM_RECEIVE | ZMODEM_ARM_RECEIVE,
             Some(ActionResult::Reference(saved)),
         ) => {
             saved.result_ref.kind.as_str() == "file"
                 && saved.result_ref.host_id == operation.execution_host_id
                 && (outcome == Some("completed")
-                    || matches!(action_id, ZMODEM_RECEIVE | ZMODEM_ARM_RECEIVE)
-                        && outcome == Some("failed"))
+                    || matches!(
+                        action_id,
+                        KERMIT_RECEIVE | ZMODEM_RECEIVE | ZMODEM_ARM_RECEIVE
+                    ) && outcome == Some("failed"))
                 && report.get("fileId").and_then(serde_json::Value::as_str)
                     == Some(saved.result_ref.id.as_str())
         }

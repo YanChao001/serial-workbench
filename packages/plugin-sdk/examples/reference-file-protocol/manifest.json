@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.builtin.file-protocol",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "displayName": "Serial File Protocols",
-  "description": "Transfer registered files using ASCII, XMODEM, YMODEM or ZMODEM, including a one-shot ZMODEM receive wait.",
+  "description": "Transfer registered files using ASCII, Kermit, XMODEM, YMODEM or ZMODEM.",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE"],
   "hostProtocolVersion": "0.1",
@@ -1021,6 +1021,216 @@
                 "peerAcknowledged"
               ],
               "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "fileTransfer"
+        }
+      },
+      {
+        "actionId": "swb.builtin.file-protocol.kermit-send",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sourceRef": {
+              "type": "object",
+              "properties": {
+                "hostId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "const": "file"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["hostId", "kind", "id", "revision"],
+              "additionalProperties": false
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            }
+          },
+          "required": ["sourceRef", "name", "startEventSeq"]
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 91
+                },
+                "dataBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "peerAcknowledged": {
+                  "const": true
+                }
+              },
+              "required": ["outcome", "name", "dataBytes", "peerAcknowledged"]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "type": "string",
+                  "enum": [
+                    "KERMIT_RETRY_LIMIT",
+                    "KERMIT_PEER_STOPPED",
+                    "KERMIT_NEGOTIATION",
+                    "KERMIT_BAD_PACKET",
+                    "KERMIT_FILE_NAME",
+                    "KERMIT_DESTINATION_LIMIT",
+                    "KERMIT_UNSUPPORTED_PACKET"
+                  ]
+                }
+              },
+              "required": ["outcome", "errorCode"]
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "fileTransfer"
+        }
+      },
+      {
+        "actionId": "swb.builtin.file-protocol.kermit-receive",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "targetRef": {
+              "type": "object",
+              "properties": {
+                "hostId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "const": "file"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["hostId", "kind", "id", "revision"],
+              "additionalProperties": false
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            }
+          },
+          "required": ["targetRef", "startEventSeq"]
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 91
+                },
+                "dataBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "fileId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": ["outcome", "name", "dataBytes", "fileId"]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "type": "string",
+                  "enum": [
+                    "KERMIT_RETRY_LIMIT",
+                    "KERMIT_PEER_STOPPED",
+                    "KERMIT_NEGOTIATION",
+                    "KERMIT_BAD_PACKET",
+                    "KERMIT_FILE_NAME",
+                    "KERMIT_DESTINATION_LIMIT",
+                    "KERMIT_UNSUPPORTED_PACKET"
+                  ]
+                },
+                "fileId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "dataBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["outcome", "errorCode"]
             }
           ]
         },

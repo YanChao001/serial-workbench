@@ -30,6 +30,8 @@ use serial_workbench_core::{
 pub use serial_workbench_core::{NodeExecutionTrust, VerifiedNodePackageSource};
 pub use source_store::{NodePackageSourceKey, NodePackageSourceSnapshot, NodePackageSources};
 pub(crate) const ASCII_SEND: &str = "swb.builtin.file-protocol.ascii-send";
+pub(crate) const KERMIT_SEND: &str = "swb.builtin.file-protocol.kermit-send";
+pub(crate) const KERMIT_RECEIVE: &str = "swb.builtin.file-protocol.kermit-receive";
 pub(crate) const XMODEM_SEND: &str = "swb.builtin.file-protocol.xmodem-send";
 pub(crate) const XMODEM_RECEIVE: &str = "swb.builtin.file-protocol.xmodem-receive";
 pub(crate) const YMODEM_SEND: &str = "swb.builtin.file-protocol.ymodem-send";

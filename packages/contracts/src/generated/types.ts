@@ -3338,6 +3338,34 @@ export type JsonValue =
   | JsonValue[]
   | { [key in string]: JsonValue };
 
+export type KermitReceiveParams =
+  KermitReceiveParams_Serialize | KermitReceiveParams_Deserialize;
+
+export type KermitReceiveParams_Deserialize = {
+  targetRef: ObjectRef_Deserialize;
+  startEventSeq: U64;
+};
+
+export type KermitReceiveParams_Serialize = {
+  targetRef: ObjectRef_Serialize;
+  startEventSeq: U64;
+};
+
+export type KermitSendParams =
+  KermitSendParams_Serialize | KermitSendParams_Deserialize;
+
+export type KermitSendParams_Deserialize = {
+  sourceRef: ObjectRef_Deserialize;
+  name: string;
+  startEventSeq: U64;
+};
+
+export type KermitSendParams_Serialize = {
+  sourceRef: ObjectRef_Serialize;
+  name: string;
+  startEventSeq: U64;
+};
+
 export type LanAccessParams =
   LanAccessParams_Serialize | LanAccessParams_Deserialize;
 
@@ -7033,6 +7061,8 @@ export const YMODEM_BATCH_MAX_BYTES = 268435456;
 
 export const ASCII_MAX_BYTES_PER_SECOND = 65536;
 export const ASCII_MAX_LINE_DELAY_MS = 5000;
+
+export const KERMIT_FILE_NAME_MAX_BYTES = 64;
 
 /** 正式 Node 包的签名域前缀，来源为 Rust 契约。 */
 export const NODE_PACKAGE_SIGNATURE_PREFIX =
