@@ -1,7 +1,7 @@
 //! 真实市场、固定 Node、Virtual Echo 与独立收件方沿同一字节路径验收。
 use super::{
-    INSTALL, KEY_ID, Market, SEARCH, SOURCE, digest, finish, id, installation, invoke, query,
-    submit, target,
+    INSTALL, KEY_ID, Market, Reply, SEARCH, SOURCE, digest, finish, id, installation, invoke,
+    query, submit, target,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::SigningKey;
@@ -19,7 +19,7 @@ use serial_workbench_host::{
 };
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, atomic::AtomicBool},
     time::Duration,
@@ -152,8 +152,79 @@ fn signed_archive() -> (NodePackageManifest, Vec<u8>) {
     (manifest, fs::read(PathBuf::from(path)).unwrap())
 }
 
+async fn use_staged_files(market: &Market, selection: &NodeMarketInstallParams, profile: &Path) {
+    let staging = tempfile::tempdir().unwrap();
+    let signed = staging.path().join("signed");
+    let inputs = staging.path().join("archives");
+    let outputs = staging.path().join("output");
+    for directory in [&signed, &inputs, &outputs] {
+        fs::create_dir(directory).unwrap();
+    }
+    market.configure(&signed);
+    let archive_file = format!("{}.zip", selection.archive_sha256);
+    let archive_url_path = format!("/packages/{archive_file}");
+    {
+        let mut routes = market.responses.routes.lock().unwrap();
+        for name in ["catalog.json", "catalog.sig"] {
+            let path = format!("/{name}");
+            fs::write(signed.join(name), &routes.remove(&path).unwrap().bytes).unwrap();
+        }
+        fs::write(
+            inputs.join(&archive_file),
+            &routes.remove(&archive_url_path).unwrap().bytes,
+        )
+        .unwrap();
+        assert!(routes.is_empty());
+    }
+
+    let tool = std::env::var_os("SWB_TEST_MARKET_STAGE_TOOL")
+        .expect("Set SWB_TEST_MARKET_STAGE_TOOL to the built stage_market_release executable");
+    let staged = timeout(
+        Duration::from_secs(15),
+        Command::new(tool)
+            .args([&signed, &inputs, &outputs])
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        staged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&staged.stderr)
+    );
+    let result: Value = serde_json::from_slice(&staged.stdout).unwrap();
+    assert_eq!(
+        result["receipt"]["catalogSha256"],
+        selection.catalog_digest.as_str()
+    );
+    assert_eq!(
+        result["receipt"]["archives"][0]["sha256"],
+        selection.archive_sha256.as_str()
+    );
+    let candidate = Path::new(result["directory"].as_str().unwrap());
+    fs::copy(
+        candidate.join("marketplace-v1.json"),
+        profile.join("marketplace-v1.json"),
+    )
+    .unwrap();
+    let public = candidate.join("public");
+    let mut routes = market.responses.routes.lock().unwrap();
+    for path in ["/catalog.json", "/catalog.sig", &archive_url_path] {
+        let bytes = fs::read(public.join(&path[1..])).unwrap();
+        routes.insert(
+            path.to_owned(),
+            Reply {
+                bytes,
+                stall: false,
+            },
+        );
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "Requires OpenSSL 3, SWB_TEST_SEND_PREPROCESS_ARCHIVE and SWB_NODE_RUNTIME_TEST_ROOT"]
+#[ignore = "Requires OpenSSL 3, the market stager, signed reference ZIP and fixed Node resources"]
 async fn market_https_installs_preprocessing_and_delivers_authenticated_serial_bytes() {
     let runtime_root = PathBuf::from(std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap());
     let runtime = verify_node_runtime(
@@ -181,7 +252,9 @@ async fn market_https_installs_preprocessing_and_delivers_authenticated_serial_b
     let (market, tls) = Market::start().await;
     let temp = tempfile::tempdir().unwrap();
     let profile = temp.path().canonicalize().unwrap();
-    market.configure(&profile);
+    let (manifest, archive) = signed_archive();
+    let selection = market.publish_archive(1, &manifest, archive, false);
+    use_staged_files(&market, &selection, &profile).await;
     let mut server = HostServer::bind(&profile).await.unwrap();
     let host = Host::with_verified_node_runtime(
         server.store(),
@@ -218,8 +291,6 @@ async fn market_https_installs_preprocessing_and_delivers_authenticated_serial_b
     let operator = HostClient::connect(options).await.unwrap();
     let host_target = target(&operator, None);
 
-    let (manifest, archive) = signed_archive();
-    let selection = market.publish_archive(1, &manifest, archive, false);
     let reply = operator
         .request(RpcRequest::Query(query(
             &operator,

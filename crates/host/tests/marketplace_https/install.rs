@@ -159,7 +159,7 @@ impl Market {
         stall: bool,
     ) -> NodeMarketInstallParams {
         let archive_sha256 = digest(&archive);
-        let archive_path = format!("/package-{sequence}.zip");
+        let archive_path = format!("/packages/{archive_sha256}.zip");
         let now: DateTime<Utc> = SystemTime::now().into();
         let published =
             (now - ChronoDuration::minutes(1)).to_rfc3339_opts(SecondsFormat::Millis, true);

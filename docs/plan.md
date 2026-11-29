@@ -85,6 +85,8 @@ Windows 共用原生回环现可用个人证书库中已安装的三个合成客
 
 M5 发送前预处理（IO-15）已接入可独立签发的市场包。Windows 本机经隔离 HTTPS 安装签发候选，固定 Node 生成压缩和加密结果。无效公钥及未授写入权限时 Raw 均无 TX。Virtual Echo 精确回显 450 字节，独立接收进程验证认证标签，并解密、解压恢复原始数据。正式目录、跨平台、原生和实机继续验收。 [预处理专项](./acceptance.md#发送前预处理io-15)
 
+FUT-07 增加离线发布整理。Windows 8 项测试验证从签发材料生成静态 HTTPS 候选、所有版本逐包核验、前版防回滚和失败目录清理。独立 Node 工具为已验收的 IO-15 ZIP 签发两期目录，整理后的第二期可独立检索。实际 Host 经隔离 HTTPS 从整理产物安装同一 ZIP，并复验 IO-15 的零 TX 条件和 450 字节回环。正式发行身份、端点、评分和原生及跨平台门禁仍待验。 [发布整理](./development.md#整理市场发布候选) · [验收](./acceptance.md#宿主市场目录与归档fut-07)
+
 Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` 在 Windows 链接阶段报 `LNK1102`。加 `--config profile.dev.package.serial-workbench.debug=0 --config profile.dev.package.serial-workbench.codegen-units=64` 运行同一 `export-bindings` 后，两次独立导出及格式化结果一致。日志在同一证据目录的 `windows-bindings-*-no-debug.log`。
 
 
