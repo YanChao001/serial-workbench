@@ -86,7 +86,14 @@ export type ReplayLayoutFixture = {
     { reference: ObjectRef; bytesBase64: string; fingerprint: string }
   >;
 };
+type FixtureExtensionReply =
+  Extract<QueryResult, { kind: "extension" }> | { error: HostError };
+
 export type WorkbenchFixture = {
+  setExtensionQueryReply: (
+    actionId: string,
+    reply: FixtureExtensionReply,
+  ) => void;
   setExperimentRecordingReadable: (readable: boolean, notify: boolean) => void;
   setNodeThemes: (themes: FixtureNodeThemes) => void;
   registerFramingAction: () => void;
@@ -360,10 +367,7 @@ export async function seedWorkbenchFixture(
       sequenceSuiteOutcomes?: ("passed" | "failed" | "written")[];
     };
     extraActions?: ActionSpec[];
-    extensionQueryResults?: Record<
-      string,
-      Extract<QueryResult, { kind: "extension" }>
-    >;
+    extensionQueryResults?: Record<string, FixtureExtensionReply>;
     plugin?: {
       archive: SelectedFileResource;
       installation: NodePackageInstallation;
@@ -1241,6 +1245,9 @@ export async function seedWorkbenchFixture(
       unexpectedCommands: [],
       hostQueries: [],
       pluginIntents: [],
+      setExtensionQueryReply: (actionId, reply) => {
+        extensionQueryResults[actionId] = reply;
+      },
       marketReads: [],
       marketCancels: [],
       finishMarketCancellation: () => {
@@ -3205,11 +3212,13 @@ export async function seedWorkbenchFixture(
               const query = request.params;
               fixture.hostQueries.push(query.actionId);
               fixture.queryInputs.push(query);
-              if (Object.hasOwn(extensionQueryResults, query.actionId))
-                return {
-                  ok: true,
-                  result: extensionQueryResults[query.actionId],
-                };
+              if (Object.hasOwn(extensionQueryResults, query.actionId)) {
+                const entry = extensionQueryResults[query.actionId];
+                if (!entry) throw new Error("Missing fixture extension reply");
+                return "error" in entry
+                  ? { ok: false, error: entry.error }
+                  : { ok: true, result: entry };
+              }
               if (
                 query.actionId === "workspace.experiment.export" &&
                 Array.isArray(query.params.recordings) &&

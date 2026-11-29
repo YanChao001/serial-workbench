@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.send-preprocess",
+  "version": "0.1.0",
+  "displayName": "Send Preprocessing",
+  "description": "Encrypt for a recipient with JWE and compress bytes with zlib",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [
+      { "permissions": ["content.read"], "targetKinds": ["session"] }
+    ],
+    "executionPurposes": ["send-preprocessing"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [],
+    "queries": [
+      {
+        "actionId": "swb.reference.send-preprocess.encryptJwe",
+        "kind": "query",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "payload": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 174764
+            },
+            "recipientPublicKey": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 1024
+            }
+          },
+          "required": ["payload", "recipientPublicKey"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "output": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 174764
+            }
+          },
+          "required": ["output"],
+          "additionalProperties": false
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "none",
+        "revealTarget": {
+          "pageId": "workbench"
+        }
+      },
+      {
+        "actionId": "swb.reference.send-preprocess.compressZlib",
+        "kind": "query",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "payload": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 174764
+            }
+          },
+          "required": ["payload"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "output": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 174764
+            }
+          },
+          "required": ["output"],
+          "additionalProperties": false
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "none",
+        "revealTarget": {
+          "pageId": "workbench"
+        }
+      }
+    ],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}

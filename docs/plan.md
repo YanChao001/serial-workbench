@@ -83,6 +83,8 @@ Windows 共用原生回环现可用个人证书库中已安装的三个合成客
 
 桌面「插件」页已接入搜索、评分讨论、版本选择及安装。Windows 的 10 项无头插件页用例覆盖宽窗英文、窄窗中文、来源精确匹配、安装回执和取消终态。真实 HTTPS 和 IPC 的安装、升级及撤权证据见上一段。正式目录、独立原生桌面和其他适用平台继续验收。 [工作台草稿](./ui-design.md#插件市场草稿fut-07) · [验收日志](./acceptance.md#宿主市场目录与归档fut-07)
 
+M5 发送前预处理（IO-15）已接入可独立签发的市场包。Windows 本机经隔离 HTTPS 安装签发候选，固定 Node 生成压缩和加密结果。无效公钥及未授写入权限时 Raw 均无 TX。Virtual Echo 精确回显 450 字节，独立接收进程验证认证标签，并解密、解压恢复原始数据。正式目录、跨平台、原生和实机继续验收。 [预处理专项](./acceptance.md#发送前预处理io-15)
+
 Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` 在 Windows 链接阶段报 `LNK1102`。加 `--config profile.dev.package.serial-workbench.debug=0 --config profile.dev.package.serial-workbench.codegen-units=64` 运行同一 `export-bindings` 后，两次独立导出及格式化结果一致。日志在同一证据目录的 `windows-bindings-*-no-debug.log`。
 
 
@@ -156,7 +158,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 - IO-16 软件验收通过。59 项本地脚本和 11 项无头用例覆盖通用命令序列、Modbus 重试和随包自动化。Windows 固定 Node 的签名专项核对首次 `53` 超时、第二次 `54` 匹配 `A5` 及不同 TX 操作标识。首笔 `55` 确认后断线重开，新代次收到迟到的 `A6`，旧任务结算且对端未收到任何补发。公开查询返回原 TX 回执。物理串口需要能独立控制应答和断线的对端，正式签名安装按同一场景复验。 [响应匹配与重试专项](./acceptance.md#响应匹配与重试io-16)
 
-- IO-15 的 M4 前置接入随工作台分发的编码、JSON 与现有 SDK 会话查询。67 项单元与组件测试覆盖取消、视图切换和同一视图换代后重新生成。9 项无头 Chromium 用例使用受控 IPC 核对宽窄入口、无效步骤时零发送，以及三种发送入口的最终字节。Windows 固定 Node 的签名 Host 专项用独立客户端核对读写分别授予、Virtual Echo 的精确 3 字节回执与会话代次。M5 依赖宿主市场（FUT-07）安装专用加密与压缩扩展，在同一入口完成软件验收。独立对端与正式签名安装分别留待实机和发行。 [发送前预处理专项](./acceptance.md#发送前预处理io-15)
+- IO-15 的 M4 前置接入随工作台分发的编码、JSON 与现有 SDK 会话查询。67 项单元与组件测试覆盖取消、视图切换和同一视图换代后重新生成。9 项无头 Chromium 用例使用受控 IPC 核对宽窄入口、无效步骤时零发送，以及三种发送入口的最终字节。Windows 固定 Node 的签名 Host 专项用独立客户端核对读写分别授予、Virtual Echo 的精确 3 字节回执与会话代次。M5 已从隔离市场安装专用加密与压缩扩展并完成 Windows 本地闭环，正式目录与其他平台待验。独立对端与正式签名安装分别留待实机和发行。 [发送前预处理专项](./acceptance.md#发送前预处理io-15)
 
 - IO-14 软件验收通过。23 项定向 Node 测试核对六段拼装、具名变量、UTF-8 字节长度、校验顺序、反解与锁定归档。420 和 1240 像素的两项无头 Chromium 用例确认最终 HEX、字段范围、校验错误提示和零发送。候选 `521057c` 的四目标签名 Host 用例通过无权限拒绝、授权后的构造与反解、损坏校验定位及重启登记。帧模板只处理明确提供的完整字节，硬件验收不适用。正式签名候选可用后，在独立环境断网安装并复验随包登记与金样。 [原交付 PR](https://github.com/YanChao001/serial-workbench/pull/82) · [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/45927017928) · [帧模板专项](./acceptance.md#帧模板io-14)
 

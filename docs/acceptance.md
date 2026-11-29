@@ -1200,7 +1200,37 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 M4 的签名 Host 检查使用固定 Node 和独立的 Virtual Echo 会话。按[签名运行时与 SDK](#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_send_preprocess_ -- --ignored --test-threads=1`。独立客户端先因缺少会话读取权限被拒，获准后查询将 `00 41 FF` 转换为 `FF 41 00`。继续核对查询授权不包含发送，另获写入授权后仅接纳 3 个转换字节，回执属于原会话和代次。 [签名用例](../crates/host/tests/client_parity/node_plugins.rs)
 
-M5 的宿主市场接入（FUT-07）提供专用加密、压缩包后，安装已签名候选并以对应金样核对精确字节和失败时零发送。实机使用独立对端比对最终字节。正式签名候选在独立环境断网安装后，复验固定运行时、已取得的扩展和同一发送路径。
+M5 的市场包 `swb.reference.send-preprocess` 提供 zlib 及 JWE 查询。通过市场安装，明确执行信任后启用。在发送预处理编辑器填写步骤。压缩可以独立使用，也可以放在加密之前。把下面的占位值换成接收方 2048 至 4096 位 RSA 公钥的 DER SPKI 标准 Base64。
+
+```json
+[
+  {
+    "kind": "query",
+    "actionId": "swb.reference.send-preprocess.compressZlib",
+    "input": "payload",
+    "output": "output"
+  },
+  {
+    "kind": "query",
+    "actionId": "swb.reference.send-preprocess.encryptJwe",
+    "input": "payload",
+    "output": "output",
+    "params": { "recipientPublicKey": "<Base64 DER SPKI>" }
+  }
+]
+```
+
+压缩输出是 zlib 帧。加密输出是 ASCII JWE 紧凑序列化，接收端用 RSA-OAEP-256 解封内容密钥，验证 A256GCM 标签并解密。每次重新生成加密预览均使用新的内容密钥和随机 IV。写入使用已确认的完整预览。 [JWE](https://www.rfc-editor.org/rfc/rfc7516.html) · [算法定义](https://www.rfc-editor.org/rfc/rfc7518.html)
+
+运行 `pnpm plugin-sdk:fixture`，再用 Host 示例 `sign_reference_send_preprocess` 签发 ZIP。参数依次为 `.cache/plugin-sdk/examples/reference-send-preprocess/main.mjs`、发行者 32 字节种子文件、新 ZIP、来源 ID、密钥 ID。签发收据的 `archiveSha256` 和 `sourceApproval` 用于目录发布。复现隔离验收时用测试来源 `test-source`、密钥 ID `test-key` 和 32 个值为 7 的字节作为临时种子。设置 `SWB_TEST_SEND_PREPROCESS_ARCHIVE` 为输出 ZIP 的绝对路径，并依照[签名运行时](#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`。同时准备 OpenSSL 3，可通过 `SWB_TEST_OPENSSL` 指定路径。
+
+```sh
+node --test scripts/reference-send-preprocess.test.mjs
+cargo test --locked -p serial-workbench-host --test marketplace_https market_https_installs_preprocessing -- --ignored --nocapture
+pnpm test:ui e2e/browser/send-preprocess.spec.ts e2e/browser/hold-send.spec.ts e2e/browser/global-send.spec.ts --workers=1
+```
+
+Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，经本机 IPC 确认执行信任并启用。固定 Node 将输入 `00 41 FF` 压缩为 `78 9C 63 70 FC 0F 00 01 84 01 41`。无效公钥和仅查询授权期间 Raw 均为零 TX。补授写入后仅接纳一笔 450 字节的 JWE，Virtual Echo 回显完全一致。独立接收进程使用 Web Crypto 验证认证标签并解密，解压后恢复原 3 字节。5 项 Node、10 项 Host 市场集成和 7 项无头工作台用例通过。无头工作台用实际处理器结果核对两步顺序、失败时零发送和预览字节与写入完全一致。签发收据、ZIP 和日志在 `.cache/host-marketplace/preprocess/`。实机使用独立对端比对最终字节，正式签名候选在独立环境断网安装后复验固定运行时、已取得的扩展和同一发送路径。
 
 ### CRC 识别与验证（PROTO-03）
 

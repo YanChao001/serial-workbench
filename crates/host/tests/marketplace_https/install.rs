@@ -25,7 +25,8 @@ use tokio::{
 };
 use tokio_rustls::TlsAcceptor;
 
-const PACKAGE: &str = "example.terminal";
+#[path = "install/preprocess.rs"]
+mod preprocess;
 const CATALOG: &str = "swb.market.testing";
 const SOURCE: &str = "test-source";
 const KEY_ID: &str = "test-key";
@@ -146,6 +147,17 @@ impl Market {
             serde_json::to_vec(&manifest).unwrap(),
         );
         let archive = node_package::archive(&node_package::with_metadata(files, true));
+        let manifest = serde_json::from_value(manifest).unwrap();
+        self.publish_archive(sequence, &manifest, archive, stall)
+    }
+
+    fn publish_archive(
+        &self,
+        sequence: u64,
+        manifest: &NodePackageManifest,
+        archive: Vec<u8>,
+        stall: bool,
+    ) -> NodeMarketInstallParams {
         let archive_sha256 = digest(&archive);
         let archive_path = format!("/package-{sequence}.zip");
         let now: DateTime<Utc> = SystemTime::now().into();
@@ -156,8 +168,8 @@ impl Market {
         let index = serde_json::to_vec(&json!({
             "schemaVersion":1, "catalogId":CATALOG, "sequence":sequence.to_string(),
             "publishedAt":published, "expiresAt":expires,
-            "packages":[{"id":PACKAGE,"name":"Market Terminal","description":"HTTPS install fixture","license":"MIT","tags":["terminal"],
-                "releases":[{"version":version,"hostProtocolVersion":"0.1","runtimeRef":"node-26.13.0","publishedAt":published,
+            "packages":[{"id":manifest.id,"name":manifest.display_name,"description":manifest.description,"license":manifest.license,"tags":[],
+                "releases":[{"version":manifest.version,"hostProtocolVersion":manifest.host_protocol_version,"runtimeRef":manifest.runtime_ref,"publishedAt":published,
                     "archive":{"url":format!("{}{}",self.origin,archive_path),"sha256":archive_sha256,"bytes":archive.len()},
                     "sourceApproval":{"source":SOURCE,"keyId":KEY_ID,"publicKey":package_key,"publicKeySha256":digest(&package_key)}
                 }]
@@ -191,8 +203,8 @@ impl Market {
         );
         NodeMarketInstallParams {
             catalog_digest,
-            package_id: NodePackageId::try_from(PACKAGE).unwrap(),
-            version: NodePackageVersion::try_from(version).unwrap(),
+            package_id: manifest.id.clone(),
+            version: manifest.version.clone(),
             archive_sha256,
         }
     }
