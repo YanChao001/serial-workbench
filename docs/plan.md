@@ -12,9 +12,11 @@ PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段�
 
 PROTO-12、FUT-05 的真实配对回放收据位于 `.cache/protocol-learning/paired-replay-candidate-receipt.json`，候选为 `feature/protocol-learning@2d5a3e5`。DIAG-08 的首方冷启动、签名参考包和 M3 金样在 `feature/uart-waveform-import@ba5f443` 验过，收据在 `.cache/uart-waveform/cold-start-candidate-receipt.json`。两组候选的原生文件对话框、其他适用平台和正式发行待验，DIAG-08 另需现场仪器。
 
-AUTO-04 在 `feature/recorded-command-sequence` 接续。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
+AUTO-04 的 Windows 切片随 #117 合入 `main@9c357018`。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
 
 FUT-07 与 IO-15 的候选在 `feature/host-plugin-marketplace@b3557275`，公开目录待正式发行身份、公开评分及 HTTPS 端点。
+
+LOG-08 的只读回放控速、断点和单步随 #59 合入。Windows 从 `main@1dbb7d1b` 复验 39 项 Host、19 项面板单测和 10 项无头 Chromium，含真实 Host 的 Virtual Echo 录制与独立 Raw 回放。隔离原生文件选取、其他适用平台、实际串口源和发行仍待验。 [只读回放控制](./acceptance.md#只读回放控制)
 
 ### AUTO-04 接续点
 

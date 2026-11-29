@@ -726,6 +726,10 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 用 `pnpm exec vitest run src/features/workbench/replay-panel.test.tsx` 和 `pnpm test:ui e2e/browser/replay-layout.spec.ts --workers=1` 复验界面。通过工作台的录制入口打开只读回放，检查原时序、最快、暂停和跳转。调整倍率，设置记录断点，读取至断点，再单步读取保留原始来源的下一条记录。恢复、清除断点和读取失败均检查当前 reader 的展示和精确会话代次。
 
+Windows 使用 `main@1dbb7d1b` 复验。7 项只读回放、31 项录制完整性、19 项面板单测和 10 项无头 Chromium 用例均通过。完整性测试按原有设置跳过百万条长测，该规模的结果见[百万行基准](#大缓冲渲染与百万行基准disp-15perf-06)。补跑 `cargo test --locked -p serial-workbench-host --test capture_api_host trusted_capture_keeps_independent_owner_after_client_disconnect_and_replays_raw` 也通过，用真实 Host 和 Virtual Echo 核对客户端断开后继续录制、重新查询和回放原始字节。浏览器的控速、断点和单步使用工作台夹具。对应 `windows-host.log`、`windows-panel.log`、`windows-browser.log` 和 `windows-host-raw-replay.log` 在 `.cache/replay-readonly/`。
+
+原生验收在隔离桌面中用系统文件选取打开已封存录制。按同一已知记录序列复跑变速、断点、单步和跳转，核对缺口及未知 TX 在工作台仍保留。其他适用平台、实际串口源录制和正式安装候选仍待复验。
+
 ### 录制交互模拟（LOG-09）
 
 先封存一份连续单流 Raw 录制。在工作区菜单用「打开回放」检查被动查看，再用「模拟录制对端」选择同一录制。分别输入匹配前缀、包含错误字节的片段和正确的余下字节。核对前缀后的进度、错误位置及重试、匹配后的 RX 原始字节和录制序号。模拟标签单独显示输入与响应，关闭命令以模拟会话为目标。每次完整匹配返回该请求后的响应记录。初始状态可以包含首笔请求前的 RX。互动模拟接受完整、未脱敏和未恢复的单来源字节流，最多 4,096 条记录、512 KiB 原始请求与响应字节、4 MiB 编码记录及 8 MiB 录制目录。交互模式的原生选取在登记文件时执行目录上限。超限和无法确认连续性时使用被动回放查看已有记录。
