@@ -1103,6 +1103,20 @@ M5 的宿主市场接入（FUT-07）提供专用加密、压缩包后，安装�
 
 用独立对端发送回绕、跳号、重复、错误校验和长度不符的帧，核对每条异常的原字节与事件区间。断开源事件或换时钟再比较，检查证据不足提示。最后一帧以后需有同源原始事件才能确认超时。运行 `pnpm exec vitest run src/features/workbench/framing-anomalies-model.test.ts` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "scans only visible"`。真实对端和发行实装按同一候选验证。
 
+### 协议学习模式（PROTO-12、FUT-05）
+
+用用户选定的完整帧运行 `swb.reference.protocol-learning.infer`。参数 `samples` 是按原顺序排列的 1–16 帧 canonical Base64，每帧 1–4096 字节。回执保留独立样本及重复计数。独立样本不足三帧时返回 `insufficient`。
+
+候选给出帧首或帧尾锚点、宽度和各样本的原序号、半开区间与观测值。当前分析在前 32 字节比较固定区、长度、枚举、文本与回绕序号。校验检查帧末以及最多四个公共末尾字节之前的字段，覆盖从帧首或公共帧头之后到校验字段之前。算法沿用字段编解码器的 SUM、XOR、Modbus CRC、CCITT 与 CRC-32。生成的版本 1 草案按实际帧长分组，固定样本支持多个重叠解释时保留原始字节。草案可交由现有字段定义编译器复验。
+
+```sh
+node --test scripts/reference-protocol-learning.test.mjs scripts/crc-recognition.test.mjs
+pnpm plugin-sdk:fixture
+cargo clippy --locked -p serial-workbench-host --example sign_reference_protocol_learning
+```
+
+SDK 编译入口在 `.cache/plugin-sdk/examples/reference-protocol-learning/main.mjs`。签发器接受编译入口、32 字节种子文件、新 ZIP、来源 ID 和密钥 ID。Windows 固定 Node 复验覆盖两字节长度、枚举证据、回绕序号、尾部 CRC、有冲突的校验假设、去重、取消及可编译的草案。另用打包入口执行 16 帧、每帧 4096 字节的边界语料。日志放在 `.cache/protocol-learning/`。签名 Host 装载以及工作台选区、回指、编辑和落盘继续验收。
+
 ### 字段标定（PROTO-16）
 
 字段可用 `calibration: {kind: "linear", revision: "probe-1", scale: "0.25", bias: "-1"}` 标识一组线性系数。原始码值 8 应显示物理值 1，结果保留码值 8、原字节及系数版本。已有 `scale` 和 `bias` 定义继续按原格式读写。

@@ -1,0 +1,253 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.protocol-learning",
+  "version": "0.1.0",
+  "displayName": "Serial Protocol Learning",
+  "description": "Suggest field definitions and show evidence from user-selected serial frames",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [],
+    "executionPurposes": ["protocol-learning"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.reference.protocol-learning.infer",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "samples": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 4,
+                "maxLength": 5464,
+                "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              }
+            }
+          },
+          "required": ["samples"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": { "const": "invalid" },
+                "path": { "type": "string", "maxLength": 120 }
+              },
+              "required": ["status", "path"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": { "enum": ["insufficient", "analyzed"] },
+                "distinctSamples": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16
+                },
+                "duplicateSamples": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15
+                },
+                "samples": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "index": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 16
+                      },
+                      "byteLength": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4096
+                      }
+                    },
+                    "required": ["index", "byteLength"],
+                    "additionalProperties": false
+                  }
+                },
+                "candidates": {
+                  "type": "array",
+                  "maxItems": 265,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "constant",
+                          "length",
+                          "enum",
+                          "counter",
+                          "text",
+                          "checksum"
+                        ]
+                      },
+                      "anchor": { "enum": ["start", "end"] },
+                      "offset": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 31
+                      },
+                      "width": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 32
+                      },
+                      "order": { "enum": ["big", "little"] },
+                      "adjustment": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4096
+                      },
+                      "algorithm": {
+                        "enum": ["sum", "xor", "modbus", "ccitt", "crc32"]
+                      },
+                      "coverageStart": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 32
+                      },
+                      "values": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 8,
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        }
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "minItems": 3,
+                        "maxItems": 16,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "sample": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 16
+                            },
+                            "start": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 4095
+                            },
+                            "end": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 4096
+                            },
+                            "hex": {
+                              "type": "string",
+                              "pattern": "^(?:[0-9a-f]{2}){1,32}$"
+                            }
+                          },
+                          "required": ["sample", "start", "end", "hex"],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "anchor",
+                      "offset",
+                      "width",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "drafts": {
+                  "type": "array",
+                  "maxItems": 16,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "samples": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 16,
+                        "items": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 16
+                        }
+                      },
+                      "definition": {
+                        "type": "object",
+                        "properties": {
+                          "version": { "const": "1" },
+                          "byteLength": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4096
+                          },
+                          "fields": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 128,
+                            "items": { "type": "object" }
+                          }
+                        },
+                        "required": ["version", "byteLength", "fields"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["samples", "definition"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "status",
+                "distinctSamples",
+                "duplicateSamples",
+                "samples",
+                "candidates",
+                "drafts"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["host"],
+        "executionLocation": "resource_host",
+        "permissions": [],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": { "pageId": "workbench", "panelId": "framing" }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}
