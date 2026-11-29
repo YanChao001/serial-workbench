@@ -1,5 +1,6 @@
 //! 动态动作复用持久接纳与实际派发，工作名额一直跟随真实后台与结果提交。
 use super::node_queries::QueryAuthority;
+use super::protocol_file_task::ProtocolFileAccess;
 use super::sequence_credentials::{
     BINDING_DIGEST, SequenceCredentialSelection, SequenceCredentials, confirmation_required,
     is_credential_definition,
@@ -38,6 +39,7 @@ struct ExtensionAuthority {
     caller: Arc<QueryAuthority>,
     file_protocol: Option<FileProtocolCheckpoint>,
     file_protocol_order: u64,
+    protocol_file: Option<Arc<ProtocolFileAccess>>,
 }
 struct PreparedExtension {
     call: Call,
@@ -54,6 +56,10 @@ fn request_conflict() -> HostError {
     )
 }
 impl ActionAuthority {
+    pub(super) fn protocol_file(&self) -> Option<Arc<ProtocolFileAccess>> {
+        self.authority.protocol_file.clone()
+    }
+
     pub(super) fn file_protocol_order(&self) -> u64 {
         self.authority.file_protocol_order
     }
@@ -72,6 +78,9 @@ impl ActionAuthority {
     }
     pub(super) fn check(&self) -> HostResult<()> {
         self.authority.caller.check()?;
+        if let Some(file) = &self.authority.protocol_file {
+            file.check()?;
+        }
         if let Some(checkpoint) = &self.authority.file_protocol {
             checkpoint.check_task(&self.root)?;
         }
@@ -222,6 +231,7 @@ impl Host {
                 || self.inner.sessions.next_file_protocol_order(),
                 |task| task.file_protocol_order,
             ),
+            protocol_file: ProtocolFileAccess::prepare(self, actor, &call, &binding)?,
         };
         if crate::node_packages::is_uart_waveform_action(call.action_id.as_str()) {
             self.validate_uart_waveform_source(actor, &call)?;
@@ -812,6 +822,7 @@ impl Host {
         let id = operation_id.clone();
         let runtime = tokio::runtime::Handle::current();
         let script_action = accepted.call.action_id.as_str() == TRUSTED_SCRIPT_ACTION;
+        let protocol_file = authority.protocol_file.clone();
         let output = blocking(move || {
             let authority = Arc::new(ActionAuthority::new(
                 host.clone(),
@@ -916,6 +927,9 @@ impl Host {
                 .map_err(|_| HostError::new("NODE_OUTPUT_INVALID", "Cannot encode plugin result"))
         })
         .await;
+        if let Some(file) = protocol_file {
+            file.retire().await;
+        }
         let child_outcome = self.wait_task_children(&operation_id).await;
         let store = self.inner.store.clone();
         let _ = blocking(move || {

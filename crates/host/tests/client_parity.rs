@@ -25,6 +25,9 @@ mod node_transport;
 #[path = "client_parity/file_protocol_lease.rs"]
 mod file_protocol_lease;
 
+#[path = "client_parity/xmodem.rs"]
+mod xmodem;
+
 fn id(value: &str) -> Id {
     Id::try_from(value).unwrap()
 }

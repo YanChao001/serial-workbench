@@ -46,6 +46,7 @@ export {
   HOST_PROTOCOL_VERSION,
   NODE_PACKAGE_SIGNATURE_PREFIX,
   TX_MAX_BYTES,
+  XMODEM_FILE_MAX_BYTES,
 } from "./generated/types.ts";
 
 const {

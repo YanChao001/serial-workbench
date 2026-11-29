@@ -16,6 +16,7 @@ pub enum FileResourceRole {
     CertificateSource,
     Media,
     CaptureTarget,
+    ProtocolTarget,
     CaptureSource,
     CapturePeerSource,
     ExportCsvTarget,
@@ -28,6 +29,7 @@ impl FileResourceRole {
     fn purpose(self) -> FilePurpose {
         match self {
             Self::CaptureTarget
+            | Self::ProtocolTarget
             | Self::ExportCsvTarget
             | Self::ExportJsonlTarget
             | Self::CommandArchiveTarget => FilePurpose::CaptureTarget,
@@ -618,6 +620,9 @@ pub async fn choose_file_resource(
                                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed),
                         ))
                         .blocking_save_file(),
+                    FileResourceRole::ProtocolTarget => {
+                        dialog.set_file_name("received.bin").blocking_save_file()
+                    }
                     FileResourceRole::ExportCsvTarget => dialog
                         .add_filter("CSV", &["csv"])
                         .set_file_name("capture.csv")

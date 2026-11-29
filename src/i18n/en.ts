@@ -1582,6 +1582,36 @@ export const en = {
   "workbench.tools.order": "Order",
   "workbench.tools.editedWhileSaving": "New changes need saving",
   "workbench.tools.transferOptions": "File transfer options",
+  "workbench.xmodem.raw": "Raw stream",
+  "workbench.xmodem.direction": "Direction",
+  "workbench.xmodem.send": "Send",
+  "workbench.xmodem.receive": "Receive",
+  "workbench.xmodem.startSend": "Send with XMODEM",
+  "workbench.xmodem.startReceive": "Receive with XMODEM",
+  "workbench.xmodem.destination": "Save location",
+  "workbench.xmodem.pickDestination": "Choose save location",
+  "workbench.xmodem.blockBytes": "Block size",
+  "workbench.xmodem.block128": "128 bytes",
+  "workbench.xmodem.block1024": "1024 bytes",
+  "workbench.xmodem.expectedBytes": "Expected bytes (optional)",
+  "workbench.xmodem.invalidLength":
+    "Enter a whole number within the file size limit.",
+  "workbench.xmodem.fileTooLarge": "XMODEM supports files up to 64 MiB.",
+  "workbench.xmodem.padding": "Leave blank to keep the final block's padding.",
+  "workbench.xmodem.unavailable":
+    "Open a writable stream session to transfer with XMODEM.",
+  "workbench.xmodem.completed": "Completed · {bytes}",
+  "workbench.xmodem.receiptUnavailable":
+    "The transfer result could not be read. Check the task details.",
+  "workbench.xmodem.retryLimit":
+    "The peer did not confirm the transfer. Check the connection and try again.",
+  "workbench.xmodem.peerCancelled": "The peer cancelled the transfer.",
+  "workbench.xmodem.frameSequence":
+    "The peer sent an unexpected block. Check its XMODEM mode and retry.",
+  "workbench.xmodem.lengthMismatch":
+    "The received length differs from the expected size.",
+  "workbench.xmodem.destinationLimit":
+    "The received file exceeds the allowed size.",
   "workbench.tools.selectSource": "Select source file",
   "workbench.tools.dropSource": "Drop one file here",
   "workbench.tools.source": "Source file",

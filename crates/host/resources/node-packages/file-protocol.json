@@ -1,0 +1,16 @@
+{
+  "id": "swb.builtin.file-protocol",
+  "version": "0.1.0",
+  "compiledModuleSha256": "2704edb2ad94d00b7fb10def1d10c128db5150e3febbf93420be98f6822d71a0",
+  "manifestSha256": "5cf33e14a006b44fb7888caa5e0e2f3ec078a75dbbc25d992d0fafac3a4920ff",
+  "sourceApproval": {
+    "keyId": "built-in-file-protocol-0.1.0",
+    "publicKey": [
+      79, 79, 104, 124, 69, 167, 234, 132, 85, 215, 10, 9, 81, 111, 115, 128,
+      199, 44, 28, 103, 65, 46, 228, 140, 135, 158, 170, 247, 201, 0, 235, 42
+    ],
+    "publicKeySha256": "d002818956843084158483fea9d8f03dca8950ab4d46de724e0a5a8eb07ffbae",
+    "source": "swb.product"
+  },
+  "archiveSha256": "e41bc38296bb6b7f29302a9ae7ded6ffe654aed2e475f05c1b5369715b4230ba"
+}

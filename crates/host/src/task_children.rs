@@ -350,11 +350,27 @@ impl Host {
         let session_cleanup = session_events.clone();
         let publisher = self.clone();
         let publish_scope = scope.clone();
+        let protocol_file = scope.authority.protocol_file();
+        let file_authority = scope.authority.clone();
+        let file_operation = scope.operation.operation_id.clone();
+        let file_root = scope.operation.root_operation_id.clone();
         Ok(DispatchedTask {
             context,
             operation: scope.operation.operation_id.clone(),
             runtime,
             debugger: scope.script_debugger.clone().map(ScriptDebugLease),
+            protocol_file: Arc::new(move |request| {
+                if let Some(file) = protocol_file.clone() {
+                    file.request(
+                        request,
+                        file_authority.clone(),
+                        file_operation.clone(),
+                        file_root.clone(),
+                    )
+                } else {
+                    Box::pin(async { Err(super::protocol_file_task::denied()) })
+                }
+            }),
             invoke_child: Arc::new(move |call| host.invoke_child_attempt(&scope.actor, call)),
             get_operation: Arc::new(move |selector| {
                 reader.get_task_operation(read_scope.clone(), selector)

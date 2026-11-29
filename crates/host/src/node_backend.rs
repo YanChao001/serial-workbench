@@ -57,6 +57,8 @@ pub(crate) struct DispatchedTask {
     pub close_session_events: Arc<dyn Fn() -> HostResult<TaskRawPage> + Send + Sync>,
     pub publish_derived:
         Arc<dyn Fn(serial_workbench_core::DerivedPublishParams) -> TaskDerivedFuture + Send + Sync>,
+    pub protocol_file:
+        Arc<dyn Fn(serial_workbench_core::NodeProtocolFileRequest) -> TaskRawFuture + Send + Sync>,
 }
 #[derive(Debug, Clone)]
 pub struct NodeBackendLimits {

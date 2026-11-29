@@ -1,0 +1,264 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.builtin.file-protocol",
+  "version": "0.1.0",
+  "displayName": "Serial File Protocols",
+  "description": "Transfer registered files through XMODEM with exclusive session ownership.",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [
+      {
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "targetKinds": ["session"]
+      }
+    ],
+    "executionPurposes": ["file-protocol"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.builtin.file-protocol.xmodem-send",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sourceRef": {
+              "type": "object",
+              "properties": {
+                "hostId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "const": "file"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["hostId", "kind", "id", "revision"],
+              "additionalProperties": false
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            },
+            "blockBytes": {
+              "type": "string",
+              "enum": ["128", "1024"]
+            }
+          },
+          "required": ["sourceRef", "startEventSeq", "blockBytes"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "check": {
+                  "type": "string",
+                  "enum": ["crc16", "checksum"]
+                },
+                "dataBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "paddingBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "blocks": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": [
+                "outcome",
+                "check",
+                "dataBytes",
+                "paddingBytes",
+                "blocks"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "type": "string",
+                  "enum": [
+                    "XMODEM_RETRY_LIMIT",
+                    "XMODEM_PEER_CANCELLED",
+                    "XMODEM_FRAME_SEQUENCE",
+                    "XMODEM_LENGTH_MISMATCH",
+                    "XMODEM_DESTINATION_LIMIT"
+                  ]
+                }
+              },
+              "required": ["outcome", "errorCode"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "fileTransfer"
+        }
+      },
+      {
+        "actionId": "swb.builtin.file-protocol.xmodem-receive",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "targetRef": {
+              "type": "object",
+              "properties": {
+                "hostId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "const": "file"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["hostId", "kind", "id", "revision"],
+              "additionalProperties": false
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            },
+            "maximumBytes": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            },
+            "expectedBytes": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            }
+          },
+          "required": ["targetRef", "startEventSeq", "maximumBytes"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "check": {
+                  "type": "string",
+                  "enum": ["crc16", "checksum"]
+                },
+                "dataBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "paddingBytes": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "blocks": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "fileId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "outcome",
+                "check",
+                "dataBytes",
+                "paddingBytes",
+                "blocks",
+                "fileId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "type": "string",
+                  "enum": [
+                    "XMODEM_RETRY_LIMIT",
+                    "XMODEM_PEER_CANCELLED",
+                    "XMODEM_FRAME_SEQUENCE",
+                    "XMODEM_LENGTH_MISMATCH",
+                    "XMODEM_DESTINATION_LIMIT"
+                  ]
+                }
+              },
+              "required": ["outcome", "errorCode"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "fileTransfer"
+        }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}

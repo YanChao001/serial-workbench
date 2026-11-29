@@ -15,6 +15,8 @@ mod node_queries;
 mod node_views;
 #[path = "operation_inspection.rs"]
 mod operation_inspection;
+#[path = "protocol_file_task.rs"]
+mod protocol_file_task;
 #[path = "sequence_credentials.rs"]
 mod sequence_credentials;
 #[path = "shutdown.rs"]

@@ -425,7 +425,12 @@ function dataSlots(lane) {
     // A follower keeps one of the existing slots between pages, including for release.
     occupied += lane.followers.size;
     for (const pending of lane.replies.values()) {
-      if (pending.rawKind && lane.followers.has(pending.task)) occupied--;
+      if (
+        (pending.rawKind === "session_events" ||
+          pending.rawKind === "close_session_events") &&
+        lane.followers.has(pending.task)
+      )
+        occupied--;
     }
   }
   return occupied;
@@ -433,8 +438,10 @@ function dataSlots(lane) {
 
 async function exchangeData(message, task, params, lane, rawKind) {
   checkTask(message, task);
+  const follower =
+    rawKind === "session_events" || rawKind === "close_session_events";
   const available = () =>
-    rawKind
+    follower
       ? rawLane.followers.has(task) && lane.replies.size < DATA_SLOTS
       : dataSlots(lane) < DATA_SLOTS;
   if (!available())
@@ -467,7 +474,9 @@ async function exchangeData(message, task, params, lane, rawKind) {
           ? { kind: rawKind, params: parsed }
           : rawKind === "close_session_events"
             ? { kind: rawKind }
-            : parsed,
+            : rawKind === "file_protocol"
+              ? { kind: rawKind, request: parsed }
+              : parsed,
     }),
   );
   if (body.length > lane.maxRequest)
@@ -675,6 +684,14 @@ function taskStreams(message, task) {
     },
     publishDerived(params) {
       return exchangeData(message, task, params, derivedLane);
+    },
+  });
+}
+
+function taskFiles(message, task) {
+  return Object.freeze({
+    protocol(request) {
+      return exchangeData(message, task, request, rawLane, "file_protocol");
     },
   });
 }
@@ -1434,6 +1451,7 @@ function invoke(message) {
                     taskContext: message.taskContext,
                     actions: taskActions(message, task),
                     operations: taskOperations(message, task),
+                    files: taskFiles(message, task),
                     streams: taskStreams(message, task),
                     progress: taskProgress(message, task),
                   }),
@@ -1708,6 +1726,22 @@ function dispatch(message) {
     });
   void commands.catch(() => process.exit(1));
 }
+function validProtocolFileResult(value) {
+  switch (value?.kind) {
+    case "source":
+    case "appended":
+      return progressU64(value.length);
+    case "destination":
+      return progressU64(value.maximumBytes);
+    case "read":
+      return progressU64(value.offset) && typeof value.bytesBase64 === "string";
+    case "published":
+      return progressU64(value.length) && typeof value.fileRef?.id === "string";
+    default:
+      return false;
+  }
+}
+
 function dispatchData(message, lane) {
   if (
     !message ||
@@ -1733,6 +1767,16 @@ function dispatchData(message, lane) {
     }
     const result = message.reply.result;
     if (!result) process.exit(1);
+    if (pending.rawKind === "file_protocol") {
+      if (
+        result.kind !== "file_protocol" ||
+        !validProtocolFileResult(result.value)
+      ) {
+        process.exit(1);
+      }
+      pending.resolve(Object.freeze(result.value));
+      return;
+    }
     const validResult =
       lane === rawLane
         ? pending.rawKind === "close_session_events"

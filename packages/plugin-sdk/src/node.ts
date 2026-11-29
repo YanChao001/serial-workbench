@@ -3,6 +3,8 @@ import type {
   ChildCall,
   NodeContributionSelection,
   NodePackagePath,
+  NodeProtocolFileRequest,
+  NodeProtocolFileResult,
   Operation,
   OperationGetParams,
   DerivedPublishParams,
@@ -25,6 +27,8 @@ export type {
   LeaseRenewParams,
   NodeContributionSelection,
   NodePackagePath,
+  NodeProtocolFileRequest,
+  NodeProtocolFileResult,
   Operation,
   OperationGetParams,
   DerivedPublishParams,
@@ -36,6 +40,8 @@ export type {
   StreamReadParams,
   StreamReadResult,
   SourceRange,
+  XmodemReceiveParams,
+  XmodemSendParams,
 } from "@serial-workbench/contracts";
 
 /** 子身份、调用者和执行模式由 Host 与任务桥持有，插件只提供业务意图。 */
@@ -53,6 +59,11 @@ export interface TaskActions {
 
 export interface TaskOperations {
   get(selector: OperationGetParams): Promise<Operation>;
+}
+
+export interface TaskFiles {
+  /** 操作本次任务预先绑定的文件。仅对提供文件协议能力的受信贡献开放。 */
+  protocol(request: NodeProtocolFileRequest): Promise<NodeProtocolFileResult>;
 }
 
 type SessionEvent<Kind extends RawEvent["kind"]> = Extract<
@@ -105,6 +116,7 @@ export type NodeTaskContext = Readonly<Pick<ChildCall, "taskContext">> & {
   readonly signal: AbortSignal;
   readonly actions: TaskActions;
   readonly operations: TaskOperations;
+  readonly files: TaskFiles;
   readonly streams: TaskStreams;
   readonly progress: TaskProgress;
 };

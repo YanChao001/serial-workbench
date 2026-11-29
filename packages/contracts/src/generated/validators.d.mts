@@ -189,6 +189,8 @@ import type {
   NodePackageSummary,
   NodePackageUninstallResult,
   NodePackageVersion,
+  NodeProtocolFileRequest,
+  NodeProtocolFileResult,
   NodeRuntimeLibraryRelease,
   NodeRuntimeRelease,
   NodeRuntimeSelfTest,
@@ -361,6 +363,8 @@ import type {
   WorkspaceStartupPlanParams,
   WorkspaceSummary,
   WorkspaceView,
+  XmodemReceiveParams,
+  XmodemSendParams,
 } from "./types.ts";
 export declare function validateAccent(value: unknown): value is Accent;
 export declare function validateActionCheckParams(
@@ -863,6 +867,12 @@ export declare function validateNodePackageUninstallResult(
 export declare function validateNodePackageVersion(
   value: unknown,
 ): value is NodePackageVersion;
+export declare function validateNodeProtocolFileRequest(
+  value: unknown,
+): value is NodeProtocolFileRequest;
+export declare function validateNodeProtocolFileResult(
+  value: unknown,
+): value is NodeProtocolFileResult;
 export declare function validateNodeRuntimeLibraryRelease(
   value: unknown,
 ): value is NodeRuntimeLibraryRelease;
@@ -1305,3 +1315,9 @@ export declare function validateWorkspaceSummary(
 export declare function validateWorkspaceView(
   value: unknown,
 ): value is WorkspaceView;
+export declare function validateXmodemReceiveParams(
+  value: unknown,
+): value is XmodemReceiveParams;
+export declare function validateXmodemSendParams(
+  value: unknown,
+): value is XmodemSendParams;

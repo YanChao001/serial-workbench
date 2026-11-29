@@ -21,6 +21,28 @@ impl FileService {
             return Err(denied());
         }
         let (operation, params) = self.store.retained_operation(&id)?;
+        let protocol_source = match operation.action_id.as_str() {
+            crate::node_packages::XMODEM_SEND => Some(("sourceRef", "content.read")),
+            crate::node_packages::XMODEM_RECEIVE => Some(("targetRef", "workspace.modify")),
+            _ => None,
+        };
+        if let Some((field, file_permission)) = protocol_source {
+            if &operation.actor_id != actor.id() {
+                return Err(denied());
+            }
+            let value = params
+                .as_ref()
+                .and_then(|params| params.get(field))
+                .ok_or_else(denied)?;
+            let file: ObjectRef =
+                serde_json::from_value(serde_json::to_value(value).map_err(|_| invalid())?)
+                    .map_err(|_| invalid())?;
+            if file_permission == "content.read" {
+                self.require_inspection_reference(&file, actor, file_permission)?;
+            } else {
+                self.require_reference(&file, actor, file_permission)?;
+            }
+        }
         if operation.action_id.as_str() == crate::node_packages::TRUSTED_SCRIPT_ACTION
             && &operation.actor_id != actor.id()
         {

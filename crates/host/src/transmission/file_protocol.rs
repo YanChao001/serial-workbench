@@ -1,5 +1,5 @@
 use super::{Runtime, TransmissionService, invalid};
-use serial_workbench_core::{HostError, HostResult, Id, Target};
+use serial_workbench_core::{HostError, HostResult, Id, LeaseKind, LeaseState, Target};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -117,6 +117,21 @@ impl TransmissionService {
         target: &Target,
     ) -> HostResult<FileProtocolCheckpoint> {
         self.runtime(target)?.capture_file_protocol(None)
+    }
+
+    pub(crate) fn require_live_file_protocol(&self, target: &Target, root: &Id) -> HostResult<()> {
+        self.devices.session(target)?;
+        let runtime = self.runtime(target)?;
+        let current = runtime.lease.lock().map_err(|_| invalid())?;
+        let lease = current
+            .as_ref()
+            .filter(|lease| {
+                lease.kind == LeaseKind::FileProtocol
+                    && lease.state == LeaseState::Active
+                    && self.now() < lease.expires_at_mono_ns.get()
+            })
+            .ok_or_else(super::leases::expired)?;
+        runtime.require_file_protocol_owner(&lease.lease_id, root)
     }
 }
 

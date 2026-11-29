@@ -51,6 +51,12 @@ import {
 import { resolveViewDevice } from "./view-device";
 import { connectionKey } from "@/lib/client-connection-defaults";
 import { TransferOptions } from "./transfer-options";
+import {
+  FileTransferModes,
+  XmodemTransfer,
+  xmodemReceive,
+  xmodemSend,
+} from "./xmodem-transfer";
 import { CaptureTools } from "./capture-tools";
 import { DiagnosticPanel } from "./diagnostic-panel";
 import { FramingTool } from "./framing-tool";
@@ -721,64 +727,100 @@ export function WorkbenchTools({
       </div>
     );
   }
-  if (tool === "transfer")
+  if (tool === "transfer") {
+    const target = context.target;
+    const session = context.session;
+    const key = `${generation}:${target?.hostId}:${session?.sessionId}:${session?.sessionEpoch}`;
+    const protocol =
+      connection &&
+      !host.browserFile &&
+      [xmodemSend, xmodemReceive].every((id) =>
+        catalog.some((entry) => entry.actionId === id),
+      ) ? (
+        <XmodemTransfer
+          key={key}
+          t={t}
+          host={host}
+          operations={host.state.operations}
+          target={target}
+          disabled={
+            !ready ||
+            !target ||
+            context.isReplay ||
+            session?.state !== "open" ||
+            session.readOnly ||
+            session.capabilities.semantics !== "stream"
+          }
+          revision={session?.revision}
+          operationText={labels.transfer.operationText}
+          readCursor={(signal) =>
+            target
+              ? readSequenceCursor(connection, target, signal)
+              : Promise.reject(new Error("SESSION_NOT_OPEN"))
+          }
+          cancel={onCancelOperation}
+        />
+      ) : undefined;
     return (
-      <TransferOptions
-        operations={host.state.operations}
-        onCancel={onCancelOperation}
-        readTransferProgress={
-          catalog.some((entry) => entry.actionId === "transfer.readProgress")
-            ? host.readTransferProgress
-            : undefined
-        }
-        watchActions={watchActions}
-        target={context.target}
-        contextKey={`${generation}:${context.session?.sessionId}:${context.session?.sessionEpoch}`}
-        labels={labels.transfer}
-        writeWaitMs={sendWaitMs(
-          context.session?.configuration ?? defaults.serialConfiguration,
-          4096,
-          context.writeWaitMode,
-        )}
-        disabled={
-          !ready ||
-          !context.target ||
-          context.isReplay ||
-          context.session?.state !== "open" ||
-          context.session.readOnly
-        }
-        browserFile={host.browserFile}
-        observeTransfer={context.observeFileTransfer}
-        sessionRevision={context.session?.revision}
-        browserTransferAvailable={catalog.some(
-          (entry) =>
-            entry.actionId === "transfer.file" &&
-            entry.targetKinds.includes("session"),
-        )}
-        pickSource={
-          host.browserFile
-            ? undefined
-            : (signal) => host.pickFile("source", signal)
-        }
-        pickDroppedSource={host.pickDroppedFile}
-        readSource={host.readFile}
-        onTransfer={
-          context.target && !host.browserFile
-            ? (params, signal, expectedRevision) =>
-                invoke(
-                  {
-                    actionId: "transfer.file",
-                    target: context.target!,
-                    params,
-                    executionMode: "independent",
-                    expectedRevision,
-                  },
-                  signal,
-                )
-            : undefined
-        }
-      />
+      <FileTransferModes t={t} protocol={protocol}>
+        <TransferOptions
+          operations={host.state.operations}
+          onCancel={onCancelOperation}
+          readTransferProgress={
+            catalog.some((entry) => entry.actionId === "transfer.readProgress")
+              ? host.readTransferProgress
+              : undefined
+          }
+          watchActions={watchActions}
+          target={context.target}
+          contextKey={`${generation}:${context.session?.sessionId}:${context.session?.sessionEpoch}`}
+          labels={labels.transfer}
+          writeWaitMs={sendWaitMs(
+            context.session?.configuration ?? defaults.serialConfiguration,
+            4096,
+            context.writeWaitMode,
+          )}
+          disabled={
+            !ready ||
+            !context.target ||
+            context.isReplay ||
+            context.session?.state !== "open" ||
+            context.session.readOnly
+          }
+          browserFile={host.browserFile}
+          observeTransfer={context.observeFileTransfer}
+          sessionRevision={context.session?.revision}
+          browserTransferAvailable={catalog.some(
+            (entry) =>
+              entry.actionId === "transfer.file" &&
+              entry.targetKinds.includes("session"),
+          )}
+          pickSource={
+            host.browserFile
+              ? undefined
+              : (signal) => host.pickFile("source", signal)
+          }
+          pickDroppedSource={host.pickDroppedFile}
+          readSource={host.readFile}
+          onTransfer={
+            context.target && !host.browserFile
+              ? (params, signal, expectedRevision) =>
+                  invoke(
+                    {
+                      actionId: "transfer.file",
+                      target: context.target!,
+                      params,
+                      executionMode: "independent",
+                      expectedRevision,
+                    },
+                    signal,
+                  )
+              : undefined
+          }
+        />
+      </FileTransferModes>
     );
+  }
   if (
     tool === "repeatSend" ||
     tool === "calendarSchedule" ||

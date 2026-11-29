@@ -386,7 +386,7 @@ impl Database {
             }
             return Ok(result);
         }
-        if operation.result.is_some() {
+        if operation.result.is_some() && !confirms_xmodem_publication(&operation, &document) {
             return Err(HostError::new(
                 "REQUEST_CONFLICT",
                 "Operation already has different result evidence",
@@ -415,6 +415,29 @@ impl Database {
         transaction.commit().map_err(|_| unavailable())?;
         Ok(result)
     }
+}
+
+fn confirms_xmodem_publication(operation: &Operation, document: &PluginResult) -> bool {
+    if operation.action_id.as_str() != crate::node_packages::XMODEM_RECEIVE {
+        return false;
+    }
+    let Some(ActionResult::Reference(saved)) = &operation.result else {
+        return false;
+    };
+    if saved.result_ref.kind.as_str() != "file"
+        || saved.result_ref.host_id != operation.execution_host_id
+    {
+        return false;
+    }
+    // 最终报告沿用已持久化的文件 ID，取消或回执失败仍保留发布证据。
+    let Ok(bytes) = STANDARD.decode(document.bytes_base64.as_str()) else {
+        return false;
+    };
+    serde_json::from_slice::<serde_json::Value>(&bytes).is_ok_and(|report| {
+        report.get("outcome").and_then(serde_json::Value::as_str) == Some("completed")
+            && report.get("fileId").and_then(serde_json::Value::as_str)
+                == Some(saved.result_ref.id.as_str())
+    })
 }
 pub(super) fn prune(connection: &Connection, id: &Id) -> HostResult<()> {
     for key in [key(id), result_key(id)] {
