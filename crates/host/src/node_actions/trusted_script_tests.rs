@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     ipc::HostServer,
+    node_packages::NodePackageInstaller,
     node_runtime::{NodeRuntimeLimits, verify_node_runtime},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -47,14 +48,28 @@ async fn native_signed_user_script_is_bound_to_operator_source_and_session() {
     .await
     .unwrap();
 
-    let package = NodePackageId::try_from("swb.builtin.automation").unwrap();
+    let installed = NodePackageInstaller::new(store.clone(), profile.path())
+        .unwrap()
+        .snapshot()
+        .unwrap();
+    assert!(installed.packages.iter().any(|package| {
+        package.enabled && package.manifest.id.as_str() == "swb.builtin.automation"
+    }));
     let catalog = &host.inner.registry.runtime;
     let mut changes = catalog.subscribe();
     tokio::time::timeout(Duration::from_secs(20), async {
         loop {
-            let status = catalog.status(&package).unwrap();
-            assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
-            if status.phase == NodePackageRuntimePhase::Active {
+            // 等待同一 Host 的首包注册完毕，避免目录重建打断权限用例。
+            let ready = installed
+                .packages
+                .iter()
+                .filter(|package| package.enabled)
+                .all(|package| {
+                    let status = catalog.status(&package.manifest.id).unwrap();
+                    assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
+                    status.phase == NodePackageRuntimePhase::Active
+                });
+            if ready {
                 break;
             }
             changes.changed().await.unwrap();

@@ -146,6 +146,119 @@ test("table interpolation works in both directions and rejects ambiguous inverse
   fails(() => codec(1, { ...field("1"), scale: "1" }), "fields[0].calibration");
 });
 
+test("polynomial coefficients retain full 64-bit codes and exact engineering values", () => {
+  const coefficient = "9".repeat(40);
+  const field = integer("sensor", 0, 8, "little", {
+    calibration: {
+      kind: "polynomial",
+      revision: "p5",
+      coefficients: ["0", "0", "0", "0", "0", coefficient],
+    },
+  });
+  const polynomial = codec(8, field);
+  const raw = (1n << 64n) - 1n;
+  const sample = new Uint8Array(8).fill(255);
+  const [reading] = polynomial.decode(sample);
+  assert.equal(reading.value, (BigInt(coefficient) * raw ** 5n).toString());
+  assert.equal(reading.rawValue, raw.toString());
+  assert.equal(reading.rawHex, "FFFFFFFFFFFFFFFF");
+  assert.deepEqual(reading.calibration, {
+    kind: "polynomial",
+    revision: "p5",
+    status: "applied",
+  });
+  assert.deepEqual(polynomial.encode({ sensor: reading.value }), sample);
+});
+
+test("polynomial range and decimal coefficients preserve signed bits and exact inversion", () => {
+  const field = bits("sensor", 0, "little", 4, 4, {
+    signed: true,
+    unit: "V",
+    calibration: {
+      kind: "polynomial",
+      revision: "cal-2",
+      coefficients: ["1", "0", "0.25"],
+      rawRange: { min: "-4", max: "0" },
+    },
+  });
+  const polynomial = codec(2, field, bits("flags", 0, "little", 0, 4));
+  const frame = polynomial.encode({ sensor: "2", flags: "3" });
+  assert.deepEqual(frame, Uint8Array.of(0xe3, 0));
+  assert.equal(polynomial.decode(frame)[0].rawValue, "-2");
+  assert.equal(polynomial.decode(frame)[0].value, "2");
+  const reading = polynomial.decode(Uint8Array.of(0x23, 0))[0];
+  assert.equal(reading.rawValue, "2");
+  assert.equal(reading.value, "");
+  assert.equal(reading.calibration.status, "unmapped");
+  fails(
+    () => polynomial.encode({ sensor: "2.01", flags: "3" }),
+    "values.sensor",
+  );
+  const definition = (calibration) => codec(2, { ...field, calibration });
+  fails(
+    () =>
+      definition({ ...field.calibration, rawRange: { min: "2", max: "1" } }),
+    "fields[0].calibration.rawRange.max",
+  );
+  fails(
+    () => definition({ ...field.calibration, coefficients: ["1", 2] }),
+    "fields[0].calibration.coefficients[1]",
+  );
+  fails(
+    () =>
+      definition({ ...field.calibration, coefficients: Array(7).fill("1") }),
+    "fields[0].calibration.coefficients",
+  );
+});
+
+test("integer polynomial inversion finds unique values across turns and flat steps", () => {
+  const polynomials = [
+    [1],
+    [1, 0, 1],
+    [0, -1, 1],
+    [0, -3, 0, 1],
+    [0, 0, -5, 0, 1],
+    [3, 5, 1, -2, 0, 1],
+    [2, -5, 4, 4, -5, 1],
+  ];
+  for (const coefficients of polynomials) {
+    const polynomial = codec(
+      1,
+      integer("sensor", 0, 1, "big", {
+        signed: true,
+        calibration: {
+          kind: "polynomial",
+          revision: "test",
+          coefficients: coefficients.map(String),
+          rawRange: { min: "-12", max: "12" },
+        },
+      }),
+    );
+    const expected = new Map();
+    for (let raw = -12; raw <= 12; raw++) {
+      const code = Uint8Array.of(raw);
+      const sum = coefficients
+        .reduce(
+          (value, coefficient, exponent) =>
+            value + BigInt(coefficient) * BigInt(raw) ** BigInt(exponent),
+          0n,
+        )
+        .toString();
+      assert.equal(polynomial.decode(code)[0].value, sum);
+      expected.set(sum, [...(expected.get(sum) ?? []), code]);
+    }
+    for (const [value, codes] of expected) {
+      if (codes.length === 1)
+        assert.deepEqual(polynomial.encode({ sensor: value }), codes[0]);
+      else
+        assert.throws(
+          () => polynomial.encode({ sensor: value }),
+          /multiple calibrated raw codes/,
+        );
+    }
+  }
+});
+
 test("signed 24-bit and unsigned 64-bit fields preserve exact raw and engineering values", () => {
   const definition = codec(
     11,

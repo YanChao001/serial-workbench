@@ -160,6 +160,49 @@ test("Node field actions construct and decode the same byte positions and checks
   });
 });
 
+test("Node field actions round trip versioned polynomial readings", async () => {
+  const definition = JSON.stringify({
+    version: "1",
+    byteLength: 1,
+    fields: [
+      {
+        kind: "integer",
+        id: "sensor",
+        byteOffset: 0,
+        width: 1,
+        order: "big",
+        unit: "V",
+        calibration: {
+          kind: "polynomial",
+          revision: "probe-3",
+          coefficients: ["1", "0", "0.25"],
+        },
+      },
+    ],
+  });
+  const encoded = await call("encode", {
+    definition,
+    values: { sensor: "3.25" },
+  });
+  assert.deepEqual(encoded, { status: "encoded", bytesBase64: "Aw==" });
+  const decoded = await call("decode", {
+    definition,
+    bytesBase64: encoded.bytesBase64,
+  });
+  assert.equal(decoded.status, "decoded");
+  assert.deepEqual(decoded.readings[0], {
+    id: "sensor",
+    kind: "integer",
+    rawValue: "3",
+    rawHex: "03",
+    value: "3.25",
+    unit: "V",
+    bytes: { start: 0, end: 1 },
+    label: undefined,
+    calibration: { kind: "polynomial", revision: "probe-3", status: "applied" },
+  });
+});
+
 test("Node field actions report invalid paths and keep cancellation distinct", async () => {
   assert.deepEqual(
     await call("decode", { definition: "{", bytesBase64: "QQ==" }),

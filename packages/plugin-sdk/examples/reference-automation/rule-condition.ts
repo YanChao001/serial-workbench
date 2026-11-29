@@ -9,7 +9,8 @@ import {
 const maxLineBytes = 4096;
 const regexBudgetMs = 25;
 const decimalScale = 10n ** 18n;
-const exactDecimal = /^-?(?:0|[1-9]\d{0,59})(?:\.\d{1,18})?$/;
+// 按字段位宽和系数限制，多项式读数的整数部分最多 141 位。
+const exactDecimal = /^-?(?:0|[1-9]\d{0,140})(?:\.\d{1,18})?$/;
 const floatDecimal = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[-+]?\d+)?$/i;
 
 type Condition = {

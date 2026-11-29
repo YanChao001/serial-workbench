@@ -6,9 +6,21 @@
 
 ## 当前执行与下一步
 
+### 本机接续点
+
+PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段共用精确解码、唯一反解、范围外标记、图表回指和自动化条件。无头工作台以 137 位物理值构造并读回 64 位最大无符号码。原生 Host 冷启动以固定 Node 26.13.0 装载字段包 0.5.0 与首方自动化 0.1.11，核对真实编解码。专用标定扩展、其他适用平台、独立设备与发行仍待验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [交付 PR #118](https://github.com/YanChao001/serial-workbench/pull/118)
+
+PROTO-12、FUT-05 的真实配对回放收据位于 `.cache/protocol-learning/paired-replay-candidate-receipt.json`，候选为 `feature/protocol-learning@2d5a3e5`。DIAG-08 的首方冷启动、签名参考包和 M3 金样在 `feature/uart-waveform-import@ba5f443` 验过，收据在 `.cache/uart-waveform/cold-start-candidate-receipt.json`。两组候选的原生文件对话框、其他适用平台和正式发行待验，DIAG-08 另需现场仪器。
+
+AUTO-04 在 `feature/recorded-command-sequence` 接续。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
+
+FUT-07 与 IO-15 的候选在 `feature/host-plugin-marketplace@b3557275`，公开目录待正式发行身份、公开评分及 HTTPS 端点。
+
 ### AUTO-04 接续点
 
-2026-11-28 从 `feature/recorded-command-sequence` 接续 AUTO-04。远端草稿仍停在本地验证前的接续提交 `68ade554`。本地签名回执修复为 `32f880f5d0423d6347fc25ee18dcf2f77166ec5d`。逐项状态以账本为准。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117) · [需求账本](./feature-status.json)
+2026-11-28 从 `feature/recorded-command-sequence` 接续 AUTO-04。文件回执在 `32f880f5` 修复，随后同步 `main@d4bcfd94` 并复验拆分上传、确切回执、Windows 凭据槽和多项式规则共用的首方包。逐项状态以账本为准。 [PR #117](https://github.com/YanChao001/serial-workbench/pull/117) · [需求账本](./feature-status.json)
+
+- 同步后的 Windows 候选通过 2,935 项 Vitest、18 项无头 Chromium、36 项固定 Node 及 8 项 Host 随包检查。固定 Node 26.13.0 的签名 Host 对照撤权、源拒绝、768 字节分块写入和独立 Raw。签名文件专项连续三次通过。混合凭据序列核对六笔写入，其中凭据正文在 Raw 中保留脱敏区间。升级从 `main` 的 0.1.11 原归档出发，核对启用、停用和卸载分别保留。0.1.12 的归档 SHA-256 为 `6c4a2c94a49a5ae5a963249b891e3c9e6442fcb98cef74af2cf0079c5f780cd7`。 [系统密钥专项](./acceptance.md#系统密钥槽的录制和重绑)
 
 - 已修复 Windows Rust 编译错误 `E0308` 和 `E0527`。加入自动化 0.1.10 前驱归档后，返回类型和缓存的数组长度均调整为 19。通过 `pnpm typecheck`、`pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json --noEmit`、`pnpm build` 和 `cargo build --locked -p serial-workbench --bin serial-workbench --no-default-features`，桌面程序已编译并链接。Host 首方归档与升级测试 8 项通过，序列与归档摘要的 Node 测试 23 项通过。
 - Windows 的固定 Node 26.13.0 和首方自动化 0.1.11 专项复现旧候选的 `NODE_ACTION_FAILED`。隔离失败库核对到文件子任务已写入 768 字节，父任务停在查询该子任务的回执。修复后，Host 在文件来源未获授权时拒绝接纳，获准后报告 3 步完成。独立 Raw 从两页逐字节核对 `FE`、偏移 1 开始的三个 256 字节块、`FD`，传输回执记录 768 字节接纳和 0 字节未知。本机收据为 `.cache/recorded-command-sequence/windows-signed-sequence-paged-raw.log`。通过 14 项 Host 文件传输回归、23 项固定 Node 回归、2,918 项 Vitest 和 20 项无头 Chromium。430×620 的定向浏览器回归另核对选择替换文件只在显式运行时提交精确引用，原序列保持便携。 [长文件专项](./acceptance.md#长文件范围的录制和重绑)
@@ -26,7 +38,7 @@
 - Windows 无头诊断导出复现并修复分组 HEX 凭据的部分遮蔽。10 项原生诊断和共享脱敏测试与 7 项诊断页 Vitest 通过。导出与预览字节一致，源日志和相邻状态字段保留。隔离原生桌面、物理对端、其他适用平台和发行验收仍需当前候选收据。 [诊断专项及收据](./acceptance.md#桌面诊断包diag-06)
 - Windows 候选 `7b4c01f` 通过前端生产构建、桌面程序开发构建及 Host 和桌面 Clippy。候选提交和可执行文件 SHA-256 记录在 `.cache/recorded-command-sequence/windows-diagnostics-credential-desktop-build.log`。真实桌面专项需要隔离环境或安排前台时段。本机可见 `COM5`，实机发送需先确认已接线的测试对端。 [桌面边界](./testing.md#桌面边界) · [系统密钥专项](./acceptance.md#系统密钥槽的录制和重绑)
 - 版本 3 混合序列通过 Windows 本机回归。11 项录制 Vitest 和 18 项无头 Chromium 核对文件与凭据一起录制、重绑、导出和同键重查。固定 Node 签名 Host 在文件授权前零写入，授权后模拟原生对端收到首帧、凭据帧、偏移 1 开始的三个文件块和尾帧。Raw 保留五笔普通 TX 与一个凭据脱敏区间，文件回执确认 768 字节接纳。隔离原生桌面和已接线对端仍待实测。 [混合序列专项及收据](./acceptance.md#系统密钥槽的录制和重绑)
-- 保留 AUTO-04 的本机候选 `7588698d` 于 `feature/recorded-command-sequence`。取得隔离桌面、可用测试对端或对应平台与发行环境后，在此候选基础上接续专项。等候外部条件期间，从同步的 `main` 在独立短期分支推进 NET-08，为 SEC-05 的证书管理补齐连接入口。
+- `7588698d` 保留首次混合序列证据。隔离桌面、可用测试对端、其他适用平台与发行按 PR #117 的集成候选接续。
 - 连接响应另保存在 `fix/connection-responsiveness` 的 `7fe53f51`，候选已通过本地复验，待公开仓库推送授权后按 PR 流程合入。
 
 ### Windows 本地验收优先
@@ -41,7 +53,7 @@
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续录制生成脚本（AUTO-04）。从已交付的手工发送录制和命令序列接续，核对可重放动作、瞬时文件和系统密钥引用，补齐生成后的预览、编辑与显式运行。按真实回执验证动作顺序和参数。 [手工发送录制专项](./acceptance.md#手工发送录制auto-04)
+1. AUTO-04 在当前分支复验重签的首方自动化包、实际前版升级和文件与凭据混合序列。PROTO-16 按专项补齐剩余适用验收。 [手工发送录制专项](./acceptance.md#手工发送录制auto-04) · [字段标定专项](./acceptance.md#字段标定proto-16)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
