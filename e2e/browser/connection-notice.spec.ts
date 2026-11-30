@@ -16,8 +16,8 @@ for (const sample of [
   {
     language: "en",
     theme: "light",
-    width: 880,
-    height: 600,
+    width: 410,
+    height: 680,
     message:
       "Subscription ended; request a new snapshot\n" + "detail_".repeat(1000),
   },
@@ -27,7 +27,10 @@ for (const sample of [
   }, info) => {
     const messages = sample.language === "zh" ? zhCN : en;
     await page.setViewportSize({ width: sample.width, height: sample.height });
-    await seedWorkbenchFixture(page, sample);
+    await seedWorkbenchFixture(page, {
+      ...sample,
+      sidebarCollapsed: sample.width < 600,
+    });
     await page.goto("./#/");
     await page
       .getByRole("button", {
@@ -69,11 +72,27 @@ for (const sample of [
     await notice.hover();
     await page.waitForTimeout(450);
     const before = await notice.boundingBox();
-    const trigger = notice.getByText(messages["workbench.errorDetails"], {
+    const trigger = notice.getByRole("button", {
+      name: messages["workbench.errorDetails"],
       exact: true,
     });
-    if (sample.language === "zh") await trigger.press("Enter");
-    else await trigger.click();
+    await expect(trigger.locator("..")).toHaveText(
+      messages["workbench.disconnectHelp"] +
+        " " +
+        messages["workbench.errorDetails"],
+    );
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await page.screenshot({
+      path: info.outputPath("stream-error-compact.png"),
+    });
+    if (sample.language === "zh") {
+      await page.keyboard.press("Alt+t");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await expect(trigger).toBeFocused();
+      await page.keyboard.press("Enter");
+    } else await trigger.click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await page.waitForTimeout(200);
     const after = await notice.boundingBox();
     await page.screenshot({
@@ -139,12 +158,8 @@ for (const sample of [
     await expect(draft).toHaveValue("unsent local draft");
     await page.keyboard.press("Escape");
     await expect(details).toBeHidden();
-    await expect(
-      notice.getByRole("button", {
-        name: messages["workbench.errorDetails"],
-        exact: true,
-      }),
-    ).toBeFocused();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
   });
 
 for (const sample of [

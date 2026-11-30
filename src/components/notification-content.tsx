@@ -5,7 +5,6 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverAnchor,
@@ -52,10 +51,8 @@ export function NotificationDetails({
     <Popover>
       {/* 直接引用真实容器，保留布局观察能力；不伪造原点矩形作为后备。 */}
       {frame && <PopoverAnchor virtualRef={frame} />}
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="outline">
-          {label}
-        </Button>
+      <PopoverTrigger className="app-notification-details-trigger">
+        {label}
       </PopoverTrigger>
       <PopoverContent
         className="app-notification-details"

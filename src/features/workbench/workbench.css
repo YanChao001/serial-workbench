@@ -503,10 +503,6 @@
   gap: 0.25rem;
   min-width: 0;
 }
-.workbench-stream-error > button {
-  margin-block-start: 0.25rem;
-  justify-self: start;
-}
 .workbench-payload {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
