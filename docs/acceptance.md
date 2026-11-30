@@ -1551,6 +1551,14 @@ Windows 代码候选 `15067e187bfb1b354cbfa86c68c465834cafeb40` 使用 0.8.0 首
 
 公开目录启用该签名参考包时，以实际市场下载和执行信任重新取证。隔离原生工作台、其他适用平台、物理串口和正式发行分别验收。软件账本保留进行中。 [参考包 SDK 接线](../packages/plugin-sdk/examples/reference-transfer-verification/main.ts)
 
+### MicroPython 设备文件读取（XFER-06）
+
+Windows 代码候选 `e2bf4acfe8e1a353c9a99b2a02f26bfe0372a0a0` 使用固定 Node 26.13.0。0.1.0 测试签名归档 SHA-256 为 `c8ef7fbd461b983d336c4c204325b015a1ae44c6febde41f3f10c6a16c657e79`，源码编译入口 SHA-256 为 `e909273cb8133432bab906aee7bd86d2fa741bbf1888a1aaeb5b70901e5ece6b`。7 项协议、1 项签名 Host、1 项独占租约、SDK 类型检查和清单通过。日志与候选校验见 `.cache/device-files/candidate-receipt.json`。 [交付 PR #137](https://github.com/YanChao001/serial-workbench/pull/137)
+
+从根目录运行 `node --test scripts/micropython-device-files.test.mjs`，核对分片、UTF-8 目录名、有界范围和错误确认。停止时核对取消后无晚写入，设备异常和交互提示符未确认得到各自结果。运行 `pnpm exec esbuild packages/plugin-sdk/examples/reference-device-files/main.ts --bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none --outfile=.cache/device-files/main.mjs`，再运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_market_micropython -- --ignored --nocapture --test-threads=1`。
+
+独立流对端先在旧 RX 放一份合法提示符，确认任务只在收到新提示符后发送固定程序。核对未确认空白 REPL 时零写入，两项目录带下一页起点 4，读取偏移 19 后实际返回 `00 04 FF 0A` 和续读标记。确认字段错误时保留未知状态，线上只有一次 Ctrl-D。实际设备复验时记录型号、固件、会话参数、挂载点、测试文件摘要和操作回执。工作台、写入、显式删除、公开市场、其他适用平台和正式发行继续验收。 [MicroPython REPL](https://docs.micropython.org/en/v1.29.0/reference/repl.html#raw-mode-and-raw-paste-mode) · [文件接口](https://docs.micropython.org/en/v1.29.0/library/os.html#filesystem-access)
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。

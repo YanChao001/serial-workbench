@@ -8,6 +8,8 @@
 
 ### 本机接续点
 
+XFER-06 的 MicroPython 目录与读取动作通过 Windows 本地验收。独立签名参考包经公开 Host 动作访问受控流对端，核对中文目录、下一页起点、原字节 `00 04 FF 0A`、旧提示符忽略和错误 ACK 后零补发。7 项协议、2 项原生 Host、SDK 类型检查与清单校验通过。接续工作台的设备文件入口，再完成写入和显式删除。适用固件与真板、公开市场、其他适用平台及发行待验。 [设备文件专项](./acceptance.md#micropython-设备文件读取xfer-06) · [交付 PR #137](https://github.com/YanChao001/serial-workbench/pull/137)
+
 XFER-05 的市场 Node 接入通过 Windows 本地验收。独立签名参考包经公开 SDK 调用首方子动作，核对相同调用者、会话和报告引用。6 字节重传及重新回读通过，撤权后拒绝接纳和已结算报告回查。公开市场分发、隔离原生工作台、其他适用平台、物理串口和正式发行继续验收。 [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05) · [交付 PR #136](https://github.com/YanChao001/serial-workbench/pull/136)
 
 XFER-05 的 Kermit 单次重传通过 Windows 本地验收。独立流对端收到同名、同范围的 6 字节重传并确认，新的回读再次比对匹配。匹配、名称不符和重复使用旧回读均无重传写入。41 项协议及摘要、8 项原生 Host、8 项产品包、232 项定向 Vitest 和 16 项无头 Chromium 通过。 [单次重传专项](./acceptance.md#kermit-单次重传xfer-05) · [交付 PR #135](https://github.com/YanChao001/serial-workbench/pull/135)
@@ -121,7 +123,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续 XFER-06 设备文件系统，先核对 MicroPython 固件公开的文件交互，验证选定设备上的目录与读取，再按同一接口推进写入和显式删除。XFER-01、XFER-02、XFER-05 的环境相关验收按各自专项恢复。市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [需求矩阵](./requirements.md) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05) · [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
+1. 接续 XFER-06 设备文件系统，把已验的 MicroPython 目录与读取动作接到工作台文件页。之后按适用固件推进写入和显式删除。XFER-01、XFER-02、XFER-05 的环境相关验收按各自专项恢复。市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [设备文件专项](./acceptance.md#micropython-设备文件读取xfer-06) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05) · [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
@@ -240,9 +242,9 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 | M2       |    8 |    0 |      8 |      0 |
 | M3       |   19 |    0 |     19 |      0 |
 | M4       |  136 |   27 |     97 |     12 |
-| M5       |   41 |    3 |     15 |     23 |
+| M5       |   41 |    3 |     16 |     22 |
 | M6       |   26 |    0 |     20 |      6 |
-| 合计     |  244 |   32 |    171 |     41 |
+| 合计     |  244 |   32 |    172 |     40 |
 
 IO-18 的真实桌面拖放继续验收，FUT-07 的 Windows 市场集成与正式发行接续点见本页专项。实际串口、跨物理机和正式发行各有专项验收条件。
 
@@ -394,6 +396,8 @@ M0–M6 界面候选 #77 通过精确候选的 13 项必跑作业及 Windows 签
 - ANSI 的 POSIX shell 设置（TERM-12）按可写会话选择 TERM、COLORTERM 和行列。无头 Chromium 核对自定义与当前尺寸、非法 TERM 拒绝、显式插入和 Enter 独立发送。本机 POSIX sh 对照单色和真彩色两组环境变量。仍待实际设备的 shell 启动脚本与平台验收。
 
 ### M5 已有实现与待验
+
+- 设备文件系统（XFER-06）已有市场参考包的 MicroPython 目录分页与二进制范围读取。Windows 独立流对端验证 raw REPL 的当前提示符、读取与正常退出。工作台接线、写入与删除、适用固件及环境验收待补齐。 [设备文件专项](./acceptance.md#micropython-设备文件读取xfer-06)
 
 - 传后校验（XFER-05）已接入同一会话的固定文件范围与已保存的设备回读，支持 MD5、SHA-256 和 CRC-32。Kermit 对端在显式允许同名覆盖时支持一次原范围重传。可信市场 Node 复用首方动作，独立签名包的 Windows 本地验证通过。公开市场分发、隔离原生工作台、其他适用平台、物理串口和正式发行待验。 [传后校验专项](./acceptance.md#设备回读摘要比对xfer-05) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05)
 

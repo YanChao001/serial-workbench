@@ -1,0 +1,112 @@
+import type {
+  Call,
+  NodeRegister,
+  NodeTaskContext,
+  QueryValue,
+} from "@serial-workbench/plugin-sdk/node";
+import {
+  type Session,
+  withFileProtocolSession,
+} from "../reference-file-protocol/session.ts";
+import {
+  listMicroPythonDirectory,
+  readMicroPythonFile,
+} from "./micropython.ts";
+
+export const listDeviceDirectory =
+  "swb.reference.device-files.micropython.list";
+export const readDeviceFile = "swb.reference.device-files.micropython.read";
+
+async function currentInput(
+  task: NodeTaskContext,
+  session: Session,
+  after: string,
+) {
+  let startEventSeq = after;
+  for (let count = 0; count < 8; count++) {
+    task.signal.throwIfAborted();
+    const page = await task.streams.read({
+      sessionId: session.sessionId,
+      sessionEpoch: session.sessionEpoch,
+      startEventSeq,
+      maxEvents: "32",
+      maxBytes: "65536",
+    });
+    if (
+      page.events.some(
+        ({ kind }) =>
+          kind === "gap" ||
+          kind === "configuration_boundary" ||
+          kind === "tx_intent" ||
+          kind === "tx" ||
+          kind === "control",
+      )
+    ) {
+      throw new Error("MicroPython console changed before the file request");
+    }
+    if (!page.hasMore) return page.nextEventSeq;
+    if (page.nextEventSeq === startEventSeq) break;
+    startEventSeq = page.nextEventSeq;
+  }
+  throw new Error("MicroPython console is still producing output");
+}
+
+async function run(
+  call: Readonly<Call>,
+  task: NodeTaskContext,
+): Promise<QueryValue> {
+  const { target } = call;
+  const { idleConfirmed, path, startEventSeq, ordinal, limit, offset, length } =
+    call.params;
+  if (
+    target.kind !== "session" ||
+    !target.sessionId ||
+    !target.sessionEpoch ||
+    idleConfirmed !== true ||
+    typeof path !== "string" ||
+    typeof startEventSeq !== "string" ||
+    !/^[1-9][0-9]{0,19}$/u.test(startEventSeq)
+  )
+    throw new Error(
+      "MicroPython file access requires a confirmed idle console and a stream cursor",
+    );
+  const session: Session = {
+    ...target,
+    kind: target.kind,
+    sessionId: target.sessionId,
+    sessionEpoch: target.sessionEpoch,
+  };
+  return withFileProtocolSession(
+    task,
+    session,
+    () => currentInput(task, session, startEventSeq),
+    async (channel): Promise<QueryValue> => {
+      if (
+        call.actionId === listDeviceDirectory &&
+        typeof ordinal === "number" &&
+        typeof limit === "number"
+      )
+        return listMicroPythonDirectory(
+          channel,
+          task.signal,
+          path,
+          ordinal,
+          limit,
+        );
+      if (
+        call.actionId === readDeviceFile &&
+        typeof offset === "number" &&
+        typeof length === "number"
+      )
+        return readMicroPythonFile(channel, task.signal, path, offset, length);
+      throw new Error("Invalid MicroPython file request");
+    },
+    call.expectedRevision,
+  );
+}
+
+export const register: NodeRegister = (context) => {
+  context.actions.register(listDeviceDirectory, run);
+  context.actions.register(readDeviceFile, run);
+  return () => undefined;
+};
