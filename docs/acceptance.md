@@ -1575,6 +1575,16 @@ Windows 代码候选 `48f0857fb1f647906cf393dc68458f067bc19586` 使用固定 Nod
 
 从根目录运行 `pnpm exec esbuild packages/plugin-sdk/examples/reference-device-files/main.ts --bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none --outfile=.cache/device-files-create/main.mjs`，再运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_market_micropython -- --ignored --nocapture --test-threads=1`。签名 Host 经公开会话动作校验创建确认、已经存在的目标和恢复交互提示符，沿用目录及读取回归。收到不确定结果后在重新确认空闲时用只读入口检查当前路径。真板记录实际固件、FAT 或 LittleFS 挂载、真实字节、失败后留存及掉电结果。工作台新建、显式删除、公开市场、其他适用平台和正式发行继续验收。 [设备文件架构](./architecture.md#设备文件系统的-micropython-操作xfer-06)
 
+### 工作台新建设备文件（XFER-06）
+
+Windows 产品代码候选 `726d91ae9b86fae2e96dd6d51005d44faefd5dbd` 通过 130 项定向 Vitest、17 项无头 Chromium、类型检查、定向 lint 及桌面和 Web 前端构建。签名 Host 的设备操作另见[新建专项](#micropython-设备文件新建xfer-06)。截图及候选日志见 `.cache/device-file-create-workbench/candidate-receipt.json`。 [宽窄草稿](./ui-design.md#micropython-设备文件页草稿xfer-06) · [交付 PR #140](https://github.com/YanChao001/serial-workbench/pull/140)
+
+工作台回归 `pnpm exec vitest run src/features/workbench src/providers/host.test.tsx --maxWorkers=2` 共 928 项通过。帧结果和字段预览可能同时渲染 `AA`，该轮把帧游标测试的断言限定在帧结果区的字节行。
+
+运行 `pnpm test:ui e2e/browser/device-files.spec.ts --workers=1`。英文浅色 1240×790 使用键盘选择本地源，确认源文件大小与目标路径，显式提交 `00 04 FF 0A` 并读取匹配回执。中文深色 375×640 提交同一绝对路径，核对长文件名完整换行、冲突提示在底栏中可读、再次提交需要重新确认。工作台组件同时验证超限、空文件、源文件变化、配对浏览器的本地文件句柄、晚读取被隔离与动作授权撤回。窗口通过受控桌面桥运行，实际系统对话框、配对部署与固件分别纳入对应环境验收。
+
+显式删除、真板 FAT 与 LittleFS、公开市场来源、其他适用平台及正式发行待验。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。
