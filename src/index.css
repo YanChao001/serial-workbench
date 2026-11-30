@@ -59,8 +59,13 @@
   --surface-base: oklch(1 0 0);
   --surface-sidebar: oklch(0.985 0 0);
   --surface-muted: oklch(0.97 0 0);
-  --app-chrome-height: 40px;
-  --app-toolbar-control-size: 32px;
+  --app-toolbar-control-size: 24px;
+  --app-toolbar-inset: 4px;
+  --app-toolbar-row-height: calc(
+    var(--app-toolbar-control-size) + 2 * var(--app-toolbar-inset)
+  );
+  --app-chrome-height: var(--app-toolbar-row-height);
+  --app-sidebar-collapsed-width: calc(var(--app-toolbar-row-height) + 1px);
   --app-font-sans: "Geist Variable", sans-serif;
   --control-input-font-size: 1rem;
   --control-input-line-height: 1.5rem;
@@ -419,7 +424,8 @@ html[data-font-size="lg"] {
 }
 .app-title-bar {
   position: relative;
-  height: var(--app-chrome-height);
+  height: var(--app-toolbar-row-height);
+  box-shadow: inset 0 -1px var(--border);
   z-index: 1;
 }
 .app-title-bar {

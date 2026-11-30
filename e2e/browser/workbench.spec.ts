@@ -332,6 +332,72 @@ for (const theme of ["light", "dark"] as const) {
           String(sidebarCollapsed),
         );
         await expectSenderReachable(page, false);
+        const geometry = await page.locator(".workbench").evaluate((root) => {
+          const bounds = root.getBoundingClientRect();
+          const title = document
+            .querySelector(".app-title-bar")!
+            .getBoundingClientRect();
+          const rows = [
+            ".workbench-connection",
+            ".workbench-receive-toolbar",
+            ".workbench-compose-toolbar",
+          ].map((selector) => {
+            const row = root.querySelector(selector)!;
+            const box = row.getBoundingClientRect();
+            const controls = [
+              ...row.querySelectorAll(
+                '.workbench-icon-button, [data-slot="select-trigger"], [data-slot="toggle-group-item"]',
+              ),
+            ].filter((element) => element.checkVisibility());
+            return {
+              height: box.height,
+              controls: controls.map((control) => {
+                const rect = control.getBoundingClientRect();
+                return {
+                  height: rect.height,
+                  insetTop: rect.top - box.top,
+                  insetBottom: box.bottom - rect.bottom,
+                  iconWidth: control.classList.contains("workbench-icon-button")
+                    ? rect.width
+                    : null,
+                };
+              }),
+            };
+          });
+          const panels = [
+            ".workbench-receive-frame",
+            ".workbench-compose-body",
+          ].map((selector) =>
+            root.querySelector(selector)!.getBoundingClientRect(),
+          );
+          return {
+            titleHeight: title.height,
+            rows,
+            panelInsets: panels.map((panel) => [
+              panel.left - bounds.left,
+              bounds.right - panel.right,
+            ]),
+            senderBottomInset: bounds.bottom - panels[1]!.bottom,
+          };
+        });
+        expect(geometry.titleHeight).toBe(32);
+        expect(geometry.panelInsets).toEqual([
+          [4, 4],
+          [4, 4],
+        ]);
+        expect(geometry.senderBottomInset).toBe(4);
+        for (const row of geometry.rows) {
+          expect(row.height).toBe(32);
+          expect(row.controls.length).toBeGreaterThan(0);
+          for (const control of row.controls) {
+            expect([
+              control.height,
+              control.insetTop,
+              control.insetBottom,
+            ]).toEqual([24, 4, 4]);
+            if (control.iconWidth !== null) expect(control.iconWidth).toBe(24);
+          }
+        }
         const connection = page.getByRole("button", {
           name: "Open Virtual serial",
           exact: true,

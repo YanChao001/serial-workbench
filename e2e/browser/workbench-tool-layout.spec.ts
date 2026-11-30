@@ -42,11 +42,11 @@ for (const viewport of [
     const input = field.getByRole("textbox");
     const size = await input.evaluate((node) => ({
       input: node.getBoundingClientRect().height,
-      toolbar: Number.parseFloat(
-        getComputedStyle(node).getPropertyValue("--app-toolbar-control-size"),
+      control: Number.parseFloat(
+        getComputedStyle(node).getPropertyValue("--workbench-control-size"),
       ),
     }));
-    expect(size.input).toBe(size.toolbar);
+    expect(size.input).toBe(size.control);
     expect(
       await dialog.evaluate((element) => {
         const body = element.querySelector(".workbench-dialog-body");

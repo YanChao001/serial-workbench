@@ -191,7 +191,7 @@ export function TitleBar() {
     <div
       data-tauri-drag-region
       data-compact={compact ? "" : undefined}
-      className="app-title-bar flex shrink-0 select-none items-stretch border-b"
+      className="app-title-bar flex shrink-0 select-none items-stretch"
       onMouseDownCapture={(event) => {
         if (
           event.detail > 1 &&
@@ -204,7 +204,7 @@ export function TitleBar() {
       <div
         data-native-traffic-lights={native && mac ? "" : undefined}
         className={cn(
-          "app-title-leading flex shrink-0 items-center gap-2 pl-3",
+          "app-title-leading flex shrink-0 items-center gap-(--app-toolbar-inset) pl-(--app-toolbar-inset)",
           native && mac && "pl-[78px]",
         )}
       >
@@ -220,7 +220,7 @@ export function TitleBar() {
 
         {settings.menuBar ? (
           <nav
-            className={cn("flex items-center gap-0.5", !compact && "ml-1")}
+            className="flex items-center gap-(--app-toolbar-inset)"
             aria-label={APP_CONFIG.name}
           >
             {compact ? (
@@ -276,13 +276,13 @@ export function TitleBar() {
       {!native && compact ? <CompactNavigation /> : null}
       <div data-tauri-drag-region className="min-w-2 flex-1" />
 
-      <div className="flex shrink-0 items-stretch">
+      <div className="flex shrink-0 items-stretch gap-(--app-toolbar-inset) pe-(--app-toolbar-inset)">
         <Tooltip disableHoverableContent>
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
-              className="app-title-icon-button w-10 rounded-none"
+              className="app-title-icon-button rounded-none"
               aria-label={t("commands.open")}
               onClick={() => void execute("command-palette")}
             >
@@ -301,7 +301,7 @@ export function TitleBar() {
             <Button
               variant="ghost"
               size="icon"
-              className="app-title-icon-button w-10 rounded-none"
+              className="app-title-icon-button rounded-none"
               aria-label={t("title.toggleTheme")}
               data-theme-control
               onClick={() => void execute("toggle-theme")}
@@ -321,7 +321,7 @@ export function TitleBar() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="app-title-icon-button w-10 rounded-none"
+                className="app-title-icon-button rounded-none"
                 aria-label={t("commands.openWindow")}
                 onClick={() => void execute("open-window")}
               >
@@ -339,7 +339,7 @@ export function TitleBar() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="app-title-icon-button w-10 rounded-none"
+                className="app-title-icon-button rounded-none"
                 aria-label={t(
                   fullscreen ? "title.exitFullscreen" : "title.fullscreen",
                 )}
@@ -370,7 +370,7 @@ export function TitleBar() {
                   data-window-control
                   data-variant="ghost"
                   onClick={() => void execute("minimize-window")}
-                  className="flex w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-(--surface-state-hover) hover:text-foreground"
+                  className="flex items-center justify-center text-muted-foreground transition-colors hover:bg-(--surface-state-hover) hover:text-foreground"
                 >
                   <MinusIcon className="size-4" />
                 </button>
@@ -390,7 +390,7 @@ export function TitleBar() {
                   data-window-control
                   data-variant="ghost"
                   onClick={() => void execute("toggle-maximize")}
-                  className="flex w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-(--surface-state-hover) hover:text-foreground"
+                  className="flex items-center justify-center text-muted-foreground transition-colors hover:bg-(--surface-state-hover) hover:text-foreground"
                 >
                   <Maximize2Icon className="size-3.5" />
                 </button>
@@ -408,7 +408,7 @@ export function TitleBar() {
                   data-window-control
                   data-variant="ghost"
                   onClick={() => void execute("close-window")}
-                  className="flex w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
+                  className="flex items-center justify-center text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
                 >
                   <XIcon className="size-4" />
                 </button>

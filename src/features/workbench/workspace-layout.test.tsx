@@ -36,6 +36,7 @@ import { createHostConnection } from "@/lib/host-client";
 import type { HostNativePort } from "@/lib/host-client";
 import type { AttachResult } from "@serial-workbench/contracts";
 import { I18nContext } from "@/providers/i18n-context";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 const workbenchI18n = { language: "en", t: createTranslator(en) } as const;
 function WorkbenchTestProviders({ children }: { children: ReactNode }) {
@@ -50,7 +51,11 @@ const render = (content: ReactNode) =>
 
 afterEach(cleanup);
 beforeEach(() => {
-  render(<Toaster />);
+  render(
+    <TooltipProvider>
+      <Toaster />
+    </TooltipProvider>,
+  );
 });
 const namedSessionLabels = { ...labels, sessionLabel: "Session" };
 function workspacePreset(

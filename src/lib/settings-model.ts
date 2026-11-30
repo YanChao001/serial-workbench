@@ -41,7 +41,6 @@ export const NETWORK_MODES = ["system", "direct"] as const;
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 360;
 export const SIDEBAR_DEFAULT_WIDTH = DEFAULT_CLIENT_PREFERENCES.sidebarWidth;
-export const SIDEBAR_COLLAPSED_WIDTH = 48;
 export const SETTINGS_VERSION = "0.1";
 export const STORAGE_KEY = `${APP_CONFIG.browserStorageNamespace}:preview-settings-v0`;
 export const THEME_STORAGE_KEY = `${APP_CONFIG.browserStorageNamespace}:preview-theme-v0`;

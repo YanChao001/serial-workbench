@@ -2,9 +2,10 @@
 .app-compact-navigation {
   min-width: 0;
   height: var(--app-toolbar-control-size);
+  min-height: var(--app-toolbar-control-size);
   flex: 0 1 10rem;
   align-self: center;
-  margin-inline-start: 0.5rem;
+  margin-inline-start: var(--app-toolbar-inset);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding-inline: 0.4rem;

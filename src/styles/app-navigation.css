@@ -1,17 +1,24 @@
 .app-sidebar-top {
-  height: var(--app-chrome-height);
-  padding: 0 1.25rem;
+  height: var(--app-toolbar-row-height);
+  padding-inline: calc(2 * var(--app-toolbar-inset));
+}
+
+.app-sidebar-top > button {
+  inset-inline-end: var(--app-toolbar-inset);
+  width: var(--app-toolbar-control-size);
+  height: var(--app-toolbar-control-size);
+  min-height: var(--app-toolbar-control-size);
 }
 
 .app-sidebar-navigation {
-  padding: 0 0.5rem 0.75rem;
+  padding: 0 var(--app-toolbar-inset) var(--app-toolbar-inset);
   overflow-x: hidden;
   scrollbar-gutter: stable;
 }
 
 /* 展开首帧先预留滚动条，导航项仍需保有折叠时的宽度，避免挤扁图标。 */
 .app-sidebar-navigation .app-sidebar-link {
-  min-width: calc(var(--app-sidebar-collapsed-width) - 1px - 1rem);
+  min-width: var(--app-toolbar-control-size);
 }
 
 .app-sidebar-top-heading {
@@ -29,9 +36,8 @@
 
 .app-sidebar-link {
   position: relative;
-  padding-inline: calc(
-    (var(--app-sidebar-collapsed-width) - 1px - 1rem) / 2 - 0.5rem
-  );
+  height: var(--app-toolbar-control-size);
+  padding-inline: calc((var(--app-toolbar-control-size) - 1rem) / 2);
   color: var(--muted-foreground);
   transition:
     background-color 150ms ease,
@@ -61,7 +67,7 @@
 }
 
 .app-sidebar-tools {
-  padding: 0.5rem;
+  padding: var(--app-toolbar-inset);
   border-top: 1px solid var(--sidebar-border);
 }
 
@@ -79,12 +85,8 @@
   padding-inline-end: 0;
 }
 
-.app-sidebar[data-collapsed="true"] .app-sidebar-top > button {
-  right: calc((var(--app-sidebar-collapsed-width) - 1px - 1.75rem) / 2);
-}
-
 .app-sidebar[data-collapsed="true"] .app-sidebar-tools .app-sidebar-link {
-  width: calc(var(--app-sidebar-collapsed-width) - 1px - 1rem);
+  width: var(--app-toolbar-control-size);
   max-width: 100%;
 }
 
@@ -129,7 +131,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-md);
-  padding-inline: 0.65rem;
+  padding-inline: var(--app-toolbar-inset);
   color: var(--muted-foreground);
   font-size: 13px;
   font-weight: 500;
@@ -158,16 +160,10 @@
 
 .app-title-icon-button,
 .app-title-bar [data-window-control] {
-  height: var(--app-toolbar-control-size);
-  align-self: center;
-}
-
-.app-title-bar[data-compact] .app-title-leading {
-  gap: 0.25rem;
-}
-.app-title-bar[data-compact]
-  :is(.app-title-icon-button, [data-window-control]) {
   inline-size: var(--app-toolbar-control-size);
+  block-size: var(--app-toolbar-control-size);
+  min-block-size: var(--app-toolbar-control-size);
+  align-self: center;
 }
 
 .settings-studio {
