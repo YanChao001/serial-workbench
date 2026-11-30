@@ -308,7 +308,13 @@ html[data-font-size="lg"] {
 
 /* 通知继承应用的字体、字号和语义色，与页面外观偏好保持一致。 */
 .toaster[data-sonner-toaster] {
+  --toast-success-text: #166534;
+  --toast-warning-text: #92400e;
   font-family: var(--font-sans);
+}
+.toaster[data-sonner-theme="dark"] {
+  --toast-success-text: #86efac;
+  --toast-warning-text: #fcd34d;
 }
 .toaster .cn-toast {
   width: 100%;
@@ -322,6 +328,15 @@ html[data-font-size="lg"] {
   box-shadow: 0 4px 12px #0000001a;
   font-size: 0.8125rem;
   line-height: 1.5;
+}
+.toaster .cn-toast:is([data-type="error"], .cn-toast-error) {
+  color: var(--destructive);
+}
+.toaster .cn-toast:is([data-type="success"], .cn-toast-success) {
+  color: var(--toast-success-text);
+}
+.toaster .cn-toast:is([data-type="warning"], .cn-toast-warning) {
+  color: var(--toast-warning-text);
 }
 .toaster .cn-toast[data-expanded="false"][data-front="false"] > * {
   visibility: hidden;

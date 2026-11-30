@@ -417,7 +417,13 @@ test("Chinese product cards have distinct icons and keep their positions through
   await page.evaluate(() => {
     window.workbenchFixture.pluginEnableFailure = "terminal";
   });
+  await expect(enable).toBeEnabled();
   await enable.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.pluginIntents.length),
+    )
+    .toBe(2);
   const text = createTranslator(getLocale("zh").messages);
   const toasts = page.locator("[data-sonner-toast]");
   const pluginFailure = toasts.filter({
@@ -435,7 +441,12 @@ test("Chinese product cards have distinct icons and keep their positions through
   const surfaces = await toasts.evaluateAll((nodes) =>
     nodes.map((node) => {
       const style = getComputedStyle(node);
-      return [style.backgroundColor, style.borderColor, style.borderRadius];
+      return [
+        style.backgroundColor,
+        style.borderColor,
+        style.borderRadius,
+        style.color,
+      ];
     }),
   );
   expect(surfaces[0]).toEqual(surfaces[1]);
@@ -445,6 +456,22 @@ test("Chinese product cards have distinct icons and keep their positions through
   await page.screenshot({
     path: testInfo.outputPath("plugin-notices-stacked.png"),
   });
+  await expect(toasts.locator("[data-icon]")).toHaveCount(0);
+  await page.keyboard.press("Alt+t");
+  await expect(previousNotice).toHaveAttribute("data-expanded", "true");
+  await expect
+    .poll(() =>
+      toasts.evaluateAll((cards) => {
+        const [current, previous] = cards.map((card) => {
+          const title = card.querySelector("[data-title]")!;
+          return (title.querySelector("span") ?? title).getBoundingClientRect()
+            .left;
+        });
+        if (current === undefined || previous === undefined) return Infinity;
+        return Math.abs(current - previous);
+      }),
+    )
+    .toBeLessThan(1);
   await page.evaluate(() => {
     window.workbenchFixture.pluginEnableFailure = false;
   });
