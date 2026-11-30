@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,7 +11,6 @@ import {
   SIDEBAR_MIN_WIDTH,
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_DEFAULT_WIDTH,
-  SIDEBAR_COLLAPSED_WIDTH,
 } from "@/lib/settings-model";
 import { useCommands } from "@/providers/commands";
 import { useI18n } from "@/providers/i18n";
@@ -139,12 +131,9 @@ export function AppSidebar({
       data-collapsed={collapsed}
       data-resizing={previewWidth !== null}
       data-motion={settings.motion}
-      style={
-        {
-          width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : width,
-          "--app-sidebar-collapsed-width": `${SIDEBAR_COLLAPSED_WIDTH}px`,
-        } as CSSProperties
-      }
+      style={{
+        width: collapsed ? "var(--app-sidebar-collapsed-width)" : width,
+      }}
       className="app-sidebar flex shrink-0 flex-col border-r border-sidebar-border text-sidebar-foreground"
       onTransitionEnd={(event) => {
         if (
@@ -173,7 +162,7 @@ export function AppSidebar({
           </p>
         ) : null}
         <Button
-          className="absolute right-3"
+          className="absolute"
           variant="ghost"
           size="icon-sm"
           aria-label={t(
@@ -214,7 +203,7 @@ export function AppSidebar({
                     <NavLink
                       to={path}
                       end={exact}
-                      className="app-sidebar-link flex h-9 items-center gap-2.5 overflow-hidden rounded-lg px-3 text-sm"
+                      className="app-sidebar-link flex items-center gap-2 overflow-hidden rounded-lg text-sm"
                       onPointerEnter={() => schedulePreload(preload)}
                       onPointerMove={(event) =>
                         trackTooltip(path, event.currentTarget)
@@ -264,7 +253,7 @@ export function AppSidebar({
                     to={path}
                     end={exact}
                     aria-label={label ?? t(labelKey)}
-                    className="app-sidebar-link flex h-9 min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-3 text-sm"
+                    className="app-sidebar-link flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-lg text-sm"
                     onPointerEnter={() => schedulePreload(preload)}
                     onPointerMove={(event) =>
                       trackTooltip(path, event.currentTarget)

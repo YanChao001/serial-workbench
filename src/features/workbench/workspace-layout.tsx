@@ -2591,7 +2591,7 @@ export function WorkspaceLayout({
     panelHeight !== undefined &&
     panelHeight !== defaults.workspace.layout.panelHeight
       ? ({
-          "--workbench-draft-height": `clamp(5.5rem, calc(${panelHeight}px - var(--app-chrome-height) - var(--workbench-block-inset)), min(12rem, max(5.5rem, 35dvh)))`,
+          "--workbench-draft-height": `clamp(5.5rem, calc(${panelHeight}px - var(--app-toolbar-row-height) - var(--workbench-block-inset)), min(12rem, max(5.5rem, 35dvh)))`,
         } as CSSProperties)
       : undefined;
   return (

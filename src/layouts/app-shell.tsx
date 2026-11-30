@@ -15,7 +15,6 @@ import { ImmersiveNavigation } from "@/components/immersive-navigation";
 import { APP_ROUTES, matchRoute } from "@/routes";
 import { isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
-import { SIDEBAR_COLLAPSED_WIDTH } from "@/lib/settings-model";
 import { useAppChrome } from "@/hooks/use-app-chrome";
 import "@/styles/app-navigation.css";
 import { CachedOutlet } from "./cached-outlet";
@@ -59,7 +58,9 @@ export function AppShell() {
       )}
       style={
         {
-          "--app-sidebar-width": `${settings.sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : (sidebarPreviewWidth ?? workspaceWidth ?? settings.sidebarWidth)}px`,
+          "--app-sidebar-width": settings.sidebarCollapsed
+            ? "var(--app-sidebar-collapsed-width)"
+            : `${sidebarPreviewWidth ?? workspaceWidth ?? settings.sidebarWidth}px`,
         } as CSSProperties
       }
     >

@@ -196,13 +196,15 @@ describe("persisted application sidebar", () => {
       shiftKey: true,
     });
     fireEvent.click(screen.getByRole("button", { name: "折叠侧栏" }));
-    expect(screen.getByRole("complementary")).toHaveStyle({ width: "48px" });
+    expect(screen.getByRole("complementary")).toHaveStyle({
+      width: "var(--app-sidebar-collapsed-width)",
+    });
     expect(
       screen.getByRole("link", { name: zhCN["nav.overview"] }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: zhCN["nav.overview"] }),
-    ).toHaveClass("px-3");
+    ).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "展开侧栏" })).toHaveAttribute(
       "aria-expanded",

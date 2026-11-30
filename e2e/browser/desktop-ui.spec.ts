@@ -1424,7 +1424,7 @@ test("the browser fills the viewport with the desktop and keeps narrow navigatio
   ).toHaveCount(0);
   const chrome = await page.locator(".app-chrome").boundingBox();
   expect(chrome?.y).toBe(0);
-  expect(chrome?.height).toBe(40);
+  expect(chrome?.height).toBe(32);
   await expect(page.locator(".app-shell")).toHaveCSS("height", "820px");
   await page.setViewportSize({ width: 390, height: 844 });
   const navigation = page.locator(".app-title-bar .app-compact-navigation");
@@ -1434,7 +1434,7 @@ test("the browser fills the viewport with the desktop and keeps narrow navigatio
     .getByRole("option", { name: "Serial Workbench", exact: true })
     .click();
   await expect(page).toHaveURL(/#\/$/);
-  expect((await page.locator(".app-chrome").boundingBox())?.height).toBe(40);
+  expect((await page.locator(".app-chrome").boundingBox())?.height).toBe(32);
 });
 
 for (const profile of [
@@ -1463,7 +1463,7 @@ for (const profile of [
       exact: true,
     });
     await expect(compact).toBeVisible();
-    await expect(chrome).toHaveCSS("height", "40px");
+    await expect(chrome).toHaveCSS("height", "32px");
     const file = chrome.getByRole("button", {
       name: messages["title.file"],
       exact: true,
@@ -1482,8 +1482,10 @@ for (const profile of [
             rect.top + rect.height / 2,
           );
           return (
-            rect.width >= 32 &&
-            rect.height === 32 &&
+            rect.width >= 24 &&
+            (!button.matches(".app-title-icon-button, [data-window-control]") ||
+              rect.width === 24) &&
+            rect.height === 24 &&
             rect.left >= (controls[index - 1]?.rect.right ?? bounds.left) &&
             rect.right <= bounds.right &&
             button.contains(hit)
@@ -1570,9 +1572,7 @@ for (const theme of ["light", "dark"] as const) {
       navigation.getByRole("link", { name: "Serial Workbench", exact: true }),
     ).toHaveAttribute("href", "#/");
     await expect(
-      navigation
-        .getByRole("group", { name: "System", exact: true })
-        .getByRole("link", { name: "Plugins", exact: true }),
+      navigation.getByRole("link", { name: "Plugins", exact: true }),
     ).toHaveAttribute("href", "#/plugins");
     await expect(navigation.locator('a[href="#/settings"]')).toHaveCount(0);
     await expect(footer.getByRole("button")).toHaveCount(0);
@@ -1615,7 +1615,7 @@ for (const theme of ["light", "dark"] as const) {
 
     await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
     await expect(sidebar).toHaveAttribute("data-collapsed", "true");
-    await expect(sidebar).toHaveCSS("width", "48px");
+    await expect(sidebar).toHaveCSS("width", "33px");
     // The top row can finish its layout one frame after the sidebar width.
     await expect
       .poll(() =>
@@ -1638,6 +1638,8 @@ for (const theme of ["light", "dark"] as const) {
           return {
             left: box.left,
             right: box.right,
+            width: box.width,
+            height: box.height,
             center: icon.left + icon.width / 2,
           };
         }),
@@ -1647,6 +1649,8 @@ for (const theme of ["light", "dark"] as const) {
       compactGeometry.width,
     );
     for (const control of compactGeometry.controls) {
+      expect([control.width, control.height]).toEqual([24, 24]);
+      expect(control.left - compactGeometry.left).toBe(4);
       expect(control.left).toBeGreaterThanOrEqual(compactGeometry.left);
       expect(control.right).toBeLessThanOrEqual(compactGeometry.right);
       expect(
@@ -1768,7 +1772,7 @@ for (const theme of ["light", "dark"] as const) {
         );
       });
       for (const [action, target] of [
-        ["collapse", 48],
+        ["collapse", 33],
         ["expand", 224],
       ] as const) {
         const frames = await page.evaluate(async () => {
@@ -1865,7 +1869,7 @@ for (const theme of ["light", "dark"] as const) {
 
       // 减少动效与拖动都应在下一帧直接跟随目标，不遗留遮罩过渡。
       await page.emulateMedia({ reducedMotion: "reduce" });
-      for (const target of [48, 224]) {
+      for (const target of [33, 224]) {
         await page
           .locator("#app-sidebar button[aria-expanded]")
           .evaluate((button) => (button as HTMLButtonElement).click());
