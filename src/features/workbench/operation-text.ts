@@ -59,6 +59,12 @@ export function operationText(
       "swb.builtin.file-protocol.verify-readback-retry": t(
         "workbench.readback.verifyRetry",
       ),
+      "swb.reference.device-files.micropython.list": t(
+        "workbench.deviceFiles.list",
+      ),
+      "swb.reference.device-files.micropython.read": t(
+        "workbench.deviceFiles.read",
+      ),
       "swb.builtin.file-protocol.kermit-send": t("workbench.kermit.startSend"),
       "swb.builtin.file-protocol.kermit-receive": t(
         "workbench.kermit.startReceive",

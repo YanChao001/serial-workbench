@@ -68,6 +68,8 @@ import {
 } from "./file-protocol-actions";
 import { AsciiTransfer } from "./ascii-transfer";
 import { TransferReadback } from "./transfer-readback";
+import { DeviceFilesTool } from "./device-files-tool";
+import { deviceFilesList, deviceFilesRead } from "./device-files-model";
 import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
 import { YmodemTransfer } from "./ymodem-transfer";
 import { KermitTransfer, ZmodemTransfer } from "./zmodem-transfer";
@@ -770,9 +772,52 @@ export function WorkbenchTools({
         : undefined;
     const available = (actions: readonly string[]) =>
       actions.every((id) => catalog.some((entry) => entry.actionId === id));
+    const device =
+      session &&
+      host.state.devices.find(
+        (item) =>
+          item.deviceId === session.deviceId && item.hostId === target?.hostId,
+      );
+    const revealDeviceFiles =
+      context.revealedOperationId &&
+      [...host.state.operations, ...host.state.operationSummaries].some(
+        (entry) =>
+          entry.operationId === context.revealedOperationId &&
+          (entry.actionId === deviceFilesList ||
+            entry.actionId === deviceFilesRead),
+      );
     return (
       <FileTransferModes
         t={t}
+        initialMode={revealDeviceFiles ? "deviceFiles" : "raw"}
+        deviceFiles={
+          connection && available([deviceFilesList, deviceFilesRead]) ? (
+            <DeviceFilesTool
+              key={key}
+              t={t}
+              host={host}
+              operations={host.state.operations}
+              target={target}
+              disabled={
+                !ready ||
+                !target ||
+                context.isReplay ||
+                session?.state !== "open" ||
+                session.readOnly ||
+                session.capabilities.semantics !== "stream"
+              }
+              deviceName={device?.systemName ?? session?.deviceId ?? ""}
+              revision={session?.revision}
+              operationText={labels.transfer.operationText}
+              readCursor={(signal) =>
+                target
+                  ? readSequenceCursor(connection, target, signal)
+                  : Promise.reject(new Error("SESSION_NOT_OPEN"))
+              }
+              cancel={onCancelOperation}
+            />
+          ) : undefined
+        }
         protocol={
           nativeProtocol && available([xmodemSend, xmodemReceive]) ? (
             <XmodemTransfer key={key} {...nativeProtocol} />

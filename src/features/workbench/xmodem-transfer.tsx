@@ -25,6 +25,8 @@ export function FileTransferModes({
   kermit,
   readback,
   textFile,
+  deviceFiles,
+  initialMode = "raw",
   children,
 }: {
   t: Translate;
@@ -34,12 +36,22 @@ export function FileTransferModes({
   kermit?: ReactNode;
   readback?: ReactNode;
   textFile?: ReactNode;
+  deviceFiles?: ReactNode;
+  initialMode?: "raw" | "deviceFiles";
   children: ReactNode;
 }) {
-  if (!protocol && !batch && !resumable && !kermit && !readback && !textFile)
+  if (
+    !protocol &&
+    !batch &&
+    !resumable &&
+    !kermit &&
+    !readback &&
+    !textFile &&
+    !deviceFiles
+  )
     return children;
   return (
-    <Tabs defaultValue="raw">
+    <Tabs defaultValue={deviceFiles ? initialMode : "raw"}>
       <TabsList
         aria-label={t("workbench.tools.transferOptions")}
         className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:min-h-7 [&>[data-slot=tabs-trigger]]:flex-none"
@@ -55,6 +67,11 @@ export function FileTransferModes({
         )}
         {kermit && <TabsTrigger value="kermit">Kermit</TabsTrigger>}
         {textFile && <TabsTrigger value="ascii">ASCII</TabsTrigger>}
+        {deviceFiles && (
+          <TabsTrigger value="deviceFiles">
+            {t("workbench.deviceFiles.tab")}
+          </TabsTrigger>
+        )}
       </TabsList>
       <TabsContent
         value="raw"
@@ -115,6 +132,15 @@ export function FileTransferModes({
           className="data-[state=inactive]:hidden"
         >
           {textFile}
+        </TabsContent>
+      )}
+      {deviceFiles && (
+        <TabsContent
+          value="deviceFiles"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          {deviceFiles}
         </TabsContent>
       )}
     </Tabs>
