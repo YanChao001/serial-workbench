@@ -72,6 +72,7 @@ import { DeviceFilesTool } from "./device-files-tool";
 import {
   deviceFileActions,
   deviceFilesCreate,
+  deviceFilesDelete,
   deviceFilesList,
   deviceFilesRead,
 } from "./device-files-model";
@@ -816,6 +817,7 @@ export function WorkbenchTools({
               }
               deviceName={device?.systemName ?? session?.deviceId ?? ""}
               initialMode={revealCreate ? "create" : undefined}
+              deleteAvailable={available([deviceFilesDelete])}
               createSource={
                 available([deviceFilesCreate])
                   ? host.browserFile

@@ -6,10 +6,13 @@ export const deviceFilesList = "swb.reference.device-files.micropython.list";
 export const deviceFilesRead = "swb.reference.device-files.micropython.read";
 export const deviceFilesCreate =
   "swb.reference.device-files.micropython.create";
+export const deviceFilesDelete =
+  "swb.reference.device-files.micropython.delete";
 export const deviceFileActions = {
   directory: deviceFilesList,
   read: deviceFilesRead,
   create: deviceFilesCreate,
+  delete: deviceFilesDelete,
 };
 export const directoryPageLimit = 64;
 export const deviceReadLimit = 4096;
@@ -19,7 +22,15 @@ export const maximumDevicePosition = 0x7fffffff;
 export type DeviceFilesRequest =
   | { kind: "directory"; path: string; ordinal: number; limit: number }
   | { kind: "read"; path: string; offset: number; length: number }
-  | { kind: "create"; path: string; length: number };
+  | { kind: "create"; path: string; length: number }
+  | {
+      kind: "delete";
+      path: string;
+      confirmedPath: string;
+      soleWriterConfirmed: true;
+    };
+
+export type DeviceFilesMode = Exclude<DeviceFilesRequest["kind"], "delete">;
 
 type DirectoryEntry = {
   name: string;
@@ -48,7 +59,19 @@ export type DeviceFilesReport =
       | { status: "conflict" | "unsupported" | "unverified" }
     ))
   | {
+      kind: "delete";
+      path: string;
+      status:
+        | "deleted"
+        | "missing"
+        | "not_file"
+        | "invalid_path"
+        | "unsupported"
+        | "unverified";
+    }
+  | {
       kind: "failed";
+      path: string;
       consoleRestored: boolean;
       commandStatus: "accepted" | "unconfirmed" | "not_sent";
       errorCode: string;
@@ -134,6 +157,7 @@ export function parseDeviceFilesReport(
       invalidReport();
     return {
       kind: "failed",
+      path: request.path,
       consoleRestored: value.console === "restored",
       commandStatus: value.commandStatus,
       errorCode: value.errorCode,
@@ -175,6 +199,19 @@ export function parseDeviceFilesReport(
     )
       return { kind: "create", status: value.status };
     return invalidReport();
+  }
+  if (request.kind === "delete") {
+    const { status } = value;
+    if (
+      status !== "deleted" &&
+      status !== "missing" &&
+      status !== "not_file" &&
+      status !== "invalid_path" &&
+      status !== "unsupported" &&
+      status !== "unverified"
+    )
+      return invalidReport();
+    return { kind: "delete", path: request.path, status };
   }
   if (
     value.offset !== request.offset ||

@@ -1627,6 +1627,26 @@ export const en = {
     "MicroPython could not confirm that this mount supports exclusive creation.",
   "workbench.deviceFiles.create.unverified":
     "The write could not be verified. Read the device path before trying again.",
+  "workbench.deviceFiles.deleteEntry": "Delete {name}",
+  "workbench.deviceFiles.deleteTitle": "Delete device file",
+  "workbench.deviceFiles.deleteDevice": "Remove this file from {device}.",
+  "workbench.deviceFiles.deletePath": "Re-enter the device path",
+  "workbench.deviceFiles.deleteReady":
+    "The MicroPython REPL is idle and other file writers have stopped.",
+  "workbench.deviceFiles.deleteConfirm": "Delete file",
+  "workbench.deviceFiles.deleteCheck":
+    "List the directory to check its current contents before trying again.",
+  "workbench.deviceFiles.delete.deleted":
+    "Deleted {path} and verified its absence.",
+  "workbench.deviceFiles.delete.missing": "{path} was already absent.",
+  "workbench.deviceFiles.delete.not_file":
+    "{path} is no longer a regular file.",
+  "workbench.deviceFiles.delete.invalid_path":
+    "FAT cannot confirm the spelling of {path}. Select the name shown in the directory.",
+  "workbench.deviceFiles.delete.unsupported":
+    "MicroPython could not confirm a supported mount for {path}.",
+  "workbench.deviceFiles.delete.unverified":
+    "Deletion of {path} is unverified. Check the directory before trying again.",
   "workbench.deviceFiles.path": "Device path",
   "workbench.deviceFiles.parent": "Parent",
   "workbench.deviceFiles.offset": "Byte offset",
