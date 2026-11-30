@@ -112,6 +112,17 @@
 .workbench-icon-button:disabled {
   pointer-events: auto;
 }
+:where(
+    .workbench-connection,
+    .workbench-receive-toolbar,
+    .workbench-compose-toolbar
+  )
+  .workbench-icon-button:is(
+    [data-variant="ghost"],
+    [data-variant="secondary"]
+  ):not(:focus-visible) {
+  border-color: var(--ui-outline-border, var(--border));
+}
 /* 图标说明及其定位外层只展示提示，不遮挡下方可操作控件。 */
 .workbench-icon-tooltip,
 [data-radix-popper-content-wrapper]:has(> .workbench-icon-tooltip) {
