@@ -19,6 +19,8 @@ pnpm app:dev
 
 `pnpm dev` 仅预览界面。实际设备使用 `pnpm app:dev`，浏览器走[桌面配对](./docs/development.md#浏览器访问)。缺少 `dist`、环境缺项或 Host 不匹配见[启动与排障](./docs/development.md#环境与启动)。
 
+维护独立市场目录时，在仓库根目录运行 `git submodule update --init -- marketplace`，再进入 `marketplace/`。 [市场维护入口](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/README.md)
+
 用 `pnpm app:build` 构建安装包，Windows 便携包用 `pnpm app:portable`。产物与签名见[构建与发布](./docs/development.md#构建与发布)。
 
 ## 许可与安全

@@ -31,7 +31,7 @@ Linux 打包保留 SONAME 链接、模式和摘要。Tauri 的 Debian 数据归�
 
 准备器成功后会输出 JSON。`resources` 是含 `runtime/` 的资源根，不是 Node 可执行文件所在目录。运行[原生包测试](../../docs/acceptance.md#签名运行时与-sdk)时将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向该根的绝对路径；此变量供测试夹具使用，不是产品查找系统 Node 的开关。
 
-以下占位符替换为本机 target、待检查的资源根和同一 target 的 probe 路径。使用默认 target-dir 和下列显式 `--target` 时，probe 在 `src-tauri/target/<triple>/debug/examples/`（Windows 带 `.exe`）。传准备器输出检查的是暂存布局，传最终构建资源根才检查该构建。
+探针只运行本机 target。`--resources` 和 `--probe` 都必须指向项目目录内的路径。要检查项目外的安装树，先保留目录与符号链接结构复制资源到项目内。以下占位符替换为本机 target、待检查的资源根和相同目标的 probe 路径。使用默认 target-dir 和下列显式 `--target` 时，probe 在 `src-tauri/target/<triple>/debug/examples/`（Windows 带 `.exe`）。传准备器输出检查的是暂存布局，传最终构建资源根才检查该构建。
 
 ```sh
 cargo build --locked -p serial-workbench-host --example node_runtime_probe --target <triple>

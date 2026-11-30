@@ -754,10 +754,11 @@
   </head>
   <body>
     <main class="viewer">
+      <noscript>此页面需要 JavaScript 才能切换界面草稿。</noscript>
       <header class="view-head">
         <div>
           <h1 id="viewer-title">串口工作台界面草稿</h1>
-          <p id="viewer-note">示例数据，用于核对界面结构与预留位置</p>
+          <p id="viewer-note">使用合成数据。操作仅影响当前预览，刷新重置。</p>
         </div>
         <div class="preview-options">
           <label
@@ -1311,7 +1312,10 @@
           title: ["设备文件与烧录", "Device files and flashing"],
           group: "工作台",
           mode: "tool",
-          target: ["COM7 · ESP32", "COM7 · ESP32"],
+          target: [
+            "COM7 · ESP32 · 通用配方入口规划",
+            "COM7 · ESP32 · Planned recipe workflow",
+          ],
           fields: [
             [
               ["目标固件", "Firmware"],
@@ -1499,7 +1503,7 @@
           fields: [
             [
               ["工程文件", "Experiment file"],
-              ["thermal-bench.swexp", "thermal-bench.swexp"],
+              ["thermal-bench.json", "thermal-bench.json"],
             ],
             [
               ["包含内容", "Included"],
@@ -1635,14 +1639,20 @@
             ],
           ],
           action: ["启动自检", "Run self-test"],
-          receipt: ["已比较 256 B · 误码 0 B", "256 bytes compared · 0 errors"],
+          receipt: [
+            "已比较 2,048 位 · 误码 0 位",
+            "2,048 bits compared · 0 bit errors",
+          ],
         },
         {
           id: "waveform",
           title: ["UART 波形与仪器", "UART waveform and instruments"],
           group: "工作台",
           mode: "waveform",
-          target: ["COM7 · 离线波形", "COM7 · Offline waveform"],
+          target: [
+            "COM7 · 离线波形 · 仪器联动待接入",
+            "COM7 · Offline waveform · Instrument integration planned",
+          ],
           fields: [
             [
               ["样本文件", "Sample file"],
@@ -1736,7 +1746,7 @@
             ],
             [
               ["一次性码", "One-time code"],
-              ["002 271", "002 271"],
+              ["未生成", "Not generated"],
             ],
             [
               ["请求来源", "Request source"],
@@ -1745,8 +1755,8 @@
           ],
           action: ["生成配对码", "Generate pairing code"],
           receipt: [
-            "码仅用于本次打开的配对会话",
-            "Code belongs to this pairing session",
+            "生成后取得单次配对凭据",
+            "Generate a single-use pairing credential",
           ],
         },
         {
@@ -1864,8 +1874,8 @@
             [
               ["文件位置", "Data directory"],
               [
-                "C:\\Users\\Operator\\AppData\\Roaming\\SerialWorkbench",
-                "C:\\Users\\Operator\\AppData\\Roaming\\SerialWorkbench",
+                "%APPDATA%\\io.github.yanchao001.serialworkbench",
+                "%APPDATA%\\io.github.yanchao001.serialworkbench",
               ],
             ],
             [
@@ -2038,21 +2048,22 @@
           .replaceAll('"', "&quot;");
       }
 
+      function availableModes(draft) {
+        const values = { ...modes };
+        if (draft.group !== "工作台" && draft.id !== "plugin-view") {
+          delete values.readonly;
+          delete values.revoked;
+        }
+        if (draft.id === "transfer" || draft.id === "task") {
+          Object.assign(values, taskModes);
+        }
+        return values;
+      }
+
       function modeFor(draft = byId.get(state.area)) {
-        const mode = state.mode;
-        if (
-          (mode === "readonly" || mode === "revoked") &&
-          draft.group !== "工作台" &&
-          draft.id !== "plugin-view"
-        )
-          return "normal";
-        if (
-          Object.hasOwn(taskModes, mode) &&
-          draft.id !== "transfer" &&
-          draft.id !== "task"
-        )
-          return "normal";
-        return mode;
+        return Object.hasOwn(availableModes(draft), state.mode)
+          ? state.mode
+          : "normal";
       }
 
       function isUnavailable(draft) {
@@ -2336,7 +2347,7 @@
         );
       }
 
-      function rawTable(different = false) {
+      function rawTable({ different = false, rxOnly = false } = {}) {
         return table(
           ["字节流", "Byte stream"],
           [
@@ -2347,9 +2358,9 @@
           ],
           [
             ["13:40:12.224", "RX", "00000000", "00 FE 23 FF"],
-            ["13:40:12.312", "TX", "00000004", "FE 23"],
-            ["13:40:12.335", "RX", "00000006", different ? "A4" : "A5"],
-            ["13:40:12.478", "RX", "00000007", "AA 55 02 01 26"],
+            ...(rxOnly ? [] : [["13:40:12.312", "TX", "00000000", "FE 23"]]),
+            ["13:40:12.335", "RX", "00000004", different ? "A4" : "A5"],
+            ["13:40:12.478", "RX", "00000005", "AA 55 02 01 26"],
           ],
           1,
         );
@@ -2541,7 +2552,7 @@
               ["温度字段", "Temperature field"],
               ["候选校验", "Checksum candidate"],
             ],
-            experiment: ["thermal-bench.swexp", "capture.swbc"],
+            experiment: ["thermal-bench.json", "capture.swbc"],
             plugin: [
               ["串口字段图表", "Serial field charts"],
               ["串口终端", "Serial terminal"],
@@ -2693,9 +2704,9 @@
             headingMarkup +
             fields(draft) +
             '<div class="two-source"><div><h3>COM7</h3>' +
-            rawTable() +
+            rawTable({ rxOnly: true }) +
             "</div><div><h3>Virtual Echo</h3>" +
-            rawTable(true) +
+            rawTable({ different: true, rxOnly: true }) +
             "</div></div>" +
             feedback(draft)
           );
@@ -2912,12 +2923,7 @@
         const pageNav =
           draft.id === "native"
             ? '<p class="subtle">' +
-              esc(
-                tr(
-                  "示例窗口由系统呈现",
-                  "Example displayed by the operating system",
-                ),
-              ) +
+              esc(tr("模拟系统窗口", "Simulated system window")) +
               "</p>"
             : '<div class="filters"><label><span class="sr-only">' +
               esc(text(title)) +
@@ -3070,15 +3076,7 @@
       }
 
       function updateModeControl() {
-        const values =
-          state.area === "transfer" || state.area === "task"
-            ? { ...modes, ...taskModes }
-            : modes;
-        options(
-          controls.mode,
-          values,
-          Object.hasOwn(values, state.mode) ? state.mode : "normal",
-        );
+        options(controls.mode, availableModes(byId.get(state.area)), modeFor());
       }
 
       function renderControls() {
@@ -3089,8 +3087,8 @@
           "Serial Workbench wireframes",
         );
         document.querySelector("#viewer-note").textContent = tr(
-          "示例数据，用于核对界面结构与预留位置",
-          "Sample data for reviewing interface layout and placement",
+          "使用合成数据。操作仅影响当前预览，刷新重置。",
+          "Uses sample data. Changes stay in this preview and reset on reload.",
         );
         const labels = {
           area: ["功能区", "Area"],
@@ -3315,8 +3313,8 @@
           resultTarget.textContent =
             draft.id === "library" && state.commandChanged && mode === "normal"
               ? tr(
-                  "样例命令已保存，可重新打开查看正文。",
-                  "Sample command saved. Reopen it to inspect the body.",
+                  "样例正文已应用到当前预览。",
+                  "Sample command applied to this preview.",
                 )
               : tr("示例回执 · ", "Sample receipt · ") + message(draft, true);
       });

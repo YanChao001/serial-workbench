@@ -35,7 +35,7 @@ Windows 10 22H2 仍是产品验收目标，普通 EOL 环境记录为「产品�
 
 ### 全新离线环境与 Linux libatomic
 
-Windows 安装包的离线验收必须含 WebView2 缺失场景，采用 Tauri 的 [`offlineInstaller`](https://v2.tauri.app/distribute/windows-installer/#offline-installer)方式随安装器提供 Evergreen 完整安装程序，并锁定来源/hash/许可；在线 bootstrapper 不能满足这项验收。便携 ZIP 保持依赖系统 WebView2，并随包提供离线部署材料和检测说明；缺失时从原生启动入口给出安装指引。WebView2 的版本、签名、安装结果按 [Microsoft 离线部署流程](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)记录。
+Windows 安装包的离线验收必须含 WebView2 缺失场景，采用 Tauri 的 [`offlineInstaller`](https://v2.tauri.app/distribute/windows-installer/#offline-installer)方式随安装器提供 Evergreen 完整安装程序，并锁定来源、摘要与许可。仓库的普通打包配置使用 Tauri 默认的 `downloadBootstrapper`。离线验收候选须显式设置 `bundle.windows.webviewInstallMode.type` 为 `offlineInstaller`，记录生效配置及安装器 SHA-256，再在未安装 WebView2 的独立 Windows 环境断网实装。便携 ZIP 保持依赖系统 WebView2，并随包提供离线部署材料和检测说明；缺失时从原生启动入口给出安装指引。WebView2 的版本、签名、安装结果按 [Microsoft 离线部署流程](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)记录。 [Tauri 默认模式](https://v2.tauri.app/distribute/windows-installer/#downloaded-bootstrapper)
 
 官方 Linux Node 依赖 `libatomic`，发行包随带私有库以支持离线安装。 [Node 官方二进制说明](https://github.com/nodejs/node/blob/v26.13.0/BUILDING.md#official-binary-platforms-and-toolchains)
 

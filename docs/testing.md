@@ -49,11 +49,9 @@ verify 的步骤见 [verify.mjs](../scripts/verify.mjs)，日志写入 `.cache/v
 
 输入性能排查时，设置 `SWB_TEST_COMPOSER_PERF=1` 并运行 `pnpm test:ui e2e/browser/composer-input-latency.spec.ts --workers=1`。诊断在 4 倍 CPU 降速下分别记录连续按键和大段插入从 `input` 事件到动画帧回调的样本，报告达到 100 毫秒参考值的次数。设置 `SWB_TEST_COMPOSER_NATIVE_CONTROL=1` 可同时采集原生文本框对照。100 毫秒参考值只用于诊断，T06 按固定负载和阶段预算验收。 [长草稿用例](../e2e/browser/composer-input-latency.spec.ts)
 
-## 桌面边界
+### 无头浏览器
 
-日常 UI 使用无头浏览器。真实应用窗口、测试 exe、原生截图和安装器测试仅在独立 CI/虚拟机或用户安排的前台时段运行；隐藏子进程控制台不能阻止 GUI 抢占焦点。
-
-`pnpm e2e:build` 只构建测试程序；`pnpm test:installer --interactive` 会启动原生测试 exe，也遵守此前台边界。
+新环境先安装 Chromium headless shell，再运行日常 UI 检查。
 
 ```sh
 pnpm exec playwright install --only-shell chromium
@@ -61,6 +59,10 @@ pnpm test:ui
 ```
 
 此入口构建生产 `dist-web/` 并运行 `e2e/browser/`，检查子路径资源、工作台/设置、键盘、无障碍、CSP 与运行时错误。视觉改动按 [GUI 验收与证据](./gui-design.md#验收与证据)对照宽窄草稿，核对中英、明暗、透明背景、减少动效、窄窗口和焦点，实际查看代表性生成截图。
+
+## 桌面边界
+
+真实应用窗口、测试 exe、原生截图和安装器测试仅在独立 CI、虚拟机或用户安排的前台时段运行。隐藏子进程控制台不能阻止 GUI 抢占焦点。`pnpm e2e:build` 只构建测试程序。`pnpm test:installer --interactive` 会启动原生测试 exe，适用同一前台边界。
 
 实际窗口的构建、运行和证据保留见[原生桌面验收](./acceptance.md#原生桌面)。
 
@@ -119,9 +121,9 @@ Wayland 作业在构建前用 `python3 -B e2e/wayland-desktop.test.py` 验证观
 
 工作区测试已经构建 Host、CLI、MCP 和默认示例。按 `compiler-artifact` 核对路径与目标特性后复用，保留测试范围和负载。[Cargo 测试目标选择](https://doc.rust-lang.org/cargo/commands/cargo-test.html#target-selection)
 
-固定运行时的探针和三个参考包签名工具使用同一 Cargo 包和运行时镜像。四个入口在一次调用构建，后续从原路径执行探针与签名。
+固定运行时的探针和终端、图表、自动化、MDF4 四个签名工具使用同一 Cargo 包和运行时镜像。五个入口在一次调用构建，后续从原路径执行探针与签名。
 
-完整模式将 Linux x64 的 `verified_backend_` 用例放在独立必跑作业。该作业按同一候选验签并准备固定运行时，串行执行原筛选范围，保存候选 SHA、完整测试输出、运行时收据和失败夹具。Ubuntu Rust 作业仍覆盖 workspace、离线六场景和 600 秒负载，并在同次未签名构建上验证运行时安装布局及三个签名参考包。两个作业均须通过，单项断言和原 60 分钟作业上限继续适用。
+完整模式将 Linux x64 的 `verified_backend_` 用例放在独立必跑作业。该作业按同一候选验签并准备固定运行时，串行执行原筛选范围，保存候选 SHA、完整测试输出、运行时收据和失败夹具。Ubuntu Rust 作业仍覆盖 workspace、离线六场景和 600 秒负载，并在同次未签名构建上验证运行时安装布局及终端、图表、自动化和 MDF4 四个签名参考包。两个作业均须通过，单项断言和原 60 分钟作业上限继续适用。
 
 Linux 签名后台作业在完成固定运行时校验后保存完整归档，Ubuntu Rust 作业在未签名构建前可从同一锁定清单键恢复这些文件。两边都按签名、长度和摘要重新验证，部分下载与失败文件由原诊断步骤保留。
 
@@ -133,7 +135,7 @@ Linux 签名后台作业在完成固定运行时校验后保存完整归档，Ub
 
 期限内的事件可能在下一次轮询才被读到。边界用例固定事件源时间，单独控制观察进度，核对最后一次读取和完整来源。真实运行再验证跨进程接线及结果一致性。
 
-Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑[真实配对工作台专项](./acceptance.md#真实配对工作台专项)。Git Bash 以 `cygpath` 转换运行器临时路径供 Cargo 与 Node 共用。日志、截图和原始回执留在该目录，CI 分别报告进程失败和收据缺失。按住连发的 Host、浏览器两份回执均存在且用例通过后，作业摘要记录候选提交、两笔 Raw 写入、精确回显和松手停写。
+Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑文件交接、实验包交换、字符重映射和按住连发。MicroPython 设备文件按表中命令单独复验。 [真实配对工作台专项](./acceptance.md#真实配对工作台专项)Git Bash 以 `cygpath` 转换运行器临时路径供 Cargo 与 Node 共用。日志、截图和原始回执留在该目录，CI 分别报告进程失败和收据缺失。按住连发的 Host、浏览器两份回执均存在且用例通过后，作业摘要记录候选提交、两笔 Raw 写入、精确回显和松手停写。
 
 ## 依赖审计
 
