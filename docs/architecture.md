@@ -397,6 +397,14 @@ FAT 路径段末尾的空格与点存在多种解析结果，删除拒绝这类�
 
 实际配对场景中，Raw 观察和工具授权查询会与文件任务争用 Host 请求容量。设备文件动作在收到 `HOST_BUSY` 时，每次 SDK 请求允许最多两秒重取同一游标、同一操作状态或同一子动作意图。Node SDK 保留未确认接纳的子键，Host 对同键同参返回原接纳，串口片段仍由原先的子操作写入一次。原设备动作、REPL 执行分隔符和删除结果继续按实际回执结算。超出等待预算、授权变化和其他错误结束原任务。 [子动作键与接纳证据](../crates/host/src/node_actions/task_tx_identity_tests.rs)
 
+### Windows esptool 单固件烧录（XFER-07）
+
+首个配方沿用 `session.toolHandoff` 的可信市场包、当前本机操作者、会话代次和 AUTO-18 独占交还。包声明 `esptool` 工具，Windows x64 Host 核对 Espressif 5.7.0 官方独立程序的确切摘要。验收包可在本地由已校验的官方归档组装并签名。正式市场发布另行落实 `GPL-2.0-or-later` 的分发义务，主程序和仓库不含该程序。放开 PATH 搜索、本地任意可执行路径或裸命令参数会绕开现有执行信任，首版采用固定配方与已验安装。 [官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [许可证元数据](https://github.com/espressif/esptool/blob/v5.7.0/pyproject.toml#L3-L40)
+
+调用方提交已授权的固件文件引用和字节偏移，确认实际涉及的完整 4 KiB 扇区。Host 在关闭会话前把已证明的固件与官方程序放入 profile 私有临时目录，执行离线版本探测并复核授权。写入使用当前独占串口的枚举地址和固定的单文件参数，子进程使用受控配置。烧录程序的 PyInstaller 引导进程与实际程序同属 Host 的 Job，退出前保持端口预留。其他工具沿用原单进程约束。 [写入与扇区范围](https://github.com/espressif/esptool/blob/v5.7.0/docs/en/esptool/basic-commands.rst#L9-L55) · [工具配置](https://github.com/espressif/esptool/blob/v5.7.0/esptool/config.py#L25-L43)
+
+有界输出供阶段和百分比解析，烧录回执持久化固件摘要、写入范围、校验和进程实际结果。零退出与独立校验消息同时成立时记录写入已校验。缺少校验消息单独显示，非零退出、取消和端口无法重开分别保留证据。取消不重试也不回滚，退出未能确认时保留端口占用。Windows 软件验收覆盖官方版本探测、固定参数、进度、失效复核和资源交还。真板验收再核对下载模式、烧录后的启动、失败取消和串口身份。 [上游写入校验](https://github.com/espressif/esptool/blob/v5.7.0/esptool/cmds.py#L1686-L1825)
+
 ### ZMODEM 单次自动接收（XFER-01）
 
 用户先选择单个保存位置和可选前缀，再启动等待。Host 在接纳时固定当前会话代次、Raw 水位及两项文件授权。签名任务在 60 秒内只读后续 RX，识别分片后具有有效校验的 ZRQINIT。等待期间继续允许该会话的普通收发。命中后由原操作申请独占租约，接续同一目标的接收与续传，批次结束后退出。 [Forsberg ZMODEM 参考](https://techheap.packetizer.com/communications/modems/zmodem8.html)

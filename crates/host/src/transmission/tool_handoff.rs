@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     auth::AuthService,
     device::sessions::ReservedToolPort,
+    files::FileService,
     node_packages::{
         NodePackageInstaller, NodePackageLimits, NodePackageSources, VerifiedExternalTool,
         VerifiedNodePackageSource,
@@ -18,6 +19,7 @@ struct ToolAuthority {
     target: Target,
     instance_epoch: U64,
     params: ToolHandoffParams,
+    files: FileService,
 }
 
 impl ToolAuthority {
@@ -29,6 +31,10 @@ impl ToolAuthority {
         self.auth.require_control(&self.actor)?;
         self.auth
             .require(&self.actor, "auth.manage", &self.target)?;
+        if let Some(esptool) = &self.params.esptool {
+            self.files
+                .require_reference(&esptool.source_ref, &self.actor, "content.read")?;
+        }
         let identity = self.store.identity()?;
         if identity.host_id != self.target.host_id || identity.instance_epoch != self.instance_epoch
         {
@@ -70,9 +76,79 @@ impl ToolAuthority {
 struct PreparedTool {
     authority: ToolAuthority,
     tool: VerifiedExternalTool,
+    plan: ToolPlan,
     source: VerifiedNodePackageSource,
     handoff: ReservedToolPort,
     deadline: Instant,
+}
+
+enum ToolPlan {
+    Legacy,
+    #[cfg(windows)]
+    Esptool(Box<super::esptool::PreparedFlash>),
+}
+
+impl ToolPlan {
+    fn prepare(
+        authority: &ToolAuthority,
+        tool: &VerifiedExternalTool,
+        deadline: Instant,
+        cancel: &AtomicBool,
+    ) -> HostResult<Self> {
+        let Some(params) = &authority.params.esptool else {
+            return Ok(Self::Legacy);
+        };
+        #[cfg(windows)]
+        {
+            if authority.params.tool_id.as_str() != super::esptool::TOOL_ID {
+                return Err(invalid());
+            }
+            let flash = super::esptool::PreparedFlash::prepare(
+                tool,
+                params,
+                &authority.files,
+                &authority.actor,
+                authority.store.profile(),
+                deadline,
+                cancel,
+            )?;
+            Ok(Self::Esptool(Box::new(flash)))
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (tool, params, deadline, cancel);
+            Err(HostError::new(
+                "UNSUPPORTED_CAPABILITY",
+                "esptool support requires Windows x64",
+            ))
+        }
+    }
+
+    fn receipt(&self) -> Option<EsptoolFlashResult> {
+        match self {
+            Self::Legacy => None,
+            #[cfg(windows)]
+            Self::Esptool(flash) => Some(flash.receipt()),
+        }
+    }
+
+    fn run(
+        &mut self,
+        tool: &VerifiedExternalTool,
+        locator: &str,
+        deadline: Instant,
+        cancel: &AtomicBool,
+        #[cfg_attr(not(windows), allow(unused_variables))] progress: impl FnMut(u64),
+    ) -> HostResult<u32> {
+        match self {
+            Self::Legacy => tool.run(locator, deadline, cancel),
+            #[cfg(windows)]
+            Self::Esptool(flash) => {
+                tool.check_locator(locator)?;
+                flash.run(locator, deadline, cancel, progress)
+            }
+        }
+    }
 }
 
 impl TransmissionService {
@@ -92,10 +168,15 @@ impl TransmissionService {
             target: accepted.call.target.clone(),
             instance_epoch: accepted.call.instance_epoch,
             params,
+            files: FileService::new(
+                self.devices.inner.store.clone(),
+                self.devices.inner.auth.clone(),
+                self.devices.inner.identity.clone(),
+            ),
         };
         let grant = authority.clone();
         let cancel = token.cancelled.clone();
-        let (tool, source) = blocking(move || {
+        let (tool, source, plan) = blocking(move || {
             let source = grant.require_current(None, true)?;
             let installer = NodePackageInstaller::new(grant.store.clone(), grant.store.profile())?;
             let mut limits = NodePackageLimits::default();
@@ -116,7 +197,8 @@ impl TransmissionService {
                     "The verified tool is outside the resolved installation context",
                 ));
             }
-            Ok((tool, source))
+            let plan = ToolPlan::prepare(&grant, &tool, deadline, &cancel)?;
+            Ok((tool, source, plan))
         })
         .await?;
         let handoff = self
@@ -130,6 +212,7 @@ impl TransmissionService {
         Ok(PreparedTool {
             authority,
             tool,
+            plan,
             source,
             handoff,
             deadline,
@@ -178,7 +261,13 @@ impl TransmissionService {
                 Self::release_handoff_gate(token, runtime);
             }
             let unknown = !still_open && !session.cleanup_confirmed().unwrap_or(false);
-            return Ok(tool_completion(None, None, unknown, Some(error)));
+            return Ok(tool_completion(
+                None,
+                None,
+                prepared.plan.receipt(),
+                unknown,
+                Some(error),
+            ));
         }
         let stop = if token.cancelled.load(Ordering::SeqCst) {
             Some(cancelled())
@@ -189,7 +278,13 @@ impl TransmissionService {
         };
         if let Some(error) = stop {
             return Ok(self
-                .finish_tool_handoff(accepted, &prepared.handoff, None, Some(error))
+                .finish_tool_handoff(
+                    accepted,
+                    &prepared.handoff,
+                    None,
+                    prepared.plan.receipt(),
+                    Some(error),
+                )
                 .await);
         }
         let locator = match self
@@ -202,7 +297,15 @@ impl TransmissionService {
             .await
         {
             Ok(locator) => locator,
-            Err(error) => return Ok(tool_completion(None, None, false, Some(error))),
+            Err(error) => {
+                return Ok(tool_completion(
+                    None,
+                    None,
+                    prepared.plan.receipt(),
+                    false,
+                    Some(error),
+                ));
+            }
         };
 
         let authority = prepared.authority.clone();
@@ -222,7 +325,22 @@ impl TransmissionService {
                         prepared.tool.size().get(),
                         prepared.tool.sha256().as_str(),
                     );
-                    prepared.tool.run(&locator, prepared.deadline, &cancel)
+                    prepared.plan.run(
+                        &prepared.tool,
+                        &locator,
+                        prepared.deadline,
+                        &cancel,
+                        |percent| {
+                            let _ = prepared.authority.store.record_progress(
+                                &operation_id,
+                                &Progress {
+                                    completed: U64::from(percent),
+                                    total: Some(U64::from(100)),
+                                    unit: "percent".into(),
+                                },
+                            );
+                        },
+                    )
                 });
             if !result
                 .as_ref()
@@ -230,7 +348,7 @@ impl TransmissionService {
             {
                 prepared.handoff.confirm_tool_exit();
             }
-            Ok((prepared.handoff, result))
+            Ok((prepared.handoff, prepared.plan.receipt(), result))
         });
         tokio::pin!(work);
         let mut checks = tokio::time::interval(Duration::from_millis(250));
@@ -250,11 +368,24 @@ impl TransmissionService {
                 }
             }
         };
-        let (handoff, outcome) = match outcome {
+        let (handoff, esptool, outcome) = match outcome {
             Ok(outcome) => outcome,
-            Err(error) => return Ok(tool_completion(None, None, true, Some(error))),
+            Err(error) => return Ok(tool_completion(None, None, None, true, Some(error))),
         };
         let (code, error) = match outcome {
+            Ok(0)
+                if esptool
+                    .as_ref()
+                    .is_some_and(|receipt| !receipt.write_verified) =>
+            {
+                (
+                    Some(0),
+                    Some(HostError::new(
+                        "TOOL_WRITE_UNVERIFIED",
+                        "esptool completed without confirming the written data",
+                    )),
+                )
+            }
             Ok(0) => (Some(0), None),
             Ok(code) => (
                 Some(code),
@@ -264,7 +395,7 @@ impl TransmissionService {
                 )),
             ),
             Err(error) if error.code == "TOOL_EXIT_UNCONFIRMED" => {
-                return Ok(tool_completion(None, None, true, Some(error)));
+                return Ok(tool_completion(None, None, esptool, true, Some(error)));
             }
             Err(error) if error.code == "CANCELLED" => {
                 (None, Some(authorization_error.unwrap_or(error)))
@@ -272,7 +403,7 @@ impl TransmissionService {
             Err(error) => (None, Some(error)),
         };
         Ok(self
-            .finish_tool_handoff(accepted, &handoff, code, error)
+            .finish_tool_handoff(accepted, &handoff, code, esptool, error)
             .await)
     }
 
@@ -281,6 +412,7 @@ impl TransmissionService {
         accepted: &AcceptedCall,
         handoff: &ReservedToolPort,
         code: Option<u32>,
+        mut esptool: Option<EsptoolFlashResult>,
         mut error: Option<HostError>,
     ) -> Completion {
         let reopened = if self.quiescing.load(Ordering::SeqCst) {
@@ -302,17 +434,21 @@ impl TransmissionService {
         let reopened = match reopened {
             Ok(opened) => Some(opened),
             Err(failure) => {
+                if let Some(receipt) = &mut esptool {
+                    receipt.reopen_error_code = Some(failure.code.clone());
+                }
                 error.get_or_insert(failure);
                 None
             }
         };
-        tool_completion(code, reopened, false, error)
+        tool_completion(code, reopened, esptool, false, error)
     }
 }
 
 fn tool_completion(
     exit_code: Option<u32>,
     reopened: Option<OpenResult>,
+    esptool: Option<EsptoolFlashResult>,
     ownership_unconfirmed: bool,
     error: Option<HostError>,
 ) -> Completion {
@@ -333,6 +469,7 @@ fn tool_completion(
             exit_code,
             reopened,
             ownership_unconfirmed,
+            esptool,
         }),
         error,
     }
@@ -345,7 +482,7 @@ fn tool_permission_denied() -> HostError {
     )
 }
 
-fn tool_deadline() -> HostError {
+pub(super) fn tool_deadline() -> HostError {
     HostError::new(
         "LIMIT_EXCEEDED",
         "The external tool handoff reached its deadline",

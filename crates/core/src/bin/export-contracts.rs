@@ -400,12 +400,36 @@ fn fixtures() -> Result<Fixtures, Box<dyn Error>> {
         "timeoutMs": "2000"
     });
     f.add::<ToolHandoffParams>("tool-handoff", handoff.clone(), true)?;
+    let firmware = json!({"hostId":"host","kind":"file","id":"firmware","revision":"1"});
+    let mut esptool = handoff.clone();
+    esptool["toolId"] = json!("esptool");
+    esptool["esptool"] = json!({
+        "sourceRef": firmware,
+        "offset": 65536,
+        "confirmedEraseStart": 65536,
+        "confirmedEraseEnd": 69632
+    });
+    f.add::<ToolHandoffParams>("tool-handoff-esptool", esptool.clone(), true)?;
+    esptool["esptool"]["args"] = json!(["--erase-all"]);
+    f.add::<ToolHandoffParams>("tool-handoff-esptool-raw-args", esptool, false)?;
     let mut handoff_extra = handoff;
     handoff_extra["executablePath"] = json!("unsigned.exe");
     f.add::<ToolHandoffParams>("tool-handoff-local-path", handoff_extra, false)?;
     f.add::<ActionResult>(
         "tool-handoff-receipt",
         json!({"kind":"tool_handoff","value":{"exitCode":0,"ownershipUnconfirmed":false}}),
+        true,
+    )?;
+    f.add::<ActionResult>(
+        "tool-handoff-esptool-receipt",
+        json!({
+            "kind":"tool_handoff",
+            "value":{"exitCode":0,"ownershipUnconfirmed":false,"esptool":{
+                "sourceRef":firmware, "firmwareSha256":"b".repeat(64), "offset":65536,
+                "byteLength":1024,"eraseStart":65536,"eraseEnd":69632,
+                "processStarted":true,"writeVerified":true
+            }}
+        }),
         true,
     )?;
     for key in ["requestContext", "instanceEpoch", "revealTarget"] {
@@ -1935,6 +1959,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         OpenResult,
         ToolHandoffParams,
         ToolHandoffResult,
+        EsptoolFlashParams,
+        EsptoolFlashResult,
         TransformReference,
         TxDispatchWindow,
         TxParams,

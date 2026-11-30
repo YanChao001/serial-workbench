@@ -106,6 +106,7 @@ impl SignedHandoffFixture {
             archive_sha256: self.archive_sha256.clone(),
             tool_id: self.tool_id.clone(),
             timeout_ms: DurationMs::try_from(U64::from(timeout_ms)).unwrap(),
+            esptool: None,
         }
     }
 

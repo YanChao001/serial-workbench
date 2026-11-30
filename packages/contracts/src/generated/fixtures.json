@@ -1390,6 +1390,29 @@
       }
     },
     {
+      "name": "tool-handoff-esptool-raw-args",
+      "schema": "ToolHandoffParams",
+      "value": {
+        "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "esptool": {
+          "args": ["--erase-all"],
+          "confirmedEraseEnd": 69632,
+          "confirmedEraseStart": 65536,
+          "offset": 65536,
+          "sourceRef": {
+            "hostId": "host",
+            "id": "firmware",
+            "kind": "file",
+            "revision": "1"
+          }
+        },
+        "expectedInstallRevision": "1",
+        "packageId": "example.serial-tool",
+        "timeoutMs": "2000",
+        "toolId": "esptool"
+      }
+    },
+    {
       "name": "tool-handoff-local-path",
       "schema": "ToolHandoffParams",
       "value": {
@@ -12809,11 +12832,59 @@
       }
     },
     {
+      "name": "tool-handoff-esptool",
+      "schema": "ToolHandoffParams",
+      "value": {
+        "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "esptool": {
+          "confirmedEraseEnd": 69632,
+          "confirmedEraseStart": 65536,
+          "offset": 65536,
+          "sourceRef": {
+            "hostId": "host",
+            "id": "firmware",
+            "kind": "file",
+            "revision": "1"
+          }
+        },
+        "expectedInstallRevision": "1",
+        "packageId": "example.serial-tool",
+        "timeoutMs": "2000",
+        "toolId": "esptool"
+      }
+    },
+    {
       "name": "tool-handoff-receipt",
       "schema": "ActionResult",
       "value": {
         "kind": "tool_handoff",
         "value": {
+          "exitCode": 0,
+          "ownershipUnconfirmed": false
+        }
+      }
+    },
+    {
+      "name": "tool-handoff-esptool-receipt",
+      "schema": "ActionResult",
+      "value": {
+        "kind": "tool_handoff",
+        "value": {
+          "esptool": {
+            "byteLength": 1024,
+            "eraseEnd": 69632,
+            "eraseStart": 65536,
+            "firmwareSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "offset": 65536,
+            "processStarted": true,
+            "sourceRef": {
+              "hostId": "host",
+              "id": "firmware",
+              "kind": "file",
+              "revision": "1"
+            },
+            "writeVerified": true
+          },
           "exitCode": 0,
           "ownershipUnconfirmed": false
         }

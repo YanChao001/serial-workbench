@@ -72,7 +72,13 @@ impl VerifiedExternalTool {
         cancel: &AtomicBool,
     ) -> HostResult<u32> {
         self.check_locator(locator)?;
-        windows::run(self.path(), locator, deadline, cancel)
+        windows::run(
+            self.path(),
+            &[std::ffi::OsStr::new(locator)],
+            None,
+            deadline,
+            cancel,
+        )
     }
 
     #[cfg(not(windows))]
@@ -143,9 +149,13 @@ impl NodePackageInstaller {
 }
 
 #[cfg(windows)]
+pub(crate) use windows::{ObservedOutput, ToolOutput, run as run_observed_tool};
+
+#[cfg(windows)]
 mod windows {
     use serial_workbench_core::{HostError, HostResult};
     use std::{
+        ffi::OsStr,
         os::windows::{
             ffi::OsStrExt,
             io::{AsRawHandle, FromRawHandle, OwnedHandle},
@@ -156,7 +166,11 @@ mod windows {
         time::{Duration, Instant},
     };
     use windows_sys::Win32::{
-        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+        Foundation::{
+            ERROR_BROKEN_PIPE, GetLastError, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation,
+            WAIT_OBJECT_0, WAIT_TIMEOUT,
+        },
+        Storage::FileSystem::ReadFile,
         System::{
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
@@ -165,10 +179,14 @@ mod windows {
                 JobObjectExtendedLimitInformation, QueryInformationJobObject,
                 SetInformationJobObject, TerminateJobObject,
             },
+            Pipes::{CreatePipe, PeekNamedPipe},
             Threading::{
                 CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
-                GetExitCodeProcess, PROCESS_INFORMATION, ResumeThread, STARTUPINFOW,
-                TerminateProcess, WaitForSingleObject,
+                DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess,
+                InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION, ResumeThread,
+                STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess,
+                UpdateProcThreadAttribute, WaitForSingleObject,
             },
         },
     };
@@ -177,17 +195,29 @@ mod windows {
     const CLEANUP_BUDGET: Duration = Duration::from_secs(5);
     const STOP_EXIT_CODE: u32 = 0xc000013a;
 
-    pub(super) fn run(
+    pub(crate) enum ToolOutput<'a> {
+        Started,
+        Bytes(&'a [u8]),
+    }
+
+    pub(crate) struct ObservedOutput<'a> {
+        pub(crate) environment: &'a [u16],
+        pub(crate) observe: &'a mut dyn FnMut(ToolOutput<'_>),
+    }
+
+    pub(crate) fn run(
         executable: &Path,
-        locator: &str,
+        args: &[&OsStr],
+        mut output: Option<ObservedOutput<'_>>,
         deadline: Instant,
         cancel: &AtomicBool,
     ) -> HostResult<u32> {
         if let Some(error) = stop_reason(deadline, cancel) {
             return Err(error);
         }
-        let job = job()?;
-        let (process, thread) = spawn_suspended(executable, locator)?;
+        let job = job(if output.is_some() { 2 } else { 1 })?;
+        let environment = output.as_ref().map(|output| output.environment);
+        let (process, thread, pipe) = spawn_suspended(executable, args, environment)?;
         // 首线程未运行，加入 Job 失败时工具还不能打开设备或创建子进程。
         if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process.as_raw_handle()) } == 0 {
             unsafe { TerminateProcess(process.as_raw_handle(), 1) };
@@ -209,16 +239,29 @@ mod windows {
             return Err(start_failed());
         }
         drop(thread);
+        if let Some(output) = &mut output {
+            (output.observe)(ToolOutput::Started);
+        }
 
         loop {
             // 若期限或取消与退出并发，仍保留工具已经产生的真实结果。
-            let reason = match exited(&job, &process) {
+            let completed = exited(&job, &process);
+            if let (Some(pipe), Some(output)) = (&pipe, &mut output)
+                && let Err(error) = pipe.drain(output.observe, completed == Some(true))
+            {
+                stop(&job, &process)?;
+                return Err(error);
+            }
+            let reason = match completed {
                 Some(true) => return exit_code(&process),
                 Some(false) => stop_reason(deadline, cancel),
                 None => Some(result_unavailable()),
             };
             if let Some(error) = reason {
                 let code = stop(&job, &process)?;
+                if let (Some(pipe), Some(output)) = (&pipe, &mut output) {
+                    pipe.drain(output.observe, true)?;
+                }
                 return if code == STOP_EXIT_CODE {
                     Err(error)
                 } else {
@@ -229,7 +272,7 @@ mod windows {
         }
     }
 
-    fn job() -> HostResult<OwnedHandle> {
+    fn job(process_limit: u32) -> HostResult<OwnedHandle> {
         let raw = unsafe { CreateJobObjectW(null(), null()) };
         if raw.is_null() {
             return Err(start_failed());
@@ -239,7 +282,7 @@ mod windows {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags =
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
-        limits.BasicLimitInformation.ActiveProcessLimit = 1;
+        limits.BasicLimitInformation.ActiveProcessLimit = process_limit;
         if unsafe {
             SetInformationJobObject(
                 job.as_raw_handle(),
@@ -254,10 +297,13 @@ mod windows {
         Ok(job)
     }
 
-    fn spawn_suspended(executable: &Path, locator: &str) -> HostResult<(OwnedHandle, OwnedHandle)> {
+    fn spawn_suspended(
+        executable: &Path,
+        args: &[&OsStr],
+        environment: Option<&[u16]>,
+    ) -> HostResult<(OwnedHandle, OwnedHandle, Option<OutputPipe>)> {
         let directory = executable.parent().ok_or_else(start_failed)?;
-        let application: Vec<u16> = executable.as_os_str().encode_wide().collect();
-        if !executable.is_absolute() || application.contains(&0) || application.contains(&34) {
+        if !executable.is_absolute() {
             return Err(start_failed());
         }
         let directory = directory
@@ -265,30 +311,44 @@ mod windows {
             .encode_wide()
             .chain([0])
             .collect::<Vec<_>>();
-        let mut arguments = Vec::from([34]);
-        arguments.extend_from_slice(&application);
-        arguments.extend([34, 32]);
-        arguments.extend(locator.encode_utf16());
-        arguments.push(0);
-        let application = application.into_iter().chain([0]).collect::<Vec<_>>();
-        let environment = [0u16; 2];
-        let startup = STARTUPINFOW {
-            cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+        let application = executable
+            .as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<_>>();
+        let mut arguments = command_line(executable.as_os_str(), args)?;
+        let empty_environment = [0u16; 2];
+        let mut startup = STARTUPINFOEXW {
+            StartupInfo: STARTUPINFOW {
+                cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+                ..Default::default()
+            },
             ..Default::default()
         };
+        let stdio = environment.is_some().then(ChildStdio::create).transpose()?;
+        let mut flags = CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT;
+        if let Some(stdio) = &stdio {
+            flags |= EXTENDED_STARTUPINFO_PRESENT;
+            startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+            startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+            startup.StartupInfo.hStdInput = stdio.input.as_raw_handle();
+            startup.StartupInfo.hStdOutput = stdio.output.as_raw_handle();
+            startup.StartupInfo.hStdError = stdio.output.as_raw_handle();
+            startup.lpAttributeList = stdio.attributes.pointer();
+        }
         let mut process = PROCESS_INFORMATION::default();
-        // 应用路径精确指向安装证明持有的文件。COM 地址已检查，无需 Shell 或选项解析。
+        // 应用路径已固定，继承时仅允许指定的标准输入输出句柄。
         if unsafe {
             CreateProcessW(
                 application.as_ptr(),
                 arguments.as_mut_ptr(),
                 null(),
                 null(),
-                0,
-                CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
-                environment.as_ptr().cast(),
+                stdio.is_some().into(),
+                flags,
+                environment.unwrap_or(&empty_environment).as_ptr().cast(),
                 directory.as_ptr(),
-                &startup,
+                &startup.StartupInfo,
                 &mut process,
             )
         } == 0
@@ -300,8 +360,177 @@ mod windows {
             (
                 OwnedHandle::from_raw_handle(process.hProcess),
                 OwnedHandle::from_raw_handle(process.hThread),
+                stdio.map(|stdio| stdio.pipe),
             )
         })
+    }
+
+    fn command_line(executable: &OsStr, args: &[&OsStr]) -> HostResult<Vec<u16>> {
+        let mut command = Vec::new();
+        for arg in std::iter::once(executable).chain(args.iter().copied()) {
+            let wide: Vec<_> = arg.encode_wide().collect();
+            // 固定配方参数与本机文件路径都无引号，且文件名不以反斜线结束。
+            if wide.contains(&0) || wide.contains(&34) || wide.last() == Some(&92) {
+                return Err(start_failed());
+            }
+            if !command.is_empty() {
+                command.push(32);
+            }
+            command.push(34);
+            command.extend(wide);
+            command.push(34);
+        }
+        command.push(0);
+        Ok(command)
+    }
+
+    struct OutputPipe(OwnedHandle);
+
+    impl OutputPipe {
+        fn drain(&self, observe: &mut dyn FnMut(ToolOutput<'_>), ended: bool) -> HostResult<()> {
+            let mut buffer = [0u8; 4096];
+            let mut budget = 16;
+            while ended || budget > 0 {
+                budget -= usize::from(!ended);
+                let mut available = 0;
+                let handle = self.0.as_raw_handle();
+                if unsafe {
+                    PeekNamedPipe(
+                        handle,
+                        null_mut(),
+                        0,
+                        null_mut(),
+                        &mut available,
+                        null_mut(),
+                    )
+                } == 0
+                {
+                    return pipe_end();
+                }
+                if available == 0 {
+                    return Ok(());
+                }
+                let mut read = 0;
+                if unsafe {
+                    ReadFile(
+                        handle,
+                        buffer.as_mut_ptr(),
+                        available.min(buffer.len() as u32),
+                        &mut read,
+                        null_mut(),
+                    )
+                } == 0
+                {
+                    return pipe_end();
+                }
+                observe(ToolOutput::Bytes(&buffer[..read as usize]));
+            }
+            Ok(())
+        }
+    }
+
+    fn pipe_end() -> HostResult<()> {
+        if unsafe { GetLastError() } == ERROR_BROKEN_PIPE {
+            return Ok(());
+        }
+        Err(HostError::new(
+            "TOOL_OUTPUT_UNAVAILABLE",
+            "Cannot read output from the external tool",
+        ))
+    }
+
+    struct ChildStdio {
+        input: OwnedHandle,
+        output: OwnedHandle,
+        pipe: OutputPipe,
+        attributes: HandleList,
+    }
+
+    impl ChildStdio {
+        fn create() -> HostResult<Self> {
+            let (read, write) = pipe()?;
+            let (input, input_writer) = pipe()?;
+            drop(input_writer);
+            let handles = Box::new([input.as_raw_handle(), write.as_raw_handle()]);
+            for handle in *handles {
+                if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) }
+                    == 0
+                {
+                    return Err(start_failed());
+                }
+            }
+            let mut attributes = HandleList::create(handles)?;
+            attributes.allow_handles()?;
+            Ok(Self {
+                input,
+                output: write,
+                pipe: OutputPipe(read),
+                attributes,
+            })
+        }
+    }
+
+    fn pipe() -> HostResult<(OwnedHandle, OwnedHandle)> {
+        let mut read = null_mut();
+        let mut write = null_mut();
+        if unsafe { CreatePipe(&mut read, &mut write, null(), 4096) } == 0 {
+            return Err(start_failed());
+        }
+        Ok(unsafe {
+            (
+                OwnedHandle::from_raw_handle(read),
+                OwnedHandle::from_raw_handle(write),
+            )
+        })
+    }
+
+    struct HandleList {
+        memory: Vec<usize>,
+        handles: Box<[HANDLE; 2]>,
+    }
+
+    impl HandleList {
+        fn create(handles: Box<[HANDLE; 2]>) -> HostResult<Self> {
+            let mut size = 0;
+            unsafe { InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size) };
+            let mut memory = vec![0usize; size.div_ceil(std::mem::size_of::<usize>())];
+            if size == 0
+                || unsafe {
+                    InitializeProcThreadAttributeList(memory.as_mut_ptr().cast(), 1, 0, &mut size)
+                } == 0
+            {
+                return Err(start_failed());
+            }
+            Ok(Self { memory, handles })
+        }
+
+        fn pointer(&self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
+            self.memory.as_ptr().cast_mut().cast()
+        }
+
+        fn allow_handles(&mut self) -> HostResult<()> {
+            if unsafe {
+                UpdateProcThreadAttribute(
+                    self.pointer(),
+                    0,
+                    PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                    self.handles.as_ptr().cast(),
+                    std::mem::size_of_val(&*self.handles),
+                    null_mut(),
+                    null(),
+                )
+            } == 0
+            {
+                return Err(start_failed());
+            }
+            Ok(())
+        }
+    }
+
+    impl Drop for HandleList {
+        fn drop(&mut self) {
+            unsafe { DeleteProcThreadAttributeList(self.pointer()) };
+        }
     }
 
     fn exited(job: &OwnedHandle, process: &OwnedHandle) -> Option<bool> {

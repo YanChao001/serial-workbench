@@ -311,6 +311,23 @@ pub struct ToolHandoffParams {
     pub archive_sha256: Digest,
     pub tool_id: Id,
     pub timeout_ms: DurationMs,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "EsptoolFlashParams")]
+    #[specta(type=EsptoolFlashParams, optional)]
+    pub esptool: Option<EsptoolFlashParams>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EsptoolFlashParams {
+    pub source_ref: ObjectRef,
+    pub offset: u32,
+    pub confirmed_erase_start: u32,
+    pub confirmed_erase_end: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
@@ -333,6 +350,35 @@ pub struct ToolHandoffResult {
     #[specta(type=OpenResult, optional)]
     pub reopened: Option<OpenResult>,
     pub ownership_unconfirmed: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "EsptoolFlashResult")]
+    #[specta(type=EsptoolFlashResult, optional)]
+    pub esptool: Option<EsptoolFlashResult>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EsptoolFlashResult {
+    pub source_ref: ObjectRef,
+    pub firmware_sha256: Digest,
+    pub offset: u32,
+    pub byte_length: u32,
+    pub erase_start: u32,
+    pub erase_end: u32,
+    pub process_started: bool,
+    pub write_verified: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "String")]
+    #[specta(type=String, optional)]
+    pub reopen_error_code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]

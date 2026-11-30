@@ -1985,6 +1985,50 @@ export type DurationMs = U64;
 
 export type EmptyParams = Record<string, never>;
 
+export type EsptoolFlashParams =
+  EsptoolFlashParams_Serialize | EsptoolFlashParams_Deserialize;
+
+export type EsptoolFlashParams_Deserialize = {
+  sourceRef: ObjectRef_Deserialize;
+  offset: number;
+  confirmedEraseStart: number;
+  confirmedEraseEnd: number;
+};
+
+export type EsptoolFlashParams_Serialize = {
+  sourceRef: ObjectRef_Serialize;
+  offset: number;
+  confirmedEraseStart: number;
+  confirmedEraseEnd: number;
+};
+
+export type EsptoolFlashResult =
+  EsptoolFlashResult_Serialize | EsptoolFlashResult_Deserialize;
+
+export type EsptoolFlashResult_Deserialize = {
+  sourceRef: ObjectRef_Deserialize;
+  firmwareSha256: Digest;
+  offset: number;
+  byteLength: number;
+  eraseStart: number;
+  eraseEnd: number;
+  processStarted: boolean;
+  writeVerified: boolean;
+  reopenErrorCode?: string;
+};
+
+export type EsptoolFlashResult_Serialize = {
+  sourceRef: ObjectRef_Serialize;
+  firmwareSha256: Digest;
+  offset: number;
+  byteLength: number;
+  eraseStart: number;
+  eraseEnd: number;
+  processStarted: boolean;
+  writeVerified: boolean;
+  reopenErrorCode?: string;
+};
+
 export type EventTime = EventTime_Serialize | EventTime_Deserialize;
 
 export type EventTime_Deserialize = {
@@ -6549,12 +6593,25 @@ export type TimeSource =
 
 export type Timestamp = string;
 
-export type ToolHandoffParams = {
+export type ToolHandoffParams =
+  ToolHandoffParams_Serialize | ToolHandoffParams_Deserialize;
+
+export type ToolHandoffParams_Deserialize = {
   packageId: NodePackageId;
   expectedInstallRevision: U64;
   archiveSha256: Digest;
   toolId: Id;
   timeoutMs: DurationMs;
+  esptool?: EsptoolFlashParams_Deserialize;
+};
+
+export type ToolHandoffParams_Serialize = {
+  packageId: NodePackageId;
+  expectedInstallRevision: U64;
+  archiveSha256: Digest;
+  toolId: Id;
+  timeoutMs: DurationMs;
+  esptool?: EsptoolFlashParams_Serialize;
 };
 
 export type ToolHandoffResult =
@@ -6564,12 +6621,14 @@ export type ToolHandoffResult_Deserialize = {
   exitCode?: number;
   reopened?: OpenResult_Deserialize;
   ownershipUnconfirmed: boolean;
+  esptool?: EsptoolFlashResult_Deserialize;
 };
 
 export type ToolHandoffResult_Serialize = {
   exitCode?: number;
   reopened?: OpenResult_Serialize;
   ownershipUnconfirmed: boolean;
+  esptool?: EsptoolFlashResult_Serialize;
 };
 
 export type TransferDigestAlgorithm = "md5" | "sha256" | "crc32";

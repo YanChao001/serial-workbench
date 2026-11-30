@@ -211,6 +211,7 @@ async fn rejected_tool_handoffs_leave_the_original_serial_session_writable() {
         archive_sha256: Digest::try_from("0".repeat(64).as_str()).unwrap(),
         tool_id: id("serial-probe"),
         timeout_ms: DurationMs::try_from(U64::from(2000)).unwrap(),
+        esptool: None,
     })
     .unwrap();
     let denied = client

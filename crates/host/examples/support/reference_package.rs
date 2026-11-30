@@ -69,6 +69,7 @@ pub fn sign(
         ]);
     }
     files.extend_from_slice(assets);
+    files.sort_unstable_by_key(|(path, _)| *path);
     let manifest: NodePackageManifest = serde_json::from_slice(manifest_bytes)?;
     let integrity: NodePackageIntegrity = serde_json::from_value(serde_json::json!({
         "schemaVersion": "0.1",
