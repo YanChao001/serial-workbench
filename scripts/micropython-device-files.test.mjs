@@ -4,6 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   createMicroPythonFile,
+  deleteMicroPythonFile,
   listMicroPythonDirectory,
   readMicroPythonFile,
 } from "../packages/plugin-sdk/examples/reference-device-files/micropython.ts";
@@ -280,9 +281,59 @@ test("losing the create receipt after acceptance never submits again or attempts
   assert.equal(writes.includes(3), false);
 });
 
+test("deletion keeps a verified removal, prior absence and refusal distinct", async () => {
+  const path = "/flash/new.bin";
+  for (const [reply, status] of [
+    ["D", "deleted"],
+    ["M", "missing"],
+    ["N", "not_file"],
+    ["P", "invalid_path"],
+    ["S", "unsupported"],
+    ["U", "unverified"],
+  ]) {
+    const device = peer(greeting, "O", `K${reply}\r\n\x04\x04>`, restored);
+    assert.deepEqual(await deleteMicroPythonFile(device, signal(), path), {
+      outcome: "completed",
+      console: "restored",
+      path,
+      status,
+    });
+    const program = sentProgram(device.writes);
+    assert.ok(program.includes(Buffer.from(path).toString("hex")));
+    assert.ok(!program.includes(path));
+    assert.equal(program.match(/fs\.remove\(/gu)?.length, 1);
+    assert.doesNotMatch(program, /fs\.rmdir|fs\.rename/u);
+  }
+});
+
+test("validates deletion target syntax and does not resume a truncated result", async () => {
+  const idle = peer();
+  assert.throws(() => deleteMicroPythonFile(idle, signal(), "/"), /named/u);
+  assert.throws(
+    () => deleteMicroPythonFile(idle, signal(), "/flash/../a"),
+    /path/u,
+  );
+  assert.deepEqual(idle.writes, []);
+
+  const device = peer(greeting, "OKD\r\n\x04");
+  assert.deepEqual(
+    await deleteMicroPythonFile(device, signal(), "/flash/new.bin"),
+    {
+      outcome: "failed",
+      errorCode: "MICROPYTHON_REPL_TIMEOUT",
+      commandStatus: "accepted",
+      console: "unconfirmed",
+    },
+  );
+  const writes = Buffer.concat(device.writes);
+  assert.equal(writes.filter((byte) => byte === 4).length, 1);
+  assert.equal(writes.includes(2), false);
+  assert.equal(writes.includes(3), false);
+});
+
 const python = process.env.SWB_TEST_PYTHON;
 test(
-  "executes the generated create program against independent filesystem faults",
+  "executes generated create and delete programs against independent filesystem faults",
   { skip: !python },
   async () => {
     const programs = [];
@@ -295,8 +346,16 @@ test(
       await createMicroPythonFile(device, signal(), path, bytesBase64);
       programs.push(sentProgram(device.writes));
     }
+    for (const path of ["/flash/new.bin", "/flash", "/flash/new.bin."]) {
+      const device = peer(greeting, "OKM\r\n\x04\x04>", restored);
+      await deleteMicroPythonFile(device, signal(), path);
+      programs.push(sentProgram(device.writes));
+    }
     const fixture = fileURLToPath(
-      new URL("./test-fixtures/micropython-create-peer.py", import.meta.url),
+      new URL(
+        "./test-fixtures/micropython-device-files-peer.py",
+        import.meta.url,
+      ),
     );
     const run = spawnSync(python, ["-X", "utf8", fixture], {
       input: JSON.stringify(programs),

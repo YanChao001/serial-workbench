@@ -107,6 +107,38 @@ type FileCreation = { path: string } & (
   | { status: "conflict" | "unsupported" | "unverified" }
 );
 
+type FileDeletion = {
+  path: string;
+  status:
+    | "deleted"
+    | "missing"
+    | "not_file"
+    | "invalid_path"
+    | "unsupported"
+    | "unverified";
+};
+
+const writableMount = [
+  "import binascii",
+  "try:",
+  " import errno, vfs",
+  "except ImportError:",
+  " vfs = None",
+  "def resolve(path):",
+  " try:",
+  "  mounts = vfs.mount()",
+  " except (AttributeError, TypeError):",
+  "  return None, None, 'S'",
+  " backends = (getattr(vfs, 'VfsFat', None), getattr(vfs, 'VfsLfs1', None), getattr(vfs, 'VfsLfs2', None))",
+  " for fs, mount in mounts:",
+  "  if mount != '/' and path != mount and not path.startswith(mount + '/'): continue",
+  "  relative = path if mount == '/' else path[len(mount):]",
+  "  if not relative: return None, None, 'M'",
+  "  if type(fs) not in backends: return None, None, 'S'",
+  "  return fs, relative, None",
+  " return None, None, 'S'",
+];
+
 function containsControl(value: string) {
   return [...value].some((character) => {
     const code = character.charCodeAt(0);
@@ -338,39 +370,29 @@ export function createMicroPythonFile(
     throw new Error("Invalid bounded MicroPython file content");
 
   const program = [
-    "import binascii",
+    ...writableMount,
     "def create(path, data):",
+    " fs, relative, failure = resolve(path)",
+    " if failure: return 'E' if failure == 'M' else failure",
     " try:",
-    "  import errno, vfs",
-    "  mounts = vfs.mount()",
-    " except (ImportError, AttributeError, TypeError):",
-    "  return 'S'",
-    " backends = (getattr(vfs, 'VfsFat', None), getattr(vfs, 'VfsLfs1', None), getattr(vfs, 'VfsLfs2', None))",
-    " for fs, mount in mounts:",
-    "  if mount != '/' and path != mount and not path.startswith(mount + '/'): continue",
-    "  relative = path if mount == '/' else path[len(mount):]",
-    "  if not relative: return 'E'",
-    "  if type(fs) not in backends: return 'S'",
-    "  try:",
-    "   fs.stat(relative)",
-    "  except OSError as error:",
-    "   if not error.args or error.args[0] != errno.ENOENT: return 'U'",
-    "  else:",
-    "   return 'E'",
-    "  opened = False",
-    "  try:",
-    "   with fs.open(relative, 'xb') as f:",
-    "    opened = True",
-    "    written = f.write(data)",
-    "    f.flush()",
-    "   if written != len(data): return 'U'",
-    "   with fs.open(relative, 'rb') as f:",
-    "    if f.read(len(data) + 1) != data: return 'U'",
-    "   return 'C|' + str(written)",
-    "  except OSError as error:",
-    "   if not opened and error.args and error.args[0] == errno.EEXIST: return 'E'",
-    "   return 'U'",
-    " return 'S'",
+    "  fs.stat(relative)",
+    " except OSError as error:",
+    "  if not error.args or error.args[0] != errno.ENOENT: return 'U'",
+    " else:",
+    "  return 'E'",
+    " opened = False",
+    " try:",
+    "  with fs.open(relative, 'xb') as f:",
+    "   opened = True",
+    "   written = f.write(data)",
+    "   f.flush()",
+    "  if written != len(data): return 'U'",
+    "  with fs.open(relative, 'rb') as f:",
+    "   if f.read(len(data) + 1) != data: return 'U'",
+    "  return 'C|' + str(written)",
+    " except OSError as error:",
+    "  if not opened and error.args and error.args[0] == errno.EEXIST: return 'E'",
+    "  return 'U'",
     `print(create(${destination}, binascii.unhexlify('${bytes.toString("hex")}')))`,
   ].join("\n");
   return runProgram<FileCreation>(channel, signal, program, 8, (output) => {
@@ -379,6 +401,58 @@ export function createMicroPythonFile(
     if (record === `C|${bytes.length}`)
       return { path, status: "created", bytes: bytes.length };
     if (record === "E") return { path, status: "conflict" };
+    if (record === "S") return { path, status: "unsupported" };
+    if (record === "U") return { path, status: "unverified" };
+    return malformed();
+  });
+}
+
+export function deleteMicroPythonFile(
+  channel: XmodemChannel,
+  signal: AbortSignal,
+  path: string,
+) {
+  if (path === "/") throw new Error("Expected a named MicroPython file");
+  const program = [
+    ...writableMount,
+    "def missing_leaf(fs, relative, error):",
+    " if not error.args or error.args[0] != errno.ENOENT: return False",
+    " parent = relative[:relative.rfind('/')] or '/'",
+    " try:",
+    "  return (fs.stat(parent)[0] & 61440) == 16384",
+    " except OSError:",
+    "  return False",
+    "def remove_file(path):",
+    " fs, relative, failure = resolve(path)",
+    " if failure: return 'N' if failure == 'M' else failure",
+    " if type(fs) is getattr(vfs, 'VfsFat', None):",
+    "  for part in relative.split('/'):",
+    "   if part.endswith(' ') or part.endswith('.'): return 'P'",
+    " try:",
+    "  mode = fs.stat(relative)[0]",
+    " except OSError as error:",
+    "  return 'M' if missing_leaf(fs, relative, error) else 'U'",
+    " if (mode & 61440) != 32768: return 'N'",
+    " try:",
+    "  fs.remove(relative)",
+    " except OSError:",
+    "  return 'U'",
+    " current, current_path, failure = resolve(path)",
+    " if failure or current is not fs or current_path != relative: return 'U'",
+    " try:",
+    "  fs.stat(relative)",
+    " except OSError as error:",
+    "  if missing_leaf(fs, relative, error): return 'D'",
+    " return 'U'",
+    `print(remove_file(${pathArgument(path)}))`,
+  ].join("\n");
+  return runProgram<FileDeletion>(channel, signal, program, 3, (output) => {
+    const [record, ...extra] = lines(output);
+    if (extra.length) malformed();
+    if (record === "D") return { path, status: "deleted" };
+    if (record === "M") return { path, status: "missing" };
+    if (record === "N") return { path, status: "not_file" };
+    if (record === "P") return { path, status: "invalid_path" };
     if (record === "S") return { path, status: "unsupported" };
     if (record === "U") return { path, status: "unverified" };
     return malformed();
