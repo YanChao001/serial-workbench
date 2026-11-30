@@ -76,8 +76,9 @@ impl FileService {
         actor: &AuthenticatedActor,
     ) -> HostResult<()> {
         use crate::node_packages::{
-            KERMIT_RECEIVE, KERMIT_SEND, VERIFY_READBACK, XMODEM_RECEIVE, XMODEM_SEND,
-            YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE, ZMODEM_SEND,
+            KERMIT_RECEIVE, KERMIT_SEND, VERIFY_READBACK, VERIFY_READBACK_RETRY, XMODEM_RECEIVE,
+            XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE,
+            ZMODEM_SEND,
         };
         let action = operation.action_id.as_str();
         if !matches!(
@@ -85,6 +86,7 @@ impl FileService {
             KERMIT_SEND
                 | KERMIT_RECEIVE
                 | VERIFY_READBACK
+                | VERIFY_READBACK_RETRY
                 | XMODEM_SEND
                 | XMODEM_RECEIVE
                 | YMODEM_SEND
@@ -99,10 +101,19 @@ impl FileService {
             return Err(denied());
         }
         let params = params.ok_or_else(denied)?;
-        if action == VERIFY_READBACK {
-            let params = crate::transfer_readback::decode::<TransferReadbackParams>(params)?;
-            let comparison =
-                crate::transfer_readback::bind(&self.store, actor.id(), &operation.target, params)?;
+        if matches!(action, VERIFY_READBACK | VERIFY_READBACK_RETRY) {
+            let params = if action == VERIFY_READBACK_RETRY {
+                crate::transfer_readback::decode::<TransferReadbackRetryParams>(params)?.comparison
+            } else {
+                crate::transfer_readback::decode(params)?
+            };
+            let comparison = crate::transfer_readback::bind(
+                &self.store,
+                actor.id(),
+                &operation.target,
+                params,
+                None,
+            )?;
             for file in comparison.files {
                 self.require_inspection_reference(&file, actor, "content.read")?;
             }

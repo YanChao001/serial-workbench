@@ -6,6 +6,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   DEVICE_BUSY: "nativeError.deviceBusy",
   FILE_PROTOCOL_CONFLICT: "nativeError.fileProtocolConflict",
   READBACK_EVIDENCE_UNAVAILABLE: "workbench.readback.notAvailable",
+  READBACK_RETRY_UNAVAILABLE: "workbench.readback.retryUnavailable",
   KERMIT_RETRY_LIMIT: "workbench.kermit.retryLimit",
   KERMIT_PEER_STOPPED: "workbench.kermit.peerStopped",
   KERMIT_NEGOTIATION: "workbench.kermit.negotiation",

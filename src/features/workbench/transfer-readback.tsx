@@ -1,10 +1,14 @@
 import { useId, useState } from "react";
-import type {
-  Operation,
-  TransferDigestAlgorithm,
-  TransferReadbackParams,
+import {
+  KERMIT_FILE_NAME_MAX_BYTES,
+  type Operation,
+  type TransferDigestAlgorithm,
+  type TransferReadbackParams,
+  type TransferReadbackRetryParams,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -12,12 +16,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { isYmodemFileName } from "../../../packages/plugin-sdk/examples/reference-file-protocol/ymodem.ts";
 import {
   kermitReceive,
   kermitSend,
   sameSession,
   useFileProtocolTask,
   verifyReadback,
+  verifyReadbackRetry,
   type FileProtocolProps,
 } from "./file-protocol-actions";
 import { formatByteSize } from "./metric-format";
@@ -63,13 +69,21 @@ function OperationSelect({
   );
 }
 
-export function TransferReadback(props: FileProtocolProps) {
-  const { t, operations, target, disabled } = props;
+export function TransferReadback(
+  props: FileProtocolProps & { canRetry: boolean },
+) {
+  const { t, operations, target, disabled, canRetry } = props;
   const algorithmId = useId();
+  const retryId = useId();
+  const nameId = useId();
+  const retryHintId = useId();
   const task = useFileProtocolTask(props, "readback");
   const [sendId, setSendId] = useState("");
   const [readbackId, setReadbackId] = useState("");
   const [algorithm, setAlgorithm] = useState<TransferDigestAlgorithm>("sha256");
+  const [allowRetry, setAllowRetry] = useState(false);
+  const [overwriteName, setOverwriteName] = useState("");
+  const retryEnabled = canRetry && allowRetry;
   const completed = operations.filter(
     (operation) =>
       sameSession(operation, target) && operation.state === "succeeded",
@@ -92,20 +106,41 @@ export function TransferReadback(props: FileProtocolProps) {
     task.readback.algorithm === algorithm
       ? task.readback
       : undefined;
-  const action = t("workbench.readback.verify");
+  const action = t(
+    retryEnabled
+      ? "workbench.readback.verifyRetry"
+      : "workbench.readback.verify",
+  );
+  const retry = receipt ? task.retry : undefined;
+  const validOverwriteName =
+    overwriteName.length <= KERMIT_FILE_NAME_MAX_BYTES &&
+    isYmodemFileName(overwriteName);
+
+  function resetRetry() {
+    setAllowRetry(false);
+    setOverwriteName("");
+  }
 
   function start() {
     if (!send || !returned || task.busy) return;
-    const params = {
+    const comparison = {
       sendOperationId: send.operationId,
       readbackOperationId: returned.operationId,
       algorithm,
     } satisfies TransferReadbackParams;
-    task.start(verifyReadback, params);
+    if (!retryEnabled) {
+      task.start(verifyReadback, comparison);
+    } else if (validOverwriteName) {
+      const params = {
+        comparison,
+        overwriteName,
+      } satisfies TransferReadbackRetryParams;
+      task.start(verifyReadbackRetry, params);
+    }
   }
 
   return (
-    <div className="workbench-file-protocol grid min-w-0 gap-3">
+    <div className="workbench-file-protocol grid min-w-0 gap-2">
       {disabled && <p role="status">{t("workbench.readback.unavailable")}</p>}
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
         <OperationSelect
@@ -116,6 +151,7 @@ export function TransferReadback(props: FileProtocolProps) {
           onChange={(value) => {
             setSendId(value);
             setReadbackId("");
+            resetRetry();
           }}
         />
         <OperationSelect
@@ -123,28 +159,67 @@ export function TransferReadback(props: FileProtocolProps) {
           operations={receivers}
           value={returned?.operationId ?? ""}
           disabled={task.busy || !receivers.length}
-          onChange={setReadbackId}
+          onChange={(value) => {
+            setReadbackId(value);
+            resetRetry();
+          }}
         />
       </div>
-      <div className="grid min-w-0 gap-1">
-        <span id={algorithmId}>{t("workbench.readback.algorithm")}</span>
-        <Select
-          value={algorithm}
-          disabled={task.busy}
-          onValueChange={(value) => {
-            if (value === "sha256" || value === "md5" || value === "crc32")
-              setAlgorithm(value);
-          }}
-        >
-          <SelectTrigger aria-labelledby={algorithmId}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="sha256">SHA-256</SelectItem>
-            <SelectItem value="md5">MD5</SelectItem>
-            <SelectItem value="crc32">CRC-32</SelectItem>
-          </SelectContent>
-        </Select>
+      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-end gap-x-4 gap-y-2">
+        <div className="grid min-w-0 gap-1">
+          <span id={algorithmId}>{t("workbench.readback.algorithm")}</span>
+          <Select
+            value={algorithm}
+            disabled={task.busy}
+            onValueChange={(value) => {
+              if (value === "sha256" || value === "md5" || value === "crc32")
+                setAlgorithm(value);
+            }}
+          >
+            <SelectTrigger aria-labelledby={algorithmId}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="sha256">SHA-256</SelectItem>
+              <SelectItem value="md5">MD5</SelectItem>
+              <SelectItem value="crc32">CRC-32</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {returned && canRetry && (
+          <label htmlFor={retryId} className="flex min-h-8 items-center gap-2">
+            <Checkbox
+              id={retryId}
+              checked={retryEnabled}
+              disabled={task.busy}
+              onCheckedChange={(checked) => {
+                if (checked === true) setAllowRetry(true);
+                else resetRetry();
+              }}
+            />
+            {t("workbench.readback.allowRetry")}
+          </label>
+        )}
+        {returned && retryEnabled && (
+          <div className="col-span-2 grid min-w-0 gap-1">
+            <label htmlFor={nameId}>
+              {t("workbench.readback.overwriteName")}
+            </label>
+            <Input
+              id={nameId}
+              aria-describedby={retryHintId}
+              aria-invalid={overwriteName.length > 0 && !validOverwriteName}
+              className="max-w-sm"
+              value={overwriteName}
+              maxLength={KERMIT_FILE_NAME_MAX_BYTES}
+              disabled={task.busy}
+              onChange={(event) => setOverwriteName(event.currentTarget.value)}
+            />
+            <p id={retryHintId} className="text-muted-foreground">
+              {t("workbench.readback.retryHint")}
+            </p>
+          </div>
+        )}
       </div>
       {!returned && (
         <p className="text-muted-foreground">{t("workbench.readback.hint")}</p>
@@ -177,11 +252,29 @@ export function TransferReadback(props: FileProtocolProps) {
           </div>
         </dl>
       )}
+      {retry?.kind === "blocked" && (
+        <p role="status">{t("workbench.readback.retryBlocked")}</p>
+      )}
+      {retry?.kind === "acknowledged" && (
+        <p role="status">
+          {t("workbench.readback.retryAcknowledged", {
+            bytes: formatByteSize(retry.bytes),
+          })}
+        </p>
+      )}
+      {retry?.kind === "failed" && (
+        <p role="alert">{props.operationText.failure(retry.errorCode)}</p>
+      )}
       <div className="workbench-tool-footer">
         <Button
           type="button"
           onClick={start}
-          disabled={task.busy || !send || !returned}
+          disabled={
+            task.busy ||
+            !send ||
+            !returned ||
+            (retryEnabled && !validOverwriteName)
+          }
         >
           {action}
         </Button>

@@ -33664,6 +33664,17 @@
           "additionalProperties": false,
           "properties": {
             "kind": {
+              "const": "prepare_readback_retry",
+              "type": "string"
+            }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
               "const": "read",
               "type": "string"
             },
@@ -33853,6 +33864,26 @@
             }
           },
           "required": ["kind", "length"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "readback_retry_source",
+              "type": "string"
+            },
+            "length": {
+              "$ref": "#/definitions/U64"
+            },
+            "name": {
+              "type": "string"
+            },
+            "startEventSeq": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["kind", "length", "name", "startEventSeq"],
           "type": "object"
         },
         {
@@ -83913,6 +83944,245 @@
         "readback"
       ],
       "title": "TransferReadbackResult",
+      "type": "object"
+    },
+    "TransferReadbackRetryOutcome": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "definitions": {
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        }
+      },
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "not_needed",
+              "type": "string"
+            }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "blocked",
+              "type": "string"
+            }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "$ref": "#/definitions/U64"
+            },
+            "kind": {
+              "const": "acknowledged",
+              "type": "string"
+            }
+          },
+          "required": ["kind", "bytes"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "errorCode": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": ["kind", "errorCode"],
+          "type": "object"
+        }
+      ],
+      "title": "TransferReadbackRetryOutcome"
+    },
+    "TransferReadbackRetryParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "TransferDigestAlgorithm": {
+          "enum": ["md5", "sha256", "crc32"],
+          "type": "string"
+        },
+        "TransferReadbackParams": {
+          "additionalProperties": false,
+          "properties": {
+            "algorithm": {
+              "$ref": "#/definitions/TransferDigestAlgorithm"
+            },
+            "readbackOperationId": {
+              "$ref": "#/definitions/Id"
+            },
+            "sendOperationId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["sendOperationId", "readbackOperationId", "algorithm"],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "comparison": {
+          "$ref": "#/definitions/TransferReadbackParams"
+        },
+        "overwriteName": {
+          "type": "string"
+        }
+      },
+      "required": ["comparison", "overwriteName"],
+      "title": "TransferReadbackRetryParams",
+      "type": "object"
+    },
+    "TransferReadbackRetryResult": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "TransferDigestAlgorithm": {
+          "enum": ["md5", "sha256", "crc32"],
+          "type": "string"
+        },
+        "TransferDigestSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "$ref": "#/definitions/U64"
+            },
+            "digest": {
+              "type": "string"
+            }
+          },
+          "required": ["bytes", "digest"],
+          "type": "object"
+        },
+        "TransferReadbackOutcome": {
+          "enum": ["matched", "mismatch"],
+          "type": "string"
+        },
+        "TransferReadbackResult": {
+          "additionalProperties": false,
+          "properties": {
+            "algorithm": {
+              "$ref": "#/definitions/TransferDigestAlgorithm"
+            },
+            "offset": {
+              "$ref": "#/definitions/U64"
+            },
+            "original": {
+              "$ref": "#/definitions/TransferDigestSummary"
+            },
+            "outcome": {
+              "$ref": "#/definitions/TransferReadbackOutcome"
+            },
+            "readback": {
+              "$ref": "#/definitions/TransferDigestSummary"
+            },
+            "readbackOperationId": {
+              "$ref": "#/definitions/Id"
+            },
+            "sendOperationId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "outcome",
+            "algorithm",
+            "sendOperationId",
+            "readbackOperationId",
+            "offset",
+            "original",
+            "readback"
+          ],
+          "type": "object"
+        },
+        "TransferReadbackRetryOutcome": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "not_needed",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "blocked",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/definitions/U64"
+                },
+                "kind": {
+                  "const": "acknowledged",
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "bytes"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "errorCode": {
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "failed",
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "errorCode"],
+              "type": "object"
+            }
+          ]
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "comparison": {
+          "$ref": "#/definitions/TransferReadbackResult"
+        },
+        "retry": {
+          "$ref": "#/definitions/TransferReadbackRetryOutcome"
+        }
+      },
+      "required": ["comparison", "retry"],
+      "title": "TransferReadbackRetryResult",
       "type": "object"
     },
     "TransformReference": {

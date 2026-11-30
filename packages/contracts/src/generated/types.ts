@@ -4059,6 +4059,16 @@ export type NodeProtocolFileRequest_Deserialize =
       ordinal?: never;
       resumedFrom?: never;
     })
+  | ({ kind: "prepare_readback_retry" } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+      resumedFrom?: never;
+    })
   | ({ kind: "read"; offset: U64; maxBytes: U64 } & {
       bytesBase64?: never;
       expectedBytes?: never;
@@ -4154,6 +4164,16 @@ export type NodeProtocolFileRequest_Serialize =
       ordinal?: never;
       resumedFrom?: never;
     })
+  | ({ kind: "prepare_readback_retry" } & {
+      bytesBase64?: never;
+      expectedBytes?: never;
+      length?: never;
+      maxBytes?: never;
+      name?: never;
+      offset?: never;
+      ordinal?: never;
+      resumedFrom?: never;
+    })
   | ({ kind: "read"; offset: U64; maxBytes: U64 } & {
       bytesBase64?: never;
       expectedBytes?: never;
@@ -4239,6 +4259,7 @@ export type NodeProtocolFileResult_Deserialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
     })
   | ({ kind: "source"; length: U64 } & {
@@ -4248,8 +4269,23 @@ export type NodeProtocolFileResult_Deserialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
+    })
+  | ({
+      kind: "readback_retry_source";
+      length: U64;
+      name: string;
+      startEventSeq: U64;
+    } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      maximumBatchBytes?: never;
+      maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
+      offset?: never;
     })
   | ({ kind: "destination"; maximumBytes: U64 } & {
       bytesBase64?: never;
@@ -4258,6 +4294,7 @@ export type NodeProtocolFileResult_Deserialize =
       maximumBatchBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
     })
@@ -4271,6 +4308,7 @@ export type NodeProtocolFileResult_Deserialize =
       fileRef?: never;
       length?: never;
       maximumBytes?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
     })
@@ -4281,6 +4319,7 @@ export type NodeProtocolFileResult_Deserialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       startEventSeq?: never;
     })
   | ({ kind: "appended"; length: U64 } & {
@@ -4290,6 +4329,7 @@ export type NodeProtocolFileResult_Deserialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
     })
@@ -4299,6 +4339,7 @@ export type NodeProtocolFileResult_Deserialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
     });
@@ -4312,6 +4353,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
     })
   | ({ kind: "source"; length: U64 } & {
@@ -4321,8 +4363,23 @@ export type NodeProtocolFileResult_Serialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
+    })
+  | ({
+      kind: "readback_retry_source";
+      length: U64;
+      name: string;
+      startEventSeq: U64;
+    } & {
+      bytesBase64?: never;
+      fileRef?: never;
+      maximumBatchBytes?: never;
+      maximumBytes?: never;
+      maximumFileBytes?: never;
+      maximumFiles?: never;
+      offset?: never;
     })
   | ({ kind: "destination"; maximumBytes: U64 } & {
       bytesBase64?: never;
@@ -4331,6 +4388,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumBatchBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
     })
@@ -4344,6 +4402,7 @@ export type NodeProtocolFileResult_Serialize =
       fileRef?: never;
       length?: never;
       maximumBytes?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
     })
@@ -4354,6 +4413,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       startEventSeq?: never;
     })
   | ({ kind: "appended"; length: U64 } & {
@@ -4363,6 +4423,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
     })
@@ -4372,6 +4433,7 @@ export type NodeProtocolFileResult_Serialize =
       maximumBytes?: never;
       maximumFileBytes?: never;
       maximumFiles?: never;
+      name?: never;
       offset?: never;
       startEventSeq?: never;
     });
@@ -6533,6 +6595,22 @@ export type TransferReadbackResult = {
   offset: U64;
   original: TransferDigestSummary;
   readback: TransferDigestSummary;
+};
+
+export type TransferReadbackRetryOutcome =
+  | { kind: "not_needed" }
+  | { kind: "blocked" }
+  | { kind: "acknowledged"; bytes: U64 }
+  | { kind: "failed"; errorCode: string };
+
+export type TransferReadbackRetryParams = {
+  comparison: TransferReadbackParams;
+  overwriteName: string;
+};
+
+export type TransferReadbackRetryResult = {
+  comparison: TransferReadbackResult;
+  retry: TransferReadbackRetryOutcome;
 };
 
 export type TransformReference = {

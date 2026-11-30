@@ -129,6 +129,29 @@ impl SourceState {
             readers: vec![],
         }
     }
+    pub(crate) fn retry_cursor(&self, final_ack: &Id) -> Option<U64> {
+        if self.closed || self.pending_tx != 0 || self.tx_evidence_gap {
+            return None;
+        }
+        for event in self.ring.iter().rev() {
+            match &event.payload {
+                SourcePayload::Receipt {
+                    operation,
+                    end,
+                    settlement,
+                    ..
+                } if operation == final_ack => {
+                    return (*end == self.tx && settlement.outcome == TxOutcome::Accepted)
+                        .then(|| self.next.into());
+                }
+                SourcePayload::Receipt { .. }
+                | SourcePayload::Intent { .. }
+                | SourcePayload::Boundary(_) => return None,
+                SourcePayload::Rx { .. } => {}
+            }
+        }
+        None
+    }
     fn allocation(
         &mut self,
         source: &SourceInner,

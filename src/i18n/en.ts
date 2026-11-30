@@ -1597,6 +1597,17 @@ export const en = {
   "workbench.readback.matched": "The readback matches the complete sent file.",
   "workbench.readback.mismatch":
     "The readback differs from the complete sent file.",
+  "workbench.readback.allowRetry": "Retry once on mismatch",
+  "workbench.readback.verifyRetry": "Verify and allow one retry",
+  "workbench.readback.overwriteName": "Exact peer file name",
+  "workbench.readback.retryHint":
+    "Use this when the device is waiting to receive and allows overwriting this file.",
+  "workbench.readback.retryUnavailable":
+    "Retry requires a recent Kermit readback with a final acknowledgement and the exact original peer file name.",
+  "workbench.readback.retryBlocked":
+    "The readback is no longer the latest confirmed exchange. Receive a fresh device copy to retry.",
+  "workbench.readback.retryAcknowledged":
+    "The peer acknowledged the {bytes} retry. Receive a fresh device copy to verify it.",
   "workbench.readback.originalDigest": "Original file · {bytes}",
   "workbench.readback.deviceDigest": "Device readback file · {bytes}",
   "workbench.kermit.startSend": "Send with Kermit",

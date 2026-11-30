@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type {
   Operation,
   TransferReadbackResult,
+  TransferReadbackRetryResult,
 } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
@@ -12,6 +13,7 @@ import {
   kermitReceive,
   kermitSend,
   verifyReadback,
+  verifyReadbackRetry,
 } from "./file-protocol-actions";
 import { operationText } from "./operation-text";
 import { allowControlActions } from "./session-controls.test-fixtures";
@@ -76,8 +78,27 @@ it("submits two eligible operation IDs and displays each digest under its own so
     id: accepted.operationId,
     revision: "1",
   };
+  const retryAccepted = {
+    ...accepted,
+    operationId: "retry-1",
+    actionId: verifyReadbackRetry,
+  };
+  const retryResultRef = { ...resultRef, id: retryAccepted.operationId };
+  const retryReport: TransferReadbackRetryResult = {
+    comparison: {
+      ...report,
+      algorithm: "crc32",
+      original: { bytes: "6", digest: "12345678" },
+      readback: { bytes: "6", digest: "87654321" },
+    },
+    retry: { kind: "acknowledged", bytes: "6" },
+  };
   const bytes = Buffer.from(JSON.stringify(report));
-  const invoke = vi.fn().mockResolvedValue(accepted);
+  const retryBytes = Buffer.from(JSON.stringify(retryReport));
+  const invoke = vi
+    .fn()
+    .mockResolvedValueOnce(accepted)
+    .mockResolvedValueOnce(retryAccepted);
   const readCursor = vi.fn().mockResolvedValue("1");
   const t = createTranslator(en);
   render(
@@ -86,26 +107,45 @@ it("submits two eligible operation IDs and displays each digest under its own so
       operations={[send, receiver, earlier, stale]}
       target={target}
       disabled={false}
+      canRetry={true}
       revision="2"
       operationText={operationText(t, (error) => error ?? "Failed")}
       readCursor={readCursor}
       host={{
         invoke,
         pickFile: vi.fn(),
-        waitForOperation: vi.fn().mockResolvedValue({
-          ...accepted,
-          state: "succeeded",
-          result: { kind: "reference", value: { resultRef } },
-        }),
-        readFile: vi.fn().mockResolvedValue({
-          fileRef: resultRef,
-          offset: "0",
-          nextOffset: String(bytes.length),
-          totalBytes: String(bytes.length),
-          bytesBase64: bytes.toString("base64"),
-          fingerprint: createHash("sha256").update(bytes).digest("hex"),
-          atEnd: true,
-        }),
+        waitForOperation: vi
+          .fn()
+          .mockResolvedValueOnce({
+            ...accepted,
+            state: "succeeded",
+            result: { kind: "reference", value: { resultRef } },
+          })
+          .mockResolvedValueOnce({
+            ...retryAccepted,
+            state: "succeeded",
+            result: { kind: "reference", value: { resultRef: retryResultRef } },
+          }),
+        readFile: vi
+          .fn()
+          .mockResolvedValueOnce({
+            fileRef: resultRef,
+            offset: "0",
+            nextOffset: String(bytes.length),
+            totalBytes: String(bytes.length),
+            bytesBase64: bytes.toString("base64"),
+            fingerprint: createHash("sha256").update(bytes).digest("hex"),
+            atEnd: true,
+          })
+          .mockResolvedValueOnce({
+            fileRef: retryResultRef,
+            offset: "0",
+            nextOffset: String(retryBytes.length),
+            totalBytes: String(retryBytes.length),
+            bytesBase64: retryBytes.toString("base64"),
+            fingerprint: createHash("sha256").update(retryBytes).digest("hex"),
+            atEnd: true,
+          }),
         watchActions: allowControlActions,
       }}
     />,
@@ -144,4 +184,42 @@ it("submits two eligible operation IDs and displays each digest under its own so
   await user.click(screen.getByRole("option", { name: "CRC-32" }));
   expect(screen.queryByText(report.original.digest)).toBeNull();
   expect(invoke).toHaveBeenCalledTimes(1);
+
+  const enable = screen.getByRole("checkbox", {
+    name: "Retry once on mismatch",
+  });
+  expect(enable).not.toBeChecked();
+  await user.click(enable);
+  const retry = screen.getByRole("button", {
+    name: "Verify and allow one retry",
+  });
+  expect(retry).toBeDisabled();
+  await user.type(
+    screen.getByRole("textbox", { name: "Exact peer file name" }),
+    "SOURCE.BIN",
+  );
+  await user.click(retry);
+  expect(invoke).toHaveBeenLastCalledWith(
+    {
+      actionId: verifyReadbackRetry,
+      target,
+      expectedRevision: "2",
+      executionMode: "independent",
+      params: {
+        comparison: {
+          sendOperationId: "send-001",
+          readbackOperationId: "recv-002",
+          algorithm: "crc32",
+        },
+        overwriteName: "SOURCE.BIN",
+      },
+    },
+    expect.any(AbortSignal),
+  );
+  await screen.findByText(
+    "The peer acknowledged the 6 B retry. Receive a fresh device copy to verify it.",
+  );
+  expect(screen.getByText("12345678")).toBeVisible();
+  expect(screen.getByText("87654321")).toBeVisible();
+  expect(readCursor).not.toHaveBeenCalled();
 });

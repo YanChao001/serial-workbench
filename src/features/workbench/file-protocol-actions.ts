@@ -1,10 +1,12 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import {
   validateTransferReadbackResult,
+  validateTransferReadbackRetryResult,
   type Call,
   type Operation,
   type Target,
   type TransferReadbackResult,
+  type TransferReadbackRetryOutcome,
 } from "@serial-workbench/contracts";
 import type { Translate } from "@/i18n/translate";
 import { readVerifiedFile } from "@/lib/host-reader";
@@ -29,6 +31,8 @@ export const asciiSend = "swb.builtin.file-protocol.ascii-send";
 export const kermitSend = "swb.builtin.file-protocol.kermit-send";
 export const kermitReceive = "swb.builtin.file-protocol.kermit-receive";
 export const verifyReadback = "swb.builtin.file-protocol.verify-readback";
+export const verifyReadbackRetry =
+  "swb.builtin.file-protocol.verify-readback-retry";
 
 const actions = {
   xmodem: [xmodemSend, xmodemReceive],
@@ -36,7 +40,7 @@ const actions = {
   zmodem: [zmodemSend, zmodemReceive, zmodemArmReceive],
   ascii: [asciiSend],
   kermit: [kermitSend, kermitReceive],
-  readback: [verifyReadback],
+  readback: [verifyReadback, verifyReadbackRetry],
 };
 const protocolActions = Object.values(actions).flat();
 
@@ -82,6 +86,7 @@ export function useFileProtocolTask(
     id: string;
     text: string;
     readback?: TransferReadbackResult;
+    retry?: TransferReadbackRetryOutcome;
   }>();
   const work = useToolAction((error) =>
     operationText.failure(nativeErrorCode(error)),
@@ -162,16 +167,24 @@ export function useFileProtocolTask(
           ? parseU64(value.resumedFrom)
           : undefined;
       let text = t("workbench.xmodem.receiptUnavailable");
-      if (kind === "readback" && validateTransferReadbackResult(value)) {
+      if (kind === "readback") {
+        const retried = validateTransferReadbackRetryResult(value)
+          ? value
+          : undefined;
+        const readback =
+          retried?.comparison ??
+          (validateTransferReadbackResult(value) ? value : undefined);
+        if (!readback) throw new Error("Invalid device readback receipt");
         if (!signal.aborted) {
           setOutcome({
             id: key,
             text: t(
-              value.outcome === "matched"
+              readback.outcome === "matched"
                 ? "workbench.readback.matched"
                 : "workbench.readback.mismatch",
             ),
-            readback: value,
+            readback,
+            retry: retried?.retry,
           });
         }
         return;
@@ -301,6 +314,7 @@ export function useFileProtocolTask(
     active,
     busy,
     readback: outcome?.id === operationId ? outcome?.readback : undefined,
+    retry: outcome?.id === operationId ? outcome?.retry : undefined,
     text:
       outcome?.id === operationId && outcome
         ? outcome.text

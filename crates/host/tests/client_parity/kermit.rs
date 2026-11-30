@@ -10,6 +10,7 @@ use support::node_host_actions::Fixture;
 const SEND: &str = "swb.builtin.file-protocol.kermit-send";
 const RECEIVE: &str = "swb.builtin.file-protocol.kermit-receive";
 const VERIFY: &str = "swb.builtin.file-protocol.verify-readback";
+const VERIFY_RETRY: &str = "swb.builtin.file-protocol.verify-readback-retry";
 const DATA: &[u8] = &[0, 10, 35, 38, 128, 255];
 const QUOTED: &[u8] = b"#@#J###&&#@&#?";
 const SETTINGS: &[u8] = b"~% @-#&1  ";
@@ -242,7 +243,7 @@ fn packet(seq: u8, kind: u8, data: &[u8]) -> Vec<u8> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
-async fn native_node_builtin_readback_compares_two_fixed_kermit_operations_without_tx() {
+async fn native_node_builtin_readback_compares_and_retries_only_the_current_named_file() {
     let peer = Peer::new();
     let fixture = Fixture::connected_with_bundled_packages_on(
         vec!["device.modify".into(), "metadata.read".into()],
@@ -298,7 +299,8 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
     assert_eq!(complete_send["peerAcknowledged"], true);
 
     let mut sample_ids = Vec::new();
-    for (readback_index, body) in [QUOTED, b"#A#J###&&#@&#?"].into_iter().enumerate() {
+    for (readback_index, body) in [QUOTED, b"#A#J###&&#@&#?", QUOTED].into_iter().enumerate() {
+        let before_receive = peer.probe.writes.lock().unwrap().len();
         let output = root.join(format!("verified-readback-{readback_index}.bin"));
         let target = register(
             fixture,
@@ -334,7 +336,7 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
         ] {
             peer.send(packet(index as u8, kind, bytes));
             assert_eq!(
-                peer.received(5 + readback_index * 5 + index).await,
+                peer.received(before_receive + index).await,
                 packet(index as u8, b'Y', if index == 0 { SETTINGS } else { b"" })
             );
         }
@@ -380,10 +382,10 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
         let done = fixture.wait(client, &verification.operation_id).await;
         assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
         let result = fixture.result_on_raw(client, &raw, &done).await;
-        let expected = if readback_index == 0 {
-            "matched"
-        } else {
+        let expected = if readback_index == 1 {
             "mismatch"
+        } else {
+            "matched"
         };
         assert_eq!(
             result,
@@ -397,10 +399,97 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
                 "readback":{"bytes":"6","digest":format!("{:x}", Sha256::digest(std::fs::read(output).unwrap()))},
             })
         );
-        assert_eq!(
-            peer.probe.writes.lock().unwrap().len(),
-            5 + (readback_index + 1) * 5
-        );
+        let before_retry = before_receive + 5;
+        assert_eq!(peer.probe.writes.lock().unwrap().len(), before_retry);
+        if readback_index == 0 {
+            let retry = fixture
+                .invoke(
+                    client,
+                    fixture.call(
+                        client,
+                        &session,
+                        VERIFY_RETRY,
+                        json!({"comparison":params,"overwriteName":"SOURCE.BIN"}),
+                    ),
+                )
+                .await;
+            let done = fixture.wait(client, &retry.operation_id).await;
+            assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
+            assert_eq!(
+                fixture.result_on_raw(client, &raw, &done).await,
+                json!({"comparison":result,"retry":{"kind":"not_needed"}})
+            );
+            assert_eq!(peer.probe.writes.lock().unwrap().len(), before_retry);
+        } else if readback_index == 1 {
+            let wrong_name = client
+                .request(RpcRequest::Invoke(fixture.call(
+                    client,
+                    &session,
+                    VERIFY_RETRY,
+                    json!({"comparison":params,"overwriteName":"OTHER.BIN"}),
+                )))
+                .await
+                .unwrap();
+            assert!(
+                matches!(wrong_name, RpcReply::Failure { error, .. } if error.code == "READBACK_RETRY_UNAVAILABLE")
+            );
+            assert_eq!(peer.probe.writes.lock().unwrap().len(), before_retry);
+            let retry_params = json!({"comparison":params,"overwriteName":"SOURCE.BIN"});
+            let retry = fixture
+                .invoke(
+                    client,
+                    fixture.call(client, &session, VERIFY_RETRY, retry_params.clone()),
+                )
+                .await;
+            for (index, kind, bytes) in [
+                (0, b'S', SETTINGS),
+                (1, b'F', b"SOURCE.BIN"),
+                (2, b'D', QUOTED),
+                (3, b'Z', b""),
+                (4, b'B', b""),
+            ] {
+                assert_eq!(
+                    peer.received(before_retry + index).await,
+                    packet(index as u8, kind, bytes)
+                );
+                if kind == b'B' {
+                    let running = fixture
+                        .query(
+                            client,
+                            &fixture.target,
+                            "operation.get",
+                            json!({"operationId":retry.operation_id}),
+                        )
+                        .await;
+                    assert!(matches!(running, QueryResult::Operation(value)
+                        if value.operation.state == OperationState::Running));
+                }
+                peer.send(packet(
+                    index as u8,
+                    b'Y',
+                    if index == 0 { SETTINGS } else { b"" },
+                ));
+            }
+            let done = fixture.wait(client, &retry.operation_id).await;
+            assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
+            assert_eq!(
+                fixture.result_on_raw(client, &raw, &done).await,
+                json!({"comparison":result,"retry":{"kind":"acknowledged","bytes":"6"}})
+            );
+            let stale = fixture
+                .invoke(
+                    client,
+                    fixture.call(client, &session, VERIFY_RETRY, retry_params),
+                )
+                .await;
+            let stale = fixture.wait(client, &stale.operation_id).await;
+            assert_eq!(stale.state, OperationState::Succeeded, "{stale:?}");
+            assert_eq!(
+                fixture.result_on_raw(client, &raw, &stale).await,
+                json!({"comparison":result,"retry":{"kind":"blocked"}})
+            );
+            assert_eq!(peer.probe.writes.lock().unwrap().len(), before_retry + 5);
+        }
         sample_ids.push(received.operation_id);
     }
 
@@ -418,9 +507,9 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
     let changed = fixture.wait(client, &changed.operation_id).await;
     assert_ne!(changed.state, OperationState::Succeeded);
     assert!(changed.result.is_none());
-    assert_eq!(peer.probe.writes.lock().unwrap().len(), 15);
+    assert_eq!(peer.probe.writes.lock().unwrap().len(), 25);
     println!(
-        "kermit_readback archive={} matched=6 mismatched=6 source_revision_checked=true denied_file_scope=true zero_extra_tx=true",
+        "kermit_readback archive={} matched=6 mismatched=6 retry_bytes=6 fresh_readback_bytes=6 source_revision_checked=true denied_file_scope=true wrong_name_denied=true stale_retry_blocked=true",
         archive.unwrap()
     );
 }
