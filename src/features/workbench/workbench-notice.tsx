@@ -15,34 +15,61 @@ export {
 
 // 窗口级真实事件账本：独立于工具的挂载周期，不保留操作输入或原始错误。
 const EVENT_LIMIT = 512;
-const events = new Map<string, boolean>();
+type FailurePresentation = "fallback" | "preferred";
+type NoticeEvent = {
+  shown: boolean;
+  fallback?: ReturnType<typeof noticeContent>;
+};
+const events = new Map<string, NoticeEvent>();
 function emitEvent(
   eventKey: string,
   children: ReactNode,
   log?: UserLogInput,
   inline = false,
+  presentation?: FailurePresentation,
 ) {
-  const shown = events.get(eventKey);
-  if (shown !== undefined) {
-    if (inline && shown) {
-      events.set(eventKey, false);
+  const previous = events.get(eventKey);
+  if (previous) {
+    if (inline && previous.shown) {
+      previous.shown = false;
+      previous.fallback = undefined;
       toast.dismiss(eventKey);
+    } else if (presentation === "preferred" && previous.fallback) {
+      // 终态投影可能先到。更新原通知的正文，保留倒计时和日志条目。
+      previous.fallback.update(children);
+      previous.fallback = undefined;
     }
     return;
   }
-  events.set(eventKey, !inline);
+  const entry: NoticeEvent = { shown: !inline };
+  events.set(eventKey, entry);
   if (events.size > EVENT_LIMIT) events.delete(events.keys().next().value!);
   if (log) recordUserLog(log, eventKey);
   if (inline) return;
   // 真实事件的五秒寿命不随工具关闭、路由切换或 StrictMode 的清理重置。
-  notifyCustom(() => children, {
-    id: eventKey,
-    duration: 5000,
-    closeButton: true,
-  });
+  const fallback = presentation === "fallback" ? noticeContent() : undefined;
+  fallback?.update(children);
+  entry.fallback = fallback;
+  const retire = () => {
+    entry.fallback = undefined;
+  };
+  notifyCustom(
+    () => (fallback ? <NoticeContent content={fallback} /> : children),
+    {
+      id: eventKey,
+      duration: 5000,
+      closeButton: true,
+      onDismiss: retire,
+      onAutoClose: retire,
+    },
+  );
 }
 
-export function notifyWorkbenchFailure(eventKey: string, log: UserLogInput) {
+export function notifyWorkbenchFailure(
+  eventKey: string,
+  log: UserLogInput,
+  presentation: FailurePresentation = "fallback",
+) {
   emitEvent(
     eventKey,
     <span role="alert">
@@ -50,6 +77,8 @@ export function notifyWorkbenchFailure(eventKey: string, log: UserLogInput) {
       {log.message}
     </span>,
     log,
+    false,
+    presentation,
   );
 }
 

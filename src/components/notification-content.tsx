@@ -24,7 +24,6 @@ export function NotificationContent({ children }: { children: ReactNode }) {
       <div
         ref={frame}
         className="app-notification"
-        data-surface="popover"
         onBlur={(event) => {
           // 详情通过 Portal 呈现，焦点仍属于通知，避免 Sonner 抢回原页面。
           if (
