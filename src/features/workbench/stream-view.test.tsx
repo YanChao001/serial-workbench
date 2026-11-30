@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster, toast } from "sonner";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { defaults } from "@serial-workbench/contracts";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { StreamView } from "./stream-view";
 import { labels, txItem } from "./test-fixtures";
 import { compactStreamTime } from "./stream-presentation";
@@ -156,7 +157,11 @@ afterEach(() => {
   toast.dismiss();
 });
 beforeEach(() => {
-  render(<Toaster />);
+  render(
+    <TooltipProvider>
+      <Toaster />
+    </TooltipProvider>,
+  );
 });
 it("preserves the original TX intent byte range while a receipt is unavailable", () => {
   render(<StreamView items={[txItem("tx_intent", "12")]} labels={labels} />);
@@ -220,7 +225,7 @@ it("keeps stopped stream bytes and offers recovery before the technical error de
   expect(
     screen.queryByText("Subscription source epoch ended"),
   ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText(labels.errorDetails));
+  fireEvent.click(screen.getByRole("button", { name: labels.errorDetails }));
   expect(
     screen.getByRole("region", { name: labels.errorDetails }),
   ).toHaveTextContent("Subscription source epoch ended");
