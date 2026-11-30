@@ -4,6 +4,8 @@
 
 [English](./README.en.md) · [工程文档](./docs/README.md) · [贡献](./CONTRIBUTING.md)
 
+常用能力由宿主与随包插件提供。设备、芯片和专业工具按需签名安装。查阅[插件分工](./docs/architecture.md#宿主随包和市场插件)和[首发规划](./docs/plan.md#首发范围与平台决策)。
+
 ## 从源码运行
 
 使用 [.nvmrc](./.nvmrc) 指定的 Node、[package.json](./package.json) 中的 pnpm 和 rustup，先准备[平台依赖](./docs/development.md#环境与启动)，再从仓库根目录运行：

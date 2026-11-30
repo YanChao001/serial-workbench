@@ -158,7 +158,7 @@
 | `CONN-14` USB 接口直连 | [连接配置](./ui-wireframes.html#connection) · [设备库](./ui-wireframes.html#device) | 设备详情显示 USB 接口类别、绑定驱动及权限，配置后只在适用设备上提供直连选项。 |
 | `CONN-15` 统一连接抽象 | [连接栏与会话标签](./ui-wireframes.html#session) · 共享契约与可观测行为 | 各通道共用连接和会话位置，类型及已声明能力就近标示。只读文件／回放保留观察入口及不可用原因。 |
 | `CONN-16` 运行中改参数 | [连接配置](./ui-wireframes.html#connection) · [会话控制](./ui-wireframes.html#line) | 从当前会话选应用参数，在每个修改字段对照请求和实际读回。部分或未知状态留在原处并说明后续 TX 条件。 |
-| `CONN-17` 只读监听 / 共享打开 | [连接配置](./ui-wireframes.html#connection) · [连接栏与会话标签](./ui-wireframes.html#session) | 连接配置在支持的后端显示旁路监听方式和影响。监听标签显示来源及读写能力，无可用后端时给出原因。 |
+| `CONN-17` 第三方串口旁路采集 | [连接配置](./ui-wireframes.html#connection) · [连接栏与会话标签](./ui-wireframes.html#session) | 连接配置在支持的后端显示旁路监听方式和影响。监听标签显示来源及读写能力，无可用后端时给出原因。 |
 | `CONN-18` 设备重绑定确认 | [设备库](./ui-wireframes.html#device) · [连接栏与会话标签](./ui-wireframes.html#session) | 重绑定确认显示原身份、候选和不同字段，用户确认后更新当前绑定，旁边展示是否恢复设备操作。 |
 | `CONN-19` 移动端连接生命周期 | 范围外 | 移动端连接生命周期排除，桌面与配对浏览器按各自纳入条目落位。 |
 
@@ -192,7 +192,7 @@
 | --- | --- | --- |
 | `TERM-01` VT100/ANSI 基础序列 | [终端](./ui-wireframes.html#terminal) | 终端阅读区呈现 ANSI 屏幕，原始记录入口仍可达。模式说明位于终端工具栏。 |
 | `TERM-02` 全屏应用兼容 | [终端](./ui-wireframes.html#terminal) | 终端正文支持备用屏幕及滚动区域，状态区保留观察尺寸及事件供回放。全屏应用继续使用同一终端。 |
-| `TERM-03` 窗口尺寸协商 | [终端](./ui-wireframes.html#terminal) | 终端工具栏的尺寸详情展示当前行列、对端约定及最近结果，普通 UART 明确按 shell 或设备约定执行。 |
+| `TERM-03` 窗口尺寸协商 | [终端](./ui-wireframes.html#terminal) | 终端工具栏的尺寸详情展示当前行列、对端约定及最近结果，在 PTY 或支持的对端协议中通知尺寸。普通 UART 依设备约定展示能力。 |
 | `TERM-04` 键盘映射 | [终端](./ui-wireframes.html#terminal) · [窗口与命令](./ui-wireframes.html#shell) | 终端聚焦后才启用终端键模式。键位帮助从同一工具栏进入，冲突标明当前命令及焦点范围。 |
 | `TERM-05` 多字符编码 | [终端](./ui-wireframes.html#terminal) · [原始流](./ui-wireframes.html#raw) | 接收显示工具条选当前解码，支持的 UTF-16 端序在选项或详情明示。换选后原字节位置可恢复。 |
 | `TERM-06` 增量解码 | [终端](./ui-wireframes.html#terminal) · 共享契约与可观测行为 | 增量状态随接收和回放原处工作。非法或不完整序列在解码详情提示，保留对应字节范围。 |
@@ -293,7 +293,7 @@
 | `PROTO-09` 请求-响应时序图 | [分帧与协议定义](./ui-wireframes.html#protocol) · [Modbus](./ui-wireframes.html#modbus) | 协议事务结果有可复用的时间线，Modbus 主站时序是已有对照。按请求显示配对、超时和迟到应答，保留会话、时间源与统计口径。 |
 | `PROTO-10` 寄存器 / 内存视图 | [Modbus](./ui-wireframes.html#modbus) · [字段与寄存器](./ui-wireframes.html#fields) | 首批寄存器操作从 Modbus 工具配置数据区、地址、功能码和字序。观测视图定位到对应行，写回在协议工具明确目标、值和设备确认。 |
 | `PROTO-11` 会话对比 | [会话对比](./ui-wireframes.html#compare) · [回放与证据导出](./ui-wireframes.html#replay) | 从实时或录制对比选两个源，对齐键同组，结果可单看字节、字段或时间差。 |
-| `PROTO-12` 学习模式 | [协议候选与草案](./ui-wireframes.html#infer) | 抓包样本选区进入候选列表。点选后显示边界、类型、依据和人工编辑，显式保存为协议草案。 |
+| `PROTO-12` 学习模式 | [协议候选与草案](./ui-wireframes.html#infer) | 内置工作台选择样本、回指依据和编辑草案。已授权的市场推断包提供候选，结果显示实际来源。 |
 | `PROTO-13` 错误注入 | [测试套件与夹具](./ui-wireframes.html#suite) · [诊断与自检](./ui-wireframes.html#diagnostics) | 测试用例的变异步骤选择类型和输入输出样本。外部线级注入依仪器能力呈现，结果注明恢复状态。 |
 | `PROTO-14` 自动应答 | [发送任务与自动化](./ui-wireframes.html#schedule) · [分帧与协议定义](./ui-wireframes.html#protocol) | 自动化规则预设的请求条件后配置应答内容和延时，列收到请求、预览及实际写入结果。 |
 | `PROTO-15` 状态机视图 | [分帧与协议定义](./ui-wireframes.html#protocol) | 协议结果的状态视图显示当前状态和触发事件。选择状态可定位录制，未知和错误仍有名称及原始证据。 |
@@ -334,9 +334,9 @@
 | `XFER-02` Kermit / ASCII 传输 | [文件传输](./ui-wireframes.html#transfer) | 协议或模式下拉提供 Kermit 和 ASCII，按所选项显示对端、行尾、速率和取消。 |
 | `XFER-03` 原始流传输 | [文件传输](./ui-wireframes.html#transfer) · [任务与回执](./ui-wireframes.html#task) | 与文件发送共用裸传表单、样本和操作。结果明确 Host 已送范围及设备独立校验结果。 |
 | `XFER-04` 传输进度与速率 | [文件传输](./ui-wireframes.html#transfer) · [任务与回执](./ui-wireframes.html#task) | 范围下方分别呈现读取、送出、确认、速率和剩余时间。取消时保留已发生量。 |
-| `XFER-05` 传后校验 | [文件传输](./ui-wireframes.html#transfer) | 传输验证分区选择摘要、设备回读接口和重传范围。按来源列本机与设备的实际摘要。 |
+| `XFER-05` 传后校验 | [文件传输](./ui-wireframes.html#transfer) | 按来源列本机与设备回读的摘要及结果。重传分别确认设备、名称和范围，重新回读后核对结果。 |
 | `XFER-06` 设备文件系统 | [设备文件与烧录](./ui-wireframes.html#flash) | 目标设备入口内的文件页选择真实固件和目录，显示读写、删除及逐对象回执，路径标其端点。 |
-| `XFER-07` 固件烧录集成 | [设备文件与烧录](./ui-wireframes.html#flash) · [任务与回执](./ui-wireframes.html#task) | 烧录页显示工具、版本、来源、路径和许可，按阶段展示交接、实际执行、取消及证据。 |
+| `XFER-07` 固件烧录集成 | [设备文件与烧录](./ui-wireframes.html#flash) · [任务与回执](./ui-wireframes.html#task) | 烧录页按已启用签名包发现配方，显示工具、版本、来源和许可。复用文件选择、范围确认及交接、执行、取消和回执。 |
 | `XFER-08` ISP / Bootloader 流程 | [设备文件与烧录](./ui-wireframes.html#flash) · [会话控制](./ui-wireframes.html#line) | 烧录配方选型号、Bootloader、接线，预览 DTR/RTS 步骤与目标，提供失败恢复入口。 |
 | `XFER-09` 批量烧录 | [设备文件与烧录](./ui-wireframes.html#flash) · [任务与回执](./ui-wireframes.html#task) | 设备列表支持选择多个目标和并发上限。逐设备显示交接、进度、失败及汇总。 |
 | `XFER-10` 文件协议独占会话 | [文件传输](./ui-wireframes.html#transfer) · [任务与回执](./ui-wireframes.html#task) | 协议传输显示独占原因、冲突任务与暂停状态，释放后恢复观察。需重启的其他任务由用户从其入口确认。 |
@@ -427,7 +427,7 @@
 | --- | --- | --- |
 | `PERF-01` 高波特率不丢包 | [指标与缺口](./ui-wireframes.html#metrics) · 共享契约与可观测行为 | 高速收发由当前会话的实际速率、源序号及缺口显示。独立发生器、逐字节对照和持久化证据归实机。 |
 | `PERF-02` IO 与 UI 解耦 | [指标与缺口](./ui-wireframes.html#metrics) · 共享契约与可观测行为 | 状态详情分设备采集、读者与录制水位。慢视图时连接、停止和任务仍可达，控制延迟按基准取证。 |
-| `PERF-03` 环形缓冲与零拷贝 | [原始流](./ui-wireframes.html#raw) · [指标与缺口](./ui-wireframes.html#metrics) | 读取游标、过期或淘汰回退进入原流历史控件。拷贝次数和运行时资源证据进入性能报告。 |
+| `PERF-03` 有界原始数据留存 | [原始流](./ui-wireframes.html#raw) · [指标与缺口](./ui-wireframes.html#metrics) | 读取游标、过期或淘汰回退进入原流历史控件。拷贝次数和运行时资源证据进入性能报告。 |
 | `PERF-04` 背压与流控 | [指标与缺口](./ui-wireframes.html#metrics) · [录制](./ui-wireframes.html#capture) | 各消费者的预算及实际水位在同一详情下按源列出。慢盘停止与源端流控原因分别显示。 |
 | `PERF-05` 大日志写入 | [录制](./ui-wireframes.html#capture) · 共享契约与可观测行为 | 录制详情显示写盘批次、索引、空间和失败位置。写入机制沿验收证据查，用户可选项依实际格式。 |
 | `PERF-06` 百万行渲染 | [原始流](./ui-wireframes.html#raw) · 共享契约与可观测行为 | 大日志继续在原流区滚动、搜索和保持位置。并发录制和百万行预算使用同一现场验收。 |

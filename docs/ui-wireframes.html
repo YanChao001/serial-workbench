@@ -1311,7 +1311,7 @@
           title: ["设备文件与烧录", "Device files and flashing"],
           group: "工作台",
           mode: "tool",
-          target: ["COM7 · STM32", "COM7 · STM32"],
+          target: ["COM7 · ESP32", "COM7 · ESP32"],
           fields: [
             [
               ["目标固件", "Firmware"],
@@ -1319,15 +1319,15 @@
             ],
             [
               ["工具来源与版本", "Tool source and version"],
-              ["已选可信工具", "Trusted tool selected"],
+              ["esptool · 已启用签名配方", "esptool · Enabled signed recipe"],
             ],
             [
               ["端口交接", "Port handoff"],
               ["等待在途事务结束", "Waiting for active transactions"],
             ],
             [
-              ["目标列表", "Target list"],
-              ["COM7、COM8", "COM7、COM8"],
+              ["确认擦除范围", "Confirm erase range"],
+              ["0x10000–0x1AFFF", "0x10000–0x1AFFF"],
             ],
           ],
           action: ["确认交接", "Confirm handoff"],

@@ -4,6 +4,8 @@
 
 从仓库根运行 `pnpm plugin-sdk:fixture` 可编译参考入口。要验证安装、调用和退出，继续走[签名运行时与 SDK 验收](../../docs/acceptance.md#签名运行时与-sdk)。查 manifest 版本、声明、文件结果及可信安装边界时，使用 [Node 扩展契约](../../docs/contracts/node-extension-v0.md)。
 
+签名包的来源和安装位置决定分发身份。可选设备和芯片适配由市场包发布。Host 继续拥有文件、串口和任务。现有工具资源声明及 Windows 受控执行的能力见[外部工具契约](../../docs/contracts/node-extension-v0.md#外部工具与配方)，通用工具入口随相应实现与 schema 发布。
+
 ## 本机用户脚本
 
 工作台的「运行脚本」接受一个 JS 或 TS 模块，入口是默认导出函数。TypeScript 使用固定 Node 的类型擦除。下面的类型导入在执行前擦除。
