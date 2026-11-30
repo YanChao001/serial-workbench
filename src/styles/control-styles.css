@@ -1642,7 +1642,7 @@
 ) {
   min-height: 2rem;
 }
-:where(.cn-toast[data-styled="true"]) {
+:where(.cn-toast) {
   --muted-foreground: var(--glass-muted-foreground);
   -webkit-backdrop-filter: blur(var(--surface-popup-blur));
   backdrop-filter: blur(var(--surface-popup-blur));

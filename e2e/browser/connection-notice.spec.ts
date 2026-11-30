@@ -187,6 +187,30 @@ for (const sample of [
       .filter({ hasText: messages["workbench.hostUnavailable"] });
     await expect(notice).toBeVisible();
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(2);
+    const previous = page.locator('[data-sonner-toast][data-front="false"]');
+    await expect(notice).toHaveAttribute("data-expanded", "false");
+    await expect(previous).toHaveAttribute("data-expanded", "false");
+    await expect(previous.locator("[data-content]")).toBeHidden();
+    await expect
+      .poll(async () => {
+        const front = await notice.boundingBox();
+        const rear = await previous.boundingBox();
+        return (
+          !!front &&
+          !!rear &&
+          rear.y < front.y &&
+          rear.y + rear.height > front.y
+        );
+      })
+      .toBe(true);
+    await page.screenshot({
+      path: info.outputPath("notification-stack-resting.png"),
+    });
+    await page.keyboard.press("Alt+t");
+    await expect(previous).toHaveAttribute("data-expanded", "true");
+    await expect(previous.locator("[data-content]")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(previous).toHaveAttribute("data-expanded", "false");
     await expect(notice.locator("details")).toHaveCount(0);
     await expect(
       notice.getByText("UNAUTHENTICATED", { exact: true }),
@@ -195,10 +219,11 @@ for (const sample of [
     await page.waitForTimeout(250);
     const hovered = await notice.boundingBox();
     await page.mouse.move(24, 80);
-    await page.waitForTimeout(250);
+    await expect(previous).toHaveAttribute("data-expanded", "false");
     const resting = await notice.boundingBox();
     await notice.hover();
     await page.waitForTimeout(250);
+    await expect(previous).toHaveAttribute("data-expanded", "true");
     const returned = await notice.boundingBox();
     const toastBoxes = await page
       .locator("[data-sonner-toast]")

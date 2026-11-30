@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { StrictMode } from "react";
@@ -108,6 +108,44 @@ it("shares a real failure across StrictMode, multiple presenters and reopened to
   expect(toast.custom).toHaveBeenCalledTimes(2);
   expect(getUserLog()[0]?.count).toBe(2);
 });
+
+it.each(["page first", "observer first", "observer expired"] as const)(
+  "shows one failure when a scoped presenter and the observer share an operation (%s)",
+  (order) => {
+    const key = operationFailureKey({
+      executionHostId: "host",
+      operationId: `fallback-${order}`,
+    });
+    const log = {
+      module: "application" as const,
+      level: "error" as const,
+      code: "PERMISSION_DENIED",
+      message: "Generic failure",
+    };
+    const preferred = () =>
+      notifyWorkbenchFailure(
+        key,
+        { ...log, message: "The signing key changed" },
+        "preferred",
+      );
+    if (order === "page first") preferred();
+    else notifyWorkbenchFailure(key, log);
+    const [renderToast, options] = vi.mocked(toast.custom).mock.calls[0]!;
+    render(renderToast(key));
+    if (order === "observer expired") options?.onAutoClose?.({ id: key });
+    act(() => {
+      if (order === "page first") notifyWorkbenchFailure(key, log);
+      else preferred();
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      order === "observer expired"
+        ? "Generic failure"
+        : "The signing key changed",
+    );
+    expect(toast.custom).toHaveBeenCalledOnce();
+    expect(getUserLog()).toEqual([expect.objectContaining({ count: 1 })]);
+  },
+);
 
 it("does not replay an unchanged error when its parent renders new content nodes", () => {
   const view = render(

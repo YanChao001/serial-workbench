@@ -315,28 +315,26 @@ html[data-font-size="lg"] {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+  border: 1px solid var(--normal-border);
+  border-radius: var(--border-radius);
+  background: var(--normal-bg);
+  color: var(--normal-text);
+  box-shadow: 0 4px 12px #0000001a;
+  font-size: 0.8125rem;
+  line-height: 1.5;
 }
-.toaster .cn-toast[data-styled="false"] > * {
-  min-width: 0;
-  max-width: 100%;
+.toaster .cn-toast[data-expanded="false"][data-front="false"] > * {
+  visibility: hidden;
 }
 .toaster .cn-toast [data-content] {
+  min-width: 0;
+  max-width: 100%;
   max-height: min(24rem, 70dvh);
   overflow: auto;
 }
+.toaster .cn-toast[data-styled="true"],
 .app-notification {
-  width: 100%;
-  min-width: 0;
-  max-height: min(24rem, 70dvh);
-  overflow: auto;
-  overflow-wrap: anywhere;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
   padding: 0.75rem;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: 0 4px 16px #0002;
-  font-size: 0.8125rem;
 }
 .app-notification-details {
   /* 详情需要位于通知层之上，与现有 Tooltip 使用相同的最上层。 */
@@ -354,9 +352,6 @@ html[data-font-size="lg"] {
   overflow-wrap: anywhere;
   font-size: 0.75rem;
   line-height: 1.5;
-}
-.toaster .cn-toast[data-styled="true"] {
-  font-size: 0.8125rem;
 }
 .toaster .cn-toast[data-styled="true"] [data-description] {
   color: var(--muted-foreground);

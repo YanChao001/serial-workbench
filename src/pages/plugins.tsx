@@ -40,6 +40,11 @@ import {
 import type { HostConnection } from "@/lib/host-client";
 import { PluginNotice, pluginErrorText } from "@/features/plugins/plugin-error";
 import {
+  notifyWorkbenchFailure,
+  operationFailureEventKey,
+  operationFailureKey,
+} from "@/features/workbench/workbench-notice";
+import {
   PluginCard,
   PluginGrid,
   pluginName,
@@ -160,6 +165,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
       setMarketInstallation({ phase: "submitting" });
     }
     let submitted = false;
+    let expectedFailureKey: string | undefined;
     try {
       const intent = await prepare(signal);
       signal.throwIfAborted();
@@ -172,6 +178,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
           throw new ContractValidationError();
         setMarketInstallation({ phase: "running", operation: initial });
       }
+      expectedFailureKey = operationFailureKey(initial);
       const completed = await waitForOperation(initial, signal);
       const expected =
         intent.kind === "install" || intent.kind === "marketInstall"
@@ -212,30 +219,39 @@ function PluginManager({ connection }: { connection: HostConnection }) {
       if (intent.kind === "approveSource")
         setSourceFormEpoch((epoch) => epoch + 1);
     } catch (reason) {
-      if (!signal.aborted) {
-        if (purpose === "marketInstall") {
-          if (
-            reason instanceof HostRequestError &&
-            reason.code === "CANCELLED"
-          ) {
-            setMarketInstallation({ phase: "cancelled" });
-          } else {
-            setMarketInstallation(undefined);
-            toast.error(
-              pluginErrorText(reason, "plugins.market.installError", t),
-            );
-          }
-        } else {
-          toast.error(
-            pluginErrorText(
-              reason,
-              purpose === "localInstall"
-                ? "plugins.installError"
-                : "plugins.actionError",
-              t,
-            ),
-          );
-        }
+      if (signal.aborted) return;
+      if (
+        purpose === "marketInstall" &&
+        reason instanceof HostRequestError &&
+        reason.code === "CANCELLED"
+      ) {
+        setMarketInstallation({ phase: "cancelled" });
+        return;
+      }
+      if (purpose === "marketInstall") setMarketInstallation(undefined);
+      const message = pluginErrorText(
+        reason,
+        purpose === "marketInstall"
+          ? "plugins.market.installError"
+          : purpose === "localInstall"
+            ? "plugins.installError"
+            : "plugins.actionError",
+        t,
+      );
+      const eventKey = operationFailureEventKey(reason);
+      if (eventKey && eventKey === expectedFailureKey) {
+        notifyWorkbenchFailure(
+          eventKey,
+          {
+            module: "application",
+            level: "error",
+            code: reason instanceof HostRequestError ? reason.code : undefined,
+            message,
+          },
+          "preferred",
+        );
+      } else {
+        toast.error(message);
       }
     } finally {
       if (!signal.aborted && submitted) await reload();

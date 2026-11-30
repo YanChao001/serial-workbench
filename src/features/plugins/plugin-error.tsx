@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent } from "react";
 import { toast } from "sonner";
+import { HostRequestError } from "@serial-workbench/host-client";
 import type { Translate } from "@/i18n/translate";
 import { isRecord } from "@/lib/settings-model";
 import { CircleAlertIcon } from "lucide-react";
@@ -35,13 +36,14 @@ export function pluginErrorText(
   message: MessageKey,
   t: Translate,
 ) {
-  if (isRecord(error)) {
-    if (error.code === "NODE_RUNTIME_MISSING")
+  const hostError = error instanceof HostRequestError ? error.details : error;
+  if (isRecord(hostError)) {
+    if (hostError.code === "NODE_RUNTIME_MISSING")
       return t("plugins.runtimeMissing");
     if (
-      error.code === "PERMISSION_DENIED" &&
-      isRecord(error.details) &&
-      error.details.reason === "productSourceKey"
+      hostError.code === "PERMISSION_DENIED" &&
+      isRecord(hostError.details) &&
+      hostError.details.reason === "productSourceKey"
     )
       return t("plugins.productSourceChanged");
   }

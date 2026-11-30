@@ -415,6 +415,37 @@ test("Chinese product cards have distinct icons and keep their positions through
   ).toEqual(beforeError);
   await expect(page.locator("body")).not.toContainText("private runtime path");
   await page.evaluate(() => {
+    window.workbenchFixture.pluginEnableFailure = "terminal";
+  });
+  await enable.click();
+  const text = createTranslator(getLocale("zh").messages);
+  const toasts = page.locator("[data-sonner-toast]");
+  const pluginFailure = toasts.filter({
+    hasText: text("plugins.productSourceChanged"),
+  });
+  await expect(pluginFailure).toBeVisible();
+  await expect(toasts).toHaveCount(2);
+  await expect(pluginFailure).toHaveAttribute("data-expanded", "false");
+  await expect(pluginFailure).toHaveAttribute("data-styled", "false");
+  const previousNotice = toasts.filter({
+    hasText: text("plugins.runtimeMissing"),
+  });
+  await expect(previousNotice).toHaveAttribute("data-styled", "true");
+  await expect(previousNotice.locator("[data-content]")).toBeHidden();
+  const surfaces = await toasts.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const style = getComputedStyle(node);
+      return [style.backgroundColor, style.borderColor, style.borderRadius];
+    }),
+  );
+  expect(surfaces[0]).toEqual(surfaces[1]);
+  await expect(page.locator("body")).not.toContainText(
+    "private signing details",
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("plugin-notices-stacked.png"),
+  });
+  await page.evaluate(() => {
     window.workbenchFixture.pluginEnableFailure = false;
   });
   await enable.click();
@@ -427,7 +458,7 @@ test("Chinese product cards have distinct icons and keep their positions through
   expect(
     await page.evaluate(() => window.workbenchFixture.pluginIntents),
   ).toEqual(
-    Array.from({ length: 2 }, () => ({
+    Array.from({ length: 3 }, () => ({
       kind: "setEnabled",
       expectedRevision: "1",
       params: {

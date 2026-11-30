@@ -125,7 +125,7 @@ export type WorkbenchFixture = {
   marketCancels: string[];
   finishMarketCancellation: () => void;
   pluginInstallFailure: boolean;
-  pluginEnableFailure: boolean;
+  pluginEnableFailure: boolean | "terminal";
   limitPluginReads: boolean;
   queryInputs: Query[];
   configureCheckDelayMs: number;
@@ -949,6 +949,7 @@ export async function seedWorkbenchFixture(
     let pluginRevision = plugin?.initiallyInstalled ? 1 : 0;
     let activePluginReads = 0;
     let marketOperation: Operation | undefined;
+    let failedPluginOperation: Operation | undefined;
     let pluginSummary = plugin?.initiallyInstalled
       ? summarizePlugin(plugin.installation)
       : undefined;
@@ -1093,6 +1094,7 @@ export async function seedWorkbenchFixture(
                       revision,
                       revealTarget,
                       acceptedAt,
+                      errorCode: operation.error?.code,
                     },
                   ],
                 },
@@ -2236,6 +2238,38 @@ export async function seedWorkbenchFixture(
                   message: plugin.installation.archiveSha256,
                   retryable: false,
                 };
+              if (
+                intent.kind === "setEnabled" &&
+                fixture.pluginEnableFailure === "terminal"
+              ) {
+                const { result: _result, ...base } = sentOperation;
+                const operationId = "fixture-plugin-enable-failure";
+                const hostId = base.executionHostId;
+                const running: Operation = {
+                  ...base,
+                  operationId,
+                  rootOperationId: operationId,
+                  actionId: "node.packages.setEnabled",
+                  target: { kind: "host", hostId, id: hostId },
+                  state: "running",
+                };
+                failedPluginOperation = {
+                  ...running,
+                  revision: "2",
+                  state: "failed",
+                  error: {
+                    code: "PERMISSION_DENIED",
+                    message: "private signing details",
+                    retryable: false,
+                    details: { reason: "productSourceKey" },
+                  },
+                };
+                if (!broadcastOperation(failedPluginOperation))
+                  throw new Error(
+                    "Missing plugin operation projection subscriber",
+                  );
+                return running;
+              }
               if (intent.kind === "setEnabled" && fixture.pluginEnableFailure)
                 throw {
                   code: "NODE_RUNTIME_MISSING",
@@ -3376,16 +3410,19 @@ export async function seedWorkbenchFixture(
                     value: { operation: fileProtocolCompletion },
                   },
                 };
-              if (
-                marketOperation &&
-                query.actionId === "operation.get" &&
-                query.params.operationId === marketOperation.operationId
-              )
+              const nodeOperation = [
+                marketOperation,
+                failedPluginOperation,
+              ].find(
+                (operation) =>
+                  operation?.operationId === query.params.operationId,
+              );
+              if (query.actionId === "operation.get" && nodeOperation)
                 return {
                   ok: true,
                   result: {
                     kind: "operation",
-                    value: { operation: marketOperation },
+                    value: { operation: nodeOperation },
                   },
                 };
               if (
