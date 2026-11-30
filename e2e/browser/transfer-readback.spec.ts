@@ -15,14 +15,26 @@ const manifest: unknown = JSON.parse(
 );
 if (!validateNodePackageManifest(manifest))
   throw new Error("Invalid file protocol manifest");
+const fileProtocolActions = manifest.contributes.actions;
 
 async function openTransfer(page: Page, language: "en" | "zh") {
   const chinese = language === "zh";
   const title = chinese ? "文件传输" : "File transfer";
   await seedWorkbenchFixture(page, {
-    extraActions: manifest.contributes.actions,
+    extraActions: fileProtocolActions,
     language,
     theme: chinese ? "dark" : "light",
+    transferSource: {
+      reference: {
+        hostId: "workbench-gui-host",
+        kind: "file",
+        id: "readback-fixture-source",
+        revision: "1",
+      },
+      name: "SOURCE.BIN",
+      length: "6",
+      mime: "application/octet-stream",
+    },
   });
   await page.goto("./#/");
   await page.getByRole("button", { name: /Virtual serial/ }).click();
@@ -31,6 +43,55 @@ async function openTransfer(page: Page, language: "en" | "zh") {
     .press("ArrowDown");
   await page.getByRole("menuitem", { name: title, exact: true }).click();
   return page.getByRole("dialog", { name: title, exact: true });
+}
+
+async function showRetryForm(page: Page, language: "en" | "zh") {
+  const chinese = language === "zh";
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.emitFileProtocolCompletion(
+        "sent-001",
+        "swb.builtin.file-protocol.kermit-send",
+        "2026-11-08T00:00:00Z",
+      ),
+    ),
+  ).toBeGreaterThan(0);
+  await page
+    .getByRole("combobox", { name: chinese ? "Kermit 发送" : "Kermit send" })
+    .click();
+  await page.getByRole("option", { name: "sent-001" }).click();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.emitFileProtocolCompletion(
+        "read-001",
+        "swb.builtin.file-protocol.kermit-receive",
+        "2026-11-08T00:00:01Z",
+      ),
+    ),
+  ).toBeGreaterThan(0);
+  await page
+    .getByRole("combobox", { name: chinese ? "设备回读" : "Device readback" })
+    .click();
+  await page.getByRole("option", { name: "read-001" }).click();
+  const ready = page.getByRole("checkbox", {
+    name: chinese ? "不匹配时重传一次" : "Retry once on mismatch",
+  });
+  await expect(ready).not.toBeChecked();
+  await ready.press("Space");
+  const start = page.getByRole("button", {
+    name: chinese ? "校验并允许重传一次" : "Verify and allow one retry",
+  });
+  await expect(start).toBeDisabled();
+  const name = page.getByRole("textbox", {
+    name: chinese ? "对端完整文件名" : "Exact peer file name",
+  });
+  await name.fill("../SOURCE.BIN");
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(start).toBeDisabled();
+  await name.fill("SOURCE.BIN");
+  await expect(start).toBeEnabled();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  return start;
 }
 
 test("readback verification requires a Kermit transfer pair and fits a narrow localized tool", async ({
@@ -64,6 +125,10 @@ test("readback verification requires a Kermit transfer pair and fits a narrow lo
   await dialog.screenshot({
     path: testInfo.outputPath("readback-zh-dark-narrow.png"),
   });
+  await showRetryForm(page, "zh");
+  await dialog.screenshot({
+    path: testInfo.outputPath("readback-retry-zh-dark-narrow.png"),
+  });
 });
 
 test("readback controls share the same row in a wide window", async ({
@@ -89,4 +154,26 @@ test("readback controls share the same row in a wide window", async ({
   await dialog.screenshot({
     path: testInfo.outputPath("readback-en-light-wide.png"),
   });
+  const start = await showRetryForm(page, "en");
+  await dialog.screenshot({
+    path: testInfo.outputPath("readback-retry-en-light-wide.png"),
+  });
+  const retries = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter(({ actionId }) => actionId.endsWith(".verify-readback-retry"))
+        .map(({ params }) => params),
+    );
+  expect(await retries()).toEqual([]);
+  await start.click();
+  await expect.poll(retries).toEqual([
+    {
+      comparison: {
+        sendOperationId: "sent-001",
+        readbackOperationId: "read-001",
+        algorithm: "sha256",
+      },
+      overwriteName: "SOURCE.BIN",
+    },
+  ]);
 });

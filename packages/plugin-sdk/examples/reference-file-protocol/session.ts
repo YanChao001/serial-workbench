@@ -145,8 +145,11 @@ async function control(
 export async function withFileProtocolSession<T>(
   task: NodeTaskContext,
   session: Session,
-  startEventSeq: string | undefined,
-  run: (channel: XmodemChannel) => Promise<T>,
+  startEventSeq: string | (() => Promise<string>) | undefined,
+  run: (
+    channel: XmodemChannel,
+    lastAcceptedWrite: () => string | undefined,
+  ) => Promise<T>,
   expectedRevision?: string,
 ): Promise<T> {
   let acquiredAt = performance.now();
@@ -188,10 +191,8 @@ export async function withFileProtocolSession<T>(
     signal.throwIfAborted();
   }
 
-  const readInput =
-    startEventSeq === undefined
-      ? undefined
-      : readFileProtocolInput(task, session, startEventSeq, requireLease);
+  let readInput: ReturnType<typeof readFileProtocolInput> | undefined;
+  let lastAcceptedWrite: string | undefined;
   const channel: XmodemChannel = {
     async read(waitMs, signal) {
       if (!readInput) throw new Error("This file protocol has no RX cursor");
@@ -228,11 +229,18 @@ export async function withFileProtocolSession<T>(
         throw new Error("The Host did not accept the full protocol write");
       }
       signal.throwIfAborted();
+      lastAcceptedWrite = operation.operationId;
     },
   };
   let value: T;
   try {
-    value = await run(channel);
+    const cursor =
+      typeof startEventSeq === "function"
+        ? await startEventSeq()
+        : startEventSeq;
+    if (cursor !== undefined)
+      readInput = readFileProtocolInput(task, session, cursor, requireLease);
+    value = await run(channel, () => lastAcceptedWrite);
   } catch (error) {
     // 取消已关闭子操作接纳，Host 等真实结算并撤回尚在生效的租约。
     if (!task.signal.aborted) {

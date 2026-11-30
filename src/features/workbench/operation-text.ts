@@ -56,6 +56,9 @@ export function operationText(
       "swb.builtin.file-protocol.verify-readback": t(
         "workbench.readback.verify",
       ),
+      "swb.builtin.file-protocol.verify-readback-retry": t(
+        "workbench.readback.verifyRetry",
+      ),
       "swb.builtin.file-protocol.kermit-send": t("workbench.kermit.startSend"),
       "swb.builtin.file-protocol.kermit-receive": t(
         "workbench.kermit.startReceive",

@@ -109,6 +109,11 @@ export type WorkbenchFixture = {
   lanCommands: LanAccessParams[];
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
+  emitFileProtocolCompletion: (
+    id: string,
+    actionId: string,
+    acceptedAt: string,
+  ) => number;
   lanSwitches: { generation: string | null; route: LanRoute | null }[];
   rawSubscriptions: string[];
   emitRaw: (items: unknown[], sessionId?: string) => number;
@@ -1016,6 +1021,7 @@ export async function seedWorkbenchFixture(
       listener: { kind: "disabled" },
       peers: [],
     };
+    const fileProtocolCompletions = new Map<string, Operation>();
     function broadcastOperation(operation: Operation) {
       const {
         operationId,
@@ -1160,6 +1166,31 @@ export async function seedWorkbenchFixture(
       copiedLanInfo: [],
       lanSwitches: [],
       rawSubscriptions: [],
+      emitFileProtocolCompletion(operationId, actionId, acceptedAt) {
+        const { hostId, actorId } = hostAttachment.attachment;
+        const { sessionId, sessionEpoch } = openedSession;
+        const completed: Operation = {
+          ...sentOperation,
+          operationId,
+          rootOperationId: operationId,
+          executionHostId: hostId,
+          actorId,
+          target: {
+            kind: "session",
+            hostId,
+            id: sessionId,
+            sessionId,
+            sessionEpoch,
+          },
+          actionId,
+          state: "succeeded",
+          result: undefined,
+          acceptedAt,
+          settledAt: acceptedAt,
+        };
+        fileProtocolCompletions.set(operationId, completed);
+        return broadcastOperation(completed);
+      },
       emitSharedActivity(items) {
         if (!remoteAttachment) return 0;
         const { hostId, instanceEpoch } = remoteAttachment.attachment;
@@ -3247,6 +3278,19 @@ export async function seedWorkbenchFixture(
                     code: "PERMISSION_DENIED",
                     message: "Recording grant was revoked",
                     retryable: false,
+                  },
+                };
+              const fileProtocolCompletion =
+                query.actionId === "operation.get" &&
+                typeof query.params.operationId === "string"
+                  ? fileProtocolCompletions.get(query.params.operationId)
+                  : undefined;
+              if (fileProtocolCompletion)
+                return {
+                  ok: true,
+                  result: {
+                    kind: "operation",
+                    value: { operation: fileProtocolCompletion },
                   },
                 };
               if (

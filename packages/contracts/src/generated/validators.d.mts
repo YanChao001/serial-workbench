@@ -341,6 +341,9 @@ import type {
   TransferReadbackOutcome,
   TransferReadbackParams,
   TransferReadbackResult,
+  TransferReadbackRetryOutcome,
+  TransferReadbackRetryParams,
+  TransferReadbackRetryResult,
   TransformReference,
   TransportCapabilities,
   TransportSemantics,
@@ -1278,6 +1281,15 @@ export declare function validateTransferReadbackParams(
 export declare function validateTransferReadbackResult(
   value: unknown,
 ): value is TransferReadbackResult;
+export declare function validateTransferReadbackRetryOutcome(
+  value: unknown,
+): value is TransferReadbackRetryOutcome;
+export declare function validateTransferReadbackRetryParams(
+  value: unknown,
+): value is TransferReadbackRetryParams;
+export declare function validateTransferReadbackRetryResult(
+  value: unknown,
+): value is TransferReadbackRetryResult;
 export declare function validateTransformReference(
   value: unknown,
 ): value is TransformReference;

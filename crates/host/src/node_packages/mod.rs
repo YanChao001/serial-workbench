@@ -34,6 +34,7 @@ pub(crate) const ASCII_SEND: &str = "swb.builtin.file-protocol.ascii-send";
 pub(crate) const KERMIT_SEND: &str = "swb.builtin.file-protocol.kermit-send";
 pub(crate) const KERMIT_RECEIVE: &str = "swb.builtin.file-protocol.kermit-receive";
 pub(crate) const VERIFY_READBACK: &str = "swb.builtin.file-protocol.verify-readback";
+pub(crate) const VERIFY_READBACK_RETRY: &str = "swb.builtin.file-protocol.verify-readback-retry";
 pub(crate) const XMODEM_SEND: &str = "swb.builtin.file-protocol.xmodem-send";
 pub(crate) const XMODEM_RECEIVE: &str = "swb.builtin.file-protocol.xmodem-receive";
 pub(crate) const YMODEM_SEND: &str = "swb.builtin.file-protocol.ymodem-send";

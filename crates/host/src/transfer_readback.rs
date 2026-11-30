@@ -10,6 +10,12 @@ use serial_workbench_core::*;
 pub(crate) struct ReadbackFiles {
     pub files: [ObjectRef; 2],
     pub lengths: [U64; 2],
+    pub retry: Option<ReadbackRetry>,
+}
+
+pub(crate) struct ReadbackRetry {
+    pub name: String,
+    pub final_ack_operation: Id,
 }
 
 #[derive(Deserialize)]
@@ -26,6 +32,8 @@ struct ReadbackReceipt {
     outcome: String,
     data_bytes: U64,
     file_id: Id,
+    name: String,
+    final_ack_operation_id: Option<Id>,
 }
 
 pub(crate) fn bind(
@@ -33,6 +41,7 @@ pub(crate) fn bind(
     actor_id: &Id,
     target: &Target,
     params: TransferReadbackParams,
+    overwrite_name: Option<String>,
 ) -> HostResult<ReadbackFiles> {
     if target.kind.as_str() != "session" || params.send_operation_id == params.readback_operation_id
     {
@@ -66,6 +75,19 @@ pub(crate) fn bind(
     if send.outcome != "completed" || !send.peer_acknowledged || readback.outcome != "completed" {
         return Err(unavailable());
     }
+    let retry = overwrite_name
+        .map(|name| {
+            if input.name != name || readback.name != name {
+                return Err(retry_unavailable());
+            }
+            Ok(ReadbackRetry {
+                name,
+                final_ack_operation: readback
+                    .final_ack_operation_id
+                    .ok_or_else(retry_unavailable)?,
+            })
+        })
+        .transpose()?;
     let file = ObjectRef {
         host_id: returned.execution_host_id,
         kind: ResourceKind::try_from("file")?,
@@ -76,7 +98,15 @@ pub(crate) fn bind(
     Ok(ReadbackFiles {
         files: [input.source_ref, file],
         lengths: [send.data_bytes, readback.data_bytes],
+        retry,
     })
+}
+
+pub(crate) fn retry_unavailable() -> HostError {
+    HostError::new(
+        "READBACK_RETRY_UNAVAILABLE",
+        "The device file name or the current channel state does not allow this retry",
+    )
 }
 
 fn retained(

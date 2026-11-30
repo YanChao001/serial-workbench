@@ -34,6 +34,8 @@ export const sendAsciiAction = "swb.builtin.file-protocol.ascii-send";
 export const sendKermitAction = "swb.builtin.file-protocol.kermit-send";
 export const receiveKermitAction = "swb.builtin.file-protocol.kermit-receive";
 export const verifyReadbackAction = "swb.builtin.file-protocol.verify-readback";
+export const verifyReadbackRetryAction =
+  "swb.builtin.file-protocol.verify-readback-retry";
 export const sendAction = "swb.builtin.file-protocol.xmodem-send";
 export const receiveAction = "swb.builtin.file-protocol.xmodem-receive";
 export const sendBatchAction = "swb.builtin.file-protocol.ymodem-send";
@@ -71,7 +73,10 @@ function fileProtocolSession(call: Readonly<Call>): Session {
 async function onSession<T>(
   call: Readonly<Call>,
   task: NodeTaskContext,
-  run: (channel: XmodemChannel) => Promise<T>,
+  run: (
+    channel: XmodemChannel,
+    lastAcceptedWrite: () => string | undefined,
+  ) => Promise<T>,
   triggeredEventSeq?: string,
 ) {
   const cursor = triggeredEventSeq ?? call.params.startEventSeq;
@@ -573,11 +578,11 @@ async function receiveKermitFile(
 ): Promise<QueryValue> {
   let published: { fileId: string; dataBytes: string } | undefined;
   try {
-    const received = await onSession(call, task, async (channel) => {
+    const received = await onSession(call, task, async (channel, lastWrite) => {
       const file = await task.files.protocol({ kind: "describe" });
       if (file.kind !== "destination")
         throw new Error("The task has no destination");
-      return receiveKermit(
+      const received = await receiveKermit(
         channel,
         {
           maximumBytes: Number(file.maximumBytes),
@@ -595,10 +600,14 @@ async function receiveKermitFile(
           },
         },
       );
+      const finalAckOperationId = lastWrite();
+      if (finalAckOperationId === undefined)
+        throw new Error("Kermit did not confirm the final acknowledgement");
+      return { name: received.name, finalAckOperationId };
     });
     if (!published)
       throw new Error("The Kermit destination has no publication receipt");
-    return { outcome: "completed", name: received.name, ...published };
+    return { outcome: "completed", ...received, ...published };
   } catch (error) {
     task.signal.throwIfAborted();
     if (!(error instanceof KermitError)) throw error;
@@ -606,11 +615,15 @@ async function receiveKermitFile(
   }
 }
 
-async function verifyReadback(
-  call: Readonly<Call>,
+async function verifyReadback(call: Readonly<Call>, task: NodeTaskContext) {
+  return compareReadback(call.params, task);
+}
+
+async function compareReadback(
+  params: Readonly<Call["params"]>,
   task: NodeTaskContext,
-): Promise<QueryValue> {
-  const { algorithm, sendOperationId, readbackOperationId } = call.params;
+) {
+  const { algorithm, sendOperationId, readbackOperationId } = params;
   if (
     (algorithm !== "md5" && algorithm !== "sha256" && algorithm !== "crc32") ||
     typeof sendOperationId !== "string" ||
@@ -662,11 +675,77 @@ async function verifyReadback(
   };
 }
 
+async function verifyReadbackWithRetry(
+  call: Readonly<Call>,
+  task: NodeTaskContext,
+): Promise<QueryValue> {
+  const params = call.params.comparison;
+  if (params === null || typeof params !== "object" || Array.isArray(params))
+    throw new Error("Invalid transfer readback parameters");
+  const comparison = await compareReadback(params, task);
+  if (comparison.outcome === "matched") {
+    return { comparison, retry: { kind: "not_needed" } };
+  }
+  let source: { name: string; length: string } | undefined;
+  const prepare = async () => {
+    const value = await task.files.protocol({ kind: "prepare_readback_retry" });
+    if (value.kind !== "readback_retry_source")
+      throw new Error("The task has no permitted retry source");
+    source = value;
+    return value.startEventSeq;
+  };
+  const comparedBytes =
+    Number(comparison.original.bytes) + Number(comparison.readback.bytes);
+  try {
+    const sent = await withFileProtocolSession(
+      task,
+      fileProtocolSession(call),
+      prepare,
+      (channel) => {
+        if (source === undefined)
+          throw new Error("Missing Kermit retry source");
+        return sendKermit(
+          channel,
+          sourceReader(task, Number(source.length)),
+          source.name,
+          {
+            signal: task.signal,
+            onProgress(bytes) {
+              task.progress.report({
+                completed: String(comparedBytes + bytes),
+                unit: "bytes",
+              });
+            },
+          },
+        );
+      },
+      call.expectedRevision,
+    );
+    return {
+      comparison,
+      retry: { kind: "acknowledged", bytes: String(sent.dataBytes) },
+    };
+  } catch (error) {
+    task.signal.throwIfAborted();
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "READBACK_RETRY_UNAVAILABLE"
+    ) {
+      return { comparison, retry: { kind: "blocked" } };
+    }
+    if (!(error instanceof KermitError)) throw error;
+    return { comparison, retry: { kind: "failed", errorCode: error.code } };
+  }
+}
+
 export const register: NodeRegister = (context) => {
   context.actions.register(sendAsciiAction, sendText);
   context.actions.register(sendKermitAction, sendKermitFile);
   context.actions.register(receiveKermitAction, receiveKermitFile);
   context.actions.register(verifyReadbackAction, verifyReadback);
+  context.actions.register(verifyReadbackRetryAction, verifyReadbackWithRetry);
   context.actions.register(sendAction, send);
   context.actions.register(receiveAction, receive);
   context.actions.register(sendBatchAction, sendBatch);

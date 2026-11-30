@@ -7,8 +7,9 @@ use crate::{
     },
     node_backend::{RegisteredHandler, TaskRawFuture, TaskRawPage, TaskRawResult},
     node_packages::{
-        ASCII_SEND, KERMIT_RECEIVE, KERMIT_SEND, VERIFY_READBACK, XMODEM_RECEIVE, XMODEM_SEND,
-        YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE, ZMODEM_SEND,
+        ASCII_SEND, KERMIT_RECEIVE, KERMIT_SEND, VERIFY_READBACK, VERIFY_READBACK_RETRY,
+        XMODEM_RECEIVE, XMODEM_SEND, YMODEM_RECEIVE, YMODEM_SEND, ZMODEM_ARM_RECEIVE,
+        ZMODEM_RECEIVE, ZMODEM_SEND,
     },
     transfer_readback::{self, ReadbackFiles},
 };
@@ -37,6 +38,7 @@ enum TaskFile {
         ordinal: usize,
         file: FixedFile,
     },
+    RetrySource(FixedFile),
     Destination {
         destination: PathGuard,
         pending: PendingFile,
@@ -76,22 +78,33 @@ impl ProtocolFileAccess {
         binding: &RegisteredHandler,
     ) -> HostResult<Option<Arc<Self>>> {
         let (intent, start) = match call.action_id.as_str() {
-            VERIFY_READBACK => {
+            VERIFY_READBACK | VERIFY_READBACK_RETRY => {
                 if !crate::node_packages::is_current_file_protocol_archive(
                     binding.package(),
                     binding.archive_sha256(),
                 ) {
                     return Err(denied());
                 }
-                let params: TransferReadbackParams = decode(&call.params)?;
+                let (comparison, overwrite_name) =
+                    if call.action_id.as_str() == VERIFY_READBACK_RETRY {
+                        let params: TransferReadbackRetryParams = decode(&call.params)?;
+                        (params.comparison, Some(params.overwrite_name))
+                    } else {
+                        (decode(&call.params)?, None)
+                    };
                 host.inner
                     .auth
                     .require(actor, "metadata.read", &call.target)?;
                 host.inner
                     .auth
                     .require(actor, "content.read", &call.target)?;
-                let files =
-                    transfer_readback::bind(&host.inner.store, actor.id(), &call.target, params)?;
+                let files = transfer_readback::bind(
+                    &host.inner.store,
+                    actor.id(),
+                    &call.target,
+                    comparison,
+                    overwrite_name,
+                )?;
                 (Intent::VerifyReadback(files), None)
             }
             KERMIT_SEND => {
@@ -256,7 +269,7 @@ impl ProtocolFileAccess {
             ));
         }
         let mut required = vec![("content.read", &call.target)];
-        if !matches!(&intent, Intent::VerifyReadback(_)) {
+        if call.action_id.as_str() != VERIFY_READBACK {
             required.push(("device.modify", &call.target));
         }
         required.extend(
@@ -326,9 +339,11 @@ impl ProtocolFileAccess {
             }
             let mut file = self.file.clone().try_lock_owned().map_err(|_| busy())?;
             let lease_owner = self.clone();
+            let retry = matches!(request, NodeProtocolFileRequest::PrepareReadbackRetry)
+                || matches!(file.current, TaskFile::RetrySource(_));
             let check = Arc::new(move || {
                 authority.check()?;
-                if !matches!(&lease_owner.intent, Intent::VerifyReadback(_)) {
+                if retry || !matches!(&lease_owner.intent, Intent::VerifyReadback(_)) {
                     lease_owner
                         .host
                         .inner
@@ -363,6 +378,35 @@ impl ProtocolFileAccess {
         let files = &self.host.inner.files;
         match request {
             Request::ArmedCursor => Err(denied()),
+            Request::PrepareReadbackRetry => {
+                let Intent::VerifyReadback(comparison) = &self.intent else {
+                    return Err(denied());
+                };
+                let retry = comparison.retry.as_ref().ok_or_else(denied)?;
+                if !matches!(&state.current, TaskFile::Source { ordinal: 1, .. }) {
+                    return Err(denied());
+                }
+                let file = self.open_source(&comparison.files[0], &check)?;
+                let length = comparison.lengths[0];
+                if length.get() != file.len() {
+                    return Err(HostError::new(
+                        "REFERENCE_CHANGED",
+                        "File length does not match the transfer evidence",
+                    ));
+                }
+                let start_event_seq = self
+                    .host
+                    .inner
+                    .streams
+                    .file_retry_cursor(&self.session, &retry.final_ack_operation)?;
+                check()?;
+                state.current = TaskFile::RetrySource(file);
+                Ok(Result::ReadbackRetrySource {
+                    length,
+                    name: retry.name.clone(),
+                    start_event_seq,
+                })
+            }
             Request::Describe => {
                 if let Intent::ResumeReceive { reference, .. } = &self.intent {
                     files.resolve(reference, &self.actor, true)?;
@@ -502,8 +546,9 @@ impl ProtocolFileAccess {
                 })
             }
             Request::Read { offset, max_bytes } => {
-                let TaskFile::Source { file, .. } = &mut state.current else {
-                    return Err(denied());
+                let file = match &mut state.current {
+                    TaskFile::Source { file, .. } | TaskFile::RetrySource(file) => file,
+                    _ => return Err(denied()),
                 };
                 read_protocol_chunk(file, offset, max_bytes, check)
             }

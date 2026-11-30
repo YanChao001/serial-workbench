@@ -55,6 +55,34 @@ pub struct TransferReadbackResult {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TransferReadbackRetryParams {
+    pub comparison: TransferReadbackParams,
+    pub overwrite_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum TransferReadbackRetryOutcome {
+    NotNeeded,
+    Blocked,
+    Acknowledged { bytes: U64 },
+    Failed { error_code: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TransferReadbackRetryResult {
+    pub comparison: TransferReadbackResult,
+    pub retry: TransferReadbackRetryOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KermitSendParams {
     pub source_ref: ObjectRef,
     pub name: String,
@@ -174,6 +202,7 @@ pub struct XmodemReceiveParams {
 pub enum NodeProtocolFileRequest {
     Describe,
     ArmedCursor,
+    PrepareReadbackRetry,
     Read {
         offset: U64,
         max_bytes: U64,
@@ -230,6 +259,11 @@ pub enum NodeProtocolFileResult {
     },
     Source {
         length: U64,
+    },
+    ReadbackRetrySource {
+        length: U64,
+        name: String,
+        start_event_seq: U64,
     },
     Destination {
         maximum_bytes: U64,

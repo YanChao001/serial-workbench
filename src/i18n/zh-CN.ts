@@ -1478,6 +1478,16 @@ export const zhCN = {
     "请选择同一会话中已确认的 Kermit 发送及之后完成的设备回读。",
   "workbench.readback.matched": "回读与已发送的完整文件匹配。",
   "workbench.readback.mismatch": "回读与已发送的完整文件不匹配。",
+  "workbench.readback.allowRetry": "不匹配时重传一次",
+  "workbench.readback.verifyRetry": "校验并允许重传一次",
+  "workbench.readback.overwriteName": "对端完整文件名",
+  "workbench.readback.retryHint": "请在对端已等待接收且允许同名覆盖时使用。",
+  "workbench.readback.retryUnavailable":
+    "重传需要带最终确认的近期 Kermit 回读，以及原始的完整对端文件名。",
+  "workbench.readback.retryBlocked":
+    "该回读对应的会话状态已变化。请重新从设备接收文件后重试。",
+  "workbench.readback.retryAcknowledged":
+    "对端已确认 {bytes} 重传。请接收新的设备副本进行二次校验。",
   "workbench.readback.originalDigest": "原始文件 · {bytes}",
   "workbench.readback.deviceDigest": "设备回读文件 · {bytes}",
   "workbench.kermit.startSend": "用 Kermit 发送",

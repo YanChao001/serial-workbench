@@ -125,17 +125,7 @@ impl Default for StreamLimits {
 impl StreamHub {
     /// 录制从当前已提交前缀之后订阅；寻址必须包含精确会话代次。
     pub(crate) fn current_cursor(&self, target: &Target) -> HostResult<Cursor> {
-        target.validate()?;
-        if target.host_id != self.inner.identity.host_id || target.kind.as_str() != "session" {
-            return Err(invalid());
-        }
-        let sources = self.inner.sources.lock().map_err(|_| busy())?;
-        let source = sources
-            .values()
-            .find(|source| source.target == *target)
-            .ok_or_else(|| {
-                HostError::new("EPOCH_MISMATCH", "Raw session epoch is not available")
-            })?;
+        let source = self.target_source(target)?;
         let state = source.state.lock().map_err(|_| busy())?;
         if state.closed {
             return Err(HostError::new(
@@ -149,6 +139,27 @@ impl StreamHub {
             scope_id: source.scope.clone(),
             position: state.next.saturating_sub(1).into(),
         })
+    }
+
+    pub(crate) fn file_retry_cursor(&self, target: &Target, final_ack: &Id) -> HostResult<U64> {
+        let source = self.target_source(target)?;
+        let state = source.state.lock().map_err(|_| busy())?;
+        state
+            .retry_cursor(final_ack)
+            .ok_or_else(crate::transfer_readback::retry_unavailable)
+    }
+
+    fn target_source(&self, target: &Target) -> HostResult<Arc<SourceInner>> {
+        target.validate()?;
+        if target.host_id != self.inner.identity.host_id || target.kind.as_str() != "session" {
+            return Err(invalid());
+        }
+        let sources = self.inner.sources.lock().map_err(|_| busy())?;
+        sources
+            .values()
+            .find(|source| source.target == *target)
+            .cloned()
+            .ok_or_else(|| HostError::new("EPOCH_MISMATCH", "Raw session epoch is not available"))
     }
     pub fn new(identity: HostIdentity, auth: AuthService, limits: StreamLimits) -> Self {
         Self {

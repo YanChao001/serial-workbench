@@ -1730,6 +1730,13 @@ function validProtocolFileResult(value) {
   switch (value?.kind) {
     case "armed_cursor":
       return progressU64(value.startEventSeq) && value.startEventSeq !== "0";
+    case "readback_retry_source":
+      return (
+        progressU64(value.startEventSeq) &&
+        value.startEventSeq !== "0" &&
+        progressU64(value.length) &&
+        typeof value.name === "string"
+      );
     case "source":
     case "appended":
       return progressU64(value.length);

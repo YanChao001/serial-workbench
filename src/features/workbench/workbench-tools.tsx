@@ -56,6 +56,7 @@ import {
   kermitReceive,
   kermitSend,
   verifyReadback,
+  verifyReadbackRetry,
   type FileProtocolProps,
   xmodemReceive,
   xmodemSend,
@@ -806,6 +807,9 @@ export function WorkbenchTools({
             <TransferReadback
               key={key}
               {...nativeProtocol}
+              canRetry={
+                !nativeProtocol.disabled && available([verifyReadbackRetry])
+              }
               disabled={
                 !ready ||
                 !target ||
