@@ -4,13 +4,22 @@ import { parseU64 } from "@/lib/u64";
 
 export const deviceFilesList = "swb.reference.device-files.micropython.list";
 export const deviceFilesRead = "swb.reference.device-files.micropython.read";
+export const deviceFilesCreate =
+  "swb.reference.device-files.micropython.create";
+export const deviceFileActions = {
+  directory: deviceFilesList,
+  read: deviceFilesRead,
+  create: deviceFilesCreate,
+};
 export const directoryPageLimit = 64;
 export const deviceReadLimit = 4096;
+export const deviceCreateLimit = 4096;
 export const maximumDevicePosition = 0x7fffffff;
 
 export type DeviceFilesRequest =
   | { kind: "directory"; path: string; ordinal: number; limit: number }
-  | { kind: "read"; path: string; offset: number; length: number };
+  | { kind: "read"; path: string; offset: number; length: number }
+  | { kind: "create"; path: string; length: number };
 
 type DirectoryEntry = {
   name: string;
@@ -32,6 +41,12 @@ export type DeviceFilesReport =
       bytes: Uint8Array<ArrayBuffer>;
       hasMore: boolean;
     }
+  | ({
+      kind: "create";
+    } & (
+      | { status: "created"; bytes: number }
+      | { status: "conflict" | "unsupported" | "unverified" }
+    ))
   | {
       kind: "failed";
       consoleRestored: boolean;
@@ -148,6 +163,18 @@ export function parseDeviceFilesReport(
           ? undefined
           : request.ordinal + request.limit,
     };
+  }
+  if (request.kind === "create") {
+    if (value.status === "created" && value.bytes === request.length)
+      return { kind: "create", status: value.status, bytes: request.length };
+    if (
+      value.bytes === undefined &&
+      (value.status === "conflict" ||
+        value.status === "unsupported" ||
+        value.status === "unverified")
+    )
+      return { kind: "create", status: value.status };
+    return invalidReport();
   }
   if (
     value.offset !== request.offset ||

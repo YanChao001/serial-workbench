@@ -284,6 +284,7 @@ export async function seedWorkbenchFixture(
     captureRedactionPreview,
     certificateSource,
     transferSource,
+    transferSourceContent,
     batchSources,
     batchDirectory,
     fileMetadata,
@@ -337,6 +338,7 @@ export async function seedWorkbenchFixture(
     captureRedactionPreview?: CaptureRedactionPreviewResult;
     certificateSource?: SelectedFileResource;
     transferSource?: SelectedFileResource;
+    transferSourceContent?: Pick<FileReadResult, "bytesBase64" | "fingerprint">;
     batchSources?: SelectedFileResource[];
     batchDirectory?: SelectedFileResource;
     fileMetadata?: FileMetadata;
@@ -732,6 +734,7 @@ export async function seedWorkbenchFixture(
     captureRedactionPreview,
     certificateSource,
     transferSource,
+    transferSourceContent,
     batchSources,
     batchDirectory,
     fileMetadata: fileMetadata ?? null,
@@ -783,6 +786,7 @@ export async function seedWorkbenchFixture(
       captureRedactionPreview,
       certificateSource,
       transferSource,
+      transferSourceContent,
       batchSources,
       batchDirectory,
       fileMetadata,
@@ -3508,10 +3512,15 @@ export async function seedWorkbenchFixture(
                 query.target.id === transferSource.reference.id
               ) {
                 const prefix = [0, 0xfe, 0x23, 0xff, 1, 2, 3, 4, 5, 6];
-                const bytes = Array.from(
-                  { length: Number(transferSource.length) },
-                  (_, index) => prefix[index] ?? index % 251,
-                );
+                const bytes = transferSourceContent
+                  ? Array.from(
+                      atob(transferSourceContent.bytesBase64),
+                      (byte) => byte.charCodeAt(0),
+                    )
+                  : Array.from(
+                      { length: Number(transferSource.length) },
+                      (_, index) => prefix[index] ?? index % 251,
+                    );
                 const offset = Number(query.params.offset);
                 const limit = Number(query.params.maxBytes);
                 if (
@@ -3521,7 +3530,8 @@ export async function seedWorkbenchFixture(
                   offset >= bytes.length ||
                   !Number.isSafeInteger(limit) ||
                   limit < 1 ||
-                  limit > 16
+                  limit >
+                    (transferSourceContent ? Math.max(16, bytes.length) : 16)
                 )
                   throw new Error("Unexpected transfer sample request");
                 const end = Math.min(offset + limit, bytes.length);
@@ -3534,7 +3544,8 @@ export async function seedWorkbenchFixture(
                       offset: String(offset),
                       nextOffset: String(end),
                       totalBytes: String(bytes.length),
-                      fingerprint: "a".repeat(64),
+                      fingerprint:
+                        transferSourceContent?.fingerprint ?? "a".repeat(64),
                       atEnd: end === bytes.length,
                       bytesBase64: btoa(
                         String.fromCharCode(...bytes.slice(offset, end)),

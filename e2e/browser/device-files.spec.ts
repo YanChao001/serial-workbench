@@ -25,6 +25,8 @@ const extraActions = [
 ];
 const list = "swb.reference.device-files.micropython.list";
 const read = "swb.reference.device-files.micropython.read";
+const create = "swb.reference.device-files.micropython.create";
+const creationPath = "/flash/wave-new.bin";
 
 function result(value: unknown) {
   const bytes = Buffer.from(JSON.stringify(value));
@@ -35,14 +37,46 @@ function result(value: unknown) {
   };
 }
 
-async function openDeviceFiles(page: Page, language: "en" | "zh") {
+async function openDeviceFiles(
+  page: Page,
+  language: "en" | "zh",
+  withSource = false,
+) {
   const chinese = language === "zh";
   const dialogName = chinese ? "文件传输" : "File transfer";
   const tabName = chinese ? "设备文件" : "Device files";
+  const transferSource = {
+    reference: {
+      hostId: "workbench-gui-host",
+      kind: "file" as const,
+      id: "device-create-source",
+      revision: "1",
+    },
+    name: chinese
+      ? "高采样率设备完整测试数据_capture_previous_run.bin"
+      : "wave-source.bin",
+    mime: "application/octet-stream",
+    length: "4",
+  };
+  const bytes = Buffer.of(0, 4, 255, 10);
+  const fingerprint = createHash("sha256").update(bytes).digest("hex");
   await seedWorkbenchFixture(page, {
     language,
     theme: chinese ? "dark" : "light",
     extraActions,
+    ...(withSource && {
+      transferSource,
+      transferSourceContent: {
+        bytesBase64: bytes.toString("base64"),
+        fingerprint,
+      },
+      fileMetadata: {
+        fileRef: transferSource.reference,
+        purpose: "read_file" as const,
+        length: transferSource.length,
+        fingerprint,
+      },
+    }),
     deviceFilesReports: {
       [list]: result({
         outcome: "completed",
@@ -60,6 +94,12 @@ async function openDeviceFiles(page: Page, language: "en" | "zh") {
         offset: 19,
         bytesBase64: "AAT/Cg==",
         hasMore: false,
+      }),
+      [create]: result({
+        outcome: "completed",
+        console: "restored",
+        path: creationPath,
+        ...(chinese ? { status: "conflict" } : { status: "created", bytes: 4 }),
       }),
     },
   });
@@ -121,6 +161,88 @@ test("device files list is an explicit, scoped action in the wide workbench", as
     path: testInfo.outputPath("device-files-wide-en.png"),
   });
 });
+
+for (const language of ["en", "zh"] as const) {
+  const chinese = language === "zh";
+  test(`device file creation confirms selection and the actual reply in ${language}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(
+      chinese ? { width: 375, height: 640 } : { width: 1240, height: 790 },
+    );
+    const { dialog, tool } = await openDeviceFiles(page, language, true);
+    await tool
+      .getByRole("radio", { name: chinese ? "新建" : "Create", exact: true })
+      .click();
+    const submit = tool.getByRole("button", {
+      name: chinese ? "新建设备文件" : "Create device file",
+      exact: true,
+    });
+    await tool
+      .getByRole("textbox", { name: chinese ? "设备路径" : "Device path" })
+      .fill(creationPath);
+    await expect(submit).toBeDisabled();
+    const choose = tool.getByRole("button", {
+      name: chinese ? "选择源文件" : "Select source file",
+      exact: true,
+    });
+    await choose.press("Enter");
+    await expect(tool.getByText(/\.bin · 4 B/u)).toBeVisible();
+    await expect(choose).toBeFocused();
+    await expect(submit).toBeDisabled();
+    const consent = tool.getByRole("checkbox", {
+      name: chinese ? /空白的 MicroPython/u : /blank MicroPython/u,
+    });
+    await consent.press("Space");
+    const invocations = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter(
+            ({ actionId }) =>
+              actionId === "swb.reference.device-files.micropython.create",
+          )
+          .map(({ params }) => params),
+      );
+    expect(await invocations()).toEqual([]);
+    await submit.press("Enter");
+    const feedback = tool.getByText(
+      chinese
+        ? "该设备路径已存在。请选择新的目标路径。"
+        : "Created and verified 4 B.",
+      { exact: true },
+    );
+    await expect(feedback).toBeVisible();
+    expect(
+      await feedback.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return element.contains(
+          document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          ),
+        );
+      }),
+    ).toBe(true);
+    await expect(consent).not.toBeChecked();
+    await expect(submit).toBeDisabled();
+    expect(await invocations()).toEqual([
+      {
+        path: creationPath,
+        bytesBase64: "AAT/Cg==",
+        idleConfirmed: true,
+        startEventSeq: "1",
+      },
+    ]);
+    expect(
+      await dialog.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+    await dialog.screenshot({
+      path: testInfo.outputPath(`device-create-${language}.png`),
+    });
+  });
+}
 
 test("device binary read and range controls fit a narrow Chinese workbench", async ({
   page,

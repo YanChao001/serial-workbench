@@ -69,7 +69,12 @@ import {
 import { AsciiTransfer } from "./ascii-transfer";
 import { TransferReadback } from "./transfer-readback";
 import { DeviceFilesTool } from "./device-files-tool";
-import { deviceFilesList, deviceFilesRead } from "./device-files-model";
+import {
+  deviceFileActions,
+  deviceFilesCreate,
+  deviceFilesList,
+  deviceFilesRead,
+} from "./device-files-model";
 import { FileTransferModes, XmodemTransfer } from "./xmodem-transfer";
 import { YmodemTransfer } from "./ymodem-transfer";
 import { KermitTransfer, ZmodemTransfer } from "./zmodem-transfer";
@@ -778,18 +783,21 @@ export function WorkbenchTools({
         (item) =>
           item.deviceId === session.deviceId && item.hostId === target?.hostId,
       );
-    const revealDeviceFiles =
+    const revealedDeviceFile =
       context.revealedOperationId &&
-      [...host.state.operations, ...host.state.operationSummaries].some(
+      [...host.state.operations, ...host.state.operationSummaries].find(
         (entry) =>
           entry.operationId === context.revealedOperationId &&
-          (entry.actionId === deviceFilesList ||
-            entry.actionId === deviceFilesRead),
+          Object.values(deviceFileActions).some(
+            (action) => action === entry.actionId,
+          ),
       );
+    const revealCreate =
+      revealedDeviceFile && revealedDeviceFile.actionId === deviceFilesCreate;
     return (
       <FileTransferModes
         t={t}
-        initialMode={revealDeviceFiles ? "deviceFiles" : "raw"}
+        initialMode={revealedDeviceFile ? "deviceFiles" : "raw"}
         deviceFiles={
           connection && available([deviceFilesList, deviceFilesRead]) ? (
             <DeviceFilesTool
@@ -807,6 +815,14 @@ export function WorkbenchTools({
                 session.capabilities.semantics !== "stream"
               }
               deviceName={device?.systemName ?? session?.deviceId ?? ""}
+              initialMode={revealCreate ? "create" : undefined}
+              createSource={
+                available([deviceFilesCreate])
+                  ? host.browserFile
+                    ? { kind: "browser" }
+                    : { kind: "native", readMetadata: host.fileMetadata }
+                  : undefined
+              }
               revision={session?.revision}
               operationText={labels.transfer.operationText}
               readCursor={(signal) =>

@@ -182,7 +182,7 @@ it("waits for the terminal receipt and uses the exact byte cursor for the next p
     maxFrameLength: 4096,
     fixedLength: 1,
   });
-  expect(screen.getByText("AA")).toBeInTheDocument();
+  expect(results.getByText("AA", { selector: "code" })).toBeInTheDocument();
   expect(screen.getByText(/Bytes 128 to 129/)).toBeInTheDocument();
 });
 
