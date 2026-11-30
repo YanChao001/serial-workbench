@@ -342,8 +342,48 @@ for (const theme of ["light", "dark"] as const) {
             style.borderTopColor,
             style.borderTopWidth,
             style.borderRadius,
+            style.backgroundColor,
+            style.backdropFilter,
           ];
         });
+        const port = page.getByRole("combobox", {
+          name: "Choose device",
+          exact: true,
+        });
+        await expect(port).toHaveCSS("border-top-color", frame[0]!);
+        await expect(port).toHaveCSS("background-color", frame[3]!);
+        await expect(port).toHaveCSS("backdrop-filter", frame[4]!);
+        if (theme === "light") {
+          const contrast = await connection.evaluate((button) => {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext("2d")!;
+            const linear = (value: number) => {
+              const channel = value / 255;
+              return channel <= 0.04045
+                ? channel / 12.92
+                : ((channel + 0.055) / 1.055) ** 2.4;
+            };
+            const luminance = (color: string) => {
+              ctx.fillStyle = color;
+              ctx.fillRect(0, 0, 1, 1);
+              const data = ctx.getImageData(0, 0, 1, 1).data;
+              return (
+                0.2126 * linear(data[0]!) +
+                0.7152 * linear(data[1]!) +
+                0.0722 * linear(data[2]!)
+              );
+            };
+            const style = getComputedStyle(button);
+            const panel = luminance(style.getPropertyValue("--popover").trim());
+            const border = luminance(style.borderTopColor);
+            return (
+              (Math.max(panel, border) + 0.05) /
+              (Math.min(panel, border) + 0.05)
+            );
+          });
+          expect(contrast).toBeGreaterThanOrEqual(3);
+        }
         for (const toolbar of [
           ".workbench-connection",
           ".workbench-receive-toolbar",
@@ -359,6 +399,8 @@ for (const theme of ["light", "dark"] as const) {
                   style.borderTopColor,
                   style.borderTopWidth,
                   style.borderRadius,
+                  style.backgroundColor,
+                  style.backdropFilter,
                 ];
               }),
             );
@@ -366,6 +408,15 @@ for (const theme of ["light", "dark"] as const) {
           for (const visibleFrame of frames)
             expect(visibleFrame).toEqual(frame);
         }
+        const disabledSendTool = page
+          .locator(".workbench-compose-toolbar")
+          .getByRole("button", { name: "Receipt", exact: true });
+        await expect(disabledSendTool).toBeDisabled();
+        await expect(disabledSendTool).toHaveCSS("opacity", "1");
+        await expect(disabledSendTool.locator("svg")).toHaveCSS(
+          "opacity",
+          "0.5",
+        );
         const parameters = page.getByRole("button", {
           name: "Connection parameters",
           exact: true,

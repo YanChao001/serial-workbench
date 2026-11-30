@@ -112,16 +112,50 @@
 .workbench-icon-button:disabled {
   pointer-events: auto;
 }
-:where(
+:where(html:not(.dark))
+  :where(
     .workbench-connection,
     .workbench-receive-toolbar,
     .workbench-compose-toolbar
-  )
+  ) {
+  --surface-control-border: color-mix(
+    in oklab,
+    var(--foreground) 44%,
+    var(--popover)
+  );
+  --ui-outline-border: var(--surface-control-border);
+}
+:where(
+  .workbench-connection,
+  .workbench-receive-toolbar,
+  .workbench-compose-toolbar
+) {
   .workbench-icon-button:is(
-    [data-variant="ghost"],
-    [data-variant="secondary"]
-  ):not(:focus-visible) {
-  border-color: var(--ui-outline-border, var(--border));
+      [data-variant="ghost"],
+      [data-variant="secondary"]
+    ):not(:focus-visible) {
+    border-color: var(--ui-outline-border, var(--border));
+  }
+  .workbench-icon-button[data-variant="ghost"] {
+    background-color: var(--ui-outline-background, var(--background));
+    -webkit-backdrop-filter: blur(var(--surface-control-blur));
+    backdrop-filter: blur(var(--surface-control-blur));
+  }
+  .workbench-icon-button[data-variant="ghost"]:enabled:is(
+      :hover,
+      [aria-expanded="true"]
+    ) {
+    background-color: var(--ui-outline-hover, var(--muted));
+  }
+  .workbench-icon-button[data-variant="ghost"][aria-pressed="true"] {
+    background-color: var(--surface-state-selected, var(--secondary));
+  }
+  .workbench-icon-button:disabled:not([aria-busy="true"]) {
+    opacity: 1;
+  }
+  .workbench-icon-button:disabled:not([aria-busy="true"]) > * {
+    opacity: 0.5;
+  }
 }
 /* 图标说明及其定位外层只展示提示，不遮挡下方可操作控件。 */
 .workbench-icon-tooltip,
