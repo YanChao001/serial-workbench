@@ -2522,10 +2522,12 @@ export function StreamView({
         {error && (
           <div className="workbench-stream-error" role="alert">
             <p>{labels.streamUnavailable}</p>
-            <p>{labels.disconnectHelp}</p>
-            <NotificationDetails label={labels.errorDetails}>
-              {error.message}
-            </NotificationDetails>
+            <p>
+              {labels.disconnectHelp}{" "}
+              <NotificationDetails label={labels.errorDetails}>
+                {error.message}
+              </NotificationDetails>
+            </p>
           </div>
         )}
       </WorkbenchNotice>

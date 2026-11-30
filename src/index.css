@@ -351,6 +351,26 @@ html[data-font-size="lg"] {
 .app-notification {
   padding: 0.75rem;
 }
+.app-notification-details-trigger {
+  display: inline-block;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+.app-notification-details-trigger:is(
+  :hover,
+  :focus-visible,
+  [aria-expanded="true"]
+) {
+  color: var(--normal-text);
+}
+.app-notification-details-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 .app-notification-details {
   /* 详情需要位于通知层之上，与现有 Tooltip 使用相同的最上层。 */
   z-index: 2147483647;
