@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.device-files",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "displayName": "MicroPython Device Files",
   "description": "Browse, read, create, and delete files from a confirmed idle MicroPython console",
   "license": "Apache-2.0",

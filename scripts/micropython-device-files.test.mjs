@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { withHostCapacity } from "../packages/plugin-sdk/examples/reference-device-files/main.ts";
 import {
   createMicroPythonFile,
   deleteMicroPythonFile,
@@ -12,6 +13,88 @@ import {
 const greeting = "\r\nraw REPL; CTRL-B to exit\r\n>";
 const restored = "\r\nMicroPython v1.29.0\r\n>>> ";
 const signal = () => new AbortController().signal;
+
+test("waits for Host capacity without changing the child write or read cursor", async () => {
+  const busy = Object.assign(new Error("Capacity unavailable"), {
+    code: "HOST_BUSY",
+  });
+  const intent = { actionId: "session.tx", params: { bytesBase64: "BA==" } };
+  const operation = { operationId: "first" };
+  const selector = { operationId: operation.operationId };
+  const cursor = { startEventSeq: "51" };
+  let admitted;
+  let sameIntentRetries = 0;
+  let polls = 0;
+  let pageReads = 0;
+  const task = withHostCapacity({
+    signal: signal(),
+    actions: {
+      async invokeChild(next) {
+        if (!admitted) {
+          admitted = next;
+          throw busy;
+        }
+        assert.equal(next, admitted);
+        sameIntentRetries++;
+        return operation;
+      },
+    },
+    operations: {
+      async get(next) {
+        assert.equal(next, selector);
+        if (++polls === 1) throw busy;
+        return operation;
+      },
+    },
+    streams: {
+      async read(next) {
+        assert.equal(next, cursor);
+        if (++pageReads === 1) throw busy;
+        return { nextEventSeq: "52" };
+      },
+    },
+  });
+  assert.equal(await task.actions.invokeChild(intent), operation);
+  assert.equal(admitted, intent);
+  assert.equal(sameIntentRetries, 1);
+  assert.equal(await task.operations.get(selector), operation);
+  assert.deepEqual(await task.streams.read(cursor), { nextEventSeq: "52" });
+  assert.equal(polls, 2);
+  assert.equal(pageReads, 2);
+});
+
+test("does not retry a different error or issue a new request after cancellation", async () => {
+  const controller = new AbortController();
+  const denied = Object.assign(new Error("Revoked"), {
+    code: "PERMISSION_DENIED",
+  });
+  let calls = 0;
+  const task = withHostCapacity({
+    signal: controller.signal,
+    actions: {
+      async invokeChild() {
+        calls++;
+        throw denied;
+      },
+    },
+    operations: {
+      async get() {
+        calls++;
+        controller.abort();
+        throw Object.assign(new Error("Capacity unavailable"), {
+          code: "HOST_BUSY",
+        });
+      },
+    },
+    streams: {},
+  });
+  await assert.rejects(
+    task.actions.invokeChild({}),
+    (error) => error === denied,
+  );
+  await assert.rejects(task.operations.get({}), { name: "AbortError" });
+  assert.equal(calls, 2);
+});
 
 function peer(...replies) {
   const writes = [];
