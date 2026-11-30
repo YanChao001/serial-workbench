@@ -1,3 +1,4 @@
+import { ChevronDownIcon } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -5,6 +6,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverAnchor,
@@ -12,6 +14,11 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 const NotificationFrameContext =
   createContext<RefObject<HTMLDivElement | null> | null>(null);
@@ -51,9 +58,21 @@ export function NotificationDetails({
     <Popover>
       {/* 直接引用真实容器，保留布局观察能力；不伪造原点矩形作为后备。 */}
       {frame && <PopoverAnchor virtualRef={frame} />}
-      <PopoverTrigger className="app-notification-details-trigger">
-        {label}
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={label}
+              className="app-notification-details-trigger"
+            >
+              <ChevronDownIcon aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent sideOffset={4}>{label}</TooltipContent>
+      </Tooltip>
       <PopoverContent
         className="app-notification-details"
         align="end"

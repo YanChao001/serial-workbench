@@ -77,10 +77,10 @@ for (const sample of [
       exact: true,
     });
     await expect(trigger.locator("..")).toHaveText(
-      messages["workbench.disconnectHelp"] +
-        " " +
-        messages["workbench.errorDetails"],
+      messages["workbench.disconnectHelp"],
     );
+    await expect(trigger).toHaveText("");
+    await expect(trigger.locator('svg[aria-hidden="true"]')).toBeVisible();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await page.screenshot({
       path: info.outputPath("stream-error-compact.png"),
@@ -93,6 +93,10 @@ for (const sample of [
       await page.keyboard.press("Enter");
     } else await trigger.click();
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(trigger.locator("svg")).toHaveCSS(
+      "transform",
+      "matrix(-1, 0, 0, -1, 0, 0)",
+    );
     await page.waitForTimeout(200);
     const after = await notice.boundingBox();
     await page.screenshot({
@@ -156,7 +160,8 @@ for (const sample of [
       await expect(details).toBeVisible();
     }
     await expect(draft).toHaveValue("unsent local draft");
-    await page.keyboard.press("Escape");
+    if (sample.language === "zh") await page.keyboard.press("Escape");
+    else await trigger.click();
     await expect(details).toBeHidden();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(trigger).toBeFocused();
