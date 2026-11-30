@@ -14,6 +14,7 @@ import {
   button,
   byText,
   click,
+  closePluginDetails,
   dialogButton,
   installPlugin,
   selectWindowsFile,
@@ -439,6 +440,7 @@ describe("Signed terminal on the real desktop", () => {
     const second = await openPlugin();
     await expectAcknowledgedRx(second, beforeClose, whileClosed);
     await verifyWindowsZoom(second, true);
+    await closePluginDetails();
     await language("zh");
     await expectCommittedLanguage("zh");
     await expectNativeLocale(second, "zh-CN");
@@ -502,6 +504,7 @@ describe("Signed terminal on the real desktop", () => {
     );
 
     await trustAndEnablePlugin();
+    await closePluginDetails();
     if (useWindowsPickers) {
       await setTheme(false);
       await language("zh");
@@ -530,6 +533,7 @@ describe("Signed terminal on the real desktop", () => {
       { flag: "wx" },
     );
     await closePlugin(restored);
+    await closePluginDetails();
   });
 
   it("saves the displayed diagnostics through the owned Windows dialog", async function () {

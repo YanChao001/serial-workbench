@@ -10,7 +10,7 @@ import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { parseAnalysisInput, readAnalysisReport } from "./analysis-report";
-import { PluginError } from "./plugin-error";
+import { PluginNotice } from "./plugin-error";
 import {
   parseWindowsReport,
   windowsAction,
@@ -260,7 +260,7 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
                   onValueChange={(kind) => replaceOptions({ kind })}
                 />
               </div>
-              <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] items-end gap-3">
+              <div className="grid min-w-0 items-end gap-3 @min-[24rem]/statistics:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]">
                 {option("length")}
                 {option("step")}
               </div>
@@ -299,7 +299,7 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
               </p>
             )}
           </div>
-          <PluginError error={error} message="plugins.windows.failed" />
+          <PluginNotice error={error} message="plugins.windows.failed" />
         </form>
         {result && <WindowsResult report={result} />}
       </section>

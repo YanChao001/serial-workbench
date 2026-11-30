@@ -1,3 +1,5 @@
+import { SearchIcon } from "lucide-react";
+import { toast } from "sonner";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type {
   NodeMarketInstallParams,
@@ -19,7 +21,15 @@ import {
 } from "@/components/ui/select";
 import { useI18n } from "@/providers/i18n";
 import { hostSearchNodeMarket, openExternal } from "@/lib/tauri";
-import { PluginError } from "./plugin-error";
+import { PluginNotice } from "./plugin-error";
+import { PluginCard, PluginGrid } from "./plugin-card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export function PluginMarket({
   generation,
@@ -108,115 +118,122 @@ export function PluginMarket({
     }
   }
 
+  const selected = page?.packages.find((item) => item.id === openId);
+  const installedById = new Map(
+    installed?.packages.map((item) => [item.id, item]),
+  );
   return (
-    <section
-      className="@container/market min-w-0 overflow-hidden rounded-xl border border-border"
-      data-surface="solid"
-      aria-labelledby={id}
-    >
-      <div className="grid gap-3 border-b border-border px-4 py-3 @min-[35rem]/market:px-6 @min-[35rem]/market:py-4">
-        <h3 id={id} className="text-base font-semibold">
-          {t("plugins.market.title")}
-        </h3>
-        <form
-          className="grid items-end gap-2 @min-[26rem]/market:grid-cols-[minmax(0,1fr)_auto]"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void search();
+    <section className="min-w-0 space-y-2.5" aria-labelledby={id}>
+      <h3 id={id} className="sr-only">
+        {t("plugins.market.title")}
+      </h3>
+      <form
+        className="flex max-w-lg items-center gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void search();
+        }}
+      >
+        <Input
+          id={id + "-query"}
+          aria-label={t("plugins.market.searchLabel")}
+          placeholder={t("plugins.market.query")}
+          className="min-w-0 flex-1"
+          value={text}
+          maxLength={256}
+          onChange={(event) => {
+            pending.current?.abort();
+            setText(event.target.value);
+            setPage(undefined);
+            setOpenId(undefined);
+            setError(null);
+            setLoading(false);
           }}
-        >
-          <div className="grid gap-1.5">
-            <Label htmlFor={id + "-query"}>
-              {t("plugins.market.searchLabel")}
-            </Label>
-            <Input
-              id={id + "-query"}
-              value={text}
-              maxLength={256}
-              onChange={(event) => {
-                pending.current?.abort();
-                setText(event.target.value);
-                setPage(undefined);
-                setError(null);
-                setLoading(false);
-              }}
-            />
-          </div>
-          <Button
-            type="submit"
-            variant="outline"
-            className="justify-self-start"
-          >
-            {t("plugins.market.search")}
-          </Button>
-        </form>
-        {activity}
-        <PluginError error={error} message={errorMessage} />
-        <p
-          role="status"
-          className={
-            loading || page?.packages.length === 0
-              ? "text-sm text-muted-foreground"
-              : "sr-only"
-          }
-        >
-          {loading
-            ? t("plugins.market.searching")
-            : page?.packages.length === 0
-              ? t("plugins.market.empty")
-              : null}
+        />
+        <Button type="submit" variant="outline" aria-busy={loading}>
+          <SearchIcon aria-hidden="true" />
+          {t("plugins.market.search")}
+        </Button>
+      </form>
+      <PluginNotice error={error} message={errorMessage} />
+      {loading ? (
+        <p className="sr-only" role="status">
+          {t("plugins.market.searching")}
         </p>
-      </div>
-      {page ? (
-        <ul className="divide-y divide-border">
+      ) : null}
+      {page?.packages.length === 0 ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {t("plugins.market.empty")}
+        </p>
+      ) : null}
+      {page?.packages.length ? (
+        <PluginGrid>
           {page.packages.map((item) => (
-            <MarketPackageRow
-              key={page.catalogDigest + ":" + item.id}
-              item={item}
-              expanded={openId === item.id}
-              setExpanded={() =>
-                setOpenId((previous) =>
-                  previous === item.id ? undefined : item.id,
-                )
-              }
-              installed={installed?.packages.find(
-                (candidate) => candidate.id === item.id,
-              )}
+            <PluginCard
+              key={item.id}
+              id={item.id}
+              name={item.name}
+              meta={item.releases[0]?.version}
+              open={() => setOpenId(item.id)}
+            />
+          ))}
+        </PluginGrid>
+      ) : null}
+      {page?.nextAfter ? (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={loading}
+          onClick={() => void search(page)}
+        >
+          {t("plugins.market.more")}
+        </Button>
+      ) : null}
+      <Dialog
+        open={Boolean(selected)}
+        onOpenChange={(open) => {
+          if (!open) setOpenId(undefined);
+        }}
+      >
+        {page && selected ? (
+          <DialogContent className="sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle className="wrap-anywhere pe-8">
+                {selected.name}
+              </DialogTitle>
+              <DialogDescription className="wrap-anywhere">
+                {selected.description}
+              </DialogDescription>
+            </DialogHeader>
+            <MarketPackageDetails
+              key={page.catalogDigest + ":" + selected.id}
+              item={selected}
+              installed={installedById.get(selected.id)}
               sourceKeys={sourceKeys}
               blocked={blocked || !installed || loading}
               install={(release) =>
                 install({
                   catalogDigest: page.catalogDigest,
-                  packageId: item.id,
+                  packageId: selected.id,
                   version: release.version,
                   archiveSha256: release.archiveSha256,
                 })
               }
-              manageSources={manageSources}
+              manageSources={() => {
+                setOpenId(undefined);
+                manageSources();
+              }}
             />
-          ))}
-        </ul>
-      ) : null}
-      {page?.nextAfter ? (
-        <div className="border-t border-border px-4 py-3 @min-[35rem]/market:px-6">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loading}
-            onClick={() => void search(page)}
-          >
-            {t("plugins.market.more")}
-          </Button>
-        </div>
-      ) : null}
+            {activity}
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </section>
   );
 }
 
-function MarketPackageRow({
+function MarketPackageDetails({
   item,
-  expanded,
-  setExpanded,
   installed,
   sourceKeys,
   blocked,
@@ -224,8 +241,6 @@ function MarketPackageRow({
   manageSources,
 }: {
   item: NodeMarketPackage;
-  expanded: boolean;
-  setExpanded: () => void;
   installed: NodePackageListResult["packages"][number] | undefined;
   sourceKeys: readonly NodePackageSourceKey[] | undefined;
   blocked: boolean;
@@ -235,7 +250,6 @@ function MarketPackageRow({
   const { t, language } = useI18n();
   const id = useId();
   const [version, setVersion] = useState(item.releases[0]?.version);
-  const [discussionError, setDiscussionError] = useState<unknown>(null);
   const release = item.releases.find(
     (candidate) => candidate.version === version,
   );
@@ -260,25 +274,7 @@ function MarketPackageRow({
     : null;
 
   return (
-    <li className="grid min-w-0 gap-2 px-4 py-3 @min-[35rem]/market:px-6">
-      <div className="grid items-start gap-1 @min-[18rem]/market:grid-cols-[minmax(0,1fr)_auto] @min-[18rem]/market:gap-3">
-        <div className="min-w-0 space-y-1">
-          <h4 className="wrap-anywhere text-sm font-semibold">{item.name}</h4>
-          <p className="wrap-anywhere text-sm text-muted-foreground">
-            {item.description}
-          </p>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-self-start"
-          aria-expanded={expanded}
-          aria-controls={id}
-          onClick={setExpanded}
-        >
-          {t("plugins.market.details")}
-        </Button>
-      </div>
+    <div className="space-y-2">
       {rating && date ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span>
@@ -298,89 +294,80 @@ function MarketPackageRow({
             variant="ghost"
             size="sm"
             onClick={() => {
-              setDiscussionError(null);
-              void openExternal(rating.discussionUrl).catch(setDiscussionError);
+              void openExternal(rating.discussionUrl).catch(() =>
+                toast.error(t("plugins.market.discussionError")),
+              );
             }}
           >
             {t("plugins.market.discussion")}
           </Button>
         </div>
       ) : null}
-      <PluginError
-        error={discussionError}
-        message="plugins.market.discussionError"
-      />
-      <div
-        id={id}
-        hidden={!expanded}
-        className="space-y-2 border-t border-border pt-2"
-      >
-        {expanded && release ? (
-          <>
-            <div className="grid items-end gap-2 @min-[32rem]/market:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
-              <div className="grid min-w-0 gap-1.5">
-                <Label htmlFor={id + "-version"}>
-                  {t("plugins.market.version")}
-                </Label>
-                <Select value={release.version} onValueChange={setVersion}>
-                  <SelectTrigger id={id + "-version"} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {item.releases.map((entry) => (
-                      <SelectItem key={entry.version} value={entry.version}>
-                        {entry.version}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {installed?.version ? (
-                <p className="text-sm text-muted-foreground">
-                  {t("plugins.market.installedVersion", {
-                    version: installed.version,
-                  })}
-                </p>
-              ) : (
-                <span />
-              )}
-              <Button
-                className="justify-self-start"
-                disabled={blocked || !approved || alreadyInstalled}
-                onClick={() => install(release)}
-              >
-                {t("plugins.market.installVersion", {
-                  version: release.version,
+      {release ? (
+        <>
+          <div className="grid items-end gap-2 @min-[32rem]/market:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
+            <div className="grid min-w-0 gap-1.5">
+              <Label htmlFor={id + "-version"}>
+                {t("plugins.market.version")}
+              </Label>
+              <Select value={release.version} onValueChange={setVersion}>
+                <SelectTrigger id={id + "-version"} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {item.releases.map((entry) => (
+                    <SelectItem key={entry.version} value={entry.version}>
+                      {entry.version}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {installed?.version ? (
+              <p className="text-sm text-muted-foreground">
+                {t("plugins.market.installedVersion", {
+                  version: installed.version,
                 })}
+              </p>
+            ) : (
+              <span />
+            )}
+            <Button
+              className="justify-self-start"
+              disabled={blocked || !approved || alreadyInstalled}
+              onClick={() => install(release)}
+            >
+              {t("plugins.market.installVersion", {
+                version: release.version,
+              })}
+            </Button>
+          </div>
+          <p className="wrap-anywhere text-xs text-muted-foreground">
+            {t("plugins.market.source", {
+              source: release.source.source,
+              key: release.source.keyId,
+            })}
+          </p>
+          <p className="wrap-anywhere text-xs text-muted-foreground">
+            {t("plugins.market.fingerprint", {
+              digest: release.source.publicKeySha256,
+            })}
+          </p>
+          {alreadyInstalled ? (
+            <p className="text-sm">{t("plugins.market.installedArchive")}</p>
+          ) : null}
+          {!approved && sourceKeys ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm text-muted-foreground">
+                {t("plugins.market.sourceRequired")}
+              </p>
+              <Button size="sm" variant="outline" onClick={manageSources}>
+                {t("plugins.sources")}
               </Button>
             </div>
-            <p className="wrap-anywhere text-xs text-muted-foreground">
-              {t("plugins.market.source", {
-                source: release.source.source,
-                key: release.source.keyId,
-              })}
-            </p>
-            <p className="wrap-anywhere text-xs text-muted-foreground">
-              {t("plugins.market.fingerprint", {
-                digest: release.source.publicKeySha256,
-              })}
-            </p>
-            {alreadyInstalled ? (
-              <p className="text-sm">{t("plugins.market.installedArchive")}</p>
-            ) : null}
-            {!approved && sourceKeys ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm text-muted-foreground">
-                  {t("plugins.market.sourceRequired")}
-                </p>
-                <Button size="sm" variant="outline" onClick={manageSources}>
-                  {t("plugins.sources")}
-                </Button>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-      </div>
-    </li>
+          ) : null}
+        </>
+      ) : null}
+    </div>
   );
 }

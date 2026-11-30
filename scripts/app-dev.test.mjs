@@ -54,7 +54,16 @@ function runner({ lines = artifacts, buildCode = 0, cliCode = 0 } = {}) {
   return {
     calls,
     frontendReady: async () => true,
-    stageRuntime: (_root, sources) => {
+    prepareRuntime: async () => ({
+      plan: { target: "x86_64-pc-windows-msvc" },
+      runtime: { resources: "/verified" },
+    }),
+    checkBinary: (path, target) => {
+      assert.equal(path, host);
+      assert.equal(target, "x86_64-pc-windows-msvc");
+    },
+    stageRuntime: (_root, sources, node) => {
+      assert.equal(node.runtime.resources, "/verified");
       assert.deepEqual(sources, [host, cli]);
       return [join(runtimeDirectory, "serial-workbench-host.exe"), runtimeCli];
     },

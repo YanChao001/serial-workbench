@@ -11,6 +11,9 @@ import type {
   NodePackageInstallation,
   NodePackageSourceKey,
 } from "@serial-workbench/contracts";
+import automationManifest from "../../packages/plugin-sdk/examples/reference-automation/builtin-manifest.json" with { type: "json" };
+import bundledAutomation from "../../crates/host/resources/node-packages/automation.json" with { type: "json" };
+import bundledChart from "../../crates/host/resources/node-packages/chart.json" with { type: "json" };
 import bundledFraming from "../../crates/host/resources/node-packages/framing.json" with { type: "json" };
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { alignXY } from "../../packages/plugin-sdk/examples/reference-statistics/align-xy";
@@ -174,6 +177,7 @@ test("market searches, cites ratings, binds pagination and installs the selected
   await page.setViewportSize({ width: 1240, height: 840 });
   await seedWorkbenchFixture(page, { plugin });
   await page.goto("./#/plugins");
+  await page.getByRole("tab", { name: "Plugin market" }).click();
   const market = page.getByRole("region", { name: "Plugin market" });
   const input = market.getByRole("textbox", { name: "Search plugins" });
   await input.fill(" terminal ");
@@ -182,17 +186,20 @@ test("market searches, cites ratings, binds pagination and installs the selected
     .toHaveLength(0);
   await input.press("Enter");
   await expect(input).toBeFocused();
-  await expect(market.getByText("4.25 / 5 (12)")).toBeVisible();
-  await expect(market.locator("time")).toHaveAttribute(
+  await market.getByRole("button", { name: /Serial Terminal Market/ }).click();
+  const terminal = page.getByRole("dialog", { name: "Serial Terminal Market" });
+  await expect(terminal.getByText("4.25 / 5 (12)")).toBeVisible();
+  await expect(terminal.locator("time")).toHaveAttribute(
     "datetime",
     "2026-11-24T00:00:00Z",
   );
-  await market.getByRole("button", { name: "View discussion" }).click();
+  await terminal.getByRole("button", { name: "View discussion" }).click();
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.openedExternalLinks),
     )
     .toEqual(["https://example.invalid/discussions/terminal"]);
+  await page.keyboard.press("Escape");
   await market.getByRole("button", { name: "Load more" }).click();
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.marketReads))
@@ -205,24 +212,20 @@ test("market searches, cites ratings, binds pagination and installs the selected
       },
     ]);
 
-  const additional = market
-    .getByRole("listitem")
-    .filter({ hasText: "Additional Terminal" });
-  await additional.getByRole("button", { name: "Details" }).click();
+  await market.getByRole("button", { name: /Additional Terminal/ }).click();
+  const additional = page.getByRole("dialog", { name: "Additional Terminal" });
   await expect(
     additional.getByRole("button", { name: "Install 0.1.3" }),
   ).toBeDisabled();
   await additional.getByRole("button", { name: "Manage sources" }).click();
-  const sourceFocus = page
-    .getByRole("button", { name: "Manage sources", exact: true })
-    .last();
-  await expect(sourceFocus).toBeFocused();
-  await expect(sourceFocus).toHaveAttribute("aria-expanded", "true");
-
-  const terminal = market
-    .getByRole("listitem")
-    .filter({ hasText: "Serial Terminal Market" });
-  await terminal.getByRole("button", { name: "Details" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Manage sources" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Manage sources" }),
+  ).toBeFocused();
+  await market.getByRole("button", { name: /Serial Terminal Market/ }).click();
   const versions = terminal.getByRole("combobox", {
     name: "Available version",
   });
@@ -233,12 +236,12 @@ test("market searches, cites ratings, binds pagination and installs the selected
   ).toBeEnabled();
   await versions.press("Enter");
   await page.getByRole("option", { name: "0.1.3", exact: true }).click();
-  await market.screenshot({
+  await page.screenshot({
     path: testInfo.outputPath("market-search-wide.png"),
   });
   await terminal.getByRole("button", { name: "Install 0.1.3" }).click();
   await expect(
-    market
+    terminal
       .getByRole("status")
       .filter({ hasText: "Installed Serial Monitor 0.1.3." }),
   ).toBeVisible();
@@ -268,40 +271,172 @@ test("narrow Chinese market waits for the original download to cancel", async ({
     language: "zh",
   });
   await page.goto("./#/plugins");
+
+  await page.getByRole("tab", { name: "插件市场" }).click();
   const market = page.getByRole("region", { name: "插件市场" });
+  await expect(
+    market.getByRole("textbox", { name: "搜索插件" }),
+  ).toHaveAttribute("placeholder", "名称或标签");
   await market.getByRole("button", { name: "搜索", exact: true }).click();
-  await market.getByRole("button", { name: "详情", exact: true }).click();
-  const noOverflow = await market.evaluate(
-    (element) => element.scrollWidth <= element.clientWidth,
+  const card = market.getByRole("button", { name: /Serial Terminal Market/ });
+  await expect(card).toBeVisible();
+  expect(await market.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
   );
-  expect(noOverflow).toBe(true);
-  const title = market.getByRole("heading", { name: "Serial Terminal Market" });
-  expect((await title.boundingBox())?.width).toBeGreaterThan(90);
   await page.getByRole("button", { name: "折叠侧栏", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "展开侧栏", exact: true }),
   ).toBeVisible();
-  await market
+  await card.click();
+  const details = page.getByRole("dialog", { name: "Serial Terminal Market" });
+  await details
     .getByRole("button", { name: "安装 0.1.3" })
     .scrollIntoViewIfNeeded();
   await page.screenshot({
     path: testInfo.outputPath("market-search-narrow.png"),
   });
-  await market.getByRole("button", { name: "安装 0.1.3" }).click();
-  const cancel = market.getByRole("button", { name: "取消安装" });
+  await details.getByRole("button", { name: "安装 0.1.3" }).click();
+
+  const cancel = details.getByRole("button", { name: "取消安装" });
   await cancel.click();
   await expect(cancel).toBeDisabled();
-  await expect(market.getByText("正在等待安装停止…")).toBeFocused();
-  await expect(market.getByText("安装已取消。")).toHaveCount(0);
+  await expect(details.getByText("正在等待安装停止…")).toBeFocused();
+  await expect(details.getByText("安装已取消。")).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.marketCancels))
     .toEqual(["fixture-market-install"]);
   await page.evaluate(() => window.workbenchFixture.finishMarketCancellation());
-  await expect(market.getByText("安装已取消。")).toBeFocused();
+  await expect(details.getByText("安装已取消。")).toBeFocused();
   await expect(
-    market.getByRole("button", { name: "安装 0.1.3" }),
+    details.getByRole("button", { name: "安装 0.1.3" }),
   ).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "已安装" }).click();
   await expect(page.getByText("还没有安装插件")).toBeVisible();
+});
+
+test("Chinese product cards have distinct icons and keep their positions through details and activation", async ({
+  page,
+}, testInfo) => {
+  if (!validateNodePackageManifest(automationManifest))
+    throw new Error("Invalid automation manifest");
+  const { source, keyId, publicKeySha256 } = bundledAutomation.sourceApproval;
+  const verifiedSource = { source, keyId, publicKeySha256 };
+  const chart = {
+    id: bundledChart.id,
+    version: bundledChart.version,
+    archiveSha256: bundledChart.archiveSha256,
+    displayName: "Voltage Chart",
+    enabled: true,
+    sourceVerified: true,
+    executionApproved: true,
+  };
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+    plugin: {
+      archive: terminalPlugin().archive,
+      initiallyInstalled: true,
+      additionalInstalled: [chart],
+      installation: {
+        manifest: automationManifest,
+        archiveSha256: bundledAutomation.archiveSha256,
+        verifiedSource,
+        enabled: false,
+        executionTrust: {
+          archiveSha256: bundledAutomation.archiveSha256,
+          permissions: automationManifest.permissions,
+          verifiedSource,
+        },
+      },
+    },
+  });
+  await page.goto("./#/plugins");
+  const automation = page.getByRole("button", { name: /串口自动化/ });
+  const chartCard = page.getByRole("button", { name: /电压图表/ });
+  await expect(automation).toBeVisible();
+  const tab = page.locator('[data-slot="tabs-content"][data-state="active"]');
+  const cards = tab.locator("li > button[aria-haspopup='dialog']");
+  expect(await cards.count()).toBe(2);
+  const icons = await cards.evaluateAll((elements) =>
+    elements.map((element) =>
+      element.querySelector("svg")?.getAttribute("class"),
+    ),
+  );
+  expect(new Set(icons).size).toBe(2);
+  await page.screenshot({ path: testInfo.outputPath("plugin-cards-wide.png") });
+
+  for (const width of [1280, 410]) {
+    await page.setViewportSize({ width, height: 800 });
+    const before = await cards.evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().toJSON()),
+    );
+    if (width === 1280) expect(before[0].y).toBe(before[1].y);
+    else expect(before[1].y).toBeGreaterThan(before[0].y);
+    await automation.click();
+    const dialog = page.getByRole("dialog", { name: "串口自动化" });
+    await expect(
+      dialog.getByText("定时发送、命令序列和触发规则"),
+    ).toBeVisible();
+    expect(
+      await cards.evaluateAll((elements) =>
+        elements.map((element) => element.getBoundingClientRect().toJSON()),
+      ),
+    ).toEqual(before);
+    if (width === 410)
+      await page.screenshot({
+        path: testInfo.outputPath("plugin-details-narrow.png"),
+      });
+    await page.keyboard.press("Escape");
+    await expect(automation).toBeFocused();
+  }
+  await automation.click();
+  const dialog = page.getByRole("dialog", { name: "串口自动化" });
+
+  const enable = dialog.getByRole("button", { name: "启用", exact: true });
+  const beforeError = await cards.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().toJSON()),
+  );
+  await page.evaluate(() => {
+    window.workbenchFixture.pluginEnableFailure = true;
+  });
+  await enable.click();
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "缺少随包 Node 运行时" }),
+  ).toBeVisible();
+  expect(
+    await cards.evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().toJSON()),
+    ),
+  ).toEqual(beforeError);
+  await expect(page.locator("body")).not.toContainText("private runtime path");
+  await page.evaluate(() => {
+    window.workbenchFixture.pluginEnableFailure = false;
+  });
+  await enable.click();
+  await expect(
+    dialog.getByRole("button", { name: "启用", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(automation).toHaveText(/已启用/);
+  await expect(chartCard).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual(
+    Array.from({ length: 2 }, () => ({
+      kind: "setEnabled",
+      expectedRevision: "1",
+      params: {
+        id: bundledAutomation.id,
+        archiveSha256: bundledAutomation.archiveSha256,
+        enabled: true,
+      },
+    })),
+  );
 });
 
 test("an active bundled plugin shows its product source without a user key", async ({
@@ -372,8 +507,12 @@ test("install, trust and enable a plugin without exposing internal identifiers",
   const row = page.getByRole("button", {
     name: /Serial Monitor.*Needs your approval/,
   });
-  await expect(row).toHaveAttribute("aria-expanded", "true");
-  await expect(row).toContainText(`Version ${terminalManifest.version}`);
+  await expect(
+    page.getByRole("dialog", { name: "Serial Monitor" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(`Version ${terminalManifest.version}`, { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Signature verified · Workbench")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Enable", exact: true }),
@@ -403,12 +542,17 @@ test("install, trust and enable a plugin without exposing internal identifiers",
     page.getByRole("button", { name: "Enable", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /Serial Monitor.*Disabled/ }),
+    page.getByRole("dialog", { name: "Serial Monitor" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Enable", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: /Serial Monitor.*Enabled/ }),
-  ).toBeVisible();
+    page.getByRole("menuitem", { name: "Disable", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const enabledCard = page.getByRole("button", {
+    name: /Serial Monitor.*Enabled/,
+  });
+  await expect(enabledCard).toBeVisible();
 
   await page.locator('a[href="#/"]').click();
   await expect(page).toHaveURL(/#\/$/);
@@ -420,10 +564,15 @@ test("install, trust and enable a plugin without exposing internal identifiers",
   await expect(
     page.getByRole("button", { name: "Install plugin", exact: true }),
   ).toBeEnabled();
+  await enabledCard.click();
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Remove plugin trust" }).click();
   const revoke = page.getByRole("dialog", { name: "Remove plugin trust" });
   await revoke.getByRole("button", { name: "Remove plugin trust" }).click();
+  await expect(
+    page.getByRole("button", { name: "Trust this plugin", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(row).toBeVisible();
 
   const intents = await page.evaluate(
@@ -485,7 +634,7 @@ test("a narrow Chinese installation shows an actionable error without native dia
   await installer.getByRole("button", { name: "选择插件文件" }).click();
   await expect(
     page
-      .getByRole("alert")
+      .locator("[data-sonner-toast]")
       .filter({ hasText: "无法安装插件。请检查文件和所选来源，然后重试。" }),
   ).toBeVisible();
   await expect(page.locator("body")).not.toContainText(archiveSha256);
@@ -649,9 +798,11 @@ test("professional XY displays the verified result and inspects calibrated sampl
     corrupt,
   );
   await panel.getByRole("button", { name: "Align channels" }).click();
-  await expect(panel.getByRole("alert")).toContainText(
-    "Couldn’t read a verified report",
-  );
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Couldn’t read a verified report" }),
+  ).toBeVisible();
   await expect(result).toHaveCount(0);
   await input.fill("[]");
   await panel.getByRole("button", { name: "Align channels" }).click();
@@ -1080,7 +1231,8 @@ async function verifyWindowStatistics(
   });
 
   async function selectWindow(number: number, from: bigint, to: bigint) {
-    await chooser.press("Enter");
+    await chooser.scrollIntoViewIfNeeded();
+    await chooser.click();
     await page
       .getByRole("option", {
         name: t("plugins.windows.windowNumber", { number }),
@@ -1121,9 +1273,11 @@ async function verifyWindowStatistics(
     file(corrupt),
   );
   await run.click();
-  await expect(panel.getByRole("alert")).toHaveText(
-    t("plugins.windows.failed"),
-  );
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: t("plugins.windows.failed") }),
+  ).toBeVisible();
   await expect(result).toHaveCount(0);
   await step.fill("0");
   await run.click();

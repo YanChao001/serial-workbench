@@ -373,7 +373,9 @@ impl NodePackageInstaller {
             .find(|package| &package.manifest.id == bundle.id());
         let provisioned = self.store.read_document(&marker)?.is_some();
         let upgrade = if provisioned {
-            let Some(previous) = installed.filter(|package| bundle.replaces(package)) else {
+            let Some(previous) = installed.filter(|package| {
+                bundle.replaces(package) || product::has_retired_product_source(package)
+            }) else {
                 return Ok(());
             };
             Some(previous.archive_sha256.clone())
@@ -390,8 +392,18 @@ impl NodePackageInstaller {
         } else {
             None
         };
+        let verified = bundle.verify_embedded(limits, cancel)?;
+        if installed.is_some_and(|previous| {
+            product::has_retired_product_source(previous)
+                && !verified
+                    .manifest()
+                    .version
+                    .is_upgrade_from(&previous.manifest.version)
+        }) {
+            return Ok(());
+        }
         self.install_authorized(
-            bundle.verify_embedded(limits, cancel)?,
+            verified,
             snapshot.revision,
             limits,
             cancel,
@@ -430,7 +442,9 @@ impl NodePackageInstaller {
         let previous = document.packages.get(package.manifest().id.as_str());
         if let Some(digest) = &lifecycle.product_upgrade
             && !previous.is_some_and(|installed| {
-                &installed.archive_sha256 == digest && product::has_product_origin(installed)
+                &installed.archive_sha256 == digest
+                    && (product::has_product_origin(installed)
+                        || product::has_retired_product_source(installed))
             })
         {
             return Err(conflict());
@@ -479,7 +493,8 @@ impl NodePackageInstaller {
             let product_initial = lifecycle.product_marker.is_some();
             let retained_product_trust = lifecycle.product_upgrade.is_some()
                 && previous.is_some_and(|installed| {
-                    installed.execution_trust.is_some()
+                    product::has_product_origin(installed)
+                        && installed.execution_trust.is_some()
                         && product::retains_execution_permissions(installed, &package)
                 });
             let execution_trust = if product_initial || retained_product_trust {

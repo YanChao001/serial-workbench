@@ -54,17 +54,38 @@ export const button = (text) => byText("button", text);
 export const dialogButton = (text) =>
   byText("button", text, "//*[@role='dialog']");
 
+export async function closePluginDetails() {
+  if (
+    !(await browser.execute(() =>
+      globalThis.location.hash.startsWith("#/plugins"),
+    ))
+  )
+    return;
+  const dialog = $("[role='dialog']");
+  if (await dialog.isDisplayed()) {
+    await click(dialog.$("[data-slot='dialog-close']"));
+    await dialog.waitForDisplayed({ reverse: true });
+  }
+}
+
 export async function showPluginDetails(name) {
-  await navigate("/plugins");
-  const row = $(
-    `//button[@aria-expanded and .//*[normalize-space()=${JSON.stringify(name)}]]`,
+  const heading = byText(
+    "*[@data-slot='dialog-title']",
+    name,
+    "//*[@role='dialog']",
   );
-  await row.waitForDisplayed();
-  if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
+  if (await heading.isDisplayed()) return;
+  await closePluginDetails();
+  await navigate("/plugins");
+  const card = $(
+    `//button[@aria-haspopup='dialog' and .//*[normalize-space()=${JSON.stringify(name)}]]`,
+  );
+  await click(card);
+  await heading.waitForDisplayed();
 }
 
 export async function installPlugin(fixture, selectFile = click) {
-  const field = (suffix) => $(`main input[id$='-${suffix}']`);
+  const field = (suffix) => $(`[role='dialog'] input[id$='-${suffix}']`);
   await navigate("/plugins");
   await click(button("Manage sources"));
   await field("source").setValue(fixture.source);
@@ -73,6 +94,7 @@ export async function installPlugin(fixture, selectFile = click) {
   await click(button("Add source"));
   await click(dialogButton("Trust this source"));
   await byText("*", fixture.source).waitForDisplayed();
+  await closePluginDetails();
   await click(button("Install plugin"));
   await click($("[role='dialog'] [role='combobox']"));
   await click(byText("*[@role='option']", fixture.source));
@@ -82,6 +104,7 @@ export async function installPlugin(fixture, selectFile = click) {
     `Signature verified · ${fixture.source}`,
   ).waitForDisplayed();
   await trustAndEnablePlugin();
+  await closePluginDetails();
 }
 
 export async function trustAndEnablePlugin() {
@@ -97,6 +120,7 @@ export async function trustAndEnablePlugin() {
 }
 
 export async function sendHex(hex) {
+  await closePluginDetails();
   await navigate("/");
   const hexMode = byText(
     "*[@role='radio']",

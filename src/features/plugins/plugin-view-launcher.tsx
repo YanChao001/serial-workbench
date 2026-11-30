@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { PluginError } from "./plugin-error";
+import { PluginNotice } from "./plugin-error";
 import { BrowserPluginView, type BrowserViewOpen } from "./browser-plugin-view";
 import {
   hostCloseNodeView,
@@ -266,12 +266,11 @@ export function PluginViewLauncher({
 
   return (
     <div className="grid gap-2">
-      <PluginError
+      <PluginNotice
         error={error?.reason}
         message={
           error?.exporting ? "plugins.chartExportError" : "plugins.viewError"
         }
-        dismiss={() => setError(null)}
       />
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid min-w-0 gap-1.5">

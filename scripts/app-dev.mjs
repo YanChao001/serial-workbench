@@ -1,4 +1,4 @@
-﻿import { spawn } from "node:child_process";
+﻿import { execFileSync, spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -6,6 +6,8 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { buildEnvironment } from "./build-lib.mjs";
 import { stageDevRuntime } from "./dev-runtime.mjs";
+import { buildNodeRuntime } from "./node-runtime-build.mjs";
+import { validateBinary } from "./components-build.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -86,12 +88,32 @@ async function hasFrontendEntry(root) {
   }
 }
 
+async function prepareDevNode(plan, selection, options) {
+  const targetIndex = selection.lastIndexOf("--target");
+  const target =
+    (targetIndex >= 0
+      ? selection[targetIndex + 1]
+      : options.env.CARGO_BUILD_TARGET) ??
+    execFileSync("rustc", ["-vV"], {
+      cwd: options.cwd,
+      env: options.env,
+      encoding: "utf8",
+    })
+      .match(/^host: (.+)$/m)?.[1]
+      ?.trim();
+  if (!target) throw new Error("Cannot read the development Host target");
+  const runtimePlan = { ...plan, target };
+  return { plan: runtimePlan, runtime: await buildNodeRuntime(runtimePlan) };
+}
+
 export async function runDev(
   root,
   args,
   {
     run = runProcess,
     stageRuntime = stageDevRuntime,
+    prepareRuntime = prepareDevNode,
+    checkBinary = validateBinary,
     frontendReady = hasFrontendEntry,
   } = {},
 ) {
@@ -107,6 +129,7 @@ export async function runDev(
       [require.resolve("@tauri-apps/cli/tauri.js"), "dev", ...args],
       { ...options, cwd: root },
     );
+  const selection = cargoSelection(args);
   const buildArgs = [
     "build",
     "--locked",
@@ -117,7 +140,7 @@ export async function runDev(
     "serial-workbench-host",
     "--package",
     "serial-workbench-cli",
-    ...cargoSelection(args),
+    ...selection,
   ];
   // Tauri 在开发构建中也会读取配对浏览器使用的磁盘资源。
   if (!(await frontendReady(root))) {
@@ -136,6 +159,14 @@ export async function runDev(
         "Vite did not produce dist/index.html for the browser workbench",
       );
   }
+  const node = await prepareRuntime(
+    { root, env: options.env },
+    selection,
+    options,
+  );
+  delete options.env.SWB_NODE_RUNTIME_BUILD_IMAGE;
+  if (node.runtime.imageBinding)
+    options.env.SWB_NODE_RUNTIME_BUILD_IMAGE = node.runtime.imageBinding;
   const executables = new Map([
     ["serial-workbench-host", new Set()],
     ["serial-workbench-cli", new Set()],
@@ -179,7 +210,8 @@ export async function runDev(
     throw new Error(
       "Cargo Host and CLI executables do not share an output directory",
     );
-  const runtime = stageRuntime(root, paths);
+  checkBinary(paths[0], node.plan.target);
+  const runtime = stageRuntime(root, paths, node);
   const developmentOptions = {
     ...options,
     env: { ...options.env, SWB_DEV_EXPECTED_HOST_EXECUTABLE: runtime[0] },
