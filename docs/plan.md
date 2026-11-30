@@ -135,11 +135,13 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续 XFER-07 固件烧录集成，复用 AUTO-18 受控端口交接，先核对一个官方工具的固定配方、许可、执行回执和重开失败路径。当前 Windows 本机未枚举到串口实机，XFER-01、XFER-02、XFER-05、XFER-06 的实机与环境相关验收按各自专项恢复。公开市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [工具交接](../crates/host/src/transmission/tool_handoff.rs) · [设备文件真实配对](./acceptance.md#micropython-设备文件真实配对xfer-06) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05) · [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
+1. 恢复开发后先接续 XFER-07 的 esptool 工作台入口，复用固定文件引用、擦除范围确认及 Host 进度与重开回执。待隔离 Windows 环境有板卡时验证实机烧录、断连、取消与启动，再按需逐一接入 avrdude、dfu-util、bossac 和 openocd。当前 Windows 本机未枚举到串口实机，XFER-01、XFER-02、XFER-05、XFER-06 的实机与环境相关验收按各自专项恢复。公开市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [esptool 专项](./acceptance.md#windows-esptool-单固件烧录xfer-07) · [设备文件真实配对](./acceptance.md#micropython-设备文件真实配对xfer-06) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05) · [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
 ### 本轮交付与验收
+
+- XFER-07 的 esptool 5.7.0 Windows x64 首版提供独立签名参考包和 Host 单文件烧录配方。代码候选 `7c4adbec` 通过官方离线版本与帮助探测、模拟进度和回执、AUTO-18 端口交还回归及契约检查。工作台入口、实机、公开市场、其他适用平台与剩余四种工具继续待验。 [交付 PR #144](https://github.com/YanChao001/serial-workbench/pull/144) · [专项验收](./acceptance.md#windows-esptool-单固件烧录xfer-07)
 
 - AUTO-04 工作分支候选 `0509d236` 已将明确确认的发送历史重发和桌面、配对浏览器的文件传输提交接入录制。通过 16 项无头 Chromium 和 21 项 Vitest，覆盖关传输工具后等待原操作封卷、生成保留范围和时序参数的版本 2 草稿，以及浏览器交接保留会话修订。该分支的 14 项真实 Host 文件传输回归核对偏移 1 的 768 字节范围分三块写入，及其他发送预留打断 TX 连续性的判定。文件重绑、签名执行器、系统密钥引用与真实配对、隔离原生、实机和适用平台验收仍待补齐。 [草稿 PR #117](https://github.com/YanChao001/serial-workbench/pull/117) · [长文件专项](./acceptance.md#长文件范围的录制和重绑)
 
@@ -254,9 +256,9 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 | M2       |    8 |    0 |      8 |      0 |
 | M3       |   19 |    0 |     19 |      0 |
 | M4       |  136 |   27 |     97 |     12 |
-| M5       |   41 |    3 |     16 |     22 |
+| M5       |   41 |    3 |     17 |     21 |
 | M6       |   26 |    0 |     20 |      6 |
-| 合计     |  244 |   32 |    172 |     40 |
+| 合计     |  244 |   32 |    173 |     39 |
 
 IO-18 的真实桌面拖放继续验收，FUT-07 的 Windows 市场集成与正式发行接续点见本页专项。实际串口、跨物理机和正式发行各有专项验收条件。
 
