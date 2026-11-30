@@ -13,6 +13,8 @@ pub(crate) mod ui_assets;
 
 pub use archive::verify_node_package;
 pub(crate) use external_tool::VerifiedExternalTool;
+#[cfg(windows)]
+pub(crate) use external_tool::{ObservedOutput, ToolOutput, run_observed_tool};
 pub use install::{
     InstalledNodePackage, NodePackageInstallReceipt, NodePackageInstaller, NodePackageSnapshot,
 };

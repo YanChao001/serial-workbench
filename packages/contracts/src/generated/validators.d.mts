@@ -111,6 +111,8 @@ import type {
   DrainReceipt,
   DurationMs,
   EmptyParams,
+  EsptoolFlashParams,
+  EsptoolFlashResult,
   EventTime,
   ExecutionLocation,
   ExecutionMode,
@@ -681,6 +683,12 @@ export declare function validateDurationMs(value: unknown): value is DurationMs;
 export declare function validateEmptyParams(
   value: unknown,
 ): value is EmptyParams;
+export declare function validateEsptoolFlashParams(
+  value: unknown,
+): value is EsptoolFlashParams;
+export declare function validateEsptoolFlashResult(
+  value: unknown,
+): value is EsptoolFlashResult;
 export declare function validateEventTime(value: unknown): value is EventTime;
 export declare function validateExecutionLocation(
   value: unknown,

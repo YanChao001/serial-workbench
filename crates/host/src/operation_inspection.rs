@@ -285,7 +285,16 @@ fn authorize_inspection(
                 auth.require(actor, "metadata.read", &operation.target)?;
             }
         }
-        "session.toolHandoff" => auth.require_control(actor)?,
+        "session.toolHandoff" => {
+            auth.require_control(actor)?;
+            authorize_transfer_result(files, actor, operation)?;
+            if include_input && let Some(params) = params {
+                let handoff: ToolHandoffParams = decode(params)?;
+                if let Some(esptool) = handoff.esptool {
+                    file_read(&esptool.source_ref)?;
+                }
+            }
+        }
         _ if saved_source.is_some()
             && crate::node_packages::is_protocol_learning_action(action) => {}
         _ if replay => {}

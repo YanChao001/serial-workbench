@@ -1,4 +1,6 @@
 mod controls;
+#[cfg(windows)]
+mod esptool;
 mod file_protocol;
 pub(crate) mod file_transfer;
 #[cfg(test)]

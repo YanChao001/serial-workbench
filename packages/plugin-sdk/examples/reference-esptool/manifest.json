@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.esptool",
+  "version": "0.1.0",
+  "displayName": "Espressif Firmware Flash",
+  "description": "Run the fixed Windows esptool firmware recipe through the Host serial handoff.",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [
+    {
+      "name": "Espressif esptool",
+      "version": "5.7.0",
+      "path": "third-party/esptool/LICENSE",
+      "license": "GPL-2.0-or-later"
+    }
+  ],
+  "platformResources": [
+    {
+      "id": "esptool",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/esptool.exe",
+      "kind": "tool",
+      "version": "5.7.0"
+    }
+  ],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [],
+    "executionPurposes": ["firmware-flash"],
+    "externalTools": ["esptool"]
+  },
+  "contributes": {
+    "actions": [],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}

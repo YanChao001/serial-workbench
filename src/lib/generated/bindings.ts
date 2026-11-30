@@ -2319,6 +2319,33 @@ export type ErrorCode =
   | "WINDOW_ERROR"
   | "INTERNAL";
 
+export type EsptoolFlashResult =
+  EsptoolFlashResult_Serialize | EsptoolFlashResult_Deserialize;
+
+export type EsptoolFlashResult_Deserialize = {
+  sourceRef: ObjectRef_Deserialize;
+  firmwareSha256: Digest;
+  offset: number;
+  byteLength: number;
+  eraseStart: number;
+  eraseEnd: number;
+  processStarted: boolean;
+  writeVerified: boolean;
+  reopenErrorCode?: string;
+};
+
+export type EsptoolFlashResult_Serialize = {
+  sourceRef: ObjectRef_Serialize;
+  firmwareSha256: Digest;
+  offset: number;
+  byteLength: number;
+  eraseStart: number;
+  eraseEnd: number;
+  processStarted: boolean;
+  writeVerified: boolean;
+  reopenErrorCode?: string;
+};
+
 export type EventTime = EventTime_Serialize | EventTime_Deserialize;
 
 export type EventTime_Deserialize = {
@@ -5966,12 +5993,14 @@ export type ToolHandoffResult_Deserialize = {
   exitCode?: number;
   reopened?: OpenResult_Deserialize;
   ownershipUnconfirmed: boolean;
+  esptool?: EsptoolFlashResult_Deserialize;
 };
 
 export type ToolHandoffResult_Serialize = {
   exitCode?: number;
   reopened?: OpenResult_Serialize;
   ownershipUnconfirmed: boolean;
+  esptool?: EsptoolFlashResult_Serialize;
 };
 
 export type TransferDrop = {

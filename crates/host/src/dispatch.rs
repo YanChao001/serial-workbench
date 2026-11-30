@@ -2924,6 +2924,12 @@ fn authorize_transfer_result(
     if let Some(ActionResult::FileTransfer(result)) = &operation.result {
         files.authorize_receipts(&result.receipts_ref, actor)?;
     }
+    if let Some(ActionResult::ToolHandoff(result)) = &operation.result
+        && let Some(esptool) = &result.esptool
+    {
+        files.require_inspection_reference(&esptool.source_ref, actor, "metadata.read")?;
+        files.require_inspection_reference(&esptool.source_ref, actor, "content.read")?;
+    }
     Ok(())
 }
 fn call_query(call: &Call) -> Query {
