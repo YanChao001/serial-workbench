@@ -8,6 +8,8 @@
 
 ### 本机接续点
 
+XFER-06 的 Windows 真实配对验收通过。签名参考包 0.3.1 处理 Host 短时请求饱和，保持 SDK 子键和原游标。隔离 Host 与 Chromium 连续五次核对每轮六个动作、32 个设备写入块及相同报告摘要，确认从实际文件选择器新建、逐路径删除及复查原文件。48 项 Node 和 3 项原生 Host 检查通过。实机、隔离原生桌面、公开市场、其他适用平台和发行保留待验。 [真实配对专项](./acceptance.md#micropython-设备文件真实配对xfer-06) · [交付 PR #143](https://github.com/YanChao001/serial-workbench/pull/143)
+
 XFER-06 的工作台已接通 MicroPython 单文件删除。已有普通文件行在授权时开放删除，确认层使用当前设备和实际目录名称，逐字校验完整路径、空闲 REPL 和停写确认。930 项工作台及 Host 组件回归与 19 项无头 Chromium 通过，宽窄复核已删除、原已缺失、取消还焦及长路径换行。接续同源配对或原生隔离环境验收。 [工作台删除验收](./acceptance.md#工作台删除设备文件xfer-06) · [交付 PR #142](https://github.com/YanChao001/serial-workbench/pull/142)
 
 XFER-06 的 MicroPython 单文件删除通过 Windows 本地验收。签名市场参考包 0.3.0 验证当前会话、逐字确认的目标、设备停写和删除后原挂载复查。46 项协议及摘要和 2 项原生 Host 检查通过，独立文件对端确认目录、相邻文件和同名重建边界。工作台删除接续以所选目录项建立确认目标。 [设备文件删除专项](./acceptance.md#micropython-设备文件删除xfer-06) · [交付 PR #141](https://github.com/YanChao001/serial-workbench/pull/141)
@@ -133,7 +135,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续 XFER-06 设备文件系统，优先复用隔离 Host 或原生环境，核对实际配对工作台和签名包的目录、读取、新建及删除。按专项补充适用固件、公开市场及发行证据。XFER-01、XFER-02、XFER-05 的环境相关验收按各自专项恢复。市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [工作台删除验收](./acceptance.md#工作台删除设备文件xfer-06) · [设备文件删除专项](./acceptance.md#micropython-设备文件删除xfer-06) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05) · [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
+1. 接续 XFER-07 固件烧录集成，复用 AUTO-18 受控端口交接，先核对一个官方工具的固定配方、许可、执行回执和重开失败路径。当前 Windows 本机未枚举到串口实机，XFER-01、XFER-02、XFER-05、XFER-06 的实机与环境相关验收按各自专项恢复。公开市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [工具交接](../crates/host/src/transmission/tool_handoff.rs) · [设备文件真实配对](./acceptance.md#micropython-设备文件真实配对xfer-06) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05) · [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
@@ -407,7 +409,7 @@ M0–M6 界面候选 #77 通过精确候选的 13 项必跑作业及 Windows 签
 
 ### M5 已有实现与待验
 
-- 设备文件系统（XFER-06）的市场参考包和工作台支持 MicroPython 目录分页、二进制范围读取、内置 FAT 或 LittleFS 的小文件排他新建和单文件删除。Windows 签名 Host 独立流对端验证实际命令与回执，独立文件对端验证写入及删除故障边界，无头 Chromium 验证各入口。隔离原生与真实配对、适用固件、公开市场和发行验收待补齐。 [设备文件删除专项](./acceptance.md#micropython-设备文件删除xfer-06) · [工作台删除验收](./acceptance.md#工作台删除设备文件xfer-06)
+- 设备文件系统（XFER-06）的市场参考包和工作台支持 MicroPython 目录分页、二进制范围读取、内置 FAT 或 LittleFS 的小文件排他新建和单文件删除。Windows 签名 Host 独立流对端验证实际命令与回执，独立文件对端验证写入及删除故障边界，Chromium 验证各入口和实际配对。隔离原生、适用固件、公开市场及发行验收待补齐。 [设备文件真实配对](./acceptance.md#micropython-设备文件真实配对xfer-06) · [工作台删除验收](./acceptance.md#工作台删除设备文件xfer-06)
 
 - 传后校验（XFER-05）已接入同一会话的固定文件范围与已保存的设备回读，支持 MD5、SHA-256 和 CRC-32。Kermit 对端在显式允许同名覆盖时支持一次原范围重传。可信市场 Node 复用首方动作，独立签名包的 Windows 本地验证通过。公开市场分发、隔离原生工作台、其他适用平台、物理串口和正式发行待验。 [传后校验专项](./acceptance.md#设备回读摘要比对xfer-05) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05)
 
