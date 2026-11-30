@@ -277,6 +277,8 @@ function activityPanel(
 ): WorkbenchPanel | undefined {
   if (page !== "workbench") return;
   switch (panel) {
+    case "deviceFiles":
+      return "transfer";
     case "workspace":
     case "sessionTemplates":
     case "connectionSequence":

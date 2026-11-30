@@ -1559,6 +1559,14 @@ Windows 代码候选 `e2bf4acfe8e1a353c9a99b2a02f26bfe0372a0a0` 使用固定 Nod
 
 独立流对端先在旧 RX 放一份合法提示符，确认任务只在收到新提示符后发送固定程序。核对未确认空白 REPL 时零写入，两项目录带下一页起点 4，读取偏移 19 后实际返回 `00 04 FF 0A` 和续读标记。确认字段错误时保留未知状态，线上只有一次 Ctrl-D。实际设备复验时记录型号、固件、会话参数、挂载点、测试文件摘要和操作回执。工作台、写入、显式删除、公开市场、其他适用平台和正式发行继续验收。 [MicroPython REPL](https://docs.micropython.org/en/v1.29.0/reference/repl.html#raw-mode-and-raw-paste-mode) · [文件接口](https://docs.micropython.org/en/v1.29.0/library/os.html#filesystem-access)
 
+### 设备文件工作台（XFER-06）
+
+Windows 代码候选 `2c92980b48d1a2c57a1d000fc4c9f328d5475411` 通过 234 项定向 Vitest、18 项无头 Chromium、类型检查和桌面与 Web 前端构建。截图及日志摘要见 `.cache/device-files-workbench/candidate-receipt.json`，其设备动作范围沿用签名 Host 的[读取专项](#micropython-设备文件读取xfer-06)。 [交付 PR #138](https://github.com/YanChao001/serial-workbench/pull/138)
+
+运行 `pnpm test:ui e2e/browser/device-files.spec.ts --workers=1`。英文 1240×790 宽窗从文件传输切到设备文件，确认选定会话、绝对路径、键盘确认与显式开始。中文深色 375×640 窄窗读取偏移 19 的 4 字节，确认 `00 04 FF 0A` 和实际范围显示在底栏上方。组件测试再核对选择文件后不发起新操作、路径重新获得焦点、使用新的 RX 游标，以及动作授权撤回后隐藏回执和禁用读取。
+
+实际桌面与设备用相同模式分别复验目录、二进制范围、会话切换、取消与控制台提示符。设备写入、显式删除、其他适用固件、公开市场、其他平台及正式发行继续验收。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。

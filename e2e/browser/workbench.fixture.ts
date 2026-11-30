@@ -316,6 +316,7 @@ export async function seedWorkbenchFixture(
     experiment,
     extraActions = [],
     extensionQueryResults = {},
+    deviceFilesReports = {},
   }: {
     sidebarCollapsed?: boolean;
     backgroundIntensity?: number;
@@ -377,6 +378,10 @@ export async function seedWorkbenchFixture(
     };
     extraActions?: ActionSpec[];
     extensionQueryResults?: Record<string, FixtureExtensionReply>;
+    deviceFilesReports?: Record<
+      string,
+      Pick<FileReadResult, "bytesBase64" | "totalBytes" | "fingerprint">
+    >;
     plugin?: {
       archive: SelectedFileResource;
       installation: NodePackageInstallation;
@@ -757,6 +762,7 @@ export async function seedWorkbenchFixture(
     definitionFiles,
     automation,
     diagnosticLogs,
+    deviceFilesReports,
   };
   await page.addInitScript((raw: string) => {
     const {
@@ -807,6 +813,7 @@ export async function seedWorkbenchFixture(
       definitionFiles,
       automation,
       diagnosticLogs,
+      deviceFilesReports,
     } = JSON.parse(raw) as typeof fixturePayload;
     let automationOperation: Operation | undefined;
     let manualTxEnd = 0;
@@ -817,6 +824,10 @@ export async function seedWorkbenchFixture(
     let transferOperation: Operation | undefined;
     let transferCall: Call | undefined;
     let sourceRead = "0";
+    const deviceFileResults = new Map<
+      string,
+      { operation: Operation; file: FileReadResult }
+    >();
     let delayedCancellationReply = automation?.delayFirstCancellationReply;
     let releaseCancellationReply: (() => void) | undefined;
     let delayedRuleReply = automation?.delayRuleReply;
@@ -2506,6 +2517,43 @@ export async function seedWorkbenchFixture(
               }
               if (request.method === "action.invoke")
                 fixture.invocations.push(request.params);
+              if (request.method === "action.invoke") {
+                const call = request.params;
+                const report = deviceFilesReports[call.actionId];
+                if (report) {
+                  const operationId = `fixture-device-file-${deviceFileResults.size + 1}`;
+                  const fileRef = {
+                    kind: "plugin_result",
+                    hostId: call.target.hostId,
+                    id: operationId,
+                    revision: "1",
+                  };
+                  const operation: Operation = {
+                    ...sentOperation,
+                    operationId,
+                    rootOperationId: operationId,
+                    actionId: call.actionId,
+                    target: call.target,
+                    revealTarget: call.revealTarget,
+                    requestId: call.requestId,
+                    executionMode: call.executionMode ?? "independent",
+                    state: "succeeded",
+                    result: {
+                      kind: "reference",
+                      value: { resultRef: fileRef },
+                    },
+                  };
+                  const file = {
+                    ...report,
+                    fileRef,
+                    offset: "0",
+                    nextOffset: report.totalBytes,
+                    atEnd: true,
+                  };
+                  deviceFileResults.set(operationId, { operation, file });
+                  return { ok: true, result: { operation } };
+                }
+              }
               if (transferSource && request.method === "action.invoke") {
                 const call = request.params;
                 if (call.actionId === "transfer.file") {
@@ -3278,6 +3326,28 @@ export async function seedWorkbenchFixture(
                     code: "PERMISSION_DENIED",
                     message: "Recording grant was revoked",
                     retryable: false,
+                  },
+                };
+              const deviceFileResult =
+                query.actionId === "file.read"
+                  ? deviceFileResults.get(query.target.id)
+                  : undefined;
+              if (deviceFileResult)
+                return {
+                  ok: true,
+                  result: { kind: "file_read", value: deviceFileResult.file },
+                };
+              const deviceFileOperation =
+                query.actionId === "operation.get" &&
+                typeof query.params.operationId === "string"
+                  ? deviceFileResults.get(query.params.operationId)?.operation
+                  : undefined;
+              if (deviceFileOperation)
+                return {
+                  ok: true,
+                  result: {
+                    kind: "operation",
+                    value: { operation: deviceFileOperation },
                   },
                 };
               const fileProtocolCompletion =
@@ -4215,8 +4285,12 @@ export async function seedWorkbenchFixture(
                   [".sequence", ".rule", ".loopback"].some((suffix) =>
                     automation?.action.actionId.endsWith(suffix),
                   ) ||
-                  hostQueryResults["catalog.list"].value.items.some((entry) =>
-                    entry.actionId.startsWith("swb.builtin.file-protocol."),
+                  hostQueryResults["catalog.list"].value.items.some(
+                    (entry) =>
+                      entry.actionId.startsWith("swb.builtin.file-protocol.") ||
+                      entry.actionId.startsWith(
+                        "swb.reference.device-files.micropython.",
+                      ),
                   );
                 return {
                   ok: true,

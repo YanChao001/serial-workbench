@@ -1610,6 +1610,42 @@ export const en = {
     "The peer acknowledged the {bytes} retry. Receive a fresh device copy to verify it.",
   "workbench.readback.originalDigest": "Original file · {bytes}",
   "workbench.readback.deviceDigest": "Device readback file · {bytes}",
+  "workbench.deviceFiles.tab": "Device files",
+  "workbench.deviceFiles.directory": "Directory",
+  "workbench.deviceFiles.fileRange": "File range",
+  "workbench.deviceFiles.list": "List directory",
+  "workbench.deviceFiles.read": "Read file",
+  "workbench.deviceFiles.path": "Device path",
+  "workbench.deviceFiles.parent": "Parent",
+  "workbench.deviceFiles.offset": "Byte offset",
+  "workbench.deviceFiles.length": "Bytes to read",
+  "workbench.deviceFiles.idle":
+    "I confirmed the device is at a blank MicroPython REPL prompt",
+  "workbench.deviceFiles.unavailable":
+    "A writable byte stream and access to this device action are required.",
+  "workbench.deviceFiles.invalidPath":
+    "Enter a complete absolute path on the device.",
+  "workbench.deviceFiles.invalidRange":
+    "Enter a valid offset and a length of 1 to 4,096 bytes.",
+  "workbench.deviceFiles.entry.directory": "Directory",
+  "workbench.deviceFiles.entry.file": "File",
+  "workbench.deviceFiles.entry.other": "Other",
+  "workbench.deviceFiles.emptyDirectory": "No entries on this page.",
+  "workbench.deviceFiles.range": "Offset {offset} · {bytes}",
+  "workbench.deviceFiles.nextPage": "Next page",
+  "workbench.deviceFiles.nextRange": "Next range",
+  "workbench.deviceFiles.restored": "The regular prompt returned.",
+  "workbench.deviceFiles.consoleUnknown": "The console state is unconfirmed.",
+  "workbench.deviceFiles.command.accepted": "The device accepted the command.",
+  "workbench.deviceFiles.command.unconfirmed":
+    "Command acceptance is unconfirmed.",
+  "workbench.deviceFiles.command.not_sent": "The file command was never sent.",
+  "workbench.deviceFiles.timeout": "The device did not reply in time.",
+  "workbench.deviceFiles.invalidReply":
+    "The device replied outside the expected MicroPython format.",
+  "workbench.deviceFiles.replyLimit":
+    "The device reply exceeded the size limit.",
+  "workbench.deviceFiles.deviceError": "MicroPython reported a file error.",
   "workbench.kermit.startSend": "Send with Kermit",
   "workbench.kermit.startReceive": "Receive with Kermit",
   "workbench.kermit.unavailable": "Open a writable byte stream to use Kermit.",
