@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type {
   Call,
   NodeRegister,
@@ -20,6 +21,47 @@ export const listDeviceDirectory =
 export const readDeviceFile = "swb.reference.device-files.micropython.read";
 export const createDeviceFile = "swb.reference.device-files.micropython.create";
 export const deleteDeviceFile = "swb.reference.device-files.micropython.delete";
+
+export function withHostCapacity(task: NodeTaskContext): NodeTaskContext {
+  const budgetMs = 2000;
+  async function request<T>(invoke: () => Promise<T>): Promise<T> {
+    const deadline = performance.now() + budgetMs;
+    for (;;) {
+      task.signal.throwIfAborted();
+      try {
+        return await invoke();
+      } catch (error: unknown) {
+        const remaining = deadline - performance.now();
+        if (
+          typeof error !== "object" ||
+          error === null ||
+          !("code" in error) ||
+          error.code !== "HOST_BUSY" ||
+          remaining <= 0
+        )
+          throw error;
+        await delay(Math.min(25, remaining), undefined, {
+          signal: task.signal,
+        });
+        if (performance.now() >= deadline) throw error;
+      }
+    }
+  }
+  return {
+    ...task,
+    actions: {
+      // 接纳未确认时，SDK 保留原先的子键并要求传入同一意图。
+      invokeChild: (intent) => request(() => task.actions.invokeChild(intent)),
+    },
+    operations: {
+      get: (selector) => request(() => task.operations.get(selector)),
+    },
+    streams: {
+      ...task.streams,
+      read: (params) => request(() => task.streams.read(params)),
+    },
+  };
+}
 
 async function currentInput(
   task: NodeTaskContext,
@@ -97,10 +139,11 @@ async function run(
     sessionId: target.sessionId,
     sessionEpoch: target.sessionEpoch,
   };
+  const fileTask = withHostCapacity(task);
   return withFileProtocolSession(
-    task,
+    fileTask,
     session,
-    () => currentInput(task, session, startEventSeq),
+    () => currentInput(fileTask, session, startEventSeq),
     async (channel): Promise<QueryValue> => {
       if (
         call.actionId === listDeviceDirectory &&

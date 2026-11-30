@@ -71,12 +71,13 @@ Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless she
 
 在独立环境从仓库根运行 `pnpm exec playwright install --only-shell chromium` 和 `pnpm build:web`。这些用例用 `dist-web/` 启动隔离 Host，再从无头 Chromium 实际配对。按所验场景把表中的输出变量指向新的绝对目录。字符映射还需按[签名运行时与 SDK](#签名运行时与-sdk)准备固定 Node，并设置 `SWB_NODE_RUNTIME_TEST_ROOT`。
 
-| 场景                             | 输出变量                             | 通过时的非空收据                              |
-| -------------------------------- | ------------------------------------ | --------------------------------------------- |
-| [文件交接](#文件拖放发送io-18)   | `SWB_TEST_BROWSER_TRANSFER_OUTPUT`   | `browser-transfer-receipt.json`               |
-| [实验包交换](#复现实验包sess-09) | `SWB_TEST_EXPERIMENT_BROWSER_OUTPUT` | `host-receipt.json`                           |
-| [字符重映射](#字符重映射line-10) | `SWB_TEST_MAPPED_CAPTURE_OUTPUT`     | `host-receipt.json` 和 `browser-receipt.json` |
-| [按住连发](#一键与热键发送io-08) | `SWB_TEST_HOLD_SEND_OUTPUT`          | `host-receipt.json` 和 `browser-receipt.json` |
+| 场景                                             | 输出变量                               | 通过时的非空收据                              |
+| ------------------------------------------------ | -------------------------------------- | --------------------------------------------- |
+| [文件交接](#文件拖放发送io-18)                   | `SWB_TEST_BROWSER_TRANSFER_OUTPUT`     | `browser-transfer-receipt.json`               |
+| [实验包交换](#复现实验包sess-09)                 | `SWB_TEST_EXPERIMENT_BROWSER_OUTPUT`   | `host-receipt.json`                           |
+| [字符重映射](#字符重映射line-10)                 | `SWB_TEST_MAPPED_CAPTURE_OUTPUT`       | `host-receipt.json` 和 `browser-receipt.json` |
+| [按住连发](#一键与热键发送io-08)                 | `SWB_TEST_HOLD_SEND_OUTPUT`            | `host-receipt.json` 和 `browser-receipt.json` |
+| [设备文件](#micropython-设备文件真实配对xfer-06) | `SWB_TEST_DEVICE_FILES_BROWSER_OUTPUT` | `host-receipt.json` 和 `browser-receipt.json` |
 
 例如在 PowerShell 中为按住连发指定唯一的本机输出目录。
 
@@ -91,6 +92,7 @@ cargo test --locked -p serial-workbench-host --test browser_pairing browser_file
 cargo test --locked -p serial-workbench-host --test capture_api_host experiment_browser::paired_browsers_exchange_experiment_between_two_hosts -- --ignored --exact --test-threads=1
 cargo test --locked -p serial-workbench-host --test capture_api_host mapped_capture_browser::paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receipts -- --ignored --exact --test-threads=1
 cargo test --locked -p serial-workbench-host --test capture_api_host hold_send_browser::paired_browser_held_send_settles_two_writes_and_stops_on_release -- --ignored --exact --test-threads=1
+cargo test --locked -p serial-workbench-host --test client_parity paired_browser_uses_signed_micropython_device_file_actions -- --ignored --test-threads=1
 ```
 
 确认每条命令命中一个用例、通过且有对应收据。实验包场景另保留浏览器生成的 `browser-receipt.json`，用于复查实际操作。文件交接在缺少输出变量时仍可完成 Host 交接断言，实际 Chromium 场景以浏览器收据为准。保留脱敏日志、收据和必要截图。CI 中的目录布局及收据检查见[里程碑工作流](../.github/workflows/ci.yml)。
@@ -1589,7 +1591,7 @@ Windows 产品代码候选 `726d91ae9b86fae2e96dd6d51005d44faefd5dbd` 通过 130
 
 Windows 代码候选 `e259b87f7781cf148576484a95da15f17acc64dc` 使用固定 Node 26.13.0。0.3.0 测试签名归档 SHA-256 为 `324fb24136be5af7e42a39c52ec97539319102d456c893b40b55e7a1dbbf1846`，源码编译入口 SHA-256 为 `484d319f97bce1fc2656f02b6683abc4b5b4dc8990c118cb58b1391771a5cb77`。46 项协议及摘要、2 项 Windows 原生 Host 检查、SDK 类型检查、定向 lint 与清单校验通过。本机收据见 `.cache/device-files-delete/candidate-receipt.json`。 [交付 PR #141](https://github.com/YanChao001/serial-workbench/pull/141)
 
-从根目录在固定 Node 下运行 `node --test scripts/micropython-device-files.test.mjs`。将 `SWB_TEST_PYTHON` 指向 Python 3 可执行文件可复跑独立文件对端。该对端在临时目录执行实际送出的命令，核对一次移除后原路径消失、相邻文件保留、已有目录及挂载根拒绝、FAT 尾部歧义路径拒绝、挂载变化、父目录消失、同名重建、权限和 I/O 错误，以及接纳后回执截断无补发。后查与命令回执分别验收。
+复核 0.3.0 时使用上述代码候选，从根目录在固定 Node 下运行 `node --test scripts/micropython-device-files.test.mjs`。将 `SWB_TEST_PYTHON` 指向 Python 3 可执行文件可复跑独立文件对端。该对端在临时目录执行实际送出的命令，核对一次移除后原路径消失、相邻文件保留、已有目录及挂载根拒绝、FAT 尾部歧义路径拒绝、挂载变化、父目录消失、同名重建、权限和 I/O 错误，以及接纳后回执截断无补发。后查与命令回执分别验收。
 
 运行 `pnpm exec esbuild packages/plugin-sdk/examples/reference-device-files/main.ts --bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none --outfile=.cache/device-files-delete/main.mjs`，再运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_market_micropython -- --ignored --nocapture --test-threads=1`。签名 Host 确认当前串流独占、路径与确认逐字匹配、缺少停写确认时零发送、相同目标分别得到已删除或原已缺失的结果，以及 ACK 不明时零补发。工作台删除、实际 MicroPython 固件和介质的持续状态、公开市场、其他适用平台及发行继续验收。 [删除与恢复取舍](./architecture.md#设备文件系统的-micropython-操作xfer-06)
 
@@ -1600,6 +1602,18 @@ Windows 代码候选 `d635939760b805a1b80249d44e26601f0bc12a15` 通过 930 项�
 运行 `pnpm test:ui e2e/browser/device-files.spec.ts --workers=1`。在目录页确认普通文件行拥有删除入口，目录行可继续打开。英文浅色 1240×790 用键盘选中 `/flash/wave.bin`，核对确认层聚焦输入框，错误路径和未选中停写确认均禁止提交。Escape 后焦点回到原文件行，重新打开需要重新确认。中文深色 375×640 用长设备文件名复验换行、完整路径、确认按钮和底栏回执。独立确认后只提交该路径一次，宽窗显示已删除，窄窗显示原已缺失。组件另核对动作授权撤回、回执路径和回执不完整时保留的命令阶段。
 
 以上窗口由受控桌面桥驱动。隔离原生与配对部署、物理 FAT 与 LittleFS 设备、公开市场来源、其他适用平台和正式发行继续验收。
+
+### MicroPython 设备文件真实配对（XFER-06）
+
+Windows 代码候选 `7b4ae8c9d4f2e088750188757ecdd93ef7462ee2` 采用隔离 Host 和实际配对 Chromium 的回环连接。0.3.1 测试签名归档 SHA-256 为 `5762b74545e402a0fbe00b5b3d1e54c40305c0cf0997b970c8ddfc1b16edba74`，入口 SHA-256 为 `79d0512160dbabfdd2c5826556f06fac1bc04c1a0f1915d2517508775bbb8052`。48 项定向 Node、3 项原生 Host 及 5 次真实配对复验通过。日志、代码与截图摘要和各轮回执在 `.cache/device-files-paired/candidate-receipt.json`。 [交付 PR #143](https://github.com/YanChao001/serial-workbench/pull/143)
+
+准备固定 Node 26.13.0、现行 `dist-web/`、Chromium 和唯一的 `SWB_TEST_DEVICE_FILES_BROWSER_OUTPUT` 绝对目录。运行 `pnpm exec esbuild packages/plugin-sdk/examples/reference-device-files/main.ts --bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none --outfile=.cache/device-files-paired/main.mjs`，再运行表中的实际配对命令。
+
+每轮从浏览器选择隔离串流会话。目录起初包含原文件，读取偏移 0 得到 `00 04 FF 0A`。从实际文件选择器送入 `AB 00 FE 07` 后读回确认新建。在目录中逐字确认后删除新文件，再次列目录观察原文件仍在。记录六笔操作、六次执行分隔符和 32 个真实写入块。浏览器与独立获授权的 Host Raw 读端取得同一结果摘要，记录每笔目标会话代次及递增游标。受控设备对端模拟固件回复，物理板与介质按实机专项验收。
+
+此前实际配对回归观察到 Host 请求容量短时饱和。新包定向覆盖 `HOST_BUSY`、同一子动作意图、原读取游标、撤权和终止等待。现场硬件、隔离原生桌面、公开市场来源、其他适用平台与正式发行待验。
+
+原生同键回归用 `cargo test --locked -p serial-workbench-host --lib native_node_h12_h13_child_tx_retries_and_ordering_preserve_actual_effect_counts -- --ignored --test-threads=1`。实际接纳回执丢失后同意图重取原操作，改变参数得到冲突。SDK 与 Host 的两条隔离父任务各取得三笔实际 TX，重放父动作没有新增写入。
 
 ### 文件传输进度（XFER-04）
 
