@@ -3,6 +3,7 @@ import type { XmodemChannel } from "../reference-file-protocol/xmodem.ts";
 
 export const maxDirectoryEntries = 64;
 export const maxReadBytes = 4096;
+const maxCreateBytes = 4096;
 const maxPathBytes = 512;
 const maxPosition = 0x7fffffff;
 const maxNameBytes = 255;
@@ -101,6 +102,11 @@ type FileRange = {
   hasMore: boolean;
 };
 
+type FileCreation = { path: string } & (
+  | { status: "created"; bytes: number }
+  | { status: "conflict" | "unsupported" | "unverified" }
+);
+
 function containsControl(value: string) {
   return [...value].some((character) => {
     const code = character.charCodeAt(0);
@@ -142,7 +148,7 @@ function checkRange(position: number, count: number, max: number) {
   }
 }
 
-async function runReadOnly<T>(
+async function runProgram<T>(
   channel: XmodemChannel,
   signal: AbortSignal,
   program: string,
@@ -250,7 +256,7 @@ export function listMicroPythonDirectory(
     " print(k + '|' + binascii.hexlify(item[0].encode()).decode() + '|' + str(s))",
     "print('E|' + str(more))",
   ].join("\n");
-  return runReadOnly<DirectoryPage>(
+  return runProgram<DirectoryPage>(
     channel,
     signal,
     program,
@@ -289,7 +295,7 @@ export function readMicroPythonFile(
     ` data = f.read(${length + 1})`,
     `print(binascii.hexlify(data[:${length}]).decode() + '|' + ('1' if len(data) > ${length} else '0'))`,
   ].join("\n");
-  return runReadOnly<FileRange>(
+  return runProgram<FileRange>(
     channel,
     signal,
     program,
@@ -315,4 +321,66 @@ export function readMicroPythonFile(
       };
     },
   );
+}
+
+export function createMicroPythonFile(
+  channel: XmodemChannel,
+  signal: AbortSignal,
+  path: string,
+  bytesBase64: string,
+) {
+  if (path === "/") throw new Error("Expected a named MicroPython file");
+  const destination = pathArgument(path);
+  if (bytesBase64.length > Math.ceil(maxCreateBytes / 3) * 4)
+    throw new Error("Invalid bounded MicroPython file content");
+  const bytes = Buffer.from(bytesBase64, "base64");
+  if (bytes.length > maxCreateBytes || bytes.toString("base64") !== bytesBase64)
+    throw new Error("Invalid bounded MicroPython file content");
+
+  const program = [
+    "import binascii",
+    "def create(path, data):",
+    " try:",
+    "  import errno, vfs",
+    "  mounts = vfs.mount()",
+    " except (ImportError, AttributeError, TypeError):",
+    "  return 'S'",
+    " backends = (getattr(vfs, 'VfsFat', None), getattr(vfs, 'VfsLfs1', None), getattr(vfs, 'VfsLfs2', None))",
+    " for fs, mount in mounts:",
+    "  if mount != '/' and path != mount and not path.startswith(mount + '/'): continue",
+    "  relative = path if mount == '/' else path[len(mount):]",
+    "  if not relative: return 'E'",
+    "  if type(fs) not in backends: return 'S'",
+    "  try:",
+    "   fs.stat(relative)",
+    "  except OSError as error:",
+    "   if not error.args or error.args[0] != errno.ENOENT: return 'U'",
+    "  else:",
+    "   return 'E'",
+    "  opened = False",
+    "  try:",
+    "   with fs.open(relative, 'xb') as f:",
+    "    opened = True",
+    "    written = f.write(data)",
+    "    f.flush()",
+    "   if written != len(data): return 'U'",
+    "   with fs.open(relative, 'rb') as f:",
+    "    if f.read(len(data) + 1) != data: return 'U'",
+    "   return 'C|' + str(written)",
+    "  except OSError as error:",
+    "   if not opened and error.args and error.args[0] == errno.EEXIST: return 'E'",
+    "   return 'U'",
+    " return 'S'",
+    `print(create(${destination}, binascii.unhexlify('${bytes.toString("hex")}')))`,
+  ].join("\n");
+  return runProgram<FileCreation>(channel, signal, program, 8, (output) => {
+    const [record, ...extra] = lines(output);
+    if (extra.length) malformed();
+    if (record === `C|${bytes.length}`)
+      return { path, status: "created", bytes: bytes.length };
+    if (record === "E") return { path, status: "conflict" };
+    if (record === "S") return { path, status: "unsupported" };
+    if (record === "U") return { path, status: "unverified" };
+    return malformed();
+  });
 }

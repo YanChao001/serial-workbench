@@ -10,12 +10,13 @@ use support::node_package::{archive, with_metadata};
 const PACKAGE: &str = "swb.reference.device-files";
 const LIST: &str = "swb.reference.device-files.micropython.list";
 const READ: &str = "swb.reference.device-files.micropython.read";
+const CREATE: &str = "swb.reference.device-files.micropython.create";
 const RAW_PROMPT: &[u8] = b"\r\nraw REPL; CTRL-B to exit\r\n>";
 const FRIENDLY_PROMPT: &[u8] = b"\r\nMicroPython v1.29.0 on independent test peer\r\n>>> ";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Requires the bundled device-files reference and SWB_NODE_RUNTIME_TEST_ROOT"]
-async fn native_node_market_micropython_lists_and_reads_an_independent_peer() {
+async fn native_node_market_micropython_browses_and_creates_on_an_independent_peer() {
     let peer = Peer::new();
     let fixture = Fixture::connected(
         vec![
@@ -39,7 +40,7 @@ async fn native_node_market_micropython_lists_and_reads_an_independent_peer() {
 async fn install(fixture: &Fixture) -> Digest {
     fixture.approve_test_source().await;
     let compiled =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/device-files/main.mjs");
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/device-files-create/main.mjs");
     let files = std::collections::BTreeMap::from([
         (
             "dist/main.mjs".into(),
@@ -227,6 +228,53 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
         })
     );
 
+    let create_path = "/flash/new.bin";
+    for (wire, expected) in [
+        (
+            b"KC|4\r\n\x04\x04>".as_slice(),
+            json!({"outcome":"completed","console":"restored","path":create_path,"status":"created","bytes":4}),
+        ),
+        (
+            b"KE\r\n\x04\x04>".as_slice(),
+            json!({"outcome":"completed","console":"restored","path":create_path,"status":"conflict"}),
+        ),
+    ] {
+        let submission = fixture
+            .invoke(
+                client,
+                fixture.call(
+                    client,
+                    &session,
+                    CREATE,
+                    json!({
+                        "idleConfirmed":true,"path":create_path,
+                        "startEventSeq":cursor(fixture,&raw,&session).await,
+                        "bytesBase64":STANDARD.encode([0,4,255,10]),
+                    }),
+                ),
+            )
+            .await;
+        assert_eq!(peer.received(next).await, [1]);
+        peer.send(RAW_PROMPT);
+        let (after_create, program) = command(peer, next + 1).await;
+        assert!(program.contains("vfs.mount()"));
+        assert!(program.contains("fs.open(relative, 'xb')"));
+        assert!(program.contains("fs.open(relative, 'rb')"));
+        assert!(program.contains("unhexlify('0004ff0a')"));
+        assert!(!program.contains("rename") && !program.contains("remove"));
+        peer.send(b"O".as_slice());
+        peer.send(wire);
+        assert_eq!(peer.received(after_create).await, [2]);
+        next = after_create + 1;
+        peer.send(FRIENDLY_PROMPT);
+        let operation = fixture.wait(client, &submission.operation_id).await;
+        assert_eq!(operation.state, OperationState::Succeeded, "{operation:?}");
+        assert_eq!(
+            fixture.result_on_raw(client, &raw, &operation).await,
+            expected
+        );
+    }
+
     let uncertain = fixture.invoke(client, fixture.call(client, &session, READ, json!({
         "idleConfirmed":true,"path":"/flash/a.bin","startEventSeq":cursor(fixture,&raw,&session).await,
         "offset":0,"length":4,
@@ -246,13 +294,13 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
     );
     assert_eq!(peer.probe.writes.lock().unwrap().len(), after_command);
     println!(
-        "micropython_device_files archive={archive} entries=2 next_ordinal=4 bytes=0004ff0a historical_banner_ignored=true idle_required=true unknown_ack_did_not_retry=true"
+        "micropython_device_files archive={archive} entries=2 next_ordinal=4 bytes=0004ff0a historical_banner_ignored=true idle_required=true created_bytes=4 create_conflict=true unknown_ack_did_not_retry=true"
     );
 }
 
 async fn command(peer: &Peer, start: usize) -> (usize, String) {
     let mut program = Vec::new();
-    for index in start..start + 8 {
+    for index in start..start + 48 {
         let bytes = peer.received(index).await;
         assert!(bytes.len() <= 256);
         assert!(!bytes.contains(&1) && !bytes.contains(&2) && !bytes.contains(&3));

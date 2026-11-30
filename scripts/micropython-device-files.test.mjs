@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
+  createMicroPythonFile,
   listMicroPythonDirectory,
   readMicroPythonFile,
 } from "../packages/plugin-sdk/examples/reference-device-files/micropython.ts";
@@ -160,3 +163,147 @@ test("cancellation before the new raw prompt prevents the command and cleanup wr
   );
   assert.deepEqual(device.writes, [Buffer.of(1)]);
 });
+
+test("creates a binary file using a single bounded fixed program", async () => {
+  const path = "/flash/a'new.bin";
+  const bytes = Buffer.of(0, 4, 255, 10);
+  const device = peer(greeting, "O", "KC|4\r\n\x04", "\x04>", restored);
+  assert.deepEqual(
+    await createMicroPythonFile(
+      device,
+      signal(),
+      path,
+      bytes.toString("base64"),
+    ),
+    {
+      outcome: "completed",
+      console: "restored",
+      path,
+      status: "created",
+      bytes: 4,
+    },
+  );
+  const program = sentProgram(device.writes);
+  assert.ok(program.includes(Buffer.from(path).toString("hex")));
+  assert.ok(!program.includes(path));
+  assert.match(program, /unhexlify\('0004ff0a'\)/u);
+  assert.match(program, /f\.read\(len\(data\) \+ 1\)/u);
+  assert.doesNotMatch(program, /rename|remove|'wb'/u);
+});
+
+test("keeps creation conflicts, unsupported mounts and uncertain device writes distinct", async () => {
+  const path = "/flash/new";
+  for (const [reply, status] of [
+    ["E", "conflict"],
+    ["S", "unsupported"],
+    ["U", "unverified"],
+  ]) {
+    const device = peer(greeting, `OK${reply}\r\n\x04\x04>`, restored);
+    assert.deepEqual(await createMicroPythonFile(device, signal(), path, ""), {
+      outcome: "completed",
+      console: "restored",
+      path,
+      status,
+    });
+    sentProgram(device.writes);
+  }
+});
+
+test("bounds creation bytes and verifies the exact count even for an empty file", async () => {
+  const path = "/new";
+  for (const invalid of [
+    "AA",
+    "AB==",
+    "AA==\n",
+    Buffer.alloc(4097).toString("base64"),
+  ]) {
+    const device = peer();
+    assert.throws(
+      () => createMicroPythonFile(device, signal(), path, invalid),
+      /content/u,
+    );
+    assert.deepEqual(device.writes, []);
+  }
+  const root = peer();
+  assert.throws(() => createMicroPythonFile(root, signal(), "/", ""), /named/u);
+  assert.deepEqual(root.writes, []);
+  for (const length of [0, 4096]) {
+    const device = peer(greeting, `OKC|${length}\r\n\x04\x04>`, restored);
+    const bytes = Buffer.alloc(length, 255);
+    assert.deepEqual(
+      await createMicroPythonFile(
+        device,
+        signal(),
+        path,
+        bytes.toString("base64"),
+      ),
+      {
+        outcome: "completed",
+        console: "restored",
+        path,
+        status: "created",
+        bytes: length,
+      },
+    );
+    assert.ok(
+      sentProgram(device.writes).includes(
+        `unhexlify('${bytes.toString("hex")}')`,
+      ),
+    );
+    assert.ok(
+      device.writes.slice(1, -1).every(({ length: size }) => size <= 256),
+    );
+  }
+  const badCount = peer(greeting, "OKC|1\r\n\x04\x04>", restored);
+  assert.deepEqual(await createMicroPythonFile(badCount, signal(), path, ""), {
+    outcome: "failed",
+    errorCode: "MICROPYTHON_REPL_INVALID",
+    commandStatus: "accepted",
+    console: "restored",
+  });
+});
+
+test("losing the create receipt after acceptance never submits again or attempts unsafe cleanup", async () => {
+  const device = peer(greeting, "OKC|1\r\n");
+  assert.deepEqual(
+    await createMicroPythonFile(device, signal(), "/new", "AA=="),
+    {
+      outcome: "failed",
+      errorCode: "MICROPYTHON_REPL_TIMEOUT",
+      commandStatus: "accepted",
+      console: "unconfirmed",
+    },
+  );
+  const writes = Buffer.concat(device.writes);
+  assert.equal(writes.filter((byte) => byte === 4).length, 1);
+  assert.equal(writes.includes(2), false);
+  assert.equal(writes.includes(3), false);
+});
+
+const python = process.env.SWB_TEST_PYTHON;
+test(
+  "executes the generated create program against independent filesystem faults",
+  { skip: !python },
+  async () => {
+    const programs = [];
+    for (const [path, bytesBase64] of [
+      ["/flash/new.bin", "AAT/Cg=="],
+      ["/flash/new.bin", ""],
+      ["/flash", ""],
+    ]) {
+      const device = peer(greeting, "OKE\r\n\x04\x04>", restored);
+      await createMicroPythonFile(device, signal(), path, bytesBase64);
+      programs.push(sentProgram(device.writes));
+    }
+    const fixture = fileURLToPath(
+      new URL("./test-fixtures/micropython-create-peer.py", import.meta.url),
+    );
+    const run = spawnSync(python, ["-X", "utf8", fixture], {
+      input: JSON.stringify(programs),
+      encoding: "utf8",
+    });
+    assert.ifError(run.error);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /isolated generated-program checks passed/u);
+  },
+);

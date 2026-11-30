@@ -9,6 +9,7 @@ import {
   withFileProtocolSession,
 } from "../reference-file-protocol/session.ts";
 import {
+  createMicroPythonFile,
   listMicroPythonDirectory,
   readMicroPythonFile,
 } from "./micropython.ts";
@@ -16,6 +17,7 @@ import {
 export const listDeviceDirectory =
   "swb.reference.device-files.micropython.list";
 export const readDeviceFile = "swb.reference.device-files.micropython.read";
+export const createDeviceFile = "swb.reference.device-files.micropython.create";
 
 async function currentInput(
   task: NodeTaskContext,
@@ -56,8 +58,16 @@ async function run(
   task: NodeTaskContext,
 ): Promise<QueryValue> {
   const { target } = call;
-  const { idleConfirmed, path, startEventSeq, ordinal, limit, offset, length } =
-    call.params;
+  const {
+    idleConfirmed,
+    path,
+    startEventSeq,
+    ordinal,
+    limit,
+    offset,
+    length,
+    bytesBase64,
+  } = call.params;
   if (
     target.kind !== "session" ||
     !target.sessionId ||
@@ -99,6 +109,8 @@ async function run(
         typeof length === "number"
       )
         return readMicroPythonFile(channel, task.signal, path, offset, length);
+      if (call.actionId === createDeviceFile && typeof bytesBase64 === "string")
+        return createMicroPythonFile(channel, task.signal, path, bytesBase64);
       throw new Error("Invalid MicroPython file request");
     },
     call.expectedRevision,
@@ -108,5 +120,6 @@ async function run(
 export const register: NodeRegister = (context) => {
   context.actions.register(listDeviceDirectory, run);
   context.actions.register(readDeviceFile, run);
+  context.actions.register(createDeviceFile, run);
   return () => undefined;
 };

@@ -377,11 +377,15 @@ Kermit 的同名覆盖由对端配置决定。可重传的校验使用独立动�
 
 可信市场 Node 通过公开 SDK 的 `task.actions.invokeChild` 调用首方校验动作。宿主检查全部父任务的同会话范围及声明权限，重传额外检查 `device.modify`。输入只有两条已结算操作的 ID、算法和显式重传名称。首方子动作根据这两条证据取得已绑定的两个文件，以实际调用者的现行内容授权读取。这一步需要复用文件既有授权，因为会话任务声明的权限只覆盖会话。市场处理器拿到操作状态和已鉴权的报告引用，文件数据仍由首方任务持有。市场处理器的常规文件接口和父级会话范围照常检查。读报告时复核会话权限、同一调用者身份和原文件权限；授权撤回结束读取或拒绝交付。验收使用独立发布身份签名的包及独立流对端，核对允许的子动作、撤权、越范围和普通文件调用拒绝。
 
-### 设备文件系统的 MicroPython 读取（XFER-06）
+### 设备文件系统的 MicroPython 操作（XFER-06）
 
 市场参考包先支持用户已选定的 MicroPython 字节流会话，提供目录分页和指定文件范围读取。ESP 设备的 LittleFS 或 FAT 由实际固件接口适配。首个适配使用 MicroPython raw REPL 的标准握手和固件的 `os.ilistdir`、二进制文件接口。设备路径为绝对路径，使用 UTF-8 十六进制作为固定程序的参数。目录按固件顺序分页，结果保留原目录及下一起点。读取结果保留路径、偏移、实际字节与续读提示。每次接纳只发送一段固定的只读程序，逐块界定返回长度。 [MicroPython REPL](https://docs.micropython.org/en/v1.29.0/reference/repl.html#raw-mode-and-raw-paste-mode) · [文件接口](https://docs.micropython.org/en/v1.29.0/library/os.html#filesystem-access)
 
 用户确认设备已停在空闲交互提示符后，动作使用当前会话与 RX 游标申请独占租约。入口只发 Ctrl-A，等待新出现的 raw 提示符。接纳使用非空固定程序与单个 Ctrl-D。收到实际接纳、标准输出边界、异常边界和下一提示符后，才发 Ctrl-B 并核对交互提示符已恢复。超时、缺口、配置变化、取消和协议失步结束原任务。接纳不明时保留未确认状态，后续由用户确认控制台状态。官方 mpremote 会主动中断程序，默认还可软重启。工作台文件读取采用上述用户确认的空闲路径。独立流对端验证分片、只读程序边界、目录页与二进制范围、异常和失步时的实际 TX。 [MicroPython 固件行为](https://github.com/micropython/micropython/blob/v1.29.0/shared/runtime/pyexec.c#L518-L583) · [mpremote 串口实现](https://github.com/micropython/micropython/blob/v1.29.0/tools/mpremote/mpremote/transport_serial.py#L166-L215)
+
+单次新建动作送入至多 4 KiB 的确定字节，沿用空闲确认、当前游标与会话授权。在设备命令内使用 `vfs.mount()` 按固件顺序解析路径。只有实际匹配的内置 FAT、LittleFS v1 或 LittleFS v2 挂载才使用其 `open(path, 'xb')`。识别失败或挂载类型未知时直接返回。FAT 和 LittleFS 的重命名都允许替换，POSIX VFS 会忽略模式中的 `x`，因此该能力限定于已经确认具备排他创建语义的挂载。 [VFS 挂载规则](https://github.com/micropython/micropython/blob/v1.29.0/extmod/vfs.c#L43-L104) · [FAT 排他打开](https://github.com/micropython/micropython/blob/v1.29.0/extmod/vfs_fat_file.c#L181-L220) · [LittleFS 排他打开](https://github.com/micropython/micropython/blob/v1.29.0/extmod/vfs_lfsx_file.c#L45-L110) · [POSIX 模式](https://github.com/micropython/micropython/blob/v1.29.0/extmod/vfs_posix_file.c#L61-L101)
+
+收到完整回执、实际写入字节数匹配、文件刷新和关闭成功且同挂载重新打开的有界读回完全匹配时，才报告创建成功。明确的同名冲突保留现有目标。普通打开错误、短写、关闭失败和不匹配的读回归入未验证，因为目标名在打开阶段即可出现。接纳或结果丢失时保留已确认的控制台与接纳阶段，恢复后先只读核对。设备可能留下空文件或部分数据。该动作一次提交，禁用操作取消、自动补发和自动清理。读回证明在线时观察到的设备内容，掉电持久性需按固件与介质验收。 [FAT 文件结算](https://github.com/micropython/micropython/blob/v1.29.0/extmod/vfs_fat_file.c#L76-L128) · [LittleFS 创建阶段](https://github.com/micropython/micropython/blob/v1.29.0/lib/littlefs/lfs2.c#L2859-L2945)
 
 ### ZMODEM 单次自动接收（XFER-01）
 
