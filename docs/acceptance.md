@@ -1571,7 +1571,7 @@ Windows 代码候选 `2c92980b48d1a2c57a1d000fc4c9f328d5475411` 通过 234 项�
 
 Windows 代码候选 `48f0857fb1f647906cf393dc68458f067bc19586` 使用固定 Node 26.13.0。0.2.0 测试签名归档 SHA-256 为 `3bf4099155ac97980fd53c537e408251686cf0ef615c408e8c62c43f88c1e964`，源码编译入口 SHA-256 为 `fc8ed6a65124fdd9a59b46a1d62aa428960cec6c916f98ec42fb143a2bf45887`。44 项协议及摘要、签名 Host 流对端和独占租约、SDK 类型检查、定向 lint 与清单检查通过。本机收据见 `.cache/device-files-create/candidate-receipt.json`。 [交付 PR #139](https://github.com/YanChao001/serial-workbench/pull/139)
 
-在固定 Node 下运行 `node --test scripts/micropython-device-files.test.mjs`。设置 `SWB_TEST_PYTHON` 为 Python 3 可执行文件路径可复跑独立文件对端，其在临时目录执行实际送出的程序。核对空文件与 4 KiB 边界、4 个实际二进制字节、同名文件或目录保留、路径边界、未知挂载拒绝、排他打开前的同名竞争，以及普通打开错误、短写、刷新或关闭失败、读回不匹配和回执丢失。清理临时目录前比较故障后设备文件的实际字节。
+复核 0.2.0 时使用上述代码候选，在固定 Node 下运行 `node --test scripts/micropython-device-files.test.mjs`。设置 `SWB_TEST_PYTHON` 为 Python 3 可执行文件路径可复跑独立文件对端，其在临时目录执行实际送出的程序。核对空文件与 4 KiB 边界、4 个实际二进制字节、同名文件或目录保留、路径边界、未知挂载拒绝、排他打开前的同名竞争，以及普通打开错误、短写、刷新或关闭失败、读回不匹配和回执丢失。清理临时目录前比较故障后设备文件的实际字节。
 
 从根目录运行 `pnpm exec esbuild packages/plugin-sdk/examples/reference-device-files/main.ts --bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none --outfile=.cache/device-files-create/main.mjs`，再运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_market_micropython -- --ignored --nocapture --test-threads=1`。签名 Host 经公开会话动作校验创建确认、已经存在的目标和恢复交互提示符，沿用目录及读取回归。收到不确定结果后在重新确认空闲时用只读入口检查当前路径。真板记录实际固件、FAT 或 LittleFS 挂载、真实字节、失败后留存及掉电结果。工作台新建、显式删除、公开市场、其他适用平台和正式发行继续验收。 [设备文件架构](./architecture.md#设备文件系统的-micropython-操作xfer-06)
 
@@ -1584,6 +1584,14 @@ Windows 产品代码候选 `726d91ae9b86fae2e96dd6d51005d44faefd5dbd` 通过 130
 运行 `pnpm test:ui e2e/browser/device-files.spec.ts --workers=1`。英文浅色 1240×790 使用键盘选择本地源，确认源文件大小与目标路径，显式提交 `00 04 FF 0A` 并读取匹配回执。中文深色 375×640 提交同一绝对路径，核对长文件名完整换行、冲突提示在底栏中可读、再次提交需要重新确认。工作台组件同时验证超限、空文件、源文件变化、配对浏览器的本地文件句柄、晚读取被隔离与动作授权撤回。窗口通过受控桌面桥运行，实际系统对话框、配对部署与固件分别纳入对应环境验收。
 
 显式删除、真板 FAT 与 LittleFS、公开市场来源、其他适用平台及正式发行待验。
+
+### MicroPython 设备文件删除（XFER-06）
+
+Windows 代码候选 `e259b87f7781cf148576484a95da15f17acc64dc` 使用固定 Node 26.13.0。0.3.0 测试签名归档 SHA-256 为 `324fb24136be5af7e42a39c52ec97539319102d456c893b40b55e7a1dbbf1846`，源码编译入口 SHA-256 为 `484d319f97bce1fc2656f02b6683abc4b5b4dc8990c118cb58b1391771a5cb77`。46 项协议及摘要、2 项 Windows 原生 Host 检查、SDK 类型检查、定向 lint 与清单校验通过。本机收据见 `.cache/device-files-delete/candidate-receipt.json`。 [交付 PR #141](https://github.com/YanChao001/serial-workbench/pull/141)
+
+从根目录在固定 Node 下运行 `node --test scripts/micropython-device-files.test.mjs`。将 `SWB_TEST_PYTHON` 指向 Python 3 可执行文件可复跑独立文件对端。该对端在临时目录执行实际送出的命令，核对一次移除后原路径消失、相邻文件保留、已有目录及挂载根拒绝、FAT 尾部歧义路径拒绝、挂载变化、父目录消失、同名重建、权限和 I/O 错误，以及接纳后回执截断无补发。后查与命令回执分别验收。
+
+运行 `pnpm exec esbuild packages/plugin-sdk/examples/reference-device-files/main.ts --bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none --outfile=.cache/device-files-delete/main.mjs`，再运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_market_micropython -- --ignored --nocapture --test-threads=1`。签名 Host 确认当前串流独占、路径与确认逐字匹配、缺少停写确认时零发送、相同目标分别得到已删除或原已缺失的结果，以及 ACK 不明时零补发。工作台删除、实际 MicroPython 固件和介质的持续状态、公开市场、其他适用平台及发行继续验收。 [删除与恢复取舍](./architecture.md#设备文件系统的-micropython-操作xfer-06)
 
 ### 文件传输进度（XFER-04）
 
