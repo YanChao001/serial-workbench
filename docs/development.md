@@ -79,7 +79,7 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 
 ### 整理市场发布候选
 
-在主库根运行 `git submodule update --init -- marketplace`，进入 `marketplace/` 后按独立目录规范签发。候选的 `catalog.json`、`catalog.sig` 和来源配置 `marketplace-v1.json` 放在同一输入目录。整理前回到主库根目录。 [来源配置](#宿主市场来源)目录公钥由发布者通过独立渠道确认。静态布局使用同一个 HTTPS 基础目录，目录和签名分别命名为 `catalog.json` 和 `catalog.sig`，每项归档的 URL 采用 `packages/<sha256>.zip`。把原始签名 ZIP 按 `<sha256>.zip` 命名放入第二个输入目录。
+在主库根运行 `git submodule update --init -- marketplace`，进入 `marketplace/` 后按独立目录规范签发。候选的 `catalog.json`、`catalog.sig` 和来源配置 `marketplace-v1.json` 放在同一输入目录。整理前回到主库根目录。目录公钥由发布者通过独立渠道确认。静态布局使用同一个 HTTPS 基础目录，目录和签名分别命名为 `catalog.json` 和 `catalog.sig`，每项归档的 URL 采用 `packages/<sha256>.zip`。把原始签名 ZIP 按 `<sha256>.zip` 命名放入第二个输入目录。 [来源配置](#宿主市场来源)
 
 ```sh
 cargo run --locked -p serial-workbench-host --example stage_market_release -- <已签发目录> <归档目录> <现有输出父目录> [上次已发布的public目录]
