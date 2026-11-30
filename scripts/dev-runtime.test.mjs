@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   chmodSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -44,4 +45,46 @@ test("development runtimes retain independent executable versions and reject cha
   assert.throws(() => stageDevRuntime(root, sources), /component was changed/);
   assert.equal(readFileSync(next[0], "utf8"), "changed cached image");
   assert.equal(readFileSync(sources[0], "utf8"), "rebuilt Host image");
+});
+
+test("development Host receives matching Node bytes alongside the staged components", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "swb-dev-node-layout-"));
+  t.after(() => {
+    assert.equal(dirname(root), resolve(tmpdir()));
+    rmSync(root, { recursive: true, force: true });
+  });
+  const input = join(root, "input");
+  const resources = join(input, "resources");
+  const manifest = "resources/runtime/node-release.json";
+  mkdirSync(join(root, "resources/runtime"), { recursive: true });
+  mkdirSync(join(resources, "runtime"), { recursive: true });
+  copyFileSync(
+    new URL("../" + manifest, import.meta.url),
+    join(root, manifest),
+  );
+  const payload = join(resources, "runtime/node.exe");
+  const host = join(input, "serial-workbench-host.exe");
+  const cli = join(input, "serial-workbench-cli.exe");
+  writeFileSync(payload, "fixture Node runtime bytes");
+  writeFileSync(host, "fixture Host");
+  writeFileSync(cli, "fixture CLI");
+  const node = {
+    plan: { root, target: "x86_64-pc-windows-msvc" },
+    runtime: { resources },
+  };
+  const next = stageDevRuntime(root, [host, cli], node);
+  const staged = dirname(next[0]);
+  assert.equal(
+    readFileSync(join(staged, "runtime/node.exe"), "utf8"),
+    "fixture Node runtime bytes",
+  );
+  assert.ok(statSync(join(staged, ".cargo-lock")).isFile());
+  assert.deepEqual(stageDevRuntime(root, [host, cli], node), next);
+  writeFileSync(join(staged, "runtime/node.exe"), "altered");
+  assert.throws(
+    () => stageDevRuntime(root, [host, cli], node),
+    /Node layout was changed/,
+  );
+  writeFileSync(payload, "different prepared runtime");
+  assert.notEqual(dirname(stageDevRuntime(root, [host, cli], node)[0]), staged);
 });

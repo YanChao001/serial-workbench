@@ -7,12 +7,17 @@ import {
   mkdirSync,
   renameSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileSha256 } from "./artifact-lib.mjs";
+import {
+  inspectNodeRuntimeLayout,
+  stageNodeRuntime,
+} from "./node-runtime-layout.mjs";
 
 /** 独立 Host 可以跨 GUI 生命周期运行；Cargo 输出始终留给下一次构建。 */
-export function stageDevRuntime(root, sources) {
+export function stageDevRuntime(root, sources, node) {
   const files = sources.map((source) => ({
     source,
     name: basename(source),
@@ -20,8 +25,15 @@ export function stageDevRuntime(root, sources) {
   }));
   if (new Set(files.map((file) => file.name)).size !== files.length)
     throw new Error("Development runtime component names must be distinct");
+  const layout =
+    node && inspectNodeRuntimeLayout(node.plan, node.runtime.resources);
   const version = createHash("sha256")
-    .update(JSON.stringify(files.map(({ name, sha256 }) => ({ name, sha256 }))))
+    .update(
+      JSON.stringify({
+        components: files.map(({ name, sha256 }) => ({ name, sha256 })),
+        layout,
+      }),
+    )
     .digest("hex");
   let directory = resolve(root);
   for (const part of [".cache", "dev-runtime", version]) {
@@ -33,6 +45,30 @@ export function stageDevRuntime(root, sources) {
           "Development runtime directory is not a real directory",
         );
     } else mkdirSync(directory);
+  }
+  if (node) {
+    const plan = {
+      ...node.plan,
+      metadata: { target_directory: dirname(directory) },
+    };
+    const verify = () =>
+      JSON.stringify(inspectNodeRuntimeLayout(plan, directory)) ===
+      JSON.stringify(layout);
+    if (!existsSync(join(directory, "runtime"))) {
+      try {
+        stageNodeRuntime(plan, node.runtime, directory);
+      } catch (error) {
+        if (!existsSync(join(directory, "runtime")) || !verify()) throw error;
+      }
+    }
+    if (!verify()) throw new Error("Development Node layout was changed");
+    // Host recognises its executable directory as a development resource root.
+    const marker = join(directory, ".cargo-lock");
+    try {
+      writeFileSync(marker, "", { flag: "wx" });
+    } catch (error) {
+      if (error.code !== "EEXIST" || !lstatSync(marker).isFile()) throw error;
+    }
   }
   return files.map(({ source, name, sha256 }) => {
     const target = join(directory, name);

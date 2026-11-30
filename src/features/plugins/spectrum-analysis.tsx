@@ -7,7 +7,7 @@ import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { readAnalysisReport, parseAnalysisInput } from "./analysis-report";
-import { PluginError } from "./plugin-error";
+import { PluginNotice } from "./plugin-error";
 import {
   parseSpectrumReport,
   spectrumAction,
@@ -158,7 +158,7 @@ function SpectrumAnalysis({ target, archiveSha256 }: Props) {
             </p>
           ) : null}
         </form>
-        <PluginError error={error} message="plugins.spectrum.failed" />
+        <PluginNotice error={error} message="plugins.spectrum.failed" />
         {result ? <SpectrumResult report={result} /> : null}
       </section>
     </details>

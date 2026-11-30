@@ -110,7 +110,7 @@
 | 工作台／[指标与缺口](./ui-wireframes.html#metrics) | 会话状态栏 → 指标详情 | 字节、帧、队列、磁盘、时间源、读者与设备来源 | 常显指标保留少量关键项，分源详情按组折行 | [对照](../src/features/workbench/metrics-panel.tsx) |
 | 工作台／[诊断与自检](./ui-wireframes.html#diagnostics) | 当前会话工具 → 诊断／环回自检，也可从设置打开全局诊断 | 目标、检查建议、接线、样本、报告及验证动作 | 按检查步骤纵排，异常靠近原步骤，报告单区滚动 | [对照](./ui-design.md#环回自检草稿diag-01line-15) |
 | 工作台／[UART 波形与仪器](./ui-wireframes.html#waveform) | 工作区菜单 → 离线 UART 波形。仪器联动为规划项 | 文件或仪器、采样率、方向、时间轴、位解码和证据 | 来源在上，波形区独立横滚，位详情顺接 | [对照](../packages/plugin-sdk/examples/uart-gold.ts) |
-| 插件／[插件列表与详情](./ui-wireframes.html#plugin) | 主导航的插件 | 已安装、可用扩展、详情、来源、版本、信任、能力及管理 | 列表在前，详情进入同一路由内容区，支持返回定位 | [对照](../src/pages/plugins.tsx) |
+| 插件／[插件列表与详情](./ui-wireframes.html#plugin) | 主导航的插件 | 已安装、可用扩展、详情、来源、版本、信任、能力及管理 | 卡片降为单列，详情使用独立对话框，关闭返回原卡片 | [对照](../src/pages/plugins.tsx) |
 | 插件／[插件视图与专业分析](./ui-wireframes.html#plugin-view) | 受信插件详情／当前工作台对应工具 | 插件内容、来源、范围、图表、专业结果与导出 | 插件接管正文后仍保留关闭，统计和报告下移 | [对照](./ui-design.md#m5-专业分析草稿) |
 | 设置／[浏览器访问与接管确认](./ui-wireframes.html#access) | 设置 → 窗口与运行 → 浏览器访问。写入接管由本机确认 | 实际授权、下一次配对、一次性码、撤权和目标影响 | 标签、字段和复制纵排，关闭与拒绝始终可达 | [对照](./ui-design.md#浏览器配对与写入接管草稿) |
 | 设置／[局域网共享与远端连接](./ui-wireframes.html#lan) | 设置 → 窗口与运行 → 局域网共享。远端用工作区菜单 → 局域网连接 | 本机共享、设备、对端身份、信任、读写租约和断网状态 | 共享与连接顺序纵排，目标及权限各自可读 | [对照](../src/features/lan/lan-access-settings.tsx) |

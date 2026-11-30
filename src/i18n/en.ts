@@ -23,7 +23,6 @@ export const en = {
   "plugins.market.observed": "Rating as of {date}",
   "plugins.market.discussion": "View discussion",
   "plugins.market.discussionError": "Could not open the discussion.",
-  "plugins.market.details": "Details",
   "plugins.market.version": "Available version",
   "plugins.market.installedVersion": "Installed {version}",
   "plugins.market.installVersion": "Install {version}",
@@ -43,10 +42,45 @@ export const en = {
   "plugins.market.installError":
     "Could not install the selected release. Verify its source and search again.",
   "plugins.market.installed": "Installed {name} {version}.",
+  "plugins.market.query": "Name or tag",
+  "plugins.runtimeMissing":
+    "The bundled Node runtime is missing. Use the full installer or prepare the runtime and retry.",
+  "plugins.productSourceChanged":
+    "The bundled plugin signature changed. Restart the Host with the current build.",
+  "plugins.product.automation.name": "Serial Automation",
+  "plugins.product.automation.description":
+    "Schedule sends, run command sequences and trigger rules",
+  "plugins.product.chart.name": "Voltage Chart",
+  "plugins.product.chart.description": "Plot voltage samples and export charts",
+  "plugins.product.fileProtocol.name": "Serial File Protocols",
+  "plugins.product.fileProtocol.description":
+    "Transfer files over serial protocols",
+  "plugins.product.protocolLearning.name": "Serial Protocol Learning",
+  "plugins.product.protocolLearning.description":
+    "Infer frame boundaries and fields from samples",
+  "plugins.product.rfc2217.name": "RFC 2217 Serial Client",
+  "plugins.product.rfc2217.description": "Connect to a remote serial port",
+  "plugins.product.tcp.name": "TCP Transport",
+  "plugins.product.tcp.description": "Exchange bytes over TCP",
+  "plugins.product.uart.name": "UART Waveform Analysis",
+  "plugins.product.uart.description": "Decode offline VCD or digital CSV",
+  "plugins.product.udp.name": "UDP Datagram Transport",
+  "plugins.product.udp.description": "Send and receive UDP datagrams",
+  "plugins.product.websocket.name": "WebSocket Device Transport",
+  "plugins.product.websocket.description":
+    "Connect to or listen for WebSocket devices",
+  "plugins.product.fields.name": "Serial Workbench Protocol Fields",
+  "plugins.product.fields.description":
+    "Decode protocol fields and inspect byte ranges",
+  "plugins.product.framing.name": "Serial Workbench Framing",
+  "plugins.product.framing.description":
+    "Configure serial frame boundaries and checks",
+  "plugins.product.modbus.name": "Modbus Master",
+  "plugins.product.modbus.description": "Read and write Modbus data",
+  "plugins.product.modbusSlave.name": "Modbus Slave",
+  "plugins.product.modbusSlave.description": "Simulate a Modbus slave",
   "plugins.installed": "Installed",
   "plugins.empty": "No plugins installed yet",
-  "plugins.emptyDescription":
-    "Install a plugin from your computer to add tools to the workbench.",
   "plugins.install": "Install plugin",
   "plugins.installDescription":
     "Choose a plugin file from your computer. After installing it, you can decide whether to let it run.",
@@ -261,7 +295,6 @@ export const en = {
     "Couldn’t install the plugin. Check the file and selected source, then try again.",
   "plugins.viewError":
     "Couldn’t open the plugin. Check the connection, then try again.",
-  "plugins.dismissError": "Dismiss",
   "plugins.viewSessionNumber": "Connection {number}",
   "settings.search": "Search settings",
   "settings.searchPlaceholder": "Language, theme, fonts…",

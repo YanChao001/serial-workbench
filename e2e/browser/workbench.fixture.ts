@@ -125,6 +125,7 @@ export type WorkbenchFixture = {
   marketCancels: string[];
   finishMarketCancellation: () => void;
   pluginInstallFailure: boolean;
+  pluginEnableFailure: boolean;
   limitPluginReads: boolean;
   queryInputs: Query[];
   configureCheckDelayMs: number;
@@ -389,6 +390,7 @@ export async function seedWorkbenchFixture(
       installation: NodePackageInstallation;
       source?: NodePackageSourceKey;
       initiallyInstalled?: boolean;
+      additionalInstalled?: NodePackageSummary[];
       market?: {
         first: NodeMarketSearchResult;
         next: NodeMarketSearchResult;
@@ -1319,6 +1321,7 @@ export async function seedWorkbenchFixture(
         };
       },
       pluginInstallFailure: false,
+      pluginEnableFailure: false,
       limitPluginReads: false,
       queryInputs: [],
       configureCheckDelayMs: 0,
@@ -2231,6 +2234,12 @@ export async function seedWorkbenchFixture(
                 throw {
                   code: "INVALID_ARGUMENT",
                   message: plugin.installation.archiveSha256,
+                  retryable: false,
+                };
+              if (intent.kind === "setEnabled" && fixture.pluginEnableFailure)
+                throw {
+                  code: "NODE_RUNTIME_MISSING",
+                  message: "private runtime path",
                   retryable: false,
                 };
               if (intent.expectedRevision !== String(pluginRevision))
@@ -3617,7 +3626,10 @@ export async function seedWorkbenchFixture(
                     kind: "node_packages",
                     value: {
                       revision: String(pluginRevision),
-                      packages: pluginSummary ? [pluginSummary] : [],
+                      packages: [
+                        ...(pluginSummary ? [pluginSummary] : []),
+                        ...(plugin.additionalInstalled ?? []),
+                      ],
                     },
                   },
                 };

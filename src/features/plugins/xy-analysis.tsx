@@ -16,7 +16,7 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { capturedXyInput, type CapturedXyPair } from "@/lib/xy-capture";
 import { useXyCapture } from "@/providers/xy-capture-context";
-import { PluginError } from "./plugin-error";
+import { PluginNotice } from "./plugin-error";
 import {
   alignXyAction,
   maxAnalysisInput,
@@ -261,7 +261,7 @@ function XyAnalysis({
           </p>
         ) : null}
       </form>
-      <PluginError error={problem} message="plugins.xy.failed" />
+      <PluginNotice error={problem} message="plugins.xy.failed" />
       {sourceCurrent && report ? (
         <XyAnalysisResult report={report.result} captured={report.captured} />
       ) : null}

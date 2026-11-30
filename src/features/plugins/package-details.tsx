@@ -21,7 +21,8 @@ import { useNativeResource } from "@/hooks/use-native-resource";
 import { useI18n } from "@/providers/i18n";
 import type { HostConnection } from "@/lib/host-client";
 import type { LocalNodeIntent } from "@/lib/tauri";
-import { PluginError } from "./plugin-error";
+import { PluginNotice } from "./plugin-error";
+import { pluginDescription, pluginName } from "./plugin-card";
 import { PluginViewLauncher } from "./plugin-view-launcher";
 import { alignXyAction, statisticsPackage } from "./xy-analysis-model";
 import {
@@ -55,7 +56,7 @@ export function PackageDetails({
   run: (intent: LocalNodeIntent) => void;
   confirm: (confirmation: Confirmation) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { id, archiveSha256, enabled, executionApproved } = summary;
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -95,8 +96,15 @@ export function PackageDetails({
     connection.browser ? true : undefined,
   );
   const manifest = data?.installation.manifest;
-  const name =
-    manifest?.displayName ?? summary.displayName ?? t("plugins.unnamed");
+  const name = pluginName(
+    id,
+    manifest?.displayName ?? summary.displayName,
+    t,
+    language === "zh",
+  );
+  const description = manifest
+    ? pluginDescription(id, manifest.description, t, language === "zh")
+    : undefined;
   const version = manifest?.version ?? summary.version;
   const identity = version
     ? `${name} · ${t("plugins.version", { version })}`
@@ -152,11 +160,9 @@ export function PackageDetails({
   }
 
   return (
-    <div className="space-y-3 border-t border-border/60 bg-muted/25 px-4 py-4 sm:ps-[4.5rem] sm:pe-6">
-      {manifest?.description ? (
-        <p className="max-w-prose wrap-anywhere text-sm">
-          {manifest.description}
-        </p>
+    <div className="min-w-0 space-y-3">
+      {description ? (
+        <p className="max-w-prose wrap-anywhere text-sm">{description}</p>
       ) : null}
       {data ? (
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -181,7 +187,7 @@ export function PackageDetails({
           {t(status)}
         </p>
       ) : null}
-      <PluginError error={error} retry={() => void reload()} />
+      <PluginNotice error={error} retry={() => void reload()} />
 
       {manifest &&
       runtime &&

@@ -1,10 +1,5 @@
-import {
-  ChevronDownIcon,
-  FolderOpenIcon,
-  PlusIcon,
-  PuzzleIcon,
-  ShieldCheckIcon,
-} from "lucide-react";
+import { FolderOpenIcon, PlusIcon, ShieldCheckIcon } from "lucide-react";
+import { toast } from "sonner";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import type {
@@ -12,7 +7,6 @@ import type {
   Operation,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
-import type { MessageKey } from "@/i18n/zh-CN";
 import { useLocation } from "react-router-dom";
 import { statisticsPackage } from "@/features/plugins/analysis-report";
 import type { NodePackageSourceKey } from "@serial-workbench/contracts";
@@ -44,7 +38,13 @@ import {
   type LocalNodeIntent,
 } from "@/lib/tauri";
 import type { HostConnection } from "@/lib/host-client";
-import { PluginError } from "@/features/plugins/plugin-error";
+import { PluginNotice, pluginErrorText } from "@/features/plugins/plugin-error";
+import {
+  PluginCard,
+  PluginGrid,
+  pluginName,
+} from "@/features/plugins/plugin-card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PluginMarket } from "@/features/plugins/plugin-market";
 import { PackageDetails } from "@/features/plugins/package-details";
 import { SourceForm } from "@/features/plugins/source-form";
@@ -64,7 +64,7 @@ export default function PluginsPage() {
       {state.status === "ready" && connection ? (
         <PluginManager key={connection.generation} connection={connection} />
       ) : state.status === "error" ? (
-        <PluginError error={state.error} retry={() => void refresh()} />
+        <PluginNotice error={state.error} retry={() => void refresh()} />
       ) : (
         <p role="status">{t("common.loading")}</p>
       )}
@@ -91,22 +91,19 @@ type MarketInstallation =
   | { phase: "installed"; name: string; version: string };
 
 function PluginManager({ connection }: { connection: HostConnection }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { pickFile, waitForOperation } = useHost();
   const lifetime = useRef<AbortController | null>(null);
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<unknown>(null);
-  const [actionErrorMessage, setActionErrorMessage] = useState<MessageKey>(
-    "plugins.actionError",
-  );
   const [marketInstallation, setMarketInstallation] =
     useState<MarketInstallation>();
   const sourceButton = useRef<HTMLButtonElement>(null);
   const marketStatus = useRef<HTMLParagraphElement>(null);
   const [installOpen, setInstallOpen] = useState(false);
   const [installing, setInstalling] = useState(false);
-  const [installedName, setInstalledName] = useState<string | null>(null);
+  const [tab, setTab] = useState<"installed" | "market">("installed");
+  const showMarket = !connection.browser && !connection.lanRoute;
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const sourcesId = useId();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -143,6 +140,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
   );
   const installed = data?.installed;
   const sources = data?.sources;
+  const activeItem = installed?.packages.find((item) => item.id === activeId);
   const approved = sources?.keys.filter(({ approved }) => approved) ?? [];
   const selectedSource = approved.find(
     (key) => sourceIdentity(key) === sourceChoice,
@@ -158,15 +156,6 @@ function PluginManager({ connection }: { connection: HostConnection }) {
     if (!signal || signal.aborted || running.current || blocked) return;
     running.current = true;
     setBusy(true);
-    setActionError(null);
-    setInstalledName(null);
-    setActionErrorMessage(
-      purpose === "marketInstall"
-        ? "plugins.market.installError"
-        : purpose === "localInstall"
-          ? "plugins.installError"
-          : "plugins.actionError",
-    );
     if (purpose === "marketInstall") {
       setMarketInstallation({ phase: "submitting" });
     }
@@ -196,7 +185,12 @@ function PluginManager({ connection }: { connection: HostConnection }) {
         throw new ContractValidationError();
       if (completed.result.kind === "node_package_installed") {
         const plugin = completed.result.value.package;
-        const name = plugin.displayName ?? t("plugins.unnamed");
+        const name = pluginName(
+          plugin.id,
+          plugin.displayName,
+          t,
+          language === "zh",
+        );
         if (intent.kind === "marketInstall") {
           if (
             plugin.id !== intent.params.packageId ||
@@ -210,8 +204,10 @@ function PluginManager({ connection }: { connection: HostConnection }) {
             version: plugin.version,
           });
         }
-        setActiveId(plugin.id);
-        setInstalledName(name);
+        if (intent.kind !== "marketInstall") {
+          setActiveId(plugin.id);
+          toast.success(t("plugins.installedMessage", { name }));
+        }
       }
       if (intent.kind === "approveSource")
         setSourceFormEpoch((epoch) => epoch + 1);
@@ -225,10 +221,20 @@ function PluginManager({ connection }: { connection: HostConnection }) {
             setMarketInstallation({ phase: "cancelled" });
           } else {
             setMarketInstallation(undefined);
-            setActionError(reason);
+            toast.error(
+              pluginErrorText(reason, "plugins.market.installError", t),
+            );
           }
         } else {
-          setActionError(reason);
+          toast.error(
+            pluginErrorText(
+              reason,
+              purpose === "localInstall"
+                ? "plugins.installError"
+                : "plugins.actionError",
+              t,
+            ),
+          );
         }
       }
     } finally {
@@ -344,7 +350,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
         ) : null}
       </div>
       {marketInstallation.phase === "running" ? (
-        <PluginError
+        <PluginNotice
           error={marketInstallation.cancelError}
           message="plugins.market.cancelError"
         />
@@ -353,236 +359,237 @@ function PluginManager({ connection }: { connection: HostConnection }) {
   );
 
   return (
-    <div className="max-w-5xl space-y-4">
-      <PluginError error={error} retry={() => void reload()} />
-      <PluginError
-        error={actionError}
-        message={actionErrorMessage}
-        dismiss={() => setActionError(null)}
-      />
-      <section
-        className="overflow-hidden rounded-xl border border-border"
-        data-surface="solid"
-        aria-labelledby="installed-plugin-heading"
+    <div className="min-w-0 space-y-3">
+      <PluginNotice error={error} retry={() => void reload()} />
+      <Tabs
+        value={tab}
+        onValueChange={(value) =>
+          setTab(value === "market" ? "market" : "installed")
+        }
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6 sm:py-4">
-          <h3 id="installed-plugin-heading" className="text-base font-semibold">
-            {t("plugins.installed")}
-          </h3>
-          {!connection.browser && installed && sources ? (
-            <Dialog open={installOpen} onOpenChange={setInstallOpen}>
-              <DialogTrigger asChild>
-                <Button disabled={blocked}>
-                  <PlusIcon aria-hidden="true" />
-                  {t("plugins.install")}
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-md">
-                <DialogHeader>
-                  <DialogTitle>{t("plugins.install")}</DialogTitle>
-                  <DialogDescription>
-                    {t("plugins.installDescription")}
-                  </DialogDescription>
-                </DialogHeader>
-                {approved.length || sourceUnavailable ? (
-                  <div className="grid gap-2">
-                    <Label htmlFor={sourceSelectId}>
-                      {t("plugins.installSource")}
-                    </Label>
-                    <Select
-                      value={sourceUnavailable ? "" : sourceChoice}
-                      onValueChange={setSourceChoice}
-                      disabled={blocked}
-                    >
-                      <SelectTrigger id={sourceSelectId} className="w-full">
-                        <SelectValue placeholder={t("plugins.installSource")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="local">
-                          {t("plugins.localFile")}
-                        </SelectItem>
-                        {approved.map((key) => (
-                          <SelectItem
-                            key={sourceIdentity(key)}
-                            value={sourceIdentity(key)}
-                          >
-                            {sourceLabel(key, approved)}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <TabsList aria-label={t("nav.plugins")}>
+            <TabsTrigger value="installed">
+              {t("plugins.installed")}
+            </TabsTrigger>
+            {showMarket ? (
+              <TabsTrigger value="market">
+                {t("plugins.market.title")}
+              </TabsTrigger>
+            ) : null}
+          </TabsList>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!connection.browser && sources ? (
+              <Button
+                ref={sourceButton}
+                variant="ghost"
+                size="sm"
+                aria-haspopup="dialog"
+                aria-expanded={sourcesOpen}
+                aria-controls={sourcesId}
+                onClick={() => setSourcesOpen(true)}
+              >
+                <ShieldCheckIcon aria-hidden="true" />
+                {t("plugins.sources")}
+              </Button>
+            ) : null}
+            {!connection.browser && installed && sources ? (
+              <Dialog open={installOpen} onOpenChange={setInstallOpen}>
+                <DialogTrigger asChild>
+                  <Button disabled={blocked}>
+                    <PlusIcon aria-hidden="true" />
+                    {t("plugins.install")}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-md">
+                  <DialogHeader>
+                    <DialogTitle>{t("plugins.install")}</DialogTitle>
+                    <DialogDescription>
+                      {t("plugins.installDescription")}
+                    </DialogDescription>
+                  </DialogHeader>
+                  {approved.length || sourceUnavailable ? (
+                    <div className="grid gap-2">
+                      <Label htmlFor={sourceSelectId}>
+                        {t("plugins.installSource")}
+                      </Label>
+                      <Select
+                        value={sourceUnavailable ? "" : sourceChoice}
+                        onValueChange={setSourceChoice}
+                        disabled={blocked}
+                      >
+                        <SelectTrigger id={sourceSelectId} className="w-full">
+                          <SelectValue
+                            placeholder={t("plugins.installSource")}
+                          />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="local">
+                            {t("plugins.localFile")}
                           </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {sourceUnavailable ? (
-                      <p role="alert" className="text-sm text-destructive">
-                        {t("plugins.sourceUnavailable")}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-                <DialogFooter>
-                  <Button
-                    variant="outline"
-                    onClick={() => setInstallOpen(false)}
-                  >
-                    {t("common.cancel")}
-                  </Button>
-                  <Button
-                    disabled={blocked || sourceUnavailable}
-                    onClick={install}
-                  >
-                    <FolderOpenIcon aria-hidden="true" />
-                    {t("plugins.chooseFile")}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          ) : null}
-        </div>
-
-        <div
-          role="status"
-          className={
-            busy || loading
-              ? "border-b border-border px-4 py-2 text-sm text-muted-foreground sm:px-6"
-              : "sr-only"
-          }
-        >
-          {busy
-            ? t(installing ? "plugins.installing" : "plugins.pending")
-            : loading
-              ? t("common.loading")
-              : installedName
-                ? t("plugins.installedMessage", { name: installedName })
-                : null}
-        </div>
-
-        {installed &&
-          sources &&
-          (installed.packages.length ? (
-            <ul className="divide-y divide-border">
-              {installed.packages.map((item) => {
-                const expanded = item.id === activeId;
-                const status = !item.executionApproved
-                  ? "plugins.executionPending"
-                  : item.enabled
-                    ? "plugins.enabled"
-                    : "plugins.disabled";
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      data-surface="transparent"
-                      aria-expanded={expanded}
-                      className="plugin-package-row grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3.5 text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:px-6"
-                      onClick={() => setActiveId(expanded ? null : item.id)}
+                          {approved.map((key) => (
+                            <SelectItem
+                              key={sourceIdentity(key)}
+                              value={sourceIdentity(key)}
+                            >
+                              {sourceLabel(key, approved)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {sourceUnavailable ? (
+                        <p role="alert" className="text-sm text-destructive">
+                          {t("plugins.sourceUnavailable")}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <DialogFooter>
+                    <Button
+                      variant="outline"
+                      onClick={() => setInstallOpen(false)}
                     >
-                      <span className="row-span-2 grid size-9 place-items-center rounded-lg bg-muted text-muted-foreground sm:row-span-1">
-                        <PuzzleIcon aria-hidden="true" className="size-4" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block wrap-anywhere text-sm font-semibold">
-                          {item.displayName ?? t("plugins.unnamed")}
-                        </span>
-                        {item.version ? (
-                          <span className="block wrap-anywhere text-xs text-muted-foreground">
-                            {t("plugins.version", { version: item.version })}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="col-start-2 row-start-2 flex items-center gap-1.5 text-xs text-muted-foreground sm:col-auto sm:row-auto">
-                        <span
-                          aria-hidden="true"
-                          className={
-                            item.executionApproved && item.enabled
-                              ? "size-1.5 rounded-full bg-primary"
-                              : "size-1.5 rounded-full bg-current"
-                          }
-                        />
-                        {t(status)}
-                      </span>
-                      <ChevronDownIcon
-                        aria-hidden="true"
-                        className={
-                          expanded
-                            ? "col-start-3 row-span-2 row-start-1 size-4 rotate-180 text-muted-foreground sm:col-auto sm:row-auto"
-                            : "col-start-3 row-span-2 row-start-1 size-4 text-muted-foreground sm:col-auto sm:row-auto"
-                        }
-                      />
-                    </button>
-                    {expanded ? (
-                      <PackageDetails
-                        key={JSON.stringify([
-                          installed.revision,
-                          item.id,
-                          item.archiveSha256,
-                        ])}
-                        connection={connection}
-                        summary={item}
-                        revision={installed.revision}
-                        sources={sources.keys}
-                        blocked={blocked}
-                        confirm={setConfirmation}
-                        run={(intent) => void run(async () => intent)}
-                      />
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="grid justify-items-center gap-2 px-4 py-12 text-center sm:py-16">
-              <div className="mb-1 grid size-12 place-items-center rounded-xl bg-muted text-muted-foreground">
-                <PuzzleIcon aria-hidden="true" className="size-5" />
-              </div>
-              <p className="text-sm font-semibold">{t("plugins.empty")}</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                {t("plugins.emptyDescription")}
+                      {t("common.cancel")}
+                    </Button>
+                    <Button
+                      disabled={blocked || sourceUnavailable}
+                      onClick={install}
+                    >
+                      <FolderOpenIcon aria-hidden="true" />
+                      {t("plugins.chooseFile")}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            ) : null}
+          </div>
+        </div>
+        <TabsContent value="installed" forceMount hidden={tab !== "installed"}>
+          <p className="sr-only" role="status">
+            {busy
+              ? t(installing ? "plugins.installing" : "plugins.pending")
+              : loading
+                ? t("common.loading")
+                : null}
+          </p>
+          {installed ? (
+            installed.packages.length ? (
+              <PluginGrid>
+                {installed.packages.map((item) => {
+                  const active = item.executionApproved && item.enabled;
+                  const status = !item.executionApproved
+                    ? "plugins.executionPending"
+                    : active
+                      ? "plugins.enabled"
+                      : "plugins.disabled";
+                  return (
+                    <PluginCard
+                      key={item.id}
+                      id={item.id}
+                      name={pluginName(
+                        item.id,
+                        item.displayName,
+                        t,
+                        language === "zh",
+                      )}
+                      meta={
+                        item.version
+                          ? `${t("plugins.version", { version: item.version })} · ${t(status)}`
+                          : t(status)
+                      }
+                      active={active}
+                      open={() => setActiveId(item.id)}
+                    />
+                  );
+                })}
+              </PluginGrid>
+            ) : (
+              <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                {t("plugins.empty")}
               </p>
-            </div>
-          ))}
-      </section>
+            )
+          ) : null}
+        </TabsContent>
 
-      {!connection.browser && !connection.lanRoute ? (
-        <PluginMarket
-          generation={connection.generation}
-          installed={installed}
-          sourceKeys={sources?.keys}
-          blocked={blocked}
-          activity={marketActivity}
-          install={installFromMarket}
-          manageSources={() => {
-            setSourcesOpen(true);
-            sourceButton.current?.focus();
-          }}
-        />
-      ) : null}
+        {showMarket ? (
+          <TabsContent value="market" forceMount hidden={tab !== "market"}>
+            <PluginMarket
+              generation={connection.generation}
+              installed={installed}
+              sourceKeys={sources?.keys}
+              blocked={blocked}
+              activity={marketActivity}
+              install={installFromMarket}
+              manageSources={() => setSourcesOpen(true)}
+            />
+          </TabsContent>
+        ) : null}
+      </Tabs>
+
+      <Dialog
+        open={
+          tab === "installed" && Boolean(activeItem && installed && sources)
+        }
+        onOpenChange={(open) => {
+          if (!open) setActiveId(null);
+        }}
+      >
+        {activeItem && installed && sources ? (
+          <DialogContent
+            className={
+              activeItem.id === statisticsPackage
+                ? "sm:max-w-5xl"
+                : "sm:max-w-xl"
+            }
+            aria-describedby={undefined}
+          >
+            <DialogHeader>
+              <DialogTitle className="wrap-anywhere pe-8">
+                {pluginName(
+                  activeItem.id,
+                  activeItem.displayName,
+                  t,
+                  language === "zh",
+                )}
+              </DialogTitle>
+              {activeItem.version ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("plugins.version", { version: activeItem.version })}
+                </p>
+              ) : null}
+            </DialogHeader>
+            <PackageDetails
+              key={JSON.stringify([
+                installed.revision,
+                activeItem.id,
+                activeItem.archiveSha256,
+              ])}
+              connection={connection}
+              summary={activeItem}
+              revision={installed.revision}
+              sources={sources.keys}
+              blocked={blocked}
+              confirm={setConfirmation}
+              run={(intent) => void run(async () => intent)}
+            />
+          </DialogContent>
+        ) : null}
+      </Dialog>
 
       {!connection.browser && sources ? (
-        <div>
-          <Button
-            ref={sourceButton}
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            aria-expanded={sourcesOpen}
-            aria-controls={sourcesId}
-            onClick={() => setSourcesOpen(!sourcesOpen)}
-          >
-            <ShieldCheckIcon aria-hidden="true" />
-            {t("plugins.sources")}
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={sourcesOpen ? "rotate-180" : undefined}
-            />
-          </Button>
-          <section
+        <Dialog open={sourcesOpen} onOpenChange={setSourcesOpen}>
+          <DialogContent
             id={sourcesId}
-            hidden={!sourcesOpen}
-            data-surface="solid"
-            className="mt-2 space-y-4 rounded-xl border border-border p-4 sm:p-6"
+            className="sm:max-w-xl"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              sourceButton.current?.focus();
+            }}
           >
-            <p className="text-sm text-muted-foreground">
-              {t("plugins.sourceHelp")}
-            </p>
+            <DialogHeader>
+              <DialogTitle>{t("plugins.sources")}</DialogTitle>
+              <DialogDescription>{t("plugins.sourceHelp")}</DialogDescription>
+            </DialogHeader>
             {sources.keys.length ? (
               <ul className="divide-y divide-border border-b border-border">
                 {sources.keys.map((key) => (
@@ -632,8 +639,8 @@ function PluginManager({ connection }: { connection: HostConnection }) {
               blocked={blocked}
               confirm={setConfirmation}
             />
-          </section>
-        </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
 
       <Dialog

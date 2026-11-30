@@ -23,6 +23,8 @@ React Provider 的组件模块只导出组件，Context、工厂和 Hook 放在�
 
 若报 `resource path ../dist doesn't exist`，从根目录运行 `pnpm build`，确认 `dist/index.html` 后再运行 `pnpm app:dev`。
 
+开发入口 `pnpm app:dev` 验证并准备固定 Node，随同 Host 和 CLI 放入按内容识别的开发目录。已有独立 Host 持有旧版本时，先结束该配置的在途工作，再用 `pnpm host:stop` 正常停止并重启开发入口。已有源文件可用 `SWB_RUNTIME_OFFLINE=1` 复用缓存。 [准备与验签](../resources/runtime/README.md)
+
 准备阶段和桌面均使用 `src-tauri` 工作目录，相对 `SWB_PROFILE` 从此解析。target、release、target-dir、profile 和 config 参数同步给准备构建；命令行自定义 runner 被拒绝。Cargo env 注入、配置内 runner 或自定义 cwd 组合尚未验证。IDE 的 Windows Job 禁止独立启动时，可在允许独立运行的终端启动 Host，再连接同一绝对 profile。
 
 ## Host、CLI 与 MCP

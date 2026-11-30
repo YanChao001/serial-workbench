@@ -542,6 +542,13 @@ pub(super) fn require_current(receipt: &VerifiedNodePackageSource) -> HostResult
     Ok(())
 }
 
+/// A retired product key can only identify an installation to replace.
+pub(super) fn has_retired_product_source(package: &InstalledNodePackage) -> bool {
+    package.verified_source.as_ref().is_some_and(|receipt| {
+        is_product_source(&receipt.source) && require_current(receipt).is_err()
+    })
+}
+
 pub(super) fn has_product_origin(package: &InstalledNodePackage) -> bool {
     trusted_packages().any(|bundle| bundle.matches_installation(package))
 }
@@ -696,6 +703,59 @@ mod tests {
                 .unwrap();
             assert_eq!(installer.snapshot().unwrap(), migrated);
         }
+    }
+
+    #[test]
+    fn replaces_retired_product_source_without_transferring_trust() {
+        let limits = NodePackageLimits::default();
+        let cancel = AtomicBool::new(false);
+        let latest = packages()
+            .iter()
+            .find(|item| item.marker == AUTOMATION_MARKER)
+            .unwrap();
+        let previous = previous_packages()
+            .iter()
+            .find(|item| {
+                item.marker == AUTOMATION_MARKER
+                    && item.descriptor.source_approval.key_id.as_str()
+                        == "built-in-automation-0.1.11"
+            })
+            .unwrap();
+        let profile = tempfile::tempdir().unwrap();
+        let store = Store::open(profile.path()).unwrap();
+        let installer = NodePackageInstaller::new(store.clone(), profile.path()).unwrap();
+        installer
+            .provision_bundled_package(previous, &limits, &cancel)
+            .unwrap();
+        let id = super::super::install::document_id();
+        let mut original = store.read_schema_document(&id).unwrap().unwrap();
+        let mut document = serde_json::to_value(&original.value).unwrap();
+        let entry = &mut document["packages"][previous.id().as_str()];
+        let retired_digest = "c".repeat(64);
+        entry["verifiedSource"]["publicKeySha256"] = serde_json::json!(retired_digest);
+        entry["executionTrust"]["verifiedSource"]["publicKeySha256"] =
+            entry["verifiedSource"]["publicKeySha256"].clone();
+        original.value = serde_json::from_value(document).unwrap();
+        store
+            .compare_and_swap_schema_document(&id, original.revision, original.value)
+            .unwrap();
+        let retired = installer.snapshot().unwrap();
+        let source = retired.packages[0].verified_source.as_ref().unwrap();
+        assert_eq!(
+            require_current(source).unwrap_err().code,
+            "PERMISSION_DENIED"
+        );
+
+        installer
+            .provision_bundled_package(latest, &limits, &cancel)
+            .unwrap();
+        let recovered = installer.snapshot().unwrap();
+        let replacement = &recovered.packages[0];
+        assert_eq!(replacement.archive_sha256, latest.descriptor.archive_sha256);
+        assert!(has_product_origin(replacement));
+        assert!(!replacement.enabled);
+        assert_eq!(replacement.execution_trust, None);
+        assert_eq!(replacement.activation_authority, None);
     }
 
     #[test]
