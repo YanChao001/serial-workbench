@@ -1247,6 +1247,7 @@ export function SendPanel({
       </div>
       <WorkbenchNotice
         noticeKey={`draft-validation:${encoding}:${preview.reason ?? "none"}:${encodingStatus}`}
+        level="error"
       >
         {invalidChecksum ||
         preview.reason === "limit" ||
@@ -1257,6 +1258,7 @@ export function SendPanel({
       </WorkbenchNotice>
       <WorkbenchNotice
         noticeKey={`draft-escape:${escapeError?.kind ?? "none"}:${escapeError?.start ?? ""}`}
+        level="error"
       >
         {escapeError && (
           <p id={`${id}-escape`} role="alert">

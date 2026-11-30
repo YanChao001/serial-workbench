@@ -182,8 +182,67 @@ for (const sample of [
         .boundingBox();
       expect(icon!.x + icon!.width).toBeLessThanOrEqual(content!.x);
     }
+    await page.evaluate(() =>
+      window.workbenchFixture.endRaw({
+        code: "CURSOR_EXPIRED",
+        message: "Subscription ended",
+        retryable: false,
+      }),
+    );
+    const notices = page.locator("[data-sonner-toast]");
+    await expect(notices).toHaveCount(3);
+    await page.keyboard.press("Alt+t");
+    await expect(notices.first()).toHaveAttribute("data-expanded", "true");
+    const colors = await notices.evaluateAll((cards) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext("2d")!;
+      const rgb = () => {
+        const data = ctx.getImageData(0, 0, 1, 1).data;
+        return [data[0]!, data[1]!, data[2]!] as const;
+      };
+      const linear = (value: number) => {
+        const x = value / 255;
+        return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      };
+      const luminance = ([r, g, b]: ReturnType<typeof rgb>) =>
+        0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+      return cards.map((card) => {
+        const style = getComputedStyle(card);
+        ctx.fillStyle = style.color;
+        ctx.fillRect(0, 0, 1, 1);
+        const channels = rgb();
+        const foreground = luminance(channels);
+        const contrast = ["black", "white"].map((backdrop) => {
+          ctx.fillStyle = backdrop;
+          ctx.fillRect(0, 0, 1, 1);
+          ctx.fillStyle = style.backgroundColor;
+          ctx.fillRect(0, 0, 1, 1);
+          const background = luminance(rgb());
+          return (
+            (Math.max(foreground, background) + 0.05) /
+            (Math.min(foreground, background) + 0.05)
+          );
+        });
+        return { channels, minimumContrast: Math.min(...contrast) };
+      });
+    });
+    const [error, warning, success] = colors;
+    if (!error || !warning || !success)
+      throw new Error("Missing notice colors");
+    expect(error.channels[0]).toBeGreaterThan(error.channels[1]);
+    expect(warning.channels[0]).toBeGreaterThan(warning.channels[1]);
+    expect(warning.channels[1]).toBeGreaterThan(warning.channels[2]);
+    expect(success.channels[1]).toBeGreaterThan(success.channels[0]);
+    expect(success.channels[1]).toBeGreaterThan(success.channels[2]);
+    expect(new Set(colors.map(({ channels }) => channels.join(","))).size).toBe(
+      3,
+    );
+    for (const color of colors)
+      expect(color.minimumContrast).toBeGreaterThanOrEqual(4.5);
+    await expect(notices.locator("[data-icon]")).toHaveCount(0);
     await page.screenshot({
-      path: info.outputPath("configuration-events.png"),
+      path: info.outputPath("notification-colors.png"),
     });
   });
 }

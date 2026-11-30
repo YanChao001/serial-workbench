@@ -607,7 +607,7 @@ export async function seedWorkbenchFixture(
                 },
               ]
             : []),
-          ...(replayScope || sendHistory || transferSource
+          ...(replayScope || sendHistory || transferSource || plugin
             ? [
                 {
                   scopeId: "host.operations",
@@ -4387,7 +4387,10 @@ export async function seedWorkbenchFixture(
                 };
               if (query.actionId === "state.snapshot") {
                 const scopeId = query.params.scopeId;
-                if (scopeId === "host.operations" && transferSource) {
+                if (
+                  scopeId === "host.operations" &&
+                  (transferSource || (plugin && !sendHistory && !replayProfile))
+                ) {
                   const { hostId, instanceEpoch } = hostAttachment.attachment;
                   return {
                     ok: true,

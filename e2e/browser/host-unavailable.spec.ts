@@ -106,6 +106,8 @@ test("startup keeps the complete workbench and editor geometry while local draft
     .locator("[data-sonner-toast]")
     .filter({ hasText: /正在连接本机服务|Connecting to the local service/ });
   await expect(progress).toBeVisible();
+  await expect(progress).toHaveClass(/\bcn-toast-info\b/);
+  await expect(progress.getByRole("status").locator("svg")).toHaveCount(0);
   await page.clock.fastForward(6000);
   await expect(progress).toBeVisible();
   await page.screenshot({
@@ -588,11 +590,13 @@ test("an established Host losing its attachment preserves the current tab and dr
   await page
     .getByRole("combobox", { name: "Choose device", exact: true })
     .click();
-  await expect(
-    page.getByRole("alert").filter({
-      hasText: "The local service could not connect. Please retry.",
-    }),
-  ).toBeVisible();
+  const connectionFailure = page.locator("[data-sonner-toast]").filter({
+    hasText: "The local service could not connect. Please retry.",
+  });
+  await expect(connectionFailure).toBeAttached();
+  await page.keyboard.press("Alt+t");
+  await expect(connectionFailure.getByRole("alert")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("tab", { selected: true })).toHaveAttribute(
     "id",
     tabId!,

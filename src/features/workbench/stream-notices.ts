@@ -81,7 +81,8 @@ export function useStreamNotices(
       let sourceSeq = previous.sourceSeq;
       let readerEnd = previous.readerEnd;
       let configurationSeq = previous.configurationSeq;
-      let configurationMessage: string | undefined;
+      let configurationNotice:
+        { message: string; confirmed: boolean } | undefined;
       let count = 0;
       for (const seq of group.source)
         if (seq > previous.sourceSeq) {
@@ -105,7 +106,7 @@ export function useStreamNotices(
         });
         if (seq > configurationSeq) {
           configurationSeq = seq;
-          configurationMessage = text;
+          configurationNotice = { message: text, confirmed };
         }
       }
       const active = group.source.size > 0 || group.reader.size > 0;
@@ -113,14 +114,15 @@ export function useStreamNotices(
       history.set(key, { sourceSeq, readerEnd, configurationSeq, active });
       while (history.size > SOURCE_LIMIT)
         history.delete(history.keys().next().value!);
-      if (configurationMessage)
+      if (configurationNotice)
         notifyWorkbenchMessage(
           JSON.stringify([
             "stream-configuration",
             key,
             configurationSeq.toString(),
           ]),
-          configurationMessage,
+          configurationNotice.message,
+          configurationNotice.confirmed ? "success" : "warning",
         );
       for (let index = 0; index < count; index++)
         recordUserLog({ module: "display", level: "warning", message });
@@ -133,6 +135,7 @@ export function useStreamNotices(
             readerEnd.toString(),
           ]),
           message,
+          "warning",
         );
       }
     }

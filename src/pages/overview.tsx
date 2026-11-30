@@ -1088,6 +1088,7 @@ export default function Overview({
       />
       <WorkbenchNotice
         noticeKey={`drafts:${draftLoad.error === undefined ? "loading" : nativeErrorCode(draftLoad.error)}`}
+        level={draftLoad.error === undefined ? "info" : "error"}
         duration={Infinity}
       >
         {draftLoad.drafts === undefined &&

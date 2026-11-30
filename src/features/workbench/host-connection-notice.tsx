@@ -1,4 +1,4 @@
-import { CircleAlertIcon, LoaderCircleIcon, RotateCwIcon } from "lucide-react";
+import { RotateCwIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { settingsLocation } from "@/routes";
 
@@ -19,21 +19,9 @@ export function HostConnectionNotice({
 }) {
   return (
     <div className="workbench-connection-notice">
-      <div
-        className="workbench-connection-notice-message"
-        role={busy ? "status" : "alert"}
-      >
-        {busy ? (
-          <LoaderCircleIcon className="animate-spin" aria-hidden="true" />
-        ) : (
-          <CircleAlertIcon aria-hidden="true" />
-        )}
-        <div>
-          <p className="workbench-connection-notice-title">{title}</p>
-          <p className="workbench-connection-notice-description">
-            {description}
-          </p>
-        </div>
+      <div role={busy ? "status" : "alert"}>
+        <p className="workbench-connection-notice-title">{title}</p>
+        <p className="workbench-connection-notice-description">{description}</p>
       </div>
       <div className="workbench-connection-notice-actions">
         <Button size="sm" disabled={busy} onClick={onRetry}>

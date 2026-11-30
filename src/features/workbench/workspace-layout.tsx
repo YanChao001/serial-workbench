@@ -2809,20 +2809,19 @@ export function WorkspaceLayout({
       <WorkbenchNotice
         noticeKey={`connection:${state.status}:${state.error?.message ?? ""}`}
         log={connectionLog}
+        level={
+          connectionRecovery?.busy ? "info" : (connectionLog?.level ?? "error")
+        }
         duration={connectionRecovery?.busy ? Infinity : 5000}
       >
         {connectionStatus ??
-          (state.error && (
-            <p className="workbench-error" role="alert">
-              {labels.unavailable}
-            </p>
-          ))}
+          (state.error && <p role="alert">{labels.unavailable}</p>)}
       </WorkbenchNotice>
       <WorkbenchNotice
         noticeKey={`binding:${unboundDraftMessage ?? labels.bindingUnavailable}`}
       >
         {hasUnboundDraft && !isCapture && (
-          <p className="px-3 py-1 text-sm text-muted-foreground" role="status">
+          <p role="status">
             {unboundDraftMessage ?? labels.bindingUnavailable}
           </p>
         )}
@@ -2844,11 +2843,7 @@ export function WorkspaceLayout({
             : undefined
         }
       >
-        {failure && (
-          <p className="workbench-error" role="alert">
-            {failure.message}
-          </p>
-        )}
+        {failure && <p role="alert">{failure.message}</p>}
       </WorkbenchNotice>
 
       <div className="workbench-editor" data-surface="transparent">

@@ -350,6 +350,7 @@ export function FramingTool({
         <WorkbenchNotice
           noticeKey={String(action.failureIndex)}
           eventKey={action.eventKey}
+          level="error"
         >
           {action.error}
         </WorkbenchNotice>

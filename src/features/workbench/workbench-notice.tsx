@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import { notifyCustom } from "@/lib/notifications";
+import { notifyCustom, type NotificationLevel } from "@/lib/notifications";
 import { recordUserLog, type UserLogInput } from "@/lib/user-log";
 export {
   operationFailureKey,
@@ -24,9 +24,17 @@ const events = new Map<string, NoticeEvent>();
 function emitEvent(
   eventKey: string,
   children: ReactNode,
-  log?: UserLogInput,
-  inline = false,
-  presentation?: FailurePresentation,
+  {
+    log,
+    inline = false,
+    presentation,
+    level = log?.level,
+  }: {
+    log?: UserLogInput;
+    inline?: boolean;
+    presentation?: FailurePresentation;
+    level?: NotificationLevel;
+  } = {},
 ) {
   const previous = events.get(eventKey);
   if (previous) {
@@ -61,6 +69,7 @@ function emitEvent(
       closeButton: true,
       onDismiss: retire,
       onAutoClose: retire,
+      level,
     },
   );
 }
@@ -76,15 +85,17 @@ export function notifyWorkbenchFailure(
       {log.context ? `${log.context}: ` : ""}
       {log.message}
     </span>,
-    log,
-    false,
-    presentation,
+    { log, presentation },
   );
 }
 
 /** 持续告警的通知寿命与逐条事件日志分离，不因后续事件刷新五秒计时。 */
-export function notifyWorkbenchMessage(eventKey: string, message: string) {
-  emitEvent(eventKey, <span>{message}</span>);
+export function notifyWorkbenchMessage(
+  eventKey: string,
+  message: string,
+  level: NotificationLevel,
+) {
+  emitEvent(eventKey, <span>{message}</span>, { level });
 }
 
 function noticeContent() {
@@ -124,6 +135,7 @@ export function WorkbenchNotice({
   children,
   noticeKey,
   log,
+  level = log?.level,
   eventKey,
   duration = 5000,
   dismissible = true,
@@ -132,6 +144,7 @@ export function WorkbenchNotice({
   children: ReactNode;
   noticeKey: string;
   log?: UserLogInput;
+  level?: NotificationLevel;
   /** 真实操作身份；同一事件跨工具重开和多个展示入口只通知、入账一次。 */
   eventKey?: string;
   /** 持续状态可延长至完成；独立事件仍沿用五秒寿命。 */
@@ -145,6 +158,7 @@ export function WorkbenchNotice({
     id: string;
     content: ReturnType<typeof noticeContent>;
     shown: string;
+    level?: NotificationLevel;
     duration: number;
     presented: boolean;
   } | null>(null);
@@ -152,7 +166,7 @@ export function WorkbenchNotice({
   const episode = useRef(0);
   useEffect(() => {
     if (eventKey) {
-      if (children) emitEvent(eventKey, children, log, inline);
+      if (children) emitEvent(eventKey, children, { log, inline, level });
       return;
     }
     if (!children) {
@@ -166,7 +180,11 @@ export function WorkbenchNotice({
     }
     const previous = active.current;
     // 相同状态只更新正文；用户关闭或自动结束后，不因普通重渲染再次弹出。
-    if (previous?.shown === noticeKey && previous.duration === duration) {
+    if (
+      previous?.shown === noticeKey &&
+      previous.duration === duration &&
+      previous.level === level
+    ) {
       if (previous.presented) {
         previous.content.update(inline ? null : children);
         if (inline) {
@@ -185,6 +203,7 @@ export function WorkbenchNotice({
       id: `${id}:${identity.current++}`,
       content: noticeContent(),
       shown: noticeKey,
+      level,
       duration,
       presented: !inline,
     };
@@ -198,8 +217,19 @@ export function WorkbenchNotice({
       duration,
       closeButton: dismissible,
       dismissible,
+      level,
     });
-  }, [children, id, log, noticeKey, eventKey, duration, dismissible, inline]);
+  }, [
+    children,
+    id,
+    log,
+    level,
+    noticeKey,
+    eventKey,
+    duration,
+    dismissible,
+    inline,
+  ]);
   useEffect(
     () => () => {
       if (active.current) {
