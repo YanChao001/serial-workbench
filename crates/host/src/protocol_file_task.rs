@@ -98,6 +98,11 @@ impl ProtocolFileAccess {
                 host.inner
                     .auth
                     .require(actor, "content.read", &call.target)?;
+                if overwrite_name.is_some() {
+                    host.inner
+                        .auth
+                        .require(actor, "device.modify", &call.target)?;
+                }
                 let files = transfer_readback::bind(
                     &host.inner.store,
                     actor.id(),
@@ -254,6 +259,11 @@ impl ProtocolFileAccess {
                 sources
             }
         };
+        let file_actor = if matches!(&intent, Intent::VerifyReadback(_)) {
+            actor.readback_file_grantee(&call.target)?
+        } else {
+            actor.clone()
+        };
         let mut path_targets = Vec::with_capacity(bindings.len());
         for (reference, permission) in bindings {
             if reference.kind.as_str() != "file"
@@ -265,7 +275,7 @@ impl ProtocolFileAccess {
             }
             path_targets.push((
                 permission,
-                files.authorization_target(reference, actor, permission)?,
+                files.authorization_target(reference, &file_actor, permission)?,
             ));
         }
         let mut required = vec![("content.read", &call.target)];
@@ -280,7 +290,7 @@ impl ProtocolFileAccess {
         let grants = host
             .inner
             .auth
-            .snapshot(actor)?
+            .snapshot(&file_actor)?
             .capture_bound_grants(&required)?;
         let armed_cursor = if call.action_id.as_str() == ZMODEM_ARM_RECEIVE {
             let cursor = host.inner.streams.current_cursor(&call.target)?;
@@ -294,7 +304,7 @@ impl ProtocolFileAccess {
         };
         Ok(Some(Arc::new(Self {
             host: host.clone(),
-            actor: actor.clone(),
+            actor: file_actor,
             session: call.target.clone(),
             intent,
             grants,

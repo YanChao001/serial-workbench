@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.transfer-verification",
+  "version": "0.1.0",
+  "displayName": "Serial Workbench Transfer Verification",
+  "description": "Delegate Kermit readback verification to the signed Host actions",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [
+      {
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "targetKinds": ["session"]
+      }
+    ],
+    "executionPurposes": ["protocol"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.reference.transfer-verification.compare",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sendOperationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "readbackOperationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "algorithm": { "enum": ["md5", "sha256", "crc32"] }
+          },
+          "required": ["sendOperationId", "readbackOperationId", "algorithm"],
+          "additionalProperties": false
+        },
+        "outputSchema": { "type": "object" },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": { "pageId": "workbench", "panelId": "fileTransfer" }
+      },
+      {
+        "actionId": "swb.reference.transfer-verification.retry",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "comparison": {
+              "type": "object",
+              "properties": {
+                "sendOperationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "readbackOperationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "algorithm": { "enum": ["md5", "sha256", "crc32"] }
+              },
+              "required": [
+                "sendOperationId",
+                "readbackOperationId",
+                "algorithm"
+              ],
+              "additionalProperties": false
+            },
+            "overwriteName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": ["comparison", "overwriteName"],
+          "additionalProperties": false
+        },
+        "outputSchema": { "type": "object" },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": { "pageId": "workbench", "panelId": "fileTransfer" }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}

@@ -135,6 +135,18 @@ impl AuthenticatedActor {
         actor.task = Some(std::sync::Arc::new(task));
         actor
     }
+    /// 首方校验读取由留存操作绑定的文件时复用原身份 grant，任务仍须通过会话授权。
+    pub(crate) fn readback_file_grantee(
+        &self,
+        session: &serial_workbench_core::Target,
+    ) -> HostResult<Self> {
+        self.check_task_target(session)?;
+        let mut actor = self.clone();
+        if actor.task.take().is_some() {
+            actor.user_control = false;
+        }
+        Ok(actor)
+    }
     pub(crate) fn check_task(&self) -> serial_workbench_core::HostResult<()> {
         self.task.as_ref().map_or(Ok(()), |task| (task.check)())
     }
