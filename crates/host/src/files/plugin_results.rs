@@ -102,6 +102,8 @@ impl FileService {
         }
         let params = params.ok_or_else(denied)?;
         if matches!(action, VERIFY_READBACK | VERIFY_READBACK_RETRY) {
+            self.auth
+                .require(actor, "content.read", &operation.target)?;
             let params = if action == VERIFY_READBACK_RETRY {
                 crate::transfer_readback::decode::<TransferReadbackRetryParams>(params)?.comparison
             } else {
@@ -114,8 +116,9 @@ impl FileService {
                 params,
                 None,
             )?;
+            let file_actor = actor.readback_file_grantee(&operation.target)?;
             for file in comparison.files {
-                self.require_inspection_reference(&file, actor, "content.read")?;
+                self.require_inspection_reference(&file, &file_actor, "content.read")?;
             }
             return Ok(());
         }

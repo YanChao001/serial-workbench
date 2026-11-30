@@ -8,7 +8,9 @@
 
 ### 本机接续点
 
-XFER-05 的 Kermit 单次重传通过 Windows 本地验收。独立流对端收到同名、同范围的 6 字节重传并确认，新的回读再次比对匹配。匹配、名称不符和重复使用旧回读均无重传写入。41 项协议及摘要、8 项原生 Host、8 项产品包、232 项定向 Vitest 和 16 项无头 Chromium 通过。接续核对市场 Node 对公开动作的复用。隔离原生工作台、其他适用平台、物理串口和正式发行继续验收。 [单次重传专项](./acceptance.md#kermit-单次重传xfer-05) · [交付 PR #135](https://github.com/YanChao001/serial-workbench/pull/135)
+XFER-05 的市场 Node 接入通过 Windows 本地验收。独立签名参考包经公开 SDK 调用首方子动作，核对相同调用者、会话和报告引用。6 字节重传及重新回读通过，撤权后拒绝接纳和已结算报告回查。公开市场分发、隔离原生工作台、其他适用平台、物理串口和正式发行继续验收。 [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05) · [交付 PR #136](https://github.com/YanChao001/serial-workbench/pull/136)
+
+XFER-05 的 Kermit 单次重传通过 Windows 本地验收。独立流对端收到同名、同范围的 6 字节重传并确认，新的回读再次比对匹配。匹配、名称不符和重复使用旧回读均无重传写入。41 项协议及摘要、8 项原生 Host、8 项产品包、232 项定向 Vitest 和 16 项无头 Chromium 通过。 [单次重传专项](./acceptance.md#kermit-单次重传xfer-05) · [交付 PR #135](https://github.com/YanChao001/serial-workbench/pull/135)
 
 XFER-05 的设备回读摘要比对通过 Windows 本地验收。签名 Host 在同一会话比对 Kermit 发送的 6 字节和之后成功保存的两份等长回读，分别得到匹配和不匹配。隔离测试核对源文件版本变化、权限不足、逆序回执和零新增 TX。41 项协议及摘要、8 项原生 Host、8 项产品包、215 项定向 Vitest 和 16 项无头 Chromium 通过。 [传后校验专项](./acceptance.md#设备回读摘要比对xfer-05) · [交付 PR #134](https://github.com/YanChao001/serial-workbench/pull/134)
 
@@ -119,7 +121,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 按依赖顺序只推进队列中的当前任务。Windows 本地优先阶段以本地验收证据和待验记录衔接任务。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-1. 接续 XFER-05 传后校验，核对可信市场 Node 经公开 SDK 复用校验和重传动作的接线及签名验收，保留 Host 对原设备回读和重传范围的验证。XFER-01 和 XFER-02 的环境相关验收沿用各自专项。市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [单次重传专项](./acceptance.md#kermit-单次重传xfer-05) · [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
+1. 接续 XFER-06 设备文件系统，先核对 MicroPython 固件公开的文件交互，验证选定设备上的目录与读取，再按同一接口推进写入和显式删除。XFER-01、XFER-02、XFER-05 的环境相关验收按各自专项恢复。市场、TLS、离线 UART 和学习模式按各自专项继续取证。 [需求矩阵](./requirements.md) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05) · [Kermit 专项](./acceptance.md#kermit-短包单文件收发xfer-02) · [自动接收专项](./acceptance.md#zmodem-单次自动接收xfer-01) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07) · [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05)
 2. 按需求依赖核对 M1–M6 的 Windows 验收缺口。复用已交付的 Host RPC 与公开 SDK，继续 M4 余项、M5 专业分析与宿主市场接入，以及 M6 可在本地执行的实机、长稳和发行验收。
 3. 全部纳入范围的功能实现完成后，集中处理三平台 CI 和跨平台待验场景。DISP-15 与 PERF-06 已取得 Windows 本地百万条联合验收证据，其他适用平台按同一专项复验。
 
@@ -393,7 +395,7 @@ M0–M6 界面候选 #77 通过精确候选的 13 项必跑作业及 Windows 签
 
 ### M5 已有实现与待验
 
-- 传后校验（XFER-05）已接入同一会话的固定文件范围与已保存的设备回读，支持 MD5、SHA-256 和 CRC-32。Kermit 对端在显式允许同名覆盖时支持一次原范围重传。市场 Node 的公开 SDK 接入、隔离原生工作台、其他适用平台、物理串口和正式发行待验。 [传后校验专项](./acceptance.md#设备回读摘要比对xfer-05) · [单次重传专项](./acceptance.md#kermit-单次重传xfer-05)
+- 传后校验（XFER-05）已接入同一会话的固定文件范围与已保存的设备回读，支持 MD5、SHA-256 和 CRC-32。Kermit 对端在显式允许同名覆盖时支持一次原范围重传。可信市场 Node 复用首方动作，独立签名包的 Windows 本地验证通过。公开市场分发、隔离原生工作台、其他适用平台、物理串口和正式发行待验。 [传后校验专项](./acceptance.md#设备回读摘要比对xfer-05) · [市场 Node 传后校验专项](./acceptance.md#市场-node-传后校验xfer-05)
 
 - 专业频谱（VIZ-04）随 #80 提供 FFT、逐窗瀑布图和直方图。金样、Chromium 与签名 Host 四目标覆盖采样率、主峰、缺样和分箱。独立设备实录与市场发行待验。 [PR #80](https://github.com/YanChao001/serial-workbench/pull/80) · [四目标验收](https://github.com/YanChao001/serial-workbench/actions/runs/45615772681/attempts/2) · [频谱验收](./acceptance.md#专业频谱瀑布图与直方图viz-04)
 

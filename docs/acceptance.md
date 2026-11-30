@@ -1541,7 +1541,15 @@ Windows 代码候选 `57fbdf33ed1b0019f5391e188717e84b4e8a945c` 的 0.8.0 签名
 
 用固定 Node 26.13.0 运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_readback -- --ignored --nocapture --test-threads=1`。独立流对端在匹配时观察零发送，等长内容不匹配后收到一次同名、同内容的 6 字节重传。结束包的确认送入前任务仍在运行。错误文件名在接纳前拒绝，重复使用旧回读得到阻止回执且零新增 TX。从设备再收一份新副本，比对原始范围得到匹配。原只读校验继续核对逆序、撤权与变更源文件。
 
-运行 `pnpm test:ui e2e/browser/transfer-readback.spec.ts --workers=1`，核对默认只读、显式启用、单段对端文件名、键盘开关、开始按钮、英文宽窗和中文深色窄窗。物理端复验要预先确认设备支持按同名覆盖并在重传前等待接收。市场 Node 公开 SDK 接入、隔离原生工作台、其他适用平台、物理串口和正式发行继续验收。
+运行 `pnpm test:ui e2e/browser/transfer-readback.spec.ts --workers=1`，核对默认只读、显式启用、单段对端文件名、键盘开关、开始按钮、英文宽窗和中文深色窄窗。物理端复验要预先确认设备支持按同名覆盖并在重传前等待接收。可信 Node 按[市场 Node 传后校验专项](#市场-node-传后校验xfer-05)复验。
+
+### 市场 Node 传后校验（XFER-05）
+
+Windows 代码候选 `15067e187bfb1b354cbfa86c68c465834cafeb40` 使用 0.8.0 首方归档和独立发布身份签名的 0.1.0 参考包。测试参考归档 SHA-256 为 `c5c8156111a7cfc3449fe3a84106f67aa9a699a187c9dad1b9ba6f86933aef58`，公开 SDK 编译入口 SHA-256 为 `afcd157835164a2788e8a9a926419f23332f2bef6f3d49a8bde7413ab69a986e`。日志与候选校验见 `.cache/transfer-readback-sdk/candidate-receipt.json`。 [交付 PR #136](https://github.com/YanChao001/serial-workbench/pull/136)
+
+运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json`。用固定 Node 26.13.0 运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_market_readback -- --ignored --nocapture --test-threads=1`。隔离 Host 核对归档签名、独立执行信任和主动启用。参考包通过公开 SDK 调用首方子操作，核对相同调用者、会话代次、父操作与真实报告引用，独立流对端确认原范围 6 字节重传及重新回读。回执逆序拒绝，撤去回读文件的读取权限后拒绝接纳新的子操作及读取已结算报告。归档安装按当时包列表的 revision 执行，文件授权只覆盖测试归档和参与校验的已登记文件。
+
+公开目录启用该签名参考包时，以实际市场下载和执行信任重新取证。隔离原生工作台、其他适用平台、物理串口和正式发行分别验收。软件账本保留进行中。 [参考包 SDK 接线](../packages/plugin-sdk/examples/reference-transfer-verification/main.ts)
 
 ### 文件传输进度（XFER-04）
 

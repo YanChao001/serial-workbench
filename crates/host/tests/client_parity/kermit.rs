@@ -11,6 +11,9 @@ const SEND: &str = "swb.builtin.file-protocol.kermit-send";
 const RECEIVE: &str = "swb.builtin.file-protocol.kermit-receive";
 const VERIFY: &str = "swb.builtin.file-protocol.verify-readback";
 const VERIFY_RETRY: &str = "swb.builtin.file-protocol.verify-readback-retry";
+const SDK_PACKAGE: &str = "swb.reference.transfer-verification";
+const SDK_COMPARE: &str = "swb.reference.transfer-verification.compare";
+const SDK_RETRY: &str = "swb.reference.transfer-verification.retry";
 const DATA: &[u8] = &[0, 10, 35, 38, 128, 255];
 const QUOTED: &[u8] = b"#@#J###&&#@&#?";
 const SETTINGS: &[u8] = b"~% @-#&1  ";
@@ -250,7 +253,7 @@ async fn native_node_builtin_readback_compares_and_retries_only_the_current_name
         support::scripted_opener(peer.probe.clone(), Arc::new(support::ManualClock(0.into()))),
     )
     .await;
-    let checked = std::panic::AssertUnwindSafe(exercise_readback(&fixture, &peer))
+    let checked = std::panic::AssertUnwindSafe(exercise_readback(&fixture, &peer, None))
         .catch_unwind()
         .await;
     let _profile = fixture.finish().await;
@@ -259,7 +262,160 @@ async fn native_node_builtin_readback_compares_and_retries_only_the_current_name
     }
 }
 
-async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires the compiled public SDK example and SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_market_readback_uses_signed_child_actions_for_the_original_caller() {
+    let peer = Peer::new();
+    let fixture = Fixture::connected_with_bundled_packages_on(
+        vec![
+            "device.modify".into(),
+            "metadata.read".into(),
+            "plugins.manage".into(),
+        ],
+        support::scripted_opener(peer.probe.clone(), Arc::new(support::ManualClock(0.into()))),
+    )
+    .await;
+    let checked = std::panic::AssertUnwindSafe(async {
+        let archive = install_sdk_reference(&fixture).await;
+        exercise_readback(&fixture, &peer, Some(archive)).await;
+    })
+    .catch_unwind()
+    .await;
+    let _profile = fixture.finish().await;
+    if let Err(failure) = checked {
+        std::panic::resume_unwind(failure);
+    }
+}
+
+async fn install_sdk_reference(fixture: &Fixture) -> Digest {
+    use support::node_package::{archive, with_metadata};
+    fixture.approve_test_source().await;
+    let compiled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.cache/plugin-sdk/examples/reference-transfer-verification/main.js");
+    let files = std::collections::BTreeMap::from([
+        ("dist/main.mjs".into(), std::fs::read(compiled).expect("Compile the SDK reference")),
+        ("manifest.json".into(), include_bytes!("../../../../packages/plugin-sdk/examples/reference-transfer-verification/manifest.json").to_vec()),
+        ("LICENSE".into(), include_bytes!("../../../../LICENSE").to_vec()),
+        ("NOTICE".into(), include_bytes!("../../../../NOTICE").to_vec()),
+    ]);
+    let path = fixture.dir.path().join("signed-transfer-verification.zip");
+    std::fs::write(&path, archive(&with_metadata(files, true))).unwrap();
+    let archive_ref = register(fixture, &fixture.user, &path, "read_file", "content.read").await;
+    let QueryResult::NodePackages(packages) = fixture
+        .query(
+            &fixture.client,
+            &fixture.target,
+            "node.packages.list",
+            json!({}),
+        )
+        .await
+    else {
+        panic!("Expected the bundled package registry revision");
+    };
+    let installed = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.install",
+            json!({"archiveRef":archive_ref, "source":{"kind":"trusted", "source":"test-source", "keyId":"test-key"}}),
+            packages.revision.get(),
+        )
+        .await;
+    let Some(ActionResult::NodePackageInstalled(installation)) = installed.result else {
+        panic!("Expected the signed SDK package: {installed:?}");
+    };
+    let package = installation.package;
+    assert_eq!(package.id.as_str(), SDK_PACKAGE);
+    assert!(package.source_verified && !package.enabled && !package.execution_approved);
+    let mut identity = json!({"id":package.id, "archiveSha256":package.archive_sha256});
+    let trusted = fixture
+        .mutate(
+            &fixture.user,
+            "node.packages.confirmExecutionTrust",
+            identity.clone(),
+            installation.revision.get(),
+        )
+        .await;
+    let Some(ActionResult::NodePackageChanged(trusted)) = trusted.result else {
+        panic!("Expected explicit execution trust for the SDK package: {trusted:?}");
+    };
+    identity["enabled"] = json!(true);
+    let enabled = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.setEnabled",
+            identity,
+            trusted.revision.get(),
+        )
+        .await;
+    assert_eq!(enabled.state, OperationState::Succeeded, "{enabled:?}");
+    timeout(Duration::from_secs(12), async {
+        loop {
+            let result = fixture
+                .query(
+                    &fixture.client,
+                    &fixture.target,
+                    "node.packages.runtime",
+                    json!({"id":package.id}),
+                )
+                .await;
+            if let QueryResult::NodePackageRuntime(status) = result
+                && status.phase == NodePackageRuntimePhase::Active
+            {
+                assert_eq!(
+                    status.archive_sha256.as_ref(),
+                    Some(&package.archive_sha256)
+                );
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("Signed SDK package failed to start");
+    package.archive_sha256
+}
+
+async fn readback_report(
+    fixture: &Fixture,
+    raw: &serial_workbench_client::RawConnection,
+    operation: &Operation,
+) -> Value {
+    let client = &fixture.client;
+    let result = fixture.result_on_raw(client, raw, operation).await;
+    let builtin_action = match operation.action_id.as_str() {
+        SDK_COMPARE => VERIFY,
+        SDK_RETRY => VERIFY_RETRY,
+        _ => return result,
+    };
+    assert_eq!(result["state"], "succeeded", "{result}");
+    let lookup = fixture
+        .query(
+            client,
+            &fixture.target,
+            "operation.get",
+            json!({"operationId":result["childOperationId"]}),
+        )
+        .await;
+    let QueryResult::Operation(child) = lookup else {
+        panic!("Expected the actual signed child operation");
+    };
+    let child = child.operation;
+    assert_eq!(child.actor_id, operation.actor_id);
+    assert_eq!(child.target, operation.target);
+    assert_eq!(child.action_id.as_str(), builtin_action);
+    assert_eq!(child.root_operation_id, operation.operation_id);
+    assert!(
+        matches!(&child.admission, Admission::Child { parent_operation_id, .. }
+        if parent_operation_id == &operation.operation_id)
+    );
+    assert!(
+        matches!(&child.result, Some(ActionResult::Reference(reference))
+        if json!(reference.result_ref) == result["resultRef"])
+    );
+    fixture.result_on_raw(client, raw, &child).await
+}
+
+async fn exercise_readback(fixture: &Fixture, peer: &Peer, sdk_archive: Option<Digest>) {
     let client = &fixture.client;
     let (operator, session, archive) = open_protocol_session(fixture).await;
     grant_readback_content(fixture, &operator, &session).await;
@@ -299,6 +455,11 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
     assert_eq!(complete_send["peerAcknowledged"], true);
 
     let mut sample_ids = Vec::new();
+    let (compare_action, retry_action) = if sdk_archive.is_some() {
+        (SDK_COMPARE, SDK_RETRY)
+    } else {
+        (VERIFY, VERIFY_RETRY)
+    };
     for (readback_index, body) in [QUOTED, b"#A#J###&&#@&#?", QUOTED].into_iter().enumerate() {
         let before_receive = peer.probe.writes.lock().unwrap().len();
         let output = root.join(format!("verified-readback-{readback_index}.bin"));
@@ -347,41 +508,37 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
             "readbackOperationId":received.operation_id,
             "algorithm":"sha256",
         });
-        let revoke = fixture
-            .invoke(
-                &operator,
-                fixture.call(
-                    &operator,
-                    &fixture.target,
-                    "auth.revoke",
-                    json!({
-                        "actorId":client.attachment().actor_id,
-                        "permissions":["content.read"],
-                        "targets":[target_authority],
-                    }),
-                ),
-            )
-            .await;
-        assert_eq!(
-            fixture.wait(&operator, &revoke.operation_id).await.state,
-            OperationState::Succeeded
-        );
+        revoke_readback_content(fixture, &operator, &target_authority).await;
         let request = RpcRequest::Invoke(fixture.call(client, &session, VERIFY, params.clone()));
         let denied = client.request(request).await.unwrap();
         assert!(
             matches!(&denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"),
             "Verification must enforce the readback file grant: {denied:?}"
         );
+        if sdk_archive.is_some() {
+            let denied = fixture
+                .invoke(
+                    client,
+                    fixture.call(client, &session, SDK_COMPARE, params.clone()),
+                )
+                .await;
+            let denied = fixture.wait(client, &denied.operation_id).await;
+            assert_eq!(denied.state, OperationState::Succeeded, "{denied:?}");
+            assert_eq!(
+                fixture.result_on_raw(client, &raw, &denied).await,
+                json!({"errorCode":"PERMISSION_DENIED"})
+            );
+        }
         grant_readback_content(fixture, &operator, &target_authority).await;
         let verification = fixture
             .invoke(
                 client,
-                fixture.call(client, &session, VERIFY, params.clone()),
+                fixture.call(client, &session, compare_action, params.clone()),
             )
             .await;
         let done = fixture.wait(client, &verification.operation_id).await;
         assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
-        let result = fixture.result_on_raw(client, &raw, &done).await;
+        let result = readback_report(fixture, &raw, &done).await;
         let expected = if readback_index == 1 {
             "mismatch"
         } else {
@@ -401,6 +558,23 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
         );
         let before_retry = before_receive + 5;
         assert_eq!(peer.probe.writes.lock().unwrap().len(), before_retry);
+        if sdk_archive.is_some() && readback_index == 0 {
+            let forwarded = fixture.result_on_raw(client, &raw, &done).await;
+            revoke_readback_content(fixture, &operator, &target_authority).await;
+            let denied = client
+                .request(RpcRequest::Query(fixture.query_call(
+                    client,
+                    &fixture.target,
+                    "operation.get",
+                    json!({"operationId":forwarded["childOperationId"]}),
+                )))
+                .await
+                .unwrap();
+            assert!(
+                matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED")
+            );
+            grant_readback_content(fixture, &operator, &target_authority).await;
+        }
         if readback_index == 0 {
             let retry = fixture
                 .invoke(
@@ -408,7 +582,7 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
                     fixture.call(
                         client,
                         &session,
-                        VERIFY_RETRY,
+                        retry_action,
                         json!({"comparison":params,"overwriteName":"SOURCE.BIN"}),
                     ),
                 )
@@ -416,7 +590,7 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
             let done = fixture.wait(client, &retry.operation_id).await;
             assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
             assert_eq!(
-                fixture.result_on_raw(client, &raw, &done).await,
+                readback_report(fixture, &raw, &done).await,
                 json!({"comparison":result,"retry":{"kind":"not_needed"}})
             );
             assert_eq!(peer.probe.writes.lock().unwrap().len(), before_retry);
@@ -438,7 +612,7 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
             let retry = fixture
                 .invoke(
                     client,
-                    fixture.call(client, &session, VERIFY_RETRY, retry_params.clone()),
+                    fixture.call(client, &session, retry_action, retry_params.clone()),
                 )
                 .await;
             for (index, kind, bytes) in [
@@ -473,19 +647,19 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
             let done = fixture.wait(client, &retry.operation_id).await;
             assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
             assert_eq!(
-                fixture.result_on_raw(client, &raw, &done).await,
+                readback_report(fixture, &raw, &done).await,
                 json!({"comparison":result,"retry":{"kind":"acknowledged","bytes":"6"}})
             );
             let stale = fixture
                 .invoke(
                     client,
-                    fixture.call(client, &session, VERIFY_RETRY, retry_params),
+                    fixture.call(client, &session, retry_action, retry_params),
                 )
                 .await;
             let stale = fixture.wait(client, &stale.operation_id).await;
             assert_eq!(stale.state, OperationState::Succeeded, "{stale:?}");
             assert_eq!(
-                fixture.result_on_raw(client, &raw, &stale).await,
+                readback_report(fixture, &raw, &stale).await,
                 json!({"comparison":result,"retry":{"kind":"blocked"}})
             );
             assert_eq!(peer.probe.writes.lock().unwrap().len(), before_retry + 5);
@@ -500,6 +674,19 @@ async fn exercise_readback(fixture: &Fixture, peer: &Peer) {
     assert!(
         matches!(reversed, RpcReply::Failure{error,..} if error.code == "READBACK_EVIDENCE_UNAVAILABLE")
     );
+    if let Some(sdk_archive) = sdk_archive {
+        let reversed = fixture.invoke(client, fixture.call(client, &session, SDK_COMPARE,
+            json!({"sendOperationId":sample_ids[0],"readbackOperationId":sent.operation_id,"algorithm":"md5"}),
+        )).await;
+        let reversed = fixture.wait(client, &reversed.operation_id).await;
+        assert_eq!(
+            fixture.result_on_raw(client, &raw, &reversed).await,
+            json!({"errorCode":"READBACK_EVIDENCE_UNAVAILABLE"})
+        );
+        println!(
+            "sdk_readback signed_archive={sdk_archive} same_actor_child=true denied_file_scope=true settled_report_revoked=true reversed_evidence_denied=true retry_bytes=6"
+        );
+    }
     std::fs::write(source_path, b"change").unwrap();
     let changed = fixture.invoke(client, fixture.call(client, &session, VERIFY,
         json!({"sendOperationId":sent.operation_id,"readbackOperationId":sample_ids[0],"algorithm":"crc32"}),
@@ -532,6 +719,28 @@ async fn grant_readback_content(fixture: &Fixture, operator: &HostClient, target
         .await;
     assert_eq!(
         fixture.wait(operator, &grant.operation_id).await.state,
+        OperationState::Succeeded
+    );
+}
+
+async fn revoke_readback_content(fixture: &Fixture, operator: &HostClient, target: &Target) {
+    let revocation = fixture
+        .invoke(
+            operator,
+            fixture.call(
+                operator,
+                &fixture.target,
+                "auth.revoke",
+                json!({
+                    "actorId":fixture.client.attachment().actor_id,
+                    "permissions":["content.read"],
+                    "targets":[target],
+                }),
+            ),
+        )
+        .await;
+    assert_eq!(
+        fixture.wait(operator, &revocation.operation_id).await.state,
         OperationState::Succeeded
     );
 }
