@@ -1495,6 +1495,18 @@ export const zhCN = {
   "workbench.deviceFiles.fileRange": "文件范围",
   "workbench.deviceFiles.list": "列目录",
   "workbench.deviceFiles.read": "读取文件",
+  "workbench.deviceFiles.newFile": "新建",
+  "workbench.deviceFiles.create": "新建设备文件",
+  "workbench.deviceFiles.source": "本地源文件",
+  "workbench.deviceFiles.createHint": "最多 4 KiB。同名文件保留。",
+  "workbench.deviceFiles.sourceLimit": "请选择 4 KiB 以内的文件。",
+  "workbench.deviceFiles.create.created": "已创建并读回核对 {bytes}。",
+  "workbench.deviceFiles.create.conflict":
+    "该设备路径已存在。请选择新的目标路径。",
+  "workbench.deviceFiles.create.unsupported":
+    "MicroPython 无法确认此挂载支持排他创建。",
+  "workbench.deviceFiles.create.unverified":
+    "写入结果未验证。再次提交前请读取设备路径。",
   "workbench.deviceFiles.path": "设备路径",
   "workbench.deviceFiles.parent": "上级",
   "workbench.deviceFiles.offset": "字节偏移",

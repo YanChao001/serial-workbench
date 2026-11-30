@@ -1,5 +1,5 @@
 import { createHash, webcrypto } from "node:crypto";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FileReadParams } from "@serial-workbench/contracts";
@@ -8,6 +8,7 @@ import { createTranslator } from "@/i18n/translate";
 import type { HostInvocation } from "@/providers/host-context";
 import { DeviceFilesTool } from "./device-files-tool";
 import {
+  deviceFilesCreate,
   deviceFilesList,
   deviceFilesRead,
   parseDeviceFilesReport,
@@ -197,4 +198,263 @@ it("rejects results outside the request identity and requires an exact page cont
       request,
     ),
   ).toThrow();
+});
+
+it("validates desktop file selection before invoking one session-scoped creation", async () => {
+  const t = createTranslator(en);
+  const permissions = observeControlActions();
+  const source = {
+    reference: {
+      hostId: target.hostId,
+      kind: "file",
+      id: "sample",
+      revision: "5",
+    },
+    name: "empty.bin",
+    mime: "application/octet-stream",
+    length: "0",
+  };
+  const pickFile = vi
+    .fn()
+    .mockResolvedValueOnce({ ...source, name: "large.bin", length: "4097" })
+    .mockResolvedValueOnce(source)
+    .mockResolvedValueOnce(null);
+  const metadata = {
+    fileRef: source.reference,
+    purpose: "read_file" as const,
+    length: source.length,
+    fingerprint: createHash("sha256").digest("hex"),
+  };
+  const readMetadata = vi
+    .fn()
+    .mockResolvedValueOnce({ ...metadata, length: "1" })
+    .mockResolvedValueOnce(metadata);
+  const invoke = vi.fn(async (call: HostInvocation) => ({
+    ...operation("create-result"),
+    target,
+    actionId: call.actionId,
+    state: "queued" as const,
+  }));
+  const result = {
+    kind: "plugin_result",
+    id: "create-result",
+    hostId: target.hostId,
+    revision: "1",
+  };
+  const content = Buffer.from(
+    JSON.stringify({
+      outcome: "completed",
+      console: "restored",
+      path: "/flash/empty",
+      status: "created",
+      bytes: 0,
+    }),
+  );
+  const fileRead = vi.fn(async ({ fileRef }: FileReadParams) => ({
+    fileRef,
+    offset: "0",
+    nextOffset: String(content.length),
+    totalBytes: String(content.length),
+    atEnd: true,
+    bytesBase64: content.toString("base64"),
+    fingerprint: createHash("sha256").update(content).digest("hex"),
+  }));
+  const readCursor = vi.fn().mockResolvedValue("52");
+  render(
+    <DeviceFilesTool
+      t={t}
+      deviceName="COM7"
+      operations={[]}
+      target={target}
+      disabled={false}
+      revision="5"
+      operationText={operationText(t, (error) => error ?? "Failed")}
+      readCursor={readCursor}
+      createSource={{ kind: "native", readMetadata }}
+      host={{
+        invoke,
+        pickFile,
+        watchActions: permissions.watchActions,
+        waitForOperation: vi.fn(async (accepted) => ({
+          ...accepted,
+          state: "succeeded",
+          result: { kind: "reference", value: { resultRef: result } },
+        })),
+        readFile: fileRead,
+      }}
+    />,
+  );
+  act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+  const user = userEvent.setup();
+  const consent = screen.getByRole("checkbox", { name: /blank MicroPython/ });
+  await user.click(consent);
+  await user.click(screen.getByRole("radio", { name: "Create" }));
+  expect(consent).not.toBeChecked();
+  const path = screen.getByRole("textbox", { name: "Device path" });
+  await user.clear(path);
+  await user.type(path, "/flash/empty");
+  const pick = screen.getByRole("button", { name: "Select source file" });
+  const submit = screen.getByRole("button", { name: "Create device file" });
+  await user.click(pick);
+  expect(await screen.findByRole("alert")).toHaveTextContent("4 KiB or less");
+  expect(submit).toBeDisabled();
+  await user.click(pick);
+  expect(await screen.findByText("empty.bin · 0 B")).toBeVisible();
+  await user.click(pick);
+  expect(screen.getByText("empty.bin · 0 B")).toBeVisible();
+  expect(readMetadata).not.toHaveBeenCalled();
+  await user.click(consent);
+  expect(invoke).not.toHaveBeenCalled();
+  await user.click(submit);
+  await screen.findByRole("alert");
+  expect(invoke).not.toHaveBeenCalled();
+  expect(readCursor).not.toHaveBeenCalled();
+  expect(consent).not.toBeChecked();
+  await user.click(consent);
+  await user.click(submit);
+  expect(await screen.findByText("Created and verified 0 B.")).toBeVisible();
+  expect(invoke).toHaveBeenCalledExactlyOnceWith(
+    {
+      actionId: deviceFilesCreate,
+      executionMode: "independent",
+      target,
+      expectedRevision: "5",
+      params: {
+        path: "/flash/empty",
+        bytesBase64: "",
+        idleConfirmed: true,
+        startEventSeq: "52",
+      },
+    },
+    expect.any(AbortSignal),
+  );
+  expect(fileRead).toHaveBeenCalledTimes(1);
+  expect(consent).not.toBeChecked();
+  act(() =>
+    permissions.publish(
+      permissions.subscriptions[0]!,
+      (input) => input.actionId !== deviceFilesCreate,
+    ),
+  );
+  expect(screen.queryByText("Created and verified 0 B.")).toBeNull();
+  expect(submit).toBeDisabled();
+});
+
+it("verifies the creation's path and byte count before trusting a result", () => {
+  const request = { kind: "create", path: "/flash/new", length: 4 } as const;
+  const response = {
+    outcome: "completed",
+    console: "restored",
+    path: request.path,
+  };
+  expect(
+    parseDeviceFilesReport(
+      { ...response, status: "created", bytes: 4 },
+      request,
+    ),
+  ).toEqual({ kind: "create", status: "created", bytes: 4 });
+  expect(
+    parseDeviceFilesReport({ ...response, status: "conflict" }, request),
+  ).toEqual({ kind: "create", status: "conflict" });
+  expect(() =>
+    parseDeviceFilesReport(
+      { ...response, status: "created", bytes: 3 },
+      request,
+    ),
+  ).toThrow();
+  expect(() =>
+    parseDeviceFilesReport(
+      { ...response, status: "unverified", bytes: 4 },
+      request,
+    ),
+  ).toThrow();
+  expect(() =>
+    parseDeviceFilesReport(
+      { ...response, path: "/old-session", status: "conflict" },
+      request,
+    ),
+  ).toThrow();
+});
+
+it("reads a paired-browser source only when the user submits the binary creation", async () => {
+  const t = createTranslator(en);
+  const permissions = observeControlActions();
+  const invoke = vi.fn(async (call: HostInvocation) => ({
+    ...operation("create-browser"),
+    target,
+    actionId: call.actionId,
+    state: "queued" as const,
+  }));
+  const nativePick = vi.fn();
+  const { container, unmount } = render(
+    <DeviceFilesTool
+      t={t}
+      deviceName="COM7"
+      operations={[]}
+      target={target}
+      disabled={false}
+      operationText={operationText(t, (error) => error ?? "Failed")}
+      readCursor={async () => "8"}
+      initialMode="create"
+      createSource={{ kind: "browser" }}
+      host={{
+        invoke,
+        pickFile: nativePick,
+        watchActions: permissions.watchActions,
+        waitForOperation: vi.fn(async (accepted) => ({
+          ...accepted,
+          state: "failed",
+        })),
+        readFile: vi.fn(),
+      }}
+    />,
+  );
+  act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+  const source = new Uint8Array([0, 4, 255, 10]);
+  const arrayBuffer = vi.fn().mockResolvedValue(source.buffer);
+  const file = Object.assign(new File([source], "browser.bin"), {
+    arrayBuffer,
+  });
+  const input =
+    container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const user = userEvent.setup();
+  const path = screen.getByRole("textbox", { name: "Device path" });
+  await user.clear(path);
+  await user.type(path, "/flash/browser.bin");
+  await user.upload(input, file);
+  const consent = screen.getByRole("checkbox", { name: /blank MicroPython/ });
+  const submit = screen.getByRole("button", { name: "Create device file" });
+  await user.click(consent);
+  expect(arrayBuffer).not.toHaveBeenCalled();
+  expect(invoke).not.toHaveBeenCalled();
+  await user.click(submit);
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        actionId: deviceFilesCreate,
+        params: {
+          path: "/flash/browser.bin",
+          bytesBase64: "AAT/Cg==",
+          idleConfirmed: true,
+          startEventSeq: "8",
+        },
+      }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(arrayBuffer).toHaveBeenCalledTimes(1);
+  expect(nativePick).not.toHaveBeenCalled();
+
+  let finishRead: (bytes: ArrayBuffer) => void;
+  const late = new Promise<ArrayBuffer>((resolve) => {
+    finishRead = resolve;
+  });
+  arrayBuffer.mockReturnValueOnce(late);
+  await waitFor(() => expect(consent).toBeEnabled());
+  await user.click(consent);
+  await user.click(submit);
+  await waitFor(() => expect(arrayBuffer).toHaveBeenCalledTimes(2));
+  unmount();
+  await act(async () => finishRead(source.buffer));
+  expect(invoke).toHaveBeenCalledTimes(1);
 });

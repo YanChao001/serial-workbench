@@ -8,10 +8,19 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { bytesToBase64 } from "@/lib/base64";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { nativeErrorCode } from "@/lib/native-error";
-import type { HostActionCheckInput } from "@/providers/host-context";
+import type { SelectedFileResource } from "@/lib/tauri";
+import { parseU64 } from "@/lib/u64";
+import type {
+  HostActionCheckInput,
+  HostContextValue,
+} from "@/providers/host-context";
 import {
+  deviceCreateLimit,
+  deviceFileActions,
+  deviceFilesCreate,
   deviceFilesList,
   deviceFilesRead,
   devicePosition,
@@ -30,8 +39,16 @@ import { useToolAction } from "./transfer-capture-actions";
 import { isTransferActive } from "./transfer-progress";
 import { useToolActionAvailability } from "./use-tool-action-availability";
 
+type CreateSourceAccess =
+  | { kind: "browser" }
+  | { kind: "native"; readMetadata: HostContextValue["fileMetadata"] };
+
 export function DeviceFilesTool(
-  props: FileProtocolProps & { deviceName: string },
+  props: FileProtocolProps & {
+    deviceName: string;
+    createSource?: CreateSourceAccess;
+    initialMode?: DeviceFilesRequest["kind"];
+  },
 ) {
   const {
     t,
@@ -42,13 +59,21 @@ export function DeviceFilesTool(
     readCursor,
     operationText,
     cancel,
+    createSource,
   } = props;
   const field = useId();
   const pathField = useRef<HTMLInputElement>(null);
-  const [mode, setMode] = useState<DeviceFilesRequest["kind"]>("directory");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [selectionMode, setMode] = useState<DeviceFilesRequest["kind"]>(
+    props.initialMode ?? "directory",
+  );
+  const canCreate = createSource !== undefined;
+  const mode =
+    selectionMode === "create" && !canCreate ? "directory" : selectionMode;
   const [path, setPath] = useState("/");
   const [offset, setOffset] = useState("0");
   const [length, setLength] = useState("256");
+  const [source, setSource] = useState<File | SelectedFileResource>();
   const [confirmed, setConfirmed] = useState(false);
   const [lastOperation, setLastOperation] = useState<Operation>();
   const [report, setReport] = useState<DeviceFilesReport>();
@@ -59,8 +84,9 @@ export function DeviceFilesTool(
     .filter(
       (entry) =>
         sameSession(entry, target) &&
-        (entry.actionId === deviceFilesList ||
-          entry.actionId === deviceFilesRead) &&
+        Object.values(deviceFileActions).some(
+          (action) => action === entry.actionId,
+        ) &&
         isTransferActive(entry.state),
     )
     .at(-1);
@@ -93,30 +119,65 @@ export function DeviceFilesTool(
         },
       },
     ];
+    if (canCreate)
+      inputs.push({
+        actionId: deviceFilesCreate,
+        target,
+        params: {
+          idleConfirmed: true,
+          path: "/file",
+          startEventSeq: "1",
+          bytesBase64: "",
+        },
+      });
     return inputs;
-  }, [target, disabled]);
+  }, [target, disabled, canCreate]);
   const allowed = useToolActionAvailability(checks, host.watchActions);
-  const canUse = allowed(checks[mode === "directory" ? 0 : 1]);
+  const canUse = allowed(
+    checks.find((check) => check.actionId === deviceFileActions[mode]),
+  );
   const position = devicePosition(offset);
   const count = devicePosition(length);
-  const validPath = validDevicePath(path) && (mode !== "read" || path !== "/");
-  const request: DeviceFilesRequest | undefined = !validPath
-    ? undefined
-    : mode === "directory"
-      ? { kind: "directory", path, ordinal: 0, limit: directoryPageLimit }
-      : position !== undefined &&
-          count !== undefined &&
-          count >= 1 &&
-          count <= deviceReadLimit &&
-          position + count <= maximumDevicePosition
-        ? { kind: "read", path, offset: position, length: count }
-        : undefined;
-  const label = t(
-    mode === "directory"
-      ? "workbench.deviceFiles.list"
-      : "workbench.deviceFiles.read",
-  );
-  const current = canUse ? report : undefined;
+  const validPath =
+    validDevicePath(path) && (mode === "directory" || path !== "/");
+  const sourceLength = source
+    ? parseU64("reference" in source ? source.length : String(source.size))
+    : undefined;
+  const validSourceLength =
+    sourceLength !== undefined && sourceLength <= deviceCreateLimit;
+  let request: DeviceFilesRequest | undefined;
+  if (validPath) {
+    if (mode === "directory")
+      request = {
+        kind: "directory",
+        path,
+        ordinal: 0,
+        limit: directoryPageLimit,
+      };
+    if (mode === "create" && validSourceLength)
+      request = { kind: "create", path, length: Number(sourceLength) };
+    if (
+      mode === "read" &&
+      position !== undefined &&
+      count !== undefined &&
+      count >= 1 &&
+      count <= deviceReadLimit &&
+      position + count <= maximumDevicePosition
+    )
+      request = { kind: "read", path, offset: position, length: count };
+  }
+  const labels = {
+    directory: "workbench.deviceFiles.list",
+    read: "workbench.deviceFiles.read",
+    create: "workbench.deviceFiles.create",
+  } as const;
+  const label = t(labels[mode]);
+  const current =
+    canUse &&
+    selectionMode === mode &&
+    (report?.kind === mode || report?.kind === "failed")
+      ? report
+      : undefined;
 
   function editPath(value: string, nextMode = mode) {
     setPath(value);
@@ -130,24 +191,81 @@ export function DeviceFilesTool(
     pathField.current?.focus();
   }
 
+  function chooseSource() {
+    if (!createSource || busy || !canUse) return;
+    if (createSource.kind === "browser") {
+      fileInput.current?.click();
+      return;
+    }
+    void work.run(async (signal) => {
+      const file = await host.pickFile("source", signal);
+      signal.throwIfAborted();
+      if (file) {
+        setSource(file);
+        setReport(undefined);
+      }
+    });
+  }
+
+  async function readSource(
+    file: File | SelectedFileResource,
+    size: number,
+    signal: AbortSignal,
+  ) {
+    if (!("reference" in file)) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      signal.throwIfAborted();
+      if (bytes.length !== size)
+        throw new ContractValidationError(
+          "Selected device file source changed",
+        );
+      return bytesToBase64(bytes);
+    }
+    if (createSource?.kind !== "native")
+      throw new ContractValidationError("Missing device file source access");
+    const metadata = await createSource.readMetadata(file.reference, signal);
+    signal.throwIfAborted();
+    if (metadata.purpose !== "read_file" || metadata.length !== String(size))
+      throw new ContractValidationError("Selected device file source changed");
+    if (size === 0) return "";
+    const bytes = await readVerifiedFile(
+      file.reference,
+      host.readFile,
+      signal,
+      {
+        totalBytes: metadata.length,
+        fingerprint: metadata.fingerprint,
+      },
+    );
+    return bytesToBase64(bytes);
+  }
+
   function start(selection: DeviceFilesRequest | undefined) {
     if (!selection || !target || disabled || busy || !canUse || !confirmed)
       return;
+    if (selection.kind === "create" && !source) return;
     setConfirmed(false);
     setReport(undefined);
     setLastOperation(undefined);
     void work.run(async (signal) => {
+      const { kind, ...range } = selection;
+      const actionId = deviceFileActions[kind];
+      const params =
+        selection.kind === "create" && source
+          ? {
+              path: selection.path,
+              bytesBase64: await readSource(source, selection.length, signal),
+            }
+          : range;
       const startEventSeq = await readCursor(signal);
       signal.throwIfAborted();
-      const { kind, ...range } = selection;
-      const actionId = kind === "directory" ? deviceFilesList : deviceFilesRead;
       const accepted = await host.invoke(
         {
           actionId,
           target,
           expectedRevision: revision,
           executionMode: "independent",
-          params: { ...range, startEventSeq, idleConfirmed: true },
+          params: { ...params, startEventSeq, idleConfirmed: true },
         },
         signal,
       );
@@ -188,7 +306,8 @@ export function DeviceFilesTool(
       const result = parseDeviceFilesReport(body, selection);
       signal.throwIfAborted();
       setReport(result);
-      setConfirmed(result.kind !== "failed" || result.consoleRestored);
+      if (kind !== "create")
+        setConfirmed(result.kind !== "failed" || result.consoleRestored);
     });
   }
 
@@ -208,9 +327,49 @@ export function DeviceFilesTool(
         ? { ...request, offset: current.offset + current.bytes.length }
         : undefined;
 
+  const showOperation = operation && (active || !report);
+  const feedback = (work.error ||
+    showOperation ||
+    current?.kind === "failed" ||
+    current?.kind === "create") && (
+    <div className="grid min-w-0 basis-full gap-1 wrap-anywhere">
+      {work.error && <p role="alert">{work.error}</p>}
+      {showOperation && (
+        <p role="status">
+          {operation.error
+            ? operationText.failure(operation.error.code)
+            : operationText.states[operation.state]}
+        </p>
+      )}
+      {current?.kind === "failed" && (
+        <p role="alert">
+          {operationText.failure(current.errorCode)}{" "}
+          {t(`workbench.deviceFiles.command.${current.commandStatus}`)}{" "}
+          {t(
+            current.consoleRestored
+              ? "workbench.deviceFiles.restored"
+              : "workbench.deviceFiles.consoleUnknown",
+          )}
+          {mode === "create" && current.commandStatus !== "not_sent" && (
+            <> {t("workbench.deviceFiles.create.unverified")}</>
+          )}
+        </p>
+      )}
+      {current?.kind === "create" && (
+        <p role={current.status === "created" ? "status" : "alert"}>
+          {current.status === "created"
+            ? t("workbench.deviceFiles.create.created", {
+                bytes: formatByteSize(String(current.bytes)),
+              })
+            : t(`workbench.deviceFiles.create.${current.status}`)}
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <div className="workbench-file-protocol grid min-w-0 gap-2">
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <p className="min-w-0 wrap-anywhere font-medium">
           {props.deviceName
             ? `MicroPython · ${props.deviceName}`
@@ -224,9 +383,14 @@ export function DeviceFilesTool(
           disabled={busy}
           aria-label={t("workbench.deviceFiles.tab")}
           onValueChange={(value) => {
-            if (value === "directory" || value === "read") {
+            if (
+              value === "directory" ||
+              value === "read" ||
+              (canCreate && value === "create")
+            ) {
               setMode(value);
               setReport(undefined);
+              if (value === "create") setConfirmed(false);
             }
           }}
         >
@@ -236,6 +400,11 @@ export function DeviceFilesTool(
           <ToggleGroupItem value="read">
             {t("workbench.deviceFiles.fileRange")}
           </ToggleGroupItem>
+          {canCreate && (
+            <ToggleGroupItem value="create">
+              {t("workbench.deviceFiles.newFile")}
+            </ToggleGroupItem>
+          )}
         </ToggleGroup>
       </div>
       <div className="grid min-w-0 gap-1">
@@ -301,6 +470,49 @@ export function DeviceFilesTool(
           </div>
         </div>
       )}
+      {mode === "create" && (
+        <div className="grid min-w-0 gap-1">
+          {createSource?.kind === "browser" && (
+            <input
+              type="file"
+              hidden
+              ref={fileInput}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.item(0);
+                event.currentTarget.value = "";
+                if (file && !busy && canUse) {
+                  setSource(file);
+                  setReport(undefined);
+                }
+              }}
+            />
+          )}
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p>{t("workbench.deviceFiles.source")}</p>
+            <Button
+              type="button"
+              variant="outline"
+              aria-disabled={busy || !canUse || undefined}
+              onClick={chooseSource}
+            >
+              {t("workbench.tools.selectSource")}
+            </Button>
+          </div>
+          {source && (
+            <p className="min-w-0 wrap-anywhere" role="status">
+              {source.name}
+              {sourceLength !== undefined &&
+                ` · ${formatByteSize(String(sourceLength))}`}
+            </p>
+          )}
+          <p className="text-muted-foreground">
+            {t("workbench.deviceFiles.createHint")}
+          </p>
+          {source && !validSourceLength && (
+            <p role="alert">{t("workbench.deviceFiles.sourceLimit")}</p>
+          )}
+        </div>
+      )}
       {path && !validPath && (
         <p role="status">{t("workbench.deviceFiles.invalidPath")}</p>
       )}
@@ -320,25 +532,7 @@ export function DeviceFilesTool(
         {t("workbench.deviceFiles.idle")}
       </label>
       {!canUse && <p role="status">{t("workbench.deviceFiles.unavailable")}</p>}
-      {work.error && <p role="alert">{work.error}</p>}
-      {operation && (active || !report) && (
-        <p role="status">
-          {operation.error
-            ? operationText.failure(operation.error.code)
-            : operationText.states[operation.state]}
-        </p>
-      )}
-      {current?.kind === "failed" && (
-        <p role="alert">
-          {operationText.failure(current.errorCode)}{" "}
-          {t(`workbench.deviceFiles.command.${current.commandStatus}`)}{" "}
-          {t(
-            current.consoleRestored
-              ? "workbench.deviceFiles.restored"
-              : "workbench.deviceFiles.consoleUnknown",
-          )}
-        </p>
-      )}
+      {mode !== "create" && feedback}
       {current?.kind === "directory" &&
         (current.entries.length ? (
           <ul className="divide-y border-y">
@@ -393,6 +587,7 @@ export function DeviceFilesTool(
         </div>
       )}
       <div className="workbench-tool-footer">
+        {mode === "create" && feedback}
         {next && (
           <Button
             type="button"
@@ -417,7 +612,7 @@ export function DeviceFilesTool(
         >
           {label}
         </Button>
-        {operation && active && (
+        {operation && active && operation.actionId !== deviceFilesCreate && (
           <OperationActions
             operation={operation}
             watchActions={host.watchActions}

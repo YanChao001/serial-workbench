@@ -1615,6 +1615,18 @@ export const en = {
   "workbench.deviceFiles.fileRange": "File range",
   "workbench.deviceFiles.list": "List directory",
   "workbench.deviceFiles.read": "Read file",
+  "workbench.deviceFiles.newFile": "Create",
+  "workbench.deviceFiles.create": "Create device file",
+  "workbench.deviceFiles.source": "Local source file",
+  "workbench.deviceFiles.createHint": "Up to 4 KiB. Existing files are kept.",
+  "workbench.deviceFiles.sourceLimit": "Choose a file of 4 KiB or less.",
+  "workbench.deviceFiles.create.created": "Created and verified {bytes}.",
+  "workbench.deviceFiles.create.conflict":
+    "That device path already exists. Choose a new destination.",
+  "workbench.deviceFiles.create.unsupported":
+    "MicroPython could not confirm that this mount supports exclusive creation.",
+  "workbench.deviceFiles.create.unverified":
+    "The write could not be verified. Read the device path before trying again.",
   "workbench.deviceFiles.path": "Device path",
   "workbench.deviceFiles.parent": "Parent",
   "workbench.deviceFiles.offset": "Byte offset",
