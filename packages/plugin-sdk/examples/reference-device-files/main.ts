@@ -10,6 +10,7 @@ import {
 } from "../reference-file-protocol/session.ts";
 import {
   createMicroPythonFile,
+  deleteMicroPythonFile,
   listMicroPythonDirectory,
   readMicroPythonFile,
 } from "./micropython.ts";
@@ -18,6 +19,7 @@ export const listDeviceDirectory =
   "swb.reference.device-files.micropython.list";
 export const readDeviceFile = "swb.reference.device-files.micropython.read";
 export const createDeviceFile = "swb.reference.device-files.micropython.create";
+export const deleteDeviceFile = "swb.reference.device-files.micropython.delete";
 
 async function currentInput(
   task: NodeTaskContext,
@@ -67,6 +69,8 @@ async function run(
     offset,
     length,
     bytesBase64,
+    confirmedPath,
+    soleWriterConfirmed,
   } = call.params;
   if (
     target.kind !== "session" ||
@@ -79,6 +83,13 @@ async function run(
   )
     throw new Error(
       "MicroPython file access requires a confirmed idle console and a stream cursor",
+    );
+  if (
+    call.actionId === deleteDeviceFile &&
+    (path === "/" || confirmedPath !== path || soleWriterConfirmed !== true)
+  )
+    throw new Error(
+      "Confirm the named file and stop other device file writers before deleting",
     );
   const session: Session = {
     ...target,
@@ -111,6 +122,8 @@ async function run(
         return readMicroPythonFile(channel, task.signal, path, offset, length);
       if (call.actionId === createDeviceFile && typeof bytesBase64 === "string")
         return createMicroPythonFile(channel, task.signal, path, bytesBase64);
+      if (call.actionId === deleteDeviceFile)
+        return deleteMicroPythonFile(channel, task.signal, path);
       throw new Error("Invalid MicroPython file request");
     },
     call.expectedRevision,
@@ -121,5 +134,6 @@ export const register: NodeRegister = (context) => {
   context.actions.register(listDeviceDirectory, run);
   context.actions.register(readDeviceFile, run);
   context.actions.register(createDeviceFile, run);
+  context.actions.register(deleteDeviceFile, run);
   return () => undefined;
 };

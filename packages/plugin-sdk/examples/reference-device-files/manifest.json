@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.device-files",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "MicroPython Device Files",
-  "description": "Browse, read, and create files from a confirmed idle MicroPython console",
+  "description": "Browse, read, create, and delete files from a confirmed idle MicroPython console",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE"],
   "hostProtocolVersion": "0.1",
@@ -341,6 +341,112 @@
                 },
                 "status": {
                   "enum": ["conflict", "unsupported", "unverified"]
+                }
+              },
+              "required": ["outcome", "console", "path", "status"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "enum": [
+                    "MICROPYTHON_REPL_TIMEOUT",
+                    "MICROPYTHON_REPL_INVALID",
+                    "MICROPYTHON_REPL_LIMIT",
+                    "MICROPYTHON_FILE_ERROR"
+                  ]
+                },
+                "commandStatus": {
+                  "enum": ["not_sent", "unconfirmed", "accepted"]
+                },
+                "console": {
+                  "enum": ["restored", "unconfirmed"]
+                }
+              },
+              "required": ["outcome", "errorCode", "commandStatus", "console"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "none",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "deviceFiles"
+        }
+      },
+      {
+        "actionId": "swb.reference.device-files.micropython.delete",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "idleConfirmed": {
+              "const": true
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^/"
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "confirmedPath": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^/"
+            },
+            "soleWriterConfirmed": {
+              "const": true
+            }
+          },
+          "required": [
+            "idleConfirmed",
+            "path",
+            "startEventSeq",
+            "confirmedPath",
+            "soleWriterConfirmed"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "console": {
+                  "const": "restored"
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "pattern": "^/"
+                },
+                "status": {
+                  "enum": [
+                    "deleted",
+                    "missing",
+                    "not_file",
+                    "invalid_path",
+                    "unsupported",
+                    "unverified"
+                  ]
                 }
               },
               "required": ["outcome", "console", "path", "status"],

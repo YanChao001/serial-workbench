@@ -11,12 +11,13 @@ const PACKAGE: &str = "swb.reference.device-files";
 const LIST: &str = "swb.reference.device-files.micropython.list";
 const READ: &str = "swb.reference.device-files.micropython.read";
 const CREATE: &str = "swb.reference.device-files.micropython.create";
+const DELETE: &str = "swb.reference.device-files.micropython.delete";
 const RAW_PROMPT: &[u8] = b"\r\nraw REPL; CTRL-B to exit\r\n>";
 const FRIENDLY_PROMPT: &[u8] = b"\r\nMicroPython v1.29.0 on independent test peer\r\n>>> ";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Requires the bundled device-files reference and SWB_NODE_RUNTIME_TEST_ROOT"]
-async fn native_node_market_micropython_browses_and_creates_on_an_independent_peer() {
+async fn native_node_market_micropython_file_operations_use_an_independent_peer() {
     let peer = Peer::new();
     let fixture = Fixture::connected(
         vec![
@@ -40,7 +41,7 @@ async fn native_node_market_micropython_browses_and_creates_on_an_independent_pe
 async fn install(fixture: &Fixture) -> Digest {
     fixture.approve_test_source().await;
     let compiled =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/device-files-create/main.mjs");
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/device-files-delete/main.mjs");
     let files = std::collections::BTreeMap::from([
         (
             "dist/main.mjs".into(),
@@ -275,9 +276,64 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
         );
     }
 
-    let uncertain = fixture.invoke(client, fixture.call(client, &session, READ, json!({
-        "idleConfirmed":true,"path":"/flash/a.bin","startEventSeq":cursor(fixture,&raw,&session).await,
-        "offset":0,"length":4,
+    let no_exclusive_writer = client
+        .request(RpcRequest::Invoke(fixture.call(
+            client,
+            &session,
+            DELETE,
+            json!({
+                "idleConfirmed":true,"path":create_path,
+                "startEventSeq":cursor(fixture,&raw,&session).await,
+                "confirmedPath":create_path,"soleWriterConfirmed":false,
+            }),
+        )))
+        .await
+        .unwrap();
+    assert!(matches!(no_exclusive_writer, RpcReply::Failure { .. }));
+    assert_eq!(peer.probe.writes.lock().unwrap().len(), next);
+
+    let wrong_target = fixture.invoke(client, fixture.call(client, &session, DELETE, json!({
+        "idleConfirmed":true,"path":create_path,"startEventSeq":cursor(fixture,&raw,&session).await,
+        "confirmedPath":"/flash/other.bin","soleWriterConfirmed":true,
+    }))).await;
+    let wrong_target = fixture.wait(client, &wrong_target.operation_id).await;
+    assert_eq!(
+        wrong_target.state,
+        OperationState::Failed,
+        "{wrong_target:?}"
+    );
+    assert_eq!(peer.probe.writes.lock().unwrap().len(), next);
+
+    for (wire, status) in [
+        (b"OKD\r\n\x04\x04>".as_slice(), "deleted"),
+        (b"OKM\r\n\x04\x04>".as_slice(), "missing"),
+    ] {
+        let deletion = fixture.invoke(client, fixture.call(client, &session, DELETE, json!({
+            "idleConfirmed":true,"path":create_path,"startEventSeq":cursor(fixture,&raw,&session).await,
+            "confirmedPath":create_path,"soleWriterConfirmed":true,
+        }))).await;
+        assert_eq!(peer.received(next).await, [1]);
+        peer.send(RAW_PROMPT);
+        let (after_delete, program) = command(peer, next + 1).await;
+        assert_eq!(program.matches("fs.remove(relative)").count(), 1);
+        assert!(program.contains("mode = fs.stat(relative)[0]"));
+        assert!(program.contains("current is not fs"));
+        assert!(!program.contains("rmdir") && !program.contains("rename"));
+        peer.send(wire);
+        assert_eq!(peer.received(after_delete).await, [2]);
+        next = after_delete + 1;
+        peer.send(FRIENDLY_PROMPT);
+        let operation = fixture.wait(client, &deletion.operation_id).await;
+        assert_eq!(operation.state, OperationState::Succeeded, "{operation:?}");
+        assert_eq!(
+            fixture.result_on_raw(client, &raw, &operation).await,
+            json!({"outcome":"completed","console":"restored","path":create_path,"status":status}),
+        );
+    }
+
+    let uncertain = fixture.invoke(client, fixture.call(client, &session, DELETE, json!({
+        "idleConfirmed":true,"path":create_path,"startEventSeq":cursor(fixture,&raw,&session).await,
+        "confirmedPath":create_path,"soleWriterConfirmed":true,
     }))).await;
     assert_eq!(peer.received(next).await, [1]);
     peer.send(RAW_PROMPT);
@@ -294,7 +350,7 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
     );
     assert_eq!(peer.probe.writes.lock().unwrap().len(), after_command);
     println!(
-        "micropython_device_files archive={archive} entries=2 next_ordinal=4 bytes=0004ff0a historical_banner_ignored=true idle_required=true created_bytes=4 create_conflict=true unknown_ack_did_not_retry=true"
+        "micropython_device_files archive={archive} entries=2 next_ordinal=4 bytes=0004ff0a historical_banner_ignored=true idle_required=true created_bytes=4 create_conflict=true delete_confirmed=true absent_before_retry=true sole_writer_required=true different_confirmation_no_tx=true unknown_ack_did_not_retry=true"
     );
 }
 

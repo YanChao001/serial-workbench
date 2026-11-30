@@ -18,9 +18,33 @@ class VfsFat:
         self.calls = []
 
     def stat(self, path):
+        parent = self.relative.rpartition("/")[0] or "/"
+        if path == parent:
+            self.calls.append("stat parent")
+            if self.fault == "missing parent":
+                raise OSError(errno.ENOENT, "parent removed")
+            return self.target.parent.stat()
         assert path == self.relative
         self.calls.append("stat")
+        if self.fault == "verify deletion" and "remove" in self.calls:
+            raise OSError(errno.EIO, "device fault during confirmation")
         return self.target.stat()
+
+    def remove(self, path):
+        assert path == self.relative
+        self.calls.append("remove")
+        if self.fault == "readonly":
+            raise OSError(errno.EROFS, "read-only filesystem")
+        if self.fault == "denied":
+            raise OSError(errno.EACCES, "file permissions changed")
+        if self.target.is_dir():
+            self.target.rmdir()
+        else:
+            self.target.unlink()
+        if self.fault == "recreated":
+            self.target.write_bytes(b"replacement")
+        if self.fault == "remove after unlink":
+            raise OSError(errno.EIO, "device fault while syncing deletion")
 
     def open(self, path, mode):
         assert path == self.relative
@@ -58,6 +82,7 @@ class UnverifiedVfs:
         raise AssertionError("Unsupported VFS was touched")
 
     open = stat
+    remove = stat
 
 
 class Stream:
@@ -93,7 +118,7 @@ def run(program, mount):
     return console.getvalue().strip()
 
 
-def verify(program, empty, mount_path, directory):
+def verify_create(program, empty, mount_path, directory):
     data = bytes((0, 4, 255, 10))
     for index, backend in enumerate((VfsFat, VfsLfs1, VfsLfs2)):
         target = directory / str(index)
@@ -135,7 +160,64 @@ def verify(program, empty, mount_path, directory):
         assert fs.calls.count("rb") == (1 if fault == "readback" else 0), fault
 
 
+def verify_delete(program, mount_path, alias, directory):
+    sibling = directory / "sibling"
+    sibling.write_bytes(b"keep")
+    for index, backend in enumerate((VfsFat, VfsLfs1, VfsLfs2)):
+        target = directory / f"deletion-{index}"
+        target.write_bytes(b"remove")
+        fs = backend(target)
+        assert run(program, lambda: [(fs, "/flash")]) == "D"
+        assert fs.calls == ["stat", "remove", "stat", "stat parent"]
+        assert not target.exists() and sibling.read_bytes() == b"keep"
+        fs.calls.clear()
+        assert run(program, lambda: [(fs, "/flash")]) == "M"
+        assert fs.calls == ["stat", "stat parent"]
+        target.mkdir()
+        fs.calls.clear()
+        assert run(program, lambda: [(fs, "/flash")]) == "N"
+        assert fs.calls == ["stat"] and target.is_dir()
+        assert run(mount_path, lambda: [(fs, "/flash")]) == "N"
+        assert fs.calls == ["stat"]
+
+    target = directory / "alias"
+    target.write_bytes(b"keep")
+    fs = VfsFat(target, relative="/new.bin.")
+    assert run(alias, lambda: [(fs, "/flash")]) == "P"
+    assert fs.calls == [] and target.read_bytes() == b"keep"
+    assert run(program, lambda: [(UnverifiedVfs(), "/flash")]) == "S"
+
+    for fault, contents in (
+        ("readonly", b"remove"),
+        ("denied", b"remove"),
+        ("remove after unlink", None),
+        ("verify deletion", None),
+        ("missing parent", None),
+        ("recreated", b"replacement"),
+    ):
+        target = directory / fault
+        target.write_bytes(b"remove")
+        fs = VfsLfs2(target, fault)
+        assert run(program, lambda: [(fs, "/flash")]) == "U", fault
+        assert fs.calls.count("remove") == 1, fault
+        if contents is None:
+            assert not target.exists(), fault
+        else:
+            assert target.read_bytes() == contents, fault
+
+    original = directory / "before remount"
+    original.write_bytes(b"remove")
+    original_fs = VfsLfs2(original)
+    replacement = VfsLfs2(sibling)
+    mounts = iter(([(original_fs, "/flash")], [(replacement, "/flash")]))
+    assert run(program, lambda: next(mounts)) == "U"
+    assert original_fs.calls == ["stat", "remove"]
+    assert replacement.calls == [] and sibling.read_bytes() == b"keep"
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
-        verify(*json.load(sys.stdin), Path(directory))
+        programs = json.load(sys.stdin)
+        verify_create(*programs[:3], Path(directory))
+        verify_delete(*programs[3:], Path(directory))
     print("isolated generated-program checks passed")
