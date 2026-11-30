@@ -5,7 +5,9 @@ title: "fix: "
 labels: ["bug"]
 ---
 
-<!-- 漏洞或凭据泄露按 SECURITY.md 私密报告。日志采集见 docs/development.md#排障与清理。 -->
+漏洞或凭据泄露请通过私密渠道报告。 [安全报告方式](https://github.com/YanChao001/serial-workbench/blob/main/SECURITY.md)
+
+<!-- 日志采集见 docs/development.md#排障与清理。 -->
 
 ## 现象与期望
 

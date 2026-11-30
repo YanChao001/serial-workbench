@@ -15,7 +15,7 @@
 
 ## 原生桌面
 
-按[桌面边界](./testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`，再用 `pnpm test:e2e --interactive --skip-build` 执行 `e2e/specs/`。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../e2e/run.mjs)
+按[桌面边界](./testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。签名参考包、接管与双 Host 由本文各专项参数选择。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../e2e/run.mjs)
 
 Windows 测试应用在初始化 WebView 前加入自己的 Job，runner 通过独立 profile 收据核对 PID 并按持有的进程句柄停止应用。应用退出关闭 Job 并回收子进程。启动失败或回收未知时保留现场。 [进程管理](../e2e/process.mjs)
 
@@ -44,9 +44,9 @@ HTTP 用例以实际 Virtual Echo 核对获准的写入、同一请求重试、�
 
 ### 配对浏览器
 
-配对浏览器定向验证先运行 `pnpm build`，用 `cargo build --locked -p serial-workbench-host -p serial-workbench-cli -p serial-workbench-mcp --bins` 准备同源程序，再运行 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP>`。脚本经本机继承管道启动独立 Host，显式授权临时浏览器身份。无头 Chromium 验证错码拒绝、虚拟串口回显、保存布局及刷新后的会话代次，CLI 对照工作区与共享设置。传入 MCP 程序时，同一场景用两组命名身份和两个窗口复验跟随范围、查询轮询、暂停及草稿保留。实际设备查询在草稿编辑期间等待，离开输入框后只在绑定窗口打开目录指定面板，查询轮询不重新打开。暂停期间从实际 MCP 发送并经 Virtual Echo 回显。浏览器发起接管后从 CLI 核对等待确认的客户端与串口。关闭请求窗口后核对清理及原写入权。失败时 WebSocket 诊断记录消息类型、动作和结果码。
+配对浏览器定向验证先运行 `pnpm exec playwright install --only-shell chromium` 和 `pnpm e2e:build --with-node-runtime`。从 `src-tauri/target/e2e/build.json` 的 `components` 取同候选的 Host、CLI、MCP 路径，保留 Host 相邻的固定 Node 资源布局。该构建也为 macOS Host 设置匹配的运行时镜像。用当前构建生成的 `dist/`，运行 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP>`。脚本包含签名规则、命令序列及首方 TCP 注册检查。脚本经本机继承管道启动独立 Host，显式授权临时浏览器身份。无头 Chromium 验证错码拒绝、虚拟串口回显、保存布局及刷新后的会话代次，CLI 对照工作区与共享设置。传入 MCP 程序时，同一场景用两组命名身份和两个窗口复验跟随范围、查询轮询、暂停及草稿保留。实际设备查询在草稿编辑期间等待，离开输入框后只在绑定窗口打开目录指定面板，查询轮询不重新打开。暂停期间从实际 MCP 发送并经 Virtual Echo 回显。浏览器发起接管后从 CLI 核对等待确认的客户端与串口。关闭请求窗口后核对清理及原写入权。失败时 WebSocket 诊断记录消息类型、动作和结果码。
 
-签名终端使用同源正式工作台资源、签名归档与固定 Node。在无头 Chromium 配对只读身份后，从「插件」页打开实际签名终端。设置 `SWB_TEST_BROWSER_ASSETS` 为 `dist/`、`SWB_TEST_BROWSER_NODE_BIN` 为固定 Node 程序、`SWB_TEST_SIGNED_TERMINAL_RECEIPT` 为签名收据、`SWB_NODE_RUNTIME_TEST_ROOT` 为准备好的 runtime 目录、`SWB_TEST_BROWSER_TERMINAL_OUTPUT` 为新的证据目录。使用绝对路径，运行 `cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_opens_and_retires_a_signed_terminal_view -- --ignored --nocapture`。测试核对包摘要、opaque frame、实际 Virtual Echo 的原始回显、关页后焦点和读取者回收、重开补读、实测撤销执行信任和原会话继续运行。浏览器签名终端支持相对路径的预构建普通脚本和样式。
+签名终端使用同源正式工作台资源、签名归档与固定 Node，并按上文先安装 Chromium headless shell。在无头 Chromium 配对只读身份后，从「插件」页打开实际签名终端。设置 `SWB_TEST_BROWSER_ASSETS` 为 `dist/`、`SWB_TEST_BROWSER_NODE_BIN` 为固定 Node 程序、`SWB_TEST_SIGNED_TERMINAL_RECEIPT` 为签名收据、`SWB_NODE_RUNTIME_TEST_ROOT` 为准备好的 runtime 目录、`SWB_TEST_BROWSER_TERMINAL_OUTPUT` 为新的证据目录。使用绝对路径，运行 `cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_opens_and_retires_a_signed_terminal_view -- --ignored --nocapture`。测试核对包摘要、opaque frame、实际 Virtual Echo 的原始回显、关页后焦点和读取者回收、重开补读、实测撤销执行信任和原会话继续运行。浏览器签名终端支持相对路径的预构建普通脚本和样式。
 
 签名图表复用同一配对夹具。按[后台采样](#图表参考包后台采样)准备签名图表与固定 Node，另设 `SWB_TEST_SIGNED_CHART_RECEIPT` 和新的 `SWB_TEST_BROWSER_CHART_OUTPUT` 绝对路径，运行 `cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_reads_and_retires_a_signed_chart_view -- --ignored --nocapture`。用已签名的视图接收 Virtual Echo 派生样本，核对专属 Raw 页面确认、关页后采样继续并重开补读、浏览器与本机 Host 的样本及源字节范围一致。最后撤销执行信任，检查旧视图释放且原工作台连接与串口会话仍可用。
 
@@ -63,13 +63,13 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/builtin.ts --bund
 pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle --format=iife --minify --charset=utf8 --legal-comments=none --outfile=.cache/builtin-chart/view.js
 ```
 
-已运行的 Host 用 `cargo test --locked -p serial-workbench-host --test browser_pairing` 验证本机配对、只读授权、撤销和接管。撤销后确认两个浏览器连接关闭，再在同一串口会话核对桌面发送的终态。接管用实际 WebSocket 发起，核对浏览器不能自行批准，拒绝及断开后原写入权保留，批准后只有所选 MCP 失去当前串口写入权。桌面设置的无头用例为 `pnpm test:ui e2e/browser/browser-access.spec.ts --workers=1`，验证配对与停用、窄窗口和焦点，以及明确显示端口和客户端后传递当前确认编号。正式桌面验收从实际设置页生成配对码，用该候选安装资源打开浏览器，再从真实桌面窗口确认浏览器发起的接管。
+`cargo test --locked -p serial-workbench-host --test browser_pairing` 启动独立测试 Host 与 profile，验证本机配对、只读授权、撤销和接管。撤销后确认两个浏览器连接关闭，再在同一串口会话核对桌面发送的终态。接管用实际 WebSocket 发起，核对浏览器不能自行批准，拒绝及断开后原写入权保留，批准后只有所选 MCP 失去当前串口写入权。桌面设置的无头用例为 `pnpm test:ui e2e/browser/browser-access.spec.ts --workers=1`，验证配对与停用、窄窗口和焦点，以及明确显示端口和客户端后传递当前确认编号。正式桌面验收从实际设置页生成配对码，用该候选安装资源打开浏览器，再从真实桌面窗口确认浏览器发起的接管。
 
 Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless shell 后运行 `pnpm test:e2e --interactive --skip-build --browser-takeover`。本机只在独立环境或约定的前台时段运行。原生设置页选「查看与操作」并生成配对码，无头 Chromium 使用该入口及实际资源加入。原生确认后检查浏览器收到终态、所选 MCP 失去写入权及另一客户端仍可发送。关闭浏览器访问后核对连接退出和原会话的真实回显。`artifacts/e2e/browser-takeover-*` 保留同源构建收据、原生确认截图、权限与会话结果及日志，截图隐藏配对码。
 
 ### 真实配对工作台专项
 
-在独立环境从仓库根运行 `pnpm exec playwright install --only-shell chromium` 和 `pnpm build:web`。这些用例用 `dist-web/` 启动隔离 Host，再从无头 Chromium 实际配对。按所验场景把表中的输出变量指向新的绝对目录。字符映射还需按[签名运行时与 SDK](#签名运行时与-sdk)准备固定 Node，并设置 `SWB_NODE_RUNTIME_TEST_ROOT`。
+在独立环境从仓库根运行 `pnpm exec playwright install --only-shell chromium` 和 `pnpm build:web`。这些用例用 `dist-web/` 启动隔离 Host，再从无头 Chromium 实际配对。按所验场景把表中的输出变量指向新的绝对目录。字符映射和 MicroPython 设备文件需按签名运行时专项准备固定 Node，并设置 `SWB_NODE_RUNTIME_TEST_ROOT`。运行 MicroPython 用例前还需构建其独立签名入口。 [签名运行时与 SDK](#签名运行时与-sdk) · [设备文件配对准备](#micropython-设备文件真实配对xfer-06)
 
 | 场景                                             | 输出变量                               | 通过时的非空收据                              |
 | ------------------------------------------------ | -------------------------------------- | --------------------------------------------- |
@@ -149,7 +149,7 @@ cargo test --locked -p serial-workbench-host --lib native_node_ -- --ignored --t
 
 前者经签名包安装、确认、启用运行实际处理器；后者覆盖撤权与提交竞态、恢复、父子任务、worker 故障、结果访问与 Raw/Capture 连续性。macOS 另跑 `cargo test --locked -p serial-workbench-host --lib native_macos_ -- --ignored --test-threads=1` 核验监护和实际退出。逻辑时钟推进、取消 ACK 与 OS 进程退出是不同证据。
 
-托管定向复测启用 `runtime_preflight` 并选择单一 `runtime_preflight_target`。`runtime_preflight_suite=host-ipc` 运行派生、Raw、Host 和 Node 自动恢复；`macos-signature` 在所选 macOS 架构运行已复现失败的后台用例及原生安装布局与启动故障。默认 `all` 运行完整运行时专项。里程碑仍用同一候选的完整四目标工作流验收。
+托管定向复测启用 `runtime_preflight` 并选择单一 `runtime_preflight_target`。`runtime_preflight_suite=host-ipc` 运行派生、Raw、Host 和 Node 自动恢复；`macos-signature` 在所选 macOS 架构运行已复现失败的后台用例及原生安装布局与启动故障。默认 `all` 执行基础运行时检查。安装布局、Windows 安装器与更新、Linux／macOS 离线安装及 macOS 签名诊断各用独立 suite。`runtime_preflight` 与 `native_preflight` 互斥。里程碑仍用同一候选的完整四目标工作流验收。
 
 任务 Raw 专项使用同一原生资源根。测试持续接收 Virtual 数据，在后端准备页后暂缓交付，并核对四个 Raw 名额用满时的控制回执、取消、内存释放与录制回放。
 
@@ -174,6 +174,8 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 ### 宿主市场目录与归档（FUT-07）
 
 从仓库根运行 `cargo test --locked -p serial-workbench-host --test marketplace`。初始化 `marketplace/` 并将固定 Node 26.13.0 放到 `PATH` 后，用 `-- --include-ignored` 同时运行独立市场签发互通。测试使用隔离 Host 存储和临时目录，不需要公网服务。核对签名覆盖原始字节、目录身份与公钥、有效期、序号并发和重启后的回退拒绝。搜索核对兼容版本顺序、中文与全角检索、评分时间和公开讨论出处。
+
+下方 Windows 市场结果为历史候选证据，本机 `.cache/` 日志供原环境复查，集成候选的交付记录见 PR #126。 [交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
 
 Windows 的归档用例核对来源未获认可及已撤销时拒绝、归档字节变化及清单版本不符时拒绝、同源相容升级继承启用和执行信任、扩张用途后要求重新确认。独立市场使用固定 Node 的五项检查也通过。Host 初次归档集成日志在 `.cache/host-marketplace/windows-host-upgrade.log`。
 
@@ -287,7 +289,7 @@ Windows 四目标桌面作业和 Windows 原生预检各用真实系统对话框
 
 ### 图表参考包后台采样
 
-执行 `pnpm plugin-sdk:fixture`。图表后台编译为单个入口，签名归档从该文件读取 `dist/main.mjs`。复用独立的 32 字节 Ed25519 测试种子和已准备的固定 Node。将签名 stdout 保存为收据，并把 `SWB_TEST_SIGNED_CHART_RECEIPT` 设为其绝对路径。`SWB_TEST_CLI_BIN` 和 `SWB_TEST_MCP_BIN` 分别指向同源 CLI 和 MCP 程序。
+先按终端参考包步骤运行 `pnpm build` 并构建同源 CLI 和 MCP，再执行 `pnpm plugin-sdk:fixture`。图表后台编译为单个入口，签名归档从该文件读取 `dist/main.mjs`。复用独立的 32 字节 Ed25519 测试种子和已准备的固定 Node。将签名 stdout 保存为收据，并把 `SWB_TEST_SIGNED_CHART_RECEIPT` 设为其绝对路径。`SWB_TEST_CLI_BIN` 和 `SWB_TEST_MCP_BIN` 分别指向同源 CLI 和 MCP 程序。
 
 ```sh
 cargo run --locked -p serial-workbench-host --example sign_reference_chart -- .cache/plugin-sdk/examples/reference-chart/main.js <测试种子文件> <新ZIP绝对路径> chart-reference local-acceptance
@@ -304,7 +306,7 @@ pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts
 
 ### 自动化参考包后台应答
 
-执行 `pnpm plugin-sdk:fixture`，复用独立的 32 字节 Ed25519 测试种子和已准备的固定 Node。把签名 stdout 保存为收据，将 `SWB_TEST_SIGNED_AUTOMATION_RECEIPT` 设为其绝对路径。`SWB_TEST_CLI_BIN` 和 `SWB_TEST_MCP_BIN` 分别指向同源 CLI 和 MCP 程序。
+先按终端参考包步骤运行 `pnpm build` 并构建同源 CLI 和 MCP，再执行 `pnpm plugin-sdk:fixture`。复用独立的 32 字节 Ed25519 测试种子和已准备的固定 Node。把签名 stdout 保存为收据，将 `SWB_TEST_SIGNED_AUTOMATION_RECEIPT` 设为其绝对路径。`SWB_TEST_CLI_BIN` 和 `SWB_TEST_MCP_BIN` 分别指向同源 CLI 和 MCP 程序。
 
 ```sh
 cargo run --locked -p serial-workbench-host --example sign_reference_automation -- .cache/plugin-sdk/examples/reference-automation/main.js <测试种子文件> <新ZIP绝对路径> automation-reference local-acceptance
@@ -317,7 +319,7 @@ cargo test --locked -p serial-workbench --lib native_automation_uses_exact_respo
 
 长脚本用同一签名包与运行时执行 `cargo test --locked -p serial-workbench --lib native_automation_long_script_survives_caller_disconnect_and_settles_workers -- --ignored --nocapture`。实际 MCP 以独立模式接纳六轮脚本，关停发起进程后观察任务进度继续推进，重新连接后通过 MCP 和 CLI 读回同一结果。第二次运行在观察到首轮完成且 worker 仍存活时提交取消，分别核对接纳与终态、未提交后续子项、worker 实际退出以及录制的原始字节和会话代次。
 
-完整四目标 CI 的原生 runtime 验收步骤使用每个目标实际安装布局，构建、签名并运行终端、图表和自动化三个参考包的无窗口用例。产物分别保留在 `artifacts/reference-terminal`、`artifacts/reference-chart` 与 `artifacts/reference-automation`。各平台的原生窗口和实际离线安装遵循阶段出口另行验收。
+完整四目标 CI 的原生 runtime 验收步骤使用每个目标实际安装布局，构建、签名并运行终端、图表、自动化和 MDF4 四个参考包的无窗口用例。产物分别保留在 `artifacts/reference-terminal`、`artifacts/reference-chart`、`artifacts/reference-automation` 和 `artifacts/reference-mdf4`。各平台的原生窗口和实际离线安装遵循阶段出口另行验收。
 
 ### 命令序列（IO-10）
 
@@ -875,6 +877,8 @@ pnpm exec vitest run src/features/workbench/uart-waveform-tool.test.tsx
 pnpm test:ui e2e/browser/uart-waveform.spec.ts
 ```
 
+下方 UART 结果保留各候选的历史记录，本机 `.cache/` 指向原环境收据。后续主线闭环及候选摘要见本节末尾的交付 PR。
+
 Windows 前一轮签名 Host 专项 2 项通过，覆盖 M3 金样回归及实际安装、显式批准后的参考归档。VCD 解得 `0x53`、有效偶校验、位中心 `8` 和 `108`、BREAK `115..247`，采样 CSV 解得 `0x53`、原始范围 `9007199254740998..9007199254741158`，倒序 CSV 得到拒绝。该参考归档 SHA-256 为 `c6ce217567fd5e4928f3d867f82662e6f1ced20b5e2cdab5dd73ad06820b33c9`。加入首方归档后固定 Node 专项 11 项通过，覆盖当前归档与重建入口摘要、超过安全整数的大样本、双向金样、非整数倍时钟、校验、BREAK、缺口和分页。日志放在 `.cache/uart-waveform/`。
 
 追加 [sigrok 原始采样与来源](../scripts/test-fixtures/uart/README.md) 后，固定 Node 专项 14 项通过。ChronoVu LA8 在 1 MHz 下采集 115200 baud 的 8E1 和 8N1。转换前保留每个原样本，VCD 和数字 CSV 解码后逐位对照原电平与索引。8E1 的 56 字节和 8N1 的 41 个完整字节均与 sigrok 基准一致。2 MHz 双路捕获共核对 9 个完整 RX 字节、7 个完整 TX 字节与重叠区间。8N1 和双路捕获分别在 `[3564,3650)`、`[1617,1786)` 保留末帧的位观察并标记截断。前两段也从内嵌 ZIP 取出已核对入口摘要的实际模块，在固定 Node 中复验。日志与源哈希收据位于 `.cache/uart-waveform/sigrok-hardware/`。
@@ -1416,6 +1420,7 @@ Modbus 主站和从站分别从 0.1.0 升到 0.1.1。通过 `pnpm plugin-sdk:fix
 百万行基准由两个需求共享。隔离 profile 使用实际 Host RPC、设备读取线程和录制服务。确定性输入以 `SWB0000001\n` 开始，每条含 11 字节，收到当前批次的已写水位后放行下一批。配对 Chromium 经工作台活动定位到实时会话，抽样核对尾条已出现在视口中。
 
 ```powershell
+pnpm exec playwright install --only-shell chromium
 pnpm build:web
 $env:SWB_MILLION_ROWS_OUTPUT = Join-Path (Get-Location).Path ('artifacts/million-row-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 cargo test --locked -p serial-workbench-host --test capture_api_host paired_browser_million_rows_search_scroll_and_record_together -- --ignored --nocapture --test-threads=1
@@ -1823,7 +1828,7 @@ Host 未换代时，收据记录新旧桌面的进程号及 Host 发现代次。
 
 隔离 Windows 环境中，准备 Tauri 的 NSIS 编译器缓存后运行 `pnpm test:installer --interactive`。暂存夹具嵌入生产入口，在新目录执行并核对套件文件。已含其他文件和命名不符的目录都必须拒绝，保留原文件和安装器副本。此场景不写入已安装程序和注册信息。
 
-M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环境验证 NSIS。将本轮发行候选的安装包和同源验收材料转移到环境中，记录 WebView2 的系统和当前用户注册信息、网络状态及安装前后的版本。断网状态下实际安装并首次启动，使用已安装的程序运行三个签名参考场景。记录系统版本、安装退出码、组件摘要、首次打开窗口及用例结果。M2 和 M3 验证 Windows 安装包内置的离线 Runtime、固定 Node 安装布局和软件参考场景。最低系统和正式发行签名按 M6 矩阵验收。 [Microsoft 离线部署](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
+M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环境验证 NSIS。将本轮发行候选的安装包和同源验收材料转移到环境中，记录 WebView2 的系统和当前用户注册信息、网络状态及安装前后的版本。断网状态下实际安装并首次启动，使用已安装的程序运行三个签名参考场景。记录系统版本、安装退出码、组件摘要、首次打开窗口及用例结果。历史 M2 和 M3 证据覆盖固定 Node 安装布局与软件参考场景。M6 离线候选须按运行时契约记录生效的 `offlineInstaller` 配置和安装包 SHA-256，再检查其包含的 WebView2 离线材料和实装结果。 [Windows 离线分发契约](./contracts/runtime-distribution.md#全新离线环境与-linux-libatomic)最低系统和正式发行签名按 M6 矩阵验收。 [Microsoft 离线部署](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
 
 Ubuntu x64 的实际 Debian 离线安装可在[手动 CI](../.github/workflows/ci.yml)选 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-offline-installer`。作业在线构建同源 `.deb` 和签名参考包，进入仅有停用 loopback 的隔离网络后执行 `dpkg --install`。无外网环境中以普通用户运行现有参考包用例。终端使用安装后的 Host、CLI 与 MCP，图表和自动化使用安装后的 runtime 和客户端。收据保留 `.deb` 与安装组件摘要、隔离观察、三个签名包签名回执和测试输出。此专项用于 T14 的 Ubuntu 离线软件验收，原生窗口、最低系统和发行安装器另行验收。
 

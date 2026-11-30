@@ -19,6 +19,8 @@ pnpm app:dev
 
 Use `pnpm dev` for a UI preview and `pnpm app:dev` for local devices. Set up [browser pairing](./docs/development.md#浏览器访问) in the desktop settings. See [startup and troubleshooting](./docs/development.md#环境与启动) for missing `dist` assets, prerequisites or a Host mismatch.
 
+To maintain the standalone marketplace catalog, run `git submodule update --init -- marketplace` from the repository root, then enter `marketplace/`. [Marketplace maintenance](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/README.md)
+
 Use `pnpm app:build` for installers and `pnpm app:portable` for the Windows portable package. See [build and release](./docs/development.md#构建与发布) for artifacts and signing.
 
 ## License and security

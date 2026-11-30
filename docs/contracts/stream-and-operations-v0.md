@@ -1,25 +1,25 @@
 # 流与操作 v0
 
-本文使用 [Host v0](./host-v0.md) 的 U64、Target、ObjectRef、Call、Query、Operation 与错误信封。所有新增字段遵守其编码规则；本文的范围/序号均是十进制字符串，区间统一左闭右开 `[start,end)`。
+本文使用 [Host 1.0](./host-v0.md) 的 U64、Target、ObjectRef、Call、Query、Operation 与错误信封。所有新增字段遵守其编码规则；本文的范围/序号均是十进制字符串，区间统一左闭右开 `[start,end)`。
 
 ## 会话与租约
 
 设备使用 `{hostId,deviceId}` 命名空间，Host 对实际物理设备建立一个持口锁和一个 sessionId。系统串口句柄由 Rust 持有；插件 TransportProvider 可持自身后端句柄，但逻辑连接、租约、TX 和关闭责任仍归 Host。两个客户端同时 `device.open`，Host 在同一锁下检查并打开一次：相同配置附着既有会话；不同配置返回 `CONFIGURATION_CONFLICT` 和可读的当前 revision，不能静默重配。标签克隆复制视图配置，同端口复用同一会话；仅脱离视图不会关闭连接。
 
-Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevision,state,configuration,readOnly,txGate,controlState,capabilities,lease?`。`state=closed|opening|open|disconnected|closing`；打开成功进入 open 并发布新 sessionEpoch，失败回 closed/disconnected 且保存稳定错误。连接重开先完成上代关闭/清线结算，再递增代次，不自动重放旧队列。`txGate=ready|configuration_pending|control_unknown|closing|disconnected`；gate 非 ready 拒绝新 TX。capabilities 按真实后端声明字段配置、信号、队列、drain、purge、有限 BREAK、流控、时间精度与报文语义；不支持的能力返回 UNSUPPORTED_CAPABILITY，不伪造成功。
+Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevision,state,configuration,readOnly,txGate,controlState,capabilities,reconnect?,lease?`。`state=closed|opening|open|disconnected|closing`；打开成功进入 open 并发布新 sessionEpoch，失败回 closed/disconnected 且保存稳定错误。连接重开先完成上代关闭/清线结算，再递增代次，不自动重放旧队列。`txGate=ready|configuration_pending|control_unknown|closing|disconnected`；gate 非 ready 拒绝新 TX。capabilities 按真实后端声明字段配置、信号、队列、drain、purge、有限 BREAK、流控、时间精度与报文语义；不支持的能力返回 UNSUPPORTED_CAPABILITY，不伪造成功。
 
 普通发送也经过仲裁，但无需独占持有整个观察会话。Host 为单次普通动作创建内部 `ordinary` 调度占用，确保一次 TX 提交的字节不与其他发送穿插；其余调用者只能观察/排队。显式租约类型为 `transaction`（发出至响应/超时全过程）、`exclusive`（传输/工具任务全过程）和 `file_protocol`（文件协议全过程）。显式租约彼此互斥，阻止普通 TX、配置和控制线插入。观察者和 reader 不获得写权。
 
 `Lease={leaseId,sessionId,sessionEpoch,actorId,ownerOperationId,kind,state,executionMode,expiresAtMonoNs}`，kind 为 `ordinary|transaction|exclusive|file_protocol`，state 为 `active|revoking|released|expired`。`expiresAtMonoNs` 是资源 Host 的单调时钟 U64，不可拿 A 的时钟比较 B 的期限。Lease 由 Host 创建，不能客户端自造。
 
-| 动作 ID            | params                                                   | 结果/语义                                                                       |
-| ------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `device.open`      | `configuration: SerialConfiguration`                     | `sessionId,sessionEpoch,revision,reused: boolean`；相同资源/config 并发只开一次 |
-| `session.close`    | 空对象                                                   | 等待句柄、在途写入及清线结算后返回最终 session 状态                             |
-| `lease.acquire`    | `kind: transaction\|exclusive\|file_protocol,ttlMs: U64` | Lease；需要 device.modify；目标 epoch 与 txGate 检查                            |
-| `lease.renew`      | `leaseId,ttlMs`                                          | 当前 Lease；只允许同 actor/owner 与 active 租约，不能续活已失效租约             |
-| `lease.release`    | `leaseId`                                                | 先结算在途工作，再 released；未完成清线不释放为可写                             |
-| `session.takeover` | `actorId,reason: user`                                   | 由有控制管理权限的用户操作，撤销指定 actor 对该会话的修改权并返回结算状态       |
+| 动作 ID            | params                                                               | 结果/语义                                                                                    |
+| ------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `device.open`      | `configuration: SerialConfiguration`，可选 `binding,transportParams` | `sessionId,sessionEpoch,revision,reused: boolean,recentError?`；相同资源/config 并发只开一次 |
+| `session.close`    | 空对象                                                               | 等待句柄、在途写入及清线结算后返回最终 session 状态                                          |
+| `lease.acquire`    | `kind: transaction\|exclusive\|file_protocol,ttlMs: U64`             | Lease；需要 device.modify；目标 epoch 与 txGate 检查                                         |
+| `lease.renew`      | `leaseId,ttlMs`                                                      | 当前 Lease；只允许同 actor/owner 与 active 租约，不能续活已失效租约                          |
+| `lease.release`    | `leaseId`                                                            | 先结算在途工作，再 released；未完成清线不释放为可写                                          |
+| `session.takeover` | `actorId,reason: user`                                               | 由有控制管理权限的用户操作，撤销指定 actor 对该会话的修改权并返回结算状态                    |
 
 接管撤销指定 actor 对该 session 代次的 `device.modify`，取消并等待其排队、执行和持租操作真实结算，其他 actor 的任务继续。接管按已认证的 actor 寻址。对于 LAN 转发身份，B 保留同一配对内的客户端级撤权，重连仍按该规则验权。B 可在共享操作权限内向该附着返回的 `clientId` 明确重新授权。重新获准后用新编号发起写入。重复提交已接纳的旧编号返回原回执。
 
@@ -68,7 +68,7 @@ RX payload 为 `{bytesBase64,byteStart,byteEnd,message?}`，区间是当前 sess
 
 TX 意图 `tx_intent` 的 payload 为 `{operationId,bytesBase64,byteStart,byteEnd}`。Host 在持久接纳 New 前预留发送队列、最终字节及结算元数据容量，预留不占 eventSeq 或 TX offset；仅 New 后立即提交最终意图。合法预留遇到源终止仍保存不可变意图与最终审计回执，但不能恢复源、旧 epoch 或 I/O 权限；失败或重复请求释放预留。只有意图按完整字节长度推进 TX 方向 offset。最终 `tx` 的 payload 为 [发送回执](#发送回执)，按 operationId 关联意图，保留同一最终字节和区间并取得自己的后续 eventSeq；它不再次推进 offset 或重复计入发送字节。接受范围可以是意图的子集，未知范围不伪装成已发送。意图和回执均为不可变源事件，晚到回执不覆盖原序号，未结算意图不阻塞后续 RX。方向各自计数，不跨 RX/TX 混用 offset。
 
-RawEvent 的源端 gap payload 为 `{reason,missingEventRange?,missingByteRange?,direction?,knownExtent}`。reason 为 `network_loss|backend_loss|purge|source_unknown`，表示源 Host 观察到的后端缺失或清空；range 均为 `{start,end}`，byte range 还带 `direction: rx|tx`；knownExtent 为 boolean。可确定范围必须填写；设备只报告溢出但丢失量不可知时 knownExtent=false，不捏造序号/字节数。这条 gap 自身拥有正常的源 eventSeq，不为未观察到的后端字节虚构 RawEvent。
+RawEvent 的源端 gap payload 为 `{reason,missingEventRange?,missingByteRange?,direction?,knownExtent}`。reason 为 `network_loss|backend_loss|purge|source_unknown|redacted`，表示源 Host 观察到的后端缺失、清空或按规则隐藏的 TX 区间；range 均为 `{start,end}`，byte range 还带 `direction: rx|tx`；knownExtent 为 boolean。可确定范围必须填写；设备只报告溢出但丢失量不可知时 knownExtent=false，不捏造序号/字节数。这条 gap 自身拥有正常的源 eventSeq，不为未观察到的后端字节虚构 RawEvent。
 
 读者丢失使用独立 `ReaderGap={hostId,instanceEpoch,sessionId,sessionEpoch,reason,missingEventRange,missingByteRanges?}`，reason 为 `reader_overflow|capture_overflow|capture_paused|network_loss`，描述该 reader/capture/转发副本未得到的源事件；missingEventRange 必填且精确，missingByteRanges 如已知则为 `{direction: rx|tx,start,end}[]`。TX 字节损失归属于丢失的意图；仅缺少最终回执时记录事件缺口，不重复记录意图字节损失。省略字节范围表示无法确定完整字节损失，空数组表示已知没有丢失 RX/TX 字节。ReaderGap 不含 eventSeq、配置 revision 或虚构源时间，不写入其他 reader 或源权威流。源端 RawEvent gap 与 ReaderGap 都要求解析器重置连续帧状态，不跨缺口拼帧。
 
@@ -80,7 +80,7 @@ Host 最多留存 32 条派生流，每条最多 64 个样本和 1 MiB 计账内
 
 `host.metrics` 的 `derived` 对象包含 `retained` 和 `reader`，均记录 `usedBytes`、`peakBytes`、`limitBytes`。留存字段按各流当前保留的样本预算合计，发布任务结束仍可留存样本，淘汰后当前占用下降。读页字段按实际并发输出租约计账，包含准备页与发送期间的预留。两项峰值按 Host 实例累计，以字节表示预算占用。新版 Host 在无派生数据时报告零占用和实际限额，客户端可接受旧快照省略整个 `derived` 对象。
 
-`stream.read` 使用 Query，params=`sessionId,sessionEpoch,startEventSeq,maxEvents,maxBytes`；结果=`events: RawEvent[],nextEventSeq,hasMore`，两个最大值 U64，hasMore 为 boolean。读取范围已不在保留历史时返回 CURSOR_EXPIRED 与可用的 captureRef，不把读者缺失伪装成源 RawEvent。`stream.subscribe` params=`scopeId,after: Cursor,queueBytes: U64,initialCreditBytes: U64,overflowPolicy: drop_with_gap|stop|flow_control`，返回 subscriptionId；沿用快照/游标规则与 Host maxReaderQueueBytes/maxBatchBytes。flow_control 只有后端支持且用户明确允许时启用，失败转 stop 并发布错误。每个 reader 的队列、游标、投递进度独立；一个 reader 丢弃不能推进另一 reader。GUI 通常 drop_with_gap，协议/capture 可 stop 或受许可流控。原始录制有独立写盘队列，慢视图不反压设备。控制、批量原始流、派生输出分别设有界队列，停止/状态通道保留独立容量，不能被原始流队列挤死。
+`stream.read` 使用 Query，params=`sessionId,sessionEpoch,startEventSeq,maxEvents,maxBytes`；结果=`events: RawEvent[],nextEventSeq,hasMore`，两个最大值 U64，hasMore 为 boolean。读取范围已不在保留历史时返回 CURSOR_EXPIRED 与可用的 captureRef，不把读者缺失伪装成源 RawEvent。`stream.subscribe` params=`scopeId,after: Cursor,queueBytes: U64,initialCreditBytes: U64,overflowPolicy: drop_with_gap|stop|flow_control`，返回 subscriptionId；沿用快照/游标规则与 Host maxReaderQueueBytes/maxBatchBytes。当前公开订阅支持 `drop_with_gap` 与 `stop`。传入 `flow_control` 返回 `UNSUPPORTED_CAPABILITY`，设备配置中的硬件流控单独生效。每个 reader 的队列、游标、投递进度独立。一个 reader 丢弃不能推进另一 reader。GUI 通常使用 `drop_with_gap`，原始录制使用 `stop`。原始录制有独立写盘队列，慢视图不反压设备。控制、批量原始流、派生输出分别设有界队列，停止/状态通道保留独立容量，不能被原始流队列挤死。
 
 推送批为 `RawBatch={subscriptionId,cursor,previousCursor,items: StreamItem[]}`，items 非空；`StreamItem` 是判别联合 `{kind:"source",event: RawEvent}` 或 `{kind:"reader_gap",gap: ReaderGap}`。原始流 scopeId 为 `raw:<sessionId>:<sessionEpoch>`，固定同一源 Host/sessionEpoch，Cursor 仍绑定 hostId/instanceEpoch，与状态 `session:<id>` scope 分开。客户端使用 Host 签发的 sessionId/sessionEpoch 构造初始 after 游标。Cursor.position 是该 reader 已覆盖到的最后一个源 eventSeq，初始为 `"0"`；一个 source 项覆盖该序号，一个 reader_gap 项覆盖 missingEventRange。投递项按源范围连续递增、不重叠，缺失范围必须先投递 reader_gap 才能继续后续 source 项。previousCursor 为上一次已发送批的 cursor（首批为订阅 after），cursor 为本批最后覆盖的源序号；只含 gap 的批也有可确认游标。例如 after=99 丢失 `[100,151)` 时，gap 批 cursor=150，后续源 151 的批 previousCursor=150、cursor=151。源端 RawEvent 的 eventSeq 始终不变。
 
@@ -143,11 +143,11 @@ purge 中 ranges 是带 direction 的字节区间，unknownExtent 为 boolean。
 
 ## 录制、验证与回放
 
-录制格式 `0.1` 的卷编码、完整性水位与恢复流程见 [Capture 容器](./capture-container-v0.md)。格式版本独立于协议版本，不迁移旧软件存档；遇到未来格式返回 `FUTURE_FORMAT` 并只读保留原件。
+录制格式 `0.1` 至 `0.4` 的卷编码、完整性水位与恢复流程见 [Capture 容器](./capture-container-v0.md)。格式版本独立于协议版本，不迁移旧软件存档；遇到未来格式返回 `FUTURE_FORMAT` 并只读保留原件。
 
-Capture 包含 `captureId,formatVersion,mode,sourceHosts,streams,volumes,index,state,watermarks`。mode=`raw|redacted`，redacted 明确记录变换摘要，未经用户选择不另存原始副本。streams 固定源 host/session/epoch/配置及时间精度；原始事件保留源序号、最终 TX 意图与实际回执、源 Gap、控制和生命周期事件。TX 意图和回执按 owner operationId 关联任务，块结算以真实源 host/session/sessionEpoch 与 byteStart/byteEnd 区分；同一文件发送 owner 的不同块合法，同源同块重复结算仍拒绝。完整性报告按块跟踪尚无最终回执的意图，并将 unsettledOperations 聚合为去重的 operationId；视图按源字节范围更新该任务的结果而不重复显示字节。捕获某 reader/转发副本时，ReaderGap 作为独立记录保存，只有捕获 recordOrdinal，不虚构源 eventSeq；完整性报告将其覆盖源范围计为不连续。B 的原始录制为来源权威，A 的副本必须标网络缺口，不能改造源序号制造完整性。
+磁盘清单和索引的具体字段见容器契约。新建原始录制使用 `0.4`，脱敏录制使用 `0.3` 并保存变换摘要。streams 固定源 host/session/epoch/配置及时间精度；原始事件保留源序号、最终 TX 意图与实际回执、源 Gap、控制和生命周期事件。TX 意图和回执按 owner operationId 关联任务，块结算以真实源 host/session/sessionEpoch 与 byteStart/byteEnd 区分；同一文件发送 owner 的不同块合法，同源同块重复结算仍拒绝。完整性报告按块跟踪尚无最终回执的意图，并将 unsettledOperations 聚合为去重的 operationId；视图按源字节范围更新该任务的结果而不重复显示字节。捕获某 reader/转发副本时，ReaderGap 作为独立记录保存，只有捕获 recordOrdinal，不虚构源 eventSeq；完整性报告将其覆盖源范围计为不连续。B 的原始录制为来源权威，A 的副本必须标网络缺口，不能改造源序号制造完整性。
 
-volume 项包含 `volumeId,ordinal,recordStart,recordEnd,length,digest`，ordinal/recordStart/recordEnd/length 为 U64；manifest/index 固定分卷顺序、哈希、事件区间与前后关联。每个写盘记录分配独立 `recordOrdinal`，从 `"1"` 起；多源交错以捕获序号记录，源顺序仍由其 eventSeq 决定。watermarks 为 `{written,flushed,synced,verified}`，均表示所有分卷的连续、完整 recordOrdinal 前缀，初值 `"0"`，关系 `verified<=synced<=flushed<=written`。索引/manifest 的持久状态也须计入水位，不能仅看 payload 文件长度。
+磁盘清单记录分卷顺序、记录区间、长度、摘要及 `previousDigest` 卷链。校验回执中的 `volumeId` 用于标识卷结果。每个写盘记录分配独立 `recordOrdinal`，从 `"1"` 起；多源交错以捕获序号记录，源顺序仍由其 eventSeq 决定。watermarks 为 `{written,flushed,synced,verified}`，均表示所有分卷的连续、完整 recordOrdinal 前缀，初值 `"0"`，关系 `verified<=synced<=flushed<=written`。索引/manifest 的持久状态也须计入水位，不能仅看 payload 文件长度。
 
 | 水位       | 准确含义                                                                                      |
 | ---------- | --------------------------------------------------------------------------------------------- |
@@ -158,17 +158,19 @@ volume 项包含 `volumeId,ordinal,recordStart,recordEnd,length,digest`，ordina
 
 capture state=`recording|finalizing|complete|incomplete|failed`。正常 stop 进入 finalizing，flush、sync 全部卷和索引，再独立验证；仅全部一致且无未声明缺口时 complete。预期内容中明确记录的设备 Gap 仍可成为结构完整 capture，但完整性报告必须区分 `containerComplete: true` 与 `sourceContinuous: false`。写盘失败/满盘立即停止该 capture 订阅并记 CAPTURE_IO_FAILED，已接受部分保留为 failed；Host 继续采集且其他 reader 不阻塞。异常退出/缺尾为 incomplete；不伪造同步/验证水位。
 
-| 动作 ID           | params                                                                                                    | 领域结果（非接纳回执）                                                        |
-| ----------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `capture.start`   | `sessionRefs: Target[],targetRef,overflowPolicy`；可选 `mode,writeMode,expectedFingerprint,storageLimits` | Host 按会话目标及代次录制；返回 `captureRef` 与 `summary`，目标位置必须已授权 |
-| `capture.stop`    | `captureRef`                                                                                              | 完成 finalizing 后返回 `captureRef` 与最终 `summary`                          |
-| `capture.verify`  | `captureRef`                                                                                              | 返回验证租约、源指纹、已验证前缀及逐卷结果，不修改原件                        |
-| `capture.recover` | `verificationId,sourceFingerprint,targetRef`                                                              | 成功返回新件的 `resultRef`；另存已验证前缀，不修补原件                        |
-| `replay.open`     | `captureRef`；可选 `mode`                                                                                 | 打开只读会话，返回 `sessionId,sessionEpoch` 等会话信息，不发设备字节          |
+| 动作 ID           | params                                                                                                                   | 领域结果（非接纳回执）                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `capture.start`   | `sessionRefs: Target[],targetRef,overflowPolicy`；可选 `mode,writeMode,expectedFingerprint,storageLimits,redactionRules` | Host 按会话目标及代次录制；返回 `captureRef` 与 `summary`，目标位置必须已授权 |
+| `capture.stop`    | `captureRef`                                                                                                             | 完成 finalizing 后返回 `captureRef` 与最终 `summary`                          |
+| `capture.verify`  | `captureRef`                                                                                                             | 返回验证租约、源指纹、已验证前缀及逐卷结果，不修改原件                        |
+| `capture.recover` | `verificationId,sourceFingerprint,targetRef`                                                                             | 成功返回新件的 `resultRef`；另存已验证前缀，不修补原件                        |
+| `replay.open`     | `captureRef`；可选 `mode`                                                                                                | 打开只读会话，返回 `sessionId,sessionEpoch` 等会话信息，不发设备字节          |
+
+`capture.start` 使用 `independent`，接受 1–16 个会话和 `overflowPolicy:"stop"`。脱敏模式必须提供 `redactionRules`，原始模式拒绝该字段。
 
 Host 内部录制 reader 使用接纳后实际绑定的源会话读取规则和文件写入规则。追加与这两项规则无关的授权可以继续录制。绑定规则撤销、过期或被替换时结束录制，撤销后重授只允许发起新的录制。逐规则版本保留在当前 Host 的内存授权快照中。客户端 Raw 订阅仍按其自身的授权代次管理。
 
-volumeResults 项包含 volumeId、`status: verified|missing|corrupt` 和 verifiedPrefix。sourceFingerprint 覆盖被验证源文件的身份、长度及内容摘要；verify 后保存只读源句柄/身份依据，另存前再次核对全部相关源。源变化 SOURCE_CHANGED；目标已有文件 TARGET_EXISTS；两种失败均不覆盖原件/既有目标。恢复仅复制跨卷连续验证前缀，遇缺卷/损坏停止，不跳过拼接；先写独占新临时目标并同步验证，再以不覆盖语义发布。失败保留可诊断临时证据，不把半成品标完整。
+volumeResults 项包含 volumeId、`status: verified|missing|corrupt` 和 verifiedPrefix。sourceFingerprint 覆盖被验证源文件的身份、长度及内容摘要；verify 后保存身份与摘要证据，另存时重新打开并核对相关卷。源变化 SOURCE_CHANGED；目标已有文件 TARGET_EXISTS；两种失败均不覆盖原件/既有目标。恢复仅复制跨卷连续验证前缀，遇缺卷/损坏停止，不跳过拼接；先写独占新临时目标并同步验证，再以不覆盖语义发布。失败保留可诊断临时证据，不把半成品标完整。
 
 回放通过 `replay.read`、`replay.control` 和 `replay.close` 操作独立 reader。一次 `replay.open` 分配一个游标，其他已获准读取同一回放会话的客户端沿用该游标。每次读取和控制继续核查当前原源授权。
 

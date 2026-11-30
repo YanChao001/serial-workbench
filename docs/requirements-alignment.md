@@ -16,13 +16,13 @@
 | 纳入合计     |          166 |           44 |         33 |          1 |  244 |
 
 - 已有主要入口表示核心场景可定位到产品代码，验收结果看独立账本列。部分或可复用表示只覆盖其中一段、已有共用能力，或只交付了一个角色或阶段。未定位闭环包括尚无对应产品入口的功能，以及尚无达标证据的高波特率、长稳要求。
-- 硬件账本为 236 项未启动、7 项受阻、1 项不适用。发行账本为 236 项未启动、8 项受阻。历史 COM14、隔离桌面及断网参考包收据按各自覆盖使用。Windows 本地转验时再按条目核对实机与正式发行是否适用、具体阻塞及恢复步骤。 [阶段证据](./plan.md#验证基线) · [专项验收](./acceptance.md)
+- 基准快照中的硬件账本为 236 项未启动、7 项受阻、1 项不适用。发行账本为 236 项未启动、8 项受阻。历史 COM14、隔离桌面及断网参考包收据按各自覆盖使用。Windows 本地转验时再按条目核对实机与正式发行是否适用、具体阻塞及恢复步骤。 [阶段证据](./plan.md#验证基线) · [专项验收](./acceptance.md)
 - 矩阵另外有 2 项排除（FUT-10、CONN-19）与 1 项延期（NET-13）。两项移动端要求及 Web Serial 的适用范围见各自条目。
 
 ### 文档状态容易误读的条目
 
 - IO-18 已合入桌面文件拖放和配对浏览器相关路径。历史 Windows、macOS 和 Linux X11 的场景收据各自有效。历史 Linux X11 原生预检作业随后受主题及焦点场景阻塞，精确发行候选继续按专项核对。 [交付 PR #98](https://github.com/YanChao001/serial-workbench/pull/98) · [文件拖放专项](./acceptance.md#文件拖放发送io-18)
-- IO-15 的通用处理接通市场发布的加密和压缩扩展。FUT-07 已实测宿主检索、安装与相容升级。Windows 隔离回环核对显式发送及独立接收端恢复字节。 [发送前预处理](./acceptance.md#发送前预处理io-15) · [交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
+- IO-15 的通用处理接通签名市场候选中的加密和压缩扩展。FUT-07 已实测宿主检索、安装与相容升级。Windows 隔离回环核对显式发送及独立接收端恢复字节。 [发送前预处理](./acceptance.md#发送前预处理io-15) · [交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
 - UX-11 的程序目录数据模式仍未启动。UX-07 的通知与托盘、DISP-18 的结构化表格已有 Windows 软件切片，已进入验收。 [通知 PR #106](https://github.com/YanChao001/serial-workbench/pull/106) · [表格 PR #105](https://github.com/YanChao001/serial-workbench/pull/105)
 - AUTO-18 已有 Windows 受控交接证据。XFER-07 首版已合入，后续先验证同版宿主加载不同签名配方。DIAG-08 的离线 VCD／CSV 已有 Windows 验收，现场仪器采集按 FUT-09 单独验收。 [通用交接设计](./architecture.md#通用受控工具交接) · [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
 - AUTO-01 已交付本机 JS/TS 脚本。PROTO-06 与 PROTO-18 可复用固定 Node、SDK 和有界运行。适用 Lua/Python、并行解析、原生及其他环境仍按需求复验。 [本机脚本验收](./acceptance.md#用户脚本运行auto-01)

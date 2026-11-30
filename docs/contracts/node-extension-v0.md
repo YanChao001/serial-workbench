@@ -22,7 +22,7 @@
 | `id`                         | 必需，稳定的发布者命名空间与包名；升级保持相同 ID，ID 自述不证明发布者身份。                                                                                                        |
 | `version`                    | 必需，发布包版本；安装同 ID 的升级必须高于当前版本，不借版本号建立信任。                                                                                                            |
 | `displayName`、`description` | 必需的显示文本，不参与授权。                                                                                                                                                        |
-| `license`、`notices`         | 必需，许可标识及包内许可/第三方声明路径列表。                                                                                                                                       |
+| `license`、`notices`         | 必需，许可标识及包内许可／第三方声明路径列表。`notices` 至少含一个路径，路径唯一。                                                                                                  |
 | `hostProtocolVersion`        | 必需，扩展兼容值为 `"0.1"`。Rust `NodePackageHostProtocolVersion` 拒绝未知兼容值，包验证失败且不进入安装。                                                                          |
 | `runtimeRef`                 | 必需，引用应用发行组件清单中的 runtime 身份；精确版本与 ABI 约束按 runtime 分发基线校验。                                                                                           |
 | `main`                       | 必需，包内预构建 ESM JavaScript 后台入口，导出 `register`。                                                                                                                         |
@@ -44,7 +44,7 @@ Rust 来源为 [`node_package.rs`](../../crates/core/src/node_package.rs)。包 
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `permissions`                                                  | `{hostApi:[{permissions:string[],targetKinds:ResourceKind[]}],executionPurposes:string[],externalTools:Id[]}`。目标 scope 不得为空，执行用途必须有非空声明；工具 ID 必须引用 `platformResources` 中的 `tool`。声明不授予执行信任或 API 权限。    |
 | `contributes.actions/queries/transports/parsers/configuration` | `ActionSpec[]`。actions、transports、parsers 的 `kind` 为 `action`，queries 为 `query`；configuration 可分别声明读与写。                                                                                                                         |
-| `contributes.views`                                            | `{id,actionId,stateScopes:string[]}[]`。必须有 `webUi`，引用本包声明的 action，stateScopes 是该 action 声明的子集。                                                                                                                              |
+| `contributes.views`                                            | `{id,actionId,stateScopes:string[],feed?:"derived"}[]`。必须有 `webUi`，引用本包声明的 action，stateScopes 是该 action 声明的子集。                                                                                                              |
 | `contributes.themes`                                           | `{id,path,resourceSchema,configurationActionId}[]`。path 引用包内载荷，resourceSchema 使用公共 schema 对象，配置入口必须在 configuration 中声明。                                                                                                |
 | 动态登记                                                       | `{id,version,contributes:{actions:Id[],queries:Id[],transports:Id[],parsers:Id[],views:Id[],themes:Id[],configuration:Id[]}}`。身份精确匹配 manifest，各类别只选择原声明中不重复的 ID；目录与权限元数据仍读取已验证的 manifest，不接受后台替换。 |
 
@@ -154,7 +154,7 @@ Windows 的证明对象持有拒绝写入/删除共享的文件句柄及目录�
 
 ## 3. 后台生命周期与状态
 
-`register(context)` 返回可异步调用的 `dispose()`。context 只含公开 SDK 的已认证连接、贡献注册、订阅、任务、日志与私有数据入口；导入模块不能偷偷代表用户发起业务。注册阶段完成能力校验与轻量初始化，长计算、持续解析和自由脚本直接进入可终止 worker 或子进程。
+`register(context)` 返回可异步调用的 `dispose()`。公开 `NodeContext` 提供 `onDispose`、贡献与处理器登记及 worker 入口。任务能力经动作和解析处理器的第二个参数提供。查询只接收 Query。注册阶段完成能力校验与轻量初始化，长计算、持续解析和自由脚本直接进入可终止 worker 或子进程。
 
 `context.queries.register` 和 `context.actions.register` 只在 register 阶段绑定本包已声明的处理器。Host 目录只发布实际 active 的子集，按当前调用者权限过滤；停用、重新登记或授权变化使旧目录失效。`action.check` 不执行处理器。查询接收原始 Query，动作接收 Call 和任务上下文；Rust 校验目标、离线输入/输出 schema、声明 scope 与登记代次。异常正文仅供 Host 私有诊断。
 
@@ -245,7 +245,7 @@ Host动作的`task.progress.report({completed,unit,total?})`复用Operation进�
 
 回复 `node_view_asset` 绑定包 ID、版本、归档摘要、激活 ID、视图、业务目标、入口与资源路径。路径指向完整性清单中的包内文件。每段最多 32768 字节，offset 为段起点或文件末尾，回执携带总长度与文件 SHA-256。Host 对比构造内容证明时取得的段摘要，客户端拼接后按整文件摘要校验。包资源读取有独立并发预算。
 
-桥上的业务调用与状态订阅复用 Host 合同。主题、语言、焦点、可见性、尺寸等客户端上下文作为独立 UI 控制信息；窗口、剪贴板、文件选择等效果明确定位目标客户端，缺少客户端时报告不可用。文件导出与后台业务通过 Host 文件/结果引用工作，不能把浏览器本地路径传给远端 Host。
+网页 SDK 提供绑定目标的快照、Raw 或派生批及其确认回执，以及主题和语言上下文。消息端口仅承载这些限定的读取能力。文件导出经后台动作和 Host 结果引用完成，窗口、剪贴板及文件选择由外层宿主管理。
 
 关页释放消息端口、UI credit、事件监听与显示计时器；业务任务继续。隐藏界面暂停渲染、减少刷新；重新打开从快照与 cursor 恢复。未保存草稿参与客户端离页协商，暂停 AI 跟随只停止导航；人工接管按 Host 授权和租约规则执行。
 

@@ -71,7 +71,7 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 }
 ```
 
-目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。文件只含公共信息。使用本机 CLI `market search --text "统计" --profile <实际绝对目录> --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](../marketplace/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。文件只含公共信息。使用本机 CLI `market search --text "统计" --profile <实际绝对目录> --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
 
 安装时从检索结果取 `catalogDigest`、插件 `id`、版本 `version` 与该版本的 `archiveSha256`，以 `{catalogDigest,packageId,version,archiveSha256}` 写入参数 JSON。用 `node.packages.list` 的当前 `revision` 作为 `--expected-revision`，再运行 `market install --params-json <文件> --expected-revision <revision> --profile <实际绝对目录> --json`。发行来源需已在插件管理中认可。CLI 返回已接纳操作，使用 `operation get <操作 ID>` 查询终态，使用 `market cancel <操作 ID>` 请求停止下载或安装。首次安装后可按工作台原有流程分别确认执行信任并启用。需要跨 CLI 进程重试时，先用 `market context --out <新文件>` 保存本机控制上下文，重试沿用同一 `--request-id` 和 `--request-context-json <文件>`。 [市场 RPC](./contracts/node-extension-v0.md#2-正式包与-manifest)
 
@@ -79,7 +79,7 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 
 ### 整理市场发布候选
 
-先用独立市场的 `catalog.mjs sign` 签发目录。在输入目录保留原始 `catalog.json`、`catalog.sig` 和[来源配置](#宿主市场来源)。目录公钥由发布者通过独立渠道确认。静态布局使用同一个 HTTPS 基础目录，目录和签名分别命名为 `catalog.json` 和 `catalog.sig`，每项归档的 URL 采用 `packages/<sha256>.zip`。把原始签名 ZIP 按 `<sha256>.zip` 命名放入第二个输入目录。
+在主库根运行 `git submodule update --init -- marketplace`，进入 `marketplace/` 后按独立目录规范签发。候选的 `catalog.json`、`catalog.sig` 和来源配置 `marketplace-v1.json` 放在同一输入目录。整理前回到主库根目录。 [来源配置](#宿主市场来源)目录公钥由发布者通过独立渠道确认。静态布局使用同一个 HTTPS 基础目录，目录和签名分别命名为 `catalog.json` 和 `catalog.sig`，每项归档的 URL 采用 `packages/<sha256>.zip`。把原始签名 ZIP 按 `<sha256>.zip` 命名放入第二个输入目录。
 
 ```sh
 cargo run --locked -p serial-workbench-host --example stage_market_release -- <已签发目录> <归档目录> <现有输出父目录> [上次已发布的public目录]
@@ -87,7 +87,7 @@ cargo run --locked -p serial-workbench-host --example stage_market_release -- <�
 
 首次整理省略最后一个参数。更新时传入同一目录身份和公钥此前已发布的索引与签名。工具按签发时间验证前版，随后以其签名序号和摘要检查候选。较低序号或同序号换内容均拒绝。每个 ZIP 通过原始长度、摘要、包签名及清单 ID、版本、协议和运行时核验后，工具输出一个新候选目录。主命令返回候选路径和收据，目录内的 `receipt.json` 可供交付核对。
 
-把候选的 `public/` 对应到配置中的 HTTPS 基础目录，核对索引、签名和归档均直接返回原字节。在托管端将整份候选作为同一版本切换，之后按实际端点复验工作台检索、评分出处、安装及升级。外层的 `marketplace-v1.json` 和 `receipt.json` 用于分发与验收交接。 [独立目录签发](../marketplace/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+把候选的 `public/` 对应到配置中的 HTTPS 基础目录，核对索引、签名和归档均直接返回原字节。在托管端将整份候选作为同一版本切换，之后按实际端点复验工作台检索、评分出处、安装及升级。外层的 `marketplace-v1.json` 和 `receipt.json` 用于分发与验收交接。 [独立目录签发](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
 
 ### 局域网共享
 
@@ -292,13 +292,12 @@ Windows portable 包含程序、组件和许可证，需要 WebView2，数据写
 ### 交付检查
 
 1. 确认可交付候选、需求范围和有效里程碑 CI，在 PR 准备用户可见摘要及升级限制。
-2. 在确认的 main 提交打 `v<version>` 标签，同源构建四目标；恢复模板前核对 Actions SHA、参数、平台和 Secrets。
-3. 验证最终哈希、发布者、许可、安装/卸载、协议关联、自启动、更新及失败恢复。Windows MSI 按机器卸载不保证清除原账户 HKCU，自启动应先在原账户关闭。
-4. 核对 draft 资产与更新清单后再执行公开发布；观察安装/更新失败及错误报告。撤回错误清单或资产时保留证据，用更高修复版本恢复；不覆盖旧版本号或假定较旧程序可读取较新数据。
+2. 启用模板或首次可能触发时，先核对 Actions 完整 SHA、参数、平台、Secrets 和发布授权。Pages 模板合入 `.github/workflows/pages.yml` 即命中路径过滤，合入前完成预览检查，并固定模板内仍使用版本标签的 Actions。 [Pages 模板](../.github/workflows-disabled/pages.yml)
+3. 打发行标签或手动触发前完成同源候选的适用验收，核对最终摘要、发布者、许可、安装／卸载、协议关联、自启动、更新及失败恢复。Windows MSI 按机器卸载不保证清除原账户 HKCU，需要在原账户关闭自启动。
+4. 授权后在相应 main 提交打 `v<version>` 标签，或按模板选择已确认的标签手动触发。Release 模板同源构建四目标，通过资产、更新清单与必要作业的门禁后自动公开同一 Release。需要人工审批间隔时，先调整模板门禁再启用。 [Release 模板](../.github/workflows-disabled/release.yml)
+5. 有 draft 时，失败或取消后的 draft 用于排查。公开后观察安装和更新报告。撤回有误的清单或资产时保留证据并使用更高修复版本，留存已公开版本的原始产物。
 
-恢复 release 模板后，v* tag 或手动触发会构建并在必要 job 全部成功后自动公开同一 Release，发布授权与适用验收须在触发前完成。失败、取消或意外跳过保留 draft；需要源码修正时使用新版本/tag，已公开资产不靠重跑替换。
-
-发布说明从 tag 源提交对应的已合入 PR 读取“变更内容”和“影响范围”，也支持显式的“变更摘要”和“升级与限制”；这些标题是工具契约。版本 PR 覆盖上一公开正式版以来的全部变化，可用 `pnpm release:notes` 只读预览（需完整 Git 历史及 gh 认证）。更新清单生成后再编辑 Release 正文不会自动同步其中的说明。
+发布说明从 tag 源提交对应的已合入 PR 读取“变更内容”和“影响范围”，也支持显式的“变更摘要”和“升级与限制”；这些标题是工具契约。版本 PR 覆盖上一公开正式版以来的全部变化，可用 `pnpm release:notes` 预览（需完整 Git 历史及 gh 认证）。命令读取 GitHub 并写入本地 `artifacts/<version>/release-notes.md`，已有同路径文件会被覆盖。更新清单生成后再编辑 Release 正文不会自动同步其中的说明。
 
 ## 排障与清理
 

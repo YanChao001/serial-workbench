@@ -81,11 +81,11 @@ context.actions.register("example.terminal.forward", async (call, task) => {
 
 传后校验使用会话动作 `swb.builtin.file-protocol.verify-readback`，输入类型为 `TransferReadbackParams`。父任务在会话上声明 `metadata.read` 和 `content.read`，两个操作 ID 指向当前调用者的已确认 Kermit 发送和之后保存的设备回读。选择 `md5`、`sha256` 或 `crc32`。可选的 `swb.builtin.file-protocol.verify-readback-retry` 使用 `TransferReadbackRetryParams`，额外声明会话的 `device.modify`。只有用户明确确认设备等待接收且允许同名覆盖后，才传入原始的 `overwriteName`。
 
-通过 `task.operations.get` 等子操作真实结算，调用方用返回的 `resultRef` 和 `file.read` 获取 `TransferReadbackResult` 或 `TransferReadbackRetryResult`。调用及读报告都取决于当前会话和原文件授权。可参考[传后校验包](./examples/reference-transfer-verification/main.ts)的子动作接线。重传完成后另行接收设备的新副本进行二次比对。
+通过 `task.operations.get` 等子操作真实结算，调用方在 `operation.result.kind === "reference"` 时取 `operation.result.value.resultRef`，经 Raw `file.read` 获取 `TransferReadbackResult` 或 `TransferReadbackRetryResult`。调用及读报告都取决于当前会话和原文件授权。可参考[传后校验包](./examples/reference-transfer-verification/main.ts)的子动作接线。重传完成后另行接收设备的新副本进行二次比对。
 
 [MicroPython 设备文件参考包](./examples/reference-device-files/manifest.json)通过同一会话的独占租约提供目录与读取动作。调用方先确定串口设备处于空白的普通 REPL，取得 `stream.cursor`，并在调用时提供当前代次、下一事件序号 `startEventSeq`、`idleConfirmed: true` 和设备内绝对路径。目录使用 `ordinal` 与 `limit`，按设备顺序返回下一页起点。读文件使用 `offset` 与 `length`，单次最多 4096 字节，结果包含 Base64 内容和续读标记。固件异常和控制台状态通过该次报告分别读取。
 
-签名动作可以在 `outputSchema` 声明 `type: "string"`、`contentEncoding: "base64"` 和 `x-swb-file-result`。支持的媒体类型为 `image/svg+xml`、`image/png`、`text/csv` 及 `application/x-asam-mdf`。PNG 和 MDF4 需带对应格式的文件标识，CSV 采用 UTF-8，这三种格式解码后最多 64 KiB。处理器返回 Base64，Host 验证并将解码后的字节保存为结果文件。客户端通过终态的 `resultRef` 和 `file.read` 获取同一份内容，读取仍需要来源权限。图表参考包的 `swb.reference.chart.exportSvg`、`swb.reference.chart.exportPng` 和 `swb.reference.chart.exportCsv` 均可在无窗口环境运行。
+签名动作可以在 `outputSchema` 声明 `type: "string"`、`contentEncoding: "base64"` 和 `x-swb-file-result`。支持的媒体类型为 `image/svg+xml`、`image/png`、`text/csv` 及 `application/x-asam-mdf`。PNG 和 MDF4 需带对应格式的文件标识，CSV 采用 UTF-8，这三种格式解码后最多 64 KiB。处理器返回 Base64，Host 验证并将解码后的字节保存为结果文件。客户端通过引用终态的 `operation.result.value.resultRef` 和 `file.read` 获取同一份内容，读取仍需要来源权限。图表参考包的 `swb.reference.chart.exportSvg`、`swb.reference.chart.exportPng` 和 `swb.reference.chart.exportCsv` 均可在无窗口环境运行。
 
 动作处理器通过 `task.streams.read(params)` 分页读取 Host 留存的原始事件。参数和返回值分别沿用生成的 `StreamReadParams` 与 `StreamReadResult`。插件需声明会话上的 `content.read`，Host 同时校验当前调用者授权以及父任务的会话和代次范围。
 
