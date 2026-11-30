@@ -11,7 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { validateNodeRuntimeSelfTest } from "../packages/contracts/src/generated/validators.mjs";
 import { fileSha256, publicationPath } from "./artifact-lib.mjs";
@@ -52,6 +52,24 @@ function tool(command, args, options = {}) {
       `Runtime preparation tool failed: ${command}: ${result.error?.message ?? result.stderr?.toString("utf8") ?? result.status}`,
     );
   return { stdout: result.stdout, stderr: result.stderr };
+}
+
+function runTar(args, options) {
+  if (process.platform !== "win32") return tool("tar", args, options);
+  const systemRoot = process.env.SystemRoot;
+  if (!systemRoot || !isAbsolute(systemRoot))
+    throw new Error(
+      "SystemRoot must identify the Windows directory for runtime archive preparation",
+    );
+  // Git Bash can put GNU tar first in PATH. The Windows bsdtar reads ZIP and .deb archives.
+  return tool(join(systemRoot, "System32", "tar.exe"), args, options);
+}
+
+export function extractRuntimeArchive(archive, directory, entries, logBase) {
+  runTar(
+    ["-xf", archive, "-C", directory, "--no-same-owner", "--", ...entries],
+    { logBase },
+  );
 }
 
 function verifiedFile(file, expected, label) {
@@ -136,8 +154,8 @@ function debFile(deb, entry) {
     }).stdout;
   }
   // 非 Linux 的静态资源检查使用系统 libarchive，不启动库文件。
-  const tar = tool("tar", ["-xOf", deb, "data.tar.zst"]).stdout;
-  return tool("tar", ["-xOf", "-", "./" + entry], {
+  const tar = runTar(["-xOf", deb, "data.tar.zst"]).stdout;
+  return runTar(["-xOf", "-", "./" + entry], {
     input: tar,
     stdio: ["pipe", "pipe", "pipe"],
   }).stdout;
@@ -213,19 +231,11 @@ export function prepareNodeRuntime({
     );
     const extracted = join(work, "node");
     mkdirSync(extracted);
-    tool(
-      "tar",
-      [
-        "-xf",
-        localArchive,
-        "-C",
-        extracted,
-        "--no-same-owner",
-        "--",
-        spec.executable.archivePath,
-        spec.license.archivePath,
-      ],
-      { logBase: join(stage, "node-extraction") },
+    extractRuntimeArchive(
+      localArchive,
+      extracted,
+      [spec.executable.archivePath, spec.license.archivePath],
+      join(stage, "node-extraction"),
     );
     for (const file of [spec.executable, spec.license])
       copyVerified(

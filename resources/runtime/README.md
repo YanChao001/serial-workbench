@@ -2,7 +2,7 @@
 
 [`node-release.json`](./node-release.json) 是四目标构建输入；字段由 [`NodeRuntimeRelease`](../../crates/core/src/node_runtime.rs) 定义，Core 同时验证版本、目标、官方 URL 与固定资源路径，并导出 schema/SDK 类型。归档摘要与归档内可执行文件、完整 LICENSE 的摘要分别锁定，保留平台原始字节。
 
-[固定发布公钥](./node-release-key.gpg)、[上游签名清单](./SHASUMS256.txt.asc)和机器清单共同绑定发布者与归档；不得信任下载文件附带的密钥。验签入口为 [node-runtime-source.mjs](../../scripts/node-runtime-source.mjs)。构建机需 `gpgv` 和系统 `tar`，Linux 另需 `dpkg-deb`；密码学输入保留原始字节。
+[固定发布公钥](./node-release-key.gpg)、[上游签名清单](./SHASUMS256.txt.asc)和机器清单共同绑定发布者与归档；不得信任下载文件附带的密钥。验签入口为 [node-runtime-source.mjs](../../scripts/node-runtime-source.mjs)。构建机需 `gpgv` 和系统 `tar`，Linux 另需 `dpkg-deb`。Windows 准备器使用 `%SystemRoot%\System32\tar.exe` 解包 ZIP，Git Bash 无需改动 `PATH`。密码学输入保留原始字节。 [Windows tar](https://learn.microsoft.com/en-us/windows/tar/)
 
 [`libatomic-jammy.json`](./libatomic-jammy.json) 由 [`NodeRuntimeLibraryRelease`](../../crates/core/src/node_runtime_library.rs) 约束，锁定 Ubuntu Jammy 的 libatomic1/gcc-12-base、实际库/SONAME、copyright 和三份完整对应源码。Ubuntu 公钥、InRelease 及两个原始压缩索引作为约 5.5 MiB 的固定构建证据保留；[`node-runtime-library-source.mjs`](../../scripts/node-runtime-library-source.mjs) 断网验证签名、索引及每个二进制/源码条目的身份与摘要，避免依赖已更新的滚动索引。快照来源为 Ubuntu 官方仓库，archive 签名者指纹参照 [Ubuntu 官方说明](https://wiki.ubuntu.com/SecurityTeam/FAQ)。
 
