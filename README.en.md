@@ -4,6 +4,8 @@ A cross-platform serial workbench. The Tauri desktop app, CLI and MCP share a Ru
 
 [中文](./README.md) · [Engineering docs](./docs/README.md) · [Contributing](./CONTRIBUTING.md)
 
+The Host and bundled plugins provide common workflows. Signed plugins for specific devices, chipsets, and professional tools are installed on demand. See [plugin responsibilities](./docs/architecture.md#宿主随包和市场插件) and [first-release planning](./docs/plan.md#首发范围与平台决策).
+
 ## Run from source
 
 Use the Node version in [.nvmrc](./.nvmrc), the pnpm version in [package.json](./package.json), and rustup. Install the [platform prerequisites](./docs/development.md#环境与启动), then run from the repository root:

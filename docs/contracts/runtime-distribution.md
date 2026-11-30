@@ -21,6 +21,12 @@ Rust 的静态交叉核对使用 [1.99.1 平台表](https://github.com/rust-lang
 
 Tauri 使用 Windows WebView2、macOS WKWebView 和 Linux WebKitGTK，见[官方 WebView 说明](https://v2.tauri.app/reference/webview-versions/)。Linux 按 [Tauri AppImage 指南](https://v2.tauri.app/distribute/appimage/#limitations)在提供 WebKitGTK 4.1 的最低目标系统构建，并在另外两种基础目标运行；Node 的 glibc 2.28 条件不扩大产品 Linux 范围。当前模板还生成 RPM，RPM 若交付须另列目标环境并验收。
 
+### 最低系统与供应商支持
+
+运行时、系统 WebView、应用和原生依赖按实际平台组合验证。发行记录区分厂商支持期、产品兼容性实测和正式维护承诺。每次更新固定 runtime 或最低系统时重查厂商生命周期，以实际安装、启动和关键业务收据确定公布范围。
+
+Windows 11 25H2 与 26H2 是当前候选验证版本。24H2 的 Home/Pro 与 Enterprise/Education 具有不同服务期，验收记录版本类型和构建。macOS 的 Intel 与 Apple Silicon 分开验证，Linux 在列明的 glibc 发行版验证系统依赖与实际离线运行。上述记录用于[首发决策](../plan.md#首发范围与平台决策)。 [Windows 11 服务期](https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information) · [固定 Node 平台政策](https://github.com/nodejs/node/blob/v26.13.0/BUILDING.md)
+
 ### Windows 10 的供应商支持冲突
 
 Node 的平台策略明确排除供应商已结束支持的系统，即使平台表仍列该版本。[Windows 10 Home/Pro 22H2](https://learn.microsoft.com/en-us/lifecycle/products/windows-10-home-and-pro)常规支持已于 2025-10-14 结束。[ESU 不延长产品生命周期或恢复一般技术支持](https://learn.microsoft.com/en-us/lifecycle/faq/extended-security-updates)；不能自行推断 ESU 设备获得 Node 的平台支持。[WebView2 在 Windows 10 22H2 至少更新至 2028 年 10 月且不要求 ESU](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-supported-operating-systems)，这是独立组件的承诺。

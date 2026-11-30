@@ -52,6 +52,10 @@ Rust 来源为 [`node_package.rs`](../../crates/core/src/node_package.rs)。包 
 
 包内 native addon、外部工具及其动态库按目标分包；目标缺少资源、ABI 不匹配或依赖不完整时，在执行前返回结构化不可用原因，不尝试在线编译。运行时只从应用发行目录的固定路径启动；PATH、用户 Node、NODE_OPTIONS 与插件提供的启动参数不能替换 Host 所选 runtime。
 
+### 外部工具与配方
+
+当前 `platformResources` 的工具声明只提供安装后可复核的资源。现行 Windows `session.toolHandoff` 由本机控制动作提交，按来源、归档、工具、目标设备和授权复核。esptool 专属输入和结果属于已验首版。通用配方发现、参数与进度契约列在[接续设计](../architecture.md#通用受控工具交接)，随可执行实现与生成 schema 一起发布。首方内嵌归档和市场分发的区别见[产品分工](../architecture.md#宿主随包和市场插件)。
+
 ### 完整性与来源
 
 完整性清单覆盖 manifest、JS、依赖、UI、平台资源与许可的规范相对路径、字节长度及 SHA-256。目录不得包含未列出的可执行资源；验证后的文件在不可变版本目录使用，激活前复核安装记录与内容身份。解包到暂存目录，完成校验后以 revision 条件原子提交；失败保留已安装版本及诊断证据。

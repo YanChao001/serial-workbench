@@ -87,9 +87,13 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 需要固定 Node、签名包或实际 SDK 客户端时，见[签名运行时与 SDK](./acceptance.md#签名运行时与-sdk)。
 
+## 文档验证
+
+用 `git diff --check` 核对变更，按改动文件运行 Prettier。文档全面复核按 Git 跟踪文件清单检查主库和独立市场仓库，核对相对文件路径、标题锚点、命令及声明的来源。区分当前状态、历史收据和接续设计，变更产品范围或账本时运行 `pnpm planning:check` 及 `node --test scripts/check-feature-status.test.mjs`。修改包分发清单时跑 `node --test scripts/components-build.test.mjs`，核对清单列出的包和实际内嵌归档。
+
 ## 持续集成
 
-当前执行 [Windows 本地验收优先](./plan.md#windows-本地验收优先)。按影响在 Windows 本机做构建、定向测试、无头 UI 和具备条件的专项验收。macOS/Linux 平台测试及 Windows/macOS/Linux 的 CI 统一排到功能实现完成后。下列 CI 入口和复验参数用于该阶段。真实窗口、安装、实机和长稳按各自的环境条件取证。 [桌面边界](#桌面边界) · [专项验收](./acceptance.md)
+按[Windows 本地验收优先](./plan.md#windows-本地验收优先)做本机定向检查。触及共享 Host、SDK、平台适配或安装布局后，选能揭示差异的目标预检。真实窗口、实机、最低系统和断网安装具备条件时尽早验代表性路径。完整四目标和长稳在阶段或发行候选上执行。仅改文档按[文档验证](#文档验证)检查。 [桌面边界](#桌面边界) · [专项验收](./acceptance.md)
 
 [手动 CI](../.github/workflows/ci.yml)覆盖 Windows x64、Linux x64、macOS arm64/x64。里程碑选择完整模式，检查四个 Rust 和四个 Native 目标实际执行，核对收据、源码与未签名构建，Ubuntu 正式场景须在隔离网络中运行。runtime 专项、单目标诊断和关闭 Native 的运行均不替代完整候选。
 

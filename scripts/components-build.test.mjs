@@ -4,6 +4,7 @@ import {
   mkdirSync,
   writeFileSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   realpathSync,
@@ -24,6 +25,7 @@ import websocket from "../crates/host/resources/node-packages/websocket.json" wi
 import protocolFields from "../crates/host/resources/node-packages/protocol-fields.json" with { type: "json" };
 import uartWaveform from "../crates/host/resources/node-packages/uart-waveform.json" with { type: "json" };
 import protocolLearning from "../crates/host/resources/node-packages/protocol-learning.json" with { type: "json" };
+import fileProtocol from "../crates/host/resources/node-packages/file-protocol.json" with { type: "json" };
 import hostCatalog from "../packages/contracts/src/generated/catalog.json" with { type: "json" };
 import * as components from "./components-build.mjs";
 import { buildApplication } from "./build-lib.mjs";
@@ -273,7 +275,31 @@ test("components build first with one target and manifest hashes real bytes", as
       archiveSha256: protocolLearning.archiveSha256,
       hostComponent: "serial-workbench-host.exe",
     },
+    {
+      id: fileProtocol.id,
+      version: fileProtocol.version,
+      archiveSha256: fileProtocol.archiveSha256,
+      hostComponent: "serial-workbench-host.exe",
+    },
   ]);
+  const bundleDirectory = new URL(
+    "../crates/host/resources/node-packages/",
+    import.meta.url,
+  );
+  const archiveIds = readdirSync(bundleDirectory)
+    .filter((name) => name.endsWith(".zip"))
+    .map((name) => {
+      const descriptor = new URL(
+        name.replace(/\.zip$/, ".json"),
+        bundleDirectory,
+      );
+      return JSON.parse(readFileSync(descriptor, "utf8")).id;
+    })
+    .sort();
+  assert.deepEqual(
+    result.manifest.bundledNodePackages.map(({ id }) => id).sort(),
+    archiveIds,
+  );
   assert.equal(
     result.manifest.components[0].sha256,
     createHash("sha256")
