@@ -332,6 +332,40 @@ for (const theme of ["light", "dark"] as const) {
           String(sidebarCollapsed),
         );
         await expectSenderReachable(page, false);
+        const connection = page.getByRole("button", {
+          name: "Open Virtual serial",
+          exact: true,
+        });
+        const frame = await connection.evaluate((button) => {
+          const style = getComputedStyle(button);
+          return [
+            style.borderTopColor,
+            style.borderTopWidth,
+            style.borderRadius,
+          ];
+        });
+        for (const toolbar of [
+          ".workbench-connection",
+          ".workbench-receive-toolbar",
+          ".workbench-compose-toolbar",
+        ]) {
+          const frames = await page
+            .locator(toolbar)
+            .locator('.workbench-icon-button[data-variant="ghost"]:visible')
+            .evaluateAll((buttons) =>
+              buttons.map((button) => {
+                const style = getComputedStyle(button);
+                return [
+                  style.borderTopColor,
+                  style.borderTopWidth,
+                  style.borderRadius,
+                ];
+              }),
+            );
+          expect(frames.length).toBeGreaterThan(0);
+          for (const visibleFrame of frames)
+            expect(visibleFrame).toEqual(frame);
+        }
         const parameters = page.getByRole("button", {
           name: "Connection parameters",
           exact: true,
@@ -340,6 +374,14 @@ for (const theme of ["light", "dark"] as const) {
         await page.keyboard.press("Tab");
         await parameters.focus();
         await expect(parameters).toHaveAccessibleDescription(/9600 \/ 8N1/);
+        await expect(parameters).toBeFocused();
+        await expect
+          .poll(() =>
+            parameters.evaluate(
+              (button) => getComputedStyle(button).borderTopColor,
+            ),
+          )
+          .not.toBe(frame[0]);
         await expect(page.getByRole("tab")).toHaveCount(0);
         await page
           .getByRole("textbox", { name: "Send draft", exact: true })
