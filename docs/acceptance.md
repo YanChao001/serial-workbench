@@ -1533,7 +1533,15 @@ Windows 代码候选 `30d5f07fecd00774ec3220ad291d073e71a4c607` 的 0.7.0 签名
 
 运行 `node --test scripts/transfer-readback.test.mjs` 验证 MD5、SHA-256、CRC-32 的已知向量、分块边界、短读和取消。用固定 Node 26.13.0 运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_readback -- --ignored --nocapture --test-threads=1`。同一会话向独立流对端发送 6 个字节并等待最终确认，再通过两次 Kermit 接收保存匹配和等长但不同内容的样本。校验绑定两次原操作 ID、会话和确切文件。核对撤去回读内容权限后请求被拒、回执互换被拒、改变源文件版本后校验失败且无摘要结果，校验期间零新增 TX。
 
-运行 `pnpm test:ui e2e/browser/transfer-readback.spec.ts --workers=1`，核对英文宽窗的并排证据选择、中文深色窄窗的换行和键盘算法选择。定向组件测试覆盖实际提交、两份来源摘要、早期回读和不同会话过滤，以及改选算法后清除活动摘要。继续验收允许重写的设备适配、显式启用后的有限重传、重传后二次比对、隔离原生工作台、其他适用平台、物理串口及正式发行。
+运行 `pnpm test:ui e2e/browser/transfer-readback.spec.ts --workers=1`，核对英文宽窗的并排证据选择、中文深色窄窗的换行和键盘算法选择。定向组件测试覆盖实际提交、两份来源摘要、早期回读和不同会话过滤，以及改选算法后清除活动摘要。允许同名覆盖的对端接续[单次重传专项](#kermit-单次重传xfer-05)。
+
+### Kermit 单次重传（XFER-05）
+
+Windows 代码候选 `57fbdf33ed1b0019f5391e188717e84b4e8a945c` 的 0.8.0 签名归档 SHA-256 为 `9f91be7f27ebd5df4979910a47f6b9cd81da9123bb69fa422c5e40d3c35e0c47`，源码重建的入口模块 SHA-256 为 `ea5c53277b670ac8ed17aa4ff12b6b9b7723009554278dfda07f36abbd00be3c`。41 项协议与摘要、7 项签名 Host、1 项独占租约、8 项产品包、232 项定向 Vitest、16 项无头 Chromium、契约和前端构建通过。宽窄截图和候选日志摘要见 `.cache/transfer-readback-retry/candidate-receipt.json`。同批首次复跑时两项用例在授权完成后的调用收到 `CATALOG_CHANGED`，两笔调用均未接纳。固定 Node 后续串行复验通过七项。 [交付 PR #135](https://github.com/YanChao001/serial-workbench/pull/135)
+
+用固定 Node 26.13.0 运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_readback -- --ignored --nocapture --test-threads=1`。独立流对端在匹配时观察零发送，等长内容不匹配后收到一次同名、同内容的 6 字节重传。结束包的确认送入前任务仍在运行。错误文件名在接纳前拒绝，重复使用旧回读得到阻止回执且零新增 TX。从设备再收一份新副本，比对原始范围得到匹配。原只读校验继续核对逆序、撤权与变更源文件。
+
+运行 `pnpm test:ui e2e/browser/transfer-readback.spec.ts --workers=1`，核对默认只读、显式启用、单段对端文件名、键盘开关、开始按钮、英文宽窗和中文深色窄窗。物理端复验要预先确认设备支持按同名覆盖并在重传前等待接收。市场 Node 公开 SDK 接入、隔离原生工作台、其他适用平台、物理串口和正式发行继续验收。
 
 ### 文件传输进度（XFER-04）
 
