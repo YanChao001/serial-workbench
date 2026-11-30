@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
 import {
   ContractValidationError,
   type Operation,
@@ -17,10 +18,12 @@ import type {
   HostActionCheckInput,
   HostContextValue,
 } from "@/providers/host-context";
+import { DeviceFileDeleteDialog } from "./device-file-delete-dialog";
 import {
   deviceCreateLimit,
   deviceFileActions,
   deviceFilesCreate,
+  deviceFilesDelete,
   deviceFilesList,
   deviceFilesRead,
   devicePosition,
@@ -29,6 +32,7 @@ import {
   maximumDevicePosition,
   parseDeviceFilesReport,
   validDevicePath,
+  type DeviceFilesMode,
   type DeviceFilesReport,
   type DeviceFilesRequest,
 } from "./device-files-model";
@@ -38,6 +42,7 @@ import { OperationActions } from "./operation-actions";
 import { useToolAction } from "./transfer-capture-actions";
 import { isTransferActive } from "./transfer-progress";
 import { useToolActionAvailability } from "./use-tool-action-availability";
+import { WorkbenchIconButton } from "./workbench-icon-button";
 
 type CreateSourceAccess =
   | { kind: "browser" }
@@ -47,7 +52,8 @@ export function DeviceFilesTool(
   props: FileProtocolProps & {
     deviceName: string;
     createSource?: CreateSourceAccess;
-    initialMode?: DeviceFilesRequest["kind"];
+    deleteAvailable?: boolean;
+    initialMode?: DeviceFilesMode;
   },
 ) {
   const {
@@ -60,11 +66,12 @@ export function DeviceFilesTool(
     operationText,
     cancel,
     createSource,
+    deleteAvailable,
   } = props;
   const field = useId();
   const pathField = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [selectionMode, setMode] = useState<DeviceFilesRequest["kind"]>(
+  const [selectionMode, setMode] = useState<DeviceFilesMode>(
     props.initialMode ?? "directory",
   );
   const canCreate = createSource !== undefined;
@@ -74,6 +81,7 @@ export function DeviceFilesTool(
   const [offset, setOffset] = useState("0");
   const [length, setLength] = useState("256");
   const [source, setSource] = useState<File | SelectedFileResource>();
+  const [pendingDeletion, setPendingDeletion] = useState<string>();
   const [confirmed, setConfirmed] = useState(false);
   const [lastOperation, setLastOperation] = useState<Operation>();
   const [report, setReport] = useState<DeviceFilesReport>();
@@ -130,11 +138,26 @@ export function DeviceFilesTool(
           bytesBase64: "",
         },
       });
+    if (deleteAvailable)
+      inputs.push({
+        actionId: deviceFilesDelete,
+        target,
+        params: {
+          idleConfirmed: true,
+          path: "/file",
+          startEventSeq: "1",
+          confirmedPath: "/file",
+          soleWriterConfirmed: true,
+        },
+      });
     return inputs;
-  }, [target, disabled, canCreate]);
+  }, [target, disabled, canCreate, deleteAvailable]);
   const allowed = useToolActionAvailability(checks, host.watchActions);
   const canUse = allowed(
     checks.find((check) => check.actionId === deviceFileActions[mode]),
+  );
+  const canDelete = allowed(
+    checks.find((check) => check.actionId === deviceFilesDelete),
   );
   const position = devicePosition(offset);
   const count = devicePosition(length);
@@ -172,12 +195,11 @@ export function DeviceFilesTool(
     create: "workbench.deviceFiles.create",
   } as const;
   const label = t(labels[mode]);
-  const current =
-    canUse &&
-    selectionMode === mode &&
-    (report?.kind === mode || report?.kind === "failed")
-      ? report
-      : undefined;
+  const deletionOperation = lastOperation?.actionId === deviceFilesDelete;
+  const reportVisible = deletionOperation
+    ? canDelete && mode === "directory"
+    : canUse && selectionMode === mode;
+  const current = reportVisible ? report : undefined;
 
   function editPath(value: string, nextMode = mode) {
     setPath(value);
@@ -186,7 +208,7 @@ export function DeviceFilesTool(
     setReport(undefined);
   }
 
-  function choosePath(value: string, nextMode: DeviceFilesRequest["kind"]) {
+  function choosePath(value: string, nextMode: DeviceFilesMode) {
     editPath(value, nextMode);
     pathField.current?.focus();
   }
@@ -241,7 +263,8 @@ export function DeviceFilesTool(
   }
 
   function start(selection: DeviceFilesRequest | undefined) {
-    if (!selection || !target || disabled || busy || !canUse || !confirmed)
+    if (!selection || !target || disabled || busy) return;
+    if (selection.kind === "delete" ? !canDelete : !canUse || !confirmed)
       return;
     if (selection.kind === "create" && !source) return;
     setConfirmed(false);
@@ -306,8 +329,19 @@ export function DeviceFilesTool(
       const result = parseDeviceFilesReport(body, selection);
       signal.throwIfAborted();
       setReport(result);
-      if (kind !== "create")
+      if (kind === "directory" || kind === "read")
         setConfirmed(result.kind !== "failed" || result.consoleRestored);
+    });
+  }
+
+  function deleteConfirmed(confirmedPath: string) {
+    if (confirmedPath !== pendingDeletion || busy || !canDelete) return;
+    setPendingDeletion(undefined);
+    start({
+      kind: "delete",
+      path: confirmedPath,
+      confirmedPath,
+      soleWriterConfirmed: true,
     });
   }
 
@@ -328,10 +362,13 @@ export function DeviceFilesTool(
         : undefined;
 
   const showOperation = operation && (active || !report);
+  const pinFeedback =
+    mode === "create" || (mode === "directory" && deletionOperation);
   const feedback = (work.error ||
     showOperation ||
     current?.kind === "failed" ||
-    current?.kind === "create") && (
+    current?.kind === "create" ||
+    current?.kind === "delete") && (
     <div className="grid min-w-0 basis-full gap-1 wrap-anywhere">
       {work.error && <p role="alert">{work.error}</p>}
       {showOperation && (
@@ -343,6 +380,11 @@ export function DeviceFilesTool(
       )}
       {current?.kind === "failed" && (
         <p role="alert">
+          {deletionOperation && (
+            <>
+              <code>{current.path}</code>{" "}
+            </>
+          )}
           {operationText.failure(current.errorCode)}{" "}
           {t(`workbench.deviceFiles.command.${current.commandStatus}`)}{" "}
           {t(
@@ -352,6 +394,9 @@ export function DeviceFilesTool(
           )}
           {mode === "create" && current.commandStatus !== "not_sent" && (
             <> {t("workbench.deviceFiles.create.unverified")}</>
+          )}
+          {deletionOperation && current.commandStatus !== "not_sent" && (
+            <> {t("workbench.deviceFiles.deleteCheck")}</>
           )}
         </p>
       )}
@@ -364,11 +409,24 @@ export function DeviceFilesTool(
             : t(`workbench.deviceFiles.create.${current.status}`)}
         </p>
       )}
+      {current?.kind === "delete" && (
+        <p
+          role={
+            current.status === "deleted" || current.status === "missing"
+              ? "status"
+              : "alert"
+          }
+        >
+          {t(`workbench.deviceFiles.delete.${current.status}`, {
+            path: current.path,
+          })}
+        </p>
+      )}
     </div>
   );
 
   return (
-    <div className="workbench-file-protocol grid min-w-0 gap-2">
+    <div className="workbench-file-protocol grid min-w-0 gap-2" tabIndex={-1}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <p className="min-w-0 wrap-anywhere font-medium">
           {props.deviceName
@@ -532,41 +590,61 @@ export function DeviceFilesTool(
         {t("workbench.deviceFiles.idle")}
       </label>
       {!canUse && <p role="status">{t("workbench.deviceFiles.unavailable")}</p>}
-      {mode !== "create" && feedback}
+      {!pinFeedback && feedback}
       {current?.kind === "directory" &&
         (current.entries.length ? (
           <ul className="divide-y border-y">
-            {current.entries.map((entry, index) => (
-              <li
-                className="flex min-w-0 items-baseline gap-2 py-1"
-                key={`${entry.name}:${index}`}
-              >
-                {entry.kind === "other" ? (
-                  <span className="min-w-0 flex-1 break-all">{entry.name}</span>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="min-w-0 flex-1 !justify-start break-all whitespace-normal !px-2 text-left"
-                    onClick={() =>
-                      choosePath(
-                        `${current.path === "/" ? "" : current.path}/${entry.name}`,
-                        entry.kind === "directory" ? "directory" : "read",
-                      )
-                    }
-                    disabled={busy}
-                  >
-                    {entry.name}
-                  </Button>
-                )}
-                <span className="shrink-0 text-muted-foreground">
-                  {entry.kind === "file" && entry.size !== undefined
-                    ? formatByteSize(entry.size)
-                    : t(`workbench.deviceFiles.entry.${entry.kind}`)}
-                </span>
-              </li>
-            ))}
+            {current.entries.map((entry, index) => {
+              const entryPath = `${current.path === "/" ? "" : current.path}/${entry.name}`;
+              return (
+                <li
+                  className="flex min-w-0 items-baseline gap-2 py-1"
+                  key={`${entry.name}:${index}`}
+                >
+                  {entry.kind === "other" ? (
+                    <span className="min-w-0 flex-1 break-all">
+                      {entry.name}
+                    </span>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="min-w-0 flex-1 !justify-start break-all whitespace-normal !px-2 text-left"
+                      onClick={() =>
+                        choosePath(
+                          entryPath,
+                          entry.kind === "directory" ? "directory" : "read",
+                        )
+                      }
+                      disabled={busy}
+                    >
+                      {entry.name}
+                    </Button>
+                  )}
+                  <span className="shrink-0 text-muted-foreground">
+                    {entry.kind === "file" && entry.size !== undefined
+                      ? formatByteSize(entry.size)
+                      : t(`workbench.deviceFiles.entry.${entry.kind}`)}
+                  </span>
+                  {entry.kind === "file" &&
+                    canDelete &&
+                    validDevicePath(entryPath) && (
+                      <WorkbenchIconButton
+                        label={t("workbench.deviceFiles.deleteEntry", {
+                          name: entry.name,
+                        })}
+                        tooltip={t("workbench.deviceFiles.deleteTitle")}
+                        className="shrink-0 self-center"
+                        disabled={busy}
+                        onClick={() => setPendingDeletion(entryPath)}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </WorkbenchIconButton>
+                    )}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p role="status">{t("workbench.deviceFiles.emptyDirectory")}</p>
@@ -587,7 +665,7 @@ export function DeviceFilesTool(
         </div>
       )}
       <div className="workbench-tool-footer">
-        {mode === "create" && feedback}
+        {pinFeedback && feedback}
         {next && (
           <Button
             type="button"
@@ -612,22 +690,35 @@ export function DeviceFilesTool(
         >
           {label}
         </Button>
-        {operation && active && operation.actionId !== deviceFilesCreate && (
-          <OperationActions
-            operation={operation}
-            watchActions={host.watchActions}
-            labels={{
-              operation: label,
-              cancel: t("workbench.cancel"),
-              cancelRequested: operationText.states.cancel_requested,
-            }}
-            formatError={operationText.failure}
-            onCancel={
-              cancel ? (_, signal) => cancel(operation, signal) : undefined
-            }
-          />
-        )}
+        {operation &&
+          active &&
+          operation.actionId !== deviceFilesCreate &&
+          operation.actionId !== deviceFilesDelete && (
+            <OperationActions
+              operation={operation}
+              watchActions={host.watchActions}
+              labels={{
+                operation: label,
+                cancel: t("workbench.cancel"),
+                cancelRequested: operationText.states.cancel_requested,
+              }}
+              formatError={operationText.failure}
+              onCancel={
+                cancel ? (_, signal) => cancel(operation, signal) : undefined
+              }
+            />
+          )}
       </div>
+      {pendingDeletion && (
+        <DeviceFileDeleteDialog
+          path={pendingDeletion}
+          deviceName={props.deviceName || "MicroPython"}
+          available={canDelete && !busy}
+          t={t}
+          onClose={() => setPendingDeletion(undefined)}
+          onDelete={deleteConfirmed}
+        />
+      )}
     </div>
   );
 }

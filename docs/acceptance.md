@@ -1593,6 +1593,14 @@ Windows 代码候选 `e259b87f7781cf148576484a95da15f17acc64dc` 使用固定 Nod
 
 运行 `pnpm exec esbuild packages/plugin-sdk/examples/reference-device-files/main.ts --bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none --outfile=.cache/device-files-delete/main.mjs`，再运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_market_micropython -- --ignored --nocapture --test-threads=1`。签名 Host 确认当前串流独占、路径与确认逐字匹配、缺少停写确认时零发送、相同目标分别得到已删除或原已缺失的结果，以及 ACK 不明时零补发。工作台删除、实际 MicroPython 固件和介质的持续状态、公开市场、其他适用平台及发行继续验收。 [删除与恢复取舍](./architecture.md#设备文件系统的-micropython-操作xfer-06)
 
+### 工作台删除设备文件（XFER-06）
+
+Windows 代码候选 `d635939760b805a1b80249d44e26601f0bc12a15` 通过 930 项工作台及 Host 组件回归、19 项无头 Chromium、类型检查、定向 lint 及桌面和 Web 前端构建。本机截图与日志见 `.cache/device-file-delete-workbench/candidate-receipt.json`，设备协议继续使用[签名 Host 删除专项](#micropython-设备文件删除xfer-06)。 [宽窄草稿](./ui-design.md#micropython-设备文件页草稿xfer-06) · [交付 PR #142](https://github.com/YanChao001/serial-workbench/pull/142)
+
+运行 `pnpm test:ui e2e/browser/device-files.spec.ts --workers=1`。在目录页确认普通文件行拥有删除入口，目录行可继续打开。英文浅色 1240×790 用键盘选中 `/flash/wave.bin`，核对确认层聚焦输入框，错误路径和未选中停写确认均禁止提交。Escape 后焦点回到原文件行，重新打开需要重新确认。中文深色 375×640 用长设备文件名复验换行、完整路径、确认按钮和底栏回执。独立确认后只提交该路径一次，宽窗显示已删除，窄窗显示原已缺失。组件另核对动作授权撤回、回执路径和回执不完整时保留的命令阶段。
+
+以上窗口由受控桌面桥驱动。隔离原生与配对部署、物理 FAT 与 LittleFS 设备、公开市场来源、其他适用平台和正式发行继续验收。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。

@@ -26,6 +26,7 @@ const extraActions = [
 const list = "swb.reference.device-files.micropython.list";
 const read = "swb.reference.device-files.micropython.read";
 const create = "swb.reference.device-files.micropython.create";
+const remove = "swb.reference.device-files.micropython.delete";
 const creationPath = "/flash/wave-new.bin";
 
 function result(value: unknown) {
@@ -40,7 +41,10 @@ function result(value: unknown) {
 async function openDeviceFiles(
   page: Page,
   language: "en" | "zh",
-  withSource = false,
+  {
+    withSource,
+    fileName = "wave.bin",
+  }: { withSource?: boolean; fileName?: string } = {},
 ) {
   const chinese = language === "zh";
   const dialogName = chinese ? "文件传输" : "File transfer";
@@ -84,7 +88,7 @@ async function openDeviceFiles(
         path: "/flash",
         entries: [
           { name: "logs", kind: "directory" },
-          { name: "wave.bin", kind: "file", size: "4" },
+          { name: fileName, kind: "file", size: "4" },
         ],
       }),
       [read]: result({
@@ -100,6 +104,12 @@ async function openDeviceFiles(
         console: "restored",
         path: creationPath,
         ...(chinese ? { status: "conflict" } : { status: "created", bytes: 4 }),
+      }),
+      [remove]: result({
+        outcome: "completed",
+        console: "restored",
+        path: `/flash/${fileName}`,
+        status: chinese ? "missing" : "deleted",
       }),
     },
   });
@@ -170,7 +180,9 @@ for (const language of ["en", "zh"] as const) {
     await page.setViewportSize(
       chinese ? { width: 375, height: 640 } : { width: 1240, height: 790 },
     );
-    const { dialog, tool } = await openDeviceFiles(page, language, true);
+    const { dialog, tool } = await openDeviceFiles(page, language, {
+      withSource: true,
+    });
     await tool
       .getByRole("radio", { name: chinese ? "新建" : "Create", exact: true })
       .click();
@@ -298,3 +310,125 @@ test("device binary read and range controls fit a narrow Chinese workbench", asy
     path: testInfo.outputPath("device-files-narrow-zh.png"),
   });
 });
+
+for (const language of ["en", "zh"] as const) {
+  const chinese = language === "zh";
+  test(`a listed device file needs exact deletion confirmation in ${language}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(
+      chinese ? { width: 375, height: 640 } : { width: 1240, height: 790 },
+    );
+    const fileName = chinese
+      ? "连续采样数据_capture_previous_session_before_calibration.bin"
+      : "wave.bin";
+    const path = `/flash/${fileName}`;
+    const { dialog, tool } = await openDeviceFiles(page, language, {
+      fileName,
+    });
+    await tool
+      .getByRole("textbox", { name: chinese ? "设备路径" : "Device path" })
+      .fill("/flash");
+    await tool
+      .getByRole("checkbox", {
+        name: chinese ? /空白的 MicroPython/u : /blank MicroPython/u,
+      })
+      .press("Space");
+    await tool
+      .getByRole("button", {
+        name: chinese ? "列目录" : "List directory",
+        exact: true,
+      })
+      .click();
+    const row = tool.getByRole("button", {
+      name: chinese ? `删除 ${fileName}` : `Delete ${fileName}`,
+      exact: true,
+    });
+    const confirm = page.getByRole("dialog", {
+      name: chinese ? "删除设备文件" : "Delete device file",
+      exact: true,
+    });
+    const input = confirm.getByRole("textbox", {
+      name: chinese ? "重新输入设备路径" : "Re-enter the device path",
+    });
+    const submit = confirm.getByRole("button", {
+      name: chinese ? "删除文件" : "Delete file",
+      exact: true,
+    });
+    const readiness = confirm.getByRole("checkbox");
+    const invocations = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter(
+            ({ actionId }) =>
+              actionId === "swb.reference.device-files.micropython.delete",
+          )
+          .map(({ params }) => params),
+      );
+    await expect(
+      tool.getByRole("button", {
+        name: chinese ? "删除 logs" : "Delete logs",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await row.press("Enter");
+    await expect(input).toBeFocused();
+    await expect(confirm.getByText(path, { exact: true })).toBeVisible();
+    await input.fill("/flash/different.bin");
+    await readiness.press("Space");
+    await expect(submit).toBeDisabled();
+    await input.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(row).toBeFocused();
+    expect(await invocations()).toEqual([]);
+
+    await row.press("Enter");
+    await expect(input).toHaveValue("");
+    await expect(readiness).not.toBeChecked();
+    await input.fill(path);
+    await expect(submit).toBeDisabled();
+    await readiness.press("Space");
+    await expect(submit).toBeEnabled();
+    expect(await invocations()).toEqual([]);
+    expect(
+      await confirm.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+    await confirm.screenshot({
+      path: testInfo.outputPath(`device-delete-confirm-${language}.png`),
+    });
+    await submit.press("Enter");
+    await expect(confirm).toHaveCount(0);
+    const feedback = tool.getByText(
+      chinese
+        ? `${path} 在提交时已经不存在。`
+        : `Deleted ${path} and verified its absence.`,
+      { exact: true },
+    );
+    await expect(feedback).toBeVisible();
+    expect(
+      await feedback.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return element.contains(
+          document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          ),
+        );
+      }),
+    ).toBe(true);
+    expect(await invocations()).toEqual([
+      {
+        path,
+        confirmedPath: path,
+        idleConfirmed: true,
+        soleWriterConfirmed: true,
+        startEventSeq: "1",
+      },
+    ]);
+    await dialog.screenshot({
+      path: testInfo.outputPath(`device-delete-result-${language}.png`),
+    });
+  });
+}

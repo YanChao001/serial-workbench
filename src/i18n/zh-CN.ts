@@ -1507,6 +1507,24 @@ export const zhCN = {
     "MicroPython 无法确认此挂载支持排他创建。",
   "workbench.deviceFiles.create.unverified":
     "写入结果未验证。再次提交前请读取设备路径。",
+  "workbench.deviceFiles.deleteEntry": "删除 {name}",
+  "workbench.deviceFiles.deleteTitle": "删除设备文件",
+  "workbench.deviceFiles.deleteDevice": "从 {device} 移除此文件。",
+  "workbench.deviceFiles.deletePath": "重新输入设备路径",
+  "workbench.deviceFiles.deleteReady":
+    "MicroPython REPL 处于空白提示符，且其他文件写入已停止。",
+  "workbench.deviceFiles.deleteConfirm": "删除文件",
+  "workbench.deviceFiles.deleteCheck": "再次尝试前，请列目录核对当前内容。",
+  "workbench.deviceFiles.delete.deleted":
+    "已删除 {path}，并确认该路径已不存在。",
+  "workbench.deviceFiles.delete.missing": "{path} 在提交时已经不存在。",
+  "workbench.deviceFiles.delete.not_file": "{path} 已不是普通文件。",
+  "workbench.deviceFiles.delete.invalid_path":
+    "FAT 无法确认 {path} 的名称。请选择目录中显示的名称。",
+  "workbench.deviceFiles.delete.unsupported":
+    "MicroPython 无法确认 {path} 所在挂载支持删除。",
+  "workbench.deviceFiles.delete.unverified":
+    "{path} 的删除结果未验证。再次尝试前请核对目录。",
   "workbench.deviceFiles.path": "设备路径",
   "workbench.deviceFiles.parent": "上级",
   "workbench.deviceFiles.offset": "字节偏移",

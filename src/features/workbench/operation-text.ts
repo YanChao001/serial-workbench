@@ -68,6 +68,9 @@ export function operationText(
       "swb.reference.device-files.micropython.create": t(
         "workbench.deviceFiles.create",
       ),
+      "swb.reference.device-files.micropython.delete": t(
+        "workbench.deviceFiles.deleteTitle",
+      ),
       "swb.builtin.file-protocol.kermit-send": t("workbench.kermit.startSend"),
       "swb.builtin.file-protocol.kermit-receive": t(
         "workbench.kermit.startReceive",
