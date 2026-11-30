@@ -37,6 +37,9 @@ mod ascii_transfer;
 #[path = "client_parity/kermit.rs"]
 mod kermit;
 
+#[path = "client_parity/device_files.rs"]
+mod device_files;
+
 fn id(value: &str) -> Id {
     Id::try_from(value).unwrap()
 }

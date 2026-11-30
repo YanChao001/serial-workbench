@@ -1,0 +1,279 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.device-files",
+  "version": "0.1.0",
+  "displayName": "MicroPython Device Files",
+  "description": "List and read files from a confirmed idle MicroPython console",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [
+      {
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "targetKinds": ["session"]
+      }
+    ],
+    "executionPurposes": ["protocol"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.reference.device-files.micropython.list",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "idleConfirmed": {
+              "const": true
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^/"
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "ordinal": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            }
+          },
+          "required": [
+            "idleConfirmed",
+            "path",
+            "startEventSeq",
+            "ordinal",
+            "limit"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "console": {
+                  "const": "restored"
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "pattern": "^/"
+                },
+                "entries": {
+                  "type": "array",
+                  "maxItems": 64,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "kind": {
+                        "enum": ["directory", "file", "other"]
+                      },
+                      "size": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,18})$"
+                      }
+                    },
+                    "required": ["name", "kind"],
+                    "additionalProperties": false
+                  }
+                },
+                "nextOrdinal": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                }
+              },
+              "required": ["outcome", "console", "path", "entries"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "enum": [
+                    "MICROPYTHON_REPL_TIMEOUT",
+                    "MICROPYTHON_REPL_INVALID",
+                    "MICROPYTHON_REPL_LIMIT",
+                    "MICROPYTHON_FILE_ERROR"
+                  ]
+                },
+                "commandStatus": {
+                  "enum": ["not_sent", "unconfirmed", "accepted"]
+                },
+                "console": {
+                  "enum": ["restored", "unconfirmed"]
+                }
+              },
+              "required": ["outcome", "errorCode", "commandStatus", "console"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "deviceFiles"
+        }
+      },
+      {
+        "actionId": "swb.reference.device-files.micropython.read",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "idleConfirmed": {
+              "const": true
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^/"
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "length": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            }
+          },
+          "required": [
+            "idleConfirmed",
+            "path",
+            "startEventSeq",
+            "offset",
+            "length"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "completed"
+                },
+                "console": {
+                  "const": "restored"
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "pattern": "^/"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "bytesBase64": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 5464,
+                  "contentEncoding": "base64"
+                },
+                "hasMore": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "outcome",
+                "console",
+                "path",
+                "offset",
+                "bytesBase64",
+                "hasMore"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                },
+                "errorCode": {
+                  "enum": [
+                    "MICROPYTHON_REPL_TIMEOUT",
+                    "MICROPYTHON_REPL_INVALID",
+                    "MICROPYTHON_REPL_LIMIT",
+                    "MICROPYTHON_FILE_ERROR"
+                  ]
+                },
+                "commandStatus": {
+                  "enum": ["not_sent", "unconfirmed", "accepted"]
+                },
+                "console": {
+                  "enum": ["restored", "unconfirmed"]
+                }
+              },
+              "required": ["outcome", "errorCode", "commandStatus", "console"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "deviceFiles"
+        }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}
