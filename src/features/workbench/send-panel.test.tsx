@@ -1336,7 +1336,7 @@ it("repeats only after complete Host settlement and stops on a partial write", a
       },
     });
     render(<SendPanel {...props} />);
-    const hold = screen.getByRole("button", { name: labels.holdSend });
+    const hold = screen.getByRole("button", { name: labels.send });
 
     fireEvent.keyDown(hold, { key: " " });
     await act(() => vi.advanceTimersByTimeAsync(349));
@@ -1362,6 +1362,7 @@ it("repeats only after complete Host settlement and stops on a partial write", a
     await act(() => vi.advanceTimersByTimeAsync(600));
     expect(send).toHaveBeenCalledTimes(2);
     fireEvent.keyUp(hold, { key: " " });
+    expect(send).toHaveBeenCalledTimes(2);
   } finally {
     cleanup();
     vi.useRealTimers();
@@ -1374,7 +1375,7 @@ it("stops repeating and keeps the admitted receipt when status cannot be read", 
     const { send, wait, props } = holdSendFixture();
     wait.mockRejectedValue(new Error("Status read failed"));
     render(<SendPanel {...props} />);
-    const hold = screen.getByRole("button", { name: labels.holdSend });
+    const hold = screen.getByRole("button", { name: labels.send });
 
     fireEvent.keyDown(hold, { key: " " });
     await act(() => vi.advanceTimersByTimeAsync(950));
@@ -1400,7 +1401,7 @@ it("ends a held send when a file protocol starts and waits for a fresh press aft
     const { full, send, wait, props } = holdSendFixture();
     wait.mockResolvedValue(full);
     const view = render(<SendPanel {...props} />);
-    const hold = screen.getByRole("button", { name: labels.holdSend });
+    const hold = screen.getByRole("button", { name: labels.send });
     fireEvent.keyDown(hold, { key: " " });
     await act(() => vi.advanceTimersByTimeAsync(350));
     expect(send).toHaveBeenCalledOnce();
@@ -1419,7 +1420,7 @@ it("ends a held send when a file protocol starts and waits for a fresh press aft
     view.rerender(
       <SendPanel {...props} session={{ ...props.session, lease }} />,
     );
-    expect(hold).toBeDisabled();
+    expect(hold).not.toHaveAttribute("aria-busy");
     view.rerender(
       <SendPanel
         {...props}
@@ -1463,12 +1464,13 @@ it.each([
         }),
       );
       const view = render(<SendPanel {...props} />);
-      const hold = screen.getByRole("button", { name: labels.holdSend });
+      const hold = screen.getByRole("button", { name: labels.send });
       fireEvent.keyDown(hold, { key: "Enter" });
       if (change === "short press") {
         fireEvent.keyUp(hold, { key: "Enter" });
         await act(() => vi.advanceTimersByTimeAsync(600));
-        expect(send).not.toHaveBeenCalled();
+        expect(send).toHaveBeenCalledOnce();
+        expect(wait).not.toHaveBeenCalled();
         return;
       }
       await act(() => vi.advanceTimersByTimeAsync(350));

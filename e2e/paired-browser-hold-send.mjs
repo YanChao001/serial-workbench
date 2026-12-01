@@ -65,7 +65,7 @@ try {
   const send = page.getByRole("region", { name: "Send", exact: true });
   const draft = send.getByRole("textbox", { name: "Send draft", exact: true });
   const hold = send.getByRole("button", {
-    name: "Hold to repeat sending",
+    name: "Send",
     exact: true,
   });
   await draft.fill("AT");

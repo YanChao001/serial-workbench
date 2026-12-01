@@ -701,6 +701,7 @@ export function SendPanel({
     sendScope,
     preview.prepared,
     !busy,
+    () => void send(),
     async (signal) => {
       if (!holdSend || !preview.prepared) return false;
       const admitted = await send(signal);
@@ -753,12 +754,11 @@ export function SendPanel({
     if (!sendScope || !globalDraft) return;
     return registerGlobalTarget?.((signal) => globalSend.current?.(signal));
   }, [globalDraft, registerGlobalTarget, sendScope]);
-  const holdHint = hold.holding
+  const sendButtonHint = hold.holding
     ? labels.holdingSend
     : canHold && !busy
-      ? labels.holdSendHint
+      ? `${sendHint} · ${labels.holdSendHint}`
       : sendHint;
-  const holdHintId = `${id}-${holdHint === sendHint ? "send" : "hold-send"}-reason`;
 
   const emptyDraft = draft.length === 0;
   const invalidChecksum = preview.reason === "checksum";
@@ -1194,33 +1194,23 @@ export function SendPanel({
         </div>
         <WorkbenchIconButton
           {...hold.handlers}
-          label={labels.holdSend}
-          tooltip={holdHint}
-          aria-busy={hold.holding || undefined}
-          aria-describedby={holdHintId}
-          variant={hold.holding ? "secondary" : "outline"}
-          className="workbench-hold-send-button"
-          disabled={!canHold || (busy && !hold.holding)}
-        >
-          <Repeat2 aria-hidden="true" />
-        </WorkbenchIconButton>
-        <WorkbenchIconButton
-          label={busy ? labels.sending : labels.send}
-          tooltip={sendHint}
+          label={busy && !hold.holding ? labels.sending : labels.send}
+          tooltip={sendButtonHint}
           variant="default"
           className="workbench-send-button"
-          aria-busy={busy || undefined}
+          aria-busy={hold.holding || busy || undefined}
           aria-describedby={`${id}-send-reason`}
-          onClick={sendOnce}
+          data-holding={hold.holding || undefined}
           disabled={
             disabled ||
             preview.invalid ||
             !preview.prepared?.byteLength ||
-            busy ||
-            hold.holding
+            (busy && !hold.holding)
           }
         >
-          {busy ? (
+          {hold.holding ? (
+            <Repeat2 aria-hidden="true" />
+          ) : busy ? (
             <LoaderCircle
               aria-hidden="true"
               className="animate-spin motion-reduce:animate-none"
@@ -1238,10 +1228,9 @@ export function SendPanel({
           {previewError}
         </p>
       )}
-      <div className="sr-only">
-        <span id={`${id}-send-reason`}>{sendHint}</span>
-        {holdHint !== sendHint && <span id={holdHintId}>{holdHint}</span>}
-      </div>
+      <span id={`${id}-send-reason`} className="sr-only">
+        {sendButtonHint}
+      </span>
       <WorkbenchNotice
         noticeKey={`draft-validation:${encoding}:${preview.reason ?? "none"}:${encodingStatus}`}
         level="error"
