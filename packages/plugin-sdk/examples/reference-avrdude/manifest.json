@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.avrdude",
+  "version": "0.1.0",
+  "displayName": "AVRDUDE · Arduino Uno (BIN)",
+  "description": "Flash a raw binary through the Arduino Uno ATmega328P Optiboot serial bootloader.",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE", "third-party/avrdude/COPYING"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [
+    {
+      "name": "AVRDUDE",
+      "version": "8.2.0",
+      "path": "third-party/avrdude/COPYING",
+      "license": "GPL-2.0-or-later"
+    }
+  ],
+  "platformResources": [
+    {
+      "id": "avrdude",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/avrdude.exe",
+      "kind": "tool",
+      "version": "8.2"
+    },
+    {
+      "id": "avrdude-config",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "config/avrdude.conf",
+      "kind": "data",
+      "version": "8.2"
+    }
+  ],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [],
+    "executionPurposes": ["firmware-flash"],
+    "externalTools": ["avrdude"]
+  },
+  "contributes": {
+    "actions": [],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": [],
+    "toolRecipes": [
+      {
+        "id": "swb.reference.avrdude.uno-optiboot",
+        "toolId": "avrdude",
+        "sectorSize": 128,
+        "addressLimit": 32256,
+        "probeArguments": ["--version"],
+        "probeOutputLine": "Avrdude version 8.2",
+        "writeArguments": [
+          {
+            "kind": "literal",
+            "value": "-N"
+          },
+          {
+            "kind": "literal",
+            "value": "-C"
+          },
+          {
+            "kind": "configurationFile"
+          },
+          {
+            "kind": "literal",
+            "value": "-c"
+          },
+          {
+            "kind": "literal",
+            "value": "arduino"
+          },
+          {
+            "kind": "literal",
+            "value": "-p"
+          },
+          {
+            "kind": "literal",
+            "value": "m328p"
+          },
+          {
+            "kind": "literal",
+            "value": "-b"
+          },
+          {
+            "kind": "literal",
+            "value": "115200"
+          },
+          {
+            "kind": "literal",
+            "value": "-P"
+          },
+          {
+            "kind": "serialPort"
+          },
+          {
+            "kind": "literal",
+            "value": "-D"
+          },
+          {
+            "kind": "literal",
+            "value": "-A"
+          },
+          {
+            "kind": "literal",
+            "value": "-U"
+          },
+          {
+            "kind": "firmwareFile",
+            "prefix": "flash:w:",
+            "suffix": ":r"
+          }
+        ],
+        "progress": {
+          "kind": "asciiBar",
+          "prefix": "Writing | ",
+          "width": 50
+        },
+        "verifiedOutputBytes": {
+          "prefix": "",
+          "singularSuffix": " byte of flash verified",
+          "pluralSuffix": " bytes of flash verified"
+        },
+        "configurationResource": "avrdude-config"
+      }
+    ]
+  },
+  "dataSchemaVersion": "1"
+}

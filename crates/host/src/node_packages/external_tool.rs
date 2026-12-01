@@ -41,6 +41,36 @@ impl VerifiedExternalTool {
         &self.recipes
     }
 
+    #[cfg(windows)]
+    pub(crate) fn configuration_resource(
+        &self,
+        id: &Id,
+    ) -> HostResult<(PathBuf, &NodePackageFile)> {
+        let target = crate::node_runtime::current_node_target()?;
+        let resource = self
+            ._installation
+            .package()
+            .manifest
+            .platform_resources
+            .iter()
+            .find(|resource| {
+                &resource.id == id
+                    && resource.target == target
+                    && resource.kind == NodePackageResourceKind::Data
+            })
+            .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "externalToolConfiguration"))?;
+        let proof = self
+            ._installation
+            .tool_input(&resource.path)
+            .ok_or_else(|| super::installed::integrity("externalToolConfiguration"))?;
+        Ok((
+            self._installation
+                .code_directory()
+                .join(resource.path.as_str()),
+            proof,
+        ))
+    }
+
     pub(crate) fn sha256(&self) -> &Digest {
         &self.file.sha256
     }
@@ -225,7 +255,7 @@ impl NodePackageInstaller {
             })
             .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "externalToolTarget"))?;
         let file = installation
-            .tool_file(&resource.path)
+            .tool_input(&resource.path)
             .ok_or_else(|| super::installed::integrity("externalToolFile"))?
             .clone();
         let path = installation.code_directory().join(resource.path.as_str());

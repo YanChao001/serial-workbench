@@ -12063,6 +12063,144 @@
       }
     },
     {
+      "name": "node-package-manifest-tool-configuration-resource",
+      "schema": "NodePackageManifest",
+      "value": {
+        "activation": ["startup"],
+        "contributes": {
+          "actions": [],
+          "configuration": [],
+          "parsers": [],
+          "queries": [],
+          "themes": [],
+          "toolRecipes": [
+            {
+              "addressLimit": 32256,
+              "configurationResource": "avrdude-config",
+              "id": "swb.reference.avrdude.uno-optiboot",
+              "probeArguments": ["--version"],
+              "probeOutputLine": "Avrdude version 8.2",
+              "progress": {
+                "kind": "asciiBar",
+                "prefix": "Writing | ",
+                "width": 50
+              },
+              "sectorSize": 128,
+              "toolId": "avrdude",
+              "verifiedOutputBytes": {
+                "pluralSuffix": " bytes of flash verified",
+                "prefix": "",
+                "singularSuffix": " byte of flash verified"
+              },
+              "writeArguments": [
+                {
+                  "kind": "literal",
+                  "value": "-N"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-C"
+                },
+                {
+                  "kind": "configurationFile"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-c"
+                },
+                {
+                  "kind": "literal",
+                  "value": "arduino"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-p"
+                },
+                {
+                  "kind": "literal",
+                  "value": "m328p"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-b"
+                },
+                {
+                  "kind": "literal",
+                  "value": "115200"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-P"
+                },
+                {
+                  "kind": "serialPort"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-D"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-A"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-U"
+                },
+                {
+                  "kind": "firmwareFile",
+                  "prefix": "flash:w:",
+                  "suffix": ":r"
+                }
+              ]
+            }
+          ],
+          "transports": [],
+          "views": []
+        },
+        "dataSchemaVersion": "1",
+        "dependencies": [
+          {
+            "license": "GPL-2.0-or-later",
+            "name": "AVRDUDE",
+            "path": "third-party/avrdude/COPYING",
+            "version": "8.2.0"
+          }
+        ],
+        "description": "Flash a raw binary through the Arduino Uno ATmega328P Optiboot serial bootloader.",
+        "displayName": "AVRDUDE · Arduino Uno (BIN)",
+        "hostProtocolVersion": "0.1",
+        "id": "swb.reference.avrdude",
+        "license": "Apache-2.0",
+        "main": "dist/main.mjs",
+        "notices": ["LICENSE", "NOTICE", "third-party/avrdude/COPYING"],
+        "permissions": {
+          "executionPurposes": ["firmware-flash"],
+          "externalTools": ["avrdude"],
+          "hostApi": []
+        },
+        "platformResources": [
+          {
+            "id": "avrdude",
+            "kind": "tool",
+            "path": "bin/avrdude.exe",
+            "target": "x86_64-pc-windows-msvc",
+            "version": "8.2"
+          },
+          {
+            "id": "avrdude-config",
+            "kind": "data",
+            "path": "config/avrdude.conf",
+            "target": "x86_64-pc-windows-msvc",
+            "version": "8.2"
+          }
+        ],
+        "runtimeRef": "node-26.13.0",
+        "schemaVersion": "0.1",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "node-package-version-\"1.2.3-beta.1+build.7\"",
       "schema": "NodePackageVersion",
       "value": "1.2.3-beta.1+build.7"

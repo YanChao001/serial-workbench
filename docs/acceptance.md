@@ -1657,6 +1657,20 @@ cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --
 
 `official_package_recipe` 读取 `SWB_SIGNED_SERIAL_TOOL_ARCHIVE` 指定的归档与 `SWB_SIGNED_SERIAL_TOOL_RECEIPT` 指定的签名收据，核对 Host 验签、安装、执行信任、固件引用及 Windows Job 内的实际版本输出。模拟串口使用另一个签名包检查合法参数、未确认范围、其他控制客户端的引用、进度、零退出缺少校验、非零退出、取消与串口交还。桌面发现、安装升级与撤销联动、各工具的真板和正式发行按对应场景继续验收。
 
+### Windows AVRDUDE 串口单固件烧录（XFER-07）
+
+使用 AVRDUDE 8.2 官方 MSVC x64 归档，SHA-256 为 `e2a89a921e1b2fe675a319248ea968c7e28c7edc44c5fd836e2879a3e094c9cf`。从相同上游标签取 `COPYING`，打包器校验许可及归档的固定摘要，收录原始 `avrdude.exe`、`avrdude.conf` 和许可。该包通过批准来源按需装入，适用 Windows x64 与 Arduino Uno 的 ATmega328P Optiboot。选择 raw BIN，零起始偏移，最大 32,256 字节。 [官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2) · [上游 COPYING](https://github.com/avrdudes/avrdude/blob/v8.2/COPYING) · [参考清单](../packages/plugin-sdk/examples/reference-avrdude/manifest.json)
+
+从仓库根目录构建参考入口。在环境中将 `SWB_AVRDUDE_OFFICIAL_ZIP` 和 `SWB_AVRDUDE_COPYING` 指向已下载的上游输入。用 32 字节临时测试种子生成新归档，保留 stdout 的来源批准和归档摘要 JSON。将 `SWB_SIGNED_AVRDUDE_ARCHIVE` 和 `SWB_SIGNED_AVRDUDE_RECEIPT` 指向生成的两份文件后运行专项。
+
+```sh
+pnpm exec esbuild packages/plugin-sdk/examples/reference-avrdude/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/avrdude/main.mjs
+cargo run --locked --quiet -p serial-workbench-host --example sign_reference_avrdude -- .cache/avrdude/main.mjs <测试种子> <新归档> acceptance-avrdude test-key
+cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stages_signed_config_and_verifies_dryrun_bytes -- --ignored --test-threads=1
+```
+
+离线专项安装签名归档、核对暂存配置的签名摘要并运行上游版本探测。测试中的准备对象仅在执行阶段选择官方内存 dryrun 后端，核对包含尾部 `0xff` 的 8 字节原始输入、管道进度、零退出和整行读回校验。真板专项复验 Optiboot 串口打开、正确设备签名、各页擦写、写后运行、取消及当前会话交还。市场签名分发按对应源码与许可另验。Windows 本机的签名安装、官方内存 dryrun 和按字节校验已通过。 [交付 PR #173](https://github.com/YanChao001/serial-workbench/pull/173)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)
@@ -1672,7 +1686,7 @@ cargo test --locked -p serial-workbench-host --lib tool_handoff -- --test-thread
 
 通过隔离 Windows CI 的 `windows-firmware` 目标运行 `pnpm e2e:build --firmware-fixture` 与 `pnpm test:e2e --interactive --skip-build --firmware`。核对两个签名包的安装、启用、回显进度、失败或取消后的端口交还、同源升级、停用、撤销及卸载。工具夹具读取确切固件字节并尝试独占同一个模拟设备句柄。每次交还后从原工作台写入并核对回显。安装恢复占用接纳名额时，按同一安装摘要和未派发的忙回执限时复查。共享 Node 仍持有待卸载包的代码时，检查已派发的忙回执并保留已安装快照，然后使用同一个 Host 二进制与隔离配置重启，确认旧进程退出和新代次，再复验卸载。产物保存签名来源和输入摘要、`native-firmware-lifecycle.json`、Host 日志及原生窗口截图。真实板卡、正式工具包和公开市场仍按各自交付范围验收。 [原生预检](./testing.md#持续集成)
 
-Windows x64 原生专项在候选 @f5b0b478@ 上通过。两个独立签名的工具分别解析十六进制地址和百分比。原生工作台经过确认、校验通过、工具退出失败和 42% 时取消，工具分别核对 8 字节输入，三次交还后各收发一次。同源升级保留启用和信任，停用与撤销分别移除对应配方，两包最终卸载。同一 Host 实例完成全场景。收据记录未派发的暂时忙、两次卸载操作 ID、桌面和 Host 摘要及来源公钥指纹。 [原生专项产物](https://github.com/YanChao001/serial-workbench/actions/runs/46731795184/artifacts/15532784665) · [交付 PR #172](https://github.com/YanChao001/serial-workbench/pull/172)
+Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的工具分别解析十六进制地址和百分比。原生工作台经过确认、校验通过、工具退出失败和 42% 时取消，工具分别核对 8 字节输入，三次交还后各收发一次。同源升级保留启用和信任，停用与撤销分别移除对应配方，两包最终卸载。同一 Host 实例完成全场景。收据记录未派发的暂时忙、两次卸载操作 ID、桌面和 Host 摘要及来源公钥指纹。 [原生专项产物](https://github.com/YanChao001/serial-workbench/actions/runs/46731795184/artifacts/15532784665) · [交付 PR #172](https://github.com/YanChao001/serial-workbench/pull/172)
 
 ### 文件传输进度（XFER-04）
 

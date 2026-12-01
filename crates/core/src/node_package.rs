@@ -286,7 +286,30 @@ pub struct NodeSerialToolRecipe {
     pub probe_output_line: String,
     pub write_arguments: Vec<NodeSerialToolArgument>,
     pub progress: NodeSerialToolProgress,
-    pub verified_output_line: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "String")]
+    #[specta(type = String, optional)]
+    pub verified_output_line: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "NodeSerialToolVerifiedBytes")]
+    #[specta(type = NodeSerialToolVerifiedBytes, optional)]
+    pub verified_output_bytes: Option<NodeSerialToolVerifiedBytes>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "Id")]
+    #[specta(type = Id, optional)]
+    pub configuration_resource: Option<Id>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -303,6 +326,7 @@ pub enum NodeSerialToolArgument {
     Literal { value: String },
     SerialPort,
     OffsetHex,
+    ConfigurationFile,
     FirmwareFile { prefix: String, suffix: String },
 }
 
@@ -311,6 +335,7 @@ pub enum NodeSerialToolArgument {
 pub enum NodeSerialToolProgress {
     HexAddress { prefix: String },
     Percent { prefix: String },
+    AsciiBar { prefix: String, width: u8 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -318,6 +343,14 @@ pub enum NodeSerialToolProgress {
 pub struct NodeSerialToolConfiguration {
     pub environment_variable: String,
     pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeSerialToolVerifiedBytes {
+    pub prefix: String,
+    pub singular_suffix: String,
+    pub plural_suffix: String,
 }
 
 impl NodeSerialToolRecipe {
@@ -333,14 +366,26 @@ impl NodeSerialToolRecipe {
             || self.probe_arguments.len() > 16
             || self.probe_arguments.iter().any(|arg| !valid_text(arg, 256))
             || !valid_text(&self.probe_output_line, 1024)
-            || !valid_text(&self.verified_output_line, 1024)
             || self.write_arguments.len() > 32
         {
             return Err(invalid_metadata());
         }
+        match (&self.verified_output_line, &self.verified_output_bytes) {
+            (Some(line), None) if valid_text(line, 1024) => {}
+            (None, Some(bytes))
+                if bytes.prefix.len() <= 128
+                    && !bytes.prefix.chars().any(char::is_control)
+                    && valid_text(&bytes.singular_suffix, 128)
+                    && valid_text(&bytes.plural_suffix, 128) => {}
+            _ => return Err(invalid_metadata()),
+        }
         let prefix = match &self.progress {
             NodeSerialToolProgress::HexAddress { prefix }
             | NodeSerialToolProgress::Percent { prefix } => prefix,
+            NodeSerialToolProgress::AsciiBar { prefix, width } if (1..=100).contains(width) => {
+                prefix
+            }
+            NodeSerialToolProgress::AsciiBar { .. } => return Err(invalid_metadata()),
         };
         if !valid_text(prefix, 128) {
             return Err(invalid_metadata());
@@ -349,11 +394,13 @@ impl NodeSerialToolRecipe {
         let mut ports = 0;
         let mut offsets = 0;
         let mut files = 0;
+        let mut configs = 0;
         for arg in &self.write_arguments {
             match arg {
                 NodeSerialToolArgument::Literal { value } if valid_text(value, 256) => {}
                 NodeSerialToolArgument::SerialPort => ports += 1,
                 NodeSerialToolArgument::OffsetHex => offsets += 1,
+                NodeSerialToolArgument::ConfigurationFile => configs += 1,
                 NodeSerialToolArgument::FirmwareFile { prefix, suffix }
                     if [prefix, suffix]
                         .into_iter()
@@ -364,7 +411,12 @@ impl NodeSerialToolRecipe {
                 _ => return Err(invalid_metadata()),
             }
         }
-        if ports != 1 || files != 1 || offsets > 1 {
+        if ports != 1
+            || files != 1
+            || offsets > 1
+            || configs != usize::from(self.configuration_resource.is_some())
+            || (self.configuration_resource.is_some() && self.configuration.is_some())
+        {
             return Err(invalid_metadata());
         }
 
@@ -749,6 +801,19 @@ impl NodePackageManifest {
                 return Err(invalid_metadata());
             }
             recipe.validate()?;
+            if let Some(config) = &recipe.configuration_resource
+                && self.platform_resources.iter().any(|tool| {
+                    tool.id == recipe.tool_id
+                        && tool.kind == NodePackageResourceKind::Tool
+                        && !self.platform_resources.iter().any(|resource| {
+                            &resource.id == config
+                                && resource.target == tool.target
+                                && resource.kind == NodePackageResourceKind::Data
+                        })
+                })
+            {
+                return Err(invalid_metadata());
+            }
         }
         let mut actions = HashMap::new();
         for (specs, expected_kind) in groups {

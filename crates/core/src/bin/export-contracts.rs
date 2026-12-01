@@ -1402,6 +1402,36 @@ fn node_package_fixtures(f: &mut Fixtures) -> Result<(), Box<dyn Error>> {
         signed_recipe.clone(),
         true,
     )?;
+    let resource_recipe: Value = serde_json::from_str(include_str!(
+        "../../../../packages/plugin-sdk/examples/reference-avrdude/manifest.json"
+    ))?;
+    parse_node_manifest(&serde_json::to_vec(&resource_recipe)?)?;
+    f.add::<NodePackageManifest>(
+        "node-package-manifest-tool-configuration-resource",
+        resource_recipe.clone(),
+        true,
+    )?;
+    for (property, value) in [
+        ("configurationResource", json!("undeclared-config")),
+        (
+            "verifiedOutputLine",
+            json!("Conflicting independent verification"),
+        ),
+        (
+            "progress",
+            json!({"kind":"asciiBar","prefix":"Writing | ","width":0}),
+        ),
+    ] {
+        let mut invalid = resource_recipe.clone();
+        invalid["contributes"]["toolRecipes"][0][property] = value;
+        assert!(
+            parse_node_manifest(&serde_json::to_vec(&invalid)?).is_err(),
+            "{property}"
+        );
+    }
+    let mut wrong_platform = resource_recipe.clone();
+    wrong_platform["platformResources"][1]["target"] = json!("x86_64-unknown-linux-gnu");
+    assert!(parse_node_manifest(&serde_json::to_vec(&wrong_platform)?).is_err());
     let mut invalid_recipe = signed_recipe.clone();
     invalid_recipe["contributes"]["toolRecipes"][0]["writeArguments"][0] =
         json!({"kind":"localPath","value":"unsigned.exe"});
