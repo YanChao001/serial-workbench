@@ -175,18 +175,27 @@ test("market searches, cites ratings, binds pagination and installs the selected
 }, testInfo) => {
   const plugin = terminalMarket();
   await page.setViewportSize({ width: 1240, height: 840 });
-  await seedWorkbenchFixture(page, { plugin });
+  await seedWorkbenchFixture(page, { plugin, backgroundIntensity: 0 });
   await page.goto("./#/plugins");
+  const search = page.getByRole("search", { name: "Plugins" });
+  const input = search.getByRole("searchbox", { name: "Search plugins" });
+  await input.fill(" terminal ");
+  await input.press("Enter");
   await page.getByRole("tab", { name: "Plugin market" }).click();
   const market = page.getByRole("region", { name: "Plugin market" });
-  const input = market.getByRole("textbox", { name: "Search plugins" });
-  await input.fill(" terminal ");
+  await expect(input).toHaveValue(" terminal ");
+  await expect(market.getByRole("searchbox")).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.marketReads))
     .toHaveLength(0);
   await input.press("Enter");
   await expect(input).toBeFocused();
-  await market.getByRole("button", { name: /Serial Terminal Market/ }).click();
+  const card = market.getByRole("button", { name: /Serial Terminal Market/ });
+  await expect(card).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("plugin-search-wide.png"),
+  });
+  await card.click();
   const terminal = page.getByRole("dialog", { name: "Serial Terminal Market" });
   await expect(terminal.getByText("4.25 / 5 (12)")).toBeVisible();
   await expect(terminal.locator("time")).toHaveAttribute(
@@ -269,17 +278,30 @@ test("narrow Chinese market waits for the original download to cancel", async ({
   await seedWorkbenchFixture(page, {
     plugin: terminalMarket(true),
     language: "zh",
+    theme: "dark",
+    backgroundIntensity: 0,
   });
   await page.goto("./#/plugins");
 
   await page.getByRole("tab", { name: "插件市场" }).click();
   const market = page.getByRole("region", { name: "插件市场" });
+  const search = page.getByRole("search", { name: "插件" });
   await expect(
-    market.getByRole("textbox", { name: "搜索插件" }),
+    search.getByRole("searchbox", { name: "搜索插件" }),
   ).toHaveAttribute("placeholder", "名称或标签");
-  await market.getByRole("button", { name: "搜索", exact: true }).click();
+  await search.getByRole("button", { name: "搜索", exact: true }).click();
   const card = market.getByRole("button", { name: /Serial Terminal Market/ });
   await expect(card).toBeVisible();
+  expect(
+    await search.evaluate(
+      (el) =>
+        el.getBoundingClientRect().right <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath("plugin-search-narrow.png"),
+  });
   expect(await market.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
@@ -359,7 +381,24 @@ test("Chinese product cards have distinct icons and keep their positions through
   await expect(automation).toBeVisible();
   const tab = page.locator('[data-slot="tabs-content"][data-state="active"]');
   const cards = tab.locator("li > button[aria-haspopup='dialog']");
-  expect(await cards.count()).toBe(2);
+  await expect(cards).toHaveCount(2);
+  const input = page.getByRole("searchbox", { name: "搜索插件" });
+  await input.fill("自动化");
+  await expect(automation).toBeVisible();
+  await expect(chartCard).toHaveCount(0);
+  await input.fill(" VOLTAGE ");
+  await expect(chartCard).toBeVisible();
+  await expect(automation).toHaveCount(0);
+  await input.fill(bundledAutomation.id);
+  await expect(automation).toBeVisible();
+  await expect(chartCard).toHaveCount(0);
+  await input.fill("no-such-plugin");
+  await expect(tab.getByText("没有符合条件的插件。")).toBeVisible();
+  await input.clear();
+  await expect(cards).toHaveCount(2);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.marketReads),
+  ).toEqual([]);
   await expect(automation).toHaveCSS("min-height", "56px");
   await expect(chartCard).toHaveCSS("min-height", "56px");
   const icons = await cards.evaluateAll((elements) =>

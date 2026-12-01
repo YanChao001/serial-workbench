@@ -1,16 +1,13 @@
-import { SearchIcon } from "lucide-react";
 import { toast } from "sonner";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type {
   NodeMarketInstallParams,
   NodeMarketPackage,
-  NodeMarketSearchResult,
   NodePackageListResult,
   NodePackageSourceKey,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -20,9 +17,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useI18n } from "@/providers/i18n";
-import { hostSearchNodeMarket, openExternal } from "@/lib/tauri";
+import { openExternal } from "@/lib/tauri";
 import { PluginNotice } from "./plugin-error";
 import { PluginCard, PluginGrid } from "./plugin-card";
+import type { usePluginMarketSearch } from "./use-plugin-market-search";
 import {
   Dialog,
   DialogContent,
@@ -32,7 +30,7 @@ import {
 } from "@/components/ui/dialog";
 
 export function PluginMarket({
-  generation,
+  market,
   installed,
   sourceKeys,
   blocked,
@@ -40,7 +38,7 @@ export function PluginMarket({
   install,
   manageSources,
 }: {
-  generation: string;
+  market: ReturnType<typeof usePluginMarketSearch>;
   installed: NodePackageListResult | undefined;
   sourceKeys: readonly NodePackageSourceKey[] | undefined;
   blocked: boolean;
@@ -50,73 +48,13 @@ export function PluginMarket({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const [text, setText] = useState("");
-  const [page, setPage] = useState<NodeMarketSearchResult>();
-  const [openId, setOpenId] = useState<string>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  const { page, openId, setOpenId, loading, error, search } = market;
   const errorMessage =
     error instanceof HostRequestError && error.code === "MARKET_NOT_CONFIGURED"
       ? "plugins.market.unconfigured"
       : error instanceof HostRequestError && error.code === "REVISION_CONFLICT"
         ? "plugins.market.changed"
         : "plugins.market.searchError";
-
-  async function search(continuation?: NodeMarketSearchResult) {
-    const after = continuation?.nextAfter;
-    if (continuation && !after) return;
-    pending.current?.abort();
-    const waiting = new AbortController();
-    pending.current = waiting;
-    setLoading(true);
-    setError(null);
-    if (!continuation) {
-      setPage(undefined);
-      setOpenId(undefined);
-    }
-    try {
-      const read = await hostSearchNodeMarket(
-        generation,
-        continuation && after
-          ? {
-              text: text.trim(),
-              after,
-              catalogDigest: continuation.catalogDigest,
-            }
-          : { text: text.trim() },
-      );
-      if (waiting.signal.aborted) return;
-      if (continuation && read.catalogDigest !== continuation.catalogDigest) {
-        setPage(undefined);
-        setError(
-          new HostRequestError({
-            code: "REVISION_CONFLICT",
-            message: "Market catalog changed",
-            retryable: true,
-          }),
-        );
-        return;
-      }
-      setPage(
-        continuation
-          ? { ...read, packages: [...continuation.packages, ...read.packages] }
-          : read,
-      );
-    } catch (reason) {
-      if (!waiting.signal.aborted) {
-        if (
-          reason instanceof HostRequestError &&
-          reason.code === "REVISION_CONFLICT"
-        )
-          setPage(undefined);
-        setError(reason);
-      }
-    } finally {
-      if (!waiting.signal.aborted) setLoading(false);
-    }
-  }
 
   const selected = page?.packages.find((item) => item.id === openId);
   const installedById = new Map(
@@ -127,34 +65,6 @@ export function PluginMarket({
       <h3 id={id} className="sr-only">
         {t("plugins.market.title")}
       </h3>
-      <form
-        className="flex max-w-lg items-center gap-1.5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void search();
-        }}
-      >
-        <Input
-          id={id + "-query"}
-          aria-label={t("plugins.market.searchLabel")}
-          placeholder={t("plugins.market.query")}
-          className="min-w-0 flex-1"
-          value={text}
-          maxLength={256}
-          onChange={(event) => {
-            pending.current?.abort();
-            setText(event.target.value);
-            setPage(undefined);
-            setOpenId(undefined);
-            setError(null);
-            setLoading(false);
-          }}
-        />
-        <Button type="submit" variant="outline" aria-busy={loading}>
-          <SearchIcon aria-hidden="true" />
-          {t("plugins.market.search")}
-        </Button>
-      </form>
       <PluginNotice error={error} message={errorMessage} />
       {loading ? (
         <p className="sr-only" role="status">
@@ -163,7 +73,7 @@ export function PluginMarket({
       ) : null}
       {page?.packages.length === 0 ? (
         <p className="text-sm text-muted-foreground" role="status">
-          {t("plugins.market.empty")}
+          {t("plugins.noMatches")}
         </p>
       ) : null}
       {page?.packages.length ? (

@@ -8,11 +8,12 @@ export const en = {
   ...enShell,
   "nav.plugins": "Plugins",
   "plugins.market.title": "Plugin market",
-  "plugins.market.searchLabel": "Search plugins",
+  "plugins.searchLabel": "Search plugins",
+  "plugins.searchInstalled": "Plugin name",
   "plugins.market.search": "Search",
   "plugins.market.more": "Load more",
   "plugins.market.searching": "Searching the plugin market…",
-  "plugins.market.empty": "No matching plugins.",
+  "plugins.noMatches": "No matching plugins.",
   "plugins.market.unconfigured":
     "A market source has not been configured for this Host.",
   "plugins.market.searchError":
