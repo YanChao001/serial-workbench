@@ -1706,7 +1706,7 @@ Windows 本机实测签名包通过版本和空列表核对，并以同一入口
 
 ### Windows USB DFU 烧录与独立读回（AUTO-18／XFER-07）
 
-使用本节上一条签名流程构建 0.2.0 参考包。软件验收在无设备的隔离 Windows profile 运行。采用对应源码参考描述符和实际受监督的签名工具夹具，验证非均匀扇区、无权限及错误固件拒绝、重复请求、同路径独占、写后设备变化、读回摘要不符、截短读回、取消、撤权和确认退出后的租约释放。独立运行已验签的官方程序，验证空列表及目标缺席时写入在派发前被拒绝。夹具模拟 Flash 存储。 [参考几何](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json) · [上游 DfuSe 地址选项](https://dfu-util.sourceforge.net/dfuse.html)
+使用本节上一条签名流程构建 0.2.0 参考包。软件验收在无设备的隔离 Windows profile 运行。采用对应源码参考描述符和实际受监督的签名工具夹具，验证非均匀扇区、无权限及错误固件拒绝、重复请求、同路径独占、写后设备变化、读回摘要不符、截短读回、取消、撤权和确认退出后的租约释放。独立运行已验签的官方程序，验证空列表及目标缺席时写入在派发前被拒绝。夹具模拟 Flash 存储。 [交付 PR #176](https://github.com/YanChao001/serial-workbench/pull/176) · [参考几何](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json) · [上游 DfuSe 地址选项](https://dfu-util.sourceforge.net/dfuse.html)
 
 ```sh
 cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu -- --nocapture

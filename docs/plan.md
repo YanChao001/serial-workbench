@@ -32,7 +32,7 @@ BOSSA 的 Windows x64 签名参考包已通过固定源码复现、工具离线�
 
 USB DFU 只读发现已在 Windows x64 使用实际签名的官方 dfu-util 0.11 复验。Host 查询核对本机控制、当前安装与来源，用可追踪的 USB 选择器解析测试验证多备用设置和歧义拒绝。后续烧录复用这些选择器。 [交付 PR #175](https://github.com/YanChao001/serial-workbench/pull/175) · [USB DFU 专项](./acceptance.md#windows-usb-dfu-目标发现auto-18xfer-07)
 
-USB DFU 的 Windows Host 与 CLI 已接入扇区确认、同路径独占、固定 raw BIN 写入、独立受限读回和交还。签名夹具覆盖回读不符、实际工具失败、换目标、取消和撤权。下一项接入工作台。 [DFU 烧录专项](./acceptance.md#windows-usb-dfu-烧录与独立读回auto-18xfer-07)
+USB DFU 的 Windows Host 与 CLI 已接入扇区确认、同路径独占、固定 raw BIN 写入、独立受限读回和交还。签名夹具覆盖回读不符、实际工具失败、换目标、取消和撤权。下一项接入工作台。 [交付 PR #176](https://github.com/YanChao001/serial-workbench/pull/176) · [DFU 烧录专项](./acceptance.md#windows-usb-dfu-烧录与独立读回auto-18xfer-07)
 
 账本的 `in-progress` 用于统计未完成验收的纳入项。排期时逐项记录是**待实现**、**待软件复验**，还是**待外部条件**，并写明已有证据、当前阻塞和可恢复的下一步。真实硬件和发行各自登记适用性；首次安排验收时核对不适用项。局部验收、跨平台通过与正式发行分别引用实际收据。
 
