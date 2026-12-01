@@ -155,10 +155,9 @@ async function uninstall(fixture) {
   };
   let result = await attempt();
   const stoppedPeers = [];
-  const busy =
-    result.error?.code === "HOST_BUSY" &&
-    result.error.details?.reason === "installationCodeStillLoaded";
-  if (busy) {
+  const sharedNodeBusy =
+    result.state === "interrupted" && result.error?.code === "HOST_BUSY";
+  if (sharedNodeBusy) {
     const { packages } = await packageList();
     assert.ok(packages.some((item) => packageMatches(item, fixture)));
     // 只有隔离 profile 的包进入停用流程，等待实际共享 Node 关闭后重试。
@@ -190,7 +189,7 @@ async function uninstall(fixture) {
       (item) => item.id === fixture.packageId,
     ),
   );
-  return { operation: result.operationId, sharedNodeBusy: busy, stoppedPeers };
+  return { operation: result.operationId, sharedNodeBusy, stoppedPeers };
 }
 
 async function installAndEnable(fixture) {
