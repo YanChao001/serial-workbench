@@ -1444,6 +1444,7 @@ export type ClientPreferences_Deserialize = {
   windowPosition: WindowPosition;
   sidebarCollapsed: boolean;
   sidebarWidth: number;
+  sidebarWidthCustom?: boolean;
   receiveHistory?: ReceiveHistory;
   ansiScrollbackLines?: number;
   shortcutOverrides?: { [key in string]: ShortcutBinding };
@@ -1454,6 +1455,7 @@ export type ClientPreferences_Serialize = {
   windowPosition: WindowPosition;
   sidebarCollapsed: boolean;
   sidebarWidth: number;
+  sidebarWidthCustom?: boolean;
   receiveHistory?: ReceiveHistory;
   ansiScrollbackLines?: number;
   shortcutOverrides?: { [key in string]: ShortcutBinding };
@@ -3729,8 +3731,18 @@ export type LanShare_Serialize = {
 
 export type Language = "zh" | "en";
 
-export type LayoutTemplate = {
+export type LayoutTemplate =
+  LayoutTemplate_Serialize | LayoutTemplate_Deserialize;
+
+export type LayoutTemplate_Deserialize = {
   sidebarWidth: number;
+  sidebarWidthCustom?: boolean;
+  panelHeight: number;
+};
+
+export type LayoutTemplate_Serialize = {
+  sidebarWidth: number;
+  sidebarWidthCustom?: boolean;
   panelHeight: number;
 };
 
@@ -6341,7 +6353,7 @@ export type WorkspaceDocument_Deserialize = {
   views: WorkspaceView[];
   bindings: DeviceBinding_Deserialize[];
   favoriteBindingIds: Id[];
-  layout: LayoutTemplate;
+  layout: LayoutTemplate_Deserialize;
   captures: ObjectRef_Deserialize[];
 };
 
@@ -6351,7 +6363,7 @@ export type WorkspaceDocument_Serialize = {
   views: WorkspaceView[];
   bindings: DeviceBinding_Serialize[];
   favoriteBindingIds: Id[];
-  layout: LayoutTemplate;
+  layout: LayoutTemplate_Serialize;
   captures: ObjectRef_Serialize[];
 };
 

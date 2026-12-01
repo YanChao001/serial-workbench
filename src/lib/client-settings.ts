@@ -40,6 +40,33 @@ export const DEFAULT_CLIENT_STATE = parseClientWindowState(
 );
 export const DEFAULT_CLIENT_PREFERENCES = DEFAULT_CLIENT_STATE.preferences;
 
+function wasDefaultSidebarWidth(width: number): boolean {
+  return width === 224 || width === 184;
+}
+
+export function restoreSidebarWidth(width: number, custom?: boolean): number {
+  return !custom && wasDefaultSidebarWidth(width)
+    ? DEFAULT_CLIENT_PREFERENCES.sidebarWidth
+    : width;
+}
+
+export function sidebarWidthFields(width: number) {
+  return {
+    sidebarWidth: width,
+    ...(wasDefaultSidebarWidth(width) ? { sidebarWidthCustom: true } : {}),
+  };
+}
+
+function restoredPreferences(
+  preferences: ClientPreferences,
+): ClientPreferences {
+  const { sidebarWidthCustom, ...value } = preferences;
+  return {
+    ...value,
+    sidebarWidth: restoreSidebarWidth(value.sidebarWidth, sidebarWidthCustom),
+  };
+}
+
 export function parseAnsiScrollbackLines(value: unknown): number {
   if (
     typeof value !== "number" ||
@@ -79,7 +106,9 @@ export function readInitialClientPreferences(): {
     return { preferences: DEFAULT_CLIENT_PREFERENCES, error: null };
   try {
     return {
-      preferences: browserClientStateStore().read().state.preferences,
+      preferences: restoredPreferences(
+        browserClientStateStore().read().state.preferences,
+      ),
       error: null,
     };
   } catch (error) {
@@ -104,7 +133,10 @@ export function createClientSettingsBackend(
   const accept = (snapshot: ClientStateSnapshot) => {
     if (snapshot.formatVersion !== "0.1") throw { code: "FUTURE_FORMAT" };
     current = snapshot;
-    return { revision: snapshot.revision, value: snapshot.state.preferences };
+    return {
+      revision: snapshot.revision,
+      value: restoredPreferences(snapshot.state.preferences),
+    };
   };
   return {
     async read() {
@@ -113,11 +145,25 @@ export function createClientSettingsBackend(
     async save(preferences, revision) {
       if (!current || current.revision !== revision) throw { code: "CONFLICT" };
       const original = current;
+      const { sidebarWidth, sidebarWidthCustom } = original.state.preferences;
+      const { sidebarWidthCustom: _custom, ...value } = preferences;
+      const sameWidth =
+        value.sidebarWidth ===
+        restoreSidebarWidth(sidebarWidth, sidebarWidthCustom);
+      const next = {
+        ...value,
+        ...(sameWidth
+          ? { sidebarWidth, ...(sidebarWidthCustom && { sidebarWidthCustom }) }
+          : sidebarWidthFields(value.sidebarWidth)),
+      };
       let base = original;
       for (let attempt = 0; ; attempt++) {
         try {
           return accept(
-            await port.save({ ...base.state, preferences }, base.revision),
+            await port.save(
+              { ...base.state, preferences: next },
+              base.revision,
+            ),
           );
         } catch (error) {
           if (settingsErrorCode(error) !== "CONFLICT" || attempt === 2)
@@ -202,7 +248,12 @@ export function parseClientPreferences(value: unknown): ClientPreferences {
     !exactKeys(
       value,
       ["menuBar", "windowPosition", "sidebarCollapsed", "sidebarWidth"],
-      ["receiveHistory", "ansiScrollbackLines", "shortcutOverrides"],
+      [
+        "receiveHistory",
+        "ansiScrollbackLines",
+        "shortcutOverrides",
+        "sidebarWidthCustom",
+      ],
     ) ||
     typeof value.menuBar !== "boolean" ||
     typeof value.sidebarCollapsed !== "boolean" ||
@@ -210,6 +261,8 @@ export function parseClientPreferences(value: unknown): ClientPreferences {
       value.windowPosition !== "center") ||
     typeof value.sidebarWidth !== "number" ||
     !Number.isInteger(value.sidebarWidth) ||
+    (value.sidebarWidthCustom !== undefined &&
+      typeof value.sidebarWidthCustom !== "boolean") ||
     value.sidebarWidth < SIDEBAR_MIN_WIDTH ||
     value.sidebarWidth > SIDEBAR_MAX_WIDTH
   )
@@ -219,6 +272,7 @@ export function parseClientPreferences(value: unknown): ClientPreferences {
     windowPosition: value.windowPosition,
     sidebarCollapsed: value.sidebarCollapsed,
     sidebarWidth: value.sidebarWidth,
+    ...(value.sidebarWidthCustom === true ? { sidebarWidthCustom: true } : {}),
     receiveHistory:
       value.receiveHistory === undefined
         ? { ...DEFAULT_RECEIVE_HISTORY }

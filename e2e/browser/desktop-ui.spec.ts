@@ -1757,6 +1757,7 @@ for (const theme of ["light", "dark"] as const) {
         theme,
         motion: "full",
         sidebarWidth: 224,
+        sidebarWidthCustom: true,
         sidebarCollapsed: false,
         fontSize: "lg",
       });

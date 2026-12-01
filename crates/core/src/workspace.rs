@@ -12,6 +12,9 @@ pub const DEFAULT_SIDEBAR_WIDTH: u16 = 144;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LayoutTemplate {
     pub sidebar_width: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub sidebar_width_custom: bool,
     pub panel_height: u32,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
@@ -55,6 +58,7 @@ impl Default for WorkspaceDocument {
             favorite_binding_ids: Vec::new(),
             layout: LayoutTemplate {
                 sidebar_width: DEFAULT_SIDEBAR_WIDTH.into(),
+                sidebar_width_custom: false,
                 panel_height: 240,
             },
             captures: Vec::new(),

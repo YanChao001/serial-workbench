@@ -23,6 +23,7 @@ import { sameWorkspace } from "@/features/workbench/workspace-model";
 import { SettingsContext } from "@/providers/settings-context";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@/lib/settings-model";
+import { restoreSidebarWidth, sidebarWidthFields } from "@/lib/client-settings";
 import { WorkbenchTools } from "@/features/workbench/workbench-tools";
 import { workbenchToolLabels } from "@/features/workbench/tool-labels";
 import type { WorkbenchLabels } from "@/features/workbench/labels";
@@ -118,7 +119,10 @@ export default function Overview({
     workspaceBase &&
     workspaceBase.document.revision !== "0" &&
     !workspaceBase.document.value.archived
-      ? workspaceBase.document.value.layout.sidebarWidth
+      ? restoreSidebarWidth(
+          workspaceBase.document.value.layout.sidebarWidth,
+          workspaceBase.document.value.layout.sidebarWidthCustom,
+        )
       : undefined;
   useLayoutEffect(() => {
     setWorkspaceSidebarWidth?.(
@@ -888,13 +892,14 @@ export default function Overview({
                 const before = latestWorkspaceDrafts.current[workspaceScope];
                 const width =
                   workspaceSidebar?.width ?? settings?.settings.sidebarWidth;
+                const { sidebarWidthCustom: _custom, ...layout } = value.layout;
                 const result = await host.saveWorkspace(
                   workspaceBase,
                   width === undefined
                     ? value
                     : {
                         ...value,
-                        layout: { ...value.layout, sidebarWidth: width },
+                        layout: { ...layout, ...sidebarWidthFields(width) },
                       },
                   signal,
                 );
