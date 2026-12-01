@@ -3,6 +3,7 @@ use crate::{
     Host,
     auth::{AuthService, AuthenticatedActor},
     device::serial::tool_handoff_sim_provider::{SIMULATED_LOCATOR, SimSerialProvider},
+    node_packages::NodePackageSources,
     storage::Store,
     test_support::{ManualClock, Profile, id},
     workspace::WorkspaceService,
@@ -174,7 +175,7 @@ async fn check_handoff(use_recipe: bool) {
             .authenticate_user_control(&id("operator"), &secret)
             .unwrap();
         let actor = auth.authenticate(&id("client"), None).unwrap().actor;
-        let fixture = SignedHandoffFixture::install(
+        let mut fixture = SignedHandoffFixture::install(
             &store,
             &profile.path().join("tool-fixture"),
             SIMULATED_LOCATOR,
@@ -327,6 +328,100 @@ async fn check_handoff(use_recipe: bool) {
             .await;
             assert_eq!(provider.open_count(), 2);
         }
+        if use_recipe && !cancel && !revoke_reconnect && firmware_mode == 3 {
+            let recipe_query = |act: &AuthenticatedActor, target: Target| Query {
+                protocol_version: ProtocolVersion::V1_0,
+                host_id: target.host_id.clone(),
+                instance_epoch: store.identity().unwrap().instance_epoch,
+                actor_id: act.id().clone(),
+                request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
+                action_id: id("session.toolRecipes"),
+                reveal_target: BuiltinAction::SerialToolRecipes
+                    .spec()
+                    .reveal_target
+                    .clone(),
+                target,
+                params: JsonObject::default(),
+            };
+            let answer = host
+                .query(&operator, recipe_query(&operator, session.clone()))
+                .await
+                .unwrap();
+            let QueryResult::SerialToolRecipes(available) = answer else {
+                panic!("{answer:?}")
+            };
+            assert_eq!(available.recipes.len(), 1);
+            let recipe = &available.recipes[0];
+            let known = fixture.params(20_000, None);
+            assert_eq!(available.install_revision, known.expected_install_revision);
+            assert_eq!(recipe.archive_sha256, known.archive_sha256);
+            assert_eq!(recipe.package_id, known.package_id);
+            assert_eq!(recipe.source, id("test-source"));
+            assert_eq!(recipe.recipe_id, id("example.tool-handoff.single-image"));
+            assert_eq!(recipe.sector_size, 256);
+            assert!(recipe.accepts_offset);
+            let denied = host
+                .query(&actor, recipe_query(&actor, session.clone()))
+                .await
+                .unwrap_err();
+            assert_eq!(denied.code, "PERMISSION_DENIED");
+            let mut old = session.clone();
+            old.session_epoch = Some(original.session_epoch);
+            let stale = host
+                .query(&operator, recipe_query(&operator, old))
+                .await
+                .unwrap_err();
+            assert_eq!(stale.code, "EPOCH_MISMATCH");
+            fixture.set_enabled(&store, false);
+            let hidden = host
+                .query(&operator, recipe_query(&operator, session.clone()))
+                .await
+                .unwrap();
+            let QueryResult::SerialToolRecipes(hidden) = hidden else {
+                panic!("{hidden:?}")
+            };
+            assert!(hidden.recipes.is_empty());
+            assert_ne!(hidden.install_revision, available.install_revision);
+            fixture.set_enabled(&store, true);
+            let restored = host
+                .query(&operator, recipe_query(&operator, session.clone()))
+                .await
+                .unwrap();
+            let QueryResult::SerialToolRecipes(restored) = restored else {
+                panic!("{restored:?}")
+            };
+            assert_eq!(restored.recipes, available.recipes);
+            let sources = NodePackageSources::new(store.clone());
+            let source = id("test-source");
+            let key_id = id("test-key");
+            let revoked = sources
+                .revoke_key(&source, &key_id, sources.snapshot().unwrap().revision)
+                .unwrap();
+            let hidden_after_revoke = host
+                .query(&operator, recipe_query(&operator, session.clone()))
+                .await
+                .unwrap();
+            let QueryResult::SerialToolRecipes(hidden_after_revoke) = hidden_after_revoke else {
+                panic!("{hidden_after_revoke:?}")
+            };
+            assert!(hidden_after_revoke.recipes.is_empty());
+            assert_eq!(
+                hidden_after_revoke.install_revision,
+                restored.install_revision
+            );
+            sources
+                .approve_key(
+                    source,
+                    key_id,
+                    ed25519_dalek::SigningKey::from_bytes(&[7; 32])
+                        .verifying_key()
+                        .to_bytes(),
+                    revoked.revision,
+                )
+                .unwrap();
+
+            assert!(provider.handle_is_open() && !fixture.tool_entered());
+        }
         let firmware_source = use_recipe.then(|| {
             let source = profile.path().join("选定固件 image.bin");
             std::fs::write(&source, [1_u8, 2, firmware_mode]).unwrap();
@@ -413,19 +508,15 @@ async fn check_handoff(use_recipe: bool) {
         } else {
             None
         };
-        let handoff = host
-            .invoke(
-                &operator,
-                request(
-                    &store,
-                    &operator,
-                    &session,
-                    "session.toolHandoff",
-                    json!(fixture.params(20_000, firmware_source.clone())),
-                ),
-            )
-            .await
-            .unwrap();
+        let submission = request(
+            &store,
+            &operator,
+            &session,
+            "session.toolHandoff",
+            json!(fixture.params(20_000, firmware_source.clone())),
+        );
+        let context = submission.request_context.clone();
+        let handoff = host.invoke(&operator, submission).await.unwrap();
         if let Some((tx, release)) = held_tx {
             wait_snapshot(&host, &session, |state| {
                 state.state == SessionState::Closing
@@ -546,6 +637,36 @@ async fn check_handoff(use_recipe: bool) {
             panic!("tool handoff receipt missing: {completed:?}");
         };
         assert!(!receipt.ownership_unconfirmed);
+        if use_recipe {
+            let lookup = Query {
+                protocol_version: ProtocolVersion::V1_0,
+                host_id: session.host_id.clone(),
+                instance_epoch: identity.instance_epoch,
+                actor_id: operator.id().clone(),
+                request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
+                action_id: id("operation.get"),
+                target: Target {
+                    host_id: session.host_id.clone(),
+                    id: session.host_id.clone(),
+                    kind: ResourceKind::try_from("host").unwrap(),
+                    session_id: None,
+                    session_epoch: None,
+                },
+                params: serde_json::from_value(json!({
+                    "actorId": operator.id(),
+                    "requestId": handoff.request_id,
+                    "requestContext": context
+                }))
+                .unwrap(),
+                reveal_target: BuiltinAction::OperationGet.spec().reveal_target.clone(),
+            };
+            let answer = host.query(&operator, lookup).await.unwrap();
+            let QueryResult::Operation(observed) = answer else {
+                panic!("{answer:?}")
+            };
+            assert_eq!(observed.operation.target, session);
+            assert_eq!(observed.operation.state, completed.state);
+        }
         assert_eq!(
             receipt.exit_code,
             (!cancel).then_some(if firmware_mode == 4 { 7 } else { 0 })

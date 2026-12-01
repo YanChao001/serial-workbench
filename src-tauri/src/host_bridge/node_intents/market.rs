@@ -10,7 +10,7 @@ fn query(
 ) -> HostResult<Query> {
     let spec = action.spec();
     Ok(Query {
-        protocol_version: attachment.protocol_version.clone(),
+        protocol_version: attachment.protocol_version,
         host_id: attachment.host_id.clone(),
         instance_epoch: attachment.instance_epoch,
         actor_id: attachment.actor_id.clone(),

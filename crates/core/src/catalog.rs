@@ -235,6 +235,7 @@ pub enum BuiltinAction {
     SessionInputs,
     SessionClose,
     ToolHandoff,
+    SerialToolRecipes,
     SessionTx,
     SessionTxCredential,
     SessionConfigure,
@@ -256,7 +257,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 129] = [
+    pub const ALL: [Self; 130] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -367,6 +368,7 @@ impl BuiltinAction {
         Self::SessionInputs,
         Self::SessionClose,
         Self::ToolHandoff,
+        Self::SerialToolRecipes,
         Self::SessionTx,
         Self::SessionTxCredential,
         Self::SessionConfigure,
@@ -478,6 +480,7 @@ impl BuiltinAction {
             Self::SessionInputs => "session.inputs",
             Self::SessionClose => "session.close",
             Self::ToolHandoff => "session.toolHandoff",
+            Self::SerialToolRecipes => "session.toolRecipes",
             Self::SessionTx => "session.tx",
             Self::SessionTxCredential => "session.txCredential",
             Self::SessionConfigure => "session.configure",
@@ -629,6 +632,7 @@ impl BuiltinAction {
                 | Self::HostShutdown
                 | Self::FileRegister
                 | Self::ToolHandoff
+                | Self::SerialToolRecipes
                 | Self::NodeMarketSearch
                 | Self::NodeMarketInstall
                 | Self::NodeSourceApproveKey
@@ -701,6 +705,7 @@ impl BuiltinAction {
             | Self::StreamCursor
             | Self::SessionClose
             | Self::ToolHandoff
+            | Self::SerialToolRecipes
             | Self::SessionTx
             | Self::SessionTxCredential
             | Self::SessionConfigure
@@ -754,7 +759,9 @@ impl BuiltinAction {
             Self::TransferFile
             | Self::TransferPaste
             | Self::TransferReceiptsRead
-            | Self::TransferReadProgress => Some("transfer"),
+            | Self::TransferReadProgress
+            | Self::ToolHandoff
+            | Self::SerialToolRecipes => Some("transfer"),
             Self::ReplayTransmitPreview | Self::ReplayTransmit => Some("replayTransmit"),
             Self::OperationGet
             | Self::OperationInput
@@ -1226,6 +1233,9 @@ impl BuiltinAction {
             }
             Self::DeviceOpen => {
                 ActionSpec::of_with_dialect::<OpenParams, OpenResult>(meta, dialect)
+            }
+            Self::SerialToolRecipes => {
+                ActionSpec::of_with_dialect::<EmptyParams, SerialToolRecipeList>(meta, dialect)
             }
             Self::ToolHandoff => {
                 ActionSpec::of_with_dialect::<ToolHandoffParams, ToolHandoffResult>(meta, dialect)

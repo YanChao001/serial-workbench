@@ -124,6 +124,19 @@ impl SignedHandoffFixture {
         }
     }
 
+    pub(super) fn set_enabled(&mut self, store: &Store, enabled: bool) {
+        let installer = NodePackageInstaller::new(store.clone(), store.profile()).unwrap();
+        self.revision = installer
+            .set_enabled(
+                &self.package_id,
+                enabled,
+                self.revision,
+                &self.archive_sha256,
+            )
+            .unwrap()
+            .revision;
+    }
+
     pub(super) fn params(
         &self,
         timeout_ms: u64,

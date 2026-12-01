@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  Operation,
+  Target,
+  ToolHandoffParams,
+} from "@serial-workbench/contracts";
+import { nativeErrorCode } from "@/lib/native-error";
+import { hostFirmwareOperation, hostStartFirmware } from "@/lib/tauri";
+
+type FirmwareJob = {
+  scope: string;
+  generation: string;
+  requestId: string;
+  target: Target;
+  deviceName: string;
+  fileName: string;
+  operation?: Operation;
+  error?: string;
+  observationError?: string;
+  cancelPending?: boolean;
+};
+
+const active = new Set(["queued", "running", "cancel_requested"]);
+const refused = new Set([
+  "INVALID_ARGUMENT",
+  "REVISION_CONFLICT",
+  "PERMISSION_DENIED",
+  "UNSUPPORTED_CAPABILITY",
+  "HOST_ID_MISMATCH",
+  "HOST_BUSY",
+  "DEVICE_BUSY",
+  "UNAUTHENTICATED",
+]);
+function running(job: FirmwareJob | undefined) {
+  return (
+    !!job && !job.error && (!job.operation || active.has(job.operation.state))
+  );
+}
+
+export function useFirmwareTask(
+  generation: string | undefined,
+  hostScope: string,
+  refresh: () => Promise<void>,
+) {
+  const [job, setJob] = useState<FirmwareJob>();
+  const current = job?.scope === hostScope ? job : undefined;
+  const admission = useRef<string | null>(null);
+  const canceling = useRef<string | null>(null);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  const requestId = current?.requestId;
+  const target = current?.target;
+  const observing =
+    running(current) && !!(current?.operation || current?.observationError);
+
+  const change = useCallback((request: string, patch: Partial<FirmwareJob>) => {
+    setJob((value) =>
+      value?.requestId === request ? { ...value, ...patch } : value,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!generation || !requestId || !target || !observing) return;
+    const observation = { generation, requestId, target };
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const operation = await hostFirmwareOperation(
+          observation.generation,
+          observation.target,
+          observation.requestId,
+        );
+        if (stopped) return;
+        if (operation) {
+          change(observation.requestId, {
+            operation,
+            observationError: undefined,
+          });
+          if (!active.has(operation.state)) {
+            void refreshRef.current().catch(() => undefined);
+            return;
+          }
+        }
+      } catch (error: unknown) {
+        if (stopped) return;
+        change(observation.requestId, {
+          observationError: nativeErrorCode(error) ?? "INTERNAL",
+        });
+      }
+      if (!stopped) timer = setTimeout(poll, 450);
+    }
+    timer = setTimeout(poll, 250);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [change, generation, observing, requestId, target]);
+
+  async function start(input: {
+    target: Target;
+    deviceName: string;
+    fileName: string;
+    params: ToolHandoffParams;
+  }) {
+    if (!generation || admission.current || running(current)) return;
+    const id = crypto.randomUUID();
+    const submission: FirmwareJob = {
+      scope: hostScope,
+      generation,
+      requestId: id,
+      target: input.target,
+      deviceName: input.deviceName,
+      fileName: input.fileName,
+    };
+    admission.current = id;
+    setJob(submission);
+    try {
+      const operation = await hostStartFirmware(
+        generation,
+        input.target,
+        id,
+        input.params,
+      );
+      change(id, { operation });
+      if (!active.has(operation.state))
+        void refreshRef.current().catch(() => undefined);
+    } catch (error: unknown) {
+      const code = nativeErrorCode(error) ?? "INTERNAL";
+      try {
+        const operation = await hostFirmwareOperation(
+          generation,
+          input.target,
+          id,
+        );
+        if (operation) {
+          change(id, { operation });
+          if (!active.has(operation.state))
+            void refreshRef.current().catch(() => undefined);
+          return;
+        }
+        change(
+          id,
+          refused.has(code) ? { error: code } : { observationError: code },
+        );
+      } catch (readError: unknown) {
+        change(
+          id,
+          refused.has(code)
+            ? { error: code }
+            : {
+                observationError: nativeErrorCode(readError) ?? code,
+              },
+        );
+      }
+    } finally {
+      if (admission.current === id) admission.current = null;
+    }
+  }
+
+  async function cancel() {
+    if (
+      !current ||
+      !running(current) ||
+      !current.operation ||
+      current.cancelPending ||
+      canceling.current
+    )
+      return;
+    const { requestId, generation, target } = current;
+    canceling.current = requestId;
+    change(requestId, { cancelPending: true });
+    try {
+      const operation = await hostFirmwareOperation(
+        generation,
+        target,
+        requestId,
+        true,
+      );
+      if (!operation)
+        change(requestId, {
+          cancelPending: false,
+          observationError: "NOT_FOUND",
+        });
+    } catch (error: unknown) {
+      change(requestId, {
+        cancelPending: false,
+        observationError: nativeErrorCode(error) ?? "INTERNAL",
+      });
+    } finally {
+      if (canceling.current === requestId) canceling.current = null;
+    }
+  }
+
+  return { job: current, running: running(current), start, cancel };
+}
+
+export type FirmwareTask = ReturnType<typeof useFirmwareTask>;

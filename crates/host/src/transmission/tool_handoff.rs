@@ -217,6 +217,16 @@ impl ToolPlan {
 }
 
 impl TransmissionService {
+    pub(crate) async fn serial_tool_recipes(
+        &self,
+        actor: &AuthenticatedActor,
+        target: &Target,
+    ) -> HostResult<SerialToolRecipeList> {
+        let eligible = self.devices.can_discover_tool_recipe(actor, target).await?;
+        let store = self.devices.inner.store.clone();
+        blocking(move || NodePackageInstaller::list_serial_tool_recipes(&store, eligible)).await
+    }
+
     async fn prepare_tool(
         &self,
         accepted: &AcceptedCall,

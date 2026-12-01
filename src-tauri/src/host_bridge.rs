@@ -6,6 +6,7 @@ mod connect_device;
 pub(crate) mod credential_intent;
 pub(crate) mod document_intents;
 pub(crate) use document_intents::document_request_id as local_request_id;
+pub(crate) mod firmware;
 pub(crate) mod lan;
 pub(crate) mod node_intents;
 mod pending_frames;

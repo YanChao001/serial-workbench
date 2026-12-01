@@ -23,6 +23,8 @@ import type {
   ScriptDebugResult,
   U64,
   Operation,
+  SerialToolRecipeList,
+  ToolHandoffParams,
   Target,
 } from "@serial-workbench/contracts";
 import type {
@@ -183,6 +185,51 @@ function parseHostOperation(operation: unknown): Operation {
   if (!reply.ok || !("operation" in reply.result))
     throw new ContractValidationError();
   return reply.result.operation;
+}
+
+export async function hostFirmwareRecipes(
+  generation: U64,
+  target: Target,
+): Promise<SerialToolRecipeList> {
+  const value = await callHost((commands) =>
+    commands.hostFirmwareRecipes(generation, target),
+  );
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "serial_tool_recipes", value },
+  });
+  if (
+    !reply.ok ||
+    !("kind" in reply.result) ||
+    reply.result.kind !== "serial_tool_recipes"
+  )
+    throw new ContractValidationError();
+  return reply.result.value;
+}
+
+export async function hostStartFirmware(
+  generation: U64,
+  target: Target,
+  requestId: string,
+  params: ToolHandoffParams,
+): Promise<Operation> {
+  return parseHostOperation(
+    await callHost((commands) =>
+      commands.hostStartFirmware(generation, target, requestId, params),
+    ),
+  );
+}
+
+export async function hostFirmwareOperation(
+  generation: U64,
+  target: Target,
+  requestId: string,
+  cancel = false,
+): Promise<Operation | null> {
+  const operation = await callHost((commands) =>
+    commands.hostFirmwareOperation(generation, target, requestId, cancel),
+  );
+  return operation === null ? null : parseHostOperation(operation);
 }
 
 export async function hostTakeoverSession(

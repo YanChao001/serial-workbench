@@ -496,7 +496,11 @@ impl Host {
                 ));
             }
             let action = BuiltinAction::find(query.action_id.as_str())?;
-            if action == BuiltinAction::ToolHandoff && !cfg!(windows) {
+            if matches!(
+                action,
+                BuiltinAction::ToolHandoff | BuiltinAction::SerialToolRecipes
+            ) && !cfg!(windows)
+            {
                 return Err(HostError::new(
                     "UNSUPPORTED_CAPABILITY",
                     "This Host has no contained external serial tool executor",
@@ -505,6 +509,7 @@ impl Host {
             if matches!(
                 action,
                 BuiltinAction::ToolHandoff
+                    | BuiltinAction::SerialToolRecipes
                     | BuiltinAction::NodeMarketSearch
                     | BuiltinAction::NodeMarketInstall
             ) {
@@ -1002,6 +1007,7 @@ impl Host {
                     | BuiltinAction::OperationGet
                     | BuiltinAction::NodeViewAssetRead
                     | BuiltinAction::NodeThemesList
+                    | BuiltinAction::SerialToolRecipes
                     | BuiltinAction::StateScopes
                     | BuiltinAction::StateSnapshot
                     | BuiltinAction::StateSubscribe
@@ -1085,6 +1091,14 @@ impl Host {
                         .map(QueryResult::NodeThemes)
                 })
                 .await
+            }
+            BuiltinAction::SerialToolRecipes => {
+                let _: EmptyParams = decode(&query.params)?;
+                self.inner
+                    .sessions
+                    .serial_tool_recipes(actor, &query.target)
+                    .await
+                    .map(QueryResult::SerialToolRecipes)
             }
             BuiltinAction::NodePackagesList => {
                 let params: NodePackageListParams = decode(&query.params)?;

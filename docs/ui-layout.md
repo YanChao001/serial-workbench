@@ -98,7 +98,7 @@
 | 工作台／[Modbus](./ui-wireframes.html#modbus) | 协议分帧中的 Modbus 工具区 | 报文、主站时序、寄存器与监视、从站模拟 | 保留页签顺序，实时写入、模拟和离线输出各有目标 | [对照](./ui-design.md#modbus-工作台入口与宽窄草稿) |
 | 工作台／[协议候选与草案](./ui-wireframes.html#infer) | 协议分帧 → 样本分析／草案预览 | 样本范围、候选边界、依据、人工编辑与应用差异 | 样本摘要后按候选、依据、编辑、确认纵排 | [对照](../src/features/workbench/protocol-fields-tool.tsx) |
 | 工作台／[文件传输](./ui-wireframes.html#transfer) | 工作区菜单 → 文件传输，发送区保留同源快捷入口 | 源文件、字节范围、协议或裸传、速率、预览、进度 | 文件行与范围降列。当前目标、范围和短样本或样本状态与确认一起可见 | [对照](./ui-design.md#桌面文件拖放发送草稿) |
-| 工作台／[设备文件与烧录](./ui-wireframes.html#flash) | 工作区菜单 → 文件传输 → 设备文件（当前会话支持时）。通用烧录配方发现与工作台入口为规划项，Windows esptool 已有 Host 首版 | 文件管理选择固件接口、目录与对象，烧录选择配方、交接和逐台回执 | 各自先显示目标。文件操作结果在所选对象下，烧录结果展开在对应设备下 | [烧录交接基础](../crates/host/src/transmission/tool_handoff.rs) |
+| 工作台／[设备文件与烧录](./ui-wireframes.html#flash) | 工作区菜单 → 文件传输 → 设备文件（当前会话支持时）。Windows 本机原生串口在同一工具选择「固件烧录」 | 文件管理选择固件接口、目录与对象，烧录选择配方、固件及擦除范围，并查看交接和回执 | 各自先显示目标。文件操作结果在所选对象下，烧录结果展开在对应设备下 | [烧录交接基础](../crates/host/src/transmission/tool_handoff.rs) |
 | 工作台／[发送任务与自动化](./ui-wireframes.html#schedule) | 当前会话工具 → 定时发送／命令序列／广播／规则／日历 | 目标、触发或步骤、发送预览、逐轮状态和停止 | 条件与结果依序纵排，步骤操作仍可键盘触达 | [对照](../src/features/workbench/command-sequence-tool.tsx) |
 | 工作台／[脚本编辑与调试](./ui-wireframes.html#script) | 工作区菜单 → 运行脚本 | 脚本和运行时、工具权限、编辑、调试结果与输出 | 编辑居首，输出和变量移到正文后或同级切换位 | [对照](../packages/plugin-sdk/README.md) |
 | 工作台／[测试套件与夹具](./ui-wireframes.html#suite) | 当前会话工具 → 测试用例与报告 | 用例、样本、输入行、断言、运行、报告与导出 | 用例选择与详情依序显示，长结果本区滚动 | [对照](../src/features/workbench/test-suite-tool.tsx) |

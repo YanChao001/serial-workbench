@@ -2,7 +2,8 @@ use super::{NodePackageInstaller, NodePackageLimits, VerifiedNodeInstallation, f
 #[cfg(windows)]
 use serial_workbench_core::NodeSerialToolRecipe;
 use serial_workbench_core::{
-    Digest, HostResult, Id, NodePackageFile, NodePackageId, NodePackageResourceKind, U64,
+    Digest, HostResult, Id, NodePackageFile, NodePackageId, NodePackageResourceKind,
+    NodeSerialToolArgument, SerialToolRecipeList, SerialToolRecipeSummary, U64,
 };
 use std::{
     path::{Path, PathBuf},
@@ -112,6 +113,78 @@ impl VerifiedExternalTool {
 }
 
 impl NodePackageInstaller {
+    pub(crate) fn list_serial_tool_recipes(
+        store: &crate::storage::Store,
+        eligible: bool,
+    ) -> HostResult<SerialToolRecipeList> {
+        let snapshot = Self::read_snapshot(store)?;
+        let mut result = SerialToolRecipeList {
+            install_revision: snapshot.revision,
+            recipes: Vec::new(),
+        };
+        if !eligible {
+            return Ok(result);
+        }
+        let target = crate::node_runtime::current_node_target()?;
+        let sources = super::NodePackageSources::new(store.clone());
+        for package in snapshot.packages {
+            if !package.enabled
+                || !package.execution_approved()
+                || package.manifest.contributes.tool_recipes.is_empty()
+            {
+                continue;
+            }
+            let Some(source) = &package.verified_source else {
+                continue;
+            };
+            match sources.require_current(source) {
+                Ok(()) => {}
+                Err(error) if error.code == "PERMISSION_DENIED" => continue,
+                Err(error) => return Err(error),
+            }
+            let manifest = &package.manifest;
+            let mut licenses = vec![manifest.license.clone()];
+            for dependency in &manifest.dependencies {
+                if !licenses.contains(&dependency.license) {
+                    licenses.push(dependency.license.clone());
+                }
+            }
+            for recipe in &manifest.contributes.tool_recipes {
+                if !manifest
+                    .permissions
+                    .external_tools
+                    .contains(&recipe.tool_id)
+                {
+                    continue;
+                }
+                let Some(resource) = manifest.platform_resources.iter().find(|resource| {
+                    resource.target == target
+                        && resource.kind == NodePackageResourceKind::Tool
+                        && resource.id == recipe.tool_id
+                }) else {
+                    continue;
+                };
+                result.recipes.push(SerialToolRecipeSummary {
+                    recipe_id: recipe.id.clone(),
+                    package_id: manifest.id.clone(),
+                    display_name: manifest.display_name.clone(),
+                    package_version: manifest.version.clone(),
+                    archive_sha256: package.archive_sha256.clone(),
+                    tool_id: recipe.tool_id.clone(),
+                    tool_version: resource.version.clone(),
+                    source: source.source.clone(),
+                    licenses: licenses.clone(),
+                    sector_size: recipe.sector_size,
+                    address_limit: recipe.address_limit,
+                    accepts_offset: recipe
+                        .write_arguments
+                        .contains(&NodeSerialToolArgument::OffsetHex),
+                });
+            }
+        }
+        Ok(result)
+    }
+
     /// 调用方须核对本地用户控制和本次设备授权，并在提交执行前复核当前来源与授权。
     pub(crate) fn verify_external_tool(
         &self,

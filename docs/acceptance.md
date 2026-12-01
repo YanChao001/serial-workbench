@@ -1657,6 +1657,19 @@ cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --
 
 `official_package_recipe` 读取 `SWB_SIGNED_SERIAL_TOOL_ARCHIVE` 指定的归档与 `SWB_SIGNED_SERIAL_TOOL_RECEIPT` 指定的签名收据，核对 Host 验签、安装、执行信任、固件引用及 Windows Job 内的实际版本输出。模拟串口使用另一个签名包检查合法参数、未确认范围、其他控制客户端的引用、进度、零退出缺少校验、非零退出、取消与串口交还。桌面发现、安装升级与撤销联动、各工具的真板和正式发行按对应场景继续验收。
 
+### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
+
+交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)
+
+无头 Chromium 使用两种配方摘要模拟桌面命令，从实际文件传输菜单进入烧录页签。核对宽窗英文的范围确认与验证回执，窄窗中文的长文件名、取消和串口交还。核对未对齐的偏移禁用提交、确认层初始焦点为取消，以及关闭面板或丢失接纳回执后仍用原请求 ID 查询终态。测试截图位于 `artifacts/browser-firmware-recipes-final`。 [宽窄设计](./ui-design.md#固件烧录工作台宽窄草稿)
+
+```sh
+pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/device-files.spec.ts --output=artifacts/browser-firmware-recipes-final
+cargo test --locked -p serial-workbench-host --lib tool_handoff -- --test-threads=1
+```
+
+隔离 Windows Host 使用实际签名安装和模拟独占串口。核对本机控制可查配方、普通客户端和旧会话代次不可查询、停用或来源撤销后配方消失。观察烧录、取消及交还回执时绑定原请求与会话代次。正式验收仍用同一版原生桌面及 Host 加载两个独立签名包，复验实际安装、同源升级、卸载和真板流程。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。
