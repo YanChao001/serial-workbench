@@ -170,6 +170,10 @@ test("preflight shares the full native runner and retains successful source rece
     native,
     /if: runner\.os == 'Windows' && inputs\.firmware_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --firmware/,
   );
+  assert.match(
+    native,
+    /if: \$\{\{ !inputs\.chart_only && !inputs\.windows_reference_only && !inputs\.firmware_only \}\}\n\s+run: >-\n[\s\S]+?-file-drop-receipt\.json/,
+  );
   const triggers = native.split(/^on:\s*$/m)[1]?.split(/^\S/m)[0];
   assert.deepEqual(
     [...triggers.matchAll(/^ {2}([\w-]+):/gm)].map((match) => match[1]),

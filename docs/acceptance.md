@@ -1672,6 +1672,8 @@ cargo test --locked -p serial-workbench-host --lib tool_handoff -- --test-thread
 
 通过隔离 Windows CI 的 `windows-firmware` 目标运行 `pnpm e2e:build --firmware-fixture` 与 `pnpm test:e2e --interactive --skip-build --firmware`。核对两个签名包的安装、启用、回显进度、失败或取消后的端口交还、同源升级、停用、撤销及卸载。工具夹具读取确切固件字节并尝试独占同一个模拟设备句柄。每次交还后从原工作台写入并核对回显。安装恢复占用接纳名额时，按同一安装摘要和未派发的忙回执限时复查。共享 Node 仍持有待卸载包的代码时，检查已派发的忙回执并保留已安装快照，然后使用同一个 Host 二进制与隔离配置重启，确认旧进程退出和新代次，再复验卸载。产物保存签名来源和输入摘要、`native-firmware-lifecycle.json`、Host 日志及原生窗口截图。真实板卡、正式工具包和公开市场仍按各自交付范围验收。 [原生预检](./testing.md#持续集成)
 
+Windows x64 原生专项在候选 @f5b0b478@ 上通过。两个独立签名的工具分别解析十六进制地址和百分比。原生工作台经过确认、校验通过、工具退出失败和 42% 时取消，工具分别核对 8 字节输入，三次交还后各收发一次。同源升级保留启用和信任，停用与撤销分别移除对应配方，两包最终卸载。同一 Host 实例完成全场景。收据记录未派发的暂时忙、两次卸载操作 ID、桌面和 Host 摘要及来源公钥指纹。 [原生专项产物](https://github.com/YanChao001/serial-workbench/actions/runs/46731795184/artifacts/15532784665) · [交付 PR #172](https://github.com/YanChao001/serial-workbench/pull/172)
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。

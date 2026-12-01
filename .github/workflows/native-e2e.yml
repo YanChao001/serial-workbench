@@ -192,7 +192,7 @@ jobs:
           fi
 
       - name: 核对系统文件拖放收据
-        if: ${{ !inputs.chart_only && !inputs.windows_reference_only }}
+        if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only }}
         run: >-
           node -e 'const platform = {linux:"x11", win32:"windows", darwin:"macos"}[process.platform];
           const receipt = require("./artifacts/e2e/fresh/" + platform + "-file-drop-receipt.json");
