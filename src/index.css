@@ -333,8 +333,8 @@ html[data-font-size="lg"] {
 
 /* 通知继承应用的字体、字号和语义色，与页面外观偏好保持一致。 */
 .toaster[data-sonner-toaster] {
-  --toast-success-text: #166534;
-  --toast-warning-text: #92400e;
+  --toast-success-tone: #166534;
+  --toast-warning-tone: #d69e0e;
   font-family: var(--font-sans);
 }
 /* 工具浮层的操作区位于被动通知之上。通知自己的详情沿用通知层。 */
@@ -347,8 +347,8 @@ body:has(
   z-index: 49;
 }
 .toaster[data-sonner-theme="dark"] {
-  --toast-success-text: #86efac;
-  --toast-warning-text: #fcd34d;
+  --toast-success-tone: #86efac;
+  --toast-warning-tone: #fcd34d;
 }
 .toaster .cn-toast {
   width: 100%;
@@ -358,19 +358,24 @@ body:has(
   border: 1px solid var(--normal-border);
   border-radius: var(--border-radius);
   background: var(--normal-bg);
+  background: color-mix(
+    in oklab,
+    var(--toast-tone, var(--normal-bg)) 18%,
+    var(--normal-bg)
+  );
   color: var(--normal-text);
   box-shadow: 0 4px 12px #0000001a;
   font-size: 0.8125rem;
   line-height: 1.5;
 }
 .toaster .cn-toast:is([data-type="error"], .cn-toast-error) {
-  color: var(--destructive);
+  --toast-tone: var(--destructive);
 }
 .toaster .cn-toast:is([data-type="success"], .cn-toast-success) {
-  color: var(--toast-success-text);
+  --toast-tone: var(--toast-success-tone);
 }
 .toaster .cn-toast:is([data-type="warning"], .cn-toast-warning) {
-  color: var(--toast-warning-text);
+  --toast-tone: var(--toast-warning-tone);
 }
 .toaster .cn-toast[data-expanded="false"][data-front="false"] > * {
   visibility: hidden;
@@ -411,10 +416,6 @@ body:has(
 }
 .toaster .cn-toast[data-styled="true"] [data-description] {
   color: var(--muted-foreground);
-  font-size: 0.75rem;
-}
-.toaster .cn-toast[data-styled="true"] :is([data-button], [data-cancel]) {
-  font-family: inherit;
   font-size: 0.75rem;
 }
 

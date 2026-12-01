@@ -67,7 +67,6 @@ it("counts a second real gap while one continuous warning keeps its original fiv
   expect(toast.custom).toHaveBeenCalledOnce();
   expect(vi.mocked(toast.custom).mock.calls[0]?.[1]).toMatchObject({
     duration: 5000,
-    closeButton: true,
   });
   view.rerender(content([{ ...first }, { ...second }]));
   view.unmount();

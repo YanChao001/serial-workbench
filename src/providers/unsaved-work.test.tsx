@@ -9,7 +9,6 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as native from "@/lib/tauri";
-import { toast } from "sonner";
 import {
   UnsavedWorkProvider,
   UnsavedWorkScope,
@@ -17,8 +16,6 @@ import {
   useUnsavedWork,
   type UnsavedWork,
 } from "./unsaved-work";
-
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), dismiss: vi.fn() } }));
 
 vi.mock("@/lib/tauri", () => ({
   isTauri: () => true,
@@ -501,7 +498,7 @@ describe("unsaved work lifecycle", () => {
     );
     expect(result).toHaveBeenCalledTimes(1);
   });
-  it("reports a background subscription error once with a toast retry action and removes it on unmount", async () => {
+  it("shows one recovery dialog for a background subscription error and retries from it", async () => {
     vi.mocked(native.onLifecycleRequest).mockRejectedValueOnce(
       new Error("Cannot listen"),
     );
@@ -510,32 +507,27 @@ describe("unsaved work lifecycle", () => {
         <span>Workspace</span>
       </UnsavedWorkProvider>,
     );
-    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    const [message, options] = vi.mocked(toast.error).mock.calls[0]!;
-    expect(message).toBe("Operation failed: Cannot listen");
-    expect(options).toMatchObject({
-      duration: Infinity,
-      action: { label: "Retry" },
+    const dialog = await screen.findByRole("dialog", {
+      name: "Window close protection unavailable",
     });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Operation failed: Cannot listen",
+    );
+    expect(screen.getByText("Workspace")).toBeVisible();
     view.rerender(
       <UnsavedWorkProvider>
         <span>Updated workspace</span>
       </UnsavedWorkProvider>,
     );
-    expect(toast.error).toHaveBeenCalledOnce();
-    const action = options?.action;
-    if (typeof action !== "object" || action === null || !("onClick" in action))
-      throw new Error("Missing toast retry action");
-    act(() => action.onClick({} as React.MouseEvent<HTMLButtonElement>));
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() =>
       expect(native.onLifecycleRequest).toHaveBeenCalledTimes(2),
     );
     await waitFor(() =>
       expect(native.setWindowWorkState).toHaveBeenCalledWith([]),
     );
-    view.unmount();
-    expect(toast.dismiss).toHaveBeenCalledWith(options?.id);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
   it("stops automatic approval after an IPC failure and allows an explicit retry", async () => {
     vi.mocked(native.respondLifecycle).mockRejectedValueOnce(
@@ -608,7 +600,7 @@ describe("unsaved work lifecycle", () => {
       expect(native.setWindowWorkState).toHaveBeenLastCalledWith(["Notes"]),
     );
     await act(async () => previous.reject(new Error("Obsolete report failed")));
-    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
   it("closes on a native cancellation broadcast and ignores a delayed copy of the finished request", async () => {
     render(

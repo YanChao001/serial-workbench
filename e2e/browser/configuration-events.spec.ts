@@ -211,8 +211,12 @@ for (const sample of [
         const style = getComputedStyle(card);
         ctx.fillStyle = style.color;
         ctx.fillRect(0, 0, 1, 1);
+        const textChannels = rgb();
+        const foreground = luminance(textChannels);
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = style.backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
         const channels = rgb();
-        const foreground = luminance(channels);
         const contrast = ["black", "white"].map((backdrop) => {
           ctx.fillStyle = backdrop;
           ctx.fillRect(0, 0, 1, 1);
@@ -224,7 +228,11 @@ for (const sample of [
             (Math.min(foreground, background) + 0.05)
           );
         });
-        return { channels, minimumContrast: Math.min(...contrast) };
+        return {
+          channels,
+          textChannels,
+          minimumContrast: Math.min(...contrast),
+        };
       });
     });
     const [error, warning, success] = colors;
@@ -238,9 +246,13 @@ for (const sample of [
     expect(new Set(colors.map(({ channels }) => channels.join(","))).size).toBe(
       3,
     );
-    for (const color of colors)
+    for (const color of colors) {
+      expect(color.textChannels).toEqual(error.textChannels);
       expect(color.minimumContrast).toBeGreaterThanOrEqual(4.5);
-    await expect(notices.locator("[data-icon]")).toHaveCount(0);
+    }
+    await expect(
+      notices.locator("[data-icon], [data-close-button], [data-button]"),
+    ).toHaveCount(0);
     await page.screenshot({
       path: info.outputPath("notification-colors.png"),
     });

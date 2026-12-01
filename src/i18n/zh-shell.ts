@@ -101,7 +101,7 @@ export const zhShell = {
   "updates.configuration": "更新偏好",
   "updates.autoCheck": "启动时检查更新",
   "updates.autoCheckHint": "启动后后台检查并提醒新版本，下载和安装仍需确认。",
-  "updates.viewUpdate": "查看更新",
+  "updates.startupAvailable": "发现新版本 {version}，可在设置 → 更新中查看。",
   "updates.releases": "版本记录",
   "updates.lastChecked": "最近成功检查：{time}",
   "updates.idle": "尚未检查更新",
@@ -133,6 +133,7 @@ export const zhShell = {
   "nativeError.busy": "操作繁忙，请稍后重试。",
   "lifecycle.scopeDescription": "请先保存或放弃修改，再继续。",
   "lifecycle.title": "保存未完成的工作",
+  "lifecycle.retryTitle": "关闭窗口时无法保护未保存的更改",
   "lifecycle.description":
     "先保存或处理未完成的工作，{count} 个窗口全部就绪后才会继续。",
   "lifecycle.save": "保存并继续",

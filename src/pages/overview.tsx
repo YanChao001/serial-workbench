@@ -28,7 +28,6 @@ import { WorkbenchTools } from "@/features/workbench/workbench-tools";
 import { workbenchToolLabels } from "@/features/workbench/tool-labels";
 import type { WorkbenchLabels } from "@/features/workbench/labels";
 import { operationText } from "@/features/workbench/operation-text";
-import { Button } from "@/components/ui/button";
 import type { ClientDraftStore } from "@/features/workbench/client-drafts";
 import { useClientDraftStore } from "@/providers/client-drafts-context";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
@@ -44,7 +43,6 @@ import {
   protocolLearningActionFor,
   type ReplayProtocolLearningAccess,
 } from "@/features/workbench/protocol-learning-model";
-import { settingsLocation } from "@/routes";
 import { HostRequestError } from "@serial-workbench/host-client";
 
 function advertisesReplayParam(
@@ -347,13 +345,6 @@ export default function Overview({
               : t("workbench.hostWaiting")
             : nativeErrorText({ code: hostErrorCode }, t)
         }
-        labels={{
-          retry: t("common.retry"),
-          diagnostics: t("shell.diagnostics"),
-          code: t("logs.code"),
-        }}
-        errorCode={hostErrorCode}
-        onRetry={() => void retryHostConnection()}
       />
     ) : undefined;
   const labels = useMemo<WorkbenchLabels>(
@@ -827,6 +818,17 @@ export default function Overview({
     >
       <WorkspaceLayout
         draftsReady={draftLoad.drafts !== undefined}
+        draftRecovery={
+          draftLoad.drafts === undefined && draftLoad.error !== undefined
+            ? {
+                label: t("workbench.retryDrafts"),
+                onRetry: () => {
+                  setDraftLoad({});
+                  setDraftAttempt((attempt) => attempt + 1);
+                },
+              }
+            : undefined
+        }
         connectionLog={
           connectionStatus
             ? {
@@ -1103,22 +1105,6 @@ export default function Overview({
               <p role="alert">
                 {nativeErrorText({ code: nativeErrorCode(draftLoad.error) }, t)}
               </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setDraftLoad({});
-                  setDraftAttempt((attempt) => attempt + 1);
-                }}
-              >
-                {t("workbench.retryDrafts")}
-              </Button>
-              <a
-                className="underline"
-                href={`#${settingsLocation("recovery")}`}
-              >
-                {t("shell.diagnostics")}
-              </a>
             </>
           ) : !connectionRecovery?.busy ? (
             <p role="status">{t("workbench.draftLoading")}</p>

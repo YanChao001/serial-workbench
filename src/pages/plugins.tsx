@@ -69,7 +69,12 @@ export default function PluginsPage() {
       {state.status === "ready" && connection ? (
         <PluginManager key={connection.generation} connection={connection} />
       ) : state.status === "error" ? (
-        <PluginNotice error={state.error} retry={() => void refresh()} />
+        <div className="flex items-center gap-2">
+          <PluginNotice error={state.error} />
+          <Button size="sm" variant="outline" onClick={() => void refresh()}>
+            {t("common.retry")}
+          </Button>
+        </div>
       ) : (
         <p role="status">{t("common.loading")}</p>
       )}
@@ -376,7 +381,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
 
   return (
     <div className="min-w-0 space-y-3">
-      <PluginNotice error={error} retry={() => void reload()} />
+      <PluginNotice error={error} />
       <Tabs
         value={tab}
         onValueChange={(value) =>
@@ -395,6 +400,16 @@ function PluginManager({ connection }: { connection: HostConnection }) {
             ) : null}
           </TabsList>
           <div className="flex flex-wrap items-center gap-1.5">
+            {Boolean(error) && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={loading}
+                onClick={() => void reload()}
+              >
+                {t("common.retry")}
+              </Button>
+            )}
             {!connection.browser && sources ? (
               <Button
                 ref={sourceButton}

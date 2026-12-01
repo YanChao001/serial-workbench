@@ -66,6 +66,7 @@ import { formatSerialLine } from "./serial-configuration";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
 export function WorkbenchConnection({
   recovery,
+  draftRecovery,
   labels,
   toolLabels,
   workspaceName,
@@ -104,6 +105,7 @@ export function WorkbenchConnection({
   onCloseAllViews,
 }: {
   recovery?: WorkspaceLayoutProps["connectionRecovery"];
+  draftRecovery?: WorkspaceLayoutProps["draftRecovery"];
   labels: WorkbenchLabels;
   toolLabels: WorkspaceLayoutProps["toolLabels"];
   workspaceName: string;
@@ -381,16 +383,25 @@ export function WorkbenchConnection({
         </>
       )}
       <WorkbenchIconButton
-        disabled={!canSave}
-        label={toolLabels?.saveCurrentLayout ?? labels.saveDrafts}
+        disabled={!draftRecovery && !canSave}
+        label={
+          draftRecovery?.label ??
+          toolLabels?.saveCurrentLayout ??
+          labels.saveDrafts
+        }
         tooltip={
+          draftRecovery?.label ??
           toolLabels?.saveCurrentLayoutHint ??
           toolLabels?.saveCurrentLayout ??
           labels.saveDrafts
         }
-        onClick={onSave}
+        onClick={draftRecovery?.onRetry ?? onSave}
       >
-        <Save aria-hidden="true" />
+        {draftRecovery ? (
+          <RotateCw aria-hidden="true" />
+        ) : (
+          <Save aria-hidden="true" />
+        )}
       </WorkbenchIconButton>
       <div ref={primaryTools} className="workbench-primary-tools">
         {(

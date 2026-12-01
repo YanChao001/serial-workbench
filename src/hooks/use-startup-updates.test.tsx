@@ -12,7 +12,6 @@ const state = vi.hoisted(() => ({
   persistence: "saved",
   phase: "idle",
   status: null as UpdateStatus | null,
-  navigate: vi.fn(),
 }));
 vi.mock("@/lib/tauri", () => ({
   isTauri: () => state.native,
@@ -30,7 +29,6 @@ vi.mock("@/lib/updates-store", () => ({
   }),
   getUpdatesSnapshot: () => ({ phase: state.phase, status: state.status }),
 }));
-vi.mock("react-router-dom", () => ({ useNavigate: () => state.navigate }));
 vi.mock("sonner", () => ({ toast: { info: vi.fn() } }));
 vi.mock("@/providers/i18n", async () => {
   const { createTranslator } = await import("@/i18n/translate");
@@ -123,7 +121,7 @@ describe("startup update checks", () => {
     expect(toast.info).not.toHaveBeenCalled();
   });
 
-  it("notifies about an available release without navigating until the action is selected", async () => {
+  it("notifies about an available release and points to the settings section", async () => {
     state.status = {
       operationId: 1,
       configured: true,
@@ -138,16 +136,12 @@ describe("startup update checks", () => {
     renderHook(useStartupUpdates);
     await advance();
     expect(toast.info).toHaveBeenCalledWith(
-      "Version 1.1.0 is available",
+      "Version 1.1.0 is available in Settings → Updates.",
       expect.objectContaining({ id: "available-update" }),
     );
-    expect(state.navigate).not.toHaveBeenCalled();
-    const options = vi.mocked(toast.info).mock.calls[0]?.[1];
-    const action = options?.action;
-    if (!action || typeof action !== "object" || !("onClick" in action))
-      throw new Error("Missing update action");
-    action.onClick?.({} as React.MouseEvent<HTMLButtonElement>);
-    expect(state.navigate).toHaveBeenCalledWith("/settings?section=updates");
+    expect(vi.mocked(toast.info).mock.calls[0]?.[1]).not.toHaveProperty(
+      "action",
+    );
   });
 
   it("drops a late window lookup after cleanup", async () => {

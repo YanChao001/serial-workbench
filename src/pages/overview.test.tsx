@@ -1047,16 +1047,15 @@ describe("Serial Workbench 首页", () => {
     expect(await screen.findByText("正在重新连接本机服务…")).toBeVisible();
     expect(button).toBeDisabled();
     await act(async () => retry.reject(startupError()));
-    expect(await screen.findByText("HOST_START_FAILED")).toBeVisible();
+    expect(await screen.findByText("本机服务连接失败，请重试。")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "发送草稿" })).toHaveValue(
       "KEEP ME",
     );
     expect(port.save).not.toHaveBeenCalled();
     expect(connect).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("link", { name: "诊断与恢复" })).toHaveAttribute(
-      "href",
-      "#/settings?focus=recovery",
-    );
+    expect(
+      screen.queryByRole("link", { name: "诊断与恢复" }),
+    ).not.toBeInTheDocument();
   });
   it("shows recovered local drafts during the first Host connection", async () => {
     const connecting =

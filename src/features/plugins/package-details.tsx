@@ -187,7 +187,18 @@ export function PackageDetails({
           {t(status)}
         </p>
       ) : null}
-      <PluginNotice error={error} retry={() => void reload()} />
+      <PluginNotice error={error} />
+      {Boolean(error) && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-start"
+          disabled={loading}
+          onClick={() => void reload()}
+        >
+          {t("common.retry")}
+        </Button>
+      )}
 
       {manifest &&
       runtime &&

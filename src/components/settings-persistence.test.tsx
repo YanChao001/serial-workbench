@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPersistence } from "./settings-persistence";
 import { toast } from "sonner";
@@ -9,7 +9,6 @@ const state = vi.hoisted(() => ({
   persistenceError: null as string | null,
   persistenceScope: undefined as
     "connection" | "shared" | "client" | "serial" | "effects" | undefined,
-  retrySave: vi.fn(),
 }));
 vi.mock("@/providers/settings", () => ({ useSettings: () => state }));
 vi.mock("@/providers/i18n", () => ({
@@ -47,7 +46,6 @@ describe("设置保存反馈", () => {
       expect.objectContaining({
         id: expect.any(String),
         duration: 5000,
-        closeButton: true,
       }),
     );
     rerender(<SettingsPersistence compact />);
@@ -61,9 +59,8 @@ describe("设置保存反馈", () => {
     expect(
       screen.getByRole("alert").closest(".app-notification"),
     ).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
     rendered.unmount();
-    expect(state.retrySave).toHaveBeenCalledOnce();
     state.persistence = "saved";
     rerender(<SettingsPersistence compact />);
     expect(toast.dismiss).toHaveBeenCalledWith(expect.any(String));
@@ -102,7 +99,7 @@ describe("设置保存反馈", () => {
     expect(view.container).toBeEmptyDOMElement();
     expect(toast.custom).toHaveBeenCalledWith(
       expect.any(Function),
-      expect.objectContaining({ duration: 5000, closeButton: true }),
+      expect.objectContaining({ duration: 5000 }),
     );
     expect(vi.mocked(toast.custom).mock.calls[0]?.[1]).not.toHaveProperty(
       "action",

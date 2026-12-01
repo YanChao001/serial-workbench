@@ -116,7 +116,8 @@ export const enShell = {
   "updates.autoCheck": "Check for updates on startup",
   "updates.autoCheckHint":
     "Check in the background after startup and notify you of new versions; downloading and installing still need confirmation.",
-  "updates.viewUpdate": "View update",
+  "updates.startupAvailable":
+    "Version {version} is available in Settings → Updates.",
   "updates.releases": "Version history",
   "updates.lastChecked": "Last successful check: {time}",
   "updates.idle": "Updates not checked yet",
@@ -151,6 +152,7 @@ export const enShell = {
   "nativeError.busy": "Too many operations are running. Try again shortly.",
   "lifecycle.scopeDescription": "Save or discard changes before continuing.",
   "lifecycle.title": "Save unfinished work",
+  "lifecycle.retryTitle": "Window close protection unavailable",
   "lifecycle.description":
     "Save or finish your work first. All {count} windows must be ready to continue.",
   "lifecycle.save": "Save and continue",

@@ -499,6 +499,7 @@ export type WorkspaceLayoutProps = {
   initialDrafts?: Readonly<Record<string, string>>;
   /** 恢复前挂载完整界面，但不能修改或保存尚未确认的本地草稿。 */
   draftsReady?: boolean;
+  draftRecovery?: { label: string; onRetry: () => void };
   host: WorkbenchHost;
   labels: WorkbenchLabels;
   onSendFile?: (sessionId: string, signal?: AbortSignal) => Promise<void>;
@@ -556,6 +557,7 @@ export function WorkspaceLayout({
   preserveWorkspacePresets,
   initialDrafts = {},
   draftsReady = true,
+  draftRecovery,
   onSendFile,
   onStartCapture,
   onStopCapture,
@@ -2640,6 +2642,7 @@ export function WorkspaceLayout({
       />
       <WorkbenchConnection
         recovery={connectionRecovery}
+        draftRecovery={draftRecovery}
         labels={labels}
         toolLabels={toolLabels}
         workspaceName={initialWorkspace?.name ?? ""}

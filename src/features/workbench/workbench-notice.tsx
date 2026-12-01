@@ -66,7 +66,6 @@ function emitEvent(
     {
       id: eventKey,
       duration: 5000,
-      closeButton: true,
       onDismiss: retire,
       onAutoClose: retire,
       level,
@@ -215,7 +214,6 @@ export function WorkbenchNotice({
     notifyCustom(() => <NoticeContent content={owned.content} />, {
       id: owned.id,
       duration,
-      closeButton: dismissible,
       dismissible,
       level,
     });

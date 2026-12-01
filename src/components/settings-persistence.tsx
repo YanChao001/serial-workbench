@@ -17,7 +17,6 @@ export function SettingsPersistence({
     persistenceError,
     persistenceScope,
     persistenceEventKey,
-    retrySave,
     connections,
   } = useSettings();
   const { t } = useI18n();
@@ -49,20 +48,13 @@ export function SettingsPersistence({
         }}
       >
         {failed ? (
-          <>
-            <span role="alert">
-              {t(
-                future
-                  ? "settings.persistenceFuture"
-                  : "settings.persistenceError",
-              )}
-            </span>
-            {!future && (
-              <Button size="sm" variant="ghost" onClick={retrySave}>
-                {t("common.retry")}
-              </Button>
+          <span role="alert">
+            {t(
+              future
+                ? "settings.persistenceFuture"
+                : "settings.persistenceError",
             )}
-          </>
+          </span>
         ) : null}
       </WorkbenchNotice>
     );

@@ -8,5 +8,7 @@ export const pairingCode = dialogField("input", "Pairing code");
 export function takeoverNotice(port: string, currentClient: string) {
   const field = (label: string, value: string) =>
     `.//dt[normalize-space(.)=${JSON.stringify(label)}]/following-sibling::*[1][self::dd and normalize-space(.)=${JSON.stringify(value)}]`;
-  return `//*[@role='group' and @aria-label='Browser requests write access'][${field("Port", port)} and ${field("Current client", currentClient)}]`;
+  const title =
+    ".//*[@data-slot='dialog-title' and normalize-space(.)='Browser requests write access']";
+  return `//*[@role='dialog'][${title} and ${field("Port", port)} and ${field("Current client", currentClient)}]`;
 }

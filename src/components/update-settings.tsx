@@ -68,10 +68,6 @@ export function UpdateSettings() {
       notifiedError.current = error;
       toast.error(nativeErrorText(error, latest), {
         id: "updates-error",
-        action: {
-          label: latest("common.retry"),
-          onClick: () => void checkUpdates(),
-        },
       });
     }
   }, [error, latest, native, engaged]);

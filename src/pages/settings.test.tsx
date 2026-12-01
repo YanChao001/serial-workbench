@@ -971,7 +971,7 @@ describe("设置页", () => {
     expect(desktop.setWindowSize).not.toHaveBeenCalled();
   });
 
-  it("应用尺寸期间阻止重复操作，失败通过toast提供刷新且不插入错误横幅", async () => {
+  it("应用尺寸期间阻止重复操作，失败通知提示并在窗口大小区提供重试", async () => {
     vi.mocked(desktop.isTauri).mockReturnValue(true);
     let rejectSize!: (error: unknown) => void;
     vi.mocked(desktop.setWindowSize).mockImplementation(
@@ -999,8 +999,7 @@ describe("设置页", () => {
     ).toBeDisabled();
     await act(async () => rejectSize({ code: "WINDOW_ERROR" }));
     expect(toast.error).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByText("当前尺寸 1120 × 740")).toBeVisible();
+    expect(screen.getByRole("alert")).toBeVisible();
     vi.mocked(desktop.getWindowGeometry).mockResolvedValue({
       ...geometry,
       width: 1000,
@@ -1008,10 +1007,7 @@ describe("设置页", () => {
       maxWidth: 1000,
       maxHeight: 700,
     });
-    const refresh = vi.mocked(toast.error).mock.calls.at(-1)?.[1]?.action as
-      { label: string; onClick(): void } | undefined;
-    expect(refresh?.label).toBe("刷新");
-    await act(async () => refresh?.onClick());
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await screen.findByText("当前尺寸 1000 × 700");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
