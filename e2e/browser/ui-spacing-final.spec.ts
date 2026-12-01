@@ -419,6 +419,8 @@ for (const sample of [
       await baud.fill(value);
       await page.emulateMedia({ forcedColors: "none" });
     }
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.goto("./#/settings");
     const settingsSelect = page.locator(
       '#settings-language [data-slot="select-trigger"]',
