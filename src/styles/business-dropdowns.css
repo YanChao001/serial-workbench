@@ -2,9 +2,6 @@
   width: 100%;
   min-width: 0;
 }
-.options-select-content {
-  min-width: var(--radix-select-trigger-width);
-}
 .editable-combobox {
   position: relative;
   width: 100%;
@@ -26,10 +23,14 @@
   background: transparent;
 }
 .editable-combobox-options {
-  width: var(--radix-popover-trigger-width);
-  max-height: min(18rem, var(--radix-popover-content-available-height));
-  overflow: auto;
-  padding: 0.25rem;
+  inline-size: var(--menu-width);
+  max-block-size: min(
+    var(--menu-max-height),
+    var(--radix-popover-content-available-height)
+  );
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: var(--menu-padding);
   gap: 0;
   font-size: var(--control-font-size);
   line-height: var(--control-line-height);

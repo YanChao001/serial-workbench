@@ -277,12 +277,12 @@ for (const { width, height, language, theme, t } of [
       content: `@keyframes test-workspace-menu-exit {
         from { opacity: 0.9; } to { opacity: 0; }
       }
-      .workbench-workspace-menu[data-state="closed"] {
+      [data-slot="dropdown-menu-content"][data-state="closed"] {
         animation: test-workspace-menu-exit 700ms paused !important;
       }`,
     });
     const closingMenu = page.locator(
-      '.workbench-workspace-menu[data-state="closed"]',
+      '[data-slot="dropdown-menu-content"][data-state="closed"]',
     );
     await menu.press("ArrowDown");
     const taskTitle = t["workbench.tasks"];

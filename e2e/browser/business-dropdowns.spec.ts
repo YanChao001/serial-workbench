@@ -82,7 +82,8 @@ async function selectOption(
   const popup = page.getByRole("listbox");
   await expect(popup).toBeVisible();
   await expect(popup).toHaveAttribute("data-slot", "select-content");
-  await expect(popup).toHaveClass(/options-select-content/);
+  await expect(popup).toHaveCSS("width", "216px");
+  await expect(popup).toHaveCSS("padding", "4px");
   await expect(
     popup.getByRole("option", { name: option, exact: true }),
   ).toHaveCSS("min-height", "24px");
@@ -174,6 +175,8 @@ for (const sample of [
     });
     await expect(presets).toBeVisible();
     await expect(presets).toHaveAttribute("data-slot", "popover-content");
+    await expect(presets).toHaveCSS("width", "216px");
+    await expect(presets).toHaveCSS("padding", "4px");
     await expect(presets.getByRole("option")).toHaveText([
       "1200",
       "2400",

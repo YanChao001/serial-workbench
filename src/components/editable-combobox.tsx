@@ -161,6 +161,7 @@ export function EditableCombobox({
         aria-label={optionsLabel}
         align="start"
         className="editable-combobox-options"
+        collisionPadding={8}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           input.current?.focus({ preventScroll: true });

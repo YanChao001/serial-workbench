@@ -126,7 +126,6 @@ export function TitleBar() {
   const menus = [
     {
       label: t("title.file"),
-      width: "w-44",
       items: (
         <>
           <CommandMenuItem id="open-settings" />
@@ -136,7 +135,6 @@ export function TitleBar() {
     },
     {
       label: t("title.view"),
-      width: "w-60",
       items: (
         <>
           <DropdownMenuLabel>{t("settings.theme")}</DropdownMenuLabel>
@@ -172,7 +170,6 @@ export function TitleBar() {
     },
     {
       label: t("title.help"),
-      width: "w-48",
       items: (
         <>
           <CommandMenuItem id="keyboard-shortcuts" />
@@ -235,10 +232,7 @@ export function TitleBar() {
                     <MenuIcon aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  className="w-60 max-w-[calc(100vw-1rem)]"
-                >
+                <DropdownMenuContent>
                   {menus.map((menu, index) => (
                     <DropdownMenuGroup key={menu.label} aria-label={menu.label}>
                       {index > 0 ? <DropdownMenuSeparator /> : null}
@@ -263,9 +257,7 @@ export function TitleBar() {
                       </span>
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className={menu.width}>
-                    {menu.items}
-                  </DropdownMenuContent>
+                  <DropdownMenuContent>{menu.items}</DropdownMenuContent>
                 </DropdownMenu>
               ))
             )}

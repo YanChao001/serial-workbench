@@ -522,3 +522,91 @@ test.describe("compact sidebar at 125% scaling", () => {
     });
   });
 });
+
+test("title and workbench menus share dimensions in a wide and compact window", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1120, height: 744 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    motion: "reduced",
+  });
+  await page.goto("./#/");
+  const title = page.locator(".app-title-bar");
+  const popup = page.getByRole("menu");
+  for (const name of [en["title.file"], en["title.view"], en["title.help"]]) {
+    const trigger = title.getByRole("button", { name, exact: true });
+    await trigger.press("ArrowDown");
+    await expect(popup).toHaveCSS("width", "216px");
+    await expect(popup).toHaveCSS("padding", "4px");
+    const rows = popup.locator("[role^=menuitem]");
+    await expect
+      .poll(() =>
+        rows.evaluateAll((items) =>
+          items.map((item) => Math.round(item.getBoundingClientRect().height)),
+        ),
+      )
+      .toEqual(Array.from({ length: await rows.count() }, () => 24));
+    await page.screenshot({
+      path: info.outputPath("menu-" + name + "-wide.png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  }
+  const more = page.locator(
+    ".workbench-connection [data-slot=dropdown-menu-trigger]",
+  );
+  await more.press("ArrowDown");
+  await expect(popup).toHaveCSS("width", "216px");
+  await expect(popup).toHaveCSS("padding", "4px");
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+
+  await page.setViewportSize({ width: 410, height: 320 });
+  const compact = title.getByRole("button", {
+    name: en["title.applicationMenu"],
+    exact: true,
+  });
+  await compact.press("ArrowDown");
+  await expect(popup).toHaveCSS("width", "216px");
+  expect(
+    await popup.evaluate((menu) => menu.scrollHeight > menu.clientHeight),
+  ).toBe(true);
+  expect(
+    await popup.evaluate((menu) => menu.getBoundingClientRect().bottom),
+  ).toBeLessThanOrEqual(320);
+  await page.keyboard.press("End");
+  const about = popup.getByRole("menuitem", {
+    name: en["title.about"],
+    exact: true,
+  });
+  await expect(about).toBeFocused();
+  await expect(about).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("menu-compact.png") });
+  await about.press("Escape");
+  await expect(compact).toBeFocused();
+
+  await page.setViewportSize({ width: 410, height: 258 });
+  const encoding = page.getByRole("combobox", {
+    name: en["workbench.receiveEncoding"],
+    exact: true,
+  });
+  await encoding.press("ArrowDown");
+  const list = page.getByRole("listbox");
+  await expect(list).toHaveCSS("width", "216px");
+  const viewport = list.locator("[data-slot=select-viewport]");
+  await expect
+    .poll(() => viewport.evaluate((box) => box.scrollHeight > box.clientHeight))
+    .toBe(true);
+  await page.keyboard.press("End");
+  const finalEncoding = list.getByRole("option", {
+    name: "UTF-16 BE",
+    exact: true,
+  });
+  await expect(finalEncoding).toBeFocused();
+  await expect(finalEncoding).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("options-compact.png") });
+  await finalEncoding.press("Escape");
+  await expect(encoding).toBeFocused();
+});
