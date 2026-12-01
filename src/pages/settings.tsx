@@ -68,6 +68,7 @@ import {
 } from "@/lib/tauri";
 import { nativeErrorText } from "@/lib/native-error";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
+import { SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from "@/lib/settings-model";
 import { cn } from "@/lib/utils";
 import { DiagnosticsContent } from "./diagnostics";
 import { focusSetting } from "@/commands/settings-search";
@@ -511,8 +512,8 @@ export default function Settings() {
           >
             <input
               type="range"
-              min={180}
-              max={360}
+              min={SIDEBAR_MIN_WIDTH}
+              max={SIDEBAR_MAX_WIDTH}
               step={4}
               value={settings.sidebarWidth}
               onChange={(event) =>

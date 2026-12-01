@@ -13,10 +13,9 @@
 .app-sidebar-navigation {
   padding: 0 var(--app-toolbar-inset) var(--app-toolbar-inset);
   overflow-x: hidden;
-  scrollbar-gutter: stable;
 }
 
-/* 展开首帧先预留滚动条，导航项仍需保有折叠时的宽度，避免挤扁图标。 */
+/* 宽度过渡中保留折叠时的导航项宽度，避免挤扁图标。 */
 .app-sidebar-navigation .app-sidebar-link {
   min-width: var(--app-toolbar-control-size);
 }
@@ -77,7 +76,6 @@
 }
 
 .app-sidebar[data-collapsed="true"] .app-sidebar-navigation {
-  scrollbar-gutter: auto;
   scrollbar-width: none;
 }
 

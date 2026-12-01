@@ -33,6 +33,8 @@ export type {
 export const DEFAULT_ANSI_SCROLLBACK_LINES =
   generatedClientDefaults.preferences.ansiScrollbackLines;
 export const MAX_ANSI_SCROLLBACK_LINES = 50_000;
+export const SIDEBAR_MIN_WIDTH = 120;
+export const SIDEBAR_MAX_WIDTH = 360;
 export const DEFAULT_CLIENT_STATE = parseClientWindowState(
   generatedClientDefaults,
 );
@@ -208,8 +210,8 @@ export function parseClientPreferences(value: unknown): ClientPreferences {
       value.windowPosition !== "center") ||
     typeof value.sidebarWidth !== "number" ||
     !Number.isInteger(value.sidebarWidth) ||
-    value.sidebarWidth < 180 ||
-    value.sidebarWidth > 360
+    value.sidebarWidth < SIDEBAR_MIN_WIDTH ||
+    value.sidebarWidth > SIDEBAR_MAX_WIDTH
   )
     invalidClient();
   return {

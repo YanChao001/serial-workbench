@@ -202,7 +202,7 @@ fn corrupt(message: &str) -> NativeError {
 fn validate_state(state: &ClientWindowState) -> NativeResult<()> {
     use crate::error::bounded_text;
     let shortcuts = &state.preferences.shortcut_overrides;
-    if !(180..=360).contains(&state.preferences.sidebar_width)
+    if !(120..=360).contains(&state.preferences.sidebar_width)
         || !(1..=20_000).contains(&state.preferences.receive_history.max_records)
         || !(1024 * 1024..=16 * 1024 * 1024).contains(&state.preferences.receive_history.max_bytes)
         || state.preferences.ansi_scrollback_lines > MAX_ANSI_SCROLLBACK_LINES
