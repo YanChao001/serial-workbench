@@ -5,8 +5,8 @@ use crate::{
     node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool},
 };
 use serial_workbench_core::{
-    Digest, HostError, HostResult, NodeSerialToolArgument, NodeSerialToolProgress,
-    NodeSerialToolRecipe, SerialToolRecipeResult, ToolHandoffParams,
+    DeviceFingerprint, Digest, HostError, HostResult, NodeSerialToolArgument,
+    NodeSerialToolProgress, NodeSerialToolRecipe, SerialToolRecipeResult, ToolHandoffParams,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -195,6 +195,10 @@ impl PreparedSerialTool {
         })
     }
 
+    pub(super) fn matches_device(&self, device: &DeviceFingerprint) -> bool {
+        self.recipe.matches_serial_device(device)
+    }
+
     pub(super) fn receipt(&self) -> SerialToolRecipeResult {
         self.receipt.clone()
     }
@@ -219,6 +223,7 @@ impl PreparedSerialTool {
                 NodeSerialToolArgument::ConfigurationFile => {
                     self.directory.path().join(CONFIGURATION).into()
                 }
+                NodeSerialToolArgument::FirmwareFileName => FIRMWARE.into(),
                 NodeSerialToolArgument::FirmwareFile { prefix, suffix } => {
                     let mut value = OsString::from(prefix);
                     value.push(&firmware);
@@ -263,6 +268,7 @@ impl PreparedSerialTool {
                         if matches!(
                             self.recipe.progress,
                             NodeSerialToolProgress::AsciiBar { .. }
+                                | NodeSerialToolProgress::DelimitedPercent { .. }
                         ) && let Some(partial) = lines.finish()
                         {
                             observe_progress(partial);
@@ -316,12 +322,24 @@ fn read_progress(
                 .then(|| (u64::from(completed) * 100 / u64::from(length)).min(99))
         }
         NodeSerialToolProgress::Percent { prefix } => {
-            let digits = line.strip_prefix(prefix.as_bytes())?.strip_suffix(b"%")?;
-            if digits.len() > 3 || !digits.iter().all(u8::is_ascii_digit) {
+            parse_percent(line.strip_prefix(prefix.as_bytes())?.strip_suffix(b"%")?)
+        }
+        NodeSerialToolProgress::DelimitedPercent { prefix, delimiter } => {
+            let body = line.strip_prefix(prefix.as_bytes())?;
+            let delimiter = delimiter.as_bytes();
+            let split = body
+                .windows(delimiter.len())
+                .position(|part| part == delimiter)?;
+            let percent = &body[split + delimiter.len()..];
+            let end = percent.iter().position(|&byte| byte == b'%')?;
+            let trailing = &percent[end + 1..];
+            if trailing
+                .first()
+                .is_some_and(|byte| !byte.is_ascii_whitespace())
+            {
                 return None;
             }
-            let percent = std::str::from_utf8(digits).ok()?.parse::<u64>().ok()?;
-            (percent <= 100).then(|| percent.min(99))
+            parse_percent(&percent[..end])
         }
         NodeSerialToolProgress::AsciiBar { prefix, width } => {
             let bar = line.strip_prefix(prefix.as_bytes())?;
@@ -332,6 +350,14 @@ fn read_progress(
                 .then(|| ((filled * 100 / width) as u64).min(99))
         }
     }
+}
+
+fn parse_percent(digits: &[u8]) -> Option<u64> {
+    if digits.len() > 3 || !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let percent = std::str::from_utf8(digits).ok()?.parse::<u64>().ok()?;
+    (percent <= 100).then(|| percent.min(99))
 }
 
 fn stage_verified_file(

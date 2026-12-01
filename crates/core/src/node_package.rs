@@ -1,7 +1,7 @@
 //! Node 正式包的公共元数据；执行、来源信任和文件系统责任由 Host 持有。
 use crate::{
-    ActionKind, ActionSpec, Digest, ExecutionLocation, HostError, HostResult, Id, ResourceKind,
-    SchemaObject, SchemaValue, U64,
+    ActionKind, ActionSpec, DeviceFingerprint, DeviceTransportKind, Digest, ExecutionLocation,
+    HostError, HostResult, Id, IdentityEvidence, ResourceKind, SchemaObject, SchemaValue, U64,
 };
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
@@ -282,6 +282,14 @@ pub struct NodeSerialToolRecipe {
     pub tool_id: Id,
     pub sector_size: u32,
     pub address_limit: u32,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "Vec<NodeSerialToolUsbId>")]
+    #[specta(type = Vec<NodeSerialToolUsbId>, optional)]
+    pub usb_ids: Option<Vec<NodeSerialToolUsbId>>,
     pub probe_arguments: Vec<String>,
     pub probe_output_line: String,
     pub write_arguments: Vec<NodeSerialToolArgument>,
@@ -328,6 +336,14 @@ pub enum NodeSerialToolArgument {
     OffsetHex,
     ConfigurationFile,
     FirmwareFile { prefix: String, suffix: String },
+    FirmwareFileName,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeSerialToolUsbId {
+    pub vid: u16,
+    pub pid: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -335,6 +351,7 @@ pub enum NodeSerialToolArgument {
 pub enum NodeSerialToolProgress {
     HexAddress { prefix: String },
     Percent { prefix: String },
+    DelimitedPercent { prefix: String, delimiter: String },
     AsciiBar { prefix: String, width: u8 },
 }
 
@@ -354,6 +371,21 @@ pub struct NodeSerialToolVerifiedBytes {
 }
 
 impl NodeSerialToolRecipe {
+    pub fn matches_serial_device(&self, device: &DeviceFingerprint) -> bool {
+        device.transport == DeviceTransportKind::Serial
+            && self.usb_ids.as_ref().is_none_or(|ids| {
+                device.evidence == IdentityEvidence::SerialNumber
+                    && device
+                        .serial_number
+                        .as_deref()
+                        .is_some_and(|value| !value.trim().is_empty())
+                    && device
+                        .vid
+                        .zip(device.pid)
+                        .is_some_and(|(vid, pid)| ids.contains(&NodeSerialToolUsbId { vid, pid }))
+            })
+    }
+
     fn validate(&self) -> HostResult<()> {
         let valid_text = |value: &str, max: usize| {
             !value.trim().is_empty() && value.len() <= max && !value.chars().any(char::is_control)
@@ -370,6 +402,14 @@ impl NodeSerialToolRecipe {
         {
             return Err(invalid_metadata());
         }
+        if let Some(ids) = &self.usb_ids
+            && (ids.is_empty()
+                || ids.len() > 16
+                || ids.iter().any(|id| id.vid == 0 || id.pid == 0)
+                || ids.iter().collect::<HashSet<_>>().len() != ids.len())
+        {
+            return Err(invalid_metadata());
+        }
         match (&self.verified_output_line, &self.verified_output_bytes) {
             (Some(line), None) if valid_text(line, 1024) => {}
             (None, Some(bytes))
@@ -382,6 +422,12 @@ impl NodeSerialToolRecipe {
         let prefix = match &self.progress {
             NodeSerialToolProgress::HexAddress { prefix }
             | NodeSerialToolProgress::Percent { prefix } => prefix,
+            NodeSerialToolProgress::DelimitedPercent { prefix, delimiter }
+                if valid_text(delimiter, 128) =>
+            {
+                prefix
+            }
+            NodeSerialToolProgress::DelimitedPercent { .. } => return Err(invalid_metadata()),
             NodeSerialToolProgress::AsciiBar { prefix, width } if (1..=100).contains(width) => {
                 prefix
             }
@@ -401,6 +447,7 @@ impl NodeSerialToolRecipe {
                 NodeSerialToolArgument::SerialPort => ports += 1,
                 NodeSerialToolArgument::OffsetHex => offsets += 1,
                 NodeSerialToolArgument::ConfigurationFile => configs += 1,
+                NodeSerialToolArgument::FirmwareFileName => files += 1,
                 NodeSerialToolArgument::FirmwareFile { prefix, suffix }
                     if [prefix, suffix]
                         .into_iter()

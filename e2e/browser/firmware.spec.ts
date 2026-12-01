@@ -5,6 +5,7 @@ import type {
   Target,
   ToolHandoffParams,
 } from "@serial-workbench/contracts";
+import bossac from "../../packages/plugin-sdk/examples/reference-bossac/manifest.json" with { type: "json" };
 import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -40,11 +41,32 @@ const recipes: SerialToolRecipeSummary[] = [
   },
 ];
 
-for (const chinese of [false, true]) {
+const bossacRecipe = bossac.contributes.toolRecipes[0]!;
+const bossacSelection: SerialToolRecipeSummary = {
+  recipeId: bossacRecipe.id,
+  packageId: bossac.id,
+  displayName: bossac.displayName,
+  packageVersion: bossac.version,
+  archiveSha256: "b".repeat(64),
+  toolId: bossacRecipe.toolId,
+  toolVersion: bossac.platformResources[0]!.version,
+  source: "acceptance-bossac",
+  licenses: bossac.dependencies.map((dependency) => dependency.license),
+  sectorSize: bossacRecipe.sectorSize,
+  addressLimit: bossacRecipe.addressLimit,
+  acceptsOffset: false,
+};
+
+for (const scenario of ["wide", "narrow", "whole-flash"]) {
+  const chinese = scenario === "narrow";
+  const wholeFlash = scenario === "whole-flash";
+  const selected = wholeFlash ? bossacSelection : recipes[chinese ? 1 : 0]!;
   test(
-    chinese
-      ? "narrow firmware confirmation preserves scope through cancellation"
-      : "wide firmware confirmation submits the selected signed recipe and shows verified return",
+    wholeFlash
+      ? "BOSSA confirms the whole flash before submitting a four-byte image"
+      : chinese
+        ? "narrow firmware confirmation preserves scope through cancellation"
+        : "wide firmware confirmation submits the selected signed recipe and shows verified return",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const file = {
@@ -59,7 +81,7 @@ for (const chinese of [false, true]) {
           "board-release.bin",
         ),
         mime: "application/octet-stream",
-        length: "4500",
+        length: wholeFlash ? "4" : "4500",
       };
       await page.setViewportSize(
         chinese ? { width: 420, height: 690 } : { width: 1160, height: 760 },
@@ -79,7 +101,7 @@ for (const chinese of [false, true]) {
       });
       await page.goto("./#/");
       await page.evaluate(
-        ({ recipes, initialJson, chinese }) => {
+        ({ recipes, initialJson, chinese, toolVersion, byteLength }) => {
           const initial = JSON.parse(initialJson) as Operation;
           const api = Reflect.get(window, "__TAURI_INTERNALS__") as {
             invoke(
@@ -154,7 +176,7 @@ for (const chinese of [false, true]) {
                       archiveSha256: firmware.archiveSha256,
                       recipeId: recipe.recipeId,
                       toolId: firmware.toolId,
-                      toolVersion: chinese ? "1.0.0" : "5.7.0",
+                      toolVersion,
                       sourceRef: recipe.sourceRef,
                       firmwareSha256: "a".repeat(64),
                       offset: recipe.offset,
@@ -162,7 +184,7 @@ for (const chinese of [false, true]) {
                       eraseEnd: recipe.confirmedEraseEnd,
                       processStarted: true,
                       writeVerified: !chinese,
-                      byteLength: 4500,
+                      byteLength,
                     },
                   },
                 },
@@ -172,9 +194,11 @@ for (const chinese of [false, true]) {
           };
         },
         {
-          recipes,
+          recipes: wholeFlash ? [bossacSelection] : recipes,
           initialJson: JSON.stringify(operation("firmware-receipt")),
           chinese,
+          toolVersion: selected.toolVersion,
+          byteLength: Number(file.length),
         },
       );
       await page.getByRole("button", { name: /COM5/ }).click();
@@ -219,10 +243,18 @@ for (const chinese of [false, true]) {
       const offset = panel.getByRole("textbox", {
         name: label("写入偏移", "Write offset"),
       });
-      await offset.fill("1");
-      await expect(review).toBeDisabled();
-      await offset.fill(chinese ? "0x100" : "0x10000");
-      const range = chinese ? "[0x100, 0x1300)" : "[0x10000, 0x12000)";
+      if (wholeFlash) {
+        await expect(offset).toHaveCount(0);
+      } else {
+        await offset.fill("1");
+        await expect(review).toBeDisabled();
+        await offset.fill(chinese ? "0x100" : "0x10000");
+      }
+      const range = wholeFlash
+        ? "[0x0, 0x80000)"
+        : chinese
+          ? "[0x100, 0x1300)"
+          : "[0x10000, 0x12000)";
       await expect(panel.getByText(range)).toBeVisible();
       await review.click();
       const confirm = page.getByRole("dialog", {
@@ -265,13 +297,15 @@ for (const chinese of [false, true]) {
         target: { hostId, kind: "session", sessionEpoch: "1" },
         params: {
           expectedInstallRevision: "9",
-          timeoutMs: "129000",
-          packageId: recipes[chinese ? 1 : 0]?.packageId,
-          archiveSha256: recipes[chinese ? 1 : 0]?.archiveSha256,
+          timeoutMs: wholeFlash ? "120008" : "129000",
+          packageId: selected.packageId,
+          archiveSha256: selected.archiveSha256,
           recipe: {
+            recipeId: selected.recipeId,
             sourceRef: file.reference,
-            offset: chinese ? 256 : 65536,
-            confirmedEraseEnd: chinese ? 4864 : 73728,
+            offset: wholeFlash ? 0 : chinese ? 256 : 65536,
+            confirmedEraseStart: wholeFlash ? 0 : chinese ? 256 : 65536,
+            confirmedEraseEnd: wholeFlash ? 524288 : chinese ? 4864 : 73728,
           },
         },
       });

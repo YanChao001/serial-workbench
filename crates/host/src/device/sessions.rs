@@ -408,6 +408,10 @@ impl ReservedToolPort {
         self.native.initial_locator()
     }
 
+    pub(crate) fn fingerprint(&self) -> &DeviceFingerprint {
+        self.native.fingerprint()
+    }
+
     pub fn confirm_tool_exit(&mut self) {
         self.native.confirm_tool_exit();
     }
@@ -1234,11 +1238,11 @@ impl DeviceService {
         })
     }
     /// 配方发现只观察已登记的原生串口和当前会话，不预留设备。
-    pub(crate) async fn can_discover_tool_recipe(
+    pub(crate) async fn tool_recipe_device(
         &self,
         actor: &AuthenticatedActor,
         target: &Target,
-    ) -> HostResult<bool> {
+    ) -> HostResult<Option<DeviceFingerprint>> {
         self.require_tool_control(actor, target).await?;
         let snapshot = self.snapshot(target).await?;
         if snapshot.state != SessionState::Open
@@ -1246,17 +1250,23 @@ impl DeviceService {
             || snapshot.control_state != ControlState::Clear
             || snapshot.tx_gate != TxGate::Ready
         {
-            return Ok(false);
+            return Ok(None);
         }
         let Some(attachment) = self.runtime_attachment()? else {
-            return Ok(false);
+            return Ok(None);
         };
         let (directory, stale) = attachment.directory.list_with_native_stale()?;
-        Ok(!stale
-            && directory.devices.iter().any(|device| {
+        if stale {
+            return Ok(None);
+        }
+        Ok(directory
+            .devices
+            .into_iter()
+            .find(|device| {
                 device.device_id == snapshot.device_id
                     && device.fingerprint.transport == DeviceTransportKind::Serial
-            }))
+            })
+            .map(|device| device.fingerprint))
     }
 
     /// 先预留实际原生设备，再由传输调度器结算并关闭精确会话代次。

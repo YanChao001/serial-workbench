@@ -1671,6 +1671,21 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 离线专项安装签名归档、核对暂存配置的签名摘要并运行上游版本探测。测试中的准备对象仅在执行阶段选择官方内存 dryrun 后端，核对包含尾部 `0xff` 的 8 字节原始输入、管道进度、零退出和整行读回校验。真板专项复验 Optiboot 串口打开、正确设备签名、各页擦写、写后运行、取消及当前会话交还。市场签名分发按对应源码与许可另验。Windows 本机的签名安装、官方内存 dryrun 和按字节校验已通过。 [交付 PR #173](https://github.com/YanChao001/serial-workbench/pull/173)
 
+### Windows BOSSA 串口单固件烧录（XFER-07）
+
+使用包含复位等待的上游提交 `3532de82efd28fadbabc2b258d84dddf14298107`，源码 ZIP 的 SHA-256 为 `e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104`。从仓库根使用 MinGW-Builds `x86_64-win32-seh-rev1` 15.2.0 构建。脚本校验上游归档，构建命令行版本，核对程序 SHA-256 和离线版本。使用临时测试种子签名，保留归档摘要和来源批准 JSON。 [上游固定源码 ZIP](https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107) · [参考包清单](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
+
+```sh
+node packages/plugin-sdk/examples/reference-bossac/build-windows.mjs <上游源码.zip> <新的输出目录>
+pnpm exec esbuild packages/plugin-sdk/examples/reference-bossac/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/bossac/main.mjs
+cargo run --locked --quiet -p serial-workbench-host --example sign_reference_bossac -- .cache/bossac/main.mjs <测试种子> <新归档> acceptance-bossac test-key
+cargo test --locked -p serial-workbench-host --lib official_bossac_probes_and_fails_cleanly_on_an_absent_port -- --ignored --test-threads=1
+```
+
+将 `SWB_BOSSAC_EXE` 和 `SWB_BOSSAC_LICENSE` 指向构建输出里的 `bossac.exe` 和上游源码目录中的 `LICENSE`。签名包核对两者的固定摘要。运行专项时将 `SWB_SIGNED_BOSSAC_ARCHIVE` 和 `SWB_SIGNED_BOSSAC_RECEIPT` 指向新归档及来源批准 JSON。核对真实程序版本、USB 标识过滤、4 字节固件的 512 KiB 整片确认以及明确不存在的端口导致的非零退出。分片输出测试核对百分比与独立校验文本。
+
+实机使用 Arduino Due 的 Programming Port 和可验证的设备序列号。烧录前备份测试板数据，确认工作台显示 `[0x0, 0x80000)`。核对 1200 波特触发、同端口等待、写入、校验、复位和原会话收发。各用例保留实际进程结果、取消终态、设备身份和交还证据。分别验证短映像、最大映像、工具失败和过程取消。Native USB、其他适用平台和市场签名分发按各自范围验收。
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

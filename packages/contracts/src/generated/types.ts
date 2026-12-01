@@ -4610,7 +4610,8 @@ export type NodeSerialToolArgument =
   | { kind: "serialPort" }
   | { kind: "offsetHex" }
   | { kind: "configurationFile" }
-  | { kind: "firmwareFile"; prefix: string; suffix: string };
+  | { kind: "firmwareFile"; prefix: string; suffix: string }
+  | { kind: "firmwareFileName" };
 
 export type NodeSerialToolConfiguration = {
   environmentVariable: string;
@@ -4620,6 +4621,7 @@ export type NodeSerialToolConfiguration = {
 export type NodeSerialToolProgress =
   | { kind: "hexAddress"; prefix: string }
   | { kind: "percent"; prefix: string }
+  | { kind: "delimitedPercent"; prefix: string; delimiter: string }
   | { kind: "asciiBar"; prefix: string; width: number };
 
 export type NodeSerialToolRecipe =
@@ -4630,6 +4632,7 @@ export type NodeSerialToolRecipe_Deserialize = {
   toolId: Id;
   sectorSize: number;
   addressLimit: number;
+  usbIds?: NodeSerialToolUsbId[];
   probeArguments: string[];
   probeOutputLine: string;
   writeArguments: NodeSerialToolArgument[];
@@ -4645,6 +4648,7 @@ export type NodeSerialToolRecipe_Serialize = {
   toolId: Id;
   sectorSize: number;
   addressLimit: number;
+  usbIds?: NodeSerialToolUsbId[];
   probeArguments: string[];
   probeOutputLine: string;
   writeArguments: NodeSerialToolArgument[];
@@ -4653,6 +4657,11 @@ export type NodeSerialToolRecipe_Serialize = {
   verifiedOutputBytes?: NodeSerialToolVerifiedBytes;
   configurationResource?: Id;
   configuration?: NodeSerialToolConfiguration;
+};
+
+export type NodeSerialToolUsbId = {
+  vid: number;
+  pid: number;
 };
 
 export type NodeSerialToolVerifiedBytes = {

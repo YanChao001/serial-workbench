@@ -12201,6 +12201,121 @@
       }
     },
     {
+      "name": "node-package-manifest-tool-usb-ids",
+      "schema": "NodePackageManifest",
+      "value": {
+        "activation": ["startup"],
+        "contributes": {
+          "actions": [],
+          "configuration": [],
+          "parsers": [],
+          "queries": [],
+          "themes": [],
+          "toolRecipes": [
+            {
+              "addressLimit": 524288,
+              "id": "swb.reference.bossac.due-programming",
+              "probeArguments": ["--version"],
+              "probeOutputLine": "Basic Open Source SAM-BA Application (BOSSA) Version 1.9.1+g3532de82",
+              "progress": {
+                "delimiter": "] ",
+                "kind": "delimitedPercent",
+                "prefix": "["
+              },
+              "sectorSize": 524288,
+              "toolId": "bossac",
+              "usbIds": [
+                {
+                  "pid": 61,
+                  "vid": 9025
+                },
+                {
+                  "pid": 61,
+                  "vid": 10755
+                }
+              ],
+              "verifiedOutputLine": "Verify successful",
+              "writeArguments": [
+                {
+                  "kind": "literal",
+                  "value": "-p"
+                },
+                {
+                  "kind": "serialPort"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-U0"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-a"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-e"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-w"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-v"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-b"
+                },
+                {
+                  "kind": "literal",
+                  "value": "-R"
+                },
+                {
+                  "kind": "firmwareFileName"
+                }
+              ]
+            }
+          ],
+          "transports": [],
+          "views": []
+        },
+        "dataSchemaVersion": "1",
+        "dependencies": [
+          {
+            "license": "BSD-3-Clause",
+            "name": "BOSSA",
+            "path": "third-party/bossa/LICENSE",
+            "version": "1.9.1+g3532de82"
+          }
+        ],
+        "description": "Erase the entire 512 KiB flash, then program a raw binary on the Arduino Due Programming Port.",
+        "displayName": "BOSSA · Arduino Due (Programming Port)",
+        "hostProtocolVersion": "0.1",
+        "id": "swb.reference.bossac",
+        "license": "Apache-2.0",
+        "main": "dist/main.mjs",
+        "notices": ["LICENSE", "NOTICE", "third-party/bossa/LICENSE"],
+        "permissions": {
+          "executionPurposes": ["firmware-flash"],
+          "externalTools": ["bossac"],
+          "hostApi": []
+        },
+        "platformResources": [
+          {
+            "id": "bossac",
+            "kind": "tool",
+            "path": "bin/bossac.exe",
+            "target": "x86_64-pc-windows-msvc",
+            "version": "1.9.1+g3532de82"
+          }
+        ],
+        "runtimeRef": "node-26.13.0",
+        "schemaVersion": "0.1",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "node-package-version-\"1.2.3-beta.1+build.7\"",
       "schema": "NodePackageVersion",
       "value": "1.2.3-beta.1+build.7"
