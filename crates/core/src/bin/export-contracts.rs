@@ -2012,6 +2012,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         DeviceBindingReference,
         OpenResult,
         ToolHandoffParams,
+        SerialToolRecipeList,
         ToolHandoffResult,
         EsptoolFlashParams,
         EsptoolFlashResult,

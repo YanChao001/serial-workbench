@@ -1,0 +1,294 @@
+import { expect, test } from "@playwright/test";
+import type {
+  Operation,
+  SerialToolRecipeSummary,
+  Target,
+  ToolHandoffParams,
+} from "@serial-workbench/contracts";
+import { operation, session } from "../../src/features/workbench/test-fixtures";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+
+const hostId = "workbench-gui-host";
+const recipes: SerialToolRecipeSummary[] = [
+  {
+    recipeId: "reference.esptool.flash",
+    packageId: "reference.esptool",
+    displayName: "Espressif Firmware Flash",
+    packageVersion: "0.2.0",
+    archiveSha256: "e".repeat(64),
+    toolId: "esptool",
+    toolVersion: "5.7.0",
+    source: "acceptance-esptool",
+    licenses: ["GPL-2.0-or-later"],
+    sectorSize: 4096,
+    addressLimit: 134217728,
+    acceptsOffset: true,
+  },
+  {
+    recipeId: "reference.serial-fixture.flash",
+    packageId: "reference.serial-fixture",
+    displayName: "Serial Flash Fixture",
+    packageVersion: "1.0.0",
+    archiveSha256: "f".repeat(64),
+    toolId: "serial-probe",
+    toolVersion: "1.0.0",
+    source: "acceptance-fixture",
+    licenses: ["Apache-2.0"],
+    sectorSize: 256,
+    addressLimit: 65536,
+    acceptsOffset: true,
+  },
+];
+
+for (const chinese of [false, true]) {
+  test(
+    chinese
+      ? "narrow firmware confirmation preserves scope through cancellation"
+      : "wide firmware confirmation submits the selected signed recipe and shows verified return",
+    async ({ page }, info) => {
+      const label = (zh: string, en: string) => (chinese ? zh : en);
+      const file = {
+        reference: {
+          hostId,
+          kind: "file" as const,
+          id: "selected-firmware",
+          revision: "1",
+        },
+        name: label(
+          "设备工作台验收固件_带有很长文件名以验证窄窗的换行.bin",
+          "board-release.bin",
+        ),
+        mime: "application/octet-stream",
+        length: "4500",
+      };
+      await page.setViewportSize(
+        chinese ? { width: 420, height: 690 } : { width: 1160, height: 760 },
+      );
+      await seedWorkbenchFixture(page, {
+        language: chinese ? "zh" : "en",
+        theme: chinese ? "dark" : "light",
+        sidebarCollapsed: true,
+        device: {
+          deviceId: "device",
+          hostId,
+          systemName: "COM5",
+          fingerprint: { transport: "serial", evidence: "unreliable" },
+          capabilities: session().capabilities,
+        },
+        transferSource: file,
+      });
+      await page.goto("./#/");
+      await page.evaluate(
+        ({ recipes, initialJson, chinese }) => {
+          const initial = JSON.parse(initialJson) as Operation;
+          const api = Reflect.get(window, "__TAURI_INTERNALS__") as {
+            invoke(
+              command: string,
+              args?: Record<string, unknown>,
+            ): Promise<unknown>;
+          };
+          const original = api.invoke.bind(api);
+          const calls: Record<string, unknown>[] = [];
+          const fixture = { calls, starts: 0, cancels: 0, finish: false };
+          Reflect.set(window, "firmwareFixture", fixture);
+          let admitted: Operation | undefined;
+          let firmware: ToolHandoffParams | undefined;
+          api.invoke = async (command, args = {}) => {
+            if (command === "host_firmware_recipes") {
+              calls.push(args);
+              return { installRevision: "9", recipes };
+            }
+            if (command === "host_start_firmware") {
+              fixture.starts++;
+              calls.push(args);
+              const target = args.target as Target;
+              firmware = args.params as ToolHandoffParams;
+              admitted = {
+                ...initial,
+                actionId: "session.toolHandoff",
+                executionHostId: target.hostId,
+                target,
+                requestId: String(args.requestId),
+                state: "queued",
+              };
+              if (!chinese)
+                throw {
+                  code: "IPC_DISCONNECTED",
+                  message: "Fixture dropped the admission reply",
+                  retryable: true,
+                };
+              return admitted;
+            }
+            if (command === "host_firmware_operation") {
+              if (!admitted || !firmware?.recipe) return null;
+              if (
+                JSON.stringify(args.target) !==
+                  JSON.stringify(admitted.target) ||
+                args.requestId !== admitted.requestId
+              )
+                throw new Error("The operation observation changed target");
+              if (args.cancel === true) fixture.cancels++;
+              if (!fixture.finish)
+                return {
+                  ...admitted,
+                  state: fixture.cancels ? "cancel_requested" : "running",
+                  progress: { completed: "50", total: "100", unit: "percent" },
+                };
+              const recipe = firmware.recipe;
+              return {
+                ...admitted,
+                state: chinese ? "cancelled" : "succeeded",
+                result: {
+                  kind: "tool_handoff",
+                  value: {
+                    ...(chinese ? {} : { exitCode: 0 }),
+                    reopened: {
+                      sessionId: admitted.target.id,
+                      sessionEpoch: "2",
+                      revision: "4",
+                      reused: false,
+                    },
+                    ownershipUnconfirmed: false,
+                    recipe: {
+                      packageId: firmware.packageId,
+                      archiveSha256: firmware.archiveSha256,
+                      recipeId: recipe.recipeId,
+                      toolId: firmware.toolId,
+                      toolVersion: chinese ? "1.0.0" : "5.7.0",
+                      sourceRef: recipe.sourceRef,
+                      firmwareSha256: "a".repeat(64),
+                      offset: recipe.offset,
+                      eraseStart: recipe.confirmedEraseStart,
+                      eraseEnd: recipe.confirmedEraseEnd,
+                      processStarted: true,
+                      writeVerified: !chinese,
+                      byteLength: 4500,
+                    },
+                  },
+                },
+              };
+            }
+            return original(command, args);
+          };
+        },
+        {
+          recipes,
+          initialJson: JSON.stringify(operation("firmware-receipt")),
+          chinese,
+        },
+      );
+      await page.getByRole("button", { name: /COM5/ }).click();
+      const menu = page.getByRole("button", {
+        name: label("工作区菜单", "Workspace menu"),
+      });
+      await menu.press("ArrowDown");
+      await page
+        .getByRole("menuitem", {
+          name: label("文件传输", "File transfer"),
+          exact: true,
+        })
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: label("文件传输", "File transfer"),
+        exact: true,
+      });
+      const tab = label("固件烧录", "Firmware flash");
+      await dialog.getByRole("tab", { name: tab }).click();
+      const panel = dialog.getByRole("tabpanel", { name: tab });
+      const review = panel.getByRole("button", {
+        name: label("确认烧录", "Review flash"),
+      });
+      await expect(review).toBeDisabled();
+      if (chinese) {
+        await panel.getByRole("combobox", { name: "烧录配方" }).click();
+        await page
+          .getByRole("option", { name: "Serial Flash Fixture 1.0.0" })
+          .click();
+      }
+      await panel
+        .getByRole("button", { name: label("选择固件", "Choose firmware") })
+        .click();
+      await expect(panel.getByText(file.name)).toBeVisible();
+      const offset = panel.getByRole("textbox", {
+        name: label("写入偏移", "Write offset"),
+      });
+      await offset.fill("1");
+      await expect(review).toBeDisabled();
+      await offset.fill(chinese ? "0x100" : "0x10000");
+      const range = chinese ? "[0x100, 0x1300)" : "[0x10000, 0x12000)";
+      await expect(panel.getByText(range)).toBeVisible();
+      await review.click();
+      const confirm = page.getByRole("dialog", {
+        name: label("确认烧录", "Review flash"),
+      });
+      await expect(
+        confirm.getByRole("button", {
+          name: label("取消", "Cancel"),
+          exact: true,
+        }),
+      ).toBeFocused();
+      await expect(confirm.getByText(range, { exact: true })).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath("firmware-confirmation.png"),
+      });
+      await page.keyboard.press("Escape");
+      await expect(review).toBeFocused();
+      expect(
+        await page.evaluate(
+          () => Reflect.get(window, "firmwareFixture").starts,
+        ),
+      ).toBe(0);
+      await review.click();
+      await confirm
+        .getByRole("button", { name: label("开始烧录", "Start flash") })
+        .click();
+      await expect(
+        panel.getByText(label("正在烧录 50%", "Flashing 50%")),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => Reflect.get(window, "firmwareFixture").starts,
+        ),
+      ).toBe(1);
+      const admission = await page.evaluate(() =>
+        Reflect.get(window, "firmwareFixture").calls.at(-1),
+      );
+      expect(admission).toMatchObject({
+        target: { hostId, kind: "session", sessionEpoch: "1" },
+        params: {
+          expectedInstallRevision: "9",
+          packageId: recipes[chinese ? 1 : 0]?.packageId,
+          archiveSha256: recipes[chinese ? 1 : 0]?.archiveSha256,
+          recipe: {
+            sourceRef: file.reference,
+            offset: chinese ? 256 : 65536,
+            confirmedEraseEnd: chinese ? 4864 : 73728,
+          },
+        },
+      });
+      if (chinese) {
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await menu.press("ArrowDown");
+        await page
+          .getByRole("menuitem", { name: "文件传输", exact: true })
+          .click();
+        await expect(panel.getByText("正在烧录 50%")).toBeVisible();
+        await panel
+          .getByRole("button", { name: "取消烧录", exact: true })
+          .click();
+        await expect(panel.getByText("正在等待烧录停止…")).toBeVisible();
+      }
+      await page.evaluate(() => {
+        Reflect.get(window, "firmwareFixture").finish = true;
+      });
+      await expect(
+        panel.getByText(label("烧录已取消", "Write verified")),
+      ).toBeVisible();
+      await expect(
+        panel.getByText(label("串口已交还", "Serial port returned")),
+      ).toBeVisible();
+      await page.screenshot({ path: info.outputPath("firmware-receipt.png") });
+    },
+  );
+}

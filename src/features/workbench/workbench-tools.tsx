@@ -69,6 +69,7 @@ import {
 import { AsciiTransfer } from "./ascii-transfer";
 import { TransferReadback } from "./transfer-readback";
 import { DeviceFilesTool } from "./device-files-tool";
+import type { FirmwareTask } from "./use-firmware-task";
 import {
   deviceFileActions,
   deviceFilesCreate,
@@ -116,6 +117,9 @@ import { loopbackAction, LoopbackTool } from "./loopback-tool";
 import { CharacterRemapTool } from "./character-remap-tool";
 import type { WorkbenchTool, WorkbenchToolContext } from "./workspace-layout";
 
+const FirmwareTool = lazy(async () => ({
+  default: (await import("./firmware-tool")).FirmwareTool,
+}));
 const TrustedScriptTool = lazy(() => import("./trusted-script-tool"));
 const SessionTemplateTool = lazy(() => import("./session-template-tool"));
 const ConnectionSequenceTool = lazy(() => import("./connection-sequence-tool"));
@@ -136,6 +140,7 @@ export function WorkbenchTools({
   onAcknowledged,
   onLoaded,
   onCancelOperation,
+  firmwareTask,
 }: {
   tool: WorkbenchTool;
   context: WorkbenchToolContext;
@@ -149,6 +154,7 @@ export function WorkbenchTools({
     operation: Operation,
     signal?: AbortSignal,
   ) => Promise<void>;
+  firmwareTask?: FirmwareTask;
 }) {
   const { t } = useI18n();
   const labels = useMemo(() => workbenchToolLabels(t), [t]);
@@ -798,7 +804,41 @@ export function WorkbenchTools({
     return (
       <FileTransferModes
         t={t}
-        initialMode={revealedDeviceFile ? "deviceFiles" : "raw"}
+        initialMode={
+          revealedDeviceFile
+            ? "deviceFiles"
+            : firmwareTask?.job
+              ? "firmware"
+              : "raw"
+        }
+        firmware={
+          firmwareTask &&
+          generation &&
+          connection &&
+          isTauri() &&
+          !connection.browser &&
+          !connection.lanRoute ? (
+            <Suspense
+              fallback={<p role="status">{t("workbench.firmware.loading")}</p>}
+            >
+              <FirmwareTool
+                t={t}
+                generation={generation}
+                target={target}
+                deviceName={device?.systemName ?? session?.deviceId ?? ""}
+                eligible={
+                  ready &&
+                  !!target &&
+                  !context.isReplay &&
+                  session?.state === "open" &&
+                  !session.readOnly &&
+                  device?.fingerprint.transport === "serial"
+                }
+                task={firmwareTask}
+              />
+            </Suspense>
+          ) : undefined
+        }
         deviceFiles={
           connection && available([deviceFilesList, deviceFilesRead]) ? (
             <DeviceFilesTool

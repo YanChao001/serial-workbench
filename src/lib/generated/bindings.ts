@@ -146,6 +146,66 @@ export const commands = {
     typedError<DesktopAttachment_Serialize, HostError_Serialize>(
       __TAURI_INVOKE("host_select_lan_route", { generation, route }),
     ),
+  hostFirmwareRecipes: (generation: U64, target: Target_Deserialize) =>
+    typedError<SerialToolRecipeList, HostError_Serialize>(
+      __TAURI_INVOKE("host_firmware_recipes", { generation, target }),
+    ),
+  hostStartFirmware: (
+    generation: U64,
+    target: Target_Deserialize,
+    requestId: RequestId,
+    params: ToolHandoffParams_Deserialize,
+  ) =>
+    typedError<Operation_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("host_start_firmware", {
+        generation,
+        target,
+        requestId,
+        params,
+      }),
+    ),
+  hostFirmwareOperation: (
+    generation: U64,
+    target: Target_Deserialize,
+    requestId: RequestId,
+    cancel: boolean,
+  ) =>
+    typedError<
+      {
+        operationId: Id;
+        executionHostId: Id;
+        actorId: Id;
+        requestId: RequestId;
+        admission: Admission;
+        rootOperationId: Id;
+        childHighWatermark: U64;
+        actionId: Id;
+        target: Target_Serialize;
+        executionMode: ExecutionMode;
+        state: OperationState;
+        revision: U64;
+        revealTarget: RevealTarget_Serialize;
+        acceptedAt: Timestamp;
+        owner: Owner_Serialize;
+        dependencies?: Dependency[];
+        startedAt?: Timestamp;
+        settledAt?: Timestamp;
+        resultExpiresAt?: Timestamp;
+        progress?: Progress_Serialize;
+        workerObservation?: WorkerObservation_Serialize;
+        result?: ActionResult_Serialize;
+        clientEffectReceipt?: ClientEffectReceipt_Serialize;
+        error?: HostError_Serialize;
+      } | null,
+      HostError_Serialize
+    >(
+      __TAURI_INVOKE("host_firmware_operation", {
+        generation,
+        target,
+        requestId,
+        cancel,
+      }),
+    ),
   hostTakeoverSession: (
     generation: U64,
     target: Target_Deserialize,
@@ -2320,6 +2380,23 @@ export type ErrorCode =
   | "UPDATE_HOST_RECOVERY_REQUIRED"
   | "WINDOW_ERROR"
   | "INTERNAL";
+
+export type EsptoolFlashParams =
+  EsptoolFlashParams_Serialize | EsptoolFlashParams_Deserialize;
+
+export type EsptoolFlashParams_Deserialize = {
+  sourceRef: ObjectRef_Deserialize;
+  offset: number;
+  confirmedEraseStart: number;
+  confirmedEraseEnd: number;
+};
+
+export type EsptoolFlashParams_Serialize = {
+  sourceRef: ObjectRef_Serialize;
+  offset: number;
+  confirmedEraseStart: number;
+  confirmedEraseEnd: number;
+};
 
 export type EsptoolFlashResult =
   EsptoolFlashResult_Serialize | EsptoolFlashResult_Deserialize;
@@ -4826,6 +4903,7 @@ export type QueryResult_Deserialize =
   | { kind: "host_metrics"; value: HostMetrics_Deserialize }
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
+  | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Deserialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | {
@@ -4895,6 +4973,7 @@ export type QueryResult_Serialize =
   | { kind: "host_metrics"; value: HostMetrics_Serialize }
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
+  | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Serialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | { kind: "node_package_runtime"; value: NodePackageRuntimeStatus_Serialize }
@@ -5591,6 +5670,82 @@ export type SerialConfiguration = {
   reconnectBackoffMs: DurationMs;
 };
 
+export type SerialToolRecipeList = {
+  installRevision: U64;
+  recipes: SerialToolRecipeSummary[];
+};
+
+export type SerialToolRecipeParams =
+  SerialToolRecipeParams_Serialize | SerialToolRecipeParams_Deserialize;
+
+export type SerialToolRecipeParams_Deserialize = {
+  recipeId: Id;
+  sourceRef: ObjectRef_Deserialize;
+  offset: number;
+  confirmedEraseStart: number;
+  confirmedEraseEnd: number;
+};
+
+export type SerialToolRecipeParams_Serialize = {
+  recipeId: Id;
+  sourceRef: ObjectRef_Serialize;
+  offset: number;
+  confirmedEraseStart: number;
+  confirmedEraseEnd: number;
+};
+
+export type SerialToolRecipeResult =
+  SerialToolRecipeResult_Serialize | SerialToolRecipeResult_Deserialize;
+
+export type SerialToolRecipeResult_Deserialize = {
+  packageId: NodePackageId;
+  archiveSha256: Digest;
+  recipeId: Id;
+  toolId: Id;
+  toolVersion: string;
+  sourceRef: ObjectRef_Deserialize;
+  firmwareSha256: Digest;
+  offset: number;
+  byteLength: number;
+  eraseStart: number;
+  eraseEnd: number;
+  processStarted: boolean;
+  writeVerified: boolean;
+  reopenErrorCode?: string;
+};
+
+export type SerialToolRecipeResult_Serialize = {
+  packageId: NodePackageId;
+  archiveSha256: Digest;
+  recipeId: Id;
+  toolId: Id;
+  toolVersion: string;
+  sourceRef: ObjectRef_Serialize;
+  firmwareSha256: Digest;
+  offset: number;
+  byteLength: number;
+  eraseStart: number;
+  eraseEnd: number;
+  processStarted: boolean;
+  writeVerified: boolean;
+  reopenErrorCode?: string;
+};
+
+export type SerialToolRecipeSummary = {
+  recipeId: Id;
+  packageId: NodePackageId;
+  displayName: string;
+  packageVersion: NodePackageVersion;
+  archiveSha256: Digest;
+  toolId: Id;
+  toolVersion: string;
+  source: Id;
+  licenses: string[];
+  sectorSize: number;
+  addressLimit: number;
+  acceptsOffset: boolean;
+};
+
 /**  owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。 */
 export type SessionInputs = {
   sessionId: Id;
@@ -5998,6 +6153,29 @@ export type TimeSource =
 
 export type Timestamp = string;
 
+export type ToolHandoffParams =
+  ToolHandoffParams_Serialize | ToolHandoffParams_Deserialize;
+
+export type ToolHandoffParams_Deserialize = {
+  packageId: NodePackageId;
+  expectedInstallRevision: U64;
+  archiveSha256: Digest;
+  toolId: Id;
+  timeoutMs: DurationMs;
+  esptool?: EsptoolFlashParams_Deserialize;
+  recipe?: SerialToolRecipeParams_Deserialize;
+};
+
+export type ToolHandoffParams_Serialize = {
+  packageId: NodePackageId;
+  expectedInstallRevision: U64;
+  archiveSha256: Digest;
+  toolId: Id;
+  timeoutMs: DurationMs;
+  esptool?: EsptoolFlashParams_Serialize;
+  recipe?: SerialToolRecipeParams_Serialize;
+};
+
 export type ToolHandoffResult =
   ToolHandoffResult_Serialize | ToolHandoffResult_Deserialize;
 
@@ -6006,6 +6184,7 @@ export type ToolHandoffResult_Deserialize = {
   reopened?: OpenResult_Deserialize;
   ownershipUnconfirmed: boolean;
   esptool?: EsptoolFlashResult_Deserialize;
+  recipe?: SerialToolRecipeResult_Deserialize;
 };
 
 export type ToolHandoffResult_Serialize = {
@@ -6013,6 +6192,7 @@ export type ToolHandoffResult_Serialize = {
   reopened?: OpenResult_Serialize;
   ownershipUnconfirmed: boolean;
   esptool?: EsptoolFlashResult_Serialize;
+  recipe?: SerialToolRecipeResult_Serialize;
 };
 
 export type TransferDrop = {

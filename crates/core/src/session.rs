@@ -305,6 +305,30 @@ pub struct OpenResult {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SerialToolRecipeList {
+    pub install_revision: U64,
+    pub recipes: Vec<SerialToolRecipeSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SerialToolRecipeSummary {
+    pub recipe_id: Id,
+    pub package_id: NodePackageId,
+    pub display_name: String,
+    pub package_version: crate::NodePackageVersion,
+    pub archive_sha256: Digest,
+    pub tool_id: Id,
+    pub tool_version: String,
+    pub source: Id,
+    pub licenses: Vec<String>,
+    pub sector_size: u32,
+    pub address_limit: u32,
+    pub accepts_offset: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ToolHandoffParams {
     pub package_id: NodePackageId,
     pub expected_install_revision: U64,

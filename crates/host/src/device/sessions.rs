@@ -1209,6 +1209,32 @@ impl DeviceService {
             recent_error: None,
         })
     }
+    /// 配方发现只观察已登记的原生串口和当前会话，不预留设备。
+    pub(crate) async fn can_discover_tool_recipe(
+        &self,
+        actor: &AuthenticatedActor,
+        target: &Target,
+    ) -> HostResult<bool> {
+        self.require_tool_control(actor, target).await?;
+        let snapshot = self.snapshot(target).await?;
+        if snapshot.state != SessionState::Open
+            || snapshot.read_only
+            || snapshot.control_state != ControlState::Clear
+            || snapshot.tx_gate != TxGate::Ready
+        {
+            return Ok(false);
+        }
+        let Some(attachment) = self.runtime_attachment()? else {
+            return Ok(false);
+        };
+        let (directory, stale) = attachment.directory.list_with_native_stale()?;
+        Ok(!stale
+            && directory.devices.iter().any(|device| {
+                device.device_id == snapshot.device_id
+                    && device.fingerprint.transport == DeviceTransportKind::Serial
+            }))
+    }
+
     /// 先预留实际原生设备，再由传输调度器结算并关闭精确会话代次。
     pub async fn reserve_native_tool(
         &self,
@@ -1233,6 +1259,7 @@ impl DeviceService {
                 .as_ref()
                 .is_some_and(|active| Arc::ptr_eq(active, &session))
             || state.state != SessionState::Open
+            || state.read_only
             || state.control_state != ControlState::Clear
             || state.tx_gate != TxGate::Ready
         {

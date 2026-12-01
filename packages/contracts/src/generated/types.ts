@@ -5228,6 +5228,7 @@ export type QueryResult_Deserialize =
   | { kind: "host_metrics"; value: HostMetrics_Deserialize }
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
+  | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Deserialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | {
@@ -5297,6 +5298,7 @@ export type QueryResult_Serialize =
   | { kind: "host_metrics"; value: HostMetrics_Serialize }
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
+  | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Serialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | { kind: "node_package_runtime"; value: NodePackageRuntimeStatus_Serialize }
@@ -6160,6 +6162,11 @@ export type SerialConfiguration = {
   reconnectBackoffMs: DurationMs;
 };
 
+export type SerialToolRecipeList = {
+  installRevision: U64;
+  recipes: SerialToolRecipeSummary[];
+};
+
 export type SerialToolRecipeParams =
   SerialToolRecipeParams_Serialize | SerialToolRecipeParams_Deserialize;
 
@@ -6214,6 +6221,21 @@ export type SerialToolRecipeResult_Serialize = {
   processStarted: boolean;
   writeVerified: boolean;
   reopenErrorCode?: string;
+};
+
+export type SerialToolRecipeSummary = {
+  recipeId: Id;
+  packageId: NodePackageId;
+  displayName: string;
+  packageVersion: NodePackageVersion;
+  archiveSha256: Digest;
+  toolId: Id;
+  toolVersion: string;
+  source: Id;
+  licenses: string[];
+  sectorSize: number;
+  addressLimit: number;
+  acceptsOffset: boolean;
 };
 
 /**  owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。 */

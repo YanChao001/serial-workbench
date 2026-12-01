@@ -44,6 +44,7 @@ import {
   type ReplayProtocolLearningAccess,
 } from "@/features/workbench/protocol-learning-model";
 import { HostRequestError } from "@serial-workbench/host-client";
+import { useFirmwareTask } from "@/features/workbench/use-firmware-task";
 
 function advertisesReplayParam(
   catalog: readonly ActionSpec[],
@@ -84,6 +85,11 @@ export default function Overview({
     host.connection?.attachment.instanceEpoch,
     host.connection?.generation,
   ]);
+  const firmwareTask = useFirmwareTask(
+    host.connection?.generation,
+    attachmentKey,
+    host.refresh,
+  );
   const hostScope = scopeOf(hostWorkspace);
   const savedResult =
     savedWorkspace?.attachment === attachmentKey &&
@@ -926,6 +932,7 @@ export default function Overview({
             draft={workspaceDraft ?? workspaceBase?.document.value}
             onChange={setWorkspaceDraft}
             onCancelOperation={cancelWorkbenchOperation}
+            firmwareTask={firmwareTask}
             onAcknowledged={(result) => {
               if (acknowledge(result))
                 setWorkspaceDrafts((current) => {

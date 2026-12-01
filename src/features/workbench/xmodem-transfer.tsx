@@ -26,6 +26,7 @@ export function FileTransferModes({
   readback,
   textFile,
   deviceFiles,
+  firmware,
   initialMode = "raw",
   children,
 }: {
@@ -37,7 +38,8 @@ export function FileTransferModes({
   readback?: ReactNode;
   textFile?: ReactNode;
   deviceFiles?: ReactNode;
-  initialMode?: "raw" | "deviceFiles";
+  firmware?: ReactNode;
+  initialMode?: "raw" | "deviceFiles" | "firmware";
   children: ReactNode;
 }) {
   if (
@@ -47,11 +49,19 @@ export function FileTransferModes({
     !kermit &&
     !readback &&
     !textFile &&
-    !deviceFiles
+    !deviceFiles &&
+    !firmware
   )
     return children;
   return (
-    <Tabs defaultValue={deviceFiles ? initialMode : "raw"}>
+    <Tabs
+      defaultValue={
+        (initialMode === "deviceFiles" && deviceFiles) ||
+        (initialMode === "firmware" && firmware)
+          ? initialMode
+          : "raw"
+      }
+    >
       <TabsList aria-label={t("workbench.tools.transferOptions")}>
         <TabsTrigger value="raw">{t("workbench.xmodem.raw")}</TabsTrigger>
         {protocol && <TabsTrigger value="xmodem">XMODEM</TabsTrigger>}
@@ -67,6 +77,11 @@ export function FileTransferModes({
         {deviceFiles && (
           <TabsTrigger value="deviceFiles">
             {t("workbench.deviceFiles.tab")}
+          </TabsTrigger>
+        )}
+        {firmware && (
+          <TabsTrigger value="firmware">
+            {t("workbench.firmware.tab")}
           </TabsTrigger>
         )}
       </TabsList>
@@ -131,6 +146,7 @@ export function FileTransferModes({
           {textFile}
         </TabsContent>
       )}
+      {firmware && <TabsContent value="firmware">{firmware}</TabsContent>}
       {deviceFiles && (
         <TabsContent
           value="deviceFiles"

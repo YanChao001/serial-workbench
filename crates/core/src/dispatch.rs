@@ -120,6 +120,7 @@ pub enum QueryResult {
     HostMetrics(HostMetrics),
     StartupConfig(StartupConfigSnapshot),
     NodePackages(NodePackageListResult),
+    SerialToolRecipes(SerialToolRecipeList),
     NodeMarketSearch(NodeMarketSearchResult),
     NodePackageDetails(NodePackageDetailsReadResult),
     NodePackageRuntime(NodePackageRuntimeStatus),
@@ -358,6 +359,7 @@ impl BuiltinAction {
             }
             Self::StreamCredit => typed!(StreamCreditParams),
             Self::ToolHandoff => typed!(ToolHandoffParams),
+            Self::SerialToolRecipes => typed!(EmptyParams),
             Self::StateScopes | Self::NodeThemesList => {
                 typed!(EmptyParams);
                 if query.target.id != query.host_id {

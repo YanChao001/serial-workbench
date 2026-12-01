@@ -288,6 +288,7 @@ import type {
   RxPayload,
   SafeInteger,
   SerialConfiguration,
+  SerialToolRecipeList,
   SessionInputs,
   SessionMetrics,
   SessionSnapshot,
@@ -1140,6 +1141,9 @@ export declare function validateSafeInteger(
 export declare function validateSerialConfiguration(
   value: unknown,
 ): value is SerialConfiguration;
+export declare function validateSerialToolRecipeList(
+  value: unknown,
+): value is SerialToolRecipeList;
 export declare function validateSessionInputs(
   value: unknown,
 ): value is SessionInputs;
