@@ -72,7 +72,6 @@ export function OptionsSelect<T extends string>({
       <SelectTrigger
         {...props}
         ref={trigger}
-        size="sm"
         aria-label={label}
         className={cn("options-select", className)}
       >

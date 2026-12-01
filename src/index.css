@@ -337,6 +337,15 @@ html[data-font-size="lg"] {
   --toast-warning-text: #92400e;
   font-family: var(--font-sans);
 }
+/* 工具浮层的操作区位于被动通知之上。通知自己的详情沿用通知层。 */
+body:has(
+    [data-slot="popover-content"][data-state="open"]:not(
+        .app-notification-details
+      )
+  )
+  .toaster[data-sonner-toaster] {
+  z-index: 49;
+}
 .toaster[data-sonner-theme="dark"] {
   --toast-success-text: #86efac;
   --toast-warning-text: #fcd34d;
