@@ -704,6 +704,10 @@ for (const sample of [
       await expect(selected).toHaveCount(1);
       return group.evaluate((element) => {
         const frame = getComputedStyle(element);
+        const edge = getComputedStyle(element, "::before");
+        const next = getComputedStyle(
+          element.querySelector(".ui-segmented-item + .ui-segmented-item")!,
+        );
         const item = getComputedStyle(
           element.querySelector(
             '.ui-segmented-item:is([data-state="active"], [data-state="on"])',
@@ -712,10 +716,13 @@ for (const sample of [
         return {
           height: frame.height,
           borderRadius: frame.borderRadius,
-          border: getComputedStyle(element, "::before").borderTop,
+          border: edge.borderTopColor,
+          borderWidth: edge.borderTopWidth,
+          divider: next.borderInlineStartColor,
+          dividerWidth: next.borderInlineStartWidth,
           surface: frame.backgroundColor,
           active: item.backgroundColor,
-          inset: item.borderTopWidth,
+          itemRadius: item.borderRadius,
           clip: item.backgroundClip,
           font: item.fontSize,
         };
@@ -731,9 +738,12 @@ for (const sample of [
     const baseline = await appearance(receive);
     expect(baseline).toMatchObject({
       height: "24px",
-      inset: "2px",
-      clip: "padding-box",
+      borderWidth: "1px",
+      dividerWidth: "1px",
+      itemRadius: "0px",
+      clip: "border-box",
     });
+    expect(baseline.divider).toBe(baseline.border);
     expect(baseline.active).not.toBe(baseline.surface);
     expect(await appearance(send)).toEqual(baseline);
     const hex = receive.getByRole("radio", { name: "HEX", exact: true });

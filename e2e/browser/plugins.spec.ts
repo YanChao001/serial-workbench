@@ -836,10 +836,22 @@ test("professional XY displays the verified result and inspects calibrated sampl
   await expect(result.getByText(/Y #2.*22002 ns/)).toBeVisible();
   await expect(result.getByText(/32032000\/64064000/)).toBeVisible();
   const trace = result.locator("[data-xy-trace]");
+  const style = result.getByLabel("Plot style", { exact: true });
+  const connected = style.getByRole("radio", {
+    name: "Connected",
+    exact: true,
+  });
+  const scatter = style.getByRole("radio", { name: "Scatter", exact: true });
+  await expect(style).toHaveClass(/\bui-segmented-control\b/);
+  await expect(connected).toBeChecked();
   await expect(trace).toHaveCount(1);
-  await result.getByRole("button", { name: "Scatter", exact: true }).click();
+  await connected.press("ArrowRight");
+  await expect(scatter).toBeFocused();
+  await scatter.press("Space");
   await expect(trace).toHaveCount(0);
-  await result.getByRole("button", { name: "Connected", exact: true }).click();
+  await scatter.click();
+  await expect(scatter).toBeChecked();
+  await connected.click();
   await expect(trace).toHaveCount(1);
   const plot = result.getByRole("figure");
   await expectAnalysisLayout(result, plot, sample, true);
