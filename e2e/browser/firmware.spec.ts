@@ -257,6 +257,7 @@ for (const chinese of [false, true]) {
         target: { hostId, kind: "session", sessionEpoch: "1" },
         params: {
           expectedInstallRevision: "9",
+          timeoutMs: "129000",
           packageId: recipes[chinese ? 1 : 0]?.packageId,
           archiveSha256: recipes[chinese ? 1 : 0]?.archiveSha256,
           recipe: {

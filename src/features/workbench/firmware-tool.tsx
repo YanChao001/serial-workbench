@@ -255,7 +255,8 @@ function FirmwareForm({
         archiveSha256: recipe.archiveSha256,
         expectedInstallRevision: list.installRevision,
         toolId: recipe.toolId,
-        timeoutMs: "120000",
+        // 为准备和低速串口留出时间，文件长度已由配方范围限制。
+        timeoutMs: String(120_000 + Number(file.length) * 2),
         recipe: {
           recipeId: recipe.recipeId,
           sourceRef: file.reference,
