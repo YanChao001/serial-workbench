@@ -1684,6 +1684,8 @@ cargo test --locked -p serial-workbench-host --lib official_bossac_probes_and_fa
 
 将 `SWB_BOSSAC_EXE` 和 `SWB_BOSSAC_LICENSE` 指向构建输出里的 `bossac.exe` 和上游源码目录中的 `LICENSE`。签名包核对两者的固定摘要。运行专项时将 `SWB_SIGNED_BOSSAC_ARCHIVE` 和 `SWB_SIGNED_BOSSAC_RECEIPT` 指向新归档及来源批准 JSON。核对真实程序版本、USB 标识过滤、4 字节固件的 512 KiB 整片确认以及明确不存在的端口导致的非零退出。分片输出测试核对百分比与独立校验文本。
 
+Windows 本机从两个目录复现同一程序摘要。实际签名归档通过 Host 版本探测、设备匹配和无端口的失败回执。无头 Chromium 从工作台入口确认 4 字节提交完整 `[0x0, 0x80000)` 且使用零偏移。 [交付 PR #174](https://github.com/YanChao001/serial-workbench/pull/174)
+
 实机使用 Arduino Due 的 Programming Port 和可验证的设备序列号。烧录前备份测试板数据，确认工作台显示 `[0x0, 0x80000)`。核对 1200 波特触发、同端口等待、写入、校验、复位和原会话收发。各用例保留实际进程结果、取消终态、设备身份和交还证据。分别验证短映像、最大映像、工具失败和过程取消。Native USB、其他适用平台和市场签名分发按各自范围验收。
 
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
