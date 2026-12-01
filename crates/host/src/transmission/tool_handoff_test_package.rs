@@ -5,7 +5,10 @@ use crate::{
 };
 use ed25519_dalek::SigningKey;
 use serde_json::json;
-use serial_workbench_core::{Digest, DurationMs, Id, NodePackageId, ToolHandoffParams, U64};
+use serial_workbench_core::{
+    Digest, DurationMs, Id, NodePackageId, ObjectRef, SerialToolRecipeParams, ToolHandoffParams,
+    U64,
+};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -19,10 +22,11 @@ pub(super) struct SignedHandoffFixture {
     tool_id: Id,
     revision: U64,
     archive_sha256: Digest,
+    recipe_id: Option<Id>,
 }
 
 impl SignedHandoffFixture {
-    pub(super) fn install(store: &Store, control_dir: &Path, locator: &str) -> Self {
+    pub(super) fn install(store: &Store, control_dir: &Path, locator: &str, recipe: bool) -> Self {
         fs::create_dir(control_dir).unwrap();
         let directory = control_dir.canonicalize().unwrap();
         // 模拟提供器和独立工具进程争用同一个 Windows 独占文件句柄。
@@ -42,6 +46,26 @@ impl SignedHandoffFixture {
             "version":"1.0.0"
         }]);
         manifest["permissions"]["externalTools"] = json!([tool_id]);
+        let recipe_id = recipe.then(|| id("example.tool-handoff.single-image"));
+        if let Some(recipe_id) = &recipe_id {
+            manifest["permissions"]["executionPurposes"] = json!(["firmware-flash"]);
+            manifest["contributes"]["toolRecipes"] = json!([{
+                "id": recipe_id,
+                "toolId": tool_id,
+                "sectorSize": 256,
+                "addressLimit": 65536,
+                "probeArguments": ["identify"],
+                "probeOutputLine": "fixture version 1.0.0",
+                "writeArguments": [
+                    {"kind": "literal", "value": "program"},
+                    {"kind": "serialPort"},
+                    {"kind": "offsetHex"},
+                    {"kind": "firmwareFile","prefix":"image=","suffix":""}
+                ],
+                "progress": {"kind": "percent", "prefix": "Programmed "},
+                "verifiedOutputLine": "Fixture readback verified"
+            }]);
+        }
 
         let mut files = node_package::payloads();
         files.insert(
@@ -96,10 +120,15 @@ impl SignedHandoffFixture {
             tool_id,
             revision: enabled.revision,
             archive_sha256,
+            recipe_id,
         }
     }
 
-    pub(super) fn params(&self, timeout_ms: u64) -> ToolHandoffParams {
+    pub(super) fn params(
+        &self,
+        timeout_ms: u64,
+        source_ref: Option<ObjectRef>,
+    ) -> ToolHandoffParams {
         ToolHandoffParams {
             package_id: self.package_id.clone(),
             expected_install_revision: self.revision,
@@ -107,6 +136,17 @@ impl SignedHandoffFixture {
             tool_id: self.tool_id.clone(),
             timeout_ms: DurationMs::try_from(U64::from(timeout_ms)).unwrap(),
             esptool: None,
+            recipe: self
+                .recipe_id
+                .clone()
+                .zip(source_ref)
+                .map(|(recipe_id, source_ref)| SerialToolRecipeParams {
+                    recipe_id,
+                    source_ref,
+                    offset: 256,
+                    confirmed_erase_start: 256,
+                    confirmed_erase_end: 512,
+                }),
         }
     }
 

@@ -3725,6 +3725,7 @@ export type NodePackageContributions_Deserialize = {
   views: NodePackageView_Deserialize[];
   themes: NodePackageTheme[];
   configuration: ActionSpec_Deserialize[];
+  toolRecipes?: NodeSerialToolRecipe_Deserialize[];
 };
 
 export type NodePackageContributions_Serialize = {
@@ -3735,6 +3736,7 @@ export type NodePackageContributions_Serialize = {
   views: NodePackageView_Serialize[];
   themes: NodePackageTheme[];
   configuration: ActionSpec_Serialize[];
+  toolRecipes?: NodeSerialToolRecipe_Serialize[];
 };
 
 export type NodePackageDependency = {
@@ -4601,6 +4603,49 @@ export type NodeRuntimeUpstream = {
   publicKeySha256: Digest;
   checksumsUrl: string;
   checksumsSha256: Digest;
+};
+
+export type NodeSerialToolArgument =
+  | { kind: "literal"; value: string }
+  | { kind: "serialPort" }
+  | { kind: "offsetHex" }
+  | { kind: "firmwareFile"; prefix: string; suffix: string };
+
+export type NodeSerialToolConfiguration = {
+  environmentVariable: string;
+  content: string;
+};
+
+export type NodeSerialToolProgress =
+  { kind: "hexAddress"; prefix: string } | { kind: "percent"; prefix: string };
+
+export type NodeSerialToolRecipe =
+  NodeSerialToolRecipe_Serialize | NodeSerialToolRecipe_Deserialize;
+
+export type NodeSerialToolRecipe_Deserialize = {
+  id: Id;
+  toolId: Id;
+  sectorSize: number;
+  addressLimit: number;
+  probeArguments: string[];
+  probeOutputLine: string;
+  writeArguments: NodeSerialToolArgument[];
+  progress: NodeSerialToolProgress;
+  verifiedOutputLine: string;
+  configuration?: NodeSerialToolConfiguration;
+};
+
+export type NodeSerialToolRecipe_Serialize = {
+  id: Id;
+  toolId: Id;
+  sectorSize: number;
+  addressLimit: number;
+  probeArguments: string[];
+  probeOutputLine: string;
+  writeArguments: NodeSerialToolArgument[];
+  progress: NodeSerialToolProgress;
+  verifiedOutputLine: string;
+  configuration?: NodeSerialToolConfiguration;
 };
 
 export type NodeSourceApproveParams = {
@@ -6115,6 +6160,62 @@ export type SerialConfiguration = {
   reconnectBackoffMs: DurationMs;
 };
 
+export type SerialToolRecipeParams =
+  SerialToolRecipeParams_Serialize | SerialToolRecipeParams_Deserialize;
+
+export type SerialToolRecipeParams_Deserialize = {
+  recipeId: Id;
+  sourceRef: ObjectRef_Deserialize;
+  offset: number;
+  confirmedEraseStart: number;
+  confirmedEraseEnd: number;
+};
+
+export type SerialToolRecipeParams_Serialize = {
+  recipeId: Id;
+  sourceRef: ObjectRef_Serialize;
+  offset: number;
+  confirmedEraseStart: number;
+  confirmedEraseEnd: number;
+};
+
+export type SerialToolRecipeResult =
+  SerialToolRecipeResult_Serialize | SerialToolRecipeResult_Deserialize;
+
+export type SerialToolRecipeResult_Deserialize = {
+  packageId: NodePackageId;
+  archiveSha256: Digest;
+  recipeId: Id;
+  toolId: Id;
+  toolVersion: string;
+  sourceRef: ObjectRef_Deserialize;
+  firmwareSha256: Digest;
+  offset: number;
+  byteLength: number;
+  eraseStart: number;
+  eraseEnd: number;
+  processStarted: boolean;
+  writeVerified: boolean;
+  reopenErrorCode?: string;
+};
+
+export type SerialToolRecipeResult_Serialize = {
+  packageId: NodePackageId;
+  archiveSha256: Digest;
+  recipeId: Id;
+  toolId: Id;
+  toolVersion: string;
+  sourceRef: ObjectRef_Serialize;
+  firmwareSha256: Digest;
+  offset: number;
+  byteLength: number;
+  eraseStart: number;
+  eraseEnd: number;
+  processStarted: boolean;
+  writeVerified: boolean;
+  reopenErrorCode?: string;
+};
+
 /**  owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。 */
 export type SessionInputs = {
   sessionId: Id;
@@ -6613,6 +6714,7 @@ export type ToolHandoffParams_Deserialize = {
   toolId: Id;
   timeoutMs: DurationMs;
   esptool?: EsptoolFlashParams_Deserialize;
+  recipe?: SerialToolRecipeParams_Deserialize;
 };
 
 export type ToolHandoffParams_Serialize = {
@@ -6622,6 +6724,7 @@ export type ToolHandoffParams_Serialize = {
   toolId: Id;
   timeoutMs: DurationMs;
   esptool?: EsptoolFlashParams_Serialize;
+  recipe?: SerialToolRecipeParams_Serialize;
 };
 
 export type ToolHandoffResult =
@@ -6632,6 +6735,7 @@ export type ToolHandoffResult_Deserialize = {
   reopened?: OpenResult_Deserialize;
   ownershipUnconfirmed: boolean;
   esptool?: EsptoolFlashResult_Deserialize;
+  recipe?: SerialToolRecipeResult_Deserialize;
 };
 
 export type ToolHandoffResult_Serialize = {
@@ -6639,6 +6743,7 @@ export type ToolHandoffResult_Serialize = {
   reopened?: OpenResult_Serialize;
   ownershipUnconfirmed: boolean;
   esptool?: EsptoolFlashResult_Serialize;
+  recipe?: SerialToolRecipeResult_Serialize;
 };
 
 export type TransferDigestAlgorithm = "md5" | "sha256" | "crc32";

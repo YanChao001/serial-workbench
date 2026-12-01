@@ -319,6 +319,33 @@ pub struct ToolHandoffParams {
     #[schemars(with = "EsptoolFlashParams")]
     #[specta(type=EsptoolFlashParams, optional)]
     pub esptool: Option<EsptoolFlashParams>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "SerialToolRecipeParams")]
+    #[specta(type=SerialToolRecipeParams, optional)]
+    pub recipe: Option<SerialToolRecipeParams>,
+}
+
+impl ToolHandoffParams {
+    pub fn firmware_source(&self) -> Option<&ObjectRef> {
+        self.recipe
+            .as_ref()
+            .map(|recipe| &recipe.source_ref)
+            .or_else(|| self.esptool.as_ref().map(|flash| &flash.source_ref))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SerialToolRecipeParams {
+    pub recipe_id: Id,
+    pub source_ref: ObjectRef,
+    pub offset: u32,
+    pub confirmed_erase_start: u32,
+    pub confirmed_erase_end: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
@@ -358,6 +385,40 @@ pub struct ToolHandoffResult {
     #[schemars(with = "EsptoolFlashResult")]
     #[specta(type=EsptoolFlashResult, optional)]
     pub esptool: Option<EsptoolFlashResult>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "SerialToolRecipeResult")]
+    #[specta(type=SerialToolRecipeResult, optional)]
+    pub recipe: Option<Box<SerialToolRecipeResult>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SerialToolRecipeResult {
+    pub package_id: NodePackageId,
+    pub archive_sha256: Digest,
+    pub recipe_id: Id,
+    pub tool_id: Id,
+    pub tool_version: String,
+    pub source_ref: ObjectRef,
+    pub firmware_sha256: Digest,
+    pub offset: u32,
+    pub byte_length: u32,
+    pub erase_start: u32,
+    pub erase_end: u32,
+    pub process_started: bool,
+    pub write_verified: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "String")]
+    #[specta(type=String, optional)]
+    pub reopen_error_code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]

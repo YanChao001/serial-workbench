@@ -145,12 +145,25 @@ async fn cancel_handoff(
 
 #[tokio::test]
 async fn simulated_signed_tool_handoff_restores_only_current_reconnect_responsibility() {
-    for (cancel, revoke_reconnect, cancel_before_launch) in [
-        (false, false, false),
-        (true, false, false),
-        (false, true, false),
-        (true, false, true),
-    ] {
+    check_handoff(false).await;
+}
+
+#[tokio::test]
+async fn signed_serial_recipe_executes_preflight_and_returns_port_with_truthful_receipt() {
+    check_handoff(true).await;
+}
+
+async fn check_handoff(use_recipe: bool) {
+    let mut cases = vec![
+        (false, false, false, 3),
+        (true, false, false, 3),
+        (false, true, false, 3),
+        (true, false, true, 3),
+    ];
+    if use_recipe {
+        cases.extend([(false, false, false, 4), (false, false, false, 5)]);
+    }
+    for (cancel, revoke_reconnect, cancel_before_launch, firmware_mode) in cases {
         let profile = Profile::isolated("tool-handoff-simulation-");
         let clock = Arc::new(ManualClock(0.into()));
         let store = Store::open_with_clock(profile.path(), clock.clone()).unwrap();
@@ -165,6 +178,7 @@ async fn simulated_signed_tool_handoff_restores_only_current_reconnect_responsib
             &store,
             &profile.path().join("tool-fixture"),
             SIMULATED_LOCATOR,
+            use_recipe,
         );
         let provider = Arc::new(SimSerialProvider::new(
             identity.host_id.clone(),
@@ -313,6 +327,67 @@ async fn simulated_signed_tool_handoff_restores_only_current_reconnect_responsib
             .await;
             assert_eq!(provider.open_count(), 2);
         }
+        let firmware_source = use_recipe.then(|| {
+            let source = profile.path().join("选定固件 image.bin");
+            std::fs::write(&source, [1_u8, 2, firmware_mode]).unwrap();
+            host.files()
+                .register(
+                    RegisterFileParams {
+                        path: source.to_str().unwrap().into(),
+                        purpose: FilePurpose::ReadFile,
+                    },
+                    &operator,
+                )
+                .unwrap()
+        });
+        if use_recipe {
+            let params = fixture.params(20_000, firmware_source.clone());
+            let other_control = auth
+                .authenticate_user_control(&id("other-control"), &secret)
+                .unwrap();
+            let denied = rejection(
+                &host,
+                &store,
+                &other_control,
+                request(
+                    &store,
+                    &other_control,
+                    &session,
+                    "session.toolHandoff",
+                    json!(&params),
+                ),
+            )
+            .await;
+            assert_eq!(denied.code, "PERMISSION_DENIED");
+            assert!(provider.handle_is_open() && !fixture.tool_entered());
+            for invalid in [
+                {
+                    let mut wrong = serde_json::to_value(&params).unwrap();
+                    wrong["recipe"]["confirmedEraseEnd"] = json!(768);
+                    wrong
+                },
+                {
+                    let mut wrong = serde_json::to_value(&params).unwrap();
+                    wrong["recipe"]["recipeId"] = json!("example.wrong.recipe");
+                    wrong
+                },
+                {
+                    let mut wrong = serde_json::to_value(&params).unwrap();
+                    wrong.as_object_mut().unwrap().remove("recipe");
+                    wrong
+                },
+            ] {
+                rejection(
+                    &host,
+                    &store,
+                    &operator,
+                    request(&store, &operator, &session, "session.toolHandoff", invalid),
+                )
+                .await;
+                assert!(provider.handle_is_open());
+                assert!(!fixture.tool_entered());
+            }
+        }
         let opens_before_tool = provider.open_count();
         let closes_before_tool = provider.close_count();
         let held_tx = if cancel_before_launch {
@@ -346,7 +421,7 @@ async fn simulated_signed_tool_handoff_restores_only_current_reconnect_responsib
                     &operator,
                     &session,
                     "session.toolHandoff",
-                    json!(fixture.params(20_000)),
+                    json!(fixture.params(20_000, firmware_source.clone())),
                 ),
             )
             .await
@@ -371,6 +446,11 @@ async fn simulated_signed_tool_handoff_restores_only_current_reconnect_responsib
             };
             assert!(!receipt.ownership_unconfirmed);
             assert_eq!(receipt.exit_code, None);
+            if use_recipe {
+                let flash = receipt.recipe.as_ref().unwrap();
+                assert!(!flash.process_started);
+                assert!(!flash.write_verified);
+            }
             let returned = receipt
                 .reopened
                 .expect("pre-launch cancellation must return the device");
@@ -399,6 +479,23 @@ async fn simulated_signed_tool_handoff_restores_only_current_reconnect_responsib
 
         assert!(!provider.handle_is_open());
         assert!(!fixture.tool_exited());
+        if use_recipe {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    let current = store.get(&operator, &handoff.operation_id).unwrap();
+                    if current
+                        .progress
+                        .as_ref()
+                        .is_some_and(|progress| progress.completed.get() == 50)
+                    {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            })
+            .await
+            .expect("signed recipe did not report progress");
+        }
         assert_eq!(provider.close_count(), closes_before_tool + 1);
         let refused = rejection(&host, &store, &actor, open()).await;
         assert!(
@@ -437,6 +534,8 @@ async fn simulated_signed_tool_handoff_restores_only_current_reconnect_responsib
             completed.state,
             if cancel {
                 OperationState::Cancelled
+            } else if firmware_mode != 3 {
+                OperationState::Failed
             } else {
                 OperationState::Succeeded
             },
@@ -447,7 +546,30 @@ async fn simulated_signed_tool_handoff_restores_only_current_reconnect_responsib
             panic!("tool handoff receipt missing: {completed:?}");
         };
         assert!(!receipt.ownership_unconfirmed);
-        assert_eq!(receipt.exit_code, (!cancel).then_some(0));
+        assert_eq!(
+            receipt.exit_code,
+            (!cancel).then_some(if firmware_mode == 4 { 7 } else { 0 })
+        );
+        if use_recipe {
+            let flash = receipt.recipe.as_ref().unwrap();
+            assert_eq!(flash.recipe_id, id("example.tool-handoff.single-image"));
+            assert_eq!(flash.tool_version, "1.0.0");
+            assert_eq!(Some(&flash.source_ref), firmware_source.as_ref());
+            assert_eq!(flash.byte_length, 3);
+            assert_eq!((flash.erase_start, flash.erase_end), (256, 512));
+            assert!(flash.process_started);
+            assert_eq!(flash.write_verified, !cancel && firmware_mode == 3);
+            if !cancel && firmware_mode != 3 {
+                assert_eq!(
+                    completed.error.as_ref().unwrap().code,
+                    if firmware_mode == 4 {
+                        "TOOL_FAILED"
+                    } else {
+                        "TOOL_WRITE_UNVERIFIED"
+                    }
+                );
+            }
+        }
         let returned = receipt
             .reopened
             .expect("confirmed exit did not return the owner");

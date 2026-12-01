@@ -1,0 +1,425 @@
+use super::{cancelled, invalid, tool_handoff::tool_deadline};
+use crate::{
+    auth::AuthenticatedActor,
+    files::{FileService, FixedFile},
+    node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool},
+};
+use serial_workbench_core::{
+    Digest, HostError, HostResult, NodeSerialToolArgument, NodeSerialToolProgress,
+    NodeSerialToolRecipe, SerialToolRecipeResult, ToolHandoffParams,
+};
+use sha2::{Digest as _, Sha256};
+use std::{
+    ffi::{OsStr, OsString},
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    os::windows::{ffi::OsStrExt, fs::OpenOptionsExt},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+    time::Instant,
+};
+use windows_sys::Win32::{
+    Storage::FileSystem::FILE_SHARE_READ, System::SystemInformation::GetWindowsDirectoryW,
+};
+
+pub(super) const MAX_LINE: usize = 1024;
+const FIRMWARE: &str = "firmware.bin";
+const CONFIGURATION: &str = "tool.cfg";
+
+pub(super) struct PreparedSerialTool {
+    receipt: SerialToolRecipeResult,
+    recipe: NodeSerialToolRecipe,
+    environment: Vec<u16>,
+    _files: Vec<File>,
+    executable: PathBuf,
+    directory: tempfile::TempDir,
+}
+
+impl PreparedSerialTool {
+    pub(super) fn prepare(
+        tool: &VerifiedExternalTool,
+        handoff: &ToolHandoffParams,
+        files: &FileService,
+        actor: &AuthenticatedActor,
+        profile: &Path,
+        deadline: Instant,
+        cancel: &AtomicBool,
+    ) -> HostResult<Self> {
+        let params = handoff.recipe.as_ref().ok_or_else(invalid)?;
+        let recipe = tool
+            .recipes()
+            .iter()
+            .find(|item| item.id == params.recipe_id)
+            .ok_or_else(|| {
+                HostError::new(
+                    "UNSUPPORTED_CAPABILITY",
+                    "The signed tool recipe is unavailable",
+                )
+            })?
+            .clone();
+        let check = || {
+            if cancel.load(Ordering::Acquire) {
+                return Err(cancelled());
+            }
+            if Instant::now() >= deadline {
+                return Err(tool_deadline());
+            }
+            Ok(())
+        };
+        let length = u32::try_from(files.tool_firmware_length(&params.source_ref, actor)?)
+            .map_err(|_| invalid())?;
+        let erase_end = params
+            .offset
+            .checked_add(length)
+            .and_then(|end| end.checked_next_multiple_of(recipe.sector_size))
+            .ok_or_else(invalid)?;
+        if length == 0
+            || !params.offset.is_multiple_of(recipe.sector_size)
+            || (params.offset != 0
+                && !recipe
+                    .write_arguments
+                    .contains(&NodeSerialToolArgument::OffsetHex))
+            || erase_end > recipe.address_limit
+            || params.confirmed_erase_start != params.offset
+            || params.confirmed_erase_end != erase_end
+        {
+            return Err(invalid());
+        }
+
+        let mut source = files.open_tool_firmware(&params.source_ref, actor, check)?;
+        let directory = tempfile::Builder::new()
+            .prefix("serial-tool-")
+            .tempdir_in(profile)
+            .map_err(staging)?;
+        let executable = directory
+            .path()
+            .join(tool.path().file_name().ok_or_else(invalid)?);
+        if !executable
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+        {
+            return Err(HostError::new(
+                "UNSUPPORTED_CAPABILITY",
+                "The signed tool requires a Windows executable",
+            ));
+        }
+        let firmware = directory.path().join(FIRMWARE);
+        let config = directory.path().join(CONFIGURATION);
+        let pinned = stage_tool(tool, &executable, check)?;
+        let firmware_sha256 = stage_firmware(&mut source, &firmware, length, check)?;
+        let mut locked = vec![pinned, lock(&firmware)?];
+        let config_env = if let Some(settings) = &recipe.configuration {
+            fs::write(&config, &settings.content).map_err(staging)?;
+            locked.push(lock(&config)?);
+            Some((settings.environment_variable.as_str(), config.as_path()))
+        } else {
+            None
+        };
+        let environment = tool_environment(directory.path(), config_env)?;
+        let probe = recipe
+            .probe_arguments
+            .iter()
+            .map(OsStr::new)
+            .collect::<Vec<_>>();
+        let mut confirmed = false;
+        let mut lines = Lines::default();
+        let exit = run_observed_tool(
+            &executable,
+            &probe,
+            Some(ObservedOutput {
+                environment: &environment,
+                observe: &mut |event| {
+                    if let ToolOutput::Bytes(bytes) = event {
+                        lines.push(bytes, |line| {
+                            confirmed |= line == recipe.probe_output_line.as_bytes()
+                        });
+                    }
+                },
+            }),
+            deadline,
+            cancel,
+        )?;
+        confirmed |= lines
+            .finish()
+            .is_some_and(|line| line == recipe.probe_output_line.as_bytes());
+        if exit != 0 || !confirmed {
+            return Err(HostError::new(
+                "TOOL_VERSION_MISMATCH",
+                "The signed tool version probe did not match",
+            ));
+        }
+
+        Ok(Self {
+            receipt: SerialToolRecipeResult {
+                package_id: handoff.package_id.clone(),
+                archive_sha256: handoff.archive_sha256.clone(),
+                recipe_id: recipe.id.clone(),
+                tool_id: recipe.tool_id.clone(),
+                tool_version: tool.version().to_owned(),
+                source_ref: params.source_ref.clone(),
+                firmware_sha256,
+                offset: params.offset,
+                byte_length: length,
+                erase_start: params.offset,
+                erase_end,
+                process_started: false,
+                write_verified: false,
+                reopen_error_code: None,
+            },
+            recipe,
+            environment,
+            _files: locked,
+            executable,
+            directory,
+        })
+    }
+
+    pub(super) fn receipt(&self) -> SerialToolRecipeResult {
+        self.receipt.clone()
+    }
+
+    pub(super) fn run(
+        &mut self,
+        locator: &str,
+        deadline: Instant,
+        cancel: &AtomicBool,
+        mut progress: impl FnMut(u64),
+    ) -> HostResult<u32> {
+        let port = locator.strip_prefix(r"\\.\").unwrap_or(locator);
+        let firmware = self.directory.path().join(FIRMWARE);
+        let args = self
+            .recipe
+            .write_arguments
+            .iter()
+            .map(|arg| match arg {
+                NodeSerialToolArgument::Literal { value } => OsString::from(value),
+                NodeSerialToolArgument::SerialPort => port.into(),
+                NodeSerialToolArgument::OffsetHex => format!("0x{:x}", self.receipt.offset).into(),
+                NodeSerialToolArgument::FirmwareFile { prefix, suffix } => {
+                    let mut value = OsString::from(prefix);
+                    value.push(&firmware);
+                    value.push(suffix);
+                    value
+                }
+            })
+            .collect::<Vec<_>>();
+        let args = args.iter().map(OsString::as_os_str).collect::<Vec<_>>();
+        let mut lines = Lines::default();
+        let mut verified = false;
+        let mut percent = 0;
+        let result = run_observed_tool(
+            &self.executable,
+            &args,
+            Some(ObservedOutput {
+                environment: &self.environment,
+                observe: &mut |event| match event {
+                    ToolOutput::Started => {
+                        self.receipt.process_started = true;
+                        progress(0);
+                    }
+                    ToolOutput::Bytes(bytes) => lines.push(bytes, |line| {
+                        verified |= line == self.recipe.verified_output_line.as_bytes();
+                        if let Some(current) = read_progress(
+                            &self.recipe.progress,
+                            line,
+                            self.receipt.offset,
+                            self.receipt.byte_length,
+                        ) && current > percent
+                        {
+                            percent = current;
+                            progress(current);
+                        }
+                    }),
+                },
+            }),
+            deadline,
+            cancel,
+        );
+        verified |= lines
+            .finish()
+            .is_some_and(|line| line == self.recipe.verified_output_line.as_bytes());
+        if matches!(result, Ok(0)) && verified {
+            self.receipt.write_verified = true;
+            progress(100);
+        }
+        result
+    }
+}
+
+fn read_progress(
+    syntax: &NodeSerialToolProgress,
+    line: &[u8],
+    offset: u32,
+    length: u32,
+) -> Option<u64> {
+    match syntax {
+        NodeSerialToolProgress::HexAddress { prefix } => {
+            let digits = line.strip_prefix(prefix.as_bytes())?;
+            let end = digits
+                .iter()
+                .take_while(|byte| byte.is_ascii_hexdigit())
+                .count();
+            let address =
+                u32::from_str_radix(std::str::from_utf8(digits.get(..end)?).ok()?, 16).ok()?;
+            let completed = address.checked_sub(offset)?;
+            (completed <= length.saturating_add(3))
+                .then(|| (u64::from(completed) * 100 / u64::from(length)).min(99))
+        }
+        NodeSerialToolProgress::Percent { prefix } => {
+            let digits = line.strip_prefix(prefix.as_bytes())?.strip_suffix(b"%")?;
+            if digits.len() > 3 || !digits.iter().all(u8::is_ascii_digit) {
+                return None;
+            }
+            let percent = std::str::from_utf8(digits).ok()?.parse::<u64>().ok()?;
+            (percent <= 100).then(|| percent.min(99))
+        }
+    }
+}
+
+fn stage_tool(
+    tool: &VerifiedExternalTool,
+    destination: &Path,
+    check: impl Fn() -> HostResult<()>,
+) -> HostResult<File> {
+    let size = tool.size().get();
+    let mut input = File::open(tool.path()).map_err(staging)?.take(size + 1);
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)
+        .map_err(staging)?;
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        check()?;
+        let count = input.read(&mut buffer).map_err(staging)?;
+        if count == 0 {
+            break;
+        }
+        output.write_all(&buffer[..count]).map_err(staging)?;
+    }
+    drop(output);
+
+    let mut pinned = lock(destination)?;
+    let mut hash = Sha256::new();
+    let mut image = (&mut pinned).take(size + 1);
+    let mut total = 0;
+    loop {
+        check()?;
+        let count = image.read(&mut buffer).map_err(staging)?;
+        if count == 0 {
+            break;
+        }
+        total += count as u64;
+        hash.update(&buffer[..count]);
+    }
+    if total != size || &hex_digest(hash.finalize())? != tool.sha256() {
+        return Err(HostError::new(
+            "INTEGRITY_FAILED",
+            "The staged tool does not match its signed file",
+        ));
+    }
+    Ok(pinned)
+}
+
+pub(super) fn stage_firmware(
+    source: &mut FixedFile,
+    firmware: &Path,
+    length: u32,
+    check: impl Fn() -> HostResult<()>,
+) -> HostResult<Digest> {
+    let mut output = File::create(firmware).map_err(staging)?;
+    let mut hash = Sha256::new();
+    let mut offset = 0;
+    while offset < u64::from(length) {
+        check()?;
+        let size = (u64::from(length) - offset).min(FixedFile::MAX_CHUNK_BYTES as u64) as usize;
+        let chunk = source.read_chunk(offset, size)?;
+        output.write_all(&chunk).map_err(staging)?;
+        hash.update(&chunk);
+        offset += size as u64;
+    }
+    drop(output);
+    hex_digest(hash.finalize())
+}
+
+pub(super) fn tool_environment(
+    directory: &Path,
+    config: Option<(&str, &Path)>,
+) -> HostResult<Vec<u16>> {
+    let mut root = [0u16; 260];
+    let length = unsafe { GetWindowsDirectoryW(root.as_mut_ptr(), root.len() as u32) } as usize;
+    if length == 0 || length >= root.len() {
+        return Err(staging(std::io::Error::last_os_error()));
+    }
+    let mut variables = Vec::new();
+    // 环境只继承 Windows 系统路径，配置、临时目录及输出编码均由本次配方确定。
+    let mut entries = vec![
+        ("NO_COLOR", vec![49]),
+        ("PYTHONIOENCODING", "utf-8".encode_utf16().collect()),
+        ("SystemRoot", root[..length].to_vec()),
+        ("TEMP", directory.as_os_str().encode_wide().collect()),
+        ("TMP", directory.as_os_str().encode_wide().collect()),
+    ];
+    if let Some((name, path)) = config {
+        entries.push((name, path.as_os_str().encode_wide().collect()));
+    }
+    entries.sort_unstable_by_key(|(name, _)| name.to_ascii_uppercase());
+    for (name, value) in entries {
+        variables.extend(name.encode_utf16());
+        variables.push(61);
+        variables.extend(value);
+        variables.push(0);
+    }
+    variables.push(0);
+    Ok(variables)
+}
+
+#[derive(Default)]
+pub(super) struct Lines {
+    bytes: Vec<u8>,
+    too_long: bool,
+}
+
+impl Lines {
+    fn finish(&self) -> Option<&[u8]> {
+        (!self.too_long && !self.bytes.is_empty()).then(|| self.bytes.trim_ascii())
+    }
+
+    pub(super) fn push(&mut self, bytes: &[u8], mut observe: impl FnMut(&[u8])) {
+        for &byte in bytes {
+            if matches!(byte, b'\r' | b'\n') {
+                if let Some(line) = self.finish() {
+                    observe(line);
+                }
+                self.bytes.clear();
+                self.too_long = false;
+            } else if self.bytes.len() < MAX_LINE {
+                self.bytes.push(byte);
+            } else {
+                self.too_long = true;
+            }
+        }
+    }
+}
+
+pub(super) fn lock(path: &Path) -> HostResult<File> {
+    OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(path)
+        .map_err(staging)
+}
+
+pub(super) fn hex_digest(bytes: impl std::fmt::LowerHex) -> HostResult<Digest> {
+    Digest::try_from(format!("{bytes:x}").as_str()).map_err(|_| invalid())
+}
+
+pub(super) fn staging(_error: std::io::Error) -> HostError {
+    HostError::new(
+        "TOOL_STAGING_FAILED",
+        "Cannot stage the verified serial tool inputs",
+    )
+}
+
+#[cfg(test)]
+mod tests;

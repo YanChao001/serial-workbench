@@ -31,9 +31,9 @@ impl ToolAuthority {
         self.auth.require_control(&self.actor)?;
         self.auth
             .require(&self.actor, "auth.manage", &self.target)?;
-        if let Some(esptool) = &self.params.esptool {
+        if let Some(source) = self.params.firmware_source() {
             self.files
-                .require_reference(&esptool.source_ref, &self.actor, "content.read")?;
+                .require_tool_firmware(source, &self.actor, false)?;
         }
         let identity = self.store.identity()?;
         if identity.host_id != self.target.host_id || identity.instance_epoch != self.instance_epoch
@@ -86,6 +86,41 @@ enum ToolPlan {
     Legacy,
     #[cfg(windows)]
     Esptool(Box<super::esptool::PreparedFlash>),
+    #[cfg(windows)]
+    Recipe(Box<super::serial_tool_recipe::PreparedSerialTool>),
+}
+
+#[derive(Default)]
+struct ToolReceipt {
+    esptool: Option<EsptoolFlashResult>,
+    recipe: Option<SerialToolRecipeResult>,
+}
+
+impl ToolReceipt {
+    fn write_unverified(&self) -> bool {
+        self.esptool
+            .as_ref()
+            .is_some_and(|receipt| !receipt.write_verified)
+            || self
+                .recipe
+                .as_ref()
+                .is_some_and(|receipt| !receipt.write_verified)
+    }
+
+    fn record_reopen_failure(&mut self, code: &str) {
+        if let Some(error) = self
+            .esptool
+            .as_mut()
+            .map(|receipt| &mut receipt.reopen_error_code)
+            .or_else(|| {
+                self.recipe
+                    .as_mut()
+                    .map(|receipt| &mut receipt.reopen_error_code)
+            })
+        {
+            *error = Some(code.into());
+        }
+    }
 }
 
 impl ToolPlan {
@@ -95,7 +130,24 @@ impl ToolPlan {
         deadline: Instant,
         cancel: &AtomicBool,
     ) -> HostResult<Self> {
+        #[cfg(windows)]
+        if authority.params.recipe.is_some() {
+            let tool = super::serial_tool_recipe::PreparedSerialTool::prepare(
+                tool,
+                &authority.params,
+                &authority.files,
+                &authority.actor,
+                authority.store.profile(),
+                deadline,
+                cancel,
+            )?;
+            return Ok(Self::Recipe(Box::new(tool)));
+        }
         let Some(params) = &authority.params.esptool else {
+            #[cfg(windows)]
+            if !tool.recipes().is_empty() {
+                return Err(invalid());
+            }
             return Ok(Self::Legacy);
         };
         #[cfg(windows)]
@@ -124,11 +176,19 @@ impl ToolPlan {
         }
     }
 
-    fn receipt(&self) -> Option<EsptoolFlashResult> {
+    fn receipt(&self) -> ToolReceipt {
         match self {
-            Self::Legacy => None,
+            Self::Legacy => ToolReceipt::default(),
             #[cfg(windows)]
-            Self::Esptool(flash) => Some(flash.receipt()),
+            Self::Esptool(flash) => ToolReceipt {
+                esptool: Some(flash.receipt()),
+                recipe: None,
+            },
+            #[cfg(windows)]
+            Self::Recipe(tool) => ToolReceipt {
+                esptool: None,
+                recipe: Some(tool.receipt()),
+            },
         }
     }
 
@@ -146,6 +206,11 @@ impl ToolPlan {
             Self::Esptool(flash) => {
                 tool.check_locator(locator)?;
                 flash.run(locator, deadline, cancel, progress)
+            }
+            #[cfg(windows)]
+            Self::Recipe(recipe) => {
+                tool.check_locator(locator)?;
+                recipe.run(locator, deadline, cancel, progress)
             }
         }
     }
@@ -368,24 +433,26 @@ impl TransmissionService {
                 }
             }
         };
-        let (handoff, esptool, outcome) = match outcome {
+        let (handoff, receipt, outcome) = match outcome {
             Ok(outcome) => outcome,
-            Err(error) => return Ok(tool_completion(None, None, None, true, Some(error))),
+            Err(error) => {
+                return Ok(tool_completion(
+                    None,
+                    None,
+                    ToolReceipt::default(),
+                    true,
+                    Some(error),
+                ));
+            }
         };
         let (code, error) = match outcome {
-            Ok(0)
-                if esptool
-                    .as_ref()
-                    .is_some_and(|receipt| !receipt.write_verified) =>
-            {
-                (
-                    Some(0),
-                    Some(HostError::new(
-                        "TOOL_WRITE_UNVERIFIED",
-                        "esptool completed without confirming the written data",
-                    )),
-                )
-            }
+            Ok(0) if receipt.write_unverified() => (
+                Some(0),
+                Some(HostError::new(
+                    "TOOL_WRITE_UNVERIFIED",
+                    "The tool completed without confirming the written data",
+                )),
+            ),
             Ok(0) => (Some(0), None),
             Ok(code) => (
                 Some(code),
@@ -395,7 +462,7 @@ impl TransmissionService {
                 )),
             ),
             Err(error) if error.code == "TOOL_EXIT_UNCONFIRMED" => {
-                return Ok(tool_completion(None, None, esptool, true, Some(error)));
+                return Ok(tool_completion(None, None, receipt, true, Some(error)));
             }
             Err(error) if error.code == "CANCELLED" => {
                 (None, Some(authorization_error.unwrap_or(error)))
@@ -403,7 +470,7 @@ impl TransmissionService {
             Err(error) => (None, Some(error)),
         };
         Ok(self
-            .finish_tool_handoff(accepted, &handoff, code, esptool, error)
+            .finish_tool_handoff(accepted, &handoff, code, receipt, error)
             .await)
     }
 
@@ -412,7 +479,7 @@ impl TransmissionService {
         accepted: &AcceptedCall,
         handoff: &ReservedToolPort,
         code: Option<u32>,
-        mut esptool: Option<EsptoolFlashResult>,
+        mut receipt: ToolReceipt,
         mut error: Option<HostError>,
     ) -> Completion {
         let reopened = if self.quiescing.load(Ordering::SeqCst) {
@@ -434,21 +501,19 @@ impl TransmissionService {
         let reopened = match reopened {
             Ok(opened) => Some(opened),
             Err(failure) => {
-                if let Some(receipt) = &mut esptool {
-                    receipt.reopen_error_code = Some(failure.code.clone());
-                }
+                receipt.record_reopen_failure(&failure.code);
                 error.get_or_insert(failure);
                 None
             }
         };
-        tool_completion(code, reopened, esptool, false, error)
+        tool_completion(code, reopened, receipt, false, error)
     }
 }
 
 fn tool_completion(
     exit_code: Option<u32>,
     reopened: Option<OpenResult>,
-    esptool: Option<EsptoolFlashResult>,
+    receipt: ToolReceipt,
     ownership_unconfirmed: bool,
     error: Option<HostError>,
 ) -> Completion {
@@ -469,7 +534,8 @@ fn tool_completion(
             exit_code,
             reopened,
             ownership_unconfirmed,
-            esptool,
+            esptool: receipt.esptool,
+            recipe: receipt.recipe.map(Box::new),
         }),
         error,
     }

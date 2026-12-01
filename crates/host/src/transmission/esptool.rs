@@ -1,24 +1,23 @@
+#[cfg(test)]
+use super::serial_tool_recipe::MAX_LINE;
+use super::serial_tool_recipe::{
+    Lines, hex_digest, lock, stage_firmware, staging, tool_environment,
+};
 use super::{cancelled, invalid, tool_handoff::tool_deadline};
 use crate::{
     auth::AuthenticatedActor,
-    files::{FileService, FixedFile},
+    files::FileService,
     node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool},
 };
-use serial_workbench_core::{
-    Digest, EsptoolFlashParams, EsptoolFlashResult, HostError, HostResult,
-};
+use serial_workbench_core::{EsptoolFlashParams, EsptoolFlashResult, HostError, HostResult};
 use sha2::{Digest as _, Sha256};
 use std::{
     ffi::OsStr,
-    fs::{self, File, OpenOptions},
-    io::{Read, Write},
-    os::windows::{ffi::OsStrExt, fs::OpenOptionsExt},
+    fs::{self, File},
+    io::Read,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
-};
-use windows_sys::Win32::{
-    Storage::FileSystem::FILE_SHARE_READ, System::SystemInformation::GetWindowsDirectoryW,
 };
 
 pub(super) const TOOL_ID: &str = "esptool";
@@ -27,7 +26,6 @@ const EXECUTABLE_SHA256: &str = "a98579b64ff42147e43dabfdcdc17fe9ae697d78af0eed1
 const EXECUTABLE_BYTES: u64 = 14_555_072;
 const SECTOR: u32 = 4096;
 const FLASH_LIMIT: u32 = 128 * 1024 * 1024;
-const MAX_LINE: usize = 1024;
 
 pub(super) struct PreparedFlash {
     receipt: EsptoolFlashResult,
@@ -64,7 +62,7 @@ impl PreparedFlash {
             }
             Ok(())
         };
-        let mut source = files.open_fixed_checked(&params.source_ref, actor, check)?;
+        let mut source = files.open_tool_firmware(&params.source_ref, actor, check)?;
         let (length, erase_start, erase_end) = checked_range(params, source.len())?;
         let directory = tempfile::Builder::new()
             .prefix("esptool-")
@@ -76,25 +74,14 @@ impl PreparedFlash {
 
         stage_executable(tool.path(), &executable)?;
         fs::write(&config, b"[esptool]\n").map_err(staging)?;
-        let mut output = File::create(&firmware).map_err(staging)?;
-        let mut hash = Sha256::new();
-        let mut offset = 0;
-        while offset < u64::from(length) {
-            check()?;
-            let size = (u64::from(length) - offset).min(FixedFile::MAX_CHUNK_BYTES as u64) as usize;
-            let chunk = source.read_chunk(offset, size)?;
-            output.write_all(&chunk).map_err(staging)?;
-            hash.update(&chunk);
-            offset += size as u64;
-        }
-        drop(output);
+        let firmware_sha256 = stage_firmware(&mut source, &firmware, length, check)?;
         let environment = environment(directory.path(), &config)?;
         let _files = [lock(&executable)?, lock(&firmware)?, lock(&config)?];
         probe_version(&executable, &environment, deadline, cancel)?;
         Ok(Self {
             receipt: EsptoolFlashResult {
                 source_ref: params.source_ref.clone(),
-                firmware_sha256: hex_digest(hash.finalize())?,
+                firmware_sha256,
                 offset: params.offset,
                 byte_length: length,
                 erase_start,
@@ -210,32 +197,7 @@ fn stage_executable(source: &Path, destination: &Path) -> HostResult<()> {
 }
 
 fn environment(directory: &Path, config: &Path) -> HostResult<Vec<u16>> {
-    let mut root = [0u16; 260];
-    let length = unsafe { GetWindowsDirectoryW(root.as_mut_ptr(), root.len() as u32) } as usize;
-    if length == 0 || length >= root.len() {
-        return Err(staging(std::io::Error::last_os_error()));
-    }
-    let mut variables = Vec::new();
-    // 环境只继承 Windows 系统路径，配置、临时目录及输出编码均由本次配方确定。
-    let entries = [
-        (
-            "ESPTOOL_CFGFILE",
-            config.as_os_str().encode_wide().collect(),
-        ),
-        ("NO_COLOR", vec![49]),
-        ("PYTHONIOENCODING", "utf-8".encode_utf16().collect()),
-        ("SystemRoot", root[..length].to_vec()),
-        ("TEMP", directory.as_os_str().encode_wide().collect()),
-        ("TMP", directory.as_os_str().encode_wide().collect()),
-    ];
-    for (name, value) in entries {
-        variables.extend(name.encode_utf16());
-        variables.push(61);
-        variables.extend(value);
-        variables.push(0);
-    }
-    variables.push(0);
-    Ok(variables)
+    tool_environment(directory, Some(("ESPTOOL_CFGFILE", config)))
 }
 
 fn probe_version(
@@ -266,30 +228,6 @@ fn probe_version(
     Ok(())
 }
 
-#[derive(Default)]
-struct Lines {
-    bytes: Vec<u8>,
-    too_long: bool,
-}
-
-impl Lines {
-    fn push(&mut self, bytes: &[u8], mut observe: impl FnMut(&[u8])) {
-        for &byte in bytes {
-            if matches!(byte, b'\r' | b'\n') {
-                if !self.too_long && !self.bytes.is_empty() {
-                    observe(self.bytes.trim_ascii());
-                }
-                self.bytes.clear();
-                self.too_long = false;
-            } else if self.bytes.len() < MAX_LINE {
-                self.bytes.push(byte);
-            } else {
-                self.too_long = true;
-            }
-        }
-    }
-}
-
 fn writing_progress(line: &[u8], offset: u32, length: u32) -> Option<u64> {
     if line == b"Verifying written data..." {
         return Some(99);
@@ -307,29 +245,10 @@ fn writing_progress(line: &[u8], offset: u32, length: u32) -> Option<u64> {
     Some((u64::from(count) * 100 / u64::from(length)).min(99))
 }
 
-fn lock(path: &Path) -> HostResult<File> {
-    OpenOptions::new()
-        .read(true)
-        .share_mode(FILE_SHARE_READ)
-        .open(path)
-        .map_err(staging)
-}
-
-fn hex_digest(bytes: impl std::fmt::LowerHex) -> HostResult<Digest> {
-    Digest::try_from(format!("{bytes:x}").as_str()).map_err(|_| invalid())
-}
-
 fn wrong_tool() -> HostError {
     HostError::new(
         "TOOL_VERSION_MISMATCH",
         "The Windows esptool executable must match Espressif 5.7.0",
-    )
-}
-
-fn staging(_error: std::io::Error) -> HostError {
-    HostError::new(
-        "TOOL_STAGING_FAILED",
-        "Cannot stage the verified esptool inputs",
     )
 }
 

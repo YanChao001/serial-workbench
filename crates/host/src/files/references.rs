@@ -80,6 +80,13 @@ struct FileDocument {
     owner_operation_id: Option<Id>,
     bindings: Vec<FileBinding>,
 }
+#[derive(Clone, Copy)]
+enum FixedReadAuthority {
+    Grant,
+    #[cfg(windows)]
+    ToolHandoff,
+}
+
 pub struct FixedFile {
     file: File,
     path: PathBuf,
@@ -90,6 +97,7 @@ pub struct FixedFile {
     service: FileService,
     reference: ObjectRef,
     actor: AuthenticatedActor,
+    authority: FixedReadAuthority,
     _guard: PathGuard,
 }
 #[derive(Serialize, Deserialize)]
@@ -924,6 +932,77 @@ impl FileService {
         }
         Ok(document.owner_operation_id)
     }
+    /// 本机控制身份没有普通内容授权。烧录只接纳该客户端直接登记的固定普通文件。
+    fn tool_firmware_document(
+        &self,
+        reference: &ObjectRef,
+        actor: &AuthenticatedActor,
+        historical: bool,
+    ) -> HostResult<FileDocument> {
+        self.auth.require_control(actor)?;
+        if reference.revision.is_none() || reference.kind.as_str() != "file" {
+            return Err(denied());
+        }
+        let (_, document) = if historical {
+            self.load_registration(reference)?
+        } else {
+            self.load(reference)?
+        };
+        if document.purpose != FilePurpose::ReadFile
+            || !document.bindings.iter().any(|binding| {
+                binding.client_id == *actor.client_id() && binding.parent_ref.is_none()
+            })
+        {
+            return Err(denied());
+        }
+        Ok(document)
+    }
+
+    pub(crate) fn require_tool_firmware(
+        &self,
+        reference: &ObjectRef,
+        actor: &AuthenticatedActor,
+        historical: bool,
+    ) -> HostResult<()> {
+        self.tool_firmware_document(reference, actor, historical)
+            .map(|_| ())
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn tool_firmware_length(
+        &self,
+        reference: &ObjectRef,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<u64> {
+        Ok(self
+            .tool_firmware_document(reference, actor, false)?
+            .length
+            .get())
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn open_tool_firmware(
+        &self,
+        reference: &ObjectRef,
+        actor: &AuthenticatedActor,
+        check: impl FnMut() -> HostResult<()>,
+    ) -> HostResult<FixedFile> {
+        self.open_fixed_with_authority(reference, actor, FixedReadAuthority::ToolHandoff, check)
+    }
+
+    fn fixed_read_document(
+        &self,
+        reference: &ObjectRef,
+        actor: &AuthenticatedActor,
+        authority: FixedReadAuthority,
+    ) -> HostResult<FileDocument> {
+        match authority {
+            FixedReadAuthority::Grant => self.document(reference, actor, "content.read"),
+            #[cfg(windows)]
+            FixedReadAuthority::ToolHandoff => self.tool_firmware_document(reference, actor, false),
+        }
+    }
+
     pub fn open_fixed(
         &self,
         reference: &ObjectRef,
@@ -936,14 +1015,27 @@ impl FileService {
         &self,
         reference: &ObjectRef,
         actor: &AuthenticatedActor,
+        check: impl FnMut() -> HostResult<()>,
+    ) -> HostResult<FixedFile> {
+        self.open_fixed_with_authority(reference, actor, FixedReadAuthority::Grant, check)
+    }
+
+    fn open_fixed_with_authority(
+        &self,
+        reference: &ObjectRef,
+        actor: &AuthenticatedActor,
+        authority: FixedReadAuthority,
         mut check: impl FnMut() -> HostResult<()>,
     ) -> HostResult<FixedFile> {
         check()?;
-        let d = self.document(reference, actor, "content.read")?;
+        let d = self.fixed_read_document(reference, actor, authority)?;
         if d.purpose != FilePurpose::ReadFile {
             return Err(invalid());
         }
-        let guard = self.resolve(reference, actor, false)?;
+        let guard = PathGuard::new(&d.path)?;
+        if guard.parent_identity()? != d.parent_identity {
+            return Err(changed());
+        }
         let mut file = open_regular(&d.path)?;
         if file_identity(&file)? != d.identity
             || file.metadata().map_err(io_error)?.len() != d.length.get()
@@ -1005,7 +1097,7 @@ impl FileService {
             }
             proof
         };
-        self.require_reference(reference, actor, "content.read")?;
+        self.fixed_read_document(reference, actor, authority)?;
         check()?;
         if change_stamp(&file)? != proof.stamp {
             return Err(changed());
@@ -1020,6 +1112,7 @@ impl FileService {
             service: self.clone(),
             reference: reference.clone(),
             actor: actor.clone(),
+            authority,
             _guard: guard,
         })
     }
@@ -1198,7 +1291,7 @@ impl FixedFile {
     }
     pub(crate) fn check(&self) -> HostResult<()> {
         self.service
-            .document(&self.reference, &self.actor, "content.read")?;
+            .fixed_read_document(&self.reference, &self.actor, self.authority)?;
         if self.file.metadata().map_err(io_error)?.len() != self.length
             || file_identity(&self.file)? != self.identity
             || file_identity(&open_regular(&self.path)?)? != self.identity

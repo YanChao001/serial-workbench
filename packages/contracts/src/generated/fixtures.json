@@ -352,6 +352,103 @@
       }
     },
     {
+      "name": "node-package-manifest-unknown-recipe-argument",
+      "schema": "NodePackageManifest",
+      "value": {
+        "activation": ["startup"],
+        "contributes": {
+          "actions": [],
+          "configuration": [],
+          "parsers": [],
+          "queries": [],
+          "themes": [],
+          "toolRecipes": [
+            {
+              "addressLimit": 134217728,
+              "configuration": {
+                "content": "[esptool]\n",
+                "environmentVariable": "ESPTOOL_CFGFILE"
+              },
+              "id": "swb.reference.esptool.single-image",
+              "probeArguments": ["version"],
+              "probeOutputLine": "5.7.0",
+              "progress": {
+                "kind": "hexAddress",
+                "prefix": "Writing at 0x"
+              },
+              "sectorSize": 4096,
+              "toolId": "esptool",
+              "verifiedOutputLine": "Hash of data verified.",
+              "writeArguments": [
+                {
+                  "kind": "localPath",
+                  "value": "unsigned.exe"
+                },
+                {
+                  "kind": "literal",
+                  "value": "auto"
+                },
+                {
+                  "kind": "literal",
+                  "value": "--port"
+                },
+                {
+                  "kind": "serialPort"
+                },
+                {
+                  "kind": "literal",
+                  "value": "write-flash"
+                },
+                {
+                  "kind": "offsetHex"
+                },
+                {
+                  "kind": "firmwareFile",
+                  "prefix": "",
+                  "suffix": ""
+                }
+              ]
+            }
+          ],
+          "transports": [],
+          "views": []
+        },
+        "dataSchemaVersion": "1",
+        "dependencies": [
+          {
+            "license": "GPL-2.0-or-later",
+            "name": "Espressif esptool",
+            "path": "third-party/esptool/LICENSE",
+            "version": "5.7.0"
+          }
+        ],
+        "description": "Flash one Espressif firmware image through the signed Windows serial tool recipe.",
+        "displayName": "Espressif Firmware Flash",
+        "hostProtocolVersion": "0.1",
+        "id": "swb.reference.esptool",
+        "license": "Apache-2.0",
+        "main": "dist/main.mjs",
+        "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
+        "permissions": {
+          "executionPurposes": ["firmware-flash"],
+          "externalTools": ["esptool"],
+          "hostApi": []
+        },
+        "platformResources": [
+          {
+            "id": "esptool",
+            "kind": "tool",
+            "path": "bin/esptool.exe",
+            "target": "x86_64-pc-windows-msvc",
+            "version": "5.7.0"
+          }
+        ],
+        "runtimeRef": "node-26.13.0",
+        "schemaVersion": "0.1",
+        "version": "0.2.0"
+      }
+    },
+    {
       "name": "node-package-manifest-unknown-field",
       "schema": "NodePackageManifest",
       "value": {
@@ -1410,6 +1507,30 @@
         "packageId": "example.serial-tool",
         "timeoutMs": "2000",
         "toolId": "esptool"
+      }
+    },
+    {
+      "name": "tool-handoff-signed-recipe-raw-args",
+      "schema": "ToolHandoffParams",
+      "value": {
+        "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expectedInstallRevision": "1",
+        "packageId": "example.serial-tool",
+        "recipe": {
+          "args": ["--erase-all"],
+          "confirmedEraseEnd": 69632,
+          "confirmedEraseStart": 65536,
+          "offset": 65536,
+          "recipeId": "example.serial-tool.single-image",
+          "sourceRef": {
+            "hostId": "host",
+            "id": "firmware",
+            "kind": "file",
+            "revision": "1"
+          }
+        },
+        "timeoutMs": "2000",
+        "toolId": "probe"
       }
     },
     {
@@ -11845,6 +11966,103 @@
       }
     },
     {
+      "name": "node-package-manifest-tool-recipe",
+      "schema": "NodePackageManifest",
+      "value": {
+        "activation": ["startup"],
+        "contributes": {
+          "actions": [],
+          "configuration": [],
+          "parsers": [],
+          "queries": [],
+          "themes": [],
+          "toolRecipes": [
+            {
+              "addressLimit": 134217728,
+              "configuration": {
+                "content": "[esptool]\n",
+                "environmentVariable": "ESPTOOL_CFGFILE"
+              },
+              "id": "swb.reference.esptool.single-image",
+              "probeArguments": ["version"],
+              "probeOutputLine": "5.7.0",
+              "progress": {
+                "kind": "hexAddress",
+                "prefix": "Writing at 0x"
+              },
+              "sectorSize": 4096,
+              "toolId": "esptool",
+              "verifiedOutputLine": "Hash of data verified.",
+              "writeArguments": [
+                {
+                  "kind": "literal",
+                  "value": "--chip"
+                },
+                {
+                  "kind": "literal",
+                  "value": "auto"
+                },
+                {
+                  "kind": "literal",
+                  "value": "--port"
+                },
+                {
+                  "kind": "serialPort"
+                },
+                {
+                  "kind": "literal",
+                  "value": "write-flash"
+                },
+                {
+                  "kind": "offsetHex"
+                },
+                {
+                  "kind": "firmwareFile",
+                  "prefix": "",
+                  "suffix": ""
+                }
+              ]
+            }
+          ],
+          "transports": [],
+          "views": []
+        },
+        "dataSchemaVersion": "1",
+        "dependencies": [
+          {
+            "license": "GPL-2.0-or-later",
+            "name": "Espressif esptool",
+            "path": "third-party/esptool/LICENSE",
+            "version": "5.7.0"
+          }
+        ],
+        "description": "Flash one Espressif firmware image through the signed Windows serial tool recipe.",
+        "displayName": "Espressif Firmware Flash",
+        "hostProtocolVersion": "0.1",
+        "id": "swb.reference.esptool",
+        "license": "Apache-2.0",
+        "main": "dist/main.mjs",
+        "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
+        "permissions": {
+          "executionPurposes": ["firmware-flash"],
+          "externalTools": ["esptool"],
+          "hostApi": []
+        },
+        "platformResources": [
+          {
+            "id": "esptool",
+            "kind": "tool",
+            "path": "bin/esptool.exe",
+            "target": "x86_64-pc-windows-msvc",
+            "version": "5.7.0"
+          }
+        ],
+        "runtimeRef": "node-26.13.0",
+        "schemaVersion": "0.1",
+        "version": "0.2.0"
+      }
+    },
+    {
       "name": "node-package-version-\"1.2.3-beta.1+build.7\"",
       "schema": "NodePackageVersion",
       "value": "1.2.3-beta.1+build.7"
@@ -12854,6 +13072,29 @@
       }
     },
     {
+      "name": "tool-handoff-signed-recipe",
+      "schema": "ToolHandoffParams",
+      "value": {
+        "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expectedInstallRevision": "1",
+        "packageId": "example.serial-tool",
+        "recipe": {
+          "confirmedEraseEnd": 69632,
+          "confirmedEraseStart": 65536,
+          "offset": 65536,
+          "recipeId": "example.serial-tool.single-image",
+          "sourceRef": {
+            "hostId": "host",
+            "id": "firmware",
+            "kind": "file",
+            "revision": "1"
+          }
+        },
+        "timeoutMs": "2000",
+        "toolId": "probe"
+      }
+    },
+    {
       "name": "tool-handoff-receipt",
       "schema": "ActionResult",
       "value": {
@@ -12887,6 +13128,37 @@
           },
           "exitCode": 0,
           "ownershipUnconfirmed": false
+        }
+      }
+    },
+    {
+      "name": "tool-handoff-signed-recipe-receipt",
+      "schema": "ActionResult",
+      "value": {
+        "kind": "tool_handoff",
+        "value": {
+          "exitCode": 0,
+          "ownershipUnconfirmed": false,
+          "recipe": {
+            "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "byteLength": 1024,
+            "eraseEnd": 69632,
+            "eraseStart": 65536,
+            "firmwareSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "offset": 65536,
+            "packageId": "example.serial-tool",
+            "processStarted": true,
+            "recipeId": "example.serial-tool.single-image",
+            "sourceRef": {
+              "hostId": "host",
+              "id": "firmware",
+              "kind": "file",
+              "revision": "1"
+            },
+            "toolId": "probe",
+            "toolVersion": "1.0.0",
+            "writeVerified": true
+          }
         }
       }
     },

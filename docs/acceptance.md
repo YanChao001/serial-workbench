@@ -1626,7 +1626,7 @@ Windows 代码候选 `7b4ae8c9d4f2e088750188757ecdd93ef7462ee2` 采用隔离 Hos
 
 Windows 代码候选 `7c4adbecc11b202e4bb66263b31f3df06b11a912` 通过 4 项 esptool 定向测试、3 项独占端口交还回归、1 项本机 IPC 回归及 1,154 项生成契约测试。官方程序在 Host 管理的 Windows Job 内完成版本与帮助探测。模拟工具按实际进程输出和退出状态验证写入进度、校验、失败及取消。0.1.0 参考签名包的归档 SHA-256 为 `a0a6469470d211d06e399d89bb951a8732ea2fbc754921e8587e17b2f893f9a6`。本机收据和检查摘要见 `.cache/esptool/candidate-receipt.json`。工作台入口、真板及公开市场发行待验。 [交付 PR #144](https://github.com/YanChao001/serial-workbench/pull/144)
 
-从官方发行取得 Windows x64 ZIP，核对 SHA-256 为 `c97911246149141eab535b3a6dd5367cd3c16ba17098bce27ac6af780708c9e9`。其中 `esptool.exe` 的 SHA-256 为 `a98579b64ff42147e43dabfdcdc17fe9ae697d78af0eed129cf8bc016ac31916`。测试归档从同一 ZIP 组装并纳入其 `GPL-2.0-or-later` 许可证。 [Espressif 官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [参考包清单](../packages/plugin-sdk/examples/reference-esptool/manifest.json)
+按首版代码候选复验 0.1.0。当前主线使用后文的 0.2.0 流程。从官方发行取得 Windows x64 ZIP，核对 SHA-256 为 `c97911246149141eab535b3a6dd5367cd3c16ba17098bce27ac6af780708c9e9`。其中 `esptool.exe` 的 SHA-256 为 `a98579b64ff42147e43dabfdcdc17fe9ae697d78af0eed129cf8bc016ac31916`。测试归档从同一 ZIP 组装并纳入其 `GPL-2.0-or-later` 许可证。 [Espressif 官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [参考包清单](../packages/plugin-sdk/examples/reference-esptool/manifest.json)
 
 设置 `SWB_ESPTOOL_OFFICIAL_ZIP` 为该 ZIP 的绝对路径。使用本轮的验收签名密钥，从根目录执行以下命令。
 
@@ -1640,6 +1640,22 @@ cargo run --locked -p serial-workbench-host --example sign_reference_esptool -- 
 实机在已安排的隔离 Windows 环境验证。按实际板卡与构建产物核对完整擦除区间和偏移，登记固件的固定文件引用。在当前本机控制会话以独立操作提交 `session.toolHandoff` 的 `esptool` 配方。记录板卡型号、设备身份、固件摘要、擦除区间、操作 ID、进度、进程退出码、写后校验以及新会话代次。分别复验用户取消、写入期间断连和设备身份不匹配。结束后用已知启动证据确认运行状态。校验缺失、进程未退出或重开失败时，按同一操作回执记录实际证据。
 
 接续的通用工具验收按 [AUTO-18 架构](./architecture.md#通用受控工具交接)执行。记录同一版 Host 和桌面的程序摘要、两个签名包各自的来源和版本、设备要求及实际授权。依次验证按目录发现、显式确认、进度、取消、失败、交还、同源升级、撤权与卸载。当前首版收据继续证明其已覆盖的软件范围。通用契约、另一配方和真板另外记账。
+
+### Windows 签名串口配方（AUTO-18／XFER-07）
+
+Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)
+
+用 0.2.0 参考清单和前一节的官方 ZIP 生成新的本地签名包。签名例程的 JSON 标准输出保存为收据，包含归档摘要与本地测试来源公钥。模拟固件用于隔离进程和设备夹具。真板使用与板卡匹配的固件。
+
+```sh
+pnpm exec esbuild packages/plugin-sdk/examples/reference-esptool/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/esptool/main.mjs
+cargo run --locked -p serial-workbench-host --example sign_reference_esptool -- .cache/esptool/main.mjs <32字节测试种子> <新归档路径> acceptance-esptool test-key
+cargo test --locked -p serial-workbench-host --lib tool_handoff -- --test-threads=1
+cargo test --locked -p serial-workbench-host --test tool_handoff -- --test-threads=1
+cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --include-ignored --test-threads=1
+```
+
+`official_package_recipe` 读取 `SWB_SIGNED_SERIAL_TOOL_ARCHIVE` 指定的归档与 `SWB_SIGNED_SERIAL_TOOL_RECEIPT` 指定的签名收据，核对 Host 验签、安装、执行信任、固件引用及 Windows Job 内的实际版本输出。模拟串口使用另一个签名包检查合法参数、未确认范围、其他控制客户端的引用、进度、零退出缺少校验、非零退出、取消与串口交还。桌面发现、安装升级与撤销联动、各工具的真板和正式发行按对应场景继续验收。
 
 ### 文件传输进度（XFER-04）
 

@@ -212,6 +212,7 @@ async fn rejected_tool_handoffs_leave_the_original_serial_session_writable() {
         tool_id: id("serial-probe"),
         timeout_ms: DurationMs::try_from(U64::from(2000)).unwrap(),
         esptool: None,
+        recipe: None,
     })
     .unwrap();
     let denied = client
