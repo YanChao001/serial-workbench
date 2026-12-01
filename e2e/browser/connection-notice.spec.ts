@@ -43,10 +43,30 @@ for (const sample of [
         page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
       )
       .toBeGreaterThan(0);
+    const items = workbenchStreamItems();
+    if (sample.language === "zh") {
+      items.push({
+        kind: "reader_gap",
+        gap: {
+          hostId: "workbench-gui-host",
+          instanceEpoch: "1",
+          sessionId: "session",
+          sessionEpoch: "1",
+          reason: "reader_overflow",
+          missingEventRange: { start: "4", end: "5" },
+        },
+      });
+    }
     await page.evaluate(
       (items: unknown[]) => window.workbenchFixture.emitRaw(items),
-      workbenchStreamItems() as unknown[],
+      items as unknown[],
     );
+    if (sample.language === "zh")
+      await expect(
+        page.locator("[data-sonner-toast]").filter({
+          hasText: messages["workbench.gapHelp"],
+        }),
+      ).toBeVisible();
     const draft = page.getByRole("textbox", {
       name: messages["workbench.draft"],
       exact: true,
@@ -124,6 +144,23 @@ for (const sample of [
     expect(after!.y - (panelBox!.y + panelBox!.height)).toBeLessThanOrEqual(12);
     expect(panelBox!.x).toBeGreaterThanOrEqual(0);
     expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(sample.width);
+    if (sample.language === "zh") {
+      const reloading = page.waitForEvent("dialog", {
+        predicate: (dialog) => dialog.type() === "beforeunload",
+      });
+      await page.evaluate(() => {
+        setTimeout(() => location.reload(), 0);
+      });
+      await (await reloading).dismiss();
+      await expect(draft).toHaveValue("unsent local draft");
+      await expect(panel).toBeVisible();
+      await expect
+        .poll(async () => (await panel.boundingBox())?.x)
+        .toBeCloseTo(panelBox!.x, 0);
+      await page.screenshot({
+        path: info.outputPath("stream-error-details-after-reload-cancel.png"),
+      });
+    }
     // 接收区/发送区改高会移动通知；详情必须随真实容器更新定位。
     const gapBefore = after!.y - (panelBox!.y + panelBox!.height);
     await page.evaluate(() => {
@@ -165,6 +202,31 @@ for (const sample of [
     await expect(details).toBeHidden();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(trigger).toBeFocused();
+    if (sample.language === "zh") {
+      await trigger.click();
+      await expect(details).toBeVisible();
+      const anchor = notice.locator(".app-notification");
+      // 模拟重排期间卡片暂时没有可定位的矩形，详情不能跳到视口原点。
+      await anchor.evaluate((element) => {
+        element.style.display = "none";
+      });
+      await expect(panel).toBeHidden({ timeout: 1800 });
+      await page.keyboard.press("Escape");
+      await anchor.evaluate((element) => {
+        element.style.removeProperty("display");
+      });
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+      await trigger.click();
+      await expect
+        .poll(async () => {
+          const card = await notice.boundingBox();
+          const popup = await panel.boundingBox();
+          return card && popup
+            ? Math.abs(card.x + card.width - popup.x - popup.width)
+            : Infinity;
+        })
+        .toBeLessThanOrEqual(2);
+    }
   });
 
 for (const sample of [

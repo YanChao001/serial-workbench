@@ -1,11 +1,5 @@
 import { ChevronDownIcon } from "lucide-react";
-import {
-  createContext,
-  useContext,
-  useRef,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -20,28 +14,25 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-const NotificationFrameContext =
-  createContext<RefObject<HTMLDivElement | null> | null>(null);
-
 export function NotificationContent({ children }: { children: ReactNode }) {
-  const frame = useRef<HTMLDivElement>(null);
   return (
-    <NotificationFrameContext value={frame}>
-      <div
-        ref={frame}
-        className="app-notification"
-        onBlur={(event) => {
-          // 详情通过 Portal 呈现，焦点仍属于通知，避免 Sonner 抢回原页面。
-          if (
-            event.relatedTarget instanceof Element &&
-            event.relatedTarget.closest(".app-notification-details")
-          )
-            event.stopPropagation();
-        }}
-      >
-        {children}
-      </div>
-    </NotificationFrameContext>
+    <Popover>
+      <PopoverAnchor asChild>
+        <div
+          className="app-notification"
+          onBlur={(event) => {
+            // 详情通过 Portal 呈现，焦点仍属于通知，避免 Sonner 抢回原页面。
+            if (
+              event.relatedTarget instanceof Element &&
+              event.relatedTarget.closest(".app-notification-details")
+            )
+              event.stopPropagation();
+          }}
+        >
+          {children}
+        </div>
+      </PopoverAnchor>
+    </Popover>
   );
 }
 
@@ -53,11 +44,8 @@ export function NotificationDetails({
   label: string;
   children: string;
 }) {
-  const frame = useContext(NotificationFrameContext);
   return (
-    <Popover>
-      {/* 直接引用真实容器，保留布局观察能力；不伪造原点矩形作为后备。 */}
-      {frame && <PopoverAnchor virtualRef={frame} />}
+    <>
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -78,6 +66,8 @@ export function NotificationDetails({
         align="end"
         side="top"
         collisionPadding={8}
+        hideWhenDetached
+        updatePositionStrategy="always"
         aria-label={label}
       >
         <PopoverTitle>{label}</PopoverTitle>
@@ -90,6 +80,6 @@ export function NotificationDetails({
           <code>{children}</code>
         </pre>
       </PopoverContent>
-    </Popover>
+    </>
   );
 }
