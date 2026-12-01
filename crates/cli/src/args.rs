@@ -14,6 +14,7 @@ Commands:
     [--context-out <new-file> | --request-context-json <file>]
   context --out <file>
   query <actionId> --target-json <file> --params-json <file>
+  dfu targets --params-json <file>
   market search [--text <query>] [--after <packageId> --catalog-digest <sha256>]
   market context --out <file>
   market install --params-json <file> --expected-revision <u64>
@@ -33,7 +34,7 @@ Commands:
   host stop [--request-id <uuid>]
 
 All results are JSON. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
-Authorize, revoke, market commands, LAN management, and host stop use local user-control credentials.
+Authorize, revoke, DFU and market commands, LAN management, and host stop use local user-control credentials.
 LAN configuration files accept the Core LanAccessParams JSON.
 For a paired Host, add --lan-peer <hostId> and --lan-address <ip:port> to ordinary commands.
 Host stop waits for the attached Host instance to end; another instance may start.
@@ -55,6 +56,7 @@ pub struct Args {
 pub enum Command {
     Catalog,
     MarketSearch(NodeMarketSearchParams),
+    UsbDfuTargets(UsbDfuTargetsParams),
     MarketInstall {
         params: NodeMarketInstallParams,
         revision: U64,
@@ -229,6 +231,10 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
         ["catalog"] => {
             allowed(&options, &[])?;
             Command::Catalog
+        }
+        ["dfu", "targets"] => {
+            allowed(&options, &["--params-json"])?;
+            Command::UsbDfuTargets(file(&mut options, "--params-json")?)
         }
         ["market", "search"] => {
             allowed(&options, &["--text", "--after", "--catalog-digest"])?;
@@ -420,6 +426,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                     ..
                 }
                 | Command::MarketSearch(_)
+                | Command::UsbDfuTargets(_)
                 | Command::MarketInstall { .. }
                 | Command::OperationCancel {
                     market_only: true,

@@ -236,6 +236,7 @@ pub enum BuiltinAction {
     SessionClose,
     ToolHandoff,
     SerialToolRecipes,
+    UsbDfuTargets,
     SessionTx,
     SessionTxCredential,
     SessionConfigure,
@@ -257,7 +258,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 130] = [
+    pub const ALL: [Self; 131] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -369,6 +370,7 @@ impl BuiltinAction {
         Self::SessionClose,
         Self::ToolHandoff,
         Self::SerialToolRecipes,
+        Self::UsbDfuTargets,
         Self::SessionTx,
         Self::SessionTxCredential,
         Self::SessionConfigure,
@@ -481,6 +483,7 @@ impl BuiltinAction {
             Self::SessionClose => "session.close",
             Self::ToolHandoff => "session.toolHandoff",
             Self::SerialToolRecipes => "session.toolRecipes",
+            Self::UsbDfuTargets => "usb.dfuTargets",
             Self::SessionTx => "session.tx",
             Self::SessionTxCredential => "session.txCredential",
             Self::SessionConfigure => "session.configure",
@@ -633,6 +636,7 @@ impl BuiltinAction {
                 | Self::FileRegister
                 | Self::ToolHandoff
                 | Self::SerialToolRecipes
+                | Self::UsbDfuTargets
                 | Self::NodeMarketSearch
                 | Self::NodeMarketInstall
                 | Self::NodeSourceApproveKey
@@ -761,7 +765,8 @@ impl BuiltinAction {
             | Self::TransferReceiptsRead
             | Self::TransferReadProgress
             | Self::ToolHandoff
-            | Self::SerialToolRecipes => Some("transfer"),
+            | Self::SerialToolRecipes
+            | Self::UsbDfuTargets => Some("transfer"),
             Self::ReplayTransmitPreview | Self::ReplayTransmit => Some("replayTransmit"),
             Self::OperationGet
             | Self::OperationInput
@@ -1237,6 +1242,10 @@ impl BuiltinAction {
             Self::SerialToolRecipes => {
                 ActionSpec::of_with_dialect::<EmptyParams, SerialToolRecipeList>(meta, dialect)
             }
+            Self::UsbDfuTargets => ActionSpec::of_with_dialect::<
+                UsbDfuTargetsParams,
+                UsbDfuTargetsResult,
+            >(meta, dialect),
             Self::ToolHandoff => {
                 ActionSpec::of_with_dialect::<ToolHandoffParams, ToolHandoffResult>(meta, dialect)
             }

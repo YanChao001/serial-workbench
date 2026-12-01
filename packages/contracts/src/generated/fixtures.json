@@ -12316,6 +12316,74 @@
       }
     },
     {
+      "name": "node-package-manifest-usb-dfu-probe",
+      "schema": "NodePackageManifest",
+      "value": {
+        "activation": ["startup"],
+        "contributes": {
+          "actions": [],
+          "configuration": [],
+          "parsers": [],
+          "queries": [],
+          "themes": [],
+          "transports": [],
+          "usbDfuProbes": [
+            {
+              "id": "swb.reference.dfu-util.stm32-rom",
+              "productId": 57105,
+              "toolId": "dfu-util",
+              "vendorId": 1155
+            }
+          ],
+          "views": []
+        },
+        "dataSchemaVersion": "1",
+        "dependencies": [
+          {
+            "license": "GPL-2.0-or-later",
+            "name": "dfu-util",
+            "path": "third-party/dfu-util/COPYING",
+            "version": "0.11.0"
+          },
+          {
+            "license": "LGPL-2.1-or-later",
+            "name": "libusb",
+            "path": "third-party/libusb/COPYING",
+            "version": "1.0.24"
+          }
+        ],
+        "description": "Discover STM32 ROM DFU interfaces on Windows.",
+        "displayName": "dfu-util · STM32 ROM DFU",
+        "hostProtocolVersion": "0.1",
+        "id": "swb.reference.dfu-util",
+        "license": "Apache-2.0",
+        "main": "dist/main.mjs",
+        "notices": [
+          "LICENSE",
+          "NOTICE",
+          "third-party/dfu-util/COPYING",
+          "third-party/libusb/COPYING"
+        ],
+        "permissions": {
+          "executionPurposes": ["firmware-flash"],
+          "externalTools": ["dfu-util"],
+          "hostApi": []
+        },
+        "platformResources": [
+          {
+            "id": "dfu-util",
+            "kind": "tool",
+            "path": "bin/dfu-util.exe",
+            "target": "x86_64-pc-windows-msvc",
+            "version": "0.11"
+          }
+        ],
+        "runtimeRef": "node-26.13.0",
+        "schemaVersion": "0.1",
+        "version": "0.1.0"
+      }
+    },
+    {
       "name": "node-package-version-\"1.2.3-beta.1+build.7\"",
       "schema": "NodePackageVersion",
       "value": "1.2.3-beta.1+build.7"

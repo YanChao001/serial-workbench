@@ -3726,6 +3726,7 @@ export type NodePackageContributions_Deserialize = {
   themes: NodePackageTheme[];
   configuration: ActionSpec_Deserialize[];
   toolRecipes?: NodeSerialToolRecipe_Deserialize[];
+  usbDfuProbes?: NodeUsbDfuProbe[];
 };
 
 export type NodePackageContributions_Serialize = {
@@ -3737,6 +3738,7 @@ export type NodePackageContributions_Serialize = {
   themes: NodePackageTheme[];
   configuration: ActionSpec_Serialize[];
   toolRecipes?: NodeSerialToolRecipe_Serialize[];
+  usbDfuProbes?: NodeUsbDfuProbe[];
 };
 
 export type NodePackageDependency = {
@@ -4798,6 +4800,13 @@ export type NodeThemesResult_Serialize = {
   themes: NodeThemeEntry_Serialize[];
 };
 
+export type NodeUsbDfuProbe = {
+  id: Id;
+  toolId: Id;
+  vendorId: number;
+  productId: number;
+};
+
 /**  此查询的 operation 目标引用已完成的视图打开动作。 */
 export type NodeViewAssetReadParams =
   NodeViewAssetReadParams_Serialize | NodeViewAssetReadParams_Deserialize;
@@ -5251,6 +5260,7 @@ export type QueryResult_Deserialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Deserialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | {
@@ -5321,6 +5331,7 @@ export type QueryResult_Serialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Serialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | { kind: "node_package_runtime"; value: NodePackageRuntimeStatus_Serialize }
@@ -6939,6 +6950,33 @@ export type TxSourceText_Serialize = {
 };
 
 export type U64 = string;
+
+export type UsbDfuTarget = {
+  vendorId: number;
+  productId: number;
+  deviceRelease: number;
+  deviceAddress: number;
+  configuration: number;
+  interface: number;
+  path: string;
+  alternateSetting: number;
+  alternateName: string;
+  serialNumber: string;
+};
+
+export type UsbDfuTargetsParams = {
+  packageId: NodePackageId;
+  expectedInstallRevision: U64;
+  archiveSha256: Digest;
+  toolId: Id;
+  probeId: Id;
+};
+
+export type UsbDfuTargetsResult = {
+  installRevision: U64;
+  targets: UsbDfuTarget[];
+  inaccessible: boolean;
+};
 
 export type VerificationReport =
   VerificationReport_Serialize | VerificationReport_Deserialize;

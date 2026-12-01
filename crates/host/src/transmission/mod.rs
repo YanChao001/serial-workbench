@@ -16,6 +16,8 @@ mod tool_handoff;
 mod tool_handoff_sim_tests;
 #[cfg(all(test, windows))]
 mod tool_handoff_test_package;
+#[cfg(windows)]
+pub(crate) mod usb_dfu;
 use crate::{
     auth::AuthenticatedActor,
     device::{

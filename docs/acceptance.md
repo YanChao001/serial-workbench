@@ -1688,6 +1688,22 @@ Windows 本机从两个目录复现同一程序摘要。实际签名归档通过
 
 实机使用 Arduino Due 的 Programming Port 和可验证的设备序列号。烧录前备份测试板数据，确认工作台显示 `[0x0, 0x80000)`。核对 1200 波特触发、同端口等待、写入、校验、复位和原会话收发。各用例保留实际进程结果、取消终态、设备身份和交还证据。分别验证短映像、最大映像、工具失败和过程取消。Native USB、其他适用平台和市场签名分发按各自范围验收。
 
+### Windows USB DFU 目标发现（AUTO-18／XFER-07）
+
+从官方 `dfu-util-0.11-binaries.tar.xz` 提取 `win64/dfu-util-static.exe` 和归档的 `COPYING`。发布页 SHA-256 为 `6450de30a7dcd8d8c1273f43f0b153f054fd24d85f7f38296b1ad8edbd2ddb25`。把 `SWB_DFU_UTIL_EXE`、`SWB_DFU_UTIL_COPYING` 和 `SWB_DFU_UTIL_LIBUSB_COPYING` 分别指向提取的可执行文件、归档许可及 libusb 1.0.24 的 `COPYING`。打包器核对三个固定摘要。测试用临时种子，保留来源批准与归档摘要 JSON。 [官方归档](https://sourceforge.net/projects/dfu-util/files/dfu-util-0.11-binaries.tar.xz/download) · [libusb 许可](https://github.com/libusb/libusb/blob/v1.0.24/COPYING) · [参考清单](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json)
+
+```sh
+pnpm exec esbuild packages/plugin-sdk/examples/reference-dfu-util/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/dfu-util/probe.mjs
+cargo run --locked --quiet -p serial-workbench-host --example sign_reference_dfu_util -- .cache/dfu-util/probe.mjs <测试种子> <新归档> acceptance-dfu-util test-key
+cargo test --locked -p serial-workbench-host --lib official_dfu_util_query_uses_verified_installation_and_current_local_control -- --ignored --test-threads=1 --nocapture
+```
+
+运行时将 `SWB_SIGNED_DFU_UTIL_ARCHIVE` 和 `SWB_SIGNED_DFU_UTIL_RECEIPT` 指向归档和签名 JSON。用正常 Host 查询验证安装、执行信任、本机控制权限、过期 revision、未知探测和来源撤销。无设备时预期成功及空列表。有实际板卡时，切入 ROM DFU 并用现有驱动验证 Host 观察到的 VID/PID、路径、设备地址、接口、备用设置和序列号。用测试输出验证两个备用设置、驱动无法打开、格式异常和位置冲突。USB 烧录独占、写入、独立回读、取消与交还另验。 [上游 DFU 模式与选择器](https://dfu-util.sourceforge.net/dfu-util.1.html)
+
+本机操作者也可使用 `serial-workbench-cli --profile <绝对目录> dfu targets --params-json <参数文件> --json` 复查发现结果。参数按 `UsbDfuTargetsParams` 填入已安装包的 ID、安装 revision、归档摘要、`toolId` 和 `probeId`。参考包的工具和探测 ID 分别为 `dfu-util` 与 `swb.reference.dfu-util.stm32-rom`。命令沿用当前 profile 的本机控制凭据。
+
+Windows 本机实测签名包通过版本和空列表核对，并以同一入口验证实际权限、旧 revision、未知探测和来源撤销。程序归档和输入签名摘要见交付记录。 [交付 PR #175](https://github.com/YanChao001/serial-workbench/pull/175)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

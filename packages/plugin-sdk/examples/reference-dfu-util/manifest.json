@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.dfu-util",
+  "version": "0.1.0",
+  "displayName": "dfu-util · STM32 ROM DFU",
+  "description": "Discover STM32 ROM DFU interfaces on Windows.",
+  "license": "Apache-2.0",
+  "notices": [
+    "LICENSE",
+    "NOTICE",
+    "third-party/dfu-util/COPYING",
+    "third-party/libusb/COPYING"
+  ],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [
+    {
+      "name": "dfu-util",
+      "version": "0.11.0",
+      "path": "third-party/dfu-util/COPYING",
+      "license": "GPL-2.0-or-later"
+    },
+    {
+      "name": "libusb",
+      "version": "1.0.24",
+      "path": "third-party/libusb/COPYING",
+      "license": "LGPL-2.1-or-later"
+    }
+  ],
+  "platformResources": [
+    {
+      "id": "dfu-util",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/dfu-util.exe",
+      "kind": "tool",
+      "version": "0.11"
+    }
+  ],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [],
+    "executionPurposes": ["firmware-flash"],
+    "externalTools": ["dfu-util"]
+  },
+  "contributes": {
+    "actions": [],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": [],
+    "usbDfuProbes": [
+      {
+        "id": "swb.reference.dfu-util.stm32-rom",
+        "toolId": "dfu-util",
+        "vendorId": 1155,
+        "productId": 57105
+      }
+    ]
+  },
+  "dataSchemaVersion": "1"
+}

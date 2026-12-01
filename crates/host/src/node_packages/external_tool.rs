@@ -1,11 +1,11 @@
 use super::{NodePackageInstaller, NodePackageLimits, VerifiedNodeInstallation, failure};
-#[cfg(windows)]
-use serial_workbench_core::NodeSerialToolRecipe;
 use serial_workbench_core::{
     DeviceFingerprint, Digest, HostResult, Id, NodePackageFile, NodePackageId,
     NodePackageResourceKind, NodeSerialToolArgument, SerialToolRecipeList, SerialToolRecipeSummary,
     U64,
 };
+#[cfg(windows)]
+use serial_workbench_core::{NodeSerialToolRecipe, NodeUsbDfuProbe};
 use std::{
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
@@ -21,6 +21,8 @@ pub(crate) struct VerifiedExternalTool {
     version: String,
     #[cfg(windows)]
     recipes: Vec<NodeSerialToolRecipe>,
+    #[cfg(windows)]
+    usb_dfu_probes: Vec<NodeUsbDfuProbe>,
 }
 
 impl VerifiedExternalTool {
@@ -40,6 +42,21 @@ impl VerifiedExternalTool {
     #[cfg(windows)]
     pub(crate) fn recipes(&self) -> &[NodeSerialToolRecipe] {
         &self.recipes
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn has_usb_dfu_probe(&self) -> bool {
+        !self.usb_dfu_probes.is_empty()
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn verified_source(&self) -> Option<&super::VerifiedNodePackageSource> {
+        self._installation.package().verified_source.as_ref()
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn usb_dfu_probe(&self, id: &Id) -> Option<&NodeUsbDfuProbe> {
+        self.usb_dfu_probes.iter().find(|probe| &probe.id == id)
     }
 
     #[cfg(windows)]
@@ -272,6 +289,15 @@ impl NodePackageInstaller {
             .filter(|recipe| &recipe.tool_id == tool_id)
             .cloned()
             .collect();
+        #[cfg(windows)]
+        let usb_dfu_probes = package
+            .manifest
+            .contributes
+            .usb_dfu_probes
+            .iter()
+            .filter(|probe| &probe.tool_id == tool_id)
+            .cloned()
+            .collect();
         Ok(VerifiedExternalTool {
             _installation: installation,
             path,
@@ -280,6 +306,8 @@ impl NodePackageInstaller {
             version,
             #[cfg(windows)]
             recipes,
+            #[cfg(windows)]
+            usb_dfu_probes,
         })
     }
 }

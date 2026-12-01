@@ -348,6 +348,85 @@ impl NodePackageManager {
     pub(crate) async fn shutdown_runtime(&self) -> HostResult<()> {
         self.runtime.shutdown().await
     }
+    #[cfg(windows)]
+    pub(crate) fn usb_dfu_targets(
+        &self,
+        actor: &AuthenticatedActor,
+        target: &Target,
+        instance_epoch: U64,
+        params: UsbDfuTargetsParams,
+    ) -> HostResult<UsbDfuTargetsResult> {
+        self.auth.require_control(actor)?;
+        self.auth.require(actor, "auth.manage", target)?;
+        let stamp = self.auth.capture_grants(actor)?;
+        let _permit = self
+            .read_capacity
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| failure("HOST_BUSY", "packageReadCapacity"))?;
+        let timeout = Duration::from_secs(8);
+        let deadline = Instant::now() + timeout;
+        let limits = NodePackageLimits {
+            timeout,
+            ..Default::default()
+        };
+        let cancel = AtomicBool::new(false);
+        let check_current = || {
+            if *self.stop.borrow() {
+                return Err(failure("HOST_CLOSING", "usbDfuProbe"));
+            }
+            let identity = self.store.identity()?;
+            if identity.host_id != target.host_id || identity.instance_epoch != instance_epoch {
+                return Err(failure("EPOCH_MISMATCH", "usbDfuProbe"));
+            }
+            if let Some(stamp) = &stamp {
+                self.auth.validate_grants(stamp)?;
+            }
+            self.auth.require(actor, "auth.manage", target)?;
+            if NodePackageInstaller::read_snapshot(&self.store)?.revision
+                != params.expected_install_revision
+            {
+                return Err(failure("REVISION_CONFLICT", "packageSnapshotChanged"));
+            }
+            Ok(())
+        };
+        check_current()?;
+        let installer = NodePackageInstaller::new(self.store.clone(), self.store.profile())?;
+        let tool = installer.verify_external_tool(
+            &params.package_id,
+            params.expected_install_revision,
+            &params.archive_sha256,
+            &params.tool_id,
+            &limits,
+            &cancel,
+        )?;
+        let source = tool
+            .verified_source()
+            .ok_or_else(|| failure("PERMISSION_DENIED", "usbDfuProbeSource"))?;
+        let sources = NodePackageSources::new(self.store.clone());
+        let probe = tool
+            .usb_dfu_probe(&params.probe_id)
+            .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "usbDfuProbe"))?;
+        let authorize = || {
+            check_current()?;
+            sources.require_current(source)
+        };
+        let (targets, inaccessible) = crate::transmission::usb_dfu::discover(
+            &tool,
+            probe,
+            self.store.profile(),
+            deadline,
+            &cancel,
+            authorize,
+        )?;
+        authorize()?;
+        Ok(UsbDfuTargetsResult {
+            install_revision: params.expected_install_revision,
+            targets,
+            inaccessible,
+        })
+    }
+
     pub(crate) fn runtime_status(
         &self,
         actor: &AuthenticatedActor,

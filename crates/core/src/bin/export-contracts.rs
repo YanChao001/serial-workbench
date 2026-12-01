@@ -1457,6 +1457,27 @@ fn node_package_fixtures(f: &mut Fixtures) -> Result<(), Box<dyn Error>> {
             "{property}"
         );
     }
+    let dfu_probe: Value = serde_json::from_str(include_str!(
+        "../../../../packages/plugin-sdk/examples/reference-dfu-util/manifest.json"
+    ))?;
+    parse_node_manifest(&serde_json::to_vec(&dfu_probe)?)?;
+    f.add::<NodePackageManifest>(
+        "node-package-manifest-usb-dfu-probe",
+        dfu_probe.clone(),
+        true,
+    )?;
+    for (property, value) in [
+        ("productId", json!(0)),
+        ("toolId", json!("undeclared-tool")),
+        ("id", json!("different-package.probe")),
+    ] {
+        let mut invalid = dfu_probe.clone();
+        invalid["contributes"]["usbDfuProbes"][0][property] = value;
+        assert!(
+            parse_node_manifest(&serde_json::to_vec(&invalid)?).is_err(),
+            "{property}"
+        );
+    }
     let mut wrong_platform = resource_recipe.clone();
     wrong_platform["platformResources"][1]["target"] = json!("x86_64-unknown-linux-gnu");
     assert!(parse_node_manifest(&serde_json::to_vec(&wrong_platform)?).is_err());
@@ -2071,6 +2092,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         OpenResult,
         ToolHandoffParams,
         SerialToolRecipeList,
+        UsbDfuTargetsParams,
+        UsbDfuTargetsResult,
+        UsbDfuTarget,
         ToolHandoffResult,
         EsptoolFlashParams,
         EsptoolFlashResult,
