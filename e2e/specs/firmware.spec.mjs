@@ -509,12 +509,10 @@ describe("USB DFU from the local Windows workbench", () => {
     assert.equal(writable.targets[0].alternateSetting, 0);
 
     await firmwareTab();
-    assert.equal(
-      await $(
-        "button[data-slot='toggle-group-item'][data-state='on']",
-      ).getText(),
-      "USB DFU",
-    );
+    await $(
+      panel +
+        "//*[@role='radio' and @aria-checked='true' and normalize-space()='USB DFU']",
+    ).waitForDisplayed();
 
     async function confirm(label) {
       await click(fileButton("Scan USB"));
