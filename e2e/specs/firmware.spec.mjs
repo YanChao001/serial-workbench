@@ -148,18 +148,32 @@ async function settlement(operationId) {
 }
 
 async function uninstall(fixture) {
-  const attempt = async () => {
-    const { revision } = await packageList();
-    return settlement(
-      await apply("uninstall", revision, {
-        id: fixture.packageId,
-        archiveSha256: fixture.archiveSha256,
-      }),
+  let admissionRetries = 0;
+  const pendingAdmission = (receipt) =>
+    receipt.state === "interrupted" && receipt.error?.code === "HOST_BUSY";
+  const attempt = () =>
+    observe(
+      async () => {
+        const { revision, packages } = await packageList();
+        assert.ok(packages.some((item) => packageMatches(item, fixture)));
+        const receipt = await settlement(
+          await apply("uninstall", revision, {
+            id: fixture.packageId,
+            archiveSha256: fixture.archiveSha256,
+          }),
+        );
+        if (pendingAdmission(receipt)) {
+          assert.equal(receipt.result, undefined);
+          admissionRetries++;
+        }
+        return receipt;
+      },
+      (receipt) => !pendingAdmission(receipt),
+      "Host installation recovery did not free capacity for uninstall",
     );
-  };
   let result = await attempt();
   const sharedNodeBusy =
-    result.state === "interrupted" && result.error?.code === "HOST_BUSY";
+    result.state === "failed" && result.error?.code === "HOST_BUSY";
   let restarted;
   if (sharedNodeBusy) {
     const { packages } = await packageList();
@@ -190,6 +204,7 @@ async function uninstall(fixture) {
   return {
     operation: result.operationId,
     sharedNodeBusy,
+    admissionRetries,
     ...(restarted && { restarted }),
   };
 }
