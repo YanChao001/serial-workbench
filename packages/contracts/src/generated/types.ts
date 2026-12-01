@@ -4609,6 +4609,7 @@ export type NodeSerialToolArgument =
   | { kind: "literal"; value: string }
   | { kind: "serialPort" }
   | { kind: "offsetHex" }
+  | { kind: "configurationFile" }
   | { kind: "firmwareFile"; prefix: string; suffix: string };
 
 export type NodeSerialToolConfiguration = {
@@ -4617,7 +4618,9 @@ export type NodeSerialToolConfiguration = {
 };
 
 export type NodeSerialToolProgress =
-  { kind: "hexAddress"; prefix: string } | { kind: "percent"; prefix: string };
+  | { kind: "hexAddress"; prefix: string }
+  | { kind: "percent"; prefix: string }
+  | { kind: "asciiBar"; prefix: string; width: number };
 
 export type NodeSerialToolRecipe =
   NodeSerialToolRecipe_Serialize | NodeSerialToolRecipe_Deserialize;
@@ -4631,7 +4634,9 @@ export type NodeSerialToolRecipe_Deserialize = {
   probeOutputLine: string;
   writeArguments: NodeSerialToolArgument[];
   progress: NodeSerialToolProgress;
-  verifiedOutputLine: string;
+  verifiedOutputLine?: string;
+  verifiedOutputBytes?: NodeSerialToolVerifiedBytes;
+  configurationResource?: Id;
   configuration?: NodeSerialToolConfiguration;
 };
 
@@ -4644,8 +4649,16 @@ export type NodeSerialToolRecipe_Serialize = {
   probeOutputLine: string;
   writeArguments: NodeSerialToolArgument[];
   progress: NodeSerialToolProgress;
-  verifiedOutputLine: string;
+  verifiedOutputLine?: string;
+  verifiedOutputBytes?: NodeSerialToolVerifiedBytes;
+  configurationResource?: Id;
   configuration?: NodeSerialToolConfiguration;
+};
+
+export type NodeSerialToolVerifiedBytes = {
+  prefix: string;
+  singularSuffix: string;
+  pluralSuffix: string;
 };
 
 export type NodeSourceApproveParams = {

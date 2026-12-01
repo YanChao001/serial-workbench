@@ -32911,6 +32911,17 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "configurationFile",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "firmwareFile",
                   "type": "string"
                 },
@@ -32968,6 +32979,25 @@
               },
               "required": ["kind", "prefix"],
               "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "asciiBar",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                },
+                "width": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": ["kind", "prefix", "width"],
+              "type": "object"
             }
           ]
         },
@@ -32981,6 +33011,9 @@
             },
             "configuration": {
               "$ref": "#/definitions/NodeSerialToolConfiguration"
+            },
+            "configurationResource": {
+              "$ref": "#/definitions/Id"
             },
             "id": {
               "$ref": "#/definitions/Id"
@@ -33005,6 +33038,9 @@
             "toolId": {
               "$ref": "#/definitions/Id"
             },
+            "verifiedOutputBytes": {
+              "$ref": "#/definitions/NodeSerialToolVerifiedBytes"
+            },
             "verifiedOutputLine": {
               "type": "string"
             },
@@ -33023,9 +33059,24 @@
             "probeArguments",
             "probeOutputLine",
             "writeArguments",
-            "progress",
-            "verifiedOutputLine"
+            "progress"
           ],
+          "type": "object"
+        },
+        "NodeSerialToolVerifiedBytes": {
+          "additionalProperties": false,
+          "properties": {
+            "pluralSuffix": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "singularSuffix": {
+              "type": "string"
+            }
+          },
+          "required": ["prefix", "singularSuffix", "pluralSuffix"],
           "type": "object"
         },
         "ObjectRef": {
@@ -33723,6 +33774,17 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "configurationFile",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "firmwareFile",
                   "type": "string"
                 },
@@ -33780,6 +33842,25 @@
               },
               "required": ["kind", "prefix"],
               "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "asciiBar",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                },
+                "width": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": ["kind", "prefix", "width"],
+              "type": "object"
             }
           ]
         },
@@ -33793,6 +33874,9 @@
             },
             "configuration": {
               "$ref": "#/definitions/NodeSerialToolConfiguration"
+            },
+            "configurationResource": {
+              "$ref": "#/definitions/Id"
             },
             "id": {
               "$ref": "#/definitions/Id"
@@ -33817,6 +33901,9 @@
             "toolId": {
               "$ref": "#/definitions/Id"
             },
+            "verifiedOutputBytes": {
+              "$ref": "#/definitions/NodeSerialToolVerifiedBytes"
+            },
             "verifiedOutputLine": {
               "type": "string"
             },
@@ -33835,9 +33922,24 @@
             "probeArguments",
             "probeOutputLine",
             "writeArguments",
-            "progress",
-            "verifiedOutputLine"
+            "progress"
           ],
+          "type": "object"
+        },
+        "NodeSerialToolVerifiedBytes": {
+          "additionalProperties": false,
+          "properties": {
+            "pluralSuffix": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "singularSuffix": {
+              "type": "string"
+            }
+          },
+          "required": ["prefix", "singularSuffix", "pluralSuffix"],
           "type": "object"
         },
         "ObjectRef": {

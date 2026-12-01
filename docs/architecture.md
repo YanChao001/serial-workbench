@@ -407,6 +407,12 @@ FAT 路径段末尾的空格与点存在多种解析结果，删除拒绝这类�
 
 有界输出供阶段和百分比解析，烧录回执持久化固件摘要、写入范围、校验和进程实际结果。零退出与独立校验消息同时成立时记录写入已校验。缺少校验消息单独显示，非零退出、取消和端口无法重开分别保留证据。取消不重试也不回滚，退出未能确认时保留端口占用。Windows 软件验收覆盖官方版本探测、固定参数、进度、失效复核和资源交还。真板验收再核对下载模式、烧录后的启动、失败取消和串口身份。 [上游写入校验](https://github.com/espressif/esptool/blob/v5.7.0/esptool/cmds.py#L1686-L1825)
 
+### Windows AVRDUDE 串口单固件烧录（XFER-07）
+
+AVRDUDE 8.2 的按需签名参考包声明 Windows x64、Arduino Uno（ATmega328P、Optiboot）、115200 波特率、零起始偏移、128 字节页和 32,256 字节应用范围。保留出厂串口启动加载器，输入为单个 raw BIN。Host 使用原生串口预约与受监督进程，以实际暂存字节数比对工具读回校验。签名参数选定已验证的配置文件，关闭个人配置和整片擦除。其他板型和启动加载器各自验证后由配方声明。 [Arduino AVR 板型配置](https://github.com/arduino/ArduinoCore-avr/blob/1.8.6/boards.txt#L77-L93) · [AVRDUDE 参数与校验](https://avrdudes.github.io/avrdude/8.2/avrdude_3.html)
+
+签名参考包收录上游官方原始工具，受控执行直接启动该文件。配置由同目标的数据资源证明。按签名配方匹配官方管道进度条与独立读回结果。Windows dryrun 可以用官方程序和内存后端验证参数暂存、进度和校验。真实设备另验写入、读回、取消和交还，公开市场候选附发布许可与对应源码。 [外部工具契约](./contracts/node-extension-v0.md#外部工具与配方) · [AVRDUDE 官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2)
+
 ### 通用受控工具交接
 
 本节定义 AUTO-18 和 XFER-07 的通用设计。Windows 首版调用使用上节的固定配方。新调用采用已验签清单提供的同目标配方，见[签名配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。

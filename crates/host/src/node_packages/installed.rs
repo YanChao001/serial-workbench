@@ -33,7 +33,7 @@ pub struct VerifiedNodeInstallation {
     package: InstalledNodePackage,
     revision: U64,
     code: Arc<PathGuard>,
-    tool_files: Box<[NodePackageFile]>,
+    tool_inputs: Box<[NodePackageFile]>,
     ui_assets: Option<Arc<super::ui_assets::VerifiedUiAssets>>,
     themes: Vec<VerifiedNodeTheme>,
     #[cfg(windows)]
@@ -66,8 +66,8 @@ impl VerifiedNodeInstallation {
     pub fn code_directory(&self) -> &Path {
         self.code.checked_path()
     }
-    pub(super) fn tool_file(&self, path: &NodePackagePath) -> Option<&NodePackageFile> {
-        self.tool_files.iter().find(|file| &file.path == path)
+    pub(super) fn tool_input(&self, path: &NodePackagePath) -> Option<&NodePackageFile> {
+        self.tool_inputs.iter().find(|file| &file.path == path)
     }
     pub(crate) fn themes(&self) -> &[VerifiedNodeTheme] {
         &self.themes
@@ -223,11 +223,20 @@ pub(super) fn verify_contents(
         .manifest
         .platform_resources
         .iter()
-        .filter(|resource| resource.kind == NodePackageResourceKind::Tool)
+        .filter(|resource| {
+            resource.kind == NodePackageResourceKind::Tool
+                || (resource.kind == NodePackageResourceKind::Data
+                    && package
+                        .manifest
+                        .contributes
+                        .tool_recipes
+                        .iter()
+                        .any(|recipe| recipe.configuration_resource.as_ref() == Some(&resource.id)))
+        })
         .map(|resource| &resource.path)
         .collect();
-    let mut tool_files = verified.integrity.files;
-    tool_files.retain(|file| tool_paths.contains(&file.path));
+    let mut tool_inputs = verified.integrity.files;
+    tool_inputs.retain(|file| tool_paths.contains(&file.path));
     #[cfg(windows)]
     let directories = {
         check.directories.extend([root, staging, stage, objects]);
@@ -237,7 +246,7 @@ pub(super) fn verify_contents(
         package,
         revision,
         code,
-        tool_files: tool_files.into_boxed_slice(),
+        tool_inputs: tool_inputs.into_boxed_slice(),
         ui_assets,
         themes,
         #[cfg(windows)]

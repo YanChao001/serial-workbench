@@ -25,6 +25,7 @@ use windows_sys::Win32::{
 pub(super) const MAX_LINE: usize = 1024;
 const FIRMWARE: &str = "firmware.bin";
 const CONFIGURATION: &str = "tool.cfg";
+const MAX_CONFIGURATION_BYTES: u64 = 2 * 1024 * 1024;
 
 pub(super) struct PreparedSerialTool {
     receipt: SerialToolRecipeResult,
@@ -105,9 +106,29 @@ impl PreparedSerialTool {
         }
         let firmware = directory.path().join(FIRMWARE);
         let config = directory.path().join(CONFIGURATION);
-        let pinned = stage_tool(tool, &executable, check)?;
+        let pinned = stage_verified_file(
+            tool.path(),
+            tool.size().get(),
+            tool.sha256(),
+            &executable,
+            check,
+        )?;
         let firmware_sha256 = stage_firmware(&mut source, &firmware, length, check)?;
         let mut locked = vec![pinned, lock(&firmware)?];
+        if let Some(id) = &recipe.configuration_resource {
+            let (path, proof) = tool.configuration_resource(id)?;
+            let size = proof.size.get();
+            if size == 0 || size > MAX_CONFIGURATION_BYTES {
+                return Err(invalid());
+            }
+            locked.push(stage_verified_file(
+                &path,
+                size,
+                &proof.sha256,
+                &config,
+                check,
+            )?);
+        }
         let config_env = if let Some(settings) = &recipe.configuration {
             fs::write(&config, &settings.content).map_err(staging)?;
             locked.push(lock(&config)?);
@@ -195,6 +216,9 @@ impl PreparedSerialTool {
                 NodeSerialToolArgument::Literal { value } => OsString::from(value),
                 NodeSerialToolArgument::SerialPort => port.into(),
                 NodeSerialToolArgument::OffsetHex => format!("0x{:x}", self.receipt.offset).into(),
+                NodeSerialToolArgument::ConfigurationFile => {
+                    self.directory.path().join(CONFIGURATION).into()
+                }
                 NodeSerialToolArgument::FirmwareFile { prefix, suffix } => {
                     let mut value = OsString::from(prefix);
                     value.push(&firmware);
@@ -204,6 +228,7 @@ impl PreparedSerialTool {
             })
             .collect::<Vec<_>>();
         let args = args.iter().map(OsString::as_os_str).collect::<Vec<_>>();
+        let verified_line = verification_line(&self.recipe, self.receipt.byte_length)?;
         let mut lines = Lines::default();
         let mut verified = false;
         let mut percent = 0;
@@ -217,19 +242,32 @@ impl PreparedSerialTool {
                         self.receipt.process_started = true;
                         progress(0);
                     }
-                    ToolOutput::Bytes(bytes) => lines.push(bytes, |line| {
-                        verified |= line == self.recipe.verified_output_line.as_bytes();
-                        if let Some(current) = read_progress(
-                            &self.recipe.progress,
-                            line,
-                            self.receipt.offset,
-                            self.receipt.byte_length,
-                        ) && current > percent
+                    ToolOutput::Bytes(bytes) => {
+                        let mut observe_progress = |line: &[u8]| {
+                            if let Some(current) = read_progress(
+                                &self.recipe.progress,
+                                line,
+                                self.receipt.offset,
+                                self.receipt.byte_length,
+                            ) && current > percent
+                            {
+                                percent = current;
+                                progress(current);
+                            }
+                        };
+                        lines.push(bytes, |line| {
+                            verified |= line == verified_line.as_bytes();
+                            observe_progress(line);
+                        });
+                        // 部分工具向管道逐步追加进度条，换行只在阶段结束时出现。
+                        if matches!(
+                            self.recipe.progress,
+                            NodeSerialToolProgress::AsciiBar { .. }
+                        ) && let Some(partial) = lines.finish()
                         {
-                            percent = current;
-                            progress(current);
+                            observe_progress(partial);
                         }
-                    }),
+                    }
                 },
             }),
             deadline,
@@ -237,13 +275,25 @@ impl PreparedSerialTool {
         );
         verified |= lines
             .finish()
-            .is_some_and(|line| line == self.recipe.verified_output_line.as_bytes());
+            .is_some_and(|line| line == verified_line.as_bytes());
         if matches!(result, Ok(0)) && verified {
             self.receipt.write_verified = true;
             progress(100);
         }
         result
     }
+}
+
+fn verification_line(recipe: &NodeSerialToolRecipe, length: u32) -> HostResult<String> {
+    if let Some(bytes) = &recipe.verified_output_bytes {
+        let suffix = if length == 1 {
+            &bytes.singular_suffix
+        } else {
+            &bytes.plural_suffix
+        };
+        return Ok(format!("{}{length}{suffix}", bytes.prefix));
+    }
+    recipe.verified_output_line.clone().ok_or_else(invalid)
 }
 
 fn read_progress(
@@ -273,16 +323,25 @@ fn read_progress(
             let percent = std::str::from_utf8(digits).ok()?.parse::<u64>().ok()?;
             (percent <= 100).then(|| percent.min(99))
         }
+        NodeSerialToolProgress::AsciiBar { prefix, width } => {
+            let bar = line.strip_prefix(prefix.as_bytes())?;
+            let filled = bar.iter().take_while(|byte| **byte == b'#').count();
+            let tail = &bar[filled..];
+            let width = usize::from(*width);
+            (width > 0 && filled <= width && (tail.is_empty() || tail.starts_with(b" |")))
+                .then(|| ((filled * 100 / width) as u64).min(99))
+        }
     }
 }
 
-fn stage_tool(
-    tool: &VerifiedExternalTool,
+fn stage_verified_file(
+    source: &Path,
+    size: u64,
+    digest: &Digest,
     destination: &Path,
     check: impl Fn() -> HostResult<()>,
 ) -> HostResult<File> {
-    let size = tool.size().get();
-    let mut input = File::open(tool.path()).map_err(staging)?.take(size + 1);
+    let mut input = File::open(source).map_err(staging)?.take(size + 1);
     let mut output = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -312,10 +371,10 @@ fn stage_tool(
         total += count as u64;
         hash.update(&buffer[..count]);
     }
-    if total != size || &hex_digest(hash.finalize())? != tool.sha256() {
+    if total != size || &hex_digest(hash.finalize())? != digest {
         return Err(HostError::new(
             "INTEGRITY_FAILED",
-            "The staged tool does not match its signed file",
+            "The staged serial tool input does not match its signed file",
         ));
     }
     Ok(pinned)
