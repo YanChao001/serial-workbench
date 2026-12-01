@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { browser, $, $$ } from "@wdio/globals";
 import { Key } from "webdriverio";
 import { language, navigate, ready } from "../helpers.mjs";
+import { sessionScopes } from "../session-scopes.mjs";
 import { hostQuery, nativeValue } from "../settings.mjs";
 import {
   byText,
@@ -260,6 +261,18 @@ describe("Two independently signed firmware recipes on the native Windows deskto
     evidence.initial = host;
     evidence.hexInstall = await installAndEnable(hex);
     evidence.percentInstall = await installAndEnable(percent);
+    const { generation } = await nativeValue("host_attachment");
+    const scopes = await hostQuery("state.scopes", "host");
+    const sessions = sessionScopes(scopes.value.scopes);
+    assert.equal(sessions.length, 1);
+    const discovery = await nativeValue("host_firmware_recipes", {
+      generation,
+      target: sessions[0].target,
+    });
+    assert.deepEqual(
+      discovery.recipes.map((recipe) => recipe.archiveSha256).sort(),
+      [hex.archiveSha256, percent.archiveSha256].sort(),
+    );
     await firmwareTab();
     evidence.initialChoices = await recipes([
       hex.name + " 1.0.0",
