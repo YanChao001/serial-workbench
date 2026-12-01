@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { KeyboardEvent, PointerEvent } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import type { TextSendPreview } from "@/lib/text-encoding";
 
 type Gesture = { pointer: number } | { key: string };
@@ -25,17 +25,20 @@ function waitForHold(ms: number, signal: AbortSignal) {
   });
 }
 
-/** 每笔写入确认完成后，手势才安排下一笔。 */
+/** 短按沿用按钮激活，长按确认每笔写入后再安排下一笔。 */
 export function useHoldSend(
   scope: string | undefined,
   preview: TextSendPreview | undefined,
   canStart: boolean,
+  sendOnce: () => void,
   write: (signal: AbortSignal) => Promise<boolean>,
 ) {
   const gesture = useRef<{
     input: Gesture;
     controller: AbortController;
+    repeating: boolean;
   } | null>(null);
+  const suppressPointerClick = useRef(false);
   const [holding, setHolding] = useState(false);
   const stop = useCallback(() => {
     const current = gesture.current;
@@ -63,11 +66,14 @@ export function useHoldSend(
     if (!scope || !canStart || gesture.current || document.hidden) return false;
     const controller = new AbortController();
     const { signal } = controller;
-    gesture.current = { input, controller };
-    setHolding(true);
+    const current = { input, controller, repeating: false };
+    gesture.current = current;
     void (async () => {
       try {
         let elapsed = await waitForHold(START_HOLD_MS, signal);
+        if (!elapsed || signal.aborted) return;
+        current.repeating = true;
+        setHolding(true);
         while (elapsed && !signal.aborted && (await write(signal)))
           elapsed = await waitForHold(REPEAT_WAIT_MS, signal);
       } catch {
@@ -79,7 +85,7 @@ export function useHoldSend(
     return true;
   }
 
-  function releasePointer(event: PointerEvent<HTMLButtonElement>) {
+  function cancelPointer(event: PointerEvent<HTMLButtonElement>) {
     const input = gesture.current?.input;
     if (input && "pointer" in input && input.pointer === event.pointerId)
       stop();
@@ -90,17 +96,44 @@ export function useHoldSend(
     isHolding: () => gesture.current !== null,
     handlers: {
       onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
-        if (
-          event.isPrimary &&
-          event.button === 0 &&
-          start({ pointer: event.pointerId })
-        )
+        if (!event.isPrimary || event.button !== 0) return;
+        suppressPointerClick.current = Boolean(scope);
+        if (start({ pointer: event.pointerId }))
           event.currentTarget.setPointerCapture(event.pointerId);
       },
-      onPointerUp: releasePointer,
-      onPointerCancel: releasePointer,
-      onLostPointerCapture: releasePointer,
+      onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
+        const current = gesture.current;
+        if (
+          !current ||
+          !("pointer" in current.input) ||
+          current.input.pointer !== event.pointerId
+        )
+          return;
+        const { left, top, right, bottom } =
+          event.currentTarget.getBoundingClientRect();
+        const inside =
+          event.clientX >= left &&
+          event.clientX < right &&
+          event.clientY >= top &&
+          event.clientY < bottom;
+        // 即使捕获让松手后的 click 返回按钮，移出或连发后也不再发送。
+        suppressPointerClick.current = current.repeating || !inside;
+        stop();
+      },
+      onPointerCancel: cancelPointer,
+      onLostPointerCapture: cancelPointer,
+      onContextMenu: (event: MouseEvent<HTMLButtonElement>) => {
+        const input = gesture.current?.input;
+        if (input && "pointer" in input) event.preventDefault();
+      },
       onBlur: stop,
+      onClick: (event: MouseEvent<HTMLButtonElement>) => {
+        if (event.detail > 0 && suppressPointerClick.current) {
+          suppressPointerClick.current = false;
+          return;
+        }
+        if (!gesture.current) sendOnce();
+      },
       onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
         if (event.key === "Escape" && gesture.current) {
           event.preventDefault();
@@ -116,14 +149,20 @@ export function useHoldSend(
           event.shiftKey
         )
           return;
+        if (!scope && !event.repeat) return;
         event.preventDefault();
         if (!event.repeat) start({ key: event.key });
       },
       onKeyUp: (event: KeyboardEvent<HTMLButtonElement>) => {
-        const input = gesture.current?.input;
-        if (input && "key" in input && input.key === event.key) {
+        const current = gesture.current;
+        if (
+          current &&
+          "key" in current.input &&
+          current.input.key === event.key
+        ) {
           event.preventDefault();
           stop();
+          if (!current.repeating) event.currentTarget.click();
         }
       },
     },

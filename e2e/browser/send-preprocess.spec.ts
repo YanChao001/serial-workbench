@@ -159,7 +159,6 @@ test("send preprocessing uses the current session query and sends only its previ
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   const sender = page.getByRole("region", { name: "Send", exact: true });
   const send = sender.getByRole("button", { name: "Send", exact: true });
-  const hold = sender.getByRole("button", { name: "Hold to repeat sending" });
   const dialog = page.getByRole("dialog", { name: "Send preprocessing" });
   const definition = dialog.getByRole("textbox", { name: "Step definition" });
   const generate = dialog.getByRole("button", { name: "Generate preview" });
@@ -191,7 +190,6 @@ test("send preprocessing uses the current session query and sends only its previ
   await generate.click();
   await expect(dialog.getByRole("status")).toContainText("Step 1");
   await expect(send).toBeDisabled();
-  await expect(hold).toBeDisabled();
   expect(await requests()).toEqual({ queries: [], sent: [] });
 
   await definition.fill(step(actionId));
@@ -222,7 +220,7 @@ test("send preprocessing uses the current session query and sends only its previ
   const now = Date.now();
   await page.clock.install({ time: now });
   await page.clock.pauseAt(now + 1000);
-  await hold.focus();
+  await send.focus();
   await page.keyboard.down("Space");
   await page.clock.runFor(350);
   await page.keyboard.up("Space");

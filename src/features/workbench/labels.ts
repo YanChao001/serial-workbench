@@ -219,7 +219,6 @@ export type WorkbenchLabels = {
   | "invalidHexEndingAt"
   | "invalidUtf8"
   | "sending"
-  | "holdSend"
   | "holdSendHint"
   | "holdingSend"
   | "holdSendWaitFailed"

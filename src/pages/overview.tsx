@@ -583,7 +583,6 @@ export default function Overview({
       invalidHexEndingAt: t("workbench.invalidHexEndingAt"),
       invalidUtf8: t("workbench.invalidUtf8"),
       sending: t("workbench.sending"),
-      holdSend: t("workbench.holdSend"),
       holdSendHint: t("workbench.holdSendHint"),
       holdingSend: t("workbench.holdingSend"),
       holdSendWaitFailed: t("workbench.holdSendWaitFailed"),

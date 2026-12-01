@@ -754,7 +754,6 @@ export const en = {
   "workbench.invalidUtf8":
     "These bytes are not valid UTF-8. The HEX draft is unchanged.",
   "workbench.sending": "Sending",
-  "workbench.holdSend": "Hold to repeat sending",
   "workbench.holdSendHint": "Hold to repeat. Release to stop.",
   "workbench.holdingSend": "Repeating send while held.",
   "workbench.holdSendWaitFailed":
