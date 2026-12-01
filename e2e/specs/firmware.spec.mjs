@@ -17,6 +17,13 @@ const workspace = process.env.STARTER_E2E_DATA_ROOT;
 const port = "COM4294967294";
 const panel = "//*[@role='tabpanel' and @data-state='active']";
 const fileButton = (text) => byText("button", text, panel);
+const flashStatus = (message) =>
+  $(
+    panel +
+      "//*[@role='status' and text()[normalize-space(.)=" +
+      JSON.stringify(message) +
+      "]]",
+  );
 const packageList = async () =>
   (
     await hostQuery("node.packages.list", "host", undefined, {
@@ -175,6 +182,7 @@ async function runFlash({
   label,
   mode,
   cancel = false,
+  errorCode,
 }) {
   await firmwareTab();
   await click(recipeSelect());
@@ -195,12 +203,12 @@ async function runFlash({
   await browser.saveScreenshot(join(dir, "firmware-" + label + "-confirm.png"));
   await click(dialogButton("Start flash"));
   if (cancel) {
-    await byText("*", "Flashing 42%", panel).waitForDisplayed();
+    await flashStatus("Flashing 42%").waitForDisplayed();
     await click(fileButton("Cancel flash"));
   }
-  const result = byText("*", status, panel);
-  await result.waitForDisplayed({ timeout: 30000 });
-  await byText("*", "Serial port returned", panel).waitForDisplayed();
+  await flashStatus(status).waitForDisplayed({ timeout: 30000 });
+  if (errorCode) await byText("code", errorCode, panel).waitForDisplayed();
+  await byText("p", "Serial port returned", panel).waitForDisplayed();
   const observedBytes = readFileSync(
     join(workspace, "tool-" + label + "-" + mode + ".txt"),
     "utf8",
@@ -216,6 +224,7 @@ async function runFlash({
   await $("button[aria-label='Close session']").waitForEnabled();
   return {
     status,
+    ...(errorCode && { errorCode }),
     portReturned: true,
     bytes: observedBytes,
     range,
@@ -269,7 +278,8 @@ describe("Two independently signed firmware recipes on the native Windows deskto
     evidence.failure = await runFlash({
       fixture: percent,
       input: "firmware-fails.bin",
-      status: "TOOL_FAILED",
+      status: "Flashing did not complete successfully",
+      errorCode: "TOOL_FAILED",
       label: "percent",
       mode: 2,
     });
