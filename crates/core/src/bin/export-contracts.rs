@@ -1429,6 +1429,34 @@ fn node_package_fixtures(f: &mut Fixtures) -> Result<(), Box<dyn Error>> {
             "{property}"
         );
     }
+    let usb_recipe: Value = serde_json::from_str(include_str!(
+        "../../../../packages/plugin-sdk/examples/reference-bossac/manifest.json"
+    ))?;
+    parse_node_manifest(&serde_json::to_vec(&usb_recipe)?)?;
+    f.add::<NodePackageManifest>(
+        "node-package-manifest-tool-usb-ids",
+        usb_recipe.clone(),
+        true,
+    )?;
+    for (property, value) in [
+        ("usbIds", json!([])),
+        ("usbIds", json!([{"vid":0,"pid":61}])),
+        (
+            "usbIds",
+            json!([{"vid":9025,"pid":61},{"vid":9025,"pid":61}]),
+        ),
+        (
+            "progress",
+            json!({"kind":"delimitedPercent","prefix":"[","delimiter":""}),
+        ),
+    ] {
+        let mut invalid = usb_recipe.clone();
+        invalid["contributes"]["toolRecipes"][0][property] = value;
+        assert!(
+            parse_node_manifest(&serde_json::to_vec(&invalid)?).is_err(),
+            "{property}"
+        );
+    }
     let mut wrong_platform = resource_recipe.clone();
     wrong_platform["platformResources"][1]["target"] = json!("x86_64-unknown-linux-gnu");
     assert!(parse_node_manifest(&serde_json::to_vec(&wrong_platform)?).is_err());

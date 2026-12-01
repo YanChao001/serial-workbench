@@ -2,8 +2,9 @@ use super::{NodePackageInstaller, NodePackageLimits, VerifiedNodeInstallation, f
 #[cfg(windows)]
 use serial_workbench_core::NodeSerialToolRecipe;
 use serial_workbench_core::{
-    Digest, HostResult, Id, NodePackageFile, NodePackageId, NodePackageResourceKind,
-    NodeSerialToolArgument, SerialToolRecipeList, SerialToolRecipeSummary, U64,
+    DeviceFingerprint, Digest, HostResult, Id, NodePackageFile, NodePackageId,
+    NodePackageResourceKind, NodeSerialToolArgument, SerialToolRecipeList, SerialToolRecipeSummary,
+    U64,
 };
 use std::{
     path::{Path, PathBuf},
@@ -145,16 +146,16 @@ impl VerifiedExternalTool {
 impl NodePackageInstaller {
     pub(crate) fn list_serial_tool_recipes(
         store: &crate::storage::Store,
-        eligible: bool,
+        device: Option<&DeviceFingerprint>,
     ) -> HostResult<SerialToolRecipeList> {
         let snapshot = Self::read_snapshot(store)?;
         let mut result = SerialToolRecipeList {
             install_revision: snapshot.revision,
             recipes: Vec::new(),
         };
-        if !eligible {
+        let Some(device) = device else {
             return Ok(result);
-        }
+        };
         let target = crate::node_runtime::current_node_target()?;
         let sources = super::NodePackageSources::new(store.clone());
         for package in snapshot.packages {
@@ -180,10 +181,11 @@ impl NodePackageInstaller {
                 }
             }
             for recipe in &manifest.contributes.tool_recipes {
-                if !manifest
-                    .permissions
-                    .external_tools
-                    .contains(&recipe.tool_id)
+                if !recipe.matches_serial_device(device)
+                    || !manifest
+                        .permissions
+                        .external_tools
+                        .contains(&recipe.tool_id)
                 {
                     continue;
                 }

@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.bossac",
+  "version": "0.1.0",
+  "displayName": "BOSSA · Arduino Due (Programming Port)",
+  "description": "Erase the entire 512 KiB flash, then program a raw binary on the Arduino Due Programming Port.",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE", "third-party/bossa/LICENSE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [
+    {
+      "name": "BOSSA",
+      "version": "1.9.1+g3532de82",
+      "path": "third-party/bossa/LICENSE",
+      "license": "BSD-3-Clause"
+    }
+  ],
+  "platformResources": [
+    {
+      "id": "bossac",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/bossac.exe",
+      "kind": "tool",
+      "version": "1.9.1+g3532de82"
+    }
+  ],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [],
+    "executionPurposes": ["firmware-flash"],
+    "externalTools": ["bossac"]
+  },
+  "contributes": {
+    "actions": [],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": [],
+    "toolRecipes": [
+      {
+        "id": "swb.reference.bossac.due-programming",
+        "toolId": "bossac",
+        "sectorSize": 524288,
+        "addressLimit": 524288,
+        "usbIds": [
+          {
+            "vid": 9025,
+            "pid": 61
+          },
+          {
+            "vid": 10755,
+            "pid": 61
+          }
+        ],
+        "probeArguments": ["--version"],
+        "probeOutputLine": "Basic Open Source SAM-BA Application (BOSSA) Version 1.9.1+g3532de82",
+        "writeArguments": [
+          {
+            "kind": "literal",
+            "value": "-p"
+          },
+          {
+            "kind": "serialPort"
+          },
+          {
+            "kind": "literal",
+            "value": "-U0"
+          },
+          {
+            "kind": "literal",
+            "value": "-a"
+          },
+          {
+            "kind": "literal",
+            "value": "-e"
+          },
+          {
+            "kind": "literal",
+            "value": "-w"
+          },
+          {
+            "kind": "literal",
+            "value": "-v"
+          },
+          {
+            "kind": "literal",
+            "value": "-b"
+          },
+          {
+            "kind": "literal",
+            "value": "-R"
+          },
+          {
+            "kind": "firmwareFileName"
+          }
+        ],
+        "progress": {
+          "kind": "delimitedPercent",
+          "prefix": "[",
+          "delimiter": "] "
+        },
+        "verifiedOutputLine": "Verify successful"
+      }
+    ]
+  },
+  "dataSchemaVersion": "1"
+}

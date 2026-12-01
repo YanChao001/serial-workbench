@@ -219,3 +219,138 @@ fn ascii_bar_reports_completed_segments_and_byte_verification_is_exact() {
         "8 bytes of flash verified"
     );
 }
+
+#[test]
+#[ignore = "requires a locally signed package built from the pinned upstream BOSSA commit"]
+fn official_bossac_probes_and_fails_cleanly_on_an_absent_port() {
+    use windows_sys::Win32::{
+        Foundation::{ERROR_FILE_NOT_FOUND, GetLastError},
+        Storage::FileSystem::QueryDosDeviceW,
+    };
+
+    let (mut prepared, profile) = prepare_reference(
+        "SWB_SIGNED_BOSSAC_ARCHIVE",
+        "SWB_SIGNED_BOSSAC_RECEIPT",
+        "bossac",
+        "swb.reference.bossac.due-programming",
+        &[0x01, 0x02, 0x03, 0xff],
+        0..524_288,
+    );
+    let receipt = prepared.receipt();
+    assert_eq!(receipt.tool_version, "1.9.1+g3532de82");
+    assert_eq!(receipt.byte_length, 4);
+    assert_eq!((receipt.erase_start, receipt.erase_end), (0, 524_288));
+    assert!(!receipt.process_started && !receipt.write_verified);
+
+    let store = Store::open(profile.path()).unwrap();
+    let mut device = due_programming_port();
+    let recipes = |device: Option<&DeviceFingerprint>| {
+        NodePackageInstaller::list_serial_tool_recipes(&store, device)
+            .unwrap()
+            .recipes
+    };
+    assert_eq!(recipes(Some(&device)).len(), 1);
+    assert!(prepared.matches_device(&device));
+    device.vid = Some(0x2a03);
+    assert_eq!(recipes(Some(&device)).len(), 1);
+    device.pid = Some(0x003e);
+    assert!(recipes(Some(&device)).is_empty());
+    assert!(!prepared.matches_device(&device));
+    device.pid = Some(0x003d);
+    device.evidence = serial_workbench_core::IdentityEvidence::Topology;
+    assert!(recipes(Some(&device)).is_empty());
+    assert!(recipes(None).is_empty());
+
+    let locator = "COM4294967295";
+    let name = locator.encode_utf16().chain([0]).collect::<Vec<_>>();
+    let mut paths = [0u16; 1024];
+    assert_eq!(
+        unsafe { QueryDosDeviceW(name.as_ptr(), paths.as_mut_ptr(), paths.len() as u32) },
+        0
+    );
+    assert_eq!(unsafe { GetLastError() }, ERROR_FILE_NOT_FOUND);
+    let mut progress = Vec::new();
+    let exit = prepared
+        .run(
+            locator,
+            Instant::now() + Duration::from_secs(30),
+            &AtomicBool::new(false),
+            |value| progress.push(value),
+        )
+        .unwrap();
+    assert_eq!(exit, 1);
+    let receipt = prepared.receipt();
+    assert!(receipt.process_started);
+    assert!(!receipt.write_verified);
+    assert_eq!(progress, [0]);
+    drop(prepared);
+}
+
+fn due_programming_port() -> DeviceFingerprint {
+    use serial_workbench_core::{DeviceTransportKind, IdentityEvidence};
+    DeviceFingerprint {
+        transport: DeviceTransportKind::Serial,
+        vid: Some(0x2341),
+        pid: Some(0x003d),
+        serial_number: Some("signed-tool-test-device".into()),
+        topology_path: None,
+        evidence: IdentityEvidence::SerialNumber,
+    }
+}
+
+#[test]
+fn delimited_percent_parses_bossa_progress_without_inventing_completion() {
+    let manifest = serial_workbench_core::parse_node_manifest(include_bytes!(
+        "../../../../../packages/plugin-sdk/examples/reference-bossac/manifest.json"
+    ))
+    .unwrap();
+    let recipe = &manifest.contributes.tool_recipes[0];
+    let syntax = &recipe.progress;
+    assert_eq!(
+        read_progress(
+            syntax,
+            b"[=======                       ] 25% (1/4 pages)",
+            0,
+            769
+        ),
+        Some(25)
+    );
+    assert_eq!(
+        read_progress(syntax, b"[==============================] 100%", 0, 769),
+        Some(99)
+    );
+    for invalid in [
+        b"[====== ] 25".as_slice(),
+        b"[====== ] 0250%",
+        b"[====== ] 25%error",
+        b"other [====== ] 25%",
+        b"[====== ] 101%",
+        b"[====== ] -1%",
+    ] {
+        assert_eq!(read_progress(syntax, invalid, 0, 769), None);
+    }
+    let supposed_success = verification_line(recipe, 769).unwrap();
+    assert_eq!(supposed_success, "Verify successful");
+    let mut outputs = Lines::default();
+    let mut values = Vec::new();
+    outputs.push(
+        b"Write 769 bytes to flash\r[=======                       ] 25",
+        |_| {},
+    );
+    assert_eq!(
+        read_progress(syntax, outputs.finish().unwrap(), 0, 769),
+        None
+    );
+    outputs.push(
+        b"% (1/4 pages)\r[==============================] 100% (4/4 pages)\r\nVerify successful\n",
+        |line| {
+            if let Some(percent) = read_progress(syntax, line, 0, 769) {
+                values.push(percent);
+            }
+            if line == supposed_success.as_bytes() {
+                values.push(100);
+            }
+        },
+    );
+    assert_eq!(values, [25, 99, 100]);
+}

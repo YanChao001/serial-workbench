@@ -305,6 +305,10 @@ impl SerialHandoff {
         &self.device.system_name
     }
 
+    pub(crate) fn fingerprint(&self) -> &DeviceFingerprint {
+        &self.device.fingerprint
+    }
+
     /// 关停后读取新鲜目录并核对身份，仍可能持有原生句柄时拒绝移交。
     pub fn begin_tool(&mut self, devices: &DeviceList) -> HostResult<String> {
         if self.phase != HandoffPhase::Reserved {

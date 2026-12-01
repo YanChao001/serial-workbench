@@ -176,6 +176,19 @@ impl ToolPlan {
         }
     }
 
+    fn check_device(&self, _device: &DeviceFingerprint) -> HostResult<()> {
+        #[cfg(windows)]
+        if let Self::Recipe(recipe) = self
+            && !recipe.matches_device(_device)
+        {
+            return Err(HostError::new(
+                "UNSUPPORTED_CAPABILITY",
+                "The device does not match the signed serial tool recipe",
+            ));
+        }
+        Ok(())
+    }
+
     fn receipt(&self) -> ToolReceipt {
         match self {
             Self::Legacy => ToolReceipt::default(),
@@ -222,9 +235,10 @@ impl TransmissionService {
         actor: &AuthenticatedActor,
         target: &Target,
     ) -> HostResult<SerialToolRecipeList> {
-        let eligible = self.devices.can_discover_tool_recipe(actor, target).await?;
+        let device = self.devices.tool_recipe_device(actor, target).await?;
         let store = self.devices.inner.store.clone();
-        blocking(move || NodePackageInstaller::list_serial_tool_recipes(&store, eligible)).await
+        blocking(move || NodePackageInstaller::list_serial_tool_recipes(&store, device.as_ref()))
+            .await
     }
 
     async fn prepare_tool(
@@ -281,6 +295,7 @@ impl TransmissionService {
             .reserve_native_tool(&accepted.actor, &accepted.call.target)
             .await?;
         tool.check_locator(handoff.initial_locator())?;
+        plan.check_device(handoff.fingerprint())?;
         if Instant::now() >= deadline {
             return Err(tool_deadline());
         }

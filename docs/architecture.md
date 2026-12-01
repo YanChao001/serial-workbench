@@ -413,6 +413,12 @@ AVRDUDE 8.2 的按需签名参考包声明 Windows x64、Arduino Uno（ATmega328
 
 签名参考包收录上游官方原始工具，受控执行直接启动该文件。配置由同目标的数据资源证明。按签名配方匹配官方管道进度条与独立读回结果。Windows dryrun 可以用官方程序和内存后端验证参数暂存、进度和校验。真实设备另验写入、读回、取消和交还，公开市场候选附发布许可与对应源码。 [外部工具契约](./contracts/node-extension-v0.md#外部工具与配方) · [AVRDUDE 官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2)
 
+### Windows BOSSA 串口单固件烧录（XFER-07）
+
+BOSSA 按需签名参考包的首个配方覆盖 Arduino Due（ATSAM3X8E）的 Programming Port。USB 桥在 1200 波特触发整片擦除和复位，串口身份保持稳定。配方只匹配有可靠序列号的 `2341:003d` 或 `2a03:003d`，在发现和实际交接时分别核对，继续使用 Host 的设备预约、精确身份、受监督进程和交还流程。Native USB 的端口重新枚举另按启动加载器资源验收。 [Arduino Due 板型配置](https://github.com/arduino/ArduinoCore-sam/blob/master/boards.txt#L1-L48) · [Arduino Due 串口复位](https://store.arduino.cc/products/arduino-due-without-headers)
+
+配方以 512 KiB Flash 作为一个完整擦除单元，限定零起始偏移和单个 raw BIN。短固件也必须确认完整擦除范围。固定参数在同一工具进程触发 1200 波特复位、按上游修复等待一秒，然后进行写入、独立校验和启动。选择含修复的上游提交构建 Windows amd64 CLI，并固定源码和程序摘要。签名包选择包内工作目录的短固件名，兼容 Windows 控制台的本地编码。真板核对复位时序、写后启动、失败取消与端口交还。 [上游复位等待](https://github.com/shumatech/BOSSA/commit/c704f9f2442bc49aa05c9f268637734d2c6712f0) · [签名配方](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
+
 ### 通用受控工具交接
 
 本节定义 AUTO-18 和 XFER-07 的通用设计。Windows 首版调用使用上节的固定配方。新调用采用已验签清单提供的同目标配方，见[签名配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。

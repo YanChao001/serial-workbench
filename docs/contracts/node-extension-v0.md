@@ -56,9 +56,11 @@ Rust 来源为 [`node_package.rs`](../../crates/core/src/node_package.rs)。包 
 
 Windows 本机控制调用可用 `session.toolHandoff` 启动已签名、安装、启用并获执行信任的串口工具。可选的 `contributes.toolRecipes` 由包的完整性清单签名覆盖，无需等待 Node 后台登记。配方 ID 使用包 ID 前缀，`toolId` 对应已声明并授权的 `platformResources` 工具。配方要求声明 `firmware-flash` 执行用途。
 
-配方提供单固件烧录的 `sectorSize`、`addressLimit`、离线探测参数与预期输出行、写入参数、进度和校验规则。`serialPort` 和 `firmwareFile` 各出现一次，数值 `offsetHex` 最多出现一次，省略时只接受零偏移。固件参数允许固定前后缀，供工具接收带格式的单个参数。原有内联配置可通过 `*_CFGFILE` 环境变量传递。也可声明 `configurationResource` 和一个 `configurationFile` 参数，引用同一已签名包内与工具目标一致的 `data` 资源，大小上限为 2 MiB。Host 将来源摘要复核后的独立副本交给工具，由签名配方选择配置方式。
+配方提供单固件的擦除单元 `sectorSize`、可用地址上限 `addressLimit`、离线探测参数与预期输出行、写入参数、进度和校验规则。执行整片擦除的工具应以完整容量作为一个擦除单元，并只允许零偏移。可选的 `usbIds` 声明 1 至 16 个非零、不重复的 `{vid,pid}`。声明后，只有同时匹配其中一对标识和可靠串口序列号的原生设备才会显示配方，并在交接前复核。旧配方沿用原有的原生串口资格规则。
 
-进度可读取行首十六进制地址、带百分号的数值或连续生成的 ASCII 进度条。进度条固定前缀和宽度，Host 按完整填充字符计数。完成回执要求工具零退出及独立的整行校验。`verifiedOutputLine` 匹配固定文本，`verifiedOutputBytes` 按暂存的原始字节数拼接前缀以及单数或复数后缀。每个配方只选一种校验规则，失败、取消和字节数不符均不能产生已校验回执。旧配方保留原有格式。
+写入参数包含一次 `serialPort` 和一个固件占位符。`firmwareFile` 支持固定前后缀和暂存绝对路径。`firmwareFileName` 提供在私有工作目录内解析的固定 ASCII 固件名，供依赖 Windows 本地编码的工具使用。`offsetHex` 最多出现一次，省略时只接受零偏移。原有内联配置通过 `*_CFGFILE` 传递。也可用 `configurationResource` 和一个 `configurationFile` 参数引用同包同目标的 `data` 资源，大小上限 2 MiB。Host 暂存经签名摘要核对的独立副本。
+
+进度可读取行首十六进制地址、带百分号的数值或连续生成的 ASCII 进度条。`delimitedPercent` 在固定行首与分隔符后读取百分比，可跟随页数等有界文字。ASCII 进度条按固定前缀和宽度计算连续填充字符。完成回执要求工具零退出及独立的整行校验。`verifiedOutputLine` 匹配固定文本。`verifiedOutputBytes` 根据实际暂存字节数匹配行首和单复数后缀。每个配方选一种校验规则，失败和取消保留进度及实际结果。
 
 新调用的 `recipe` 字段提交配方 ID、同控制客户端登记的固定固件引用、偏移和实际擦除范围。外层继续以安装 revision、包 ID 和归档摘要固定获准版本。Host 在释放端口前核对文件、暂存副本和探测结果，执行前再次核对安装及来源。旧 `esptool` 字段与回执保留。两个字段不能同时提交。工作台发现与面板按[接续设计](../architecture.md#通用受控工具交接)交付。首方内嵌归档和市场分发的区别见[产品分工](../architecture.md#宿主随包和市场插件)。
 

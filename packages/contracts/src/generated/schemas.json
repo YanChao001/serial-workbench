@@ -32934,6 +32934,17 @@
               },
               "required": ["kind", "prefix", "suffix"],
               "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "firmwareFileName",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
             }
           ]
         },
@@ -32978,6 +32989,23 @@
                 }
               },
               "required": ["kind", "prefix"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "delimiter": {
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "delimitedPercent",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "prefix", "delimiter"],
               "type": "object"
             },
             {
@@ -33038,6 +33066,12 @@
             "toolId": {
               "$ref": "#/definitions/Id"
             },
+            "usbIds": {
+              "items": {
+                "$ref": "#/definitions/NodeSerialToolUsbId"
+              },
+              "type": "array"
+            },
             "verifiedOutputBytes": {
               "$ref": "#/definitions/NodeSerialToolVerifiedBytes"
             },
@@ -33061,6 +33095,23 @@
             "writeArguments",
             "progress"
           ],
+          "type": "object"
+        },
+        "NodeSerialToolUsbId": {
+          "additionalProperties": false,
+          "properties": {
+            "pid": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "vid": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["vid", "pid"],
           "type": "object"
         },
         "NodeSerialToolVerifiedBytes": {
@@ -33797,6 +33848,17 @@
               },
               "required": ["kind", "prefix", "suffix"],
               "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "firmwareFileName",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
             }
           ]
         },
@@ -33841,6 +33903,23 @@
                 }
               },
               "required": ["kind", "prefix"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "delimiter": {
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "delimitedPercent",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "prefix", "delimiter"],
               "type": "object"
             },
             {
@@ -33901,6 +33980,12 @@
             "toolId": {
               "$ref": "#/definitions/Id"
             },
+            "usbIds": {
+              "items": {
+                "$ref": "#/definitions/NodeSerialToolUsbId"
+              },
+              "type": "array"
+            },
             "verifiedOutputBytes": {
               "$ref": "#/definitions/NodeSerialToolVerifiedBytes"
             },
@@ -33924,6 +34009,23 @@
             "writeArguments",
             "progress"
           ],
+          "type": "object"
+        },
+        "NodeSerialToolUsbId": {
+          "additionalProperties": false,
+          "properties": {
+            "pid": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "vid": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["vid", "pid"],
           "type": "object"
         },
         "NodeSerialToolVerifiedBytes": {
