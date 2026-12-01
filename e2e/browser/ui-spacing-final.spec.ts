@@ -3,7 +3,12 @@ import { defaults } from "./json-fixtures";
 import { expect, test, type Locator } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import type { WorkspaceDocument } from "@serial-workbench/contracts";
-import { validateSerialConfiguration } from "../../packages/contracts/src/generated/validators.mjs";
+import {
+  validateNodePackageManifest,
+  validateSerialConfiguration,
+} from "../../packages/contracts/src/generated/validators.mjs";
+import automationManifest from "../../packages/plugin-sdk/examples/reference-automation/builtin-manifest.json" with { type: "json" };
+import bundledAutomation from "../../crates/host/resources/node-packages/automation.json" with { type: "json" };
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -314,7 +319,7 @@ for (const sample of [
           toolbar: bar.className,
           colors: Array.from(
             bar.querySelectorAll(
-              '.workbench-icon-button:is([data-variant="ghost"], [data-variant="outline"], [data-variant="secondary"]), [data-slot="select-trigger"], [data-slot="toggle-group-item"][data-variant="outline"]',
+              '.workbench-icon-button:is([data-variant="ghost"], [data-variant="outline"], [data-variant="secondary"]), [data-slot="select-trigger"]',
             ),
           )
             .filter((control) => control.getClientRects().length > 0)
@@ -643,3 +648,144 @@ test("title and workbench menus share dimensions in a wide and compact window", 
   await finalEncoding.press("Escape");
   await expect(encoding).toBeFocused();
 });
+
+for (const sample of [
+  { language: "zh", theme: "light", width: 1120, height: 744 },
+  { language: "en", theme: "dark", width: 720, height: 540 },
+] as const) {
+  test(`segmented controls share appearance and keyboard selection (${sample.language}/${sample.theme})`, async ({
+    page,
+  }, info) => {
+    const messages = sample.language === "zh" ? zhCN : en;
+    await page.setViewportSize({ width: sample.width, height: sample.height });
+    if (!validateNodePackageManifest(automationManifest))
+      throw new Error("Invalid automation manifest");
+    const { source, keyId, publicKeySha256 } = bundledAutomation.sourceApproval;
+    const verifiedSource = { source, keyId, publicKeySha256 };
+    const archiveSha256 = bundledAutomation.archiveSha256;
+    await seedWorkbenchFixture(page, {
+      language: sample.language,
+      theme: sample.theme,
+      sidebarCollapsed: sample.language === "zh",
+      motion: "reduced",
+      backgroundIntensity: 0,
+      sharedSettings: { accent: "lime" },
+      plugin: {
+        archive: {
+          reference: {
+            kind: "file",
+            id: "automation",
+            hostId: "workbench-gui-host",
+          },
+          name: "automation.zip",
+          length: "4096",
+          mime: "application/zip",
+        },
+        installation: {
+          manifest: automationManifest,
+          archiveSha256,
+          verifiedSource,
+          enabled: true,
+          executionTrust: {
+            archiveSha256,
+            permissions: automationManifest.permissions,
+            verifiedSource,
+          },
+        },
+        initiallyInstalled: true,
+      },
+    });
+    async function appearance(group: Locator) {
+      await expect(group).toBeVisible();
+      await expect(group).toHaveClass(/\bui-segmented-control\b/);
+      const selected = group.locator(
+        '.ui-segmented-item:is([data-state="active"], [data-state="on"])',
+      );
+      await expect(selected).toHaveCount(1);
+      return group.evaluate((element) => {
+        const frame = getComputedStyle(element);
+        const item = getComputedStyle(
+          element.querySelector(
+            '.ui-segmented-item:is([data-state="active"], [data-state="on"])',
+          )!,
+        );
+        return {
+          height: frame.height,
+          borderRadius: frame.borderRadius,
+          border: getComputedStyle(element, "::before").borderTop,
+          surface: frame.backgroundColor,
+          active: item.backgroundColor,
+          inset: item.borderTopWidth,
+          clip: item.backgroundClip,
+          font: item.fontSize,
+        };
+      });
+    }
+    await page.goto("./#/");
+    const receive = page.locator(
+      ".workbench-receive-toolbar [data-slot=toggle-group]",
+    );
+    const send = page.locator(
+      ".workbench-compose-toolbar [data-slot=toggle-group]",
+    );
+    const baseline = await appearance(receive);
+    expect(baseline).toMatchObject({
+      height: "24px",
+      inset: "2px",
+      clip: "padding-box",
+    });
+    expect(baseline.active).not.toBe(baseline.surface);
+    expect(await appearance(send)).toEqual(baseline);
+    const hex = receive.getByRole("radio", { name: "HEX", exact: true });
+    await receive.getByRole("radio").first().press("ArrowRight");
+    await expect(hex).toBeFocused();
+    await expect(hex).toHaveCSS("outline-style", "solid");
+    await hex.press("Space");
+    await expect(hex).toBeChecked();
+    await expect(receive).toHaveCSS("height", "24px");
+    await hex.blur();
+    await page.screenshot({ path: info.outputPath("workbench-segmented.png") });
+
+    await page.goto("./#/plugins");
+    const tabs = page.getByRole("tablist", { name: messages["nav.plugins"] });
+    expect(await appearance(tabs)).toEqual(baseline);
+    await expect(
+      page.getByRole("tabpanel").locator("li > button").first(),
+    ).toBeVisible();
+    await page.screenshot({ path: info.outputPath("plugins-segmented.png") });
+    await tabs
+      .getByRole("tab", { name: messages["plugins.installed"] })
+      .press("ArrowRight");
+    const market = tabs.getByRole("tab", {
+      name: messages["plugins.market.title"],
+    });
+    await expect(market).toBeFocused();
+    await expect(market).toHaveAttribute("aria-selected", "true");
+
+    await page.goto("./#/settings");
+    const fontSize = page.locator(
+      "#settings-fontSize [data-slot=toggle-group]",
+    );
+    expect(await appearance(fontSize)).toEqual(baseline);
+    await page.screenshot({ path: info.outputPath("settings-segmented.png") });
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect
+      .poll(() =>
+        fontSize.evaluate((group) => {
+          const frame = getComputedStyle(group, "::before");
+          return [
+            frame.borderTopWidth,
+            frame.borderTopStyle,
+            frame.borderTopColor,
+          ];
+        }),
+      )
+      .toEqual([
+        "1px",
+        "solid",
+        await page.evaluate(() => getComputedStyle(document.body).color),
+      ]);
+    const selectedFont = fontSize.locator('[data-state="on"]');
+    await expect(selectedFont).toHaveCSS("forced-color-adjust", "none");
+  });
+}

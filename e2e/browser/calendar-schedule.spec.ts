@@ -102,7 +102,7 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
   });
   await openSession(page);
   const dialog = await openSchedule(page);
-  await dialog.getByRole("button", { name: "Repeat with cron" }).click();
+  await dialog.getByRole("radio", { name: "Repeat with cron" }).click();
   const expression = dialog.getByRole("textbox", { name: "Cron expression" });
   const timeZone = dialog.getByRole("textbox", { name: "IANA time zone" });
   await page.setViewportSize({ width: 1240, height: 800 });

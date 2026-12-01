@@ -154,7 +154,7 @@ try {
     destination.tool.locator(".workbench-experiment-context"),
   ).toContainText(fixture.destinationName);
   await destination.tool
-    .getByRole("button", { name: /^(Import package|导入实验包)$/ })
+    .getByRole("radio", { name: /^(Import package|导入实验包)$/ })
     .click();
   const [chooser] = await Promise.all([
     destination.page.waitForEvent("filechooser"),

@@ -257,7 +257,7 @@ function LibraryContent({
         {error ? <span role="alert">{labels.failure(error)}</span> : null}
       </WorkbenchNotice>
       <Tabs defaultValue="online" className="workbench-tool-pages">
-        <TabsList variant="line">
+        <TabsList>
           <TabsTrigger value="online">{labels.onlineDevices}</TabsTrigger>
           <TabsTrigger value="recent">{labels.recentConnections}</TabsTrigger>
           <TabsTrigger value="favorites">{labels.favorites}</TabsTrigger>

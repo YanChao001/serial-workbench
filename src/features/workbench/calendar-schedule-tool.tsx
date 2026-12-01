@@ -6,6 +6,7 @@ import {
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
 import { isRecord } from "@/lib/settings-model";
 import { nativeErrorText } from "@/lib/native-error";
@@ -301,30 +302,18 @@ export function CalendarScheduleTool({
         <p className="text-sm">{t("calendar.unavailable")}</p>
       ) : null}
       <fieldset className="grid min-w-0 gap-3" disabled={busy}>
-        <div
-          className="flex flex-wrap gap-2"
-          role="group"
+        <ToggleGroup
+          type="single"
           aria-label={t("calendar.mode")}
+          value={draft.mode}
+          disabled={busy}
+          onValueChange={(value) => {
+            if (value === "once" || value === "cron") update("mode", value);
+          }}
         >
-          <Button
-            type="button"
-            size="sm"
-            variant={draft.mode === "once" ? "secondary" : "outline"}
-            aria-pressed={draft.mode === "once"}
-            onClick={() => update("mode", "once")}
-          >
-            {t("calendar.once")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={draft.mode === "cron" ? "secondary" : "outline"}
-            aria-pressed={draft.mode === "cron"}
-            onClick={() => update("mode", "cron")}
-          >
-            {t("calendar.cron")}
-          </Button>
-        </div>
+          <ToggleGroupItem value="once">{t("calendar.once")}</ToggleGroupItem>
+          <ToggleGroupItem value="cron">{t("calendar.cron")}</ToggleGroupItem>
+        </ToggleGroup>
         {draft.mode === "cron" ? (
           <div className="grid min-w-0 gap-3 @min-[32rem]/calendar-form:grid-cols-2">
             <label className="grid min-w-0 content-start gap-1.5 text-sm">

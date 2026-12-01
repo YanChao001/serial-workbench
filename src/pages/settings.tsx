@@ -367,19 +367,18 @@ export default function Settings() {
             <ToggleGroup
               type="single"
               aria-label={t("settings.radius")}
-              size="sm"
               value={settings.radius}
               onValueChange={(value) => {
                 if (value) update({ radius: value as Radius });
               }}
             >
-              <ToggleGroupItem value="sharp" className="text-xs">
+              <ToggleGroupItem value="sharp">
                 {t("settings.radiusSharp")}
               </ToggleGroupItem>
-              <ToggleGroupItem value="soft" className="text-xs">
+              <ToggleGroupItem value="soft">
                 {t("settings.radiusSoft")}
               </ToggleGroupItem>
-              <ToggleGroupItem value="round" className="text-xs">
+              <ToggleGroupItem value="round">
                 {t("settings.radiusRound")}
               </ToggleGroupItem>
             </ToggleGroup>
@@ -419,19 +418,18 @@ export default function Settings() {
             <ToggleGroup
               type="single"
               aria-label={t("settings.fontSize")}
-              size="sm"
               value={settings.fontSize}
               onValueChange={(value) => {
                 if (value) update({ fontSize: value as FontSize });
               }}
             >
-              <ToggleGroupItem value="sm" className="text-xs">
+              <ToggleGroupItem value="sm">
                 {t("settings.fontSizeSm")}
               </ToggleGroupItem>
-              <ToggleGroupItem value="md" className="text-xs">
+              <ToggleGroupItem value="md">
                 {t("settings.fontSizeMd")}
               </ToggleGroupItem>
-              <ToggleGroupItem value="lg" className="text-xs">
+              <ToggleGroupItem value="lg">
                 {t("settings.fontSizeLg")}
               </ToggleGroupItem>
             </ToggleGroup>
@@ -445,16 +443,15 @@ export default function Settings() {
             <ToggleGroup
               type="single"
               aria-label={t("settings.motion")}
-              size="sm"
               value={settings.motion}
               onValueChange={(value) => {
                 if (value) update({ motion: value as "full" | "reduced" });
               }}
             >
-              <ToggleGroupItem value="full" className="text-xs">
+              <ToggleGroupItem value="full">
                 {t("settings.motionFull")}
               </ToggleGroupItem>
-              <ToggleGroupItem value="reduced" className="text-xs">
+              <ToggleGroupItem value="reduced">
                 {t("settings.motionReduced")}
               </ToggleGroupItem>
             </ToggleGroup>

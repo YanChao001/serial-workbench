@@ -1180,14 +1180,6 @@
   background: var(--surface-state-selected);
   border-color: var(--surface-control-border, var(--input));
 }
-:where([data-slot="tabs-list"][data-variant="line"]) {
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-:where([data-slot="tabs-trigger"])::after {
-  background: var(--foreground);
-}
 :where(
   [data-surface="control"][data-selected="true"],
   [data-surface="panel"][data-selected="true"]
@@ -1195,12 +1187,6 @@
   background: var(--surface-state-selected);
   color: var(--foreground);
   border-color: var(--surface-control-border, var(--input));
-}
-:where(
-  [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]
-) {
-  background: transparent;
-  border-color: transparent;
 }
 :where(.ui-toggle) {
   display: inline-flex;
@@ -1621,6 +1607,81 @@
   outline-offset: -1px;
   border-color: var(--ui-focus-color);
   box-shadow: var(--tw-shadow, none);
+}
+/* 页签和互斥切换共用外框。透明内边保留完整的点击区域。 */
+.ui-segmented-control {
+  --segmented-item-height: var(--control-small-height);
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  border-radius: var(--radius);
+  background: var(--control-background);
+  -webkit-backdrop-filter: blur(var(--surface-control-blur));
+  backdrop-filter: blur(var(--surface-control-blur));
+}
+.ui-segmented-control::before {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--surface-control-border, var(--input));
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+}
+.ui-segmented-control[data-orientation="vertical"] {
+  flex-flow: column nowrap;
+}
+.ui-segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-space-1);
+  min-block-size: var(--segmented-item-height);
+  min-inline-size: var(--segmented-item-height);
+  max-inline-size: 100%;
+  border: 2px solid transparent;
+  border-radius: inherit;
+  padding-inline: calc(var(--app-space-2) - 2px);
+  background: transparent padding-box;
+  color: var(--glass-muted-foreground);
+  font-size: var(--control-font-size);
+  line-height: var(--control-line-height);
+  font-weight: 500;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.ui-segmented-item:enabled:hover {
+  background-color: var(--surface-state-hover);
+  color: var(--foreground);
+}
+.ui-segmented-item:is([data-state="active"], [data-state="on"]) {
+  background-color: var(--surface-state-selected);
+  color: var(--foreground);
+}
+.ui-segmented-item:focus-visible {
+  outline: 1px solid var(--ui-focus-color);
+  outline-offset: -3px;
+}
+@media (forced-colors: active) {
+  .ui-segmented-control::before {
+    border-color: CanvasText;
+  }
+  .ui-segmented-item:is([data-state="active"], [data-state="on"]) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  .ui-segmented-item:focus-visible {
+    outline-color: Highlight;
+  }
+  .ui-segmented-item:is(
+      [data-state="active"],
+      [data-state="on"]
+    ):focus-visible {
+    outline-color: HighlightText;
+  }
 }
 :where(
   [data-slot="dropdown-menu-content"],

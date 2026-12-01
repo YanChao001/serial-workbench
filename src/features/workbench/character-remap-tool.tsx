@@ -200,9 +200,6 @@ export function CharacterRemapTool({
         type="single"
         value={direction}
         aria-label={t("characterRemap.direction")}
-        variant="outline"
-        size="sm"
-        spacing={0}
         onValueChange={(value) => {
           if (value === "rx" || value === "tx") setDirection(value);
         }}
@@ -361,9 +358,6 @@ export function CharacterRemapTool({
           type="single"
           value={draft.sample}
           aria-label={t("characterRemap.sample")}
-          variant="outline"
-          size="sm"
-          spacing={0}
           onValueChange={(value) => {
             if (value === "current" || value === "example")
               change({ sample: value });

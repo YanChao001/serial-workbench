@@ -52,10 +52,7 @@ export function FileTransferModes({
     return children;
   return (
     <Tabs defaultValue={deviceFiles ? initialMode : "raw"}>
-      <TabsList
-        aria-label={t("workbench.tools.transferOptions")}
-        className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:min-h-7 [&>[data-slot=tabs-trigger]]:flex-none"
-      >
+      <TabsList aria-label={t("workbench.tools.transferOptions")}>
         <TabsTrigger value="raw">{t("workbench.xmodem.raw")}</TabsTrigger>
         {protocol && <TabsTrigger value="xmodem">XMODEM</TabsTrigger>}
         {batch && <TabsTrigger value="ymodem">YMODEM</TabsTrigger>}
@@ -189,8 +186,6 @@ export function XmodemTransfer(props: FileProtocolProps) {
         <ToggleGroup
           type="single"
           aria-labelledby={id + "-direction"}
-          variant="outline"
-          spacing={0}
           value={direction}
           disabled={busy}
           onValueChange={(value) => {
@@ -247,8 +242,6 @@ export function XmodemTransfer(props: FileProtocolProps) {
           <ToggleGroup
             type="single"
             aria-labelledby={id + "-block"}
-            variant="outline"
-            spacing={0}
             value={blockBytes}
             disabled={busy}
             onValueChange={(value) => {
