@@ -221,7 +221,7 @@ export type WorkbenchLabels = {
   | "sending"
   | "holdSendHint"
   | "holdingSend"
-  | "holdSendWaitFailed"
+  | "sendWaitFailed"
   | "receipt"
   | "awaitingReceipt"
   | "previousPage"

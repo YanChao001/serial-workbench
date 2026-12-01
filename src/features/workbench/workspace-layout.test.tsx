@@ -599,8 +599,13 @@ it("connects an explicitly chosen replacement device in the existing workspace v
   );
   await act(async () => completeOpen?.());
   expect(screen.getAllByRole("tab")).toHaveLength(1);
-  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
-  await user.click(screen.getByRole("button", { name: "Send" }));
+  const send = screen.getByRole("button", { name: "Send" });
+  expect(send).toBeEnabled();
+  // jsdom 没有控件布局，发送手势仍需判断松手位置。
+  vi.spyOn(send, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 48, 88),
+  );
+  await user.click(send);
   expect(adapter.send).toHaveBeenCalledWith(
     expect.objectContaining({ sessionId: "session", sessionEpoch: "1" }),
     new TextEncoder().encode("retained draft"),
