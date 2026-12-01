@@ -91,8 +91,6 @@ function NamedFileTransfer(
         <ToggleGroup
           type="single"
           aria-labelledby={id + "-direction"}
-          variant="outline"
-          spacing={0}
           value={direction}
           disabled={busy}
           onValueChange={(value) => {

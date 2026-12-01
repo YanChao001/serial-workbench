@@ -435,8 +435,6 @@ export function DeviceFilesTool(
         </p>
         <ToggleGroup
           type="single"
-          size="sm"
-          spacing={1}
           value={mode}
           disabled={busy}
           aria-label={t("workbench.deviceFiles.tab")}

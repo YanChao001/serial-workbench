@@ -77,8 +77,6 @@ export function YmodemTransfer(props: FileProtocolProps) {
         <ToggleGroup
           type="single"
           aria-labelledby={id + "-direction"}
-          variant="outline"
-          spacing={0}
           value={direction}
           disabled={busy}
           onValueChange={(value) => {
@@ -177,8 +175,6 @@ export function YmodemTransfer(props: FileProtocolProps) {
             <ToggleGroup
               type="single"
               aria-labelledby={id + "-block"}
-              variant="outline"
-              spacing={0}
               value={blockBytes}
               disabled={busy}
               onValueChange={(value) => {

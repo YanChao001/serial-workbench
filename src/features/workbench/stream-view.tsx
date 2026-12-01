@@ -1616,9 +1616,6 @@ export function StreamView({
         <h2 className="sr-only">{labels.terminal}</h2>
         <ToggleGroup
           type="single"
-          size="sm"
-          variant="outline"
-          spacing={0}
           value={showMapped ? "mapped" : showAnsi ? "" : mode}
           aria-label={labels.terminal}
           onValueChange={(value) => {

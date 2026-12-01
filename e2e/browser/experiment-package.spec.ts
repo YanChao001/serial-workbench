@@ -149,7 +149,7 @@ for (const { width, height, columns, language, theme, dictionary } of [
       name: dictionary["workbench.experiment.title"],
     });
     await expect(
-      tool.getByRole("button", {
+      tool.getByRole("radio", {
         name: dictionary["workbench.experiment.export"],
       }),
     ).toBeFocused();
@@ -239,7 +239,7 @@ for (const { width, height, columns, language, theme, dictionary } of [
     ]);
 
     await tool
-      .getByRole("button", { name: dictionary["workbench.experiment.import"] })
+      .getByRole("radio", { name: dictionary["workbench.experiment.import"] })
       .click();
     const file = `Modbus-${"long-experiment-plan-".repeat(8)}.json`;
     await tool.locator('input[type="file"]').setInputFiles({

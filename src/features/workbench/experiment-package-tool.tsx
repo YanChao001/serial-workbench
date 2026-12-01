@@ -14,6 +14,7 @@ import type {
   WorkspaceDocumentResult,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import type { HostConnection } from "@/lib/host-client";
@@ -413,35 +414,24 @@ export function ExperimentPackageTool({
       aria-label={t("workbench.experiment.title")}
     >
       <div className="workbench-workspace-actions">
-        <Button
-          ref={first}
-          size="sm"
-          type="button"
-          variant={mode === "export" ? "secondary" : "ghost"}
-          aria-pressed={mode === "export"}
+        <ToggleGroup
+          type="single"
+          aria-label={t("workbench.experiment.title")}
+          value={mode}
           disabled={locked}
-          onClick={() => {
-            setMode("export");
+          onValueChange={(value) => {
+            if (value === "export" || value === "import") setMode(value);
             setError(undefined);
             setStatus(undefined);
           }}
         >
-          {t("workbench.experiment.export")}
-        </Button>
-        <Button
-          size="sm"
-          type="button"
-          variant={mode === "import" ? "secondary" : "ghost"}
-          aria-pressed={mode === "import"}
-          disabled={locked}
-          onClick={() => {
-            setMode("import");
-            setError(undefined);
-            setStatus(undefined);
-          }}
-        >
-          {t("workbench.experiment.import")}
-        </Button>
+          <ToggleGroupItem ref={first} value="export">
+            {t("workbench.experiment.export")}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="import">
+            {t("workbench.experiment.import")}
+          </ToggleGroupItem>
+        </ToggleGroup>
       </div>
       <div className="workbench-workspace-content" aria-busy={busy}>
         <p className="workbench-experiment-context">

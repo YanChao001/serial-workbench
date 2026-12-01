@@ -772,9 +772,6 @@ export function SendPanel({
         <ToggleGroup
           disabled={draftReadOnly}
           type="single"
-          size="sm"
-          variant="outline"
-          spacing={0}
           value={mode}
           aria-label={labels.sendMode}
           onValueChange={(value) => {

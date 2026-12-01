@@ -153,7 +153,12 @@
 [data-radix-popper-content-wrapper]:has(> .workbench-icon-tooltip) {
   pointer-events: none !important;
 }
-.workbench :is([data-slot="select-trigger"], [data-slot="toggle-group-item"]) {
+.workbench-toolbar .ui-segmented-control {
+  --segmented-item-height: var(--workbench-control-size);
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+.workbench [data-slot="select-trigger"] {
   height: var(--workbench-control-size);
   min-height: var(--workbench-control-size);
 }
