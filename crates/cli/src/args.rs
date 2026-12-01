@@ -162,6 +162,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                     "--out",
                     "--target-json",
                     "--params-json",
+                    "--firmware",
                     "--request-id",
                     "--request-context-json",
                     "--expected-revision",
@@ -565,6 +566,34 @@ fn invalid(message: impl Into<String>) -> HostError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dfu_register_parses_a_firmware_path_and_rejects_lan_routes() {
+        let parse_args = |args: &[&str]| parse(args.iter().map(OsString::from));
+        let valid = parse_args(&["dfu", "register", "--firmware", "firmware image.bin"])
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(valid.command, Command::UsbDfuRegister(path) if path == Path::new("firmware image.bin"))
+        );
+        assert!(parse_args(&["catalog", "--firmware", "firmware image.bin"]).is_err());
+        let Err(error) = parse_args(&[
+            "dfu",
+            "register",
+            "--firmware",
+            "firmware image.bin",
+            "--lan-peer",
+            "another-host",
+            "--lan-address",
+            "127.0.0.1:9000",
+        ]) else {
+            panic!("DFU registration must reject a LAN route");
+        };
+        assert_eq!(
+            error.message,
+            "Local user control commands do not accept a LAN route"
+        );
+    }
+
     use super::*;
     #[test]
     fn json_file_enforces_actual_byte_budget_and_accepts_boundary() {

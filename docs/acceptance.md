@@ -1722,6 +1722,8 @@ serial-workbench-cli --profile <隔离目录> dfu status <操作ID>
 serial-workbench-cli --profile <隔离目录> dfu cancel <操作ID>
 ```
 
+Windows x64 的同一隔离 profile 通过 CLI 固定文件登记、提交、按请求找回、按操作 ID 查询、同请求重试与取消入口。官方工具枚举到 0 个匹配目标。提交缺席目标后保留目标变化的终态，并在写入派发前拒绝。 [交付 PR #176](https://github.com/YanChao001/serial-workbench/pull/176)
+
 CLI 退出后可以继续查询。若受理回包丢失，用原上下文和 UUID 执行 `dfu status --request-id … --request-context-json …` 找回已接纳的操作。实机用独立测试板、备份数据及现有 USB 驱动，分别验证跨两种扇区大小的写入、摘要一致、缺席或换机、写入期间取消及再次枚举。保留操作终态、擦除范围、实际摘要与设备选择器。工作台交互、真实板卡、其他适用平台和市场发行另行登记。
 
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
