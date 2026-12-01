@@ -168,8 +168,7 @@ const option = (label) => byText("*[@role='option']", label);
 async function recipes(expected) {
   await recipeSelect().waitForDisplayed();
   await recipeSelect().click();
-  const options = await $$("[role='option']");
-  const actual = await Promise.all(options.map((item) => item.getText()));
+  const actual = await $$("[role='option']").map((item) => item.getText());
   assert.deepEqual(actual.sort(), [...expected].sort());
   await browser.keys(Key.Escape);
   return actual;
