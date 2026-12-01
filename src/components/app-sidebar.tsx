@@ -203,7 +203,7 @@ export function AppSidebar({
                     <NavLink
                       to={path}
                       end={exact}
-                      className="app-sidebar-link flex items-center gap-2 overflow-hidden rounded-lg text-sm"
+                      className="app-sidebar-link flex items-center gap-(--app-toolbar-inset) overflow-hidden rounded-lg text-sm"
                       onPointerEnter={() => schedulePreload(preload)}
                       onPointerMove={(event) =>
                         trackTooltip(path, event.currentTarget)
@@ -253,7 +253,7 @@ export function AppSidebar({
                     to={path}
                     end={exact}
                     aria-label={label ?? t(labelKey)}
-                    className="app-sidebar-link flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-lg text-sm"
+                    className="app-sidebar-link flex min-w-0 flex-1 items-center gap-(--app-toolbar-inset) overflow-hidden rounded-lg text-sm"
                     onPointerEnter={() => schedulePreload(preload)}
                     onPointerMove={(event) =>
                       trackTooltip(path, event.currentTarget)

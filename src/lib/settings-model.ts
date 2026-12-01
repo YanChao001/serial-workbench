@@ -18,10 +18,14 @@ import {
   parseAnsiScrollbackLines,
   DEFAULT_ANSI_SCROLLBACK_LINES,
   readInitialClientPreferences,
+  SIDEBAR_MIN_WIDTH,
+  SIDEBAR_MAX_WIDTH,
   type ClientPreferences,
 } from "./client-settings";
 export {
   DEFAULT_CLIENT_PREFERENCES,
+  SIDEBAR_MIN_WIDTH,
+  SIDEBAR_MAX_WIDTH,
   type ClientPreferences,
 } from "./client-settings";
 export { LANGUAGES, type Language } from "@/i18n/registry";
@@ -38,8 +42,6 @@ export const MOTIONS = ["full", "reduced"] as const;
 export const THEMES = ["light", "dark", "system"] as const;
 export const WINDOW_POSITIONS = ["remember", "center"] as const;
 export const NETWORK_MODES = ["system", "direct"] as const;
-export const SIDEBAR_MIN_WIDTH = 180;
-export const SIDEBAR_MAX_WIDTH = 360;
 export const SIDEBAR_DEFAULT_WIDTH = DEFAULT_CLIENT_PREFERENCES.sidebarWidth;
 export const SETTINGS_VERSION = "0.1";
 export const STORAGE_KEY = `${APP_CONFIG.browserStorageNamespace}:preview-settings-v0`;

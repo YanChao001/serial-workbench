@@ -416,7 +416,15 @@ test("compact shell aligns the expanded sidebar, title menus and settings", asyn
   await seedWorkbenchFixture(page, { theme: "dark", sidebarCollapsed: false });
   await page.goto("./#/");
   const sidebar = page.locator(".app-sidebar");
-  await expect(sidebar).toHaveCSS("width", "184px");
+  await expect(sidebar).toHaveCSS("width", "144px");
+  const workbenchLabel = sidebar
+    .getByRole("link", { name: en["nav.overview"], exact: true })
+    .locator(".app-sidebar-label");
+  await expect
+    .poll(() =>
+      workbenchLabel.evaluate((label) => label.scrollWidth - label.clientWidth),
+    )
+    .toBeLessThanOrEqual(1);
   await expect(
     sidebar.getByRole("link", { name: en["nav.plugins"], exact: true }),
   ).toHaveCSS("font-size", "13px");
@@ -447,10 +455,20 @@ test("compact shell aligns the expanded sidebar, title menus and settings", asyn
   ).toHaveCSS("font-size", "20px");
   const content = page.locator(".app-page-content");
   await expect(content).toHaveCSS("padding-inline-start", "12px");
+  const widthSetting = settings.getByRole("slider", {
+    name: en["settings.sidebarWidth"],
+    exact: true,
+  });
+  await expect(widthSetting).toHaveAttribute("min", "120");
   await page.screenshot({
     path: info.outputPath("compact-settings-wide.png"),
     animations: "disabled",
   });
+
+  await widthSetting.focus();
+  await widthSetting.press("Home");
+  await expect(widthSetting).toHaveValue("120");
+  await expect(sidebar).toHaveCSS("width", "120px");
 
   await page.setViewportSize({ width: 410, height: 460 });
   await sidebar
@@ -466,5 +484,43 @@ test("compact shell aligns the expanded sidebar, title menus and settings", asyn
   await page.screenshot({
     path: info.outputPath("compact-settings-narrow.png"),
     animations: "disabled",
+  });
+});
+
+test.describe("compact sidebar at 125% scaling", () => {
+  test.use({ deviceScaleFactor: 1.25 });
+
+  test("resets an old saved workspace width to the compact default", async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1120, height: 740 });
+    await seedWorkbenchFixture(page, {
+      language: "zh",
+      theme: "dark",
+      sidebarCollapsed: false,
+      workspace: {
+        ...defaults.workspace,
+        layout: { ...defaults.workspace.layout, sidebarWidth: 224 },
+      },
+    });
+    await page.goto("./#/");
+    const sidebar = page.locator(".app-sidebar");
+    const resizeHandle = sidebar.getByRole("separator", {
+      name: zhCN["layout.resizeSidebar"],
+    });
+    await expect(sidebar).toHaveCSS("width", "224px");
+    await resizeHandle.press("Enter");
+    await expect(sidebar).toHaveCSS("width", "144px");
+    await expect(page.locator(".app-main")).toHaveCSS(
+      "inset-inline-start",
+      "144px",
+    );
+    await expect(
+      sidebar.getByRole("link", { name: zhCN["nav.overview"], exact: true }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("sidebar-144-at-125.png"),
+      animations: "disabled",
+    });
   });
 });

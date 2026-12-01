@@ -6,7 +6,7 @@ use specta::Type;
 mod configuration;
 pub use configuration::*;
 
-pub const DEFAULT_SIDEBAR_WIDTH: u16 = 184;
+pub const DEFAULT_SIDEBAR_WIDTH: u16 = 144;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

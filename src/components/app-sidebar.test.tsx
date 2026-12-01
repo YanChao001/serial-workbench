@@ -137,7 +137,7 @@ describe("persisted application sidebar", () => {
     write.mockClear();
     fireEvent.keyDown(separator, { key: "ArrowLeft" });
     expect(write).not.toHaveBeenCalled();
-    expect(separator).toHaveAttribute("aria-valuenow", "180");
+    expect(separator).toHaveAttribute("aria-valuenow", "120");
     fireEvent.keyDown(separator, { key: "Enter" });
     expect(separator).toHaveAttribute(
       "aria-valuenow",
@@ -413,10 +413,12 @@ describe("persisted application sidebar", () => {
       clientX: SIDEBAR_DEFAULT_WIDTH,
     });
     expect(sidebar).toHaveAttribute("data-resizing", "true");
-    fireEvent.pointerMove(separator, { pointerId: 2, clientX: 224 });
-    expect(sidebar).toHaveStyle({ width: "224px" });
-    fireEvent.pointerMove(separator, { pointerId: 2, clientX: 244 });
-    expect(sidebar).toHaveStyle({ width: "244px" });
+    const firstPreview = SIDEBAR_DEFAULT_WIDTH + 40;
+    const savedWidth = SIDEBAR_DEFAULT_WIDTH + 60;
+    fireEvent.pointerMove(separator, { pointerId: 2, clientX: firstPreview });
+    expect(sidebar).toHaveStyle({ width: firstPreview + "px" });
+    fireEvent.pointerMove(separator, { pointerId: 2, clientX: savedWidth });
+    expect(sidebar).toHaveStyle({ width: savedWidth + "px" });
     expect(write).not.toHaveBeenCalled();
     expect(
       browserClientStateStore().read().state.preferences.sidebarWidth,
@@ -427,17 +429,28 @@ describe("persisted application sidebar", () => {
     await waitFor(() => expect(write).toHaveBeenCalledOnce());
     expect(
       browserClientStateStore().read().state.preferences.sidebarWidth,
-    ).toBe(244);
+    ).toBe(savedWidth);
 
     write.mockClear();
-    fireEvent.pointerDown(separator, { button: 0, pointerId: 3, clientX: 244 });
-    fireEvent.pointerMove(separator, { pointerId: 3, clientX: 304 });
-    expect(sidebar).toHaveStyle({ width: "304px" });
+    fireEvent.pointerDown(separator, {
+      button: 0,
+      pointerId: 3,
+      clientX: savedWidth,
+    });
+    fireEvent.pointerMove(separator, {
+      pointerId: 3,
+      clientX: savedWidth + 60,
+    });
+    expect(sidebar).toHaveStyle({ width: savedWidth + 60 + "px" });
     fireEvent.pointerCancel(separator, { pointerId: 3 });
-    expect(sidebar).toHaveStyle({ width: "244px" });
+    expect(sidebar).toHaveStyle({ width: savedWidth + "px" });
     expect(write).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(separator, { button: 0, pointerId: 4, clientX: 244 });
+    fireEvent.pointerDown(separator, {
+      button: 0,
+      pointerId: 4,
+      clientX: savedWidth,
+    });
     fireEvent.pointerMove(separator, { pointerId: 4, clientX: 900 });
     expect(sidebar).toHaveStyle({ width: "360px" });
     fireEvent.lostPointerCapture(separator, { pointerId: 4 });
