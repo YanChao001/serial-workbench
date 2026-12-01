@@ -1659,6 +1659,8 @@ cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --
 
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
+交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)
+
 无头 Chromium 使用两种配方摘要模拟桌面命令，从实际文件传输菜单进入烧录页签。核对宽窗英文的范围确认与验证回执，窄窗中文的长文件名、取消和串口交还。核对未对齐的偏移禁用提交、确认层初始焦点为取消，以及关闭面板或丢失接纳回执后仍用原请求 ID 查询终态。测试截图位于 `artifacts/browser-firmware-recipes-final`。 [宽窄设计](./ui-design.md#固件烧录工作台宽窄草稿)
 
 ```sh

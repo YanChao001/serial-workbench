@@ -24,7 +24,7 @@
 | 2. 首发核心链路                  | 已有 Host RPC、串口、工作区、录制与多入口证据。仍有部分功能和适用平台待软件复验。                     | 先对照首发候选及 T01、T03、T05、T08、T13、T14 定位剩余实现和失败路径。以实际证据更新账本，性能专项的 Windows 百万行证据可复用。 |
 | 3. 按需扩展和发行                | 市场、TLS、学习模式、离线分析及文件传输各已有部分交付。部分硬件、隔离系统、时段及正式发布条件待具备。 | 按插件能力分批推进，保留器材、测试系统和签名条件。发行候选执行完整适用门禁。                                                    |
 
-XFER-07 已接通桌面配方发现与确认。接续原生桌面的双签名包复验。Windows Host 配方交付见 [PR #170](https://github.com/YanChao001/serial-workbench/pull/170)。Windows Host 和无头桌面的通过范围见[工作台烧录验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)与[签名串口配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。其他项目的已验范围和外部条件沿用各自专项。 [烧录架构](./architecture.md#通用受控工具交接) · [esptool 专项](./acceptance.md#windows-esptool-单固件烧录xfer-07) · [验收边界](#验收边界与未决问题)
+XFER-07 已接通桌面配方发现与确认。接续原生桌面的双签名包复验。 [桌面 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)Windows Host 配方交付见 [PR #170](https://github.com/YanChao001/serial-workbench/pull/170)。Windows Host 和无头桌面的通过范围见[工作台烧录验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)与[签名串口配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。其他项目的已验范围和外部条件沿用各自专项。 [烧录架构](./architecture.md#通用受控工具交接) · [esptool 专项](./acceptance.md#windows-esptool-单固件烧录xfer-07) · [验收边界](#验收边界与未决问题)
 
 账本的 `in-progress` 用于统计未完成验收的纳入项。排期时逐项记录是**待实现**、**待软件复验**，还是**待外部条件**，并写明已有证据、当前阻塞和可恢复的下一步。真实硬件和发行各自登记适用性；首次安排验收时核对不适用项。局部验收、跨平台通过与正式发行分别引用实际收据。
 
