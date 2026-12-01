@@ -1702,6 +1702,8 @@ cargo test --locked -p serial-workbench-host --lib official_dfu_util_query_uses_
 
 本机操作者也可使用 `serial-workbench-cli --profile <绝对目录> dfu targets --params-json <参数文件> --json` 复查发现结果。参数按 `UsbDfuTargetsParams` 填入已安装包的 ID、安装 revision、归档摘要、`toolId` 和 `probeId`。参考包的工具和探测 ID 分别为 `dfu-util` 与 `swb.reference.dfu-util.stm32-rom`。命令沿用当前 profile 的本机控制凭据。
 
+Windows 本机实测签名包通过版本和空列表核对，并以同一入口验证实际权限、旧 revision、未知探测和来源撤销。程序归档和输入签名摘要见交付记录。 [交付 PR #175](https://github.com/YanChao001/serial-workbench/pull/175)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)
