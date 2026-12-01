@@ -9,13 +9,29 @@ use std::{
 };
 
 fn main() -> ExitCode {
-    let mut args = std::env::args_os().skip(1);
-    if !args
-        .next()
-        .is_some_and(|arg| arg == env!("SWB_TOOL_HANDOFF_PROBE_LOCATOR"))
-        || args.next().is_some()
-    {
-        return ExitCode::from(2);
+    let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    let locator = env!("SWB_TOOL_HANDOFF_PROBE_LOCATOR");
+    let mut firmware = None;
+    match args.as_slice() {
+        [first] if first == "identify" => {
+            println!("fixture version 1.0.0");
+            return ExitCode::SUCCESS;
+        }
+        [port] if port == locator => {}
+        [operation, port, offset, input] if operation == "program" && port == locator && offset == "0x100" => {
+            let Some(path) = input.to_str().and_then(|value| value.strip_prefix("image=")) else {
+                return ExitCode::from(2);
+            };
+            let path = Path::new(path);
+            if !path.is_absolute() || path.file_name().is_none_or(|name| name != "firmware.bin") {
+                return ExitCode::from(2);
+            }
+            firmware = fs::read(path).ok();
+            if !matches!(firmware.as_deref(), Some([1, 2, 3] | [1, 2, 4] | [1, 2, 5])) {
+                return ExitCode::from(2);
+            }
+        }
+        _ => return ExitCode::from(2),
     }
     let directory = Path::new(env!("SWB_TOOL_HANDOFF_PROBE_DIRECTORY"));
     let Ok(device) = OpenOptions::new()
@@ -26,6 +42,9 @@ fn main() -> ExitCode {
     else {
         return ExitCode::from(3);
     };
+    if firmware.is_some() {
+        println!("Programmed 50%");
+    }
     let entered = directory.join("tool-entered");
     let pending = directory.join("tool-entered.tmp");
     if fs::write(&pending, process::id().to_string())
@@ -45,6 +64,11 @@ fn main() -> ExitCode {
     drop(device);
     if fs::File::create(directory.join("tool-exited")).is_err() {
         return ExitCode::from(6);
+    }
+    match firmware.as_deref() {
+        Some([1, 2, 3]) => println!("Fixture readback verified"),
+        Some([1, 2, 4]) => return ExitCode::from(7),
+        _ => {}
     }
     ExitCode::SUCCESS
 }

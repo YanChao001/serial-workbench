@@ -270,6 +270,122 @@ pub struct NodePackageContributions {
     pub views: Vec<NodePackageView>,
     pub themes: Vec<NodePackageTheme>,
     pub configuration: Vec<ActionSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub tool_recipes: Vec<NodeSerialToolRecipe>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeSerialToolRecipe {
+    pub id: Id,
+    pub tool_id: Id,
+    pub sector_size: u32,
+    pub address_limit: u32,
+    pub probe_arguments: Vec<String>,
+    pub probe_output_line: String,
+    pub write_arguments: Vec<NodeSerialToolArgument>,
+    pub progress: NodeSerialToolProgress,
+    pub verified_output_line: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "NodeSerialToolConfiguration")]
+    #[specta(type = NodeSerialToolConfiguration, optional)]
+    pub configuration: Option<NodeSerialToolConfiguration>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum NodeSerialToolArgument {
+    Literal { value: String },
+    SerialPort,
+    OffsetHex,
+    FirmwareFile { prefix: String, suffix: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum NodeSerialToolProgress {
+    HexAddress { prefix: String },
+    Percent { prefix: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeSerialToolConfiguration {
+    pub environment_variable: String,
+    pub content: String,
+}
+
+impl NodeSerialToolRecipe {
+    fn validate(&self) -> HostResult<()> {
+        let valid_text = |value: &str, max: usize| {
+            !value.trim().is_empty() && value.len() <= max && !value.chars().any(char::is_control)
+        };
+        if !self.sector_size.is_power_of_two()
+            || self.address_limit == 0
+            || self.address_limit > 128 * 1024 * 1024
+            || !self.address_limit.is_multiple_of(self.sector_size)
+            || self.probe_arguments.is_empty()
+            || self.probe_arguments.len() > 16
+            || self.probe_arguments.iter().any(|arg| !valid_text(arg, 256))
+            || !valid_text(&self.probe_output_line, 1024)
+            || !valid_text(&self.verified_output_line, 1024)
+            || self.write_arguments.len() > 32
+        {
+            return Err(invalid_metadata());
+        }
+        let prefix = match &self.progress {
+            NodeSerialToolProgress::HexAddress { prefix }
+            | NodeSerialToolProgress::Percent { prefix } => prefix,
+        };
+        if !valid_text(prefix, 128) {
+            return Err(invalid_metadata());
+        }
+
+        let mut ports = 0;
+        let mut offsets = 0;
+        let mut files = 0;
+        for arg in &self.write_arguments {
+            match arg {
+                NodeSerialToolArgument::Literal { value } if valid_text(value, 256) => {}
+                NodeSerialToolArgument::SerialPort => ports += 1,
+                NodeSerialToolArgument::OffsetHex => offsets += 1,
+                NodeSerialToolArgument::FirmwareFile { prefix, suffix }
+                    if [prefix, suffix]
+                        .into_iter()
+                        .all(|part| part.len() <= 64 && !part.chars().any(char::is_control)) =>
+                {
+                    files += 1
+                }
+                _ => return Err(invalid_metadata()),
+            }
+        }
+        if ports != 1 || files != 1 || offsets > 1 {
+            return Err(invalid_metadata());
+        }
+
+        if let Some(config) = &self.configuration
+            && (config.content.len() > 4096
+                || config.content.contains('\0')
+                || !config
+                    .environment_variable
+                    .strip_suffix("_CFGFILE")
+                    .is_some_and(|name| {
+                        !name.is_empty()
+                            && name.len() <= 48
+                            && name.bytes().all(|byte| {
+                                byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_'
+                            })
+                    }))
+        {
+            return Err(invalid_metadata());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -618,6 +734,22 @@ impl NodePackageManifest {
             (&self.contributes.parsers, Some(ActionKind::Action)),
             (&self.contributes.configuration, None),
         ];
+        if self.contributes.tool_recipes.len() > 16 {
+            return Err(invalid_metadata());
+        }
+        for recipe in &self.contributes.tool_recipes {
+            declare(&recipe.id)?;
+            if !self.permissions.external_tools.contains(&recipe.tool_id)
+                || !self
+                    .permissions
+                    .execution_purposes
+                    .iter()
+                    .any(|purpose| purpose == "firmware-flash")
+            {
+                return Err(invalid_metadata());
+            }
+            recipe.validate()?;
+        }
         let mut actions = HashMap::new();
         for (specs, expected_kind) in groups {
             for spec in specs {

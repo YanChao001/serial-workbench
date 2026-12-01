@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.esptool",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Espressif Firmware Flash",
-  "description": "Run the fixed Windows esptool firmware recipe through the Host serial handoff.",
+  "description": "Flash one Espressif firmware image through the signed Windows serial tool recipe.",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
   "hostProtocolVersion": "0.1",
@@ -39,7 +39,55 @@
     "parsers": [],
     "views": [],
     "themes": [],
-    "configuration": []
+    "configuration": [],
+    "toolRecipes": [
+      {
+        "id": "swb.reference.esptool.single-image",
+        "toolId": "esptool",
+        "sectorSize": 4096,
+        "addressLimit": 134217728,
+        "probeArguments": ["version"],
+        "probeOutputLine": "5.7.0",
+        "writeArguments": [
+          {
+            "kind": "literal",
+            "value": "--chip"
+          },
+          {
+            "kind": "literal",
+            "value": "auto"
+          },
+          {
+            "kind": "literal",
+            "value": "--port"
+          },
+          {
+            "kind": "serialPort"
+          },
+          {
+            "kind": "literal",
+            "value": "write-flash"
+          },
+          {
+            "kind": "offsetHex"
+          },
+          {
+            "kind": "firmwareFile",
+            "prefix": "",
+            "suffix": ""
+          }
+        ],
+        "progress": {
+          "kind": "hexAddress",
+          "prefix": "Writing at 0x"
+        },
+        "verifiedOutputLine": "Hash of data verified.",
+        "configuration": {
+          "environmentVariable": "ESPTOOL_CFGFILE",
+          "content": "[esptool]\n"
+        }
+      }
+    ]
   },
   "dataSchemaVersion": "1"
 }

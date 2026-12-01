@@ -1,4 +1,6 @@
 use super::{NodePackageInstaller, NodePackageLimits, VerifiedNodeInstallation, failure};
+#[cfg(windows)]
+use serial_workbench_core::NodeSerialToolRecipe;
 use serial_workbench_core::{
     Digest, HostResult, Id, NodePackageFile, NodePackageId, NodePackageResourceKind, U64,
 };
@@ -13,6 +15,10 @@ pub(crate) struct VerifiedExternalTool {
     _installation: VerifiedNodeInstallation,
     path: PathBuf,
     file: NodePackageFile,
+    #[cfg(windows)]
+    version: String,
+    #[cfg(windows)]
+    recipes: Vec<NodeSerialToolRecipe>,
 }
 
 impl VerifiedExternalTool {
@@ -22,6 +28,16 @@ impl VerifiedExternalTool {
 
     pub(crate) fn size(&self) -> U64 {
         self.file.size
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn version(&self) -> &str {
+        &self.version
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn recipes(&self) -> &[NodeSerialToolRecipe] {
+        &self.recipes
     }
 
     pub(crate) fn sha256(&self) -> &Digest {
@@ -140,10 +156,25 @@ impl NodePackageInstaller {
             .ok_or_else(|| super::installed::integrity("externalToolFile"))?
             .clone();
         let path = installation.code_directory().join(resource.path.as_str());
+        #[cfg(windows)]
+        let version = resource.version.clone();
+        #[cfg(windows)]
+        let recipes = package
+            .manifest
+            .contributes
+            .tool_recipes
+            .iter()
+            .filter(|recipe| &recipe.tool_id == tool_id)
+            .cloned()
+            .collect();
         Ok(VerifiedExternalTool {
             _installation: installation,
             path,
             file,
+            #[cfg(windows)]
+            version,
+            #[cfg(windows)]
+            recipes,
         })
     }
 }

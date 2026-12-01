@@ -2601,6 +2601,77 @@
           ],
           "type": "object"
         },
+        "SerialToolRecipeResult": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "processStarted": {
+              "type": "boolean"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "reopenErrorCode": {
+              "type": "string"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "packageId",
+            "archiveSha256",
+            "recipeId",
+            "toolId",
+            "toolVersion",
+            "sourceRef",
+            "firmwareSha256",
+            "offset",
+            "byteLength",
+            "eraseStart",
+            "eraseEnd",
+            "processStarted",
+            "writeVerified"
+          ],
+          "type": "object"
+        },
         "SessionSnapshot": {
           "additionalProperties": false,
           "properties": {
@@ -3030,6 +3101,9 @@
             },
             "ownershipUnconfirmed": {
               "type": "boolean"
+            },
+            "recipe": {
+              "$ref": "#/definitions/SerialToolRecipeResult"
             },
             "reopened": {
               "$ref": "#/definitions/OpenResult"
@@ -28557,6 +28631,77 @@
           ],
           "type": "object"
         },
+        "SerialToolRecipeResult": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "processStarted": {
+              "type": "boolean"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "reopenErrorCode": {
+              "type": "string"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "packageId",
+            "archiveSha256",
+            "recipeId",
+            "toolId",
+            "toolVersion",
+            "sourceRef",
+            "firmwareSha256",
+            "offset",
+            "byteLength",
+            "eraseStart",
+            "eraseEnd",
+            "processStarted",
+            "writeVerified"
+          ],
+          "type": "object"
+        },
         "SessionInputs": {
           "additionalProperties": false,
           "description": "owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。",
@@ -29339,6 +29484,9 @@
             },
             "ownershipUnconfirmed": {
               "type": "boolean"
+            },
+            "recipe": {
+              "$ref": "#/definitions/SerialToolRecipeResult"
             },
             "reopened": {
               "$ref": "#/definitions/OpenResult"
@@ -32349,6 +32497,12 @@
               },
               "type": "array"
             },
+            "toolRecipes": {
+              "items": {
+                "$ref": "#/definitions/NodeSerialToolRecipe"
+              },
+              "type": "array"
+            },
             "transports": {
               "items": {
                 "$ref": "#/definitions/ActionSpec"
@@ -32620,6 +32774,165 @@
             }
           },
           "required": ["entry"],
+          "type": "object"
+        },
+        "NodeSerialToolArgument": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "literal",
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "serialPort",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "offsetHex",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "firmwareFile",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                },
+                "suffix": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "prefix", "suffix"],
+              "type": "object"
+            }
+          ]
+        },
+        "NodeSerialToolConfiguration": {
+          "additionalProperties": false,
+          "properties": {
+            "content": {
+              "type": "string"
+            },
+            "environmentVariable": {
+              "type": "string"
+            }
+          },
+          "required": ["environmentVariable", "content"],
+          "type": "object"
+        },
+        "NodeSerialToolProgress": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "hexAddress",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "prefix"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "percent",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "prefix"],
+              "type": "object"
+            }
+          ]
+        },
+        "NodeSerialToolRecipe": {
+          "additionalProperties": false,
+          "properties": {
+            "addressLimit": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "$ref": "#/definitions/NodeSerialToolConfiguration"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "probeArguments": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "probeOutputLine": {
+              "type": "string"
+            },
+            "progress": {
+              "$ref": "#/definitions/NodeSerialToolProgress"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "verifiedOutputLine": {
+              "type": "string"
+            },
+            "writeArguments": {
+              "items": {
+                "$ref": "#/definitions/NodeSerialToolArgument"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "toolId",
+            "sectorSize",
+            "addressLimit",
+            "probeArguments",
+            "probeOutputLine",
+            "writeArguments",
+            "progress",
+            "verifiedOutputLine"
+          ],
           "type": "object"
         },
         "ObjectRef": {
@@ -33083,6 +33396,12 @@
               },
               "type": "array"
             },
+            "toolRecipes": {
+              "items": {
+                "$ref": "#/definitions/NodeSerialToolRecipe"
+              },
+              "type": "array"
+            },
             "transports": {
               "items": {
                 "$ref": "#/definitions/ActionSpec"
@@ -33267,6 +33586,165 @@
             }
           },
           "required": ["entry"],
+          "type": "object"
+        },
+        "NodeSerialToolArgument": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "literal",
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "serialPort",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "offsetHex",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "firmwareFile",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                },
+                "suffix": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "prefix", "suffix"],
+              "type": "object"
+            }
+          ]
+        },
+        "NodeSerialToolConfiguration": {
+          "additionalProperties": false,
+          "properties": {
+            "content": {
+              "type": "string"
+            },
+            "environmentVariable": {
+              "type": "string"
+            }
+          },
+          "required": ["environmentVariable", "content"],
+          "type": "object"
+        },
+        "NodeSerialToolProgress": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "hexAddress",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "prefix"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "percent",
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "prefix"],
+              "type": "object"
+            }
+          ]
+        },
+        "NodeSerialToolRecipe": {
+          "additionalProperties": false,
+          "properties": {
+            "addressLimit": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "$ref": "#/definitions/NodeSerialToolConfiguration"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "probeArguments": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "probeOutputLine": {
+              "type": "string"
+            },
+            "progress": {
+              "$ref": "#/definitions/NodeSerialToolProgress"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "verifiedOutputLine": {
+              "type": "string"
+            },
+            "writeArguments": {
+              "items": {
+                "$ref": "#/definitions/NodeSerialToolArgument"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "toolId",
+            "sectorSize",
+            "addressLimit",
+            "probeArguments",
+            "probeOutputLine",
+            "writeArguments",
+            "progress",
+            "verifiedOutputLine"
+          ],
           "type": "object"
         },
         "ObjectRef": {
@@ -38759,6 +39237,77 @@
           ],
           "type": "object"
         },
+        "SerialToolRecipeResult": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "processStarted": {
+              "type": "boolean"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "reopenErrorCode": {
+              "type": "string"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "packageId",
+            "archiveSha256",
+            "recipeId",
+            "toolId",
+            "toolVersion",
+            "sourceRef",
+            "firmwareSha256",
+            "offset",
+            "byteLength",
+            "eraseStart",
+            "eraseEnd",
+            "processStarted",
+            "writeVerified"
+          ],
+          "type": "object"
+        },
         "SessionSnapshot": {
           "additionalProperties": false,
           "properties": {
@@ -39188,6 +39737,9 @@
             },
             "ownershipUnconfirmed": {
               "type": "boolean"
+            },
+            "recipe": {
+              "$ref": "#/definitions/SerialToolRecipeResult"
             },
             "reopened": {
               "$ref": "#/definitions/OpenResult"
@@ -44812,6 +45364,77 @@
           ],
           "type": "object"
         },
+        "SerialToolRecipeResult": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "processStarted": {
+              "type": "boolean"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "reopenErrorCode": {
+              "type": "string"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "packageId",
+            "archiveSha256",
+            "recipeId",
+            "toolId",
+            "toolVersion",
+            "sourceRef",
+            "firmwareSha256",
+            "offset",
+            "byteLength",
+            "eraseStart",
+            "eraseEnd",
+            "processStarted",
+            "writeVerified"
+          ],
+          "type": "object"
+        },
         "SessionSnapshot": {
           "additionalProperties": false,
           "properties": {
@@ -45241,6 +45864,9 @@
             },
             "ownershipUnconfirmed": {
               "type": "boolean"
+            },
+            "recipe": {
+              "$ref": "#/definitions/SerialToolRecipeResult"
             },
             "reopened": {
               "$ref": "#/definitions/OpenResult"
@@ -52277,6 +52903,77 @@
           ],
           "type": "object"
         },
+        "SerialToolRecipeResult": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "processStarted": {
+              "type": "boolean"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "reopenErrorCode": {
+              "type": "string"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "packageId",
+            "archiveSha256",
+            "recipeId",
+            "toolId",
+            "toolVersion",
+            "sourceRef",
+            "firmwareSha256",
+            "offset",
+            "byteLength",
+            "eraseStart",
+            "eraseEnd",
+            "processStarted",
+            "writeVerified"
+          ],
+          "type": "object"
+        },
         "SessionInputs": {
           "additionalProperties": false,
           "description": "owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。",
@@ -53027,6 +53724,9 @@
             },
             "ownershipUnconfirmed": {
               "type": "boolean"
+            },
+            "recipe": {
+              "$ref": "#/definitions/SerialToolRecipeResult"
             },
             "reopened": {
               "$ref": "#/definitions/OpenResult"
@@ -67038,6 +67738,77 @@
           ],
           "type": "object"
         },
+        "SerialToolRecipeResult": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "processStarted": {
+              "type": "boolean"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "reopenErrorCode": {
+              "type": "string"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "packageId",
+            "archiveSha256",
+            "recipeId",
+            "toolId",
+            "toolVersion",
+            "sourceRef",
+            "firmwareSha256",
+            "offset",
+            "byteLength",
+            "eraseStart",
+            "eraseEnd",
+            "processStarted",
+            "writeVerified"
+          ],
+          "type": "object"
+        },
         "SessionInputs": {
           "additionalProperties": false,
           "description": "owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。",
@@ -67788,6 +68559,9 @@
             },
             "ownershipUnconfirmed": {
               "type": "boolean"
+            },
+            "recipe": {
+              "$ref": "#/definitions/SerialToolRecipeResult"
             },
             "reopened": {
               "$ref": "#/definitions/OpenResult"
@@ -77519,6 +78293,77 @@
           ],
           "type": "object"
         },
+        "SerialToolRecipeResult": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "processStarted": {
+              "type": "boolean"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "reopenErrorCode": {
+              "type": "string"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "packageId",
+            "archiveSha256",
+            "recipeId",
+            "toolId",
+            "toolVersion",
+            "sourceRef",
+            "firmwareSha256",
+            "offset",
+            "byteLength",
+            "eraseStart",
+            "eraseEnd",
+            "processStarted",
+            "writeVerified"
+          ],
+          "type": "object"
+        },
         "SessionInputs": {
           "additionalProperties": false,
           "description": "owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。",
@@ -78269,6 +79114,9 @@
             },
             "ownershipUnconfirmed": {
               "type": "boolean"
+            },
+            "recipe": {
+              "$ref": "#/definitions/SerialToolRecipeResult"
             },
             "reopened": {
               "$ref": "#/definitions/OpenResult"
@@ -84245,6 +85093,40 @@
           "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
           "type": "string"
         },
+        "SerialToolRecipeParams": {
+          "additionalProperties": false,
+          "properties": {
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            }
+          },
+          "required": [
+            "recipeId",
+            "sourceRef",
+            "offset",
+            "confirmedEraseStart",
+            "confirmedEraseEnd"
+          ],
+          "type": "object"
+        },
         "U64": {
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
@@ -84262,6 +85144,9 @@
         },
         "packageId": {
           "$ref": "#/definitions/NodePackageId"
+        },
+        "recipe": {
+          "$ref": "#/definitions/SerialToolRecipeParams"
         },
         "timeoutMs": {
           "$ref": "#/definitions/DurationMs"
@@ -84399,6 +85284,11 @@
             }
           ]
         },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
         "ObjectRef": {
           "additionalProperties": false,
           "properties": {
@@ -84471,6 +85361,77 @@
           "minimum": -9007199254740991,
           "type": "integer"
         },
+        "SerialToolRecipeResult": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "processStarted": {
+              "type": "boolean"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "reopenErrorCode": {
+              "type": "string"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "packageId",
+            "archiveSha256",
+            "recipeId",
+            "toolId",
+            "toolVersion",
+            "sourceRef",
+            "firmwareSha256",
+            "offset",
+            "byteLength",
+            "eraseStart",
+            "eraseEnd",
+            "processStarted",
+            "writeVerified"
+          ],
+          "type": "object"
+        },
         "U64": {
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
@@ -84487,6 +85448,9 @@
         },
         "ownershipUnconfirmed": {
           "type": "boolean"
+        },
+        "recipe": {
+          "$ref": "#/definitions/SerialToolRecipeResult"
         },
         "reopened": {
           "$ref": "#/definitions/OpenResult"
@@ -94244,6 +95208,77 @@
           ],
           "type": "object"
         },
+        "SerialToolRecipeResult": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "eraseStart": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "offset": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "processStarted": {
+              "type": "boolean"
+            },
+            "recipeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "reopenErrorCode": {
+              "type": "string"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "packageId",
+            "archiveSha256",
+            "recipeId",
+            "toolId",
+            "toolVersion",
+            "sourceRef",
+            "firmwareSha256",
+            "offset",
+            "byteLength",
+            "eraseStart",
+            "eraseEnd",
+            "processStarted",
+            "writeVerified"
+          ],
+          "type": "object"
+        },
         "SessionInputs": {
           "additionalProperties": false,
           "description": "owner 实际读取的输入线；不表示输出线设定，也不提供边沿历史。",
@@ -95026,6 +96061,9 @@
             },
             "ownershipUnconfirmed": {
               "type": "boolean"
+            },
+            "recipe": {
+              "$ref": "#/definitions/SerialToolRecipeResult"
             },
             "reopened": {
               "$ref": "#/definitions/OpenResult"

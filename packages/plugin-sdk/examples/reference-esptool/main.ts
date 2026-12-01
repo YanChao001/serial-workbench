@@ -1,4 +1,4 @@
 export function register() {
-  // The Host owns the fixed tool recipe and serial handoff.
+  // The signed manifest supplies the recipe. The Host supervises the serial handoff.
   return () => undefined;
 }

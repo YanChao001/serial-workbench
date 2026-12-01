@@ -412,6 +412,17 @@ fn fixtures() -> Result<Fixtures, Box<dyn Error>> {
     f.add::<ToolHandoffParams>("tool-handoff-esptool", esptool.clone(), true)?;
     esptool["esptool"]["args"] = json!(["--erase-all"]);
     f.add::<ToolHandoffParams>("tool-handoff-esptool-raw-args", esptool, false)?;
+    let mut signed_recipe = handoff.clone();
+    signed_recipe["recipe"] = json!({
+        "recipeId": "example.serial-tool.single-image",
+        "sourceRef": firmware,
+        "offset": 65536,
+        "confirmedEraseStart": 65536,
+        "confirmedEraseEnd": 69632
+    });
+    f.add::<ToolHandoffParams>("tool-handoff-signed-recipe", signed_recipe.clone(), true)?;
+    signed_recipe["recipe"]["args"] = json!(["--erase-all"]);
+    f.add::<ToolHandoffParams>("tool-handoff-signed-recipe-raw-args", signed_recipe, false)?;
     let mut handoff_extra = handoff;
     handoff_extra["executablePath"] = json!("unsigned.exe");
     f.add::<ToolHandoffParams>("tool-handoff-local-path", handoff_extra, false)?;
@@ -426,6 +437,20 @@ fn fixtures() -> Result<Fixtures, Box<dyn Error>> {
             "kind":"tool_handoff",
             "value":{"exitCode":0,"ownershipUnconfirmed":false,"esptool":{
                 "sourceRef":firmware, "firmwareSha256":"b".repeat(64), "offset":65536,
+                "byteLength":1024,"eraseStart":65536,"eraseEnd":69632,
+                "processStarted":true,"writeVerified":true
+            }}
+        }),
+        true,
+    )?;
+    f.add::<ActionResult>(
+        "tool-handoff-signed-recipe-receipt",
+        json!({
+            "kind":"tool_handoff",
+            "value":{"exitCode":0,"ownershipUnconfirmed":false,"recipe":{
+                "packageId":"example.serial-tool","archiveSha256":"a".repeat(64),
+                "recipeId":"example.serial-tool.single-image","toolId":"probe","toolVersion":"1.0.0",
+                "sourceRef":firmware,"firmwareSha256":"b".repeat(64),"offset":65536,
                 "byteLength":1024,"eraseStart":65536,"eraseEnd":69632,
                 "processStarted":true,"writeVerified":true
             }}
@@ -1368,6 +1393,35 @@ fn node_package_fixtures(f: &mut Fixtures) -> Result<(), Box<dyn Error>> {
     });
     parse_node_manifest(&serde_json::to_vec(&manifest)?)?;
     f.add::<NodePackageManifest>("node-package-manifest", manifest.clone(), true)?;
+    let signed_recipe: Value = serde_json::from_str(include_str!(
+        "../../../../packages/plugin-sdk/examples/reference-esptool/manifest.json"
+    ))?;
+    parse_node_manifest(&serde_json::to_vec(&signed_recipe)?)?;
+    f.add::<NodePackageManifest>(
+        "node-package-manifest-tool-recipe",
+        signed_recipe.clone(),
+        true,
+    )?;
+    let mut invalid_recipe = signed_recipe.clone();
+    invalid_recipe["contributes"]["toolRecipes"][0]["writeArguments"][0] =
+        json!({"kind":"localPath","value":"unsigned.exe"});
+    f.add::<NodePackageManifest>(
+        "node-package-manifest-unknown-recipe-argument",
+        invalid_recipe,
+        false,
+    )?;
+    for (property, value) in [
+        ("sectorSize", json!(3000)),
+        ("toolId", json!("undeclared-tool")),
+        ("writeArguments", json!([{"kind":"serialPort"}])),
+    ] {
+        let mut invalid_recipe = signed_recipe.clone();
+        invalid_recipe["contributes"]["toolRecipes"][0][property] = value;
+        assert!(
+            parse_node_manifest(&serde_json::to_vec(&invalid_recipe)?).is_err(),
+            "{property}"
+        );
+    }
     for (name, field, value) in [
         (
             "unknown-field",

@@ -1641,6 +1641,20 @@ cargo run --locked -p serial-workbench-host --example sign_reference_esptool -- 
 
 接续的通用工具验收按 [AUTO-18 架构](./architecture.md#通用受控工具交接)执行。记录同一版 Host 和桌面的程序摘要、两个签名包各自的来源和版本、设备要求及实际授权。依次验证按目录发现、显式确认、进度、取消、失败、交还、同源升级、撤权与卸载。当前首版收据继续证明其已覆盖的软件范围。通用契约、另一配方和真板另外记账。
 
+### Windows 签名串口配方（AUTO-18／XFER-07）
+
+用 0.2.0 参考清单和前一节的官方 ZIP 生成新的本地签名包。签名例程的 JSON 标准输出保存为收据，包含归档摘要与本地测试来源公钥。模拟固件用于隔离进程和设备夹具。真板使用与板卡匹配的固件。
+
+```sh
+pnpm exec esbuild packages/plugin-sdk/examples/reference-esptool/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/esptool/main.mjs
+cargo run --locked -p serial-workbench-host --example sign_reference_esptool -- .cache/esptool/main.mjs <32字节测试种子> <新归档路径> acceptance-esptool test-key
+cargo test --locked -p serial-workbench-host --lib tool_handoff -- --test-threads=1
+cargo test --locked -p serial-workbench-host --test tool_handoff -- --test-threads=1
+cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --include-ignored --test-threads=1
+```
+
+`official_package_recipe` 读取 `SWB_SIGNED_SERIAL_TOOL_ARCHIVE` 指定的归档与 `SWB_SIGNED_SERIAL_TOOL_RECEIPT` 指定的签名收据，核对 Host 验签、安装、执行信任、固件引用及 Windows Job 内的实际版本输出。模拟串口使用另一个签名包检查合法参数、未确认范围、其他控制客户端的引用、进度、零退出缺少校验、非零退出、取消与串口交还。桌面发现、安装升级与撤销联动、各工具的真板和正式发行按对应场景继续验收。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。

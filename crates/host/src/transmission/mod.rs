@@ -7,6 +7,8 @@ pub(crate) mod file_transfer;
 mod fix_round1_tests;
 mod leases;
 mod scheduler;
+#[cfg(windows)]
+mod serial_tool_recipe;
 #[cfg(test)]
 mod tests;
 mod tool_handoff;
@@ -1457,7 +1459,11 @@ pub(crate) fn normalize(action: BuiltinAction, call: &Call) -> HostResult<JsonOb
             {
                 return Err(invalid());
             }
-            norm::<ToolHandoffParams>(&call.params)
+            let params: ToolHandoffParams = decode(&call.params)?;
+            if params.esptool.is_some() && params.recipe.is_some() {
+                return Err(invalid());
+            }
+            object(&params)
         }
         BuiltinAction::SessionTx => norm::<TxParams>(&call.params),
         BuiltinAction::SessionTxCredential => {

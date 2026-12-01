@@ -290,8 +290,8 @@ fn authorize_inspection(
             authorize_transfer_result(files, actor, operation)?;
             if include_input && let Some(params) = params {
                 let handoff: ToolHandoffParams = decode(params)?;
-                if let Some(esptool) = handoff.esptool {
-                    file_read(&esptool.source_ref)?;
+                if let Some(source) = handoff.firmware_source() {
+                    files.require_tool_firmware(source, actor, true)?;
                 }
             }
         }
