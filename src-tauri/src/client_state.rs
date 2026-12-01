@@ -66,6 +66,9 @@ pub struct ClientPreferences {
     pub window_position: WindowPosition,
     pub sidebar_collapsed: bool,
     pub sidebar_width: u16,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub sidebar_width_custom: bool,
     #[serde(default)]
     #[specta(optional)]
     pub receive_history: ReceiveHistory,
@@ -83,6 +86,7 @@ impl Default for ClientPreferences {
             window_position: WindowPosition::Remember,
             sidebar_collapsed: true,
             sidebar_width: serial_workbench_core::DEFAULT_SIDEBAR_WIDTH,
+            sidebar_width_custom: false,
             receive_history: ReceiveHistory::default(),
             ansi_scrollback_lines: default_ansi_scrollback_lines(),
             shortcut_overrides: BTreeMap::new(),

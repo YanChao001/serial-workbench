@@ -105,6 +105,33 @@ it("defaults display retention in existing preferences and protects a concurrent
   );
 });
 describe("client preference persistence", () => {
+  it("restores a historical default compactly and preserves a newly chosen legacy width", async () => {
+    const env = setup();
+    const backend = createClientSettingsBackend(env.port);
+    const read = await backend.read();
+    expect(read.value.sidebarWidth).toBe(144);
+    expect(env.writes).toEqual([]);
+    const changed = await backend.save(
+      { ...read.value, menuBar: false },
+      read.revision,
+    );
+    expect(env.writes[0]?.preferences).toMatchObject({
+      sidebarWidth: 224,
+      menuBar: false,
+    });
+    expect(changed.value.sidebarWidth).toBe(144);
+    await backend.save(
+      { ...changed.value, sidebarWidth: 224 },
+      changed.revision,
+    );
+    expect(env.writes[1]?.preferences).toMatchObject({
+      sidebarWidth: 224,
+      sidebarWidthCustom: true,
+    });
+    const restored = await createClientSettingsBackend(env.port).read();
+    expect(restored.value.sidebarWidth).toBe(224);
+  });
+
   it("defaults the ANSI line limit in older state and rejects invalid limits", () => {
     const { ansiScrollbackLines: _omitted, ...oldPreferences } =
       state.preferences;

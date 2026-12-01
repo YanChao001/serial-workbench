@@ -20401,7 +20401,11 @@ function validate661(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!(key0 === "panelHeight" || key0 === "sidebarWidth")) {
+      if (!(
+        key0 === "panelHeight" ||
+        key0 === "sidebarWidth" ||
+        key0 === "sidebarWidthCustom"
+      )) {
         const err2 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -20527,8 +20531,28 @@ function validate661(
         }
       }
     }
+    if (
+      data.sidebarWidthCustom !== void 0 &&
+      func0.call(data, "sidebarWidthCustom")
+    ) {
+      if (typeof data.sidebarWidthCustom !== "boolean") {
+        const err9 = {
+          instancePath: instancePath + "/sidebarWidthCustom",
+          schemaPath: "#/properties/sidebarWidthCustom/type",
+          keyword: "type",
+          params: { type: "boolean" },
+          message: "must be boolean",
+        };
+        if (vErrors === null) {
+          vErrors = [err9];
+        } else {
+          vErrors.push(err9);
+        }
+        errors++;
+      }
+    }
   } else {
-    const err9 = {
+    const err10 = {
       instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -20536,9 +20560,9 @@ function validate661(
       message: "must be object",
     };
     if (vErrors === null) {
-      vErrors = [err9];
+      vErrors = [err10];
     } else {
-      vErrors.push(err9);
+      vErrors.push(err10);
     }
     errors++;
   }
@@ -126649,7 +126673,11 @@ function validate2717(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!(key0 === "panelHeight" || key0 === "sidebarWidth")) {
+      if (!(
+        key0 === "panelHeight" ||
+        key0 === "sidebarWidth" ||
+        key0 === "sidebarWidthCustom"
+      )) {
         const err2 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -126775,8 +126803,28 @@ function validate2717(
         }
       }
     }
+    if (
+      data.sidebarWidthCustom !== void 0 &&
+      func0.call(data, "sidebarWidthCustom")
+    ) {
+      if (typeof data.sidebarWidthCustom !== "boolean") {
+        const err9 = {
+          instancePath: instancePath + "/sidebarWidthCustom",
+          schemaPath: "#/properties/sidebarWidthCustom/type",
+          keyword: "type",
+          params: { type: "boolean" },
+          message: "must be boolean",
+        };
+        if (vErrors === null) {
+          vErrors = [err9];
+        } else {
+          vErrors.push(err9);
+        }
+        errors++;
+      }
+    }
   } else {
-    const err9 = {
+    const err10 = {
       instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -126784,9 +126832,9 @@ function validate2717(
       message: "must be object",
     };
     if (vErrors === null) {
-      vErrors = [err9];
+      vErrors = [err10];
     } else {
-      vErrors.push(err9);
+      vErrors.push(err10);
     }
     errors++;
   }

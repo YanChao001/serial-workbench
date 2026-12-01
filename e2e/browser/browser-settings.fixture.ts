@@ -26,7 +26,7 @@ export async function seedBrowserSettings(
   const preferences: Record<string, unknown> = {
     ...clientDefaults.preferences,
   };
-  for (const key of Object.keys(preferences))
+  for (const key of [...Object.keys(preferences), "sidebarWidthCustom"])
     if (Object.hasOwn(patch, key)) preferences[key] = patch[key];
   await page.addInitScript(
     ({ sharedKey, clientKey, shared, state }) => {

@@ -490,7 +490,7 @@ test("compact shell aligns the expanded sidebar, title menus and settings", asyn
 test.describe("compact sidebar at 125% scaling", () => {
   test.use({ deviceScaleFactor: 1.25 });
 
-  test("resets an old saved workspace width to the compact default", async ({
+  test("restores an old workspace with the compact default on open", async ({
     page,
   }, info) => {
     await page.setViewportSize({ width: 1120, height: 740 });
@@ -505,11 +505,6 @@ test.describe("compact sidebar at 125% scaling", () => {
     });
     await page.goto("./#/");
     const sidebar = page.locator(".app-sidebar");
-    const resizeHandle = sidebar.getByRole("separator", {
-      name: zhCN["layout.resizeSidebar"],
-    });
-    await expect(sidebar).toHaveCSS("width", "224px");
-    await resizeHandle.press("Enter");
     await expect(sidebar).toHaveCSS("width", "144px");
     await expect(page.locator(".app-main")).toHaveCSS(
       "inset-inline-start",
@@ -518,6 +513,9 @@ test.describe("compact sidebar at 125% scaling", () => {
     await expect(
       sidebar.getByRole("link", { name: zhCN["nav.overview"], exact: true }),
     ).toBeVisible();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
     await page.screenshot({
       path: info.outputPath("sidebar-144-at-125.png"),
       animations: "disabled",
