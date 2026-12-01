@@ -1736,7 +1736,7 @@ pnpm exec playwright test e2e/browser/usb-dfu.spec.ts e2e/browser/firmware.spec.
 cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu
 ```
 
-无头验收覆盖宽窗英文浅色和窄窗中文深色，确认 65,537 字节跨非均匀扇区时的完整擦除范围，验证首次扫描打不开驱动、选择配方后的晚结果、取消确认焦点、丢失受理回包以及等待实际取消。原生验收复用 `windows-firmware` 流程，使用独立的签名 USB DFU 夹具。Host 同时收到内部 Flash 和只读 OTP 描述，工作台只显示可写接口。取证文件为 `native-usb-dfu-workbench.json`，包括确定的擦除范围、写入及独立读回进程顺序、取消后未读回和撤权后不可选。物理测试板按 [DFU 烧录专项](#windows-usb-dfu-烧录与独立读回auto-18xfer-07) 另验。
+无头验收覆盖宽窗英文浅色和窄窗中文深色，确认 65,537 字节跨非均匀扇区时的完整擦除范围，验证首次扫描打不开驱动、选择配方后的晚结果、取消确认焦点、丢失受理回包以及等待实际取消。原生验收复用 `windows-firmware` 流程，使用独立的签名 USB DFU 夹具。Host 同时收到内部 Flash 和只读 OTP 描述，工作台只显示可写接口。取证文件为 `native-usb-dfu-workbench.json`，包括确定的擦除范围、写入及独立读回进程顺序、取消后未读回和撤权后不可选。候选与收据见[交付 PR #177](https://github.com/YanChao001/serial-workbench/pull/177)。物理测试板按 [DFU 烧录专项](#windows-usb-dfu-烧录与独立读回auto-18xfer-07) 另验。
 
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
