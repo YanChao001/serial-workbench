@@ -12,6 +12,7 @@ import {
   dialogButton,
   selectWindowsFile,
 } from "./reference-plugin.mjs";
+import { sendDraft, streamPayloadState } from "./workbench.mjs";
 
 const dir = process.env.STARTER_E2E_FIRMWARE_DIR;
 const workspace = process.env.STARTER_E2E_DATA_ROOT;
@@ -222,8 +223,17 @@ async function runFlash({
   );
   await closeTransfer();
   await $("button[aria-label='Close session']").waitForEnabled();
+  const payload = "FW-HANDOFF-" + label + "-" + mode;
+  await (await sendDraft()).setValue(payload);
+  await click($("button[aria-label='Send']"));
+  const resumed = await observe(
+    () => streamPayloadState(payload),
+    ({ acceptedTxRows, rxRows }) => acceptedTxRows === 1 && rxRows === 1,
+    "The returned serial session did not echo one write from the workbench",
+  );
   return {
     status,
+    resumed,
     ...(errorCode && { errorCode }),
     portReturned: true,
     bytes: observedBytes,
