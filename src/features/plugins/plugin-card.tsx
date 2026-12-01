@@ -68,7 +68,7 @@ export function pluginDescription(
 
 export function PluginGrid({ children }: { children: ReactNode }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-2.5">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-2">
       {children}
     </ul>
   );
@@ -98,11 +98,11 @@ export function PluginCard({
         aria-haspopup="dialog"
         aria-labelledby={meta ? `${labelId} ${metaId}` : labelId}
         data-surface="solid"
-        className="grid min-h-18 w-full min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg border border-border p-2.5 text-start hover:border-primary/50"
+        className="grid min-h-14 w-full min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border p-2 text-start hover:border-primary/50"
         onClick={open}
       >
         <span
-          className="grid size-9 place-items-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
+          className="grid size-8 place-items-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
           aria-hidden="true"
         >
           {Icon ? (

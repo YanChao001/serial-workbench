@@ -192,7 +192,7 @@ export function UpdateSettings() {
                 ) : null}
               </div>
               <div
-                className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&>button]:h-auto [&>button]:min-h-8 [&>button]:max-w-full [&>button]:whitespace-normal"
+                className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal"
                 id="settings-updates-check"
                 tabIndex={-1}
                 data-testid="updates-actions"

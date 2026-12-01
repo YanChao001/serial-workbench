@@ -1094,7 +1094,10 @@ export async function seedWorkbenchFixture(
                       revision,
                       revealTarget,
                       acceptedAt,
-                      errorCode: operation.error?.code,
+                      // Host 的 JSON 状态帧省略没有错误的可选字段。
+                      ...(operation.error
+                        ? { errorCode: operation.error.code }
+                        : {}),
                     },
                   ],
                 },

@@ -147,7 +147,7 @@ export function RecoveryContent({
             {status.active ? (
               <Button
                 variant="outline"
-                className="h-auto min-h-8 max-w-full justify-self-start whitespace-normal"
+                className="h-auto min-h-(--control-height) max-w-full py-1 justify-self-start whitespace-normal"
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -192,7 +192,7 @@ export function RecoveryContent({
               </p>
               <Button
                 ref={restartButton}
-                className="h-auto min-h-8 max-w-full whitespace-normal"
+                className="h-auto min-h-(--control-height) max-w-full py-1 whitespace-normal"
                 disabled={busy}
                 onClick={() => void run(() => relaunchApp())}
               >
@@ -203,7 +203,7 @@ export function RecoveryContent({
             <Button
               variant="destructive"
               disabled={busy}
-              className="h-auto min-h-8 max-w-full whitespace-normal"
+              className="h-auto min-h-(--control-height) max-w-full py-1 whitespace-normal"
               onClick={() => {
                 setError(null);
                 setConfirm(true);
@@ -256,7 +256,7 @@ export function RecoveryContent({
             </Button>
             <Button
               variant="destructive"
-              className="h-auto min-h-8 max-w-full whitespace-normal"
+              className="h-auto min-h-(--control-height) max-w-full py-1 whitespace-normal"
               disabled={busy}
               onClick={() =>
                 void run(async () => {

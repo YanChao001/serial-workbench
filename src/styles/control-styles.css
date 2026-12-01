@@ -63,8 +63,8 @@
   .ui-toggle
 ) {
   font: inherit;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
+  font-size: var(--control-font-size, 0.8125rem);
+  line-height: var(--control-line-height, 1.125rem);
   color: inherit;
   outline: none;
   transition:
@@ -87,10 +87,10 @@
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  min-height: 2rem;
+  min-height: var(--control-height, 1.75rem);
   flex-shrink: 0;
   white-space: nowrap;
-  padding: 0.25rem 0.625rem;
+  padding: 0 var(--app-space-2, 0.5rem);
   border: 1px solid transparent;
   border-radius: var(--radius, 0.625rem);
   background: var(--primary, ButtonFace);
@@ -282,8 +282,8 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  height: 2rem;
-  padding: 0.25rem 0.625rem;
+  height: var(--control-height, 1.75rem);
+  padding: 0 var(--app-space-2, 0.5rem);
   border: 1px solid var(--surface-control-border, var(--input, var(--border)));
   border-radius: var(--radius, 0.625rem);
   background: var(
@@ -333,8 +333,8 @@
   [data-slot="select-content"]
 ) {
   /* 弹层会移至 Portal，显式共享宿主字号，不从页面或 iframe 宽度重新推断。 */
-  font-size: var(--control-input-font-size, 0.875rem);
-  line-height: var(--control-input-line-height, 1.25rem);
+  font-size: var(--control-input-font-size, 0.8125rem);
+  line-height: var(--control-input-line-height, 1.125rem);
   /* 输入正文不因嵌套在较粗的 label 中而改变字重。 */
   font-weight: 400;
 }
@@ -352,8 +352,8 @@
   background: transparent;
   color: var(--foreground, CanvasText);
   font: inherit;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
+  font-size: var(--control-font-size, 0.8125rem);
+  line-height: var(--control-line-height, 1.125rem);
   font-weight: 500;
 }
 :where([data-starter-listbox]) {
@@ -371,16 +371,16 @@
   backdrop-filter: blur(var(--surface-popup-blur, 0px));
   color: var(--popover-foreground, var(--foreground, CanvasText));
   font: inherit;
-  font-size: var(--control-input-font-size, 0.875rem);
-  line-height: var(--control-input-line-height, 1.25rem);
+  font-size: var(--control-input-font-size, 0.8125rem);
+  line-height: var(--control-input-line-height, 1.125rem);
   box-shadow: 0 4px 12px #0002;
   overscroll-behavior: contain;
 }
 :where([data-starter-option]) {
   display: flex;
   align-items: center;
-  min-height: 2rem;
-  padding: 0.375rem 0.5rem;
+  min-height: var(--menu-item-height, 1.5rem);
+  padding: 0.125rem var(--app-space-2, 0.5rem);
   border-radius: calc(var(--radius, 0.625rem) * 0.6);
   cursor: default;
   white-space: nowrap;
@@ -656,7 +656,7 @@
 }
 :where(label) {
   display: block;
-  font-size: 0.875rem;
+  font-size: var(--control-font-size, 0.8125rem);
   font-weight: 500;
 }
 :where(
@@ -671,12 +671,12 @@
   overflow-wrap: anywhere;
 }
 :where(h1) {
-  font-size: 1.5rem;
-  line-height: 2rem;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
 }
 :where(h2) {
-  font-size: 1.125rem;
-  line-height: 1.75rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
 }
 :where(pre, code) {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
@@ -686,10 +686,10 @@
 }
 :where(table) {
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--control-font-size, 0.8125rem);
 }
 :where(th, td) {
-  padding: 0.5rem 0.75rem;
+  padding: var(--app-space-1, 0.25rem) var(--app-space-2, 0.5rem);
   border-bottom: 1px solid var(--border);
   text-align: start;
 }
@@ -1069,7 +1069,7 @@
 :where(legend) {
   margin-block: 0;
   padding-inline: 0.3rem;
-  font-size: 0.875rem;
+  font-size: var(--control-font-size, 0.8125rem);
   font-weight: 500;
 }
 
@@ -1081,39 +1081,33 @@
   input[type="reset"]
 ) {
   min-height: 0;
-  height: 2rem;
+  height: var(--control-height, 1.75rem);
 }
 /* buttonVariants 生成这些稳定类，链接和 asChild 与普通按钮共用。 */
 :where(.ui-button-size-xs) {
-  height: 1.5rem;
+  height: var(--control-small-height, 1.5rem);
   padding-inline: 0.5rem;
   font-size: 0.75rem;
 }
 :where(.ui-button-size-sm) {
-  height: 1.75rem;
-  font-size: 0.8rem;
+  height: var(--control-small-height, 1.5rem);
 }
 :where(.ui-button-size-lg) {
-  height: 2.25rem;
+  height: var(--control-large-height, 2rem);
 }
 :where(.ui-button-size-icon) {
-  width: 2rem;
-  height: 2rem;
+  width: var(--control-height, 1.75rem);
+  height: var(--control-height, 1.75rem);
   padding: 0;
 }
-:where(.ui-button-size-icon-xs) {
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-}
-:where(.ui-button-size-icon-sm) {
-  width: 1.75rem;
-  height: 1.75rem;
+:where(.ui-button-size-icon-xs, .ui-button-size-icon-sm) {
+  width: var(--control-small-height, 1.5rem);
+  height: var(--control-small-height, 1.5rem);
   padding: 0;
 }
 :where(.ui-button-size-icon-lg) {
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--control-large-height, 2rem);
+  height: var(--control-large-height, 2rem);
   padding: 0;
 }
 :where(
@@ -1141,7 +1135,7 @@
   white-space: nowrap;
 }
 :where(:is([data-slot="select-trigger"], .ui-select)[data-size="sm"]) {
-  height: 1.75rem;
+  height: var(--control-small-height, 1.5rem);
 }
 :where(:is([data-slot="select-trigger"], .ui-select)[data-placeholder]) {
   color: var(--glass-muted-foreground);
@@ -1210,13 +1204,13 @@
 }
 :where(.ui-toggle) {
   display: inline-flex;
-  height: 2rem;
-  min-width: 2rem;
+  height: var(--control-height, 1.75rem);
+  min-width: var(--control-height, 1.75rem);
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  padding: 0.25rem 0.625rem;
-  font-size: 0.875rem;
+  padding: 0 var(--app-space-2, 0.5rem);
+  font-size: var(--control-font-size, 0.8125rem);
 }
 :where(.ui-toggle-outline) {
   border-color: var(--surface-control-border, var(--input));
@@ -1225,13 +1219,12 @@
   backdrop-filter: blur(var(--surface-control-blur));
 }
 :where(.ui-toggle-size-sm) {
-  height: 1.75rem;
-  min-width: 1.75rem;
-  font-size: 0.8rem;
+  height: var(--control-small-height, 1.5rem);
+  min-width: var(--control-small-height, 1.5rem);
 }
 :where(.ui-toggle-size-lg) {
-  height: 2.25rem;
-  min-width: 2.25rem;
+  height: var(--control-large-height, 2rem);
+  min-width: var(--control-large-height, 2rem);
 }
 :where(
   [data-slot="select-item"],
@@ -1629,18 +1622,15 @@
   border-color: var(--ui-focus-color);
   box-shadow: var(--tw-shadow, none);
 }
-:where([data-slot="select-item"]) {
-  min-height: 2rem;
-  padding: 0.375rem 2rem 0.375rem 0.5rem;
-}
 :where(
+  [data-slot="select-item"],
   [data-slot="dropdown-menu-item"],
   [data-slot="dropdown-menu-checkbox-item"],
   [data-slot="dropdown-menu-radio-item"],
   [data-slot="dropdown-menu-sub-trigger"],
   [data-slot="context-menu-item"]
 ) {
-  min-height: 2rem;
+  min-height: var(--menu-item-height, 1.5rem);
 }
 :where(.cn-toast) {
   --muted-foreground: var(--glass-muted-foreground);

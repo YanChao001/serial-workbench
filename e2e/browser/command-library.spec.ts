@@ -771,7 +771,7 @@ test("command editor uses the shared keyboard dropdowns before saving in a narro
   const narrow = await Promise.all(
     [mode, encoding, ending].map((control) => control.boundingBox()),
   );
-  expect(narrow.map((box) => box?.height)).toEqual([32, 32, 32]);
+  expect(narrow.map((box) => box?.height)).toEqual([28, 28, 28]);
   expect(narrow[2]!.y).toBeGreaterThan(narrow[0]!.y);
   expect(narrow[2]!.x).toBe(narrow[0]!.x);
   expect(narrow[2]!.x + narrow[2]!.width).toBeCloseTo(

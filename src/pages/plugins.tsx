@@ -520,7 +520,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
                 })}
               </PluginGrid>
             ) : (
-              <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
                 {t("plugins.empty")}
               </p>
             )
@@ -611,7 +611,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
                 {sources.keys.map((key) => (
                   <li
                     key={sourceIdentity(key)}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
                   >
                     <p className="min-w-0 wrap-anywhere text-sm font-medium">
                       {sourceLabel(key, sources.keys)}

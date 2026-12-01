@@ -33,7 +33,7 @@ export function NativePage({
       {isTauri() || pairedBrowser ? (
         children
       ) : (
-        <section className="studio-panel p-5">
+        <section className="studio-panel p-3">
           <NoticeHeading className="text-sm font-medium">
             {t("native.required")}
           </NoticeHeading>

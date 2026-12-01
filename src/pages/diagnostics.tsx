@@ -90,7 +90,7 @@ export function DiagnosticsContent() {
           <div className="flex min-w-0 flex-wrap items-start gap-2 @min-[44rem]/report:justify-end">
             <Button
               size="sm"
-              className="h-auto min-h-8 max-w-full wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               disabled={!data}
               aria-disabled={loading || sharing}
               onClick={() => void share("copy")}
@@ -100,7 +100,7 @@ export function DiagnosticsContent() {
             </Button>
             <Button
               size="sm"
-              className="h-auto min-h-8 max-w-full wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               data-testid="diagnostics-save"
               variant="outline"
               disabled={!data}
@@ -113,7 +113,7 @@ export function DiagnosticsContent() {
             {data && (
               <Button
                 size="sm"
-                className="h-auto min-h-8 max-w-full wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                 variant="outline"
                 aria-disabled={loading || sharing}
                 onClick={() => {

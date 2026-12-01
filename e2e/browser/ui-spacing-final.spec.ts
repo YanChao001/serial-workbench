@@ -208,7 +208,7 @@ for (const sample of [
     const leftInset = geometry.receive.x - geometry.editor.x;
     const rightInset = geometry.editor.right - geometry.receive.right;
     const bottomInset = geometry.editor.bottom - geometry.receive.bottom;
-    expect(leftInset).toBeGreaterThanOrEqual(7);
+    expect(leftInset).toBe(4);
     expect(Math.abs(leftInset - rightInset)).toBeLessThan(1);
     const verticalInset = geometry.panel.y - geometry.connection.y;
     const verticalGaps = [
@@ -408,3 +408,63 @@ for (const sample of [
     ).toEqual([]);
   });
 }
+
+test("compact shell aligns the expanded sidebar, title menus and settings", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1120, height: 744 });
+  await seedWorkbenchFixture(page, { theme: "dark", sidebarCollapsed: false });
+  await page.goto("./#/");
+  const sidebar = page.locator(".app-sidebar");
+  await expect(sidebar).toHaveCSS("width", "184px");
+  await expect(
+    sidebar.getByRole("link", { name: en["nav.plugins"], exact: true }),
+  ).toHaveCSS("font-size", "13px");
+  const file = page.locator(".app-title-menu-trigger").first();
+  await expect(file).toHaveCSS("height", "24px");
+  await file.focus();
+  await file.press("ArrowDown");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem").first()).toHaveCSS(
+    "min-height",
+    "24px",
+  );
+  await page.screenshot({
+    path: info.outputPath("compact-title-menu.png"),
+    animations: "disabled",
+  });
+  await page.keyboard.press("Escape");
+  await expect(file).toBeFocused();
+
+  await sidebar
+    .getByRole("link", { name: en["nav.settings"], exact: true })
+    .click();
+  const settings = page.locator(".settings-studio");
+  await expect(settings).toBeVisible();
+  await expect(
+    settings.getByRole("heading", { name: en["settings.title"], exact: true }),
+  ).toHaveCSS("font-size", "20px");
+  const content = page.locator(".app-page-content");
+  await expect(content).toHaveCSS("padding-inline-start", "12px");
+  await page.screenshot({
+    path: info.outputPath("compact-settings-wide.png"),
+    animations: "disabled",
+  });
+
+  await page.setViewportSize({ width: 410, height: 460 });
+  await sidebar
+    .getByRole("button", { name: en["layout.collapseSidebar"], exact: true })
+    .click();
+  await expect(sidebar).toHaveCSS("width", "33px");
+  await expect(content).toHaveCSS("padding-inline-start", "8px");
+  await expect
+    .poll(() =>
+      content.evaluate((element) => element.scrollWidth - element.clientWidth),
+    )
+    .toBeLessThanOrEqual(1);
+  await page.screenshot({
+    path: info.outputPath("compact-settings-narrow.png"),
+    animations: "disabled",
+  });
+});

@@ -6,6 +6,8 @@ use specta::Type;
 mod configuration;
 pub use configuration::*;
 
+pub const DEFAULT_SIDEBAR_WIDTH: u16 = 184;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LayoutTemplate {
@@ -52,7 +54,7 @@ impl Default for WorkspaceDocument {
             bindings: Vec::new(),
             favorite_binding_ids: Vec::new(),
             layout: LayoutTemplate {
-                sidebar_width: 224,
+                sidebar_width: DEFAULT_SIDEBAR_WIDTH.into(),
                 panel_height: 240,
             },
             captures: Vec::new(),

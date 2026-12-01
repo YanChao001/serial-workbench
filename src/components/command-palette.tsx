@@ -89,7 +89,7 @@ export function CommandPalette() {
           />
         ) : (
           <Command loop label={t("commands.title")} className="flex flex-col">
-            <div className="flex items-center border-b px-4 py-1.5 pr-12">
+            <div className="flex items-center border-b px-3 py-1 pr-10">
               <div className="relative flex min-w-0 flex-1">
                 <SearchIcon
                   className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -124,7 +124,7 @@ export function CommandPalette() {
                   <Command.Group
                     key={group.id}
                     heading={t(group.labelKey)}
-                    className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground"
+                    className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground"
                   >
                     {items.map((command) => (
                       <Command.Item
@@ -135,7 +135,7 @@ export function CommandPalette() {
                           ...(command.keywords ?? []),
                           ...(command.keywordKeys?.map((key) => t(key)) ?? []),
                         ]}
-                        className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[selected=true]:bg-(--surface-state-selected) data-[selected=true]:text-(--surface-selected-foreground)"
+                        className="flex min-h-(--menu-item-height) cursor-default items-center gap-2 rounded-md px-2 py-0.5 text-sm outline-none data-[selected=true]:bg-(--surface-state-selected) data-[selected=true]:text-(--surface-selected-foreground)"
                         onSelect={() => {
                           setPaletteOpen(false);
                           setQuery("");

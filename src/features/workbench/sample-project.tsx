@@ -87,7 +87,7 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
           {t(`sessionProject.device.${project}`)}
         </p>
       </div>
-      <div className="flex flex-wrap gap-2 [&>button]:h-auto [&>button]:min-h-8 [&>button]:max-w-full [&>button]:whitespace-normal">
+      <div className="flex flex-wrap gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
         <Button
           type="button"
           size="sm"

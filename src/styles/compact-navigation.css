@@ -32,5 +32,5 @@
 }
 .app-shell-browser:has(.app-title-bar[data-compact])
   .app-page-content[data-content-layout="document"] {
-  padding: 1rem 0.9rem 2rem;
+  padding: var(--app-space-2) var(--app-space-2) var(--app-space-3);
 }

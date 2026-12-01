@@ -165,7 +165,7 @@ for (const language of ["en", "zh"] as const) {
       if (!composer) throw new Error("Missing composer frame");
       return bottom - composer.y;
     };
-    await expect.poll(clearance).toBeLessThanOrEqual(-5.5);
+    await expect.poll(clearance).toBeLessThanOrEqual(-3.5);
     const frame = sender.locator(".workbench-draft-frame");
     const initial = await frame.boundingBox();
     if (!initial) throw new Error("Missing resizable draft");
@@ -182,7 +182,7 @@ for (const language of ["en", "zh"] as const) {
     await expect
       .poll(async () => (await frame.boundingBox())?.height ?? 0)
       .toBeGreaterThan(initial.height + 12);
-    await expect.poll(clearance).toBeLessThanOrEqual(-5.5);
+    await expect.poll(clearance).toBeLessThanOrEqual(-3.5);
     // 更改后恢复行尾会重新渲染发送区；持续的同一转换故障仍只有一条通知。
     await sender
       .getByRole("combobox", { name: words.ending, exact: true })

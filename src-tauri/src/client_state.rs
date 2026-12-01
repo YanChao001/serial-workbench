@@ -82,7 +82,7 @@ impl Default for ClientPreferences {
             menu_bar: true,
             window_position: WindowPosition::Remember,
             sidebar_collapsed: true,
-            sidebar_width: 224,
+            sidebar_width: serial_workbench_core::DEFAULT_SIDEBAR_WIDTH,
             receive_history: ReceiveHistory::default(),
             ansi_scrollback_lines: default_ansi_scrollback_lines(),
             shortcut_overrides: BTreeMap::new(),

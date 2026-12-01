@@ -251,7 +251,6 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
                 </Label>
                 <OptionsSelect
                   id={id + "-kind"}
-                  className="h-8"
                   value={options.kind}
                   options={[
                     { value: "count", label: t("plugins.windows.count") },
