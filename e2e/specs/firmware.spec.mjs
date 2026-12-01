@@ -133,6 +133,66 @@ async function configure(fixture, kind, expected, extra = {}) {
   return operation;
 }
 
+async function settlement(operationId) {
+  return observe(
+    async () =>
+      (await hostQuery("operation.get", "host", undefined, { operationId }))
+        .value.operation,
+    ({ state }) => !["queued", "running", "cancel_requested"].includes(state),
+    "Package operation did not settle",
+  );
+}
+
+async function uninstall(fixture) {
+  const attempt = async () => {
+    const { revision } = await packageList();
+    return settlement(
+      await apply("uninstall", revision, {
+        id: fixture.packageId,
+        archiveSha256: fixture.archiveSha256,
+      }),
+    );
+  };
+  let result = await attempt();
+  const stoppedPeers = [];
+  const busy =
+    result.error?.code === "HOST_BUSY" &&
+    result.error.details?.reason === "installationCodeStillLoaded";
+  if (busy) {
+    const { packages } = await packageList();
+    assert.ok(packages.some((item) => packageMatches(item, fixture)));
+    // 只有隔离 profile 的包进入停用流程，等待实际共享 Node 关闭后重试。
+    for (const item of packages) {
+      if (item.id === fixture.packageId) continue;
+      const { value: runtime } = await hostQuery(
+        "node.packages.runtime",
+        "host",
+        undefined,
+        { id: item.id },
+      );
+      if (runtime.phase !== "active" && runtime.phase !== "starting") continue;
+      const stopped = await configure(
+        { packageId: item.id, archiveSha256: item.archiveSha256 },
+        "setEnabled",
+        (candidate) => candidate && !candidate.enabled,
+        { enabled: false },
+      );
+      const receipt = await settlement(stopped);
+      assert.equal(receipt.state, "succeeded", JSON.stringify(receipt.error));
+      stoppedPeers.push(item.id);
+    }
+    assert.ok(stoppedPeers.length > 0, "Expected active shared Node packages");
+    result = await attempt();
+  }
+  assert.equal(result.state, "succeeded", JSON.stringify(result.error));
+  assert.ok(
+    !(await packageList()).packages.some(
+      (item) => item.id === fixture.packageId,
+    ),
+  );
+  return { operation: result.operationId, sharedNodeBusy: busy, stoppedPeers };
+}
+
 async function installAndEnable(fixture) {
   return {
     source: await approve(fixture),
@@ -351,12 +411,8 @@ describe("Two independently signed firmware recipes on the native Windows deskto
     ).waitForDisplayed();
     evidence.afterRevoke = [];
     await closeTransfer();
-    evidence.hexUninstall = await configure(hex, "uninstall", (item) => !item);
-    evidence.percentUninstall = await configure(
-      upgrade,
-      "uninstall",
-      (item) => !item,
-    );
+    evidence.hexUninstall = await uninstall(hex);
+    evidence.percentUninstall = await uninstall(upgrade);
 
     const { attachment } = await nativeValue("host_attachment");
     assert.equal(attachment.hostId, host.hostId);
