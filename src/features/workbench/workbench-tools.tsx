@@ -205,12 +205,15 @@ export function WorkbenchTools({
       },
     ];
   }, [captureEligible, hostId, kind, id, sessionId, sessionEpoch]);
-  const generation = JSON.stringify([
+  const attachmentKey = JSON.stringify([
     host.connection?.attachment.hostId,
     host.connection?.attachment.instanceEpoch,
     host.connection?.generation,
   ]);
-  const documentKey = JSON.stringify([generation, stateScopeKey(base?.scope)]);
+  const documentKey = JSON.stringify([
+    attachmentKey,
+    stateScopeKey(base?.scope),
+  ]);
   const [experimentKey, setExperimentKey] = useState<string>();
   const experimentButton = useRef<HTMLButtonElement>(null);
   const returnFromExperiment = useRef(false);
@@ -252,7 +255,7 @@ export function WorkbenchTools({
   }, [tool, base, documentKey, context, draft, onChange]);
   useEffect(() => {
     setRecent(undefined);
-  }, [generation]);
+  }, [attachmentKey]);
   useEffect(() => {
     if (tool !== "devices" || !ready) return;
     const controller = new AbortController();
@@ -273,7 +276,7 @@ export function WorkbenchTools({
         if (!controller.signal.aborted) setRecentLoading(false);
       });
     return () => controller.abort();
-  }, [generation, tool, ready, recentReload]);
+  }, [attachmentKey, tool, ready, recentReload]);
   const requireAllowed = async (
     input: HostInvocation,
     signal?: AbortSignal,
@@ -385,9 +388,9 @@ export function WorkbenchTools({
     return (
       <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
         <BroadcastSendTool
-          key={generation}
+          key={attachmentKey}
           host={host}
-          scope={generation}
+          scope={attachmentKey}
           memory={context.broadcastMemory}
           draftBytes={context.draftBytes}
         />
@@ -399,7 +402,7 @@ export function WorkbenchTools({
       <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
         <ConnectionSequenceTool
           key={JSON.stringify([
-            generation,
+            attachmentKey,
             context.configurationKey,
             context.revealedOperationId,
           ])}
@@ -419,7 +422,7 @@ export function WorkbenchTools({
     return (
       <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
         <SessionTemplateTool
-          key={JSON.stringify([generation, context.configurationKey])}
+          key={JSON.stringify([attachmentKey, context.configurationKey])}
           connection={context.templateConnection}
           configuration={context.configuration}
           session={context.session}
@@ -449,7 +452,7 @@ export function WorkbenchTools({
         writeWaitLabels={writeWaitLabels}
         writeWaitMode={context.writeWaitMode}
         onWriteWaitModeChange={context.onWriteWaitModeChange}
-        contextKey={generation}
+        contextKey={attachmentKey}
         readInputs={host.sessionInputs}
         session={context.session}
         target={context.target}
@@ -542,7 +545,7 @@ export function WorkbenchTools({
     return (
       <Suspense>
         <ReplayTransmitTool
-          key={JSON.stringify([generation, context.revealedOperationId])}
+          key={JSON.stringify([attachmentKey, context.revealedOperationId])}
           host={host}
           revealedOperationId={context.revealedOperationId}
         />
@@ -758,7 +761,7 @@ export function WorkbenchTools({
   if (tool === "transfer") {
     const target = context.target;
     const session = context.session;
-    const key = `${generation}:${target?.hostId}:${session?.sessionId}:${session?.sessionEpoch}`;
+    const key = `${attachmentKey}:${target?.hostId}:${session?.sessionId}:${session?.sessionEpoch}`;
     const nativeProtocol: FileProtocolProps | undefined =
       connection && !host.browserFile
         ? {
@@ -813,8 +816,7 @@ export function WorkbenchTools({
         }
         firmware={
           firmwareTask &&
-          generation &&
-          connection &&
+          connection?.generation &&
           isTauri() &&
           !connection.browser &&
           !connection.lanRoute ? (
@@ -823,7 +825,7 @@ export function WorkbenchTools({
             >
               <FirmwareTool
                 t={t}
-                generation={generation}
+                generation={connection.generation}
                 target={target}
                 deviceName={device?.systemName ?? session?.deviceId ?? ""}
                 eligible={
@@ -934,7 +936,7 @@ export function WorkbenchTools({
           }
           watchActions={watchActions}
           target={context.target}
-          contextKey={`${generation}:${context.session?.sessionId}:${context.session?.sessionEpoch}`}
+          contextKey={`${attachmentKey}:${context.session?.sessionId}:${context.session?.sessionEpoch}`}
           labels={labels.transfer}
           writeWaitMs={sendWaitMs(
             context.session?.configuration ?? defaults.serialConfiguration,
@@ -1013,7 +1015,7 @@ export function WorkbenchTools({
           }
         : undefined;
     const key = JSON.stringify([
-      generation,
+      attachmentKey,
       target?.hostId,
       target?.id,
       target?.sessionEpoch,
@@ -1368,7 +1370,7 @@ export function WorkbenchTools({
       );
     return (
       <UartWaveformTool
-        key={JSON.stringify([generation, actions.inspect])}
+        key={JSON.stringify([attachmentKey, actions.inspect])}
         actions={actions}
         target={connection.hostTarget}
         access={{ ...host, invoke }}
@@ -1389,7 +1391,7 @@ export function WorkbenchTools({
       target.hostId,
       target.sessionId,
       target.sessionEpoch,
-      generation,
+      attachmentKey,
     ]);
     const sessionAccess = protocolSessionAccess();
     const modbusTimeline = sessionAccess && {
@@ -1469,7 +1471,7 @@ export function WorkbenchTools({
     return (
       <CaptureTools
         watchActions={watchActions}
-        contextKey={String(generation)}
+        contextKey={String(attachmentKey)}
         labels={labels.captureTools}
         sessionRefs={captureSessionRefs}
         disabled={!ready}

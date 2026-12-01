@@ -199,6 +199,13 @@ for (const chinese of [false, true]) {
         name: label("确认烧录", "Review flash"),
       });
       await expect(review).toBeDisabled();
+      const discovery = await page.evaluate(
+        () => Reflect.get(window, "firmwareFixture").calls[0],
+      );
+      expect(discovery).toMatchObject({
+        generation: "1",
+        target: { hostId, kind: "session", sessionEpoch: "1" },
+      });
       if (chinese) {
         await panel.getByRole("combobox", { name: "烧录配方" }).click();
         await page
@@ -254,6 +261,7 @@ for (const chinese of [false, true]) {
         Reflect.get(window, "firmwareFixture").calls.at(-1),
       );
       expect(admission).toMatchObject({
+        generation: "1",
         target: { hostId, kind: "session", sessionEpoch: "1" },
         params: {
           expectedInstallRevision: "9",
