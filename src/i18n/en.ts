@@ -756,8 +756,8 @@ export const en = {
   "workbench.sending": "Sending",
   "workbench.holdSendHint": "Hold to repeat. Release to stop.",
   "workbench.holdingSend": "Repeating send while held.",
-  "workbench.holdSendWaitFailed":
-    "Could not confirm the write. Repeating send stopped.",
+  "workbench.sendWaitFailed":
+    "Could not confirm the write. Check the send receipt.",
   "workbench.awaitingReceipt": "Receipt unavailable; outcome not confirmed",
   "workbench.receipt": "Receipt",
   "workbench.sendFile": "Send file",

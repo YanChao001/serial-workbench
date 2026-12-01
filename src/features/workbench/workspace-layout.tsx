@@ -3186,12 +3186,12 @@ export function WorkspaceLayout({
           preprocessDraftOwners={preprocessDraftOwners}
           preprocessScope={nativeOwnershipKey}
           preprocessQuery={preprocessQuery}
+          waitForSend={host.waitForOperation}
           holdSend={
             writableViewScope && target
               ? {
                   scope: writableViewScope,
                   target,
-                  wait: host.waitForOperation,
                 }
               : undefined
           }

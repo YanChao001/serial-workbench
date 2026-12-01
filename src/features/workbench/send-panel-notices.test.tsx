@@ -89,6 +89,7 @@ it.each(["queued", "running", "cancel_requested"] as const)(
       result: { kind: "tx", value: pendingReceipt },
     };
     view.rerender(<SendPanel {...props} operations={[progress]} />);
+    expect(screen.getByRole("button", { name: labels.sending })).toBeDisabled();
     expect(toast.custom).not.toHaveBeenCalled();
     expect(getUserLog()).toEqual([]);
     view.rerender(
@@ -115,6 +116,7 @@ it.each(["queued", "running", "cancel_requested"] as const)(
     expect(toast.custom).not.toHaveBeenCalled();
     expect(getUserLog()).toEqual([]);
     expect(send).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: labels.send })).toBeEnabled();
   },
 );
 

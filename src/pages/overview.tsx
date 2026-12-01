@@ -585,7 +585,7 @@ export default function Overview({
       sending: t("workbench.sending"),
       holdSendHint: t("workbench.holdSendHint"),
       holdingSend: t("workbench.holdingSend"),
-      holdSendWaitFailed: t("workbench.holdSendWaitFailed"),
+      sendWaitFailed: t("workbench.sendWaitFailed"),
       receipt: t("workbench.receipt"),
       awaitingReceipt: t("workbench.awaitingReceipt"),
       previousPage: t("common.previous"),

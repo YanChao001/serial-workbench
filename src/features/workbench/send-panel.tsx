@@ -29,7 +29,10 @@ import type {
   TextEncoding,
   TxSourceText,
 } from "@serial-workbench/contracts";
-import { TX_MAX_BYTES } from "@serial-workbench/contracts";
+import {
+  ContractValidationError,
+  TX_MAX_BYTES,
+} from "@serial-workbench/contracts";
 import {
   encodeSend,
   formatHex,
@@ -101,7 +104,10 @@ import {
 } from "@/lib/text-encoding";
 import { useTextEncoding } from "@/hooks/use-text-encoding";
 import { bytesToBase64 } from "@/lib/base64";
-import type { SendSourceMetadata } from "@/providers/host-context";
+import type {
+  HostContextValue,
+  SendSourceMetadata,
+} from "@/providers/host-context";
 import { CommandsContext } from "@/providers/commands-context";
 import {
   characterRemapTransform,
@@ -138,6 +144,14 @@ function sameReceiptIdentity(value: Operation, admitted: Operation): boolean {
     value.target.sessionEpoch === admitted.target.sessionEpoch
   );
 }
+
+function writePending(receipt: Operation) {
+  return (
+    receipt.state === "queued" ||
+    receipt.state === "running" ||
+    receipt.state === "cancel_requested"
+  );
+}
 export type SendPanelProps = {
   /** 只约束发送能力；本地草稿仍可编辑。 */
   readOnly?: boolean;
@@ -172,10 +186,10 @@ export type SendPanelProps = {
     source?: SendSourceMetadata,
     expectedRevision?: string,
   ) => Promise<Operation>;
+  waitForSend?: HostContextValue["waitForOperation"];
   holdSend?: {
     scope: string;
     target: Target;
-    wait: (operation: Operation, signal: AbortSignal) => Promise<Operation>;
   };
   globalSendPreview?: TextSendPreview;
   preprocessDraftOwners?: readonly string[];
@@ -260,6 +274,7 @@ export function SendPanel({
   onDraftChange,
   labels,
   onSend,
+  waitForSend,
   holdSend,
   globalSendPreview,
   preprocessDraftOwners,
@@ -344,7 +359,6 @@ export function SendPanel({
     errorEventKey?: string;
   }>({ scope: null, busy: false });
   const currentSend = sendState.scope === sessionScope ? sendState : undefined;
-  const busy = currentSend?.busy ?? false;
   const admittedReceipt = currentSend?.receipt;
   const receiptId = admittedReceipt?.operationId;
   const admittedRevision = parseU64(admittedReceipt?.revision);
@@ -358,6 +372,8 @@ export function SendPanel({
         sameReceiptIdentity(operation, admittedReceipt)
       );
     }) ?? admittedReceipt;
+  const busy =
+    !!currentSend?.busy || (!waitForSend && !!receipt && writePending(receipt));
   const txReceipt =
     receipt?.result?.kind === "tx" ? receipt.result.value : undefined;
   const receiptStatus =
@@ -390,9 +406,7 @@ export function SendPanel({
   const receiptFault =
     !busy &&
     receipt &&
-    receipt.state !== "queued" &&
-    receipt.state !== "running" &&
-    receipt.state !== "cancel_requested" &&
+    !writePending(receipt) &&
     outcome &&
     (partialOrUnknown || outcome === "rejected")
       ? ((txReceipt && partialOrUnknown ? undefined : receiptReason) ??
@@ -637,6 +651,7 @@ export function SendPanel({
     }));
     const isCurrent = () =>
       !controller.signal.aborted && pending.current === controller;
+    let admitted: Operation | undefined;
     try {
       const sourceText = preview.source;
       const bytes = prepared.readBytes();
@@ -654,24 +669,40 @@ export function SendPanel({
       }
       const source =
         sourceText && transforms ? { sourceText, transforms } : undefined;
-      const result =
+      admitted =
         scopeSignal || preprocess.enabled
           ? await onSend(bytes, controller.signal, source, session?.revision)
           : source
             ? await onSend(bytes, controller.signal, source)
             : await onSend(bytes, controller.signal);
-      if (isCurrent()) {
-        setSendState({ scope: sessionScope, busy: false, receipt: result });
-        return result;
+      if (!isCurrent()) return;
+      if (waitForSend && writePending(admitted)) {
+        setSendState({ scope: sessionScope, busy: true, receipt: admitted });
+        // 停止连发手势不影响已接纳写入的回执等待。
+        const settled = await waitForSend(
+          admitted,
+          controller.signal,
+          "terminal",
+        );
+        if (!isCurrent()) return;
+        if (!sameReceiptIdentity(settled, admitted) || writePending(settled))
+          throw new ContractValidationError();
+        admitted = settled;
       }
+      setSendState({ scope: sessionScope, busy: false, receipt: admitted });
+      return admitted;
     } catch (reason) {
       const code = nativeErrorCode(reason);
       if (isCurrent())
         setSendState((current) => ({
           scope: sessionScope,
           busy: false,
-          receipt: current.scope === sessionScope ? current.receipt : undefined,
-          error: formatError?.({ code }) ?? `${labels.send}: ${labels.failed}`,
+          receipt:
+            admitted ??
+            (current.scope === sessionScope ? current.receipt : undefined),
+          error: admitted
+            ? labels.sendWaitFailed
+            : (formatError?.({ code }) ?? `${labels.send}: ${labels.failed}`),
           errorCode: code,
           errorEventKey: operationFailureEventKey(reason),
         }));
@@ -704,30 +735,8 @@ export function SendPanel({
     () => void send(),
     async (signal) => {
       if (!holdSend || !preview.prepared) return false;
-      const admitted = await send(signal);
-      if (!admitted || signal.aborted) return false;
-      let settled: Operation | undefined;
-      let errorCode: string | undefined;
-      try {
-        settled = await holdSend.wait(admitted, signal);
-      } catch (reason) {
-        // 属于本操作的失败终态已由 Host 投影。
-        if (operationFailureEventKey(reason) === operationFailureKey(admitted))
-          return false;
-        errorCode = nativeErrorCode(reason);
-      }
-      if (signal.aborted) return false;
-      if (!settled || !sameReceiptIdentity(settled, admitted)) {
-        setSendState({
-          scope: sessionScope,
-          busy: false,
-          receipt: admitted,
-          error: labels.holdSendWaitFailed,
-          errorCode,
-        });
-        return false;
-      }
-      setSendState({ scope: sessionScope, busy: false, receipt: settled });
+      const settled = await send(signal);
+      if (!settled || signal.aborted) return false;
       const bytes = preview.prepared.readBytes();
       return !!confirmedSessionWrite(
         settled,

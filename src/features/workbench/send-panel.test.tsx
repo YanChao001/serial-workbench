@@ -1297,8 +1297,9 @@ function holdSendFixture() {
   const send = vi
     .fn<SendPanelProps["onSend"]>()
     .mockResolvedValue({ ...full, state: "queued", result: undefined });
-  const wait =
-    vi.fn<(operation: Operation, signal: AbortSignal) => Promise<Operation>>();
+  const wait = vi
+    .fn<NonNullable<SendPanelProps["waitForSend"]>>()
+    .mockResolvedValue(full);
   return {
     full,
     send,
@@ -1309,7 +1310,8 @@ function holdSendFixture() {
       draft: "AT",
       onDraftChange: vi.fn(),
       onSend: send,
-      holdSend: { scope: "view", target, wait },
+      holdSend: { scope: "view", target },
+      waitForSend: wait,
     },
   };
 }
@@ -1383,7 +1385,7 @@ it("stops repeating and keeps the admitted receipt when status cannot be read", 
     expect(send).toHaveBeenCalledOnce();
     expect(hold).not.toHaveAttribute("aria-busy");
     expect(getUserLog()).toEqual([
-      expect.objectContaining({ message: labels.holdSendWaitFailed }),
+      expect.objectContaining({ message: labels.sendWaitFailed }),
     ]);
     fireEvent.click(screen.getByRole("button", { name: labels.receipt }));
     expect(
@@ -1470,7 +1472,7 @@ it.each([
         fireEvent.keyUp(hold, { key: "Enter" });
         await act(() => vi.advanceTimersByTimeAsync(600));
         expect(send).toHaveBeenCalledOnce();
-        expect(wait).not.toHaveBeenCalled();
+        expect(wait).toHaveBeenCalledOnce();
         return;
       }
       await act(() => vi.advanceTimersByTimeAsync(350));
@@ -1510,11 +1512,20 @@ it.each([
             session={{ ...props.session, revision: "31" }}
           />,
         );
-      expect(waitSignal.aborted).toBe(true);
-      if (change === "release") expect(sentSignal.aborted).toBe(false);
+      expect(wait).toHaveBeenCalledWith(
+        expect.objectContaining({ state: "queued" }),
+        sentSignal,
+        "terminal",
+      );
+      expect(waitSignal.aborted).toBe(change === "epoch");
+      if (change === "release") {
+        expect(hold).toHaveAttribute("aria-busy", "true");
+        expect(hold).toBeDisabled();
+      }
       await act(async () => finish(full));
       await act(() => vi.advanceTimersByTimeAsync(600));
       expect(send).toHaveBeenCalledOnce();
+      expect(hold).not.toHaveAttribute("aria-busy");
     } finally {
       hidden.mockRestore();
       cleanup();

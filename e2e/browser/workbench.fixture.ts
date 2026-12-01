@@ -137,6 +137,7 @@ export type WorkbenchFixture = {
   sendHistoryReadable: boolean;
   manualSendRevision: string;
   manualSendAcceptedBytes?: number;
+  manualSendState?: "queued" | "running";
   invocations: Call[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
   credentialSaves: { name: string; hostId: string; bytes: number }[];
@@ -823,6 +824,18 @@ export async function seedWorkbenchFixture(
     } = JSON.parse(raw) as typeof fixturePayload;
     let automationOperation: Operation | undefined;
     let manualTxEnd = 0;
+    let deferredManualSend: Operation | undefined;
+    function manualSendSnapshot(operation: Operation): Operation {
+      const state = fixture.manualSendState;
+      return state
+        ? {
+            ...operation,
+            state,
+            revision: state === "queued" ? "1" : "2",
+            result: undefined,
+          }
+        : operation;
+    }
     const credentialRanges = new Map<string, { start: string; end: string }>();
     let scriptDebugSnapshot: ScriptDebugSnapshot | undefined;
     let releaseDebugRead: (() => void) | undefined;
@@ -3286,7 +3299,10 @@ export async function seedWorkbenchFixture(
                 if (manualSendReceipts) {
                   const { target, requestId, expectedRevision, executionMode } =
                     request.params;
-                  if (expectedRevision !== fixture.manualSendRevision)
+                  if (
+                    expectedRevision !== fixture.manualSendRevision &&
+                    !(fixture.manualSendState && expectedRevision === undefined)
+                  )
                     return {
                       ok: false,
                       error: {
@@ -3340,6 +3356,15 @@ export async function seedWorkbenchFixture(
                       },
                     },
                   };
+                  if (fixture.manualSendState) {
+                    deferredManualSend = { ...operation, revision: "3" };
+                    return {
+                      ok: true,
+                      result: {
+                        operation: manualSendSnapshot(deferredManualSend),
+                      },
+                    };
+                  }
                   return { ok: true, result: { operation } };
                 }
                 fixture.sentBytes.push(bytesBase64);
@@ -3357,6 +3382,20 @@ export async function seedWorkbenchFixture(
               const query = request.params;
               fixture.hostQueries.push(query.actionId);
               fixture.queryInputs.push(query);
+              if (
+                query.actionId === "operation.get" &&
+                deferredManualSend &&
+                query.params.operationId === deferredManualSend.operationId
+              )
+                return {
+                  ok: true,
+                  result: {
+                    kind: "operation",
+                    value: {
+                      operation: manualSendSnapshot(deferredManualSend),
+                    },
+                  },
+                };
               if (Object.hasOwn(extensionQueryResults, query.actionId)) {
                 const entry = extensionQueryResults[query.actionId];
                 if (!entry) throw new Error("Missing fixture extension reply");

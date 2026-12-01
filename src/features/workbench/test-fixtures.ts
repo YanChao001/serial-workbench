@@ -255,7 +255,7 @@ export const labels: WorkbenchLabels = {
   sending: "Sending",
   holdSendHint: "Hold to repeat. Release to stop.",
   holdingSend: "Repeating send while held.",
-  holdSendWaitFailed: "Could not confirm the write. Repeating send stopped.",
+  sendWaitFailed: "Could not confirm the write. Check the send receipt.",
   receipt: "Receipt",
   awaitingReceipt: "Receipt unavailable; outcome not confirmed",
   previousPage: "Previous page",
