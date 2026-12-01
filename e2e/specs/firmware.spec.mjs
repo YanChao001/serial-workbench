@@ -12,7 +12,11 @@ import {
   dialogButton,
   selectWindowsFile,
 } from "./reference-plugin.mjs";
-import { sendDraft, streamPayloadState } from "./workbench.mjs";
+import {
+  restartOwnedHost,
+  sendDraft,
+  streamPayloadState,
+} from "./workbench.mjs";
 
 const dir = process.env.STARTER_E2E_FIRMWARE_DIR;
 const workspace = process.env.STARTER_E2E_DATA_ROOT;
@@ -154,33 +158,27 @@ async function uninstall(fixture) {
     );
   };
   let result = await attempt();
-  const stoppedPeers = [];
   const sharedNodeBusy =
     result.state === "interrupted" && result.error?.code === "HOST_BUSY";
+  let restarted;
   if (sharedNodeBusy) {
     const { packages } = await packageList();
     assert.ok(packages.some((item) => packageMatches(item, fixture)));
-    // 只有隔离 profile 的包进入停用流程，等待实际共享 Node 关闭后重试。
-    for (const item of packages) {
-      if (item.id === fixture.packageId) continue;
-      const { value: runtime } = await hostQuery(
-        "node.packages.runtime",
-        "host",
-        undefined,
-        { id: item.id },
-      );
-      if (runtime.phase !== "active" && runtime.phase !== "starting") continue;
-      const stopped = await configure(
-        { packageId: item.id, archiveSha256: item.archiveSha256 },
-        "setEnabled",
-        (candidate) => candidate && !candidate.enabled,
-        { enabled: false },
-      );
-      const receipt = await settlement(stopped);
-      assert.equal(receipt.state, "succeeded", JSON.stringify(receipt.error));
-      stoppedPeers.push(item.id);
-    }
-    assert.ok(stoppedPeers.length > 0, "Expected active shared Node packages");
+    const { attachment: previous } = await nativeValue("host_attachment");
+    // 重启隔离 Host，清理共享 Node 的旧模块引用，沿用原 profile 和已验证二进制。
+    restarted = await restartOwnedHost();
+    assert.equal(restarted.hostId, previous.hostId);
+    assert.ok(BigInt(restarted.instanceEpoch) > BigInt(previous.instanceEpoch));
+    const retry = $("button[aria-label='Retry local service connection']");
+    await click(retry);
+    await retry.waitForExist({ reverse: true });
+    const { attachment } = await nativeValue("host_attachment");
+    assert.equal(attachment.instanceEpoch, restarted.instanceEpoch);
+    assert.ok(
+      (await packageList()).packages.some((item) =>
+        packageMatches(item, fixture),
+      ),
+    );
     result = await attempt();
   }
   assert.equal(result.state, "succeeded", JSON.stringify(result.error));
@@ -189,7 +187,11 @@ async function uninstall(fixture) {
       (item) => item.id === fixture.packageId,
     ),
   );
-  return { operation: result.operationId, sharedNodeBusy, stoppedPeers };
+  return {
+    operation: result.operationId,
+    sharedNodeBusy,
+    ...(restarted && { restarted }),
+  };
 }
 
 async function installAndEnable(fixture) {
@@ -410,12 +412,12 @@ describe("Two independently signed firmware recipes on the native Windows deskto
     ).waitForDisplayed();
     evidence.afterRevoke = [];
     await closeTransfer();
-    evidence.hexUninstall = await uninstall(hex);
-    evidence.percentUninstall = await uninstall(upgrade);
-
     const { attachment } = await nativeValue("host_attachment");
     assert.equal(attachment.hostId, host.hostId);
     assert.equal(attachment.instanceEpoch, host.instanceEpoch);
+    evidence.hexUninstall = await uninstall(hex);
+    evidence.percentUninstall = await uninstall(upgrade);
+
     const candidate = JSON.parse(
       readFileSync(join(dir, "candidate.json"), "utf8"),
     );
