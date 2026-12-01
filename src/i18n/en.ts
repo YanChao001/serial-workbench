@@ -238,6 +238,7 @@ export const en = {
   "plugins.xy.rate": "Clock rate (X / Y)",
   "plugins.xy.anchors": "Paired timestamps",
   "plugins.xy.point": "X sample number",
+  "plugins.xy.plotStyle": "Plot style",
   "plugins.xy.trace": "Connected",
   "plugins.xy.scatter": "Scatter",
   "plugins.xy.missingValue": "Missing value",

@@ -215,6 +215,7 @@ export const zhCN = {
   "plugins.xy.rate": "时钟比例（X / Y）",
   "plugins.xy.anchors": "同步锚点",
   "plugins.xy.point": "X 样本序号",
+  "plugins.xy.plotStyle": "绘图方式",
   "plugins.xy.trace": "连线",
   "plugins.xy.scatter": "散点",
   "plugins.xy.missingValue": "缺值",

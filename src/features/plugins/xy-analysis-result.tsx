@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/providers/i18n";
 import type { CapturedXyChannel, CapturedXyPair } from "@/lib/xy-capture";
 import type { XyPair, XyReport } from "./xy-analysis-model";
@@ -87,32 +87,29 @@ function Plot({
   ];
   return (
     <figure className="grid min-w-0 gap-2">
-      <div className="flex flex-wrap gap-1">
-        <Button
-          type="button"
-          variant={connect ? "secondary" : "ghost"}
-          size="sm"
-          aria-pressed={connect}
-          onClick={() => setConnect(true)}
-        >
+      <ToggleGroup
+        type="single"
+        aria-label={t("plugins.xy.plotStyle")}
+        value={connect ? "connected" : "scatter"}
+        onValueChange={(value) => {
+          if (value) setConnect(value === "connected");
+        }}
+      >
+        <ToggleGroupItem value="connected">
           {t("plugins.xy.trace")}
-        </Button>
-        <Button
-          type="button"
-          variant={connect ? "ghost" : "secondary"}
-          size="sm"
-          aria-pressed={!connect}
-          onClick={() => setConnect(false)}
-        >
+        </ToggleGroupItem>
+        <ToggleGroupItem value="scatter">
           {t("plugins.xy.scatter")}
-        </Button>
-      </div>
+        </ToggleGroupItem>
+      </ToggleGroup>
       <svg
         role="img"
-        aria-label={t("workbench.fieldChart.xyLabel", {
-          x: report.x.sourceId,
-          y: report.y.sourceId,
-        })}
+        aria-label={t(
+          connect
+            ? "workbench.fieldChart.xyLabel"
+            : "workbench.fieldChart.scatterLabel",
+          { x: report.x.sourceId, y: report.y.sourceId },
+        )}
         viewBox="0 0 370 370"
         data-surface="artwork"
         className="w-full max-w-96 rounded-md border bg-background text-primary"

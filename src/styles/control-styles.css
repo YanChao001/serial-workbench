@@ -1608,14 +1608,16 @@
   border-color: var(--ui-focus-color);
   box-shadow: var(--tw-shadow, none);
 }
-/* 页签和互斥切换共用外框。透明内边保留完整的点击区域。 */
+/* 以工作台的连续分段为准，外框圆角裁切整组，选中底色填满单项。 */
 .ui-segmented-control {
   --segmented-item-height: var(--control-small-height);
+  --segmented-border: var(--surface-control-border, var(--input));
   position: relative;
   display: inline-flex;
   flex-wrap: wrap;
   inline-size: fit-content;
   max-inline-size: 100%;
+  overflow: hidden;
   border-radius: var(--radius);
   background: var(--control-background);
   -webkit-backdrop-filter: blur(var(--surface-control-blur));
@@ -1624,7 +1626,7 @@
 .ui-segmented-control::before {
   position: absolute;
   inset: 0;
-  border: 1px solid var(--surface-control-border, var(--input));
+  border: 1px solid var(--segmented-border);
   border-radius: inherit;
   pointer-events: none;
   content: "";
@@ -1640,10 +1642,10 @@
   min-block-size: var(--segmented-item-height);
   min-inline-size: var(--segmented-item-height);
   max-inline-size: 100%;
-  border: 2px solid transparent;
-  border-radius: inherit;
-  padding-inline: calc(var(--app-space-2) - 2px);
-  background: transparent padding-box;
+  border: 1px solid transparent;
+  border-radius: 0;
+  padding-inline: var(--app-space-2);
+  background: transparent;
   color: var(--glass-muted-foreground);
   font-size: var(--control-font-size);
   line-height: var(--control-line-height);
@@ -1651,6 +1653,15 @@
   text-align: center;
   overflow-wrap: anywhere;
   user-select: none;
+}
+.ui-segmented-item + .ui-segmented-item {
+  border-inline-start-color: var(--segmented-border);
+}
+.ui-segmented-control[data-orientation="vertical"]
+  .ui-segmented-item
+  + .ui-segmented-item {
+  border-inline-start-color: transparent;
+  border-block-start-color: var(--segmented-border);
 }
 .ui-segmented-item:enabled:hover {
   background-color: var(--surface-state-hover);
@@ -1665,8 +1676,8 @@
   outline-offset: -3px;
 }
 @media (forced-colors: active) {
-  .ui-segmented-control::before {
-    border-color: CanvasText;
+  .ui-segmented-control {
+    --segmented-border: CanvasText;
   }
   .ui-segmented-item:is([data-state="active"], [data-state="on"]) {
     forced-color-adjust: none;
