@@ -1669,7 +1669,7 @@ cargo run --locked --quiet -p serial-workbench-host --example sign_reference_avr
 cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stages_signed_config_and_verifies_dryrun_bytes -- --ignored --test-threads=1
 ```
 
-离线专项安装签名归档、核对暂存配置的签名摘要并运行上游版本探测。测试中的准备对象仅在执行阶段选择官方内存 dryrun 后端，核对包含尾部 `0xff` 的 8 字节原始输入、管道进度、零退出和整行读回校验。真板专项复验 Optiboot 串口打开、正确设备签名、各页擦写、写后运行、取消及当前会话交还。市场签名分发按对应源码与许可另验。
+离线专项安装签名归档、核对暂存配置的签名摘要并运行上游版本探测。测试中的准备对象仅在执行阶段选择官方内存 dryrun 后端，核对包含尾部 `0xff` 的 8 字节原始输入、管道进度、零退出和整行读回校验。真板专项复验 Optiboot 串口打开、正确设备签名、各页擦写、写后运行、取消及当前会话交还。市场签名分发按对应源码与许可另验。Windows 本机的签名安装、官方内存 dryrun 和按字节校验已通过。 [交付 PR #173](https://github.com/YanChao001/serial-workbench/pull/173)
 
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
