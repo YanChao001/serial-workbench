@@ -1668,7 +1668,9 @@ pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/device-files.spec.ts --out
 cargo test --locked -p serial-workbench-host --lib tool_handoff -- --test-threads=1
 ```
 
-隔离 Windows Host 使用实际签名安装和模拟独占串口。核对本机控制可查配方、普通客户端和旧会话代次不可查询、停用或来源撤销后配方消失。观察烧录、取消及交还回执时绑定原请求与会话代次。正式验收仍用同一版原生桌面及 Host 加载两个独立签名包，复验实际安装、同源升级、卸载和真板流程。
+隔离 Windows Host 使用实际签名安装和模拟独占串口。核对本机控制可查配方、普通客户端和旧会话代次不可查询、停用或来源撤销后配方消失。观察烧录、取消及交还回执时绑定原请求与会话代次。原生生命周期专项另用同一版桌面及 Host，真实选择本地安装包及固件文件，并记录两个独立来源的签名指纹。
+
+通过隔离 Windows CI 的 `windows-firmware` 目标运行 `pnpm e2e:build --firmware-fixture` 与 `pnpm test:e2e --interactive --skip-build --firmware`。核对两个签名包的安装、启用、回显进度、失败或取消后的端口交还、同源升级、停用、撤销及卸载。工具夹具读取确切固件字节并尝试独占同一个模拟设备句柄。产物保存签名来源和输入摘要、`native-firmware-lifecycle.json`、Host 日志及原生窗口截图。真实板卡、正式工具包和公开市场仍按各自交付范围验收。 [原生预检](./testing.md#持续集成)
 
 ### 文件传输进度（XFER-04）
 

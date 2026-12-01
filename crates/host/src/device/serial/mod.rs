@@ -3,7 +3,7 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(all(test, windows))]
+#[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
 #[path = "../tool_handoff_sim_provider.rs"]
 pub(crate) mod tool_handoff_sim_provider;
 #[cfg(unix)]
@@ -27,7 +27,7 @@ use std::{
 pub struct SerialProvider {
     host_id: Id,
     claims: SerialClaims,
-    #[cfg(all(test, windows))]
+    #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
     simulated_open: Option<tool_handoff_sim_provider::SimulatedOpen>,
 }
 impl SerialProvider {
@@ -35,7 +35,7 @@ impl SerialProvider {
         Self {
             host_id,
             claims: Arc::new(Mutex::new(HashMap::new())),
-            #[cfg(all(test, windows))]
+            #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
             simulated_open: None,
         }
     }
@@ -68,7 +68,7 @@ impl SerialProvider {
         configuration: &SerialConfiguration,
         handoff: Option<&Id>,
     ) -> BackendResult<Box<dyn Transport>> {
-        #[cfg(all(test, windows))]
+        #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
         if let Some(open) = &self.simulated_open {
             return open(device, configuration, self.claim_native(device, handoff)?);
         }

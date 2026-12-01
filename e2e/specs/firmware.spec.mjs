@@ -1,0 +1,361 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { browser, $, $$ } from "@wdio/globals";
+import { Key } from "webdriverio";
+import { language, navigate, ready } from "../helpers.mjs";
+import { hostQuery, nativeValue } from "../settings.mjs";
+import {
+  byText,
+  click,
+  dialogButton,
+  selectWindowsFile,
+} from "./reference-plugin.mjs";
+
+const dir = process.env.STARTER_E2E_FIRMWARE_DIR;
+const workspace = process.env.STARTER_E2E_DATA_ROOT;
+const port = "COM4294967294";
+const panel = "//*[@role='tabpanel' and @data-state='active']";
+const fileButton = (text) => byText("button", text, panel);
+const packageList = async () =>
+  (
+    await hostQuery("node.packages.list", "host", undefined, {
+      pageSize: "100",
+    })
+  ).value;
+const sources = async () =>
+  (await hostQuery("node.sources.list", "host")).value;
+const evidence = {};
+
+async function observe(read, matches, message) {
+  let value;
+  await browser.waitUntil(async () => matches((value = await read())), {
+    timeoutMsg: message,
+    timeout: 25000,
+  });
+  return value;
+}
+
+function packageMatches(item, fixture) {
+  return (
+    item.id === fixture.packageId &&
+    item.archiveSha256 === fixture.archiveSha256 &&
+    item.version === fixture.version
+  );
+}
+
+async function apply(kind, expectedRevision, params) {
+  const { generation } = await nativeValue("host_attachment");
+  const operation = await nativeValue("host_apply_node_intent", {
+    generation,
+    intent: { kind, expectedRevision, params },
+  });
+  assert.ok(operation.operationId);
+  return operation.operationId;
+}
+
+async function approve(fixture) {
+  const { revision } = await sources();
+  const operation = await apply("approveSource", revision, fixture.approval);
+  await observe(
+    sources,
+    ({ keys }) =>
+      keys.some(
+        (key) =>
+          key.source === fixture.approval.source &&
+          key.approved &&
+          key.publicKeySha256 === fixture.approval.publicKeySha256,
+      ),
+    "Source trust was not approved",
+  );
+  return operation;
+}
+
+async function install(fixture) {
+  const { generation } = await nativeValue("host_attachment");
+  let selection;
+  await selectWindowsFile(
+    null,
+    "Open",
+    fixture.archive,
+    undefined,
+    async () => {
+      selection = await nativeValue("choose_file_resource", {
+        generation,
+        role: "source",
+        captureNameHint: null,
+      });
+    },
+  );
+  assert.equal(selection.name, fixture.archive.split(/[\\/]/).at(-1));
+  const { revision } = await packageList();
+  const operation = await apply("install", revision, {
+    archiveRef: selection.reference,
+    source: {
+      kind: "trusted",
+      source: fixture.approval.source,
+      keyId: fixture.approval.keyId,
+    },
+  });
+  const installed = await observe(
+    packageList,
+    ({ packages }) =>
+      packages.some(
+        (item) => packageMatches(item, fixture) && item.sourceVerified,
+      ),
+    "Signed archive did not install through the desktop",
+  );
+  return { operation, revision: installed.revision };
+}
+
+async function configure(fixture, kind, expected, extra = {}) {
+  const { revision } = await packageList();
+  const operation = await apply(kind, revision, {
+    id: fixture.packageId,
+    archiveSha256: fixture.archiveSha256,
+    ...extra,
+  });
+  await observe(
+    packageList,
+    ({ packages }) =>
+      expected(packages.find((item) => item.id === fixture.packageId)),
+    kind + " did not take effect",
+  );
+  return operation;
+}
+
+async function installAndEnable(fixture) {
+  return {
+    source: await approve(fixture),
+    installed: await install(fixture),
+    trusted: await configure(
+      fixture,
+      "confirmExecutionTrust",
+      (item) => item?.executionApproved,
+    ),
+    enabled: await configure(fixture, "setEnabled", (item) => item?.enabled, {
+      enabled: true,
+    }),
+  };
+}
+
+async function closeTransfer() {
+  const dialog = $("[role='dialog']");
+  await click(dialog.$("[data-slot='dialog-close']"));
+  await dialog.waitForDisplayed({ reverse: true });
+}
+
+async function firmwareTab() {
+  await $("[role='dialog']").waitForDisplayed({ reverse: true });
+  await click($("button[aria-label='Workspace menu']"));
+  await browser.keys(Key.ArrowDown);
+  await click(byText("*[@role='menuitem']", "File transfer"));
+  const tab = byText("*[@role='tab']", "Firmware flash");
+  if ((await tab.getAttribute("aria-selected")) !== "true") await click(tab);
+}
+
+const recipeSelect = () => $(panel + "//*[@role='combobox']");
+const option = (label) => byText("*[@role='option']", label);
+
+async function recipes(expected) {
+  await recipeSelect().waitForDisplayed();
+  await recipeSelect().click();
+  const options = await $$("[role='option']");
+  const actual = await Promise.all(options.map((item) => item.getText()));
+  assert.deepEqual(actual.sort(), [...expected].sort());
+  await browser.keys(Key.Escape);
+  return actual;
+}
+
+async function runFlash({
+  fixture,
+  input,
+  offset,
+  status,
+  label,
+  mode,
+  cancel = false,
+}) {
+  await firmwareTab();
+  await click(recipeSelect());
+  await click(option(fixture.name + " " + fixture.version));
+  await selectWindowsFile(
+    fileButton("Choose firmware"),
+    "Open",
+    join(workspace, input),
+  );
+  if (offset)
+    await $(
+      "//input[@id=//label[normalize-space()='Write offset']/@for]",
+    ).setValue(offset);
+  const range = offset ? "[0x10000, 0x11000)" : "[0x0, 0x100)";
+  await byText("code", range, panel).waitForDisplayed();
+  await click(fileButton("Review flash"));
+  await byText("code", range, "//*[@role='dialog']").waitForDisplayed();
+  await browser.saveScreenshot(join(dir, "firmware-" + label + "-confirm.png"));
+  await click(dialogButton("Start flash"));
+  if (cancel) {
+    await byText("*", "Flashing 42%", panel).waitForDisplayed();
+    await click(fileButton("Cancel flash"));
+  }
+  const result = byText("*", status, panel);
+  await result.waitForDisplayed({ timeout: 30000 });
+  await byText("*", "Serial port returned", panel).waitForDisplayed();
+  const observedBytes = readFileSync(
+    join(workspace, "tool-" + label + "-" + mode + ".txt"),
+    "utf8",
+  );
+  assert.equal(
+    observedBytes,
+    Buffer.from([mode, 0x42, 0x01, 0xfe, 3, 7, 8, 9]).toString("hex"),
+  );
+  await browser.saveScreenshot(
+    join(dir, "firmware-" + label + "-" + mode + "-result.png"),
+  );
+  await closeTransfer();
+  await $("button[aria-label='Close session']").waitForEnabled();
+  return {
+    status,
+    portReturned: true,
+    bytes: observedBytes,
+    range,
+    archiveSha256: fixture.archiveSha256,
+  };
+}
+
+describe("Two independently signed firmware recipes on the native Windows desktop", () => {
+  it("installs, flashes, upgrades, cancels, stops discovering revoked packages, and uninstalls", async () => {
+    const inputs = JSON.parse(
+      readFileSync(join(dir, "firmware-inputs.json"), "utf8"),
+    );
+    const hex = inputs.hex;
+    const percent = inputs.percent;
+    const upgrade = inputs["percent-next"];
+    const host = JSON.parse(readFileSync(join(dir, "host.json"), "utf8"));
+    assert.notEqual(
+      hex.approval.publicKeySha256,
+      percent.approval.publicKeySha256,
+    );
+    assert.notEqual(hex.probeSha256, percent.probeSha256);
+    assert.equal(
+      upgrade.approval.publicKeySha256,
+      percent.approval.publicKeySha256,
+    );
+    await ready();
+    await language("en");
+    await navigate("/");
+    await click($(".workbench-device-select"));
+    await click(option(port));
+    await click($("button[aria-label='Open " + port + "']"));
+    await $("button[aria-label='Close session']").waitForEnabled();
+    evidence.initial = host;
+    evidence.hexInstall = await installAndEnable(hex);
+    evidence.percentInstall = await installAndEnable(percent);
+    await firmwareTab();
+    evidence.initialChoices = await recipes([
+      hex.name + " 1.0.0",
+      percent.name + " 1.0.0",
+    ]);
+    await closeTransfer();
+
+    evidence.success = await runFlash({
+      fixture: hex,
+      input: "firmware-prepared.bin",
+      offset: "0x10000",
+      status: "Write verified",
+      label: "hex",
+      mode: 1,
+    });
+    evidence.failure = await runFlash({
+      fixture: percent,
+      input: "firmware-fails.bin",
+      status: "TOOL_FAILED",
+      label: "percent",
+      mode: 2,
+    });
+    evidence.upgrade = await install(upgrade);
+    const upgraded = (await packageList()).packages.find((item) =>
+      packageMatches(item, upgrade),
+    );
+    assert.ok(
+      upgraded?.enabled && upgraded.executionApproved,
+      "Same-source upgrade did not retain enablement and trust",
+    );
+    evidence.cancelled = await runFlash({
+      fixture: upgrade,
+      input: "firmware-cancel.bin",
+      status: "Flashing cancelled",
+      label: "percent",
+      mode: 3,
+      cancel: true,
+    });
+
+    evidence.disabled = await configure(
+      hex,
+      "setEnabled",
+      (item) => item && !item.enabled,
+      { enabled: false },
+    );
+    await firmwareTab();
+    evidence.afterDisable = await recipes([upgrade.name + " 2.0.0"]);
+    await closeTransfer();
+    const { revision } = await sources();
+    const { source, keyId, publicKeySha256 } = upgrade.approval;
+    evidence.revoked = await apply("revokeSource", revision, {
+      source,
+      keyId,
+      publicKeySha256,
+    });
+    await observe(
+      sources,
+      ({ keys }) => keys.some((key) => key.source === source && !key.approved),
+      "Source trust was not revoked",
+    );
+    await firmwareTab();
+    await byText(
+      "*",
+      "No approved flashing recipes are available for this session.",
+      panel,
+    ).waitForDisplayed();
+    evidence.afterRevoke = [];
+    await closeTransfer();
+    evidence.hexUninstall = await configure(hex, "uninstall", (item) => !item);
+    evidence.percentUninstall = await configure(
+      upgrade,
+      "uninstall",
+      (item) => !item,
+    );
+
+    const { attachment } = await nativeValue("host_attachment");
+    assert.equal(attachment.hostId, host.hostId);
+    assert.equal(attachment.instanceEpoch, host.instanceEpoch);
+    const candidate = JSON.parse(
+      readFileSync(join(dir, "candidate.json"), "utf8"),
+    );
+    writeFileSync(
+      join(dir, "native-firmware-lifecycle.json"),
+      JSON.stringify(
+        {
+          ...evidence,
+          desktop: candidate.sha256,
+          host: candidate.components.find(
+            (item) => item.name === "serial-workbench-host",
+          ).sha256,
+          packages: Object.values(inputs).map(
+            ({ packageId, version, archiveSha256, probeSha256, approval }) => ({
+              packageId,
+              version,
+              archiveSha256,
+              probeSha256,
+              source: approval.source,
+              signingKey: approval.publicKeySha256,
+            }),
+          ),
+        },
+        null,
+        2,
+      ),
+      { flag: "wx" },
+    );
+  });
+});

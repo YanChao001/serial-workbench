@@ -118,6 +118,7 @@ test("preflight shares the full native runner and retains successful source rece
       "x86_64-apple-darwin",
     ],
     "linux-desktop": ["x86_64-unknown-linux-gnu"],
+    "windows-firmware": ["x86_64-pc-windows-msvc"],
     "file-drop": [
       "x86_64-unknown-linux-gnu",
       "x86_64-pc-windows-msvc",
@@ -155,11 +156,19 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.chart_only && !\(runner\.os == 'Windows' && inputs\.native_file_dialogs\)\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
+    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && !\(runner\.os == 'Windows' && inputs\.native_file_dialogs\)\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
   );
   assert.match(
     native,
-    /if: runner\.os == 'Windows' && inputs\.native_file_dialogs && !inputs\.chart_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
+    /if: runner\.os == 'Windows' && inputs\.native_file_dialogs && !inputs\.chart_only && !inputs\.firmware_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
+  );
+  assert.match(
+    preflight,
+    /firmware_only: \$\{\{ inputs\.native_preflight_target == 'windows-firmware' \}\}/,
+  );
+  assert.match(
+    native,
+    /if: runner\.os == 'Windows' && inputs\.firmware_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --firmware/,
   );
   const triggers = native.split(/^on:\s*$/m)[1]?.split(/^\S/m)[0];
   assert.deepEqual(
@@ -170,7 +179,7 @@ test("preflight shares the full native runner and retains successful source rece
   assert.match(native, /保留原生收据、截图与测试日志\n {8}if: always\(\)/);
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.chart_only && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\)\n\s+run: pnpm test:e2e --interactive --skip-build$/m,
+    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\)\n\s+run: pnpm test:e2e --interactive --skip-build$/m,
   );
   assert.match(
     preflight,
@@ -182,7 +191,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && \(inputs\.chart_only \|\| inputs\.chart_with_desktop\)\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: .*inputs\.native_file_dialogs.*\n\s+run: pnpm test:e2e --interactive --skip-build --chart-automated/,
+    /if: runner\.os != 'Linux' && !inputs\.firmware_only && \(inputs\.chart_only \|\| inputs\.chart_with_desktop\)\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: .*inputs\.native_file_dialogs.*\n\s+run: pnpm test:e2e --interactive --skip-build --chart-automated/,
   );
   assert.match(
     job("desktop-e2e"),

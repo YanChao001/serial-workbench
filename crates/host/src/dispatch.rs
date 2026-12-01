@@ -190,6 +190,53 @@ impl Host {
         )
         .await
     }
+    /// 独立 Windows 原生验收专用。产品启动路径保持使用真实设备目录。
+    #[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+    pub async fn with_firmware_e2e_device(
+        store: Store,
+        auth: AuthService,
+        snapshot: StartupConfigSnapshot,
+        workspace: &std::path::Path,
+    ) -> HostResult<Self> {
+        let unavailable = || {
+            HostError::new(
+                "INVALID_ARGUMENT",
+                "Invalid isolated firmware fixture directory",
+            )
+        };
+        let root = workspace.canonicalize().map_err(|_| unavailable())?;
+        let temp = std::env::temp_dir()
+            .canonicalize()
+            .map_err(|_| unavailable())?;
+        if root.parent() != Some(temp.as_path())
+            || !root
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("starter-e2e-"))
+            || store.profile().canonicalize().map_err(|_| unavailable())?
+                != root.join("host-profile")
+        {
+            return Err(unavailable());
+        }
+        let lock = root.join("firmware-device.lock");
+        if !std::fs::symlink_metadata(&lock).is_ok_and(|metadata| metadata.file_type().is_file()) {
+            return Err(unavailable());
+        }
+        let provider = crate::device::serial::tool_handoff_sim_provider::SimSerialProvider::new(
+            store.identity()?.host_id,
+            lock,
+        );
+        Self::initialize(
+            store,
+            auth,
+            Arc::new(crate::clock::SystemClock::new()?),
+            DeviceSource::Provider(Arc::new(provider)),
+            Some(snapshot),
+            None,
+        )
+        .await
+    }
+
     pub async fn with_runtime(
         store: Store,
         auth: AuthService,
