@@ -1,17 +1,14 @@
 use super::*;
 use crate::{
     Host,
-    auth::AuthService,
+    auth::{AuthService, AuthenticatedActor},
     node_packages::{NodePackageInstaller, NodePackageLimits, NodePackageSources},
     storage::Store,
     test_support::{Profile, id},
 };
 use serde_json::Value;
-use serial_workbench_core::{
-    BuiltinAction, ContextToken, NodeSourceApproveParams, ProtocolVersion, Query, QueryResult,
-    RequestId, ResourceKind, Target, UsbDfuTargetsParams,
-};
-use std::fs;
+use serial_workbench_core::*;
+use std::{fs, time::Duration};
 
 const PAIR: &str = "0483:df11";
 const FIRST: &str = r#"Found DFU: [0483:df11] ver=2200, devnum=15, cfg=1, intf=0, path="1-3.6", alt=0, name="@Internal Flash  /0x08000000/04*016Kg,01*064Kg,07*128Kg", serial="306E2D5E3137""#;
@@ -22,6 +19,7 @@ fn probe() -> NodeUsbDfuProbe {
         tool_id: id("dfu-util"),
         vendor_id: 0x0483,
         product_id: 0xdf11,
+        flash: None,
     }
 }
 
@@ -93,6 +91,61 @@ fn rejects_runtime_rows_malformed_selectors_and_ambiguous_topology() {
             .code,
         "TOOL_VERSION_MISMATCH"
     );
+}
+
+pub(super) fn request(
+    store: &Store,
+    actor: &AuthenticatedActor,
+    action: BuiltinAction,
+    target_id: Option<Id>,
+    params: impl serde::Serialize,
+) -> Call {
+    let identity = store.identity().unwrap();
+    Call {
+        protocol_version: ProtocolVersion::V1_0,
+        host_id: identity.host_id.clone(),
+        instance_epoch: identity.instance_epoch,
+        actor_id: actor.id().clone(),
+        request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
+        request_context: store.issue_context(actor).unwrap().token,
+        action_id: id(action.action_id()),
+        target: Target {
+            host_id: identity.host_id.clone(),
+            kind: ResourceKind::try_from(if target_id.is_some() {
+                "operation"
+            } else {
+                "host"
+            })
+            .unwrap(),
+            id: target_id.unwrap_or(identity.host_id),
+            session_id: None,
+            session_epoch: None,
+        },
+        params: serde_json::from_value(serde_json::to_value(params).unwrap()).unwrap(),
+        reveal_target: action.spec().reveal_target.clone(),
+        expected_revision: None,
+        execution_mode: None,
+        lease_id: None,
+        workspace_startup: None,
+    }
+}
+
+pub(super) async fn settled(
+    store: &Store,
+    actor: &AuthenticatedActor,
+    accepted: &Operation,
+) -> Operation {
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            let current = store.get(actor, &accepted.operation_id).unwrap();
+            if current.state.is_terminal() {
+                return current;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("USB DFU operation did not settle: {accepted:?}"))
 }
 
 #[tokio::test]
@@ -177,7 +230,7 @@ async fn official_dfu_util_query_uses_verified_installation_and_current_local_co
         reveal_target: action.spec().reveal_target.clone(),
         params: serde_json::from_value(serde_json::to_value(params).unwrap()).unwrap(),
     };
-    let host = Host::new(store, auth).await.unwrap();
+    let host = Host::new(store.clone(), auth).await.unwrap();
     let denied = host
         .query(&ordinary, query(ordinary.id().clone(), &params))
         .await
@@ -217,6 +270,57 @@ async fn official_dfu_util_query_uses_verified_installation_and_current_local_co
         result.targets.len(),
         result.inaccessible
     );
+    // 只有实际枚举为空时运行缺席目标保护。使用唯一序列号，避免接触新接入的板卡。
+    if result.targets.is_empty() && !result.inaccessible {
+        let fixture = profile.path().join("missing-target.bin");
+        fs::write(&fixture, [0x42; 47]).unwrap();
+        let source_ref = host
+            .files()
+            .register(
+                RegisterFileParams {
+                    path: fixture.to_str().unwrap().into(),
+                    purpose: FilePurpose::ReadFile,
+                },
+                &operator,
+            )
+            .unwrap();
+        let target = UsbDfuTarget {
+            serial_number: uuid::Uuid::new_v4().simple().to_string(),
+            path: "255-255.255.255.255.255.255.255".into(),
+            ..parse_target(FIRST).unwrap()
+        };
+        let missing = host
+            .invoke(
+                &operator,
+                request(
+                    &store,
+                    &operator,
+                    BuiltinAction::UsbDfuFlash,
+                    None,
+                    UsbDfuFlashParams {
+                        selection: UsbDfuFlashSelection {
+                            probe: params.clone(),
+                            target,
+                            address: 0x08000000,
+                            confirmed_byte_length: 47,
+                            confirmed_erase_end: 0x08004000,
+                            timeout_ms: DurationMs::try_from(U64::from(10_000)).unwrap(),
+                        },
+                        source_ref,
+                    },
+                ),
+            )
+            .await
+            .unwrap();
+        let rejected = settled(&store, &operator, &missing).await;
+        assert_eq!(rejected.state, OperationState::Interrupted, "{rejected:?}");
+        assert_eq!(
+            rejected.error.as_ref().unwrap().code,
+            "USB_DFU_TARGET_CHANGED"
+        );
+        assert!(rejected.result.is_none());
+        eprintln!("verified official USB DFU missing-target preflight rejected before dispatch");
+    }
     sources
         .revoke_key(
             &approval.source,

@@ -285,6 +285,58 @@ pub struct NodeUsbDfuProbe {
     pub tool_id: Id,
     pub vendor_id: u16,
     pub product_id: u16,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "NodeUsbDfuFlashProfile")]
+    #[specta(type = NodeUsbDfuFlashProfile, optional)]
+    pub flash: Option<NodeUsbDfuFlashProfile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeUsbDfuFlashProfile {
+    pub configuration: u8,
+    pub interface: u8,
+    pub alternate_setting: u8,
+    pub memory_name: String,
+    pub base_address: u32,
+    pub regions: Vec<NodeUsbDfuEraseRegion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeUsbDfuEraseRegion {
+    pub count: u16,
+    pub sector_size: u32,
+}
+
+impl NodeUsbDfuFlashProfile {
+    fn valid(&self) -> bool {
+        let capacity = self.regions.iter().try_fold(0u32, |length, region| {
+            if !(1..=999).contains(&region.count)
+                || region.sector_size == 0
+                || !region.sector_size.is_power_of_two()
+            {
+                return None;
+            }
+            length.checked_add(u32::from(region.count).checked_mul(region.sector_size)?)
+        });
+        self.configuration > 0
+            && self.memory_name.len() <= 64
+            && self.memory_name.trim() == self.memory_name
+            && !self.memory_name.is_empty()
+            && self
+                .memory_name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b'-' | b'_'))
+            && (1..=16).contains(&self.regions.len())
+            && capacity.is_some_and(|length| {
+                length <= 32 * 1024 * 1024 && self.base_address.checked_add(length).is_some()
+            })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -881,6 +933,7 @@ impl NodePackageManifest {
             declare(&probe.id)?;
             if probe.vendor_id == 0
                 || probe.product_id == 0
+                || probe.flash.as_ref().is_some_and(|profile| !profile.valid())
                 || !self.permissions.external_tools.contains(&probe.tool_id)
                 || !self
                     .permissions

@@ -362,6 +362,7 @@ impl BuiltinAction {
             Self::ToolHandoff => typed!(ToolHandoffParams),
             Self::SerialToolRecipes => typed!(EmptyParams),
             Self::UsbDfuTargets => typed!(UsbDfuTargetsParams),
+            Self::UsbDfuFlash => typed!(UsbDfuFlashParams),
             Self::StateScopes | Self::NodeThemesList => {
                 typed!(EmptyParams);
                 if query.target.id != query.host_id {

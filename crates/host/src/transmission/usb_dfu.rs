@@ -1,10 +1,11 @@
-//! 受监督的 dfu-util 0.11 只读枚举。烧录阶段须独立重验这些选择器。
+//! 受信任的 dfu-util 0.11 枚举与分阶段烧录。
 use super::serial_tool_recipe::{stage_verified_file, staging, tool_environment};
 use crate::node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool};
 use serial_workbench_core::{HostError, HostResult, NodeUsbDfuProbe, UsbDfuTarget};
 use std::{
     ffi::OsStr,
-    path::Path,
+    fs::File,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
 };
@@ -21,78 +22,126 @@ pub(crate) fn discover(
     cancel: &AtomicBool,
     authorize: impl FnOnce() -> HostResult<()>,
 ) -> HostResult<(Vec<UsbDfuTarget>, bool)> {
-    if tool.version() != "0.11"
-        || !tool
-            .path()
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
-    {
-        return Err(HostError::new(
-            "UNSUPPORTED_CAPABILITY",
-            "The USB DFU discovery requires a Windows dfu-util 0.11 tool",
-        ));
-    }
-    let check = || {
-        if cancel.load(Ordering::Acquire) || Instant::now() >= deadline {
+    let stage = StagedTool::new(tool, "usb-dfu-probe-", profile, || {
+        check_running(deadline, cancel)
+    })?;
+    stage.list(probe, &[], deadline, cancel, authorize)
+}
+
+struct StagedTool {
+    executable: PathBuf,
+    environment: Vec<u16>,
+    _pinned: File,
+    directory: tempfile::TempDir,
+}
+
+impl StagedTool {
+    fn new(
+        tool: &VerifiedExternalTool,
+        prefix: &str,
+        profile: &Path,
+        check: impl Fn() -> HostResult<()>,
+    ) -> HostResult<Self> {
+        if tool.version() != "0.11"
+            || !tool
+                .path()
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+        {
             return Err(HostError::new(
-                "DEADLINE_EXCEEDED",
-                "USB DFU probe could not start within its deadline",
+                "UNSUPPORTED_CAPABILITY",
+                "The USB DFU operation requires a Windows dfu-util 0.11 tool",
             ));
         }
-        Ok(())
-    };
-    let directory = tempfile::Builder::new()
-        .prefix("usb-dfu-probe-")
-        .tempdir_in(profile)
-        .map_err(staging)?;
-    let executable = directory.path().join("dfu-util.exe");
-    let _pinned = stage_verified_file(
-        tool.path(),
-        tool.size().get(),
-        tool.sha256(),
-        &executable,
-        check,
-    )?;
-    let environment = tool_environment(directory.path(), None)?;
-    let pair = format!("{:04x}:{:04x}", probe.vendor_id, probe.product_id);
-    let filter = format!(",{pair}");
-    let arguments = ["--list", "--device", filter.as_str()].map(OsStr::new);
-    let mut output = Vec::new();
-    let mut overflow = false;
-    check()?;
-    authorize()?;
-    let result = run_observed_tool(
-        &executable,
-        &arguments,
-        Some(ObservedOutput {
-            environment: &environment,
-            observe: &mut |event| {
-                if let ToolOutput::Bytes(bytes) = event {
-                    if bytes.len() > MAX_OUTPUT - output.len() {
-                        overflow = true;
-                        cancel.store(true, Ordering::Release);
-                    } else if !overflow {
-                        output.extend_from_slice(bytes);
+
+        let directory = tempfile::Builder::new()
+            .prefix(prefix)
+            .tempdir_in(profile)
+            .map_err(staging)?;
+        let executable = directory.path().join("dfu-util.exe");
+        let pinned = stage_verified_file(
+            tool.path(),
+            tool.size().get(),
+            tool.sha256(),
+            &executable,
+            check,
+        )?;
+        let environment = tool_environment(directory.path(), None)?;
+        Ok(Self {
+            executable,
+            environment,
+            _pinned: pinned,
+            directory,
+        })
+    }
+
+    fn list(
+        &self,
+        probe: &NodeUsbDfuProbe,
+        selectors: &[String],
+        deadline: Instant,
+        cancel: &AtomicBool,
+        authorize: impl FnOnce() -> HostResult<()>,
+    ) -> HostResult<(Vec<UsbDfuTarget>, bool)> {
+        let pair = format!("{:04x}:{:04x}", probe.vendor_id, probe.product_id);
+        let filter = format!(",{pair}");
+        let mut arguments = ["--list", "--device", filter.as_str()]
+            .map(OsStr::new)
+            .to_vec();
+        arguments.extend(selectors.iter().map(OsStr::new));
+        let mut output = Vec::new();
+        let mut overflow = false;
+        check_running(deadline, cancel)?;
+        authorize()?;
+        let result = run_observed_tool(
+            &self.executable,
+            &arguments,
+            Some(ObservedOutput {
+                environment: &self.environment,
+                observe: &mut |event| {
+                    if let ToolOutput::Bytes(bytes) = event {
+                        if bytes.len() > MAX_OUTPUT - output.len() {
+                            overflow = true;
+                            cancel.store(true, Ordering::Release);
+                        } else if !overflow {
+                            output.extend_from_slice(bytes);
+                        }
                     }
-                }
-            },
-        }),
-        deadline,
-        cancel,
-    );
-    let exit = match result {
-        Err(error) if error.code == "TOOL_EXIT_UNCONFIRMED" => return Err(error),
-        _ if overflow => return Err(limit()),
-        result => result?,
-    };
-    if exit != 0 {
+                },
+            }),
+            deadline,
+            cancel,
+        );
+        let exit = match result {
+            Err(error) if error.code == "TOOL_EXIT_UNCONFIRMED" => return Err(error),
+            _ if overflow => return Err(limit()),
+            result => result?,
+        };
+        if exit != 0 {
+            return Err(HostError::new(
+                "TOOL_FAILED",
+                "The USB DFU device listing did not complete",
+            ));
+        }
+        parse_output(&output, probe, &pair)
+    }
+}
+
+pub(crate) fn check_running(deadline: Instant, cancel: &AtomicBool) -> HostResult<()> {
+    if cancel.load(Ordering::Acquire) {
+        return Err(HostError::new("CANCELLED", "USB DFU operation was stopped"));
+    }
+    if Instant::now() >= deadline {
         return Err(HostError::new(
-            "TOOL_FAILED",
-            "The USB DFU device listing did not complete",
+            "DEADLINE_EXCEEDED",
+            "USB DFU operation reached its deadline",
         ));
     }
-    parse_output(&output, probe, &pair)
+    Ok(())
 }
+
+mod flash;
+pub(crate) use flash::{FlashInput, flash};
 
 fn parse_output(
     output: &[u8],

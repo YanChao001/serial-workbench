@@ -521,6 +521,7 @@ export type ActionResult_Deserialize =
   | { kind: "shutdown_requested"; value: ShutdownRequested }
   | { kind: "opened"; value: OpenResult_Deserialize }
   | { kind: "tool_handoff"; value: ToolHandoffResult_Deserialize }
+  | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Deserialize }
   | { kind: "session"; value: SessionSnapshot_Deserialize }
   | { kind: "control"; value: ControlReceipt_Deserialize }
   | { kind: "lease"; value: Lease }
@@ -561,6 +562,7 @@ export type ActionResult_Serialize =
   | { kind: "shutdown_requested"; value: ShutdownRequested }
   | { kind: "opened"; value: OpenResult_Serialize }
   | { kind: "tool_handoff"; value: ToolHandoffResult_Serialize }
+  | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Serialize }
   | { kind: "session"; value: SessionSnapshot_Serialize }
   | { kind: "control"; value: ControlReceipt_Serialize }
   | { kind: "lease"; value: Lease }
@@ -6343,6 +6345,44 @@ export type UpdateStatus = {
   date: string | null;
 };
 
+export type UsbDfuFlashResult =
+  UsbDfuFlashResult_Serialize | UsbDfuFlashResult_Deserialize;
+
+export type UsbDfuFlashResult_Deserialize = {
+  selection: UsbDfuFlashSelection;
+  sourceRef: ObjectRef_Deserialize;
+  firmwareSha256: Digest;
+  writeStarted: boolean;
+  writeExitCode?: number;
+  readbackExitCode?: number;
+  readbackSha256?: Digest;
+  writeVerified: boolean;
+  deviceRevalidated: boolean;
+  ownershipUnconfirmed: boolean;
+};
+
+export type UsbDfuFlashResult_Serialize = {
+  selection: UsbDfuFlashSelection;
+  sourceRef: ObjectRef_Serialize;
+  firmwareSha256: Digest;
+  writeStarted: boolean;
+  writeExitCode?: number;
+  readbackExitCode?: number;
+  readbackSha256?: Digest;
+  writeVerified: boolean;
+  deviceRevalidated: boolean;
+  ownershipUnconfirmed: boolean;
+};
+
+export type UsbDfuFlashSelection = {
+  probe: UsbDfuTargetsParams;
+  target: UsbDfuTarget;
+  address: number;
+  confirmedByteLength: number;
+  confirmedEraseEnd: number;
+  timeoutMs: DurationMs;
+};
+
 export type UsbDfuTarget = {
   vendorId: number;
   productId: number;
@@ -6354,6 +6394,14 @@ export type UsbDfuTarget = {
   alternateSetting: number;
   alternateName: string;
   serialNumber: string;
+};
+
+export type UsbDfuTargetsParams = {
+  packageId: NodePackageId;
+  expectedInstallRevision: U64;
+  archiveSha256: Digest;
+  toolId: Id;
+  probeId: Id;
 };
 
 export type UsbDfuTargetsResult = {

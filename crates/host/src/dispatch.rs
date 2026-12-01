@@ -553,7 +553,11 @@ impl Host {
                     "This Host has no contained external serial tool executor",
                 ));
             }
-            if action == BuiltinAction::UsbDfuTargets && !cfg!(windows) {
+            if matches!(
+                action,
+                BuiltinAction::UsbDfuTargets | BuiltinAction::UsbDfuFlash
+            ) && !cfg!(windows)
+            {
                 return Err(HostError::new(
                     "UNSUPPORTED_CAPABILITY",
                     "This Host has no contained USB DFU tool executor",
@@ -564,6 +568,7 @@ impl Host {
                 BuiltinAction::ToolHandoff
                     | BuiltinAction::SerialToolRecipes
                     | BuiltinAction::UsbDfuTargets
+                    | BuiltinAction::UsbDfuFlash
                     | BuiltinAction::NodeMarketSearch
                     | BuiltinAction::NodeMarketInstall
             ) {
@@ -2008,6 +2013,18 @@ impl Host {
             action if action.is_document_action() => crate::documents::normalize(action, &call)?,
             BuiltinAction::HostShutdown => normalize::<EmptyParams>(&call.params)?,
             BuiltinAction::FileRegister => normalize::<RegisterFileParams>(&call.params)?,
+            BuiltinAction::UsbDfuFlash => {
+                if call.lease_id.is_some()
+                    || call.expected_revision.is_some()
+                    || call
+                        .execution_mode
+                        .is_some_and(|mode| mode != ExecutionMode::Independent)
+                {
+                    return Err(invalid());
+                }
+                call.execution_mode = Some(ExecutionMode::Independent);
+                normalize::<UsbDfuFlashParams>(&call.params)?
+            }
             action if action.is_node_mutation() => {
                 if call.expected_revision.is_none() {
                     return Err(invalid());
@@ -2182,11 +2199,22 @@ impl Host {
                 let acceptance = blocking(move || {
                     if matches!(
                         action,
-                        BuiltinAction::ToolHandoff | BuiltinAction::NodeMarketInstall
+                        BuiltinAction::ToolHandoff
+                            | BuiltinAction::UsbDfuFlash
+                            | BuiltinAction::NodeMarketInstall
                     ) {
                         accept_auth.require_control(&accept_actor)?;
                     }
                     let authority = accept_auth.snapshot(&accept_actor)?;
+                    if action == BuiltinAction::UsbDfuFlash {
+                        authority.require("auth.manage", &accept_call.target)?;
+                        let params: UsbDfuFlashParams = decode(&accept_call.params)?;
+                        accept_files.require_tool_firmware(
+                            &params.source_ref,
+                            &accept_actor,
+                            false,
+                        )?;
+                    }
                     let stamp = if device_action && accept_call.target.kind.as_str() == "session" {
                         if matches!(
                             action,
@@ -2410,6 +2438,23 @@ impl Host {
         accepted: AcceptedCall,
         stamp: Option<GrantStamp>,
     ) {
+        #[cfg(windows)]
+        if action == BuiltinAction::UsbDfuFlash {
+            let outcome = self
+                .inner
+                .node_packages
+                .usb_dfu_flash(&accepted, stamp)
+                .await
+                .unwrap_or_else(|error| Settlement {
+                    state: OperationState::Interrupted,
+                    result: None,
+                    error: Some(error),
+                });
+            let store = self.inner.store.clone();
+            let id = accepted.operation.operation_id;
+            let _ = blocking(move || store.settle(&id, outcome)).await;
+            return;
+        }
         if action.is_node_mutation()
             || action.is_capture_api()
             || (action == BuiltinAction::SessionClose
@@ -2659,7 +2704,10 @@ impl Host {
             // TransmissionService::cancel and Store::request_cancel check ownership again
             // before signalling or changing state.
             let operation = store.get(&actor, &target.id)?;
-            if operation.action_id.as_str() == "session.toolHandoff" {
+            if matches!(
+                operation.action_id.as_str(),
+                "session.toolHandoff" | "usb.dfuFlash"
+            ) {
                 auth.require_control(&actor)
             } else if actor.is_user_control() {
                 readable()
@@ -3004,6 +3052,9 @@ fn authorize_transfer_result(
 ) -> HostResult<()> {
     if let Some(ActionResult::FileTransfer(result)) = &operation.result {
         files.authorize_receipts(&result.receipts_ref, actor)?;
+    }
+    if let Some(ActionResult::UsbDfuFlash(result)) = &operation.result {
+        files.require_tool_firmware(&result.source_ref, actor, true)?;
     }
     if let Some(ActionResult::ToolHandoff(result)) = &operation.result {
         for source in result

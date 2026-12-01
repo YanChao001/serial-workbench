@@ -237,6 +237,7 @@ pub enum BuiltinAction {
     ToolHandoff,
     SerialToolRecipes,
     UsbDfuTargets,
+    UsbDfuFlash,
     SessionTx,
     SessionTxCredential,
     SessionConfigure,
@@ -258,7 +259,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 131] = [
+    pub const ALL: [Self; 132] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -371,6 +372,7 @@ impl BuiltinAction {
         Self::ToolHandoff,
         Self::SerialToolRecipes,
         Self::UsbDfuTargets,
+        Self::UsbDfuFlash,
         Self::SessionTx,
         Self::SessionTxCredential,
         Self::SessionConfigure,
@@ -484,6 +486,7 @@ impl BuiltinAction {
             Self::ToolHandoff => "session.toolHandoff",
             Self::SerialToolRecipes => "session.toolRecipes",
             Self::UsbDfuTargets => "usb.dfuTargets",
+            Self::UsbDfuFlash => "usb.dfuFlash",
             Self::SessionTx => "session.tx",
             Self::SessionTxCredential => "session.txCredential",
             Self::SessionConfigure => "session.configure",
@@ -626,6 +629,7 @@ impl BuiltinAction {
                     | Self::Revoke
                     | Self::HostShutdown
                     | Self::FileRegister
+                    | Self::UsbDfuFlash
             );
         let auth = matches!(
             self,
@@ -637,6 +641,7 @@ impl BuiltinAction {
                 | Self::ToolHandoff
                 | Self::SerialToolRecipes
                 | Self::UsbDfuTargets
+                | Self::UsbDfuFlash
                 | Self::NodeMarketSearch
                 | Self::NodeMarketInstall
                 | Self::NodeSourceApproveKey
@@ -766,7 +771,8 @@ impl BuiltinAction {
             | Self::TransferReadProgress
             | Self::ToolHandoff
             | Self::SerialToolRecipes
-            | Self::UsbDfuTargets => Some("transfer"),
+            | Self::UsbDfuTargets
+            | Self::UsbDfuFlash => Some("transfer"),
             Self::ReplayTransmitPreview | Self::ReplayTransmit => Some("replayTransmit"),
             Self::OperationGet
             | Self::OperationInput
@@ -850,7 +856,7 @@ impl BuiltinAction {
                 .into(),
             ],
             cancellation: if self.is_device_action()
-                || matches!(self, Self::CaptureStart)
+                || matches!(self, Self::CaptureStart | Self::UsbDfuFlash)
                 || self.is_node_mutation()
             {
                 Cancellation::Cooperative
@@ -1246,6 +1252,9 @@ impl BuiltinAction {
                 UsbDfuTargetsParams,
                 UsbDfuTargetsResult,
             >(meta, dialect),
+            Self::UsbDfuFlash => {
+                ActionSpec::of_with_dialect::<UsbDfuFlashParams, UsbDfuFlashResult>(meta, dialect)
+            }
             Self::ToolHandoff => {
                 ActionSpec::of_with_dialect::<ToolHandoffParams, ToolHandoffResult>(meta, dialect)
             }

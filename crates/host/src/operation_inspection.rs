@@ -285,6 +285,14 @@ fn authorize_inspection(
                 auth.require(actor, "metadata.read", &operation.target)?;
             }
         }
+        "usb.dfuFlash" => {
+            auth.require_control(actor)?;
+            authorize_transfer_result(files, actor, operation)?;
+            if include_input && let Some(params) = params {
+                let flash: UsbDfuFlashParams = decode(params)?;
+                files.require_tool_firmware(&flash.source_ref, actor, true)?;
+            }
+        }
         "session.toolHandoff" => {
             auth.require_control(actor)?;
             authorize_transfer_result(files, actor, operation)?;
