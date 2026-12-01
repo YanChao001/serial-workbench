@@ -106,6 +106,23 @@ pub struct DeviceList {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsbDfuProfileList {
+    pub profiles: Vec<UsbDfuProfileSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsbDfuProfileSummary {
+    pub probe: UsbDfuTargetsParams,
+    pub profile: crate::NodeUsbDfuFlashProfile,
+    pub display_name: String,
+    pub tool_version: String,
+    pub source: Id,
+    pub licenses: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UsbDfuTargetsParams {
     pub package_id: crate::NodePackageId,
     pub expected_install_revision: U64,

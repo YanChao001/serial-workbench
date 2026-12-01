@@ -826,6 +826,8 @@ export function WorkbenchTools({
               <FirmwareTool
                 t={t}
                 generation={connection.generation}
+                hostId={connection.attachment.hostId}
+                ready={ready}
                 target={target}
                 deviceName={device?.systemName ?? session?.deviceId ?? ""}
                 eligible={

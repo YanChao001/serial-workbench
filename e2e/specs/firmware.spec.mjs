@@ -445,7 +445,7 @@ describe("Two independently signed firmware recipes on the native Windows deskto
           host: candidate.components.find(
             (item) => item.name === "serial-workbench-host",
           ).sha256,
-          packages: Object.values(inputs).map(
+          packages: [hex, percent, upgrade].map(
             ({ packageId, version, archiveSha256, probeSha256, approval }) => ({
               packageId,
               version,
@@ -455,6 +455,157 @@ describe("Two independently signed firmware recipes on the native Windows deskto
               signingKey: approval.publicKeySha256,
             }),
           ),
+        },
+        null,
+        2,
+      ),
+      { flag: "wx" },
+    );
+  });
+});
+
+describe("USB DFU from the local Windows workbench", () => {
+  it("scans a signed profile without serial, confirms sectors, verifies readback, and cancels", async () => {
+    const { dfu } = JSON.parse(
+      readFileSync(join(dir, "firmware-inputs.json"), "utf8"),
+    );
+    const control = join(workspace, "usb-dfu-fixture");
+    const name = "0483:DF11 · 245-1.4 · SWB-USB-DFU-FIXTURE";
+    const range = "[0x08000000, 0x08004000)";
+    const input = join(workspace, "usb-dfu.bin");
+    await ready();
+    await language("en");
+    await navigate("/");
+    const closeSession = $("button[aria-label='Close session']");
+    if (await closeSession.isDisplayed()) await click(closeSession);
+    const serialCanOpen = () =>
+      $("button[aria-label='Open " + port + "']").waitForEnabled();
+    await serialCanOpen();
+
+    async function context() {
+      const { generation, attachment } = await nativeValue("host_attachment");
+      return {
+        generation,
+        target: {
+          hostId: attachment.hostId,
+          id: attachment.hostId,
+          kind: "host",
+        },
+      };
+    }
+    const listProfiles = async () =>
+      nativeValue("host_usb_dfu_profiles", await context());
+    assert.deepEqual((await listProfiles()).profiles, []);
+    const installation = await installAndEnable(dfu);
+    const { profiles } = await listProfiles();
+    assert.equal(profiles.length, 1);
+    assert.equal(profiles[0].probe.archiveSha256, dfu.archiveSha256);
+    const writable = await nativeValue("host_usb_dfu_targets", {
+      ...(await context()),
+      params: profiles[0].probe,
+    });
+    assert.equal(writable.targets.length, 1);
+    assert.equal(writable.targets[0].serialNumber, "SWB-USB-DFU-FIXTURE");
+    assert.equal(writable.targets[0].alternateSetting, 0);
+
+    await firmwareTab();
+    await $(
+      panel +
+        "//*[@role='radio' and @aria-checked='true' and normalize-space()='USB DFU']",
+    ).waitForDisplayed();
+
+    async function confirm(label) {
+      await click(fileButton("Scan USB"));
+      const target = $(
+        "//button[@id=//label[normalize-space()='USB target']/@for]",
+      );
+      await target.waitForEnabled();
+      await click(target);
+      await click(option(name));
+      await selectWindowsFile(fileButton("Choose firmware"), "Open", input);
+      await byText("code", range, panel).waitForDisplayed();
+      await click(fileButton("Review flash"));
+      await byText("code", range, "//*[@role='dialog']").waitForDisplayed();
+      await browser.saveScreenshot(
+        join(dir, "usb-dfu-" + label + "-confirm.png"),
+      );
+      await click(dialogButton("Start flash"));
+    }
+
+    writeFileSync(join(control, "trace"), "");
+    await confirm("verified");
+    await flashStatus("Write verified").waitForDisplayed({ timeout: 30000 });
+    await byText(
+      "p",
+      "USB released. Device remains in DFU mode.",
+      panel,
+    ).waitForDisplayed();
+    assert.deepEqual(
+      readFileSync(join(control, "flash.bin")),
+      readFileSync(input),
+    );
+    const verifiedTrace = readFileSync(join(control, "trace"), "utf8")
+      .split(/\r?\n/)
+      .filter(Boolean);
+    assert.deepEqual(verifiedTrace, [
+      "discover",
+      "list",
+      "write",
+      "list",
+      "read",
+      "list",
+    ]);
+    await browser.saveScreenshot(join(dir, "usb-dfu-verified.png"));
+
+    writeFileSync(join(control, "trace"), "");
+    writeFileSync(join(control, "mode"), "hold");
+    await confirm("cancel");
+    await flashStatus("Flashing 79%").waitForDisplayed({ timeout: 30000 });
+    await click(fileButton("Cancel flash"));
+    await flashStatus("Flashing cancelled").waitForDisplayed({
+      timeout: 30000,
+    });
+    const cancelledTrace = readFileSync(join(control, "trace"), "utf8")
+      .split(/\r?\n/)
+      .filter(Boolean);
+    assert.deepEqual(cancelledTrace, ["discover", "list", "write"]);
+    await closeTransfer();
+    await serialCanOpen();
+
+    const { revision } = await sources();
+    const { source, keyId, publicKeySha256 } = dfu.approval;
+    const revoked = await apply("revokeSource", revision, {
+      source,
+      keyId,
+      publicKeySha256,
+    });
+    await observe(
+      listProfiles,
+      ({ profiles: current }) => current.length === 0,
+      "Revoked USB DFU profile is still selectable",
+    );
+    await firmwareTab();
+    await byText(
+      "p",
+      "Install and enable a trusted USB DFU recipe first.",
+      panel,
+    ).waitForDisplayed();
+    await closeTransfer();
+    writeFileSync(
+      join(dir, "native-usb-dfu-workbench.json"),
+      JSON.stringify(
+        {
+          packageId: dfu.packageId,
+          archiveSha256: dfu.archiveSha256,
+          source: dfu.approval.source,
+          installation,
+          writableTargets: writable.targets,
+          range,
+          verifiedTrace,
+          cancelledTrace,
+          noSerialSession: true,
+          revoked,
+          afterRevoke: [],
         },
         null,
         2,

@@ -141,7 +141,7 @@ pub(crate) fn check_running(deadline: Instant, cancel: &AtomicBool) -> HostResul
 }
 
 mod flash;
-pub(crate) use flash::{FlashInput, flash};
+pub(crate) use flash::{FlashInput, flash, is_writable_target};
 
 fn parse_output(
     output: &[u8],

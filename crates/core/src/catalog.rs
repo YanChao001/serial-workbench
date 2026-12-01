@@ -237,6 +237,8 @@ pub enum BuiltinAction {
     ToolHandoff,
     SerialToolRecipes,
     UsbDfuTargets,
+    UsbDfuProfiles,
+    UsbDfuWritableTargets,
     UsbDfuFlash,
     SessionTx,
     SessionTxCredential,
@@ -259,7 +261,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 132] = [
+    pub const ALL: [Self; 134] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -372,6 +374,8 @@ impl BuiltinAction {
         Self::ToolHandoff,
         Self::SerialToolRecipes,
         Self::UsbDfuTargets,
+        Self::UsbDfuProfiles,
+        Self::UsbDfuWritableTargets,
         Self::UsbDfuFlash,
         Self::SessionTx,
         Self::SessionTxCredential,
@@ -486,6 +490,8 @@ impl BuiltinAction {
             Self::ToolHandoff => "session.toolHandoff",
             Self::SerialToolRecipes => "session.toolRecipes",
             Self::UsbDfuTargets => "usb.dfuTargets",
+            Self::UsbDfuProfiles => "usb.dfuProfiles",
+            Self::UsbDfuWritableTargets => "usb.dfuWritableTargets",
             Self::UsbDfuFlash => "usb.dfuFlash",
             Self::SessionTx => "session.tx",
             Self::SessionTxCredential => "session.txCredential",
@@ -641,6 +647,8 @@ impl BuiltinAction {
                 | Self::ToolHandoff
                 | Self::SerialToolRecipes
                 | Self::UsbDfuTargets
+                | Self::UsbDfuProfiles
+                | Self::UsbDfuWritableTargets
                 | Self::UsbDfuFlash
                 | Self::NodeMarketSearch
                 | Self::NodeMarketInstall
@@ -772,6 +780,8 @@ impl BuiltinAction {
             | Self::ToolHandoff
             | Self::SerialToolRecipes
             | Self::UsbDfuTargets
+            | Self::UsbDfuProfiles
+            | Self::UsbDfuWritableTargets
             | Self::UsbDfuFlash => Some("transfer"),
             Self::ReplayTransmitPreview | Self::ReplayTransmit => Some("replayTransmit"),
             Self::OperationGet
@@ -1248,7 +1258,10 @@ impl BuiltinAction {
             Self::SerialToolRecipes => {
                 ActionSpec::of_with_dialect::<EmptyParams, SerialToolRecipeList>(meta, dialect)
             }
-            Self::UsbDfuTargets => ActionSpec::of_with_dialect::<
+            Self::UsbDfuProfiles => {
+                ActionSpec::of_with_dialect::<EmptyParams, UsbDfuProfileList>(meta, dialect)
+            }
+            Self::UsbDfuTargets | Self::UsbDfuWritableTargets => ActionSpec::of_with_dialect::<
                 UsbDfuTargetsParams,
                 UsbDfuTargetsResult,
             >(meta, dialect),

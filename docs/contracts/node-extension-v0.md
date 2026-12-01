@@ -72,6 +72,8 @@ Windows 本机控制调用可用 `session.toolHandoff` 启动已签名、安装�
 
 签名探测声明可附带 `flash`。该对象指定 `configuration`、`interface`、`alternateSetting`、`memoryName`、`baseAddress` 和有序 `regions`。每段包含 `count` 和 `sectorSize`。Host 仅接受一个连续的 DfuSe 内存描述，描述符的区域几何、可读、可擦和可写权限均须匹配。
 
+本机工作台通过 `usb.dfuProfiles` 读取当前启用、有执行信任且签名来源有效的可写配方。结果带安装 revision、归档摘要、工具和探测 ID、内存几何、名称、版本、来源与许可。工作台用该选择调用 `usb.dfuWritableTargets`，Host 按执行前使用的几何规则筛选扫描结果。`usb.dfuTargets` 仍提供全部匹配 VID/PID 的可读探测结果。两项工作台查询沿用 Windows 的本机控制权限。
+
 `usb.dfuFlash` 使用同一探测选项、一次已确认的目标、扇区对齐的 `address`、实际 `confirmedByteLength`、独占上界 `confirmedEraseEnd`、最多 300 秒的 `timeoutMs` 和本机调用方登记的固定文件引用。确认范围为 `[address, confirmedEraseEnd)`。调用沿用 Host 独立操作的请求上下文、取消和终态。回执分别记录写入启动、实际退出码、读回摘要、校验和最后复验。接纳成功表示 Host 已保存请求，结果以终态回执为准。
 
 ### 完整性与来源

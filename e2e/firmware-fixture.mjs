@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { fileSha256 } from "../scripts/artifact-lib.mjs";
 
@@ -82,6 +82,27 @@ export function firmwareRecipeManifest(style, next, workspace) {
   };
 }
 
+function dfuRecipeManifest() {
+  const recipe = JSON.parse(
+    readFileSync(
+      new URL(
+        "../packages/plugin-sdk/examples/reference-dfu-util/manifest.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  recipe.id = "swb.test.firmware-dfu";
+  recipe.displayName = "Signed USB DFU Fixture";
+  recipe.description =
+    "Exercises USB DFU write and readback on the isolated desktop.";
+  recipe.notices = ["LICENSE", "NOTICE"];
+  recipe.dependencies = [];
+  recipe.platformResources[0].path = "bin/flash-probe.exe";
+  recipe.contributes.usbDfuProbes[0].id = recipe.id + ".internal-flash";
+  return recipe;
+}
+
 export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
   const signer = build.referenceTools.find(
     (file) => file.name === "sign_firmware_e2e",
@@ -93,7 +114,10 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
   });
   writeFileSync(join(workspace, "firmware-device.lock"), "", { flag: "wx" });
   const result = {};
-  for (const style of ["hex", "percent"]) {
+  const dfuControl = join(workspace, "usb-dfu-fixture");
+  mkdirSync(dfuControl);
+  for (const style of ["hex", "percent", "dfu"]) {
+    const dfu = style === "dfu";
     const probe = join(workspace, "probe-" + style + ".exe");
     execFileSync(
       "rustc",
@@ -104,15 +128,39 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
         ...(style === "hex" ? ["--cfg", "fixture_hex"] : []),
         "-o",
         probe,
-        join(root, "e2e", "fixtures", "firmware-serial-probe.rs"),
+        dfu
+          ? join(
+              root,
+              "crates",
+              "host",
+              "src",
+              "transmission",
+              "usb_dfu",
+              "flash",
+              "test_tool.rs",
+            )
+          : join(root, "e2e", "fixtures", "firmware-serial-probe.rs"),
       ],
-      { cwd: root, windowsHide: true, timeout: 120000 },
+      {
+        cwd: root,
+        windowsHide: true,
+        timeout: 120000,
+        ...(dfu && {
+          env: {
+            ...process.env,
+            SWB_DFU_TEST_CONTROL: dfuControl,
+            SWB_DFU_TEST_USB_PATH: "245-1.4",
+          },
+        }),
+      },
     );
     const seed = join(workspace, "seed-" + style);
     writeFileSync(seed, randomBytes(32), { flag: "wx", mode: 0o600 });
     try {
-      for (const next of style === "hex" ? [false] : [false, true]) {
-        const manifest = firmwareRecipeManifest(style, next, workspace);
+      for (const next of style === "percent" ? [false, true] : [false]) {
+        const manifest = dfu
+          ? dfuRecipeManifest()
+          : firmwareRecipeManifest(style, next, workspace);
         const name = style + (next ? "-next" : "");
         const descriptor = join(workspace, name + "-manifest.json");
         const archive = join(workspace, name + ".zip");
@@ -161,6 +209,9 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
       { flag: "wx" },
     );
   }
+  writeFileSync(join(workspace, "usb-dfu.bin"), Buffer.alloc(47, 0x42), {
+    flag: "wx",
+  });
   writeFileSync(
     join(artifacts, "firmware-inputs.json"),
     JSON.stringify(result, null, 2),

@@ -26,19 +26,24 @@ fn main() {
         "--alt",
         "0",
     ];
-    assert!(selection.starts_with(&expected.map(str::to_owned)));
+    let discovering = list
+        && selection
+            .iter()
+            .map(String::as_str)
+            .eq(expected[..2].iter().copied());
+    assert!(discovering || selection.starts_with(&expected.map(str::to_owned)));
     let mut trace = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(control.join("trace"))
         .unwrap();
     if list {
-        assert_eq!(selection.len(), expected.len());
+        assert!(discovering || selection.len() == expected.len());
         let count = fs::read_to_string(control.join("trace"))
             .unwrap()
             .lines()
             .count();
-        writeln!(trace, "list").unwrap();
+        writeln!(trace, "{}", if discovering { "discover" } else { "list" }).unwrap();
         let serial = if mode == "replace" && count > 1 {
             "REPLACEMENT"
         } else {
@@ -48,6 +53,11 @@ fn main() {
         println!(
             r#"Found DFU: [0483:df11] ver=2200, devnum=15, cfg=1, intf=0, path="{PATH}", alt=0, name="@Internal Flash  /0x08000000/04*016Kg,01*064Kg,07*128Kg", serial="{serial}""#
         );
+        if discovering {
+            println!(
+                r#"Found DFU: [0483:df11] ver=2200, devnum=15, cfg=1, intf=0, path="{PATH}", alt=1, name="@OTP Memory  /0x1fff7800/01*512Ba", serial="{serial}""#
+            );
+        }
         return;
     }
     match &selection[expected.len()..]

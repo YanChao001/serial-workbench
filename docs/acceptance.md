@@ -1726,6 +1726,18 @@ Windows x64 的同一隔离 profile 通过 CLI 固定文件登记、提交、按
 
 CLI 退出后可以继续查询。若受理回包丢失，用原上下文和 UUID 执行 `dfu status --request-id … --request-context-json …` 找回已接纳的操作。实机用独立测试板、备份数据及现有 USB 驱动，分别验证跨两种扇区大小的写入、摘要一致、缺席或换机、写入期间取消及再次枚举。保留操作终态、擦除范围、实际摘要与设备选择器。工作台交互、真实板卡、其他适用平台和市场发行另行登记。
 
+### Windows 工作台 USB DFU（AUTO-18／XFER-07）
+
+从工作区菜单打开「文件传输」，切换「固件烧录」中的 USB DFU。保持串口关闭。选择已启用的签名配方，扫描并明确选择设备，再通过系统文件选择器登记 raw BIN。确认层核对设备路径和序列号、固件字节和整扇区擦除范围。按 Esc 退回，焦点回到确认按钮。设备进度和停止在原工具中显示。读回校验通过后检查设备仍处于 DFU 模式。
+
+```sh
+pnpm build:web
+pnpm exec playwright test e2e/browser/usb-dfu.spec.ts e2e/browser/firmware.spec.ts
+cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu
+```
+
+无头验收覆盖宽窗英文浅色和窄窗中文深色，确认 65,537 字节跨非均匀扇区时的完整擦除范围，验证首次扫描打不开驱动、选择配方后的晚结果、取消确认焦点、丢失受理回包以及等待实际取消。原生验收复用 `windows-firmware` 流程，使用独立的签名 USB DFU 夹具。Host 同时收到内部 Flash 和只读 OTP 描述，工作台只显示可写接口。取证文件为 `native-usb-dfu-workbench.json`，包括确定的擦除范围、写入及独立读回进程顺序、取消后未读回和撤权后不可选。候选与收据见[交付 PR #177](https://github.com/YanChao001/serial-workbench/pull/177)。物理测试板按 [DFU 烧录专项](#windows-usb-dfu-烧录与独立读回auto-18xfer-07) 另验。
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

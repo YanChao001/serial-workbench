@@ -206,6 +206,32 @@ export const commands = {
         cancel,
       }),
     ),
+  hostUsbDfuProfiles: (generation: U64, target: Target_Deserialize) =>
+    typedError<UsbDfuProfileList, HostError_Serialize>(
+      __TAURI_INVOKE("host_usb_dfu_profiles", { generation, target }),
+    ),
+  hostUsbDfuTargets: (
+    generation: U64,
+    target: Target_Deserialize,
+    params: UsbDfuTargetsParams,
+  ) =>
+    typedError<UsbDfuTargetsResult, HostError_Serialize>(
+      __TAURI_INVOKE("host_usb_dfu_targets", { generation, target, params }),
+    ),
+  hostStartUsbDfu: (
+    generation: U64,
+    target: Target_Deserialize,
+    requestId: RequestId,
+    params: UsbDfuFlashParams_Deserialize,
+  ) =>
+    typedError<Operation_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("host_start_usb_dfu", {
+        generation,
+        target,
+        requestId,
+        params,
+      }),
+    ),
   hostTakeoverSession: (
     generation: U64,
     target: Target_Deserialize,
@@ -4561,6 +4587,20 @@ export type NodeThemesResult_Serialize = {
   themes: NodeThemeEntry_Serialize[];
 };
 
+export type NodeUsbDfuEraseRegion = {
+  count: number;
+  sectorSize: number;
+};
+
+export type NodeUsbDfuFlashProfile = {
+  configuration: number;
+  interface: number;
+  alternateSetting: number;
+  memoryName: string;
+  baseAddress: number;
+  regions: NodeUsbDfuEraseRegion[];
+};
+
 export type NodeViewAssetReadResult =
   NodeViewAssetReadResult_Serialize | NodeViewAssetReadResult_Deserialize;
 
@@ -4907,6 +4947,7 @@ export type QueryResult_Deserialize =
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
+  | { kind: "usb_dfu_profiles"; value: UsbDfuProfileList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Deserialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | {
@@ -4978,6 +5019,7 @@ export type QueryResult_Serialize =
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
+  | { kind: "usb_dfu_profiles"; value: UsbDfuProfileList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Serialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | { kind: "node_package_runtime"; value: NodePackageRuntimeStatus_Serialize }
@@ -6345,6 +6387,19 @@ export type UpdateStatus = {
   date: string | null;
 };
 
+export type UsbDfuFlashParams =
+  UsbDfuFlashParams_Serialize | UsbDfuFlashParams_Deserialize;
+
+export type UsbDfuFlashParams_Deserialize = {
+  selection: UsbDfuFlashSelection;
+  sourceRef: ObjectRef_Deserialize;
+};
+
+export type UsbDfuFlashParams_Serialize = {
+  selection: UsbDfuFlashSelection;
+  sourceRef: ObjectRef_Serialize;
+};
+
 export type UsbDfuFlashResult =
   UsbDfuFlashResult_Serialize | UsbDfuFlashResult_Deserialize;
 
@@ -6381,6 +6436,19 @@ export type UsbDfuFlashSelection = {
   confirmedByteLength: number;
   confirmedEraseEnd: number;
   timeoutMs: DurationMs;
+};
+
+export type UsbDfuProfileList = {
+  profiles: UsbDfuProfileSummary[];
+};
+
+export type UsbDfuProfileSummary = {
+  probe: UsbDfuTargetsParams;
+  profile: NodeUsbDfuFlashProfile;
+  displayName: string;
+  toolVersion: string;
+  source: Id;
+  licenses: string[];
 };
 
 export type UsbDfuTarget = {
