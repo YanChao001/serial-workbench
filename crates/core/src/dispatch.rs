@@ -122,6 +122,7 @@ pub enum QueryResult {
     NodePackages(NodePackageListResult),
     SerialToolRecipes(SerialToolRecipeList),
     UsbDfuTargets(UsbDfuTargetsResult),
+    UsbDfuProfiles(UsbDfuProfileList),
     NodeMarketSearch(NodeMarketSearchResult),
     NodePackageDetails(NodePackageDetailsReadResult),
     NodePackageRuntime(NodePackageRuntimeStatus),
@@ -361,7 +362,8 @@ impl BuiltinAction {
             Self::StreamCredit => typed!(StreamCreditParams),
             Self::ToolHandoff => typed!(ToolHandoffParams),
             Self::SerialToolRecipes => typed!(EmptyParams),
-            Self::UsbDfuTargets => typed!(UsbDfuTargetsParams),
+            Self::UsbDfuTargets | Self::UsbDfuWritableTargets => typed!(UsbDfuTargetsParams),
+            Self::UsbDfuProfiles => typed!(EmptyParams),
             Self::UsbDfuFlash => typed!(UsbDfuFlashParams),
             Self::StateScopes | Self::NodeThemesList => {
                 typed!(EmptyParams);

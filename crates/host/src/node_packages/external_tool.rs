@@ -1,11 +1,17 @@
-use super::{NodePackageInstaller, NodePackageLimits, VerifiedNodeInstallation, failure};
+use super::{
+    NodePackageInstaller, NodePackageLimits, NodePackageSources, VerifiedNodeInstallation,
+    VerifiedNodePackageSource, failure, install::InstalledNodePackage,
+};
 use serial_workbench_core::{
     DeviceFingerprint, Digest, HostResult, Id, NodePackageFile, NodePackageId,
     NodePackageResourceKind, NodeSerialToolArgument, SerialToolRecipeList, SerialToolRecipeSummary,
     U64,
 };
 #[cfg(windows)]
-use serial_workbench_core::{NodeSerialToolRecipe, NodeUsbDfuProbe};
+use serial_workbench_core::{
+    NodeSerialToolRecipe, NodeUsbDfuProbe, UsbDfuProfileList, UsbDfuProfileSummary,
+    UsbDfuTargetsParams,
+};
 use std::{
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
@@ -160,6 +166,33 @@ impl VerifiedExternalTool {
     }
 }
 
+fn current_tool_source<'a>(
+    sources: &NodePackageSources,
+    package: &'a InstalledNodePackage,
+) -> HostResult<Option<&'a VerifiedNodePackageSource>> {
+    if !package.enabled || !package.execution_approved() {
+        return Ok(None);
+    }
+    let Some(source) = package.verified_source.as_ref() else {
+        return Ok(None);
+    };
+    match sources.require_current(source) {
+        Ok(()) => Ok(Some(source)),
+        Err(error) if error.code == "PERMISSION_DENIED" => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn tool_licenses(package: &InstalledNodePackage) -> Vec<String> {
+    let mut licenses = vec![package.manifest.license.clone()];
+    for dependency in &package.manifest.dependencies {
+        if !licenses.contains(&dependency.license) {
+            licenses.push(dependency.license.clone());
+        }
+    }
+    licenses
+}
+
 impl NodePackageInstaller {
     pub(crate) fn list_serial_tool_recipes(
         store: &crate::storage::Store,
@@ -174,29 +207,16 @@ impl NodePackageInstaller {
             return Ok(result);
         };
         let target = crate::node_runtime::current_node_target()?;
-        let sources = super::NodePackageSources::new(store.clone());
+        let sources = NodePackageSources::new(store.clone());
         for package in snapshot.packages {
-            if !package.enabled
-                || !package.execution_approved()
-                || package.manifest.contributes.tool_recipes.is_empty()
-            {
+            if package.manifest.contributes.tool_recipes.is_empty() {
                 continue;
             }
-            let Some(source) = &package.verified_source else {
+            let Some(source) = current_tool_source(&sources, &package)? else {
                 continue;
             };
-            match sources.require_current(source) {
-                Ok(()) => {}
-                Err(error) if error.code == "PERMISSION_DENIED" => continue,
-                Err(error) => return Err(error),
-            }
             let manifest = &package.manifest;
-            let mut licenses = vec![manifest.license.clone()];
-            for dependency in &manifest.dependencies {
-                if !licenses.contains(&dependency.license) {
-                    licenses.push(dependency.license.clone());
-                }
-            }
+            let licenses = tool_licenses(&package);
             for recipe in &manifest.contributes.tool_recipes {
                 if !recipe.matches_serial_device(device)
                     || !manifest
@@ -232,6 +252,54 @@ impl NodePackageInstaller {
             }
         }
         Ok(result)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn list_usb_dfu_profiles(
+        store: &crate::storage::Store,
+    ) -> HostResult<UsbDfuProfileList> {
+        let snapshot = Self::read_snapshot(store)?;
+        let platform = crate::node_runtime::current_node_target()?;
+        let sources = NodePackageSources::new(store.clone());
+        let mut profiles = Vec::new();
+        for package in snapshot.packages {
+            let manifest = &package.manifest;
+            if manifest.contributes.usb_dfu_probes.is_empty() {
+                continue;
+            }
+            let Some(source) = current_tool_source(&sources, &package)? else {
+                continue;
+            };
+            let licenses = tool_licenses(&package);
+            for probe in &manifest.contributes.usb_dfu_probes {
+                let Some(profile) = &probe.flash else {
+                    continue;
+                };
+                let Some(tool) = manifest.platform_resources.iter().find(|resource| {
+                    resource.target == platform
+                        && resource.kind == NodePackageResourceKind::Tool
+                        && resource.id == probe.tool_id
+                        && resource.version == "0.11"
+                }) else {
+                    continue;
+                };
+                profiles.push(UsbDfuProfileSummary {
+                    probe: UsbDfuTargetsParams {
+                        package_id: manifest.id.clone(),
+                        expected_install_revision: snapshot.revision,
+                        archive_sha256: package.archive_sha256.clone(),
+                        tool_id: tool.id.clone(),
+                        probe_id: probe.id.clone(),
+                    },
+                    profile: profile.clone(),
+                    display_name: manifest.display_name.clone(),
+                    tool_version: tool.version.clone(),
+                    source: source.source.clone(),
+                    licenses: licenses.clone(),
+                });
+            }
+        }
+        Ok(UsbDfuProfileList { profiles })
     }
 
     /// 调用方须核对本地用户控制和本次设备授权，并在提交执行前复核当前来源与授权。

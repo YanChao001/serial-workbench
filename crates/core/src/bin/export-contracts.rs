@@ -2092,6 +2092,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         OpenResult,
         ToolHandoffParams,
         SerialToolRecipeList,
+        UsbDfuProfileList,
+        UsbDfuProfileSummary,
         UsbDfuTargetsParams,
         UsbDfuTargetsResult,
         UsbDfuFlashSelection,

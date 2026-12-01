@@ -358,6 +358,7 @@ impl NodePackageManager {
         target: &Target,
         instance_epoch: U64,
         params: UsbDfuTargetsParams,
+        writable_only: bool,
     ) -> HostResult<UsbDfuTargetsResult> {
         self.auth.require_control(actor)?;
         self.auth.require(actor, "auth.manage", target)?;
@@ -410,11 +411,14 @@ impl NodePackageManager {
         let probe = tool
             .usb_dfu_probe(&params.probe_id)
             .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "usbDfuProbe"))?;
+        if writable_only && probe.flash.is_none() {
+            return Err(failure("UNSUPPORTED_CAPABILITY", "usbDfuFlashProfile"));
+        }
         let authorize = || {
             check_current()?;
             sources.require_current(source)
         };
-        let (targets, inaccessible) = crate::transmission::usb_dfu::discover(
+        let (mut targets, inaccessible) = crate::transmission::usb_dfu::discover(
             &tool,
             probe,
             self.store.profile(),
@@ -423,6 +427,10 @@ impl NodePackageManager {
             authorize,
         )?;
         authorize()?;
+        if writable_only {
+            targets
+                .retain(|target| crate::transmission::usb_dfu::is_writable_target(probe, target));
+        }
         Ok(UsbDfuTargetsResult {
             install_revision: params.expected_install_revision,
             targets,

@@ -555,7 +555,10 @@ impl Host {
             }
             if matches!(
                 action,
-                BuiltinAction::UsbDfuTargets | BuiltinAction::UsbDfuFlash
+                BuiltinAction::UsbDfuTargets
+                    | BuiltinAction::UsbDfuProfiles
+                    | BuiltinAction::UsbDfuWritableTargets
+                    | BuiltinAction::UsbDfuFlash
             ) && !cfg!(windows)
             {
                 return Err(HostError::new(
@@ -568,6 +571,8 @@ impl Host {
                 BuiltinAction::ToolHandoff
                     | BuiltinAction::SerialToolRecipes
                     | BuiltinAction::UsbDfuTargets
+                    | BuiltinAction::UsbDfuProfiles
+                    | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::UsbDfuFlash
                     | BuiltinAction::NodeMarketSearch
                     | BuiltinAction::NodeMarketInstall
@@ -1068,6 +1073,8 @@ impl Host {
                     | BuiltinAction::NodeThemesList
                     | BuiltinAction::SerialToolRecipes
                     | BuiltinAction::UsbDfuTargets
+                    | BuiltinAction::UsbDfuProfiles
+                    | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::StateScopes
                     | BuiltinAction::StateSnapshot
                     | BuiltinAction::StateSubscribe
@@ -1161,13 +1168,28 @@ impl Host {
                     .map(QueryResult::SerialToolRecipes)
             }
             #[cfg(windows)]
-            BuiltinAction::UsbDfuTargets => {
+            BuiltinAction::UsbDfuProfiles => {
+                let store = self.inner.store.clone();
+                blocking(move || {
+                    crate::node_packages::NodePackageInstaller::list_usb_dfu_profiles(&store)
+                        .map(QueryResult::UsbDfuProfiles)
+                })
+                .await
+            }
+            #[cfg(windows)]
+            BuiltinAction::UsbDfuTargets | BuiltinAction::UsbDfuWritableTargets => {
                 let params: UsbDfuTargetsParams = decode(&query.params)?;
                 let manager = self.inner.node_packages.clone();
                 let actor = actor.clone();
                 blocking(move || {
                     manager
-                        .usb_dfu_targets(&actor, &query.target, query.instance_epoch, params)
+                        .usb_dfu_targets(
+                            &actor,
+                            &query.target,
+                            query.instance_epoch,
+                            params,
+                            action == BuiltinAction::UsbDfuWritableTargets,
+                        )
                         .map(QueryResult::UsbDfuTargets)
                 })
                 .await

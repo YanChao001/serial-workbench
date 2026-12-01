@@ -266,6 +266,54 @@ async fn signed_dfu_tool_requires_fresh_identity_exact_readback_and_confirmed_ex
         },
         source_ref,
     };
+    let query = |who: &crate::auth::AuthenticatedActor, action: BuiltinAction, params: Value| {
+        let call = request(&store, who, action, None, params);
+        Query {
+            protocol_version: call.protocol_version,
+            host_id: call.host_id,
+            instance_epoch: call.instance_epoch,
+            actor_id: call.actor_id,
+            request_id: call.request_id,
+            action_id: call.action_id,
+            target: call.target,
+            params: call.params,
+            reveal_target: call.reveal_target,
+        }
+    };
+    let catalog = |who| query(who, BuiltinAction::UsbDfuProfiles, json!({}));
+    assert_eq!(
+        host.query(&ordinary, catalog(&ordinary))
+            .await
+            .unwrap_err()
+            .code,
+        "PERMISSION_DENIED",
+    );
+    let QueryResult::UsbDfuProfiles(found) = host.query(&actor, catalog(&actor)).await.unwrap()
+    else {
+        panic!("Missing signed DFU profiles");
+    };
+    assert_eq!(found.profiles.len(), 1);
+    assert_eq!(found.profiles[0].probe, params.selection.probe);
+    assert_eq!(found.profiles[0].profile, profile_geometry());
+    let discover = |action| query(&actor, action, json!(&params.selection.probe));
+    let QueryResult::UsbDfuTargets(all) = host
+        .query(&actor, discover(BuiltinAction::UsbDfuTargets))
+        .await
+        .unwrap()
+    else {
+        panic!("Missing DFU results");
+    };
+    assert_eq!(all.targets.len(), 2);
+    let QueryResult::UsbDfuTargets(writable) = host
+        .query(&actor, discover(BuiltinAction::UsbDfuWritableTargets))
+        .await
+        .unwrap()
+    else {
+        panic!("Missing writable DFU results");
+    };
+    assert_eq!(writable.targets, vec![params.selection.target.clone()]);
+    fs::remove_file(directory.join("trace")).unwrap();
+
     let request_for = |who, params: &UsbDfuFlashParams| {
         request(&store, who, BuiltinAction::UsbDfuFlash, None, params)
     };
@@ -450,5 +498,11 @@ write
         assert!(DeviceLease::acquire(device_guard_path).is_ok());
         fs::remove_file(directory.join("started")).unwrap();
     }
+    assert_eq!(
+        host.query(&actor, catalog(&actor)).await.unwrap(),
+        QueryResult::UsbDfuProfiles(UsbDfuProfileList {
+            profiles: Vec::new()
+        }),
+    );
     host.shutdown().await.unwrap();
 }

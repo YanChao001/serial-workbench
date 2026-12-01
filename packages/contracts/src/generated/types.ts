@@ -5289,6 +5289,7 @@ export type QueryResult_Deserialize =
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
+  | { kind: "usb_dfu_profiles"; value: UsbDfuProfileList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Deserialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | {
@@ -5360,6 +5361,7 @@ export type QueryResult_Serialize =
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
+  | { kind: "usb_dfu_profiles"; value: UsbDfuProfileList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Serialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | { kind: "node_package_runtime"; value: NodePackageRuntimeStatus_Serialize }
@@ -7028,6 +7030,19 @@ export type UsbDfuFlashSelection = {
   confirmedByteLength: number;
   confirmedEraseEnd: number;
   timeoutMs: DurationMs;
+};
+
+export type UsbDfuProfileList = {
+  profiles: UsbDfuProfileSummary[];
+};
+
+export type UsbDfuProfileSummary = {
+  probe: UsbDfuTargetsParams;
+  profile: NodeUsbDfuFlashProfile;
+  displayName: string;
+  toolVersion: string;
+  source: Id;
+  licenses: string[];
 };
 
 export type UsbDfuTarget = {

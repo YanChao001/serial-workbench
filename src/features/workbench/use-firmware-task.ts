@@ -3,9 +3,14 @@ import type {
   Operation,
   Target,
   ToolHandoffParams,
+  UsbDfuFlashParams,
 } from "@serial-workbench/contracts";
 import { nativeErrorCode } from "@/lib/native-error";
-import { hostFirmwareOperation, hostStartFirmware } from "@/lib/tauri";
+import {
+  hostFirmwareOperation,
+  hostStartFirmware,
+  hostStartUsbDfu,
+} from "@/lib/tauri";
 
 type FirmwareJob = {
   scope: string;
@@ -97,12 +102,16 @@ export function useFirmwareTask(
     };
   }, [change, generation, observing, requestId, target]);
 
-  async function start(input: {
-    target: Target;
-    deviceName: string;
-    fileName: string;
-    params: ToolHandoffParams;
-  }) {
+  async function start(
+    input: {
+      target: Target;
+      deviceName: string;
+      fileName: string;
+    } & (
+      | { kind: "serial"; params: ToolHandoffParams }
+      | { kind: "dfu"; params: UsbDfuFlashParams }
+    ),
+  ) {
     if (!generation || admission.current || running(current)) return;
     const id = crypto.randomUUID();
     const submission: FirmwareJob = {
@@ -116,12 +125,9 @@ export function useFirmwareTask(
     admission.current = id;
     setJob(submission);
     try {
-      const operation = await hostStartFirmware(
-        generation,
-        input.target,
-        id,
-        input.params,
-      );
+      const operation = await (input.kind === "dfu"
+        ? hostStartUsbDfu(generation, input.target, id, input.params)
+        : hostStartFirmware(generation, input.target, id, input.params));
       change(id, { operation });
       if (!active.has(operation.state))
         void refreshRef.current().catch(() => undefined);

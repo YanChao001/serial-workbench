@@ -361,6 +361,8 @@ import type {
   UsbDfuFlashParams,
   UsbDfuFlashResult,
   UsbDfuFlashSelection,
+  UsbDfuProfileList,
+  UsbDfuProfileSummary,
   UsbDfuTarget,
   UsbDfuTargetsParams,
   UsbDfuTargetsResult,
@@ -1338,6 +1340,12 @@ export declare function validateUsbDfuFlashResult(
 export declare function validateUsbDfuFlashSelection(
   value: unknown,
 ): value is UsbDfuFlashSelection;
+export declare function validateUsbDfuProfileList(
+  value: unknown,
+): value is UsbDfuProfileList;
+export declare function validateUsbDfuProfileSummary(
+  value: unknown,
+): value is UsbDfuProfileSummary;
 export declare function validateUsbDfuTarget(
   value: unknown,
 ): value is UsbDfuTarget;

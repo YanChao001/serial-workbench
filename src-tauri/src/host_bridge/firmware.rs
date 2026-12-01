@@ -20,6 +20,23 @@ fn session_target(attachment: &AttachResult, target: &Target) -> HostResult<()> 
     Ok(())
 }
 
+fn host_target(attachment: &AttachResult) -> HostResult<Target> {
+    Ok(Target {
+        host_id: attachment.host_id.clone(),
+        kind: ResourceKind::try_from("host")?,
+        id: attachment.host_id.clone(),
+        session_id: None,
+        session_epoch: None,
+    })
+}
+
+fn require_host_target(attachment: &AttachResult, target: &Target) -> HostResult<()> {
+    if target != &host_target(attachment)? {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 fn invalid() -> HostError {
     HostError::new("INVALID_ARGUMENT", "Invalid local firmware request")
 }
@@ -128,6 +145,95 @@ pub(crate) async fn host_start_firmware(
 
 #[tauri::command]
 #[specta::specta]
+pub(crate) async fn host_usb_dfu_profiles(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    target: Target,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<UsbDfuProfileList> {
+    state.bind_window(&window)?;
+    let window = window.label();
+    let attachment = state
+        .control_attachment_at_generation(window, generation)
+        .await?;
+    require_host_target(&attachment, &target)?;
+    let request = query(
+        &attachment,
+        target,
+        BuiltinAction::UsbDfuProfiles,
+        EmptyParams {},
+    )?;
+    match reply(
+        state
+            .control_request_at_generation(window, generation, RpcRequest::Query(request))
+            .await?,
+    )? {
+        RpcResult::Query(QueryResult::UsbDfuProfiles(profiles)) => Ok(profiles),
+        _ => Err(invalid()),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn host_usb_dfu_targets(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    target: Target,
+    params: UsbDfuTargetsParams,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<UsbDfuTargetsResult> {
+    state.bind_window(&window)?;
+    let window = window.label();
+    let attachment = state
+        .control_attachment_at_generation(window, generation)
+        .await?;
+    require_host_target(&attachment, &target)?;
+    let request = query(
+        &attachment,
+        target,
+        BuiltinAction::UsbDfuWritableTargets,
+        params,
+    )?;
+    match reply(
+        state
+            .control_request_at_generation(window, generation, RpcRequest::Query(request))
+            .await?,
+    )? {
+        RpcResult::Query(QueryResult::UsbDfuTargets(targets)) => Ok(targets),
+        _ => Err(invalid()),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn host_start_usb_dfu(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    target: Target,
+    request_id: RequestId,
+    params: UsbDfuFlashParams,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<Operation> {
+    state.bind_window(&window)?;
+    let window = window.label();
+    let attachment = state
+        .control_attachment_at_generation(window, generation)
+        .await?;
+    require_host_target(&attachment, &target)?;
+    let prepare = query(&attachment, target, BuiltinAction::UsbDfuFlash, params)?;
+    let request = RpcRequest::Invoke(call(&attachment, prepare, request_id));
+    match reply(
+        state
+            .control_request_at_generation(window, generation, request)
+            .await?,
+    )? {
+        RpcResult::Operation(result) => Ok(result.operation),
+        _ => Err(invalid()),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
 pub(crate) async fn host_firmware_operation(
     window: tauri::WebviewWindow,
     generation: U64,
@@ -141,13 +247,13 @@ pub(crate) async fn host_firmware_operation(
     let attachment = state
         .control_attachment_at_generation(window, generation)
         .await?;
-    session_target(&attachment, &target)?;
-    let host = Target {
-        host_id: attachment.host_id.clone(),
-        kind: ResourceKind::try_from("host")?,
-        id: attachment.host_id.clone(),
-        session_id: None,
-        session_epoch: None,
+    let host = host_target(&attachment)?;
+    let action = if target.kind.as_str() == "host" {
+        require_host_target(&attachment, &target)?;
+        BuiltinAction::UsbDfuFlash
+    } else {
+        session_target(&attachment, &target)?;
+        BuiltinAction::ToolHandoff
     };
     let lookup = query(
         &attachment,
@@ -169,7 +275,7 @@ pub(crate) async fn host_firmware_operation(
         Err(error) => return Err(error),
         _ => return Err(invalid()),
     };
-    if operation.action_id.as_str() != BuiltinAction::ToolHandoff.action_id()
+    if operation.action_id.as_str() != action.action_id()
         || operation.target != target
         || operation.request_id != request_id
     {

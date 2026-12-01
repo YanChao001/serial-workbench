@@ -194,23 +194,7 @@ fn validate_confirmation(
     probe: &NodeUsbDfuProbe,
     selection: &UsbDfuFlashSelection,
 ) -> HostResult<()> {
-    let target = &selection.target;
-    let serial = target.serial_number.as_str();
-    if target.vendor_id != probe.vendor_id
-        || target.product_id != probe.product_id
-        || target.configuration != profile.configuration
-        || target.interface != profile.interface
-        || target.alternate_setting != profile.alternate_setting
-        || target.device_address == 0
-        || !port_path(&target.path)
-        || serial.is_empty()
-        || serial == "UNKNOWN"
-        || serial.len() > 126
-        || !serial
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
-        || !matches_geometry(profile, &target.alternate_name)
-    {
+    if !is_writable_target(probe, &selection.target) {
         return Err(error(
             "UNSUPPORTED_CAPABILITY",
             "The confirmed USB DFU interface does not match its signed writable geometry",
@@ -225,6 +209,27 @@ fn validate_confirmation(
         ));
     }
     Ok(())
+}
+
+pub(crate) fn is_writable_target(probe: &NodeUsbDfuProbe, target: &UsbDfuTarget) -> bool {
+    let Some(profile) = &probe.flash else {
+        return false;
+    };
+    let serial = target.serial_number.as_str();
+    !(target.vendor_id != probe.vendor_id
+        || target.product_id != probe.product_id
+        || target.configuration != profile.configuration
+        || target.interface != profile.interface
+        || target.alternate_setting != profile.alternate_setting
+        || target.device_address == 0
+        || !port_path(&target.path)
+        || serial.is_empty()
+        || serial == "UNKNOWN"
+        || serial.len() > 126
+        || !serial
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        || !matches_geometry(profile, &target.alternate_name))
 }
 
 fn matches_geometry(profile: &NodeUsbDfuFlashProfile, descriptor: &str) -> bool {

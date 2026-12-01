@@ -25,6 +25,10 @@ import type {
   Operation,
   SerialToolRecipeList,
   ToolHandoffParams,
+  UsbDfuFlashParams,
+  UsbDfuProfileList,
+  UsbDfuTargetsParams,
+  UsbDfuTargetsResult,
   Target,
 } from "@serial-workbench/contracts";
 import type {
@@ -216,6 +220,60 @@ export async function hostStartFirmware(
   return parseHostOperation(
     await callHost((commands) =>
       commands.hostStartFirmware(generation, target, requestId, params),
+    ),
+  );
+}
+
+export async function hostUsbDfuProfiles(
+  generation: U64,
+  target: Target,
+): Promise<UsbDfuProfileList> {
+  const value = await callHost((commands) =>
+    commands.hostUsbDfuProfiles(generation, target),
+  );
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "usb_dfu_profiles", value },
+  });
+  if (
+    !reply.ok ||
+    !("kind" in reply.result) ||
+    reply.result.kind !== "usb_dfu_profiles"
+  )
+    throw new ContractValidationError();
+  return reply.result.value;
+}
+
+export async function hostUsbDfuTargets(
+  generation: U64,
+  target: Target,
+  params: UsbDfuTargetsParams,
+): Promise<UsbDfuTargetsResult> {
+  const value = await callHost((commands) =>
+    commands.hostUsbDfuTargets(generation, target, params),
+  );
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "usb_dfu_targets", value },
+  });
+  if (
+    !reply.ok ||
+    !("kind" in reply.result) ||
+    reply.result.kind !== "usb_dfu_targets"
+  )
+    throw new ContractValidationError();
+  return reply.result.value;
+}
+
+export async function hostStartUsbDfu(
+  generation: U64,
+  target: Target,
+  requestId: string,
+  params: UsbDfuFlashParams,
+): Promise<Operation> {
+  return parseHostOperation(
+    await callHost((commands) =>
+      commands.hostStartUsbDfu(generation, target, requestId, params),
     ),
   );
 }

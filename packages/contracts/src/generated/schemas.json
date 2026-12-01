@@ -25861,6 +25861,66 @@
           "required": ["themes"],
           "type": "object"
         },
+        "NodeUsbDfuEraseRegion": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["count", "sectorSize"],
+          "type": "object"
+        },
+        "NodeUsbDfuFlashProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "memoryName": {
+              "type": "string"
+            },
+            "regions": {
+              "items": {
+                "$ref": "#/definitions/NodeUsbDfuEraseRegion"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "configuration",
+            "interface",
+            "alternateSetting",
+            "memoryName",
+            "baseAddress",
+            "regions"
+          ],
+          "type": "object"
+        },
         "NodeViewAssetReadResult": {
           "additionalProperties": false,
           "properties": {
@@ -26732,6 +26792,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/UsbDfuTargetsResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_profiles",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuProfileList"
                 }
               },
               "required": ["kind", "value"],
@@ -30158,6 +30232,54 @@
             "confirmedByteLength",
             "confirmedEraseEnd",
             "timeoutMs"
+          ],
+          "type": "object"
+        },
+        "UsbDfuProfileList": {
+          "additionalProperties": false,
+          "properties": {
+            "profiles": {
+              "items": {
+                "$ref": "#/definitions/UsbDfuProfileSummary"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["profiles"],
+          "type": "object"
+        },
+        "UsbDfuProfileSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "displayName": {
+              "type": "string"
+            },
+            "licenses": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "profile": {
+              "$ref": "#/definitions/NodeUsbDfuFlashProfile"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "probe",
+            "profile",
+            "displayName",
+            "toolVersion",
+            "source",
+            "licenses"
           ],
           "type": "object"
         },
@@ -52783,6 +52905,66 @@
           "required": ["themes"],
           "type": "object"
         },
+        "NodeUsbDfuEraseRegion": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["count", "sectorSize"],
+          "type": "object"
+        },
+        "NodeUsbDfuFlashProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "memoryName": {
+              "type": "string"
+            },
+            "regions": {
+              "items": {
+                "$ref": "#/definitions/NodeUsbDfuEraseRegion"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "configuration",
+            "interface",
+            "alternateSetting",
+            "memoryName",
+            "baseAddress",
+            "regions"
+          ],
+          "type": "object"
+        },
         "NodeViewAssetReadResult": {
           "additionalProperties": false,
           "properties": {
@@ -55460,6 +55642,54 @@
           ],
           "type": "object"
         },
+        "UsbDfuProfileList": {
+          "additionalProperties": false,
+          "properties": {
+            "profiles": {
+              "items": {
+                "$ref": "#/definitions/UsbDfuProfileSummary"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["profiles"],
+          "type": "object"
+        },
+        "UsbDfuProfileSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "displayName": {
+              "type": "string"
+            },
+            "licenses": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "profile": {
+              "$ref": "#/definitions/NodeUsbDfuFlashProfile"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "probe",
+            "profile",
+            "displayName",
+            "toolVersion",
+            "source",
+            "licenses"
+          ],
+          "type": "object"
+        },
         "UsbDfuTarget": {
           "additionalProperties": false,
           "properties": {
@@ -56219,6 +56449,20 @@
             },
             "value": {
               "$ref": "#/definitions/UsbDfuTargetsResult"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "usb_dfu_profiles",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/UsbDfuProfileList"
             }
           },
           "required": ["kind", "value"],
@@ -66962,6 +67206,66 @@
           "required": ["themes"],
           "type": "object"
         },
+        "NodeUsbDfuEraseRegion": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["count", "sectorSize"],
+          "type": "object"
+        },
+        "NodeUsbDfuFlashProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "memoryName": {
+              "type": "string"
+            },
+            "regions": {
+              "items": {
+                "$ref": "#/definitions/NodeUsbDfuEraseRegion"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "configuration",
+            "interface",
+            "alternateSetting",
+            "memoryName",
+            "baseAddress",
+            "regions"
+          ],
+          "type": "object"
+        },
         "NodeViewAssetReadResult": {
           "additionalProperties": false,
           "properties": {
@@ -67786,6 +68090,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/UsbDfuTargetsResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_profiles",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuProfileList"
                 }
               },
               "required": ["kind", "value"],
@@ -70637,6 +70955,54 @@
             "confirmedByteLength",
             "confirmedEraseEnd",
             "timeoutMs"
+          ],
+          "type": "object"
+        },
+        "UsbDfuProfileList": {
+          "additionalProperties": false,
+          "properties": {
+            "profiles": {
+              "items": {
+                "$ref": "#/definitions/UsbDfuProfileSummary"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["profiles"],
+          "type": "object"
+        },
+        "UsbDfuProfileSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "displayName": {
+              "type": "string"
+            },
+            "licenses": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "profile": {
+              "$ref": "#/definitions/NodeUsbDfuFlashProfile"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "probe",
+            "profile",
+            "displayName",
+            "toolVersion",
+            "source",
+            "licenses"
           ],
           "type": "object"
         },
@@ -77886,6 +78252,66 @@
           "required": ["themes"],
           "type": "object"
         },
+        "NodeUsbDfuEraseRegion": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["count", "sectorSize"],
+          "type": "object"
+        },
+        "NodeUsbDfuFlashProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "memoryName": {
+              "type": "string"
+            },
+            "regions": {
+              "items": {
+                "$ref": "#/definitions/NodeUsbDfuEraseRegion"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "configuration",
+            "interface",
+            "alternateSetting",
+            "memoryName",
+            "baseAddress",
+            "regions"
+          ],
+          "type": "object"
+        },
         "NodeViewAssetReadResult": {
           "additionalProperties": false,
           "properties": {
@@ -78710,6 +79136,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/UsbDfuTargetsResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_profiles",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuProfileList"
                 }
               },
               "required": ["kind", "value"],
@@ -81509,6 +81949,54 @@
             "confirmedByteLength",
             "confirmedEraseEnd",
             "timeoutMs"
+          ],
+          "type": "object"
+        },
+        "UsbDfuProfileList": {
+          "additionalProperties": false,
+          "properties": {
+            "profiles": {
+              "items": {
+                "$ref": "#/definitions/UsbDfuProfileSummary"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["profiles"],
+          "type": "object"
+        },
+        "UsbDfuProfileSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "displayName": {
+              "type": "string"
+            },
+            "licenses": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "profile": {
+              "$ref": "#/definitions/NodeUsbDfuFlashProfile"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "probe",
+            "profile",
+            "displayName",
+            "toolVersion",
+            "source",
+            "licenses"
           ],
           "type": "object"
         },
@@ -89455,6 +89943,307 @@
       "title": "UsbDfuFlashSelection",
       "type": "object"
     },
+    "UsbDfuProfileList": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
+        "NodeUsbDfuEraseRegion": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["count", "sectorSize"],
+          "type": "object"
+        },
+        "NodeUsbDfuFlashProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "memoryName": {
+              "type": "string"
+            },
+            "regions": {
+              "items": {
+                "$ref": "#/definitions/NodeUsbDfuEraseRegion"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "configuration",
+            "interface",
+            "alternateSetting",
+            "memoryName",
+            "baseAddress",
+            "regions"
+          ],
+          "type": "object"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        },
+        "UsbDfuProfileSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "displayName": {
+              "type": "string"
+            },
+            "licenses": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "profile": {
+              "$ref": "#/definitions/NodeUsbDfuFlashProfile"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "probe",
+            "profile",
+            "displayName",
+            "toolVersion",
+            "source",
+            "licenses"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "profiles": {
+          "items": {
+            "$ref": "#/definitions/UsbDfuProfileSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["profiles"],
+      "title": "UsbDfuProfileList",
+      "type": "object"
+    },
+    "UsbDfuProfileSummary": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
+        "NodeUsbDfuEraseRegion": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["count", "sectorSize"],
+          "type": "object"
+        },
+        "NodeUsbDfuFlashProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "memoryName": {
+              "type": "string"
+            },
+            "regions": {
+              "items": {
+                "$ref": "#/definitions/NodeUsbDfuEraseRegion"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "configuration",
+            "interface",
+            "alternateSetting",
+            "memoryName",
+            "baseAddress",
+            "regions"
+          ],
+          "type": "object"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "displayName": {
+          "type": "string"
+        },
+        "licenses": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "probe": {
+          "$ref": "#/definitions/UsbDfuTargetsParams"
+        },
+        "profile": {
+          "$ref": "#/definitions/NodeUsbDfuFlashProfile"
+        },
+        "source": {
+          "$ref": "#/definitions/Id"
+        },
+        "toolVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "probe",
+        "profile",
+        "displayName",
+        "toolVersion",
+        "source",
+        "licenses"
+      ],
+      "title": "UsbDfuProfileSummary",
+      "type": "object"
+    },
     "UsbDfuTarget": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
@@ -95358,6 +96147,66 @@
           "required": ["themes"],
           "type": "object"
         },
+        "NodeUsbDfuEraseRegion": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["count", "sectorSize"],
+          "type": "object"
+        },
+        "NodeUsbDfuFlashProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "memoryName": {
+              "type": "string"
+            },
+            "regions": {
+              "items": {
+                "$ref": "#/definitions/NodeUsbDfuEraseRegion"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "configuration",
+            "interface",
+            "alternateSetting",
+            "memoryName",
+            "baseAddress",
+            "regions"
+          ],
+          "type": "object"
+        },
         "NodeViewAssetReadResult": {
           "additionalProperties": false,
           "properties": {
@@ -96229,6 +97078,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/UsbDfuTargetsResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_profiles",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuProfileList"
                 }
               },
               "required": ["kind", "value"],
@@ -99655,6 +100518,54 @@
             "confirmedByteLength",
             "confirmedEraseEnd",
             "timeoutMs"
+          ],
+          "type": "object"
+        },
+        "UsbDfuProfileList": {
+          "additionalProperties": false,
+          "properties": {
+            "profiles": {
+              "items": {
+                "$ref": "#/definitions/UsbDfuProfileSummary"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["profiles"],
+          "type": "object"
+        },
+        "UsbDfuProfileSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "displayName": {
+              "type": "string"
+            },
+            "licenses": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "profile": {
+              "$ref": "#/definitions/NodeUsbDfuFlashProfile"
+            },
+            "source": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolVersion": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "probe",
+            "profile",
+            "displayName",
+            "toolVersion",
+            "source",
+            "licenses"
           ],
           "type": "object"
         },

@@ -1,0 +1,331 @@
+import { expect, test } from "@playwright/test";
+import type {
+  Operation,
+  Target,
+  UsbDfuFlashParams,
+  UsbDfuProfileList,
+  UsbDfuTarget,
+} from "@serial-workbench/contracts";
+import manifest from "../../packages/plugin-sdk/examples/reference-dfu-util/manifest.json" with { type: "json" };
+import { operation } from "../../src/features/workbench/test-fixtures";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+
+const hostId = "workbench-gui-host";
+const managedProbe = manifest.contributes.usbDfuProbes[0]!;
+const profile = {
+  probe: {
+    packageId: manifest.id,
+    expectedInstallRevision: "9",
+    archiveSha256: "e".repeat(64),
+    toolId: managedProbe.toolId,
+    probeId: managedProbe.id,
+  },
+  profile: managedProbe.flash,
+  displayName: manifest.displayName,
+  toolVersion: "0.11",
+  source: "dfu-fixture",
+  licenses: ["GPL-2.0-or-later"],
+};
+const other = {
+  ...profile,
+  displayName: "Second DFU fixture",
+  probe: {
+    ...profile.probe,
+    packageId: "swb.test.usb-dfu",
+    probeId: "swb.test.usb-dfu.flash",
+  },
+};
+const device: UsbDfuTarget = {
+  vendorId: 1155,
+  productId: 57105,
+  deviceRelease: 8704,
+  deviceAddress: 15,
+  configuration: 1,
+  interface: 0,
+  path: "1-3.6",
+  alternateSetting: 0,
+  alternateName: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,07*128Kg",
+  serialNumber: "306E2D5E3137",
+};
+
+for (const narrow of [false, true]) {
+  test(
+    narrow
+      ? "USB DFU cancels on a narrow layout and discards late scans"
+      : "USB DFU confirms a nonuniform erase range without opening a serial port",
+    async ({ page }, info) => {
+      const label = (zh: string, en: string) => (narrow ? zh : en);
+      const file = {
+        reference: {
+          hostId,
+          kind: "file" as const,
+          id: "dfu-firmware",
+          revision: "1",
+        },
+        name: label(
+          "固件_长文件名验证工作台窄窗换行且确认范围完整显示.bin",
+          "board-release.bin",
+        ),
+        mime: "application/octet-stream",
+        length: "65537",
+      };
+      await page.setViewportSize(
+        narrow ? { width: 420, height: 690 } : { width: 1160, height: 760 },
+      );
+      await seedWorkbenchFixture(page, {
+        language: narrow ? "zh" : "en",
+        theme: narrow ? "dark" : "light",
+        sidebarCollapsed: true,
+        transferSource: file,
+      });
+      await page.goto("./#/");
+      await page.evaluate(
+        ({ profiles, device, narrow, initialJson, expectedHost }) => {
+          const initial = JSON.parse(initialJson) as Operation;
+          const api = Reflect.get(window, "__TAURI_INTERNALS__") as {
+            invoke(
+              command: string,
+              args?: Record<string, unknown>,
+            ): Promise<unknown>;
+          };
+          const original = api.invoke.bind(api);
+          const check = (ok: boolean) => {
+            if (!ok) throw new Error("Incorrect USB DFU Host scope");
+          };
+          const fixture = {
+            scans: 0,
+            starts: 0,
+            cancels: 0,
+            finish: false,
+            submitted: undefined as Record<string, unknown> | undefined,
+            releaseScan: undefined as (() => void) | undefined,
+          };
+          Reflect.set(window, "usbDfuFixture", fixture);
+          let submitted: UsbDfuFlashParams | undefined;
+          let admitted: Operation | undefined;
+          function checkHost(args: Record<string, unknown>) {
+            const target = args.target as Target;
+            check(
+              args.generation === "1" &&
+                target.kind === "host" &&
+                target.hostId === expectedHost &&
+                target.id === target.hostId &&
+                target.sessionEpoch === undefined,
+            );
+          }
+          api.invoke = async (command, args = {}) => {
+            if (command === "host_usb_dfu_profiles") {
+              checkHost(args);
+              return profiles;
+            }
+            if (command === "host_usb_dfu_targets") {
+              checkHost(args);
+              fixture.scans++;
+              const request = fixture.scans;
+              if (request === 1 && narrow)
+                await new Promise<void>((resolve) => {
+                  fixture.releaseScan = resolve;
+                });
+              return {
+                installRevision: "9",
+                targets:
+                  request === 1 && !narrow
+                    ? []
+                    : [
+                        request === 1
+                          ? { ...device, serialNumber: "OLD-SCAN" }
+                          : device,
+                      ],
+                inaccessible: request === 1 && !narrow,
+              };
+            }
+            if (command === "host_start_usb_dfu") {
+              checkHost(args);
+              fixture.starts++;
+              fixture.submitted = args;
+              submitted = args.params as UsbDfuFlashParams;
+              admitted = {
+                ...initial,
+                actionId: "usb.dfuFlash",
+                target: args.target as Target,
+                executionHostId: expectedHost,
+                requestId: String(args.requestId),
+                state: "queued",
+              };
+              if (!narrow)
+                throw {
+                  code: "IPC_DISCONNECTED",
+                  message: "Reply dropped",
+                  retryable: true,
+                };
+              return admitted;
+            }
+            if (command === "host_firmware_operation") {
+              checkHost(args);
+              if (!admitted || !submitted) return null;
+              check(args.requestId === admitted.requestId);
+              if (args.cancel === true) fixture.cancels++;
+              if (!fixture.finish)
+                return {
+                  ...admitted,
+                  state: fixture.cancels ? "cancel_requested" : "running",
+                  progress: { completed: "83", total: "100", unit: "percent" },
+                };
+              return {
+                ...admitted,
+                state: narrow ? "cancelled" : "succeeded",
+                result: {
+                  kind: "usb_dfu_flash",
+                  value: {
+                    ...submitted,
+                    firmwareSha256: "a".repeat(64),
+                    writeStarted: true,
+                    ...(!narrow && {
+                      writeExitCode: 0,
+                      readbackExitCode: 0,
+                      readbackSha256: "a".repeat(64),
+                    }),
+                    writeVerified: !narrow,
+                    deviceRevalidated: !narrow,
+                    ownershipUnconfirmed: false,
+                  },
+                },
+              };
+            }
+            if (
+              command === "host_firmware_recipes" ||
+              command === "host_start_firmware"
+            )
+              throw new Error("USB DFU should not require an open session");
+            return original(command, args);
+          };
+        },
+        {
+          profiles: { profiles: [profile, other] } satisfies UsbDfuProfileList,
+          device,
+          narrow,
+          initialJson: JSON.stringify(operation("usb-dfu-receipt")),
+          expectedHost: hostId,
+        },
+      );
+      const menu = page.getByRole("button", {
+        name: label("工作区菜单", "Workspace menu"),
+      });
+      await menu.press("ArrowDown");
+      const title = label("文件传输", "File transfer");
+      await page.getByRole("menuitem", { name: title, exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: title, exact: true });
+      const tab = label("固件烧录", "Firmware flash");
+      await dialog.getByRole("tab", { name: tab }).click();
+      const panel = dialog.getByRole("tabpanel", { name: tab });
+      const scan = panel.getByRole("button", {
+        name: label("扫描 USB", "Scan USB"),
+      });
+      const target = panel.getByRole("combobox", {
+        name: label("USB 目标", "USB target"),
+      });
+      const choose = panel.getByRole("button", {
+        name: label("选择固件", "Choose firmware"),
+      });
+      await expect(target).toBeDisabled();
+      await scan.click();
+      if (narrow) {
+        await expect(panel.getByText("正在扫描 USB…")).toBeVisible();
+        await panel.getByRole("combobox", { name: "烧录配方" }).click();
+        await page
+          .getByRole("option", { name: "Second DFU fixture 0.11" })
+          .click();
+      } else {
+        await expect(
+          panel.getByText(/Some DFU devices could not be opened/),
+        ).toBeVisible();
+      }
+      await scan.click();
+      await expect(target).toBeEnabled();
+      if (narrow)
+        await page.evaluate(() =>
+          Reflect.get(window, "usbDfuFixture").releaseScan(),
+        );
+      await expect(choose).toHaveCount(0);
+      await target.click();
+      await expect(page.getByRole("option")).toHaveCount(1);
+      await page
+        .getByRole("option", { name: "0483:DF11 · 1-3.6 · 306E2D5E3137" })
+        .click();
+      await choose.click();
+      const range = "[0x08000000, 0x08020000)";
+      const reviewName = label("确认烧录", "Review flash");
+      const review = panel.getByRole("button", { name: reviewName });
+      const startAddress = panel.getByRole("textbox", {
+        name: label("起始地址", "Start address"),
+      });
+      await startAddress.fill("0x08000001");
+      await expect(review).toBeDisabled();
+      await startAddress.fill("0x08000000");
+      await expect(panel.getByText(range, { exact: true })).toBeVisible();
+      await review.click();
+      const confirm = page.getByRole("dialog", { name: reviewName });
+      await expect(
+        confirm.getByRole("button", {
+          name: label("取消", "Cancel"),
+          exact: true,
+        }),
+      ).toBeFocused();
+      await expect(confirm.getByText(range, { exact: true })).toBeVisible();
+      await page.screenshot({ path: info.outputPath("dfu-confirmation.png") });
+      await page.keyboard.press("Escape");
+      await expect(review).toBeFocused();
+      await expect
+        .poll(() =>
+          page.evaluate(() => Reflect.get(window, "usbDfuFixture").starts),
+        )
+        .toBe(0);
+      await review.click();
+      await confirm
+        .getByRole("button", { name: label("开始烧录", "Start flash") })
+        .click();
+      await expect(
+        panel.getByText(label("正在烧录 83%", "Flashing 83%"), { exact: true }),
+      ).toBeVisible();
+      await expect(panel.getByRole("progressbar")).toHaveAttribute(
+        "aria-valuenow",
+        "83",
+      );
+      const submitted = await page.evaluate(
+        () => Reflect.get(window, "usbDfuFixture").submitted,
+      );
+      expect(submitted).toMatchObject({
+        generation: "1",
+        target: { hostId, id: hostId, kind: "host" },
+        params: {
+          sourceRef: file.reference,
+          selection: {
+            probe: (narrow ? other : profile).probe,
+            target: device,
+            address: 0x08000000,
+            confirmedByteLength: 65537,
+            confirmedEraseEnd: 0x08020000,
+          },
+        },
+      });
+      if (narrow) {
+        await panel.getByRole("button", { name: "取消烧录" }).click();
+        await expect(panel.getByText("正在等待烧录停止…")).toBeVisible();
+        await expect(panel.getByRole("progressbar")).toBeVisible();
+      }
+      await page.evaluate(() => {
+        Reflect.get(window, "usbDfuFixture").finish = true;
+      });
+      await expect(
+        panel.getByRole("status").filter({
+          hasText: label("烧录已取消", "Write verified"),
+        }),
+      ).toBeVisible();
+      if (!narrow)
+        await expect(
+          panel.getByText("USB released. Device remains in DFU mode."),
+        ).toBeVisible();
+      await page.screenshot({ path: info.outputPath("dfu-receipt.png") });
+    },
+  );
+}

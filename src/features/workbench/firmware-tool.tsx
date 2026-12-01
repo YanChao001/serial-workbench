@@ -6,16 +6,9 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Select,
   SelectContent,
@@ -25,29 +18,23 @@ import {
 } from "@/components/ui/select";
 import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
+import { hostFirmwareRecipes } from "@/lib/tauri";
 import {
-  chooseFileResource,
-  hostFirmwareRecipes,
-  type SelectedFileResource,
-} from "@/lib/tauri";
+  FirmwareConfirmation,
+  FirmwareFilePicker,
+  formatFlashAddress,
+  readFlashAddress,
+  useFirmwareFile,
+} from "./firmware-fields";
+import { UsbDfuForm } from "./usb-dfu-form";
 import type { FirmwareTask } from "./use-firmware-task";
-
-function hex(value: number) {
-  return "0x" + value.toString(16).toUpperCase();
-}
 
 export function firmwareRange(
   recipe: SerialToolRecipeSummary,
   address: string,
   bytes: string,
 ) {
-  const offset =
-    recipe.acceptsOffset &&
-    /^(?:0[xX][0-9a-fA-F]{1,8}|[0-9]{1,10})$/.test(address)
-      ? Number(address)
-      : recipe.acceptsOffset
-        ? Number.NaN
-        : 0;
+  const offset = recipe.acceptsOffset ? readFlashAddress(address) : 0;
   const length = Number(bytes);
   const end =
     Math.ceil((offset + length) / recipe.sectorSize) * recipe.sectorSize;
@@ -65,6 +52,8 @@ export function firmwareRange(
 export function FirmwareTool({
   t,
   generation,
+  hostId,
+  ready,
   target,
   deviceName,
   eligible,
@@ -72,13 +61,26 @@ export function FirmwareTool({
 }: {
   t: Translate;
   generation: string;
+  hostId: string;
+  ready: boolean;
   target: Target | undefined;
   deviceName: string;
   eligible: boolean;
   task: FirmwareTask;
 }) {
+  const [choice, setChoice] = useState<"serial" | "dfu">();
   const job = task.job;
+  const mode =
+    choice ?? (job?.target.kind === "host" || !eligible ? "dfu" : "serial");
   const operation = job?.operation;
+  const dfu =
+    operation?.result?.kind === "usb_dfu_flash"
+      ? operation.result.value
+      : undefined;
+  const progress =
+    operation?.progress?.unit === "percent"
+      ? operation.progress.completed
+      : undefined;
   const result =
     operation?.result?.kind === "tool_handoff"
       ? operation.result.value
@@ -87,16 +89,16 @@ export function FirmwareTool({
   const status = task.running
     ? job?.cancelPending || operation?.state === "cancel_requested"
       ? t("workbench.firmware.cancelPending")
-      : operation?.progress?.unit === "percent"
-        ? t("workbench.firmware.progress", {
-            percent: operation.progress.completed,
-          })
+      : progress !== undefined
+        ? t("workbench.firmware.progress", { percent: progress })
         : t("workbench.firmware.preparing")
     : operation?.state === "cancelled"
       ? t("workbench.firmware.cancelled")
-      : result?.ownershipUnconfirmed
+      : operation?.state === "unknown" ||
+          result?.ownershipUnconfirmed ||
+          dfu?.ownershipUnconfirmed
         ? t("workbench.firmware.unknown")
-        : result?.recipe?.writeVerified
+        : result?.recipe?.writeVerified || dfu?.writeVerified
           ? t("workbench.firmware.verified")
           : job
             ? t("workbench.firmware.failed")
@@ -115,6 +117,14 @@ export function FirmwareTool({
             <div className="min-w-0" role="status" aria-live="polite">
               {status}
               {result?.reopened && <p>{t("workbench.firmware.returned")}</p>}
+              {dfu?.deviceRevalidated && (
+                <p>{t("workbench.firmware.dfuReturned")}</p>
+              )}
+              {dfu?.writeVerified &&
+                !dfu.deviceRevalidated &&
+                !task.running && (
+                  <p>{t("workbench.firmware.dfuReturnFailed")}</p>
+                )}
               {result?.recipe?.reopenErrorCode && (
                 <p>{t("workbench.firmware.returnFailed")}</p>
               )}
@@ -139,24 +149,52 @@ export function FirmwareTool({
               </Button>
             )}
           </div>
+          {task.running && progress !== undefined && (
+            <Progress
+              aria-label={t("workbench.firmware.tab")}
+              value={Number(progress)}
+              className="mt-1 h-1"
+            />
+          )}
         </div>
       )}
-      {!task.running &&
-        (target && eligible ? (
-          <FirmwareForm
-            key={JSON.stringify([
-              generation,
-              target.hostId,
-              target.id,
-              target.sessionEpoch,
-            ])}
-            {...{ t, generation, target, deviceName, task }}
-          />
-        ) : (
-          <p role="status" className="text-muted-foreground">
-            {t("workbench.firmware.unavailable")}
-          </p>
-        ))}
+      {!task.running && (
+        <>
+          <ToggleGroup
+            type="single"
+            value={mode}
+            aria-label={t("workbench.firmware.mode")}
+            onValueChange={(value) => {
+              if (value === "serial" || value === "dfu") setChoice(value);
+            }}
+          >
+            <ToggleGroupItem value="serial">
+              {t("workbench.firmware.serial")}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="dfu">USB DFU</ToggleGroupItem>
+          </ToggleGroup>
+          {mode === "dfu" && ready ? (
+            <UsbDfuForm
+              key={JSON.stringify([generation, hostId])}
+              {...{ t, generation, hostId, task }}
+            />
+          ) : mode === "serial" && target && eligible ? (
+            <FirmwareForm
+              key={JSON.stringify([
+                generation,
+                target.hostId,
+                target.id,
+                target.sessionEpoch,
+              ])}
+              {...{ t, generation, target, deviceName, task }}
+            />
+          ) : (
+            <p role="status" className="text-muted-foreground">
+              {t("workbench.firmware.unavailable")}
+            </p>
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -175,27 +213,17 @@ function FirmwareForm({
   task: FirmwareTask;
 }) {
   const id = useId();
-  const cancelButton = useRef<HTMLButtonElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
-  const open = useRef(false);
-  const picker = useRef(false);
   const [refresh, setRefresh] = useState(0);
   const [list, setList] = useState<SerialToolRecipeList>();
   const [listError, setListError] = useState<string>();
-  const [pickError, setPickError] = useState<string>();
-  const [picking, setPicking] = useState(false);
   const [recipeId, setRecipeId] = useState("");
   const [address, setAddress] = useState("0x0");
-  const [file, setFile] = useState<SelectedFileResource>();
   const [confirming, setConfirming] = useState(false);
   const { hostId, id: sessionId, sessionEpoch } = target;
 
-  useEffect(() => {
-    open.current = true;
-    return () => {
-      open.current = false;
-    };
-  }, []);
+  const filePicker = useFirmwareFile(generation, hostId);
+  const { file, picking } = filePicker;
 
   useEffect(() => {
     let ignore = false;
@@ -223,30 +251,18 @@ function FirmwareForm({
   const range =
     recipe && file ? firmwareRange(recipe, address, file.length) : undefined;
   const rangeLabel = range
-    ? "[" + hex(range.offset) + ", " + hex(range.end) + ")"
+    ? "[" +
+      formatFlashAddress(range.offset) +
+      ", " +
+      formatFlashAddress(range.end) +
+      ")"
     : "—";
-
-  async function pick() {
-    if (picker.current) return;
-    picker.current = true;
-    setPicking(true);
-    setPickError(undefined);
-    try {
-      const selected = await chooseFileResource("source", generation);
-      if (open.current && selected && selected.reference.hostId === hostId)
-        setFile(selected);
-    } catch (error: unknown) {
-      if (open.current) setPickError(nativeErrorCode(error) ?? "INTERNAL");
-    } finally {
-      picker.current = false;
-      if (open.current) setPicking(false);
-    }
-  }
 
   function submit() {
     if (!list || !recipe || !range || !file) return;
     setConfirming(false);
     void task.start({
+      kind: "serial",
       target,
       deviceName,
       fileName: file.name,
@@ -332,23 +348,7 @@ function FirmwareForm({
         {recipe.toolId} {recipe.toolVersion} · {recipe.source} ·{" "}
         {recipe.licenses.join(", ")}
       </p>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={picking}
-          onClick={() => void pick()}
-        >
-          {t("workbench.firmware.file")}
-        </Button>
-        {file && <span className="min-w-0 wrap-anywhere">{file.name}</span>}
-        {pickError && (
-          <p role="alert">
-            {t("workbench.firmware.fileFailed")} <code>{pickError}</code>
-          </p>
-        )}
-      </div>
+      <FirmwareFilePicker t={t} {...filePicker} />
       <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-2">
         {recipe.acceptsOffset && (
           <div className="grid gap-1">
@@ -392,46 +392,15 @@ function FirmwareForm({
         </Button>
       </div>
       {confirming && file && range && (
-        <Dialog
-          open
-          onOpenChange={(value) => {
-            if (!value) setConfirming(false);
-          }}
-        >
-          <DialogContent
-            showCloseButton={false}
-            onOpenAutoFocus={(event) => {
-              event.preventDefault();
-              cancelButton.current?.focus();
-            }}
-            onCloseAutoFocus={(event) => {
-              if (reviewButton.current) {
-                event.preventDefault();
-                reviewButton.current.focus();
-              }
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>{t("workbench.firmware.review")}</DialogTitle>
-              <DialogDescription>
-                {t("workbench.firmware.warning", { device: deviceName })}
-              </DialogDescription>
-            </DialogHeader>
-            <p className="min-w-0 wrap-anywhere">
-              {file.name} <code>{rangeLabel}</code>
-            </p>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button ref={cancelButton} type="button" variant="outline">
-                  {t("workbench.cancel")}
-                </Button>
-              </DialogClose>
-              <Button type="button" variant="destructive" onClick={submit}>
-                {t("workbench.firmware.start")}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <FirmwareConfirmation
+          t={t}
+          description={t("workbench.firmware.warning", { device: deviceName })}
+          fileLabel={file.name}
+          range={rangeLabel}
+          trigger={reviewButton}
+          close={() => setConfirming(false)}
+          start={submit}
+        />
       )}
     </div>
   );

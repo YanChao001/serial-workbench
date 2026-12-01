@@ -107,7 +107,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 热键里程碑候选在完整检查中选择 `desktop_e2e=true` 和 `wayland_e2e=true`。同一运行并行执行既定四目标与 KDE Wayland v1/v2，质量门禁要求两部分通过。普通完整检查默认仍按四目标执行。
 
-`native_preflight_target=windows-firmware` 在隔离的 Windows x64 上构建同源调试桌面和 Host，通过原生文件选择器运行双签名烧录包生命周期专项。构建收据标识该入口，生产程序的构建不会启用模拟设备。 [烧录工作台验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)
+`native_preflight_target=windows-firmware` 在隔离的 Windows x64 上构建同源调试桌面和 Host，通过原生文件选择器运行双签名串口烧录生命周期和签名 USB DFU 工作台专项。构建收据标识该入口，生产程序的构建不会启用模拟设备。 [烧录工作台验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07) · [USB DFU 工作台验收](./acceptance.md#windows-工作台-usb-dfuauto-18xfer-07)
 
 `native_preflight_target=macos-input` 只构建 macOS 热键探针并在两种架构运行，不安装项目依赖或构建工作台。探针确认带功能键标志的 F10 在独立应用前台时收到一对 Carbon 按下和释放回调。收据记录会话内标记事件的数量和修饰键。此结果用于定位系统投递问题，工作台发送仍按 [IO-08 专项](./acceptance.md#桌面全局发送热键)验收。
 

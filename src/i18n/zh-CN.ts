@@ -1519,6 +1519,30 @@ export const zhCN = {
     "对端已确认 {bytes} 重传。请接收新的设备副本进行二次校验。",
   "workbench.readback.originalDigest": "原始文件 · {bytes}",
   "workbench.readback.deviceDigest": "设备回读文件 · {bytes}",
+  "workbench.firmware.mode": "烧录接口",
+  "workbench.firmware.serial": "串口",
+  "workbench.firmware.dfuTarget": "USB 目标",
+  "workbench.firmware.dfuSelect": "选择设备",
+  "workbench.firmware.dfuScan": "扫描 USB",
+  "workbench.firmware.dfuScanning": "正在扫描 USB…",
+  "workbench.firmware.dfuGuide": "将设备切换到 DFU 模式，再扫描 USB。",
+  "workbench.firmware.dfuNoTarget":
+    "未找到兼容的 DFU 设备。检查设备模式后重新扫描。",
+  "workbench.firmware.dfuAccess":
+    "部分 DFU 设备无法打开。检查 USB 驱动后重新扫描。",
+  "workbench.firmware.dfuStale": "配方已变更或不可用。刷新配方后重新扫描。",
+  "workbench.firmware.dfuScanFailed": "USB 扫描失败。请重新扫描。",
+  "workbench.firmware.dfuUnavailable": "此 Host 不支持 USB DFU 烧录。",
+  "workbench.firmware.dfuEmptyProfiles":
+    "请先安装并启用受信任的 USB DFU 配方。",
+  "workbench.firmware.dfuAddress": "起始地址",
+  "workbench.firmware.dfuInvalidRange":
+    "起始地址须对齐扇区，固件须落在可写 Flash 范围内。",
+  "workbench.firmware.dfuWarning":
+    "将在 {device} 上擦除整个涉及的扇区。读回结束前请保持设备连接。",
+  "workbench.firmware.dfuFileLength": "{name}（{bytes} 字节）",
+  "workbench.firmware.dfuReturned": "USB 已释放。设备仍处于 DFU 模式。",
+  "workbench.firmware.dfuReturnFailed": "读回一致。烧录后未能再次确认设备。",
   "workbench.firmware.tab": "固件烧录",
   "workbench.firmware.device": "目标",
   "workbench.firmware.recipe": "烧录配方",

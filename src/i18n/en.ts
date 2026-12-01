@@ -1644,6 +1644,33 @@ export const en = {
     "The peer acknowledged the {bytes} retry. Receive a fresh device copy to verify it.",
   "workbench.readback.originalDigest": "Original file · {bytes}",
   "workbench.readback.deviceDigest": "Device readback file · {bytes}",
+  "workbench.firmware.mode": "Flash interface",
+  "workbench.firmware.serial": "Serial",
+  "workbench.firmware.dfuTarget": "USB target",
+  "workbench.firmware.dfuSelect": "Choose device",
+  "workbench.firmware.dfuScan": "Scan USB",
+  "workbench.firmware.dfuScanning": "Scanning USB…",
+  "workbench.firmware.dfuGuide": "Put the device in DFU mode, then scan USB.",
+  "workbench.firmware.dfuNoTarget":
+    "No compatible DFU target found. Check the device mode and scan again.",
+  "workbench.firmware.dfuAccess":
+    "Some DFU devices could not be opened. Check the USB driver and scan again.",
+  "workbench.firmware.dfuStale":
+    "The recipe changed or is unavailable. Reload recipes before scanning.",
+  "workbench.firmware.dfuScanFailed": "USB scan failed. Scan again.",
+  "workbench.firmware.dfuUnavailable":
+    "USB DFU flashing is unavailable on this Host.",
+  "workbench.firmware.dfuEmptyProfiles":
+    "Install and enable a trusted USB DFU recipe first.",
+  "workbench.firmware.dfuAddress": "Start address",
+  "workbench.firmware.dfuInvalidRange":
+    "Start on a sector boundary and keep the firmware within writable Flash.",
+  "workbench.firmware.dfuWarning":
+    "This erases whole sectors on {device}. Keep the device connected until readback finishes.",
+  "workbench.firmware.dfuFileLength": "{name} ({bytes} bytes)",
+  "workbench.firmware.dfuReturned": "USB released. Device remains in DFU mode.",
+  "workbench.firmware.dfuReturnFailed":
+    "Readback matched. The device could not be confirmed after flashing.",
   "workbench.firmware.tab": "Firmware flash",
   "workbench.firmware.device": "Target",
   "workbench.firmware.recipe": "Flashing recipe",
