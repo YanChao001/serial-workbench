@@ -557,8 +557,16 @@ for (const access of ["pending", "failed"] as const)
     await safeText(page);
     await evidence(page, info, `draft-${access}-safe-recovery`);
     await page.evaluate(() => window.workbenchFixture.releaseDrafts());
-    if (access === "failed")
-      await page.getByRole("button", { name: zh.recover, exact: true }).click();
+    if (access === "failed") {
+      const card = page
+        .locator("[data-sonner-toast]")
+        .filter({ hasText: zh.recoveryFailed });
+      await expect(card.getByRole("button")).toHaveCount(0);
+      await page
+        .locator(".workbench-connection")
+        .getByRole("button", { name: zh.recover, exact: true })
+        .click();
+    }
     await expect(
       page.getByRole("textbox", { name: zh.draft, exact: true }),
     ).toHaveValue("ORIGINAL PRESERVED");

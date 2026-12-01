@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { HostRequestError } from "@serial-workbench/host-client";
 import type { Translate } from "@/i18n/translate";
@@ -53,27 +53,18 @@ export function pluginErrorText(
 export function PluginNotice({
   error,
   message = "plugins.loadError",
-  retry,
 }: {
   error: unknown;
   message?: MessageKey;
-  retry?: () => void;
 }) {
   const { t } = useI18n();
   const description = pluginErrorText(error, message, t);
-  const retryLabel = t("common.retry");
-  const canRetry = Boolean(retry);
-  const retryLatest = useEffectEvent(() => retry?.());
   useEffect(() => {
     if (!error) return;
-    const id = toast.error(description, {
-      action: canRetry
-        ? { label: retryLabel, onClick: () => retryLatest() }
-        : undefined,
-    });
+    const id = toast.error(description);
     return () => {
       toast.dismiss(id);
     };
-  }, [error, description, canRetry, retryLabel]);
+  }, [error, description]);
   return null;
 }

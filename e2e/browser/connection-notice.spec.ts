@@ -171,7 +171,7 @@ for (const sample of [
   { language: "zh", theme: "dark", width: 1400, height: 925 },
   { language: "en", theme: "light", width: 880, height: 600 },
 ] as const)
-  test(`connection notification stays anchored through hover and diagnostics opens recovery (${sample.language}/${sample.theme})`, async ({
+  test(`connection notification stays anchored through hover (${sample.language}/${sample.theme})`, async ({
     page,
   }, info) => {
     const messages = sample.language === "zh" ? zhCN : en;
@@ -231,9 +231,10 @@ for (const sample of [
     await expect(previous.locator("[data-content]")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(previous).toHaveAttribute("data-expanded", "false");
-    await expect(notice.locator("details")).toHaveCount(0);
+    await expect(notice.getByRole("button")).toHaveCount(0);
+    await expect(notice.getByRole("link")).toHaveCount(0);
     await expect(
-      notice.getByText("UNAUTHENTICATED", { exact: true }),
+      notice.getByText(messages["nativeError.unauthenticated"]),
     ).toBeVisible();
     await notice.hover();
     await page.waitForTimeout(250);
@@ -269,15 +270,6 @@ for (const sample of [
       .getByRole("region", { name: messages["workbench.send"], exact: true })
       .boundingBox();
     expect(returned!.y + returned!.height).toBeLessThanOrEqual(composer!.y);
-    await notice
-      .getByRole("link", { name: messages["shell.diagnostics"], exact: true })
-      .click();
-    await expect(page).toHaveURL(/#\/settings\?focus=recovery$/);
-    const recovery = page.locator("#settings-recovery");
-    await expect(recovery).toBeFocused();
-    await expect(recovery.locator(":scope > legend")).toBeInViewport({
-      ratio: 1,
-    });
     expect(await page.locator("body").innerText()).not.toMatch(
       /EXPLICIT_FIXTURE_SECRET|C:\/private\/fixture-user/,
     );
@@ -303,8 +295,11 @@ test("connection diagnostics navigates to and focuses the recovery section", asy
   await expect(
     notice.getByText(zhCN["nativeError.unauthenticated"]),
   ).toBeVisible();
-  await notice
-    .getByRole("link", { name: zhCN["shell.diagnostics"], exact: true })
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: zhCN["commands.title"] });
+  await palette.getByRole("combobox").fill(zhCN["shell.diagnostics"]);
+  await palette
+    .getByRole("option", { name: zhCN["shell.diagnostics"], exact: true })
     .click();
   await expect(page).toHaveURL(/#\/settings\?focus=recovery$/);
   await expect(page.locator("#settings-recovery")).toBeFocused();

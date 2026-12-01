@@ -451,7 +451,9 @@ test("Chinese product cards have distinct icons and keep their positions through
       ];
     }),
   );
-  expect(surfaces[0]).toEqual(surfaces[1]);
+  expect(surfaces[0]![0]).not.toBe(surfaces[1]![0]);
+  expect(surfaces[0]!.slice(1)).toEqual(surfaces[1]!.slice(1));
+  await expect(toasts.locator("button, a")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(
     "private signing details",
   );

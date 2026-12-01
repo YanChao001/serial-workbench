@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useSettings } from "@/providers/settings";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
@@ -12,7 +11,6 @@ export function useStartupUpdates() {
   const { settings, persistence } = useSettings();
   const ready = persistence === "saved" || persistence === "saving";
   const enabled = settings.autoCheckUpdates;
-  const navigate = useNavigate();
   const t = useLatestTranslator();
   useEffect(() => {
     if (!isTauri() || !ready || !enabled) return;
@@ -31,13 +29,9 @@ export function useStartupUpdates() {
       if (disposed) return;
       const { phase, status } = getUpdatesSnapshot();
       if (phase === "ready" && status?.available && status.version)
-        toast.info(t("updates.available", { version: status.version }), {
+        toast.info(t("updates.startupAvailable", { version: status.version }), {
           id: "available-update",
           duration: 12000,
-          action: {
-            label: t("updates.viewUpdate"),
-            onClick: () => navigate("/settings?section=updates"),
-          },
         });
     }
     function schedule() {
@@ -52,5 +46,5 @@ export function useStartupUpdates() {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", schedule);
     };
-  }, [enabled, ready, navigate, t]);
+  }, [enabled, ready, t]);
 }

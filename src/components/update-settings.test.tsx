@@ -253,9 +253,7 @@ describe("updater controls", () => {
     );
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringMatching(/No update information yet/),
-      expect.objectContaining({
-        action: expect.objectContaining({ label: "Retry" }),
-      }),
+      expect.objectContaining({ id: expect.any(String) }),
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(

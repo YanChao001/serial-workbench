@@ -181,13 +181,10 @@ export default function Settings() {
         acceptGeometry(geometry);
       }
     } catch (error) {
-      if (mounted.current)
-        toast.error(nativeErrorText(error, translateLatest), {
-          action: {
-            label: translateLatest("common.refresh"),
-            onClick: () => void refreshWindow(),
-          },
-        });
+      if (mounted.current) {
+        setWindowError(error);
+        toast.error(nativeErrorText(error, translateLatest));
+      }
     } finally {
       running.current = false;
       if (mounted.current) setPending(false);

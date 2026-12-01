@@ -205,6 +205,12 @@ test("desktop shows the exact port and MCP client before approving a browser tak
     "xpath=" + takeoverNotice("Virtual serial", clientId),
   );
   await expect(notice).toBeVisible();
+  await expect(notice).toHaveAccessibleName("Browser requests write access");
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .getByRole("button", { name: "Confirm takeover" }),
+  ).toHaveCount(0);
   await expect(
     notice.getByText("Virtual serial", { exact: true }),
   ).toBeVisible();
@@ -293,7 +299,7 @@ test("a takeover with an unavailable port only offers decline", async ({
     },
   });
   await page.goto("./#/settings");
-  const notice = page.getByRole("group", {
+  const notice = page.getByRole("dialog", {
     name: "Browser requests write access",
   });
   await expect(

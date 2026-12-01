@@ -166,7 +166,6 @@ it("does not replay an unchanged error when its parent renders new content nodes
   expect(toast.custom).toHaveBeenCalledTimes(1);
   expect(vi.mocked(toast.custom).mock.calls[0]?.[1]).toMatchObject({
     duration: 5000,
-    closeButton: true,
   });
 });
 

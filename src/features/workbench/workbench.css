@@ -1722,42 +1722,6 @@
   font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
-.workbench-connection-notice {
-  display: grid;
-  gap: 0.75rem;
-}
-.workbench-connection-notice-title {
-  font-weight: 600;
-  line-height: 1.5;
-}
-.workbench-connection-notice-description {
-  margin-top: 0.25rem;
-  color: var(--muted-foreground);
-  font-weight: 400;
-  line-height: 1.5;
-  min-block-size: 3em;
-}
-.workbench-connection-notice-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.workbench-connection-notice-actions > .ui-button {
-  flex-shrink: 0;
-}
-.workbench-connection-notice-code {
-  margin-inline-start: auto;
-  min-width: 0;
-  max-width: 11rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0.15rem 0.3rem;
-  border-radius: var(--radius-sm);
-  font-size: 0.6875rem;
-  color: var(--muted-foreground);
-  background: var(--muted);
-}
 .workbench-input-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

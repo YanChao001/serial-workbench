@@ -7,13 +7,11 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -99,8 +97,6 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<unknown>(null);
   const errorText = error === null ? null : nativeErrorText(error, t);
-  const errorToastId = useId();
-  const notifiedError = useRef<string | null>(null);
   const register = useCallback((work: UnsavedWork, scope?: string) => {
     const previous = items.current.get(work.id)?.work;
     items.current.set(work.id, { work, scope });
@@ -345,33 +341,6 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
     )
       void answer("save");
   }, [request, revision, busy, waiting, error, answer]);
-  useEffect(() => {
-    if (!errorText || request) {
-      notifiedError.current = null;
-      toast.dismiss(errorToastId);
-      return;
-    }
-    if (notifiedError.current === errorText) return;
-    notifiedError.current = errorText;
-    toast.error(errorText, {
-      id: errorToastId,
-      duration: Infinity,
-      action: {
-        label: t("common.retry"),
-        onClick: () => {
-          setError(null);
-          setListening(false);
-          setAttempt((value) => value + 1);
-        },
-      },
-    });
-  }, [errorText, request, errorToastId, t]);
-  useEffect(
-    () => () => {
-      toast.dismiss(errorToastId);
-    },
-    [errorToastId],
-  );
   const presented = useRef<
     | {
         request: LeaveRequest;
@@ -400,6 +369,30 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   return (
     <Context.Provider value={registry}>
       {children}
+      <Dialog open={Boolean(errorText) && request === null} modal={false}>
+        <DialogContent
+          showCloseButton={false}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onInteractOutside={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => event.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("lifecycle.retryTitle")}</DialogTitle>
+            <DialogDescription role="alert">{errorText}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              onClick={() => {
+                setError(null);
+                setListening(false);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              {t("common.retry")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={request !== null}
         onOpenChange={(open) => {

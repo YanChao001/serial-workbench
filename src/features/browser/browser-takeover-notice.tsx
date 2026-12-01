@@ -2,7 +2,12 @@ import { useRef, useState } from "react";
 
 import type { BrowserTakeoverRequest } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
-import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { nativeErrorText } from "@/lib/native-error";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -35,17 +40,14 @@ function TakeoverDecision({
     }
   }
   return (
-    <WorkbenchNotice
-      noticeKey={request.takeoverId}
-      duration={Infinity}
-      dismissible={false}
-    >
-      <div
-        role="group"
-        aria-label={t("browserTakeover.title")}
-        className="grid min-w-0 gap-2"
+    <Dialog open modal={false}>
+      <DialogContent
+        showCloseButton={false}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
       >
-        <p className="font-medium">{t("browserTakeover.title")}</p>
+        <DialogTitle>{t("browserTakeover.title")}</DialogTitle>
         {port ? (
           <>
             <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
@@ -58,10 +60,12 @@ function TakeoverDecision({
               </dt>
               <dd className="font-mono wrap-anywhere">{request.clientId}</dd>
             </dl>
-            <p className="text-sm">{t("browserTakeover.effect")}</p>
+            <DialogDescription>{t("browserTakeover.effect")}</DialogDescription>
           </>
         ) : (
-          <p className="text-sm">{t("browserTakeover.missingPort")}</p>
+          <DialogDescription>
+            {t("browserTakeover.missingPort")}
+          </DialogDescription>
         )}
         {busy && (
           <p role="status" className="text-sm">
@@ -93,8 +97,8 @@ function TakeoverDecision({
             {t("browserTakeover.approve")}
           </Button>
         </div>
-      </div>
-    </WorkbenchNotice>
+      </DialogContent>
+    </Dialog>
   );
 }
 
