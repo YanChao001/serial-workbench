@@ -238,7 +238,7 @@ async function closeVirtualWithoutReaderFault() {
   }
 }
 
-function streamPayloadState(payload) {
+export function streamPayloadState(payload) {
   return browser.execute((text) => {
     const hex = [...new TextEncoder().encode(text)]
       .map((byte) => byte.toString(16).padStart(2, "0"))

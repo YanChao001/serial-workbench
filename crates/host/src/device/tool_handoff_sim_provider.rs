@@ -113,10 +113,12 @@ impl SimSerialProvider {
         self.descriptor.clone()
     }
 
+    #[cfg(test)]
     pub(crate) fn handle_is_open(&self) -> bool {
         self.open_count() > self.close_count()
     }
 
+    #[cfg(test)]
     pub(crate) fn disconnect(&self) {
         let generation = self.open_count();
         assert!(
@@ -128,14 +130,17 @@ impl SimSerialProvider {
             .store(generation, Ordering::SeqCst);
     }
 
+    #[cfg(test)]
     pub(crate) fn native_open_attempts(&self) -> usize {
         self.signals.native_open_attempts.load(Ordering::SeqCst)
     }
 
+    #[cfg(test)]
     pub(crate) fn open_count(&self) -> usize {
         self.signals.opens.load(Ordering::SeqCst)
     }
 
+    #[cfg(test)]
     pub(crate) fn close_count(&self) -> usize {
         self.signals.closes.load(Ordering::SeqCst)
     }

@@ -36,6 +36,12 @@ const REFERENCE_TOOLS = [
   "sign_reference_chart",
 ];
 
+function referenceTools(firmwareFixture) {
+  return firmwareFixture
+    ? [...REFERENCE_TOOLS, "sign_firmware_e2e"]
+    : REFERENCE_TOOLS;
+}
+
 function binaryPath(output, target, name) {
   return join(output, `${name}${target.includes("-windows-") ? ".exe" : ""}`);
 }
@@ -134,7 +140,7 @@ function runBuild(command, args, env) {
 export function e2eBuildArgs(
   target,
   packageName,
-  { withNodeRuntime = false } = {},
+  { withNodeRuntime = false, firmwareFixture = false } = {},
 ) {
   return [
     "build",
@@ -143,7 +149,7 @@ export function e2eBuildArgs(
     "--target",
     target,
     "--features",
-    "e2e",
+    firmwareFixture ? "e2e,serial-workbench-host/firmware-e2e" : "e2e",
     "--config",
     "src-tauri/tauri.e2e.conf.json",
     "--",
@@ -153,7 +159,7 @@ export function e2eBuildArgs(
     // Tauri CLI 已提供 --bins，透传部分只补同图构建的相邻包。
     ...COMPONENTS.flatMap((name) => ["--package", name]),
     ...(withNodeRuntime
-      ? REFERENCE_TOOLS.flatMap((name) => ["--example", name])
+      ? referenceTools(firmwareFixture).flatMap((name) => ["--example", name])
       : []),
   ];
 }
@@ -185,7 +191,10 @@ export function e2eExecutable(projectRoot, target, pkg) {
   );
 }
 
-export async function buildE2E({ withNodeRuntime = false } = {}) {
+export async function buildE2E({
+  withNodeRuntime = false,
+  firmwareFixture = false,
+} = {}) {
   const env = { ...buildEnvironment(), CARGO_TARGET_DIR: targetDirectory };
   const source = e2eSourceIdentity();
   const host = execFileSync("rustc", ["-vV"], {
@@ -198,6 +207,13 @@ export async function buildE2E({ withNodeRuntime = false } = {}) {
     ?.trim();
   if (!host || !/^[a-zA-Z0-9_-]+$/.test(host))
     throw new Error("无法读取本机 Rust target");
+  if (
+    firmwareFixture &&
+    (!withNodeRuntime || host !== "x86_64-pc-windows-msvc")
+  )
+    throw new Error(
+      "Firmware acceptance requires the Windows x64 E2E runtime.",
+    );
   const metadata = JSON.parse(
     execFileSync(
       "cargo",
@@ -229,7 +245,7 @@ export async function buildE2E({ withNodeRuntime = false } = {}) {
     process.execPath,
     [
       require.resolve("@tauri-apps/cli/tauri.js"),
-      ...e2eBuildArgs(host, pkg.name, { withNodeRuntime }),
+      ...e2eBuildArgs(host, pkg.name, { withNodeRuntime, firmwareFixture }),
     ],
     env,
   );
@@ -243,8 +259,12 @@ export async function buildE2E({ withNodeRuntime = false } = {}) {
   if (source !== e2eSourceIdentity())
     throw new Error("E2E source changed during build; rebuild the candidate");
   const components = binaryReceipts(COMPONENTS, output, host);
-  const referenceTools = runtime
-    ? binaryReceipts(REFERENCE_TOOLS, join(output, "examples"), host)
+  const toolReceipts = runtime
+    ? binaryReceipts(
+        referenceTools(firmwareFixture),
+        join(output, "examples"),
+        host,
+      )
     : undefined;
   mkdirSync(targetDirectory, { recursive: true });
   writeFileSync(
@@ -258,7 +278,8 @@ export async function buildE2E({ withNodeRuntime = false } = {}) {
         sha256: fileSha256(executable),
         components,
         nodeRuntime,
-        referenceTools,
+        referenceTools: toolReceipts,
+        ...(firmwareFixture && { firmwareFixture }),
       },
       null,
       2,
@@ -269,7 +290,7 @@ export async function buildE2E({ withNodeRuntime = false } = {}) {
 
 export function readE2EBuildReceipt(
   projectRoot = root,
-  { withNodeRuntime = false } = {},
+  { withNodeRuntime = false, firmwareFixture = false } = {},
 ) {
   const targetRoot = join(projectRoot, "src-tauri", "target", "e2e");
   const path = join(targetRoot, "build.json");
@@ -290,13 +311,17 @@ export function readE2EBuildReceipt(
     !binariesMatch(receipt.components, COMPONENTS, expected, receipt.target)
   )
     throw new Error("E2E 构建收据失效，请重新运行 pnpm e2e:build。");
+  if (Boolean(receipt.firmwareFixture) !== firmwareFixture)
+    throw new Error(
+      "The E2E build does not match the requested firmware fixture mode.",
+    );
   if (withNodeRuntime && !receipt.nodeRuntime)
     throw new Error("请先运行 pnpm e2e:build --with-node-runtime。");
   if (receipt.nodeRuntime !== undefined) {
     if (
       !binariesMatch(
         receipt.referenceTools,
-        REFERENCE_TOOLS,
+        referenceTools(firmwareFixture),
         join(expected, "examples"),
         receipt.target,
       )
@@ -333,11 +358,19 @@ if (
     const args = process.argv.slice(2);
     if (
       args.length > 1 ||
-      (args.length === 1 && args[0] !== "--with-node-runtime")
+      args.some(
+        (arg) => !["--with-node-runtime", "--firmware-fixture"].includes(arg),
+      )
     )
-      throw new Error("Usage: pnpm e2e:build [--with-node-runtime].");
+      throw new Error(
+        "Usage: pnpm e2e:build [--with-node-runtime | --firmware-fixture].",
+      );
     console.log(
-      `E2E executable: ${await buildE2E({ withNodeRuntime: args.length === 1 })}`,
+      "E2E executable: " +
+        (await buildE2E({
+          withNodeRuntime: args.length === 1,
+          firmwareFixture: args.includes("--firmware-fixture"),
+        })),
     );
   } catch (error) {
     console.error(error.message);

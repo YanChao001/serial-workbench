@@ -21,6 +21,9 @@ on:
       windows_reference_only:
         type: boolean
         default: false
+      firmware_only:
+        type: boolean
+        default: false
       x11_hidpi:
         type: boolean
         default: false
@@ -52,7 +55,7 @@ jobs:
           "SWB_E2E_GLOBAL_SEND_HELPER=$picker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: 构建 Windows 系统文件拖放源
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only
         shell: powershell
         timeout-minutes: 2
         run: |
@@ -101,9 +104,10 @@ jobs:
 
       # 仅 feature=e2e 带内嵌 WebDriver，使用 .e2e 标识及临时用户数据。
       - name: 构建测试专用桌面应用
-        run: pnpm e2e:build --with-node-runtime
+        run: pnpm e2e:build ${{ inputs.firmware_only && '--firmware-fixture' || '--with-node-runtime' }}
 
       - name: 准备桌面验收用签名参考包
+        if: ${{ !inputs.firmware_only }}
         shell: bash
         env:
           REFERENCES: ${{ inputs.chart_only && 'chart' || (inputs.chart_with_desktop && 'terminal chart' || 'terminal') }}
@@ -124,32 +128,38 @@ jobs:
             echo "$receipt=$output/signed-$reference.json" >> "$GITHUB_ENV"
           done
 
+      - name: Windows 原生双签名烧录包
+        if: runner.os == 'Windows' && inputs.firmware_only
+        env:
+          SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
+        run: pnpm test:e2e --interactive --skip-build --firmware
+
       - name: 桌面 E2E（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.chart_only && !(runner.os == 'Windows' && inputs.windows_reference_only)
+        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && !(runner.os == 'Windows' && inputs.windows_reference_only)
         run: pnpm test:e2e --interactive --skip-build
 
       - name: 桌面配对与浏览器接管（Windows）
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only
         run: |
           pnpm exec playwright install --only-shell chromium
           pnpm test:e2e --interactive --skip-build --browser-takeover
 
       - name: 双 Host 串口共享与接管（Windows）
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only
         run: pnpm test:e2e --interactive --skip-build --lan
 
       - name: 签名终端与文件选择夹具（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.chart_only && !(runner.os == 'Windows' && inputs.native_file_dialogs)
+        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && !(runner.os == 'Windows' && inputs.native_file_dialogs)
         run: pnpm test:e2e --interactive --skip-build --terminal-automated
 
       - name: Windows 实际文件对话框与焦点
-        if: runner.os == 'Windows' && inputs.native_file_dialogs && !inputs.chart_only
+        if: runner.os == 'Windows' && inputs.native_file_dialogs && !inputs.chart_only && !inputs.firmware_only
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
         run: pnpm test:e2e --interactive --skip-build --terminal-automated
 
       - name: 签名图表实际窗口（Windows / macOS）
-        if: runner.os != 'Linux' && (inputs.chart_only || inputs.chart_with_desktop)
+        if: runner.os != 'Linux' && !inputs.firmware_only && (inputs.chart_only || inputs.chart_with_desktop)
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ runner.os == 'Windows' && inputs.native_file_dialogs && '1' || '0' }}
         run: pnpm test:e2e --interactive --skip-build --chart-automated
@@ -182,7 +192,7 @@ jobs:
           fi
 
       - name: 核对系统文件拖放收据
-        if: ${{ !inputs.chart_only && !inputs.windows_reference_only }}
+        if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only }}
         run: >-
           node -e 'const platform = {linux:"x11", win32:"windows", darwin:"macos"}[process.platform];
           const receipt = require("./artifacts/e2e/fresh/" + platform + "-file-drop-receipt.json");

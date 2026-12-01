@@ -1,4 +1,4 @@
-use super::{AuthenticatedActor, HostIdentity};
+use super::{ActorReference, AuthenticatedActor, HostIdentity};
 use crate::storage::{DocumentRead, Store};
 use serde::{Deserialize, Serialize};
 use serial_workbench_core::*;
@@ -596,6 +596,67 @@ impl AuthService {
         self.commit_ready.arrive();
         Ok(Some(guard))
     }
+    /// 原生交还沿用原打开者的当前精确规则，保留旧代次的历史读取权限。
+    pub(crate) fn continue_tool_session_grants(
+        &self,
+        opener: &ActorReference,
+        previous: &Target,
+        next: &Target,
+    ) -> HostResult<()> {
+        previous.validate()?;
+        if previous.kind.as_str() != "session"
+            || previous.session_epoch.ok_or_else(invalid)?.checked_next()?
+                != next.session_epoch.ok_or_else(invalid)?
+            || previous
+                != &(Target {
+                    session_epoch: previous.session_epoch,
+                    ..next.clone()
+                })
+        {
+            return Err(invalid());
+        }
+        let _guard = self.serial.lock().map_err(|_| corrupt())?;
+        let (revision, existing) = self.load()?;
+        let Some(record) = existing
+            .clients
+            .get(&opener.client_id)
+            .filter(|record| record.actor_id == opener.actor_id && record.lan_peer.is_none())
+        else {
+            return Ok(());
+        };
+        let mut rules = Vec::new();
+        for permission in ["metadata.read", "content.read", "device.modify"] {
+            if record
+                .rules
+                .iter()
+                .any(|rule| rule.permission == permission && rule.target == *next)
+            {
+                continue;
+            }
+            if let Some(rule) =
+                matching_rule(record, permission, previous).filter(|rule| rule.target == *previous)
+            {
+                let mut rule = rule.clone();
+                rule.target = next.clone();
+                rules.push(rule);
+            }
+        }
+        if rules.is_empty() {
+            return Ok(());
+        }
+        let mut document = (*existing).clone();
+        let record = document
+            .clients
+            .get_mut(&opener.client_id)
+            .expect("checked client");
+        for rule in rules {
+            set_rule(record, rule)?;
+        }
+        record.grant_revision = record.grant_revision.checked_next()?;
+        let committed = self.save(revision, document)?;
+        self.changes.send_replace(committed);
+        Ok(())
+    }
     pub fn authorize(
         &self,
         actor: &AuthenticatedActor,
@@ -1063,6 +1124,86 @@ mod tests {
             target,
         )
     }
+    #[test]
+    fn tool_return_continues_only_the_original_openers_current_session_rules() {
+        let (_directory, auth, host) = setup();
+        let opener = auth.authenticate(&id("opener"), None).unwrap().actor;
+        let observer = auth.authenticate(&id("observer"), None).unwrap().actor;
+        let control = auth
+            .authenticate_user_control(
+                &id("operator"),
+                &ContextToken::try_from("independent-user-control-secret").unwrap(),
+            )
+            .unwrap();
+        let old = Target {
+            kind: ResourceKind::try_from("session").unwrap(),
+            id: id("port-session"),
+            session_id: Some(id("port-session")),
+            session_epoch: Some(1.into()),
+            ..host.clone()
+        };
+        let next = Target {
+            session_epoch: Some(2.into()),
+            ..old.clone()
+        };
+        let expires = super::super::add_wall_seconds(&auth.clock.wall_time(), 600).unwrap();
+        for (actor, permission, target, expires_at) in [
+            (&opener, "content.read", &old, Some(expires.clone())),
+            (&opener, "device.modify", &host, None),
+            (&opener, "metadata.read", &old, None),
+            (&observer, "content.read", &old, None),
+        ] {
+            auth.authorize(
+                &control,
+                AuthorizeParams {
+                    client_id: actor.client_id().clone(),
+                    permissions: vec![permission.into()],
+                    targets: vec![target.clone()],
+                    expires_at,
+                },
+            )
+            .unwrap();
+        }
+        for (permission, target) in [("device.modify", &old), ("metadata.read", &next)] {
+            auth.revoke(
+                &control,
+                RevokeParams {
+                    actor_id: opener.id().clone(),
+                    permissions: vec![permission.into()],
+                    targets: vec![target.clone()],
+                },
+            )
+            .unwrap();
+        }
+
+        let owner = opener.persistent_reference().unwrap();
+        auth.continue_tool_session_grants(&owner, &old, &next)
+            .unwrap();
+        auth.require(&opener, "content.read", &old).unwrap();
+        auth.require(&opener, "content.read", &next).unwrap();
+        for (actor, permission) in [
+            (&observer, "content.read"),
+            (&opener, "device.modify"),
+            (&opener, "metadata.read"),
+        ] {
+            assert_eq!(
+                auth.require(actor, permission, &next).unwrap_err().code,
+                "PERMISSION_DENIED"
+            );
+        }
+        let (_, snapshot) = auth.load().unwrap();
+        let record = &snapshot.clients[opener.client_id()];
+        let before = matching_rule(record, "content.read", &old).unwrap();
+        let after = matching_rule(record, "content.read", &next).unwrap();
+        assert_eq!(after.expires_at, Some(expires));
+        assert_eq!(before.deadline_ns, after.deadline_ns);
+        assert_eq!(before.epoch, after.epoch);
+        let committed = auth.current_revision().unwrap();
+        auth.continue_tool_session_grants(&owner, &old, &next)
+            .unwrap();
+        assert_eq!(auth.current_revision().unwrap(), committed);
+    }
+
     #[test]
     fn lan_route_keeps_unrelated_grants_but_loses_its_binding_on_regrant() {
         let (_directory, auth, host) = setup();

@@ -5,15 +5,17 @@ const phase = process.env.STARTER_E2E_PHASE;
 const phaseDirectory =
   phase === "terminal-automated"
     ? process.env.STARTER_E2E_TERMINAL_DIR
-    : phase === "chart-automated"
-      ? process.env.STARTER_E2E_CHART_DIR
-      : phase === "browser-takeover"
-        ? process.env.STARTER_E2E_BROWSER_DIR
-        : phase === "wayland-global-send"
-          ? process.env.SWB_E2E_WAYLAND_ARTIFACTS
-          : phase === "lan-owner" || phase === "lan-caller"
-            ? process.env.STARTER_E2E_LAN_DIR
-            : null;
+    : phase === "firmware"
+      ? process.env.STARTER_E2E_FIRMWARE_DIR
+      : phase === "chart-automated"
+        ? process.env.STARTER_E2E_CHART_DIR
+        : phase === "browser-takeover"
+          ? process.env.STARTER_E2E_BROWSER_DIR
+          : phase === "wayland-global-send"
+            ? process.env.SWB_E2E_WAYLAND_ARTIFACTS
+            : phase === "lan-owner" || phase === "lan-caller"
+              ? process.env.STARTER_E2E_LAN_DIR
+              : null;
 
 if (
   !process.env.STARTER_E2E_BINARY ||
@@ -28,6 +30,7 @@ if (
     "previews",
     "terminal-automated",
     "chart-automated",
+    "firmware",
     "browser-takeover",
     "wayland-global-send",
     "lan-owner",
@@ -64,7 +67,11 @@ export const config = {
   framework: "mocha",
   reporters: ["spec"],
   // 同阶段复用设置与工作区；首个失败后停止，避免后续连锁超时掩盖根因。
-  mochaOpts: { ui: "bdd", timeout: 90000, bail: true },
+  mochaOpts: {
+    ui: "bdd",
+    timeout: phase === "firmware" ? 240000 : 90000,
+    bail: true,
+  },
   async afterTest(test, _context, { passed }) {
     if (!passed) {
       const { browser } = await import("@wdio/globals");

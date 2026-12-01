@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+firmware-e2e = []
+
 [dependencies]
 serial-workbench-client = { path = "../client" }
 serial-workbench-core = { path = "../core" }

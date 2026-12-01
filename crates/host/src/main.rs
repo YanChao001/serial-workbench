@@ -80,7 +80,7 @@ async fn run() -> HostResult<()> {
         return serial_workbench_ipc::write_bootstrap_capability(token.as_str().as_bytes());
     }
     let mut host = HostServer::prepare(profile).await?;
-    let handler = Host::with_startup_config(host.store(), host.auth(), startup.snapshot()).await?;
+    let handler = host_handler(&host, startup.snapshot()).await?;
     let entry = match &transfer {
         StartupTransfer::Browser(assets) => {
             Some(serde_json::to_vec(&host.enable_browser(assets).await?))
@@ -109,6 +109,24 @@ async fn run() -> HostResult<()> {
     })
     .await
 }
+async fn host_handler(
+    host: &HostServer,
+    snapshot: serial_workbench_core::StartupConfigSnapshot,
+) -> HostResult<Host> {
+    #[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
+    if std::env::var_os("SWB_FIRMWARE_E2E").is_some() {
+        let workspace = std::env::var_os("STARTER_TEST_DATA_DIR").ok_or_else(invalid_args)?;
+        return Host::with_firmware_e2e_device(
+            host.store(),
+            host.auth(),
+            snapshot,
+            std::path::Path::new(&workspace),
+        )
+        .await;
+    }
+    Host::with_startup_config(host.store(), host.auth(), snapshot).await
+}
+
 fn watch_owned_run() -> HostResult<tokio::sync::oneshot::Receiver<()>> {
     use std::io::Read;
     let (stopped, receiver) = tokio::sync::oneshot::channel();

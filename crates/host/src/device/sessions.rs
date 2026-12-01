@@ -82,6 +82,7 @@ pub(crate) struct Session {
     pub(crate) observability: Arc<Mutex<SessionObservability>>,
     input_pending: Arc<AtomicBool>,
     binding_admission: OnceLock<OpenAdmission>,
+    opened_by: Option<crate::auth::ActorReference>,
 }
 struct OpeningOwner {
     closing: Arc<AtomicBool>,
@@ -921,6 +922,15 @@ impl DeviceService {
             || Arc::new(Mutex::new(SessionObservability::default())),
             |session| session.observability.clone(),
         );
+        let returning_tool =
+            admission.is_some_and(|request| matches!(request.authority, OpenAuthority::ToolReturn));
+        let opened_by = if returning_tool {
+            current
+                .as_ref()
+                .and_then(|session| session.opened_by.clone())
+        } else {
+            admission.and_then(|request| request.actor.persistent_reference())
+        };
         let (ready, opened) = oneshot::channel();
         if let Some(admission) = admission {
             self.check_open(target, &params.configuration, admission)
@@ -1097,6 +1107,19 @@ impl DeviceService {
                 session_id: Some(session_id.clone()),
                 session_epoch: Some(epoch),
             };
+            if returning_tool && let (Some(owner), Some(previous)) = (&opened_by, &previous) {
+                let owner = owner.clone();
+                let auth = self.inner.auth.clone();
+                let old_target = Target {
+                    session_epoch: Some(previous.session_epoch),
+                    ..target.clone()
+                };
+                let next_target = target.clone();
+                blocking(move || {
+                    auth.continue_tool_session_grants(&owner, &old_target, &next_target)
+                })
+                .await?;
+            }
             let source = self.inner.streams.register_source(
                 StreamKey {
                     session_id: session_id.clone(),
@@ -1188,6 +1211,7 @@ impl DeviceService {
                 .cloned()
                 .map(OnceLock::from)
                 .unwrap_or_default(),
+            opened_by,
         });
         let result = session.snapshot()?;
         self.inner

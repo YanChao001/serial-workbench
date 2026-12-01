@@ -19,6 +19,7 @@ import {
 } from "./suite-host.mjs";
 import { Resvg } from "@resvg/resvg-js";
 import { parseE2EOptions, waylandLaunchScenarios } from "./run-options.mjs";
+import { prepareFirmwareFixtures } from "./firmware-fixture.mjs";
 import { checkNativeRequestDiagnostics } from "./native-log-evidence.mjs";
 import {
   prepareSignedReferenceEvidence,
@@ -97,6 +98,7 @@ try {
   const manual = phases.includes("terminal-manual");
   const automated = phases.includes("terminal-automated");
   const chart = phases.includes("chart-automated");
+  const firmware = phases.includes("firmware");
   const browserTakeover = phases.includes("browser-takeover");
   const lan = phases.includes("lan-owner");
   const wayland = phases.includes("wayland-global-send");
@@ -115,7 +117,7 @@ try {
   const nativePickers = process.env.SWB_E2E_WINDOWS_NATIVE_PICKERS === "1";
   if (
     nativePickers &&
-    (!(automated || chart) ||
+    (!(automated || chart || firmware) ||
       process.platform !== "win32" ||
       process.env.GITHUB_ACTIONS !== "true")
   ) {
@@ -123,6 +125,10 @@ try {
       "Native file dialog automation requires an independent Windows CI reference scenario.",
     );
   }
+  if (firmware && !nativePickers)
+    throw new Error(
+      "Firmware acceptance requires the isolated Windows native picker.",
+    );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (
     nativePickers &&
@@ -145,8 +151,12 @@ try {
         "chart",
       )
     : null;
-  if (!skipBuild) await buildE2E({ withNodeRuntime });
-  const receipt = readE2EBuildReceipt(root, { withNodeRuntime });
+  if (!skipBuild)
+    await buildE2E({ withNodeRuntime, firmwareFixture: firmware });
+  const receipt = readE2EBuildReceipt(root, {
+    withNodeRuntime,
+    firmwareFixture: firmware,
+  });
   const binary = receipt.executable;
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
@@ -187,6 +197,11 @@ try {
       JSON.stringify(inputs, null, 2),
       { flag: "wx" },
     );
+  }
+  if (firmware) {
+    artifacts = mkdtempSync(join(artifacts, "signed-firmware-"));
+    prepareFirmwareFixtures(root, dataRoot, artifacts, receipt);
+    suiteEnv.SWB_FIRMWARE_E2E = "1";
   }
   if (browserTakeover)
     artifacts = mkdtempSync(join(artifacts, "browser-takeover-"));
@@ -238,7 +253,7 @@ try {
     artifacts,
     terminal ? "terminal-host.json" : "host.json",
   );
-  if (terminal || chart) {
+  if (terminal || chart || firmware) {
     const { hostId, instanceEpoch, pid } = hostDiscovery();
     writeFileSync(
       hostEvidence,
@@ -309,6 +324,7 @@ try {
       env.STARTER_E2E_TERMINAL_CLI = suiteCli;
     }
     if (chart) env.STARTER_E2E_CHART_DIR = artifacts;
+    if (firmware) env.STARTER_E2E_FIRMWARE_DIR = artifacts;
     if (browserTakeover || lan) {
       env.STARTER_E2E_CLI = suiteCli;
       env.STARTER_E2E_MCP = component("serial-workbench-mcp");
@@ -355,7 +371,12 @@ try {
           {
             cwd: root,
             env,
-            ...(automated || chart || browserTakeover || lan || wayland
+            ...(automated ||
+            chart ||
+            firmware ||
+            browserTakeover ||
+            lan ||
+            wayland
               ? { logPath: join(phaseArtifacts, "webdriver.log") }
               : {}),
           },
