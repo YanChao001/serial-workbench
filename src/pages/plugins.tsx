@@ -1,4 +1,9 @@
-import { FolderOpenIcon, PlusIcon, ShieldCheckIcon } from "lucide-react";
+import {
+  FolderOpenIcon,
+  PlusIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
@@ -12,6 +17,7 @@ import { statisticsPackage } from "@/features/plugins/analysis-report";
 import type { NodePackageSourceKey } from "@serial-workbench/contracts";
 import { NativePage } from "@/components/native-page";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -51,6 +57,7 @@ import {
 } from "@/features/plugins/plugin-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PluginMarket } from "@/features/plugins/plugin-market";
+import { usePluginMarketSearch } from "@/features/plugins/use-plugin-market-search";
 import { PackageDetails } from "@/features/plugins/package-details";
 import { SourceForm } from "@/features/plugins/source-form";
 import {
@@ -115,6 +122,8 @@ function PluginManager({ connection }: { connection: HostConnection }) {
   const [installing, setInstalling] = useState(false);
   const [tab, setTab] = useState<"installed" | "market">("installed");
   const showMarket = !connection.browser && !connection.lanRoute;
+  const marketSelected = showMarket && tab === "market";
+  const market = usePluginMarketSearch(connection.generation);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const sourcesId = useId();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -150,6 +159,19 @@ function PluginManager({ connection }: { connection: HostConnection }) {
     connection.browser ? true : undefined,
   );
   const installed = data?.installed;
+  const installedQuery = market.text.trim().toLowerCase();
+  const matchingInstalled =
+    installed?.packages.flatMap((item) => {
+      const name = pluginName(item.id, item.displayName, t, language === "zh");
+      if (
+        installedQuery &&
+        ![name, item.displayName, item.id].some((candidate) =>
+          candidate?.toLowerCase().includes(installedQuery),
+        )
+      )
+        return [];
+      return [{ item, name }];
+    }) ?? [];
   const sources = data?.sources;
   const activeItem = installed?.packages.find((item) => item.id === activeId);
   const approved = sources?.keys.filter(({ approved }) => approved) ?? [];
@@ -389,7 +411,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
           setTab(value === "market" ? "market" : "installed")
         }
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <TabsList aria-label={t("nav.plugins")}>
             <TabsTrigger value="installed">
               {t("plugins.installed")}
@@ -400,6 +422,45 @@ function PluginManager({ connection }: { connection: HostConnection }) {
               </TabsTrigger>
             ) : null}
           </TabsList>
+          <form
+            role="search"
+            aria-label={t("nav.plugins")}
+            className="flex min-w-0 max-w-md flex-1 basis-56 items-center gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (marketSelected) void market.search();
+            }}
+          >
+            <div className="relative min-w-0 flex-1">
+              <SearchIcon
+                aria-hidden="true"
+                className="pointer-events-none absolute start-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                aria-label={t("plugins.searchLabel")}
+                placeholder={t(
+                  marketSelected
+                    ? "plugins.market.query"
+                    : "plugins.searchInstalled",
+                )}
+                className="w-full ps-9"
+                value={market.text}
+                maxLength={256}
+                autoComplete="off"
+                onChange={(event) => market.updateText(event.target.value)}
+              />
+            </div>
+            {marketSelected ? (
+              <Button
+                type="submit"
+                variant="outline"
+                aria-busy={market.loading}
+              >
+                {t("plugins.market.search")}
+              </Button>
+            ) : null}
+          </form>
           <div className="flex flex-wrap items-center gap-1.5">
             {Boolean(error) && (
               <Button
@@ -505,9 +566,9 @@ function PluginManager({ connection }: { connection: HostConnection }) {
                 : null}
           </p>
           {installed ? (
-            installed.packages.length ? (
+            matchingInstalled.length ? (
               <PluginGrid>
-                {installed.packages.map((item) => {
+                {matchingInstalled.map(({ item, name }) => {
                   const active = item.executionApproved && item.enabled;
                   const status = !item.executionApproved
                     ? "plugins.executionPending"
@@ -518,12 +579,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
                     <PluginCard
                       key={item.id}
                       id={item.id}
-                      name={pluginName(
-                        item.id,
-                        item.displayName,
-                        t,
-                        language === "zh",
-                      )}
+                      name={name}
                       meta={
                         item.version
                           ? `${t("plugins.version", { version: item.version })} · ${t(status)}`
@@ -536,8 +592,15 @@ function PluginManager({ connection }: { connection: HostConnection }) {
                 })}
               </PluginGrid>
             ) : (
-              <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-                {t("plugins.empty")}
+              <p
+                role="status"
+                className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground"
+              >
+                {t(
+                  installed.packages.length
+                    ? "plugins.noMatches"
+                    : "plugins.empty",
+                )}
               </p>
             )
           ) : null}
@@ -546,7 +609,7 @@ function PluginManager({ connection }: { connection: HostConnection }) {
         {showMarket ? (
           <TabsContent value="market" forceMount hidden={tab !== "market"}>
             <PluginMarket
-              generation={connection.generation}
+              market={market}
               installed={installed}
               sourceKeys={sources?.keys}
               blocked={blocked}
