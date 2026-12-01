@@ -757,6 +757,13 @@ for (const sample of [
     await page.screenshot({ path: info.outputPath("workbench-segmented.png") });
 
     await page.goto("./#/plugins");
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: messages["nav.plugins"],
+        exact: true,
+      }),
+    ).toHaveClass(/\bsr-only\b/);
     const tabs = page.getByRole("tablist", { name: messages["nav.plugins"] });
     expect(await appearance(tabs)).toEqual(baseline);
     await expect(

@@ -64,6 +64,7 @@ export default function PluginsPage() {
   return (
     <NativePage
       title={t("nav.plugins")}
+      compact
       pairedBrowser={Boolean(connection?.browser)}
     >
       {state.status === "ready" && connection ? (
