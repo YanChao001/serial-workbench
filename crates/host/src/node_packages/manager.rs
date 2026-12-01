@@ -32,6 +32,9 @@ use tokio::sync::{Semaphore, watch};
 mod tests;
 
 mod activation;
+#[cfg(windows)]
+#[path = "dfu_flash.rs"]
+mod dfu_flash;
 #[path = "recovery.rs"]
 mod recovery;
 

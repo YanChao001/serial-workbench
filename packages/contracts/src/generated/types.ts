@@ -66,6 +66,7 @@ export type ActionResult_Deserialize =
   | { kind: "shutdown_requested"; value: ShutdownRequested }
   | { kind: "opened"; value: OpenResult_Deserialize }
   | { kind: "tool_handoff"; value: ToolHandoffResult_Deserialize }
+  | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Deserialize }
   | { kind: "session"; value: SessionSnapshot_Deserialize }
   | { kind: "control"; value: ControlReceipt_Deserialize }
   | { kind: "lease"; value: Lease }
@@ -106,6 +107,7 @@ export type ActionResult_Serialize =
   | { kind: "shutdown_requested"; value: ShutdownRequested }
   | { kind: "opened"; value: OpenResult_Serialize }
   | { kind: "tool_handoff"; value: ToolHandoffResult_Serialize }
+  | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Serialize }
   | { kind: "session"; value: SessionSnapshot_Serialize }
   | { kind: "control"; value: ControlReceipt_Serialize }
   | { kind: "lease"; value: Lease }
@@ -3726,7 +3728,7 @@ export type NodePackageContributions_Deserialize = {
   themes: NodePackageTheme[];
   configuration: ActionSpec_Deserialize[];
   toolRecipes?: NodeSerialToolRecipe_Deserialize[];
-  usbDfuProbes?: NodeUsbDfuProbe[];
+  usbDfuProbes?: NodeUsbDfuProbe_Deserialize[];
 };
 
 export type NodePackageContributions_Serialize = {
@@ -3738,7 +3740,7 @@ export type NodePackageContributions_Serialize = {
   themes: NodePackageTheme[];
   configuration: ActionSpec_Serialize[];
   toolRecipes?: NodeSerialToolRecipe_Serialize[];
-  usbDfuProbes?: NodeUsbDfuProbe[];
+  usbDfuProbes?: NodeUsbDfuProbe_Serialize[];
 };
 
 export type NodePackageDependency = {
@@ -4800,11 +4802,37 @@ export type NodeThemesResult_Serialize = {
   themes: NodeThemeEntry_Serialize[];
 };
 
-export type NodeUsbDfuProbe = {
+export type NodeUsbDfuEraseRegion = {
+  count: number;
+  sectorSize: number;
+};
+
+export type NodeUsbDfuFlashProfile = {
+  configuration: number;
+  interface: number;
+  alternateSetting: number;
+  memoryName: string;
+  baseAddress: number;
+  regions: NodeUsbDfuEraseRegion[];
+};
+
+export type NodeUsbDfuProbe =
+  NodeUsbDfuProbe_Serialize | NodeUsbDfuProbe_Deserialize;
+
+export type NodeUsbDfuProbe_Deserialize = {
   id: Id;
   toolId: Id;
   vendorId: number;
   productId: number;
+  flash?: NodeUsbDfuFlashProfile;
+};
+
+export type NodeUsbDfuProbe_Serialize = {
+  id: Id;
+  toolId: Id;
+  vendorId: number;
+  productId: number;
+  flash?: NodeUsbDfuFlashProfile;
 };
 
 /**  此查询的 operation 目标引用已完成的视图打开动作。 */
@@ -6950,6 +6978,57 @@ export type TxSourceText_Serialize = {
 };
 
 export type U64 = string;
+
+export type UsbDfuFlashParams =
+  UsbDfuFlashParams_Serialize | UsbDfuFlashParams_Deserialize;
+
+export type UsbDfuFlashParams_Deserialize = {
+  selection: UsbDfuFlashSelection;
+  sourceRef: ObjectRef_Deserialize;
+};
+
+export type UsbDfuFlashParams_Serialize = {
+  selection: UsbDfuFlashSelection;
+  sourceRef: ObjectRef_Serialize;
+};
+
+export type UsbDfuFlashResult =
+  UsbDfuFlashResult_Serialize | UsbDfuFlashResult_Deserialize;
+
+export type UsbDfuFlashResult_Deserialize = {
+  selection: UsbDfuFlashSelection;
+  sourceRef: ObjectRef_Deserialize;
+  firmwareSha256: Digest;
+  writeStarted: boolean;
+  writeExitCode?: number;
+  readbackExitCode?: number;
+  readbackSha256?: Digest;
+  writeVerified: boolean;
+  deviceRevalidated: boolean;
+  ownershipUnconfirmed: boolean;
+};
+
+export type UsbDfuFlashResult_Serialize = {
+  selection: UsbDfuFlashSelection;
+  sourceRef: ObjectRef_Serialize;
+  firmwareSha256: Digest;
+  writeStarted: boolean;
+  writeExitCode?: number;
+  readbackExitCode?: number;
+  readbackSha256?: Digest;
+  writeVerified: boolean;
+  deviceRevalidated: boolean;
+  ownershipUnconfirmed: boolean;
+};
+
+export type UsbDfuFlashSelection = {
+  probe: UsbDfuTargetsParams;
+  target: UsbDfuTarget;
+  address: number;
+  confirmedByteLength: number;
+  confirmedEraseEnd: number;
+  timeoutMs: DurationMs;
+};
 
 export type UsbDfuTarget = {
   vendorId: number;

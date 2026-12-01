@@ -52,22 +52,7 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
         return stop_existing_host(options, request_id.clone()).await;
     }
     let client = HostClient::connect_or_start(options.clone()).await?;
-    let client = if matches!(
-        arguments.command,
-        Command::UserControl { .. }
-            | Command::Lan(_)
-            | Command::Context {
-                user_control: true,
-                ..
-            }
-            | Command::MarketSearch(_)
-            | Command::UsbDfuTargets(_)
-            | Command::MarketInstall { .. }
-            | Command::OperationCancel {
-                market_only: true,
-                ..
-            }
-    ) {
+    let client = if arguments.command.requires_user_control() {
         drop(client);
         // 只有显式本地用户入口读取该凭据，clientKind 本身不授予权限。
         options.user_control_credential = Some(read_user_control_credential(profile)?);
@@ -88,6 +73,45 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
                 )),
             )
             .await?
+        }
+        Command::UsbDfuRegister(path) => {
+            let absolute = std::path::absolute(path).map_err(|_| {
+                HostError::new("INVALID_ARGUMENT", "Cannot resolve the firmware path")
+            })?;
+            let path = absolute
+                .into_os_string()
+                .into_string()
+                .map_err(|_| HostError::new("INVALID_ARGUMENT", "Firmware path must be UTF-8"))?;
+            let request = call(
+                &client,
+                id(BuiltinAction::FileRegister.action_id()),
+                host_target(&client),
+                args::object(RegisterFileParams {
+                    path,
+                    purpose: FilePurpose::ReadFile,
+                })?,
+                InvokeOptions::new(args::new_request_id()),
+            );
+            let reply = client.request(RpcRequest::Invoke(request)).await?;
+            wait_for_file_registration(&client, reply).await?
+        }
+        Command::UsbDfuFlash {
+            params,
+            request_id,
+            context,
+        } => {
+            let mut request = call(
+                &client,
+                id(BuiltinAction::UsbDfuFlash.action_id()),
+                host_target(&client),
+                args::object(params)?,
+                InvokeOptions::new(request_id),
+            );
+            if let Some(context) = context {
+                validate_context(&client, &context, false)?;
+                request.request_context = context.request_context;
+            }
+            client.request(RpcRequest::Invoke(request)).await?
         }
         Command::MarketSearch(params) => {
             send(
@@ -164,25 +188,18 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
             call.request_context = context.request_context;
             send(&client, RpcRequest::Invoke(call)).await?
         }
-        Command::OperationGet(operation_id) => {
-            client
-                .request(RpcRequest::OperationGet(query(
-                    &client,
-                    id("operation.get"),
-                    operation_target(&client, operation_id.clone()),
-                    args::object(OperationGetParams::ById {
-                        operation_id,
-                        request_context: None,
-                    })?,
-                )))
-                .await?
+        Command::OperationGet { id, control_action } => {
+            let reply = get_operation(&client, id).await?;
+            check_operation_action(control_action, &reply)?;
+            reply
         }
         Command::OperationGetByRequest {
             request_id,
             context,
+            control_action,
         } => {
             validate_context(&client, &context, true)?;
-            client
+            let reply = client
                 .request(RpcRequest::OperationGet(query(
                     &client,
                     id("operation.get"),
@@ -193,37 +210,19 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
                         request_context: context.request_context,
                     })?,
                 )))
-                .await?
+                .await?;
+            check_operation_action(control_action, &reply)?;
+            reply
         }
         Command::OperationCancel {
             id: operation_id,
             request_id,
-            market_only,
+            control_action,
         } => {
             let target = operation_target(&client, operation_id.clone());
-            if market_only {
-                let reply = client
-                    .request(RpcRequest::OperationGet(query(
-                        &client,
-                        id("operation.get"),
-                        target.clone(),
-                        args::object(OperationGetParams::ById {
-                            operation_id,
-                            request_context: None,
-                        })?,
-                    )))
-                    .await?;
-                match reply {
-                    RpcReply::Failure { error, .. } => return Err(error),
-                    RpcReply::Success { result, .. } if matches!(*result, RpcResult::Operation(ref operation) if operation.operation.action_id.as_str() == "node.market.install") =>
-                        {}
-                    _ => {
-                        return Err(HostError::new(
-                            "INVALID_ARGUMENT",
-                            "Operation is not a market installation",
-                        ));
-                    }
-                }
+            if control_action.is_some() {
+                let reply = get_operation(&client, operation_id).await?;
+                check_operation_action(control_action, &reply)?;
             }
             client
                 .request(RpcRequest::OperationCancel(call(
@@ -257,6 +256,61 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
     };
     encode_reply(reply)
 }
+async fn get_operation(client: &HostClient, operation_id: Id) -> HostResult<RpcReply> {
+    client
+        .request(RpcRequest::OperationGet(query(
+            client,
+            id("operation.get"),
+            operation_target(client, operation_id.clone()),
+            args::object(OperationGetParams::ById {
+                operation_id,
+                request_context: None,
+            })?,
+        )))
+        .await
+}
+
+fn check_operation_action(expected: Option<BuiltinAction>, reply: &RpcReply) -> HostResult<()> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    match reply {
+        RpcReply::Failure { error, .. } => Err(error.clone()),
+        RpcReply::Success { result, .. }
+            if matches!(result.as_ref(), RpcResult::Operation(value)
+            if value.operation.action_id.as_str() == expected.action_id()) =>
+        {
+            Ok(())
+        }
+        _ => Err(HostError::new(
+            "INVALID_ARGUMENT",
+            "Operation does not match this command",
+        )),
+    }
+}
+
+async fn wait_for_file_registration(
+    client: &HostClient,
+    mut reply: RpcReply,
+) -> HostResult<RpcReply> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        check_operation_action(Some(BuiltinAction::FileRegister), &reply)?;
+        let RpcReply::Success { ref result, .. } = reply else {
+            unreachable!()
+        };
+        let RpcResult::Operation(value) = result.as_ref() else {
+            unreachable!()
+        };
+        if value.operation.state.is_terminal() || tokio::time::Instant::now() >= deadline {
+            return Ok(reply);
+        }
+        let operation_id = value.operation.operation_id.clone();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        reply = get_operation(client, operation_id).await?;
+    }
+}
+
 fn host_options(profile: &Path, lan_route: Option<LanRoute>) -> ConnectOptions {
     let mut options = ConnectOptions::new(
         profile.to_path_buf(),

@@ -64,11 +64,15 @@ Windows 本机控制调用可用 `session.toolHandoff` 启动已签名、安装�
 
 新调用的 `recipe` 字段提交配方 ID、同控制客户端登记的固定固件引用、偏移和实际擦除范围。外层继续以安装 revision、包 ID 和归档摘要固定获准版本。Host 在释放端口前核对文件、暂存副本和探测结果，执行前再次核对安装及来源。旧 `esptool` 字段与回执保留。两个字段不能同时提交。工作台发现与面板按[接续设计](../architecture.md#通用受控工具交接)交付。首方内嵌归档和市场分发的区别见[产品分工](../architecture.md#宿主随包和市场插件)。
 
-### USB DFU 探测
+### USB DFU 探测与烧录
 
 可选的 `contributes.usbDfuProbes` 包含至多 16 个声明。每项使用带包 ID 前缀的 `id`、已授权的 `toolId` 及非零 `vendorId` 和 `productId`。工具须声明 dfu-util 0.11 资源和 `firmware-flash` 用途。一个工具使用 USB DFU 探测或串口烧录配方。Host 从已验签的清单读取参数，仅通过对应资源执行发现。
 
-`usb.dfuTargets` 接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。本机控制客户端对 Host 目标调用，取得经过版本和输出验证的 `targets` 与 `inaccessible`。包、来源或 Host 代次改变会使尚未返回的结果失效。DFU 查询只提供发现结果，启动、独占和写入约束由后续的 USB 烧录动作验证。
+`usb.dfuTargets` 接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。本机控制客户端对 Host 目标调用，取得经过版本和输出验证的 `targets` 与 `inaccessible`。包、来源或 Host 代次改变会使尚未返回的结果失效。DFU 查询提供只读发现结果。
+
+签名探测声明可附带 `flash`。该对象指定 `configuration`、`interface`、`alternateSetting`、`memoryName`、`baseAddress` 和有序 `regions`。每段包含 `count` 和 `sectorSize`。Host 仅接受一个连续的 DfuSe 内存描述，描述符的区域几何、可读、可擦和可写权限均须匹配。
+
+`usb.dfuFlash` 使用同一探测选项、一次已确认的目标、扇区对齐的 `address`、实际 `confirmedByteLength`、独占上界 `confirmedEraseEnd`、最多 300 秒的 `timeoutMs` 和本机调用方登记的固定文件引用。确认范围为 `[address, confirmedEraseEnd)`。调用沿用 Host 独立操作的请求上下文、取消和终态。回执分别记录写入启动、实际退出码、读回摘要、校验和最后复验。接纳成功表示 Host 已保存请求，结果以终态回执为准。
 
 ### 完整性与来源
 

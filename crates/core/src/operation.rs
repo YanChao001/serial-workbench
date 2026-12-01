@@ -108,6 +108,7 @@ pub enum ActionResult {
     ShutdownRequested(ShutdownRequested),
     Opened(OpenResult),
     ToolHandoff(ToolHandoffResult),
+    UsbDfuFlash(Box<UsbDfuFlashResult>),
     Session(SessionSnapshot),
     Control(ControlReceipt),
     Lease(Lease),

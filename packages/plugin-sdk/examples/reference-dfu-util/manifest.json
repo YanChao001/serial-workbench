@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.dfu-util",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "dfu-util · STM32 ROM DFU",
-  "description": "Discover STM32 ROM DFU interfaces on Windows.",
+  "description": "Discover STM32 ROM DFU interfaces and verify writes to supported internal Flash on Windows.",
   "license": "Apache-2.0",
   "notices": [
     "LICENSE",
@@ -56,7 +56,19 @@
         "id": "swb.reference.dfu-util.stm32-rom",
         "toolId": "dfu-util",
         "vendorId": 1155,
-        "productId": 57105
+        "productId": 57105,
+        "flash": {
+          "configuration": 1,
+          "interface": 0,
+          "alternateSetting": 0,
+          "memoryName": "Internal Flash",
+          "baseAddress": 134217728,
+          "regions": [
+            { "count": 4, "sectorSize": 16384 },
+            { "count": 1, "sectorSize": 65536 },
+            { "count": 7, "sectorSize": 131072 }
+          ]
+        }
       }
     ]
   },

@@ -1698,11 +1698,33 @@ cargo run --locked --quiet -p serial-workbench-host --example sign_reference_dfu
 cargo test --locked -p serial-workbench-host --lib official_dfu_util_query_uses_verified_installation_and_current_local_control -- --ignored --test-threads=1 --nocapture
 ```
 
-运行时将 `SWB_SIGNED_DFU_UTIL_ARCHIVE` 和 `SWB_SIGNED_DFU_UTIL_RECEIPT` 指向归档和签名 JSON。用正常 Host 查询验证安装、执行信任、本机控制权限、过期 revision、未知探测和来源撤销。无设备时预期成功及空列表。有实际板卡时，切入 ROM DFU 并用现有驱动验证 Host 观察到的 VID/PID、路径、设备地址、接口、备用设置和序列号。用测试输出验证两个备用设置、驱动无法打开、格式异常和位置冲突。USB 烧录独占、写入、独立回读、取消与交还另验。 [上游 DFU 模式与选择器](https://dfu-util.sourceforge.net/dfu-util.1.html)
+运行时将 `SWB_SIGNED_DFU_UTIL_ARCHIVE` 和 `SWB_SIGNED_DFU_UTIL_RECEIPT` 指向归档和签名 JSON。用正常 Host 查询验证安装、执行信任、本机控制权限、过期 revision、未知探测和来源撤销。无设备时预期成功及空列表。有实际板卡时，切入 ROM DFU 并用现有驱动验证 Host 观察到的 VID/PID、路径、设备地址、接口、备用设置和序列号。用测试输出验证两个备用设置、驱动无法打开、格式异常和位置冲突。烧录验收见下节。 [上游 DFU 模式与选择器](https://dfu-util.sourceforge.net/dfu-util.1.html)
 
 本机操作者也可使用 `serial-workbench-cli --profile <绝对目录> dfu targets --params-json <参数文件> --json` 复查发现结果。参数按 `UsbDfuTargetsParams` 填入已安装包的 ID、安装 revision、归档摘要、`toolId` 和 `probeId`。参考包的工具和探测 ID 分别为 `dfu-util` 与 `swb.reference.dfu-util.stm32-rom`。命令沿用当前 profile 的本机控制凭据。
 
 Windows 本机实测签名包通过版本和空列表核对，并以同一入口验证实际权限、旧 revision、未知探测和来源撤销。程序归档和输入签名摘要见交付记录。 [交付 PR #175](https://github.com/YanChao001/serial-workbench/pull/175)
+
+### Windows USB DFU 烧录与独立读回（AUTO-18／XFER-07）
+
+使用本节上一条签名流程构建 0.2.0 参考包。软件验收在无设备的隔离 Windows profile 运行。采用对应源码参考描述符和实际受监督的签名工具夹具，验证非均匀扇区、无权限及错误固件拒绝、重复请求、同路径独占、写后设备变化、读回摘要不符、截短读回、取消、撤权和确认退出后的租约释放。独立运行已验签的官方程序，验证空列表及目标缺席时写入在派发前被拒绝。夹具模拟 Flash 存储。 [交付 PR #176](https://github.com/YanChao001/serial-workbench/pull/176) · [参考几何](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json) · [上游 DfuSe 地址选项](https://dfu-util.sourceforge.net/dfuse.html)
+
+```sh
+cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu -- --nocapture
+cargo test --locked -p serial-workbench-host --lib official_dfu_util_query_uses_verified_installation_and_current_local_control -- --ignored --test-threads=1 --nocapture
+```
+
+通过同一隔离 profile 使用 CLI 的 `dfu targets --params-json <探测参数>` 和 `dfu register --firmware <raw BIN>`。将探测选项、完整目标、地址、确认字节长度、确认擦除上界和超时填入 `UsbDfuFlashParams.selection`，把固件登记终态的 `fileRef` 填入 `sourceRef`。地址和范围为字节单位，`timeoutMs` 沿用 Core 的十进制字符串。参考配方从 `0x08000000` 写入 47 字节时，擦除上界是 `0x08004000`。实际操作按已列出设备确认数据和整扇区范围。
+
+```sh
+serial-workbench-cli --profile <隔离目录> dfu context --out <新上下文文件>
+serial-workbench-cli --profile <隔离目录> dfu flash --params-json <烧录参数> --request-id <UUID> --request-context-json <上下文文件>
+serial-workbench-cli --profile <隔离目录> dfu status <操作ID>
+serial-workbench-cli --profile <隔离目录> dfu cancel <操作ID>
+```
+
+Windows x64 的同一隔离 profile 通过 CLI 固定文件登记、提交、按请求找回、按操作 ID 查询、同请求重试与取消入口。官方工具枚举到 0 个匹配目标。提交缺席目标后保留目标变化的终态，并在写入派发前拒绝。 [交付 PR #176](https://github.com/YanChao001/serial-workbench/pull/176)
+
+CLI 退出后可以继续查询。若受理回包丢失，用原上下文和 UUID 执行 `dfu status --request-id … --request-context-json …` 找回已接纳的操作。实机用独立测试板、备份数据及现有 USB 驱动，分别验证跨两种扇区大小的写入、摘要一致、缺席或换机、写入期间取消及再次枚举。保留操作终态、擦除范围、实际摘要与设备选择器。工作台交互、真实板卡、其他适用平台和市场发行另行登记。
 
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 

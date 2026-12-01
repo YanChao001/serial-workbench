@@ -15,6 +15,12 @@ Commands:
   context --out <file>
   query <actionId> --target-json <file> --params-json <file>
   dfu targets --params-json <file>
+  dfu register --firmware <path>
+  dfu context --out <new-file>
+  dfu flash --params-json <file> [--request-id <uuid> --request-context-json <file>]
+  dfu status <operationId>
+  dfu status --request-id <uuid> --request-context-json <file>
+  dfu cancel <operationId>
   market search [--text <query>] [--after <packageId> --catalog-digest <sha256>]
   market context --out <file>
   market install --params-json <file> --expected-revision <u64>
@@ -43,7 +49,7 @@ Invoke returns the accepted Operation without waiting or retrying; use operation
 Context saves the Host-issued AttachResult as a new UTF-8 JSON file; it never overwrites.
 Reuse the same context file and request Id for retries. Old/expired contexts are not refreshed.
 After restart, use operation get with the original request Id and context file to find prior work.
-Exiting this CLI does not cancel an Operation. Use operation cancel explicitly.
+Exiting this CLI does not cancel an Operation. Use its matching cancel command.
 Exit codes: 0 success, 1 other failure, 2 invalid input/unsupported action,
 3 authentication/permission, 4 conflict/stale state, 5 unavailable/busy/timeout.
 Use --help to show this help.";
@@ -57,6 +63,12 @@ pub enum Command {
     Catalog,
     MarketSearch(NodeMarketSearchParams),
     UsbDfuTargets(UsbDfuTargetsParams),
+    UsbDfuRegister(PathBuf),
+    UsbDfuFlash {
+        params: Box<UsbDfuFlashParams>,
+        request_id: RequestId,
+        context: Option<Box<AttachResult>>,
+    },
     MarketInstall {
         params: NodeMarketInstallParams,
         revision: U64,
@@ -80,15 +92,19 @@ pub enum Command {
         context: Box<AttachResult>,
         options: InvokeOptions,
     },
-    OperationGet(Id),
+    OperationGet {
+        id: Id,
+        control_action: Option<BuiltinAction>,
+    },
     OperationGetByRequest {
         request_id: RequestId,
         context: Box<AttachResult>,
+        control_action: Option<BuiltinAction>,
     },
     OperationCancel {
         id: Id,
         request_id: RequestId,
-        market_only: bool,
+        control_action: Option<BuiltinAction>,
     },
     UserControl {
         action: UserControl,
@@ -146,6 +162,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                     "--out",
                     "--target-json",
                     "--params-json",
+                    "--firmware",
                     "--request-id",
                     "--request-context-json",
                     "--expected-revision",
@@ -236,6 +253,27 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             allowed(&options, &["--params-json"])?;
             Command::UsbDfuTargets(file(&mut options, "--params-json")?)
         }
+        ["dfu", "register"] => {
+            allowed(&options, &["--firmware"])?;
+            Command::UsbDfuRegister(
+                options
+                    .remove("--firmware")
+                    .ok_or_else(|| invalid("Missing --firmware"))?
+                    .into(),
+            )
+        }
+        ["dfu", "flash"] => {
+            allowed(
+                &options,
+                &["--params-json", "--request-id", "--request-context-json"],
+            )?;
+            let context = optional_context(&mut options)?;
+            Command::UsbDfuFlash {
+                params: Box::new(file(&mut options, "--params-json")?),
+                request_id: request_id(&mut options)?,
+                context,
+            }
+        }
         ["market", "search"] => {
             allowed(&options, &["--text", "--after", "--catalog-digest"])?;
             let after = text(&mut options, "--after")?
@@ -267,17 +305,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                     "--request-context-json",
                 ],
             )?;
-            let has_context = options.contains_key("--request-context-json");
-            if has_context != options.contains_key("--request-id") {
-                return Err(invalid(
-                    "--request-id and --request-context-json must be used together",
-                ));
-            }
-            let context = if has_context {
-                Some(Box::new(file(&mut options, "--request-context-json")?))
-            } else {
-                None
-            };
+            let context = optional_context(&mut options)?;
             Command::MarketInstall {
                 params: file(&mut options, "--params-json")?,
                 revision: U64::try_from(
@@ -287,14 +315,14 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                 context,
             }
         }
-        ["context"] | ["market", "context"] => {
+        ["context"] | ["market" | "dfu", "context"] => {
             allowed(&options, &["--out"])?;
             Command::Context {
                 out: options
                     .remove("--out")
                     .ok_or_else(|| invalid("Missing --out"))?
                     .into(),
-                user_control: words[0] == "market",
+                user_control: words.len() == 2,
             }
         }
         ["query", action] => {
@@ -345,17 +373,21 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                 },
             }
         }
-        ["operation", "get", id] => {
+        ["operation", "get", id] | ["dfu", "status", id] => {
             allowed(&options, &[])?;
-            Command::OperationGet(Id::try_from(*id)?)
+            Command::OperationGet {
+                id: Id::try_from(*id)?,
+                control_action: (words[0] == "dfu").then_some(BuiltinAction::UsbDfuFlash),
+            }
         }
-        ["operation", "get"] => {
+        ["operation", "get"] | ["dfu", "status"] => {
             allowed(&options, &["--request-id", "--request-context-json"])?;
             Command::OperationGetByRequest {
                 request_id: RequestId::try_from(
                     required_text(&mut options, "--request-id")?.as_str(),
                 )?,
                 context: Box::new(file(&mut options, "--request-context-json")?),
+                control_action: (words[0] == "dfu").then_some(BuiltinAction::UsbDfuFlash),
             }
         }
         ["operation", "cancel", id] => {
@@ -363,15 +395,19 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             Command::OperationCancel {
                 id: Id::try_from(*id)?,
                 request_id: request_id(&mut options)?,
-                market_only: false,
+                control_action: None,
             }
         }
-        ["market", "cancel", id] => {
+        [domain @ ("market" | "dfu"), "cancel", id] => {
             allowed(&options, &[])?;
             Command::OperationCancel {
                 id: Id::try_from(*id)?,
                 request_id: new_request_id(),
-                market_only: true,
+                control_action: Some(if *domain == "dfu" {
+                    BuiltinAction::UsbDfuFlash
+                } else {
+                    BuiltinAction::NodeMarketInstall
+                }),
             }
         }
         [action @ ("authorize" | "revoke")] => {
@@ -415,25 +451,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
         }
         _ => return Err(invalid("Invalid command or missing argument; use --help")),
     };
-    if lan_route.is_some()
-        && matches!(
-            command,
-            Command::UserControl { .. }
-                | Command::Lan(_)
-                | Command::HostStop { .. }
-                | Command::Context {
-                    user_control: true,
-                    ..
-                }
-                | Command::MarketSearch(_)
-                | Command::UsbDfuTargets(_)
-                | Command::MarketInstall { .. }
-                | Command::OperationCancel {
-                    market_only: true,
-                    ..
-                }
-        )
-    {
+    if lan_route.is_some() && command.requires_user_control() {
         return Err(invalid(
             "Local user control commands do not accept a LAN route",
         ));
@@ -443,6 +461,53 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
         lan_route,
         command,
     }))
+}
+impl Command {
+    pub(super) fn requires_user_control(&self) -> bool {
+        matches!(
+            self,
+            Command::UserControl { .. }
+                | Command::Lan(_)
+                | Command::HostStop { .. }
+                | Command::Context {
+                    user_control: true,
+                    ..
+                }
+                | Command::MarketSearch(_)
+                | Command::UsbDfuTargets(_)
+                | Command::UsbDfuRegister(_)
+                | Command::UsbDfuFlash { .. }
+                | Command::MarketInstall { .. }
+                | Command::OperationCancel {
+                    control_action: Some(_),
+                    ..
+                }
+                | Command::OperationGet {
+                    control_action: Some(_),
+                    ..
+                }
+                | Command::OperationGetByRequest {
+                    control_action: Some(_),
+                    ..
+                }
+        )
+    }
+}
+
+fn optional_context(
+    options: &mut BTreeMap<String, OsString>,
+) -> HostResult<Option<Box<AttachResult>>> {
+    let has_context = options.contains_key("--request-context-json");
+    if has_context != options.contains_key("--request-id") {
+        return Err(invalid(
+            "--request-id and --request-context-json must be used together",
+        ));
+    }
+    if has_context {
+        Ok(Some(Box::new(file(options, "--request-context-json")?)))
+    } else {
+        Ok(None)
+    }
 }
 fn allowed(options: &BTreeMap<String, OsString>, allowed: &[&str]) -> HostResult<()> {
     if options.keys().any(|key| !allowed.contains(&key.as_str())) {
@@ -501,6 +566,34 @@ fn invalid(message: impl Into<String>) -> HostError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dfu_register_parses_a_firmware_path_and_rejects_lan_routes() {
+        let parse_args = |args: &[&str]| parse(args.iter().map(OsString::from));
+        let valid = parse_args(&["dfu", "register", "--firmware", "firmware image.bin"])
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(valid.command, Command::UsbDfuRegister(path) if path == Path::new("firmware image.bin"))
+        );
+        assert!(parse_args(&["catalog", "--firmware", "firmware image.bin"]).is_err());
+        let Err(error) = parse_args(&[
+            "dfu",
+            "register",
+            "--firmware",
+            "firmware image.bin",
+            "--lan-peer",
+            "another-host",
+            "--lan-address",
+            "127.0.0.1:9000",
+        ]) else {
+            panic!("DFU registration must reject a LAN route");
+        };
+        assert_eq!(
+            error.message,
+            "Local user control commands do not accept a LAN route"
+        );
+    }
+
     use super::*;
     #[test]
     fn json_file_enforces_actual_byte_budget_and_accepts_boundary() {

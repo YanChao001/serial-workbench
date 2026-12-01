@@ -3258,6 +3258,183 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "UsbDfuFlashResult": {
+          "additionalProperties": false,
+          "properties": {
+            "deviceRevalidated": {
+              "type": "boolean"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "ownershipUnconfirmed": {
+              "type": "boolean"
+            },
+            "readbackExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readbackSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "selection": {
+              "$ref": "#/definitions/UsbDfuFlashSelection"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "writeExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeStarted": {
+              "type": "boolean"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "selection",
+            "sourceRef",
+            "firmwareSha256",
+            "writeStarted",
+            "writeVerified",
+            "deviceRevalidated",
+            "ownershipUnconfirmed"
+          ],
+          "type": "object"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateName": {
+              "type": "string"
+            },
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceAddress": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceRelease": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "type": "string"
+            },
+            "productId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "vendorId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "vendorId",
+            "productId",
+            "deviceRelease",
+            "deviceAddress",
+            "configuration",
+            "interface",
+            "path",
+            "alternateSetting",
+            "alternateName",
+            "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
+          ],
+          "type": "object"
+        },
         "VerificationReport": {
           "additionalProperties": false,
           "properties": {
@@ -3739,6 +3916,20 @@
             },
             "value": {
               "$ref": "#/definitions/ToolHandoffResult"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "usb_dfu_flash",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/UsbDfuFlashResult"
             }
           },
           "required": ["kind", "value"],
@@ -20790,6 +20981,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "usb_dfu_flash",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuFlashResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "session",
                   "type": "string"
                 },
@@ -29869,6 +30074,93 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "UsbDfuFlashResult": {
+          "additionalProperties": false,
+          "properties": {
+            "deviceRevalidated": {
+              "type": "boolean"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "ownershipUnconfirmed": {
+              "type": "boolean"
+            },
+            "readbackExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readbackSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "selection": {
+              "$ref": "#/definitions/UsbDfuFlashSelection"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "writeExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeStarted": {
+              "type": "boolean"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "selection",
+            "sourceRef",
+            "firmwareSha256",
+            "writeStarted",
+            "writeVerified",
+            "deviceRevalidated",
+            "ownershipUnconfirmed"
+          ],
+          "type": "object"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
         "UsbDfuTarget": {
           "additionalProperties": false,
           "properties": {
@@ -29928,6 +30220,34 @@
             "alternateSetting",
             "alternateName",
             "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
           ],
           "type": "object"
         },
@@ -33231,9 +33551,72 @@
           "required": ["prefix", "singularSuffix", "pluralSuffix"],
           "type": "object"
         },
+        "NodeUsbDfuEraseRegion": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["count", "sectorSize"],
+          "type": "object"
+        },
+        "NodeUsbDfuFlashProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "memoryName": {
+              "type": "string"
+            },
+            "regions": {
+              "items": {
+                "$ref": "#/definitions/NodeUsbDfuEraseRegion"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "configuration",
+            "interface",
+            "alternateSetting",
+            "memoryName",
+            "baseAddress",
+            "regions"
+          ],
+          "type": "object"
+        },
         "NodeUsbDfuProbe": {
           "additionalProperties": false,
           "properties": {
+            "flash": {
+              "$ref": "#/definitions/NodeUsbDfuFlashProfile"
+            },
             "id": {
               "$ref": "#/definitions/Id"
             },
@@ -34174,9 +34557,72 @@
           "required": ["prefix", "singularSuffix", "pluralSuffix"],
           "type": "object"
         },
+        "NodeUsbDfuEraseRegion": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sectorSize": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["count", "sectorSize"],
+          "type": "object"
+        },
+        "NodeUsbDfuFlashProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "memoryName": {
+              "type": "string"
+            },
+            "regions": {
+              "items": {
+                "$ref": "#/definitions/NodeUsbDfuEraseRegion"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "configuration",
+            "interface",
+            "alternateSetting",
+            "memoryName",
+            "baseAddress",
+            "regions"
+          ],
+          "type": "object"
+        },
         "NodeUsbDfuProbe": {
           "additionalProperties": false,
           "properties": {
+            "flash": {
+              "$ref": "#/definitions/NodeUsbDfuFlashProfile"
+            },
             "id": {
               "$ref": "#/definitions/Id"
             },
@@ -36897,6 +37343,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/ToolHandoffResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_flash",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuFlashResult"
                 }
               },
               "required": ["kind", "value"],
@@ -40344,6 +40804,183 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "UsbDfuFlashResult": {
+          "additionalProperties": false,
+          "properties": {
+            "deviceRevalidated": {
+              "type": "boolean"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "ownershipUnconfirmed": {
+              "type": "boolean"
+            },
+            "readbackExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readbackSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "selection": {
+              "$ref": "#/definitions/UsbDfuFlashSelection"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "writeExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeStarted": {
+              "type": "boolean"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "selection",
+            "sourceRef",
+            "firmwareSha256",
+            "writeStarted",
+            "writeVerified",
+            "deviceRevalidated",
+            "ownershipUnconfirmed"
+          ],
+          "type": "object"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateName": {
+              "type": "string"
+            },
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceAddress": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceRelease": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "type": "string"
+            },
+            "productId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "vendorId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "vendorId",
+            "productId",
+            "deviceRelease",
+            "deviceAddress",
+            "configuration",
+            "interface",
+            "path",
+            "alternateSetting",
+            "alternateName",
+            "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
+          ],
+          "type": "object"
+        },
         "VerificationReport": {
           "additionalProperties": false,
           "properties": {
@@ -42926,6 +43563,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/ToolHandoffResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_flash",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuFlashResult"
                 }
               },
               "required": ["kind", "value"],
@@ -46471,6 +47122,183 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "UsbDfuFlashResult": {
+          "additionalProperties": false,
+          "properties": {
+            "deviceRevalidated": {
+              "type": "boolean"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "ownershipUnconfirmed": {
+              "type": "boolean"
+            },
+            "readbackExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readbackSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "selection": {
+              "$ref": "#/definitions/UsbDfuFlashSelection"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "writeExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeStarted": {
+              "type": "boolean"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "selection",
+            "sourceRef",
+            "firmwareSha256",
+            "writeStarted",
+            "writeVerified",
+            "deviceRevalidated",
+            "ownershipUnconfirmed"
+          ],
+          "type": "object"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateName": {
+              "type": "string"
+            },
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceAddress": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceRelease": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "type": "string"
+            },
+            "productId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "vendorId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "vendorId",
+            "productId",
+            "deviceRelease",
+            "deviceAddress",
+            "configuration",
+            "interface",
+            "path",
+            "alternateSetting",
+            "alternateName",
+            "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
+          ],
+          "type": "object"
+        },
         "VerificationReport": {
           "additionalProperties": false,
           "properties": {
@@ -47997,6 +48825,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/ToolHandoffResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_flash",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuFlashResult"
                 }
               },
               "required": ["kind", "value"],
@@ -54531,6 +55373,93 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "UsbDfuFlashResult": {
+          "additionalProperties": false,
+          "properties": {
+            "deviceRevalidated": {
+              "type": "boolean"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "ownershipUnconfirmed": {
+              "type": "boolean"
+            },
+            "readbackExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readbackSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "selection": {
+              "$ref": "#/definitions/UsbDfuFlashSelection"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "writeExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeStarted": {
+              "type": "boolean"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "selection",
+            "sourceRef",
+            "firmwareSha256",
+            "writeStarted",
+            "writeVerified",
+            "deviceRevalidated",
+            "ownershipUnconfirmed"
+          ],
+          "type": "object"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
         "UsbDfuTarget": {
           "additionalProperties": false,
           "properties": {
@@ -54590,6 +55519,34 @@
             "alternateSetting",
             "alternateName",
             "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
           ],
           "type": "object"
         },
@@ -61765,6 +62722,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/ToolHandoffResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_flash",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuFlashResult"
                 }
               },
               "required": ["kind", "value"],
@@ -69582,6 +70553,93 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "UsbDfuFlashResult": {
+          "additionalProperties": false,
+          "properties": {
+            "deviceRevalidated": {
+              "type": "boolean"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "ownershipUnconfirmed": {
+              "type": "boolean"
+            },
+            "readbackExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readbackSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "selection": {
+              "$ref": "#/definitions/UsbDfuFlashSelection"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "writeExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeStarted": {
+              "type": "boolean"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "selection",
+            "sourceRef",
+            "firmwareSha256",
+            "writeStarted",
+            "writeVerified",
+            "deviceRevalidated",
+            "ownershipUnconfirmed"
+          ],
+          "type": "object"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
         "UsbDfuTarget": {
           "additionalProperties": false,
           "properties": {
@@ -69641,6 +70699,34 @@
             "alternateSetting",
             "alternateName",
             "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
           ],
           "type": "object"
         },
@@ -72560,6 +73646,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/ToolHandoffResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_flash",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuFlashResult"
                 }
               },
               "required": ["kind", "value"],
@@ -80325,6 +81425,93 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "UsbDfuFlashResult": {
+          "additionalProperties": false,
+          "properties": {
+            "deviceRevalidated": {
+              "type": "boolean"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "ownershipUnconfirmed": {
+              "type": "boolean"
+            },
+            "readbackExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readbackSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "selection": {
+              "$ref": "#/definitions/UsbDfuFlashSelection"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "writeExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeStarted": {
+              "type": "boolean"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "selection",
+            "sourceRef",
+            "firmwareSha256",
+            "writeStarted",
+            "writeVerified",
+            "deviceRevalidated",
+            "ownershipUnconfirmed"
+          ],
+          "type": "object"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
         "UsbDfuTarget": {
           "additionalProperties": false,
           "properties": {
@@ -80384,6 +81571,34 @@
             "alternateSetting",
             "alternateName",
             "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
           ],
           "type": "object"
         },
@@ -87664,6 +88879,582 @@
       "title": "U64",
       "type": "string"
     },
+    "UsbDfuFlashParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "DurationMs": {
+          "not": {
+            "pattern": "^(?:0|0)$"
+          },
+          "pattern": "^(?:2147483647|[1-1][0-9]{9}|2[0-0][0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]{1}|214748364[0-6][0-9]{0}|[1-9][0-9]{0,8}|0)$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
+        "ObjectRef": {
+          "additionalProperties": false,
+          "properties": {
+            "hostId": {
+              "$ref": "#/definitions/Id"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "kind": {
+              "$ref": "#/definitions/ResourceKind"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["hostId", "kind", "id"],
+          "type": "object"
+        },
+        "ResourceKind": {
+          "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateName": {
+              "type": "string"
+            },
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceAddress": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceRelease": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "type": "string"
+            },
+            "productId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "vendorId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "vendorId",
+            "productId",
+            "deviceRelease",
+            "deviceAddress",
+            "configuration",
+            "interface",
+            "path",
+            "alternateSetting",
+            "alternateName",
+            "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "selection": {
+          "$ref": "#/definitions/UsbDfuFlashSelection"
+        },
+        "sourceRef": {
+          "$ref": "#/definitions/ObjectRef"
+        }
+      },
+      "required": ["selection", "sourceRef"],
+      "title": "UsbDfuFlashParams",
+      "type": "object"
+    },
+    "UsbDfuFlashResult": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "DurationMs": {
+          "not": {
+            "pattern": "^(?:0|0)$"
+          },
+          "pattern": "^(?:2147483647|[1-1][0-9]{9}|2[0-0][0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]{1}|214748364[0-6][0-9]{0}|[1-9][0-9]{0,8}|0)$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
+        "ObjectRef": {
+          "additionalProperties": false,
+          "properties": {
+            "hostId": {
+              "$ref": "#/definitions/Id"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "kind": {
+              "$ref": "#/definitions/ResourceKind"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["hostId", "kind", "id"],
+          "type": "object"
+        },
+        "ResourceKind": {
+          "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateName": {
+              "type": "string"
+            },
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceAddress": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceRelease": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "type": "string"
+            },
+            "productId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "vendorId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "vendorId",
+            "productId",
+            "deviceRelease",
+            "deviceAddress",
+            "configuration",
+            "interface",
+            "path",
+            "alternateSetting",
+            "alternateName",
+            "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "deviceRevalidated": {
+          "type": "boolean"
+        },
+        "firmwareSha256": {
+          "$ref": "#/definitions/Digest"
+        },
+        "ownershipUnconfirmed": {
+          "type": "boolean"
+        },
+        "readbackExitCode": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "readbackSha256": {
+          "$ref": "#/definitions/Digest"
+        },
+        "selection": {
+          "$ref": "#/definitions/UsbDfuFlashSelection"
+        },
+        "sourceRef": {
+          "$ref": "#/definitions/ObjectRef"
+        },
+        "writeExitCode": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "writeStarted": {
+          "type": "boolean"
+        },
+        "writeVerified": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "selection",
+        "sourceRef",
+        "firmwareSha256",
+        "writeStarted",
+        "writeVerified",
+        "deviceRevalidated",
+        "ownershipUnconfirmed"
+      ],
+      "title": "UsbDfuFlashResult",
+      "type": "object"
+    },
+    "UsbDfuFlashSelection": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "DurationMs": {
+          "not": {
+            "pattern": "^(?:0|0)$"
+          },
+          "pattern": "^(?:2147483647|[1-1][0-9]{9}|2[0-0][0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]{1}|214748364[0-6][0-9]{0}|[1-9][0-9]{0,8}|0)$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        },
+        "UsbDfuTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "alternateName": {
+              "type": "string"
+            },
+            "alternateSetting": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "configuration": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceAddress": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deviceRelease": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interface": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "path": {
+              "type": "string"
+            },
+            "productId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "vendorId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "vendorId",
+            "productId",
+            "deviceRelease",
+            "deviceAddress",
+            "configuration",
+            "interface",
+            "path",
+            "alternateSetting",
+            "alternateName",
+            "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "address": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "confirmedByteLength": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "confirmedEraseEnd": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "probe": {
+          "$ref": "#/definitions/UsbDfuTargetsParams"
+        },
+        "target": {
+          "$ref": "#/definitions/UsbDfuTarget"
+        },
+        "timeoutMs": {
+          "$ref": "#/definitions/DurationMs"
+        }
+      },
+      "required": [
+        "probe",
+        "target",
+        "address",
+        "confirmedByteLength",
+        "confirmedEraseEnd",
+        "timeoutMs"
+      ],
+      "title": "UsbDfuFlashSelection",
+      "type": "object"
+    },
     "UsbDfuTarget": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
@@ -88349,6 +90140,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/ToolHandoffResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "usb_dfu_flash",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/UsbDfuFlashResult"
                 }
               },
               "required": ["kind", "value"],
@@ -97766,6 +99571,93 @@
           "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
           "type": "string"
         },
+        "UsbDfuFlashResult": {
+          "additionalProperties": false,
+          "properties": {
+            "deviceRevalidated": {
+              "type": "boolean"
+            },
+            "firmwareSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "ownershipUnconfirmed": {
+              "type": "boolean"
+            },
+            "readbackExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "readbackSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "selection": {
+              "$ref": "#/definitions/UsbDfuFlashSelection"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/ObjectRef"
+            },
+            "writeExitCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeStarted": {
+              "type": "boolean"
+            },
+            "writeVerified": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "selection",
+            "sourceRef",
+            "firmwareSha256",
+            "writeStarted",
+            "writeVerified",
+            "deviceRevalidated",
+            "ownershipUnconfirmed"
+          ],
+          "type": "object"
+        },
+        "UsbDfuFlashSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "confirmedEraseEnd": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "probe": {
+              "$ref": "#/definitions/UsbDfuTargetsParams"
+            },
+            "target": {
+              "$ref": "#/definitions/UsbDfuTarget"
+            },
+            "timeoutMs": {
+              "$ref": "#/definitions/DurationMs"
+            }
+          },
+          "required": [
+            "probe",
+            "target",
+            "address",
+            "confirmedByteLength",
+            "confirmedEraseEnd",
+            "timeoutMs"
+          ],
+          "type": "object"
+        },
         "UsbDfuTarget": {
           "additionalProperties": false,
           "properties": {
@@ -97825,6 +99717,34 @@
             "alternateSetting",
             "alternateName",
             "serialNumber"
+          ],
+          "type": "object"
+        },
+        "UsbDfuTargetsParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
           ],
           "type": "object"
         },

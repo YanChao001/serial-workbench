@@ -12329,6 +12329,27 @@
           "transports": [],
           "usbDfuProbes": [
             {
+              "flash": {
+                "alternateSetting": 0,
+                "baseAddress": 134217728,
+                "configuration": 1,
+                "interface": 0,
+                "memoryName": "Internal Flash",
+                "regions": [
+                  {
+                    "count": 4,
+                    "sectorSize": 16384
+                  },
+                  {
+                    "count": 1,
+                    "sectorSize": 65536
+                  },
+                  {
+                    "count": 7,
+                    "sectorSize": 131072
+                  }
+                ]
+              },
               "id": "swb.reference.dfu-util.stm32-rom",
               "productId": 57105,
               "toolId": "dfu-util",
@@ -12352,7 +12373,7 @@
             "version": "1.0.24"
           }
         ],
-        "description": "Discover STM32 ROM DFU interfaces on Windows.",
+        "description": "Discover STM32 ROM DFU interfaces and verify writes to supported internal Flash on Windows.",
         "displayName": "dfu-util · STM32 ROM DFU",
         "hostProtocolVersion": "0.1",
         "id": "swb.reference.dfu-util",
@@ -12380,7 +12401,7 @@
         ],
         "runtimeRef": "node-26.13.0",
         "schemaVersion": "0.1",
-        "version": "0.1.0"
+        "version": "0.2.0"
       }
     },
     {

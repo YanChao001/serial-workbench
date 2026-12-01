@@ -358,6 +358,9 @@ import type {
   TxReceipt,
   TxSourceText,
   U64,
+  UsbDfuFlashParams,
+  UsbDfuFlashResult,
+  UsbDfuFlashSelection,
   UsbDfuTarget,
   UsbDfuTargetsParams,
   UsbDfuTargetsResult,
@@ -1326,6 +1329,15 @@ export declare function validateTxSourceText(
   value: unknown,
 ): value is TxSourceText;
 export declare function validateU64(value: unknown): value is U64;
+export declare function validateUsbDfuFlashParams(
+  value: unknown,
+): value is UsbDfuFlashParams;
+export declare function validateUsbDfuFlashResult(
+  value: unknown,
+): value is UsbDfuFlashResult;
+export declare function validateUsbDfuFlashSelection(
+  value: unknown,
+): value is UsbDfuFlashSelection;
 export declare function validateUsbDfuTarget(
   value: unknown,
 ): value is UsbDfuTarget;
