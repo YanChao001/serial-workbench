@@ -535,7 +535,7 @@ fn tool_completion(
             reopened,
             ownership_unconfirmed,
             esptool: receipt.esptool,
-            recipe: receipt.recipe,
+            recipe: receipt.recipe.map(Box::new),
         }),
         error,
     }

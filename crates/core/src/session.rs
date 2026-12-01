@@ -392,7 +392,7 @@ pub struct ToolHandoffResult {
     )]
     #[schemars(with = "SerialToolRecipeResult")]
     #[specta(type=SerialToolRecipeResult, optional)]
-    pub recipe: Option<SerialToolRecipeResult>,
+    pub recipe: Option<Box<SerialToolRecipeResult>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]

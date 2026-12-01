@@ -363,9 +363,7 @@ pub(super) fn tool_environment(
     if let Some((name, path)) = config {
         entries.push((name, path.as_os_str().encode_wide().collect()));
     }
-    entries.sort_unstable_by(|(left, _), (right, _)| {
-        left.to_ascii_uppercase().cmp(&right.to_ascii_uppercase())
-    });
+    entries.sort_unstable_by_key(|(name, _)| name.to_ascii_uppercase());
     for (name, value) in entries {
         variables.extend(name.encode_utf16());
         variables.push(61);
