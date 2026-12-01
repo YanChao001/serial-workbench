@@ -106,6 +106,39 @@ pub struct DeviceList {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsbDfuTargetsParams {
+    pub package_id: crate::NodePackageId,
+    pub expected_install_revision: U64,
+    pub archive_sha256: crate::Digest,
+    pub tool_id: Id,
+    pub probe_id: Id,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsbDfuTargetsResult {
+    pub install_revision: U64,
+    pub targets: Vec<UsbDfuTarget>,
+    pub inaccessible: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsbDfuTarget {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub device_release: u16,
+    pub device_address: u8,
+    pub configuration: u8,
+    pub interface: u8,
+    pub path: String,
+    pub alternate_setting: u8,
+    pub alternate_name: String,
+    pub serial_number: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReconnectPolicy {
     pub enabled: bool,
     pub max_delay_ms: DurationMs,

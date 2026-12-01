@@ -358,6 +358,9 @@ import type {
   TxReceipt,
   TxSourceText,
   U64,
+  UsbDfuTarget,
+  UsbDfuTargetsParams,
+  UsbDfuTargetsResult,
   VerificationReport,
   VerifiedNodePackageSource,
   WaitBoundaryParams,
@@ -1323,6 +1326,15 @@ export declare function validateTxSourceText(
   value: unknown,
 ): value is TxSourceText;
 export declare function validateU64(value: unknown): value is U64;
+export declare function validateUsbDfuTarget(
+  value: unknown,
+): value is UsbDfuTarget;
+export declare function validateUsbDfuTargetsParams(
+  value: unknown,
+): value is UsbDfuTargetsParams;
+export declare function validateUsbDfuTargetsResult(
+  value: unknown,
+): value is UsbDfuTargetsResult;
 export declare function validateVerificationReport(
   value: unknown,
 ): value is VerificationReport;

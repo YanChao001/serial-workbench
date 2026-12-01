@@ -553,10 +553,17 @@ impl Host {
                     "This Host has no contained external serial tool executor",
                 ));
             }
+            if action == BuiltinAction::UsbDfuTargets && !cfg!(windows) {
+                return Err(HostError::new(
+                    "UNSUPPORTED_CAPABILITY",
+                    "This Host has no contained USB DFU tool executor",
+                ));
+            }
             if matches!(
                 action,
                 BuiltinAction::ToolHandoff
                     | BuiltinAction::SerialToolRecipes
+                    | BuiltinAction::UsbDfuTargets
                     | BuiltinAction::NodeMarketSearch
                     | BuiltinAction::NodeMarketInstall
             ) {
@@ -1055,6 +1062,7 @@ impl Host {
                     | BuiltinAction::NodeViewAssetRead
                     | BuiltinAction::NodeThemesList
                     | BuiltinAction::SerialToolRecipes
+                    | BuiltinAction::UsbDfuTargets
                     | BuiltinAction::StateScopes
                     | BuiltinAction::StateSnapshot
                     | BuiltinAction::StateSubscribe
@@ -1146,6 +1154,18 @@ impl Host {
                     .serial_tool_recipes(actor, &query.target)
                     .await
                     .map(QueryResult::SerialToolRecipes)
+            }
+            #[cfg(windows)]
+            BuiltinAction::UsbDfuTargets => {
+                let params: UsbDfuTargetsParams = decode(&query.params)?;
+                let manager = self.inner.node_packages.clone();
+                let actor = actor.clone();
+                blocking(move || {
+                    manager
+                        .usb_dfu_targets(&actor, &query.target, query.instance_epoch, params)
+                        .map(QueryResult::UsbDfuTargets)
+                })
+                .await
             }
             BuiltinAction::NodePackagesList => {
                 let params: NodePackageListParams = decode(&query.params)?;

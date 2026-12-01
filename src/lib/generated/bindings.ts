@@ -4904,6 +4904,7 @@ export type QueryResult_Deserialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Deserialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | {
@@ -4974,6 +4975,7 @@ export type QueryResult_Serialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Serialize }
   | { kind: "node_package_details"; value: NodePackageDetailsReadResult }
   | { kind: "node_package_runtime"; value: NodePackageRuntimeStatus_Serialize }
@@ -6339,6 +6341,25 @@ export type UpdateStatus = {
   version: string | null;
   body: string | null;
   date: string | null;
+};
+
+export type UsbDfuTarget = {
+  vendorId: number;
+  productId: number;
+  deviceRelease: number;
+  deviceAddress: number;
+  configuration: number;
+  interface: number;
+  path: string;
+  alternateSetting: number;
+  alternateName: string;
+  serialNumber: string;
+};
+
+export type UsbDfuTargetsResult = {
+  installRevision: U64;
+  targets: UsbDfuTarget[];
+  inaccessible: boolean;
 };
 
 export type VerificationReport =

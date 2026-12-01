@@ -360,7 +360,7 @@ fn parse_percent(digits: &[u8]) -> Option<u64> {
     (percent <= 100).then(|| percent.min(99))
 }
 
-fn stage_verified_file(
+pub(super) fn stage_verified_file(
     source: &Path,
     size: u64,
     digest: &Digest,
@@ -400,7 +400,7 @@ fn stage_verified_file(
     if total != size || &hex_digest(hash.finalize())? != digest {
         return Err(HostError::new(
             "INTEGRITY_FAILED",
-            "The staged serial tool input does not match its signed file",
+            "The staged tool input does not match its signed file",
         ));
     }
     Ok(pinned)
@@ -502,7 +502,7 @@ pub(super) fn hex_digest(bytes: impl std::fmt::LowerHex) -> HostResult<Digest> {
 pub(super) fn staging(_error: std::io::Error) -> HostError {
     HostError::new(
         "TOOL_STAGING_FAILED",
-        "Cannot stage the verified serial tool inputs",
+        "Cannot stage the verified tool inputs",
     )
 }
 

@@ -131,6 +131,10 @@ impl ToolPlan {
         cancel: &AtomicBool,
     ) -> HostResult<Self> {
         #[cfg(windows)]
+        if tool.has_usb_dfu_probe() {
+            return Err(invalid());
+        }
+        #[cfg(windows)]
         if authority.params.recipe.is_some() {
             let tool = super::serial_tool_recipe::PreparedSerialTool::prepare(
                 tool,

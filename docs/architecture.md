@@ -419,6 +419,14 @@ BOSSA 按需签名参考包的首个配方覆盖 Arduino Due（ATSAM3X8E）的 P
 
 配方以 512 KiB Flash 作为一个完整擦除单元，限定零起始偏移和单个 raw BIN。短固件也必须确认完整擦除范围。固定参数在同一工具进程触发 1200 波特复位、按上游修复等待一秒，然后进行写入、独立校验和启动。选择含修复的上游提交构建 Windows amd64 CLI，并固定源码和程序摘要。签名包选择包内工作目录的短固件名，兼容 Windows 控制台的本地编码。真板核对复位时序、写后启动、失败取消与端口交还。 [上游复位等待](https://github.com/shumatech/BOSSA/commit/c704f9f2442bc49aa05c9f268637734d2c6712f0) · [签名配方](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
 
+### USB DFU 目标发现（AUTO-18／XFER-07）
+
+USB DFU 枚举独立于串口会话。Host 的 `usb.dfuTargets` 查询绑定本机控制身份、Host 代次、当前安装 revision、归档摘要和签名探测声明。调用从已启用且取得执行信任的包选择工具。Host 校验已安装文件并暂存到私有目录，复用 Windows 受监督进程。调用只执行固定的 `--list --device ,VID:PID`，在启动及发布结果前重新核对来源和授权。此阶段使用可独立运行的官方 dfu-util 0.11 Windows x64 工具。它沿用设备的现有驱动。 [dfu-util 发布](https://dfu-util.sourceforge.net/releases/) · [上游参数](https://dfu-util.sourceforge.net/dfu-util.1.html)
+
+与在宿主静态链接另一份 USB 库相比，签名工具枚举可让后续执行使用同一版本的选择器、驱动后端和枚举结果。Host 返回 DFU 模式的 VID/PID、USB 拓扑、设备地址、配置、接口、备用设置、设备版本和真实序列号。序列号缺失及工具无法打开目标时返回不可用标志。格式异常或同一拓扑位置出现互相矛盾的身份会拒绝整个结果。设备描述只用于显示和后续复核。
+
+查询不持有烧录独占权。后续启动需从新鲜扫描复核相同选择器和已确认的写入区域，持有 USB 设备级预约至受监督进程实际退出，再分别登记独立回读与设备交还。DfuSe 备用设置名称不能单独作为型号或写入范围证明。当前参考包声明 STM32 ROM DFU `0483:df11` 的发现。升级、常规运行态切换、物理烧录和发行分别验收。 [专项验收](./acceptance.md#windows-usb-dfu-目标发现auto-18xfer-07)
+
 ### 通用受控工具交接
 
 本节定义 AUTO-18 和 XFER-07 的通用设计。Windows 首版调用使用上节的固定配方。新调用采用已验签清单提供的同目标配方，见[签名配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。

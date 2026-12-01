@@ -273,6 +273,18 @@ pub struct NodePackageContributions {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[specta(optional)]
     pub tool_recipes: Vec<NodeSerialToolRecipe>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub usb_dfu_probes: Vec<NodeUsbDfuProbe>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeUsbDfuProbe {
+    pub id: Id,
+    pub tool_id: Id,
+    pub vendor_id: u16,
+    pub product_id: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -858,6 +870,33 @@ impl NodePackageManifest {
                                 && resource.kind == NodePackageResourceKind::Data
                         })
                 })
+            {
+                return Err(invalid_metadata());
+            }
+        }
+        if self.contributes.usb_dfu_probes.len() > 16 {
+            return Err(invalid_metadata());
+        }
+        for probe in &self.contributes.usb_dfu_probes {
+            declare(&probe.id)?;
+            if probe.vendor_id == 0
+                || probe.product_id == 0
+                || !self.permissions.external_tools.contains(&probe.tool_id)
+                || !self
+                    .permissions
+                    .execution_purposes
+                    .iter()
+                    .any(|purpose| purpose == "firmware-flash")
+                || !self.platform_resources.iter().any(|resource| {
+                    resource.id == probe.tool_id
+                        && resource.kind == NodePackageResourceKind::Tool
+                        && resource.version == "0.11"
+                })
+                || self
+                    .contributes
+                    .tool_recipes
+                    .iter()
+                    .any(|recipe| recipe.tool_id == probe.tool_id)
             {
                 return Err(invalid_metadata());
             }

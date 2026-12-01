@@ -64,6 +64,12 @@ Windows 本机控制调用可用 `session.toolHandoff` 启动已签名、安装�
 
 新调用的 `recipe` 字段提交配方 ID、同控制客户端登记的固定固件引用、偏移和实际擦除范围。外层继续以安装 revision、包 ID 和归档摘要固定获准版本。Host 在释放端口前核对文件、暂存副本和探测结果，执行前再次核对安装及来源。旧 `esptool` 字段与回执保留。两个字段不能同时提交。工作台发现与面板按[接续设计](../architecture.md#通用受控工具交接)交付。首方内嵌归档和市场分发的区别见[产品分工](../architecture.md#宿主随包和市场插件)。
 
+### USB DFU 探测
+
+可选的 `contributes.usbDfuProbes` 包含至多 16 个声明。每项使用带包 ID 前缀的 `id`、已授权的 `toolId` 及非零 `vendorId` 和 `productId`。工具须声明 dfu-util 0.11 资源和 `firmware-flash` 用途。一个工具使用 USB DFU 探测或串口烧录配方。Host 从已验签的清单读取参数，仅通过对应资源执行发现。
+
+`usb.dfuTargets` 接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。本机控制客户端对 Host 目标调用，取得经过版本和输出验证的 `targets` 与 `inaccessible`。包、来源或 Host 代次改变会使尚未返回的结果失效。DFU 查询只提供发现结果，启动、独占和写入约束由后续的 USB 烧录动作验证。
+
 ### 完整性与来源
 
 完整性清单覆盖 manifest、JS、依赖、UI、平台资源与许可的规范相对路径、字节长度及 SHA-256。目录不得包含未列出的可执行资源；验证后的文件在不可变版本目录使用，激活前复核安装记录与内容身份。解包到暂存目录，完成校验后以 revision 条件原子提交；失败保留已安装版本及诊断证据。

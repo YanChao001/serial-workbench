@@ -121,6 +121,7 @@ pub enum QueryResult {
     StartupConfig(StartupConfigSnapshot),
     NodePackages(NodePackageListResult),
     SerialToolRecipes(SerialToolRecipeList),
+    UsbDfuTargets(UsbDfuTargetsResult),
     NodeMarketSearch(NodeMarketSearchResult),
     NodePackageDetails(NodePackageDetailsReadResult),
     NodePackageRuntime(NodePackageRuntimeStatus),
@@ -360,6 +361,7 @@ impl BuiltinAction {
             Self::StreamCredit => typed!(StreamCreditParams),
             Self::ToolHandoff => typed!(ToolHandoffParams),
             Self::SerialToolRecipes => typed!(EmptyParams),
+            Self::UsbDfuTargets => typed!(UsbDfuTargetsParams),
             Self::StateScopes | Self::NodeThemesList => {
                 typed!(EmptyParams);
                 if query.target.id != query.host_id {
