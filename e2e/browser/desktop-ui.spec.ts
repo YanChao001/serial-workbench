@@ -2127,10 +2127,10 @@ test("menus and language selection preserve content geometry and scroll position
             Math.abs(button.getBoundingClientRect().y - first.y) < 0.5,
         ).length;
       });
-  // 标准窗口应容纳四个预设，窄窗口再退为两列。
+  // 紧凑侧栏下，检查设置容器在四列断点两侧的布局。
   for (const [width, columns] of [
     [880, 2],
-    [960, 2],
+    [920, 2],
     [1120, 4],
     [1280, 4],
   ] as const) {

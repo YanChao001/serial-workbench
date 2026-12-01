@@ -193,7 +193,6 @@ export function StreamContextMenu({
         </ContextMenuTrigger>
         <ContextMenuContent
           aria-label={labels.receiveContext}
-          className="max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             if (!openingPreview.current)
@@ -208,7 +207,7 @@ export function StreamContextMenu({
               {labels.contextCopyAs}{" "}
               <ChevronRight size={14} aria-hidden="true" />
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto">
+            <ContextMenuSubContent>
               {STREAM_COPY_FORMATS.map((format) => (
                 <ContextMenuItem
                   key={format}

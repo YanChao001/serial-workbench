@@ -77,6 +77,9 @@
   --control-height: 1.75rem;
   --control-small-height: max(24px, 1.5rem);
   --control-large-height: 2rem;
+  --menu-width: min(13.5rem, calc(100vw - 1rem));
+  --menu-max-height: min(18rem, calc(100dvh - 1rem));
+  --menu-padding: var(--app-space-1);
   --menu-item-height: var(--control-small-height);
   --control-font-size: var(--text-sm);
   --control-line-height: var(--text-sm--line-height);

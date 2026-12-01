@@ -77,7 +77,7 @@ export function OptionsSelect<T extends string>({
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent position="popper" className="options-select-content">
+      <SelectContent>
         {options.map((option) => (
           <SelectItem
             key={option.value}

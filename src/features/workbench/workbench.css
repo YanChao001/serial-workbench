@@ -902,9 +902,6 @@
   font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
-.workbench-workspace-menu {
-  min-width: min(17rem, calc(100vw - 2rem));
-}
 .workbench-custom-ending {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

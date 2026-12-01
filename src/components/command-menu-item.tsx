@@ -16,9 +16,9 @@ export function CommandMenuItem({ id }: { id: string }) {
       onSelect={() => void execute(id)}
     >
       {Icon ? <Icon className="size-4" aria-hidden="true" /> : null}
-      <span className="flex-1">{t(command.labelKey)}</span>
+      <span className="min-w-0 flex-1">{t(command.labelKey)}</span>
       {command.shortcuts?.[0] ? (
-        <kbd className="ml-3 font-mono text-[10px] text-muted-foreground">
+        <kbd className="ml-1 shrink-0 font-mono text-[10px] text-muted-foreground">
           {formatShortcut(command.shortcuts[0])}
         </kbd>
       ) : null}

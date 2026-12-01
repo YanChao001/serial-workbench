@@ -70,7 +70,8 @@ test("explicit native intent binds exact source and renders the verified result"
   await expect(editor).toBeFocused();
   const source =
     'export default async ({ log }) => { log("回环"); return "00 FF"; };\n';
-  await dialog.getByRole("combobox", { name: "Language" }).selectOption("ts");
+  await dialog.getByRole("combobox", { name: "Language" }).click();
+  await page.getByRole("option", { name: "TypeScript", exact: true }).click();
   await editor.fill(source);
   await expect(
     dialog.getByText(Buffer.byteLength(source) + " B"),
@@ -166,9 +167,11 @@ test("script editing highlights syntax, inserts SDK completions and snippets, an
   await editor.press("Control+z");
   expect(await codeLines.allTextContents()).toEqual(original);
   const language = dialog.getByRole("combobox", { name: "Language" });
-  await language.selectOption("ts");
-  await language.selectOption("js");
-  expect(await codeLines.allTextContents()).toEqual(original);
+  await language.click();
+  await page.getByRole("option", { name: "TypeScript", exact: true }).click();
+  await language.click();
+  await page.getByRole("option", { name: "JavaScript", exact: true }).click();
+  await expect.poll(() => codeLines.allTextContents()).toEqual(original);
   expect(await submitted(page)).toEqual({ native: [], generic: [] });
 
   await dialog.screenshot({ path: info.outputPath("script-editor-wide.png") });

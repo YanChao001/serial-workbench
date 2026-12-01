@@ -12,6 +12,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { OptionsSelect } from "@/components/options-select";
 import {
   Dialog,
   DialogContent,
@@ -472,20 +473,15 @@ export default function TrustedScriptTool({
               <span className="shrink-0 whitespace-nowrap">
                 {t("trustedScript.language")}
               </span>
-              <select
-                className="min-w-0 rounded-md border border-input bg-background px-2 py-1"
+              <OptionsSelect
                 value={draft.language}
                 disabled={editorLocked}
-                onChange={(event) =>
-                  update({
-                    ...draft,
-                    language: event.target.value === "ts" ? "ts" : "js",
-                  })
-                }
-              >
-                <option value="js">JavaScript</option>
-                <option value="ts">TypeScript</option>
-              </select>
+                options={[
+                  { value: "js", label: "JavaScript" },
+                  { value: "ts", label: "TypeScript" },
+                ]}
+                onValueChange={(language) => update({ ...draft, language })}
+              />
             </label>
           </div>
           <div className="grid min-w-0 gap-1.5">

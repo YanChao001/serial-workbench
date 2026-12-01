@@ -14,8 +14,9 @@ function ContextMenuContent({
     <Primitive.Portal>
       <Primitive.Content
         data-slot="context-menu-content"
+        collisionPadding={8}
         className={cn(
-          "z-50 max-h-(--radix-context-menu-content-available-height) min-w-40 overflow-y-auto rounded-lg border p-1 shadow-md outline-none",
+          "z-50 rounded-lg border shadow-md outline-none",
           className,
         )}
         {...props}
@@ -64,8 +65,9 @@ function ContextMenuSubContent({
     <Primitive.Portal>
       <Primitive.SubContent
         data-slot="context-menu-content"
+        collisionPadding={8}
         className={cn(
-          "z-50 max-h-(--radix-context-menu-content-available-height) min-w-40 overflow-y-auto rounded-lg border p-1 shadow-md outline-none",
+          "z-50 rounded-lg border shadow-md outline-none",
           className,
         )}
         {...props}

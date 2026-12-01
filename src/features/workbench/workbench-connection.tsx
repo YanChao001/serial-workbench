@@ -432,7 +432,6 @@ export function WorkbenchConnection({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="workbench-workspace-menu"
           onCloseAutoFocus={(event) => {
             // 工具窗负责进入与退出焦点，菜单的退出动画可能更晚结束。
             if (menuOpensDialog.current) event.preventDefault();
