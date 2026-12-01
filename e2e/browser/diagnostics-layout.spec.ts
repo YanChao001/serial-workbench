@@ -58,7 +58,7 @@ for (const { language, theme, width, height, messages } of samples) {
       expect(copyBox.x).toBeGreaterThanOrEqual(heading.x + heading.width);
     }
     for (const action of [copyBox, saveBox, refreshBox]) {
-      expect(action.height).toBeGreaterThanOrEqual(32);
+      expect(action.height).toBeGreaterThanOrEqual(28);
       expect(action.x + action.width).toBeLessThanOrEqual(width);
     }
 

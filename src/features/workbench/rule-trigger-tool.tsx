@@ -476,7 +476,7 @@ export function RuleTriggerTool({
           {t("ruleTrigger.hexBoundary")}
         </p>
       )}
-      <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-8 [&>button]:max-w-full [&>button]:whitespace-normal">
+      <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
         <Button
           type="button"
           size="sm"

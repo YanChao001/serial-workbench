@@ -178,10 +178,10 @@ function Histogram({ histogram }: { histogram: SpectrumReport["histogram"] }) {
         <Table className="tabular-nums">
           <TableHeader>
             <TableRow>
-              <TableHead scope="col" className="h-8">
+              <TableHead scope="col">
                 {t("plugins.spectrum.binRange")}
               </TableHead>
-              <TableHead scope="col" className="h-8 text-end">
+              <TableHead scope="col" className="text-end">
                 {t("plugins.spectrum.count")}
               </TableHead>
             </TableRow>

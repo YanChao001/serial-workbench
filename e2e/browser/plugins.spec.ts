@@ -360,6 +360,8 @@ test("Chinese product cards have distinct icons and keep their positions through
   const tab = page.locator('[data-slot="tabs-content"][data-state="active"]');
   const cards = tab.locator("li > button[aria-haspopup='dialog']");
   expect(await cards.count()).toBe(2);
+  await expect(automation).toHaveCSS("min-height", "56px");
+  await expect(chartCard).toHaveCSS("min-height", "56px");
   const icons = await cards.evaluateAll((elements) =>
     elements.map((element) =>
       element.querySelector("svg")?.getAttribute("class"),

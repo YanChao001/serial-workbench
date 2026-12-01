@@ -774,7 +774,7 @@ export default function Settings() {
         </div>
       </fieldset>
 
-      <Card className="flex-row items-center justify-between gap-4 px-4 py-3">
+      <Card className="flex-row items-center justify-between gap-2 px-3 py-2">
         <p className="min-w-0 text-sm">{t("common.reset")}</p>
         <Button
           variant="outline"

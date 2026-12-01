@@ -4,10 +4,10 @@
   gap: 0;
 }
 :where(.workbench, .workbench-dialog, .workbench-detail-popover) {
-  --workbench-control-size: 32px;
-  --workbench-gap: 0.25rem;
-  --workbench-inset: 0.5rem;
-  --workbench-block-inset: 0.25rem;
+  --workbench-control-size: var(--control-height);
+  --workbench-gap: var(--app-space-1);
+  --workbench-inset: var(--app-space-2);
+  --workbench-block-inset: var(--app-space-1);
   --workbench-stat-line-height: 1rem;
   --workbench-stat-inset: 0.125rem;
   --workbench-stat-height: calc(
@@ -914,7 +914,7 @@
 .workbench-form-fields,
 .workbench-configuration-fields {
   display: grid;
-  gap: 0.625rem;
+  gap: var(--app-space-2);
 }
 .workbench-redaction-fields {
   container-type: inline-size;
@@ -1028,7 +1028,7 @@
     minmax(6.5rem, 0.8fr) minmax(0, 1.2fr)
   );
   align-items: center;
-  gap: var(--workbench-field-gap, 0.75rem);
+  gap: var(--workbench-field-gap, var(--app-space-2));
 }
 .workbench-tool-form,
 .workbench-tool-pages {
@@ -1073,7 +1073,7 @@
 .workbench-frame-template-controls {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: var(--workbench-field-gap, 0.75rem);
+  gap: var(--workbench-field-gap, var(--app-space-2));
   align-items: start;
 }
 .workbench-frame-template-controls > label {
@@ -1126,7 +1126,7 @@
   gap: 0.5rem;
   min-height: var(--workbench-control-size);
   border-top: 1px solid var(--border);
-  padding-top: 0.75rem;
+  padding-top: var(--workbench-dialog-spacing);
 }
 .workbench-file-selection {
   display: grid;
@@ -1174,15 +1174,15 @@
   height: var(--workbench-control-size);
 }
 .workbench-dialog {
-  --workbench-dialog-gutter: clamp(0.5rem, 3vw, 1.5rem);
-  --workbench-dialog-spacing: 0.75rem;
+  --workbench-dialog-gutter: var(--app-space-2);
+  --workbench-dialog-spacing: var(--app-space-2);
   width: min(
     var(--workbench-dialog-width, 48rem),
     calc(100vw - 2 * var(--workbench-dialog-gutter))
   );
   max-width: none;
   height: var(--workbench-dialog-height, auto);
-  max-height: calc(100dvh - clamp(1rem, 8dvh, 4rem));
+  max-height: calc(100dvh - 2 * var(--workbench-dialog-gutter));
   grid-template-rows: auto minmax(0, 1fr);
   gap: 0;
   overflow: hidden;
@@ -1198,8 +1198,8 @@
   container: workbench-tool / inline-size;
   min-inline-size: 0;
   min-height: 0;
-  padding-block-start: 1rem;
-  padding-inline-end: 0.25rem;
+  padding-block-start: var(--workbench-dialog-spacing);
+  padding-inline-end: var(--app-space-1);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -1212,7 +1212,7 @@
 .workbench-rfc2217-connection {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  gap: var(--workbench-dialog-spacing, 0.75rem);
+  gap: var(--workbench-dialog-spacing);
   min-width: 0;
   min-height: 0;
 }
@@ -1845,7 +1845,7 @@
 .workbench-tool-form .workbench-tool-page[role="tabpanel"] {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.85rem;
+  padding: var(--workbench-dialog-spacing);
 }
 .workbench-dialog-body .workbench-tool-page[role="tabpanel"] > fieldset {
   border: 0;
@@ -1865,7 +1865,7 @@
   min-inline-size: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.85rem;
+  padding: var(--workbench-dialog-spacing);
 }
 .workbench-dialog-body fieldset:not(.workbench-choice) > legend:not(.sr-only) {
   padding-inline: 0.4rem;
@@ -1885,12 +1885,12 @@
 }
 .workbench-framing fieldset {
   display: grid;
-  gap: 0.65rem;
+  gap: var(--workbench-dialog-spacing);
 }
 .workbench-framing-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 0.65rem;
+  gap: var(--workbench-dialog-spacing);
 }
 .workbench-framing-results {
   border: 1px solid var(--border);
@@ -1954,7 +1954,7 @@
     auto-fit,
     minmax(min(100%, var(--workbench-grid-field-min, 10rem)), 1fr)
   );
-  gap: var(--workbench-dialog-spacing, 0.75rem);
+  gap: var(--workbench-dialog-spacing);
   min-inline-size: 0;
 }
 .workbench-command-format-fields {
@@ -2042,7 +2042,7 @@
 .workbench-tool-section {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.65rem 0.85rem;
+  padding: var(--workbench-dialog-spacing);
 }
 .workbench-tool-section > summary {
   cursor: pointer;
@@ -2066,7 +2066,7 @@
   gap: 0.5rem 1rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.85rem;
+  padding: var(--workbench-dialog-spacing);
 }
 .workbench-diagnostic-facts > div {
   display: flex;
@@ -2118,7 +2118,7 @@
   min-width: 1.9rem;
   padding-inline: 0.3rem;
 }
-@container workbench-tool (max-width: 26rem) {
+@container workbench-tool (max-width: 28rem) {
   .workbench-operation-heading {
     grid-template-columns: minmax(0, 1fr) auto;
   }

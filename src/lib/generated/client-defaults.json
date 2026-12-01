@@ -3,7 +3,7 @@
     "menuBar": true,
     "windowPosition": "remember",
     "sidebarCollapsed": true,
-    "sidebarWidth": 224,
+    "sidebarWidth": 184,
     "receiveHistory": {
       "maxRecords": 1024,
       "maxBytes": 1048576

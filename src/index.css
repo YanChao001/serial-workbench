@@ -13,6 +13,10 @@
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: var(--app-font-sans);
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.25rem;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -59,6 +63,9 @@
   --surface-base: oklch(1 0 0);
   --surface-sidebar: oklch(0.985 0 0);
   --surface-muted: oklch(0.97 0 0);
+  --app-space-1: 0.25rem;
+  --app-space-2: 0.5rem;
+  --app-space-3: 0.75rem;
   --app-toolbar-control-size: 24px;
   --app-toolbar-inset: 4px;
   --app-toolbar-row-height: calc(
@@ -67,8 +74,14 @@
   --app-chrome-height: var(--app-toolbar-row-height);
   --app-sidebar-collapsed-width: calc(var(--app-toolbar-row-height) + 1px);
   --app-font-sans: "Geist Variable", sans-serif;
-  --control-input-font-size: 1rem;
-  --control-input-line-height: 1.5rem;
+  --control-height: 1.75rem;
+  --control-small-height: max(24px, 1.5rem);
+  --control-large-height: 2rem;
+  --menu-item-height: var(--control-small-height);
+  --control-font-size: var(--text-sm);
+  --control-line-height: var(--text-sm--line-height);
+  --control-input-font-size: var(--control-font-size);
+  --control-input-line-height: var(--control-line-height);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -104,11 +117,18 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
-/* 文本输入按宿主视口切换字号与行高，隔离扩展文档沿用同一组 token。 */
-@media (min-width: 48rem) {
+/* 触控浏览保留较大的命中区，窄窗输入保留系统的文字大小。 */
+@media (pointer: coarse) {
   :root {
-    --control-input-font-size: 0.875rem;
-    --control-input-line-height: 1.25rem;
+    --control-height: 2rem;
+    --control-small-height: 2rem;
+    --control-large-height: 2.25rem;
+  }
+}
+@media (pointer: coarse) and (max-width: 47.999rem) {
+  :root {
+    --control-input-font-size: max(16px, 1rem);
+    --control-input-line-height: 1.25;
   }
 }
 
@@ -179,7 +199,7 @@ html[data-accent]:not([data-accent="neutral"]) {
     overflow: hidden;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-sm text-foreground;
   }
   html {
     @apply font-sans;
@@ -354,7 +374,7 @@ html[data-font-size="lg"] {
 }
 .toaster .cn-toast[data-styled="true"],
 .app-notification {
-  padding: 0.75rem;
+  padding: var(--app-space-2) var(--app-space-3);
 }
 .app-notification-details-trigger {
   vertical-align: middle;

@@ -75,7 +75,7 @@ export function WindowsResult({ report }: { report: WindowsReport }) {
         <OptionsSelect
           id={id + "-window"}
           value={selected}
-          className="h-8 max-w-64"
+          className="max-w-64"
           options={report.windows.map((_, index) => ({
             value: String(index),
             label: t("plugins.windows.windowNumber", { number: index + 1 }),

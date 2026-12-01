@@ -33,13 +33,13 @@ export function LanguageSwitch({
   const trigger = (
     <SelectTrigger
       data-surface={compact ? "transparent" : undefined}
-      size="sm"
+      size={compact ? "sm" : "default"}
       aria-label={t("common.language")}
       aria-description={locale.nativeName}
       className={cn(
         "w-40",
         compact &&
-          "app-title-language h-8 w-22 gap-1.5 border-0 bg-transparent px-2 text-[13px] shadow-none",
+          "app-title-language w-22 gap-1.5 border-0 bg-transparent px-2 shadow-none",
         className,
       )}
     >

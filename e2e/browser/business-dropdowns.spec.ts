@@ -74,6 +74,8 @@ async function selectOption(
   const control = dialog.getByRole("combobox", { name: label, exact: true });
   await expect(control).toBeEnabled();
   await expect(control).toHaveJSProperty("tagName", "BUTTON");
+  await expect(control).toHaveCSS("height", "28px");
+  await expect(control).toHaveCSS("font-size", "13px");
   await expect(control).toHaveAttribute("data-slot", "select-trigger");
   const frame = await dialog.boundingBox();
   await control.click();
@@ -81,6 +83,9 @@ async function selectOption(
   await expect(popup).toBeVisible();
   await expect(popup).toHaveAttribute("data-slot", "select-content");
   await expect(popup).toHaveClass(/options-select-content/);
+  await expect(
+    popup.getByRole("option", { name: option, exact: true }),
+  ).toHaveCSS("min-height", "24px");
   const appearance = await popupAppearance(popup);
   expect(await dialog.boundingBox()).toEqual(frame);
   await popup.getByRole("option", { name: option, exact: true }).click();
@@ -152,6 +157,8 @@ for (const sample of [
     });
     await expect(baud).toBeEditable();
     await expect(baud).toHaveValue("9600");
+    await expect(baud).toHaveCSS("height", "28px");
+    await expect(baud).toHaveCSS("font-size", "13px");
     await expect(
       dialog.locator('select:not([aria-hidden="true"]),datalist,input[list]'),
     ).toHaveCount(0);
@@ -180,6 +187,10 @@ for (const sample of [
       "460800",
       "921600",
     ]);
+    await expect(presets.getByRole("option").first()).toHaveCSS(
+      "height",
+      "24px",
+    );
     const baudAppearance = await popupAppearance(presets);
     expect(await dialog.boundingBox()).toEqual(frame);
     expect(await workbenchRectangles(page)).toEqual(rectangles);

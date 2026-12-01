@@ -40,13 +40,7 @@ for (const viewport of [
     const field = advanced.locator(".workbench-form-fields > label").first();
     expect(await field.evaluate(countColumns)).toBe(columns);
     const input = field.getByRole("textbox");
-    const size = await input.evaluate((node) => ({
-      input: node.getBoundingClientRect().height,
-      control: Number.parseFloat(
-        getComputedStyle(node).getPropertyValue("--workbench-control-size"),
-      ),
-    }));
-    expect(size.input).toBe(size.control);
+    await expect(input).toHaveCSS("height", "28px");
     expect(
       await dialog.evaluate((element) => {
         const body = element.querySelector(".workbench-dialog-body");

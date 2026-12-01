@@ -157,7 +157,7 @@ export default function SessionTemplateTool({
       )}
       <Button
         size="sm"
-        className="h-auto min-h-8 w-fit max-w-full whitespace-normal"
+        className="h-auto min-h-(--control-height) w-fit max-w-full py-1 whitespace-normal"
         disabled={!connection.canOpen || missing}
         aria-busy={connection.opening || undefined}
         onClick={() => void openTemplate()}

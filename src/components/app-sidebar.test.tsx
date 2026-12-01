@@ -16,7 +16,11 @@ import { I18nProvider } from "@/providers/i18n";
 import { CommandsProvider, useCommands } from "@/providers/commands";
 import { zhCN } from "@/i18n/zh-CN";
 import { SettingsProvider, STORAGE_KEY } from "@/providers/settings";
-import { DEFAULT_SETTINGS, settingsDocument } from "@/lib/settings-model";
+import {
+  DEFAULT_SETTINGS,
+  SIDEBAR_DEFAULT_WIDTH,
+  settingsDocument,
+} from "@/lib/settings-model";
 import { browserClientStateStore } from "@/lib/client-settings";
 import type { AppNavigationItem, AppRoute } from "@/routes";
 import { AppSidebar } from "./app-sidebar";
@@ -120,7 +124,10 @@ describe("persisted application sidebar", () => {
     renderSidebar();
     const separator = screen.getByRole("separator", { name: "调整侧栏宽度" });
     fireEvent.keyDown(separator, { key: "ArrowRight" });
-    expect(separator).toHaveAttribute("aria-valuenow", "232");
+    expect(separator).toHaveAttribute(
+      "aria-valuenow",
+      String(SIDEBAR_DEFAULT_WIDTH + 8),
+    );
     fireEvent.keyDown(separator, { key: "End" });
     const write = vi.spyOn(Storage.prototype, "setItem");
     fireEvent.keyDown(separator, { key: "ArrowRight" });
@@ -132,11 +139,14 @@ describe("persisted application sidebar", () => {
     expect(write).not.toHaveBeenCalled();
     expect(separator).toHaveAttribute("aria-valuenow", "180");
     fireEvent.keyDown(separator, { key: "Enter" });
-    expect(separator).toHaveAttribute("aria-valuenow", "224");
+    expect(separator).toHaveAttribute(
+      "aria-valuenow",
+      String(SIDEBAR_DEFAULT_WIDTH),
+    );
     await waitFor(() =>
       expect(
         browserClientStateStore().read().state.preferences.sidebarWidth,
-      ).toBe(224),
+      ).toBe(SIDEBAR_DEFAULT_WIDTH),
     );
     write.mockRestore();
   });
@@ -213,7 +223,7 @@ describe("persisted application sidebar", () => {
     await waitFor(() =>
       expect(browserClientStateStore().read().state.preferences).toMatchObject({
         sidebarCollapsed: true,
-        sidebarWidth: 256,
+        sidebarWidth: SIDEBAR_DEFAULT_WIDTH + 32,
       }),
     );
     view.unmount();
@@ -221,7 +231,7 @@ describe("persisted application sidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "展开侧栏" }));
     expect(screen.getByRole("separator")).toHaveAttribute(
       "aria-valuenow",
-      "256",
+      String(SIDEBAR_DEFAULT_WIDTH + 32),
     );
   });
 
@@ -397,33 +407,37 @@ describe("persisted application sidebar", () => {
     separator.setPointerCapture = vi.fn();
     separator.hasPointerCapture = vi.fn(() => true);
     separator.releasePointerCapture = vi.fn();
-    fireEvent.pointerDown(separator, { button: 0, pointerId: 2, clientX: 224 });
+    fireEvent.pointerDown(separator, {
+      button: 0,
+      pointerId: 2,
+      clientX: SIDEBAR_DEFAULT_WIDTH,
+    });
     expect(sidebar).toHaveAttribute("data-resizing", "true");
-    fireEvent.pointerMove(separator, { pointerId: 2, clientX: 264 });
-    expect(sidebar).toHaveStyle({ width: "264px" });
-    fireEvent.pointerMove(separator, { pointerId: 2, clientX: 284 });
-    expect(sidebar).toHaveStyle({ width: "284px" });
+    fireEvent.pointerMove(separator, { pointerId: 2, clientX: 224 });
+    expect(sidebar).toHaveStyle({ width: "224px" });
+    fireEvent.pointerMove(separator, { pointerId: 2, clientX: 244 });
+    expect(sidebar).toHaveStyle({ width: "244px" });
     expect(write).not.toHaveBeenCalled();
     expect(
       browserClientStateStore().read().state.preferences.sidebarWidth,
-    ).toBe(224);
+    ).toBe(SIDEBAR_DEFAULT_WIDTH);
     fireEvent.pointerUp(separator, { pointerId: 2 });
     expect(sidebar).toHaveAttribute("data-resizing", "false");
     expect(separator.releasePointerCapture).toHaveBeenCalledWith(2);
     await waitFor(() => expect(write).toHaveBeenCalledOnce());
     expect(
       browserClientStateStore().read().state.preferences.sidebarWidth,
-    ).toBe(284);
+    ).toBe(244);
 
     write.mockClear();
-    fireEvent.pointerDown(separator, { button: 0, pointerId: 3, clientX: 284 });
-    fireEvent.pointerMove(separator, { pointerId: 3, clientX: 344 });
-    expect(sidebar).toHaveStyle({ width: "344px" });
+    fireEvent.pointerDown(separator, { button: 0, pointerId: 3, clientX: 244 });
+    fireEvent.pointerMove(separator, { pointerId: 3, clientX: 304 });
+    expect(sidebar).toHaveStyle({ width: "304px" });
     fireEvent.pointerCancel(separator, { pointerId: 3 });
-    expect(sidebar).toHaveStyle({ width: "284px" });
+    expect(sidebar).toHaveStyle({ width: "244px" });
     expect(write).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(separator, { button: 0, pointerId: 4, clientX: 284 });
+    fireEvent.pointerDown(separator, { button: 0, pointerId: 4, clientX: 244 });
     fireEvent.pointerMove(separator, { pointerId: 4, clientX: 900 });
     expect(sidebar).toHaveStyle({ width: "360px" });
     fireEvent.lostPointerCapture(separator, { pointerId: 4 });
@@ -473,7 +487,11 @@ describe("persisted application sidebar", () => {
     const sidebar = screen.getByRole("complementary");
     const separator = screen.getByRole("separator");
     separator.setPointerCapture = vi.fn();
-    fireEvent.pointerDown(separator, { button: 0, pointerId: 2, clientX: 224 });
+    fireEvent.pointerDown(separator, {
+      button: 0,
+      pointerId: 2,
+      clientX: SIDEBAR_DEFAULT_WIDTH,
+    });
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "折叠侧栏" })),
     );
