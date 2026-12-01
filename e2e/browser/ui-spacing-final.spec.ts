@@ -305,6 +305,22 @@ for (const sample of [
         return { before, after };
       });
     expect(sidebarColors.after).toBe(sidebarColors.before);
+    const toolbarBorders = await page
+      .locator(
+        ".workbench-connection, .workbench-receive-toolbar, .workbench-compose-toolbar",
+      )
+      .evaluateAll((bars) =>
+        bars.map((bar) => ({
+          toolbar: bar.className,
+          colors: Array.from(
+            bar.querySelectorAll(
+              '.workbench-icon-button:is([data-variant="ghost"], [data-variant="outline"], [data-variant="secondary"]), [data-slot="select-trigger"], [data-slot="toggle-group-item"][data-variant="outline"]',
+            ),
+          )
+            .filter((control) => control.getClientRects().length > 0)
+            .map((control) => getComputedStyle(control).borderTopColor),
+        })),
+      );
     await page.screenshot({ path: info.outputPath("workbench-spacing.png") });
     const tool = page.getByRole("button", {
       name: t("workbench.tools.devices"),
@@ -401,7 +417,24 @@ for (const sample of [
         path: info.outputPath("input-focus-forced-colors.png"),
       });
       await baud.fill(value);
+      await page.emulateMedia({ forcedColors: "none" });
     }
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.goto("./#/settings");
+    const settingsSelect = page.locator(
+      '#settings-language [data-slot="select-trigger"]',
+    );
+    await expect(settingsSelect).toBeVisible();
+    const settingsBorder = await settingsSelect.evaluate(
+      (control) => getComputedStyle(control).borderTopColor,
+    );
+    expect(toolbarBorders).toHaveLength(3);
+    for (const { toolbar, colors } of toolbarBorders)
+      expect([...new Set(colors)], toolbar).toEqual([settingsBorder]);
+    await page.screenshot({
+      path: info.outputPath("settings-control-border.png"),
+    });
     expect(failures).toEqual([]);
     expect(
       await page.evaluate(() => window.workbenchFixture.unexpectedCommands),

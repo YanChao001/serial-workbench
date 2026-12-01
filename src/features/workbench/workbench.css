@@ -116,19 +116,6 @@
 .workbench-icon-button:disabled {
   pointer-events: auto;
 }
-:where(html:not(.dark))
-  :where(
-    .workbench-connection,
-    .workbench-receive-toolbar,
-    .workbench-compose-toolbar
-  ) {
-  --surface-control-border: color-mix(
-    in oklab,
-    var(--foreground) 44%,
-    var(--popover)
-  );
-  --ui-outline-border: var(--surface-control-border);
-}
 :where(
   .workbench-connection,
   .workbench-receive-toolbar,
