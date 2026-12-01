@@ -478,7 +478,9 @@ describe("USB DFU from the local Windows workbench", () => {
     await navigate("/");
     const closeSession = $("button[aria-label='Close session']");
     if (await closeSession.isDisplayed()) await click(closeSession);
-    await closeSession.waitForDisplayed({ reverse: true });
+    const serialCanOpen = () =>
+      $("button[aria-label='Open " + port + "']").waitForEnabled();
+    await serialCanOpen();
 
     async function context() {
       const { generation, attachment } = await nativeValue("host_attachment");
@@ -570,7 +572,7 @@ describe("USB DFU from the local Windows workbench", () => {
       .filter(Boolean);
     assert.deepEqual(cancelledTrace, ["discover", "list", "write"]);
     await closeTransfer();
-    await closeSession.waitForDisplayed({ reverse: true });
+    await serialCanOpen();
 
     const { revision } = await sources();
     const { source, keyId, publicKeySha256 } = dfu.approval;
