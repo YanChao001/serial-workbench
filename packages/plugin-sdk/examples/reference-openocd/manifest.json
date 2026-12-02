@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.openocd",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "OpenOCD · ST-LINK/V2.1",
-  "description": "Discover connected ST-LINK/V2.1 adapters for OpenOCD on Windows.",
+  "description": "Discover ST-LINK/V2.1 adapters and inspect STM32F40x/F41x targets on Windows.",
   "license": "Apache-2.0",
   "notices": [
     "LICENSE",
@@ -147,7 +147,11 @@
         "id": "swb.reference.openocd.stlink-v2-1",
         "toolId": "openocd",
         "vendorId": 1155,
-        "productId": 14155
+        "productId": 14155,
+        "targetProfile": {
+          "family": "stm32f40x",
+          "flashSizeKib": 1024
+        }
       }
     ]
   },

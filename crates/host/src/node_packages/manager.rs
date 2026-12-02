@@ -516,6 +516,42 @@ impl NodePackageManager {
         )
     }
 
+    #[cfg(windows)]
+    pub(crate) fn open_ocd_target(
+        &self,
+        actor: &AuthenticatedActor,
+        target: &Target,
+        instance_epoch: U64,
+        params: OpenOcdTargetParams,
+    ) -> HostResult<OpenOcdTargetResult> {
+        let selection = params.probe.clone();
+        self.probe_external_tool(
+            actor,
+            target,
+            instance_epoch,
+            ProbeToolSelection {
+                package_id: &selection.package_id,
+                revision: selection.expected_install_revision,
+                archive_sha256: &selection.archive_sha256,
+                tool_id: &selection.tool_id,
+            },
+            |tool, deadline, cancel, authorize| {
+                let probe = tool
+                    .open_ocd_probe(&selection.probe_id)
+                    .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "openOcdProbe"))?;
+                crate::transmission::openocd::inspect_target(
+                    tool,
+                    probe,
+                    params,
+                    self.store.profile(),
+                    deadline,
+                    cancel,
+                    authorize,
+                )
+            },
+        )
+    }
+
     pub(crate) fn runtime_status(
         &self,
         actor: &AuthenticatedActor,

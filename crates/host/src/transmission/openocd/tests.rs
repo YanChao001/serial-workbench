@@ -47,6 +47,18 @@ fn signed_profile_requires_exact_windows_tool_and_every_runtime_dll() {
             "{path}"
         );
     }
+    let mut discovery_only = manifest.clone();
+    discovery_only.contributes.open_ocd_probes[0].target_profile = None;
+    discovery_only.validate().unwrap();
+    let mut unsupported_capacity = manifest.clone();
+    unsupported_capacity.contributes.open_ocd_probes[0].target_profile =
+        Some(NodeOpenOcdTargetProfile::Stm32f40x {
+            flash_size_kib: 256,
+        });
+    assert!(unsupported_capacity.validate().is_err());
+    let mut unsupported_adapter = manifest.clone();
+    unsupported_adapter.contributes.open_ocd_probes[0].product_id = 0x3748;
+    assert!(unsupported_adapter.validate().is_err());
     let mut wrong = manifest.clone();
     wrong.platform_resources[0].version = "0.12.1".into();
     assert!(wrong.validate().is_err());
@@ -277,6 +289,90 @@ async fn official_openocd_requires_signed_runtime_and_current_local_control() {
         result.adapters.len(),
         result.inaccessible
     );
+    let serial = format!("SWB-OFFLINE-{}", uuid::Uuid::new_v4().simple());
+    let target = OpenOcdTargetParams {
+        probe: params.clone(),
+        adapter: OpenOcdAdapter {
+            vendor_id: 0x0483,
+            product_id: 0x374b,
+            instance_id: format!(r"USB\VID_0483&PID_374B\{serial}"),
+            serial_number: serial.clone(),
+            location_paths: vec!["SWB-OFFLINE-LOCATION".into()],
+        },
+    };
+    let inspect = |actor_id, target: &OpenOcdTargetParams| {
+        let mut request = query(actor_id, &target.probe);
+        let action = BuiltinAction::OpenOcdTarget;
+        request.action_id = id(action.action_id());
+        request.reveal_target = action.spec().reveal_target.clone();
+        request.params = serde_json::from_value(serde_json::to_value(target).unwrap()).unwrap();
+        request
+    };
+    assert_eq!(
+        host.query(&ordinary, inspect(ordinary.id().clone(), &target))
+            .await
+            .unwrap_err()
+            .code,
+        "PERMISSION_DENIED"
+    );
+    let stale_target = OpenOcdTargetParams {
+        probe: stale,
+        ..target.clone()
+    };
+    assert_eq!(
+        host.query(&operator, inspect(operator.id().clone(), &stale_target))
+            .await
+            .unwrap_err()
+            .code,
+        "REVISION_CONFLICT"
+    );
+    let absent = host
+        .query(&operator, inspect(operator.id().clone(), &target))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        absent.code.as_str(),
+        "OPENOCD_ADAPTER_CHANGED" | "AMBIGUOUS_DEVICE"
+    ));
+
+    // Reuse the signed/staged official executable and parse the actual configuration
+    // before any debug transport is allowed to initialize.
+    {
+        let tool = installer
+            .verify_external_tool(
+                &params.package_id,
+                enabled.revision,
+                &params.archive_sha256,
+                &params.tool_id,
+                &limits,
+                &cancel,
+            )
+            .unwrap();
+        let stage = StagedOpenOcd::new(&tool, workspace.path(), || Ok(())).unwrap();
+        let prepared = super::target::setup_args(&serial, 1024);
+        let output = stage
+            .run(
+                &[
+                    OsStr::new("-c"),
+                    OsStr::new(&prepared),
+                    OsStr::new("-c"),
+                    OsStr::new("noinit; echo SWB_CONFIG_READY; shutdown"),
+                ],
+                Instant::now() + std::time::Duration::from_secs(8),
+                &cancel,
+            )
+            .unwrap();
+        assert!(
+            std::str::from_utf8(&output)
+                .unwrap()
+                .lines()
+                .any(|line| line == "SWB_CONFIG_READY")
+        );
+        eprintln!(
+            "verified signed OpenOCD SWD setup with disabled listeners; absent adapter rejected by Host"
+        );
+    }
+
     sources
         .revoke_key(
             &approval.source,
@@ -286,6 +382,13 @@ async fn official_openocd_requires_signed_runtime_and_current_local_control() {
         .unwrap();
     assert_eq!(
         host.query(&operator, query(operator.id().clone(), &params))
+            .await
+            .unwrap_err()
+            .code,
+        "PERMISSION_DENIED"
+    );
+    assert_eq!(
+        host.query(&operator, inspect(operator.id().clone(), &target))
             .await
             .unwrap_err()
             .code,

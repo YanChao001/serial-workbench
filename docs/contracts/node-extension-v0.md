@@ -82,6 +82,14 @@ Windows 本机控制调用可用 `session.toolHandoff` 启动已签名、安装�
 
 `debug.openOcdAdapters` 是 Windows Host 目标的本机控制查询，要求 `auth.manage`，接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。Host 暂存已复核的工具和配套 DLL，以固定参数读取版本，然后从 Windows PnP 获取当前连接的匹配 USB 探针。返回 `open_ocd_adapters`，包含 `installRevision`、`adapters` 与 `inaccessible`。每个候选包含 `vendorId`、`productId`、`instanceId`、`serialNumber` 及 `locationPaths`。无法确认已启动状态、唯一序列号或物理位置时跳过设备并设置 `inaccessible`。重复序列号或位置返回 `AMBIGUOUS_DEVICE`。安装、来源、Host 代次和权限在交付结果前复核。能读取候选表示 Windows 观察到了探针，实际调试接口及芯片身份需要另行验证。
 
+### OpenOCD 目标复核
+
+Windows 的签名探针可声明 `targetProfile`。首个受支持档案为 `{ "family": "stm32f40x", "flashSizeKib": 1024 }`，同一家族也支持 512 KiB。档案与 ST-LINK/V2.1 的 `0483:374b` 绑定。原有只读探针发现清单可继续省略此字段。
+
+`debug.openOcdTarget` 需要同一 Host 目标的本机控制权限和 `auth.manage`。参数为 `{ probe, adapter }`，其中 `probe` 使用 `OpenOcdAdaptersParams`，`adapter` 为前次扫描的完整选定对象。Host 提交固定 SWD 命令前取得探针预留，确认只有一个无歧义的同型号探针，按 USB 描述符和 PnP 身份连接。返回前核对源、版本、权限和探针位置。相同探针的并发调用返回 `DEVICE_BUSY`。适配器缺席或变化返回 `OPENOCD_ADAPTER_CHANGED`，多个或不可访问的同型号探针返回 `AMBIGUOUS_DEVICE`。
+
+成功返回 `open_ocd_target`，包含当前 `installRevision`、`adapter`、原始 `deviceIdCode`、按寄存器地址顺序编码的 24 位十六进制字符 `siliconUid`、Flash 起始地址和字节长度。`sectors` 按地址排序，逐扇区提供 `address`、`byteLength` 和 `writeProtected`。UID 与扇区只能作为本次观察使用。型号、容量、读保护、输出不全与进程未确认退出使用对应的失败结果，后续烧录需要重新核对当前身份和范围。
+
 ### 完整性与来源
 
 完整性清单覆盖 manifest、JS、依赖、UI、平台资源与许可的规范相对路径、字节长度及 SHA-256。目录不得包含未列出的可执行资源；验证后的文件在不可变版本目录使用，激活前复核安装记录与内容身份。解包到暂存目录，完成校验后以 revision 条件原子提交；失败保留已安装版本及诊断证据。

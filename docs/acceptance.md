@@ -1753,6 +1753,12 @@ cargo test --locked -p serial-workbench-host --lib official_openocd_requires_sig
 
 本机可用 `serial-workbench-cli --profile <绝对目录> openocd adapters --params-json <参数文件> --json` 复核。在该 profile 批准签名来源，安装、确认执行信任并启用参考包。参数按 `OpenOcdAdaptersParams` 填入已安装包 ID、实际安装 revision、归档摘要、工具 `openocd` 和探测 `swb.reference.openocd.stlink-v2-1`。实物验收接入 ST-LINK/V2.1（`0483:374b`），对照 Windows 设备属性及探针实物记录，拔插验证候选变化，记录 USB 位置及序列号。读取芯片 ID、Flash 几何、写入、独立读回和公开签名分发各需对应证据。 [ST-LINK 上游配置](https://github.com/openocd-org/openocd/blob/v0.12.0/tcl/interface/stlink.cfg) · [Windows USB 实例 ID](https://learn.microsoft.com/windows-hardware/drivers/install/device-instance-ids)
 
+### Windows OpenOCD 芯片与 Flash 复核（AUTO-18／XFER-07）
+
+按探针发现专项组装签名参考包 0.2.0。使用实际官方程序验证配置到达 `SWB_CONFIG_READY`，测试在 `init` 前退出。用签名包的本机 Host 入口复验普通客户端拒绝、安装 revision 冲突、选定探针缺席及来源撤销。固定输入覆盖 512 KiB 和 1 MiB 扇区几何、保护位、错误芯片或容量、重复与缺失读数。竞争相同探针应返回忙，工具退出后的候选位置改变应丢弃观察。
+
+实物使用具备有效 USB 唯一序列号的 ST-LINK/V2.1 和 STM32F40x/F41x 对应档案。先查询 `openocd adapters`，确认只连接一支匹配探针。再写入 `OpenOcdTargetParams` JSON，并运行 `serial-workbench-cli --profile <绝对目录> openocd target --params-json <参数> --json`。参数中 `probe` 是原扫描参数，`adapter` 是用户选定的原样扫描对象。复核芯片 ID、96 位 UID、Flash 容量、各扇区位置和已有保护状态。可用 USB 拔插、不同容量的板和双探针复验拒绝路径。记录调试连接期间设备状态及工具退出，区分配置探测、连接和有效芯片读数。 [STM32F407/F417 芯片文档](https://www.st.com/en/microcontrollers-microprocessors/stm32f407-417/documentation.html)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

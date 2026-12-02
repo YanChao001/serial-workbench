@@ -556,6 +556,7 @@ impl Host {
             if matches!(
                 action,
                 BuiltinAction::OpenOcdAdapters
+                    | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::UsbDfuTargets
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
@@ -576,6 +577,7 @@ impl Host {
                     | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::UsbDfuFlash
                     | BuiltinAction::OpenOcdAdapters
+                    | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::NodeMarketSearch
                     | BuiltinAction::NodeMarketInstall
             ) {
@@ -1078,6 +1080,7 @@ impl Host {
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::OpenOcdAdapters
+                    | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::StateScopes
                     | BuiltinAction::StateSnapshot
                     | BuiltinAction::StateSubscribe
@@ -1179,6 +1182,18 @@ impl Host {
                     manager
                         .open_ocd_adapters(&actor, &query.target, query.instance_epoch, params)
                         .map(QueryResult::OpenOcdAdapters)
+                })
+                .await
+            }
+            #[cfg(windows)]
+            BuiltinAction::OpenOcdTarget => {
+                let params: OpenOcdTargetParams = decode(&query.params)?;
+                let manager = self.inner.node_packages.clone();
+                let actor = actor.clone();
+                blocking(move || {
+                    manager
+                        .open_ocd_target(&actor, &query.target, query.instance_epoch, params)
+                        .map(QueryResult::OpenOcdTarget)
                 })
                 .await
             }

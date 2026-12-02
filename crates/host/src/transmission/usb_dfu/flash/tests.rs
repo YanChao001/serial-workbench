@@ -84,14 +84,14 @@ fn rejects_firmware_that_the_tool_could_treat_as_a_container() {
 fn retains_usb_lease_when_tool_exit_is_unknown() {
     let path = format!("usb-dfu-lease-test-{}", uuid::Uuid::new_v4());
     {
-        let mut lease = DeviceLease::acquire(&path).unwrap();
+        let mut lease = DeviceLease::acquire("UsbDfu", &path).unwrap();
         let error = lease
             .observe::<()>(|| Err(error("TOOL_EXIT_UNCONFIRMED", "Unknown exit")))
             .unwrap_err();
         assert_eq!(error.code, "TOOL_EXIT_UNCONFIRMED");
     }
     assert_eq!(
-        DeviceLease::acquire(&path).err().unwrap().code,
+        DeviceLease::acquire("UsbDfu", &path).err().unwrap().code,
         "DEVICE_BUSY"
     );
 }
@@ -446,7 +446,10 @@ list
         assert_eq!(busy.error.unwrap().code, "DEVICE_BUSY");
         let device_guard_path = &params.selection.target.path;
         assert_eq!(
-            DeviceLease::acquire(device_guard_path).err().unwrap().code,
+            DeviceLease::acquire("UsbDfu", device_guard_path)
+                .err()
+                .unwrap()
+                .code,
             "DEVICE_BUSY"
         );
         if mode == "cancel" {
@@ -495,7 +498,7 @@ list
 write
 "
         );
-        assert!(DeviceLease::acquire(device_guard_path).is_ok());
+        assert!(DeviceLease::acquire("UsbDfu", device_guard_path).is_ok());
         fs::remove_file(directory.join("started")).unwrap();
     }
     assert_eq!(

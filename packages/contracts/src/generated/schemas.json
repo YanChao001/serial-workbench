@@ -26069,6 +26069,71 @@
           "required": ["installRevision", "adapters", "inaccessible"],
           "type": "object"
         },
+        "OpenOcdFlashSector": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeProtected": {
+              "type": "boolean"
+            }
+          },
+          "required": ["address", "byteLength", "writeProtected"],
+          "type": "object"
+        },
+        "OpenOcdTargetResult": {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "$ref": "#/definitions/OpenOcdAdapter"
+            },
+            "deviceIdCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashStartAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "installRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "sectors": {
+              "items": {
+                "$ref": "#/definitions/OpenOcdFlashSector"
+              },
+              "type": "array"
+            },
+            "siliconUid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "installRevision",
+            "adapter",
+            "deviceIdCode",
+            "siliconUid",
+            "flashStartAddress",
+            "flashByteLength",
+            "sectors"
+          ],
+          "type": "object"
+        },
         "OpenParams": {
           "additionalProperties": false,
           "properties": {
@@ -26846,6 +26911,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/OpenOcdAdaptersResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "open_ocd_target",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/OpenOcdTargetResult"
                 }
               },
               "required": ["kind", "value"],
@@ -33173,6 +33252,9 @@
               "minimum": 0,
               "type": "integer"
             },
+            "targetProfile": {
+              "$ref": "#/definitions/NodeOpenOcdTargetProfile"
+            },
             "toolId": {
               "$ref": "#/definitions/Id"
             },
@@ -33184,6 +33266,26 @@
           },
           "required": ["id", "toolId", "vendorId", "productId"],
           "type": "object"
+        },
+        "NodeOpenOcdTargetProfile": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "family": {
+                  "const": "stm32f40x",
+                  "type": "string"
+                },
+                "flashSizeKib": {
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": ["family", "flashSizeKib"],
+              "type": "object"
+            }
+          ]
         },
         "NodePackageContributions": {
           "additionalProperties": false,
@@ -34295,6 +34397,9 @@
               "minimum": 0,
               "type": "integer"
             },
+            "targetProfile": {
+              "$ref": "#/definitions/NodeOpenOcdTargetProfile"
+            },
             "toolId": {
               "$ref": "#/definitions/Id"
             },
@@ -34306,6 +34411,26 @@
           },
           "required": ["id", "toolId", "vendorId", "productId"],
           "type": "object"
+        },
+        "NodeOpenOcdTargetProfile": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "family": {
+                  "const": "stm32f40x",
+                  "type": "string"
+                },
+                "flashSizeKib": {
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": ["family", "flashSizeKib"],
+              "type": "object"
+            }
+          ]
         },
         "NodePackageContributions": {
           "additionalProperties": false,
@@ -37117,6 +37242,211 @@
       },
       "required": ["installRevision", "adapters", "inaccessible"],
       "title": "OpenOcdAdaptersResult",
+      "type": "object"
+    },
+    "OpenOcdTargetParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "NodePackageId": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+          "type": "string"
+        },
+        "OpenOcdAdapter": {
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "locationPaths": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "productId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "vendorId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "vendorId",
+            "productId",
+            "instanceId",
+            "serialNumber",
+            "locationPaths"
+          ],
+          "type": "object"
+        },
+        "OpenOcdAdaptersParams": {
+          "additionalProperties": false,
+          "properties": {
+            "archiveSha256": {
+              "$ref": "#/definitions/Digest"
+            },
+            "expectedInstallRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "packageId": {
+              "$ref": "#/definitions/NodePackageId"
+            },
+            "probeId": {
+              "$ref": "#/definitions/Id"
+            },
+            "toolId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "packageId",
+            "expectedInstallRevision",
+            "archiveSha256",
+            "toolId",
+            "probeId"
+          ],
+          "type": "object"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "adapter": {
+          "$ref": "#/definitions/OpenOcdAdapter"
+        },
+        "probe": {
+          "$ref": "#/definitions/OpenOcdAdaptersParams"
+        }
+      },
+      "required": ["probe", "adapter"],
+      "title": "OpenOcdTargetParams",
+      "type": "object"
+    },
+    "OpenOcdTargetResult": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "OpenOcdAdapter": {
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "locationPaths": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "productId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "vendorId": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "vendorId",
+            "productId",
+            "instanceId",
+            "serialNumber",
+            "locationPaths"
+          ],
+          "type": "object"
+        },
+        "OpenOcdFlashSector": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeProtected": {
+              "type": "boolean"
+            }
+          },
+          "required": ["address", "byteLength", "writeProtected"],
+          "type": "object"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "adapter": {
+          "$ref": "#/definitions/OpenOcdAdapter"
+        },
+        "deviceIdCode": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flashByteLength": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flashStartAddress": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "installRevision": {
+          "$ref": "#/definitions/U64"
+        },
+        "sectors": {
+          "items": {
+            "$ref": "#/definitions/OpenOcdFlashSector"
+          },
+          "type": "array"
+        },
+        "siliconUid": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "installRevision",
+        "adapter",
+        "deviceIdCode",
+        "siliconUid",
+        "flashStartAddress",
+        "flashByteLength",
+        "sectors"
+      ],
+      "title": "OpenOcdTargetResult",
       "type": "object"
     },
     "OpenParams": {
@@ -53331,6 +53661,71 @@
           "required": ["installRevision", "adapters", "inaccessible"],
           "type": "object"
         },
+        "OpenOcdFlashSector": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeProtected": {
+              "type": "boolean"
+            }
+          },
+          "required": ["address", "byteLength", "writeProtected"],
+          "type": "object"
+        },
+        "OpenOcdTargetResult": {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "$ref": "#/definitions/OpenOcdAdapter"
+            },
+            "deviceIdCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashStartAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "installRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "sectors": {
+              "items": {
+                "$ref": "#/definitions/OpenOcdFlashSector"
+              },
+              "type": "array"
+            },
+            "siliconUid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "installRevision",
+            "adapter",
+            "deviceIdCode",
+            "siliconUid",
+            "flashStartAddress",
+            "flashByteLength",
+            "sectors"
+          ],
+          "type": "object"
+        },
         "OpenParams": {
           "additionalProperties": false,
           "properties": {
@@ -56740,6 +57135,20 @@
             },
             "value": {
               "$ref": "#/definitions/OpenOcdAdaptersResult"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "open_ocd_target",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/OpenOcdTargetResult"
             }
           },
           "required": ["kind", "value"],
@@ -67719,6 +68128,71 @@
           "required": ["installRevision", "adapters", "inaccessible"],
           "type": "object"
         },
+        "OpenOcdFlashSector": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeProtected": {
+              "type": "boolean"
+            }
+          },
+          "required": ["address", "byteLength", "writeProtected"],
+          "type": "object"
+        },
+        "OpenOcdTargetResult": {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "$ref": "#/definitions/OpenOcdAdapter"
+            },
+            "deviceIdCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashStartAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "installRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "sectors": {
+              "items": {
+                "$ref": "#/definitions/OpenOcdFlashSector"
+              },
+              "type": "array"
+            },
+            "siliconUid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "installRevision",
+            "adapter",
+            "deviceIdCode",
+            "siliconUid",
+            "flashStartAddress",
+            "flashByteLength",
+            "sectors"
+          ],
+          "type": "object"
+        },
         "OpenParams": {
           "additionalProperties": false,
           "properties": {
@@ -68449,6 +68923,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/OpenOcdAdaptersResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "open_ocd_target",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/OpenOcdTargetResult"
                 }
               },
               "required": ["kind", "value"],
@@ -78833,6 +79321,71 @@
           "required": ["installRevision", "adapters", "inaccessible"],
           "type": "object"
         },
+        "OpenOcdFlashSector": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeProtected": {
+              "type": "boolean"
+            }
+          },
+          "required": ["address", "byteLength", "writeProtected"],
+          "type": "object"
+        },
+        "OpenOcdTargetResult": {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "$ref": "#/definitions/OpenOcdAdapter"
+            },
+            "deviceIdCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashStartAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "installRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "sectors": {
+              "items": {
+                "$ref": "#/definitions/OpenOcdFlashSector"
+              },
+              "type": "array"
+            },
+            "siliconUid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "installRevision",
+            "adapter",
+            "deviceIdCode",
+            "siliconUid",
+            "flashStartAddress",
+            "flashByteLength",
+            "sectors"
+          ],
+          "type": "object"
+        },
         "OpenParams": {
           "additionalProperties": false,
           "properties": {
@@ -79563,6 +80116,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/OpenOcdAdaptersResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "open_ocd_target",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/OpenOcdTargetResult"
                 }
               },
               "required": ["kind", "value"],
@@ -96796,6 +97363,71 @@
           "required": ["installRevision", "adapters", "inaccessible"],
           "type": "object"
         },
+        "OpenOcdFlashSector": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "byteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "writeProtected": {
+              "type": "boolean"
+            }
+          },
+          "required": ["address", "byteLength", "writeProtected"],
+          "type": "object"
+        },
+        "OpenOcdTargetResult": {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "$ref": "#/definitions/OpenOcdAdapter"
+            },
+            "deviceIdCode": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashByteLength": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "flashStartAddress": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "installRevision": {
+              "$ref": "#/definitions/U64"
+            },
+            "sectors": {
+              "items": {
+                "$ref": "#/definitions/OpenOcdFlashSector"
+              },
+              "type": "array"
+            },
+            "siliconUid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "installRevision",
+            "adapter",
+            "deviceIdCode",
+            "siliconUid",
+            "flashStartAddress",
+            "flashByteLength",
+            "sectors"
+          ],
+          "type": "object"
+        },
         "OpenParams": {
           "additionalProperties": false,
           "properties": {
@@ -97573,6 +98205,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/OpenOcdAdaptersResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "open_ocd_target",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/OpenOcdTargetResult"
                 }
               },
               "required": ["kind", "value"],

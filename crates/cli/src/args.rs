@@ -16,6 +16,7 @@ Commands:
   query <actionId> --target-json <file> --params-json <file>
   dfu targets --params-json <file>
   openocd adapters --params-json <file>
+  openocd target --params-json <file>
   dfu register --firmware <path>
   dfu context --out <new-file>
   dfu flash --params-json <file> [--request-id <uuid> --request-context-json <file>]
@@ -64,6 +65,7 @@ pub enum Command {
     Catalog,
     MarketSearch(NodeMarketSearchParams),
     OpenOcdAdapters(OpenOcdAdaptersParams),
+    OpenOcdTarget(OpenOcdTargetParams),
     UsbDfuTargets(UsbDfuTargetsParams),
     UsbDfuRegister(PathBuf),
     UsbDfuFlash {
@@ -254,6 +256,10 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
         ["openocd", "adapters"] => {
             allowed(&options, &["--params-json"])?;
             Command::OpenOcdAdapters(file(&mut options, "--params-json")?)
+        }
+        ["openocd", "target"] => {
+            allowed(&options, &["--params-json"])?;
+            Command::OpenOcdTarget(file(&mut options, "--params-json")?)
         }
         ["dfu", "targets"] => {
             allowed(&options, &["--params-json"])?;
@@ -481,6 +487,7 @@ impl Command {
                 }
                 | Command::MarketSearch(_)
                 | Command::OpenOcdAdapters(_)
+                | Command::OpenOcdTarget(_)
                 | Command::UsbDfuTargets(_)
                 | Command::UsbDfuRegister(_)
                 | Command::UsbDfuFlash { .. }

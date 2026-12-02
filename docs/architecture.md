@@ -439,6 +439,12 @@ Windows 使用按 USB 完整拓扑路径命名的系统信号量，覆盖同设�
 
 OpenOCD 作为按需安装的签名工具包。Windows x64 Host 可监督官方 0.12.0 的 32 位程序。Host 核对安装 revision、摘要、当前执行信任及来源，暂存可执行文件与固定名称的已签名 DLL。发现只执行版本检查，并用 Windows PnP 读取当前 USB 探针。读取设备实例、USB 唯一序列号、物理位置与已启动状态。无法证明唯一性或位置的设备不进入候选。保留 Windows 给出的标识，后续启动需重新核对实际 USB 描述符、调试接口可打开性与目标 Flash。探针发现不打开目标调试接口，不初始化、复位或写入芯片。 [官方 OpenOCD 发布](https://github.com/openocd-org/openocd/releases/tag/v0.12.0) · [Windows PnP 枚举](https://learn.microsoft.com/windows-hardware/drivers/install/enumerating-installed-devices)
 
+### Windows OpenOCD 芯片与 Flash 复核（AUTO-18／XFER-07）
+
+目标复核使用本机操作者明确选择的探针和签名目标档案。Host 按规范化序列号持有跨 profile 的独占预留，启动前和工具确认退出后核对全部 PnP 位置与实例。OpenOCD 用固定 VID/PID 和序列号核对 USB 描述符，驱动取得接口后才连接 SWD。上游接受备用序列号匹配，因此初版只有一个同型号探针且无不可访问的同型号候选时才建立连接。确认工具停止之前保留预留，退出无法确认时由 Host 保持隔离。
+
+通用 STM32F4 脚本的连接事件会写调试寄存器。复核使用 Host 生成的固定 SWD 命令并关闭 GDB、Tcl 和 Telnet 监听。只读取 STM32F40x/F41x 的 IDCODE、Flash 容量、保护和 UID，标准调试连接仍可能改变调试控制器状态。根据厂商定义复算签名档案允许的扇区几何，拒绝无法读取、型号或容量不符及启用读保护的芯片。阶段验收包括实际官方工具的命令初始化、签名和权限检查、探针互斥、目标替换、输出故障及设备读数夹具。后续写入必须在该设备预留内重新验证当前芯片和范围。 [上游接口匹配](https://github.com/openocd-org/openocd/blob/v0.12.0/src/jtag/drivers/libusb_helper.c) · [STM32F40x/F41x 参考手册](https://www.st.com/en/microcontrollers-microprocessors/stm32f407-417/documentation.html)
+
 ### 通用受控工具交接
 
 本节定义 AUTO-18 和 XFER-07 的通用设计。Windows 首版调用使用上节的固定配方。新调用采用已验签清单提供的同目标配方，见[签名配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。
