@@ -236,6 +236,7 @@ pub enum BuiltinAction {
     SessionClose,
     ToolHandoff,
     SerialToolRecipes,
+    OpenOcdProfiles,
     OpenOcdAdapters,
     OpenOcdTarget,
     OpenOcdFlash,
@@ -264,7 +265,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 137] = [
+    pub const ALL: [Self; 138] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -376,6 +377,7 @@ impl BuiltinAction {
         Self::SessionClose,
         Self::ToolHandoff,
         Self::SerialToolRecipes,
+        Self::OpenOcdProfiles,
         Self::OpenOcdAdapters,
         Self::OpenOcdTarget,
         Self::OpenOcdFlash,
@@ -495,6 +497,7 @@ impl BuiltinAction {
             Self::SessionClose => "session.close",
             Self::ToolHandoff => "session.toolHandoff",
             Self::SerialToolRecipes => "session.toolRecipes",
+            Self::OpenOcdProfiles => "debug.openOcdProfiles",
             Self::OpenOcdAdapters => "debug.openOcdAdapters",
             Self::OpenOcdTarget => "debug.openOcdTarget",
             Self::OpenOcdFlash => "debug.openOcdFlash",
@@ -656,6 +659,7 @@ impl BuiltinAction {
                 | Self::FileRegister
                 | Self::ToolHandoff
                 | Self::SerialToolRecipes
+                | Self::OpenOcdProfiles
                 | Self::OpenOcdAdapters
                 | Self::OpenOcdTarget
                 | Self::OpenOcdFlash
@@ -792,6 +796,7 @@ impl BuiltinAction {
             | Self::TransferReadProgress
             | Self::ToolHandoff
             | Self::SerialToolRecipes
+            | Self::OpenOcdProfiles
             | Self::OpenOcdAdapters
             | Self::OpenOcdTarget
             | Self::UsbDfuTargets
@@ -1276,6 +1281,9 @@ impl BuiltinAction {
             }
             Self::SerialToolRecipes => {
                 ActionSpec::of_with_dialect::<EmptyParams, SerialToolRecipeList>(meta, dialect)
+            }
+            Self::OpenOcdProfiles => {
+                ActionSpec::of_with_dialect::<EmptyParams, OpenOcdProfileList>(meta, dialect)
             }
             Self::OpenOcdAdapters => ActionSpec::of_with_dialect::<
                 OpenOcdAdaptersParams,

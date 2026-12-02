@@ -2094,6 +2094,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         SerialToolRecipeList,
         UsbDfuProfileList,
         UsbDfuProfileSummary,
+        OpenOcdProfileList,
+        OpenOcdProfileSummary,
         OpenOcdAdaptersParams,
         OpenOcdAdaptersResult,
         OpenOcdTargetParams,

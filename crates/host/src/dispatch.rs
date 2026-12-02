@@ -555,7 +555,8 @@ impl Host {
             }
             if matches!(
                 action,
-                BuiltinAction::OpenOcdAdapters
+                BuiltinAction::OpenOcdProfiles
+                    | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::OpenOcdFlash
                     | BuiltinAction::UsbDfuTargets
@@ -578,6 +579,7 @@ impl Host {
                     | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::UsbDfuFlash
                     | BuiltinAction::OpenOcdFlash
+                    | BuiltinAction::OpenOcdProfiles
                     | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::NodeMarketSearch
@@ -1081,6 +1083,7 @@ impl Host {
                     | BuiltinAction::UsbDfuTargets
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
+                    | BuiltinAction::OpenOcdProfiles
                     | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::StateScopes
@@ -1174,6 +1177,15 @@ impl Host {
                     .serial_tool_recipes(actor, &query.target)
                     .await
                     .map(QueryResult::SerialToolRecipes)
+            }
+            #[cfg(windows)]
+            BuiltinAction::OpenOcdProfiles => {
+                let store = self.inner.store.clone();
+                blocking(move || {
+                    crate::node_packages::NodePackageInstaller::list_open_ocd_profiles(&store)
+                        .map(QueryResult::OpenOcdProfiles)
+                })
+                .await
             }
             #[cfg(windows)]
             BuiltinAction::OpenOcdAdapters => {

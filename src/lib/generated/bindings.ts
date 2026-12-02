@@ -232,6 +232,40 @@ export const commands = {
         params,
       }),
     ),
+  hostOpenOcdProfiles: (generation: U64, target: Target_Deserialize) =>
+    typedError<OpenOcdProfileList_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("host_open_ocd_profiles", { generation, target }),
+    ),
+  hostOpenOcdAdapters: (
+    generation: U64,
+    target: Target_Deserialize,
+    params: OpenOcdAdaptersParams,
+  ) =>
+    typedError<OpenOcdAdaptersResult, HostError_Serialize>(
+      __TAURI_INVOKE("host_open_ocd_adapters", { generation, target, params }),
+    ),
+  hostOpenOcdTarget: (
+    generation: U64,
+    target: Target_Deserialize,
+    params: OpenOcdTargetParams,
+  ) =>
+    typedError<OpenOcdTargetResult_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("host_open_ocd_target", { generation, target, params }),
+    ),
+  hostStartOpenOcd: (
+    generation: U64,
+    target: Target_Deserialize,
+    requestId: RequestId,
+    params: OpenOcdFlashParams_Deserialize,
+  ) =>
+    typedError<Operation_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("host_start_open_ocd", {
+        generation,
+        target,
+        requestId,
+        params,
+      }),
+    ),
   hostTakeoverSession: (
     generation: U64,
     target: Target_Deserialize,
@@ -4305,6 +4339,21 @@ export type NodeMetrics_Serialize = {
   peakWorkers: U64;
 };
 
+export type NodeOpenOcdTargetProfile =
+  NodeOpenOcdTargetProfile_Serialize | NodeOpenOcdTargetProfile_Deserialize;
+
+export type NodeOpenOcdTargetProfile_Deserialize = {
+  family: "stm32f40x";
+  flashSizeKib: number;
+  enableFlash?: boolean;
+};
+
+export type NodeOpenOcdTargetProfile_Serialize = {
+  family: "stm32f40x";
+  flashSizeKib: number;
+  enableFlash?: boolean;
+};
+
 export type NodePackageChangeResult =
   NodePackageChangeResult_Serialize | NodePackageChangeResult_Deserialize;
 
@@ -4697,6 +4746,19 @@ export type OpenOcdAdaptersResult = {
   inaccessible: boolean;
 };
 
+export type OpenOcdFlashParams =
+  OpenOcdFlashParams_Serialize | OpenOcdFlashParams_Deserialize;
+
+export type OpenOcdFlashParams_Deserialize = {
+  selection: OpenOcdFlashSelection;
+  sourceRef: ObjectRef_Deserialize;
+};
+
+export type OpenOcdFlashParams_Serialize = {
+  selection: OpenOcdFlashSelection;
+  sourceRef: ObjectRef_Serialize;
+};
+
 export type OpenOcdFlashResult =
   OpenOcdFlashResult_Serialize | OpenOcdFlashResult_Deserialize;
 
@@ -4742,6 +4804,38 @@ export type OpenOcdFlashSelection = {
   confirmedByteLength: number;
   confirmedEraseEnd: number;
   timeoutMs: DurationMs;
+};
+
+export type OpenOcdProfileList =
+  OpenOcdProfileList_Serialize | OpenOcdProfileList_Deserialize;
+
+export type OpenOcdProfileList_Deserialize = {
+  profiles: OpenOcdProfileSummary_Deserialize[];
+};
+
+export type OpenOcdProfileList_Serialize = {
+  profiles: OpenOcdProfileSummary_Serialize[];
+};
+
+export type OpenOcdProfileSummary =
+  OpenOcdProfileSummary_Serialize | OpenOcdProfileSummary_Deserialize;
+
+export type OpenOcdProfileSummary_Deserialize = {
+  probe: OpenOcdAdaptersParams;
+  profile: NodeOpenOcdTargetProfile_Deserialize;
+  displayName: string;
+  toolVersion: string;
+  source: Id;
+  licenses: string[];
+};
+
+export type OpenOcdProfileSummary_Serialize = {
+  probe: OpenOcdAdaptersParams;
+  profile: NodeOpenOcdTargetProfile_Serialize;
+  displayName: string;
+  toolVersion: string;
+  source: Id;
+  licenses: string[];
 };
 
 export type OpenOcdTargetParams = {
@@ -5047,6 +5141,7 @@ export type QueryResult_Deserialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "open_ocd_profiles"; value: OpenOcdProfileList_Deserialize }
   | { kind: "open_ocd_adapters"; value: OpenOcdAdaptersResult }
   | { kind: "open_ocd_target"; value: OpenOcdTargetResult_Deserialize }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
@@ -5121,6 +5216,7 @@ export type QueryResult_Serialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "open_ocd_profiles"; value: OpenOcdProfileList_Serialize }
   | { kind: "open_ocd_adapters"; value: OpenOcdAdaptersResult }
   | { kind: "open_ocd_target"; value: OpenOcdTargetResult_Serialize }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }

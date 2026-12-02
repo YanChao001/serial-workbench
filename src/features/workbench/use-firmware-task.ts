@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Operation,
+  OpenOcdFlashParams,
   Target,
   ToolHandoffParams,
   UsbDfuFlashParams,
@@ -9,10 +10,12 @@ import { nativeErrorCode } from "@/lib/native-error";
 import {
   hostFirmwareOperation,
   hostStartFirmware,
+  hostStartOpenOcd,
   hostStartUsbDfu,
 } from "@/lib/tauri";
 
 type FirmwareJob = {
+  kind: "serial" | "dfu" | "openocd";
   scope: string;
   generation: string;
   requestId: string;
@@ -110,11 +113,13 @@ export function useFirmwareTask(
     } & (
       | { kind: "serial"; params: ToolHandoffParams }
       | { kind: "dfu"; params: UsbDfuFlashParams }
+      | { kind: "openocd"; params: OpenOcdFlashParams }
     ),
   ) {
     if (!generation || admission.current || running(current)) return;
     const id = crypto.randomUUID();
     const submission: FirmwareJob = {
+      kind: input.kind,
       scope: hostScope,
       generation,
       requestId: id,
@@ -125,9 +130,11 @@ export function useFirmwareTask(
     admission.current = id;
     setJob(submission);
     try {
-      const operation = await (input.kind === "dfu"
-        ? hostStartUsbDfu(generation, input.target, id, input.params)
-        : hostStartFirmware(generation, input.target, id, input.params));
+      const operation = await (input.kind === "openocd"
+        ? hostStartOpenOcd(generation, input.target, id, input.params)
+        : input.kind === "dfu"
+          ? hostStartUsbDfu(generation, input.target, id, input.params)
+          : hostStartFirmware(generation, input.target, id, input.params));
       change(id, { operation });
       if (!active.has(operation.state))
         void refreshRef.current().catch(() => undefined);

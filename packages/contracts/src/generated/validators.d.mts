@@ -218,6 +218,8 @@ import type {
   OpenOcdFlashParams,
   OpenOcdFlashResult,
   OpenOcdFlashSelection,
+  OpenOcdProfileList,
+  OpenOcdProfileSummary,
   OpenOcdTargetParams,
   OpenOcdTargetResult,
   OpenParams,
@@ -988,6 +990,12 @@ export declare function validateOpenOcdFlashResult(
 export declare function validateOpenOcdFlashSelection(
   value: unknown,
 ): value is OpenOcdFlashSelection;
+export declare function validateOpenOcdProfileList(
+  value: unknown,
+): value is OpenOcdProfileList;
+export declare function validateOpenOcdProfileSummary(
+  value: unknown,
+): value is OpenOcdProfileSummary;
 export declare function validateOpenOcdTargetParams(
   value: unknown,
 ): value is OpenOcdTargetParams;

@@ -1,9 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import type {
   NodeUsbDfuFlashProfile,
   Target,
-  UsbDfuProfileList,
   UsbDfuProfileSummary,
   UsbDfuTarget,
   UsbDfuTargetsResult,
@@ -23,6 +21,7 @@ import { hostUsbDfuProfiles, hostUsbDfuTargets } from "@/lib/tauri";
 import {
   FirmwareConfirmation,
   FirmwareFilePicker,
+  FirmwareProfiles,
   formatFlashAddress,
   readFlashAddress,
   useFirmwareFile,
@@ -88,7 +87,6 @@ function labelOf(target: UsbDfuTarget) {
   );
 }
 
-type ProfileState = { value: UsbDfuProfileList } | { error: string };
 type ScanState =
   { waiting: true } | { value: UsbDfuTargetsResult } | { error: string };
 
@@ -103,113 +101,20 @@ export function UsbDfuForm({
   hostId: string;
   task: FirmwareTask;
 }) {
-  const id = useId();
-  const [revision, setRevision] = useState(0);
-  const [profiles, setProfiles] = useState<ProfileState>();
-  const [selected, setSelected] = useState("");
-  const host: Target = { hostId, kind: "host", id: hostId };
-
-  useEffect(() => {
-    let expired = false;
-    void hostUsbDfuProfiles(generation, { hostId, kind: "host", id: hostId })
-      .then((value) => {
-        if (!expired) setProfiles({ value });
-      })
-      .catch((error: unknown) => {
-        if (!expired)
-          setProfiles({ error: nativeErrorCode(error) ?? "INTERNAL" });
-      });
-    return () => {
-      expired = true;
-    };
-  }, [generation, hostId, revision]);
-
-  function reload() {
-    setProfiles(undefined);
-    setRevision((value) => value + 1);
-  }
-
-  if (!profiles) return <p role="status">{t("workbench.firmware.loading")}</p>;
-  if ("error" in profiles) {
-    const unsupported = [
-      "UNSUPPORTED_CAPABILITY",
-      "UNKNOWN_ACTION",
-      "ACTION_NOT_FOUND",
-    ].includes(profiles.error);
-    return (
-      <div className="grid justify-items-start gap-2">
-        <p role="status">
-          {t(
-            unsupported
-              ? "workbench.firmware.dfuUnavailable"
-              : "workbench.firmware.listFailed",
-          )}
-        </p>
-        {!unsupported && (
-          <Button type="button" variant="outline" size="sm" onClick={reload}>
-            {t("workbench.firmware.refresh")}
-          </Button>
-        )}
-      </div>
-    );
-  }
-
-  const list = profiles.value.profiles;
-  const current =
-    list.find((item) => item.probe.probeId === selected) ?? list[0];
-  if (!current)
-    return (
-      <div className="grid gap-2">
-        <p role="status">{t("workbench.firmware.dfuEmptyProfiles")}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link to="/plugins">{t("workbench.firmware.plugins")}</Link>
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={reload}>
-            {t("workbench.firmware.refresh")}
-          </Button>
-        </div>
-      </div>
-    );
-
   return (
-    <div className="grid min-w-0 gap-3">
-      <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="grid min-w-0 gap-1">
-          <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
-          <Select value={current.probe.probeId} onValueChange={setSelected}>
-            <SelectTrigger id={id} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {list.map((item) => (
-                <SelectItem key={item.probe.probeId} value={item.probe.probeId}>
-                  {item.displayName} {item.toolVersion}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={reload}
-          className="justify-self-start"
-        >
-          {t("workbench.firmware.refresh")}
-        </Button>
-      </div>
-      <p className="wrap-anywhere text-xs text-muted-foreground">
-        {current.probe.toolId} {current.toolVersion} · {current.source} ·{" "}
-        {current.licenses.join(", ")}
-      </p>
-      <UsbDfuSelection
-        key={JSON.stringify(current.probe)}
-        recipe={current}
-        {...{ t, generation, host, task }}
-      />
-    </div>
+    <FirmwareProfiles
+      {...{ t, generation, hostId }}
+      load={hostUsbDfuProfiles}
+      unavailable={t("workbench.firmware.dfuUnavailable")}
+      empty={t("workbench.firmware.dfuEmptyProfiles")}
+    >
+      {(recipe, host) => (
+        <UsbDfuSelection
+          key={JSON.stringify(recipe.probe)}
+          {...{ t, generation, host, recipe, task }}
+        />
+      )}
+    </FirmwareProfiles>
   );
 }
 
@@ -310,7 +215,7 @@ function UsbDfuSelection({
     ].includes(scan.error);
   return (
     <div className="grid min-w-0 gap-3">
-      <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_8.5rem]">
         <div className="grid min-w-0 gap-1">
           <label htmlFor={id}>{t("workbench.firmware.dfuTarget")}</label>
           <Select
@@ -338,8 +243,7 @@ function UsbDfuSelection({
         <Button
           type="button"
           variant="outline"
-          size="sm"
-          className="justify-self-start"
+          className="justify-self-start @sm:justify-self-stretch"
           disabled={scanning || stale || picking}
           onClick={() => void scanUsb()}
         >

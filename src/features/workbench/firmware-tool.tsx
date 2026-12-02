@@ -27,6 +27,7 @@ import {
   useFirmwareFile,
 } from "./firmware-fields";
 import { UsbDfuForm } from "./usb-dfu-form";
+import { OpenOcdForm } from "./openocd-form";
 import type { FirmwareTask } from "./use-firmware-task";
 
 export function firmwareRange(
@@ -68,15 +69,28 @@ export function FirmwareTool({
   eligible: boolean;
   task: FirmwareTask;
 }) {
-  const [choice, setChoice] = useState<"serial" | "dfu">();
+  const [choice, setChoice] = useState<"serial" | "dfu" | "openocd">();
   const job = task.job;
   const mode =
-    choice ?? (job?.target.kind === "host" || !eligible ? "dfu" : "serial");
+    choice ??
+    (job?.kind === "openocd"
+      ? "openocd"
+      : job?.target.kind === "host" || !eligible
+        ? "dfu"
+        : "serial");
   const operation = job?.operation;
   const dfu =
     operation?.result?.kind === "usb_dfu_flash"
       ? operation.result.value
       : undefined;
+  const openOcd =
+    operation?.result?.kind === "open_ocd_flash"
+      ? operation.result.value
+      : undefined;
+  const openOcdVerified =
+    operation?.state === "succeeded" &&
+    openOcd?.writeVerified &&
+    openOcd.deviceRevalidated;
   const progress =
     operation?.progress?.unit === "percent"
       ? operation.progress.completed
@@ -96,9 +110,10 @@ export function FirmwareTool({
       ? t("workbench.firmware.cancelled")
       : operation?.state === "unknown" ||
           result?.ownershipUnconfirmed ||
-          dfu?.ownershipUnconfirmed
+          dfu?.ownershipUnconfirmed ||
+          openOcd?.ownershipUnconfirmed
         ? t("workbench.firmware.unknown")
-        : result?.recipe?.writeVerified || dfu?.writeVerified
+        : result?.recipe?.writeVerified || dfu?.writeVerified || openOcdVerified
           ? t("workbench.firmware.verified")
           : job
             ? t("workbench.firmware.failed")
@@ -125,6 +140,24 @@ export function FirmwareTool({
                 !task.running && (
                   <p>{t("workbench.firmware.dfuReturnFailed")}</p>
                 )}
+              {openOcdVerified && (
+                <p>{t("workbench.firmware.openOcdReturned")}</p>
+              )}
+              {openOcd?.writeCompleted && !openOcdVerified && !task.running && (
+                <p>
+                  {t(
+                    openOcd.writeVerified
+                      ? "workbench.firmware.openOcdReturnFailed"
+                      : "workbench.firmware.openOcdReadbackFailed",
+                  )}
+                </p>
+              )}
+              {openOcd?.readbackSha256 && (
+                <p className="text-xs wrap-anywhere">
+                  {t("workbench.firmware.openOcdDigest")}{" "}
+                  <code>{openOcd.readbackSha256}</code>
+                </p>
+              )}
               {result?.recipe?.reopenErrorCode && (
                 <p>{t("workbench.firmware.returnFailed")}</p>
               )}
@@ -165,15 +198,22 @@ export function FirmwareTool({
             value={mode}
             aria-label={t("workbench.firmware.mode")}
             onValueChange={(value) => {
-              if (value === "serial" || value === "dfu") setChoice(value);
+              if (value === "serial" || value === "dfu" || value === "openocd")
+                setChoice(value);
             }}
           >
             <ToggleGroupItem value="serial">
               {t("workbench.firmware.serial")}
             </ToggleGroupItem>
             <ToggleGroupItem value="dfu">USB DFU</ToggleGroupItem>
+            <ToggleGroupItem value="openocd">OpenOCD</ToggleGroupItem>
           </ToggleGroup>
-          {mode === "dfu" && ready ? (
+          {mode === "openocd" && ready ? (
+            <OpenOcdForm
+              key={JSON.stringify([generation, hostId])}
+              {...{ t, generation, hostId, task }}
+            />
+          ) : mode === "dfu" && ready ? (
             <UsbDfuForm
               key={JSON.stringify([generation, hostId])}
               {...{ t, generation, hostId, task }}

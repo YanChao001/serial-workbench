@@ -1660,6 +1660,37 @@ export const en = {
   "workbench.firmware.dfuScanFailed": "USB scan failed. Scan again.",
   "workbench.firmware.dfuUnavailable":
     "USB DFU flashing is unavailable on this Host.",
+  "workbench.firmware.openOcdUnavailable":
+    "OpenOCD flashing requires a local Windows Host.",
+  "workbench.firmware.openOcdEmpty":
+    "No enabled, signed OpenOCD profile allows writing.",
+  "workbench.firmware.openOcdProbe": "Debug probe",
+  "workbench.firmware.openOcdSelect": "Choose a probe",
+  "workbench.firmware.openOcdScan": "Scan probes",
+  "workbench.firmware.openOcdScanning": "Scanning for debug probes…",
+  "workbench.firmware.openOcdAmbiguous":
+    "Connect just one accessible ST-LINK/V2.1 probe and scan again.",
+  "workbench.firmware.openOcdNoProbe":
+    "No ST-LINK/V2.1 found. Connect the probe and scan again.",
+  "workbench.firmware.openOcdInspecting": "Reading chip and Flash details…",
+  "workbench.firmware.openOcdStale":
+    "The profile or permissions changed. Refresh the profile and scan again.",
+  "workbench.firmware.openOcdInspectFailed":
+    "Could not read the chip. Check the connection to the board and scan again.",
+  "workbench.firmware.openOcdScanFailed":
+    "Could not scan for debug probes. Check the driver and connection, then try again.",
+  "workbench.firmware.openOcdChip": "Chip {id} · {size} KiB",
+  "workbench.firmware.openOcdInvalidRange":
+    "Start at an unprotected sector and make sure the file fits in consecutive unprotected sectors.",
+  "workbench.firmware.openOcdWarning":
+    "{device} ({location}) will halt chip {id} (UID {uid}), erase the range below and write the firmware. Start the chip manually afterward.",
+  "workbench.firmware.openOcdReturned":
+    "Probe revalidated. Start the chip manually.",
+  "workbench.firmware.openOcdReturnFailed":
+    "Readback matched. Check the probe before continuing.",
+  "workbench.firmware.openOcdReadbackFailed":
+    "Write completed. Readback verification failed or was interrupted.",
+  "workbench.firmware.openOcdDigest": "Readback SHA-256",
   "workbench.firmware.dfuEmptyProfiles":
     "Install and enable a trusted USB DFU recipe first.",
   "workbench.firmware.dfuAddress": "Start address",

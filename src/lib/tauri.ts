@@ -25,6 +25,12 @@ import type {
   Operation,
   SerialToolRecipeList,
   ToolHandoffParams,
+  OpenOcdProfileList,
+  OpenOcdAdaptersParams,
+  OpenOcdAdaptersResult,
+  OpenOcdTargetParams,
+  OpenOcdTargetResult,
+  OpenOcdFlashParams,
   UsbDfuFlashParams,
   UsbDfuProfileList,
   UsbDfuTargetsParams,
@@ -274,6 +280,81 @@ export async function hostStartUsbDfu(
   return parseHostOperation(
     await callHost((commands) =>
       commands.hostStartUsbDfu(generation, target, requestId, params),
+    ),
+  );
+}
+
+export async function hostOpenOcdProfiles(
+  generation: U64,
+  target: Target,
+): Promise<OpenOcdProfileList> {
+  const value = await callHost((commands) =>
+    commands.hostOpenOcdProfiles(generation, target),
+  );
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "open_ocd_profiles", value },
+  });
+  if (
+    !reply.ok ||
+    !("kind" in reply.result) ||
+    reply.result.kind !== "open_ocd_profiles"
+  )
+    throw new ContractValidationError();
+  return reply.result.value;
+}
+
+export async function hostOpenOcdAdapters(
+  generation: U64,
+  target: Target,
+  params: OpenOcdAdaptersParams,
+): Promise<OpenOcdAdaptersResult> {
+  const value = await callHost((commands) =>
+    commands.hostOpenOcdAdapters(generation, target, params),
+  );
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "open_ocd_adapters", value },
+  });
+  if (
+    !reply.ok ||
+    !("kind" in reply.result) ||
+    reply.result.kind !== "open_ocd_adapters"
+  )
+    throw new ContractValidationError();
+  return reply.result.value;
+}
+
+export async function hostOpenOcdTarget(
+  generation: U64,
+  target: Target,
+  params: OpenOcdTargetParams,
+): Promise<OpenOcdTargetResult> {
+  const value = await callHost((commands) =>
+    commands.hostOpenOcdTarget(generation, target, params),
+  );
+  const reply = parseReply({
+    ok: true,
+    result: { kind: "open_ocd_target", value },
+  });
+  if (
+    !reply.ok ||
+    !("kind" in reply.result) ||
+    reply.result.kind !== "open_ocd_target"
+  )
+    throw new ContractValidationError();
+  return reply.result.value;
+}
+
+export async function hostStartOpenOcd(
+  generation: U64,
+  target: Target,
+  requestId: string,
+  params: OpenOcdFlashParams,
+): Promise<Operation> {
+  return parseHostOperation(
+    await callHost((commands) =>
+      commands.hostStartOpenOcd(generation, target, requestId, params),
     ),
   );
 }
