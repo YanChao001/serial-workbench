@@ -36,8 +36,11 @@ install_linux_dependencies() {
   local packages=(build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libatomic1 patchelf)
   case "$mode" in
     rust) ;;
-    native)
+    native|native-fixture)
       packages+=(xvfb xauth dbus-x11 openbox xdotool x11-utils libx11-dev gdb libc6-dbg fonts-noto-cjk gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav)
+      if [[ "$mode" == native-fixture ]]; then
+        packages+=(at-spi2-core gir1.2-atspi-2.0 python3-gi)
+      fi
       ;;
     wayland)
       packages+=(xvfb xauth xdotool x11-xserver-utils dbus at-spi2-core libglib2.0-bin wayland-utils
@@ -49,7 +52,7 @@ install_linux_dependencies() {
         meson ninja-build gettext bubblewrap libfuse3-dev libjson-glib-dev
         libgstreamer-plugins-base1.0-dev libpipewire-0.3-dev)
       ;;
-    *) echo "Usage: bash scripts/ci-linux-deps.sh rust|native|wayland" >&2; return 2 ;;
+    *) echo "Usage: bash scripts/ci-linux-deps.sh rust|native|native-fixture|wayland" >&2; return 2 ;;
   esac
   prepare_linux_index "$apt_directory"
   echo "APT download started: $(date -u +%FT%TZ)"

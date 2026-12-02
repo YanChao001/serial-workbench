@@ -18,7 +18,41 @@ const nextDialog = async () => {};
 const cancelled = () =>
   byText("*[@role='status']", "File selection cancelled.", tool);
 const notice = (text) => byText("span", text, result);
+const platform = { win32: "windows", linux: "linux" }[process.platform];
+const selectFile =
+  platform === "linux" ? createGtkFilePicker() : selectWindowsFile;
 const failedFrame = "definition.protocol.expectedFrames[0].bytesBase64";
+
+function createGtkFilePicker() {
+  let owner;
+  const pid = Number(process.env.STARTER_E2E_APP_PID);
+  const xdo = async (...args) =>
+    (await execute("xdotool", args, { timeout: 3000 })).stdout.trim();
+  return async (element, action, path, suggested, activate = click) => {
+    assert.ok(Number.isSafeInteger(pid) && pid > 0);
+    if (owner === undefined) {
+      owner = await xdo("getactivewindow");
+      assert.equal(Number(await xdo("getwindowpid", owner)), pid);
+    }
+    const args = ["e2e/gtk-file-picker.py", String(pid), owner, action, path];
+    if (suggested) args.push(suggested);
+    const [{ stdout }] = await Promise.all([
+      execute("/usr/bin/python3", args, { timeout: 40000 }),
+      activate(element),
+    ]);
+    const evidence = JSON.parse(stdout);
+    assert.equal(evidence.applicationPid, pid);
+    assert.equal(String(evidence.owner), owner);
+    assert.equal(evidence.action, action);
+    assert.equal(evidence.path, path);
+    assert.ok(
+      evidence.returnedFocus ||
+        (["Folder", "OpenForSave"].includes(action) && evidence.openedNext),
+    );
+    if (action === "Replace") assert.equal(evidence.replaceConfirmed, true);
+    return evidence;
+  };
+}
 
 async function focused(button) {
   await button.waitForEnabled();
@@ -28,7 +62,7 @@ async function focused(button) {
   });
 }
 
-describe("Windows native offline recording fixture", () => {
+describe(platform + " native offline recording fixture", () => {
   it("creates, cancels, runs, and exports a signed fixture via system pickers", async () => {
     const recording = process.env.SWB_E2E_OFFLINE_RECORDING;
     assert.equal(basename(recording), "示例录制");
@@ -62,17 +96,13 @@ describe("Windows native offline recording fixture", () => {
     await draft.setValue(assertions);
 
     const pickers = {};
-    pickers.cancelSource = await selectWindowsFile(create, "Cancel", "");
+    pickers.cancelSource = await selectFile(create, "Cancel", "");
     await cancelled().waitForDisplayed();
     await focused(create);
     assert.equal(await draft.getValue(), assertions);
 
-    pickers.cancelCreateFolder = await selectWindowsFile(
-      create,
-      "Folder",
-      recording,
-    );
-    pickers.cancelCreateDestination = await selectWindowsFile(
+    pickers.cancelCreateFolder = await selectFile(create, "Folder", recording);
+    pickers.cancelCreateDestination = await selectFile(
       null,
       "Cancel",
       "",
@@ -84,8 +114,8 @@ describe("Windows native offline recording fixture", () => {
     assert.equal(await draft.getValue(), assertions);
     assert.equal(existsSync(original), false);
 
-    pickers.createFolder = await selectWindowsFile(create, "Folder", recording);
-    pickers.createDestination = await selectWindowsFile(
+    pickers.createFolder = await selectFile(create, "Folder", recording);
+    pickers.createDestination = await selectFile(
       null,
       "Save",
       original,
@@ -104,29 +134,29 @@ describe("Windows native offline recording fixture", () => {
     await click(byText("*[@role='radio']", "Fixture files", tool));
     const run = button("Open and run…");
     const exportCopy = button("Export a copy…");
-    pickers.cancelRun = await selectWindowsFile(run, "Cancel", "");
+    pickers.cancelRun = await selectFile(run, "Cancel", "");
     await cancelled().waitForDisplayed();
     await focused(run);
 
-    pickers.run = await selectWindowsFile(run, "Open", original);
+    pickers.run = await selectFile(run, "Open", original);
     await notice("Assertions passed").waitForDisplayed();
     await byText("span", "Frames 1", result).waitForDisplayed();
     await focused(run);
 
     fixture.definition.protocol.expectedFrames[0].bytesBase64 = "TksK";
     writeFileSync(failurePath, JSON.stringify(fixture), { flag: "wx" });
-    pickers.runFailure = await selectWindowsFile(run, "Open", failurePath);
+    pickers.runFailure = await selectFile(run, "Open", failurePath);
     await notice("Assertion failed").waitForDisplayed();
     await byText("code", failedFrame, result).waitForDisplayed();
     await byText("p", "Recording entry 3", result).waitForDisplayed();
     await focused(run);
 
-    pickers.cancelExportSource = await selectWindowsFile(
+    pickers.cancelExportSource = await selectFile(
       exportCopy,
       "OpenForSave",
       original,
     );
-    pickers.cancelExportDestination = await selectWindowsFile(
+    pickers.cancelExportDestination = await selectFile(
       null,
       "Cancel",
       "",
@@ -137,12 +167,12 @@ describe("Windows native offline recording fixture", () => {
     await focused(exportCopy);
     assert.equal(existsSync(copy), false);
 
-    pickers.exportSource = await selectWindowsFile(
+    pickers.exportSource = await selectFile(
       exportCopy,
       "OpenForSave",
       original,
     );
-    pickers.exportDestination = await selectWindowsFile(
+    pickers.exportDestination = await selectFile(
       null,
       "Save",
       copy,
@@ -156,12 +186,12 @@ describe("Windows native offline recording fixture", () => {
 
     const sentinel = join(directory, "已有 文件.json");
     writeFileSync(sentinel, "keep existing bytes", { flag: "wx" });
-    pickers.conflictSource = await selectWindowsFile(
+    pickers.conflictSource = await selectFile(
       exportCopy,
       "OpenForSave",
       original,
     );
-    pickers.conflictDestination = await selectWindowsFile(
+    pickers.conflictDestination = await selectFile(
       null,
       "Replace",
       sentinel,
@@ -203,7 +233,7 @@ describe("Windows native offline recording fixture", () => {
 
     const evidence = {
       candidate: process.env.GITHUB_SHA,
-      platform: "windows",
+      platform,
       recording: basename(recording),
       original: { name: createName, sha256: fileSha256(original) },
       copy: { name: copyName, sha256: fileSha256(copy) },

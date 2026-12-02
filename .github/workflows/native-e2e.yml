@@ -89,7 +89,7 @@ jobs:
       - name: 安装 Linux 桌面依赖
         if: runner.os == 'Linux'
         timeout-minutes: 12
-        run: bash scripts/ci-linux-deps.sh native
+        run: bash scripts/ci-linux-deps.sh ${{ inputs.offline_fixture_only && 'native-fixture' || 'native' }}
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 
@@ -156,6 +156,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "SWB_E2E_OFFLINE_RECORDING=$recording" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
+      - name: 封存 Linux 离线夹具验收录制
+        if: runner.os == 'Linux' && inputs.offline_fixture_only
+        shell: bash
+        env:
+          SWB_E2E_FIXTURE_TARGET: ${{ inputs.target }}
+        run: |
+          recording="$RUNNER_TEMP/示例录制"
+          cargo run --locked --target "$SWB_E2E_FIXTURE_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --example capture_fixture -- --offline-fixture "$recording"
+          echo "SWB_E2E_OFFLINE_RECORDING=$recording" >> "$GITHUB_ENV"
+
       - name: Windows 离线录制夹具真实文件选择器
         if: runner.os == 'Windows' && inputs.offline_fixture_only
         env:
@@ -199,11 +209,15 @@ jobs:
           SWB_E2E_X11_GLOBAL_SEND: "1"
           CHART_ONLY: ${{ inputs.chart_only }}
           X11_HIDPI: ${{ inputs.x11_hidpi }}
+          OFFLINE_FIXTURE_ONLY: ${{ inputs.offline_fixture_only }}
         run: |
           mkdir -p artifacts/e2e/crash
           sudo sysctl -w "kernel.core_pattern=$GITHUB_WORKSPACE/artifacts/e2e/crash/core.%p"
           ulimit -c unlimited
-          if [[ "$CHART_ONLY" == true ]]; then
+          if [[ "$OFFLINE_FIXTURE_ONLY" == true ]]; then
+            export SWB_E2E_GTK_NATIVE_PICKERS=1 GDK_BACKEND=x11 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge LANG=C.UTF-8
+            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-openbox.log 2>&1 & exec pnpm test:e2e --interactive --skip-build --offline-fixture'
+          elif [[ "$CHART_ONLY" == true ]]; then
             dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-openbox.log 2>&1 & pnpm test:e2e --interactive --skip-build --chart-automated'
           else
             export SWB_E2E_X11_GRAB_HELPER="$RUNNER_TEMP/serial-workbench-x11-grab"
@@ -237,7 +251,7 @@ jobs:
           binary="$(node --input-type=module -e 'import { readE2EBuild } from "./e2e/build.mjs"; process.stdout.write(readE2EBuild());')"
           shopt -s nullglob
           found=0
-          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log; do
+          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log; do
             pid="$(sed -n 's/.*owned-process-exit .* pid=\([0-9][0-9]*\)$/\1/p' "$native_log" | tail -n 1)"
             [[ "$pid" =~ ^[0-9]+$ ]] || continue
             core="artifacts/e2e/crash/core.$pid"

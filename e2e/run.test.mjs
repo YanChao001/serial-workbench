@@ -197,6 +197,35 @@ test("native picker automation refuses the local desktop before build or launch"
   assert.equal(result.stdout, "");
 });
 
+test("GTK picker automation refuses an unisolated display before build or launch", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./run.mjs", import.meta.url)),
+      "--interactive",
+      "--offline-fixture",
+    ],
+    {
+      env: {
+        ...process.env,
+        GITHUB_ACTIONS: "true",
+        SWB_E2E_WINDOWS_NATIVE_PICKERS: "",
+        SWB_E2E_GTK_NATIVE_PICKERS: "1",
+        GDK_BACKEND: "x11",
+        DISPLAY: "",
+        DBUS_SESSION_BUS_ADDRESS: "",
+      },
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15000,
+    },
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /isolated Linux CI desktop/);
+  assert.equal(result.stdout, "");
+});
+
 test("ordinary script checks skip native installer executables before probing tools, including CI", () => {
   const env = {
     ...process.env,

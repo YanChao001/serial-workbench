@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { buildE2E, readE2EBuildReceipt, root } from "./build.mjs";
 import {
   waitForSuiteHost,
@@ -130,9 +131,23 @@ try {
     throw new Error(
       "Firmware acceptance requires the isolated Windows native picker.",
     );
-  if (offlineFixture && !nativePickers)
+  const gtkPickers = process.env.SWB_E2E_GTK_NATIVE_PICKERS === "1";
+  if (
+    gtkPickers &&
+    (!offlineFixture ||
+      process.platform !== "linux" ||
+      process.env.GITHUB_ACTIONS !== "true" ||
+      process.env.GDK_BACKEND !== "x11" ||
+      !process.env.DISPLAY ||
+      !process.env.DBUS_SESSION_BUS_ADDRESS)
+  ) {
     throw new Error(
-      "Offline fixture acceptance requires the isolated Windows native picker.",
+      "GTK file picker automation requires the isolated Linux CI desktop.",
+    );
+  }
+  if (offlineFixture && !(nativePickers || gtkPickers))
+    throw new Error(
+      "Offline fixture acceptance requires an isolated native picker.",
     );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (
@@ -220,6 +235,22 @@ try {
   }
   if (offlineFixture)
     artifacts = mkdtempSync(join(artifacts, "offline-fixture-"));
+  if (gtkPickers) {
+    // Only this owned desktop has bookmarks for the two acceptance directories.
+    const config = join(dataRoot, "xdg-config");
+    const gtk = join(config, "gtk-3.0");
+    mkdirSync(gtk, { recursive: true });
+    writeFileSync(
+      join(gtk, "bookmarks"),
+      [
+        `${pathToFileURL(dirname(fixtureRecording)).href} Fixture recordings`,
+        `${pathToFileURL(artifacts).href} Fixture output`,
+        "",
+      ].join("\n"),
+      { flag: "wx" },
+    );
+    suiteEnv.XDG_CONFIG_HOME = config;
+  }
   if (browserTakeover)
     artifacts = mkdtempSync(join(artifacts, "browser-takeover-"));
   if (lan) artifacts = mkdtempSync(join(artifacts, "lan-desktop-"));

@@ -21,7 +21,7 @@ M1–M6 按需求依赖及各项适用平台推进。共享功能核对 Windows�
 | 恢复顺序                         | 当前状态                                                                                              | 接续和判定                                                                                          |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | 1. AUTO-18／XFER-07 共用烧录能力 | Windows 原生双签名包、esptool、AVRDUDE、BOSSA、USB DFU 和 OpenOCD 的工作台入口已有软件验收证据。      | OpenOCD 已完成 Windows 隔离原生取证。板卡、适用平台和市场签名分发待验，先接续可验证的首发核心链路。 |
-| 2. 首发核心链路                  | 已有 Host RPC、串口、工作区、录制与多入口证据。仍有部分功能和适用平台待软件复验。                     | T08 的 AUTO-19 已交付 CLI 与工作台，Windows 原生选择器已验。接续 Linux、macOS 和发行。              |
+| 2. 首发核心链路                  | 已有 Host RPC、串口、工作区、录制与多入口证据。仍有部分功能和适用平台待软件复验。                     | T08 的 AUTO-19 已交付 CLI 与工作台，Windows 和 Linux 原生选择器已验。接续 macOS 和发行。            |
 | 3. 按需扩展和发行                | 市场、TLS、学习模式、离线分析及文件传输各已有部分交付。部分硬件、隔离系统、时段及正式发布条件待具备。 | 按插件能力分批推进，保留器材、测试系统和签名条件。发行候选执行完整适用门禁。                        |
 
 AUTO-18／XFER-07 已取得 Windows x64 原生双签名包验收证据。修复工作台查询的 Host 代次，以及串口交还后原客户端的会话授权。工具成功、失败和取消后的新会话均可从工作台收发。正式烧录包、真板与市场分发继续按各自范围登记。 [交付 PR #172](https://github.com/YanChao001/serial-workbench/pull/172) · [原生专项产物](https://github.com/YanChao001/serial-workbench/actions/runs/46731795184/artifacts/15532784665) · [工作台烧录验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07) · [esptool 专项](./acceptance.md#windows-esptool-单固件烧录xfer-07) · [验收边界](#验收边界与未决问题)
@@ -52,7 +52,9 @@ Windows 隔离原生专项验证了 OpenOCD 的系统文件选择器、确认回
 
 工作台离线录制夹具已支持创建、运行和导出副本，沿用同包 CLI 执行器。Windows x64 核对真实 Host 进程和签名 Node 的中文文件名、覆盖保护和断言位置。无头英文浅色宽窗与中文暗色窄窗核对草稿、焦点、错误位置和长摘要。[交付 PR #186](https://github.com/YanChao001/serial-workbench/pull/186) · [宽窄草稿](./ui-design.md#离线录制夹具草稿auto-19) · [夹具专项](./acceptance.md#离线录制夹具auto-19)
 
-Windows x64 的工作台离线录制夹具已通过原生选择器专项。14 次对话框操作覆盖中文源目录、创建和导出、取消回焦，以及确认覆盖后的已有文件保护。错误帧定位到录制第 3 条，原文件和副本的 SHA-256 与两次 CLI 执行报告一致。Linux、macOS 和正式签名安装包继续按范围验收。 [交付 PR #187](https://github.com/YanChao001/serial-workbench/pull/187) · [Windows 专项收据](https://github.com/YanChao001/serial-workbench/actions/runs/46883741786/artifacts/15604717341)
+Windows x64 的工作台离线录制夹具已通过原生选择器专项。14 次对话框操作覆盖中文源目录、创建和导出、取消回焦，以及确认覆盖后的已有文件保护。错误帧定位到录制第 3 条，原文件和副本的 SHA-256 与两次 CLI 执行报告一致。[交付 PR #187](https://github.com/YanChao001/serial-workbench/pull/187) · [Windows 专项收据](https://github.com/YanChao001/serial-workbench/actions/runs/46883741786/artifacts/15604717341)
+
+Linux x64 已在 Ubuntu X11 隔离桌面通过 AUTO-19 的 14 次 GTK 系统对话框操作。从文件列表选择中文录制目录，核对取消回焦、已有文件保护与录制第 3 条的断言定位。Linux 与 Windows 的夹具文件摘要和完整离线 CLI 报告一致。macOS 和正式签名安装包继续验收。 [交付 PR #188](https://github.com/YanChao001/serial-workbench/pull/188) · [Linux 专项收据](https://github.com/YanChao001/serial-workbench/actions/runs/46893184988/artifacts/15611107041)
 
 账本的 `in-progress` 用于统计未完成验收的纳入项。排期时逐项记录是**待实现**、**待软件复验**，还是**待外部条件**，并写明已有证据、当前阻塞和可恢复的下一步。真实硬件和发行各自登记适用性；首次安排验收时核对不适用项。局部验收、跨平台通过与正式发行分别引用实际收据。
 
