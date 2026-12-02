@@ -62,10 +62,10 @@ def with_state(node, *states):
     return all(current.contains(state) for state in states)
 
 
-def visible_button(dialog, name):
+def visible_named(dialog, name, role=None):
     for control in descendants(dialog):
         if (
-            control.get_role() == Atspi.Role.PUSH_BUTTON
+            (role is None or control.get_role() == role)
             and (control.get_name() or "").lstrip("_") == name
             and with_state(control, Atspi.StateType.SHOWING, Atspi.StateType.ENABLED)
         ):
@@ -101,36 +101,75 @@ class Picker:
             return None
         return active, actual
 
-    def focus_entry(self, name, window, title):
-        if name is None:
-            self.key(window, "ctrl+l")
-
-        def find():
-            if self.active() != window:
-                return None
+    def controls(self, window, title):
+        if self.active() == window and self.owns(window):
             for dialog in self.dialogs():
-                if dialog.get_name() != title:
-                    continue
+                if dialog.get_name() == title:
+                    yield dialog
+
+    def control(self, window, title, name, role=None):
+        def find():
+            for dialog in self.controls(window, title):
+                found = visible_named(dialog, name, role)
+                if found is not None:
+                    return found
+            return None
+
+        return wait_for(f"the owned GTK control {name!r}", find)
+
+    def focus_entry(self, name, window, title):
+        def find():
+            for dialog in self.controls(window, title):
                 for control in descendants(dialog):
                     if not with_state(
                         control, Atspi.StateType.SHOWING, Atspi.StateType.EDITABLE
                     ):
                         continue
-                    if name is not None:
-                        text = control.get_text_iface()
-                        if text is None or text.get_text(0, -1) != name:
-                            continue
-                        if not with_state(control, Atspi.StateType.FOCUSED):
-                            component = control.get_component_iface()
-                            if component is not None:
-                                component.grab_focus()
-                            continue
-                    elif not with_state(control, Atspi.StateType.FOCUSED):
+                    text = control.get_text_iface()
+                    if text is None or text.get_text(0, -1) != name:
                         continue
-                    return control
+                    if with_state(control, Atspi.StateType.FOCUSED):
+                        return control
+                    component = control.get_component_iface()
+                    if component is not None:
+                        component.grab_focus()
             return None
 
-        return wait_for(f"the owned {title!r} path entry", find)
+        return wait_for(f"the owned {title!r} name entry", find)
+
+    def click(self, window, control):
+        component = control.get_component_iface()
+        if component is None:
+            raise RuntimeError("Could not get bounds for the owned GTK control")
+        rect = component.get_extents(Atspi.CoordType.SCREEN)
+        if self.active() != window or not self.owns(window) or rect.width <= 0 or rect.height <= 0:
+            raise RuntimeError("The owned GTK control is not clickable")
+        xdo("mousemove", str(rect.x + rect.width // 2), str(rect.y + rect.height // 2), "click", "1")
+
+    def select_row(self, window, title, filename):
+        role = Atspi.Role.TABLE_CELL
+        row = self.control(window, title, filename, role)
+        self.click(window, row)
+
+        def selected():
+            for dialog in self.controls(window, title):
+                cell = visible_named(dialog, filename, role)
+                if cell is not None and with_state(cell, Atspi.StateType.SELECTED):
+                    return cell
+            return None
+
+        wait_for(f"the selected GTK file row {filename!r}", selected)
+
+    def set_filename(self, window, title, suggested, filename):
+        entry = self.focus_entry(suggested, window, title)
+        editable = entry.get_editable_text_iface()
+        if editable is None or not editable.set_text_contents(filename):
+            raise RuntimeError("GTK did not accept the Unicode fixture filename")
+        text = entry.get_text_iface()
+        if text is None or not text.set_caret_offset(len(filename)):
+            raise RuntimeError("Could not position the cursor after the native chooser filename")
+        if text.get_text(0, -1) != filename:
+            raise RuntimeError("The native chooser returned a different fixture filename")
 
     def key(self, window, key):
         if self.active() != window or not self.owns(window):
@@ -138,17 +177,7 @@ class Picker:
         xdo("key", "--clearmodifiers", key)
 
     def accept(self, window, title, name):
-        def find():
-            if self.active() != window:
-                return None
-            for dialog in self.dialogs():
-                if dialog.get_name() == title:
-                    button = visible_button(dialog, name)
-                    if button is not None:
-                        return button
-            return None
-
-        button = wait_for(f"the owned GTK {name!r} button", find)
+        button = self.control(window, title, name, Atspi.Role.PUSH_BUTTON)
         self.invoke(window, button, name)
 
     def invoke(self, window, button, name):
@@ -168,7 +197,7 @@ class Picker:
         for dialog in self.dialogs():
             if not with_state(dialog, Atspi.StateType.SHOWING, Atspi.StateType.ACTIVE):
                 continue
-            button = visible_button(dialog, "Replace")
+            button = visible_named(dialog, "Replace", Atspi.Role.PUSH_BUTTON)
             if button is not None:
                 return active, button
         return None
@@ -190,42 +219,50 @@ class Picker:
         )
         print(f"Observed GTK {title!r} on X11 window {window}", file=sys.stderr)
         replaced = False
-        if action == "Cancel":
-            self.key(window, "Escape")
-            input_method, confirmation = "keyboard", "escape"
-        else:
-            entry = self.focus_entry(suggested, window, title)
-            editable = entry.get_editable_text_iface()
-            if editable is None or not editable.set_text_contents(path):
-                raise RuntimeError("GTK did not accept the Unicode fixture path")
-            text = entry.get_text_iface()
-            if text is None or not text.set_caret_offset(len(path)):
-                raise RuntimeError("Could not position the cursor after the native chooser path")
-            actual = text.get_text(0, -1)
-            if actual != path and not (action == "Folder" and actual == path + "/"):
-                raise RuntimeError("The native chooser returned a different fixture path")
-            accept = "Save" if suggested is not None else "Open"
-            self.accept(window, title, accept)
-            input_method, confirmation = "gtk-editable-text", accept.lower() + "-button"
-            if action == "Replace":
-                prompt, button = wait_for(
-                    "the owned GTK Replace prompt", lambda: self.replace_prompt(window)
-                )
-                self.invoke(prompt, button, "Replace")
-                replaced = True
-
+        bookmark = None
         try:
+            if action == "Cancel":
+                self.key(window, "Escape")
+                input_method, confirmation = "keyboard", "escape"
+            else:
+                filename = Path(path).name
+                bookmark = "Fixture recordings" if action == "Folder" else "Fixture output"
+                location = self.control(window, title, bookmark)
+                self.click(window, location)
+                if suggested is None:
+                    self.select_row(window, title, filename)
+                    accept = "Open"
+                    input_method = "gtk-file-list"
+                else:
+                    self.control(window, title, "candidate.json", Atspi.Role.TABLE_CELL)
+                    self.set_filename(window, title, suggested, filename)
+                    accept = "Save"
+                    input_method = "gtk-name-entry"
+                self.accept(window, title, accept)
+                confirmation = accept.lower() + "-button"
+                if action == "Replace":
+                    prompt, button = wait_for(
+                        "the owned GTK Replace prompt", lambda: self.replace_prompt(window)
+                    )
+                    self.invoke(prompt, button, "Replace")
+                    replaced = True
+
             returned, opened = wait_for(
                 "the GTK chooser to close with focus restored",
                 lambda: self.finished(window, action in ("Folder", "OpenForSave")),
             )
-        except RuntimeError as error:
-            active = self.active()
-            title = xdo("getwindowname", active, check=False) if active else ""
-            visible = xdo("search", "--onlyvisible", "--pid", self.pid, check=False)
-            raise RuntimeError(
-                f"{error}. Initial window {window}, active {active} {title!r}, owned visible {visible.splitlines()}"
-            ) from error
+        except RuntimeError:
+            current = self.active()
+            if self.owns(current):
+                current_title = xdo("getwindowname", current, check=False)
+                for dialog in self.controls(current, current_title):
+                    names = [
+                        (item.get_role_name(), item.get_name())
+                        for item in descendants(dialog)
+                        if item.get_name() and with_state(item, Atspi.StateType.SHOWING)
+                    ]
+                    print(f"Visible GTK controls: {names[:50]}", file=sys.stderr)
+            raise
         return {
             "action": action,
             "applicationPid": int(self.pid),
@@ -233,6 +270,7 @@ class Picker:
             "owner": int(self.owner),
             "path": path,
             "input": input_method,
+            "bookmark": bookmark,
             "confirmation": confirmation,
             "returnedFocus": returned,
             "openedNext": opened,

@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { buildE2E, readE2EBuildReceipt, root } from "./build.mjs";
 import {
   waitForSuiteHost,
@@ -234,6 +235,22 @@ try {
   }
   if (offlineFixture)
     artifacts = mkdtempSync(join(artifacts, "offline-fixture-"));
+  if (gtkPickers) {
+    // Only this owned desktop has bookmarks for the two acceptance directories.
+    const config = join(dataRoot, "xdg-config");
+    const gtk = join(config, "gtk-3.0");
+    mkdirSync(gtk, { recursive: true });
+    writeFileSync(
+      join(gtk, "bookmarks"),
+      [
+        `${pathToFileURL(dirname(fixtureRecording)).href} Fixture recordings`,
+        `${pathToFileURL(artifacts).href} Fixture output`,
+        "",
+      ].join("\n"),
+      { flag: "wx" },
+    );
+    suiteEnv.XDG_CONFIG_HOME = config;
+  }
   if (browserTakeover)
     artifacts = mkdtempSync(join(artifacts, "browser-takeover-"));
   if (lan) artifacts = mkdtempSync(join(artifacts, "lan-desktop-"));
