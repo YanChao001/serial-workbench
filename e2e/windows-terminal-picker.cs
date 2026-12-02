@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
+using System.Windows.Automation;
 using System.Windows.Forms;
 
 internal static class TerminalPickerWindow
@@ -81,6 +82,8 @@ internal static class TerminalPickerWindow
     [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
     private delegate bool EnumerateWindow(IntPtr window, IntPtr extra);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumerateWindow callback, IntPtr extra);
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, ExactSpelling = true)]
@@ -333,12 +336,8 @@ internal static class TerminalPickerWindow
         while (observation.Elapsed.TotalSeconds < 8)
         {
             IntPtr foreground = GetForegroundWindow();
-            if (action == "Replace" && !replaceConfirmed && foreground != dialog &&
-                BelongsTo(foreground, pid) && WindowClass(foreground) == "#32770" &&
-                GetWindow(foreground, OwnerWindow) == dialog)
-            {
-                replaceConfirmed = ClickDialogButton(foreground, pid, YesButtonId);
-            }
+            if (action == "Replace" && !replaceConfirmed && foreground != dialog)
+                replaceConfirmed = ConfirmOverwrite(foreground, dialog, owner, pid);
             bool returnedFocus = foreground == owner;
             bool openedNext = chained && foreground != dialog && BelongsTo(foreground, pid) &&
                 WindowClass(foreground) == "#32770" && GetWindow(foreground, OwnerWindow) == owner;
@@ -358,8 +357,9 @@ internal static class TerminalPickerWindow
         }
         IntPtr lastForeground = GetForegroundWindow();
         throw new InvalidOperationException(string.Format(
-            "The {0} dialog did not close with expected focus. dialogVisible={1}; ownerForeground={2}; dialogForeground={3}; foregroundClass={4}",
-            action, IsWindowVisible(dialog), lastForeground == owner, lastForeground == dialog, WindowClass(lastForeground)));
+            "The {0} dialog did not close with expected focus. dialogVisible={1}; ownerForeground={2}; dialogForeground={3}; foregroundClass={4}; caption={5}; ownerPidMatches={6}",
+            action, IsWindowVisible(dialog), lastForeground == owner, lastForeground == dialog,
+            WindowClass(lastForeground), WindowCaption(lastForeground), BelongsTo(GetWindow(lastForeground, OwnerWindow), pid)));
     }
 
     private static void PressKey(ushort key)
@@ -374,6 +374,55 @@ internal static class TerminalPickerWindow
         return BelongsTo(button, pid) && WindowClass(button) == "Button" &&
             IsWindowEnabled(button) && GetForegroundWindow() == dialog &&
             PostMessage(button, click, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private static string WindowCaption(IntPtr window)
+    {
+        var text = new StringBuilder(128);
+        return GetWindowText(window, text, text.Capacity) == 0 ? "" : text.ToString();
+    }
+
+    private static bool ConfirmOverwrite(IntPtr prompt, IntPtr dialog, IntPtr owner, uint pid)
+    {
+        if (!IsWindowVisible(dialog) || !BelongsTo(dialog, pid) || WindowClass(prompt) != "#32770" ||
+            !string.Equals(WindowCaption(prompt), "Confirm Save As", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // Windows can parent the secondary task dialog to the picker or directly to its app window.
+        IntPtr promptOwner = GetWindow(prompt, OwnerWindow);
+        if (promptOwner != dialog && (promptOwner != owner || !BelongsTo(prompt, pid)))
+            return false;
+
+        try
+        {
+            var choices = AutomationElement.FromHandle(prompt).FindAll(TreeScope.Descendants,
+                new AndCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                    new OrCondition(
+                        new PropertyCondition(AutomationElement.NameProperty, "Yes", PropertyConditionFlags.IgnoreCase),
+                        new PropertyCondition(AutomationElement.NameProperty, "&Yes", PropertyConditionFlags.IgnoreCase),
+                        new PropertyCondition(AutomationElement.NameProperty, "Replace", PropertyConditionFlags.IgnoreCase))));
+            foreach (AutomationElement choice in choices)
+            {
+                object invoke;
+                if (GetForegroundWindow() == prompt && choice.Current.IsEnabled && !choice.Current.IsOffscreen &&
+                    choice.TryGetCurrentPattern(InvokePattern.Pattern, out invoke))
+                {
+                    ((InvokePattern)invoke).Invoke();
+                    Console.Error.WriteLine("Invoked native overwrite confirmation");
+                    return true;
+                }
+            }
+        }
+        catch (ElementNotAvailableException)
+        {
+            return false;
+        }
+
+        // The classic confirmation exposes a normal Win32 button under IDYES.
+        uint promptPid;
+        GetWindowThreadProcessId(prompt, out promptPid);
+        return promptPid != 0 && ClickDialogButton(prompt, promptPid, YesButtonId);
     }
 
     private static bool IsAddressEdit(IntPtr dialog, IntPtr edit, uint pid)
