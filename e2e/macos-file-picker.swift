@@ -335,22 +335,29 @@ private final class Picker {
     func diagnostic() -> String {
         let windows = isForeground ? topLevel() : []
         let expectedName = path.isEmpty ? "" : URL(fileURLWithPath: path).lastPathComponent
-        let visible = windows.prefix(5).map { window in
+        var visible: [String] = []
+        for window in windows.prefix(5) {
             let nodes = walk(window, includingPanels: false)
-            let controls = nodes
+            let controls: [String] = nodes
                 .filter { ["AXButton", "AXTextField", "AXComboBox"].contains(role($0)) }
                 .prefix(24)
                 .map { role($0) + "=" + labels($0).joined(separator: "/") }
-            let matchingEntries = nodes.filter { !expectedName.isEmpty && labels($0).contains(expectedName) }
-                .prefix(4)
-                .map { item in
-                    let parentRole = relatedElement(item, "AXParent").map(role) ?? "unknown"
-                    return "\(role(item)) in \(parentRole), selected=\(isSelected(item))"
+            var matchingEntries: [String] = []
+            if !expectedName.isEmpty {
+                for item in nodes.filter({ labels($0).contains(expectedName) }).prefix(4) {
+                    let parent = relatedElement(item, "AXParent")
+                    let parentRole = parent.map(role) ?? "unknown"
+                    let selected = isSelected(item)
+                    matchingEntries.append("\(role(item)) in \(parentRole), selected=\(selected)")
                 }
-            return role(window) + " " + labels(window).joined(separator: "/")
-                + " [" + controls.joined(separator: ", ") + "]; matches: " + matchingEntries.joined(separator: " | ")
+            }
+            let title = labels(window).joined(separator: "/")
+            let controlsText = controls.joined(separator: ", ")
+            let matchesText = matchingEntries.joined(separator: " | ")
+            visible.append("\(role(window)) \(title) [\(controlsText)]; matches: \(matchesText)")
         }
-        return "Foreground owned: " + String(isForeground) + "; AX panels: " + visible.joined(separator: " | ")
+        let panelsText = visible.joined(separator: " | ")
+        return "Foreground owned: \(isForeground); AX panels: \(panelsText)"
     }
 }
 
