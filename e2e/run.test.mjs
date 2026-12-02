@@ -226,6 +226,33 @@ test("GTK picker automation refuses an unisolated display before build or launch
   assert.equal(result.stdout, "");
 });
 
+test("macOS picker automation refuses the local desktop before build or launch", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./run.mjs", import.meta.url)),
+      "--interactive",
+      "--offline-fixture",
+    ],
+    {
+      env: {
+        ...process.env,
+        GITHUB_ACTIONS: "",
+        SWB_E2E_WINDOWS_NATIVE_PICKERS: "",
+        SWB_E2E_GTK_NATIVE_PICKERS: "",
+        SWB_E2E_MACOS_NATIVE_PICKERS: "1",
+      },
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15000,
+    },
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /isolated macOS CI desktop/);
+  assert.equal(result.stdout, "");
+});
+
 test("ordinary script checks skip native installer executables before probing tools, including CI", () => {
   const env = {
     ...process.env,

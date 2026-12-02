@@ -18,9 +18,14 @@ const nextDialog = async () => {};
 const cancelled = () =>
   byText("*[@role='status']", "File selection cancelled.", tool);
 const notice = (text) => byText("span", text, result);
-const platform = { win32: "windows", linux: "linux" }[process.platform];
-const selectFile =
-  platform === "linux" ? createGtkFilePicker() : selectWindowsFile;
+const platform = { win32: "windows", linux: "linux", darwin: "macos" }[
+  process.platform
+];
+const selectFile = {
+  windows: selectWindowsFile,
+  linux: createGtkFilePicker(),
+  macos: selectMacFile,
+}[platform];
 const failedFrame = "definition.protocol.expectedFrames[0].bytesBase64";
 
 function createGtkFilePicker() {
@@ -52,6 +57,34 @@ function createGtkFilePicker() {
     if (action === "Replace") assert.equal(evidence.replaceConfirmed, true);
     return evidence;
   };
+}
+
+async function selectMacFile(
+  element,
+  action,
+  path,
+  suggested,
+  activate = click,
+) {
+  const pid = Number(process.env.STARTER_E2E_APP_PID);
+  assert.ok(Number.isSafeInteger(pid) && pid > 0);
+  const args = [String(pid), action, path];
+  if (suggested) args.push(suggested);
+  const [{ stdout }] = await Promise.all([
+    execute(process.env.SWB_E2E_MACOS_PICKER_BIN, args, { timeout: 45000 }),
+    activate(element),
+  ]);
+  const evidence = JSON.parse(stdout);
+  assert.equal(evidence.applicationPid, pid);
+  assert.equal(evidence.owner, pid);
+  assert.equal(evidence.action, action);
+  assert.equal(evidence.path, path);
+  assert.ok(
+    evidence.returnedFocus ||
+      (["Folder", "OpenForSave"].includes(action) && evidence.openedNext),
+  );
+  if (action === "Replace") assert.equal(evidence.replaceConfirmed, true);
+  return evidence;
 }
 
 async function focused(button) {
@@ -234,6 +267,7 @@ describe(platform + " native offline recording fixture", () => {
     const evidence = {
       candidate: process.env.GITHUB_SHA,
       platform,
+      architecture: process.arch,
       recording: basename(recording),
       original: { name: createName, sha256: fileSha256(original) },
       copy: { name: copyName, sha256: fileSha256(copy) },
