@@ -12,6 +12,11 @@ license = "Apache-2.0"
 [patch.crates-io]
 global-hotkey = { path = "third-party/global-hotkey" }
 
+# 日常检查与测试保留回溯行号，避免累积跨任务的增量产物。
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
 # 图片解码沿用现有优化，继续复用 src-tauri/target 缓存。
 [profile.dev.package.image]
 opt-level = 3

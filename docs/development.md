@@ -331,4 +331,15 @@ Windows portable 包含程序、组件和许可证，需要 WebView2，数据写
 
 例如运行 `pnpm clean:outputs --dry-run` 后，先核对 `.cache/dev-runtime/`、验收收据和版本归档。预览含需保留的文件时，直接选定可重建的闲置子目录处理，或先把需保留的证据留存到清理范围外。准确范围见 [clean-lib.mjs](../scripts/clean-lib.mjs)。自定义 target 先确认归属和占用。磁盘活跃时间长期接近 100% 时，在主工作区复用依赖和默认 target，顺序执行共享 target 的检查；日常先选相关无头检查或 `cargo check`。需要链接时按[测试指南](./testing.md#rust-与生成)准备资源。清理后核对目录与可用空间，额外 worktree 随[合入与清理](./conventions.md#合入与清理)收尾。
 
+默认 Cargo target 是 `src-tauri/target`。开发和测试共用只含文件名和行号的调试信息，默认关闭增量编译，未变化的 Cargo 产物仍可复用。连续修改 Rust 时可在当前终端为单次任务设置 `CARGO_INCREMENTAL=1`。需要在调试器里查看变量时，可临时设置 `CARGO_PROFILE_DEV_DEBUG=2`，调试测试时用 `CARGO_PROFILE_TEST_DEBUG=2`。
+
+Windows 上的系统临时目录通常在 C 盘。将仓库放到其他盘时，可从仓库根目录在当前 PowerShell 会话设置临时目录，再在同一终端执行构建和测试：
+
+```powershell
+$env:TEMP = [IO.Directory]::CreateDirectory((Join-Path (Get-Location).Path '.cache/local-temp')).FullName
+$env:TMP = $env:TEMP
+```
+
+独立验收必须使用额外 target 时，优先复用 `.cache/local-acceptance-target`。归档收据后核对该目录是否还需保留。旧的增量产物可在确认 Cargo 已退出后单独清理，例如默认 target 下的 `debug/incremental`。
+
 带 `-Force` 的检查与删除、修改、服务启停分开调用。遇到 blocked by policy，检查是否混用操作并核验实际结果，记录仍失败的命令和错误。
