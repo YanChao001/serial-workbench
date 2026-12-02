@@ -563,6 +563,17 @@ export function isTauri(): boolean {
   return "__TAURI_INTERNALS__" in window;
 }
 
+export type {
+  OfflineFixtureIntent,
+  OfflineFixtureOutcome,
+} from "./generated/bindings";
+
+export function offlineFixture(
+  intent: import("./generated/bindings").OfflineFixtureIntent,
+): Promise<import("./generated/bindings").OfflineFixtureOutcome | null> {
+  return callHost((commands) => commands.offlineFixture(intent));
+}
+
 /** 原生通过系统对话框保存；浏览器仅发起本地文件下载。取消保存不算成功。 */
 export async function saveTextExport(
   name: string,

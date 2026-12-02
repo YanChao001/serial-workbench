@@ -418,6 +418,7 @@ export function workbenchToolLabels(t: Translate) {
     calendarSchedule: t("calendar.title"),
     broadcastSend: t("broadcastSend.title"),
     replayTransmit: t("workbench.replayTransmit.title"),
+    offlineFixture: t("fixture.title"),
     commandSequence: t("commandSequence.title"),
     connectionSequence: t("connectionSequence.title"),
     testSuite: t("testSuite.title"),

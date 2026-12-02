@@ -125,6 +125,7 @@ const SessionTemplateTool = lazy(() => import("./session-template-tool"));
 const ConnectionSequenceTool = lazy(() => import("./connection-sequence-tool"));
 const BroadcastSendTool = lazy(() => import("./broadcast-send-tool"));
 const ReplayTransmitTool = lazy(() => import("./replay-transmit-tool"));
+const OfflineFixtureTool = lazy(() => import("./offline-fixture-tool"));
 const ExperimentPackageTool = lazy(async () => ({
   default: (await import("./experiment-package-tool")).ExperimentPackageTool,
 }));
@@ -540,6 +541,12 @@ export function WorkbenchTools({
           onRetryRecent={() => setRecentReload((value) => value + 1)}
         />
       </>
+    );
+  if (tool === "offlineFixture")
+    return (
+      <Suspense>
+        <OfflineFixtureTool />
+      </Suspense>
     );
   if (tool === "replayTransmit")
     return (
