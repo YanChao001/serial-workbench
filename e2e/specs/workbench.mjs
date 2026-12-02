@@ -26,7 +26,7 @@ import {
 
 const execute = promisify(execFile);
 
-async function openTool(name) {
+export async function openTool(name) {
   const direct = await $(
     ".workbench-connection button[aria-label=" + JSON.stringify(name) + "]",
   );

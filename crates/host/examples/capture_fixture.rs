@@ -1,4 +1,4 @@
-//! Explicit test-only writer fixture for the independent Node acceptance reader.
+//! Explicit test-only writer fixtures for the independent reader and offline workbench.
 //! Expected values are derived from input before any writer or parser is called.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -199,19 +199,48 @@ fn expected(source: &CaptureSource, records: &[CaptureRecord]) -> Result<Value> 
             "recordedMonoNs": (0..records.len()).map(|position| (position as u64 * 1_000_000_000).to_string()).collect::<Vec<_>>() }),
     )
 }
-fn output(args: impl IntoIterator<Item = OsString>) -> Result<PathBuf> {
-    let args: Vec<_> = args.into_iter().collect();
-    if args.len() != 2 || args[0] != "--output" {
-        return Err("Usage: capture_fixture --output <new-absolute-directory>".into());
+fn write_archive(
+    path: &std::path::Path,
+    source: CaptureSource,
+    entries: Vec<CaptureEntry>,
+    limits: CaptureLimits,
+) -> Result<()> {
+    let mut writer = checked(CaptureWriter::create(path, vec![source], limits))?;
+    for (index, entry) in entries.into_iter().enumerate() {
+        checked(writer.push(entry, (index as u64 + 1) * 1_000_000_000))?;
     }
-    let path = PathBuf::from(&args[1]);
-    if !path.is_absolute() || path.exists() {
+    checked(writer.finish())?;
+    Ok(())
+}
+
+fn write_offline_recording(output: &std::path::Path) -> Result<()> {
+    let entries = [
+        event(1, "tx_intent", json!({"operationId":"fixture-owner","bytesBase64":"AQID","byteStart":"0","byteEnd":"3"})),
+        event(2, "tx", json!({"operationId":"fixture-owner","sessionId":"fixture-session","sessionEpoch":"7",
+            "outcome":"accepted","bytesBase64":"AQID","byteStart":"0","byteEnd":"3",
+            "acceptedRanges":[{"start":"0","end":"3"}],"unknownRanges":[],"peerAcknowledged":false})),
+        event(3, "rx", json!({"bytesBase64":"T0sK","byteStart":"0","byteEnd":"3"})),
+    ]
+    .into_iter()
+    .map(|entry| checked(serde_json::from_value(entry)))
+    .collect::<Result<Vec<CaptureEntry>>>()?;
+    write_archive(output, source()?, entries, CaptureLimits::default())
+}
+
+fn run() -> Result<()> {
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if args.len() != 2 || (args[0] != "--output" && args[0] != "--offline-fixture") {
+        return Err(
+            "Usage: capture_fixture (--output | --offline-fixture) <new-absolute-directory>".into(),
+        );
+    }
+    let output = PathBuf::from(&args[1]);
+    if !output.is_absolute() || output.exists() {
         return Err("Fixture output must be a new absolute directory".into());
     }
-    Ok(path)
-}
-fn run() -> Result<()> {
-    let output = output(std::env::args_os().skip(1))?;
+    if args[0] == "--offline-fixture" {
+        return write_offline_recording(&output);
+    }
     let source = source()?;
     let records = input_records()?;
     // The complete oracle exists before the writer is constructed. Never derive
@@ -222,18 +251,15 @@ fn run() -> Result<()> {
         output.join("expected.json"),
         checked(serde_json::to_vec_pretty(&expected))?,
     ))?;
-    let mut writer = checked(CaptureWriter::create(
+    write_archive(
         &output.join("capture"),
-        vec![source],
+        source,
+        records.into_iter().map(|record| record.entry).collect(),
         CaptureLimits {
             volume_bytes: 2048,
             ..CaptureLimits::default()
         },
-    ))?;
-    for (index, record) in records.into_iter().enumerate() {
-        checked(writer.push(record.entry, (index as u64 + 1) * 1_000_000_000))?;
-    }
-    checked(writer.finish())?;
+    )?;
     println!(
         "Wrote fixed capture fixture with 8 input records; independent Node validation is still required"
     );

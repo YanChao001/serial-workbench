@@ -24,6 +24,9 @@ on:
       firmware_only:
         type: boolean
         default: false
+      offline_fixture_only:
+        type: boolean
+        default: false
       x11_hidpi:
         type: boolean
         default: false
@@ -48,14 +51,22 @@ jobs:
         run: |
           $picker = Join-Path $env:RUNNER_TEMP 'serial-workbench-terminal-picker.exe'
           Write-Output 'Compiling the native file dialog helper'
-          Add-Type -LiteralPath 'e2e/windows-terminal-picker.cs' -ReferencedAssemblies 'System.Web.Extensions.dll','System.Drawing.dll','System.Windows.Forms.dll' -OutputAssembly $picker -OutputType ConsoleApplication
+          Add-Type -AssemblyName 'UIAutomationClient','UIAutomationTypes'
+          $references = @(
+            'System.Web.Extensions.dll'
+            'System.Drawing.dll'
+            'System.Windows.Forms.dll'
+            [System.Windows.Automation.AutomationElement].Assembly.Location
+            [System.Windows.Automation.ControlType].Assembly.Location
+          )
+          Add-Type -LiteralPath 'e2e/windows-terminal-picker.cs' -ReferencedAssemblies $references -OutputAssembly $picker -OutputType ConsoleApplication
           & $picker --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "SWB_E2E_WINDOWS_PICKER_BIN=$picker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "SWB_E2E_GLOBAL_SEND_HELPER=$picker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: 构建 Windows 系统文件拖放源
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && !inputs.offline_fixture_only
         shell: powershell
         timeout-minutes: 2
         run: |
@@ -107,7 +118,7 @@ jobs:
         run: pnpm e2e:build ${{ inputs.firmware_only && '--firmware-fixture' || '--with-node-runtime' }}
 
       - name: 准备桌面验收用签名参考包
-        if: ${{ !inputs.firmware_only }}
+        if: ${{ !inputs.firmware_only && !inputs.offline_fixture_only }}
         shell: bash
         env:
           REFERENCES: ${{ inputs.chart_only && 'chart' || (inputs.chart_with_desktop && 'terminal chart' || 'terminal') }}
@@ -134,32 +145,49 @@ jobs:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
         run: pnpm test:e2e --interactive --skip-build --firmware
 
+      - name: 封存离线夹具验收录制
+        if: runner.os == 'Windows' && inputs.offline_fixture_only
+        shell: pwsh
+        env:
+          SWB_E2E_FIXTURE_TARGET: ${{ inputs.target }}
+        run: |
+          $recording = Join-Path $env:RUNNER_TEMP '示例录制'
+          cargo run --locked --target "$env:SWB_E2E_FIXTURE_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --example capture_fixture -- --offline-fixture "$recording"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "SWB_E2E_OFFLINE_RECORDING=$recording" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Windows 离线录制夹具真实文件选择器
+        if: runner.os == 'Windows' && inputs.offline_fixture_only
+        env:
+          SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
+        run: pnpm test:e2e --interactive --skip-build --offline-fixture
+
       - name: 桌面 E2E（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && !(runner.os == 'Windows' && inputs.windows_reference_only)
+        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && !inputs.offline_fixture_only && !(runner.os == 'Windows' && inputs.windows_reference_only)
         run: pnpm test:e2e --interactive --skip-build
 
       - name: 桌面配对与浏览器接管（Windows）
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && !inputs.offline_fixture_only
         run: |
           pnpm exec playwright install --only-shell chromium
           pnpm test:e2e --interactive --skip-build --browser-takeover
 
       - name: 双 Host 串口共享与接管（Windows）
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && !inputs.offline_fixture_only
         run: pnpm test:e2e --interactive --skip-build --lan
 
       - name: 签名终端与文件选择夹具（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && !(runner.os == 'Windows' && inputs.native_file_dialogs)
+        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && !inputs.offline_fixture_only && !(runner.os == 'Windows' && inputs.native_file_dialogs)
         run: pnpm test:e2e --interactive --skip-build --terminal-automated
 
       - name: Windows 实际文件对话框与焦点
-        if: runner.os == 'Windows' && inputs.native_file_dialogs && !inputs.chart_only && !inputs.firmware_only
+        if: runner.os == 'Windows' && inputs.native_file_dialogs && !inputs.chart_only && !inputs.firmware_only && !inputs.offline_fixture_only
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
         run: pnpm test:e2e --interactive --skip-build --terminal-automated
 
       - name: 签名图表实际窗口（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.firmware_only && (inputs.chart_only || inputs.chart_with_desktop)
+        if: runner.os != 'Linux' && !inputs.firmware_only && !inputs.offline_fixture_only && (inputs.chart_only || inputs.chart_with_desktop)
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ runner.os == 'Windows' && inputs.native_file_dialogs && '1' || '0' }}
         run: pnpm test:e2e --interactive --skip-build --chart-automated
@@ -192,7 +220,7 @@ jobs:
           fi
 
       - name: 核对系统文件拖放收据
-        if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only }}
+        if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && !inputs.offline_fixture_only }}
         run: >-
           node -e 'const platform = {linux:"x11", win32:"windows", darwin:"macos"}[process.platform];
           const receipt = require("./artifacts/e2e/fresh/" + platform + "-file-drop-receipt.json");

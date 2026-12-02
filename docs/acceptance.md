@@ -811,7 +811,9 @@ cargo test --locked -p serial-workbench-host --test capture_api_host mapped_capt
 cargo test --locked -p serial-workbench --lib fixture_commands::tests::offline_fixture_native_worker_creates_exports_and_reports_failures -- --ignored --exact --test-threads=1
 ```
 
-真实桌面验收用独立环境打开工作台。以系统选择器创建或取消，核对中文路径、新文件保护、文件保存后用 CLI 重跑，以及临时结果返回焦点。工作台实际系统选择器、其他适用平台和发行签名安装包各自留收据。 [夹具用法](./development.md#离线录制夹具)
+真实桌面验收用独立环境打开工作台。Windows x64 定向运行「里程碑检查」，开启 `native_preflight` 并选择 `windows-offline-fixture`。该作业用 Host 写入器封存合成录制，通过真实系统选择器在中文路径创建、运行及导出签名分帧夹具。核对取消后保留草稿并回焦、已有文件未覆盖、错误帧定位到原始序号，以及导出副本和原件的 CLI 结果逐字节一致。候选摘要、原生对话框动作和执行报告见产物中的 `native-offline-fixture.json`。其他适用平台和发行签名安装包各自留收据。 [夹具用法](./development.md#离线录制夹具)
+
+Windows x64 候选 `66195cb370fadd1b62028e112c7f6ba8dda5d6ba` 通过隔离 Runner 的原生专项。收据核对源目录「示例录制」、14 次对话框操作、断言失败的录制第 3 条及已有文件内容。中文原件和副本摘要同为 `752188a936df91e7606fefc03cfe70bd48d3ff4434f2755f4c019b8e2266eac7`。同包 CLI 用 Node 26.13.0 比较一帧，虚拟终点为 1010 ns，两次报告一致且未创建配置目录。 [定向运行](https://github.com/YanChao001/serial-workbench/actions/runs/46883741786) · [原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/46883741786/artifacts/15604717341)
 
 ### 发送式回放保护（LOG-14）
 

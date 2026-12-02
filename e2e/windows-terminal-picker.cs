@@ -9,12 +9,14 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
+using System.Windows.Automation;
 using System.Windows.Forms;
 
 internal static class TerminalPickerWindow
 {
     private const uint OwnerWindow = 4;
     private const int ConfirmButtonId = 1;
+    private const int YesButtonId = 6;
     private const uint KeyUp = 2;
     private const uint Unicode = 4;
 
@@ -66,6 +68,7 @@ internal static class TerminalPickerWindow
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out WindowRect rect);
     [DllImport("user32.dll")] private static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint relation);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr param, IntPtr value);
     [DllImport("user32.dll")] private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
@@ -79,6 +82,8 @@ internal static class TerminalPickerWindow
     [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
     private delegate bool EnumerateWindow(IntPtr window, IntPtr extra);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumerateWindow callback, IntPtr extra);
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, ExactSpelling = true)]
@@ -94,7 +99,9 @@ internal static class TerminalPickerWindow
                 if (!MatchesSuggestedFileName("chart.svg", "chart.svg") ||
                     !MatchesSuggestedFileName("chart", "chart.svg") ||
                     MatchesSuggestedFileName("other.svg", "chart.svg") ||
-                    !MatchesSuggestedFileName("20261121T051200Z_Virtual_0123456789ab.swb", null))
+                    !MatchesSuggestedFileName("20261121T051200Z_Virtual_0123456789ab.swb", null) ||
+                    !SameFolderAddress(@"D:\\Example\\", @"d:\\example") ||
+                    SameFolderAddress(@"D:\\Example", @"D:\\Other"))
                     throw new InvalidOperationException("The expected native save filenames were not recognized.");
                 WriteReceipt(new { ready = true });
                 return 0;
@@ -118,10 +125,16 @@ internal static class TerminalPickerWindow
                 DriveZoom(pid, new IntPtr(handle), args);
                 return 0;
             }
-            if ((args.Length != 3 && args.Length != 4) || !uint.TryParse(args[0], out pid) || pid == 0 ||
-                (args[1] != "Open" && args[1] != "Save") || !Path.IsPathRooted(args[2]) ||
-                (args.Length == 4 && (args[1] != "Save" || args[3].Length == 0 || Path.GetFileName(args[3]) != args[3])))
-                throw new ArgumentException("Expected application PID, Open or Save, an absolute fixture path, and an optional suggested save filename.");
+            if ((args.Length != 3 && args.Length != 4) || !uint.TryParse(args[0], out pid) || pid == 0)
+                throw new ArgumentException("Expected an owned application PID and a dialog action.");
+            string action = args[1];
+            bool save = action == "Save" || action == "Replace";
+            if ((action != "Open" && action != "OpenForSave" && action != "Folder" && !save && action != "Cancel") ||
+                (action == "Cancel" ? args[2].Length != 0 : !Path.IsPathRooted(args[2])) ||
+                (action == "Folder" && !Directory.Exists(args[2])) ||
+                (action == "Replace" && !File.Exists(args[2])) ||
+                (args.Length == 4 && (!save || args[3].Length == 0 || Path.GetFileName(args[3]) != args[3])))
+                throw new ArgumentException("Expected Open, OpenForSave, Folder, Save, Replace, or Cancel with the corresponding fixture path.");
 
             Drive(pid, args[1], args[2], args.Length == 4 ? args[3] : null);
             return 0;
@@ -287,7 +300,8 @@ internal static class TerminalPickerWindow
 
     private static void Drive(uint pid, string action, string path, string suggestedFileName)
     {
-        bool save = action == "Save";
+        bool save = action == "Save" || action == "Replace";
+        bool chained = action == "Folder" || action == "OpenForSave";
         var observation = Stopwatch.StartNew();
         Console.Error.WriteLine("Waiting for the owned native " + action + " dialog");
         IntPtr owner = IntPtr.Zero;
@@ -310,6 +324,184 @@ internal static class TerminalPickerWindow
             throw new InvalidOperationException("No foreground " + action + " file dialog owned by application " + pid);
         Console.Error.WriteLine("Found owned native " + action + " dialog");
 
+        bool replaceConfirmed = false;
+        if (action == "Cancel")
+            PressKey(0x1B);
+        else if (action == "Folder")
+            NavigateAndSelectFolder(dialog, owner, pid, path);
+        else
+            EnterAndConfirm(dialog, owner, pid, action, path, save, suggestedFileName);
+
+        observation.Restart();
+        while (observation.Elapsed.TotalSeconds < 8)
+        {
+            IntPtr foreground = GetForegroundWindow();
+            if (action == "Replace" && !replaceConfirmed && foreground != dialog)
+                replaceConfirmed = ConfirmOverwrite(foreground, dialog, owner, pid);
+            bool returnedFocus = foreground == owner;
+            bool openedNext = chained && foreground != dialog && BelongsTo(foreground, pid) &&
+                WindowClass(foreground) == "#32770" && GetWindow(foreground, OwnerWindow) == owner;
+            if (!IsWindowVisible(dialog) && (returnedFocus || openedNext))
+            {
+                if (action == "Replace" && !replaceConfirmed)
+                    throw new InvalidOperationException("The owned overwrite confirmation was not observed.");
+                WriteReceipt(new {
+                    action, applicationPid = pid, dialog = dialog.ToInt64(), owner = owner.ToInt64(), path,
+                    input = action == "Folder" ? "address-bar" : "keyboard",
+                    confirmation = action == "Folder" ? "select-folder" : (action == "Cancel" ? "escape" : "enter"),
+                    returnedFocus, openedNext, replaceConfirmed,
+                });
+                return;
+            }
+            Thread.Sleep(50);
+        }
+        IntPtr lastForeground = GetForegroundWindow();
+        throw new InvalidOperationException(string.Format(
+            "The {0} dialog did not close with expected focus. dialogVisible={1}; ownerForeground={2}; dialogForeground={3}; foregroundClass={4}; caption={5}; ownerPidMatches={6}",
+            action, IsWindowVisible(dialog), lastForeground == owner, lastForeground == dialog,
+            WindowClass(lastForeground), WindowCaption(lastForeground), BelongsTo(GetWindow(lastForeground, OwnerWindow), pid)));
+    }
+
+    private static void PressKey(ushort key)
+    {
+        SendKeys(new[] { Key(key, 0, 0), Key(key, 0, KeyUp) });
+    }
+
+    private static bool ClickDialogButton(IntPtr dialog, uint pid, int buttonId)
+    {
+        const uint click = 0x00F5;
+        IntPtr button = GetDlgItem(dialog, buttonId);
+        return BelongsTo(button, pid) && WindowClass(button) == "Button" &&
+            IsWindowEnabled(button) && GetForegroundWindow() == dialog &&
+            PostMessage(button, click, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private static string WindowCaption(IntPtr window)
+    {
+        var text = new StringBuilder(128);
+        return GetWindowText(window, text, text.Capacity) == 0 ? "" : text.ToString();
+    }
+
+    private static bool ConfirmOverwrite(IntPtr prompt, IntPtr dialog, IntPtr owner, uint pid)
+    {
+        if (!IsWindowVisible(dialog) || !BelongsTo(dialog, pid) || WindowClass(prompt) != "#32770" ||
+            !string.Equals(WindowCaption(prompt), "Confirm Save As", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // Windows can parent the secondary task dialog to the picker or directly to its app window.
+        IntPtr promptOwner = GetWindow(prompt, OwnerWindow);
+        if (promptOwner != dialog && (promptOwner != owner || !BelongsTo(prompt, pid)))
+            return false;
+
+        try
+        {
+            var choices = AutomationElement.FromHandle(prompt).FindAll(TreeScope.Descendants,
+                new AndCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                    new OrCondition(
+                        new PropertyCondition(AutomationElement.NameProperty, "Yes", PropertyConditionFlags.IgnoreCase),
+                        new PropertyCondition(AutomationElement.NameProperty, "&Yes", PropertyConditionFlags.IgnoreCase),
+                        new PropertyCondition(AutomationElement.NameProperty, "Replace", PropertyConditionFlags.IgnoreCase))));
+            foreach (AutomationElement choice in choices)
+            {
+                object invoke;
+                if (GetForegroundWindow() == prompt && choice.Current.IsEnabled && !choice.Current.IsOffscreen &&
+                    choice.TryGetCurrentPattern(InvokePattern.Pattern, out invoke))
+                {
+                    ((InvokePattern)invoke).Invoke();
+                    Console.Error.WriteLine("Invoked native overwrite confirmation");
+                    return true;
+                }
+            }
+        }
+        catch (ElementNotAvailableException)
+        {
+            return false;
+        }
+
+        // The classic confirmation exposes a normal Win32 button under IDYES.
+        uint promptPid;
+        GetWindowThreadProcessId(prompt, out promptPid);
+        return promptPid != 0 && ClickDialogButton(prompt, promptPid, YesButtonId);
+    }
+
+    private static bool IsAddressEdit(IntPtr dialog, IntPtr edit, uint pid)
+    {
+        return BelongsTo(edit, pid) && IsChild(dialog, edit) &&
+            WindowClass(edit) == "Edit" && !IsFileNameEdit(dialog, edit, pid);
+    }
+
+    private static IntPtr FocusFolderAddress(IntPtr dialog, IntPtr owner, uint pid)
+    {
+        if (GetForegroundWindow() != dialog || GetWindow(dialog, OwnerWindow) != owner)
+            throw new InvalidOperationException("The owned folder dialog lost foreground focus.");
+        const ushort alt = 0x12;
+        SendKeys(new[] { Key(alt, 0, 0), Key('D', 0, 0), Key('D', 0, KeyUp), Key(alt, 0, KeyUp) });
+        var wait = Stopwatch.StartNew();
+        while (wait.Elapsed.TotalSeconds < 3 && GetForegroundWindow() == dialog)
+        {
+            IntPtr edit = FocusedControl(dialog);
+            if (IsAddressEdit(dialog, edit, pid)) return edit;
+            Thread.Sleep(50);
+        }
+        throw new InvalidOperationException("The native folder address did not receive focus. Controls: " +
+            NativeInputControls(dialog, pid));
+    }
+
+    private static void NavigateAndSelectFolder(IntPtr dialog, IntPtr owner, uint pid, string path)
+    {
+        IntPtr address = FocusFolderAddress(dialog, owner, pid);
+        if (!SameFolderAddress(ReadFileName(address, 32768), path))
+        {
+            SendKeys(ReplaceTextKeys(path));
+            var entry = Stopwatch.StartNew();
+            bool received = false;
+            while (entry.Elapsed.TotalSeconds < 3 && GetWindow(dialog, OwnerWindow) == owner)
+            {
+                address = FocusedControl(dialog);
+                if (!IsAddressEdit(dialog, address, pid)) break;
+                if (SameFolderAddress(ReadFileName(address, 32768), path))
+                {
+                    received = true;
+                    break;
+                }
+                Thread.Sleep(50);
+            }
+            if (!received)
+                throw new InvalidOperationException("The native folder address did not receive the typed path.");
+            PressKey(0x0D);
+
+            var navigation = Stopwatch.StartNew();
+            while (navigation.Elapsed.TotalSeconds < 4 &&
+                IsAddressEdit(dialog, FocusedControl(dialog), pid))
+                Thread.Sleep(50);
+            if (IsAddressEdit(dialog, FocusedControl(dialog), pid))
+                throw new InvalidOperationException("The folder dialog did not leave address entry after navigation.");
+            address = FocusFolderAddress(dialog, owner, pid);
+        }
+        if (!SameFolderAddress(ReadFileName(address, 32768), path))
+            throw new InvalidOperationException("The native picker did not navigate to the selected folder.");
+        Console.Error.WriteLine("Verified native folder address after navigation");
+
+        // Leave address editing so IDOK selects the current folder instead of committing address text.
+        PressKey(0x1B);
+        var focus = Stopwatch.StartNew();
+        while (focus.Elapsed.TotalSeconds < 2 && IsAddressEdit(dialog, FocusedControl(dialog), pid))
+            Thread.Sleep(50);
+        if (IsAddressEdit(dialog, FocusedControl(dialog), pid) ||
+            GetWindow(dialog, OwnerWindow) != owner || !ClickDialogButton(dialog, pid, ConfirmButtonId))
+            throw new InvalidOperationException("The owned folder dialog did not accept its Select Folder button.");
+    }
+
+    private static bool SameFolderAddress(string actual, string path)
+    {
+        return string.Equals(actual.TrimEnd(Path.DirectorySeparatorChar),
+            path.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void EnterAndConfirm(IntPtr dialog, IntPtr owner, uint pid, string action, string path, bool save, string suggestedFileName)
+    {
+        var observation = Stopwatch.StartNew();
         IntPtr edit = IntPtr.Zero;
         IntPtr button = IntPtr.Zero;
         do
@@ -319,10 +511,9 @@ internal static class TerminalPickerWindow
             if (edit != IntPtr.Zero && BelongsTo(button, pid) && WindowClass(button) == "Button") break;
             button = IntPtr.Zero;
             Thread.Sleep(50);
-        } while (observation.Elapsed.TotalSeconds < 15 && GetForegroundWindow() == dialog);
+        } while (observation.Elapsed.TotalSeconds < 5 && GetForegroundWindow() == dialog);
         if (button == IntPtr.Zero)
             throw new InvalidOperationException("Missing filename edit or confirmation button. Native inputs: " + NativeInputControls(dialog, pid));
-        Console.Error.WriteLine("Found " + action + " filename edit and confirmation button");
 
         if (GetForegroundWindow() != dialog || GetWindow(dialog, OwnerWindow) != owner || !BelongsTo(edit, pid))
             throw new InvalidOperationException("The owned " + action + " dialog lost foreground focus before entering the path.");
@@ -330,27 +521,8 @@ internal static class TerminalPickerWindow
         if (!HasFocus(dialog, edit) || GetDlgItem(dialog, ConfirmButtonId) != button || !IsWindowEnabled(button))
             throw new InvalidOperationException("The owned " + action + " dialog lost focus or its confirmation button became unavailable.");
         Console.Error.WriteLine("Verified " + action + " filename");
-        const ushort enter = 0x0D;
-        SendKeys(new[] { Key(enter, 0, 0), Key(enter, 0, KeyUp) });
+        PressKey(0x0D);
         Console.Error.WriteLine("Queued " + action + " confirmation");
-
-        observation.Restart();
-        while (observation.Elapsed.TotalSeconds < 5)
-        {
-            if (!IsWindowVisible(dialog) && GetForegroundWindow() == owner)
-            {
-                WriteReceipt(new {
-                    action, applicationPid = pid, dialog = dialog.ToInt64(), owner = owner.ToInt64(), path,
-                    input = "keyboard", confirmation = "enter", returnedFocus = true,
-                });
-                return;
-            }
-            Thread.Sleep(50);
-        }
-        IntPtr lastForeground = GetForegroundWindow();
-        throw new InvalidOperationException(string.Format(
-            "The {0} dialog did not close with focus returned. dialogVisible={1}; ownerForeground={2}; dialogForeground={3}; foregroundClass={4}",
-            action, IsWindowVisible(dialog), lastForeground == owner, lastForeground == dialog, WindowClass(lastForeground)));
     }
 
     private static bool BelongsTo(IntPtr window, uint applicationPid)
@@ -501,7 +673,7 @@ internal static class TerminalPickerWindow
         return edit;
     }
 
-    private static IntPtr EnterPath(IntPtr dialog, IntPtr owner, IntPtr edit, uint applicationPid, string path)
+    private static Input[] ReplaceTextKeys(string path)
     {
         const ushort control = 0x11;
         var inputs = new List<Input>(4 + path.Length * 2) {
@@ -512,7 +684,12 @@ internal static class TerminalPickerWindow
             inputs.Add(Key(0, character, Unicode));
             inputs.Add(Key(0, character, Unicode | KeyUp));
         }
-        var keystrokes = inputs.ToArray();
+        return inputs.ToArray();
+    }
+
+    private static IntPtr EnterPath(IntPtr dialog, IntPtr owner, IntPtr edit, uint applicationPid, string path)
+    {
+        var keystrokes = ReplaceTextKeys(path);
         for (int attempt = 1; attempt <= 3; attempt++)
         {
             if (GetForegroundWindow() != dialog || GetWindow(dialog, OwnerWindow) != owner)
