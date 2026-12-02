@@ -1,0 +1,155 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.openocd",
+  "version": "0.1.0",
+  "displayName": "OpenOCD · ST-LINK/V2.1",
+  "description": "Discover connected ST-LINK/V2.1 adapters for OpenOCD on Windows.",
+  "license": "Apache-2.0",
+  "notices": [
+    "LICENSE",
+    "NOTICE",
+    "third-party/openocd/COPYING",
+    "third-party/openocd/LICENSES/preferred/GPL-2.0",
+    "third-party/openocd/LICENSES/license-rules.txt",
+    "third-party/libusb/COPYING",
+    "third-party/libftdi/COPYING.LIB",
+    "third-party/hidapi/LICENSE-bsd.txt",
+    "third-party/capstone/LICENSE.TXT",
+    "third-party/capstone/LICENSE_LLVM.TXT",
+    "third-party/gcc/COPYING3",
+    "third-party/gcc/COPYING.RUNTIME",
+    "third-party/winpthreads/COPYING",
+    "third-party/jimtcl/LICENSE"
+  ],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [
+    {
+      "name": "OpenOCD",
+      "version": "0.12.0",
+      "path": "third-party/openocd/COPYING",
+      "license": "GPL-2.0-or-later"
+    },
+    {
+      "name": "libusb",
+      "version": "1.0.26",
+      "path": "third-party/libusb/COPYING",
+      "license": "LGPL-2.1-or-later"
+    },
+    {
+      "name": "libftdi",
+      "version": "1.5.0",
+      "path": "third-party/libftdi/COPYING.LIB",
+      "license": "LGPL-2.0-or-later"
+    },
+    {
+      "name": "hidapi",
+      "version": "0.11.2",
+      "path": "third-party/hidapi/LICENSE-bsd.txt",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "Capstone",
+      "version": "4.0.2",
+      "path": "third-party/capstone/LICENSE.TXT",
+      "license": "BSD-3-Clause"
+    }
+  ],
+  "platformResources": [
+    {
+      "id": "openocd",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/openocd.exe",
+      "kind": "tool",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-gcc-runtime",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/libgcc_s_sjlj-1.dll",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-libusb",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/libusb-1.0.dll",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-libftdi",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/libftdi1.dll",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-winpthreads",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/libwinpthread-1.dll",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-hidapi",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "bin/libhidapi-0.dll",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-stlink",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "scripts/interface/stlink.cfg",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-stm32f4x",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "scripts/target/stm32f4x.cfg",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-swj-dp",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "scripts/target/swj-dp.tcl",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-mem-helper",
+      "target": "x86_64-pc-windows-msvc",
+      "path": "scripts/mem_helper.tcl",
+      "kind": "data",
+      "version": "0.12.0"
+    }
+  ],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [],
+    "executionPurposes": ["firmware-flash"],
+    "externalTools": ["openocd"]
+  },
+  "contributes": {
+    "actions": [],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": [],
+    "openOcdProbes": [
+      {
+        "id": "swb.reference.openocd.stlink-v2-1",
+        "toolId": "openocd",
+        "vendorId": 1155,
+        "productId": 14155
+      }
+    ]
+  },
+  "dataSchemaVersion": "1"
+}

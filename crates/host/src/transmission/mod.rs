@@ -6,6 +6,8 @@ pub(crate) mod file_transfer;
 #[cfg(test)]
 mod fix_round1_tests;
 mod leases;
+#[cfg(windows)]
+pub(crate) mod openocd;
 mod scheduler;
 #[cfg(windows)]
 mod serial_tool_recipe;

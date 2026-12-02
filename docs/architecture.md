@@ -435,6 +435,10 @@ Windows 使用按 USB 完整拓扑路径命名的系统信号量，覆盖同设�
 
 工作台通过本机控制桥列出当前允许的签名配方，再按用户选择扫描符合该配方的可写 DFU 接口。Host 共用执行前的几何匹配器筛选设备。安装 revision 随配方选择传入扫描与提交，显示的擦除范围由签名几何和固定文件长度得到，派发时仍由 Host 独立重算。烧录和回查走同一个 Host 目标及独立操作，串口模式沿用其会话目标。浏览器或 LAN 访问没有本机工具启动入口。 [USB DFU 界面草稿](./ui-design.md#usb-dfu-工作台)
 
+### Windows OpenOCD 探针发现（AUTO-18／XFER-07）
+
+OpenOCD 作为按需安装的签名工具包。Windows x64 Host 可监督官方 0.12.0 的 32 位程序。Host 核对安装 revision、摘要、当前执行信任及来源，暂存可执行文件与固定名称的已签名 DLL。发现只执行版本检查，并用 Windows PnP 读取当前 USB 探针。读取设备实例、USB 唯一序列号、物理位置与已启动状态。无法证明唯一性或位置的设备不进入候选。保留 Windows 给出的标识，后续启动需重新核对实际 USB 描述符、调试接口可打开性与目标 Flash。探针发现不打开目标调试接口，不初始化、复位或写入芯片。 [官方 OpenOCD 发布](https://github.com/openocd-org/openocd/releases/tag/v0.12.0) · [Windows PnP 枚举](https://learn.microsoft.com/windows-hardware/drivers/install/enumerating-installed-devices)
+
 ### 通用受控工具交接
 
 本节定义 AUTO-18 和 XFER-07 的通用设计。Windows 首版调用使用上节的固定配方。新调用采用已验签清单提供的同目标配方，见[签名配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。

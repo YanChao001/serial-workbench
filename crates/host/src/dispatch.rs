@@ -555,7 +555,8 @@ impl Host {
             }
             if matches!(
                 action,
-                BuiltinAction::UsbDfuTargets
+                BuiltinAction::OpenOcdAdapters
+                    | BuiltinAction::UsbDfuTargets
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::UsbDfuFlash
@@ -563,7 +564,7 @@ impl Host {
             {
                 return Err(HostError::new(
                     "UNSUPPORTED_CAPABILITY",
-                    "This Host has no contained USB DFU tool executor",
+                    "This Host has no contained USB firmware tool executor",
                 ));
             }
             if matches!(
@@ -574,6 +575,7 @@ impl Host {
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::UsbDfuFlash
+                    | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::NodeMarketSearch
                     | BuiltinAction::NodeMarketInstall
             ) {
@@ -1075,6 +1077,7 @@ impl Host {
                     | BuiltinAction::UsbDfuTargets
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
+                    | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::StateScopes
                     | BuiltinAction::StateSnapshot
                     | BuiltinAction::StateSubscribe
@@ -1166,6 +1169,18 @@ impl Host {
                     .serial_tool_recipes(actor, &query.target)
                     .await
                     .map(QueryResult::SerialToolRecipes)
+            }
+            #[cfg(windows)]
+            BuiltinAction::OpenOcdAdapters => {
+                let params: OpenOcdAdaptersParams = decode(&query.params)?;
+                let manager = self.inner.node_packages.clone();
+                let actor = actor.clone();
+                blocking(move || {
+                    manager
+                        .open_ocd_adapters(&actor, &query.target, query.instance_epoch, params)
+                        .map(QueryResult::OpenOcdAdapters)
+                })
+                .await
             }
             #[cfg(windows)]
             BuiltinAction::UsbDfuProfiles => {

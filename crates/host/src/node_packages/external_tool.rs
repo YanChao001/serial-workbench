@@ -9,8 +9,8 @@ use serial_workbench_core::{
 };
 #[cfg(windows)]
 use serial_workbench_core::{
-    NodeSerialToolRecipe, NodeUsbDfuProbe, UsbDfuProfileList, UsbDfuProfileSummary,
-    UsbDfuTargetsParams,
+    NodeOpenOcdProbe, NodePackageResource, NodeSerialToolRecipe, NodeUsbDfuProbe,
+    UsbDfuProfileList, UsbDfuProfileSummary, UsbDfuTargetsParams,
 };
 use std::{
     path::{Path, PathBuf},
@@ -29,6 +29,8 @@ pub(crate) struct VerifiedExternalTool {
     recipes: Vec<NodeSerialToolRecipe>,
     #[cfg(windows)]
     usb_dfu_probes: Vec<NodeUsbDfuProbe>,
+    #[cfg(windows)]
+    open_ocd_probes: Vec<NodeOpenOcdProbe>,
 }
 
 impl VerifiedExternalTool {
@@ -51,8 +53,8 @@ impl VerifiedExternalTool {
     }
 
     #[cfg(windows)]
-    pub(crate) fn has_usb_dfu_probe(&self) -> bool {
-        !self.usb_dfu_probes.is_empty()
+    pub(crate) fn is_usb_probe_tool(&self) -> bool {
+        !self.usb_dfu_probes.is_empty() || !self.open_ocd_probes.is_empty()
     }
 
     #[cfg(windows)]
@@ -66,9 +68,27 @@ impl VerifiedExternalTool {
     }
 
     #[cfg(windows)]
+    pub(crate) fn open_ocd_probe(&self, id: &Id) -> Option<&NodeOpenOcdProbe> {
+        self.open_ocd_probes.iter().find(|probe| &probe.id == id)
+    }
+
+    #[cfg(windows)]
     pub(crate) fn configuration_resource(
         &self,
         id: &Id,
+    ) -> HostResult<(PathBuf, &NodePackageFile)> {
+        self.tool_data(|resource| &resource.id == id)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn runtime_resource(&self, path: &str) -> HostResult<(PathBuf, &NodePackageFile)> {
+        self.tool_data(|resource| resource.path.as_str() == path)
+    }
+
+    #[cfg(windows)]
+    fn tool_data(
+        &self,
+        matches: impl Fn(&NodePackageResource) -> bool,
     ) -> HostResult<(PathBuf, &NodePackageFile)> {
         let target = crate::node_runtime::current_node_target()?;
         let resource = self
@@ -78,7 +98,7 @@ impl VerifiedExternalTool {
             .platform_resources
             .iter()
             .find(|resource| {
-                &resource.id == id
+                matches(resource)
                     && resource.target == target
                     && resource.kind == NodePackageResourceKind::Data
             })
@@ -366,6 +386,15 @@ impl NodePackageInstaller {
             .filter(|probe| &probe.tool_id == tool_id)
             .cloned()
             .collect();
+        #[cfg(windows)]
+        let open_ocd_probes = package
+            .manifest
+            .contributes
+            .open_ocd_probes
+            .iter()
+            .filter(|probe| &probe.tool_id == tool_id)
+            .cloned()
+            .collect();
         Ok(VerifiedExternalTool {
             _installation: installation,
             path,
@@ -376,6 +405,8 @@ impl NodePackageInstaller {
             recipes,
             #[cfg(windows)]
             usb_dfu_probes,
+            #[cfg(windows)]
+            open_ocd_probes,
         })
     }
 }

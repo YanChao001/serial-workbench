@@ -276,6 +276,26 @@ pub struct NodePackageContributions {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[specta(optional)]
     pub usb_dfu_probes: Vec<NodeUsbDfuProbe>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub open_ocd_probes: Vec<NodeOpenOcdProbe>,
+}
+
+pub const OPENOCD_012_RUNTIME_PATHS: [&str; 5] = [
+    "bin/libgcc_s_sjlj-1.dll",
+    "bin/libusb-1.0.dll",
+    "bin/libftdi1.dll",
+    "bin/libwinpthread-1.dll",
+    "bin/libhidapi-0.dll",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeOpenOcdProbe {
+    pub id: Id,
+    pub tool_id: Id,
+    pub vendor_id: u16,
+    pub product_id: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -950,6 +970,54 @@ impl NodePackageManifest {
                     .tool_recipes
                     .iter()
                     .any(|recipe| recipe.tool_id == probe.tool_id)
+            {
+                return Err(invalid_metadata());
+            }
+        }
+        if self.contributes.open_ocd_probes.len() > 16 {
+            return Err(invalid_metadata());
+        }
+        for probe in &self.contributes.open_ocd_probes {
+            declare(&probe.id)?;
+            let for_windows =
+                |resource: &&NodePackageResource| resource.target == NodePackageTarget::WindowsX64;
+            if probe.vendor_id == 0
+                || probe.product_id == 0
+                || !self.permissions.external_tools.contains(&probe.tool_id)
+                || !self
+                    .permissions
+                    .execution_purposes
+                    .iter()
+                    .any(|purpose| purpose == "firmware-flash")
+                || !self
+                    .platform_resources
+                    .iter()
+                    .filter(for_windows)
+                    .any(|resource| {
+                        resource.id == probe.tool_id
+                            && resource.kind == NodePackageResourceKind::Tool
+                            && resource.version == "0.12.0"
+                            && resource.path.as_str() == "bin/openocd.exe"
+                    })
+                || !OPENOCD_012_RUNTIME_PATHS.iter().all(|path| {
+                    self.platform_resources
+                        .iter()
+                        .filter(for_windows)
+                        .any(|resource| {
+                            resource.kind == NodePackageResourceKind::Data
+                                && resource.path.as_str() == *path
+                        })
+                })
+                || self
+                    .contributes
+                    .tool_recipes
+                    .iter()
+                    .any(|recipe| recipe.tool_id == probe.tool_id)
+                || self
+                    .contributes
+                    .usb_dfu_probes
+                    .iter()
+                    .any(|other| other.tool_id == probe.tool_id)
             {
                 return Err(invalid_metadata());
             }

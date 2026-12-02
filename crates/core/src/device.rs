@@ -106,6 +106,34 @@ pub struct DeviceList {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdAdaptersParams {
+    pub package_id: crate::NodePackageId,
+    pub expected_install_revision: U64,
+    pub archive_sha256: crate::Digest,
+    pub tool_id: Id,
+    pub probe_id: Id,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdAdaptersResult {
+    pub install_revision: U64,
+    pub adapters: Vec<OpenOcdAdapter>,
+    pub inaccessible: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdAdapter {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub instance_id: String,
+    pub serial_number: String,
+    pub location_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UsbDfuProfileList {
     pub profiles: Vec<UsbDfuProfileSummary>,
 }

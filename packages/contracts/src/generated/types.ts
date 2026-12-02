@@ -3703,6 +3703,13 @@ export type NodeMetrics_Serialize = {
   peakWorkers: U64;
 };
 
+export type NodeOpenOcdProbe = {
+  id: Id;
+  toolId: Id;
+  vendorId: number;
+  productId: number;
+};
+
 export type NodePackageChangeResult =
   NodePackageChangeResult_Serialize | NodePackageChangeResult_Deserialize;
 
@@ -3729,6 +3736,7 @@ export type NodePackageContributions_Deserialize = {
   configuration: ActionSpec_Deserialize[];
   toolRecipes?: NodeSerialToolRecipe_Deserialize[];
   usbDfuProbes?: NodeUsbDfuProbe_Deserialize[];
+  openOcdProbes?: NodeOpenOcdProbe[];
 };
 
 export type NodePackageContributions_Serialize = {
@@ -3741,6 +3749,7 @@ export type NodePackageContributions_Serialize = {
   configuration: ActionSpec_Serialize[];
   toolRecipes?: NodeSerialToolRecipe_Serialize[];
   usbDfuProbes?: NodeUsbDfuProbe_Serialize[];
+  openOcdProbes?: NodeOpenOcdProbe[];
 };
 
 export type NodePackageDependency = {
@@ -4919,6 +4928,28 @@ export type ObjectRef_Serialize = {
   revision?: U64;
 };
 
+export type OpenOcdAdapter = {
+  vendorId: number;
+  productId: number;
+  instanceId: string;
+  serialNumber: string;
+  locationPaths: string[];
+};
+
+export type OpenOcdAdaptersParams = {
+  packageId: NodePackageId;
+  expectedInstallRevision: U64;
+  archiveSha256: Digest;
+  toolId: Id;
+  probeId: Id;
+};
+
+export type OpenOcdAdaptersResult = {
+  installRevision: U64;
+  adapters: OpenOcdAdapter[];
+  inaccessible: boolean;
+};
+
 export type OpenParams = OpenParams_Serialize | OpenParams_Deserialize;
 
 export type OpenParams_Deserialize = {
@@ -5288,6 +5319,7 @@ export type QueryResult_Deserialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "open_ocd_adapters"; value: OpenOcdAdaptersResult }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
   | { kind: "usb_dfu_profiles"; value: UsbDfuProfileList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Deserialize }
@@ -5360,6 +5392,7 @@ export type QueryResult_Serialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "open_ocd_adapters"; value: OpenOcdAdaptersResult }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
   | { kind: "usb_dfu_profiles"; value: UsbDfuProfileList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Serialize }

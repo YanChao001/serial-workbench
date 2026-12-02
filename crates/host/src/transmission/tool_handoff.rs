@@ -131,7 +131,7 @@ impl ToolPlan {
         cancel: &AtomicBool,
     ) -> HostResult<Self> {
         #[cfg(windows)]
-        if tool.has_usb_dfu_probe() {
+        if tool.is_usb_probe_tool() {
             return Err(invalid());
         }
         #[cfg(windows)]
