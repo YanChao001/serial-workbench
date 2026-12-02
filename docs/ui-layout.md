@@ -366,7 +366,7 @@
 | `AUTO-16` 团队共享 | [复现实验与共享](./ui-wireframes.html#experiment) | 共享清单选择配置、脚本及模板，按版本导出／导入并显示依赖与范围，文件留给用户自行共享。 |
 | `AUTO-17` 无头运行退出契约 | 共享契约与可观测行为 · [任务与回执](./ui-wireframes.html#task) | CLI 输出保持退出码和机器可读契约。GUI 仅在同源任务记录已披露的超时、取消、部分和未知状态。 |
 | `AUTO-18` 端口租借与烧录交接 | [设备文件与烧录](./ui-wireframes.html#flash) · [任务与回执](./ui-wireframes.html#task) | 烧录的交接步骤连续显示冻结、结算、关闭、工具运行、重开及核对身份，每阶段可查失败依据。 |
-| `AUTO-19` 离线确定性测试夹具 | [测试套件与夹具](./ui-wireframes.html#suite) · [复现实验与共享](./ui-wireframes.html#experiment) | 夹具编辑器选择录制、虚拟端口、时钟、种子、版本和断言。运行与导出保留可重现输入和失败定位。 |
+| `AUTO-19` 离线确定性测试夹具 | [测试套件与夹具](./ui-wireframes.html#suite) · [复现实验与共享](./ui-wireframes.html#experiment) | 工作区菜单 → 离线录制夹具。创建页编辑时钟、种子与断言，选择封存录制。夹具文件页运行和导出，显示版本、签名与失败定位。 [工作台草稿](./ui-design.md#离线录制夹具草稿auto-19) |
 
 ### 网络（NET）
 

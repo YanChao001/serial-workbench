@@ -1,0 +1,390 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
+import { isRecord } from "@/lib/settings-model";
+import {
+  offlineFixture,
+  type OfflineFixtureIntent,
+  type OfflineFixtureOutcome,
+} from "@/lib/tauri";
+import { useI18n } from "@/providers/i18n";
+import { useUnsavedWork } from "@/providers/unsaved-work";
+
+const limit = 4 * 1024 * 1024;
+const maxU64 = 18_446_744_073_709_551_615n;
+const initial = {
+  startNs: "1000",
+  tickNs: "5",
+  seed: "42",
+  assertions: [
+    "{",
+    '  "preambleBase64": [],',
+    '  "turns": [',
+    '    { "requestBase64": "AQID", "responsesBase64": ["T0sK"] }',
+    "  ]",
+    "}",
+  ].join("\n"),
+};
+const clocks = ["startNs", "tickNs", "seed"] as const;
+const clockLabels = {
+  startNs: "fixture.startNs",
+  tickNs: "fixture.tickNs",
+  seed: "fixture.seed",
+} as const;
+const assertKeys = new Set(["preambleBase64", "turns", "protocol"]);
+
+function fixtureDefinition(draft: typeof initial): string | undefined {
+  if (
+    clocks.some(
+      (key) =>
+        !/^(?:0|[1-9][0-9]{0,19})$/.test(draft[key]) ||
+        BigInt(draft[key]) > maxU64,
+    ) ||
+    draft.tickNs === "0"
+  ) {
+    return;
+  }
+  let assertions: unknown;
+  try {
+    assertions = JSON.parse(draft.assertions);
+  } catch {
+    return;
+  }
+  if (
+    !isRecord(assertions) ||
+    Object.keys(assertions).some((key) => !assertKeys.has(key)) ||
+    !Array.isArray(assertions.preambleBase64) ||
+    !Array.isArray(assertions.turns) ||
+    assertions.turns.length === 0
+  ) {
+    return;
+  }
+  const definition = JSON.stringify({
+    schemaVersion: 1,
+    virtualPort: "recorded",
+    clock: { startNs: draft.startNs, tickNs: draft.tickNs },
+    seed: draft.seed,
+    ...assertions,
+  });
+  if (new TextEncoder().encode(definition).length <= limit) return definition;
+}
+
+export default function OfflineFixtureTool() {
+  const { t } = useI18n();
+  const id = useId();
+  const first = useRef<HTMLButtonElement>(null);
+  const restore = useRef<HTMLButtonElement | null>(null);
+  const active = useRef<symbol | null>(null);
+  const [tab, setTab] = useState<"create" | "files">("create");
+  const [draft, setDraft] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  const [busy, setBusy] = useState<OfflineFixtureIntent["kind"]>();
+  const [outcome, setOutcome] = useState<OfflineFixtureOutcome>();
+  const [error, setError] = useState<string>();
+  const [cancelled, setCancelled] = useState(false);
+
+  useEffect(() => {
+    first.current?.focus();
+    return () => {
+      active.current = null;
+      restore.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (busy) return;
+    const button = restore.current;
+    restore.current = null;
+    if (
+      button?.isConnected &&
+      (document.activeElement === document.body ||
+        document.activeElement === button)
+    ) {
+      button.focus();
+    }
+  }, [busy]);
+
+  function change(key: keyof typeof initial, value: string) {
+    setDraft((previous) => ({ ...previous, [key]: value }));
+    setError(undefined);
+    setCancelled(false);
+  }
+
+  async function submit(
+    mode: OfflineFixtureIntent["kind"],
+    trigger?: HTMLButtonElement,
+  ) {
+    if (active.current) return false;
+    let intent: OfflineFixtureIntent;
+    if (mode === "create") {
+      const definition = fixtureDefinition(draft);
+      if (definition === undefined) {
+        setError(t("fixture.invalidDefinition"));
+        return false;
+      }
+      intent = { kind: "create", definition };
+    } else {
+      intent = { kind: mode };
+    }
+
+    const job = Symbol();
+    active.current = job;
+    restore.current = trigger ?? null;
+    setBusy(mode);
+    setError(undefined);
+    setCancelled(false);
+    try {
+      const result = await offlineFixture(intent);
+      if (active.current !== job) return false;
+      if (result === null) {
+        setCancelled(true);
+        return false;
+      }
+      setOutcome(result);
+      if (result.kind === "created") setSaved(draft);
+      return result.kind === "created";
+    } catch (reason: unknown) {
+      if (active.current === job) {
+        const code = nativeErrorCode(reason);
+        setError(
+          code === "FIXTURE_PARSER_VERSION"
+            ? t("fixture.parserVersion")
+            : code === "FIXTURE_SOURCE_CHANGED"
+              ? t("fixture.sourceChanged")
+              : code === "REQUEST_CONFLICT"
+                ? t("fixture.destinationExists")
+                : code === "FIXTURE_TIME_LIMIT"
+                  ? t("fixture.timeLimit")
+                  : nativeErrorText(reason, t),
+        );
+      }
+      return false;
+    } finally {
+      if (active.current === job) {
+        active.current = null;
+        setBusy(undefined);
+      }
+    }
+  }
+
+  useUnsavedWork({
+    id,
+    label: t("fixture.title"),
+    dirty:
+      Boolean(busy) ||
+      draft.assertions !== saved.assertions ||
+      clocks.some((key) => draft[key] !== saved[key]),
+    retainAfterUnmount: false,
+    save: busy
+      ? undefined
+      : async (signal) => {
+          if (signal?.aborted || !(await submit("create"))) {
+            throw new Error(t("fixture.draftNotSaved"));
+          }
+        },
+    discard: () => setDraft(saved),
+  });
+
+  const notice = (
+    <div className="min-w-0 flex-1 basis-28 text-xs">
+      {error ? (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      ) : (
+        <p role="status">
+          {busy
+            ? t("fixture.working")
+            : cancelled
+              ? t("fixture.cancelled")
+              : ""}
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <section className="grid min-w-0 gap-2" data-offline-fixture>
+      <ToggleGroup
+        aria-label={t("fixture.title")}
+        className="w-fit"
+        type="single"
+        value={tab}
+        onValueChange={(value) => {
+          if (value === "create" || value === "files") setTab(value);
+        }}
+      >
+        <ToggleGroupItem value="create" ref={first} disabled={!!busy}>
+          {t("fixture.createTab")}
+        </ToggleGroupItem>
+        <ToggleGroupItem value="files" disabled={!!busy}>
+          {t("fixture.filesTab")}
+        </ToggleGroupItem>
+      </ToggleGroup>
+
+      {tab === "create" ? (
+        <div className="grid gap-2">
+          <p className="text-sm">
+            <span className="me-2 text-muted-foreground">
+              {t("fixture.port")}
+            </span>
+            {t("fixture.recordedPeer")}
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {clocks.map((key) => (
+              <label
+                key={key}
+                className="grid min-w-0 content-start gap-1 text-sm"
+              >
+                {t(clockLabels[key])}
+                <Input
+                  value={draft[key]}
+                  onChange={(event) => change(key, event.currentTarget.value)}
+                  disabled={!!busy}
+                  inputMode="numeric"
+                  maxLength={20}
+                />
+              </label>
+            ))}
+          </div>
+          <label className="grid gap-1 text-sm">
+            {t("fixture.assertions")}
+            <Textarea
+              className="min-h-36 max-h-64 resize-y font-mono text-sm"
+              value={draft.assertions}
+              onChange={(event) =>
+                change("assertions", event.currentTarget.value)
+              }
+              disabled={!!busy}
+              maxLength={limit}
+              spellCheck={false}
+              wrap="off"
+            />
+          </label>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Button
+              disabled={!!busy}
+              onClick={(event) => void submit("create", event.currentTarget)}
+            >
+              {t("fixture.create")}
+            </Button>
+            {notice}
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              disabled={!!busy}
+              onClick={(event) => void submit("run", event.currentTarget)}
+            >
+              {t("fixture.run")}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={!!busy}
+              onClick={(event) => void submit("export", event.currentTarget)}
+            >
+              {t("fixture.export")}
+            </Button>
+            {notice}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t("fixture.originalData")}
+          </p>
+        </div>
+      )}
+
+      {outcome ? <FixtureReceipt outcome={outcome} /> : null}
+    </section>
+  );
+}
+
+function FixtureReceipt({ outcome }: { outcome: OfflineFixtureOutcome }) {
+  const { t } = useI18n();
+  const { name, receipt } = outcome;
+  const report = outcome.kind === "run" ? outcome.receipt : undefined;
+  const failure = report?.failure;
+  const status =
+    outcome.kind === "created"
+      ? t("fixture.created")
+      : outcome.kind === "exported"
+        ? t("fixture.exported")
+        : outcome.receipt.ok
+          ? t("fixture.passed")
+          : t("fixture.failed");
+  return (
+    <div
+      className="grid min-w-0 gap-2 border-t border-border pt-2 text-sm"
+      data-fixture-receipt
+    >
+      <p role="status" className="min-w-0 break-words">
+        <span
+          className={failure ? "font-medium text-destructive" : "font-medium"}
+        >
+          {status}
+        </span>
+        <span className="ms-2">{name}</span>
+      </p>
+      {failure ? (
+        <div className="grid min-w-0 gap-1">
+          <code className="break-all text-xs">{failure.path}</code>
+          <p className="text-xs text-muted-foreground">
+            {failure.recordOrdinal == null
+              ? null
+              : t("fixture.record", { ordinal: failure.recordOrdinal })}
+            {failure.requestByteOffset == null
+              ? null
+              : t("fixture.offset", { offset: failure.requestByteOffset })}
+          </p>
+        </div>
+      ) : null}
+      {report ? (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>{t("fixture.turns", { count: report.completedTurns })}</span>
+          <span>
+            {t("fixture.responses", { count: report.comparedResponseRecords })}
+          </span>
+          {report.comparedFrames == null ? null : (
+            <span>{t("fixture.frames", { count: report.comparedFrames })}</span>
+          )}
+          <span>{t("fixture.virtualEnd", { time: report.virtualTimeNs })}</span>
+        </div>
+      ) : null}
+      <details className="min-w-0">
+        <summary className="cursor-pointer">{t("fixture.identity")}</summary>
+        <ul className="mt-1 grid min-w-0 gap-1 text-xs text-muted-foreground">
+          <li>{t("fixture.version", { version: receipt.engineVersion })}</li>
+          <li className="break-all font-mono">{receipt.sourceSha256}</li>
+          {receipt.parserPins ? (
+            <>
+              <li>Node {receipt.parserPins.nodeVersion}</li>
+              <ParserIdentity pin={receipt.parserPins.framing} />
+              {receipt.parserPins.fields ? (
+                <ParserIdentity pin={receipt.parserPins.fields} />
+              ) : null}
+            </>
+          ) : null}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+function ParserIdentity({
+  pin,
+}: {
+  pin: { id: string; version: string; archiveSha256: string };
+}) {
+  return (
+    <li className="grid min-w-0 gap-1">
+      <span className="break-all">
+        {pin.id} {pin.version}
+      </span>
+      <code className="break-all">{pin.archiveSha256}</code>
+    </li>
+  );
+}

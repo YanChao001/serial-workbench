@@ -41,6 +41,14 @@ export const commands = {
     typedError<string | null, NativeError>(
       __TAURI_INVOKE("save_text_export", { name, content }),
     ),
+  offlineFixture: (intent: OfflineFixtureIntent) =>
+    typedError<
+      | { kind: "created"; name: string; receipt: FixtureSaved }
+      | { kind: "exported"; name: string; receipt: FixtureSaved }
+      | { kind: "run"; name: string; receipt: FixtureRun }
+      | null,
+      HostError_Serialize
+    >(__TAURI_INVOKE("offline_fixture", { intent })),
   saveSampleProjectArtifact: (artifact: SampleProjectArtifact) =>
     typedError<string | null, NativeError>(
       __TAURI_INVOKE("save_sample_project_artifact", { artifact }),
@@ -2739,6 +2747,47 @@ export type FileTransferResult_Serialize = {
   peerAcknowledged: boolean;
 };
 
+export type FixtureFailure = {
+  code: string;
+  path: string;
+  recordOrdinal?: U64 | null;
+  requestByteOffset?: number | null;
+};
+
+export type FixtureParserPin = {
+  id: string;
+  version: string;
+  archiveSha256: Digest;
+};
+
+export type FixtureParserPins = {
+  nodeVersion: string;
+  framing: FixtureParserPin;
+  fields?: FixtureParserPin | null;
+};
+
+export type FixtureRun = {
+  schemaVersion: number;
+  engineVersion: number;
+  sourceSha256: Digest;
+  seed: U64;
+  completedTurns: number;
+  comparedResponseRecords: number;
+  virtualTimeNs: U64;
+  ok: boolean;
+  failure?: FixtureFailure | null;
+  comparedFrames?: number | null;
+  parserPins?: FixtureParserPins | null;
+};
+
+export type FixtureSaved = {
+  schemaVersion: number;
+  engineVersion: number;
+  sourceSha256: Digest;
+  recordCount: number;
+  parserPins?: FixtureParserPins | null;
+};
+
 export type FlowControl = "none" | "rtsCts" | "xonXoff" | "dsrDtr";
 
 export type Font = "geist" | "system" | "serif" | "mono";
@@ -4723,6 +4772,14 @@ export type ObjectRef_Serialize = {
   id: Id;
   revision?: U64;
 };
+
+export type OfflineFixtureIntent =
+  { kind: "create"; definition: string } | { kind: "run" } | { kind: "export" };
+
+export type OfflineFixtureOutcome =
+  | { kind: "created"; name: string; receipt: FixtureSaved }
+  | { kind: "exported"; name: string; receipt: FixtureSaved }
+  | { kind: "run"; name: string; receipt: FixtureRun };
 
 export type OpenOcdAdapter = {
   vendorId: number;

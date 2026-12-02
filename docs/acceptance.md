@@ -805,7 +805,13 @@ cargo test --locked -p serial-workbench-cli --test offline_fixture signed_ -- --
 cargo test --locked -p serial-workbench-host --test capture_api_host mapped_capture_browser::records_independent_tcp_peer_then_repeats_signed_protocol_fixture_offline -- --ignored --exact --test-threads=1 --nocapture
 ```
 
-工作台入口、其他适用平台和发行签名安装包继续取证。 [夹具用法](./development.md#离线录制夹具)
+工作台用 `pnpm test:ui e2e/browser/offline-fixture.spec.ts --workers=1` 核对英文浅色宽窗、中文暗色窄窗、选择取消、开始与返回焦点、断言定位、签名摘要换行和导出。将 `SWB_TEST_FIXTURE_HOST_BIN` 设为同源 Host 程序的绝对路径，并在同一安装布局准备已验签 Node，再执行实际后端命令桥验收。
+
+```sh
+cargo test --locked -p serial-workbench --lib fixture_commands::tests::offline_fixture_native_worker_creates_exports_and_reports_failures -- --ignored --exact --test-threads=1
+```
+
+真实桌面验收用独立环境打开工作台。以系统选择器创建或取消，核对中文路径、新文件保护、文件保存后用 CLI 重跑，以及临时结果返回焦点。工作台实际系统选择器、其他适用平台和发行签名安装包各自留收据。 [夹具用法](./development.md#离线录制夹具)
 
 ### 发送式回放保护（LOG-14）
 

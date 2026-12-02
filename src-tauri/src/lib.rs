@@ -23,6 +23,7 @@ mod error;
 mod file_access;
 mod file_commands;
 mod file_resource_commands;
+mod fixture_commands;
 mod global_send;
 mod host_bridge;
 mod lifecycle;

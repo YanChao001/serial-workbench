@@ -33,8 +33,10 @@ import {
   X,
   Cable,
   CaseSensitive,
+  FlaskConical,
 } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
+import { isTauri } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import {
   builtinRfc2217PackageId,
@@ -636,6 +638,15 @@ export function WorkbenchConnection({
               {t("workbench.replayTransmit.title")}
             </DropdownMenuItem>
           )}
+          {isTauri() && toolLabels?.offlineFixture ? (
+            <DropdownMenuItem
+              disabled={!toolsAvailable}
+              onSelect={() => selectToolFromMenu("offlineFixture")}
+            >
+              <FlaskConical aria-hidden="true" />
+              {toolLabels.offlineFixture}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             disabled={!onCloseOtherViews}
             onSelect={onCloseOtherViews}

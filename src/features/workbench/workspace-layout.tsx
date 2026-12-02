@@ -245,6 +245,7 @@ export type WorkbenchTool =
   | "transfer"
   | "captureTools"
   | "replayTransmit"
+  | "offlineFixture"
   | "framing"
   | "uartWaveform"
   | "liveComparison"
@@ -463,6 +464,7 @@ export type WorkspaceLayoutProps = {
     repeatSend?: string;
     broadcastSend?: string;
     replayTransmit?: string;
+    offlineFixture?: string;
     calendarSchedule?: string;
     commandSequence?: string;
     testSuite?: string;
@@ -3274,16 +3276,20 @@ export function WorkspaceLayout({
       </WorkbenchDialog>
       <WorkbenchDialog
         open={dialog !== null}
-        scopeKey={JSON.stringify([
-          workspaceKey,
-          sessionId,
-          session?.sessionEpoch,
-          host.connection?.generation,
-          dialog,
-          dialog === "parameters" || dialog === "sessionTemplates"
-            ? configurationKeyFor(deviceId)
-            : undefined,
-        ])}
+        scopeKey={JSON.stringify(
+          dialog === "offlineFixture"
+            ? [workspaceKey, dialog]
+            : [
+                workspaceKey,
+                sessionId,
+                session?.sessionEpoch,
+                host.connection?.generation,
+                dialog,
+                dialog === "parameters" || dialog === "sessionTemplates"
+                  ? configurationKeyFor(deviceId)
+                  : undefined,
+              ],
+        )}
         title={
           dialog
             ? (toolLabels?.[dialog as WorkbenchTool] ??
