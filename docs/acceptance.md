@@ -1752,6 +1752,8 @@ cargo test --locked -p serial-workbench-host --lib transmission::openocd
 
 原生取证使用隔离 Windows CI 的 `windows-firmware` 目标。该流程编译专用验收 Host，生成临时签名 OpenOCD 包，运行真实桌面与系统文件选择器。固定探针由验收夹具提供，Host 走生产的配方筛选、身份复核、权限、设备预留、擦写、读回和取消路径。核对 `native-openocd-workbench.json` 的签名包与输入摘要、精确擦除范围、系统文件选择器焦点、不同写入和读回进程、取消后缺少读回，以及撤权后列表为空。截图与 JSON 随同一候选的原生测试产物保留。 [单目标预检](./testing.md#持续集成)
 
+候选 `ffa5bc28c7c8ba244837adfe3a675a4b0ff85ce6` 的 Windows 原生套件三项通过。OpenOCD 收据记录 65,537 字节的输入、`[0x08010000, 0x08040000)`、写入 PID 1308、读回 PID 4328，以及取消后仅到写入阶段。复核系统文件选择器归还焦点、读回 SHA-256 与输入一致及撤权后列表为空。该候选使用签名模拟工具和固定探针记录。 [原生预检 #46826410528](https://github.com/YanChao001/serial-workbench/actions/runs/46826410528) · [原生收据与截图](https://github.com/YanChao001/serial-workbench/actions/runs/46826410528/artifacts/15578610662)
+
 ### Windows OpenOCD 探针发现（AUTO-18／XFER-07）
 
 使用官方 `openocd-v0.12.0-i686-w64-mingw32.tar.gz`。归档 SHA-256 为 `d7168545a6d5df4772b6090d470650f3eb8c9732dbd19b1f9027824c7f4a6fa3`。将打包器列出的文件按相对位置放入 `SWB_OPENOCD_INPUT`，其中 `input/` 对应官方归档的发布目录。其余文件来自列明版本的上游源码许可。打包器逐项验证字节数及摘要。验收使用临时 32 字节测试签名种子，签名后保留来源批准及归档摘要 JSON。 [官方归档](https://github.com/openocd-org/openocd/releases/tag/v0.12.0) · [上游 Windows 构建](https://github.com/openocd-org/openocd/blob/v0.12.0/.github/workflows/snapshot.yml) · [打包输入清单](../crates/host/examples/sign_reference_openocd.rs) · [参考包](../packages/plugin-sdk/examples/reference-openocd/manifest.json)
