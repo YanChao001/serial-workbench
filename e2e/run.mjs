@@ -101,6 +101,8 @@ try {
   const chart = phases.includes("chart-automated");
   const firmware = phases.includes("firmware");
   const offlineFixture = phases.includes("offline-fixture");
+  const recordedPeer = phases.includes("recorded-peer");
+  const recordingAcceptance = offlineFixture || recordedPeer;
   const browserTakeover = phases.includes("browser-takeover");
   const lan = phases.includes("lan-owner");
   const wayland = phases.includes("wayland-global-send");
@@ -119,7 +121,7 @@ try {
   const nativePickers = process.env.SWB_E2E_WINDOWS_NATIVE_PICKERS === "1";
   if (
     nativePickers &&
-    (!(automated || chart || firmware || offlineFixture) ||
+    (!(automated || chart || firmware || recordingAcceptance) ||
       process.platform !== "win32" ||
       process.env.GITHUB_ACTIONS !== "true")
   ) {
@@ -134,7 +136,7 @@ try {
   const gtkPickers = process.env.SWB_E2E_GTK_NATIVE_PICKERS === "1";
   if (
     gtkPickers &&
-    (!offlineFixture ||
+    (!recordingAcceptance ||
       process.platform !== "linux" ||
       process.env.GITHUB_ACTIONS !== "true" ||
       process.env.GDK_BACKEND !== "x11" ||
@@ -148,7 +150,7 @@ try {
   const macPickers = process.env.SWB_E2E_MACOS_NATIVE_PICKERS === "1";
   if (
     macPickers &&
-    (!offlineFixture ||
+    (!recordingAcceptance ||
       process.platform !== "darwin" ||
       process.env.GITHUB_ACTIONS !== "true")
   ) {
@@ -162,9 +164,9 @@ try {
     (!macPicker || !isAbsolute(macPicker) || !existsSync(macPicker))
   )
     throw new Error("Missing the compiled macOS picker helper from this run.");
-  if (offlineFixture && !(nativePickers || gtkPickers || macPickers))
+  if (recordingAcceptance && !(nativePickers || gtkPickers || macPickers))
     throw new Error(
-      "Offline fixture acceptance requires an isolated native picker.",
+      `${offlineFixture ? "Offline fixture" : "Recorded peer"} acceptance requires an isolated native picker.`,
     );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (
@@ -177,14 +179,12 @@ try {
   }
   const fixtureRecording = process.env.SWB_E2E_OFFLINE_RECORDING;
   if (
-    offlineFixture &&
+    recordingAcceptance &&
     (!fixtureRecording ||
       !isAbsolute(fixtureRecording) ||
       !existsSync(fixtureRecording))
   )
-    throw new Error(
-      "Missing the sealed recording for the offline fixture acceptance.",
-    );
+    throw new Error("Missing the sealed recording for desktop acceptance.");
   const terminalFixture =
     manual || automated
       ? readSignedReferenceFixture(
@@ -250,8 +250,8 @@ try {
     prepareFirmwareFixtures(root, dataRoot, artifacts, receipt);
     suiteEnv.SWB_FIRMWARE_E2E = "1";
   }
-  if (offlineFixture)
-    artifacts = mkdtempSync(join(artifacts, "offline-fixture-"));
+  if (recordingAcceptance)
+    artifacts = mkdtempSync(join(artifacts, `${phases[0]}-`));
   if (gtkPickers) {
     // Only this owned desktop has bookmarks for the two acceptance directories.
     const config = join(dataRoot, "xdg-config");
@@ -395,6 +395,7 @@ try {
       env.STARTER_E2E_CLI = suiteCli;
       env.SWB_DEV_EXPECTED_HOST_EXECUTABLE = suiteHostBinary;
     }
+    if (recordedPeer) env.STARTER_E2E_RECORDED_PEER_DIR = artifacts;
     if (browserTakeover || lan) {
       env.STARTER_E2E_CLI = suiteCli;
       env.STARTER_E2E_MCP = component("serial-workbench-mcp");
@@ -444,7 +445,7 @@ try {
             ...(automated ||
             chart ||
             firmware ||
-            offlineFixture ||
+            recordingAcceptance ||
             browserTakeover ||
             lan ||
             wayland

@@ -105,6 +105,8 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 `native_preflight_target=file-drop` 在一次预检中执行 Windows x64、macOS arm64/x64 和 Linux X11 的原生桌面作业。X11 在 2 倍缩放的隔离屏幕上运行，所有目标分别保留真实文件传输与命令槽收据。 [文件拖放专项](./acceptance.md#文件拖放发送io-18)
 
+`native_preflight_target=recorded-peer` 集中复验四个桌面目标的录制目录选择、被动回放、交互匹配和普通会话隔离。各目标分别保留录制摘要和真实桌面收据。 [录制交互模拟专项](./acceptance.md#录制交互模拟log-09)
+
 热键里程碑候选在完整检查中选择 `desktop_e2e=true` 和 `wayland_e2e=true`。同一运行并行执行既定四目标与 KDE Wayland v1/v2，质量门禁要求两部分通过。普通完整检查默认仍按四目标执行。
 
 `native_preflight_target=windows-firmware` 在隔离的 Windows x64 上构建同源调试桌面和 Host，通过原生文件选择器运行双签名串口烧录生命周期和签名 USB DFU 工作台专项。构建收据标识该入口，生产程序的构建不会启用模拟设备。 [烧录工作台验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07) · [USB DFU 工作台验收](./acceptance.md#windows-工作台-usb-dfuauto-18xfer-07)

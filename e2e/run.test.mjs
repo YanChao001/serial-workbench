@@ -27,6 +27,7 @@ test("desktop runs require an explicit foreground choice, including reused build
     ["--terminal-automated"],
     ["--chart-automated"],
     ["--offline-fixture"],
+    ["--recorded-peer"],
     ["--browser-takeover"],
     ["--wayland-global-send"],
     ["--lan"],
@@ -82,6 +83,10 @@ test("desktop runs require an explicit foreground choice, including reused build
     { skipBuild: true, withNodeRuntime: true, phases: ["offline-fixture"] },
   );
   assert.deepEqual(
+    parseE2EOptions(["--interactive", "--skip-build", "--recorded-peer"]),
+    { skipBuild: true, withNodeRuntime: true, phases: ["recorded-peer"] },
+  );
+  assert.deepEqual(
     parseE2EOptions(["--interactive", "--skip-build", "--lan"]),
     {
       skipBuild: true,
@@ -116,6 +121,7 @@ for (const args of [
   ["--terminal-automated"],
   ["--chart-automated"],
   ["--offline-fixture"],
+  ["--recorded-peer"],
   ["--browser-takeover"],
   ["--wayland-global-send"],
   ["--lan"],
@@ -223,6 +229,35 @@ test("GTK picker automation refuses an unisolated display before build or launch
   assert.equal(result.error, undefined);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /isolated Linux CI desktop/);
+  assert.equal(result.stdout, "");
+});
+
+test("recorded peer acceptance requires an isolated picker before build or launch", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./run.mjs", import.meta.url)),
+      "--interactive",
+      "--recorded-peer",
+    ],
+    {
+      env: {
+        ...process.env,
+        SWB_E2E_WINDOWS_NATIVE_PICKERS: "",
+        SWB_E2E_GTK_NATIVE_PICKERS: "",
+        SWB_E2E_MACOS_NATIVE_PICKERS: "",
+      },
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15000,
+    },
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.match(
+    result.stderr,
+    /Recorded peer acceptance requires an isolated native picker/,
+  );
   assert.equal(result.stdout, "");
 });
 

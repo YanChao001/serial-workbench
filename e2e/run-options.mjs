@@ -15,6 +15,7 @@ export function parseE2EOptions(args) {
     "chart-automated": ["chart-automated"],
     firmware: ["firmware"],
     "offline-fixture": ["offline-fixture"],
+    "recorded-peer": ["recorded-peer"],
     "browser-takeover": ["browser-takeover"],
     "wayland-global-send": ["wayland-global-send"],
     lan: ["lan-owner", "lan-caller"],
@@ -35,7 +36,7 @@ export function parseE2EOptions(args) {
     )
   )
     throw new Error(
-      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --lan].",
+      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --lan].",
     );
   if (!args.includes("--interactive"))
     throw new Error(
@@ -49,7 +50,8 @@ export function parseE2EOptions(args) {
         (mode) =>
           /^(terminal|chart)-/.test(mode) ||
           mode === "firmware" ||
-          mode === "offline-fixture",
+          mode === "offline-fixture" ||
+          mode === "recorded-peer",
       ) || args.includes("--with-node-runtime"),
     phases: modes[specialized[0]] ?? ["fresh", "persisted", "centered"],
   };

@@ -2,22 +2,20 @@ import { mkdirSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
 const phase = process.env.STARTER_E2E_PHASE;
-const phaseDirectory =
-  phase === "offline-fixture"
-    ? process.env.STARTER_E2E_OFFLINE_FIXTURE_DIR
-    : phase === "terminal-automated"
-      ? process.env.STARTER_E2E_TERMINAL_DIR
-      : phase === "firmware"
-        ? process.env.STARTER_E2E_FIRMWARE_DIR
-        : phase === "chart-automated"
-          ? process.env.STARTER_E2E_CHART_DIR
-          : phase === "browser-takeover"
-            ? process.env.STARTER_E2E_BROWSER_DIR
-            : phase === "wayland-global-send"
-              ? process.env.SWB_E2E_WAYLAND_ARTIFACTS
-              : phase === "lan-owner" || phase === "lan-caller"
-                ? process.env.STARTER_E2E_LAN_DIR
-                : null;
+const directoriesByPhase = {
+  "recorded-peer": process.env.STARTER_E2E_RECORDED_PEER_DIR,
+  "offline-fixture": process.env.STARTER_E2E_OFFLINE_FIXTURE_DIR,
+  "terminal-automated": process.env.STARTER_E2E_TERMINAL_DIR,
+  firmware: process.env.STARTER_E2E_FIRMWARE_DIR,
+  "chart-automated": process.env.STARTER_E2E_CHART_DIR,
+  "browser-takeover": process.env.STARTER_E2E_BROWSER_DIR,
+  "wayland-global-send": process.env.SWB_E2E_WAYLAND_ARTIFACTS,
+  "lan-owner": process.env.STARTER_E2E_LAN_DIR,
+  "lan-caller": process.env.STARTER_E2E_LAN_DIR,
+};
+const phaseDirectory = Object.hasOwn(directoriesByPhase, phase)
+  ? directoriesByPhase[phase]
+  : null;
 
 if (
   !process.env.STARTER_E2E_BINARY ||
@@ -34,6 +32,7 @@ if (
     "chart-automated",
     "firmware",
     "offline-fixture",
+    "recorded-peer",
     "browser-takeover",
     "wayland-global-send",
     "lan-owner",
@@ -72,7 +71,9 @@ export const config = {
   // 同阶段复用设置与工作区；首个失败后停止，避免后续连锁超时掩盖根因。
   mochaOpts: {
     ui: "bdd",
-    timeout: ["firmware", "offline-fixture"].includes(phase) ? 240000 : 90000,
+    timeout: ["firmware", "offline-fixture", "recorded-peer"].includes(phase)
+      ? 240000
+      : 90000,
     bail: true,
   },
   async afterTest(test, _context, { passed }) {
