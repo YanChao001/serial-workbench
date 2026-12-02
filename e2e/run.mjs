@@ -130,9 +130,23 @@ try {
     throw new Error(
       "Firmware acceptance requires the isolated Windows native picker.",
     );
-  if (offlineFixture && !nativePickers)
+  const gtkPickers = process.env.SWB_E2E_GTK_NATIVE_PICKERS === "1";
+  if (
+    gtkPickers &&
+    (!offlineFixture ||
+      process.platform !== "linux" ||
+      process.env.GITHUB_ACTIONS !== "true" ||
+      process.env.GDK_BACKEND !== "x11" ||
+      !process.env.DISPLAY ||
+      !process.env.DBUS_SESSION_BUS_ADDRESS)
+  ) {
     throw new Error(
-      "Offline fixture acceptance requires the isolated Windows native picker.",
+      "GTK file picker automation requires the isolated Linux CI desktop.",
+    );
+  }
+  if (offlineFixture && !(nativePickers || gtkPickers))
+    throw new Error(
+      "Offline fixture acceptance requires an isolated native picker.",
     );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (
