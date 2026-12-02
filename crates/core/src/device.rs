@@ -134,6 +134,33 @@ pub struct OpenOcdAdapter {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdTargetParams {
+    pub probe: OpenOcdAdaptersParams,
+    pub adapter: OpenOcdAdapter,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdTargetResult {
+    pub install_revision: U64,
+    pub adapter: OpenOcdAdapter,
+    pub device_id_code: u32,
+    pub silicon_uid: String,
+    pub flash_start_address: u32,
+    pub flash_byte_length: u32,
+    pub sectors: Vec<OpenOcdFlashSector>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdFlashSector {
+    pub address: u32,
+    pub byte_length: u32,
+    pub write_protected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UsbDfuProfileList {
     pub profiles: Vec<UsbDfuProfileSummary>,
 }

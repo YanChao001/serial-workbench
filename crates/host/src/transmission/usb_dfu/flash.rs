@@ -2,7 +2,10 @@ use super::{StagedTool, check_running, port_path};
 use crate::{
     files::FixedFile,
     node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool},
-    transmission::serial_tool_recipe::{Lines, hex_digest, lock, stage_firmware, staging},
+    transmission::{
+        serial_tool_recipe::{Lines, hex_digest, lock, stage_firmware, staging},
+        usb_tool_lease::DeviceLease,
+    },
 };
 use serial_workbench_core::{
     Digest, HostError, HostResult, NodeUsbDfuEraseRegion, NodeUsbDfuFlashProfile, NodeUsbDfuProbe,
@@ -13,15 +16,9 @@ use std::{
     ffi::OsStr,
     fs::File,
     io::{Read, Seek, SeekFrom},
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::Path,
-    ptr::null,
     sync::atomic::AtomicBool,
     time::Instant,
-};
-use windows_sys::Win32::{
-    Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
-    System::Threading::{CreateSemaphoreW, ReleaseSemaphore, WaitForSingleObject},
 };
 
 pub(crate) struct FlashInput<'a> {
@@ -61,7 +58,7 @@ pub(crate) fn flash(
         let mut pinned = lock(&firmware)?;
         require_raw_firmware(&mut pinned, length)?;
 
-        let mut lease = DeviceLease::acquire(&selection.target.path)?;
+        let mut lease = DeviceLease::acquire("UsbDfu", &selection.target.path)?;
         let selectors = selectors(&selection.target);
         let revalidate = |lease: &mut DeviceLease| {
             lease.observe(|| {
@@ -371,62 +368,6 @@ impl Transfer {
             (Self::Write, "Download") => Some(20 + percent * 59 / 100),
             (Self::Readback, "Upload") => Some(80 + percent * 19 / 100),
             _ => None,
-        }
-    }
-}
-
-struct DeviceLease {
-    handle: Option<OwnedHandle>,
-    released_by_tool: bool,
-}
-
-impl DeviceLease {
-    fn acquire(path: &str) -> HostResult<Self> {
-        let name = format!(
-            r"Global\SerialWorkbench.UsbDfu.{:x}",
-            Sha256::digest(path.as_bytes())
-        )
-        .encode_utf16()
-        .chain([0])
-        .collect::<Vec<_>>();
-        let raw = unsafe { CreateSemaphoreW(null(), 1, 1, name.as_ptr()) };
-        if raw.is_null() {
-            return Err(error("DEVICE_BUSY", "Could not reserve the USB DFU device"));
-        }
-        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
-        match unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } {
-            WAIT_OBJECT_0 => Ok(Self {
-                handle: Some(handle),
-                released_by_tool: true,
-            }),
-            WAIT_TIMEOUT => Err(error(
-                "DEVICE_BUSY",
-                "The USB DFU device is already reserved",
-            )),
-            _ => Err(error("DEVICE_BUSY", "Could not reserve the USB DFU device")),
-        }
-    }
-
-    fn observe<T>(&mut self, run: impl FnOnce() -> HostResult<T>) -> HostResult<T> {
-        self.released_by_tool = false;
-        let result = run();
-        self.released_by_tool = !result
-            .as_ref()
-            .is_err_and(|error| error.code == "TOOL_EXIT_UNCONFIRMED");
-        result
-    }
-}
-
-impl Drop for DeviceLease {
-    fn drop(&mut self) {
-        let Some(handle) = self.handle.take() else {
-            return;
-        };
-        if self.released_by_tool {
-            unsafe { ReleaseSemaphore(handle.as_raw_handle(), 1, std::ptr::null_mut()) };
-        } else {
-            // 工具退出未证实时锁预留保留到 Host 进程退出。
-            std::mem::forget(handle);
         }
     }
 }

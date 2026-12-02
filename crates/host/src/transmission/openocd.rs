@@ -1,4 +1,5 @@
-//! 本机只读发现。OpenOCD 只报告版本，PnP 提供当前 USB 探针候选。
+//! 已签名 OpenOCD 工具与 Windows USB 探针发现。
+mod target;
 use super::serial_tool_recipe::{stage_verified_file, staging, tool_environment};
 use crate::node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool};
 use serial_workbench_core::{
@@ -7,10 +8,12 @@ use serial_workbench_core::{
 use std::{
     collections::HashSet,
     ffi::OsStr,
-    path::Path,
+    fs::File,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
 };
+pub(crate) use target::inspect_target;
 use windows_sys::Win32::{
     Devices::{DeviceAndDriverInstallation::*, Properties::*},
     System::Registry::REG_DWORD,
@@ -28,25 +31,20 @@ pub(crate) fn discover(
     cancel: &AtomicBool,
     authorize: &dyn Fn() -> HostResult<()>,
 ) -> HostResult<(Vec<OpenOcdAdapter>, bool)> {
-    if tool.version() != "0.12.0" {
-        return Err(error(
-            "UNSUPPORTED_CAPABILITY",
-            "OpenOCD 0.12.0 is required",
-        ));
-    }
-    let check = || {
-        if cancel.load(Ordering::Acquire) || Instant::now() >= deadline {
-            Err(error(
-                "DEADLINE_EXCEEDED",
-                "OpenOCD discovery exceeded its deadline",
-            ))
-        } else {
-            Ok(())
-        }
-    };
-    check_version(tool, profile, deadline, cancel, &check, authorize)?;
+    let check = || check_running(deadline, cancel);
+    let stage = StagedOpenOcd::new(tool, profile, check)?;
     check()?;
     authorize()?;
+    stage.run(&[OsStr::new("--version")], deadline, cancel)?;
+    authorize()?;
+    inventory(probe, check)
+}
+
+fn inventory(
+    probe: &NodeOpenOcdProbe,
+    check: impl Fn() -> HostResult<()>,
+) -> HostResult<(Vec<OpenOcdAdapter>, bool)> {
+    check()?;
     let ids = present_usb_ids()?;
     let found = collect(probe, ids, |id| {
         check()?;
@@ -56,74 +54,111 @@ pub(crate) fn discover(
     Ok(found)
 }
 
-fn check_version(
-    tool: &VerifiedExternalTool,
-    profile: &Path,
-    deadline: Instant,
-    cancel: &AtomicBool,
-    check: &dyn Fn() -> HostResult<()>,
-    authorize: &dyn Fn() -> HostResult<()>,
-) -> HostResult<()> {
-    let directory = tempfile::Builder::new()
-        .prefix("openocd-probe-")
-        .tempdir_in(profile)
-        .map_err(staging)?;
-    let exe = directory.path().join("openocd.exe");
-    let _executable =
-        stage_verified_file(tool.path(), tool.size().get(), tool.sha256(), &exe, check)?;
-    let mut libraries = Vec::new();
-    for path in OPENOCD_012_RUNTIME_PATHS {
-        let (source, proof) = tool.runtime_resource(path)?;
-        let name = path.strip_prefix("bin/").expect("fixed DLL path");
-        libraries.push(stage_verified_file(
-            &source,
-            proof.size.get(),
-            &proof.sha256,
-            &directory.path().join(name),
-            check,
-        )?);
-    }
-    let environment = tool_environment(directory.path(), None)?;
-    let mut output = Vec::new();
-    let mut overflow = false;
-    check()?;
-    authorize()?;
-    let result = run_observed_tool(
-        &exe,
-        &[OsStr::new("--version")],
-        Some(ObservedOutput {
-            environment: &environment,
-            observe: &mut |event| {
-                if let ToolOutput::Bytes(bytes) = event {
-                    if bytes.len() > MAX_OUTPUT - output.len() {
-                        overflow = true;
-                        cancel.store(true, Ordering::Release);
-                    } else if !overflow {
-                        output.extend_from_slice(bytes);
-                    }
-                }
-            },
-        }),
-        deadline,
-        cancel,
-    );
-    let exit = match result {
-        Err(error) if error.code == "TOOL_EXIT_UNCONFIRMED" => return Err(error),
-        _ if overflow => {
-            return Err(error(
-                "LIMIT_EXCEEDED",
-                "OpenOCD version output exceeds its budget",
-            ));
-        }
-        result => result?,
-    };
-    if exit != 0 {
+fn check_running(deadline: Instant, cancel: &AtomicBool) -> HostResult<()> {
+    if cancel.load(Ordering::Acquire) || Instant::now() >= deadline {
         return Err(error(
-            "TOOL_FAILED",
-            "The staged OpenOCD tool did not start successfully",
+            "DEADLINE_EXCEEDED",
+            "OpenOCD inspection exceeded its deadline",
         ));
     }
-    verify_version(&output, tool.version())
+    Ok(())
+}
+
+struct StagedOpenOcd {
+    executable: PathBuf,
+    _resources: Vec<File>,
+    environment: Vec<u16>,
+    _directory: tempfile::TempDir,
+}
+
+impl StagedOpenOcd {
+    fn new(
+        tool: &VerifiedExternalTool,
+        profile: &Path,
+        check: impl Fn() -> HostResult<()>,
+    ) -> HostResult<Self> {
+        if tool.version() != "0.12.0" {
+            return Err(error(
+                "UNSUPPORTED_CAPABILITY",
+                "OpenOCD 0.12.0 is required",
+            ));
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("openocd-probe-")
+            .tempdir_in(profile)
+            .map_err(staging)?;
+        let executable = directory.path().join("openocd.exe");
+        let mut resources = Vec::with_capacity(1 + OPENOCD_012_RUNTIME_PATHS.len());
+        resources.push(stage_verified_file(
+            tool.path(),
+            tool.size().get(),
+            tool.sha256(),
+            &executable,
+            &check,
+        )?);
+        for path in OPENOCD_012_RUNTIME_PATHS {
+            let (source, proof) = tool.runtime_resource(path)?;
+            let name = path.strip_prefix("bin/").expect("fixed DLL path");
+            resources.push(stage_verified_file(
+                &source,
+                proof.size.get(),
+                &proof.sha256,
+                &directory.path().join(name),
+                &check,
+            )?);
+        }
+        let environment = tool_environment(directory.path(), None)?;
+        Ok(Self {
+            _directory: directory,
+            executable,
+            _resources: resources,
+            environment,
+        })
+    }
+
+    fn run(
+        &self,
+        arguments: &[&OsStr],
+        deadline: Instant,
+        cancel: &AtomicBool,
+    ) -> HostResult<Vec<u8>> {
+        let mut output = Vec::new();
+        let mut overflow = false;
+        let result = run_observed_tool(
+            &self.executable,
+            arguments,
+            Some(ObservedOutput {
+                environment: &self.environment,
+                observe: &mut |event| {
+                    if let ToolOutput::Bytes(bytes) = event {
+                        if bytes.len() > MAX_OUTPUT - output.len() {
+                            overflow = true;
+                            cancel.store(true, Ordering::Release);
+                        } else if !overflow {
+                            output.extend_from_slice(bytes);
+                        }
+                    }
+                },
+            }),
+            deadline,
+            cancel,
+        );
+        let exit = match result {
+            Err(error) if error.code == "TOOL_EXIT_UNCONFIRMED" => return Err(error),
+            _ if overflow => {
+                return Err(error("LIMIT_EXCEEDED", "OpenOCD output exceeds its budget"));
+            }
+            result => result?,
+        };
+        if exit != 0 {
+            return Err(error(
+                "TOOL_FAILED",
+                "OpenOCD did not complete the inspection",
+            ));
+        }
+        verify_version(&output, "0.12.0")?;
+        Ok(output)
+    }
 }
 
 fn verify_version(output: &[u8], expected: &str) -> HostResult<()> {
@@ -268,12 +303,7 @@ fn collect(
         if !scope.eq_ignore_ascii_case("USB") || !hardware.eq_ignore_ascii_case(&matcher) {
             continue;
         }
-        if serial.is_empty()
-            || serial.len() > 126
-            || !serial
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
-        {
+        if !valid_serial(serial) {
             inaccessible = true;
             continue;
         }
@@ -324,6 +354,13 @@ fn collect(
     }
     adapters.sort_unstable_by(|a, b| a.instance_id.cmp(&b.instance_id));
     Ok((adapters, inaccessible))
+}
+
+fn valid_serial(serial: &str) -> bool {
+    (1..=126).contains(&serial.len())
+        && serial
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
 }
 
 fn inventory_error() -> HostError {

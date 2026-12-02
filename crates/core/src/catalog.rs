@@ -237,6 +237,7 @@ pub enum BuiltinAction {
     ToolHandoff,
     SerialToolRecipes,
     OpenOcdAdapters,
+    OpenOcdTarget,
     UsbDfuTargets,
     UsbDfuProfiles,
     UsbDfuWritableTargets,
@@ -262,7 +263,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 135] = [
+    pub const ALL: [Self; 136] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -375,6 +376,7 @@ impl BuiltinAction {
         Self::ToolHandoff,
         Self::SerialToolRecipes,
         Self::OpenOcdAdapters,
+        Self::OpenOcdTarget,
         Self::UsbDfuTargets,
         Self::UsbDfuProfiles,
         Self::UsbDfuWritableTargets,
@@ -492,6 +494,7 @@ impl BuiltinAction {
             Self::ToolHandoff => "session.toolHandoff",
             Self::SerialToolRecipes => "session.toolRecipes",
             Self::OpenOcdAdapters => "debug.openOcdAdapters",
+            Self::OpenOcdTarget => "debug.openOcdTarget",
             Self::UsbDfuTargets => "usb.dfuTargets",
             Self::UsbDfuProfiles => "usb.dfuProfiles",
             Self::UsbDfuWritableTargets => "usb.dfuWritableTargets",
@@ -650,6 +653,7 @@ impl BuiltinAction {
                 | Self::ToolHandoff
                 | Self::SerialToolRecipes
                 | Self::OpenOcdAdapters
+                | Self::OpenOcdTarget
                 | Self::UsbDfuTargets
                 | Self::UsbDfuProfiles
                 | Self::UsbDfuWritableTargets
@@ -784,6 +788,7 @@ impl BuiltinAction {
             | Self::ToolHandoff
             | Self::SerialToolRecipes
             | Self::OpenOcdAdapters
+            | Self::OpenOcdTarget
             | Self::UsbDfuTargets
             | Self::UsbDfuProfiles
             | Self::UsbDfuWritableTargets
@@ -1266,6 +1271,10 @@ impl BuiltinAction {
             Self::OpenOcdAdapters => ActionSpec::of_with_dialect::<
                 OpenOcdAdaptersParams,
                 OpenOcdAdaptersResult,
+            >(meta, dialect),
+            Self::OpenOcdTarget => ActionSpec::of_with_dialect::<
+                OpenOcdTargetParams,
+                OpenOcdTargetResult,
             >(meta, dialect),
             Self::UsbDfuProfiles => {
                 ActionSpec::of_with_dialect::<EmptyParams, UsbDfuProfileList>(meta, dialect)

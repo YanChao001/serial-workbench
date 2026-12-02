@@ -2096,6 +2096,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         UsbDfuProfileSummary,
         OpenOcdAdaptersParams,
         OpenOcdAdaptersResult,
+        OpenOcdTargetParams,
+        OpenOcdTargetResult,
         UsbDfuTargetsParams,
         UsbDfuTargetsResult,
         UsbDfuFlashSelection,

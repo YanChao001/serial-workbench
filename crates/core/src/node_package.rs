@@ -296,6 +296,26 @@ pub struct NodeOpenOcdProbe {
     pub tool_id: Id,
     pub vendor_id: u16,
     pub product_id: u16,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "NodeOpenOcdTargetProfile")]
+    #[specta(type = NodeOpenOcdTargetProfile, optional)]
+    pub target_profile: Option<NodeOpenOcdTargetProfile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(
+    tag = "family",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum NodeOpenOcdTargetProfile {
+    #[serde(rename = "stm32f40x")]
+    Stm32f40x { flash_size_kib: u16 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -983,6 +1003,15 @@ impl NodePackageManifest {
                 |resource: &&NodePackageResource| resource.target == NodePackageTarget::WindowsX64;
             if probe.vendor_id == 0
                 || probe.product_id == 0
+                || probe
+                    .target_profile
+                    .as_ref()
+                    .is_some_and(|target| match target {
+                        NodeOpenOcdTargetProfile::Stm32f40x { flash_size_kib } => {
+                            (probe.vendor_id, probe.product_id) != (0x0483, 0x374b)
+                                || !matches!(flash_size_kib, 512 | 1024)
+                        }
+                    })
                 || !self.permissions.external_tools.contains(&probe.tool_id)
                 || !self
                     .permissions

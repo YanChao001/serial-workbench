@@ -215,6 +215,8 @@ import type {
   ObjectRef,
   OpenOcdAdaptersParams,
   OpenOcdAdaptersResult,
+  OpenOcdTargetParams,
+  OpenOcdTargetResult,
   OpenParams,
   OpenResult,
   Operation,
@@ -974,6 +976,12 @@ export declare function validateOpenOcdAdaptersParams(
 export declare function validateOpenOcdAdaptersResult(
   value: unknown,
 ): value is OpenOcdAdaptersResult;
+export declare function validateOpenOcdTargetParams(
+  value: unknown,
+): value is OpenOcdTargetParams;
+export declare function validateOpenOcdTargetResult(
+  value: unknown,
+): value is OpenOcdTargetResult;
 export declare function validateOpenParams(value: unknown): value is OpenParams;
 export declare function validateOpenResult(value: unknown): value is OpenResult;
 export declare function validateOperation(value: unknown): value is Operation;
