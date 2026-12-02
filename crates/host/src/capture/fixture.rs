@@ -14,8 +14,11 @@ use std::{
     path::Path,
 };
 
+#[path = "fixture_protocol.rs"]
+mod protocol;
+
 const VERSION: u8 = 1;
-const ENGINE_VERSION: u8 = 1;
+const RAW_ENGINE_VERSION: u8 = 1;
 const MAX_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_CHUNK_BYTES: usize = 32;
 
@@ -27,6 +30,8 @@ struct Fixture {
     source_sha256: Digest,
     records: Vec<CaptureRecord>,
     definition: Definition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parser_pins: Option<protocol::ParserPins>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -38,6 +43,8 @@ struct Definition {
     seed: U64,
     preamble_base64: Vec<Bytes>,
     turns: Vec<Turn>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    protocol: Option<protocol::Definition>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -67,6 +74,8 @@ struct Exported<'a> {
     engine_version: u8,
     source_sha256: &'a Digest,
     record_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parser_pins: Option<&'a protocol::ParserPins>,
 }
 
 #[derive(Serialize)]
@@ -79,6 +88,12 @@ struct Report<'a> {
     completed_turns: usize,
     compared_response_records: usize,
     virtual_time_ns: U64,
+    #[serde(skip)]
+    received: Option<Vec<(U64, U64)>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parser_pins: Option<&'a protocol::ParserPins>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compared_frames: Option<usize>,
     ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure: Option<Failure>,
@@ -104,9 +119,10 @@ pub fn main(args: &[OsString]) -> u8 {
                 "INVALID_ARGUMENT"
                 | "REPLAY_PEER_INELIGIBLE"
                 | "REPLAY_PEER_LIMIT"
-                | "FIXTURE_SOURCE_CHANGED" => 2,
+                | "FIXTURE_SOURCE_CHANGED"
+                | "FIXTURE_PARSER_VERSION" => 2,
                 "REQUEST_CONFLICT" => 4,
-                "STORAGE_UNAVAILABLE" => 5,
+                "STORAGE_UNAVAILABLE" | "NODE_RUNTIME_MISSING" | "NODE_RUNTIME_START_TIMEOUT" => 5,
                 _ => 1,
             };
             eprintln!("{error}");
@@ -125,6 +141,11 @@ fn run_stdio(args: &[OsString]) -> HostResult<u8> {
             let definition: Definition = read_json(Path::new(definition))?;
             // Canonical Base64 is already enforced by the Core Bytes contract.
             definition.validate()?;
+            let parser_pins = definition
+                .protocol
+                .as_ref()
+                .map(protocol::Definition::pin)
+                .transpose()?;
             let capture = std::path::absolute(capture)
                 .map_err(|_| invalid("Cannot resolve the fixture capture path"))?;
             let reader = ReplayReader::open_with_budget(
@@ -144,10 +165,15 @@ fn run_stdio(args: &[OsString]) -> HostResult<u8> {
             reader.archive.ensure_directory()?;
             let fixture = Fixture {
                 schema_version: VERSION,
-                engine_version: ENGINE_VERSION,
+                engine_version: if parser_pins.is_some() {
+                    protocol::ENGINE_VERSION
+                } else {
+                    RAW_ENGINE_VERSION
+                },
                 source_sha256: records_digest(&records)?,
                 records,
                 definition,
+                parser_pins,
             };
             fixture.peer()?;
             export(&fixture, Path::new(target))
@@ -169,7 +195,16 @@ fn run_stdio(args: &[OsString]) -> HostResult<u8> {
 
 impl Fixture {
     fn peer(&self) -> HostResult<RecordedPeer> {
-        if self.schema_version != VERSION || self.engine_version != ENGINE_VERSION {
+        if self.schema_version != VERSION
+            || !matches!(
+                (
+                    &self.definition.protocol,
+                    &self.parser_pins,
+                    self.engine_version
+                ),
+                (None, None, RAW_ENGINE_VERSION) | (Some(_), Some(_), protocol::ENGINE_VERSION)
+            )
+        {
             return Err(invalid("Unsupported fixture schema or executor version"));
         }
         self.definition.validate()?;
@@ -205,6 +240,9 @@ impl Definition {
             return Err(invalid(
                 "Fixture definition requires version 1, a positive tick and at least one turn",
             ));
+        }
+        if let Some(protocol) = &self.protocol {
+            protocol.validate()?;
         }
         let (mut frames, mut total_bytes) = (0, 0);
         let mut request_bytes = 0;
@@ -247,12 +285,15 @@ fn execute(fixture: &Fixture) -> HostResult<Report<'_>> {
     let definition = &fixture.definition;
     let mut report = Report {
         schema_version: VERSION,
-        engine_version: ENGINE_VERSION,
+        engine_version: fixture.engine_version,
         source_sha256: &fixture.source_sha256,
         seed: definition.seed,
         completed_turns: 0,
         compared_response_records: 0,
         virtual_time_ns: definition.clock.start_ns,
+        received: definition.protocol.as_ref().map(|_| Vec::new()),
+        parser_pins: fixture.parser_pins.as_ref(),
+        compared_frames: None,
         ok: false,
         failure: None,
     };
@@ -323,6 +364,17 @@ fn execute(fixture: &Fixture) -> HostResult<Report<'_>> {
             0,
         ));
     }
+    if report.failure.is_none()
+        && let (Some(protocol), Some(pins), Some(received)) = (
+            &definition.protocol,
+            &fixture.parser_pins,
+            report.received.take(),
+        )
+    {
+        let result = protocol.compare(pins, &fixture.records, &received)?;
+        report.compared_frames = Some(result.compared_frames);
+        report.failure = result.failure;
+    }
     report.ok = report.failure.is_none();
     Ok(report)
 }
@@ -357,6 +409,9 @@ impl Report<'_> {
                     request_byte_offset: None,
                 });
                 return false;
+            }
+            if let (Some(received), Some(observations)) = (received, &mut self.received) {
+                observations.push((received.record_ordinal, self.virtual_time_ns));
             }
             self.compared_response_records += 1;
         }
@@ -437,9 +492,10 @@ fn export(fixture: &Fixture, target: &Path) -> HostResult<u8> {
     })?;
     print_json(&Exported {
         schema_version: VERSION,
-        engine_version: ENGINE_VERSION,
+        engine_version: fixture.engine_version,
         source_sha256: &fixture.source_sha256,
         record_count: fixture.records.len(),
+        parser_pins: fixture.parser_pins.as_ref(),
     })?;
     Ok(0)
 }

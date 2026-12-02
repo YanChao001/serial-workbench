@@ -1,7 +1,7 @@
 use super::{Control, NodeRuntimeLimits, RuntimeChild, VerifiedNodeRuntime, failure};
 use serial_workbench_core::{HostResult, NodeRuntimeSelfTest};
 use std::{
-    io::{self, Read},
+    io::{self, Read, Write},
     process::{ExitStatus, Stdio},
     sync::{
         Arc,
@@ -167,7 +167,135 @@ impl Drop for ProbeOwner {
     }
 }
 
+fn capture_output(
+    owner: &mut ProbeOwner,
+    control: &Control<'_>,
+    max_output_bytes: usize,
+    diagnostics: &mut NodeRuntimeProbeDiagnostics,
+) -> HostResult<()> {
+    let budget = Arc::new(OutputBudget {
+        limit: max_output_bytes,
+        received: AtomicUsize::new(0),
+        exceeded: AtomicBool::new(false),
+        read_failed: AtomicBool::new(false),
+    });
+    let stdout = owner.child.io().stdout.take().expect("piped stdout");
+    let stderr = owner.child.io().stderr.take().expect("piped stderr");
+    let readers = [
+        (ProbeStream::Stdout, start_reader(stdout, budget.clone())),
+        (ProbeStream::Stderr, start_reader(stderr, budget.clone())),
+    ];
+    let mut reader_error = false;
+    for (stream, reader) in readers {
+        match reader {
+            Ok(reader) => owner.readers.push((stream, reader)),
+            Err(error) => {
+                diagnostics.io_error = Some(error.to_string());
+                reader_error = true;
+            }
+        }
+    }
+    if reader_error {
+        owner.finish(true, diagnostics);
+        return Err(failure("NODE_RUNTIME_START_FAILED", "probeReader"));
+    }
+    let mut stopped = None;
+    loop {
+        if let Err(error) = control.check() {
+            stopped = Some(error);
+            break;
+        }
+        if budget.exceeded.load(Ordering::Acquire) {
+            stopped = Some(failure("LIMIT_EXCEEDED", "probeOutput"));
+            break;
+        }
+        if budget.read_failed.load(Ordering::Acquire) {
+            stopped = Some(failure("NODE_RUNTIME_START_FAILED", "probeRead"));
+            break;
+        }
+        match owner.child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => thread::sleep(Duration::from_millis(5)),
+            Err(error) => {
+                diagnostics.io_error = Some(error.to_string());
+                stopped = Some(failure("NODE_RUNTIME_START_FAILED", "processWait"));
+                break;
+            }
+        }
+    }
+    owner.finish(stopped.is_some(), diagnostics);
+    if let Some(error) = stopped {
+        return Err(error);
+    }
+    if budget.exceeded.load(Ordering::Acquire) {
+        return Err(failure("LIMIT_EXCEEDED", "probeOutput"));
+    }
+    if !diagnostics.reaped || diagnostics.io_error.is_some() {
+        return Err(failure("NODE_RUNTIME_START_FAILED", "probeRead"));
+    }
+    if diagnostics.exit_code != Some(0) {
+        let stderr = String::from_utf8_lossy(&diagnostics.stderr);
+        let dependency = diagnostics
+            .exit_code
+            .is_some_and(|code| matches!(code as u32, 0xc0000135 | 0xc000007b))
+            || stderr.contains("error while loading shared libraries:")
+            || stderr.contains("GLIBC_")
+            || stderr.contains("GLIBCXX_")
+            || stderr.contains("Library not loaded:");
+        return Err(failure(
+            if dependency {
+                "NODE_RUNTIME_DEPENDENCY_MISSING"
+            } else {
+                "NODE_RUNTIME_START_FAILED"
+            },
+            "processExit",
+        ));
+    }
+    Ok(())
+}
+
 impl VerifiedNodeRuntime {
+    /// Run a fixed one-shot program over bounded private stdio and reap before returning.
+    pub(crate) fn run_fixture_program(
+        &self,
+        program: &str,
+        input: Vec<u8>,
+        limits: &NodeRuntimeLimits,
+        cancel: &AtomicBool,
+    ) -> HostResult<Vec<u8>> {
+        if limits.max_output_bytes == 0 || limits.max_output_bytes > 1024 * 1024 {
+            return Err(failure("INVALID_ARGUMENT", "invalidOutputBudget"));
+        }
+        let control = Control::new(cancel, limits.probe_timeout, "fixtureDeadline")?;
+        let child = self.spawn_backend(program, limits.probe_timeout, cancel, |_, _, _| {})?;
+        let mut owner = ProbeOwner {
+            child,
+            readers: Vec::new(),
+            reaped: false,
+        };
+        let mut input_pipe = owner.child.io().stdin.take().expect("piped stdin");
+        let writer = thread::Builder::new()
+            .name("node-fixture-write".into())
+            .spawn(move || input_pipe.write_all(&input))
+            .map_err(|_| failure("NODE_RUNTIME_START_FAILED", "fixtureWriter"))?;
+        let mut diagnostics = NodeRuntimeProbeDiagnostics::default();
+        let result = capture_output(
+            &mut owner,
+            &control,
+            limits.max_output_bytes,
+            &mut diagnostics,
+        );
+        if !owner.reaped {
+            owner.finish(true, &mut diagnostics);
+        }
+        let written = writer.join();
+        result?;
+        if !matches!(written, Ok(Ok(()))) {
+            return Err(failure("NODE_RUNTIME_START_FAILED", "fixtureWrite"));
+        }
+        Ok(diagnostics.stdout)
+    }
+
     /// 阻塞的固定脚本自检；取消/超时只在真实进程退出、输出读者结束后返回。
     pub fn self_test(
         &self,
@@ -243,84 +371,7 @@ impl VerifiedNodeRuntime {
             diagnostics.record_startup_exit(&owner.child);
             return Err(error);
         }
-        let budget = Arc::new(OutputBudget {
-            limit: limits.max_output_bytes,
-            received: AtomicUsize::new(0),
-            exceeded: AtomicBool::new(false),
-            read_failed: AtomicBool::new(false),
-        });
-        let stdout = owner.child.io().stdout.take().expect("piped stdout");
-        let stderr = owner.child.io().stderr.take().expect("piped stderr");
-        let readers = [
-            (ProbeStream::Stdout, start_reader(stdout, budget.clone())),
-            (ProbeStream::Stderr, start_reader(stderr, budget.clone())),
-        ];
-        let mut reader_error = false;
-        for (stream, reader) in readers {
-            match reader {
-                Ok(reader) => owner.readers.push((stream, reader)),
-                Err(error) => {
-                    diagnostics.io_error = Some(error.to_string());
-                    reader_error = true;
-                }
-            }
-        }
-        if reader_error {
-            owner.finish(true, diagnostics);
-            return Err(failure("NODE_RUNTIME_START_FAILED", "probeReader"));
-        }
-        let mut stopped = None;
-        loop {
-            if let Err(error) = control.check() {
-                stopped = Some(error);
-                break;
-            }
-            if budget.exceeded.load(Ordering::Acquire) {
-                stopped = Some(failure("LIMIT_EXCEEDED", "probeOutput"));
-                break;
-            }
-            if budget.read_failed.load(Ordering::Acquire) {
-                stopped = Some(failure("NODE_RUNTIME_START_FAILED", "probeRead"));
-                break;
-            }
-            match owner.child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) => thread::sleep(Duration::from_millis(5)),
-                Err(error) => {
-                    diagnostics.io_error = Some(error.to_string());
-                    stopped = Some(failure("NODE_RUNTIME_START_FAILED", "processWait"));
-                    break;
-                }
-            }
-        }
-        owner.finish(stopped.is_some(), diagnostics);
-        if let Some(error) = stopped {
-            return Err(error);
-        }
-        if budget.exceeded.load(Ordering::Acquire) {
-            return Err(failure("LIMIT_EXCEEDED", "probeOutput"));
-        }
-        if !diagnostics.reaped || diagnostics.io_error.is_some() {
-            return Err(failure("NODE_RUNTIME_START_FAILED", "probeRead"));
-        }
-        if diagnostics.exit_code != Some(0) {
-            let stderr = String::from_utf8_lossy(&diagnostics.stderr);
-            let dependency = diagnostics
-                .exit_code
-                .is_some_and(|code| matches!(code as u32, 0xc0000135 | 0xc000007b))
-                || stderr.contains("error while loading shared libraries:")
-                || stderr.contains("GLIBC_")
-                || stderr.contains("GLIBCXX_")
-                || stderr.contains("Library not loaded:");
-            return Err(failure(
-                if dependency {
-                    "NODE_RUNTIME_DEPENDENCY_MISSING"
-                } else {
-                    "NODE_RUNTIME_START_FAILED"
-                },
-                "processExit",
-            ));
-        }
+        capture_output(&mut owner, &control, limits.max_output_bytes, diagnostics)?;
         let probe: NodeRuntimeSelfTest = serde_json::from_slice(&diagnostics.stdout)
             .map_err(|_| failure("NODE_RUNTIME_INCOMPATIBLE", "probeResponse"))?;
         self.validate_process_probe(&probe)?;

@@ -21,6 +21,18 @@ async fn paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receip
         std::env::var_os("SWB_TEST_MAPPED_CAPTURE_OUTPUT").expect("Recording evidence directory"),
     );
     std::fs::create_dir_all(&output).unwrap();
+    let host = host_with_bundled_runtime().await;
+    // Keep the independent Host shutdown path when the browser or a peer assertion fails.
+    let joined = std::panic::AssertUnwindSafe(check(&host, &repository, &output));
+    use futures_util::FutureExt;
+    let result = joined.catch_unwind().await;
+    host.finish().await;
+    if let Err(failure) = result {
+        std::panic::resume_unwind(failure);
+    }
+}
+
+async fn host_with_bundled_runtime() -> Fixture {
     let runtime_root = PathBuf::from(
         std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").expect("Verified fixed Node runtime"),
     );
@@ -34,34 +46,11 @@ async fn paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receip
     })
     .await
     .unwrap();
-    let host = Fixture::with_runtime(true, Some(runtime)).await;
-    // Keep the independent Host shutdown path when the browser or a peer assertion fails.
-    let joined = std::panic::AssertUnwindSafe(check(&host, &repository, &output));
-    use futures_util::FutureExt;
-    let result = joined.catch_unwind().await;
-    host.finish().await;
-    if let Err(failure) = result {
-        std::panic::resume_unwind(failure);
-    }
+    Fixture::with_runtime(true, Some(runtime)).await
 }
 
-async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path::Path) {
-    let settings = serial_workbench_host::settings::SettingsService::new(host.store.clone());
-    let current = settings.read().unwrap();
-    settings
-        .save(
-            current.revision,
-            SharedSettings {
-                language: Language::En,
-                ..current.value
-            },
-        )
-        .unwrap();
-    let assets = repository
-        .join("dist-web")
-        .canonicalize()
-        .expect("Build browser assets");
-    let tcp = timeout(Duration::from_secs(30), async {
+async fn bundled_tcp_device(host: &Fixture) -> DeviceDescriptor {
+    timeout(Duration::from_secs(30), async {
         loop {
             let request = host.query(
                 &host.control,
@@ -106,7 +95,194 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
         }
     })
     .await
-    .expect("Signed TCP runtime must publish a usable device");
+    .expect("Signed TCP runtime must publish a usable device")
+}
+
+#[tokio::test]
+#[ignore = "Requires verified Node resource root and an adjacent packaged fixture CLI/Host"]
+async fn records_independent_tcp_peer_then_repeats_signed_protocol_fixture_offline() {
+    const REQUEST: &[u8] = &[0x01, 0x02, 0x03];
+    const RESPONSE: &[u8] = b"OK\n";
+    let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let path = temp.path();
+    let capture = path.join("tcp-fixture.swb");
+    let host = host_with_bundled_runtime().await;
+    let setup =
+        std::panic::AssertUnwindSafe(async {
+            let device = bundled_tcp_device(&host).await;
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let peer = tokio::spawn(async move {
+                let (mut socket, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
+                drop(listener);
+                let mut request = [0_u8; REQUEST.len()];
+                timeout(WAIT, socket.read_exact(&mut request))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(request, REQUEST);
+                timeout(WAIT, socket.write_all(RESPONSE))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    timeout(WAIT, socket.read(&mut [0_u8]))
+                        .await
+                        .unwrap()
+                        .unwrap(),
+                    0
+                );
+            });
+            let operation = host
+                .action(
+                    &host.user,
+                    "device.open",
+                    host.target("device", device.device_id.as_str()),
+                    json!({"configuration":SerialConfiguration::default(),
+                "transportParams":{"host":"127.0.0.1","port":port,"role":"client"}}),
+                )
+                .await;
+            let Some(ActionResult::Opened(opened)) = operation.result else {
+                panic!("Signed TCP did not open: {:?}", operation.error)
+            };
+            let session = Target {
+                session_id: Some(opened.session_id.clone()),
+                session_epoch: Some(opened.session_epoch),
+                ..host.target("session", opened.session_id.as_str())
+            };
+            let destination = host.register(capture.to_str().unwrap()).await;
+            let (owner, live) = host.start(&host.user, &session, &destination).await;
+            let tx = host
+                .action(
+                    &host.user,
+                    "session.tx",
+                    session.clone(),
+                    json!({"bytesBase64":STANDARD.encode(REQUEST),"writeWaitMs":"2000"}),
+                )
+                .await;
+            assert_eq!(tx.state, OperationState::Succeeded, "{:?}", tx.error);
+            let raw = host.user.connect_raw().await.unwrap();
+            let chunks =
+                timeout(WAIT, async {
+                    loop {
+                        let query = host.query(&host.user, "stream.read", session.clone(),
+                    json!({"sessionId":session.session_id,"sessionEpoch":session.session_epoch,
+                        "startEventSeq":"1","maxEvents":"100","maxBytes":"65536"}));
+                        let RpcResult::Query(QueryResult::StreamRead(page)) =
+                            success(raw.request(RpcRequest::Query(query)).await.unwrap())
+                        else {
+                            panic!("Expected public Raw stream")
+                        };
+                        let responses = page
+                            .events
+                            .iter()
+                            .filter_map(|event| match &event.payload {
+                                RawPayload::Rx(rx) => Some(rx.bytes_base64.clone()),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>();
+                        let bytes = responses
+                            .iter()
+                            .flat_map(|bytes| STANDARD.decode(bytes.as_str()).unwrap())
+                            .collect::<Vec<_>>();
+                        assert!(RESPONSE.starts_with(&bytes), "unexpected TCP reply");
+                        if bytes.len() == RESPONSE.len() {
+                            break responses;
+                        }
+                        tokio::time::sleep(Duration::from_millis(15)).await;
+                    }
+                })
+                .await
+                .expect("Independent TCP response reaches Raw stream");
+            host.wait_written(&live, chunks.len() as u64 + 2).await;
+            let closed = host.stop_capture(&owner, &live).await;
+            assert_eq!(closed.summary.state, CaptureState::Complete);
+            (peer, chunks)
+        });
+    use futures_util::FutureExt;
+    let recorded = setup.catch_unwind().await;
+    host.finish().await;
+    let (peer, chunks) = recorded.unwrap_or_else(|failure| std::panic::resume_unwind(failure));
+    peer.await.unwrap();
+
+    let definition = json!({
+        "schemaVersion":1, "virtualPort":"recorded", "clock":{"startNs":"0","tickNs":"10"},
+        "seed":"23", "preambleBase64":[],
+        "turns":[{"requestBase64":STANDARD.encode(REQUEST),"responsesBase64":chunks}],
+        "protocol":{
+            "framing":{"delimiterBase64":"Cg=="},
+            "expectedFrames":[{"bytesBase64":STANDARD.encode(RESPONSE),"readings":[{
+                "id":"head","kind":"integer","rawValue":"79","rawHex":"4F","value":"79",
+                "bytes":{"start":0,"end":1}
+            }]}],
+            "fields":{"definition":json!({"version":"1","byteLength":3,"fields":[
+                {"id":"head","kind":"integer","byteOffset":0,"width":1,"order":"big"}
+            ]}).to_string()}
+        }
+    });
+    std::fs::write(
+        path.join("definition.json"),
+        serde_json::to_vec(&definition).unwrap(),
+    )
+    .unwrap();
+    let executable =
+        std::env::var_os("SWB_TEST_FIXTURE_CLI_BIN").expect("Packaged fixture CLI/Host");
+    let run = |args: &[&str]| {
+        let mut cli = tokio::process::Command::new(&executable);
+        #[cfg(windows)]
+        cli.creation_flags(0x08000000);
+        cli.current_dir(path)
+            .env("SWB_PROFILE", path.join("absent-profile"))
+            .arg("fixture")
+            .args(args)
+            .kill_on_drop(true);
+        async move {
+            let output = timeout(WAIT, cli.output()).await.unwrap().unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            output.stdout
+        }
+    };
+    run(&[
+        "create",
+        "--capture",
+        "tcp-fixture.swb",
+        "--definition",
+        "definition.json",
+        "--out",
+        "fixture.json",
+    ])
+    .await;
+    let first = run(&["run", "--fixture", "fixture.json"]).await;
+    assert_eq!(first, run(&["run", "--fixture", "fixture.json"]).await);
+    let report: Value = serde_json::from_slice(&first).unwrap();
+    assert_eq!(report["completedTurns"], 1);
+    assert_eq!(report["comparedFrames"], 1);
+    assert_eq!(report["comparedResponseRecords"], chunks.len());
+    assert!(!path.join("absent-profile").exists());
+    eprintln!("auto19_tcp_recorded_offline_repeat {report}");
+}
+
+async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path::Path) {
+    let settings = serial_workbench_host::settings::SettingsService::new(host.store.clone());
+    let current = settings.read().unwrap();
+    settings
+        .save(
+            current.revision,
+            SharedSettings {
+                language: Language::En,
+                ..current.value
+            },
+        )
+        .unwrap();
+    let assets = repository
+        .join("dist-web")
+        .canonicalize()
+        .expect("Build browser assets");
+    let tcp = bundled_tcp_device(host).await;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let RpcResult::BrowserAccess(BrowserAccessResult {
         browser_access: BrowserAccessState::Pairing { entry, .. },

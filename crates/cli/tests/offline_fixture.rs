@@ -110,7 +110,9 @@ fn capture(directory: &Path, finish: bool) {
 }
 
 async fn cli(directory: &Path, args: &[&str]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_serial-workbench-cli"));
+    let executable = std::env::var_os("SWB_TEST_FIXTURE_CLI_BIN")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_serial-workbench-cli").into());
+    let mut command = Command::new(executable);
     #[cfg(windows)]
     command.creation_flags(0x08000000);
     timeout(
@@ -286,4 +288,166 @@ async fn rejects_open_sources_future_versions_and_modified_records() {
     write_json(path, "edited.json", &tampered);
     let rejected = result(&cli(path, &["run", "--fixture", "edited.json"]).await, 2);
     assert_eq!(rejected["error"]["code"], "FIXTURE_SOURCE_CHANGED");
+}
+
+async fn create_protocol(path: &Path, definition: &Value) -> Value {
+    write_json(path, "protocol.json", definition);
+    result(
+        &cli(
+            path,
+            &[
+                "create",
+                "--capture",
+                "封存录制",
+                "--definition",
+                "protocol.json",
+                "--out",
+                "protocol-fixture.json",
+            ],
+        )
+        .await,
+        0,
+    )
+}
+
+fn expected_reading(byte: u8) -> Value {
+    json!({
+        "id": "head", "kind": "integer", "rawValue": byte.to_string(),
+        "rawHex": format!("{byte:02X}"), "value": byte.to_string(),
+        "bytes": {"start": 0, "end": 1}
+    })
+}
+
+#[tokio::test]
+#[ignore = "Requires a same-candidate adjacent Host with the verified bundled Node layout"]
+async fn signed_protocol_matches_cross_record_frames_and_field_readings() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    capture(path, true);
+    let mut definition = definition();
+    definition["protocol"] = json!({
+        "framing": {"fixedLength": 6},
+        "fields": {
+            "definition": json!({"version": "1", "byteLength": 6, "fields": [
+                {"id": "head", "kind": "integer", "byteOffset": 0, "width": 1, "order": "big"}
+            ]}).to_string()
+        },
+        "expectedFrames": [
+            {"bytesBase64": "cmVhZHkK", "readings": [expected_reading(b'r')]},
+            {"bytesBase64": "T0s6NDIK", "readings": [expected_reading(b'O')]}
+        ],
+        "expectedIncompleteBytes": 5
+    });
+    let exported = create_protocol(path, &definition).await;
+    assert_eq!(exported["engineVersion"], 2);
+    assert_eq!(
+        exported["parserPins"]["framing"]["id"],
+        "swb.reference.framing"
+    );
+    assert_eq!(
+        exported["parserPins"]["fields"]["id"],
+        "swb.reference.fields"
+    );
+    let args = ["run", "--fixture", "protocol-fixture.json"];
+    let first = cli(path, &args).await;
+    let second = cli(path, &args).await;
+    let report = result(&first, 0);
+    assert_eq!(first.stdout, second.stdout);
+    assert_eq!(report["parserPins"], exported["parserPins"]);
+    assert_eq!(report["comparedFrames"], 2);
+    assert_eq!(report["comparedResponseRecords"], 4);
+    assert_eq!(report["virtualTimeNs"], "1045");
+
+    let fixture: Value =
+        serde_json::from_slice(&fs::read(path.join("protocol-fixture.json")).unwrap()).unwrap();
+    let mut frame = fixture.clone();
+    frame["definition"]["protocol"]["expectedFrames"][1]["bytesBase64"] = json!("T0s6NDMK");
+    write_json(path, "frame.json", &frame);
+    let mismatch = result(&cli(path, &["run", "--fixture", "frame.json"]).await, 1);
+    assert_eq!(
+        mismatch["failure"],
+        json!({
+            "code":"frame_mismatch", "path":"definition.protocol.expectedFrames[1].bytesBase64", "recordOrdinal":"4"
+        })
+    );
+
+    let mut field = fixture.clone();
+    field["definition"]["protocol"]["expectedFrames"][1]["readings"][0]["value"] = json!("80");
+    write_json(path, "field.json", &field);
+    let mismatch = result(&cli(path, &["run", "--fixture", "field.json"]).await, 1);
+    assert_eq!(
+        mismatch["failure"],
+        json!({
+            "code":"field_mismatch", "path":"definition.protocol.expectedFrames[1].readings[0]", "recordOrdinal":"4"
+        })
+    );
+
+    let mut altered_pin = fixture;
+    altered_pin["parserPins"]["fields"]["archiveSha256"] = json!("0".repeat(64));
+    write_json(path, "unavailable.json", &altered_pin);
+    let unavailable = result(
+        &cli(path, &["run", "--fixture", "unavailable.json"]).await,
+        2,
+    );
+    assert_eq!(unavailable["error"]["code"], "FIXTURE_PARSER_VERSION");
+    assert!(!path.join("profile-must-stay-absent").exists());
+}
+
+#[tokio::test]
+#[ignore = "Requires a same-candidate adjacent Host with the verified bundled Node layout"]
+async fn signed_idle_framing_uses_the_virtual_clock_and_keeps_the_open_tail() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    capture(path, true);
+    let mut definition = definition();
+    definition["clock"]["tickNs"] = json!("1000000");
+    definition["protocol"] = json!({
+        "framing": {"idleTimeoutMs": 2},
+        "expectedFrames": [{"bytesBase64": "cmVhZHkK"}, {"bytesBase64": "T0s6NDIK"}],
+        "expectedIncompleteBytes": 5
+    });
+    let receipt = create_protocol(path, &definition).await;
+    assert!(receipt["parserPins"].get("fields").is_none());
+    let ran = result(
+        &cli(path, &["run", "--fixture", "protocol-fixture.json"]).await,
+        0,
+    );
+    assert_eq!(ran["comparedFrames"], 2);
+    assert_eq!(ran["virtualTimeNs"], "9001000");
+
+    let mut fixture: Value =
+        serde_json::from_slice(&fs::read(path.join("protocol-fixture.json")).unwrap()).unwrap();
+    fixture["definition"]["clock"]["tickNs"] = json!("100000");
+    write_json(path, "different-clock.json", &fixture);
+    let mismatch = result(
+        &cli(path, &["run", "--fixture", "different-clock.json"]).await,
+        1,
+    );
+    assert_eq!(mismatch["failure"]["code"], "missing_frame");
+    assert_eq!(
+        mismatch["failure"]["path"],
+        "definition.protocol.expectedFrames[0]"
+    );
+
+    let mut unexpected_option = definition;
+    unexpected_option["protocol"]["framing"]["entry"] = json!("fixture-code.mjs");
+    write_json(path, "unrecognized-rule.json", &unexpected_option);
+    let rejected = result(
+        &cli(
+            path,
+            &[
+                "create",
+                "--capture",
+                "封存录制",
+                "--definition",
+                "unrecognized-rule.json",
+                "--out",
+                "invalid.json",
+            ],
+        )
+        .await,
+        2,
+    );
+    assert_eq!(rejected["error"]["code"], "INVALID_ARGUMENT");
+    assert!(!path.join("invalid.json").exists());
 }
