@@ -62,6 +62,17 @@ def with_state(node, *states):
     return all(current.contains(state) for state in states)
 
 
+def visible_button(dialog, name):
+    for control in descendants(dialog):
+        if (
+            control.get_role() == Atspi.Role.PUSH_BUTTON
+            and (control.get_name() or "").lstrip("_") == name
+            and with_state(control, Atspi.StateType.SHOWING, Atspi.StateType.ENABLED)
+        ):
+            return control
+    return None
+
+
 class Picker:
     def __init__(self, pid, owner):
         self.pid = str(pid)
@@ -126,6 +137,30 @@ class Picker:
             raise RuntimeError("The owned GTK chooser lost focus before keyboard input")
         xdo("key", "--clearmodifiers", key)
 
+    def accept(self, window, title, name):
+        def find():
+            if self.active() != window:
+                return None
+            for dialog in self.dialogs():
+                if dialog.get_name() == title:
+                    button = visible_button(dialog, name)
+                    if button is not None:
+                        return button
+            return None
+
+        button = wait_for(f"the owned GTK {name!r} button", find)
+        self.invoke(window, button, name)
+
+    def invoke(self, window, button, name):
+        invoke = button.get_action_iface()
+        if (
+            self.active() != window
+            or not self.owns(window)
+            or invoke is None
+            or not invoke.do_action(0)
+        ):
+            raise RuntimeError(f"Could not activate the native GTK {name} button")
+
     def replace_prompt(self, window):
         active = self.active()
         if active in (window, self.owner) or not self.owns(active):
@@ -133,15 +168,9 @@ class Picker:
         for dialog in self.dialogs():
             if not with_state(dialog, Atspi.StateType.SHOWING, Atspi.StateType.ACTIVE):
                 continue
-            for control in descendants(dialog):
-                if (
-                    control.get_role() == Atspi.Role.PUSH_BUTTON
-                    and control.get_name() in ("Replace", "_Replace")
-                    and with_state(
-                        control, Atspi.StateType.SHOWING, Atspi.StateType.ENABLED
-                    )
-                ):
-                    return active, control
+            button = visible_button(dialog, "Replace")
+            if button is not None:
+                return active, button
         return None
 
     def finished(self, window, chained):
@@ -169,28 +198,34 @@ class Picker:
             editable = entry.get_editable_text_iface()
             if editable is None or not editable.set_text_contents(path):
                 raise RuntimeError("GTK did not accept the Unicode fixture path")
-            if entry.get_text_iface().get_text(0, -1) != path:
+            text = entry.get_text_iface()
+            if text is None or not text.set_caret_offset(len(path)):
+                raise RuntimeError("Could not position the cursor after the native chooser path")
+            actual = text.get_text(0, -1)
+            if actual != path and not (action == "Folder" and actual == path + "/"):
                 raise RuntimeError("The native chooser returned a different fixture path")
-            self.key(window, "Return")
-            input_method, confirmation = "gtk-editable-text", "enter"
+            accept = "Save" if suggested is not None else "Open"
+            self.accept(window, title, accept)
+            input_method, confirmation = "gtk-editable-text", accept.lower() + "-button"
             if action == "Replace":
                 prompt, button = wait_for(
                     "the owned GTK Replace prompt", lambda: self.replace_prompt(window)
                 )
-                invoke = button.get_action_iface()
-                if (
-                    self.active() != prompt
-                    or not self.owns(prompt)
-                    or invoke is None
-                    or not invoke.do_action(0)
-                ):
-                    raise RuntimeError("Could not activate the native GTK Replace confirmation")
+                self.invoke(prompt, button, "Replace")
                 replaced = True
 
-        returned, opened = wait_for(
-            "the GTK chooser to close with focus restored",
-            lambda: self.finished(window, action in ("Folder", "OpenForSave")),
-        )
+        try:
+            returned, opened = wait_for(
+                "the GTK chooser to close with focus restored",
+                lambda: self.finished(window, action in ("Folder", "OpenForSave")),
+            )
+        except RuntimeError as error:
+            active = self.active()
+            title = xdo("getwindowname", active, check=False) if active else ""
+            visible = xdo("search", "--onlyvisible", "--pid", self.pid, check=False)
+            raise RuntimeError(
+                f"{error}. Initial window {window}, active {active} {title!r}, owned visible {visible.splitlines()}"
+            ) from error
         return {
             "action": action,
             "applicationPid": int(self.pid),
