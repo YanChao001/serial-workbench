@@ -82,24 +82,33 @@ export function firmwareRecipeManifest(style, next, workspace) {
   };
 }
 
-function dfuRecipeManifest() {
+function usbRecipeManifest(style) {
   const recipe = JSON.parse(
     readFileSync(
       new URL(
-        "../packages/plugin-sdk/examples/reference-dfu-util/manifest.json",
+        style === "dfu"
+          ? "../packages/plugin-sdk/examples/reference-dfu-util/manifest.json"
+          : "../packages/plugin-sdk/examples/reference-openocd/manifest.json",
         import.meta.url,
       ),
       "utf8",
     ),
   );
-  recipe.id = "swb.test.firmware-dfu";
-  recipe.displayName = "Signed USB DFU Fixture";
-  recipe.description =
-    "Exercises USB DFU write and readback on the isolated desktop.";
+  recipe.id = "swb.test.firmware-" + style;
   recipe.notices = ["LICENSE", "NOTICE"];
   recipe.dependencies = [];
-  recipe.platformResources[0].path = "bin/flash-probe.exe";
-  recipe.contributes.usbDfuProbes[0].id = recipe.id + ".internal-flash";
+  if (style === "dfu") {
+    recipe.displayName = "Signed USB DFU Fixture";
+    recipe.description =
+      "Exercises USB DFU write and readback on the isolated desktop.";
+    recipe.platformResources[0].path = "bin/flash-probe.exe";
+    recipe.contributes.usbDfuProbes[0].id = recipe.id + ".internal-flash";
+  } else {
+    recipe.displayName = "Signed OpenOCD Fixture";
+    recipe.description =
+      "Exercises OpenOCD write and readback on the isolated desktop.";
+    recipe.contributes.openOcdProbes[0].id = recipe.id + ".stlink-v2-1";
+  }
   return recipe;
 }
 
@@ -114,10 +123,25 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
   });
   writeFileSync(join(workspace, "firmware-device.lock"), "", { flag: "wx" });
   const result = {};
-  const dfuControl = join(workspace, "usb-dfu-fixture");
-  mkdirSync(dfuControl);
-  for (const style of ["hex", "percent", "dfu"]) {
-    const dfu = style === "dfu";
+  const usb = {
+    dfu: {
+      directory: "usb-dfu-fixture",
+      tool: "usb_dfu",
+      environment: (control) => ({
+        SWB_DFU_TEST_CONTROL: control,
+        SWB_DFU_TEST_USB_PATH: "245-1.4",
+      }),
+    },
+    openocd: {
+      directory: "openocd-fixture",
+      tool: "openocd",
+      environment: (control) => ({ SWB_OPENOCD_TEST_CONTROL: control }),
+    },
+  };
+  for (const style of ["hex", "percent", ...Object.keys(usb)]) {
+    const fixture = Object.hasOwn(usb, style) ? usb[style] : undefined;
+    const control = fixture ? join(workspace, fixture.directory) : undefined;
+    if (control) mkdirSync(control);
     const probe = join(workspace, "probe-" + style + ".exe");
     execFileSync(
       "rustc",
@@ -128,14 +152,14 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
         ...(style === "hex" ? ["--cfg", "fixture_hex"] : []),
         "-o",
         probe,
-        dfu
+        fixture
           ? join(
               root,
               "crates",
               "host",
               "src",
               "transmission",
-              "usb_dfu",
+              fixture.tool,
               "flash",
               "test_tool.rs",
             )
@@ -145,12 +169,8 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
         cwd: root,
         windowsHide: true,
         timeout: 120000,
-        ...(dfu && {
-          env: {
-            ...process.env,
-            SWB_DFU_TEST_CONTROL: dfuControl,
-            SWB_DFU_TEST_USB_PATH: "245-1.4",
-          },
+        ...(fixture && {
+          env: { ...process.env, ...fixture.environment(control) },
         }),
       },
     );
@@ -158,8 +178,8 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
     writeFileSync(seed, randomBytes(32), { flag: "wx", mode: 0o600 });
     try {
       for (const next of style === "percent" ? [false, true] : [false]) {
-        const manifest = dfu
-          ? dfuRecipeManifest()
+        const manifest = fixture
+          ? usbRecipeManifest(style)
           : firmwareRecipeManifest(style, next, workspace);
         const name = style + (next ? "-next" : "");
         const descriptor = join(workspace, name + "-manifest.json");
@@ -212,6 +232,13 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
   writeFileSync(join(workspace, "usb-dfu.bin"), Buffer.alloc(47, 0x42), {
     flag: "wx",
   });
+  writeFileSync(
+    join(workspace, "openocd-firmware.bin"),
+    Buffer.alloc(65_537, 0x73),
+    {
+      flag: "wx",
+    },
+  );
   writeFileSync(
     join(artifacts, "firmware-inputs.json"),
     JSON.stringify(result, null, 2),
