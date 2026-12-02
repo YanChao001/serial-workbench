@@ -31,6 +31,7 @@ async function focused(button) {
 describe("Windows native offline recording fixture", () => {
   it("creates, cancels, runs, and exports a signed fixture via system pickers", async () => {
     const recording = process.env.SWB_E2E_OFFLINE_RECORDING;
+    assert.equal(basename(recording), "示例录制");
     const createName = "示例 夹具.json";
     const original = join(directory, createName);
     const copyName = "共享 副本.json";

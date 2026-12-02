@@ -147,7 +147,7 @@ jobs:
 
       - name: 封存离线夹具验收录制
         if: runner.os == 'Windows' && inputs.offline_fixture_only
-        shell: powershell
+        shell: pwsh
         env:
           SWB_E2E_FIXTURE_TARGET: ${{ inputs.target }}
         run: |
