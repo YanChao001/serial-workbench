@@ -445,6 +445,21 @@ fn previous_packages() -> &'static [ProductPackage; 30] {
     })
 }
 
+/// These actions are pure, use a self-contained signed main module and are exposed by
+/// the fixture adapter through a fixed capability projection.
+pub(crate) fn fixture_parser(action: &str) -> HostResult<VerifiedNodePackage> {
+    let id = match action {
+        "swb.reference.framing.scan" => "swb.reference.framing",
+        "swb.reference.fields.decode" => "swb.reference.fields",
+        _ => return Err(failure("INVALID_ARGUMENT", "fixtureParser")),
+    };
+    packages()
+        .iter()
+        .find(|package| package.id().as_str() == id)
+        .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "fixtureParser"))?
+        .verify_embedded(&NodePackageLimits::default(), &AtomicBool::new(false))
+}
+
 pub(crate) const CONNECTION_SEQUENCE_ACTION: &str = "swb.builtin.automation.connect";
 pub(crate) const TRUSTED_SCRIPT_ACTION: &str = "swb.builtin.automation.script";
 const CONNECTION_SEQUENCE_PACKAGE: &str = "swb.builtin.automation";

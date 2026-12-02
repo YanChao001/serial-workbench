@@ -787,11 +787,25 @@ CLI 专项构建并运行同一候选的相邻 Host 与 CLI。使用独立给定
 
 ```sh
 cargo build --locked -p serial-workbench-host -p serial-workbench-cli --bins
-cargo test --locked -p serial-workbench-cli --test offline_fixture -- --ignored
+cargo test --locked -p serial-workbench-cli --test offline_fixture -- --ignored --skip signed_
 cargo test --locked -p serial-workbench-host --lib recorded_peer
 ```
 
-断言失败保留可检查的报告。损坏记录、未来执行器版本、未封存录制或已有目标均须被拒绝且不写入新文件。此处为 CLI Raw 记录证据。独立对端录制、随包 Node 帧及字段解析、工作台和适用平台仍需按需求取证。 [夹具用法](./development.md#离线录制夹具)
+断言失败保留可检查的报告。损坏记录、未来执行器版本、未封存录制或已有目标均须被拒绝且不写入新文件。
+
+协议场景在独立目录放置同源 CLI、Host 和[已验签的运行时资源](#签名运行时与-sdk)，布局沿用目标平台的安装形状。将 `SWB_TEST_FIXTURE_CLI_BIN` 设为该 CLI 的绝对路径，再运行以下命令。检查两个 RX 记录合成同一帧、字段读数的原始字节和数值、虚拟空闲分帧的未完成尾部、破坏预期后获得的定位，以及修改包摘要或使用未知规则后的拒绝。Node 版本和双方归档摘要应在导出与运行报告中一致。
+
+```sh
+cargo test --locked -p serial-workbench-cli --test offline_fixture signed_ -- --ignored --test-threads=1
+```
+
+独立对端场景另设 `SWB_NODE_RUNTIME_TEST_ROOT` 为已验签资源根目录。隔离 Host 通过随包 TCP 客户端发送请求，由回环监听端校验请求并发送已知响应。封存后关闭 Host 与对端，再运行同一地址无关的夹具两次。比较独立写出的帧与字段期望、两次完整报告和缺席的 profile 目录。
+
+```sh
+cargo test --locked -p serial-workbench-host --test capture_api_host mapped_capture_browser::records_independent_tcp_peer_then_repeats_signed_protocol_fixture_offline -- --ignored --exact --test-threads=1 --nocapture
+```
+
+工作台入口、其他适用平台和发行签名安装包继续取证。 [夹具用法](./development.md#离线录制夹具)
 
 ### 发送式回放保护（LOG-14）
 

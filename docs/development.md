@@ -217,7 +217,21 @@ serial-workbench-cli fixture run --fixture shared-case.json
 
 两个写入命令都要求新路径。夹具内含原始录制事件和原始字节，共享前按录制数据复核。夹具分别固定格式和执行器版本，运行不需要原录制目录。时钟在每次虚拟提交和每条收到的 Raw RX 上前进一个 tick。两次相同输入的报告应一致。失败给出定义路径、适用的录制序号或从零起的请求字节偏移。退出 0 表示成功，1 表示断言失败或其他运行错误，2 表示定义、版本或来源无效，4 表示目标已存在，5 表示无法写入或启动同包执行器。结果写 stdout，诊断写 stderr。
 
-单份 JSON 最多 4 MiB，支持最多 4096 条录制记录，原始请求和 RX 共用 512 KiB 匹配预算，定义的输入与预期响应另按同一上限检查。CLI 首版核对 Raw RX 记录的顺序和内容。带 Node 分帧与字段规则的断言和工作台入口按路线继续。 [离线夹具验收](./acceptance.md#离线录制夹具auto-19)
+单份 JSON 最多 4 MiB，支持最多 4096 条录制记录，原始请求和 RX 共用 512 KiB 匹配预算，定义的输入与预期响应另按同一上限检查。
+
+可为同一份定义增加 `protocol`。下例在 Raw 记录匹配后，用随包分帧规则比较一个以换行结尾的响应帧。
+
+```json
+{
+  "framing": { "delimiterBase64": "Cg==" },
+  "expectedFrames": [{ "bytesBase64": "T0sK" }],
+  "expectedIncompleteBytes": 0
+}
+```
+
+`framing` 使用随包分帧的公开参数，事件起止与起始字节由执行器决定。开启 `fields` 后，给出 `definition` 字符串及可选 `definitionFormat`（`json` 或 `yaml`），并在每个预期帧中填写完整的 `readings` 数组。运行复用对应的字段解码动作，按顺序比较帧和读数。协议断言覆盖最多 1024 个连续事件序号的范围、64 KiB RX 和 128 帧。未成帧字节数可用 `expectedIncompleteBytes` 声明。
+
+纯 Raw 夹具保留执行器第 1 版。含协议断言的夹具生成执行器第 2 版和 `parserPins`，记录随包分帧、可选字段包的版本与签名归档摘要，以及 Node 版本。运行第 2 版需与 CLI 同包的 Host 和已验签 Node 资源。身份不匹配返回 `FIXTURE_PARSER_VERSION`。失败报告定位到规则、期望帧或字段，并在实际帧存在时给出对应录制序号。 [离线夹具验收](./acceptance.md#离线录制夹具auto-19)
 
 ## 工作区操作
 
