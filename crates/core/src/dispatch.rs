@@ -366,6 +366,7 @@ impl BuiltinAction {
             Self::SerialToolRecipes => typed!(EmptyParams),
             Self::OpenOcdAdapters => typed!(OpenOcdAdaptersParams),
             Self::OpenOcdTarget => typed!(OpenOcdTargetParams),
+            Self::OpenOcdFlash => typed!(OpenOcdFlashParams),
             Self::UsbDfuTargets | Self::UsbDfuWritableTargets => typed!(UsbDfuTargetsParams),
             Self::UsbDfuProfiles => typed!(EmptyParams),
             Self::UsbDfuFlash => typed!(UsbDfuFlashParams),

@@ -109,6 +109,7 @@ pub enum ActionResult {
     Opened(OpenResult),
     ToolHandoff(ToolHandoffResult),
     UsbDfuFlash(Box<UsbDfuFlashResult>),
+    OpenOcdFlash(Box<OpenOcdFlashResult>),
     Session(SessionSnapshot),
     Control(ControlReceipt),
     Lease(Lease),

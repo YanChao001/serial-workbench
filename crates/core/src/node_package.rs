@@ -315,7 +315,11 @@ pub struct NodeOpenOcdProbe {
 )]
 pub enum NodeOpenOcdTargetProfile {
     #[serde(rename = "stm32f40x")]
-    Stm32f40x { flash_size_kib: u16 },
+    Stm32f40x {
+        flash_size_kib: u16,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        enable_flash: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -1007,7 +1011,7 @@ impl NodePackageManifest {
                     .target_profile
                     .as_ref()
                     .is_some_and(|target| match target {
-                        NodeOpenOcdTargetProfile::Stm32f40x { flash_size_kib } => {
+                        NodeOpenOcdTargetProfile::Stm32f40x { flash_size_kib, .. } => {
                             (probe.vendor_id, probe.product_id) != (0x0483, 0x374b)
                                 || !matches!(flash_size_kib, 512 | 1024)
                         }

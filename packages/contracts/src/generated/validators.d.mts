@@ -215,6 +215,9 @@ import type {
   ObjectRef,
   OpenOcdAdaptersParams,
   OpenOcdAdaptersResult,
+  OpenOcdFlashParams,
+  OpenOcdFlashResult,
+  OpenOcdFlashSelection,
   OpenOcdTargetParams,
   OpenOcdTargetResult,
   OpenParams,
@@ -976,6 +979,15 @@ export declare function validateOpenOcdAdaptersParams(
 export declare function validateOpenOcdAdaptersResult(
   value: unknown,
 ): value is OpenOcdAdaptersResult;
+export declare function validateOpenOcdFlashParams(
+  value: unknown,
+): value is OpenOcdFlashParams;
+export declare function validateOpenOcdFlashResult(
+  value: unknown,
+): value is OpenOcdFlashResult;
+export declare function validateOpenOcdFlashSelection(
+  value: unknown,
+): value is OpenOcdFlashSelection;
 export declare function validateOpenOcdTargetParams(
   value: unknown,
 ): value is OpenOcdTargetParams;

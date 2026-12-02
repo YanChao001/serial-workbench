@@ -238,6 +238,7 @@ pub enum BuiltinAction {
     SerialToolRecipes,
     OpenOcdAdapters,
     OpenOcdTarget,
+    OpenOcdFlash,
     UsbDfuTargets,
     UsbDfuProfiles,
     UsbDfuWritableTargets,
@@ -263,7 +264,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 136] = [
+    pub const ALL: [Self; 137] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -377,6 +378,7 @@ impl BuiltinAction {
         Self::SerialToolRecipes,
         Self::OpenOcdAdapters,
         Self::OpenOcdTarget,
+        Self::OpenOcdFlash,
         Self::UsbDfuTargets,
         Self::UsbDfuProfiles,
         Self::UsbDfuWritableTargets,
@@ -495,6 +497,7 @@ impl BuiltinAction {
             Self::SerialToolRecipes => "session.toolRecipes",
             Self::OpenOcdAdapters => "debug.openOcdAdapters",
             Self::OpenOcdTarget => "debug.openOcdTarget",
+            Self::OpenOcdFlash => "debug.openOcdFlash",
             Self::UsbDfuTargets => "usb.dfuTargets",
             Self::UsbDfuProfiles => "usb.dfuProfiles",
             Self::UsbDfuWritableTargets => "usb.dfuWritableTargets",
@@ -642,6 +645,7 @@ impl BuiltinAction {
                     | Self::HostShutdown
                     | Self::FileRegister
                     | Self::UsbDfuFlash
+                    | Self::OpenOcdFlash
             );
         let auth = matches!(
             self,
@@ -654,6 +658,7 @@ impl BuiltinAction {
                 | Self::SerialToolRecipes
                 | Self::OpenOcdAdapters
                 | Self::OpenOcdTarget
+                | Self::OpenOcdFlash
                 | Self::UsbDfuTargets
                 | Self::UsbDfuProfiles
                 | Self::UsbDfuWritableTargets
@@ -792,7 +797,8 @@ impl BuiltinAction {
             | Self::UsbDfuTargets
             | Self::UsbDfuProfiles
             | Self::UsbDfuWritableTargets
-            | Self::UsbDfuFlash => Some("transfer"),
+            | Self::UsbDfuFlash
+            | Self::OpenOcdFlash => Some("transfer"),
             Self::ReplayTransmitPreview | Self::ReplayTransmit => Some("replayTransmit"),
             Self::OperationGet
             | Self::OperationInput
@@ -876,7 +882,10 @@ impl BuiltinAction {
                 .into(),
             ],
             cancellation: if self.is_device_action()
-                || matches!(self, Self::CaptureStart | Self::UsbDfuFlash)
+                || matches!(
+                    self,
+                    Self::CaptureStart | Self::UsbDfuFlash | Self::OpenOcdFlash
+                )
                 || self.is_node_mutation()
             {
                 Cancellation::Cooperative
@@ -1283,6 +1292,9 @@ impl BuiltinAction {
                 UsbDfuTargetsParams,
                 UsbDfuTargetsResult,
             >(meta, dialect),
+            Self::OpenOcdFlash => {
+                ActionSpec::of_with_dialect::<OpenOcdFlashParams, OpenOcdFlashResult>(meta, dialect)
+            }
             Self::UsbDfuFlash => {
                 ActionSpec::of_with_dialect::<UsbDfuFlashParams, UsbDfuFlashResult>(meta, dialect)
             }

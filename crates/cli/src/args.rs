@@ -17,6 +17,12 @@ Commands:
   dfu targets --params-json <file>
   openocd adapters --params-json <file>
   openocd target --params-json <file>
+  openocd register --firmware <path>
+  openocd context --out <new-file>
+  openocd flash --params-json <file> [--request-id <uuid> --request-context-json <file>]
+  openocd status <operationId>
+  openocd status --request-id <uuid> --request-context-json <file>
+  openocd cancel <operationId>
   dfu register --firmware <path>
   dfu context --out <new-file>
   dfu flash --params-json <file> [--request-id <uuid> --request-context-json <file>]
@@ -67,9 +73,10 @@ pub enum Command {
     OpenOcdAdapters(OpenOcdAdaptersParams),
     OpenOcdTarget(OpenOcdTargetParams),
     UsbDfuTargets(UsbDfuTargetsParams),
-    UsbDfuRegister(PathBuf),
-    UsbDfuFlash {
-        params: Box<UsbDfuFlashParams>,
+    FirmwareRegister(PathBuf),
+    FirmwareFlash {
+        action: BuiltinAction,
+        params: JsonObject,
         request_id: RequestId,
         context: Option<Box<AttachResult>>,
     },
@@ -265,23 +272,35 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             allowed(&options, &["--params-json"])?;
             Command::UsbDfuTargets(file(&mut options, "--params-json")?)
         }
-        ["dfu", "register"] => {
+        ["dfu" | "openocd", "register"] => {
             allowed(&options, &["--firmware"])?;
-            Command::UsbDfuRegister(
+            Command::FirmwareRegister(
                 options
                     .remove("--firmware")
                     .ok_or_else(|| invalid("Missing --firmware"))?
                     .into(),
             )
         }
-        ["dfu", "flash"] => {
+        [domain @ ("dfu" | "openocd"), "flash"] => {
             allowed(
                 &options,
                 &["--params-json", "--request-id", "--request-context-json"],
             )?;
             let context = optional_context(&mut options)?;
-            Command::UsbDfuFlash {
-                params: Box::new(file(&mut options, "--params-json")?),
+            let (action, params) = if *domain == "openocd" {
+                (
+                    BuiltinAction::OpenOcdFlash,
+                    object(file::<OpenOcdFlashParams>(&mut options, "--params-json")?)?,
+                )
+            } else {
+                (
+                    BuiltinAction::UsbDfuFlash,
+                    object(file::<UsbDfuFlashParams>(&mut options, "--params-json")?)?,
+                )
+            };
+            Command::FirmwareFlash {
+                action,
+                params,
                 request_id: request_id(&mut options)?,
                 context,
             }
@@ -327,7 +346,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                 context,
             }
         }
-        ["context"] | ["market" | "dfu", "context"] => {
+        ["context"] | ["market" | "dfu" | "openocd", "context"] => {
             allowed(&options, &["--out"])?;
             Command::Context {
                 out: options
@@ -385,21 +404,21 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                 },
             }
         }
-        ["operation", "get", id] | ["dfu", "status", id] => {
+        ["operation", "get", id] | ["dfu" | "openocd", "status", id] => {
             allowed(&options, &[])?;
             Command::OperationGet {
                 id: Id::try_from(*id)?,
-                control_action: (words[0] == "dfu").then_some(BuiltinAction::UsbDfuFlash),
+                control_action: control_action(&words[0]),
             }
         }
-        ["operation", "get"] | ["dfu", "status"] => {
+        ["operation", "get"] | ["dfu" | "openocd", "status"] => {
             allowed(&options, &["--request-id", "--request-context-json"])?;
             Command::OperationGetByRequest {
                 request_id: RequestId::try_from(
                     required_text(&mut options, "--request-id")?.as_str(),
                 )?,
                 context: Box::new(file(&mut options, "--request-context-json")?),
-                control_action: (words[0] == "dfu").then_some(BuiltinAction::UsbDfuFlash),
+                control_action: control_action(&words[0]),
             }
         }
         ["operation", "cancel", id] => {
@@ -410,16 +429,12 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                 control_action: None,
             }
         }
-        [domain @ ("market" | "dfu"), "cancel", id] => {
+        [domain @ ("market" | "dfu" | "openocd"), "cancel", id] => {
             allowed(&options, &[])?;
             Command::OperationCancel {
                 id: Id::try_from(*id)?,
                 request_id: new_request_id(),
-                control_action: Some(if *domain == "dfu" {
-                    BuiltinAction::UsbDfuFlash
-                } else {
-                    BuiltinAction::NodeMarketInstall
-                }),
+                control_action: control_action(domain),
             }
         }
         [action @ ("authorize" | "revoke")] => {
@@ -489,8 +504,8 @@ impl Command {
                 | Command::OpenOcdAdapters(_)
                 | Command::OpenOcdTarget(_)
                 | Command::UsbDfuTargets(_)
-                | Command::UsbDfuRegister(_)
-                | Command::UsbDfuFlash { .. }
+                | Command::FirmwareRegister(_)
+                | Command::FirmwareFlash { .. }
                 | Command::MarketInstall { .. }
                 | Command::OperationCancel {
                     control_action: Some(_),
@@ -560,6 +575,15 @@ fn file<T: serde::de::DeserializeOwned>(
     }
     serde_json::from_slice(&bytes).map_err(|error| invalid(format!("Invalid {key} JSON: {error}")))
 }
+fn control_action(domain: &str) -> Option<BuiltinAction> {
+    match domain {
+        "dfu" => Some(BuiltinAction::UsbDfuFlash),
+        "openocd" => Some(BuiltinAction::OpenOcdFlash),
+        "market" => Some(BuiltinAction::NodeMarketInstall),
+        _ => None,
+    }
+}
+
 pub fn object(value: impl serde::Serialize) -> HostResult<JsonObject> {
     serde_json::from_value(
         serde_json::to_value(value).map_err(|_| invalid("Cannot encode parameters"))?,
@@ -587,7 +611,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(
-            matches!(valid.command, Command::UsbDfuRegister(path) if path == Path::new("firmware image.bin"))
+            matches!(valid.command, Command::FirmwareRegister(path) if path == Path::new("firmware image.bin"))
         );
         assert!(parse_args(&["catalog", "--firmware", "firmware image.bin"]).is_err());
         let Err(error) = parse_args(&[
@@ -609,6 +633,54 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn openocd_uses_local_control_for_its_own_operations() {
+        let command = |args: &[&str]| {
+            parse(args.iter().map(OsString::from))
+                .unwrap()
+                .unwrap()
+                .command
+        };
+        assert!(matches!(
+            command(&["openocd", "context", "--out", "context.json"]),
+            Command::Context {
+                user_control: true,
+                ..
+            }
+        ));
+        assert!(matches!(
+            command(&["openocd", "status", "flash-operation"]),
+            Command::OperationGet {
+                control_action: Some(BuiltinAction::OpenOcdFlash),
+                ..
+            }
+        ));
+        assert!(matches!(
+            command(&["openocd", "cancel", "flash-operation"]),
+            Command::OperationCancel {
+                control_action: Some(BuiltinAction::OpenOcdFlash),
+                ..
+            }
+        ));
+        assert!(
+            parse(
+                [
+                    "openocd",
+                    "status",
+                    "flash-operation",
+                    "--lan-peer",
+                    "another-host",
+                    "--lan-address",
+                    "127.0.0.1:9000",
+                ]
+                .into_iter()
+                .map(OsString::from)
+            )
+            .is_err()
+        );
+    }
+
     #[test]
     fn json_file_enforces_actual_byte_budget_and_accepts_boundary() {
         let directory = tempfile::tempdir().unwrap();

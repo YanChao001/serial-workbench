@@ -557,6 +557,7 @@ impl Host {
                 action,
                 BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::OpenOcdTarget
+                    | BuiltinAction::OpenOcdFlash
                     | BuiltinAction::UsbDfuTargets
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
@@ -576,6 +577,7 @@ impl Host {
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::UsbDfuFlash
+                    | BuiltinAction::OpenOcdFlash
                     | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::NodeMarketSearch
@@ -2065,7 +2067,7 @@ impl Host {
             action if action.is_document_action() => crate::documents::normalize(action, &call)?,
             BuiltinAction::HostShutdown => normalize::<EmptyParams>(&call.params)?,
             BuiltinAction::FileRegister => normalize::<RegisterFileParams>(&call.params)?,
-            BuiltinAction::UsbDfuFlash => {
+            BuiltinAction::UsbDfuFlash | BuiltinAction::OpenOcdFlash => {
                 if call.lease_id.is_some()
                     || call.expected_revision.is_some()
                     || call
@@ -2075,7 +2077,11 @@ impl Host {
                     return Err(invalid());
                 }
                 call.execution_mode = Some(ExecutionMode::Independent);
-                normalize::<UsbDfuFlashParams>(&call.params)?
+                if action == BuiltinAction::OpenOcdFlash {
+                    normalize::<OpenOcdFlashParams>(&call.params)?
+                } else {
+                    normalize::<UsbDfuFlashParams>(&call.params)?
+                }
             }
             action if action.is_node_mutation() => {
                 if call.expected_revision.is_none() {
@@ -2253,19 +2259,19 @@ impl Host {
                         action,
                         BuiltinAction::ToolHandoff
                             | BuiltinAction::UsbDfuFlash
+                            | BuiltinAction::OpenOcdFlash
                             | BuiltinAction::NodeMarketInstall
                     ) {
                         accept_auth.require_control(&accept_actor)?;
                     }
                     let authority = accept_auth.snapshot(&accept_actor)?;
-                    if action == BuiltinAction::UsbDfuFlash {
+                    if matches!(
+                        action,
+                        BuiltinAction::UsbDfuFlash | BuiltinAction::OpenOcdFlash
+                    ) {
                         authority.require("auth.manage", &accept_call.target)?;
-                        let params: UsbDfuFlashParams = decode(&accept_call.params)?;
-                        accept_files.require_tool_firmware(
-                            &params.source_ref,
-                            &accept_actor,
-                            false,
-                        )?;
+                        let source_ref = firmware_source(action.action_id(), &accept_call.params)?;
+                        accept_files.require_tool_firmware(&source_ref, &accept_actor, false)?;
                     }
                     let stamp = if device_action && accept_call.target.kind.as_str() == "session" {
                         if matches!(
@@ -2491,11 +2497,14 @@ impl Host {
         stamp: Option<GrantStamp>,
     ) {
         #[cfg(windows)]
-        if action == BuiltinAction::UsbDfuFlash {
+        if matches!(
+            action,
+            BuiltinAction::UsbDfuFlash | BuiltinAction::OpenOcdFlash
+        ) {
             let outcome = self
                 .inner
                 .node_packages
-                .usb_dfu_flash(&accepted, stamp)
+                .fixed_firmware_flash(action, &accepted, stamp)
                 .await
                 .unwrap_or_else(|error| Settlement {
                     state: OperationState::Interrupted,
@@ -2758,7 +2767,7 @@ impl Host {
             let operation = store.get(&actor, &target.id)?;
             if matches!(
                 operation.action_id.as_str(),
-                "session.toolHandoff" | "usb.dfuFlash"
+                "session.toolHandoff" | "usb.dfuFlash" | "debug.openOcdFlash"
             ) {
                 auth.require_control(&actor)
             } else if actor.is_user_control() {
@@ -3097,6 +3106,13 @@ fn require_reference_target(target: &Target, reference: &ObjectRef) -> HostResul
     }
     Ok(())
 }
+fn firmware_source(action: &str, params: &JsonObject) -> HostResult<ObjectRef> {
+    match action {
+        "debug.openOcdFlash" => Ok(decode::<OpenOcdFlashParams>(params)?.source_ref),
+        _ => Ok(decode::<UsbDfuFlashParams>(params)?.source_ref),
+    }
+}
+
 fn authorize_transfer_result(
     files: &crate::files::FileService,
     actor: &AuthenticatedActor,
@@ -3105,8 +3121,13 @@ fn authorize_transfer_result(
     if let Some(ActionResult::FileTransfer(result)) = &operation.result {
         files.authorize_receipts(&result.receipts_ref, actor)?;
     }
-    if let Some(ActionResult::UsbDfuFlash(result)) = &operation.result {
-        files.require_tool_firmware(&result.source_ref, actor, true)?;
+    let firmware_source = match &operation.result {
+        Some(ActionResult::UsbDfuFlash(result)) => Some(&result.source_ref),
+        Some(ActionResult::OpenOcdFlash(result)) => Some(&result.source_ref),
+        _ => None,
+    };
+    if let Some(source) = firmware_source {
+        files.require_tool_firmware(source, actor, true)?;
     }
     if let Some(ActionResult::ToolHandoff(result)) = &operation.result {
         for source in result

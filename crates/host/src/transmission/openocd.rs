@@ -1,7 +1,9 @@
 //! 已签名 OpenOCD 工具与 Windows USB 探针发现。
+mod flash;
 mod target;
 use super::serial_tool_recipe::{stage_verified_file, staging, tool_environment};
 use crate::node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool};
+pub(crate) use flash::{FlashInput, flash};
 use serial_workbench_core::{
     HostError, HostResult, NodeOpenOcdProbe, OPENOCD_012_RUNTIME_PATHS, OpenOcdAdapter,
 };
@@ -54,11 +56,14 @@ fn inventory(
     Ok(found)
 }
 
-fn check_running(deadline: Instant, cancel: &AtomicBool) -> HostResult<()> {
-    if cancel.load(Ordering::Acquire) || Instant::now() >= deadline {
+pub(crate) fn check_running(deadline: Instant, cancel: &AtomicBool) -> HostResult<()> {
+    if cancel.load(Ordering::Acquire) {
+        return Err(error("CANCELLED", "OpenOCD operation was cancelled"));
+    }
+    if Instant::now() >= deadline {
         return Err(error(
             "DEADLINE_EXCEEDED",
-            "OpenOCD inspection exceeded its deadline",
+            "OpenOCD operation exceeded its deadline",
         ));
     }
     Ok(())
@@ -68,7 +73,7 @@ struct StagedOpenOcd {
     executable: PathBuf,
     _resources: Vec<File>,
     environment: Vec<u16>,
-    _directory: tempfile::TempDir,
+    directory: tempfile::TempDir,
 }
 
 impl StagedOpenOcd {
@@ -109,7 +114,7 @@ impl StagedOpenOcd {
         }
         let environment = tool_environment(directory.path(), None)?;
         Ok(Self {
-            _directory: directory,
+            directory,
             executable,
             _resources: resources,
             environment,
@@ -122,6 +127,24 @@ impl StagedOpenOcd {
         deadline: Instant,
         cancel: &AtomicBool,
     ) -> HostResult<Vec<u8>> {
+        let (exit, output) = self.run_with_status(arguments, deadline, cancel, || {})?;
+        if exit != 0 {
+            return Err(error(
+                "TOOL_FAILED",
+                "OpenOCD did not complete the inspection",
+            ));
+        }
+        verify_version(&output, "0.12.0")?;
+        Ok(output)
+    }
+
+    fn run_with_status(
+        &self,
+        arguments: &[&OsStr],
+        deadline: Instant,
+        cancel: &AtomicBool,
+        mut on_start: impl FnMut(),
+    ) -> HostResult<(u32, Vec<u8>)> {
         let mut output = Vec::new();
         let mut overflow = false;
         let result = run_observed_tool(
@@ -129,15 +152,14 @@ impl StagedOpenOcd {
             arguments,
             Some(ObservedOutput {
                 environment: &self.environment,
-                observe: &mut |event| {
-                    if let ToolOutput::Bytes(bytes) = event {
-                        if bytes.len() > MAX_OUTPUT - output.len() {
-                            overflow = true;
-                            cancel.store(true, Ordering::Release);
-                        } else if !overflow {
-                            output.extend_from_slice(bytes);
-                        }
+                observe: &mut |event| match event {
+                    ToolOutput::Started => on_start(),
+                    ToolOutput::Bytes(bytes) if bytes.len() > MAX_OUTPUT - output.len() => {
+                        overflow = true;
+                        cancel.store(true, Ordering::Release);
                     }
+                    ToolOutput::Bytes(bytes) if !overflow => output.extend_from_slice(bytes),
+                    ToolOutput::Bytes(_) => {}
                 },
             }),
             deadline,
@@ -150,14 +172,7 @@ impl StagedOpenOcd {
             }
             result => result?,
         };
-        if exit != 0 {
-            return Err(error(
-                "TOOL_FAILED",
-                "OpenOCD did not complete the inspection",
-            ));
-        }
-        verify_version(&output, "0.12.0")?;
-        Ok(output)
+        Ok((exit, output))
     }
 }
 

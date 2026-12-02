@@ -406,6 +406,35 @@ pub(super) fn stage_verified_file(
     Ok(pinned)
 }
 
+pub(super) fn readback_digest(
+    path: &Path,
+    length: u32,
+    check: impl Fn() -> HostResult<()>,
+    unverified: impl Fn() -> HostError,
+) -> HostResult<Digest> {
+    let file = lock(path).map_err(|_| unverified())?;
+    if file.metadata().map_err(|_| unverified())?.len() != u64::from(length) {
+        return Err(unverified());
+    }
+    let mut read = file.take(u64::from(length) + 1);
+    let mut buffer = [0; 32 * 1024];
+    let mut total = 0;
+    let mut digest = Sha256::new();
+    loop {
+        check()?;
+        let count = read.read(&mut buffer).map_err(|_| unverified())?;
+        if count == 0 {
+            break;
+        }
+        total += count as u64;
+        digest.update(&buffer[..count]);
+    }
+    if total != u64::from(length) {
+        return Err(unverified());
+    }
+    hex_digest(digest.finalize())
+}
+
 pub(super) fn stage_firmware(
     source: &mut FixedFile,
     firmware: &Path,

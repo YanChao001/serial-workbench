@@ -149,6 +149,8 @@ pub struct OpenOcdTargetResult {
     pub flash_start_address: u32,
     pub flash_byte_length: u32,
     pub sectors: Vec<OpenOcdFlashSector>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flash_enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -157,6 +159,62 @@ pub struct OpenOcdFlashSector {
     pub address: u32,
     pub byte_length: u32,
     pub write_protected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdFlashSelection {
+    pub target: OpenOcdTargetParams,
+    pub device_id_code: u32,
+    pub silicon_uid: String,
+    pub address: u32,
+    pub confirmed_byte_length: u32,
+    pub confirmed_erase_end: u32,
+    pub timeout_ms: DurationMs,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdFlashParams {
+    pub selection: OpenOcdFlashSelection,
+    pub source_ref: crate::ObjectRef,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdFlashResult {
+    pub selection: OpenOcdFlashSelection,
+    pub source_ref: crate::ObjectRef,
+    pub firmware_sha256: crate::Digest,
+    pub write_started: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "u32")]
+    #[specta(type = u32, optional)]
+    pub write_exit_code: Option<u32>,
+    pub write_completed: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "u32")]
+    #[specta(type = u32, optional)]
+    pub readback_exit_code: Option<u32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "crate::Digest")]
+    #[specta(type = crate::Digest, optional)]
+    pub readback_sha256: Option<crate::Digest>,
+    pub write_verified: bool,
+    pub device_revalidated: bool,
+    pub ownership_unconfirmed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]

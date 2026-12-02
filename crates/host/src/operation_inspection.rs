@@ -285,12 +285,12 @@ fn authorize_inspection(
                 auth.require(actor, "metadata.read", &operation.target)?;
             }
         }
-        "usb.dfuFlash" => {
+        "usb.dfuFlash" | "debug.openOcdFlash" => {
             auth.require_control(actor)?;
             authorize_transfer_result(files, actor, operation)?;
             if include_input && let Some(params) = params {
-                let flash: UsbDfuFlashParams = decode(params)?;
-                files.require_tool_firmware(&flash.source_ref, actor, true)?;
+                let source = firmware_source(action, params)?;
+                files.require_tool_firmware(&source, actor, true)?;
             }
         }
         "session.toolHandoff" => {

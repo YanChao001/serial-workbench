@@ -9,7 +9,7 @@ use crate::{
 use serial_workbench_core::*;
 use std::fs;
 
-fn reference() -> NodePackageManifest {
+pub(super) fn reference() -> NodePackageManifest {
     serde_json::from_str(include_str!(
         "../../../../../packages/plugin-sdk/examples/reference-openocd/manifest.json"
     ))
@@ -54,6 +54,7 @@ fn signed_profile_requires_exact_windows_tool_and_every_runtime_dll() {
     unsupported_capacity.contributes.open_ocd_probes[0].target_profile =
         Some(NodeOpenOcdTargetProfile::Stm32f40x {
             flash_size_kib: 256,
+            enable_flash: true,
         });
     assert!(unsupported_capacity.validate().is_err());
     let mut unsupported_adapter = manifest.clone();
@@ -368,8 +369,9 @@ async fn official_openocd_requires_signed_runtime_and_current_local_control() {
                 .lines()
                 .any(|line| line == "SWB_CONFIG_READY")
         );
+        super::flash::exercise_guard(&stage, &prepared);
         eprintln!(
-            "verified signed OpenOCD SWD setup with disabled listeners; absent adapter rejected by Host"
+            "verified signed OpenOCD SWD setup, Flash bank and same-connection Tcl guards without attaching a device"
         );
     }
 

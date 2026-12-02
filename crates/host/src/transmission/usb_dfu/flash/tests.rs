@@ -1,5 +1,6 @@
 use super::super::tests::{request, settled};
 use super::*;
+use crate::transmission::serial_tool_recipe::hex_digest;
 use crate::{
     Host,
     auth::AuthService,
@@ -10,6 +11,7 @@ use crate::{
 use ed25519_dalek::SigningKey;
 use serde_json::{Value, json};
 use serial_workbench_core::*;
+use sha2::{Digest as _, Sha256};
 use std::{fs, process::Command, time::Duration};
 
 fn profile_geometry() -> NodeUsbDfuFlashProfile {
