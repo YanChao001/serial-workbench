@@ -99,6 +99,7 @@ try {
   const automated = phases.includes("terminal-automated");
   const chart = phases.includes("chart-automated");
   const firmware = phases.includes("firmware");
+  const offlineFixture = phases.includes("offline-fixture");
   const browserTakeover = phases.includes("browser-takeover");
   const lan = phases.includes("lan-owner");
   const wayland = phases.includes("wayland-global-send");
@@ -117,7 +118,7 @@ try {
   const nativePickers = process.env.SWB_E2E_WINDOWS_NATIVE_PICKERS === "1";
   if (
     nativePickers &&
-    (!(automated || chart || firmware) ||
+    (!(automated || chart || firmware || offlineFixture) ||
       process.platform !== "win32" ||
       process.env.GITHUB_ACTIONS !== "true")
   ) {
@@ -129,6 +130,10 @@ try {
     throw new Error(
       "Firmware acceptance requires the isolated Windows native picker.",
     );
+  if (offlineFixture && !nativePickers)
+    throw new Error(
+      "Offline fixture acceptance requires the isolated Windows native picker.",
+    );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (
     nativePickers &&
@@ -138,6 +143,16 @@ try {
       "Missing the compiled Windows picker helper from this run.",
     );
   }
+  const fixtureRecording = process.env.SWB_E2E_OFFLINE_RECORDING;
+  if (
+    offlineFixture &&
+    (!fixtureRecording ||
+      !isAbsolute(fixtureRecording) ||
+      !existsSync(fixtureRecording))
+  )
+    throw new Error(
+      "Missing the sealed recording for the offline fixture acceptance.",
+    );
   const terminalFixture =
     manual || automated
       ? readSignedReferenceFixture(
@@ -203,6 +218,8 @@ try {
     prepareFirmwareFixtures(root, dataRoot, artifacts, receipt);
     suiteEnv.SWB_FIRMWARE_E2E = "1";
   }
+  if (offlineFixture)
+    artifacts = mkdtempSync(join(artifacts, "offline-fixture-"));
   if (browserTakeover)
     artifacts = mkdtempSync(join(artifacts, "browser-takeover-"));
   if (lan) artifacts = mkdtempSync(join(artifacts, "lan-desktop-"));
@@ -325,6 +342,11 @@ try {
     }
     if (chart) env.STARTER_E2E_CHART_DIR = artifacts;
     if (firmware) env.STARTER_E2E_FIRMWARE_DIR = artifacts;
+    if (offlineFixture) {
+      env.STARTER_E2E_OFFLINE_FIXTURE_DIR = artifacts;
+      env.STARTER_E2E_CLI = suiteCli;
+      env.SWB_DEV_EXPECTED_HOST_EXECUTABLE = suiteHostBinary;
+    }
     if (browserTakeover || lan) {
       env.STARTER_E2E_CLI = suiteCli;
       env.STARTER_E2E_MCP = component("serial-workbench-mcp");
@@ -374,6 +396,7 @@ try {
             ...(automated ||
             chart ||
             firmware ||
+            offlineFixture ||
             browserTakeover ||
             lan ||
             wayland

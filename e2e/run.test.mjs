@@ -26,6 +26,7 @@ test("desktop runs require an explicit foreground choice, including reused build
     ["--terminal-manual"],
     ["--terminal-automated"],
     ["--chart-automated"],
+    ["--offline-fixture"],
     ["--browser-takeover"],
     ["--wayland-global-send"],
     ["--lan"],
@@ -77,6 +78,10 @@ test("desktop runs require an explicit foreground choice, including reused build
     },
   );
   assert.deepEqual(
+    parseE2EOptions(["--interactive", "--skip-build", "--offline-fixture"]),
+    { skipBuild: true, withNodeRuntime: true, phases: ["offline-fixture"] },
+  );
+  assert.deepEqual(
     parseE2EOptions(["--interactive", "--skip-build", "--lan"]),
     {
       skipBuild: true,
@@ -110,6 +115,7 @@ for (const args of [
   ["--terminal-manual"],
   ["--terminal-automated"],
   ["--chart-automated"],
+  ["--offline-fixture"],
   ["--browser-takeover"],
   ["--wayland-global-send"],
   ["--lan"],
