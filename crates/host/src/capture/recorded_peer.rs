@@ -4,7 +4,7 @@ use serial_workbench_core::*;
 use std::collections::HashMap;
 
 pub(super) const MAX_RECORDS: usize = 4096;
-const MAX_BYTES: usize = 512 * 1024;
+pub(super) const MAX_BYTES: usize = 512 * 1024;
 
 type Source = (Id, U64, Id, U64);
 
@@ -20,6 +20,15 @@ pub(super) struct RecordedPeer {
     turns: Vec<Turn>,
     turn: usize,
     matched: usize,
+}
+
+pub(super) enum PeerSubmitError {
+    Unavailable(HostError),
+    Mismatch {
+        turn: usize,
+        matched_bytes: usize,
+        offset: usize,
+    },
 }
 
 pub(super) struct PeerMatch<'a> {
@@ -163,17 +172,43 @@ impl RecordedPeer {
     }
 
     pub(super) fn submit(&mut self, input: &[u8]) -> HostResult<PeerMatch<'_>> {
+        self.submit_located(input).map_err(|error| match error {
+            PeerSubmitError::Unavailable(error) => error,
+            PeerSubmitError::Mismatch {
+                turn,
+                matched_bytes,
+                offset,
+            } => {
+                let mut error = HostError::new(
+                    "REPLAY_PEER_MISMATCH",
+                    "Input does not match the recorded request",
+                );
+                error.details = serde_json::from_value(serde_json::json!({
+                    "turn": turn,
+                    "matchedBytes": matched_bytes,
+                    "mismatchOffset": offset,
+                }))
+                .ok();
+                error
+            }
+        })
+    }
+
+    pub(super) fn submit_located(
+        &mut self,
+        input: &[u8],
+    ) -> Result<PeerMatch<'_>, PeerSubmitError> {
         if input.is_empty() {
-            return Err(HostError::new(
+            return Err(PeerSubmitError::Unavailable(HostError::new(
                 "INVALID_ARGUMENT",
                 "A recorded peer input must contain bytes",
-            ));
+            )));
         }
         let turn = self.turns.get(self.turn).ok_or_else(|| {
-            HostError::new(
+            PeerSubmitError::Unavailable(HostError::new(
                 "REPLAY_PEER_COMPLETE",
                 "The recorded peer has reached the end",
-            )
+            ))
         })?;
         let remaining = &turn.request[self.matched..];
         if !remaining.starts_with(input) {
@@ -182,17 +217,11 @@ impl RecordedPeer {
                 .zip(input)
                 .take_while(|(a, b)| a == b)
                 .count();
-            let mut error = HostError::new(
-                "REPLAY_PEER_MISMATCH",
-                "Input does not match the recorded request",
-            );
-            error.details = serde_json::from_value(serde_json::json!({
-                "turn": self.turn + 1,
-                "matchedBytes": self.matched,
-                "mismatchOffset": self.matched + prefix
-            }))
-            .ok();
-            return Err(error);
+            return Err(PeerSubmitError::Mismatch {
+                turn: self.turn + 1,
+                matched_bytes: self.matched,
+                offset: self.matched + prefix,
+            });
         }
         if input.len() < remaining.len() {
             self.matched += input.len();
