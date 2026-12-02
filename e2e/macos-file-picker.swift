@@ -24,10 +24,14 @@ private func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] {
     attribute(element, name) as? [AXUIElement] ?? []
 }
 
-private func focusedElement(_ app: AXUIElement) -> AXUIElement? {
-    guard let value = attribute(app, "AXFocusedUIElement"),
+private func relatedElement(_ element: AXUIElement, _ name: String) -> AXUIElement? {
+    guard let value = attribute(element, name),
           CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
     return unsafeBitCast(value, to: AXUIElement.self)
+}
+
+private func focusedElement(_ app: AXUIElement) -> AXUIElement? {
+    relatedElement(app, "AXFocusedUIElement")
 }
 
 private func role(_ element: AXUIElement) -> String {
@@ -39,6 +43,7 @@ private func labels(_ element: AXUIElement) -> [String] {
 }
 
 private let panelRoles: Set<String> = ["AXWindow", "AXSheet", "AXDialog"]
+private let fileEntryRoles: Set<String> = ["AXRow", "AXCell", "AXStaticText", "AXOutlineItem", "AXTextField"]
 
 private func walk(
     _ root: AXUIElement, includingPanels: Bool, depth: Int = 14
@@ -180,19 +185,33 @@ private final class Picker {
     }
 
     func select(_ name: String, in panel: Panel) throws {
-        let fileRoles: Set<String> = ["AXRow", "AXCell", "AXStaticText", "AXOutlineItem", "AXTextField"]
         let row = try waitFor("the named file list entry " + name) {
             guard self.isForeground else { return nil as AXUIElement? }
             return walk(panel.element, includingPanels: false).first { item in
-                fileRoles.contains(role(item))
+                fileEntryRoles.contains(role(item))
                     && labels(item).contains(name)
                     && self.bounds(item) != nil
             }
         }
-        try click(row, in: panel)
-        _ = try waitFor("the file selection confirmation to become enabled") {
-            self.isForeground && attribute(panel.accept, "AXEnabled") as? Bool == true ? true : nil
+        try click(row, in: panel.element)
+        _ = try waitFor("AppKit to select the entry " + name) {
+            self.isForeground && self.isSelected(row) ? true : nil
         }
+    }
+
+    func isSelected(_ entry: AXUIElement) -> Bool {
+        var item = entry
+        for _ in 0..<6 {
+            if attribute(item, "AXSelected") as? Bool == true { return true }
+            guard let parent = relatedElement(item, "AXParent") else { return false }
+            let selected = elements(parent, "AXSelectedChildren") + elements(parent, "AXSelectedRows")
+                + elements(parent, "AXSelectedCells")
+            if selected.contains(where: { CFEqual($0, item) }) { return true }
+            // Only a cell or row containing the named entry can establish its selection.
+            guard fileEntryRoles.contains(role(parent)) else { return false }
+            item = parent
+        }
+        return false
     }
 
     func bounds(_ element: AXUIElement) -> CGRect? {
@@ -208,12 +227,12 @@ private final class Picker {
         return CGRect(origin: point, size: size)
     }
 
-    func click(_ element: AXUIElement, in panel: Panel) throws {
+    func click(_ element: AXUIElement, in container: AXUIElement) throws {
         guard let target = bounds(element) else {
             throw PickerError("The native control does not have visible bounds")
         }
         let point = CGPoint(x: target.midX, y: target.midY)
-        if let panelBounds = bounds(panel.element), !panelBounds.contains(point) {
+        if let panelBounds = bounds(container), !panelBounds.contains(point) {
             throw PickerError("The control is outside the visible native panel")
         }
         try requireForeground()
@@ -222,6 +241,7 @@ private final class Picker {
                                       mouseCursorPosition: point, mouseButton: .left) else {
                 throw PickerError("Could not construct the native mouse event")
             }
+            event.setIntegerValueField(.mouseEventClickState, value: 1)
             event.post(tap: .cgSessionEventTap)
         }
     }
@@ -242,7 +262,7 @@ private final class Picker {
         }
         try requireForeground()
         if focusedElement(app).map({ CFEqual($0, field) }) != true {
-            try click(field, in: panel)
+            try click(field, in: panel.element)
         }
         _ = try waitFor("the focused save name field") {
             focusedElement(self.app).map { CFEqual($0, field) } == true ? true : nil
@@ -273,18 +293,23 @@ private final class Picker {
                 try saveName(url.lastPathComponent, in: panel)
                 input = "appkit-name-field"
             }
-            try press(panel.accept, name: panel.name)
+            _ = try waitFor("the owned " + panel.name + " button to become enabled") {
+                self.isForeground && attribute(panel.accept, "AXEnabled") as? Bool == true ? true : nil
+            }
+            // The overwrite prompt can block an AXPress call on the original Save button.
+            try click(panel.accept, in: panel.element)
             if action == "Replace" {
-                let replace = try waitFor("the owned Replace confirmation") {
-                    guard self.isForeground else { return nil as AXUIElement? }
-                    for prompt in self.topLevel() where !CFEqual(prompt, panel.element) {
-                        if let button = self.button("Replace", in: walk(prompt, includingPanels: false)) {
-                            return button
+                let (prompt, replace) = try waitFor("the owned Replace confirmation") {
+                    guard self.isForeground else { return nil as (AXUIElement, AXUIElement)? }
+                    for prompt in self.topLevel() {
+                        if let button = self.button("Replace", in: walk(prompt, includingPanels: false)),
+                           attribute(button, "AXEnabled") as? Bool == true {
+                            return (prompt, button)
                         }
                     }
                     return nil
                 }
-                try press(replace, name: "Replace")
+                try click(replace, in: prompt)
                 replaced = true
             }
         }
@@ -309,12 +334,21 @@ private final class Picker {
 
     func diagnostic() -> String {
         let windows = isForeground ? topLevel() : []
+        let expectedName = path.isEmpty ? "" : URL(fileURLWithPath: path).lastPathComponent
         let visible = windows.prefix(5).map { window in
-            let controls = walk(window, includingPanels: false)
+            let nodes = walk(window, includingPanels: false)
+            let controls = nodes
                 .filter { ["AXButton", "AXTextField", "AXComboBox"].contains(role($0)) }
                 .prefix(24)
                 .map { role($0) + "=" + labels($0).joined(separator: "/") }
-            return role(window) + " " + labels(window).joined(separator: "/") + " [" + controls.joined(separator: ", ") + "]"
+            let matchingEntries = nodes.filter { !expectedName.isEmpty && labels($0).contains(expectedName) }
+                .prefix(4)
+                .map { item in
+                    let parentRole = relatedElement(item, "AXParent").map(role) ?? "unknown"
+                    return "\(role(item)) in \(parentRole), selected=\(isSelected(item))"
+                }
+            return role(window) + " " + labels(window).joined(separator: "/")
+                + " [" + controls.joined(separator: ", ") + "]; matches: " + matchingEntries.joined(separator: " | ")
         }
         return "Foreground owned: " + String(isForeground) + "; AX panels: " + visible.joined(separator: " | ")
     }
