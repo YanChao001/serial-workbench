@@ -813,6 +813,8 @@ cargo test --locked -p serial-workbench --lib fixture_commands::tests::offline_f
 
 真实桌面验收用独立环境打开工作台。Windows x64 定向运行「里程碑检查」，开启 `native_preflight` 并选择 `windows-offline-fixture`。该作业用 Host 写入器封存合成录制，通过真实系统选择器在中文路径创建、运行及导出签名分帧夹具。核对取消后保留草稿并回焦、已有文件未覆盖、错误帧定位到原始序号，以及导出副本和原件的 CLI 结果逐字节一致。候选摘要、原生对话框动作和执行报告见产物中的 `native-offline-fixture.json`。其他适用平台和发行签名安装包各自留收据。 [夹具用法](./development.md#离线录制夹具)
 
+Windows x64 候选 `66195cb370fadd1b62028e112c7f6ba8dda5d6ba` 通过隔离 Runner 的原生专项。收据核对源目录「示例录制」、14 次对话框操作、断言失败的录制第 3 条及已有文件内容。中文原件和副本摘要同为 `752188a936df91e7606fefc03cfe70bd48d3ff4434f2755f4c019b8e2266eac7`。同包 CLI 用 Node 26.13.0 比较一帧，虚拟终点为 1010 ns，两次报告一致且未创建配置目录。 [定向运行](https://github.com/YanChao001/serial-workbench/actions/runs/46883741786) · [原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/46883741786/artifacts/15604717341)
+
 ### 发送式回放保护（LOG-14）
 
 准备一份封存 Raw 录制和一个已经打开的可写流式会话。在工作区菜单打开「发送式回放」，选取录制和会话。生成预览并核对当前设备、线路配置、TX 方向、实际字节、速率与原录制位置。编辑任一字段后检查旧确认失效。撤销目标写权限时确认按钮停用，撤销源读取权限时移除预览。独立发送运行时，若详情读取权撤销，允许查看摘要且有取消权限的操作者仍可请求停止。普通只读回放和交互模拟继续使用各自入口。
