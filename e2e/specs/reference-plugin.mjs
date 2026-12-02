@@ -39,6 +39,7 @@ export async function selectWindowsFile(
   if (action === "Folder" || action === "OpenForSave")
     assert.ok(evidence.returnedFocus || evidence.openedNext);
   else assert.equal(evidence.returnedFocus, true);
+  if (action === "Folder") assert.equal(evidence.confirmation, "select-folder");
   if (action === "Replace") assert.equal(evidence.replaceConfirmed, true);
   return evidence;
 }

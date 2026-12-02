@@ -96,7 +96,9 @@ internal static class TerminalPickerWindow
                 if (!MatchesSuggestedFileName("chart.svg", "chart.svg") ||
                     !MatchesSuggestedFileName("chart", "chart.svg") ||
                     MatchesSuggestedFileName("other.svg", "chart.svg") ||
-                    !MatchesSuggestedFileName("20261121T051200Z_Virtual_0123456789ab.swb", null))
+                    !MatchesSuggestedFileName("20261121T051200Z_Virtual_0123456789ab.swb", null) ||
+                    !SameFolderAddress(@"D:\\Example\\", @"d:\\example") ||
+                    SameFolderAddress(@"D:\\Example", @"D:\\Other"))
                     throw new InvalidOperationException("The expected native save filenames were not recognized.");
                 WriteReceipt(new { ready = true });
                 return 0;
@@ -322,6 +324,8 @@ internal static class TerminalPickerWindow
         bool replaceConfirmed = false;
         if (action == "Cancel")
             PressKey(0x1B);
+        else if (action == "Folder")
+            NavigateAndSelectFolder(dialog, owner, pid, path);
         else
             EnterAndConfirm(dialog, owner, pid, action, path, save, suggestedFileName);
 
@@ -333,11 +337,7 @@ internal static class TerminalPickerWindow
                 BelongsTo(foreground, pid) && WindowClass(foreground) == "#32770" &&
                 GetWindow(foreground, OwnerWindow) == dialog)
             {
-                IntPtr yes = GetDlgItem(foreground, YesButtonId);
-                const uint click = 0x00F5;
-                if (BelongsTo(yes, pid) && WindowClass(yes) == "Button" && IsWindowEnabled(yes) &&
-                    GetForegroundWindow() == foreground)
-                    replaceConfirmed = PostMessage(yes, click, IntPtr.Zero, IntPtr.Zero);
+                replaceConfirmed = ClickDialogButton(foreground, pid, YesButtonId);
             }
             bool returnedFocus = foreground == owner;
             bool openedNext = chained && foreground != dialog && BelongsTo(foreground, pid) &&
@@ -348,7 +348,8 @@ internal static class TerminalPickerWindow
                     throw new InvalidOperationException("The owned overwrite confirmation was not observed.");
                 WriteReceipt(new {
                     action, applicationPid = pid, dialog = dialog.ToInt64(), owner = owner.ToInt64(), path,
-                    input = "keyboard", confirmation = action == "Cancel" ? "escape" : "enter",
+                    input = action == "Folder" ? "address-bar" : "keyboard",
+                    confirmation = action == "Folder" ? "select-folder" : (action == "Cancel" ? "escape" : "enter"),
                     returnedFocus, openedNext, replaceConfirmed,
                 });
                 return;
@@ -364,6 +365,89 @@ internal static class TerminalPickerWindow
     private static void PressKey(ushort key)
     {
         SendKeys(new[] { Key(key, 0, 0), Key(key, 0, KeyUp) });
+    }
+
+    private static bool ClickDialogButton(IntPtr dialog, uint pid, int buttonId)
+    {
+        const uint click = 0x00F5;
+        IntPtr button = GetDlgItem(dialog, buttonId);
+        return BelongsTo(button, pid) && WindowClass(button) == "Button" &&
+            IsWindowEnabled(button) && GetForegroundWindow() == dialog &&
+            PostMessage(button, click, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private static bool IsAddressEdit(IntPtr dialog, IntPtr edit, uint pid)
+    {
+        return BelongsTo(edit, pid) && IsChild(dialog, edit) &&
+            WindowClass(edit) == "Edit" && !IsFileNameEdit(dialog, edit, pid);
+    }
+
+    private static IntPtr FocusFolderAddress(IntPtr dialog, IntPtr owner, uint pid)
+    {
+        if (GetForegroundWindow() != dialog || GetWindow(dialog, OwnerWindow) != owner)
+            throw new InvalidOperationException("The owned folder dialog lost foreground focus.");
+        const ushort alt = 0x12;
+        SendKeys(new[] { Key(alt, 0, 0), Key('D', 0, 0), Key('D', 0, KeyUp), Key(alt, 0, KeyUp) });
+        var wait = Stopwatch.StartNew();
+        while (wait.Elapsed.TotalSeconds < 3 && GetForegroundWindow() == dialog)
+        {
+            IntPtr edit = FocusedControl(dialog);
+            if (IsAddressEdit(dialog, edit, pid)) return edit;
+            Thread.Sleep(50);
+        }
+        throw new InvalidOperationException("The native folder address did not receive focus. Controls: " +
+            NativeInputControls(dialog, pid));
+    }
+
+    private static void NavigateAndSelectFolder(IntPtr dialog, IntPtr owner, uint pid, string path)
+    {
+        IntPtr address = FocusFolderAddress(dialog, owner, pid);
+        if (!SameFolderAddress(ReadFileName(address, 32768), path))
+        {
+            SendKeys(ReplaceTextKeys(path));
+            var entry = Stopwatch.StartNew();
+            bool received = false;
+            while (entry.Elapsed.TotalSeconds < 3 && GetWindow(dialog, OwnerWindow) == owner)
+            {
+                address = FocusedControl(dialog);
+                if (!IsAddressEdit(dialog, address, pid)) break;
+                if (SameFolderAddress(ReadFileName(address, 32768), path))
+                {
+                    received = true;
+                    break;
+                }
+                Thread.Sleep(50);
+            }
+            if (!received)
+                throw new InvalidOperationException("The native folder address did not receive the typed path.");
+            PressKey(0x0D);
+
+            var navigation = Stopwatch.StartNew();
+            while (navigation.Elapsed.TotalSeconds < 4 &&
+                IsAddressEdit(dialog, FocusedControl(dialog), pid))
+                Thread.Sleep(50);
+            if (IsAddressEdit(dialog, FocusedControl(dialog), pid))
+                throw new InvalidOperationException("The folder dialog did not leave address entry after navigation.");
+            address = FocusFolderAddress(dialog, owner, pid);
+        }
+        if (!SameFolderAddress(ReadFileName(address, 32768), path))
+            throw new InvalidOperationException("The native picker did not navigate to the selected folder.");
+        Console.Error.WriteLine("Verified native folder address after navigation");
+
+        // Leave address editing so IDOK selects the current folder instead of committing address text.
+        PressKey(0x1B);
+        var focus = Stopwatch.StartNew();
+        while (focus.Elapsed.TotalSeconds < 2 && IsAddressEdit(dialog, FocusedControl(dialog), pid))
+            Thread.Sleep(50);
+        if (IsAddressEdit(dialog, FocusedControl(dialog), pid) ||
+            GetWindow(dialog, OwnerWindow) != owner || !ClickDialogButton(dialog, pid, ConfirmButtonId))
+            throw new InvalidOperationException("The owned folder dialog did not accept its Select Folder button.");
+    }
+
+    private static bool SameFolderAddress(string actual, string path)
+    {
+        return string.Equals(actual.TrimEnd(Path.DirectorySeparatorChar),
+            path.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
     }
 
     private static void EnterAndConfirm(IntPtr dialog, IntPtr owner, uint pid, string action, string path, bool save, string suggestedFileName)
@@ -540,7 +624,7 @@ internal static class TerminalPickerWindow
         return edit;
     }
 
-    private static IntPtr EnterPath(IntPtr dialog, IntPtr owner, IntPtr edit, uint applicationPid, string path)
+    private static Input[] ReplaceTextKeys(string path)
     {
         const ushort control = 0x11;
         var inputs = new List<Input>(4 + path.Length * 2) {
@@ -551,7 +635,12 @@ internal static class TerminalPickerWindow
             inputs.Add(Key(0, character, Unicode));
             inputs.Add(Key(0, character, Unicode | KeyUp));
         }
-        var keystrokes = inputs.ToArray();
+        return inputs.ToArray();
+    }
+
+    private static IntPtr EnterPath(IntPtr dialog, IntPtr owner, IntPtr edit, uint applicationPid, string path)
+    {
+        var keystrokes = ReplaceTextKeys(path);
         for (int attempt = 1; attempt <= 3; attempt++)
         {
             if (GetForegroundWindow() != dialog || GetWindow(dialog, OwnerWindow) != owner)
