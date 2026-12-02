@@ -4369,21 +4369,22 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/184",
           "https://github.com/YanChao001/serial-workbench/pull/185",
           "https://github.com/YanChao001/serial-workbench/pull/186",
           "https://github.com/YanChao001/serial-workbench/pull/187",
-          "https://github.com/YanChao001/serial-workbench/pull/188"
+          "https://github.com/YanChao001/serial-workbench/pull/188",
+          "https://github.com/YanChao001/serial-workbench/pull/189"
         ]
       },
       "hardware": {
-        "status": "not-started",
+        "status": "not-applicable",
         "evidence": []
       },
       "release": {
-        "status": "not-started",
+        "status": "blocked",
         "evidence": []
       }
     },

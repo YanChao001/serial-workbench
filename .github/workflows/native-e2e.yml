@@ -75,7 +75,7 @@ jobs:
           "SWB_E2E_FILE_DRAG=$fileDrag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: 构建 macOS 热键与文件拖放辅助程序
-        if: runner.os == 'macOS' && !inputs.chart_only
+        if: runner.os == 'macOS' && !inputs.chart_only && !inputs.offline_fixture_only
         shell: bash
         timeout-minutes: 2
         run: |
@@ -85,6 +85,20 @@ jobs:
           file_drag="$RUNNER_TEMP/serial-workbench-file-drag"
           xcrun swiftc -parse-as-library -swift-version 5 e2e/macos-file-drag.swift -o "$file_drag" -framework AppKit -framework CoreGraphics
           echo "SWB_E2E_FILE_DRAG=$file_drag" >> "$GITHUB_ENV"
+
+      - name: 编译 macOS 系统选择器助手并核对原生权限
+        if: runner.os == 'macOS' && inputs.offline_fixture_only
+        shell: bash
+        env:
+          SWB_E2E_MACOS_NATIVE_PICKERS: "1"
+        timeout-minutes: 3
+        run: |
+          picker="$RUNNER_TEMP/serial-workbench-macos-file-picker"
+          xcrun swiftc -parse-as-library -swift-version 5 e2e/macos-file-picker.swift -o "$picker" \
+            -framework AppKit -framework ApplicationServices -framework CoreGraphics -framework Carbon
+          "$picker" --check
+          echo "SWB_E2E_MACOS_PICKER_BIN=$picker" >> "$GITHUB_ENV"
+          echo "SWB_E2E_MACOS_NATIVE_PICKERS=1" >> "$GITHUB_ENV"
 
       - name: 安装 Linux 桌面依赖
         if: runner.os == 'Linux'
@@ -156,13 +170,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "SWB_E2E_OFFLINE_RECORDING=$recording" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: 封存 Linux 离线夹具验收录制
-        if: runner.os == 'Linux' && inputs.offline_fixture_only
+      - name: 封存 Linux 或 macOS 离线夹具验收录制
+        if: runner.os != 'Windows' && inputs.offline_fixture_only
         shell: bash
         env:
           SWB_E2E_FIXTURE_TARGET: ${{ inputs.target }}
         run: |
-          recording="$RUNNER_TEMP/示例录制"
+          source="$RUNNER_TEMP/swb-offline-fixture-source"
+          mkdir -p "$source"
+          recording="$source/示例录制"
           cargo run --locked --target "$SWB_E2E_FIXTURE_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --example capture_fixture -- --offline-fixture "$recording"
           echo "SWB_E2E_OFFLINE_RECORDING=$recording" >> "$GITHUB_ENV"
 
@@ -170,6 +186,12 @@ jobs:
         if: runner.os == 'Windows' && inputs.offline_fixture_only
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
+        run: pnpm test:e2e --interactive --skip-build --offline-fixture
+
+      - name: macOS 离线录制夹具真实文件选择器
+        if: runner.os == 'macOS' && inputs.offline_fixture_only
+        env:
+          LC_ALL: en_US.UTF-8
         run: pnpm test:e2e --interactive --skip-build --offline-fixture
 
       - name: 桌面 E2E（Windows / macOS）

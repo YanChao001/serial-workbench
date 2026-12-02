@@ -145,7 +145,24 @@ try {
       "GTK file picker automation requires the isolated Linux CI desktop.",
     );
   }
-  if (offlineFixture && !(nativePickers || gtkPickers))
+  const macPickers = process.env.SWB_E2E_MACOS_NATIVE_PICKERS === "1";
+  if (
+    macPickers &&
+    (!offlineFixture ||
+      process.platform !== "darwin" ||
+      process.env.GITHUB_ACTIONS !== "true")
+  ) {
+    throw new Error(
+      "macOS file picker automation requires the isolated macOS CI desktop.",
+    );
+  }
+  const macPicker = process.env.SWB_E2E_MACOS_PICKER_BIN;
+  if (
+    macPickers &&
+    (!macPicker || !isAbsolute(macPicker) || !existsSync(macPicker))
+  )
+    throw new Error("Missing the compiled macOS picker helper from this run.");
+  if (offlineFixture && !(nativePickers || gtkPickers || macPickers))
     throw new Error(
       "Offline fixture acceptance requires an isolated native picker.",
     );

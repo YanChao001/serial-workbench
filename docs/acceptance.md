@@ -819,6 +819,12 @@ Linux x64 的定向入口选择 `linux-offline-fixture`。Ubuntu Runner 在独�
 
 Linux x64 候选 `29f57cc915515b1c0dd29b602af2daa9479050f8` 通过 GTK 3 原生专项。独立核对 14 次对话框操作及「示例录制」的真实列表选择，连续选择在同一应用内交接焦点。已有文件的原始字节保持一致，两份中文夹具与 Windows 的文件摘要一致。完整 CLI 报告在两平台一致，失败断言定位到录制第 3 条。 [定向运行](https://github.com/YanChao001/serial-workbench/actions/runs/46893184988) · [原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/46893184988/artifacts/15611107041)
 
+macOS 的定向入口选择 `macos-offline-fixture`，分别在 arm64 和 Intel Runner 运行。助手先检查隔离会话的可访问性和原生事件权限，再通过 AppKit 面板导航、选择中文文件、处理覆盖确认及检查回焦。两种架构各保留自己的选择器与离线执行收据。
+
+macOS 候选 `0ddd1e80fc77e9f4d04261554ce5bbab1ed22a3b` 在两种架构各通过 14 次原生操作。核对系统文件列表选中「示例录制」、取消时回焦、保存时使用中文名，以及确认覆盖后已有文件字节保持不变。两种架构的夹具原件与副本均匹配 Windows 和 Linux 的 SHA-256。完整 CLI 报告在四个桌面目标一致，Node 版本为 26.13.0，终点为 1010 ns，比较一帧，未创建配置目录。错误用例定位到录制第 3 条的预期帧。 [定向运行](https://github.com/YanChao001/serial-workbench/actions/runs/46914978899) · [arm64 收据](https://github.com/YanChao001/serial-workbench/actions/runs/46914978899/artifacts/15625230914) · [Intel x64 收据](https://github.com/YanChao001/serial-workbench/actions/runs/46914978899/artifacts/15625524064)
+
+该需求采用封存录制、虚拟端口和独立 TCP 对端，硬件验收不适用。取得正式签名的安装候选后，在适用系统的隔离环境断网安装，以已安装的工作台和 CLI 复验同一录制、两份夹具、断言失败与覆盖保护。记录安装包摘要、随包解析器版本和执行收据。 [安装与发行验收](#安装与发行验收)
+
 ### 发送式回放保护（LOG-14）
 
 准备一份封存 Raw 录制和一个已经打开的可写流式会话。在工作区菜单打开「发送式回放」，选取录制和会话。生成预览并核对当前设备、线路配置、TX 方向、实际字节、速率与原录制位置。编辑任一字段后检查旧确认失效。撤销目标写权限时确认按钮停用，撤销源读取权限时移除预览。独立发送运行时，若详情读取权撤销，允许查看摘要且有取消权限的操作者仍可请求停止。普通只读回放和交互模拟继续使用各自入口。
