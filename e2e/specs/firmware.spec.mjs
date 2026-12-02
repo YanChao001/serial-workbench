@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser, $, $$ } from "@wdio/globals";
 import { Key } from "webdriverio";
+import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { sessionScopes } from "../session-scopes.mjs";
 import { hostQuery, nativeValue } from "../settings.mjs";
@@ -464,6 +465,12 @@ describe("Two independently signed firmware recipes on the native Windows deskto
   });
 });
 
+async function firmwareHostContext() {
+  const { generation, attachment } = await nativeValue("host_attachment");
+  const hostId = attachment.hostId;
+  return { generation, target: { hostId, id: hostId, kind: "host" } };
+}
+
 describe("USB DFU from the local Windows workbench", () => {
   it("scans a signed profile without serial, confirms sectors, verifies readback, and cancels", async () => {
     const { dfu } = JSON.parse(
@@ -482,26 +489,15 @@ describe("USB DFU from the local Windows workbench", () => {
       $("button[aria-label='Open " + port + "']").waitForEnabled();
     await serialCanOpen();
 
-    async function context() {
-      const { generation, attachment } = await nativeValue("host_attachment");
-      return {
-        generation,
-        target: {
-          hostId: attachment.hostId,
-          id: attachment.hostId,
-          kind: "host",
-        },
-      };
-    }
     const listProfiles = async () =>
-      nativeValue("host_usb_dfu_profiles", await context());
+      nativeValue("host_usb_dfu_profiles", await firmwareHostContext());
     assert.deepEqual((await listProfiles()).profiles, []);
     const installation = await installAndEnable(dfu);
     const { profiles } = await listProfiles();
     assert.equal(profiles.length, 1);
     assert.equal(profiles[0].probe.archiveSha256, dfu.archiveSha256);
     const writable = await nativeValue("host_usb_dfu_targets", {
-      ...(await context()),
+      ...(await firmwareHostContext()),
       params: profiles[0].probe,
     });
     assert.equal(writable.targets.length, 1);
@@ -606,6 +602,199 @@ describe("USB DFU from the local Windows workbench", () => {
           noSerialSession: true,
           revoked,
           afterRevoke: [],
+        },
+        null,
+        2,
+      ),
+      { flag: "wx" },
+    );
+  });
+});
+
+describe("OpenOCD from the local Windows workbench", () => {
+  it("confirms a signed probe and chip, independently reads back Flash, and cancels safely", async () => {
+    const { openocd } = JSON.parse(
+      readFileSync(join(dir, "firmware-inputs.json"), "utf8"),
+    );
+    const control = join(workspace, "openocd-fixture");
+    const input = join(workspace, "openocd-firmware.bin");
+    const range = "[0x08010000, 0x08040000)";
+    const uid = "abc1234567890abc78aa0099";
+    const position = "PCIROOT(0)#USBROOT(1)#USB(4)";
+    const tracePath = join(control, "trace");
+    const trace = () =>
+      readFileSync(tracePath, "utf8")
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => {
+          const [stage, pid] = line.split(" ");
+          assert.match(pid, /^\d+$/);
+          return { stage, pid: Number(pid) };
+        });
+    const listProfiles = async () =>
+      nativeValue("host_open_ocd_profiles", await firmwareHostContext());
+
+    await ready();
+    await language("en");
+    await navigate("/");
+    const closeSession = $("button[aria-label='Close session']");
+    if (await closeSession.isDisplayed()) await click(closeSession);
+    const serialCanOpen = () =>
+      $("button[aria-label='Open " + port + "']").waitForEnabled();
+    await serialCanOpen();
+    assert.deepEqual((await listProfiles()).profiles, []);
+    const installation = await installAndEnable(openocd);
+    const { profiles } = await listProfiles();
+    assert.equal(profiles.length, 1);
+    assert.equal(profiles[0].probe.archiveSha256, openocd.archiveSha256);
+    assert.equal(profiles[0].profile.enableFlash, true);
+
+    await firmwareTab();
+    await click(byText("*[@role='radio']", "OpenOCD", panel));
+    await recipeSelect().waitForDisplayed();
+    assert.equal(
+      await recipeSelect().getText(),
+      "Signed OpenOCD Fixture 0.12.0",
+    );
+
+    async function confirm(label) {
+      await click(fileButton("Scan probes"));
+      const probe = $(
+        "//button[@id=//label[normalize-space()='Debug probe']/@for]",
+      );
+      await probe.waitForEnabled();
+      await click(probe);
+      await click(option("ST-LINK/V2.1 · SWBTEST123"));
+      await byText("code", uid, panel).waitForDisplayed();
+      await byText("p", "Chip 0x10016413 · 1024 KiB", panel).waitForDisplayed();
+      const picker = await selectWindowsFile(
+        fileButton("Choose firmware"),
+        "Open",
+        input,
+      );
+      const address = $(
+        "//input[@id=//label[normalize-space()='Start address']/@for]",
+      );
+      await address.setValue("0x08010000");
+      await byText("code", range, panel).waitForDisplayed();
+      const review = fileButton("Review flash");
+      await click(review);
+      const confirmedRange = byText("code", range, "//*[@role='dialog']");
+      await confirmedRange.waitForDisplayed();
+      const description = $(
+        "//*[@data-slot='dialog-description' and contains(., " +
+          JSON.stringify(uid) +
+          ")]",
+      );
+      await description.waitForDisplayed();
+      const warning = await description.getText();
+      assert.ok(warning.includes(position) && warning.includes(uid));
+      await byText(
+        "p",
+        "openocd-firmware.bin (65537 bytes)",
+        "//*[@role='dialog']",
+      ).waitForDisplayed();
+      if (label === "verified") {
+        await browser.waitUntil(() => dialogButton("Cancel").isFocused());
+        await browser.keys(Key.Escape);
+        await browser.waitUntil(() => review.isFocused());
+        assert.deepEqual(
+          trace().map(({ stage }) => stage),
+          ["discover", "inspect"],
+        );
+        await click(review);
+        await confirmedRange.waitForDisplayed();
+      }
+      await browser.saveScreenshot(
+        join(dir, "openocd-" + label + "-confirm.png"),
+      );
+      await click(dialogButton("Start flash"));
+      return picker;
+    }
+
+    writeFileSync(tracePath, "");
+    const verifiedPicker = await confirm("verified");
+    await flashStatus("Write verified").waitForDisplayed({ timeout: 30000 });
+    await byText(
+      "p",
+      "Probe revalidated. Start the chip manually.",
+      panel,
+    ).waitForDisplayed();
+    const firmwareSha256 = fileSha256(input);
+    await byText("code", firmwareSha256, panel).waitForDisplayed();
+    assert.deepEqual(
+      readFileSync(join(control, "simulated-flash")),
+      readFileSync(input),
+    );
+    const verifiedTrace = trace();
+    assert.deepEqual(
+      verifiedTrace.map(({ stage }) => stage),
+      ["discover", "inspect", "write", "readback"],
+    );
+    assert.notEqual(verifiedTrace[2].pid, verifiedTrace[3].pid);
+    await browser.saveScreenshot(join(dir, "openocd-verified.png"));
+
+    writeFileSync(tracePath, "");
+    writeFileSync(join(control, "hold-write"), "");
+    const cancelledPicker = await confirm("cancel");
+    await observe(
+      trace,
+      (events) => events.some(({ stage }) => stage === "write"),
+      "OpenOCD write process did not start",
+    );
+    await click(fileButton("Cancel flash"));
+    await flashStatus("Flashing cancelled").waitForDisplayed({
+      timeout: 30000,
+    });
+    const cancelledTrace = trace();
+    assert.deepEqual(
+      cancelledTrace.map(({ stage }) => stage),
+      ["discover", "inspect", "write"],
+    );
+    await browser.saveScreenshot(join(dir, "openocd-cancelled.png"));
+    await closeTransfer();
+    await serialCanOpen();
+
+    const { revision } = await sources();
+    const { source, keyId, publicKeySha256 } = openocd.approval;
+    const revoked = await apply("revokeSource", revision, {
+      source,
+      keyId,
+      publicKeySha256,
+    });
+    const afterRevoke = await observe(
+      listProfiles,
+      ({ profiles: current }) => current.length === 0,
+      "Revoked OpenOCD profile is still selectable",
+    );
+    await firmwareTab();
+    await byText(
+      "p",
+      "No enabled, signed OpenOCD profile allows writing.",
+      panel,
+    ).waitForDisplayed();
+    await closeTransfer();
+    writeFileSync(
+      join(dir, "native-openocd-workbench.json"),
+      JSON.stringify(
+        {
+          packageId: openocd.packageId,
+          archiveSha256: openocd.archiveSha256,
+          source,
+          installation,
+          adapterSerial: "SWBTEST123",
+          position,
+          siliconUid: uid,
+          range,
+          noSerialSession: true,
+          firmwareBytes: 65537,
+          firmwareSha256,
+          verifiedTrace,
+          cancelledTrace,
+          verifiedPicker,
+          cancelledPicker,
+          revoked,
+          afterRevoke: afterRevoke.profiles,
         },
         null,
         2,

@@ -364,6 +364,23 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
     assert_eq!(result.unwrap_err().code, "UNSUPPORTED_CAPABILITY");
     assert!(!fixture.join("trace").exists());
 
+    let stage = StagedOpenOcd::new(&tool, profile, || Ok(())).unwrap();
+    let output = super::super::target::read_target(
+        &stage,
+        &selection.target.adapter.serial_number,
+        1024,
+        Instant::now() + Duration::from_secs(8),
+        &cancel,
+    )
+    .unwrap();
+    assert!(
+        std::str::from_utf8(&output)
+            .unwrap()
+            .lines()
+            .any(|line| line == "SWB_OPENOCD_UID abc1234567890abc78aa0099")
+    );
+    drop(stage);
+
     let ((receipt, result), progress) = run(probe);
     result.unwrap();
     let receipt = receipt.unwrap();
@@ -375,7 +392,9 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
         Some(&receipt.firmware_sha256)
     );
     let trace = fs::read_to_string(fixture.join("trace")).unwrap();
-    let (writer, reader) = trace.trim().split_once('\n').unwrap();
+    let (inspect, flash_trace) = trace.trim().split_once('\n').unwrap();
+    assert!(inspect.starts_with("inspect "));
+    let (writer, reader) = flash_trace.split_once('\n').unwrap();
     assert_ne!(
         writer.strip_prefix("write ").unwrap().trim(),
         reader.strip_prefix("readback ").unwrap()

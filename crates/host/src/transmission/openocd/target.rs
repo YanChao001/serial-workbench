@@ -30,21 +30,22 @@ proc swb_silicon_uid {} {
 }
 ";
 
-const READ_TARGET: &str = r#"
+// Windows 工具启动器拒绝双引号。固定 Tcl 字符串使用花括号。
+const READ_TARGET: &str = r"
 init
 poll off
 set device [swb_chip_id]
-echo [format "SWB_OPENOCD_ID %08x" $device]
+echo [format {SWB_OPENOCD_ID %08x} $device]
 if {($device & 0xfff) == 0x413} {
     set capacity [swb_flash_capacity]
     set options [swb_flash_options]
-    echo [format "SWB_OPENOCD_FLASH %04x %08x" $capacity $options]
+    echo [format {SWB_OPENOCD_FLASH %04x %08x} $capacity $options]
     if {($capacity == $swb_capacity) && ((($options >> 8) & 0xff) == 0xaa)} {
-        echo "SWB_OPENOCD_UID [swb_silicon_uid]"
+        echo [format {SWB_OPENOCD_UID %s} [swb_silicon_uid]]
     }
 }
 shutdown
-"#;
+";
 
 pub(crate) fn inspect_target(
     tool: &VerifiedExternalTool,
@@ -74,19 +75,15 @@ pub(crate) fn inspect_target(
     // 先确认候选，复制工具时允许设备状态变动，进程启动之前仍在预留下重新核对。
     require_current(selected, inventory(probe, check)?)?;
     let stage = StagedOpenOcd::new(tool, profile, check)?;
-    let args = setup_args(&selected.serial_number, flash_size_kib);
     let output = with_adapter(
         selected,
         || inventory(probe, check),
         || {
             check()?;
-            stage.run(
-                &[
-                    OsStr::new("-c"),
-                    OsStr::new(&args),
-                    OsStr::new("-c"),
-                    OsStr::new(READ_TARGET),
-                ],
+            read_target(
+                &stage,
+                &selected.serial_number,
+                flash_size_kib,
                 deadline,
                 cancel,
             )
@@ -95,6 +92,26 @@ pub(crate) fn inspect_target(
     let mut target = parse_target(&output, flash_size_kib, params)?;
     target.flash_enabled = enable_flash;
     Ok(target)
+}
+
+pub(super) fn read_target(
+    stage: &StagedOpenOcd,
+    serial: &str,
+    flash_size_kib: u16,
+    deadline: Instant,
+    cancel: &AtomicBool,
+) -> HostResult<Vec<u8>> {
+    let setup = setup_args(serial, flash_size_kib);
+    stage.run(
+        &[
+            OsStr::new("-c"),
+            OsStr::new(&setup),
+            OsStr::new("-c"),
+            OsStr::new(READ_TARGET),
+        ],
+        deadline,
+        cancel,
+    )
 }
 
 pub(super) fn setup_args(serial: &str, capacity: u16) -> String {

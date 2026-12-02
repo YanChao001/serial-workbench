@@ -47,6 +47,19 @@ fn inventory(
     check: impl Fn() -> HostResult<()>,
 ) -> HostResult<(Vec<OpenOcdAdapter>, bool)> {
     check()?;
+    #[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+    if probe.id.as_str() == "swb.test.firmware-openocd.stlink-v2-1"
+        && std::env::var_os("SWB_FIRMWARE_E2E").as_deref() == Some(OsStr::new("1"))
+    {
+        return collect(
+            probe,
+            vec![r"USB\VID_0483&PID_374B\SWBTEST123".into()],
+            |_| {
+                check()?;
+                Ok(Some(vec!["PCIROOT(0)#USBROOT(1)#USB(4)".into()]))
+            },
+        );
+    }
     let ids = present_usb_ids()?;
     let found = collect(probe, ids, |id| {
         check()?;
