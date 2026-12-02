@@ -10,7 +10,7 @@ import {
   selectNativeFile,
 } from "./native-file-picker.mjs";
 import { byText, click } from "./reference-plugin.mjs";
-import { openVirtual, openWorkspaceMenuItem } from "./workbench.mjs";
+import { openVirtual, openWorkspaceMenuItem, sendDraft } from "./workbench.mjs";
 
 const passive = "//section[@aria-label='Replay']";
 const peer =
@@ -59,7 +59,26 @@ describe(`${nativeFilePickerPlatform} native recorded peer`, () => {
     await range.waitForDisplayed();
     const passiveBytes = byText("*", "OK", passive + "//*[@role='log']");
     await passiveBytes.waitForDisplayed();
-    assert.equal(await $(".workbench-send").isExisting(), false);
+    const draft = sendDraft();
+    await draft.waitForEnabled();
+    await draft.setValue("Passive replay draft");
+    assert.equal(await draft.getValue(), "Passive replay draft");
+    const passiveSend = $(".workbench-send-button");
+    await passiveSend.waitForDisplayed();
+    await browser.waitUntil(
+      async () => {
+        const description = await passiveSend.getAttribute("aria-describedby");
+        const reason = await browser.execute(
+          (id) => document.getElementById(id)?.textContent.trim(),
+          description,
+        );
+        return reason === "Read only" && !(await passiveSend.isEnabled());
+      },
+      {
+        timeoutMsg:
+          "The passive replay must keep the ordinary send action disabled as read only",
+      },
+    );
 
     pickers.cancelPeer = await chooseRecording(
       "Simulate recorded peer",
