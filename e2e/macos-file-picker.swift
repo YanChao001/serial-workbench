@@ -189,20 +189,7 @@ private final class Picker {
                     && self.bounds(item) != nil
             }
         }
-        guard let point = bounds(row).map({ CGPoint(x: $0.midX, y: $0.midY) }) else {
-            throw PickerError("The matching file list entry does not have visible bounds")
-        }
-        if let panelBounds = bounds(panel.element), !panelBounds.contains(point) {
-            throw PickerError("The named entry is outside the visible native panel")
-        }
-        try requireForeground()
-        for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
-            guard let event = CGEvent(mouseEventSource: source, mouseType: kind,
-                                      mouseCursorPosition: point, mouseButton: .left) else {
-                throw PickerError("Could not construct the native mouse event")
-            }
-            event.post(tap: .cgSessionEventTap)
-        }
+        try click(row, in: panel)
         _ = try waitFor("the file selection confirmation to become enabled") {
             self.isForeground && attribute(panel.accept, "AXEnabled") as? Bool == true ? true : nil
         }
@@ -221,22 +208,48 @@ private final class Picker {
         return CGRect(origin: point, size: size)
     }
 
-    func saveName(_ name: String, in panel: Panel) throws {
-        guard let suggested else { throw PickerError("Missing suggested filename") }
-        let field = try waitFor("the native save name field") {
-            guard self.isForeground else { return nil as AXUIElement? }
-            return walk(panel.element, includingPanels: false).first {
-                role($0) == "AXTextField" && attribute($0, "AXValue") as? String == suggested
-            }
+    func click(_ element: AXUIElement, in panel: Panel) throws {
+        guard let target = bounds(element) else {
+            throw PickerError("The native control does not have visible bounds")
+        }
+        let point = CGPoint(x: target.midX, y: target.midY)
+        if let panelBounds = bounds(panel.element), !panelBounds.contains(point) {
+            throw PickerError("The control is outside the visible native panel")
         }
         try requireForeground()
-        guard AXUIElementSetAttributeValue(field, "AXFocused" as CFString, kCFBooleanTrue) == .success else {
-            throw PickerError("Could not focus the native save name field")
+        for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
+            guard let event = CGEvent(mouseEventSource: source, mouseType: kind,
+                                      mouseCursorPosition: point, mouseButton: .left) else {
+                throw PickerError("Could not construct the native mouse event")
+            }
+            event.post(tap: .cgSessionEventTap)
+        }
+    }
+
+    func saveName(_ name: String, in panel: Panel) throws {
+        guard let suggested else { throw PickerError("Missing suggested filename") }
+        let suggestedFile = suggested as NSString
+        let suggestedStem = suggestedFile.deletingPathExtension
+        let (field, visibleName) = try waitFor("the native save name field") {
+            guard self.isForeground else { return nil as (AXUIElement, String)? }
+            for item in walk(panel.element, includingPanels: false) where role(item) == "AXTextField" {
+                if let value = attribute(item, "AXValue") as? String,
+                   value == suggested || value == suggestedStem {
+                    return (item, value)
+                }
+            }
+            return nil
+        }
+        try requireForeground()
+        if focusedElement(app).map({ CFEqual($0, field) }) != true {
+            try click(field, in: panel)
         }
         _ = try waitFor("the focused save name field") {
             focusedElement(self.app).map { CFEqual($0, field) } == true ? true : nil
         }
-        try paste(name, into: field)
+        let file = name as NSString
+        let keepsHiddenExtension = visibleName == suggestedStem && file.pathExtension == suggestedFile.pathExtension
+        try paste(keepsHiddenExtension ? file.deletingPathExtension : name, into: field)
     }
 
     func drive() throws -> [String: Any] {
