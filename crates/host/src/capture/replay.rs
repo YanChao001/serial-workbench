@@ -6,6 +6,9 @@ use super::{
 use serial_workbench_core::*;
 use std::path::{Path, PathBuf};
 
+#[path = "fixture.rs"]
+pub mod fixture;
+
 #[path = "search.rs"]
 mod search;
 #[path = "replay_search_service.rs"]
@@ -169,7 +172,7 @@ impl ReplayReader {
             },
         })
     }
-    fn recorded_peer(&self) -> HostResult<RecordedPeer> {
+    fn verify_recorded_peer_budget(&self) -> HostResult<()> {
         if !self.archive.peer_eligible {
             return Err(HostError::new(
                 "REPLAY_PEER_INELIGIBLE",
@@ -182,7 +185,14 @@ impl ReplayReader {
                 .checked_sub(entry.length.get())
                 .ok_or_else(super::recorded_peer::limit)?;
         }
-        self.archive.ensure_directory()?;
+        if self.archive.index.records.len() > super::recorded_peer::MAX_RECORDS {
+            return Err(super::recorded_peer::limit());
+        }
+        self.archive.ensure_directory()
+    }
+
+    fn recorded_peer(&self) -> HostResult<RecordedPeer> {
+        self.verify_recorded_peer_budget()?;
         let peer =
             RecordedPeer::from_records((0..self.archive.index.records.len()).map(|position| {
                 self.archive

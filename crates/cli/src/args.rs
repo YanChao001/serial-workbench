@@ -12,6 +12,9 @@ Commands:
   catalog
   run --mode attach|offline --batch-json <file> --timeout-ms <ms>
     [--context-out <new-file> | --request-context-json <file>]
+  fixture create --capture <directory> --definition <file> --out <new-file>
+  fixture export --fixture <file> --out <new-file>
+  fixture run --fixture <file>
   context --out <file>
   query <actionId> --target-json <file> --params-json <file>
   dfu targets --params-json <file>
@@ -47,7 +50,7 @@ Commands:
   lan --params-json <file>
   host stop [--request-id <uuid>]
 
-All results are JSON. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
+All results are JSON. Fixture commands use local files and do not accept a profile or LAN route. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
 Authorize, revoke, DFU, OpenOCD and market commands, LAN management, and host stop use local user-control credentials.
 LAN configuration files accept the Core LanAccessParams JSON.
 For a paired Host, add --lan-peer <hostId> and --lan-address <ip:port> to ordinary commands.
@@ -87,6 +90,7 @@ pub enum Command {
         context: Option<Box<AttachResult>>,
     },
     Batch(Box<crate::batch::Options>),
+    OfflineFixture(Vec<OsString>),
     Context {
         out: PathBuf,
         user_control: bool,
@@ -183,6 +187,9 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                     "--batch-json",
                     "--timeout-ms",
                     "--context-out",
+                    "--capture",
+                    "--definition",
+                    "--fixture",
                 ]
                 .contains(&key)
                 {
@@ -223,6 +230,28 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
         .collect::<Vec<_>>()
         .as_slice()
     {
+        ["fixture", action @ ("create" | "export" | "run")] => {
+            if profile.is_some() || lan_route.is_some() {
+                return Err(invalid(
+                    "Fixture commands use local files without a profile or LAN route",
+                ));
+            }
+            let paths: &[&str] = match *action {
+                "create" => &["--capture", "--definition", "--out"],
+                "export" => &["--fixture", "--out"],
+                _ => &["--fixture"],
+            };
+            allowed(&options, paths)?;
+            let mut arguments = vec![OsString::from(*action)];
+            for path in paths {
+                arguments.push(
+                    options
+                        .remove(*path)
+                        .ok_or_else(|| invalid(format!("Missing {path}")))?,
+                );
+            }
+            Command::OfflineFixture(arguments)
+        }
         ["run"] => {
             allowed(
                 &options,

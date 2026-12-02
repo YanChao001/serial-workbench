@@ -781,6 +781,18 @@ Host 专项用 `cargo test --locked -p serial-workbench-host --lib recorded_peer
 
 独立环境用已接线设备录制已知请求和响应，记录原始 TX/RX、来源序号和实际对端日志。断开真实设备后，从原生文件选取打开两种模式，重现同样的请求和响应。各适用平台保留原生工作台收据。正式签名安装包在独立环境复验同一封存录制的打开、交互、关闭和普通会话隔离。 [工作台草稿](./ui-design.md#录制交互模拟草稿log-09)
 
+### 离线录制夹具（AUTO-19）
+
+CLI 专项构建并运行同一候选的相邻 Host 与 CLI。使用独立给定的两轮请求和四条 RX 记录封存合成录制。测试进程转发验证通过的虚拟输入并逐条比较独立期望，核对中文相对路径、无配置目录副作用、原子导出、重复运行相同 JSON、不同种子导致的已知时钟差，以及错误路径、请求偏移和录制序号。
+
+```sh
+cargo build --locked -p serial-workbench-host -p serial-workbench-cli --bins
+cargo test --locked -p serial-workbench-cli --test offline_fixture -- --ignored
+cargo test --locked -p serial-workbench-host --lib recorded_peer
+```
+
+断言失败保留可检查的报告。损坏记录、未来执行器版本、未封存录制或已有目标均须被拒绝且不写入新文件。此处为 CLI Raw 记录证据。独立对端录制、随包 Node 帧及字段解析、工作台和适用平台仍需按需求取证。 [夹具用法](./development.md#离线录制夹具)
+
 ### 发送式回放保护（LOG-14）
 
 准备一份封存 Raw 录制和一个已经打开的可写流式会话。在工作区菜单打开「发送式回放」，选取录制和会话。生成预览并核对当前设备、线路配置、TX 方向、实际字节、速率与原录制位置。编辑任一字段后检查旧确认失效。撤销目标写权限时确认按钮停用，撤销源读取权限时移除预览。独立发送运行时，若详情读取权撤销，允许查看摘要且有取消权限的操作者仍可请求停止。普通只读回放和交互模拟继续使用各自入口。

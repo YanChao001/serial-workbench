@@ -194,6 +194,31 @@ serial-workbench-cli --profile <独立或已停止的本机目录> run --mode of
 
 stdout 仅写一行 JSON。报告给出 `schemaVersion`、`mode`、`ok`、步骤编号和状态，以及适用的请求 ID、操作 ID、响应或错误。stderr 输出诊断。沿用 CLI 的 0–5 退出分类，6 表示部分结果，7 表示结果未知或中断，130 表示操作或批次已收到了取消。参数或定义校验失败使用既有 CLI 错误信封。超时或取消后可用报告中的操作 ID，或原请求 ID 和上下文文件执行 `operation get`。请求上下文留在指定文件。
 
+### 离线录制夹具
+
+先封存一份连续的单来源 Raw 录制，再另写 `definition.json`。`preambleBase64` 是首轮请求前顺序到达的 RX 记录。每轮声明实际要提交的完整请求和预期 RX 记录，空响应可用空数组。使用标准 Base64 和字符串形式的无符号十进制时钟及种子。
+
+```json
+{
+  "schemaVersion": 1,
+  "virtualPort": "recorded",
+  "clock": { "startNs": "1000", "tickNs": "5" },
+  "seed": "42",
+  "preambleBase64": [],
+  "turns": [{ "requestBase64": "AQID", "responsesBase64": ["T0sK"] }]
+}
+```
+
+```sh
+serial-workbench-cli fixture create --capture <已封存录制目录> --definition definition.json --out case.json
+serial-workbench-cli fixture export --fixture case.json --out shared-case.json
+serial-workbench-cli fixture run --fixture shared-case.json
+```
+
+两个写入命令都要求新路径。夹具内含原始录制事件和原始字节，共享前按录制数据复核。夹具分别固定格式和执行器版本，运行不需要原录制目录。时钟在每次虚拟提交和每条收到的 Raw RX 上前进一个 tick。两次相同输入的报告应一致。失败给出定义路径、适用的录制序号或从零起的请求字节偏移。退出 0 表示成功，1 表示断言失败或其他运行错误，2 表示定义、版本或来源无效，4 表示目标已存在，5 表示无法写入或启动同包执行器。结果写 stdout，诊断写 stderr。
+
+单份 JSON 最多 4 MiB，支持最多 4096 条录制记录，原始请求和 RX 共用 512 KiB 匹配预算，定义的输入与预期响应另按同一上限检查。CLI 首版核对 Raw RX 记录的顺序和内容。带 Node 分帧与字段规则的断言和工作台入口按路线继续。 [离线夹具验收](./acceptance.md#离线录制夹具auto-19)
+
 ## 工作区操作
 
 编辑器可以从当前布局或空白工作区开始；选择视图只切换配置表单。保存提交视图、设备绑定与连接预设；另存为不复制发送草稿或运行连接。删除保留原件，默认工作区不可删除。加载配置不打开端口，关闭标签也不等于断开设备。

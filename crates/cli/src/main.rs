@@ -8,7 +8,12 @@ use serial_workbench_client::{
 };
 use serial_workbench_core::*;
 use serial_workbench_ipc::{DiscoveryRecord, startup_config};
-use std::{path::Path, process::ExitCode, time::Duration};
+use std::{
+    ffi::OsString,
+    path::Path,
+    process::{ExitCode, Stdio},
+    time::Duration,
+};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -17,12 +22,16 @@ async fn main() -> ExitCode {
             println!("{}", args::HELP);
             return ExitCode::SUCCESS;
         }
-        Ok(Some(arguments)) => {
-            if let Command::Batch(options) = arguments.command {
+        Ok(Some(arguments)) => match arguments.command {
+            Command::Batch(options) => {
                 return batch::run(arguments.profile, arguments.lan_route, *options).await;
             }
-            run(arguments).await
-        }
+            Command::OfflineFixture(arguments) => match run_fixture(arguments).await {
+                Ok(code) => return code,
+                Err(error) => Err(error),
+            },
+            _ => run(arguments).await,
+        },
         Err(error) => Err(error),
     };
     match result {
@@ -40,6 +49,36 @@ async fn main() -> ExitCode {
             ExitCode::from(code)
         }
     }
+}
+
+async fn run_fixture(arguments: Vec<OsString>) -> HostResult<ExitCode> {
+    let executable = serial_workbench_client::adjacent_host_executable()?;
+    let mut child = tokio::process::Command::new(executable);
+    #[cfg(windows)]
+    child.creation_flags(0x08000000);
+    let status = child
+        .arg("--offline-fixture")
+        .args(arguments)
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .status()
+        .await
+        .map_err(|_| {
+            HostError::new(
+                "HOST_START_FAILED",
+                "Cannot start the adjacent offline fixture executor",
+            )
+        })?;
+    let code = status
+        .code()
+        .and_then(|code| u8::try_from(code).ok())
+        .ok_or_else(|| {
+            HostError::new(
+                "HOST_UNAVAILABLE",
+                "The offline fixture executor did not exit normally",
+            )
+        })?;
+    Ok(ExitCode::from(code))
 }
 
 async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
@@ -278,6 +317,7 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
         }
         Command::HostStop { .. } => unreachable!("Host stop precedes client bootstrap"),
         Command::Batch(_) => unreachable!("Batch owns its invocation and output"),
+        Command::OfflineFixture(_) => unreachable!("Fixture owns its invocation and output"),
     };
     encode_reply(reply)
 }

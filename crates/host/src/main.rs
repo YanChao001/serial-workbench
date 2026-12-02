@@ -1,13 +1,22 @@
 use serial_workbench_core::{ContextToken, HostError, HostResult};
 use serial_workbench_host::{Host, ipc::HostServer};
 use serial_workbench_ipc::startup_config;
-use std::{path::PathBuf, sync::Arc};
+use std::{ffi::OsString, path::PathBuf, process::ExitCode, sync::Arc};
 
 #[tokio::main]
-async fn main() {
-    if let Err(error) = run().await {
-        eprintln!("{}: {}", error.code, error.message);
-        std::process::exit(1);
+async fn main() -> ExitCode {
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args.next_if(|arg| arg == "--offline-fixture").is_some() {
+        return ExitCode::from(serial_workbench_host::capture::replay::fixture::main(
+            &args.collect::<Vec<_>>(),
+        ));
+    }
+    match run(args).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{}: {}", error.code, error.message);
+            ExitCode::FAILURE
+        }
     }
 }
 enum StartupTransfer {
@@ -18,11 +27,10 @@ enum StartupTransfer {
     HttpControl,
 }
 
-async fn run() -> HostResult<()> {
+async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
     let mut profile: Option<PathBuf> = None;
     let mut transfer = StartupTransfer::None;
     let mut owned_run = false;
-    let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--profile") if profile.is_none() => {
