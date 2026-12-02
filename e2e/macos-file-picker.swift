@@ -46,7 +46,7 @@ private func walk(
     let kind = role(root)
     guard depth > 0, kind != "AXWebArea" else { return [] }
     let children = elements(root, "AXChildren") + elements(root, "AXSheets")
-    return [root] + children.flatMap { child in
+    return [root] + children.flatMap { child -> [AXUIElement] in
         if !includingPanels && panelRoles.contains(role(child)) { return [] }
         return walk(child, includingPanels: includingPanels, depth: depth - 1)
     }
