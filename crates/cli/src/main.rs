@@ -98,7 +98,7 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
             )
             .await?
         }
-        Command::UsbDfuRegister(path) => {
+        Command::FirmwareRegister(path) => {
             let absolute = std::path::absolute(path).map_err(|_| {
                 HostError::new("INVALID_ARGUMENT", "Cannot resolve the firmware path")
             })?;
@@ -119,16 +119,17 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
             let reply = client.request(RpcRequest::Invoke(request)).await?;
             wait_for_file_registration(&client, reply).await?
         }
-        Command::UsbDfuFlash {
+        Command::FirmwareFlash {
+            action,
             params,
             request_id,
             context,
         } => {
             let mut request = call(
                 &client,
-                id(BuiltinAction::UsbDfuFlash.action_id()),
+                id(action.action_id()),
                 host_target(&client),
-                args::object(params)?,
+                params,
                 InvokeOptions::new(request_id),
             );
             if let Some(context) = context {

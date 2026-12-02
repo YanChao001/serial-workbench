@@ -445,6 +445,12 @@ OpenOCD 作为按需安装的签名工具包。Windows x64 Host 可监督官方 
 
 通用 STM32F4 脚本的连接事件会写调试寄存器。复核使用 Host 生成的固定 SWD 命令并关闭 GDB、Tcl 和 Telnet 监听。只读取 STM32F40x/F41x 的 IDCODE、Flash 容量、保护和 UID，标准调试连接仍可能改变调试控制器状态。根据厂商定义复算签名档案允许的扇区几何，拒绝无法读取、型号或容量不符及启用读保护的芯片。阶段验收包括实际官方工具的命令初始化、签名和权限检查、探针互斥、目标替换、输出故障及设备读数夹具。后续写入必须在该设备预留内重新验证当前芯片和范围。 [上游接口匹配](https://github.com/openocd-org/openocd/blob/v0.12.0/src/jtag/drivers/libusb_helper.c) · [STM32F40x/F41x 参考手册](https://www.st.com/en/microcontrollers-microprocessors/stm32f407-417/documentation.html)
 
+### Windows OpenOCD 固定固件写入（AUTO-18／XFER-07）
+
+签名目标档案显式声明允许写入。操作绑定此前观测到的完整 IDCODE、UID、探针、固件文件引用和确认的擦除区间。Host 根据签名容量复算扇区，并在同一个工具连接里核对芯片、暂停后复核身份和保护位，随即执行指定扇区擦除和原始 BIN 写入。若把目标复核和擦除拆成两个连接，两次连接之间的换板会使先前的复核失效。工具使用固定配置，期间不执行解保护、全片擦除、复位或自动启动。
+
+写入工具退出后，Host 继续持有探针预留，独立启动读回工具复核同一芯片并导出已写地址范围。Host 对实际读回字节数与 SHA-256 结算。操作回执记录是否启动写入工具、是否确认写入和读回以及设备归属。超时、取消、授权变化或退出不能确认时保留实际观察，设备状态需复核。验收覆盖签名写入资格、换板与保护位拒绝、扇区边界、独立进程读回不一致和实板行为。 [OpenOCD Flash 命令](https://openocd.org/doc-release/html/Flash-Commands.html) · [OpenOCD 0.12.0 STM32 驱动](https://github.com/openocd-org/openocd/blob/v0.12.0/src/flash/nor/stm32f2x.c)
+
 ### 通用受控工具交接
 
 本节定义 AUTO-18 和 XFER-07 的通用设计。Windows 首版调用使用上节的固定配方。新调用采用已验签清单提供的同目标配方，见[签名配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。

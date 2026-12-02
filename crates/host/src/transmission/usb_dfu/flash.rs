@@ -3,15 +3,14 @@ use crate::{
     files::FixedFile,
     node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool},
     transmission::{
-        serial_tool_recipe::{Lines, hex_digest, lock, stage_firmware, staging},
+        serial_tool_recipe::{Lines, lock, readback_digest, stage_firmware, staging},
         usb_tool_lease::DeviceLease,
     },
 };
 use serial_workbench_core::{
-    Digest, HostError, HostResult, NodeUsbDfuEraseRegion, NodeUsbDfuFlashProfile, NodeUsbDfuProbe,
+    HostError, HostResult, NodeUsbDfuEraseRegion, NodeUsbDfuFlashProfile, NodeUsbDfuProbe,
     UsbDfuFlashParams, UsbDfuFlashResult, UsbDfuFlashSelection, UsbDfuTarget,
 };
-use sha2::{Digest as _, Sha256};
 use std::{
     ffi::OsStr,
     fs::File,
@@ -140,7 +139,7 @@ pub(crate) fn flash(
         fact.readback_exit_code = readback.as_ref().ok().copied();
         require_success(readback, "The USB DFU readback did not complete")?;
         let readback = stage.directory.path().join("readback.bin");
-        let digest = readback_digest(&readback, length, check)?;
+        let digest = readback_digest(&readback, length, check, unverified)?;
         let matches = digest == fact.firmware_sha256;
         fact.readback_sha256 = Some(digest);
         if !matches {
@@ -316,34 +315,6 @@ fn require_raw_firmware(file: &mut File, length: u32) -> HostResult<()> {
         ));
     }
     Ok(())
-}
-
-fn readback_digest(
-    path: &Path,
-    length: u32,
-    check: impl Fn() -> HostResult<()>,
-) -> HostResult<Digest> {
-    let file = lock(path).map_err(|_| unverified())?;
-    if file.metadata().map_err(|_| unverified())?.len() != u64::from(length) {
-        return Err(unverified());
-    }
-    let mut read = file.take(u64::from(length) + 1);
-    let mut buffer = [0; 32 * 1024];
-    let mut total = 0;
-    let mut digest = Sha256::new();
-    loop {
-        check()?;
-        let count = read.read(&mut buffer).map_err(|_| unverified())?;
-        if count == 0 {
-            break;
-        }
-        total += count as u64;
-        digest.update(&buffer[..count]);
-    }
-    if total != u64::from(length) {
-        return Err(unverified());
-    }
-    hex_digest(digest.finalize())
 }
 
 #[derive(Clone, Copy)]

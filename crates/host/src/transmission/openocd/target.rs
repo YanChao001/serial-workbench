@@ -6,7 +6,7 @@ use serial_workbench_core::{
 };
 use std::{ffi::OsStr, path::Path, sync::atomic::AtomicBool, time::Instant};
 
-const FLASH_START: u32 = 0x0800_0000;
+pub(super) const FLASH_START: u32 = 0x0800_0000;
 const SETUP: &str = r"
 gdb_port disabled
 tcl_port disabled
@@ -20,20 +20,27 @@ reset_config none
 swd newdap swb cpu -irlen 4 -ircapture 0x1 -irmask 0xf -expected-id 0x2ba01477
 dap create swb.dap -chain-position swb.cpu
 target create swb.cpu cortex_m -endian little -dap swb.dap
+proc swb_chip_id {} { return [lindex [read_memory 0xe0042000 32 1] 0] }
+proc swb_flash_capacity {} { return [lindex [read_memory 0x1fff7a22 16 1] 0] }
+proc swb_flash_options {} { return [lindex [read_memory 0x40023c14 32 1] 0] }
+proc swb_silicon_uid {} {
+    set uid [read_memory 0x1fff7a10 32 3]
+    if {[llength $uid] != 3} { error {Incomplete UID} }
+    return [format {%08x%08x%08x} [lindex $uid 0] [lindex $uid 1] [lindex $uid 2]]
+}
 ";
 
 const READ_TARGET: &str = r#"
 init
 poll off
-set device [lindex [read_memory 0xe0042000 32 1] 0]
+set device [swb_chip_id]
 echo [format "SWB_OPENOCD_ID %08x" $device]
 if {($device & 0xfff) == 0x413} {
-    set capacity [lindex [read_memory 0x1fff7a22 16 1] 0]
-    set options [lindex [read_memory 0x40023c14 32 1] 0]
+    set capacity [swb_flash_capacity]
+    set options [swb_flash_options]
     echo [format "SWB_OPENOCD_FLASH %04x %08x" $capacity $options]
     if {($capacity == $swb_capacity) && ((($options >> 8) & 0xff) == 0xaa)} {
-        set uid [read_memory 0x1fff7a10 32 3]
-        echo [format "SWB_OPENOCD_UID %08x%08x%08x" [lindex $uid 0] [lindex $uid 1] [lindex $uid 2]]
+        echo "SWB_OPENOCD_UID [swb_silicon_uid]"
     }
 }
 shutdown
@@ -48,21 +55,18 @@ pub(crate) fn inspect_target(
     cancel: &AtomicBool,
     authorize: &dyn Fn() -> HostResult<()>,
 ) -> HostResult<OpenOcdTargetResult> {
-    let Some(NodeOpenOcdTargetProfile::Stm32f40x { flash_size_kib }) = probe.target_profile else {
+    let Some(NodeOpenOcdTargetProfile::Stm32f40x {
+        flash_size_kib,
+        enable_flash,
+    }) = probe.target_profile
+    else {
         return Err(error(
             "UNSUPPORTED_CAPABILITY",
             "The signed OpenOCD probe has no target profile",
         ));
     };
     let selected = &params.adapter;
-    if (selected.vendor_id, selected.product_id) != (probe.vendor_id, probe.product_id)
-        || !valid_serial(&selected.serial_number)
-    {
-        return Err(error(
-            "INVALID_ARGUMENT",
-            "The selected probe does not match the signed USB adapter",
-        ));
-    }
+    require_signed_adapter(probe, selected)?;
     let check = || {
         check_running(deadline, cancel)?;
         authorize()
@@ -88,7 +92,9 @@ pub(crate) fn inspect_target(
             )
         },
     )?;
-    parse_target(&output, flash_size_kib, params)
+    let mut target = parse_target(&output, flash_size_kib, params)?;
+    target.flash_enabled = enable_flash;
+    Ok(target)
 }
 
 pub(super) fn setup_args(serial: &str, capacity: u16) -> String {
@@ -108,14 +114,14 @@ fn with_adapter<T>(
     Ok(observation)
 }
 
-fn require_current(
+pub(super) fn require_current(
     selected: &OpenOcdAdapter,
     (current, inaccessible): (Vec<OpenOcdAdapter>, bool),
 ) -> HostResult<()> {
     if inaccessible || current.len() > 1 {
         return Err(error(
             "AMBIGUOUS_DEVICE",
-            "OpenOCD inspection requires one unambiguous USB adapter",
+            "OpenOCD requires one unambiguous USB adapter",
         ));
     }
     if current.as_slice() != std::slice::from_ref(selected) {
@@ -158,14 +164,45 @@ fn parse_target(
         ));
     }
     let uid = report(output, "SWB_OPENOCD_UID ")?;
-    if uid.len() != 24
-        || !uid.bytes().all(|byte| byte.is_ascii_hexdigit())
-        || uid == "000000000000000000000000"
-        || uid.eq_ignore_ascii_case("ffffffffffffffffffffffff")
-    {
+    if !valid_uid(uid) {
         return Err(invalid_observation());
     }
-    let flash_byte_length = capacity_kib * 1024;
+    Ok(OpenOcdTargetResult {
+        install_revision: params.probe.expected_install_revision,
+        adapter: params.adapter,
+        device_id_code,
+        silicon_uid: uid.to_ascii_lowercase(),
+        flash_start_address: FLASH_START,
+        flash_byte_length: capacity_kib * 1024,
+        sectors: flash_sectors(expected_kib, options),
+        flash_enabled: false,
+    })
+}
+
+pub(super) fn require_signed_adapter(
+    probe: &NodeOpenOcdProbe,
+    selected: &OpenOcdAdapter,
+) -> HostResult<()> {
+    if (selected.vendor_id, selected.product_id) != (probe.vendor_id, probe.product_id)
+        || !valid_serial(&selected.serial_number)
+    {
+        return Err(error(
+            "INVALID_ARGUMENT",
+            "The selected probe does not match the signed USB adapter",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn valid_uid(uid: &str) -> bool {
+    uid.len() == 24
+        && uid.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && uid != "000000000000000000000000"
+        && !uid.eq_ignore_ascii_case("ffffffffffffffffffffffff")
+}
+
+pub(super) fn flash_sectors(capacity_kib: u16, options: u32) -> Vec<OpenOcdFlashSector> {
+    let flash_byte_length = u32::from(capacity_kib) * 1024;
     let mut address = FLASH_START;
     let mut sectors = Vec::new();
     for (index, size_kib) in [16, 16, 16, 16, 64, 128, 128, 128, 128, 128, 128, 128]
@@ -183,15 +220,7 @@ fn parse_target(
         });
         address += byte_length;
     }
-    Ok(OpenOcdTargetResult {
-        install_revision: params.probe.expected_install_revision,
-        adapter: params.adapter,
-        device_id_code,
-        silicon_uid: uid.to_ascii_lowercase(),
-        flash_start_address: FLASH_START,
-        flash_byte_length,
-        sectors,
-    })
+    sectors
 }
 
 fn report<'a>(output: &'a str, prefix: &str) -> HostResult<&'a str> {

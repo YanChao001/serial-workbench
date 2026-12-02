@@ -67,6 +67,7 @@ export type ActionResult_Deserialize =
   | { kind: "opened"; value: OpenResult_Deserialize }
   | { kind: "tool_handoff"; value: ToolHandoffResult_Deserialize }
   | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Deserialize }
+  | { kind: "open_ocd_flash"; value: OpenOcdFlashResult_Deserialize }
   | { kind: "session"; value: SessionSnapshot_Deserialize }
   | { kind: "control"; value: ControlReceipt_Deserialize }
   | { kind: "lease"; value: Lease }
@@ -108,6 +109,7 @@ export type ActionResult_Serialize =
   | { kind: "opened"; value: OpenResult_Serialize }
   | { kind: "tool_handoff"; value: ToolHandoffResult_Serialize }
   | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Serialize }
+  | { kind: "open_ocd_flash"; value: OpenOcdFlashResult_Serialize }
   | { kind: "session"; value: SessionSnapshot_Serialize }
   | { kind: "control"; value: ControlReceipt_Serialize }
   | { kind: "lease"; value: Lease }
@@ -3711,7 +3713,7 @@ export type NodeOpenOcdProbe_Deserialize = {
   toolId: Id;
   vendorId: number;
   productId: number;
-  targetProfile?: NodeOpenOcdTargetProfile;
+  targetProfile?: NodeOpenOcdTargetProfile_Deserialize;
 };
 
 export type NodeOpenOcdProbe_Serialize = {
@@ -3719,12 +3721,22 @@ export type NodeOpenOcdProbe_Serialize = {
   toolId: Id;
   vendorId: number;
   productId: number;
-  targetProfile?: NodeOpenOcdTargetProfile;
+  targetProfile?: NodeOpenOcdTargetProfile_Serialize;
 };
 
-export type NodeOpenOcdTargetProfile = {
+export type NodeOpenOcdTargetProfile =
+  NodeOpenOcdTargetProfile_Serialize | NodeOpenOcdTargetProfile_Deserialize;
+
+export type NodeOpenOcdTargetProfile_Deserialize = {
   family: "stm32f40x";
   flashSizeKib: number;
+  enableFlash?: boolean;
+};
+
+export type NodeOpenOcdTargetProfile_Serialize = {
+  family: "stm32f40x";
+  flashSizeKib: number;
+  enableFlash?: boolean;
 };
 
 export type NodePackageChangeResult =
@@ -4967,10 +4979,64 @@ export type OpenOcdAdaptersResult = {
   inaccessible: boolean;
 };
 
+export type OpenOcdFlashParams =
+  OpenOcdFlashParams_Serialize | OpenOcdFlashParams_Deserialize;
+
+export type OpenOcdFlashParams_Deserialize = {
+  selection: OpenOcdFlashSelection;
+  sourceRef: ObjectRef_Deserialize;
+};
+
+export type OpenOcdFlashParams_Serialize = {
+  selection: OpenOcdFlashSelection;
+  sourceRef: ObjectRef_Serialize;
+};
+
+export type OpenOcdFlashResult =
+  OpenOcdFlashResult_Serialize | OpenOcdFlashResult_Deserialize;
+
+export type OpenOcdFlashResult_Deserialize = {
+  selection: OpenOcdFlashSelection;
+  sourceRef: ObjectRef_Deserialize;
+  firmwareSha256: Digest;
+  writeStarted: boolean;
+  writeExitCode?: number;
+  writeCompleted: boolean;
+  readbackExitCode?: number;
+  readbackSha256?: Digest;
+  writeVerified: boolean;
+  deviceRevalidated: boolean;
+  ownershipUnconfirmed: boolean;
+};
+
+export type OpenOcdFlashResult_Serialize = {
+  selection: OpenOcdFlashSelection;
+  sourceRef: ObjectRef_Serialize;
+  firmwareSha256: Digest;
+  writeStarted: boolean;
+  writeExitCode?: number;
+  writeCompleted: boolean;
+  readbackExitCode?: number;
+  readbackSha256?: Digest;
+  writeVerified: boolean;
+  deviceRevalidated: boolean;
+  ownershipUnconfirmed: boolean;
+};
+
 export type OpenOcdFlashSector = {
   address: number;
   byteLength: number;
   writeProtected: boolean;
+};
+
+export type OpenOcdFlashSelection = {
+  target: OpenOcdTargetParams;
+  deviceIdCode: number;
+  siliconUid: string;
+  address: number;
+  confirmedByteLength: number;
+  confirmedEraseEnd: number;
+  timeoutMs: DurationMs;
 };
 
 export type OpenOcdTargetParams = {
@@ -4978,7 +5044,10 @@ export type OpenOcdTargetParams = {
   adapter: OpenOcdAdapter;
 };
 
-export type OpenOcdTargetResult = {
+export type OpenOcdTargetResult =
+  OpenOcdTargetResult_Serialize | OpenOcdTargetResult_Deserialize;
+
+export type OpenOcdTargetResult_Deserialize = {
   installRevision: U64;
   adapter: OpenOcdAdapter;
   deviceIdCode: number;
@@ -4986,6 +5055,18 @@ export type OpenOcdTargetResult = {
   flashStartAddress: number;
   flashByteLength: number;
   sectors: OpenOcdFlashSector[];
+  flashEnabled?: boolean;
+};
+
+export type OpenOcdTargetResult_Serialize = {
+  installRevision: U64;
+  adapter: OpenOcdAdapter;
+  deviceIdCode: number;
+  siliconUid: string;
+  flashStartAddress: number;
+  flashByteLength: number;
+  sectors: OpenOcdFlashSector[];
+  flashEnabled?: boolean;
 };
 
 export type OpenParams = OpenParams_Serialize | OpenParams_Deserialize;
@@ -5358,7 +5439,7 @@ export type QueryResult_Deserialize =
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "open_ocd_adapters"; value: OpenOcdAdaptersResult }
-  | { kind: "open_ocd_target"; value: OpenOcdTargetResult }
+  | { kind: "open_ocd_target"; value: OpenOcdTargetResult_Deserialize }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
   | { kind: "usb_dfu_profiles"; value: UsbDfuProfileList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Deserialize }
@@ -5432,7 +5513,7 @@ export type QueryResult_Serialize =
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
   | { kind: "open_ocd_adapters"; value: OpenOcdAdaptersResult }
-  | { kind: "open_ocd_target"; value: OpenOcdTargetResult }
+  | { kind: "open_ocd_target"; value: OpenOcdTargetResult_Serialize }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
   | { kind: "usb_dfu_profiles"; value: UsbDfuProfileList }
   | { kind: "node_market_search"; value: NodeMarketSearchResult_Serialize }

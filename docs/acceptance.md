@@ -1759,6 +1759,17 @@ cargo test --locked -p serial-workbench-host --lib official_openocd_requires_sig
 
 实物使用具备有效 USB 唯一序列号的 ST-LINK/V2.1 和 STM32F40x/F41x 对应档案。先查询 `openocd adapters`，确认只连接一支匹配探针。再写入 `OpenOcdTargetParams` JSON，并运行 `serial-workbench-cli --profile <绝对目录> openocd target --params-json <参数> --json`。参数中 `probe` 是原扫描参数，`adapter` 是用户选定的原样扫描对象。复核芯片 ID、96 位 UID、Flash 容量、各扇区位置和已有保护状态。可用 USB 拔插、不同容量的板和双探针复验拒绝路径。记录调试连接期间设备状态及工具退出，区分配置探测、连接和有效芯片读数。 [STM32F407/F417 芯片文档](https://www.st.com/en/microcontrollers-microprocessors/stm32f407-417/documentation.html)
 
+### Windows OpenOCD 固定固件写入（AUTO-18／XFER-07）
+
+使用带 `enableFlash: true` 的签名目标档案、具备唯一序列号的 ST-LINK/V2.1 和允许擦写的 STM32F40x/F41x 板卡。参考包 0.3.0 对应 1 MiB Flash。只读档案仍可复核目标。确认板卡可暂停、选择的扇区内容可覆盖，并提前保存板卡可恢复状态。
+
+1. 用 `openocd target` 获取当前芯片的探针、IDCODE、UID 和扇区。用 `openocd register --firmware <绝对路径>` 从同一 Host 注册原始 BIN。保留文件引用和字节数。
+2. 按 `OpenOcdFlashParams` 填写参数。沿用 `OpenOcdTargetParams` 与实际 IDCODE、UID。起始地址必须是扇区起点，`confirmedByteLength` 用固件字节数，`confirmedEraseEnd` 用覆盖固件的最后一个扇区的排他结束地址。
+3. 用 `openocd flash --params-json <参数>` 接纳操作，再用 `openocd status <operationId>` 等待终态。可用 `openocd context --out <新文件>` 和显式请求 ID 保存可恢复的查询上下文。取消使用 `openocd cancel <operationId>`，随后继续查终态和回执。
+4. 成功回执应包含 `writeCompleted`、独立读回 SHA-256、`writeVerified` 和 `deviceRevalidated`。核对两次工具退出、芯片身份、确认区间和相邻未选择扇区。操作不会自动复位或启动芯片。中断或失败后复核设备、被擦写区间和回执，再决定恢复动作。
+
+软件验证用 `cargo test --locked -p serial-workbench-host --lib transmission::openocd`。指定的签名工具测试会在未初始化硬件的情况下验证 Flash bank 配置和 Tcl 检查分支。签名工具执行、模拟读回与真板读回分别登记证据。 [OpenOCD Flash 命令](https://openocd.org/doc-release/html/Flash-Commands.html)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

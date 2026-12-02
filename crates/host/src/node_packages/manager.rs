@@ -33,8 +33,8 @@ mod tests;
 
 mod activation;
 #[cfg(windows)]
-#[path = "dfu_flash.rs"]
-mod dfu_flash;
+#[path = "firmware_flash.rs"]
+mod firmware_flash;
 #[path = "recovery.rs"]
 mod recovery;
 
