@@ -34,9 +34,22 @@ export async function openTool(name) {
     await direct.waitForEnabled();
     await direct.click();
   } else {
-    await $("button[aria-label='Workspace menu']").click();
-    // 原生驱动的 HTMLElement.click() 不生成 pointerdown；用真实键盘入口展开菜单。
+    const selector = "button[aria-label='Workspace menu']";
+    const trigger = $(selector);
+    await trigger.waitForEnabled();
+    // WebKit 的程序化点击不保证聚焦按钮。先定位键盘焦点，再走菜单的按键入口。
+    await browser.execute(
+      (selector) => document.querySelector(selector).focus(),
+      selector,
+    );
+    await browser.waitUntil(() => trigger.isFocused(), {
+      timeoutMsg: "The workspace menu trigger did not receive keyboard focus",
+    });
     await browser.keys(Key.ArrowDown);
+    await browser.waitUntil(
+      async () => (await trigger.getAttribute("aria-expanded")) === "true",
+      { timeoutMsg: "The focused workspace menu did not open" },
+    );
     const item = await $(
       "//*[@role='menuitem'][normalize-space()='" + name + "']",
     );

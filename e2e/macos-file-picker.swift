@@ -162,6 +162,7 @@ private final class Picker {
     }
 
     func go(to directory: String) throws {
+        let folderPath = directory.hasSuffix("/") ? directory : directory + "/"
         let previous = focusedElement(app)
         try send(kVK_ANSI_G, flags: [.maskCommand, .maskShift])
         let field = try waitFor("the owned Go to Folder field") {
@@ -170,7 +171,7 @@ private final class Picker {
                   previous.map({ !CFEqual($0, current) }) ?? true else { return nil as AXUIElement? }
             return current
         }
-        try paste(directory, into: field)
+        try paste(folderPath, into: field)
         try send(kVK_Return)
         _ = try waitFor("Go to Folder to close") {
             guard self.isForeground else { return nil as Bool? }
@@ -179,10 +180,11 @@ private final class Picker {
     }
 
     func select(_ name: String, in panel: Panel) throws {
+        let fileRoles: Set<String> = ["AXRow", "AXCell", "AXStaticText", "AXOutlineItem", "AXTextField"]
         let row = try waitFor("the named file list entry " + name) {
             guard self.isForeground else { return nil as AXUIElement? }
             return walk(panel.element, includingPanels: false).first { item in
-                ["AXRow", "AXCell", "AXStaticText", "AXOutlineItem"].contains(role(item))
+                fileRoles.contains(role(item))
                     && labels(item).contains(name)
                     && self.bounds(item) != nil
             }
