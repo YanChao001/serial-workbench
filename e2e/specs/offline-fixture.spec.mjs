@@ -7,6 +7,7 @@ import { $, browser } from "@wdio/globals";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { byText, click, selectWindowsFile } from "./reference-plugin.mjs";
+import { openTool } from "./workbench.mjs";
 
 const execute = promisify(execFile);
 const directory = process.env.STARTER_E2E_OFFLINE_FIXTURE_DIR;
@@ -42,8 +43,7 @@ describe("Windows native offline recording fixture", () => {
     await ready();
     await language("en");
     await navigate("/");
-    await click($("button[aria-label='Workspace menu']"));
-    await click(byText("*[@role='menuitem']", "Offline fixture"));
+    await openTool("Offline fixture");
     await $(tool).waitForDisplayed();
 
     const create = button("Create from recording…");
