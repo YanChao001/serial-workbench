@@ -15,6 +15,7 @@ Commands:
   context --out <file>
   query <actionId> --target-json <file> --params-json <file>
   dfu targets --params-json <file>
+  openocd adapters --params-json <file>
   dfu register --firmware <path>
   dfu context --out <new-file>
   dfu flash --params-json <file> [--request-id <uuid> --request-context-json <file>]
@@ -40,7 +41,7 @@ Commands:
   host stop [--request-id <uuid>]
 
 All results are JSON. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
-Authorize, revoke, DFU and market commands, LAN management, and host stop use local user-control credentials.
+Authorize, revoke, DFU, OpenOCD and market commands, LAN management, and host stop use local user-control credentials.
 LAN configuration files accept the Core LanAccessParams JSON.
 For a paired Host, add --lan-peer <hostId> and --lan-address <ip:port> to ordinary commands.
 Host stop waits for the attached Host instance to end; another instance may start.
@@ -62,6 +63,7 @@ pub struct Args {
 pub enum Command {
     Catalog,
     MarketSearch(NodeMarketSearchParams),
+    OpenOcdAdapters(OpenOcdAdaptersParams),
     UsbDfuTargets(UsbDfuTargetsParams),
     UsbDfuRegister(PathBuf),
     UsbDfuFlash {
@@ -248,6 +250,10 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
         ["catalog"] => {
             allowed(&options, &[])?;
             Command::Catalog
+        }
+        ["openocd", "adapters"] => {
+            allowed(&options, &["--params-json"])?;
+            Command::OpenOcdAdapters(file(&mut options, "--params-json")?)
         }
         ["dfu", "targets"] => {
             allowed(&options, &["--params-json"])?;
@@ -474,6 +480,7 @@ impl Command {
                     ..
                 }
                 | Command::MarketSearch(_)
+                | Command::OpenOcdAdapters(_)
                 | Command::UsbDfuTargets(_)
                 | Command::UsbDfuRegister(_)
                 | Command::UsbDfuFlash { .. }

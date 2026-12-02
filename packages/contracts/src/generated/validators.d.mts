@@ -213,6 +213,8 @@ import type {
   NodeViewAssetReadResult,
   ObjectReadResult,
   ObjectRef,
+  OpenOcdAdaptersParams,
+  OpenOcdAdaptersResult,
   OpenParams,
   OpenResult,
   Operation,
@@ -966,6 +968,12 @@ export declare function validateObjectReadResult(
   value: unknown,
 ): value is ObjectReadResult;
 export declare function validateObjectRef(value: unknown): value is ObjectRef;
+export declare function validateOpenOcdAdaptersParams(
+  value: unknown,
+): value is OpenOcdAdaptersParams;
+export declare function validateOpenOcdAdaptersResult(
+  value: unknown,
+): value is OpenOcdAdaptersResult;
 export declare function validateOpenParams(value: unknown): value is OpenParams;
 export declare function validateOpenResult(value: unknown): value is OpenResult;
 export declare function validateOperation(value: unknown): value is Operation;

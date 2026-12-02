@@ -76,6 +76,12 @@ Windows 本机控制调用可用 `session.toolHandoff` 启动已签名、安装�
 
 `usb.dfuFlash` 使用同一探测选项、一次已确认的目标、扇区对齐的 `address`、实际 `confirmedByteLength`、独占上界 `confirmedEraseEnd`、最多 300 秒的 `timeoutMs` 和本机调用方登记的固定文件引用。确认范围为 `[address, confirmedEraseEnd)`。调用沿用 Host 独立操作的请求上下文、取消和终态。回执分别记录写入启动、实际退出码、读回摘要、校验和最后复验。接纳成功表示 Host 已保存请求，结果以终态回执为准。
 
+### OpenOCD 探针发现
+
+可选的 `contributes.openOcdProbes` 包含至多 16 项，字段为带包 ID 前缀的 `id`、获准的 `toolId` 及非零 `vendorId` 和 `productId`。包需声明 `firmware-flash` 执行用途。工具使用 Windows x64 资源 `bin/openocd.exe` 0.12.0，并将五个配套 DLL 声明为 `data`。同一工具只使用一种发现或串口交接适配器。 [运行时资源路径](../../crates/core/src/node_package.rs)
+
+`debug.openOcdAdapters` 是 Windows Host 目标的本机控制查询，要求 `auth.manage`，接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。Host 暂存已复核的工具和配套 DLL，以固定参数读取版本，然后从 Windows PnP 获取当前连接的匹配 USB 探针。返回 `open_ocd_adapters`，包含 `installRevision`、`adapters` 与 `inaccessible`。每个候选包含 `vendorId`、`productId`、`instanceId`、`serialNumber` 及 `locationPaths`。无法确认已启动状态、唯一序列号或物理位置时跳过设备并设置 `inaccessible`。重复序列号或位置返回 `AMBIGUOUS_DEVICE`。安装、来源、Host 代次和权限在交付结果前复核。能读取候选表示 Windows 观察到了探针，实际调试接口及芯片身份需要另行验证。
+
 ### 完整性与来源
 
 完整性清单覆盖 manifest、JS、依赖、UI、平台资源与许可的规范相对路径、字节长度及 SHA-256。目录不得包含未列出的可执行资源；验证后的文件在不可变版本目录使用，激活前复核安装记录与内容身份。解包到暂存目录，完成校验后以 revision 条件原子提交；失败保留已安装版本及诊断证据。

@@ -5,8 +5,8 @@ use super::{
 };
 use crate::files::references::{PathGuard, directory_identity};
 use serial_workbench_core::{
-    HostResult, Id, NodePackageFile, NodePackagePath, NodePackageResourceKind, NodeThemeEntry,
-    NodeThemeTokens, U64,
+    HostResult, Id, NodePackageFile, NodePackagePath, NodePackageResourceKind, NodePackageTarget,
+    NodeThemeEntry, NodeThemeTokens, OPENOCD_012_RUNTIME_PATHS, U64,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -219,19 +219,23 @@ pub(super) fn verify_contents(
     let ui_assets = check
         .ui_index
         .map(|index| Arc::new(index.seal(code.clone())));
+    let contributions = &verified.manifest.contributes;
     let tool_paths: HashSet<_> = verified
         .manifest
         .platform_resources
         .iter()
-        .filter(|resource| {
-            resource.kind == NodePackageResourceKind::Tool
-                || (resource.kind == NodePackageResourceKind::Data
-                    && package
-                        .manifest
-                        .contributes
-                        .tool_recipes
-                        .iter()
-                        .any(|recipe| recipe.configuration_resource.as_ref() == Some(&resource.id)))
+        .filter(|resource| match resource.kind {
+            NodePackageResourceKind::Tool => true,
+            NodePackageResourceKind::Data => {
+                contributions
+                    .tool_recipes
+                    .iter()
+                    .any(|recipe| recipe.configuration_resource.as_ref() == Some(&resource.id))
+                    || (resource.target == NodePackageTarget::WindowsX64
+                        && !contributions.open_ocd_probes.is_empty()
+                        && OPENOCD_012_RUNTIME_PATHS.contains(&resource.path.as_str()))
+            }
+            _ => false,
         })
         .map(|resource| &resource.path)
         .collect();

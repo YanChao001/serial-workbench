@@ -62,6 +62,18 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
     };
     let reply = match arguments.command {
         Command::Lan(params) => client.request(RpcRequest::LanAccess(params)).await?,
+        Command::OpenOcdAdapters(params) => {
+            send(
+                &client,
+                RpcRequest::Query(query(
+                    &client,
+                    id(BuiltinAction::OpenOcdAdapters.action_id()),
+                    host_target(&client),
+                    args::object(params)?,
+                )),
+            )
+            .await?
+        }
         Command::UsbDfuTargets(params) => {
             send(
                 &client,

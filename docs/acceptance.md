@@ -1738,6 +1738,21 @@ cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu
 
 无头验收覆盖宽窗英文浅色和窄窗中文深色，确认 65,537 字节跨非均匀扇区时的完整擦除范围，验证首次扫描打不开驱动、选择配方后的晚结果、取消确认焦点、丢失受理回包以及等待实际取消。原生验收复用 `windows-firmware` 流程，使用独立的签名 USB DFU 夹具。Host 同时收到内部 Flash 和只读 OTP 描述，工作台只显示可写接口。取证文件为 `native-usb-dfu-workbench.json`，包括确定的擦除范围、写入及独立读回进程顺序、取消后未读回和撤权后不可选。候选与收据见[交付 PR #177](https://github.com/YanChao001/serial-workbench/pull/177)。物理测试板按 [DFU 烧录专项](#windows-usb-dfu-烧录与独立读回auto-18xfer-07) 另验。
 
+### Windows OpenOCD 探针发现（AUTO-18／XFER-07）
+
+使用官方 `openocd-v0.12.0-i686-w64-mingw32.tar.gz`。归档 SHA-256 为 `d7168545a6d5df4772b6090d470650f3eb8c9732dbd19b1f9027824c7f4a6fa3`。将打包器列出的文件按相对位置放入 `SWB_OPENOCD_INPUT`，其中 `input/` 对应官方归档的发布目录。其余文件来自列明版本的上游源码许可。打包器逐项验证字节数及摘要。验收使用临时 32 字节测试签名种子，签名后保留来源批准及归档摘要 JSON。 [官方归档](https://github.com/openocd-org/openocd/releases/tag/v0.12.0) · [上游 Windows 构建](https://github.com/openocd-org/openocd/blob/v0.12.0/.github/workflows/snapshot.yml) · [打包输入清单](../crates/host/examples/sign_reference_openocd.rs) · [参考包](../packages/plugin-sdk/examples/reference-openocd/manifest.json)
+
+```powershell
+pnpm exec esbuild packages/plugin-sdk/examples/reference-openocd/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/openocd-0.12.0/probe.mjs
+cargo run --locked --quiet -p serial-workbench-host --example sign_reference_openocd -- .cache/openocd-0.12.0/probe.mjs <测试种子> <新归档> acceptance-openocd test-key
+cargo test --locked -p serial-workbench-host --lib transmission::openocd
+cargo test --locked -p serial-workbench-host --lib official_openocd_requires_signed_runtime_and_current_local_control -- --ignored --test-threads=1 --nocapture
+```
+
+专项目录使用 `SWB_SIGNED_OPENOCD_ARCHIVE` 和 `SWB_SIGNED_OPENOCD_RECEIPT` 指向已签归档和签名 JSON。测试通过普通 Host 查询核对当前信任、版本、DLL 暂存、非本机控制调用、过期 revision、未知探测及来源撤销。固定数据覆盖复合接口、没有唯一序列号、属性不可取及序列号或位置重复。无探针时，官方程序应通过版本校验，Host 返回空列表。
+
+本机可用 `serial-workbench-cli --profile <绝对目录> openocd adapters --params-json <参数文件> --json` 复核。在该 profile 批准签名来源，安装、确认执行信任并启用参考包。参数按 `OpenOcdAdaptersParams` 填入已安装包 ID、实际安装 revision、归档摘要、工具 `openocd` 和探测 `swb.reference.openocd.stlink-v2-1`。实物验收接入 ST-LINK/V2.1（`0483:374b`），对照 Windows 设备属性及探针实物记录，拔插验证候选变化，记录 USB 位置及序列号。读取芯片 ID、Flash 几何、写入、独立读回和公开签名分发各需对应证据。 [ST-LINK 上游配置](https://github.com/openocd-org/openocd/blob/v0.12.0/tcl/interface/stlink.cfg) · [Windows USB 实例 ID](https://learn.microsoft.com/windows-hardware/drivers/install/device-instance-ids)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

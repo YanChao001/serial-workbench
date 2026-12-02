@@ -38,6 +38,14 @@ mod dfu_flash;
 #[path = "recovery.rs"]
 mod recovery;
 
+#[cfg(windows)]
+struct ProbeToolSelection<'a> {
+    package_id: &'a NodePackageId,
+    revision: U64,
+    archive_sha256: &'a Digest,
+    tool_id: &'a Id,
+}
+
 #[derive(Clone)]
 pub(crate) struct NodePackageManager {
     store: Store,
@@ -352,14 +360,19 @@ impl NodePackageManager {
         self.runtime.shutdown().await
     }
     #[cfg(windows)]
-    pub(crate) fn usb_dfu_targets(
+    fn probe_external_tool<T>(
         &self,
         actor: &AuthenticatedActor,
         target: &Target,
         instance_epoch: U64,
-        params: UsbDfuTargetsParams,
-        writable_only: bool,
-    ) -> HostResult<UsbDfuTargetsResult> {
+        selection: ProbeToolSelection<'_>,
+        inspect: impl FnOnce(
+            &super::VerifiedExternalTool,
+            Instant,
+            &AtomicBool,
+            &dyn Fn() -> HostResult<()>,
+        ) -> HostResult<T>,
+    ) -> HostResult<T> {
         self.auth.require_control(actor)?;
         self.auth.require(actor, "auth.manage", target)?;
         let stamp = self.auth.capture_grants(actor)?;
@@ -377,19 +390,17 @@ impl NodePackageManager {
         let cancel = AtomicBool::new(false);
         let check_current = || {
             if *self.stop.borrow() {
-                return Err(failure("HOST_CLOSING", "usbDfuProbe"));
+                return Err(failure("HOST_CLOSING", "externalToolProbe"));
             }
             let identity = self.store.identity()?;
             if identity.host_id != target.host_id || identity.instance_epoch != instance_epoch {
-                return Err(failure("EPOCH_MISMATCH", "usbDfuProbe"));
+                return Err(failure("EPOCH_MISMATCH", "externalToolProbe"));
             }
             if let Some(stamp) = &stamp {
                 self.auth.validate_grants(stamp)?;
             }
             self.auth.require(actor, "auth.manage", target)?;
-            if NodePackageInstaller::read_snapshot(&self.store)?.revision
-                != params.expected_install_revision
-            {
+            if NodePackageInstaller::read_snapshot(&self.store)?.revision != selection.revision {
                 return Err(failure("REVISION_CONFLICT", "packageSnapshotChanged"));
             }
             Ok(())
@@ -397,45 +408,112 @@ impl NodePackageManager {
         check_current()?;
         let installer = NodePackageInstaller::new(self.store.clone(), self.store.profile())?;
         let tool = installer.verify_external_tool(
-            &params.package_id,
-            params.expected_install_revision,
-            &params.archive_sha256,
-            &params.tool_id,
+            selection.package_id,
+            selection.revision,
+            selection.archive_sha256,
+            selection.tool_id,
             &limits,
             &cancel,
         )?;
         let source = tool
             .verified_source()
-            .ok_or_else(|| failure("PERMISSION_DENIED", "usbDfuProbeSource"))?;
+            .ok_or_else(|| failure("PERMISSION_DENIED", "externalToolProbeSource"))?;
         let sources = NodePackageSources::new(self.store.clone());
-        let probe = tool
-            .usb_dfu_probe(&params.probe_id)
-            .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "usbDfuProbe"))?;
-        if writable_only && probe.flash.is_none() {
-            return Err(failure("UNSUPPORTED_CAPABILITY", "usbDfuFlashProfile"));
-        }
         let authorize = || {
             check_current()?;
             sources.require_current(source)
         };
-        let (mut targets, inaccessible) = crate::transmission::usb_dfu::discover(
-            &tool,
-            probe,
-            self.store.profile(),
-            deadline,
-            &cancel,
-            authorize,
-        )?;
         authorize()?;
-        if writable_only {
-            targets
-                .retain(|target| crate::transmission::usb_dfu::is_writable_target(probe, target));
-        }
-        Ok(UsbDfuTargetsResult {
-            install_revision: params.expected_install_revision,
-            targets,
-            inaccessible,
-        })
+        let result = inspect(&tool, deadline, &cancel, &authorize)?;
+        authorize()?;
+        Ok(result)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn usb_dfu_targets(
+        &self,
+        actor: &AuthenticatedActor,
+        target: &Target,
+        instance_epoch: U64,
+        params: UsbDfuTargetsParams,
+        writable_only: bool,
+    ) -> HostResult<UsbDfuTargetsResult> {
+        self.probe_external_tool(
+            actor,
+            target,
+            instance_epoch,
+            ProbeToolSelection {
+                package_id: &params.package_id,
+                revision: params.expected_install_revision,
+                archive_sha256: &params.archive_sha256,
+                tool_id: &params.tool_id,
+            },
+            |tool, deadline, cancel, authorize| {
+                let probe = tool
+                    .usb_dfu_probe(&params.probe_id)
+                    .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "usbDfuProbe"))?;
+                if writable_only && probe.flash.is_none() {
+                    return Err(failure("UNSUPPORTED_CAPABILITY", "usbDfuFlashProfile"));
+                }
+                let (mut targets, inaccessible) = crate::transmission::usb_dfu::discover(
+                    tool,
+                    probe,
+                    self.store.profile(),
+                    deadline,
+                    cancel,
+                    authorize,
+                )?;
+                if writable_only {
+                    targets.retain(|target| {
+                        crate::transmission::usb_dfu::is_writable_target(probe, target)
+                    });
+                }
+                Ok(UsbDfuTargetsResult {
+                    install_revision: params.expected_install_revision,
+                    targets,
+                    inaccessible,
+                })
+            },
+        )
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn open_ocd_adapters(
+        &self,
+        actor: &AuthenticatedActor,
+        target: &Target,
+        instance_epoch: U64,
+        params: OpenOcdAdaptersParams,
+    ) -> HostResult<OpenOcdAdaptersResult> {
+        self.probe_external_tool(
+            actor,
+            target,
+            instance_epoch,
+            ProbeToolSelection {
+                package_id: &params.package_id,
+                revision: params.expected_install_revision,
+                archive_sha256: &params.archive_sha256,
+                tool_id: &params.tool_id,
+            },
+            |tool, deadline, cancel, authorize| {
+                let probe = tool
+                    .open_ocd_probe(&params.probe_id)
+                    .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "openOcdProbe"))?;
+                let (adapters, inaccessible) = crate::transmission::openocd::discover(
+                    tool,
+                    probe,
+                    self.store.profile(),
+                    deadline,
+                    cancel,
+                    authorize,
+                )?;
+                Ok(OpenOcdAdaptersResult {
+                    install_revision: params.expected_install_revision,
+                    adapters,
+                    inaccessible,
+                })
+            },
+        )
     }
 
     pub(crate) fn runtime_status(
