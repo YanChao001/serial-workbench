@@ -9,7 +9,8 @@ use serial_workbench_core::{
 };
 #[cfg(windows)]
 use serial_workbench_core::{
-    NodeOpenOcdProbe, NodePackageResource, NodeSerialToolRecipe, NodeUsbDfuProbe,
+    NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodePackageResource, NodeSerialToolRecipe,
+    NodeUsbDfuProbe, OpenOcdAdaptersParams, OpenOcdProfileList, OpenOcdProfileSummary,
     UsbDfuProfileList, UsbDfuProfileSummary, UsbDfuTargetsParams,
 };
 use std::{
@@ -272,6 +273,59 @@ impl NodePackageInstaller {
             }
         }
         Ok(result)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn list_open_ocd_profiles(
+        store: &crate::storage::Store,
+    ) -> HostResult<OpenOcdProfileList> {
+        let snapshot = Self::read_snapshot(store)?;
+        let platform = crate::node_runtime::current_node_target()?;
+        let sources = NodePackageSources::new(store.clone());
+        let mut profiles = Vec::new();
+        for package in snapshot.packages {
+            let manifest = &package.manifest;
+            if manifest.contributes.open_ocd_probes.is_empty() {
+                continue;
+            }
+            let Some(source) = current_tool_source(&sources, &package)? else {
+                continue;
+            };
+            let licenses = tool_licenses(&package);
+            for probe in &manifest.contributes.open_ocd_probes {
+                let Some(
+                    profile @ NodeOpenOcdTargetProfile::Stm32f40x {
+                        enable_flash: true, ..
+                    },
+                ) = &probe.target_profile
+                else {
+                    continue;
+                };
+                let Some(tool) = manifest.platform_resources.iter().find(|resource| {
+                    resource.target == platform
+                        && resource.kind == NodePackageResourceKind::Tool
+                        && resource.id == probe.tool_id
+                        && resource.version == "0.12.0"
+                }) else {
+                    continue;
+                };
+                profiles.push(OpenOcdProfileSummary {
+                    probe: OpenOcdAdaptersParams {
+                        package_id: manifest.id.clone(),
+                        expected_install_revision: snapshot.revision,
+                        archive_sha256: package.archive_sha256.clone(),
+                        tool_id: tool.id.clone(),
+                        probe_id: probe.id.clone(),
+                    },
+                    profile: profile.clone(),
+                    display_name: manifest.display_name.clone(),
+                    tool_version: tool.version.clone(),
+                    source: source.source.clone(),
+                    licenses: licenses.clone(),
+                });
+            }
+        }
+        Ok(OpenOcdProfileList { profiles })
     }
 
     #[cfg(windows)]

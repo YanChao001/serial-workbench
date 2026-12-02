@@ -210,9 +210,36 @@ async fn official_openocd_requires_signed_runtime_and_current_local_control() {
         )
         .unwrap();
     let package_id = installed.package.manifest.id.clone();
+    let can_write = installed
+        .package
+        .manifest
+        .contributes
+        .open_ocd_probes
+        .iter()
+        .any(|probe| {
+            matches!(
+                probe.target_profile,
+                Some(NodeOpenOcdTargetProfile::Stm32f40x {
+                    enable_flash: true,
+                    ..
+                })
+            )
+        });
+    assert!(
+        NodePackageInstaller::list_open_ocd_profiles(&store)
+            .unwrap()
+            .profiles
+            .is_empty()
+    );
     let trusted = installer
         .confirm_execution_trust(&package_id, installed.revision, &archive_sha256)
         .unwrap();
+    assert!(
+        NodePackageInstaller::list_open_ocd_profiles(&store)
+            .unwrap()
+            .profiles
+            .is_empty()
+    );
     let enabled = installer
         .set_enabled(&package_id, true, trusted.revision, &archive_sha256)
         .unwrap();
@@ -242,6 +269,35 @@ async fn official_openocd_requires_signed_runtime_and_current_local_control() {
         params: serde_json::from_value(serde_json::to_value(params).unwrap()).unwrap(),
     };
     let host = Host::new(store.clone(), auth).await.unwrap();
+    let profile_query = |actor_id| {
+        let mut request = query(actor_id, &params);
+        let action = BuiltinAction::OpenOcdProfiles;
+        request.action_id = id(action.action_id());
+        request.reveal_target = action.spec().reveal_target.clone();
+        request.params = Default::default();
+        request
+    };
+    assert_eq!(
+        host.query(&ordinary, profile_query(ordinary.id().clone()))
+            .await
+            .unwrap_err()
+            .code,
+        "PERMISSION_DENIED"
+    );
+    let QueryResult::OpenOcdProfiles(list) = host
+        .query(&operator, profile_query(operator.id().clone()))
+        .await
+        .unwrap()
+    else {
+        panic!("Expected an OpenOCD profile list");
+    };
+    assert_eq!(list.profiles.len(), usize::from(can_write));
+    if let Some(profile) = list.profiles.first() {
+        assert_eq!(profile.probe, params);
+        assert_eq!(profile.source, approval.source);
+        assert_eq!(profile.tool_version, "0.12.0");
+        assert!(!profile.licenses.is_empty());
+    }
     assert_eq!(
         host.query(&ordinary, query(ordinary.id().clone(), &params))
             .await
@@ -382,6 +438,14 @@ async fn official_openocd_requires_signed_runtime_and_current_local_control() {
             sources.snapshot().unwrap().revision,
         )
         .unwrap();
+    let QueryResult::OpenOcdProfiles(list) = host
+        .query(&operator, profile_query(operator.id().clone()))
+        .await
+        .unwrap()
+    else {
+        panic!("Expected an OpenOCD profile list after revocation");
+    };
+    assert!(list.profiles.is_empty());
     assert_eq!(
         host.query(&operator, query(operator.id().clone(), &params))
             .await

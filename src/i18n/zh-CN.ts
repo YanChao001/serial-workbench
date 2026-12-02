@@ -1533,6 +1533,33 @@ export const zhCN = {
   "workbench.firmware.dfuStale": "配方已变更或不可用。刷新配方后重新扫描。",
   "workbench.firmware.dfuScanFailed": "USB 扫描失败。请重新扫描。",
   "workbench.firmware.dfuUnavailable": "此 Host 不支持 USB DFU 烧录。",
+  "workbench.firmware.openOcdUnavailable":
+    "OpenOCD 烧录需要 Windows 本机 Host。",
+  "workbench.firmware.openOcdEmpty":
+    "没有已启用且允许写入的签名 OpenOCD 配方。",
+  "workbench.firmware.openOcdProbe": "调试探针",
+  "workbench.firmware.openOcdSelect": "选择探针",
+  "workbench.firmware.openOcdScan": "扫描探针",
+  "workbench.firmware.openOcdScanning": "正在扫描调试探针…",
+  "workbench.firmware.openOcdAmbiguous":
+    "请只连接一个可访问的 ST-LINK/V2.1 探针，再扫描。",
+  "workbench.firmware.openOcdNoProbe": "未发现 ST-LINK/V2.1。接入探针后重试。",
+  "workbench.firmware.openOcdInspecting": "正在读取芯片和 Flash 信息…",
+  "workbench.firmware.openOcdStale": "配方或权限已变化。刷新配方后重新扫描。",
+  "workbench.firmware.openOcdInspectFailed":
+    "无法读取芯片。检查探针与板卡连接后重新扫描。",
+  "workbench.firmware.openOcdScanFailed":
+    "无法扫描调试探针。检查驱动和连接后重试。",
+  "workbench.firmware.openOcdChip": "芯片 {id} · {size} KiB",
+  "workbench.firmware.openOcdInvalidRange":
+    "请选择未保护的扇区起点，并确保文件能写入连续的未保护扇区。",
+  "workbench.firmware.openOcdWarning":
+    "将通过 {device}（{location}）暂停芯片 {id}（UID {uid}），擦除以下区间并写入固件。完成后需手动启动芯片。",
+  "workbench.firmware.openOcdReturned": "已复核探针。请手动启动芯片。",
+  "workbench.firmware.openOcdReturnFailed": "读回匹配。探针状态仍需复核。",
+  "workbench.firmware.openOcdReadbackFailed":
+    "写入已完成。读回校验失败或中断。",
+  "workbench.firmware.openOcdDigest": "读回 SHA-256",
   "workbench.firmware.dfuEmptyProfiles":
     "请先安装并启用受信任的 USB DFU 配方。",
   "workbench.firmware.dfuAddress": "起始地址",

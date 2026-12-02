@@ -143,6 +143,58 @@ pub(crate) async fn host_start_firmware(
     }
 }
 
+async fn host_firmware_query(
+    window: &tauri::WebviewWindow,
+    state: &DesktopHostBridge,
+    generation: U64,
+    target: Target,
+    action: BuiltinAction,
+    params: impl serde::Serialize,
+) -> HostResult<QueryResult> {
+    state.bind_window(window)?;
+    let window = window.label();
+    let attachment = state
+        .control_attachment_at_generation(window, generation)
+        .await?;
+    require_host_target(&attachment, &target)?;
+    let request = query(&attachment, target, action, params)?;
+    match reply(
+        state
+            .control_request_at_generation(window, generation, RpcRequest::Query(request))
+            .await?,
+    )? {
+        RpcResult::Query(result) => Ok(result),
+        _ => Err(invalid()),
+    }
+}
+
+async fn start_host_firmware(
+    window: &tauri::WebviewWindow,
+    state: &DesktopHostBridge,
+    generation: U64,
+    target: Target,
+    action: BuiltinAction,
+    request_id: RequestId,
+    params: impl serde::Serialize,
+) -> HostResult<Operation> {
+    state.bind_window(window)?;
+    let window = window.label();
+    let attachment = state
+        .control_attachment_at_generation(window, generation)
+        .await?;
+    require_host_target(&attachment, &target)?;
+    let prepared = query(&attachment, target, action, params)?;
+    let request = RpcRequest::Invoke(call(&attachment, prepared, request_id));
+    match reply(
+        state
+            .control_request_at_generation(window, generation, request)
+            .await?,
+    )? {
+        RpcResult::Operation(result) => Ok(result.operation),
+        _ => Err(invalid()),
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn host_usb_dfu_profiles(
@@ -151,24 +203,17 @@ pub(crate) async fn host_usb_dfu_profiles(
     target: Target,
     state: tauri::State<'_, DesktopHostBridge>,
 ) -> HostResult<UsbDfuProfileList> {
-    state.bind_window(&window)?;
-    let window = window.label();
-    let attachment = state
-        .control_attachment_at_generation(window, generation)
-        .await?;
-    require_host_target(&attachment, &target)?;
-    let request = query(
-        &attachment,
+    match host_firmware_query(
+        &window,
+        &state,
+        generation,
         target,
         BuiltinAction::UsbDfuProfiles,
         EmptyParams {},
-    )?;
-    match reply(
-        state
-            .control_request_at_generation(window, generation, RpcRequest::Query(request))
-            .await?,
-    )? {
-        RpcResult::Query(QueryResult::UsbDfuProfiles(profiles)) => Ok(profiles),
+    )
+    .await?
+    {
+        QueryResult::UsbDfuProfiles(value) => Ok(value),
         _ => Err(invalid()),
     }
 }
@@ -182,24 +227,88 @@ pub(crate) async fn host_usb_dfu_targets(
     params: UsbDfuTargetsParams,
     state: tauri::State<'_, DesktopHostBridge>,
 ) -> HostResult<UsbDfuTargetsResult> {
-    state.bind_window(&window)?;
-    let window = window.label();
-    let attachment = state
-        .control_attachment_at_generation(window, generation)
-        .await?;
-    require_host_target(&attachment, &target)?;
-    let request = query(
-        &attachment,
+    match host_firmware_query(
+        &window,
+        &state,
+        generation,
         target,
         BuiltinAction::UsbDfuWritableTargets,
         params,
-    )?;
-    match reply(
-        state
-            .control_request_at_generation(window, generation, RpcRequest::Query(request))
-            .await?,
-    )? {
-        RpcResult::Query(QueryResult::UsbDfuTargets(targets)) => Ok(targets),
+    )
+    .await?
+    {
+        QueryResult::UsbDfuTargets(value) => Ok(value),
+        _ => Err(invalid()),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn host_open_ocd_profiles(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    target: Target,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<OpenOcdProfileList> {
+    match host_firmware_query(
+        &window,
+        &state,
+        generation,
+        target,
+        BuiltinAction::OpenOcdProfiles,
+        EmptyParams {},
+    )
+    .await?
+    {
+        QueryResult::OpenOcdProfiles(value) => Ok(value),
+        _ => Err(invalid()),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn host_open_ocd_adapters(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    target: Target,
+    params: OpenOcdAdaptersParams,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<OpenOcdAdaptersResult> {
+    match host_firmware_query(
+        &window,
+        &state,
+        generation,
+        target,
+        BuiltinAction::OpenOcdAdapters,
+        params,
+    )
+    .await?
+    {
+        QueryResult::OpenOcdAdapters(value) => Ok(value),
+        _ => Err(invalid()),
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn host_open_ocd_target(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    target: Target,
+    params: OpenOcdTargetParams,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<OpenOcdTargetResult> {
+    match host_firmware_query(
+        &window,
+        &state,
+        generation,
+        target,
+        BuiltinAction::OpenOcdTarget,
+        params,
+    )
+    .await?
+    {
+        QueryResult::OpenOcdTarget(value) => Ok(value),
         _ => Err(invalid()),
     }
 }
@@ -214,22 +323,38 @@ pub(crate) async fn host_start_usb_dfu(
     params: UsbDfuFlashParams,
     state: tauri::State<'_, DesktopHostBridge>,
 ) -> HostResult<Operation> {
-    state.bind_window(&window)?;
-    let window = window.label();
-    let attachment = state
-        .control_attachment_at_generation(window, generation)
-        .await?;
-    require_host_target(&attachment, &target)?;
-    let prepare = query(&attachment, target, BuiltinAction::UsbDfuFlash, params)?;
-    let request = RpcRequest::Invoke(call(&attachment, prepare, request_id));
-    match reply(
-        state
-            .control_request_at_generation(window, generation, request)
-            .await?,
-    )? {
-        RpcResult::Operation(result) => Ok(result.operation),
-        _ => Err(invalid()),
-    }
+    start_host_firmware(
+        &window,
+        &state,
+        generation,
+        target,
+        BuiltinAction::UsbDfuFlash,
+        request_id,
+        params,
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn host_start_open_ocd(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    target: Target,
+    request_id: RequestId,
+    params: OpenOcdFlashParams,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<Operation> {
+    start_host_firmware(
+        &window,
+        &state,
+        generation,
+        target,
+        BuiltinAction::OpenOcdFlash,
+        request_id,
+        params,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -248,12 +373,12 @@ pub(crate) async fn host_firmware_operation(
         .control_attachment_at_generation(window, generation)
         .await?;
     let host = host_target(&attachment)?;
-    let action = if target.kind.as_str() == "host" {
+    let actions = if target.kind.as_str() == "host" {
         require_host_target(&attachment, &target)?;
-        BuiltinAction::UsbDfuFlash
+        &[BuiltinAction::UsbDfuFlash, BuiltinAction::OpenOcdFlash][..]
     } else {
         session_target(&attachment, &target)?;
-        BuiltinAction::ToolHandoff
+        &[BuiltinAction::ToolHandoff][..]
     };
     let lookup = query(
         &attachment,
@@ -275,7 +400,9 @@ pub(crate) async fn host_firmware_operation(
         Err(error) => return Err(error),
         _ => return Err(invalid()),
     };
-    if operation.action_id.as_str() != action.action_id()
+    if !actions
+        .iter()
+        .any(|action| operation.action_id.as_str() == action.action_id())
         || operation.target != target
         || operation.request_id != request_id
     {

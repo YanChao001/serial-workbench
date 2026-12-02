@@ -116,6 +116,23 @@ pub struct OpenOcdAdaptersParams {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdProfileList {
+    pub profiles: Vec<OpenOcdProfileSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenOcdProfileSummary {
+    pub probe: OpenOcdAdaptersParams,
+    pub profile: crate::NodeOpenOcdTargetProfile,
+    pub display_name: String,
+    pub tool_version: String,
+    pub source: Id,
+    pub licenses: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OpenOcdAdaptersResult {
     pub install_revision: U64,
     pub adapters: Vec<OpenOcdAdapter>,

@@ -1738,6 +1738,18 @@ cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu
 
 无头验收覆盖宽窗英文浅色和窄窗中文深色，确认 65,537 字节跨非均匀扇区时的完整擦除范围，验证首次扫描打不开驱动、选择配方后的晚结果、取消确认焦点、丢失受理回包以及等待实际取消。原生验收复用 `windows-firmware` 流程，使用独立的签名 USB DFU 夹具。Host 同时收到内部 Flash 和只读 OTP 描述，工作台只显示可写接口。取证文件为 `native-usb-dfu-workbench.json`，包括确定的擦除范围、写入及独立读回进程顺序、取消后未读回和撤权后不可选。候选与收据见[交付 PR #177](https://github.com/YanChao001/serial-workbench/pull/177)。物理测试板按 [DFU 烧录专项](#windows-usb-dfu-烧录与独立读回auto-18xfer-07) 另验。
 
+### Windows 工作台 OpenOCD（AUTO-18／XFER-07）
+
+从工作区菜单打开「文件传输」，进入「固件烧录 → OpenOCD」。保持串口关闭，选择已启用且受信的可写配方，扫描并选择一支探针。读取芯片后核对 IDCODE、UID 和容量，选择原始 BIN。确认层应显示探针序列号、USB 位置、芯片身份、固件字节数及覆盖文件的整扇区范围。按 Esc 关闭时，焦点回到「确认烧录」且没有提交。启动后在同一工具观察进度、取消和读回回执。
+
+```sh
+pnpm build:web
+pnpm exec playwright test e2e/browser/openocd.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/firmware.spec.ts
+cargo test --locked -p serial-workbench-host --lib transmission::openocd
+```
+
+无头场景覆盖宽窗英文浅色及窄窗中文深色。65,537 字节跨非均匀扇区时，核对对齐及未保护起点、完整擦除边界、歧义探针、重扫后的晚读数、确认焦点、丢失受理回包及等待实际取消。Host 专项用签名包复验执行信任、启用状态、旧只读档案、撤权和本机控制。原生桌面回执与实板擦写是独立证据。 [界面草稿](./ui-design.md#openocd-工作台) · [固定固件写入验收](#windows-openocd-固定固件写入auto-18xfer-07)
+
 ### Windows OpenOCD 探针发现（AUTO-18／XFER-07）
 
 使用官方 `openocd-v0.12.0-i686-w64-mingw32.tar.gz`。归档 SHA-256 为 `d7168545a6d5df4772b6090d470650f3eb8c9732dbd19b1f9027824c7f4a6fa3`。将打包器列出的文件按相对位置放入 `SWB_OPENOCD_INPUT`，其中 `input/` 对应官方归档的发布目录。其余文件来自列明版本的上游源码许可。打包器逐项验证字节数及摘要。验收使用临时 32 字节测试签名种子，签名后保留来源批准及归档摘要 JSON。 [官方归档](https://github.com/openocd-org/openocd/releases/tag/v0.12.0) · [上游 Windows 构建](https://github.com/openocd-org/openocd/blob/v0.12.0/.github/workflows/snapshot.yml) · [打包输入清单](../crates/host/examples/sign_reference_openocd.rs) · [参考包](../packages/plugin-sdk/examples/reference-openocd/manifest.json)

@@ -1,4 +1,20 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { Link } from "react-router-dom";
+import type { Target } from "@serial-workbench/contracts";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,6 +28,137 @@ import {
 import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { chooseFileResource, type SelectedFileResource } from "@/lib/tauri";
+
+type FirmwareProfile = {
+  probe: { packageId: string; probeId: string; toolId: string };
+  displayName: string;
+  toolVersion: string;
+  source: string;
+  licenses: string[];
+};
+
+function profileKey(profile: FirmwareProfile) {
+  return JSON.stringify([profile.probe.packageId, profile.probe.probeId]);
+}
+
+export function FirmwareProfiles<Profile extends FirmwareProfile>({
+  t,
+  generation,
+  hostId,
+  load,
+  unavailable,
+  empty,
+  children,
+}: {
+  t: Translate;
+  generation: string;
+  hostId: string;
+  load: (
+    generation: string,
+    target: Target,
+  ) => Promise<{ profiles: Profile[] }>;
+  unavailable: string;
+  empty: string;
+  children: (profile: Profile, host: Target) => ReactNode;
+}) {
+  const id = useId();
+  const [revision, setRevision] = useState(0);
+  const [profiles, setProfiles] = useState<
+    { value: Profile[] } | { error: string }
+  >();
+  const [selected, setSelected] = useState("");
+  const host: Target = { hostId, kind: "host", id: hostId };
+
+  useEffect(() => {
+    let expired = false;
+    void load(generation, { hostId, kind: "host", id: hostId })
+      .then(({ profiles }) => {
+        if (!expired) setProfiles({ value: profiles });
+      })
+      .catch((error: unknown) => {
+        if (!expired)
+          setProfiles({ error: nativeErrorCode(error) ?? "INTERNAL" });
+      });
+    return () => {
+      expired = true;
+    };
+  }, [generation, hostId, load, revision]);
+
+  function reload() {
+    setProfiles(undefined);
+    setRevision((value) => value + 1);
+  }
+
+  if (!profiles) return <p role="status">{t("workbench.firmware.loading")}</p>;
+  const refresh = (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={reload}
+      className="justify-self-start @sm:justify-self-stretch"
+    >
+      {t("workbench.firmware.refresh")}
+    </Button>
+  );
+  if ("error" in profiles) {
+    const unsupported = [
+      "UNSUPPORTED_CAPABILITY",
+      "UNKNOWN_ACTION",
+      "ACTION_NOT_FOUND",
+    ].includes(profiles.error);
+    return (
+      <div className="grid justify-items-start gap-2">
+        <p role="status">
+          {unsupported ? unavailable : t("workbench.firmware.listFailed")}
+        </p>
+        {!unsupported && refresh}
+      </div>
+    );
+  }
+
+  const list = profiles.value;
+  const current = list.find((item) => profileKey(item) === selected) ?? list[0];
+  if (!current)
+    return (
+      <div className="grid gap-2">
+        <p role="status">{empty}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link to="/plugins">{t("workbench.firmware.plugins")}</Link>
+          </Button>
+          {refresh}
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_8.5rem]">
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
+          <Select value={profileKey(current)} onValueChange={setSelected}>
+            <SelectTrigger id={id} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {list.map((item) => (
+                <SelectItem key={profileKey(item)} value={profileKey(item)}>
+                  {item.displayName} {item.toolVersion}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {refresh}
+      </div>
+      <p className="wrap-anywhere text-xs text-muted-foreground">
+        {current.probe.toolId} {current.toolVersion} · {current.source} ·{" "}
+        {current.licenses.join(", ")}
+      </p>
+      {children(current, host)}
+    </div>
+  );
+}
 
 export function formatFlashAddress(value: number, digits = 1) {
   return "0x" + value.toString(16).toUpperCase().padStart(digits, "0");

@@ -5039,6 +5039,38 @@ export type OpenOcdFlashSelection = {
   timeoutMs: DurationMs;
 };
 
+export type OpenOcdProfileList =
+  OpenOcdProfileList_Serialize | OpenOcdProfileList_Deserialize;
+
+export type OpenOcdProfileList_Deserialize = {
+  profiles: OpenOcdProfileSummary_Deserialize[];
+};
+
+export type OpenOcdProfileList_Serialize = {
+  profiles: OpenOcdProfileSummary_Serialize[];
+};
+
+export type OpenOcdProfileSummary =
+  OpenOcdProfileSummary_Serialize | OpenOcdProfileSummary_Deserialize;
+
+export type OpenOcdProfileSummary_Deserialize = {
+  probe: OpenOcdAdaptersParams;
+  profile: NodeOpenOcdTargetProfile_Deserialize;
+  displayName: string;
+  toolVersion: string;
+  source: Id;
+  licenses: string[];
+};
+
+export type OpenOcdProfileSummary_Serialize = {
+  probe: OpenOcdAdaptersParams;
+  profile: NodeOpenOcdTargetProfile_Serialize;
+  displayName: string;
+  toolVersion: string;
+  source: Id;
+  licenses: string[];
+};
+
 export type OpenOcdTargetParams = {
   probe: OpenOcdAdaptersParams;
   adapter: OpenOcdAdapter;
@@ -5438,6 +5470,7 @@ export type QueryResult_Deserialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Deserialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "open_ocd_profiles"; value: OpenOcdProfileList_Deserialize }
   | { kind: "open_ocd_adapters"; value: OpenOcdAdaptersResult }
   | { kind: "open_ocd_target"; value: OpenOcdTargetResult_Deserialize }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
@@ -5512,6 +5545,7 @@ export type QueryResult_Serialize =
   | { kind: "startup_config"; value: StartupConfigSnapshot }
   | { kind: "node_packages"; value: NodePackageListResult_Serialize }
   | { kind: "serial_tool_recipes"; value: SerialToolRecipeList }
+  | { kind: "open_ocd_profiles"; value: OpenOcdProfileList_Serialize }
   | { kind: "open_ocd_adapters"; value: OpenOcdAdaptersResult }
   | { kind: "open_ocd_target"; value: OpenOcdTargetResult_Serialize }
   | { kind: "usb_dfu_targets"; value: UsbDfuTargetsResult }
