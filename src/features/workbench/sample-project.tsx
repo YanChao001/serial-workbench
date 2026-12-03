@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import vectors from "../../../resources/examples/workbench/vectors.json";
 import peerSource from "../../../resources/examples/workbench/swb-example-peer.mjs?raw";
 import sketchSource from "../../../resources/examples/workbench/SwbExample.ino?raw";
@@ -23,12 +23,14 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
   const headingId = useId();
   const example = vectors[project];
   const format = example.format === "hex" ? "HEX" : t("sessionProject.crlf");
+  const saveInFlight = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saveOutcome, setSaveOutcome] = useState<"saved" | "downloading">();
   const [error, setError] = useState<string>();
 
   async function save(artifact: SampleProjectArtifact) {
-    if (saving) return;
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
     setSaving(true);
     setSaveOutcome(undefined);
     setError(undefined);
@@ -44,6 +46,7 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
     } catch (reason) {
       setError(nativeErrorText(reason, t));
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   }
@@ -92,7 +95,8 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
           type="button"
           size="sm"
           variant="outline"
-          disabled={saving}
+          aria-disabled={saving}
+          className="aria-disabled:opacity-50"
           onClick={() => void save("peer")}
         >
           {t("sessionProject.savePeer")}
@@ -102,7 +106,8 @@ export function SampleProject({ project }: { project: keyof typeof vectors }) {
             type="button"
             size="sm"
             variant="outline"
-            disabled={saving}
+            aria-disabled={saving}
+            className="aria-disabled:opacity-50"
             onClick={() => void save("arduinoSketch")}
           >
             {t("sessionProject.saveArduino")}

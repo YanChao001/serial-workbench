@@ -162,7 +162,8 @@ export type WorkbenchFixture = {
   sentBytes: string[];
   savedTextExports: { name: string; content: string }[];
   sampleProjectExports: ("peer" | "arduinoSketch")[];
-  cancelSampleProjectExport: boolean;
+  holdNextSampleProjectExport: boolean;
+  cancelSampleProjectExport?: () => void;
   chartArtifactSaves: { generation: string; operationId: string }[];
   chartArtifactSaveResult: boolean;
   openedExternalLinks: string[];
@@ -1460,7 +1461,7 @@ export async function seedWorkbenchFixture(
       sentBytes: [],
       savedTextExports: [],
       sampleProjectExports: [],
-      cancelSampleProjectExport: false,
+      holdNextSampleProjectExport: false,
       chartArtifactSaves: [],
       chartArtifactSaveResult: true,
       openedExternalLinks: [],
@@ -2084,11 +2085,18 @@ export async function seedWorkbenchFixture(
               )
                 throw new Error("Expected a fixed sample project artifact");
               fixture.sampleProjectExports.push(args.artifact);
-              return fixture.cancelSampleProjectExport
-                ? null
-                : args.artifact === "peer"
-                  ? "swb-example-peer.mjs"
-                  : "SwbExample.ino";
+              if (fixture.holdNextSampleProjectExport) {
+                fixture.holdNextSampleProjectExport = false;
+                return new Promise<null>((resolve) => {
+                  fixture.cancelSampleProjectExport = () => {
+                    delete fixture.cancelSampleProjectExport;
+                    resolve(null);
+                  };
+                });
+              }
+              return args.artifact === "peer"
+                ? "swb-example-peer.mjs"
+                : "SwbExample.ino";
             case "save_text_export":
               if (
                 typeof args.name !== "string" ||
