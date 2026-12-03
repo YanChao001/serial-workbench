@@ -2903,7 +2903,7 @@ mod mailbox_tests {
         let h = support::Harness::new().await;
         let target = h.open("replay-source-owner-fence").await;
         let session = h.host.devices().session(&target).unwrap();
-        let recording = tempfile::tempdir().unwrap();
+        let recording = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         std::fs::write(recording.path().join("manifest.json"), b"before").unwrap();
         let directory = PathGuard::new(recording.path()).unwrap();
         let (_, proof) =
