@@ -20,11 +20,13 @@ export function LanRecordingsDialog({
   returnFocus,
   onClose,
   onOpen,
+  onReplay,
 }: {
   connection: HostConnection;
   returnFocus: HTMLButtonElement | null;
   onClose: () => void;
   onOpen: (reference: ObjectRef) => void;
+  onReplay?: (reference: ObjectRef) => void;
 }) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
@@ -104,14 +106,26 @@ export function LanRecordingsDialog({
                       })}
                     </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    aria-describedby={description}
-                    onClick={() => onOpen(reference)}
-                  >
-                    {t("lanRecording.open")}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-describedby={description}
+                      onClick={() => onOpen(reference)}
+                    >
+                      {t("lanRecording.open")}
+                    </Button>
+                    {onReplay ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-describedby={description}
+                        onClick={() => onReplay(reference)}
+                      >
+                        {t("lanRecording.replay")}
+                      </Button>
+                    ) : null}
+                  </div>
                 </li>
               );
             })}

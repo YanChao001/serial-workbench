@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { ActivitySummary, ObjectRef } from "@serial-workbench/contracts";
 import { defaults } from "./json-fixtures";
+import { session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
@@ -248,6 +249,131 @@ test("desktop workbench opens shared recordings and clears their bytes on revoca
   await expect(refreshed.getByRole("status")).toHaveText(
     "This computer has not shared any recordings.",
   );
+});
+
+test("desktop replays a fixed LAN recording and clears visible playback on revocation", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  const owner = { hostId: "paired-owner", address: "192.168.1.8:8022" };
+  const reference: ObjectRef = {
+    hostId: owner.hostId,
+    kind: "capture",
+    id: "owner-fixed-recording",
+    revision: "7",
+  };
+  const playback = { ...session("replay-owner-fixed"), readOnly: true };
+  const rx = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (rx?.kind !== "source" || rx.event.kind !== "rx")
+    throw new Error("Missing RX record");
+  const sample = "REMOTE-REPLAY";
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    lanOwner: owner,
+    replay: {
+      session: playback,
+      files: {},
+      page: {
+        readerGeneration: "1",
+        nextRecord: "3",
+        atEnd: true,
+        playback: {
+          rate: { kind: "timed", speedPercent: 100 },
+          paused: false,
+          breakpointHit: false,
+        },
+        records: ["1", "2"].map((recordOrdinal) => ({
+          kind: "inline",
+          record: {
+            recordOrdinal,
+            entry: {
+              kind: "event",
+              value: {
+                ...rx.event,
+                kind: "rx",
+                hostId: owner.hostId,
+                sessionId: "shared-session",
+                eventSeq: recordOrdinal,
+                payload: {
+                  byteStart: "0",
+                  byteEnd: String(sample.length),
+                  bytesBase64: Buffer.from(sample).toString("base64"),
+                },
+              },
+            },
+          },
+        })),
+      },
+    },
+  });
+  await page.goto("./#/");
+  const menu = page.getByRole("button", { name: "Workspace menu" });
+  await menu.click();
+  await page.getByRole("menuitem", { name: "LAN connection" }).click();
+  const connection = page.getByRole("dialog", { name: "LAN connection" });
+  await connection
+    .getByLabel("Connection information")
+    .fill(JSON.stringify({ ...owner, fingerprint: "b".repeat(64) }));
+  await connection
+    .getByRole("button", { name: "Connect", exact: true })
+    .click();
+  await expect(connection).toHaveCount(0);
+  await page.evaluate(
+    (capture) =>
+      window.workbenchFixture.setExtensionQueryReply("lan.recordings", {
+        kind: "lan_recordings",
+        value: { recordings: [capture] },
+      }),
+    reference,
+  );
+  await menu.click();
+  await page
+    .getByRole("menuitem", { name: "Open replay", exact: true })
+    .click();
+  const recordings = page.getByRole("dialog", { name: "Shared recordings" });
+  await expect(recordings.getByText("Version 7")).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("desktop-lan-replay-source.png"),
+  });
+  await recordings.getByRole("button", { name: "Replay", exact: true }).click();
+  await expect(recordings).toHaveCount(0);
+  await expect(
+    page.getByRole("tab", { name: "Replay · Recording …ecording" }),
+  ).toHaveAttribute("aria-selected", "true");
+  const view = page.getByRole("region", { name: "Replay", exact: true });
+  const pause = view.getByRole("button", { name: "Pause replay" });
+  await expect(pause).toBeEnabled();
+  await pause.click();
+  await expect(view.getByRole("status")).toHaveText("Paused");
+  await view.getByRole("button", { name: "Step one record" }).click();
+  await expect(view.getByRole("log", { name: "Receive" })).toContainText(
+    sample,
+  );
+  await page.setViewportSize({ width: 420, height: 780 });
+  await page.screenshot({
+    path: info.outputPath("desktop-lan-replay-narrow.png"),
+  });
+  await page.evaluate(
+    (id) => window.workbenchFixture.deniedReplayReads.push(id),
+    playback.sessionId,
+  );
+  await expect(pause).toBeDisabled();
+  await expect(view.getByText(sample)).toHaveCount(0);
+  const observed = await page.evaluate(() => ({
+    picks: window.workbenchFixture.filePickerCalls,
+    calls: window.workbenchFixture.invocations.filter(
+      ({ actionId }) => actionId === "replay.open",
+    ),
+  }));
+  expect(observed.picks).toEqual([]);
+  expect(observed.calls).toHaveLength(1);
+  expect(observed.calls[0]).toMatchObject({
+    hostId: owner.hostId,
+    target: { hostId: owner.hostId, kind: "capture", id: reference.id },
+    params: { captureRef: reference, mode: "original_timing" },
+  });
 });
 
 test("desktop capture starts on the shared Host, resumes tracking and opens the sealed recording", async ({

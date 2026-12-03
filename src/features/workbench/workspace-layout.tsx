@@ -519,6 +519,10 @@ export type WorkspaceLayoutProps = {
   onOpenReplay?: (
     signal?: AbortSignal,
   ) => Promise<(Operation & { recordingName?: string }) | undefined>;
+  onOpenLanReplay?: (
+    reference: ObjectRef,
+    signal?: AbortSignal,
+  ) => Promise<(Operation & { recordingName?: string }) | undefined>;
   onOpenReplayPeer?: WorkspaceLayoutProps["onOpenReplay"];
   replayPeer?: ReplayPeerAccess;
   canReplayTransmit?: boolean;
@@ -578,6 +582,7 @@ export function WorkspaceLayout({
   readCaptureStatus,
   readOperationInput,
   onOpenReplay,
+  onOpenLanReplay,
   onOpenReplayPeer,
   replayPeer,
   canReplayTransmit,
@@ -779,6 +784,7 @@ export function WorkspaceLayout({
     operationId: string;
     focus: number;
     recordingName?: string;
+    connectionKey: string;
   }>();
   const [connectionConfigurations, setConnectionConfigurations] = useState<
     Readonly<Record<string, SerialConfiguration>>
@@ -1317,7 +1323,12 @@ export function WorkspaceLayout({
   }
   const isReplay = !!sessionId && replayIds.has(sessionId);
   const isReplayPeer = isReplay && sessionId?.startsWith("replay-peer-");
-  const closeActionId = isReplayPeer ? "replay.peer.close" : "session.close";
+  const remoteReplay = Boolean(lanConnection && isReplay && !isReplayPeer);
+  const closeActionId = isReplayPeer
+    ? "replay.peer.close"
+    : remoteReplay
+      ? "replay.close"
+      : "session.close";
   const receiveRemapOwner =
     state.status === "ready" &&
     labelHost &&
@@ -1659,7 +1670,10 @@ export function WorkspaceLayout({
   ]);
   useEffect(() => {
     if (!pendingReplay) return;
-    if (pendingReplay.focus !== focusRevision.current) {
+    if (
+      pendingReplay.focus !== focusRevision.current ||
+      pendingReplay.connectionKey !== nativeOwnershipKey
+    ) {
       setPendingReplay(undefined);
       return;
     }
@@ -1692,7 +1706,13 @@ export function WorkspaceLayout({
       });
     }
     setPendingReplay(undefined);
-  }, [pendingReplay, state.operations, state.sessions, showObservedSession]);
+  }, [
+    pendingReplay,
+    nativeOwnershipKey,
+    state.operations,
+    state.sessions,
+    showObservedSession,
+  ]);
   const saveDrafts = async (signal?: AbortSignal) => {
     if (!draftsReady || !onSaveDrafts) throw new Error(labels.unavailable);
     const snapshot = { ...draftStore.snapshot() };
@@ -1954,7 +1974,19 @@ export function WorkspaceLayout({
     choosingResource.current = false;
     if (!aborted) setChoosing(false);
   }
-  function openReplay(opener = onOpenReplay) {
+  function openReplay(
+    opener = onOpenReplay,
+    returnFocus?: HTMLButtonElement | null,
+  ) {
+    if (lanConnection && opener === onOpenReplay) {
+      const trigger = returnFocus ?? dialogTrigger.current;
+      setDialog(null);
+      setSharedRecordings({
+        generation: lanConnection.generation,
+        returnFocus: trigger instanceof HTMLButtonElement ? trigger : null,
+      });
+      return;
+    }
     if (!opener) return;
     const focus = ++focusRevision.current;
     setFollowing(false);
@@ -1965,6 +1997,7 @@ export function WorkspaceLayout({
           operationId: operation.operationId,
           focus,
           recordingName: operation.recordingName,
+          connectionKey: nativeOwnershipKey,
         });
     });
   }
@@ -2110,6 +2143,16 @@ export function WorkspaceLayout({
     dialog === "capture",
     acceptedLanRecording?.operationId,
   );
+  const replayLanRecording =
+    lanConnection &&
+    onOpenLanReplay &&
+    catalog.some(({ actionId }) => actionId === "replay.open")
+      ? (reference: ObjectRef) => {
+          setSharedRecordings(undefined);
+          openReplay((signal) => onOpenLanReplay(reference, signal));
+        }
+      : undefined;
+
   function openLanCapture(reference: ObjectRef) {
     if (
       !lanConnection ||
@@ -2455,6 +2498,7 @@ export function WorkspaceLayout({
       tabs.filter(
         (tab) =>
           !tab.captureRef &&
+          !(lanConnection && tab.sessionId && replayIds.has(tab.sessionId)) &&
           (tab.view ||
             tab.source ||
             initialWorkspace.views.some((view) => view.id === tab.id) ||
@@ -2757,6 +2801,14 @@ export function WorkspaceLayout({
                   ? `${name} · ${tab.recordingName}`
                   : name;
               }
+              if (
+                lanConnection &&
+                tab.sessionId &&
+                replayIds.has(tab.sessionId)
+              )
+                return tab.recordingName
+                  ? `${labels.replay} · ${tab.recordingName}`
+                  : labels.replay;
               if (tab.view?.name.trim()) return tab.view.name;
               const source = tabNameSources.get(tab);
               return (
@@ -2802,7 +2854,7 @@ export function WorkspaceLayout({
         canClose={
           draftsReady &&
           !!onCloseSession &&
-          (isReplayPeer
+          (isReplayPeer || remoteReplay
             ? !!session && session.state === "open" && mayAttempt(closeActionId)
             : !isCapture &&
               !!connectionCloseInput &&
@@ -2824,7 +2876,11 @@ export function WorkspaceLayout({
           !!initialWorkspace &&
           !savingLayout
         }
-        canReplay={!disabled && !choosing && !!onOpenReplay}
+        canReplay={
+          !disabled &&
+          !choosing &&
+          !!(lanConnection ? onOpenLanReplay : onOpenReplay)
+        }
         canReplayTransmit={!disabled && canReplayTransmit}
         canConnectionSequence={canConnectionSequence}
         toolsAvailable={draftsReady && !!renderTool}
@@ -2839,13 +2895,17 @@ export function WorkspaceLayout({
         }}
         onTool={showDialog}
         onOpen={() => void open(deviceId)}
-        onClose={() => closeSession(isReplayPeer ? session : connectionSession)}
+        onClose={() =>
+          closeSession(
+            isReplayPeer || remoteReplay ? session : connectionSession,
+          )
+        }
         onSave={() => void saveWindowLayout()}
         onRefresh={() =>
           void act(() => host.refresh({ enumerateDevices: true }), "connection")
         }
         onUnavailableFocus={focusConnection}
-        onReplay={() => openReplay()}
+        onReplay={(returnFocus) => openReplay(onOpenReplay, returnFocus)}
         onSharedRecordings={
           lanConnection && !disabled
             ? (returnFocus) =>
@@ -2868,6 +2928,7 @@ export function WorkspaceLayout({
           connection={lanConnection}
           returnFocus={sharedRecordings.returnFocus}
           onClose={() => setSharedRecordings(undefined)}
+          onReplay={replayLanRecording}
           onOpen={(reference) => {
             openLanCapture(reference);
             setSharedRecordings(undefined);
@@ -2959,6 +3020,12 @@ export function WorkspaceLayout({
             session={session}
             labels={labels}
             disabled={disabled || session.state !== "open"}
+            remoteAccess={
+              lanConnection && {
+                hostId: lanConnection.attachment.hostId,
+                watchActions: watchAvailableActions,
+              }
+            }
             comparison={
               labels.replayComparison
                 ? {
@@ -3435,6 +3502,8 @@ export function WorkspaceLayout({
                   pending: remoteCapture.pending,
                   saveLabel: t("lanRecording.savedOnPeer"),
                   openLabel: t("lanRecording.open"),
+                  replayLabel: t("lanRecording.replay"),
+                  onReplay: replayLanRecording,
                   error: remoteCapture.error
                     ? nativeErrorText(remoteCapture.error, t)
                     : undefined,

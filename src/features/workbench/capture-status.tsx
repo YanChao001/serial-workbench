@@ -186,7 +186,11 @@ type CaptureStatusProps = {
   disabled: boolean;
   labels: WorkbenchLabels;
   watchActions: HostContextValue["watchActions"];
-  open?: { label: string; run: (reference: ObjectRef) => void };
+  open?: {
+    label: string;
+    run: (reference: ObjectRef) => void;
+    replay?: { label: string; run: (reference: ObjectRef) => void };
+  };
 };
 export function CaptureStatus(props: CaptureStatusProps) {
   return (
@@ -369,14 +373,26 @@ function CaptureStatusView({
       </dl>
       <div className="workbench-toolbar">
         {open && reference.revision && !active ? (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={disabled || !canRead}
-            onClick={() => open.run(reference)}
-          >
-            {open.label}
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || !canRead}
+              onClick={() => open.run(reference)}
+            >
+              {open.label}
+            </Button>
+            {open.replay ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={disabled || !canRead}
+                onClick={() => open.replay?.run(reference)}
+              >
+                {open.replay.label}
+              </Button>
+            ) : null}
+          </>
         ) : (
           <Button
             size="sm"

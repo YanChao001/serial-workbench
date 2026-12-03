@@ -242,6 +242,8 @@ B 通过本机控制请求 `LanAccessParams.kind = "setShares"`，提供 `target
 
 `lan.recordings` 通过 Control 查询，目标为 B 的 Host，参数为 `{}`。结果类型为 `lan_recordings`，`value.recordings` 只包含当前配对身份可读且仍可打开的固定 `ObjectRef`，每项包括 Host、类型、ID 和版本。目录跳过已撤权、已移除或版本已过期的引用，仅返回引用。打开录制时再次鉴权。
 
+A 可传同一固定引用提交 `replay.open`。B 的被动回放绑定当前 LAN actor，`replay.read`、`replay.search`、`replay.control` 与 `replay.close` 核对该读者及源版本。新接纳的控制和关闭操作把固定录制引用与原资源权限一起持久化。读取终态回执时按该引用重新验证。改变或撤销版本授权不会把既有读者或回执迁到新版本。
+
 B 在同一配对的精确 `session` 共享项中提供 `recording: true`，独立授予 `capture.record`。省略或传 false 表示关闭。会话项同时包含 `sessionId` 和 `sessionEpoch`。该字段可与只读、可操作两种串口授权组合。设备与已封存录制的共享项省略该字段。普通 IPC 主体不能凭此调用录制入口。
 
 已获准的 A 使用 `lan.recording.start` 以 B 的会话为目标，参数可选 `mode` 和 `redactionRules`。请求绑定 B 的实例代次并使用 `independent`。B 根据接纳的操作 ID 在自己配置目录内分配新位置。运行回执带上实时录制引用，封存终态带固定 `captureRef`。发起 actor 使用原 `requestContext` 与 `requestId` 取回同一操作，用既有 `capture.status`、`capture.stop` 与只读录制接口跟踪。内容读取使用固定版本。解绑录制授权停止该会话下保有的远端录制。其他 actor 的内容读取沿用显式固定版本共享。

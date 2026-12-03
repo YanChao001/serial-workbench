@@ -144,7 +144,7 @@ export function WorkbenchConnection({
   onSave: () => void;
   onUnavailableFocus?: () => void;
   onRefresh: () => void;
-  onReplay: () => void;
+  onReplay: (returnFocus: HTMLButtonElement | null) => void;
   onReplayPeer?: () => void;
   onSharedRecordings?: (returnFocus: HTMLButtonElement | null) => void;
   onCloseOtherViews?: () => void;
@@ -632,7 +632,13 @@ export function WorkbenchConnection({
               </DropdownMenuItem>
             </>
           }
-          <DropdownMenuItem disabled={!canReplay} onSelect={onReplay}>
+          <DropdownMenuItem
+            disabled={!canReplay}
+            onSelect={() => {
+              if (onSharedRecordings) menuOpensDialog.current = true;
+              onReplay(menuTrigger.current);
+            }}
+          >
             <Play aria-hidden="true" />
             {labels.openReplay}
           </DropdownMenuItem>

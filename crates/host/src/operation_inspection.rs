@@ -42,7 +42,7 @@ impl Host {
             ) || (record.0.target.kind.as_str() == "session"
                 && crate::node_packages::is_protocol_learning_action(record.0.action_id.as_str()))
             {
-                match store.operation_source_authority(&record.0.operation_id) {
+                match store.operation_source(&record.0.operation_id) {
                     Ok(source) => Some(source),
                     Err(error)
                         if error.code == "SOURCE_AUTHORITY_UNAVAILABLE"
@@ -81,8 +81,19 @@ impl Host {
                 store.plugin_operation(&operation.operation_id)?;
             }
             if let Some(source) = &source {
-                auth.require(&reader, "metadata.read", source)?;
-                auth.require(&reader, "content.read", source)?;
+                if let Some(reference) = &source.capture_ref {
+                    if auth.snapshot(&reader)?.is_lan_peer() && reader.id() != &operation.actor_id {
+                        return Err(HostError::new(
+                            "PERMISSION_DENIED",
+                            "The replay receipt belongs to another actor",
+                        ));
+                    }
+                    files.require_reference(reference, &reader, "metadata.read")?;
+                    files.require_reference(reference, &reader, "content.read")?;
+                } else {
+                    auth.require(&reader, "metadata.read", &source.source)?;
+                    auth.require(&reader, "content.read", &source.source)?;
+                }
             }
             if let Err(error) = authorize_inspection(
                 &auth,
@@ -90,7 +101,7 @@ impl Host {
                 &reader,
                 &operation,
                 params.as_ref(),
-                source.as_ref(),
+                source.as_ref().map(|source| &source.source),
                 include_input,
             ) {
                 if include_input

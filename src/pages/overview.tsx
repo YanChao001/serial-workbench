@@ -972,10 +972,13 @@ export default function Overview({
           const accepted = await host.invoke(
             {
               actionId:
-                sessionId.startsWith("replay-peer-") &&
                 host.state.replaySessionEpochs?.get(sessionId) ===
-                  session.sessionEpoch
-                  ? "replay.peer.close"
+                session.sessionEpoch
+                  ? sessionId.startsWith("replay-peer-")
+                    ? "replay.peer.close"
+                    : host.connection?.lanRoute
+                      ? "replay.close"
+                      : "session.close"
                   : "session.close",
               target: {
                 hostId,
@@ -1009,6 +1012,16 @@ export default function Overview({
         onSendFile={files.send}
         onStartCapture={files.capture}
         onOpenReplay={files.replay}
+        onOpenLanReplay={async (reference, signal) => {
+          const owner = currentHost.current;
+          const name = t("lanRecording.name", { id: reference.id.slice(-8) });
+          const accepted = await files.replayReference(reference, name, signal);
+          const operation = await owner.waitForOperation(accepted, signal);
+          signal?.throwIfAborted();
+          if (currentHost.current.connection !== owner.connection)
+            throw new DOMException("Replay connection changed", "AbortError");
+          return { ...operation, recordingName: name };
+        }}
         onOpenReplayPeer={
           host.readReplayPeer &&
           host.state.catalog.some(

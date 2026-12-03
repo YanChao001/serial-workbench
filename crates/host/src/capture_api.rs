@@ -376,7 +376,7 @@ impl CaptureApi {
         target: &Target,
         params: &JsonObject,
         actor: &AuthenticatedActor,
-    ) -> HostResult<Option<Target>> {
+    ) -> HostResult<Option<crate::storage::OperationSource>> {
         if action == BuiltinAction::CaptureRecover {
             let captures = self.captures.clone();
             let actor = actor.clone();
@@ -385,7 +385,7 @@ impl CaptureApi {
                 captures.recovery_authorization_target(&params, &actor, "content.read")
             })
             .await
-            .map(Some)
+            .map(|target| Some(crate::storage::OperationSource::from_target(target)))
         } else if action == BuiltinAction::ReplayPeerOpen {
             let params: ReplayPeerOpenParams = decode(params)?;
             let files = self.files.clone();
@@ -394,7 +394,7 @@ impl CaptureApi {
                 files.authorization_target(&params.capture_ref, &actor, "content.read")
             })
             .await
-            .map(Some)
+            .map(|target| Some(crate::storage::OperationSource::from_target(target)))
         } else if matches!(
             action,
             BuiltinAction::ReplayControl
@@ -405,9 +405,19 @@ impl CaptureApi {
             let replays = self.replays.clone();
             let actor = actor.clone();
             let target = target.clone();
-            blocking(move || replays.authorization_target(&target, &actor, "content.read"))
-                .await
-                .map(Some)
+            let auth = self.auth.clone();
+            blocking(move || {
+                let (target, reference) = replays.authorization_source(&target, &actor)?;
+                let mut source = crate::storage::OperationSource::from_target(target);
+                if auth.snapshot(&actor)?.is_lan_peer()
+                    && reference.kind.as_str() == "capture"
+                    && reference.revision.is_some()
+                {
+                    source.capture_ref = Some(reference);
+                }
+                Ok(Some(source))
+            })
+            .await
         } else {
             Ok(None)
         }
@@ -615,7 +625,7 @@ impl CaptureApi {
                 .map(|result_ref| ActionResult::Reference(ResultReference { result_ref })),
             BuiltinAction::ReplayOpen => self
                 .replays
-                .open(decode(&call.params)?, actor)
+                .open(decode(&call.params)?, actor, &self.auth)
                 .await
                 .map(ActionResult::Opened),
             BuiltinAction::ReplayPeerOpen => self

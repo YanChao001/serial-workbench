@@ -230,6 +230,10 @@ impl Registry {
                                 | BuiltinAction::CaptureTail
                                 | BuiltinAction::CaptureVerify
                                 | BuiltinAction::ReplayOpen
+                                | BuiltinAction::ReplayRead
+                                | BuiltinAction::ReplaySearch
+                                | BuiltinAction::ReplayControl
+                                | BuiltinAction::ReplayClose
                         )
                     )
                 {

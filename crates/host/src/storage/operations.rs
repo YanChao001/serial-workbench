@@ -81,11 +81,36 @@ pub(super) fn apply_progress(operation: &mut Operation, progress: Progress) -> H
     Ok(true)
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct OperationSource {
+pub(crate) struct OperationSource {
     format_version: String,
-    source: Target,
+    pub(crate) source: Target,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) capture_ref: Option<ObjectRef>,
+}
+impl OperationSource {
+    pub(crate) fn from_target(source: Target) -> Self {
+        Self {
+            format_version: "0.1".into(),
+            source,
+            capture_ref: None,
+        }
+    }
+
+    fn validate(&self) -> HostResult<()> {
+        self.source.validate()?;
+        if self.capture_ref.as_ref().is_some_and(|reference| {
+            reference.kind.as_str() != "capture"
+                || self.source.kind != reference.kind
+                || self.source.host_id != reference.host_id
+                || self.source.id != reference.id
+                || reference.revision.is_none()
+        }) {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
 }
 fn operation_source_key(id: &Id) -> String {
     format!("operation-source-{id}")
@@ -96,11 +121,8 @@ pub(super) fn save_operation_source(
     source: &Target,
 ) -> HostResult<()> {
     source.validate()?;
-    let value = serde_json::to_string(&OperationSource {
-        format_version: "0.1".into(),
-        source: source.clone(),
-    })
-    .map_err(|_| unavailable())?;
+    let value = serde_json::to_string(&OperationSource::from_target(source.clone()))
+        .map_err(|_| unavailable())?;
     connection
         .execute(
             "INSERT INTO documents(id,revision,value_json) VALUES(?1,'1',?2)",
@@ -109,7 +131,7 @@ pub(super) fn save_operation_source(
         .map_err(|_| unavailable())?;
     Ok(())
 }
-fn decode_operation_source(json: &str) -> HostResult<Target> {
+fn decode_operation_source(json: &str) -> HostResult<OperationSource> {
     let document: OperationSource = serde_json::from_str(json).map_err(|_| unavailable())?;
     if document.format_version != "0.1" {
         return Err(HostError::new(
@@ -117,8 +139,8 @@ fn decode_operation_source(json: &str) -> HostResult<Target> {
             "Operation source format is unsupported",
         ));
     }
-    document.source.validate()?;
-    Ok(document.source)
+    document.validate()?;
+    Ok(document)
 }
 
 fn find_existing(
@@ -343,7 +365,7 @@ impl Database {
         actor: &AuthenticatedActor,
         call: &Call,
         digest: &Digest,
-        source: Option<&Target>,
+        source: Option<&OperationSource>,
     ) -> HostResult<Acceptance> {
         self.accept_with_metadata(actor, call, digest, source, None, commit_operation)
     }
@@ -354,7 +376,14 @@ impl Database {
         digest: &Digest,
         commit: impl FnOnce(Transaction<'_>) -> HostResult<()>,
     ) -> HostResult<Acceptance> {
-        self.accept_with_metadata(actor, call, digest, Some(&call.target), None, commit)
+        self.accept_with_metadata(
+            actor,
+            call,
+            digest,
+            Some(&OperationSource::from_target(call.target.clone())),
+            None,
+            commit,
+        )
     }
     pub(super) fn accept_plugin(
         &mut self,
@@ -370,7 +399,7 @@ impl Database {
             actor,
             call,
             digest,
-            admission.source.as_ref(),
+            admission.source.map(OperationSource::from_target).as_ref(),
             Some(plugin),
             |transaction| {
                 if let Some(selection) = &call.workspace_startup {
@@ -386,7 +415,7 @@ impl Database {
         actor: &AuthenticatedActor,
         call: &Call,
         digest: &Digest,
-        source: Option<&Target>,
+        source: Option<&OperationSource>,
         plugin: Option<&super::plugin_operations::PluginOperation>,
         commit: impl FnOnce(Transaction<'_>) -> HostResult<()>,
     ) -> HostResult<Acceptance> {
@@ -397,7 +426,7 @@ impl Database {
                     actor,
                     &task.normalized(call)?,
                     &task.owner_instance,
-                    source,
+                    source.map(|source| &source.source),
                     plugin,
                     true,
                 )?
@@ -406,17 +435,13 @@ impl Database {
         let source = source
             .map(|source| {
                 source.validate()?;
-                if source.host_id != identity.host_id {
+                if source.source.host_id != identity.host_id {
                     return Err(HostError::new(
                         "HOST_ID_MISMATCH",
                         "Source belongs to another Host",
                     ));
                 }
-                serde_json::to_string(&OperationSource {
-                    format_version: "0.1".into(),
-                    source: source.clone(),
-                })
-                .map_err(|_| unavailable())
+                serde_json::to_string(source).map_err(|_| unavailable())
             })
             .transpose()?;
         let transaction = self
@@ -857,11 +882,11 @@ impl Database {
     pub(crate) fn record_operation_source_authority(
         &mut self,
         id: &Id,
-        source: &Target,
+        source: &OperationSource,
     ) -> HostResult<()> {
         source.validate()?;
         let identity = self.identity()?;
-        if source.host_id != identity.host_id {
+        if source.source.host_id != identity.host_id {
             return Err(HostError::new(
                 "HOST_ID_MISMATCH",
                 "Source belongs to another Host",
@@ -903,11 +928,7 @@ impl Database {
         if operation.state != OperationState::Queued {
             return Err(not_running());
         }
-        let document = serde_json::to_string(&OperationSource {
-            format_version: "0.1".into(),
-            source: source.clone(),
-        })
-        .map_err(|_| unavailable())?;
+        let document = serde_json::to_string(source).map_err(|_| unavailable())?;
         transaction
             .execute(
                 "INSERT INTO documents(id,revision,value_json) VALUES(?1,'1',?2)",
@@ -916,7 +937,7 @@ impl Database {
             .map_err(|_| unavailable())?;
         transaction.commit().map_err(|_| unavailable())
     }
-    pub(crate) fn operation_source_authority(&self, id: &Id) -> HostResult<Target> {
+    pub(crate) fn operation_source(&self, id: &Id) -> HostResult<OperationSource> {
         let (operation, _) = self.retained_operation(id)?;
         let json: Option<String> = self
             .connection
@@ -933,7 +954,7 @@ impl Database {
                 "Retained source authority is unavailable",
             )
         })?)?;
-        if source.host_id != operation.execution_host_id {
+        if source.source.host_id != operation.execution_host_id {
             return Err(HostError::new(
                 "HOST_ID_MISMATCH",
                 "Saved source belongs to another Host",

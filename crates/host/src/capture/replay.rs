@@ -770,6 +770,7 @@ pub struct ReplayService {
 struct ReplaySession {
     source: ObjectRef,
     peer_owner: Option<(Id, Id)>,
+    lan_reader: Option<(Id, Id)>,
     snapshot: SessionSnapshot,
     reader: Option<ReplayReader>,
     peer: Option<InteractiveReplay>,
@@ -782,7 +783,7 @@ struct InteractiveReplay {
 }
 
 enum ReplayContent {
-    Passive(ReplayReader),
+    Passive(ReplayReader, Option<(Id, Id)>),
     Interactive(RecordedPeer),
 }
 
@@ -836,11 +837,17 @@ impl ReplayService {
         &self,
         params: ReplayOpenParams,
         actor: &AuthenticatedActor,
+        auth: &crate::auth::AuthService,
     ) -> HostResult<OpenResult> {
         let slot = self.reserve()?;
         let service = self.clone();
         let actor = actor.clone();
+        let auth = auth.clone();
         super::blocking(move || {
+            let lan_reader = auth
+                .snapshot(&actor)?
+                .is_lan_peer()
+                .then(|| (actor.id().clone(), actor.client_id().clone()));
             let (source, reader) =
                 service.read_source(&params.capture_ref, &actor, params.mode, None)?;
             service.publish_session(
@@ -848,7 +855,7 @@ impl ReplayService {
                 &actor,
                 reader.capture_id.clone(),
                 reader.configuration.clone(),
-                ReplayContent::Passive(reader),
+                ReplayContent::Passive(reader, lan_reader),
                 slot,
             )
         })
@@ -906,8 +913,10 @@ impl ReplayService {
         content: ReplayContent,
         slot: tokio::sync::OwnedSemaphorePermit,
     ) -> HostResult<OpenResult> {
-        let (suffix, owner, reader, peer) = match content {
-            ReplayContent::Passive(reader) => ("", None, Some(reader), None),
+        let (suffix, owner, lan_reader, reader, peer) = match content {
+            ReplayContent::Passive(reader, lan_reader) => {
+                ("", None, lan_reader, Some(reader), None)
+            }
             ReplayContent::Interactive(matcher) => {
                 let progress = ReplayPeerProgress {
                     revision: 1.into(),
@@ -921,6 +930,7 @@ impl ReplayService {
                 (
                     "peer-",
                     Some((actor.id().clone(), actor.client_id().clone())),
+                    None,
                     None,
                     Some(InteractiveReplay {
                         matcher,
@@ -978,6 +988,7 @@ impl ReplayService {
             Arc::new(Mutex::new(ReplaySession {
                 source,
                 peer_owner: owner,
+                lan_reader,
                 snapshot,
                 reader,
                 peer,
@@ -1025,11 +1036,12 @@ impl ReplayService {
         if session
             .peer_owner
             .as_ref()
+            .or(session.lan_reader.as_ref())
             .is_some_and(|(id, client)| id != actor.id() || client != actor.client_id())
         {
             return Err(HostError::new(
                 "PERMISSION_DENIED",
-                "The recorded peer belongs to another actor",
+                "The replay session belongs to another actor",
             ));
         }
         Ok(())
@@ -1054,6 +1066,16 @@ impl ReplayService {
         let session = self.find(target)?;
         let session = session.lock().map_err(|_| replay_busy())?;
         self.authorize(&session, target, actor, permission)
+    }
+    pub(crate) fn authorization_source(
+        &self,
+        target: &Target,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<(Target, ObjectRef)> {
+        let session = self.find(target)?;
+        let session = session.lock().map_err(|_| replay_busy())?;
+        let authority = self.authorize(&session, target, actor, "content.read")?;
+        Ok((authority, session.source.clone()))
     }
     pub(crate) fn peer_authorization_target(
         &self,

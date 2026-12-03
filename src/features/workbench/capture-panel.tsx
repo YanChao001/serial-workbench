@@ -81,8 +81,10 @@ export function CapturePanel({
     pending: boolean;
     saveLabel: string;
     openLabel: string;
+    replayLabel: string;
     error?: string;
     onOpen: (reference: ObjectRef) => void;
+    onReplay?: (reference: ObjectRef) => void;
   };
 }) {
   const target = remote?.target;
@@ -179,6 +181,10 @@ export function CapturePanel({
               remote && {
                 label: remote.openLabel,
                 run: remote.onOpen,
+                replay: remote.onReplay && {
+                  label: remote.replayLabel,
+                  run: remote.onReplay,
+                },
               }
             }
           />

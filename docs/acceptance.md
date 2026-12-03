@@ -148,6 +148,12 @@ B 的桌面在「设置 → 局域网共享」中选择录制及版本，A 连�
 
 桌面用 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/capture-tail.spec.ts --workers=1`。B 在 420×780 深色窄窗中单独启停录制许可，核对同一串口和已封存录制的共享。A 从已共享会话的「录制」面板开始作业，核对授权前不可操作、目标为对端、未打开本机选址、重连后保留同一运行作业。比较停止后的等待提示和封存后的「打开录制」，确认对端固定引用通过 Raw 接口读取。截图在 `artifacts/browser/`。无头测试走桌面 IPC 夹具，真实 TLS 和原始字节使用双 Host 用例验证。跨平台和物理双机按各自条件继续验收。
 
+### LAN 远端完整回放
+
+Windows 双 Host 用例沿用 `cargo test --locked -p serial-workbench-host --lib lan:: -- --test-threads=1 --nocapture`。由 A 以 B 的固定版本开启回放，逐记录比对与验证尾部和在线 Raw 的原始数据。核对同一对端的其他 actor 不能访问这个读者，暂停定位回执、单步、字节搜索和关闭有效。撤权后读取与既有控制回执均被拒绝。重新授予同一版本可重新读取。只授予续录版本时旧控制回执仍不可读。另一用例从 A 自己在 B 封存的录制回放，验证相同来源的控制和关闭回执。
+
+桌面执行 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --workers=1`。从工作台「打开回放」选择共享录制固定版本，核对无本机文件选择器、原回放区加载、暂停和单步、撤权清除已显示记录。宽窗录制选择与窄窗回放的截图保存在 `artifacts/browser/`。实际 TLS 与源端授权由双 Host 用例验证。
+
 ### 本机接管
 
 桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。

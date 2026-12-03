@@ -455,12 +455,81 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     };
     assert!(replayed.at_end);
     assert_eq!(replayed.records, tail.records);
+    let other_actor = peer
+        .auth()
+        .authenticate(&id("lan-other-replay-reader"), None)
+        .unwrap()
+        .actor;
+    let other = peer_endpoint
+        .connect_client(address.parse().unwrap(), &attached.host_id, &other_actor)
+        .await
+        .unwrap();
+    let other_raw = other.connect_raw(&peer_endpoint).await.unwrap();
+    denied(other_raw.request(RpcRequest::Query(query(
+        other.control().attachment(), "replay.read", &replay_target,
+        json!({"sessionId":replay.session_id,"sessionEpoch":replay.session_epoch,"maxRecords":"1","maxBytes":"65536"})
+    ))).await.unwrap(), "PERMISSION_DENIED");
+    drop(other_raw);
+    drop(other);
+    let seek = submit(
+        remote_control, "replay.control", &replay_target,
+        json!({"sessionId":replay.session_id,"sessionEpoch":replay.session_epoch,"paused":true,"seekRecord":"1"}),
+    ).await;
+    let seek_id = seek.operation_id.clone();
+    let ActionResult::ReplayPosition(position) = completed(remote_control, seek).await else {
+        panic!("No replay seek receipt")
+    };
+    assert_eq!(position.next_record, 1.into());
+    assert!(position.records.is_empty());
+    let RpcResult::Query(QueryResult::ReplayRead(stepped)) = success(
+        remote_raw
+            .request(RpcRequest::Query(query(
+                remote_attached,
+                "replay.read",
+                &replay_target,
+                json!({"sessionId":replay.session_id,"sessionEpoch":replay.session_epoch,
+                "maxRecords":"1","maxBytes":"65536","singleStep":true,"reportPlayback":true}),
+            )))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("No single-step replay")
+    };
+    assert_eq!(stepped.records, tail.records[..1]);
+    assert_eq!(stepped.next_record, 2.into());
+    assert!(stepped.playback.expect("Playback status").paused);
+    let search = RpcRequest::Query(query(
+        remote_attached,
+        "replay.search",
+        &replay_target,
+        json!({"sessionId":replay.session_id,"sessionEpoch":replay.session_epoch,
+            "command":{"kind":"start","searchId":request_id(),"bytesBase64":"Ulg=","direction":"rx"}}),
+    ));
+    let RpcResult::Query(QueryResult::ReplaySearch(ReplaySearchResult::Page { result, .. })) =
+        success(remote_raw.request(search).await.unwrap())
+    else {
+        panic!("No replay matches")
+    };
+    assert!(!result.hits.is_empty(), "Expected captured RX bytes");
+    let inspect_seek = || {
+        RpcRequest::OperationGet(query(
+            remote_attached,
+            "operation.get",
+            &target(remote_attached, "operation", seek_id.as_str()),
+            json!({"operationId":seek_id}),
+        ))
+    };
+
     assert_eq!(
         raw_result(raw_local.request(read_live()).await.unwrap()),
         live_raw
     );
     manage(&admin, shares(vec![session_share.clone()])).await;
     assert!(catalogue().await.is_empty());
+    denied(
+        remote_control.request(inspect_seek()).await.unwrap(),
+        "PERMISSION_DENIED",
+    );
     denied(
         remote_raw.request(read(&archive, "262144")).await.unwrap(),
         "PERMISSION_DENIED",
@@ -475,6 +544,7 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     )
     .await;
     success(remote_raw.request(read(&archive, "262144")).await.unwrap());
+    success(remote_control.request(inspect_seek()).await.unwrap());
     let mut append = source;
     append["writeMode"] = json!("append");
     let writer = submit(&local, "capture.start", &file_target(&location), append).await;
@@ -519,6 +589,10 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     )
     .await;
     assert_eq!(catalogue().await, [revision_two.clone()]);
+    denied(
+        remote_control.request(inspect_seek()).await.unwrap(),
+        "PERMISSION_DENIED",
+    );
     success(
         remote_raw
             .request(read(&revision_two, "262144"))
@@ -763,6 +837,36 @@ async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
     assert!(archive_path.join("manifest.json").is_file());
 
     let capture_target = file_target(&fixed);
+    let own_replay = submit(
+        control,
+        "replay.open",
+        &capture_target,
+        json!({"captureRef":fixed,"mode":"fastest"}),
+    )
+    .await;
+    let ActionResult::Opened(own_replay) = completed(control, own_replay).await else {
+        panic!("No own replay")
+    };
+    let own_replay_target = Target {
+        session_id: Some(own_replay.session_id.clone()),
+        session_epoch: Some(own_replay.session_epoch),
+        ..target(
+            control.attachment(),
+            "session",
+            own_replay.session_id.as_str(),
+        )
+    };
+    let pause = submit(control, "replay.control", &own_replay_target,
+        json!({"sessionId":own_replay.session_id,"sessionEpoch":own_replay.session_epoch,"paused":true})).await;
+    assert!(matches!(
+        completed(control, pause).await,
+        ActionResult::ReplayPosition(_)
+    ));
+    let close = submit(control, "replay.close", &own_replay_target, json!({})).await;
+    let ActionResult::Session(closed) = completed(control, close).await else {
+        panic!("No close receipt")
+    };
+    assert_eq!(closed.state, SessionState::Closed);
     let tail = |attached| {
         RpcRequest::Query(query(
             attached,

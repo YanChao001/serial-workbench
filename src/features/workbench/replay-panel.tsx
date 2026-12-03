@@ -101,6 +101,7 @@ export type ReplayPanelProps = {
   control: ReplayController;
   playbackSupported?: boolean;
   archiveAccess?: Pick<ReplaySearchOptions, "hostId" | "watchActions">;
+  remoteAccess?: Pick<ReplaySearchOptions, "hostId" | "watchActions">;
   search?: ReplaySearchOptions;
   learning?: ReplayProtocolLearningAccess;
   recordingName?: string;
@@ -189,6 +190,7 @@ export function ReplayPanel({
   control,
   playbackSupported = false,
   archiveAccess,
+  remoteAccess,
   search,
   learning,
   recordingName,
@@ -236,19 +238,25 @@ export function ReplayPanel({
     setDetailsOpen(false);
     setSearchLocation(undefined);
   }, []);
-  const clearArchive = useCallback(() => {
-    if (pending.current?.scope === "archive") {
-      pending.current.controller.abort();
-      pending.current = null;
-      setBusy(false);
-    }
-    const focused = seekInput.current?.ownerDocument.activeElement;
-    if (focused?.hasAttribute("data-archive-page-action"))
-      (browseTrigger.current ?? seekInput.current)?.focus();
-    setPage(undefined);
-    setArchivePage(undefined);
-    closePageDetails();
-  }, [closePageDetails]);
+  const clearArchive = useCallback(
+    (includePlayback = false) => {
+      if (
+        pending.current &&
+        (pending.current.scope === "archive" || includePlayback)
+      ) {
+        pending.current.controller.abort();
+        pending.current = null;
+        setBusy(false);
+      }
+      const focused = seekInput.current?.ownerDocument.activeElement;
+      if (focused?.hasAttribute("data-archive-page-action"))
+        (browseTrigger.current ?? seekInput.current)?.focus();
+      setPage(undefined);
+      setArchivePage(undefined);
+      closePageDetails();
+    },
+    [closePageDetails],
+  );
   useEffect(() => {
     setBusy(false);
     setPage(undefined);
@@ -273,7 +281,7 @@ export function ReplayPanel({
     action: (signal: AbortSignal) => Promise<void>,
     scope: "archive" | "playback" = "playback",
   ) {
-    if (pending.current) return false;
+    if (pending.current || !sourceAllowed) return false;
     const controller = new AbortController();
     pending.current = { controller, scope };
     const attempt = ++attempts.current;
@@ -288,8 +296,11 @@ export function ReplayPanel({
         !(reason instanceof DOMException && reason.name === "AbortError")
       ) {
         const code = nativeErrorCode(reason) ?? "INTERNAL";
-        if (scope === "archive" && replaySourceUnavailable(code))
-          clearArchive();
+        if (
+          (scope === "archive" || remoteAccess) &&
+          replaySourceUnavailable(code)
+        )
+          clearArchive(Boolean(remoteAccess));
         setError({
           code,
           eventKey:
@@ -307,7 +318,7 @@ export function ReplayPanel({
     sessionEpoch: session.sessionEpoch,
   };
   const sourceAccess =
-    archiveAccess ?? (playbackSupported ? search : undefined);
+    remoteAccess ?? archiveAccess ?? (playbackSupported ? search : undefined);
   const sourceHostId = sourceAccess?.hostId ?? learning?.target.hostId;
   const sourceChecks = useMemo<HostActionCheckInput[]>(
     () =>
@@ -337,18 +348,21 @@ export function ReplayPanel({
     sourceChecks,
     sourceAccess?.watchActions ?? learning?.watchActions,
   )(sourceChecks[0]);
+  const sourceAllowed = !remoteAccess || canReadSource;
   const archiveAllowed = !!archiveAccess && canReadSource;
   const activeArchive = archiveAllowed ? archivePage : undefined;
-  const page =
-    activeArchive?.result ?? (archivePage ? undefined : playbackPage);
+  const page = sourceAllowed
+    ? (activeArchive?.result ?? (archivePage ? undefined : playbackPage))
+    : undefined;
   latestPage.current = page;
   useEffect(() => {
-    if (
+    if (!sourceAllowed) clearArchive(true);
+    else if (
       !archiveAllowed &&
       (archivePage || pending.current?.scope === "archive")
     )
       clearArchive();
-  }, [archiveAllowed, archivePage, clearArchive]);
+  }, [archiveAllowed, archivePage, sourceAllowed, clearArchive]);
 
   const records = useMemo(
     () =>
@@ -420,7 +434,7 @@ export function ReplayPanel({
     !redacted && canReadSource && (playbackSupported || !!activeArchive);
   if (!searchAllowed && searchLocation) setSearchLocation(undefined);
   const playback = page?.playback;
-  const availableControls = !disabled && !busy;
+  const availableControls = !disabled && !busy && sourceAllowed;
   const canGoBack =
     availableControls && !!activeArchive && activeArchive.first > 1n;
   const canGoForward =
@@ -701,21 +715,21 @@ export function ReplayPanel({
           <>
             <WorkbenchIconButton
               label={labels.readReplay}
-              disabled={busy}
+              disabled={busy || !sourceAllowed}
               onClick={() => void readPage()}
             >
               <BookOpen aria-hidden="true" />
             </WorkbenchIconButton>
             <WorkbenchIconButton
               label={labels.pauseReplay}
-              disabled={disabled || busy}
+              disabled={!availableControls}
               onClick={() => void sendControl(true)}
             >
               <Pause aria-hidden="true" />
             </WorkbenchIconButton>
             <WorkbenchIconButton
               label={labels.resumeReplay}
-              disabled={disabled || busy}
+              disabled={!availableControls}
               onClick={() => void sendControl(false)}
             >
               <Play aria-hidden="true" />
