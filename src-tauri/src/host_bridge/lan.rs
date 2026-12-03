@@ -212,6 +212,7 @@ mod tests {
                     target: session.clone(),
                     access: LanShareAccess::Operate,
                     capture_revision: None,
+                    recording: false,
                 }],
             )
             .unwrap();
