@@ -1794,8 +1794,8 @@
         ]
       },
       "hardware": {
-        "status": "blocked",
-        "evidence": []
+        "status": "in-progress",
+        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/205"]
       },
       "release": {
         "status": "blocked",
