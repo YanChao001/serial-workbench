@@ -769,11 +769,26 @@ export function WorkspaceLayout({
       }
     : undefined;
   const [openError, setOpenError] = useState(false);
+  const lanConnection = host.connection?.lanRoute ? host.connection : undefined;
+  const lanFollowScope =
+    lanConnection &&
+    JSON.stringify([
+      lanConnection.attachment.hostId,
+      lanConnection.attachment.instanceEpoch,
+      lanConnection.attachment.actorId,
+      receivedDraftScope,
+    ]);
   const [following, setFollowing] = useState(true);
-  const [mcpClient, setMcpClient] = useState<{
+  const [mcpSelection, setMcpSelection] = useState<{
     actorId: string;
     name: string;
+    lanScope?: string;
   }>();
+  const mcpClient =
+    mcpSelection?.lanScope === lanFollowScope ? mcpSelection : undefined;
+  const keepLanFollow =
+    mcpSelection?.lanScope !== undefined &&
+    (!host.connection || mcpSelection.lanScope === lanFollowScope);
   const [lastFollowedActivity, setLastFollowedActivity] = useState<string>();
   const [takeoverReceipt, setTakeoverReceipt] = useState<{
     scope: string;
@@ -982,7 +997,8 @@ export function WorkspaceLayout({
     ) {
       submittedLayout.current = null;
       focusRevision.current++;
-      setFollowing(false);
+      // LAN 传输换代仍要重置窗口工作。跟随偏好沿用同一已确认的 LAN 归属。
+      if (!keepLanFollow) setFollowing(false);
       setDeviceChoice(undefined);
       setViewModes({});
       setConnectionConfigurations({});
@@ -1165,6 +1181,7 @@ export function WorkspaceLayout({
     setSavedDrafts,
     initialDrafts.unconnected,
     existingLocalConnection,
+    keepLanFollow,
     restoreWorkspaceViews,
     draftScopeKey,
   ]);
@@ -1178,7 +1195,6 @@ export function WorkspaceLayout({
   ]);
   // A CAS revision invalidates displayed bytes, not ownership of an ongoing capture.
   const captureScope = JSON.stringify([captureOwnerScope, workspaceRevision]);
-  const lanConnection = host.connection?.lanRoute ? host.connection : undefined;
   const [sharedRecordings, setSharedRecordings] = useState<{
     generation: string;
     returnFocus: HTMLButtonElement | null;
@@ -3529,7 +3545,11 @@ export function WorkspaceLayout({
                           .at(-2)?.activityId
                       : undefined,
                   );
-                  setMcpClient(client);
+                  setMcpSelection(
+                    client
+                      ? { ...client, lanScope: lanFollowScope }
+                      : undefined,
+                  );
                   setFollowing(true);
                 }}
                 canLocateQuery={(activity) =>

@@ -116,6 +116,7 @@ export type WorkbenchFixture = {
   finishLanRecording: () => void;
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
+  setSharedConnectionAvailable: (available: boolean) => number;
   emitFileProtocolCompletion: (
     id: string,
     actionId: string,
@@ -923,6 +924,7 @@ export async function seedWorkbenchFixture(
       target.sessionEpoch === replayScope?.target.sessionEpoch;
     let remoteAttachment: DesktopAttachment | undefined;
     let remoteGeneration = 1;
+    let remoteReachable = true;
     let lanReplayOperation: Operation | undefined;
     const replayRequestGeneration = () =>
       lanOwner ? remoteAttachment?.generation : hostAttachment.generation;
@@ -1278,6 +1280,40 @@ export async function seedWorkbenchFixture(
         };
         fileProtocolCompletions.set(operationId, completed);
         return broadcastOperation(completed);
+      },
+      setSharedConnectionAvailable(available) {
+        if (!remoteAttachment || available === remoteReachable) return 0;
+        remoteReachable = available;
+        if (available) {
+          remoteAttachment = {
+            ...remoteAttachment,
+            generation: String(++remoteGeneration),
+          };
+          return 0;
+        }
+        let delivered = 0;
+        for (const entry of stateChannels.values()) {
+          if (entry.scopeId !== sharedActivityScope.scopeId) continue;
+          const callback = callbacks.get(entry.callback);
+          if (!callback) continue;
+          callback({
+            message: {
+              channel: "state",
+              requestId: entry.requestId,
+              body: {
+                type: "error",
+                error: {
+                  code: "UNAUTHENTICATED",
+                  message: "Local Host connection is closed",
+                  retryable: false,
+                },
+              },
+            },
+            index: entry.index++,
+          });
+          delivered++;
+        }
+        return delivered;
       },
       emitSharedActivity(items) {
         if (!remoteAttachment) return 0;
@@ -2075,7 +2111,15 @@ export async function seedWorkbenchFixture(
             case "plugin:app|tauri_version":
               return "2.0.0";
             case "host_attachment":
-              if (remoteAttachment) return remoteAttachment;
+              if (remoteAttachment) {
+                if (!remoteReachable)
+                  throw {
+                    code: "LAN_CONNECTION_UNAVAILABLE",
+                    message: "The paired Host cannot be reached",
+                    retryable: true,
+                  };
+                return remoteAttachment;
+              }
             // falls through to the local attachment when there is no selected route
             case "host_local_attachment":
               fixture.attachmentCalls++;

@@ -22,16 +22,24 @@ import { spawnOwned, stopOwned, waitOwned } from "./process.mjs";
 const [hostPath, cliPath, mcpPath, outputPath, mode, scopeInput, ...extra] =
   process.argv.slice(2);
 const scopedHost = mode === "--link-local" && linkLocalHost(scopeInput);
+const serialPort =
+  mode === "--serial-loopback" &&
+  process.platform === "win32" &&
+  /^COM[1-9][0-9]*$/u.test(scopeInput ?? "")
+    ? scopeInput
+    : undefined;
+const dualRoles = Boolean(scopedHost || mode === "--loopback-roles");
 assert.ok(
   hostPath &&
     cliPath &&
     mcpPath &&
     outputPath &&
     (scopedHost ||
+      serialPort ||
       (scopeInput === undefined &&
         (mode === undefined || mode === "--loopback-roles"))) &&
     extra.length === 0,
-  "Usage: node e2e/lan-route.mjs <Host> <CLI> <MCP> <new evidence directory> [--loopback-roles | --link-local <fe80::address%interface-index>]",
+  "Usage: node e2e/lan-route.mjs <Host> <CLI> <MCP> <new evidence directory> [--loopback-roles | --link-local <fe80::address%interface-index> | --serial-loopback <COMn>]",
 );
 const host = resolve(hostPath);
 const cli = resolve(cliPath);
@@ -218,7 +226,7 @@ async function discovery(role) {
   );
 }
 
-async function openVirtualSession(role, peer) {
+async function openSession(role, peer, loopbackPort) {
   const host = hostTarget(peer.hostId);
   await grant(
     role,
@@ -228,7 +236,20 @@ async function openVirtualSession(role, peer) {
   );
   const context = join(root, role + "-context.json");
   const attachment = await run(role, ["context", "--out", context]);
-  const device = { ...host, kind: "device", id: "virtual:echo" };
+  let deviceId = "virtual:echo";
+  if (loopbackPort) {
+    const { devices } = await query(role, "device.refresh", host, {});
+    const matches = devices.filter(
+      ({ systemName }) => systemName === loopbackPort,
+    );
+    assert.equal(
+      matches.length,
+      1,
+      `Expected exactly one detected port ${loopbackPort}`,
+    );
+    deviceId = matches[0].deviceId;
+  }
+  const device = { ...host, kind: "device", id: deviceId };
   const { serialConfiguration } = JSON.parse(
     await readFile(
       new URL(
@@ -238,11 +259,21 @@ async function openVirtualSession(role, peer) {
       "utf8",
     ),
   );
+  const configuration = loopbackPort
+    ? {
+        ...serialConfiguration,
+        baudRate: "115200",
+        dataBits: "8",
+        parity: "none",
+        stopBits: "one",
+        flowControl: "none",
+      }
+    : serialConfiguration;
   const open = await invoke(
     role,
     "device.open",
     device,
-    { configuration: serialConfiguration },
+    { configuration },
     context,
     randomUUID(),
   );
@@ -296,7 +327,7 @@ async function verifyRawTransfer({
       assert.deepEqual(rx, bytes);
       return page;
     }
-  }, "Wait for the actual TX receipt and Virtual Echo RX");
+  }, "Wait for the actual TX receipt and loopback RX");
 
   assert.equal(complete.hasMore, false);
   assert.ok(complete.events.length > 1);
@@ -390,7 +421,7 @@ async function verifyLocalRoles() {
     );
     assert.equal(ready.pid, owned.child.pid);
     const peer = (await run(role, ["lan", "status"])).result.localPeer;
-    const { attachment, session } = await openVirtualSession(role, peer);
+    const { attachment, session } = await openSession(role, peer);
     assert.equal(peer.hostId, ready.hostId);
     assert.equal(attachment.instanceEpoch, ready.instanceEpoch);
     hosts[role] = { peer, attachment, session };
@@ -599,9 +630,30 @@ async function verifyApplicationRoute() {
   assert.notEqual(evidence.pids.caller, evidence.pids.owner);
   assert.notEqual(caller.hostId, owner.hostId);
   const ownerHost = hostTarget(owner.hostId);
-  const { session } = await openVirtualSession("owner", owner);
+  const { session } = await openSession("owner", owner, serialPort);
   const { sessionId, sessionEpoch } = session;
   const read = rawPage(session);
+  if (serialPort) {
+    const opened = await query("owner", "session.get", session, {});
+    assert.equal(opened.state, "open");
+    assert.deepEqual(
+      {
+        baudRate: opened.configuration.baudRate,
+        dataBits: opened.configuration.dataBits,
+        stopBits: opened.configuration.stopBits,
+        parity: opened.configuration.parity,
+        flowControl: opened.configuration.flowControl,
+      },
+      {
+        baudRate: "115200",
+        dataBits: "8",
+        stopBits: "one",
+        parity: "none",
+        flowControl: "none",
+      },
+    );
+    evidence.serialLoopback = { port: serialPort, session: opened };
+  }
   const { address } = (await run("owner", ["lan", "enable", "127.0.0.1:0"]))
     .result.listener;
   await run("owner", [
@@ -753,8 +805,89 @@ async function verifyApplicationRoute() {
     ],
     "PERMISSION_DENIED",
   );
+  const retainedMcpTx = () =>
+    assistant.call("swb_operation_x2E_get", ownerHost, {
+      operationId: mcpTx.operationId,
+    });
+  const retryMcpTx = (bytesBase64) =>
+    assistant.call(
+      "swb_session_x2E_tx",
+      session,
+      { bytesBase64, writeWaitMs: "1000" },
+      { requestId },
+    );
+  const mcpRaw = await until(async () => {
+    const page = await query("owner", "stream.read", session, read);
+    const receipt = page.events.find(
+      ({ kind, payload }) =>
+        kind === "tx" && payload.operationId === mcpTx.operationId,
+    );
+    const receives = Buffer.concat(
+      page.events
+        .filter(({ kind }) => kind === "rx")
+        .map(({ payload }) => Buffer.from(payload.bytesBase64, "base64")),
+    );
+    if (
+      !receipt ||
+      !receives.equals(Buffer.concat([payload, Buffer.from("Z")]))
+    )
+      return;
+    assert.deepEqual(receipt.payload, mcpTerminal.result.value);
+    return page;
+  }, "Wait for the named MCP write and its single echo");
+  assert.deepEqual((await retainedMcpTx()).operation, mcpTerminal);
+  assert.equal((await retryMcpTx("Wg==")).operationId, mcpTx.operationId);
+  assert.equal(
+    (await run("owner", ["lan", "disable"])).result.listener.kind,
+    "disabled",
+  );
+  await until(async () => {
+    try {
+      await retainedMcpTx();
+    } catch (error) {
+      return [
+        "UNAUTHENTICATED",
+        "LAN_UNAVAILABLE",
+        "LAN_CONNECTION_UNAVAILABLE",
+      ].includes(error.code);
+    }
+  }, "The existing MCP transport must observe the closed LAN connection");
+  assert.deepEqual(
+    (await run("owner", ["lan", "enable", address])).result.listener,
+    {
+      kind: "listening",
+      address,
+    },
+  );
+  // 保持同一个 MCP 进程和 requestId，让它通过正常工具调用重新附着。
+  const rejoined = (await retainedMcpTx()).operation;
+  assert.deepEqual(rejoined, mcpTerminal);
+  assert.equal((await retryMcpTx("Wg==")).operationId, mcpTx.operationId);
+  await assert.rejects(() => retryMcpTx("pQ=="), { code: "REQUEST_CONFLICT" });
+  assert.deepEqual(
+    await query(
+      "owner",
+      "stream.read",
+      session,
+      rawPage(session, mcpRaw.nextEventSeq),
+    ),
+    { events: [], nextEventSeq: mcpRaw.nextEventSeq, hasMore: false },
+  );
+  const restoredActivity = await query(
+    "caller",
+    "state.snapshot",
+    session,
+    { scopeId: activityScope },
+    route,
+  );
+  assert.deepEqual(
+    restoredActivity.state.items.filter(
+      ({ requestId: id }) => id === requestId,
+    ),
+    [activity],
+  );
   const beforeConfigure = await assistant.call("swb_session_x2E_get", session);
-  const baudRate = "19200";
+  const baudRate = serialPort ? "115200" : "19200";
   const configuration = await assistant.call(
     "swb_session_x2E_configure",
     session,
@@ -826,6 +959,14 @@ async function verifyApplicationRoute() {
       activity: assistantName,
       observedOverSharedSession: true,
       hostWideActivityDenied: true,
+      recovery: {
+        operation: rejoined,
+        duplicateKeptOriginal: true,
+        conflictingRequestDenied: true,
+        rawCursor: mcpRaw.nextEventSeq,
+        extraRawEvents: 0,
+        activityRetained: true,
+      },
       configuredBaudRate: baudRate,
       configurationOperationId: configuration.operationId,
     },
@@ -834,9 +975,14 @@ async function verifyApplicationRoute() {
     callerUnpairClosedMcp: true,
     ownerSessionPreserved: true,
   });
+  if (evidence.serialLoopback) {
+    evidence.serialLoopback.ownerRaw = mcpRaw;
+    evidence.serialLoopback.txBytesHex = [payload.toString("hex"), "5a"];
+    evidence.serialLoopback.bothHostProcessesOnSameComputer = true;
+  }
 }
 try {
-  if (mode !== undefined) await verifyLocalRoles();
+  if (dualRoles) await verifyLocalRoles();
   else await verifyApplicationRoute();
 } catch (error) {
   failures.push(error);
@@ -851,7 +997,7 @@ try {
   evidence.stopped = {};
   for (const role of Object.keys(profiles)) {
     const owned = ownedHosts[role];
-    if (mode !== undefined && !owned) continue;
+    if (dualRoles && !owned) continue;
     try {
       evidence.stopped[role] = (await run(role, ["host", "stop"])).stopped;
       assert.equal(evidence.stopped[role], true);
