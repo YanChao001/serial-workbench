@@ -387,4 +387,4 @@
 <!-- prettier-ignore -->
 | 需求 | 账本（软件 / 硬件 / 发行） | 代码核对 | 所见与待验 | 入口或对照 |
 | --- | --- | --- | --- | --- |
-| `LAN-01` 两台电脑间像本地一样使用共享串口 | 待补齐 [#52](https://github.com/YanChao001/serial-workbench/pull/52) [#57](https://github.com/YanChao001/serial-workbench/pull/57) / 未启动 / 未启动 | 已有主要入口 | 双 Host 共享连接与控制权有入口及历史证据。待两个物理主机、真实串口及重连的本轮验收。 | [lan_route.rs](../crates/host/src/ipc/lan_route.rs) · [rpc_client.rs](../crates/host/src/lan/rpc_client.rs) · [lan-workbench.tsx](../src/features/lan/lan-workbench.tsx) |
+| `LAN-01` 两台电脑间像本地一样使用共享串口 | 待补齐 [#52](https://github.com/YanChao001/serial-workbench/pull/52) [#57](https://github.com/YanChao001/serial-workbench/pull/57) [#195](https://github.com/YanChao001/serial-workbench/pull/195) / 阻塞 / 阻塞 | 已有主要入口 | Windows 双 Host 已验证固定版录制与撤权。工作台授权和打开、远端录制、跨平台及物理双机继续验收。 | [lan_route.rs](../crates/host/src/ipc/lan_route.rs) · [rpc_client.rs](../crates/host/src/lan/rpc_client.rs) · [lan-workbench.tsx](../src/features/lan/lan-workbench.tsx) |
