@@ -60,6 +60,8 @@ macOS arm64 和 Intel x64 各通过 14 次 AppKit 系统对话框操作，覆盖
 
 LOG-09 候选 `499dced6` 在 Windows x64、Linux x64、macOS ARM64 和 macOS Intel 的隔离桌面通过原生软件验收。被动档案保持只读，模拟在错误字节后保持匹配位置并返回录制第 3 条，关闭后 Virtual Echo 无新增 Raw 事件。四个目标的录制索引与事件卷摘要一致，原目录保全。独立接线设备、已知且获准的请求响应和测试时段待确认。待取得正式签名安装包后复验。 [交付 PR #190](https://github.com/YanChao001/serial-workbench/pull/190) · [原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433/artifacts/15669128513) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433/artifacts/15669363169) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433/artifacts/15669364613) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433/artifacts/15669488830)
 
+LOG-14 已在 Windows 的主线基线 `8177f107` 复验 9 项 Host 测试和 16 项无头 Chromium 场景。下一步用独立桌面的系统目录选择器、真实 Host、Virtual Echo Raw 记录和任务收据覆盖工作台确认流程。 [发送式回放专项](./acceptance.md#发送式回放保护log-14)
+
 账本的 `in-progress` 用于统计未完成验收的纳入项。排期时逐项记录是**待实现**、**待软件复验**，还是**待外部条件**，并写明已有证据、当前阻塞和可恢复的下一步。真实硬件和发行各自登记适用性；首次安排验收时核对不适用项。局部验收、跨平台通过与正式发行分别引用实际收据。
 
 ### 首发范围与平台决策

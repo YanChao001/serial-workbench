@@ -14,7 +14,7 @@ export function rawRxBytes({ events }) {
 export function checkGlobalSendRaw(page, bytes) {
   const tx = page.events.filter(({ kind }) => kind === "tx");
   const intents = page.events.filter(({ kind }) => kind === "tx_intent");
-  assert.equal(tx.length, 1, "One shortcut press must produce one TX");
+  assert.equal(tx.length, 1, "One confirmed send must produce one TX");
   assert.equal(intents.length, 1);
   assert.equal(tx[0].payload.operationId, intents[0].payload.operationId);
   assert.equal(tx[0].payload.outcome, "accepted");

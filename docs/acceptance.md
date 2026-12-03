@@ -837,6 +837,8 @@ macOS 候选 `0ddd1e80fc77e9f4d04261554ce5bbab1ed22a3b` 在两种架构各通过
 
 用 `pnpm test:ui e2e/browser/replay-transmit.spec.ts e2e/browser/replay-layout.spec.ts e2e/browser/capture-tail.spec.ts e2e/browser/broadcast-send.spec.ts --workers=1` 检查宽窄窗口、菜单按钮命中、范围和速率更新、源与目标权限变化、确认、关闭回放工具后在任务页查询和重开后恢复回执。独立环境进一步用接线设备和对应捕获样本核对实际方向、分段、限速、取消和换代，再按适用平台和正式安装候选取证。 [工作台草稿](./ui-design.md#发送式回放草稿log-14)
 
+独立桌面按 [持续集成](./testing.md#持续集成) 运行 `replay-transmit` 原生预检。使用系统目录选择器取消后再选择封存的「示例录制」，核对直接的实时目标、TX 字节 `01 02 03` 和原录制第 1 条。变更速率后应清除旧预览，重新预览后才可确认。用独立 Raw 查询取证确认前零事件、确认后一次 TX 和相同 RX，复算源目录摘要，并从任务列表和重新打开的工具取回同一终态。收据为 `native-replay-transmit.json`。
+
 ### 录制内搜索（LOG-10）
 
 回放搜索读层运行 `cargo test --locked -p serial-workbench-host --lib capture::replay::search::tests -- --test-threads=1`。由真实录制写入器生成可校验的卷及索引，核对跨页、重叠命中、跨源隔离、方向、缺口、配置修订和报文分片。密集命中跨页时，同一记录按字节偏移续查。通过阻断页末权限检查确认本页结果未提交，复查时从原偏移继续。已打开的回放游标保持在原位置，重开后用新搜索游标验证同样的命中。
