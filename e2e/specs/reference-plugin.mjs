@@ -112,13 +112,12 @@ export async function installPlugin(fixture, selectFile = click) {
 }
 
 export async function trustAndEnablePlugin() {
-  await click(button("Trust this plugin"));
-  await byText(
-    "*",
-    "Read serial data",
-    "//*[@role='dialog']",
-  ).waitForDisplayed();
-  await click(dialogButton("Trust this plugin"));
+  const trust = "Trust this plugin";
+  await click(button(trust));
+  const confirmation = `//*[@role='dialog' and .//*[@data-slot='dialog-title' and normalize-space()=${JSON.stringify(trust)}]]`;
+  await byText("*", "Read serial data", confirmation).waitForDisplayed();
+  await click(byText("button", trust, confirmation));
+  await $(confirmation).waitForDisplayed({ reverse: true });
   await click(button("Enable"));
   await button("Open plugin").waitForEnabled();
 }
