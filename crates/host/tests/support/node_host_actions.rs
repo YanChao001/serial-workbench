@@ -11,6 +11,7 @@ use serial_workbench_host::{
     Host,
     clock::SystemClock,
     ipc::HostServer,
+    node_packages::{InstalledNodePackage, NodePackageInstaller},
     node_runtime::{NodeRuntimeLimits, verify_node_runtime},
 };
 use sha2::{Digest as _, Sha256};
@@ -273,18 +274,26 @@ impl Fixture {
         } else {
             "host-windows-bundled-transport-"
         });
-        if provision_bundled {
+        let bundled = if provision_bundled {
             let server = HostServer::bind(dir.path()).await.unwrap();
+            let store = server.store();
             let config =
                 serial_workbench_ipc::startup_config::resolve(Some(dir.path().to_path_buf()))
                     .unwrap();
-            Host::with_startup_config(server.store(), server.auth(), config.snapshot())
+            Host::with_startup_config(store.clone(), server.auth(), config.snapshot())
                 .await
                 .unwrap()
                 .shutdown()
                 .await
                 .unwrap();
-        }
+            Some(
+                NodePackageInstaller::read_snapshot(&store)
+                    .unwrap()
+                    .packages,
+            )
+        } else {
+            None
+        };
         let mut server = HostServer::bind(dir.path()).await.unwrap();
         let store = server.store();
         let auth = server.auth();
@@ -351,7 +360,7 @@ impl Fixture {
             },
         )
         .unwrap();
-        Self {
+        let fixture = Self {
             host,
             client,
             user,
@@ -360,8 +369,57 @@ impl Fixture {
             target,
             archive: Digest::try_from("0".repeat(64).as_str()).unwrap(),
             dir,
+        };
+        if let Some(bundled) = bundled {
+            fixture.wait_for_bundled_registration(&bundled).await;
         }
+        fixture
     }
+
+    async fn wait_for_bundled_registration(&self, packages: &[InstalledNodePackage]) {
+        assert!(
+            !packages.is_empty(),
+            "Startup did not provision bundled packages"
+        );
+        // 就绪探针只读，允许目录在首启注册过程中切换版本。
+        tokio::time::timeout(Duration::from_secs(30), async {
+            for package in packages {
+                let id = &package.manifest.id;
+                loop {
+                    let query = self.query_call(
+                        &self.user,
+                        &self.target,
+                        "node.packages.runtime",
+                        json!({ "id": id }),
+                    );
+                    match self.user.request(RpcRequest::Query(query)).await.unwrap() {
+                        RpcReply::Success { result, .. } => {
+                            let RpcResult::Query(QueryResult::NodePackageRuntime(status)) = *result
+                            else {
+                                panic!("Expected bundled package runtime for {}", id.as_str());
+                            };
+                            assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
+                            if status.phase == NodePackageRuntimePhase::Active {
+                                assert_eq!(
+                                    status.archive_sha256.as_ref(),
+                                    Some(&package.archive_sha256)
+                                );
+                                break;
+                            }
+                        }
+                        RpcReply::Failure { error, .. } if error.code == "CATALOG_CHANGED" => {}
+                        other => {
+                            panic!("Cannot inspect bundled package {}: {other:?}", id.as_str())
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+            }
+        })
+        .await
+        .expect("Bundled packages did not register after startup");
+    }
+
     pub(crate) async fn approve_test_source(&self) {
         let key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
         let key_digest = Digest::try_from(format!("{:x}", Sha256::digest(key)).as_str()).unwrap();

@@ -160,31 +160,25 @@ async fn native_node_dynamic_uart_waveform_uses_the_bundled_archive_on_first_sta
     ))
     .unwrap();
     let digest = Digest::try_from(descriptor["archiveSha256"].as_str().unwrap()).unwrap();
-    timeout(Duration::from_secs(30), async {
-        loop {
-            let QueryResult::Catalog(page) = fixture
-                .query(
-                    &fixture.client,
-                    &fixture.target,
-                    "catalog.list",
-                    json!({"pageSize":"100"}),
-                )
-                .await
-            else {
-                panic!("Expected the Host action catalog");
-            };
-            if [BUILTIN_INSPECT, BUILTIN_DECODE].iter().all(|action| {
-                page.items
-                    .iter()
-                    .any(|item| item.action_id.as_str() == *action)
-            }) {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .expect("Bundled UART waveform actions did not register after startup");
+    let QueryResult::Catalog(page) = fixture
+        .query(
+            &fixture.client,
+            &fixture.target,
+            "catalog.list",
+            json!({"pageSize":"100"}),
+        )
+        .await
+    else {
+        panic!("Expected the Host action catalog");
+    };
+    for action in [BUILTIN_INSPECT, BUILTIN_DECODE] {
+        assert!(
+            page.items
+                .iter()
+                .any(|item| item.action_id.as_str() == action),
+            "Bundled UART waveform action {action} is missing from the catalog"
+        );
+    }
     check_waveforms(
         &fixture,
         BUILTIN_INSPECT,

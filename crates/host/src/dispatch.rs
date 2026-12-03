@@ -4028,23 +4028,13 @@ mod tests {
         let check = tokio::spawn({
             let host = host.clone();
             async move {
-                let catalog = &host.inner.registry.runtime;
-                let mut updates = catalog.subscribe();
-                let packages = ["swb.builtin.tcp", "swb.builtin.automation"].map(|id| NodePackageId::try_from(id).unwrap());
-                timeout(Duration::from_secs(30), async {
-                    loop {
-                        let mut active = true;
-                        for package in &packages {
-                            let status = catalog.status(package).unwrap();
-                            assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
-                            active &= status.phase == NodePackageRuntimePhase::Active;
-                        }
-                        if active { break; }
-                        updates.changed().await.unwrap();
-                    }
-                })
-                .await
-                .unwrap();
+                let statuses = wait_for_product_registration(&host)
+                    .await
+                    .expect("bundled packages reached a terminal registration phase");
+                assert!(
+                    statuses.iter().all(|status| status.phase == NodePackageRuntimePhase::Active),
+                    "{statuses:?}"
+                );
 
                 let devices = host.inner.device_runtime.as_ref().unwrap().refresh().await.unwrap();
                 let tcp = devices

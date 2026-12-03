@@ -88,31 +88,23 @@ async fn native_node_dynamic_protocol_learning_loads_bundled_action_from_empty_p
     ))
     .unwrap();
     let digest = Digest::try_from(descriptor["archiveSha256"].as_str().unwrap()).unwrap();
-    timeout(Duration::from_secs(30), async {
-        loop {
-            let QueryResult::Catalog(page) = fixture
-                .query(
-                    &fixture.client,
-                    &fixture.target,
-                    "catalog.list",
-                    json!({"pageSize":"100"}),
-                )
-                .await
-            else {
-                panic!("Expected the Host action catalog");
-            };
-            if page
-                .items
-                .iter()
-                .any(|item| item.action_id.as_str() == BUILTIN_ACTION)
-            {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .expect("Bundled protocol learning did not register after startup");
+    let QueryResult::Catalog(page) = fixture
+        .query(
+            &fixture.client,
+            &fixture.target,
+            "catalog.list",
+            json!({"pageSize":"100"}),
+        )
+        .await
+    else {
+        panic!("Expected the Host action catalog");
+    };
+    assert!(
+        page.items
+            .iter()
+            .any(|item| item.action_id.as_str() == BUILTIN_ACTION),
+        "Bundled protocol learning action is missing from the catalog"
+    );
     verify_report(
         &fixture,
         BUILTIN_ACTION,
