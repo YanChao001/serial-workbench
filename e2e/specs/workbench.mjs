@@ -26,6 +26,30 @@ import {
 
 const execute = promisify(execFile);
 
+export async function openWorkspaceMenuItem(name) {
+  const selector = "button[aria-label='Workspace menu']";
+  const trigger = $(selector);
+  await trigger.waitForEnabled();
+  // WebKit 的程序化点击不保证聚焦按钮。先定位键盘焦点，再走菜单的按键入口。
+  await browser.execute(
+    (selector) => document.querySelector(selector).focus(),
+    selector,
+  );
+  await browser.waitUntil(() => trigger.isFocused(), {
+    timeoutMsg: "The workspace menu trigger did not receive keyboard focus",
+  });
+  await browser.keys(Key.ArrowDown);
+  await browser.waitUntil(
+    async () => (await trigger.getAttribute("aria-expanded")) === "true",
+    { timeoutMsg: "The focused workspace menu did not open" },
+  );
+  const item = await $(
+    "//*[@role='menuitem'][normalize-space()='" + name + "']",
+  );
+  await item.waitForDisplayed();
+  return item;
+}
+
 export async function openTool(name) {
   const direct = await $(
     ".workbench-connection button[aria-label=" + JSON.stringify(name) + "]",
@@ -34,26 +58,7 @@ export async function openTool(name) {
     await direct.waitForEnabled();
     await direct.click();
   } else {
-    const selector = "button[aria-label='Workspace menu']";
-    const trigger = $(selector);
-    await trigger.waitForEnabled();
-    // WebKit 的程序化点击不保证聚焦按钮。先定位键盘焦点，再走菜单的按键入口。
-    await browser.execute(
-      (selector) => document.querySelector(selector).focus(),
-      selector,
-    );
-    await browser.waitUntil(() => trigger.isFocused(), {
-      timeoutMsg: "The workspace menu trigger did not receive keyboard focus",
-    });
-    await browser.keys(Key.ArrowDown);
-    await browser.waitUntil(
-      async () => (await trigger.getAttribute("aria-expanded")) === "true",
-      { timeoutMsg: "The focused workspace menu did not open" },
-    );
-    const item = await $(
-      "//*[@role='menuitem'][normalize-space()='" + name + "']",
-    );
-    await item.waitForDisplayed();
+    const item = await openWorkspaceMenuItem(name);
     await item.click();
   }
   await $("[role=dialog]").waitForDisplayed();

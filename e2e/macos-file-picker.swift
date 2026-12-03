@@ -375,11 +375,13 @@ struct MacFilePicker {
             throw PickerError("macOS session lacks native input access. Accessibility: \(trusted), event posting: \(post)")
         }
         if args == ["--check"] { return ["accessibility": trusted, "eventPosting": post] }
-        guard env["STARTER_E2E_PHASE"] == "offline-fixture",
+        let phase = env["STARTER_E2E_PHASE"]
+        guard phase == "offline-fixture" || phase == "recorded-peer",
               args.count == 3 || args.count == 4,
               let pid = pid_t(args[0]), pid > 0,
               String(pid) == env["STARTER_E2E_APP_PID"],
               ["Open", "OpenForSave", "Folder", "Save", "Replace", "Cancel"].contains(args[1]),
+              phase != "recorded-peer" || ["Folder", "Cancel"].contains(args[1]),
               (args[1] == "Cancel" ? args[2].isEmpty : args[2].hasPrefix("/")),
               (["Save", "Replace"].contains(args[1])) == (args.count == 4) else {
             throw PickerError("Expected the suite phase, application PID, picker action and an absolute fixture path")

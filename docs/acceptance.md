@@ -781,6 +781,10 @@ Host 专项用 `cargo test --locked -p serial-workbench-host --lib recorded_peer
 
 独立环境用已接线设备录制已知请求和响应，记录原始 TX/RX、来源序号和实际对端日志。断开真实设备后，从原生文件选取打开两种模式，重现同样的请求和响应。各适用平台保留原生工作台收据。正式签名安装包在独立环境复验同一封存录制的打开、交互、关闭和普通会话隔离。 [工作台草稿](./ui-design.md#录制交互模拟草稿log-09)
 
+软件定向预检选择 `native_preflight=true`、`desktop_e2e=false` 和 `native_preflight_target=recorded-peer`，一次运行四个桌面目标。用 Host 写入器封存「示例录制」，由真实系统目录选择器分别打开被动回放和模拟对端。核对被动读取三条记录、取消时保留回放、分段输入 `01` 后错误字节 `FF` 的定位及重试，再以 `02 03` 读回录制第 3 条的 `4F 4B 0A`。关闭模拟后核对已打开的 Virtual Echo 无新增 Raw 事件，并复算源目录内的文件摘要。产物 `native-recorded-peer.json` 的候选和架构与作业对应。独立物理对端和正式签名安装按前述场景取证。
+
+候选 `499dced6` 的四目标原生软件收据已独立核对。各目标三次原生选择操作均回到原窗口，模拟结果和原始录制摘要一致。独立接线设备、已知且获准的请求响应和测试时段待确认。待取得正式签名安装包。 [原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433/artifacts/15669128513) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433/artifacts/15669363169) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433/artifacts/15669364613) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47001525433/artifacts/15669488830)
+
 ### 离线录制夹具（AUTO-19）
 
 CLI 专项构建并运行同一候选的相邻 Host 与 CLI。使用独立给定的两轮请求和四条 RX 记录封存合成录制。测试进程转发验证通过的虚拟输入并逐条比较独立期望，核对中文相对路径、无配置目录副作用、原子导出、重复运行相同 JSON、不同种子导致的已知时钟差，以及错误路径、请求偏移和录制序号。
