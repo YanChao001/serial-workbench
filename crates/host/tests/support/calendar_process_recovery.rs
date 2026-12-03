@@ -223,12 +223,32 @@ async fn automation_runtime(client: &HostClient) -> Digest {
     .expect("Signed automation did not become active")
 }
 
-async fn open_echo(client: &HostClient) -> (Target, U64) {
+async fn open_loopback(client: &HostClient, physical_port: Option<&str>) -> (Target, U64) {
+    let mut configuration = SerialConfiguration::default();
+    let device_id = if let Some(port) = physical_port {
+        let request = super::query(client, "device.refresh");
+        let RpcResult::Query(QueryResult::Devices(devices)) =
+            checked(client.request(RpcRequest::Query(request)).await.unwrap())
+        else {
+            panic!("Missing serial device list");
+        };
+        // 总目录也包含插件。设备打开操作会独立核验原生串口的枚举状态。
+        let mut ports = devices.devices.into_iter().filter(|device| {
+            device.system_name == port
+                && device.fingerprint.transport == DeviceTransportKind::Serial
+        });
+        let device = ports.next().expect("Approved COM port is absent");
+        assert!(ports.next().is_none(), "COM port is ambiguous");
+        configuration.baud_rate = PositiveU64::try_from(U64::from(115_200)).unwrap();
+        device.device_id
+    } else {
+        id("virtual:echo")
+    };
     let accepted = invoke(
         client,
-        target(client, "device", id("virtual:echo")),
+        target(client, "device", device_id.clone()),
         "device.open",
-        json!({"configuration":SerialConfiguration::default()}),
+        json!({"configuration":configuration}),
     )
     .await;
     let opened = wait_operation(client, &accepted.operation_id, |op| op.state.is_terminal()).await;
@@ -239,16 +259,25 @@ async fn open_echo(client: &HostClient) -> (Target, U64) {
         opened.error
     );
     let Some(ActionResult::Opened(session)) = opened.result else {
-        panic!("Missing Virtual Echo session");
+        panic!("Missing loopback session");
     };
-    (
-        Target {
-            session_id: Some(session.session_id.clone()),
-            session_epoch: Some(session.session_epoch),
-            ..target(client, "session", session.session_id)
-        },
-        session.revision,
-    )
+    let session_target = Target {
+        session_id: Some(session.session_id.clone()),
+        session_epoch: Some(session.session_epoch),
+        ..target(client, "session", session.session_id)
+    };
+    if physical_port.is_some() {
+        let query = scoped_query(client, session_target.clone(), "session.get", json!({}));
+        let RpcResult::Query(QueryResult::Session(actual)) =
+            checked(client.request(RpcRequest::Query(query)).await.unwrap())
+        else {
+            panic!("Missing physical session snapshot");
+        };
+        assert_eq!(actual.state, SessionState::Open);
+        assert_eq!(actual.device_id, device_id);
+        assert_eq!(actual.configuration, configuration);
+    }
+    (session_target, session.revision)
 }
 
 async fn schedule(
@@ -271,9 +300,8 @@ async fn schedule(
     .await
 }
 
-async fn raw_io(client: &HostClient, session: &Target) -> (Vec<TxReceipt>, Vec<u8>) {
-    let raw = client.connect_raw().await.unwrap();
-    let request = RpcRequest::StreamRead(scoped_query(
+fn raw_read_request(client: &HostClient, session: &Target) -> RpcRequest {
+    RpcRequest::StreamRead(scoped_query(
         client,
         session.clone(),
         "stream.read",
@@ -281,14 +309,24 @@ async fn raw_io(client: &HostClient, session: &Target) -> (Vec<TxReceipt>, Vec<u
             "sessionId":session.id,"sessionEpoch":session.session_epoch,
             "startEventSeq":"1","maxEvents":"100","maxBytes":"262144",
         }),
-    ));
+    ))
+}
+
+async fn raw_events(client: &HostClient, session: &Target) -> Vec<RawEvent> {
+    let raw = client.connect_raw().await.unwrap();
+    let request = raw_read_request(client, session);
     let RpcResult::StreamRead(page) = checked(raw.request(request).await.unwrap()) else {
-        panic!("Missing Virtual Echo raw evidence");
+        panic!("Missing loopback raw evidence");
     };
     assert!(!page.has_more);
+    raw.close().await.unwrap();
+    page.events
+}
+
+async fn raw_io(client: &HostClient, session: &Target) -> (Vec<TxReceipt>, Vec<u8>) {
     let mut tx = Vec::new();
     let mut rx = Vec::new();
-    for event in page.events {
+    for event in raw_events(client, session).await {
         match event.payload {
             RawPayload::Tx(bytes) => {
                 tx.push(*bytes);
@@ -373,12 +411,30 @@ async fn wait_echo(actor: &HostClient, session: &Target, fresh_bytes: &[u8]) {
         }
     })
     .await
-    .expect("Fresh signed schedule produced exactly one matched Virtual Echo round trip");
+    .expect("Expected one exact loopback round trip");
 }
 
 #[tokio::test]
 #[ignore = "Requires a prepared production Host layout and an isolated headless environment"]
 async fn signed_calendar_does_not_replay_after_host_process_loss() {
+    check_host_process_loss(None).await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "Requires an approved shorted Windows COM port and a prepared production Host layout"]
+async fn physical_capture_recovers_after_host_process_loss() {
+    let port = std::env::var("SWB_TEST_CRASH_LOOPBACK_PORT").expect("Approved shorted COM port");
+    assert!(
+        port.strip_prefix("COM")
+            .and_then(|number| number.parse::<u32>().ok())
+            .is_some_and(|number| number > 0),
+        "Expected an explicit Windows COM port"
+    );
+    check_host_process_loss(Some(&port)).await;
+}
+
+async fn check_host_process_loss(physical_port: Option<&str>) {
     let (executable, output) = evidence_paths();
     let profile = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let (mut first, actor, control) =
@@ -386,7 +442,7 @@ async fn signed_calendar_does_not_replay_after_host_process_loss() {
     let identity = actor.attachment().clone();
     grant_calendar_actor(&actor, &control).await;
     let bundle = automation_runtime(&actor).await;
-    let (session, revision) = open_echo(&actor).await;
+    let (session, revision) = open_loopback(&actor, physical_port).await;
     let capture =
         capture_process_recovery::prepare(&actor, &control, &session, profile.path()).await;
     let due = Utc::now() + chrono::Duration::seconds(24);
@@ -423,8 +479,28 @@ async fn signed_calendar_does_not_replay_after_host_process_loss() {
     assert!(recovered.settled_at.is_some());
     assert_eq!(recovered.child_high_watermark, 0.into());
     assert_eq!(automation_runtime(&actor).await, bundle);
-    let (new_session, new_revision) = open_echo(&actor).await;
-    assert!(new_session.session_epoch.unwrap() > session.session_epoch.unwrap());
+    let (new_session, new_revision) = open_loopback(&actor, physical_port).await;
+    if new_session.id == session.id {
+        assert_eq!(
+            new_session.session_epoch,
+            Some(session.session_epoch.unwrap().checked_next().unwrap())
+        );
+    } else {
+        assert_eq!(new_session.session_epoch, Some(1.into()));
+    }
+    let raw = actor.connect_raw().await.unwrap();
+    let reply = raw
+        .request(raw_read_request(&actor, &session))
+        .await
+        .unwrap();
+    let RpcReply::Failure { error, .. } = reply else {
+        panic!("A retired live session accepted a Raw read after restart");
+    };
+    assert!(
+        matches!(error.code.as_str(), "NOT_FOUND" | "EPOCH_MISMATCH"),
+        "{error:?}"
+    );
+    raw.close().await.unwrap();
     assert!(
         Utc::now() < due,
         "Restart and new device must be ready before the old slot"
@@ -472,13 +548,25 @@ async fn signed_calendar_does_not_replay_after_host_process_loss() {
     .await;
     assert!(exit(&mut restarted).await.success());
 
+    if physical_port.is_some() {
+        capture_process_recovery::retain_archives(&capture, &output);
+    }
     let receipt = json!({
+        "physicalLoopback":physical_port.map(|port| json!({
+            "port": port, "baudRate":"115200", "dataBits":"8",
+            "parity":"none", "stopBits":"one", "flowControl":"none",
+        })),
+        "zeroReplayBeforeExplicitSend":true,
+        "hostClosed":true,
         "hostBinarySha256":format!("{:x}", Sha256::digest(fs::read(&executable).unwrap())),
         "hostId":restored.host_id,
         "oldInstanceEpoch":identity.instance_epoch,
         "newInstanceEpoch":restored.instance_epoch,
+        "oldSessionId":session.id,
         "oldSessionEpoch":session.session_epoch,
+        "newSessionId":new_session.id,
         "newSessionEpoch":new_session.session_epoch,
+        "oldLiveRawRejected":error.code,
         "automationArchiveSha256":bundle,
         "oldOperation":recovered.operation_id,
         "oldState":recovered.state,
@@ -514,7 +602,7 @@ async fn signed_calendar_checks_reconfiguration_and_revocation_before_writing() 
     let scope = target(&actor, "host", actor.attachment().host_id.clone());
     grant_calendar_actor(&actor, &control).await;
     let bundle = automation_runtime(&actor).await;
-    let (session, revision) = open_echo(&actor).await;
+    let (session, revision) = open_loopback(&actor, None).await;
 
     let stale_due = Utc::now() + chrono::Duration::seconds(5);
     let stale = schedule(&actor, &session, revision, stale_due, b"OLD:CONFIG\n").await;

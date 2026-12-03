@@ -299,6 +299,7 @@ export async function seedWorkbenchFixture(
     batchDirectory,
     fileMetadata,
     hostStart = "ready",
+    hostIdentity,
     hostFailure,
     draftAccess = "ready",
     drafts = {},
@@ -353,6 +354,10 @@ export async function seedWorkbenchFixture(
     batchDirectory?: SelectedFileResource;
     fileMetadata?: FileMetadata;
     hostStart?: "ready" | "failed" | "pending";
+    hostIdentity?: Pick<
+      DesktopAttachment["attachment"],
+      "hostId" | "instanceEpoch"
+    >;
     hostFailure?: HostError;
     draftAccess?: "ready" | "failed" | "pending";
     drafts?: Record<string, string>;
@@ -428,8 +433,8 @@ export async function seedWorkbenchFixture(
   const attachment: DesktopAttachment = {
     generation: "1",
     attachment: {
-      hostId: "workbench-gui-host",
-      instanceEpoch: "1",
+      hostId: hostIdentity?.hostId ?? "workbench-gui-host",
+      instanceEpoch: hostIdentity?.instanceEpoch ?? "1",
       protocolVersion: "1.0",
       catalogVersion: "1",
       actorId: "workbench-gui-actor",

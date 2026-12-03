@@ -859,6 +859,23 @@ cargo test --locked -p serial-workbench-host --test capture_integrity --test cap
 
 用 `pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1` 检查工作台恢复的只读标签。即使容器校验通过，也要显示「录制未完成」并保留已验证的接收内容。覆盖权限撤销、工作区替换和晚结果，核对恢复标签未发送设备操作。桌面隔离环境用同一 profile 复验工作区首次打开、历史显示和发送前的零写入。正式签名安装候选按同一路径验收。
 
+#### Windows COM5 实机恢复
+
+准备有已验证固定 Node 资源的同源 Host 布局。将下例的 Host 路径指向该布局。COM5 必须已短接回环并允许测试写入，端口参数为 115200 8N1、无流控。每次使用新的证据目录。
+
+```powershell
+$env:SWB_TEST_CALENDAR_HOST_BIN = (Resolve-Path 'src-tauri/target/x86_64-pc-windows-msvc/release/serial-workbench-host.exe').Path
+$env:SWB_TEST_CALENDAR_CRASH_OUTPUT = Join-Path (Get-Location).Path '.cache/sess06-com5-new'
+$env:SWB_TEST_CRASH_LOOPBACK_PORT = 'COM5'
+cargo test --locked -p serial-workbench-host --test startup_main calendar_process_recovery::physical_capture_recovers_after_host_process_loss -- --ignored --exact --test-threads=1 --nocapture
+$env:SWB_TEST_SESSION_CRASH_RECEIPT = Join-Path $env:SWB_TEST_CALENDAR_CRASH_OUTPUT 'receipt.json'
+pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1
+```
+
+试验在隔离 profile 中运行。等待回环和对应 Raw 记录全部同步，再终止该测试创建的 Host。重启后逐条比对复验前缀与断线前 Raw 的数据、序号、接纳回执和源端时钟。新会话跨过旧计划的执行窗口，确认零收发，再验证一次明确发起的新任务。检查恢复副本的清单指向原指纹，原件清单、索引和卷的字节保持相同。
+
+实机收据包含恢复的工作区和实际验证尾部。无头工作台以这两份响应启动，核对「录制未完成」、只读 HEX、原草稿和零设备操作。原录制和恢复副本随 Host 收据保存，实机截图和无障碍结果在浏览器测试产物中。适用平台和正式安装按里程碑取证。
+
 ### 只读回放控制
 
 用 `cargo test --locked -p serial-workbench-host --test replay_readonly --test capture_integrity` 复验 LOG-08。用可控时钟核对播放中切换倍率、暂停期间调整及跳转后的精确到期点。打开同一录制的两个 reader，检查断点只影响对应游标。核对单步保持暂停、未跨过下一条记录、大记录可按引用读回原始 JSON 和摘要，以及预算不足时游标保留。控制终态沿用原回执格式，单独查询状态不会推进游标。

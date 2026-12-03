@@ -13,6 +13,7 @@ pub(super) struct InterruptedCapture {
     owner: Id,
     transmission: Id,
     synced: U64,
+    live_events: Vec<RawEvent>,
     files: [Vec<u8>; FILES.len()],
 }
 
@@ -43,6 +44,26 @@ fn reference_target(client: &HostClient, reference: &ObjectRef) -> Target {
 
 fn snapshot_files(directory: &Path) -> [Vec<u8>; FILES.len()] {
     FILES.map(|name| fs::read(directory.join(name)).unwrap())
+}
+
+fn recorded_byte_event(event: &RawEvent) -> bool {
+    matches!(
+        event.payload,
+        RawPayload::Rx(_) | RawPayload::Tx(_) | RawPayload::TxIntent(_)
+    )
+}
+
+pub(super) fn retain_archives(capture: &InterruptedCapture, output: &Path) {
+    for (name, source) in [
+        (ORIGINAL, capture.directory.clone()),
+        (COPY, capture.directory.with_file_name(COPY)),
+    ] {
+        let destination = output.join(name);
+        fs::create_dir(&destination).expect("Use a fresh evidence directory");
+        for file in FILES {
+            fs::copy(source.join(file), destination.join(file)).unwrap();
+        }
+    }
 }
 
 pub(super) async fn prepare(
@@ -98,13 +119,21 @@ pub(super) async fn prepare(
     };
     assert_eq!(tx.outcome, TxOutcome::Accepted);
     wait_echo(actor, session, RECORDED).await;
+    let live_events: Vec<_> = raw_events(actor, session)
+        .await
+        .into_iter()
+        .filter(recorded_byte_event)
+        .collect();
+    let expected = live_events.len() as u64;
+    assert!(expected >= 3);
     let durable = wait_operation(actor, &accepted.operation_id, |op| {
-        op.progress
-            .as_ref()
-            .is_some_and(|progress| progress.unit == "records" && progress.completed.get() >= 3)
+        op.progress.as_ref().is_some_and(|progress| {
+            progress.unit == "records" && progress.completed.get() >= expected
+        })
     })
     .await;
     InterruptedCapture {
+        live_events,
         files: snapshot_files(&directory),
         directory,
         reference,
@@ -179,6 +208,7 @@ pub(super) async fn restore(
     assert_eq!(tail.verified_prefix, capture.synced);
     let mut rx = Vec::new();
     let mut tx = Vec::new();
+    let mut observed = Vec::new();
     for row in &tail.records {
         let ReplayRecord::Inline { record } = row else {
             panic!("Expected an inline recovery record");
@@ -187,6 +217,9 @@ pub(super) async fn restore(
             panic!("Unexpected capture gap");
         };
         assert!(event.instance_epoch < instance);
+        if recorded_byte_event(event) {
+            observed.push(event.as_ref());
+        }
         match &event.payload {
             RawPayload::Rx(value) => {
                 rx.extend(STANDARD.decode(value.bytes_base64.as_str()).unwrap())
@@ -196,6 +229,7 @@ pub(super) async fn restore(
             _ => {}
         }
     }
+    assert!(observed.into_iter().eq(&capture.live_events));
     assert_eq!(rx, RECORDED);
     let [tx] = tx.as_slice() else {
         panic!("Expected one previously settled send");
@@ -245,6 +279,8 @@ pub(super) async fn restore(
 
     json!({
         "workspaceRevision":restored.document.revision,
+        "workspace":restored.document,
+        "verifiedTail":tail,
         "oldCapture":source,
         "newCapture":copy.result_ref,
         "oldCaptureOwner":recovered_owner.operation_id,

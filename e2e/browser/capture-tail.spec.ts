@@ -1,13 +1,19 @@
 /// <reference lib="dom" />
 import { defaults } from "./json-fixtures";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import type {
   CaptureTailResult,
   ObjectRef,
+  Query,
   WorkspaceDocument,
 } from "@serial-workbench/contracts";
+import {
+  validateCaptureTailResult,
+  validateU64,
+  validateWorkspaceSnapshot,
+} from "../../packages/contracts/src/generated/validators.mjs";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 // Explicit verified-history replies. They are UI evidence, never real Host/hardware recordings.
@@ -134,6 +140,10 @@ const record = new WeakMap<
   Page,
   { errors: string[]; console: { type: string; text: string }[] }
 >();
+const restoredAuthority = new WeakMap<
+  Page,
+  Pick<Query, "hostId" | "instanceEpoch">
+>();
 test.beforeEach(async ({ page }) => {
   const value = {
     errors: [] as string[],
@@ -151,6 +161,11 @@ test.beforeEach(async ({ page }) => {
   });
 });
 test.afterEach(async ({ page }, info) => {
+  if (info.status === "skipped") return;
+  const authority = restoredAuthority.get(page) ?? {
+    hostId: "workbench-gui-host",
+    instanceEpoch: "1",
+  };
   const fixture = await page.evaluate(() => window.workbenchFixture);
   await writeFile(
     info.outputPath("runtime-and-ipc.json"),
@@ -162,8 +177,7 @@ test.afterEach(async ({ page }, info) => {
     expect(request.transport).toBe("raw");
     expect(request.query).toMatchObject({
       protocolVersion: "1.0",
-      hostId: "workbench-gui-host",
-      instanceEpoch: "1",
+      ...authority,
       actorId: "workbench-gui-actor",
       actionId: "capture.tail",
       params: { maxRecords: "100", maxBytes: "262144" },
@@ -231,6 +245,97 @@ async function waitAnotherPermissionObservation(page: Page) {
     )
     .toBeGreaterThan(before);
 }
+
+test("a real crash receipt restores the verified recording without reopening the port", async ({
+  page,
+}, info) => {
+  const path = process.env.SWB_TEST_SESSION_CRASH_RECEIPT;
+  if (!path) {
+    test.skip(true, "Requires a receipt from the isolated COM-port crash test");
+    return;
+  }
+  const receipt: unknown = JSON.parse(await readFile(path, "utf8"));
+  if (
+    !receipt ||
+    typeof receipt !== "object" ||
+    !("newInstanceEpoch" in receipt) ||
+    !validateU64(receipt.newInstanceEpoch) ||
+    !("captureRecovery" in receipt) ||
+    !receipt.captureRecovery ||
+    typeof receipt.captureRecovery !== "object"
+  )
+    throw new Error("Invalid crash receipt");
+  const { captureRecovery } = receipt;
+  if (
+    !("workspace" in captureRecovery) ||
+    !validateWorkspaceSnapshot(captureRecovery.workspace) ||
+    !("verifiedTail" in captureRecovery) ||
+    !validateCaptureTailResult(captureRecovery.verifiedTail)
+  )
+    throw new Error("Missing recovered workspace or verified recording");
+
+  const { workspace, verifiedTail } = captureRecovery;
+  expect(verifiedTail.state).toBe("incomplete");
+  expect(verifiedTail.containerComplete).toBe(true);
+  const [reference] = workspace.value.captures;
+  if (!reference) throw new Error("Restored workspace has no recording");
+  expect(verifiedTail.captureRef.id).toBe(reference.id);
+  for (const record of verifiedTail.records) {
+    if (record.kind === "inline" && record.record.entry.kind === "event") {
+      const event = record.record.entry.value;
+      expect(event.hostId).toBe(reference.hostId);
+      expect(BigInt(event.instanceEpoch)).toBeLessThan(
+        BigInt(receipt.newInstanceEpoch),
+      );
+    }
+  }
+
+  await page.setViewportSize({ width: 1120, height: 744 });
+  const authority = {
+    hostId: reference.hostId,
+    instanceEpoch: receipt.newInstanceEpoch,
+  };
+  restoredAuthority.set(page, authority);
+  await seedWorkbenchFixture(page, {
+    hostIdentity: authority,
+    workspace: workspace.value,
+    drafts: { unconnected: "Retained workbench draft" },
+    captureTails: { results: { [reference.id]: verifiedTail } },
+  });
+  await page.goto("./#/");
+  await recording(page, 1).click();
+  const receive = panel(page);
+  await expect(
+    receive.getByText("Recording incomplete", { exact: true }),
+  ).toBeVisible();
+  await receive.getByRole("radio", { name: "HEX", exact: true }).click();
+  const log = receive.getByRole("log", { name: "Receive", exact: true });
+  const rxHex = log.locator('[data-direction="rx"] [data-hex-source]');
+  await expect
+    .poll(async () =>
+      (await rxHex.allTextContents()).join("").replace(/\s+/g, ""),
+    )
+    .toBe("00FF52580D0A");
+  await expect(
+    page.getByRole("textbox", { name: "Send draft", exact: true }),
+  ).toHaveValue("Retained workbench draft");
+  await expect(
+    page.getByRole("button", { name: "Send", exact: true }),
+  ).toBeDisabled();
+  const deviceCalls = await page.evaluate(() => ({
+    opens: window.workbenchFixture.connectCalls,
+    actions: window.workbenchFixture.invocations.filter(({ actionId }) =>
+      [
+        "device.open",
+        "session.reconnect",
+        "session.tx",
+        "capture.recover",
+      ].includes(actionId),
+    ),
+  }));
+  expect(deviceCalls).toEqual({ opens: [], actions: [] });
+  await captureEvidence(page, info, "physical-crash-recovered-recording");
+});
 
 test("recording tail renders OSC 8 labels and colors as inert data in a narrow window", async ({
   page,
