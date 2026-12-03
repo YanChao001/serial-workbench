@@ -21,6 +21,7 @@ import {
 import { defaults } from "@serial-workbench/contracts";
 import type {
   ActivitySummary,
+  ObjectRef,
   SerialConfiguration,
   Operation,
   OpenParams,
@@ -58,6 +59,10 @@ import type { SendSourceMetadata } from "@/providers/host-context";
 import { WorkbenchDialog, WorkbenchPanels } from "./workbench-dialog";
 import { WorkbenchConnection } from "./workbench-connection";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
+import {
+  isRunningRecording,
+  useLanRecordingOperations,
+} from "./use-lan-recording-operations";
 import { supportsSessionTemplates } from "./session-templates";
 import type { ConnectionSequenceDevice } from "./connection-sequence-tool";
 import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
@@ -83,6 +88,7 @@ import {
   builtinRfc2217ProviderId,
 } from "../../../packages/plugin-sdk/examples/reference-rfc2217/builtin-endpoint";
 import { useI18n } from "@/providers/i18n";
+import { nativeErrorText } from "@/lib/native-error";
 import {
   builtinTcpPackageId,
   builtinTcpProviderId,
@@ -2093,6 +2099,36 @@ export function WorkspaceLayout({
       return reply.value;
     };
   }, [catalog, preprocessConnection, target]);
+  const acceptedLanRecording = state.operations
+    .filter((operation) => operation.actionId === "lan.recording.start")
+    .at(-1);
+  const remoteCapture = useLanRecordingOperations(
+    state.status === "ready" &&
+      catalog.some(({ actionId }) => actionId === "lan.recording.operations")
+      ? lanConnection
+      : undefined,
+    dialog === "capture",
+    acceptedLanRecording?.operationId,
+  );
+  function openLanCapture(reference: ObjectRef) {
+    if (
+      !lanConnection ||
+      reference.hostId !== lanConnection.attachment.hostId ||
+      reference.kind !== "capture" ||
+      !reference.revision
+    )
+      return;
+    const tab = { ...captureTab(reference), transientCapture: true as const };
+    focusRevision.current++;
+    setFollowing(false);
+    setViews((current) => ({
+      tabs: current.tabs.some((value) => value.id === tab.id)
+        ? current.tabs
+        : [...current.tabs, tab],
+      selected: tab.id,
+    }));
+  }
+
   const inputs = useMemo<HostActionCheckInput[]>((): HostActionCheckInput[] => {
     const values: HostActionCheckInput[] = [];
     if (target && checkedWriteWaitMs !== undefined) {
@@ -2833,18 +2869,7 @@ export function WorkspaceLayout({
           returnFocus={sharedRecordings.returnFocus}
           onClose={() => setSharedRecordings(undefined)}
           onOpen={(reference) => {
-            const tab = {
-              ...captureTab(reference),
-              transientCapture: true as const,
-            };
-            focusRevision.current++;
-            setFollowing(false);
-            setViews((current) => ({
-              tabs: current.tabs.some((value) => value.id === tab.id)
-                ? current.tabs
-                : [...current.tabs, tab],
-              selected: tab.id,
-            }));
+            openLanCapture(reference);
             setSharedRecordings(undefined);
           }}
         />
@@ -3062,10 +3087,15 @@ export function WorkspaceLayout({
                 }),
               )
             }
-            captureActive={state.operations.some(
-              (value) =>
-                value.actionId === "capture.start" && value.state === "running",
-            )}
+            captureActive={
+              lanConnection
+                ? remoteCapture.operations.some(isRunningRecording)
+                : state.operations.some(
+                    (value) =>
+                      value.actionId === "capture.start" &&
+                      value.state === "running",
+                  )
+            }
             displayLabels={
               toolLabels
                 ? {
@@ -3384,15 +3414,35 @@ export function WorkspaceLayout({
                 onStart:
                   onStartCapture && sessionId
                     ? () =>
-                        void choose((signal) =>
-                          trackCapture(
-                            (waiting) => onStartCapture(sessionId, waiting),
-                            signal,
-                          ).then(() => {}),
-                        )
+                        void choose(async (signal) => {
+                          if (lanConnection)
+                            await onStartCapture(sessionId, signal);
+                          else
+                            await trackCapture(
+                              (waiting) => onStartCapture(sessionId, waiting),
+                              signal,
+                            );
+                        })
                     : undefined,
                 onStop: onStopCapture,
                 readStatus: readCaptureStatus,
+                remote: lanConnection && {
+                  target:
+                    session?.state === "open" && !isReplay && !isCapture
+                      ? target
+                      : undefined,
+                  operations: remoteCapture.operations,
+                  pending: remoteCapture.pending,
+                  saveLabel: t("lanRecording.savedOnPeer"),
+                  openLabel: t("lanRecording.open"),
+                  error: remoteCapture.error
+                    ? nativeErrorText(remoteCapture.error, t)
+                    : undefined,
+                  onOpen: (reference) => {
+                    openLanCapture(reference);
+                    setDialog(null);
+                  },
+                },
               }}
             />
             {dialog === "activity" && (

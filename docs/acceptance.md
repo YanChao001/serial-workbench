@@ -144,7 +144,9 @@ B 的桌面在「设置 → 局域网共享」中选择录制及版本，A 连�
 
 ### 从 A 发起 B 端录制
 
-运行 `cargo test --locked -p serial-workbench-host --lib paired_client_starts_and_rejoins_an_owner_host_recording -- --test-threads=1 --nocapture`。用独立 Host profile、真实 TLS 和 B 的 Virtual Echo。B 保持串口共享并单独启用当前会话的 `recording`。A 用 `lan.recording.start` 以 B 的会话目标和 `independent` 接纳录制。拒绝缺少录制授权、错误会话代次及远端传入的路径。断开 A 的连接后用原 actor、requestContext 和 request ID 确认同一运行操作，再读取进度并调用 `capture.stop`。核对固定录制中结算的 TX、RX、B 的 Host ID 与会话代次。其他远端 actor 不能查看该录制回执或内容。移除录制授权后，正在运行的远端录制结算失败，已封存录制的内容访问收回，同一串口仍能正常收发。桌面管理与跟踪入口、跨平台和两台物理主机各自验收。
+运行 `cargo test --locked -p serial-workbench-host --lib paired_client_starts_and_rejoins_an_owner_host_recording -- --test-threads=1 --nocapture`。用独立 Host profile、真实 TLS 和 B 的 Virtual Echo。B 保持串口共享并单独启用当前会话的 `recording`。A 用 `lan.recording.start` 以 B 的会话目标和 `independent` 接纳录制。拒绝缺少录制授权、错误会话代次及远端传入的路径。断开 A 的连接后用原 actor、requestContext 和 request ID 确认同一运行操作，再读取进度并调用 `capture.stop`。核对固定录制中结算的 TX、RX、B 的 Host ID 与会话代次。其他远端 actor 不能查看该录制回执或内容。移除录制授权后，正在运行的远端录制结算失败，已封存录制的内容访问收回，同一串口仍能正常收发。B 的录制作业查询在重连后返回同一运行回执，能读取终态，并按发起 actor 和原会话授权过滤。撤销会话共享后查询为空。
+
+桌面用 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/capture-tail.spec.ts --workers=1`。B 在 420×780 深色窄窗中单独启停录制许可，核对同一串口和已封存录制的共享。A 从已共享会话的「录制」面板开始作业，核对授权前不可操作、目标为对端、未打开本机选址、重连后保留同一运行作业。比较停止后的等待提示和封存后的「打开录制」，确认对端固定引用通过 Raw 接口读取。截图在 `artifacts/browser/`。无头测试走桌面 IPC 夹具，真实 TLS 和原始字节使用双 Host 用例验证。跨平台和物理双机按各自条件继续验收。
 
 ### 本机接管
 

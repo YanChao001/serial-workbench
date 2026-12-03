@@ -1104,6 +1104,22 @@ impl Database {
         }
         Err(HostError::new("NOT_FOUND", "Operation was not found"))
     }
+    pub(crate) fn lan_recording_operations(&self, actor: &Id) -> HostResult<Vec<Operation>> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT operation_json FROM operations WHERE actor_id=?1
+                 AND json_extract(operation_json,'$.actionId')='lan.recording.start'
+             ORDER BY terminal ASC, rowid DESC LIMIT 32",
+            )
+            .map_err(|_| unavailable())?;
+        statement
+            .query_map([actor.as_str()], |row| row.get::<_, String>(0))
+            .map_err(|_| unavailable())?
+            .map(|row| decode(&row.map_err(|_| unavailable())?))
+            .collect()
+    }
+
     pub fn operation_metadata(&self) -> HostResult<JsonObject> {
         let mut statement = self
             .connection

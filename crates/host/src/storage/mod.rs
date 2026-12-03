@@ -227,6 +227,11 @@ impl Store {
         let (actor, selector) = (actor.clone(), selector.clone());
         self.request(move |database| database.get_selected(&actor, &selector))
     }
+    pub(crate) fn lan_recording_operations(&self, actor: &Id) -> HostResult<Vec<Operation>> {
+        let actor = actor.clone();
+        self.request(move |database| database.lan_recording_operations(&actor))
+    }
+
     /// Trusted dispatcher only: callers must authorize the original resources before disclosure.
     pub(crate) fn retained_operation(
         &self,

@@ -639,6 +639,7 @@ impl Host {
                         BuiltinAction::StateScopes
                             | BuiltinAction::DeviceList
                             | BuiltinAction::LanRecordings
+                            | BuiltinAction::LanRecordingOperations
                     ) && authorization.is_lan_peer()
                     {
                         // 各目录逐项验权，配对身份只看到 B 明确共享的范围。
@@ -1090,6 +1091,7 @@ impl Host {
                     | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::StateScopes
                     | BuiltinAction::LanRecordings
+                    | BuiltinAction::LanRecordingOperations
                     | BuiltinAction::StateSnapshot
                     | BuiltinAction::StateSubscribe
                     | BuiltinAction::SubscriptionClose
@@ -1496,6 +1498,44 @@ impl Host {
                 Ok(QueryResult::Scopes(
                     self.inner.projections.list_scopes(actor).await?,
                 ))
+            }
+            BuiltinAction::LanRecordingOperations => {
+                let _: EmptyParams = decode(&query.params)?;
+                if query.target.id != query.host_id {
+                    return Err(invalid());
+                }
+                let store = self.inner.store.clone();
+                let auth = self.inner.auth.clone();
+                let actor = actor.clone();
+                blocking(move || {
+                    let authorization = auth.snapshot(&actor)?;
+                    let mut operations = Vec::new();
+                    if authorization.is_lan_peer() {
+                        operations = store.lan_recording_operations(actor.id())?;
+                        operations.retain(|operation| {
+                            authorization
+                                .require("metadata.read", &operation.target)
+                                .is_ok()
+                                && authorization
+                                    .require("content.read", &operation.target)
+                                    .is_ok()
+                        });
+                        if auth.snapshot(&actor)?.grant_revision() != authorization.grant_revision()
+                        {
+                            return Err(HostError::new(
+                                "PERMISSION_DENIED",
+                                "Recording authorization changed",
+                            ));
+                        }
+                        for operation in &mut operations {
+                            operation_inspection::redact_error_details(operation);
+                        }
+                    }
+                    Ok(QueryResult::LanRecordingOperations(
+                        LanRecordingOperations { operations },
+                    ))
+                })
+                .await
             }
             BuiltinAction::LanRecordings => {
                 let _: EmptyParams = decode(&query.params)?;

@@ -246,6 +246,8 @@ B 在同一配对的精确 `session` 共享项中提供 `recording: true`，独�
 
 已获准的 A 使用 `lan.recording.start` 以 B 的会话为目标，参数可选 `mode` 和 `redactionRules`。请求绑定 B 的实例代次并使用 `independent`。B 根据接纳的操作 ID 在自己配置目录内分配新位置。运行回执带上实时录制引用，封存终态带固定 `captureRef`。发起 actor 使用原 `requestContext` 与 `requestId` 取回同一操作，用既有 `capture.status`、`capture.stop` 与只读录制接口跟踪。内容读取使用固定版本。解绑录制授权停止该会话下保有的远端录制。其他 actor 的内容读取沿用显式固定版本共享。
 
+`lan.recording.operations` 从 Control 查询 B 的 Host，参数为 `{}`。结果 `lan_recording_operations` 返回当前 LAN actor 在 B 发起并仍有会话读取权限的录制作业，最多 32 条，运行中优先，同组按接纳倒序。回执沿用 Operation 结构，清理错误详情。重连读取同一作业，查询不会提交或重试录制操作。
+
 本机 IPC 的 `authenticateLan` 在收到 A 的已验证 Host 问候后提交客户端凭据、客户端类型与 `route:{hostId,address}`。A 先返回普通的 `authenticated`，客户端保存新签发的本机凭据。A 核对本机 `lan.connect` 授权及已配对的 B，在同一请求编号下返回 `lanRouted` 中的 B Host ID、实例代次和 B 分配的客户端 ID。之后该控制连接中继 B 的正常附着及请求帧。Raw 仍向 A 提交原本机附着令牌，A 从对应控制连接建立同一 B 实例上的 Raw，确认后回复 `rawAttached`。撤销 A 的路由权限或在一端解除配对会关闭对应通道。原操作由 B 按其已有接纳规则结算。
 
 ### 配对浏览器文件交接

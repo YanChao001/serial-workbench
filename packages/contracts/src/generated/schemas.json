@@ -25372,6 +25372,19 @@
           "required": ["recordings"],
           "type": "object"
         },
+        "LanRecordingOperations": {
+          "additionalProperties": false,
+          "properties": {
+            "operations": {
+              "items": {
+                "$ref": "#/definitions/Operation"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["operations"],
+          "type": "object"
+        },
         "LanRoute": {
           "additionalProperties": false,
           "properties": {
@@ -27699,6 +27712,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/LanRecordingList"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "lan_recording_operations",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/LanRecordingOperations"
                 }
               },
               "required": ["kind", "value"],
@@ -54537,6 +54564,19 @@
           "required": ["recordings"],
           "type": "object"
         },
+        "LanRecordingOperations": {
+          "additionalProperties": false,
+          "properties": {
+            "operations": {
+              "items": {
+                "$ref": "#/definitions/Operation"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["operations"],
+          "type": "object"
+        },
         "Language": {
           "enum": ["zh", "en"],
           "type": "string"
@@ -59409,6 +59449,20 @@
             },
             "value": {
               "$ref": "#/definitions/LanRecordingList"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "lan_recording_operations",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/LanRecordingOperations"
             }
           },
           "required": ["kind", "value"],
@@ -69203,6 +69257,19 @@
           "required": ["recordings"],
           "type": "object"
         },
+        "LanRecordingOperations": {
+          "additionalProperties": false,
+          "properties": {
+            "operations": {
+              "items": {
+                "$ref": "#/definitions/Operation"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["operations"],
+          "type": "object"
+        },
         "LanShare": {
           "additionalProperties": false,
           "properties": {
@@ -71470,6 +71537,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/LanRecordingList"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "lan_recording_operations",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/LanRecordingOperations"
                 }
               },
               "required": ["kind", "value"],
@@ -80675,6 +80756,19 @@
           "required": ["recordings"],
           "type": "object"
         },
+        "LanRecordingOperations": {
+          "additionalProperties": false,
+          "properties": {
+            "operations": {
+              "items": {
+                "$ref": "#/definitions/Operation"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["operations"],
+          "type": "object"
+        },
         "LanShare": {
           "additionalProperties": false,
           "properties": {
@@ -82942,6 +83036,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/LanRecordingList"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "lan_recording_operations",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/LanRecordingOperations"
                 }
               },
               "required": ["kind", "value"],
@@ -98977,6 +99085,19 @@
           "required": ["recordings"],
           "type": "object"
         },
+        "LanRecordingOperations": {
+          "additionalProperties": false,
+          "properties": {
+            "operations": {
+              "items": {
+                "$ref": "#/definitions/Operation"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["operations"],
+          "type": "object"
+        },
         "LanRoute": {
           "additionalProperties": false,
           "properties": {
@@ -101304,6 +101425,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/LanRecordingList"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "lan_recording_operations",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/LanRecordingOperations"
                 }
               },
               "required": ["kind", "value"],

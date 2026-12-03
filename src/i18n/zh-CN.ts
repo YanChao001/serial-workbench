@@ -982,6 +982,8 @@ export const zhCN = {
   "lanConnection.wrongHost": "此地址对应另一台电脑。请核对连接信息。",
   "lanAccess.title": "局域网共享",
   "lanAccess.description": "与对端交换配对信息，并选择要共享的串口和录制。",
+  "lanAccess.recording": "允许录制",
+  "lanAccess.recordingFor": "允许录制 {name}",
   "lanAccess.manage": "管理共享",
   "lanAccess.scopeRequired":
     "链路本地 IPv6 地址需要填写这台电脑的数字接口索引，例如 [fe80::1%12]:8022。",
@@ -1007,6 +1009,7 @@ export const zhCN = {
   "lanAccess.save": "保存共享范围",
   "lanAccess.saved": "共享设置已更新",
   "lanAccess.unpair": "解除配对",
+  "lanRecording.savedOnPeer": "保存在对端电脑",
   "lanRecording.title": "共享录制",
   "lanRecording.description": "当前连接的电脑共享的录制。",
   "lanRecording.name": "录制 …{id}",

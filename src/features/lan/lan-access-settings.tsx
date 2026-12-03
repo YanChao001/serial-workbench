@@ -9,6 +9,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { SettingRow } from "@/components/setting-row";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -131,6 +132,9 @@ function LanAccessRow({
   const [choices, setChoices] = useState<ReadonlyMap<string, ShareChoice>>(
     new Map(),
   );
+  const [sessionRecording, setSessionRecording] = useState<
+    ReadonlyMap<string, boolean>
+  >(() => new Map());
   const [recordingChoices, setRecordingChoices] = useState<
     ReadonlyMap<string, string>
   >(() => new Map());
@@ -153,6 +157,11 @@ function LanAccessRow({
   const peer = useMemo(() => readLanInvitation(peerText)?.peer, [peerText]);
   const pairing =
     peer && access?.peers.find((item) => samePeer(item.peer, peer));
+  const sessionShares = new Map(
+    pairing?.shares
+      .filter((share) => share.target.kind === "session")
+      .map((share) => [shareKey(share.target), share]),
+  );
   const sharedRecordings = new Map(
     pairing?.shares
       .filter((share) => share.target.kind === "capture")
@@ -172,7 +181,8 @@ function LanAccessRow({
       choice !== sharedRecordings.get(id),
   );
   const changed =
-    recordingChoiceChanged || sessions.some(({ key }) => choices.has(key));
+    recordingChoiceChanged ||
+    sessions.some(({ key }) => choices.has(key) || sessionRecording.has(key));
   const listening =
     access?.listener.kind === "listening" ? access.listener.address : undefined;
   useEffect(() => {
@@ -199,6 +209,7 @@ function LanAccessRow({
       setAccess(next);
       if (saved) {
         setChoices(new Map());
+        setSessionRecording(new Map());
         setRecordingChoices(new Map());
         setNotice("lanAccess.saved");
       }
@@ -217,6 +228,7 @@ function LanAccessRow({
     else {
       setPeerText("");
       setChoices(new Map());
+      setSessionRecording(new Map());
       setRecordingChoices(new Map());
       setNotice(undefined);
       nextFocus.current = null;
@@ -246,9 +258,21 @@ function LanAccessRow({
       );
       for (const { key, target } of sessions) {
         const choice = choices.get(key);
-        if (choice === "none") shares.delete(key);
-        else if (choice)
-          shares.set(key, { ...shares.get(key), target, access: choice });
+        const recording = sessionRecording.get(key);
+        if (choice === "none") {
+          shares.delete(key);
+        } else if (choice !== undefined || recording !== undefined) {
+          const previous = shares.get(key);
+          const access = choice ?? previous?.access;
+          if (access)
+            shares.set(key, {
+              target,
+              access,
+              ...((recording ?? previous?.recording)
+                ? { recording: true }
+                : {}),
+            });
+        }
       }
       for (const [id, revision] of recordingChoices) {
         const target: Target = {
@@ -279,6 +303,7 @@ function LanAccessRow({
     nextFocus.current = "peer";
     setPeerText("");
     setChoices(new Map());
+    setSessionRecording(new Map());
     setRecordingChoices(new Map());
     setNotice(undefined);
   }
@@ -421,6 +446,7 @@ function LanAccessRow({
                           nextFocus.current = "change";
                         setPeerText(value);
                         setChoices(new Map());
+                        setSessionRecording(new Map());
                         setNotice(undefined);
                       }}
                     />
@@ -443,49 +469,65 @@ function LanAccessRow({
                         {t("lanAccess.noOpenSession")}
                       </p>
                     )}
-                    {sessions.map(({ key, label }, i) => (
-                      <div
-                        key={key}
-                        className="flex flex-wrap items-center justify-between gap-2"
-                      >
-                        <Label htmlFor={`lan-session-${i}`}>{label}</Label>
-                        <Select
-                          value={
-                            choices.get(key) ??
-                            pairing?.shares.find(
-                              (share) => shareKey(share.target) === key,
-                            )?.access ??
-                            "none"
-                          }
-                          disabled={pending}
-                          onValueChange={(choice) => {
-                            if (
-                              choice === "none" ||
-                              choice === "readOnly" ||
-                              choice === "operate"
-                            )
-                              setChoices((before) =>
-                                new Map(before).set(key, choice),
-                              );
-                          }}
+                    {sessions.map(({ key, label }, i) => {
+                      const share = sessionShares.get(key);
+                      const choice =
+                        choices.get(key) ?? share?.access ?? "none";
+                      const recording =
+                        sessionRecording.get(key) ?? share?.recording ?? false;
+                      return (
+                        <div
+                          key={key}
+                          className="flex flex-wrap items-center justify-between gap-2"
                         >
-                          <SelectTrigger id={`lan-session-${i}`}>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">
-                              {t("lanAccess.none")}
-                            </SelectItem>
-                            <SelectItem value="readOnly">
-                              {t("lanAccess.readOnly")}
-                            </SelectItem>
-                            <SelectItem value="operate">
-                              {t("lanAccess.operate")}
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    ))}
+                          <Label htmlFor={`lan-session-${i}`}>{label}</Label>
+                          <Select
+                            value={choice}
+                            disabled={pending}
+                            onValueChange={(choice) => {
+                              if (
+                                choice === "none" ||
+                                choice === "readOnly" ||
+                                choice === "operate"
+                              )
+                                setChoices((before) =>
+                                  new Map(before).set(key, choice),
+                                );
+                            }}
+                          >
+                            <SelectTrigger id={`lan-session-${i}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">
+                                {t("lanAccess.none")}
+                              </SelectItem>
+                              <SelectItem value="readOnly">
+                                {t("lanAccess.readOnly")}
+                              </SelectItem>
+                              <SelectItem value="operate">
+                                {t("lanAccess.operate")}
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <Label className="flex items-center gap-2">
+                            <Checkbox
+                              aria-label={t("lanAccess.recordingFor", {
+                                name: label,
+                              })}
+                              checked={choice !== "none" && recording}
+                              disabled={pending || choice === "none"}
+                              onCheckedChange={(value) =>
+                                setSessionRecording((before) =>
+                                  new Map(before).set(key, value === true),
+                                )
+                              }
+                            />
+                            {t("lanAccess.recording")}
+                          </Label>
+                        </div>
+                      );
+                    })}
                     {recordingIds.size > 0 ? (
                       <fieldset className="grid min-w-0 gap-2 border-t pt-2">
                         <legend className="text-sm font-medium">

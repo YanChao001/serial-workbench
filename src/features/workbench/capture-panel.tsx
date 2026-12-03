@@ -1,7 +1,18 @@
-import type { Operation, OperationSummary } from "@serial-workbench/contracts";
+import { useMemo } from "react";
+import type {
+  ObjectRef,
+  Operation,
+  OperationSummary,
+  Target,
+} from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import type { WorkbenchLabels } from "./labels";
-import type { HostContextValue } from "@/providers/host-context";
+import type {
+  HostActionCheckInput,
+  HostContextValue,
+} from "@/providers/host-context";
+import { useToolActionAvailability } from "./use-tool-action-availability";
+import { isRunningRecording } from "./use-lan-recording-operations";
 import { OperationDetails } from "./operation-details";
 import { operationName, operationProgress } from "./operation-text";
 import {
@@ -51,6 +62,7 @@ export function CapturePanel({
   onOpenReplay,
   replayDisabled = disabled,
   watchActions,
+  remote,
 }: {
   operations: readonly Operation[];
   summaries: readonly OperationSummary[];
@@ -63,9 +75,41 @@ export function CapturePanel({
   onOpenReplay?: () => void;
   replayDisabled?: boolean;
   watchActions: HostContextValue["watchActions"];
+  remote?: {
+    target?: Target;
+    operations: readonly Operation[];
+    pending: boolean;
+    saveLabel: string;
+    openLabel: string;
+    error?: string;
+    onOpen: (reference: ObjectRef) => void;
+  };
 }) {
-  const captures = summaries.filter((operation) =>
-    operation.actionId.startsWith("capture."),
+  const target = remote?.target;
+  const startChecks = useMemo<HostActionCheckInput[]>(
+    () =>
+      target ? [{ actionId: "lan.recording.start", target, params: {} }] : [],
+    [target],
+  );
+  const canStart = useToolActionAvailability(startChecks, watchActions);
+  const captures = remote
+    ? remote.operations
+        .filter((operation) => operation.result === undefined)
+        .map((operation) => ({
+          ...operation,
+          errorCode: operation.error?.code,
+        }))
+    : summaries.filter((operation) =>
+        operation.actionId.startsWith("capture."),
+      );
+  const captureOperations =
+    remote?.operations ??
+    operations.filter((operation) => operation.actionId === "capture.start");
+  const remoteBusy = remote?.operations.some(
+    (operation) =>
+      isRunningRecording(operation) &&
+      operation.target.id === target?.id &&
+      operation.target.sessionEpoch === target?.sessionEpoch,
   );
   return (
     <section
@@ -79,7 +123,15 @@ export function CapturePanel({
           size="sm"
           variant="outline"
           onClick={onStart}
-          disabled={startDisabled || !onStart}
+          disabled={
+            startDisabled ||
+            !onStart ||
+            (!!remote &&
+              (remote.pending ||
+                !!remote.error ||
+                remoteBusy ||
+                !canStart(startChecks[0])))
+          }
         >
           {labels.startCapture}
         </Button>
@@ -94,9 +146,16 @@ export function CapturePanel({
           </Button>
         )}
       </div>
-      {!captures.length && (
+      {remote ? (
+        <p className="text-muted-foreground">{remote.saveLabel}</p>
+      ) : null}
+      {remote?.error ? (
+        <p role="alert" className="text-destructive">
+          {remote.error}
+        </p>
+      ) : !captures.length && !captureOperations.length ? (
         <p className="text-muted-foreground">{labels.emptyTasks}</p>
-      )}
+      ) : null}
       <ul>
         {captures.map((operation) => (
           <CaptureOperationSummary
@@ -106,33 +165,37 @@ export function CapturePanel({
           />
         ))}
       </ul>
-      {operations
-        .filter((operation) => operation.actionId === "capture.start")
-        .map((operation) =>
-          operation.result?.kind === "capture_status" ? (
-            <CaptureStatus
-              key={operation.operationId}
-              value={operation.result.value}
-              labels={labels}
-              disabled={disabled}
-              onStop={onStop}
-              read={readStatus}
-              watchActions={watchActions}
-            />
-          ) : operation.result?.kind === "reference" &&
-            operation.result.value.resultRef.kind === "capture" &&
-            readStatus ? (
-            <LiveCaptureStatus
-              key={operation.operationId}
-              reference={operation.result.value.resultRef}
-              read={readStatus}
-              labels={labels}
-              disabled={disabled}
-              onStop={onStop}
-              watchActions={watchActions}
-            />
-          ) : null,
-        )}
+      {captureOperations.map((operation) =>
+        operation.result?.kind === "capture_status" ? (
+          <CaptureStatus
+            key={operation.operationId}
+            value={operation.result.value}
+            labels={labels}
+            disabled={disabled}
+            onStop={onStop}
+            read={readStatus}
+            watchActions={watchActions}
+            open={
+              remote && {
+                label: remote.openLabel,
+                run: remote.onOpen,
+              }
+            }
+          />
+        ) : operation.result?.kind === "reference" &&
+          operation.result.value.resultRef.kind === "capture" &&
+          readStatus ? (
+          <LiveCaptureStatus
+            key={operation.operationId}
+            reference={operation.result.value.resultRef}
+            read={readStatus}
+            labels={labels}
+            disabled={disabled}
+            onStop={onStop}
+            watchActions={watchActions}
+          />
+        ) : null,
+      )}
     </section>
   );
 }

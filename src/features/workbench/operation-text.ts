@@ -92,6 +92,7 @@ export function operationText(
       ),
       "transfer.paste": t("workbench.ansiPaste"),
       "capture.start": t("workbench.tools.startCapture"),
+      "lan.recording.start": t("workbench.tools.startCapture"),
       "capture.stop": t("workbench.stopCapture"),
       "capture.verify": t("workbench.tools.verify"),
       "capture.recover": t("workbench.tools.recoverPrefix"),

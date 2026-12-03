@@ -51,8 +51,14 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
     .getByLabel("Paste the other computer’s pairing information")
     .fill(JSON.stringify(peer));
   const serial = panel.getByRole("combobox", { name: "Virtual serial" });
+  const allowRecording = panel.getByRole("checkbox", {
+    name: "Allow recording for Virtual serial",
+  });
+  await expect(allowRecording).toBeDisabled();
   await serial.click();
   await page.getByRole("option", { name: "View only" }).click();
+  await allowRecording.click();
+  await expect(allowRecording).toBeChecked();
   const archive = panel.getByRole("combobox", { name: "Recording …ecording" });
   await archive.click();
   await page.getByRole("option", { name: "View only · Version 2" }).click();
@@ -85,6 +91,7 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
             sessionEpoch: "1",
           },
           access: "readOnly",
+          recording: true,
         },
         {
           target: {
@@ -103,6 +110,26 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   await expect(panel.getByText(peer.fingerprint)).toHaveCount(0);
   await expect(panel.getByText("a".repeat(64))).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("desktop-lan-sharing.png") });
+  await allowRecording.click();
+  await panel.getByRole("button", { name: "Save sharing" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const last = window.workbenchFixture.lanCommands
+          .filter((command) => command.kind === "setShares")
+          .at(-1);
+        return last?.shares.map(({ target, access, recording }) => ({
+          kind: target.kind,
+          access,
+          recording: recording ?? false,
+        }));
+      }),
+    )
+    .toEqual([
+      { kind: "session", access: "readOnly", recording: false },
+      { kind: "capture", access: "readOnly", recording: false },
+    ]);
+  await expect(allowRecording).not.toBeChecked();
   await archive.click();
   await page.getByRole("option", { name: "Do not share" }).click();
   await panel.getByRole("button", { name: "Save sharing" }).click();
@@ -221,6 +248,153 @@ test("desktop workbench opens shared recordings and clears their bytes on revoca
   await expect(refreshed.getByRole("status")).toHaveText(
     "This computer has not shared any recordings.",
   );
+});
+
+test("desktop capture starts on the shared Host, resumes tracking and opens the sealed recording", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  const owner = { hostId: "paired-owner", address: "192.168.1.8:8022" };
+  const fixed: ObjectRef = {
+    hostId: owner.hostId,
+    kind: "capture",
+    id: "owner-recording",
+    revision: "1",
+  };
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    lanOwner: owner,
+    captureTails: {
+      results: {
+        [fixed.id]: {
+          captureRef: fixed,
+          sourceFingerprint: "d".repeat(64),
+          state: "complete",
+          verifiedPrefix: "0",
+          containerComplete: true,
+          sourceContinuous: true,
+          firstRecord: "0",
+          records: [],
+        },
+      },
+    },
+  });
+  await page.goto("./#/");
+  const menu = page.getByRole("button", { name: "Workspace menu" });
+  async function lanDialog() {
+    await menu.click();
+    await page.getByRole("menuitem", { name: "LAN connection" }).click();
+    return page.getByRole("dialog", { name: "LAN connection" });
+  }
+  async function connect(saved = false) {
+    const dialog = await lanDialog();
+    if (saved)
+      await expect(dialog.getByLabel("Other computer’s address")).toHaveValue(
+        owner.address,
+      );
+    else
+      await dialog.getByLabel("Connection information").fill(
+        JSON.stringify({
+          ...owner,
+          fingerprint: "b".repeat(64),
+        }),
+      );
+    await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  async function openCapture() {
+    await page.getByRole("button", { name: "Capture", exact: true }).click();
+    return page.getByRole("dialog", { name: "Capture", exact: true });
+  }
+  await connect();
+  await page
+    .getByRole("button", { name: "Open Shared UART", exact: true })
+    .click();
+  const initial = await openCapture();
+  const start = initial.getByRole("button", { name: "Start capture" });
+  await expect(start).toBeDisabled();
+  await page.evaluate(() =>
+    window.workbenchFixture.setLanRecordingAllowed(true),
+  );
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect(
+    initial.getByRole("button", { name: "Stop capture" }),
+  ).toBeEnabled();
+  await expect(start).toBeDisabled();
+  await initial.press("Escape");
+  const previous = await lanDialog();
+  await previous
+    .getByRole("button", { name: "Return to this computer" })
+    .click();
+  await expect(previous).toHaveCount(0);
+  await connect(true);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.filePickerCalls),
+  ).toEqual([]);
+  const resumed = await openCapture();
+  const stop = resumed.getByRole("button", { name: "Stop capture" });
+  await expect(stop).toBeEnabled();
+  await expect(
+    resumed.getByText("Saved on the connected computer"),
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("desktop-lan-recording-running.png"),
+  });
+  await page.setViewportSize({ width: 420, height: 780 });
+  await expect(stop).toBeInViewport();
+  await stop.click();
+  await expect(
+    resumed.getByText("Waiting for recording to stop"),
+  ).toBeVisible();
+  await expect(
+    resumed.getByRole("button", { name: "Open recording" }),
+  ).toHaveCount(0);
+  await page.evaluate(() => window.workbenchFixture.finishLanRecording());
+  const open = resumed.getByRole("button", { name: "Open recording" });
+  await expect(open).toBeEnabled();
+  await page.screenshot({
+    path: info.outputPath("desktop-lan-recording-sealed-narrow.png"),
+  });
+  await open.click();
+  await expect(resumed).toHaveCount(0);
+  await expect(
+    page.getByRole("tab", { name: "Recording 1 · Read only" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.workbenchFixture.captureTailRequests.some(
+          ({ query }) =>
+            query.hostId === "paired-owner" &&
+            query.target.id === "owner-recording",
+        ),
+      ),
+    )
+    .toBe(true);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter(({ actionId }) => actionId === "lan.recording.start")
+        .map(({ target, executionMode, params }) => ({
+          target,
+          executionMode,
+          params,
+        })),
+    ),
+  ).toEqual([
+    {
+      target: {
+        hostId: owner.hostId,
+        kind: "session",
+        id: "shared-session",
+        sessionId: "shared-session",
+        sessionEpoch: "1",
+      },
+      executionMode: "independent",
+      params: {},
+    },
+  ]);
 });
 
 test("desktop workbench opens a shared serial view and keeps local drafts and settings", async ({
