@@ -3340,11 +3340,43 @@ mod tests {
         }
     }
 
+    async fn wait_for_product_registration(
+        host: &Host,
+    ) -> Result<Vec<NodePackageRuntimeStatus>, tokio::time::error::Elapsed> {
+        let catalog = &host.inner.registry.runtime;
+        let mut updates = catalog.subscribe();
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                let statuses: Vec<_> = crate::node_packages::product_package_ids()
+                    .map(|id| {
+                        catalog.status(id).unwrap_or_else(|error| {
+                            panic!(
+                                "Unable to read bundled package status for {}: {error:?}",
+                                id.as_str()
+                            )
+                        })
+                    })
+                    .collect();
+                if statuses
+                    .iter()
+                    .all(|status| status.phase == NodePackageRuntimePhase::Active)
+                    || statuses
+                        .iter()
+                        .any(|status| status.phase == NodePackageRuntimePhase::Failed)
+                {
+                    break statuses;
+                }
+                updates.changed().await.unwrap();
+            }
+        })
+        .await
+    }
+
     #[tokio::test]
     #[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
     async fn native_node_bundled_protocol_registers_on_first_start_and_restart() {
         use crate::node_runtime::{NodeRuntimeLimits, verify_node_runtime};
-        use std::{path::PathBuf, time::Duration};
+        use std::path::PathBuf;
 
         let root = PathBuf::from(std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap());
         let profile = crate::test_support::Profile::isolated("host-bundled-framing-");
@@ -3395,32 +3427,7 @@ mod tests {
             .await
             .unwrap();
             let catalog = &host.inner.registry.runtime;
-            let mut updates = catalog.subscribe();
-            let statuses = tokio::time::timeout(Duration::from_secs(30), async {
-                loop {
-                    let statuses: Vec<_> = crate::node_packages::product_package_ids()
-                        .map(|id| {
-                            catalog.status(id).unwrap_or_else(|error| {
-                                panic!(
-                                    "Unable to read bundled package status for {}: {error:?}",
-                                    id.as_str()
-                                )
-                            })
-                        })
-                        .collect();
-                    if statuses
-                        .iter()
-                        .all(|status| status.phase == NodePackageRuntimePhase::Active)
-                        || statuses
-                            .iter()
-                            .any(|status| status.phase == NodePackageRuntimePhase::Failed)
-                    {
-                        break statuses;
-                    }
-                    updates.changed().await.unwrap();
-                }
-            })
-            .await;
+            let statuses = wait_for_product_registration(&host).await;
             let registered = catalog.snapshot().map(|(_, handlers)| {
                 [
                     (&framing, "swb.reference.framing.scan"),
@@ -3648,21 +3655,16 @@ mod tests {
         )
         .await
         .unwrap();
-        let catalog = &host.inner.registry.runtime;
-        let package = NodePackageId::try_from("swb.builtin.automation").unwrap();
-        let mut updates = catalog.subscribe();
-        tokio::time::timeout(Duration::from_secs(30), async {
-            loop {
-                let status = catalog.status(&package).unwrap();
-                assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
-                if status.phase == NodePackageRuntimePhase::Active {
-                    break;
-                }
-                updates.changed().await.unwrap();
-            }
-        })
-        .await
-        .unwrap();
+        // 请求上下文记录目录版本，所有随包处理器均已注册后再接纳首笔操作。
+        let statuses = wait_for_product_registration(&host)
+            .await
+            .expect("bundled packages reached a terminal registration phase");
+        assert!(
+            statuses
+                .iter()
+                .all(|status| status.phase == NodePackageRuntimePhase::Active),
+            "{statuses:?}"
+        );
 
         let device = Target {
             host_id: identity.host_id.clone(),
