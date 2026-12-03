@@ -839,6 +839,7 @@ impl ReceiptJournal {
         source_ref: ObjectRef,
         authority: Target,
     ) -> HostResult<Self> {
+        let action = operation.action_id.as_str();
         let mut journal = Self {
             store,
             reference: ObjectRef {
@@ -847,13 +848,12 @@ impl ReceiptJournal {
                 id: operation.operation_id.clone(),
                 revision: None,
             },
-            source_read: (source_ref.kind.as_str() == "file").then_some(0.into()),
+            source_read: (action == "transfer.file").then_some(0.into()),
             manifest: ReceiptJournalManifest {
                 format_version: "0.1".into(),
                 source_ref,
                 authority,
-                target_authority: (operation.action_id.as_str() == "replay.transmit")
-                    .then(|| operation.target.clone()),
+                target_authority: (action == "replay.transmit").then(|| operation.target.clone()),
                 count: 0.into(),
                 sealed: false,
             },

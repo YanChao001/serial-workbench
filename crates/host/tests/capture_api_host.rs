@@ -2220,6 +2220,82 @@ async fn replay_transmit_keeps_preview_offline_and_sends_only_confirmed_bytes() 
 }
 
 #[tokio::test]
+async fn replay_transmit_accepts_a_recording_registered_as_a_file_resource() {
+    let f = Fixture::new().await;
+    let target = f.open().await;
+    let directory = "replay-transmit-import";
+    let destination = f.register(directory).await;
+    let (recording, live) = f.start(&f.user, &target, &destination).await;
+    let recorded = f
+        .action(
+            &f.user,
+            "session.tx",
+            target.clone(),
+            json!({"bytesBase64": "AQID", "writeWaitMs": "100"}),
+        )
+        .await;
+    assert_eq!(recorded.state, OperationState::Succeeded);
+    f.wait_written(&live, 3).await;
+    f.stop_capture(&recording, &live).await;
+
+    let imported = f
+        .action(
+            &f.control,
+            "file.register",
+            f.host(),
+            json!({
+                "path": f.dir.path().join(directory).to_str().unwrap(),
+                "purpose": "capture_peer_source",
+            }),
+        )
+        .await;
+    let Some(ActionResult::FileMetadata(source)) = imported.result else {
+        panic!("expected the imported recording: {:?}", imported.error);
+    };
+    assert_eq!(source.purpose, FilePurpose::CaptureSource);
+    assert_eq!(source.file_ref.kind.as_str(), "file");
+    let selection = json!({
+        "captureRef": source.file_ref,
+        "direction": "tx",
+        "bytesPerSecond": "2048",
+    });
+    let request = f.query(
+        &f.user,
+        "replay.transmit.preview",
+        target.clone(),
+        selection.clone(),
+    );
+    let RpcResult::Query(QueryResult::ReplayTransmitPreview(preview)) =
+        success(f.user.request(RpcRequest::Query(request)).await.unwrap())
+    else {
+        panic!("expected a preview of the imported recording");
+    };
+    assert_eq!(preview.bytes_base64.as_str(), "AQID");
+    let mut send = f.call(
+        &f.user,
+        "replay.transmit",
+        target,
+        json!({"selection": selection, "previewDigest": preview.preview_digest}),
+    );
+    send.expected_revision = Some(preview.target_revision);
+    send.execution_mode = Some(ExecutionMode::Independent);
+    let RpcResult::Operation(accepted) =
+        success(f.user.request(RpcRequest::Invoke(send)).await.unwrap())
+    else {
+        panic!("expected an admitted replay transmission");
+    };
+    let settled = f.wait(&accepted.operation, false).await;
+    assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
+    let Some(ActionResult::FileTransfer(result)) = settled.result else {
+        panic!("expected the replay transmission receipt");
+    };
+    assert_eq!(result.requested, 3.into());
+    assert_eq!(result.accepted, 3.into());
+    assert_eq!(result.unknown, 0.into());
+    f.finish().await;
+}
+
+#[tokio::test]
 async fn replay_transmit_cancel_keeps_the_actual_prefix_and_stops_later_chunks() {
     let f = Fixture::new().await;
     let target = f.open().await;

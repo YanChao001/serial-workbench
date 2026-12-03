@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from "node:path";
 const phase = process.env.STARTER_E2E_PHASE;
 const directoriesByPhase = {
   "recorded-peer": process.env.STARTER_E2E_RECORDED_PEER_DIR,
+  "replay-transmit": process.env.STARTER_E2E_REPLAY_TRANSMIT_DIR,
   "offline-fixture": process.env.STARTER_E2E_OFFLINE_FIXTURE_DIR,
   "terminal-automated": process.env.STARTER_E2E_TERMINAL_DIR,
   firmware: process.env.STARTER_E2E_FIRMWARE_DIR,
@@ -33,6 +34,7 @@ if (
     "firmware",
     "offline-fixture",
     "recorded-peer",
+    "replay-transmit",
     "browser-takeover",
     "wayland-global-send",
     "lan-owner",
@@ -71,7 +73,12 @@ export const config = {
   // 同阶段复用设置与工作区；首个失败后停止，避免后续连锁超时掩盖根因。
   mochaOpts: {
     ui: "bdd",
-    timeout: ["firmware", "offline-fixture", "recorded-peer"].includes(phase)
+    timeout: [
+      "firmware",
+      "offline-fixture",
+      "recorded-peer",
+      "replay-transmit",
+    ].includes(phase)
       ? 240000
       : 90000,
     bail: true,

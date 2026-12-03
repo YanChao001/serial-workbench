@@ -50,7 +50,7 @@ jobs:
         shell: bash
         run: |
           case "$RECORDING_SUITE" in
-            offline-fixture|recorded-peer) ;;
+            offline-fixture|recorded-peer|replay-transmit) ;;
             *) echo "Unsupported recording scenario"; exit 1 ;;
           esac
 
@@ -286,6 +286,24 @@ jobs:
             !result.peer.closed || result.virtualEcho.newRawEvents !== 0)
             throw new Error("Missing recorded-peer evidence for this candidate");'
 
+      - name: 核对发送式回放收据
+        if: inputs.recording_suite == 'replay-transmit'
+        shell: bash
+        run: >-
+          node -e 'const { readdirSync, readFileSync } = require("node:fs");
+          const root = "artifacts/e2e";
+          const dirs = readdirSync(root).filter((name) => name.startsWith("replay-transmit-"));
+          if (dirs.length !== 1) throw new Error("Expected one replay-transmit run");
+          const result = JSON.parse(readFileSync(`${root}/${dirs[0]}/native-replay-transmit.json`, "utf8"));
+          if (result.candidate !== process.env.GITHUB_SHA || result.architecture !== process.arch ||
+            Object.keys(result.pickers).length !== 2 || !result.recording.preserved ||
+            result.preview.rawEventsBeforeConfirmation !== 0 || !result.preview.invalidatedOnEdit ||
+            !result.preview.target.startsWith("virtual:echo · " + result.preview.configuration.baudRate + " / ") ||
+            result.transmission.txEvents !== 1 || result.transmission.echoHex !== "010203" ||
+            result.transmission.accepted !== "3" || result.transmission.unknown !== "0" ||
+            !result.transmission.recoveredThroughTasks)
+            throw new Error("Missing replay-transmit evidence for this candidate");'
+
       - name: 保存 Linux 应用崩溃的原生线程栈
         if: failure() && runner.os == 'Linux'
         run: |
@@ -296,7 +314,7 @@ jobs:
           binary="$(node --input-type=module -e 'import { readE2EBuild } from "./e2e/build.mjs"; process.stdout.write(readE2EBuild());')"
           shopt -s nullglob
           found=0
-          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log; do
+          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log artifacts/e2e/replay-transmit-*/replay-transmit/native.log; do
             pid="$(sed -n 's/.*owned-process-exit .* pid=\([0-9][0-9]*\)$/\1/p' "$native_log" | tail -n 1)"
             [[ "$pid" =~ ^[0-9]+$ ]] || continue
             core="artifacts/e2e/crash/core.$pid"

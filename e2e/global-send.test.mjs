@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { _setGlobal } from "@wdio/globals";
-import { globalSendRawReader } from "./global-send.mjs";
+import { globalSendRawReader, virtualEchoRawProbe } from "./global-send.mjs";
 
 test("the global send reader consumes the flat Raw RPC page after the exact source tail", async (t) => {
   const attachment = {
@@ -25,6 +25,12 @@ test("the global send reader consumes the flat Raw RPC page after the exact sour
     hasMore: false,
   };
   const requests = [];
+  const configuration = {
+    baudRate: "9600",
+    dataBits: "8",
+    parity: "none",
+    stopBits: "one",
+  };
   const native = {
     async invoke(command, args) {
       if (command === "host_attachment") return { attachment, generation: "9" };
@@ -44,7 +50,12 @@ test("the global send reader consumes the flat Raw RPC page after the exact sour
             ok: true,
             result: {
               kind: "session",
-              value: { ...target, deviceId: "virtual:echo", state: "open" },
+              value: {
+                ...target,
+                configuration,
+                deviceId: "virtual:echo",
+                state: "open",
+              },
             },
           };
         case "stream.cursor":
@@ -89,8 +100,12 @@ test("the global send reader consumes the flat Raw RPC page after the exact sour
     else globals.delete("browser");
   });
 
-  const read = await globalSendRawReader();
+  const { session, read } = await virtualEchoRawProbe();
+  assert.deepEqual(session.configuration, configuration);
+  assert.equal(session.sessionEpoch, target.sessionEpoch);
   assert.deepEqual(await read(), page);
+  const rawReader = await globalSendRawReader();
+  assert.deepEqual(await rawReader(), page);
   const last = requests.at(-1);
   assert.equal(last.command, "host_raw_request");
   assert.equal(last.generation, "9");

@@ -14,7 +14,7 @@ export function rawRxBytes({ events }) {
 export function checkGlobalSendRaw(page, bytes) {
   const tx = page.events.filter(({ kind }) => kind === "tx");
   const intents = page.events.filter(({ kind }) => kind === "tx_intent");
-  assert.equal(tx.length, 1, "One shortcut press must produce one TX");
+  assert.equal(tx.length, 1, "One confirmed send must produce one TX");
   assert.equal(intents.length, 1);
   assert.equal(tx[0].payload.operationId, intents[0].payload.operationId);
   assert.equal(tx[0].payload.outcome, "accepted");
@@ -24,6 +24,11 @@ export function checkGlobalSendRaw(page, bytes) {
 }
 
 export async function globalSendRawReader() {
+  const { read } = await virtualEchoRawProbe();
+  return read;
+}
+
+export async function virtualEchoRawProbe() {
   const { attachment, generation } = await nativeValue("host_attachment");
   const scopes = await hostQuery("state.scopes", "host");
   assert.equal(scopes.kind, "scopes");
@@ -91,7 +96,7 @@ export async function globalSendRawReader() {
   assert.equal(before.value.cursor.hostId, attachment.hostId);
   assert.equal(before.value.cursor.instanceEpoch, attachment.instanceEpoch);
   const firstEventSeq = (BigInt(before.value.cursor.position) + 1n).toString();
-  return () => read(firstEventSeq);
+  return { session, read: () => read(firstEventSeq) };
 
   async function query(command, method, actionId, target, params) {
     const reply = await nativeValue(command, {
