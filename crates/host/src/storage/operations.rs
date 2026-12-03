@@ -179,7 +179,7 @@ fn canonical_input(call: &Call) -> HostResult<Vec<u8>> {
 // Keep the full normalized digest for deduplication and omit private input from storage.
 pub(super) fn durable_input(action: &Id, input: Vec<u8>) -> HostResult<Vec<u8>> {
     let private_field = match action.as_str() {
-        "capture.start" => "redactionRules",
+        "capture.start" | "lan.recording.start" => "redactionRules",
         crate::node_packages::TRUSTED_SCRIPT_ACTION => "source",
         action if crate::node_packages::is_uart_waveform_action(action) => "captureBase64",
         action if crate::node_packages::is_protocol_learning_action(action) => "samples",

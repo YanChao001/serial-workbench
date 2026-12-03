@@ -5,6 +5,7 @@ use specta::Type;
 use std::net::SocketAddr;
 
 pub const LAN_CONNECT_PERMISSION: &str = "lan.connect";
+pub const LAN_RECORD_PERMISSION: &str = "capture.record";
 pub const LAN_ATTACH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -85,6 +86,9 @@ pub struct LanShare {
     #[schemars(with = "U64")]
     #[specta(type = U64, optional)]
     pub capture_revision: Option<U64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub recording: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]

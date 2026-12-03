@@ -142,6 +142,10 @@ B 的桌面在「设置 → 局域网共享」中选择录制及版本，A 连�
 
 运行 `cargo test --locked -p serial-workbench-host --lib paired_host_reads_only_the_explicitly_shared_capture_revision -- --test-threads=1 --nocapture`。B 在 Virtual Echo 上录制 A 实际经 TLS 发送的二进制字节。录制封存后，A 从原 LAN 通道验证录制并读取回放，逐事件比对 B 的实时 Raw，覆盖两种方向、会话及实例代次、序号与源端时间。没有录制授权、请求中省略 revision、用操作权限共享录制或指定错误版本均被拒绝。撤销录制授权同时收回只读尾部与已打开的回放，B 的实时会话保持原样。B 续录发布第 2 版后，旧授权只能指向已失效的第 1 版。明确授权第 2 版才可读取，旧回放读者仍被拒绝。日志记录原始样本、指纹、已验证条数和代次。
 
+### 从 A 发起 B 端录制
+
+运行 `cargo test --locked -p serial-workbench-host --lib paired_client_starts_and_rejoins_an_owner_host_recording -- --test-threads=1 --nocapture`。用独立 Host profile、真实 TLS 和 B 的 Virtual Echo。B 保持串口共享并单独启用当前会话的 `recording`。A 用 `lan.recording.start` 以 B 的会话目标和 `independent` 接纳录制。拒绝缺少录制授权、错误会话代次及远端传入的路径。断开 A 的连接后用原 actor、requestContext 和 request ID 确认同一运行操作，再读取进度并调用 `capture.stop`。核对固定录制中结算的 TX、RX、B 的 Host ID 与会话代次。其他远端 actor 不能查看该录制回执或内容。移除录制授权后，正在运行的远端录制结算失败，已封存录制的内容访问收回，同一串口仍能正常收发。桌面管理与跟踪入口、跨平台和两台物理主机各自验收。
+
 ### 本机接管
 
 桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。

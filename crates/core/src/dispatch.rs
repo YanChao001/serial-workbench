@@ -263,6 +263,7 @@ impl BuiltinAction {
             }
             Self::HostMetrics => typed!(HostMetricsParams),
             Self::CaptureStart => typed!(CaptureStartParams),
+            Self::LanRecordingStart => typed!(LanRecordingStartParams),
             Self::CaptureStop => typed!(CaptureStopParams),
             Self::CaptureStatus | Self::CaptureVerify => typed!(CaptureVerifyParams),
             Self::CaptureTail => typed!(CaptureTailParams),

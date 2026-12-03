@@ -3924,12 +3924,14 @@ export type LanShare_Deserialize = {
   target: Target_Deserialize;
   access: LanShareAccess;
   captureRevision?: U64;
+  recording?: boolean;
 };
 
 export type LanShare_Serialize = {
   target: Target_Serialize;
   access: LanShareAccess;
   captureRevision?: U64;
+  recording?: boolean;
 };
 
 export type Language = "zh" | "en";

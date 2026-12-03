@@ -20086,6 +20086,9 @@
             "captureRevision": {
               "$ref": "#/definitions/U64"
             },
+            "recording": {
+              "type": "boolean"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -25390,6 +25393,9 @@
             },
             "captureRevision": {
               "$ref": "#/definitions/U64"
+            },
+            "recording": {
+              "type": "boolean"
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -31967,6 +31973,9 @@
             "captureRevision": {
               "$ref": "#/definitions/U64"
             },
+            "recording": {
+              "type": "boolean"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -32187,6 +32196,9 @@
             "captureRevision": {
               "$ref": "#/definitions/U64"
             },
+            "recording": {
+              "type": "boolean"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -32270,6 +32282,47 @@
       },
       "required": ["localPeer", "listener", "peers"],
       "title": "LanAccessResult",
+      "type": "object"
+    },
+    "LanRecordingStartParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "CaptureMode": {
+          "enum": ["raw", "redacted"],
+          "type": "string"
+        },
+        "CaptureRedactionRule": {
+          "additionalProperties": false,
+          "properties": {
+            "pattern": {
+              "type": "string"
+            },
+            "replacement": {
+              "type": "string"
+            }
+          },
+          "required": ["pattern", "replacement"],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "mode": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/CaptureMode"
+            }
+          ],
+          "default": "raw"
+        },
+        "redactionRules": {
+          "items": {
+            "$ref": "#/definitions/CaptureRedactionRule"
+          },
+          "type": "array"
+        }
+      },
+      "title": "LanRecordingStartParams",
       "type": "object"
     },
     "Language": {
@@ -69159,6 +69212,9 @@
             "captureRevision": {
               "$ref": "#/definitions/U64"
             },
+            "recording": {
+              "type": "boolean"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -75943,6 +75999,9 @@
             "captureRevision": {
               "$ref": "#/definitions/U64"
             },
+            "recording": {
+              "type": "boolean"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -80624,6 +80683,9 @@
             },
             "captureRevision": {
               "$ref": "#/definitions/U64"
+            },
+            "recording": {
+              "type": "boolean"
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -98936,6 +98998,9 @@
             },
             "captureRevision": {
               "$ref": "#/definitions/U64"
+            },
+            "recording": {
+              "type": "boolean"
             },
             "target": {
               "$ref": "#/definitions/Target"

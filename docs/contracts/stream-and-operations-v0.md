@@ -168,6 +168,8 @@ capture state=`recording|finalizing|complete|incomplete|failed`。正常 stop �
 
 `capture.start` 使用 `independent`，接受 1–16 个会话和 `overflowPolicy:"stop"`。脱敏模式必须提供 `redactionRules`，原始模式拒绝该字段。
 
+`lan.recording.start` 复用同一录制器、原始流、默认磁盘预算和封存回执。输入为 B 的明确共享会话及可选模式、脱敏规则。B 分配新位置，录制只订阅该会话，满额或溢出以停止结算。连接断开后仍可由相同发起者使用原请求上下文与 ID 查询。撤销授权在录制批次边界阻止后续写入。见 [LAN 契约](./host-v0.md#权限客户端与-lan)。
+
 Host 内部录制 reader 使用接纳后实际绑定的源会话读取规则和文件写入规则。追加与这两项规则无关的授权可以继续录制。绑定规则撤销、过期或被替换时结束录制，撤销后重授只允许发起新的录制。逐规则版本保留在当前 Host 的内存授权快照中。客户端 Raw 订阅仍按其自身的授权代次管理。
 
 volumeResults 项包含 volumeId、`status: verified|missing|corrupt` 和 verifiedPrefix。sourceFingerprint 覆盖被验证源文件的身份、长度及内容摘要；verify 后保存身份与摘要证据，另存时重新打开并核对相关卷。源变化 SOURCE_CHANGED；目标已有文件 TARGET_EXISTS；两种失败均不覆盖原件/既有目标。恢复仅复制跨卷连续验证前缀，遇缺卷/损坏停止，不跳过拼接；先写独占新临时目标并同步验证，再以不覆盖语义发布。失败保留可诊断临时证据，不把半成品标完整。

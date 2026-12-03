@@ -247,7 +247,8 @@ function LanAccessRow({
       for (const { key, target } of sessions) {
         const choice = choices.get(key);
         if (choice === "none") shares.delete(key);
-        else if (choice) shares.set(key, { target, access: choice });
+        else if (choice)
+          shares.set(key, { ...shares.get(key), target, access: choice });
       }
       for (const [id, revision] of recordingChoices) {
         const target: Target = {

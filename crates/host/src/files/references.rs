@@ -64,6 +64,13 @@ struct FileBinding {
     client_id: Id,
     parent_ref: Option<ObjectRef>,
 }
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LanRecordingBinding {
+    actor_id: Id,
+    session: Target,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct FileDocument {
@@ -78,6 +85,8 @@ struct FileDocument {
     live: bool,
     capture_id: Option<Id>,
     owner_operation_id: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lan_recording: Option<LanRecordingBinding>,
     bindings: Vec<FileBinding>,
 }
 #[derive(Clone, Copy)]
@@ -351,12 +360,7 @@ impl FileService {
         if document.authority.kind.as_str() == "capture" {
             let snapshot = self.auth.snapshot(actor)?;
             if snapshot.is_lan_peer() {
-                snapshot.require_lan_capture(
-                    permission,
-                    &document.authority,
-                    document.source_ref.revision,
-                )?;
-                self.load(&document.source_ref)?;
+                self.require_reference(&document.source_ref, actor, permission)?;
                 return Ok(document);
             }
         }
@@ -495,6 +499,7 @@ impl FileService {
             live: false,
             capture_id: None,
             owner_operation_id: None,
+            lan_recording: None,
             bindings: vec![FileBinding {
                 client_id: actor.client_id().clone(),
                 parent_ref: None,
@@ -509,6 +514,52 @@ impl FileService {
             revision: Some(1.into()),
         })
     }
+    pub(crate) fn lan_recording_destination(
+        &self,
+        session: &Target,
+        operation: &Id,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<ObjectRef> {
+        let authorization = self.auth.snapshot(actor)?;
+        if !authorization.is_lan_peer() {
+            return Err(denied());
+        }
+        authorization.require(LAN_RECORD_PERMISSION, session)?;
+        let root = self.store.profile().join("host-v0/lan-recordings");
+        serial_workbench_ipc::prepare_private_directory(&root)?;
+        let path = root.join(format!("{operation}.swbr"));
+        let guard = PathGuard::new(&path)?;
+        let reference = ObjectRef {
+            host_id: self.identity.host_id.clone(),
+            kind: ResourceKind::try_from("file")?,
+            id: Id::try_from(format!("lan-recording-{operation}").as_str())?,
+            revision: Some(1.into()),
+        };
+        let document = FileDocument {
+            format_version: "0.1".into(),
+            path: guard.checked_path().to_path_buf(),
+            purpose: FilePurpose::CaptureTarget,
+            fingerprint: zero_digest(),
+            identity: String::new(),
+            parent_identity: guard.parent_identity()?,
+            length: 0.into(),
+            content_revision: 1.into(),
+            live: false,
+            capture_id: None,
+            owner_operation_id: None,
+            lan_recording: Some(LanRecordingBinding {
+                actor_id: actor.id().clone(),
+                session: session.clone(),
+            }),
+            bindings: vec![FileBinding {
+                client_id: actor.client_id().clone(),
+                parent_ref: None,
+            }],
+        };
+        self.save(&reference.id, 0.into(), &document)?;
+        Ok(reference)
+    }
+
     fn load(&self, reference: &ObjectRef) -> HostResult<(U64, FileDocument)> {
         let (revision, document) = self.load_registration(reference)?;
         if reference
@@ -625,11 +676,14 @@ impl FileService {
                 .record_document(reference, actor, permission)?
                 .authority);
         }
-        if reference.kind.as_str() == "capture" {
-            let snapshot = self.auth.snapshot(actor)?;
-            if snapshot.is_lan_peer() {
-                let authority = target(reference);
-                snapshot.require_lan_capture(permission, &authority, reference.revision)?;
+        let snapshot = self.auth.snapshot(actor)?;
+        let lan_capture = snapshot.is_lan_peer() && reference.kind.as_str() == "capture";
+        if lan_capture {
+            let authority = target(reference);
+            if snapshot
+                .require_lan_capture(permission, &authority, reference.revision)
+                .is_ok()
+            {
                 self.load(reference)?;
                 return Ok(authority);
             }
@@ -641,8 +695,50 @@ impl FileService {
                 self.load_registration(reference)
             }
         };
-        let (_, document) = load(reference)?;
         let reading = matches!(permission, "content.read" | "metadata.read");
+        let (_, document) = if lan_capture {
+            let (_, registered) = self.load_registration(reference).map_err(|error| {
+                if error.code == "NOT_FOUND" {
+                    denied()
+                } else {
+                    error
+                }
+            })?;
+            if !registered.lan_recording.as_ref().is_some_and(|binding| {
+                binding.actor_id == *actor.id()
+                    && snapshot
+                        .require(LAN_RECORD_PERMISSION, &binding.session)
+                        .is_ok()
+            }) {
+                return Err(denied());
+            }
+            load(reference)?
+        } else {
+            load(reference)?
+        };
+        if snapshot.is_lan_peer()
+            && let Some(binding) = &document.lan_recording
+        {
+            if binding.actor_id != *actor.id() {
+                return Err(denied());
+            }
+            snapshot.require(LAN_RECORD_PERMISSION, &binding.session)?;
+            if reading {
+                if lan_capture
+                    && fixed_content
+                    && permission == "content.read"
+                    && reference.revision.is_none()
+                {
+                    return Err(denied());
+                }
+                snapshot.require(permission, &binding.session)?;
+                return Ok(target(reference));
+            }
+            if permission == "workspace.modify" {
+                return Ok(binding.session.clone());
+            }
+            return Err(denied());
+        }
         for binding in document
             .bindings
             .iter()
@@ -920,6 +1016,7 @@ impl FileService {
                     live: true,
                     capture_id: Some(capture_id.clone()),
                     owner_operation_id: None,
+                    lan_recording: parent.lan_recording.clone(),
                     bindings: vec![],
                 },
             )
@@ -1264,6 +1361,7 @@ impl FileService {
             live: false,
             capture_id: None,
             owner_operation_id: None,
+            lan_recording: None,
             bindings: vec![FileBinding {
                 client_id: actor.client_id().clone(),
                 parent_ref: Some(location.clone()),

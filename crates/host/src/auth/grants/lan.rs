@@ -9,7 +9,8 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serial_workbench_core::{
-    HostError, HostResult, Id, LanPeerSettings, ObjectRef, ResourceKind, Target, U64,
+    HostError, HostResult, Id, LAN_RECORD_PERMISSION, LanPeerSettings, ObjectRef, ResourceKind,
+    Target, U64,
 };
 use serial_workbench_ipc::identity::{credential_verifier, random_token};
 use std::{collections::BTreeMap, sync::Arc};
@@ -316,6 +317,8 @@ impl AuthService {
                     .map(|rule| LanShare {
                         target: rule.target.clone(),
                         capture_revision: rule.capture_revision,
+                        recording: matching_rule(record, LAN_RECORD_PERMISSION, &rule.target)
+                            .is_some_and(|rule| rule.allowed),
                         access: if super::matching_rule(record, "device.modify", &rule.target)
                             .is_some_and(|write| write.allowed)
                         {
@@ -369,9 +372,16 @@ impl AuthService {
         for (index, share) in shares.iter().enumerate() {
             share.target.validate()?;
             let valid = match share.target.kind.as_str() {
-                "device" | "session" => share.capture_revision.is_none(),
+                "device" => share.capture_revision.is_none() && !share.recording,
+                "session" => {
+                    share.capture_revision.is_none()
+                        && (!share.recording
+                            || (share.target.session_id.as_ref() == Some(&share.target.id)
+                                && share.target.session_epoch.is_some()))
+                }
                 "capture" => {
-                    share.access == LanShareAccess::ReadOnly
+                    !share.recording
+                        && share.access == LanShareAccess::ReadOnly
                         && share
                             .capture_revision
                             .is_some_and(|revision| revision.get() > 0)
@@ -442,9 +452,13 @@ impl AuthService {
                 LanShareAccess::ReadOnly => &["metadata.read", "content.read"],
                 LanShareAccess::Operate => &["metadata.read", "content.read", "device.modify"],
             };
-            for permission in permissions {
+            for permission in permissions
+                .iter()
+                .copied()
+                .chain(share.recording.then_some(LAN_RECORD_PERMISSION))
+            {
                 let mut rule = Rule {
-                    permission: (*permission).into(),
+                    permission: permission.into(),
                     target: share.target.clone(),
                     allowed: true,
                     expires_at: None,
