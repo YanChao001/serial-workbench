@@ -103,14 +103,22 @@ test("the three runnable examples preview and save fixed artifacts without openi
     name: "Save Arduino sketch",
   });
   await page.evaluate(() => {
-    window.workbenchFixture.cancelSampleProjectExport = true;
+    window.workbenchFixture.holdNextSampleProjectExport = true;
   });
   await savePeer.press("Space");
+  await expect(savePeer).toBeDisabled();
+  await expect(saveSketch).toBeDisabled();
+  await expect(savePeer).toBeFocused();
+  await savePeer.press("Space");
+  await page.waitForFunction(() => {
+    const cancel = window.workbenchFixture.cancelSampleProjectExport;
+    if (!cancel) return false;
+    cancel();
+    return true;
+  });
+  await expect(savePeer).toBeEnabled();
   await expect(savePeer).toBeFocused();
   await expect(example.getByRole("status")).toHaveCount(0);
-  await page.evaluate(() => {
-    window.workbenchFixture.cancelSampleProjectExport = false;
-  });
   await saveSketch.click();
   await expect(example.getByRole("status")).toHaveText("Example file saved.");
   await expect

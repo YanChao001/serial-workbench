@@ -55,6 +55,7 @@ export function FileTransferModes({
     return children;
   return (
     <Tabs
+      className="h-full"
       defaultValue={
         (initialMode === "deviceFiles" && deviceFiles) ||
         (initialMode === "firmware" && firmware)
@@ -88,7 +89,7 @@ export function FileTransferModes({
       <TabsContent
         value="raw"
         forceMount
-        className="data-[state=inactive]:hidden"
+        className="min-h-0 data-[state=inactive]:hidden"
       >
         {children}
       </TabsContent>
@@ -241,7 +242,8 @@ export function XmodemTransfer(props: FileProtocolProps) {
                 setFile,
               )
             }
-            disabled={busy}
+            className="aria-disabled:opacity-50"
+            aria-disabled={busy}
           >
             {t(
               sending

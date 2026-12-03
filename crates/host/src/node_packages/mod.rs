@@ -26,12 +26,20 @@ pub(crate) use product::{
     is_current_automation_archive, is_current_file_protocol_archive, is_current_websocket_archive,
     is_known_file_protocol_archive, is_product_connection_sequence,
 };
+#[cfg(test)]
+use serial_workbench_core::NodePackageId;
 use serial_workbench_core::{
     Digest, HostError, HostResult, Id, JsonObject, NodePackageIntegrity, NodePackageManifest,
     ObjectRef,
 };
 pub use serial_workbench_core::{NodeExecutionTrust, VerifiedNodePackageSource};
 pub use source_store::{NodePackageSourceKey, NodePackageSourceSnapshot, NodePackageSources};
+
+#[cfg(test)]
+pub(crate) fn product_package_ids() -> impl Iterator<Item = &'static NodePackageId> {
+    product::packages().iter().map(product::ProductPackage::id)
+}
+
 pub(crate) const ASCII_SEND: &str = "swb.builtin.file-protocol.ascii-send";
 pub(crate) const KERMIT_SEND: &str = "swb.builtin.file-protocol.kermit-send";
 pub(crate) const KERMIT_RECEIVE: &str = "swb.builtin.file-protocol.kermit-receive";

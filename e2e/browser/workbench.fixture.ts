@@ -162,7 +162,10 @@ export type WorkbenchFixture = {
   sentBytes: string[];
   savedTextExports: { name: string; content: string }[];
   sampleProjectExports: ("peer" | "arduinoSketch")[];
-  cancelSampleProjectExport: boolean;
+  holdNextSampleProjectExport: boolean;
+  cancelSampleProjectExport?: () => void;
+  holdNextProtocolTarget: boolean;
+  releaseProtocolTarget?: () => void;
   chartArtifactSaves: { generation: string; operationId: string }[];
   chartArtifactSaveResult: boolean;
   openedExternalLinks: string[];
@@ -1460,7 +1463,8 @@ export async function seedWorkbenchFixture(
       sentBytes: [],
       savedTextExports: [],
       sampleProjectExports: [],
-      cancelSampleProjectExport: false,
+      holdNextSampleProjectExport: false,
+      holdNextProtocolTarget: false,
       chartArtifactSaves: [],
       chartArtifactSaveResult: true,
       openedExternalLinks: [],
@@ -2084,11 +2088,18 @@ export async function seedWorkbenchFixture(
               )
                 throw new Error("Expected a fixed sample project artifact");
               fixture.sampleProjectExports.push(args.artifact);
-              return fixture.cancelSampleProjectExport
-                ? null
-                : args.artifact === "peer"
-                  ? "swb-example-peer.mjs"
-                  : "SwbExample.ino";
+              if (fixture.holdNextSampleProjectExport) {
+                fixture.holdNextSampleProjectExport = false;
+                return new Promise<null>((resolve) => {
+                  fixture.cancelSampleProjectExport = () => {
+                    delete fixture.cancelSampleProjectExport;
+                    resolve(null);
+                  };
+                });
+              }
+              return args.artifact === "peer"
+                ? "swb-example-peer.mjs"
+                : "SwbExample.ino";
             case "save_text_export":
               if (
                 typeof args.name !== "string" ||
@@ -2264,8 +2275,21 @@ export async function seedWorkbenchFixture(
                 (args.role === "captureTarget" ||
                   args.role === "protocolTarget") &&
                 captureTarget
-              )
+              ) {
+                if (
+                  args.role === "protocolTarget" &&
+                  fixture.holdNextProtocolTarget
+                ) {
+                  fixture.holdNextProtocolTarget = false;
+                  return new Promise<SelectedFileResource>((resolve) => {
+                    fixture.releaseProtocolTarget = () => {
+                      delete fixture.releaseProtocolTarget;
+                      resolve(captureTarget);
+                    };
+                  });
+                }
                 return captureTarget;
+              }
               if (args.role === "certificateSource")
                 return certificateSource ?? null;
               if (args.role === "protocolDefinitionSource" && definitionFiles) {

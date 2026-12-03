@@ -251,7 +251,7 @@ test("a real crash receipt restores the verified recording without reopening the
 }, info) => {
   const path = process.env.SWB_TEST_SESSION_CRASH_RECEIPT;
   if (!path) {
-    test.skip(true, "Requires a receipt from the isolated COM-port crash test");
+    test.skip(true, "Requires a receipt from the isolated Host crash test");
     return;
   }
   const receipt: unknown = JSON.parse(await readFile(path, "utf8"));
@@ -334,7 +334,7 @@ test("a real crash receipt restores the verified recording without reopening the
     ),
   }));
   expect(deviceCalls).toEqual({ opens: [], actions: [] });
-  await captureEvidence(page, info, "physical-crash-recovered-recording");
+  await captureEvidence(page, info, "crash-recovered-recording");
 });
 
 test("recording tail renders OSC 8 labels and colors as inert data in a narrow window", async ({

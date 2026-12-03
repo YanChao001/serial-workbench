@@ -118,7 +118,8 @@ function NamedFileTransfer(
             <Button
               type="button"
               variant="outline"
-              disabled={busy}
+              className="aria-disabled:opacity-50"
+              aria-disabled={busy}
               onClick={(event) =>
                 task.chooseFile("source", event.currentTarget, (file) => {
                   setSource(file);
@@ -158,7 +159,8 @@ function NamedFileTransfer(
             <Button
               type="button"
               variant="outline"
-              disabled={busy}
+              className="aria-disabled:opacity-50"
+              aria-disabled={busy}
               onClick={(event) =>
                 task.chooseFile(
                   "protocolTarget",
@@ -180,7 +182,8 @@ function NamedFileTransfer(
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={busy}
+                  className="aria-disabled:opacity-50"
+                  aria-disabled={busy}
                   onClick={(event) =>
                     task.chooseFile("source", event.currentTarget, setPrefix)
                   }

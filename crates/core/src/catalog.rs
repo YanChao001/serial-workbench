@@ -1205,7 +1205,7 @@ impl BuiltinAction {
                 ActionSpec::of_with_dialect::<EmptyParams, StateScopesResult>(meta, dialect)
             }
             Self::LanRecordingOperations => {
-                ActionSpec::of::<EmptyParams, LanRecordingOperations>(meta)
+                ActionSpec::of_with_dialect::<EmptyParams, LanRecordingOperations>(meta, dialect)
             }
             Self::LanRecordings => {
                 ActionSpec::of_with_dialect::<EmptyParams, LanRecordingList>(meta, dialect)

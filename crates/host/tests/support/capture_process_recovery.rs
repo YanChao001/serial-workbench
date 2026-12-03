@@ -1,7 +1,6 @@
 use super::*;
 
 pub(super) const RECORDED: &[u8] = &[0x00, 0xff, b'R', b'X', b'\r', b'\n'];
-const WORKSPACE: &str = "crash-recovery";
 const ORIGINAL: &str = "recording.swbr";
 const COPY: &str = "recovered.swbr";
 const FILES: [&str; 3] = ["manifest.json", "index-000001.swbi", "volume-000001.swbr"];
@@ -10,11 +9,37 @@ pub(super) struct InterruptedCapture {
     directory: PathBuf,
     reference: ObjectRef,
     workspace: WorkspaceSnapshot,
+    workspace_id: Id,
     owner: Id,
     transmission: Id,
     synced: U64,
     live_events: Vec<RawEvent>,
     files: [Vec<u8>; FILES.len()],
+}
+
+impl InterruptedCapture {
+    fn original_file_digests(&self) -> std::collections::BTreeMap<&'static str, String> {
+        FILES
+            .iter()
+            .zip(&self.files)
+            .map(|(&name, bytes)| (name, format!("{:x}", Sha256::digest(bytes))))
+            .collect()
+    }
+
+    pub(super) fn desktop_seed_receipt(&self) -> Value {
+        assert_eq!(snapshot_files(&self.directory), self.files);
+        json!({
+            "workspaceId": self.workspace_id,
+            "workspaceRevision": self.workspace.revision,
+            "workspaceName": self.workspace.value.name,
+            "reference": self.reference,
+            "recordingDirectory": ORIGINAL,
+            "recordingOperation": self.owner,
+            "verifiedPrefix": self.synced,
+            "rxBase64": STANDARD.encode(RECORDED),
+            "originalFiles": self.original_file_digests(),
+        })
+    }
 }
 
 async fn complete(actor: &HostClient, target: Target, action: &str, params: Value) -> ActionResult {
@@ -71,6 +96,7 @@ pub(super) async fn prepare(
     control: &HostClient,
     session: &Target,
     profile: &Path,
+    workspace_id: Id,
 ) -> InterruptedCapture {
     let directory = profile.join(ORIGINAL);
     let destination = register(control, &directory).await;
@@ -94,7 +120,7 @@ pub(super) async fn prepare(
     };
     let save = invoke_at_revision(
         actor,
-        target(actor, "workspace", id(WORKSPACE)),
+        target(actor, "workspace", workspace_id.clone()),
         "workspace.save",
         json!({"value":value}),
         Some(0.into()),
@@ -138,6 +164,7 @@ pub(super) async fn prepare(
         directory,
         reference,
         workspace: saved.document,
+        workspace_id,
         owner: accepted.operation_id,
         transmission: tx.operation_id,
         synced: durable.progress.unwrap().completed,
@@ -172,7 +199,7 @@ pub(super) async fn restore(
     assert_ne!(recovered_owner.state, OperationState::Succeeded);
     let query = scoped_query(
         actor,
-        target(actor, "workspace", id(WORKSPACE)),
+        target(actor, "workspace", capture.workspace_id.clone()),
         "workspace.read",
         json!({}),
     );
@@ -292,8 +319,6 @@ pub(super) async fn restore(
         "verifiedPrefix":tail.verified_prefix,
         "rxBase64":STANDARD.encode(rx),
         "tx":tx,
-        "originalFiles":FILES.iter().zip(&capture.files).map(|(name, bytes)| {
-            (name.to_string(), format!("{:x}", Sha256::digest(bytes)))
-        }).collect::<std::collections::BTreeMap<_, _>>(),
+        "originalFiles":capture.original_file_digests(),
     })
 }

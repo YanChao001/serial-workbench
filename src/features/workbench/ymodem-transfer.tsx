@@ -162,7 +162,9 @@ export function YmodemTransfer(props: FileProtocolProps) {
                   ]),
                 )
               }
-              disabled={busy || sources.length >= YMODEM_BATCH_MAX_FILES}
+              className="aria-disabled:opacity-50"
+              aria-disabled={busy}
+              disabled={sources.length >= YMODEM_BATCH_MAX_FILES}
             >
               {t("workbench.ymodem.addSource")}
             </Button>
@@ -206,7 +208,8 @@ export function YmodemTransfer(props: FileProtocolProps) {
                   setDirectory,
                 )
               }
-              disabled={busy}
+              className="aria-disabled:opacity-50"
+              aria-disabled={busy}
             >
               {t("workbench.ymodem.pickDirectory")}
             </Button>

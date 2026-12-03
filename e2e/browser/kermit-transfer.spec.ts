@@ -110,7 +110,13 @@ test("Kermit receives into the explicitly chosen target in a narrow window", asy
   const start = panel.getByRole("button", { name: "用 Kermit 接收" });
   await expect(start).toBeDisabled();
   const pick = panel.getByRole("button", { name: "选择保存位置" });
+  await page.evaluate(() => {
+    window.workbenchFixture.holdNextProtocolTarget = true;
+  });
   await pick.click();
+  await expect(pick).toBeDisabled();
+  await expect(pick).toBeFocused();
+  await page.evaluate(() => window.workbenchFixture.releaseProtocolTarget?.());
   await expect(panel.getByText(target.name)).toBeVisible();
   await expect(pick).toBeFocused();
   await expect(start).toBeInViewport({ ratio: 1 });

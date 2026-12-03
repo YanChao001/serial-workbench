@@ -49,6 +49,24 @@ describe("plugin view envelopes", () => {
     );
   });
 
+  it("accepts a session controlled by a file protocol task", () => {
+    const snapshot = parseViewSession({
+      ok: true,
+      result: {
+        kind: "session",
+        value: fixture("session-snapshot-with-lease"),
+      },
+    });
+    if (!snapshot.lease) throw new Error("Missing fixture lease");
+    const value = {
+      ...snapshot,
+      lease: { ...snapshot.lease, kind: "file_protocol" },
+    };
+    const reply = { ok: true, result: { kind: "session", value } };
+    expect(parseReply(reply)).toBe(reply);
+    expect(parseViewSession(reply)).toBe(value);
+  });
+
   it("accepts the Rust raw batch envelope and rejects a different channel or malformed payload", () => {
     const batch = fixture("raw-source-batch");
     const frame = {

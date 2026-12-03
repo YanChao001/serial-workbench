@@ -9,7 +9,7 @@ async function mockNative(page: Page) {
     const invoke: unknown = Reflect.get(native, "invoke");
     if (typeof invoke !== "function") throw new Error("Missing native invoke");
     const requests: unknown[] = [];
-    const state = { requests, release: () => {} };
+    const state: { requests: unknown[]; release?: () => void } = { requests };
     Reflect.set(window, "offlineFixtureTest", state);
     const sourceSha256 = "a".repeat(64);
     const parserPins = {
@@ -81,11 +81,11 @@ async function mockNative(page: Page) {
   });
 }
 
-async function open(page: Page, language: "en" | "zh-CN") {
+async function open(page: Page, language: "en" | "zh") {
   await seedWorkbenchFixture(page, {
     language,
     theme: language === "en" ? "light" : "dark",
-    sidebarCollapsed: language === "zh-CN",
+    sidebarCollapsed: language === "zh",
   });
   await page.goto("./#/");
   await expect(page.locator(".workbench")).toBeVisible();
@@ -122,14 +122,13 @@ test("creates a fixture through the desktop bridge, retaining its draft when sel
   await expect(
     tool.getByText("Waiting for the file selection or fixture result…"),
   ).toBeVisible();
-  await page.evaluate(() => {
+  await page.waitForFunction(() => {
     const state: unknown = Reflect.get(window, "offlineFixtureTest");
-    if (typeof state !== "object" || state === null)
-      throw new Error("Missing fixture");
+    if (typeof state !== "object" || state === null) return false;
     const release: unknown = Reflect.get(state, "release");
-    if (typeof release !== "function")
-      throw new Error("Missing picker release");
+    if (typeof release !== "function") return false;
     release();
+    return true;
   });
   await expect(tool.getByText("File selection cancelled.")).toBeVisible();
   await expect(assertions).toHaveValue(draft);
@@ -175,7 +174,7 @@ test("shows a located assertion failure and exports a copy in a narrow Chinese w
   page,
 }, info) => {
   await page.setViewportSize({ width: 410, height: 460 });
-  const tool = await open(page, "zh-CN");
+  const tool = await open(page, "zh");
   await tool.getByRole("radio", { name: "夹具文件", exact: true }).click();
   await tool.getByRole("button", { name: "打开并运行…" }).click();
   await expect(tool.getByText("断言失败", { exact: true })).toBeVisible();

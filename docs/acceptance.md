@@ -54,7 +54,7 @@ HTTP 用例以实际 Virtual Echo 核对获准的写入、同一请求重试、�
 
 首方 `swb.builtin.chart` 由 Host 按完整归档摘要登记。隔离 profile 的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 用例检查自动激活、无会话授权时拒绝、授权后跨块采样及 SVG 文件，并核对重启后归档摘要与安装 revision 保持。浏览器夹具覆盖共享视图的统计计算。正式离线安装需另从插件页打开「Voltage Chart」，核对随包来源、实际采样、统计和桌面 SVG 保存。
 
-视图契约变更时，运行 `node --test scripts/generate-host-contracts.test.mjs scripts/product-chart.test.mjs`。无关 RPC DTO 的变更应保留视图生成字节，实际接收的 DTO 变更应反映在构建中。视图的 Raw 与派生通道分别用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 核对。随包图表 0.1.2 保留 0.1.0 和 0.1.1 的签名前驱，用 `known_predecessor_upgrades_and_preserves_the_profile_decision` 验收启用、停用和卸载后的更新结果。
+视图契约变更时，运行 `node --test scripts/generate-host-contracts.test.mjs scripts/product-chart.test.mjs`。无关 RPC DTO 的变更应保留视图生成字节，实际接收的 DTO 变更应反映在构建中。视图的 Raw 与派生通道分别用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 核对。随包图表 0.1.3 按现行会话快照契约支持文件协议任务租约，保留 0.1.0、0.1.1 和 0.1.2 的签名前驱，用 `known_predecessor_upgrades_and_preserves_the_profile_decision` 验收启用、停用和卸载后的更新结果。
 
 更新内嵌归档时，从仓库根目录构建同目录的后台和视图，然后按 `sign_builtin_chart <main.js> <32 字节种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 调用 `cargo run -p serial-workbench-host --example sign_builtin_chart --`。将签名收据的归档摘要和来源审批写入 `crates/host/resources/node-packages/chart.json`，同时记录后台、清单、HTML、CSS、视图脚本的 SHA-256。用 `node --test scripts/product-chart.test.mjs` 核对仓库源码和签名描述。
 
@@ -838,18 +838,20 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 ### 原始字节日志（LOG-01）
 
-运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。
+运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上，将同一资源目录下 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`，供 Cargo 编译验收用例。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。
 
 ```sh
 cargo test --locked -p serial-workbench-host --test capture_api_host paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receipts -- --ignored --test-threads=1
 cargo test --locked -p serial-workbench-host --test capture_integrity --test capture_recovery --test capture_storage_limits --test stream_budget -- --test-threads=1
 ```
 
-无头 Chromium 通过真实 Host 配对后使用签名 TCP 传输。独立对端写入带退格、CR 和 LF 的已知字节，并核对收到的八字节 TX。分别从 Raw 和封存后的只读回放读取两种方向，逐事件核对原字节、会话代次与序号。以 TX 的操作 ID 查询终态，对照最终字节、接纳范围 `[0, 8)` 和未知范围。收据同时记录录制指纹、验证前缀与源连续性。里程碑 Windows 作业上传 `mapped-capture-x86_64-pc-windows-msvc` 收据。
+无头 Chromium 通过真实 Host 配对后使用签名 TCP 传输。独立对端写入带退格、CR 和 LF 的已知字节，并核对收到的八字节 TX。分别从 Raw 和封存后的只读回放读取两种方向，逐事件核对原字节、会话代次与序号。以 TX 的操作 ID 查询终态，对照最终字节、接纳范围 `[0, 8)` 和未知范围。收据同时记录录制指纹、验证前缀与源连续性。里程碑的四个 Rust 作业各自上传 `mapped-capture-<target>`，包含同一目标的 Host 收据、配对浏览器收据和测试日志。
 
 三类缺口分别验证。声明的源缺口可完整封存，独立复核确认源不连续。数据卷部分写入返回 `CAPTURE_IO_FAILED`，验证前缀停在已提交处。慢 Raw 读者收到带精确事件范围与 RX 字节范围的 `reader_overflow`，快速读者和录制消费者仍给出与发生器一致的 SHA-256。
 
 部分和未知写入复验先运行 `pnpm plugin-sdk:fixture`，设置 `SWB_TEST_NODE_SDK_FIXTURE` 为本次构建的 `.cache/plugin-sdk/examples/native-parity.js` 绝对路径。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_transport_preserves_mapped_tx_on_partial_and_unknown_writes -- --ignored --test-threads=1 --nocapture`，核对实际对端字节、原 Raw 和档案回执，以及原请求重试沿用同一操作。
+
+候选 `5de045db` 在 Windows x64、Ubuntu x64、macOS ARM64 和 macOS Intel 通过三个缺口场景，并核对了独立 TCP 对端的双向原始字节、八字节 TX 终态和三条封存验证前缀。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15781767255) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15782332174) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15782811499) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15785220631)
 
 #### Windows 串口持续收发与录制
 
@@ -870,7 +872,17 @@ cargo test --locked -p serial-workbench-host --test capture_api_host windows_ser
 
 从原工作区 revision 读取保存的录制引用。状态与只读尾部均报告未完成，完整同步的前缀仍通过容器校验。核对历史 Host 和会话代次、实际收发字节与 TX 操作 ID。显式恢复到新目录后，核对新副本的记录与原前缀一致，清单记录原指纹，逐字节复查原清单、索引和数据卷。恢复前后新会话仍无收发，显式安排新任务后才出现一笔收发。四目标里程碑 Rust 作业随运行时收据上传 `session-crash-recovery/receipt.json`。
 
-用 `pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1` 检查工作台恢复的只读标签。即使容器校验通过，也要显示「录制未完成」并保留已验证的接收内容。覆盖权限撤销、工作区替换和晚结果，核对恢复标签未发送设备操作。桌面隔离环境用同一 profile 复验工作区首次打开、历史显示和发送前的零写入。正式签名安装候选按同一路径验收。
+将 `SWB_TEST_SESSION_CRASH_RECEIPT` 指向本轮隔离 Host 的 `session-crash-recovery/receipt.json`，用 `pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1` 检查工作台恢复的只读标签。四目标 Rust 作业复用该目标的进程收据执行这一场景，将进程收据、浏览器日志、截图和 Axe 结果保存到 `session-crash-workbench-<target>`。即使容器校验通过，也要显示「录制未完成」并保留已验证的接收内容。覆盖权限撤销、工作区替换和晚结果，核对恢复标签未发送设备操作。正式签名安装候选按同一路径验收。
+
+候选 `5de045db` 的 Windows x64、Ubuntu x64、macOS ARM64 和 macOS Intel 进程与配对工作台收据已核对。恢复后工作区修订为 1，原件保留三条验证前缀，旧任务零重放。无头工作台显示未完成的只读历史，Axe 检查通过。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15781652313) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15782397096) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15782536870) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15784836115)
+
+#### 隔离原生桌面恢复
+
+仅在隔离原生环境或安排好的前台时段运行 `pnpm e2e:build --with-node-runtime` 和 `pnpm test:e2e --interactive --skip-build --session-crash`。该阶段先保存包含录制引用的默认工作区，等待六字节收发进入同步前缀，武装定时发送并终止本次启动的 Host。使用同一 profile 启动 Host 和桌面，由工作台首次加载默认工作区。核对新 Host 代次、原修订、只读标签、录制未完成、HEX 原字节和发送禁用。
+
+超过旧时隙和宽限期后，以只读方式核对操作账本中没有新增设备打开、发送或恢复副本操作，旧任务保持 `unknown` 且没有子任务。核对原件清单、索引和数据卷的摘要，并保留 `crash-seed.json`、`native-session-crash.json`、原生截图与日志。四目标里程碑的原生桌面作业执行本专项，产物不含隔离 profile。
+
+候选 `5de045db` 的四个原生桌面作业均通过。四份收据核对了同一配置的工作区修订、Host 代次从 1 到 2、原录制的三条验证前缀和可见 HEX 字节。原件摘要一致，旧任务零子操作且未重放。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15778849151) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15778658526) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15778003764) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47214521632/artifacts/15778254972)
 
 #### Windows COM5 实机恢复
 
