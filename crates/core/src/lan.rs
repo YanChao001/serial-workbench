@@ -1,4 +1,4 @@
-use crate::{Digest, HostError, HostResult, Id, ResourceKind, Target};
+use crate::{Digest, HostError, HostResult, Id, ResourceKind, Target, U64};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -77,6 +77,14 @@ pub struct LanPeer {
 pub struct LanShare {
     pub target: Target,
     pub access: LanShareAccess,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "U64")]
+    #[specta(type = U64, optional)]
+    pub capture_revision: Option<U64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]

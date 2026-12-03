@@ -119,6 +119,8 @@ struct Rule {
     expires_at: Option<Timestamp>,
     epoch: Option<U64>,
     deadline_ns: Option<U64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    capture_revision: Option<U64>,
     #[serde(skip)]
     changed_at_revision: u64,
 }
@@ -359,6 +361,7 @@ impl AuthService {
                 expires_at: None,
                 epoch: None,
                 deadline_ns: None,
+                capture_revision: None,
                 changed_at_revision: record.grant_revision.get(),
             })
             .collect();
@@ -398,6 +401,7 @@ impl AuthService {
                     expires_at: None,
                     epoch: None,
                     deadline_ns: None,
+                    capture_revision: None,
                     changed_at_revision: 1,
                 }],
             },
@@ -707,6 +711,7 @@ impl AuthService {
                 expires_at: params.expires_at.clone(),
                 epoch,
                 deadline_ns: deadline,
+                capture_revision: None,
                 changed_at_revision: 0,
             });
             return self.update_lan_writes(
@@ -729,6 +734,7 @@ impl AuthService {
                         expires_at: params.expires_at.clone(),
                         epoch,
                         deadline_ns: deadline,
+                        capture_revision: None,
                         changed_at_revision: 0,
                     },
                 )?;
@@ -770,6 +776,7 @@ impl AuthService {
                 expires_at: None,
                 epoch: None,
                 deadline_ns: None,
+                capture_revision: None,
                 changed_at_revision: 0,
             });
             return self.update_lan_writes(
@@ -792,6 +799,7 @@ impl AuthService {
                         expires_at: None,
                         epoch: None,
                         deadline_ns: None,
+                        capture_revision: None,
                         changed_at_revision: 0,
                     },
                 )?;
@@ -835,6 +843,23 @@ impl AuthorizationSnapshot {
         self.grants
             .as_ref()
             .is_some_and(|grants| grants.record().lan_peer.is_some())
+    }
+
+    pub(crate) fn require_lan_capture(
+        &self,
+        permission: &str,
+        target: &Target,
+        revision: Option<U64>,
+    ) -> HostResult<()> {
+        let matches_revision = self.grants.as_ref().is_some_and(|grants| {
+            revision.is_some()
+                && matching_rule(grants.record(), permission, target)
+                    .is_some_and(|rule| rule.capture_revision == revision)
+        });
+        if !matches_revision || !matches!(permission, "content.read" | "metadata.read") {
+            return Err(denied());
+        }
+        self.require(permission, target)
     }
 
     pub(crate) fn grant_revision(&self) -> U64 {

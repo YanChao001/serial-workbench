@@ -20083,6 +20083,9 @@
             "access": {
               "$ref": "#/definitions/LanShareAccess"
             },
+            "captureRevision": {
+              "$ref": "#/definitions/U64"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -25371,6 +25374,9 @@
           "properties": {
             "access": {
               "$ref": "#/definitions/LanShareAccess"
+            },
+            "captureRevision": {
+              "$ref": "#/definitions/U64"
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -31931,6 +31937,9 @@
             "access": {
               "$ref": "#/definitions/LanShareAccess"
             },
+            "captureRevision": {
+              "$ref": "#/definitions/U64"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -32147,6 +32156,9 @@
           "properties": {
             "access": {
               "$ref": "#/definitions/LanShareAccess"
+            },
+            "captureRevision": {
+              "$ref": "#/definitions/U64"
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -69077,6 +69089,9 @@
             "access": {
               "$ref": "#/definitions/LanShareAccess"
             },
+            "captureRevision": {
+              "$ref": "#/definitions/U64"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -75844,6 +75859,9 @@
             "access": {
               "$ref": "#/definitions/LanShareAccess"
             },
+            "captureRevision": {
+              "$ref": "#/definitions/U64"
+            },
             "target": {
               "$ref": "#/definitions/Target"
             }
@@ -80509,6 +80527,9 @@
           "properties": {
             "access": {
               "$ref": "#/definitions/LanShareAccess"
+            },
+            "captureRevision": {
+              "$ref": "#/definitions/U64"
             },
             "target": {
               "$ref": "#/definitions/Target"
@@ -98791,6 +98812,9 @@
           "properties": {
             "access": {
               "$ref": "#/definitions/LanShareAccess"
+            },
+            "captureRevision": {
+              "$ref": "#/definitions/U64"
             },
             "target": {
               "$ref": "#/definitions/Target"

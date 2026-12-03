@@ -3,10 +3,13 @@ use super::{
     GrantStamp, MAX_CLIENT_RULES, Rule, corrupt, denied, invalid, limit, matching_rule,
     unauthenticated,
 };
-use crate::lan::{LanPeer, LanShare, LanShareAccess};
+use crate::{
+    files::FileService,
+    lan::{LanPeer, LanShare, LanShareAccess},
+};
 use serde::{Deserialize, Serialize};
 use serial_workbench_core::{
-    HostError, HostResult, Id, LanPeerSettings, ResourceKind, Target, U64,
+    HostError, HostResult, Id, LanPeerSettings, ObjectRef, ResourceKind, Target, U64,
 };
 use serial_workbench_ipc::identity::{credential_verifier, random_token};
 use std::{collections::BTreeMap, sync::Arc};
@@ -312,6 +315,7 @@ impl AuthService {
                     .filter(|rule| rule.permission == "metadata.read" && rule.allowed)
                     .map(|rule| LanShare {
                         target: rule.target.clone(),
+                        capture_revision: rule.capture_revision,
                         access: if super::matching_rule(record, "device.modify", &rule.target)
                             .is_some_and(|write| write.allowed)
                         {
@@ -364,8 +368,20 @@ impl AuthService {
         }
         for (index, share) in shares.iter().enumerate() {
             share.target.validate()?;
+            let valid = match share.target.kind.as_str() {
+                "device" | "session" => share.capture_revision.is_none(),
+                "capture" => {
+                    share.access == LanShareAccess::ReadOnly
+                        && share
+                            .capture_revision
+                            .is_some_and(|revision| revision.get() > 0)
+                        && share.target.session_id.is_none()
+                        && share.target.session_epoch.is_none()
+                }
+                _ => false,
+            };
             if share.target.host_id != identity.host_id
-                || !matches!(share.target.kind.as_str(), "device" | "session")
+                || !valid
                 || shares[..index]
                     .iter()
                     .any(|other| other.target == share.target)
@@ -410,6 +426,18 @@ impl AuthService {
         let next = record.grant_revision.checked_next()?;
         let mut rules = Vec::new();
         for share in shares {
+            if let Some(revision) = share.capture_revision
+                && !matching_rule(&record, "content.read", &share.target)
+                    .is_some_and(|rule| rule.capture_revision == Some(revision))
+            {
+                let files = FileService::new(self.store.clone(), self.clone(), identity.clone());
+                files.validate_lan_capture_share(&ObjectRef {
+                    host_id: share.target.host_id.clone(),
+                    kind: share.target.kind.clone(),
+                    id: share.target.id.clone(),
+                    revision: Some(revision),
+                })?;
+            }
             let permissions: &[&str] = match share.access {
                 LanShareAccess::ReadOnly => &["metadata.read", "content.read"],
                 LanShareAccess::Operate => &["metadata.read", "content.read", "device.modify"],
@@ -422,10 +450,12 @@ impl AuthService {
                     expires_at: None,
                     epoch: None,
                     deadline_ns: None,
+                    capture_revision: share.capture_revision,
                     changed_at_revision: next.get(),
                 };
                 if let Some(previous) = super::matching_rule(&record, permission, &share.target)
                     && previous.allowed
+                    && previous.capture_revision == share.capture_revision
                 {
                     rule.changed_at_revision = previous.changed_at_revision;
                 }

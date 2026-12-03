@@ -153,6 +153,7 @@ async fn paired_hosts_apply_only_shared_scopes_and_recheck_pairing_after_restart
     let shares = [LanShare {
         target: device.clone(),
         access: LanShareAccess::ReadOnly,
+        capture_revision: None,
     }];
 
     async fn accept(
@@ -247,6 +248,7 @@ async fn paired_hosts_apply_only_shared_scopes_and_recheck_pairing_after_restart
             &[LanShare {
                 target: device.clone(),
                 access: LanShareAccess::Operate,
+                capture_revision: None,
             }],
         )
         .unwrap();

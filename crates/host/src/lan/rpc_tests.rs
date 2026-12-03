@@ -13,6 +13,8 @@ use tokio::{sync::oneshot, time::timeout};
 
 #[path = "lease_tests.rs"]
 mod leases;
+#[path = "recording_tests.rs"]
+mod recording;
 
 #[tokio::test]
 async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_lan() {
@@ -122,6 +124,7 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
     let shares = vec![LanShare {
         target: session.clone(),
         access: LanShareAccess::Operate,
+        capture_revision: None,
     }];
     let shared = manage(
         &admin,
