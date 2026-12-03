@@ -456,6 +456,17 @@ jobs:
             '独立 Raw 确认两笔已接纳的写入和完整 Virtual Echo 回显。松手后没有新增发送请求。' \
             >> "$(cygpath -u "$GITHUB_STEP_SUMMARY")"
 
+      - name: 保留独立 TCP 原始录制收据
+        if: always() && (steps.paired-workbench-files.outcome == 'success' || steps.paired-workbench-files.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mapped-capture-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/paired-workbench/mapped-capture.log
+            ${{ runner.temp }}/paired-workbench/mapped-capture/*-receipt.json
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: 保留 runtime 验收收据与原始输出
         if: always() && (steps.node-runtime.outcome == 'success' || steps.node-runtime.outcome == 'failure')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

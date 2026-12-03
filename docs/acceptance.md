@@ -763,6 +763,21 @@ node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <�
 
 Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`，以独立 network namespace、原 runner UID/GID 执行同一六场景。前后核对命名空间、仅未启用 lo、无 IP/双栈路由及父环境不变，并从外部上传原始证据。失败不回退联网；本地单元测试只验证接线。
 
+### 原始字节日志（LOG-01）
+
+运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。
+
+```sh
+cargo test --locked -p serial-workbench-host --test capture_api_host paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receipts -- --ignored --test-threads=1
+cargo test --locked -p serial-workbench-host --test capture_integrity --test capture_recovery --test capture_storage_limits --test stream_budget -- --test-threads=1
+```
+
+无头 Chromium 通过真实 Host 配对后使用签名 TCP 传输。独立对端写入带退格、CR 和 LF 的已知字节，并核对收到的八字节 TX。分别从 Raw 和封存后的只读回放读取两种方向，逐事件核对原字节、会话代次与序号。以 TX 的操作 ID 查询终态，对照最终字节、接纳范围 `[0, 8)` 和未知范围。收据同时记录录制指纹、验证前缀与源连续性。里程碑 Windows 作业上传 `mapped-capture-x86_64-pc-windows-msvc` 收据。
+
+三类缺口分别验证。声明的源缺口可完整封存，独立复核确认源不连续。数据卷部分写入返回 `CAPTURE_IO_FAILED`，验证前缀停在已提交处。慢 Raw 读者收到带精确事件范围与 RX 字节范围的 `reader_overflow`，快速读者和录制消费者仍给出与发生器一致的 SHA-256。
+
+部分和未知写入复验先运行 `pnpm plugin-sdk:fixture`，设置 `SWB_TEST_NODE_SDK_FIXTURE` 为本次构建的 `.cache/plugin-sdk/examples/native-parity.js` 绝对路径。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_transport_preserves_mapped_tx_on_partial_and_unknown_writes -- --ignored --test-threads=1 --nocapture`，核对实际对端字节、原 Raw 和档案回执，以及原请求重试沿用同一操作。
+
 ### 只读回放控制
 
 用 `cargo test --locked -p serial-workbench-host --test replay_readonly --test capture_integrity` 复验 LOG-08。用可控时钟核对播放中切换倍率、暂停期间调整及跳转后的精确到期点。打开同一录制的两个 reader，检查断点只影响对应游标。核对单步保持暂停、未跨过下一条记录、大记录可按引用读回原始 JSON 和摘要，以及预算不足时游标保留。控制终态沿用原回执格式，单独查询状态不会推进游标。

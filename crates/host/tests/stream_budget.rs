@@ -777,6 +777,7 @@ async fn eight_mib_slow_reader_gap_does_not_change_independent_consumer_hashes()
     let StreamItem::ReaderGap { gap } = &batch.batch().items[0] else {
         panic!("Slow reader must report its exact gap")
     };
+    assert_eq!(gap.reason, ReaderGapReason::ReaderOverflow);
     assert_eq!(gap.missing_event_range.start.get(), 1);
     assert!(gap.missing_event_range.end.get() > 1);
     assert_eq!(

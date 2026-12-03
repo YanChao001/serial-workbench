@@ -483,6 +483,10 @@ fn declared_source_gap_is_structurally_complete_but_not_continuous() {
     assert_eq!(summary.state, CaptureState::Complete);
     assert!(summary.container_complete);
     assert!(!summary.source_continuous);
+    let scan = verify_directory(&path).unwrap();
+    assert!(scan.report.container_complete);
+    assert!(!scan.report.source_continuous);
+    assert_eq!(scan.report.verified_prefix, U64::from(1));
 }
 #[test]
 fn duplicate_tx_settlement_cannot_silently_replace_evidence() {
