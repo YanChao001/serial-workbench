@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { $, browser } from "@wdio/globals";
-import { Key } from "webdriverio";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import { virtualEchoRawProbe } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
@@ -176,7 +175,7 @@ describe(`${nativeFilePickerPlatform} native read-only replay`, () => {
       ({ playback }) => playback.breakpointRecord === "3",
       "The Host did not set the breakpoint",
     );
-    await browser.keys(Key.Escape);
+    await click(options);
     await speed().waitForDisplayed({ reverse: true });
 
     await click(button("Resume replay"));
@@ -206,7 +205,7 @@ describe(`${nativeFilePickerPlatform} native read-only replay`, () => {
       ({ playback }) => playback.rate.kind === "fastest" && playback.paused,
       "The Host did not switch to fastest playback",
     );
-    await browser.keys(Key.Escape);
+    await click(options);
     await speed().waitForDisplayed({ reverse: true });
 
     const seek = async (record, previousGeneration) => {
@@ -229,10 +228,11 @@ describe(`${nativeFilePickerPlatform} native read-only replay`, () => {
       ({ nextRecord }) => nextRecord === "7",
       "The unknown TX record was not stepped",
     );
-    await click(button("View details"));
-    const receipt = $("//textarea[@aria-label='Receipt']");
-    await receipt.waitForDisplayed();
-    const settlement = JSON.parse(await receipt.getValue());
+    const details = button("View details");
+    await click(details);
+    const receipt = () => $("//textarea[@aria-label='Receipt']");
+    await receipt().waitForDisplayed();
+    const settlement = JSON.parse(await receipt().getValue());
     assert.deepEqual(settlement, {
       recordOrdinal: "6",
       hostId: "fixture-host",
@@ -243,7 +243,8 @@ describe(`${nativeFilePickerPlatform} native read-only replay`, () => {
       outcome: "unknown",
       backendErrorCode: "FIXTURE_UNCERTAIN",
     });
-    await browser.keys(Key.Escape);
+    await click(details);
+    await receipt().waitForDisplayed({ reverse: true });
 
     const gap = await seek("9", unknown.readerGeneration);
     await click(step);

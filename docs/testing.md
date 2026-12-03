@@ -113,7 +113,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 `native_preflight_target=replay-transmit` 在 Windows x64、Linux X11 x64 和 macOS arm64/x64 的隔离桌面运行发送式回放专项。所有目标使用同一封存样本，分别记录系统目录选择器、重新预览前的零写入、一次确认发送的 Raw 字节和恢复的任务回执。 [发送式回放专项](./acceptance.md#发送式回放保护log-14)
 
-`native_preflight_target=replay-readonly` 在同四个隔离桌面运行只读回放。从真实系统目录选择器打开包含未知 TX 和读取缺口的样本。相关证据包括 Host 播放状态、界面详情、实时会话隔离和原档案摘要。 [只读回放专项](./acceptance.md#只读回放控制)
+`native_preflight_target=replay-readonly` 在同四个隔离桌面运行只读回放。从真实系统目录选择器打开包含未知 TX 和读取缺口的样本。相关证据包括 Host 播放状态、界面详情、实时会话隔离和原档案摘要。仅复验 Linux 时使用 `linux-replay-readonly`。 [只读回放专项](./acceptance.md#只读回放控制)
 
 `native_preflight_target=macos-input` 只构建 macOS 热键探针并在两种架构运行，不安装项目依赖或构建工作台。探针确认带功能键标志的 F10 在独立应用前台时收到一对 Carbon 按下和释放回调。收据记录会话内标记事件的数量和修饰键。此结果用于定位系统投递问题，工作台发送仍按 [IO-08 专项](./acceptance.md#桌面全局发送热键)验收。
 
