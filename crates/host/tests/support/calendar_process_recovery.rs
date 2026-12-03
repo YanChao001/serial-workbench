@@ -1,6 +1,6 @@
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use serial_workbench_client::read_user_control_credential;
 use sha2::{Digest as _, Sha256};
@@ -145,6 +145,7 @@ async fn launch(
     profile: &Path,
     evidence: &Path,
     label: &str,
+    client: &str,
     host: Option<Id>,
 ) -> (OwnedChild, HostClient, HostClient) {
     let mut command = Command::new(executable);
@@ -164,7 +165,7 @@ async fn launch(
             .spawn()
             .expect("Start production Host in its isolated profile"),
     );
-    let mut options = ConnectOptions::new(profile.into(), id(CLIENT), ClientKind::Desktop);
+    let mut options = ConnectOptions::new(profile.into(), id(client), ClientKind::Desktop);
     options.expected_host_executable = Some(executable.into());
     options.expected_host_id = host;
     let ordinary = timeout(Duration::from_secs(20), async {
@@ -434,17 +435,31 @@ async fn physical_capture_recovers_after_host_process_loss() {
     check_host_process_loss(Some(&port)).await;
 }
 
-async fn check_host_process_loss(physical_port: Option<&str>) {
-    let (executable, output) = evidence_paths();
-    let profile = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+struct CrashedHost {
+    identity: AttachResult,
+    bundle: Digest,
+    session: Target,
+    capture: capture_process_recovery::InterruptedCapture,
+    pending: Operation,
+    due: DateTime<Utc>,
+}
+
+async fn crash_host(
+    executable: &Path,
+    profile: &Path,
+    output: &Path,
+    physical_port: Option<&str>,
+    workspace_id: Id,
+    client: &str,
+) -> CrashedHost {
     let (mut first, actor, control) =
-        launch(&executable, profile.path(), &output, "before-crash", None).await;
+        launch(executable, profile, output, "before-crash", client, None).await;
     let identity = actor.attachment().clone();
     grant_calendar_actor(&actor, &control).await;
     let bundle = automation_runtime(&actor).await;
     let (session, revision) = open_loopback(&actor, physical_port).await;
     let capture =
-        capture_process_recovery::prepare(&actor, &control, &session, profile.path()).await;
+        capture_process_recovery::prepare(&actor, &control, &session, profile, workspace_id).await;
     let due = Utc::now() + chrono::Duration::seconds(24);
     let pending = schedule(&actor, &session, revision, due, b"OLD:CAL\n").await;
     wait_armed(&actor, &pending).await;
@@ -455,14 +470,75 @@ async fn check_host_process_loss(physical_port: Option<&str>) {
         .kill()
         .expect("Terminate only the spawned isolated Host");
     assert!(!exit(&mut first).await.success());
-    drop(actor);
-    drop(control);
+    CrashedHost {
+        identity,
+        bundle,
+        session,
+        capture,
+        pending,
+        due,
+    }
+}
 
+#[tokio::test]
+#[ignore = "Prepares a fresh isolated profile for a subsequent native desktop launch"]
+async fn prepare_native_desktop_crash_profile() {
+    let (executable, output) = evidence_paths();
+    let profile = output.join("profile");
+    // 桌面从真实崩溃后的原目录启动，避免移动录制引用中保存的绝对路径。
+    fs::create_dir(&profile).expect("Use a fresh isolated desktop crash evidence directory");
+    let crash = crash_host(
+        &executable,
+        &profile,
+        &output,
+        None,
+        id("default"),
+        "desktop",
+    )
+    .await;
+    let receipt = json!({
+        "hostId": crash.identity.host_id,
+        "desktopActor": crash.identity.actor_id,
+        "oldInstanceEpoch": crash.identity.instance_epoch,
+        "oldSessionId": crash.session.id,
+        "oldSessionEpoch": crash.session.session_epoch,
+        "oldOperation": crash.pending.operation_id,
+        "oldDue": crash.due.to_rfc3339(),
+        "hostBinarySha256": format!("{:x}", Sha256::digest(fs::read(&executable).unwrap())),
+        "capture": crash.capture.desktop_seed_receipt(),
+    });
+    fs::write(
+        output.join("native-crash-seed.json"),
+        serde_json::to_vec_pretty(&receipt).unwrap(),
+    )
+    .unwrap();
+}
+
+async fn check_host_process_loss(physical_port: Option<&str>) {
+    let (executable, output) = evidence_paths();
+    let profile = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let CrashedHost {
+        identity,
+        bundle,
+        session,
+        capture,
+        pending,
+        due,
+    } = crash_host(
+        &executable,
+        profile.path(),
+        &output,
+        physical_port,
+        id("crash-recovery"),
+        CLIENT,
+    )
+    .await;
     let (mut restarted, actor, control) = launch(
         &executable,
         profile.path(),
         &output,
         "after-crash",
+        CLIENT,
         Some(identity.host_id.clone()),
     )
     .await;
@@ -596,6 +672,7 @@ async fn signed_calendar_checks_reconfiguration_and_revocation_before_writing() 
         profile.path(),
         &output,
         "guarded-calendar",
+        CLIENT,
         None,
     )
     .await;

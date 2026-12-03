@@ -21,6 +21,7 @@ import {
 import { Resvg } from "@resvg/resvg-js";
 import { parseE2EOptions, waylandLaunchScenarios } from "./run-options.mjs";
 import { prepareFirmwareFixtures } from "./firmware-fixture.mjs";
+import { readCrashObservations } from "./session-crash.mjs";
 import { checkNativeRequestDiagnostics } from "./native-log-evidence.mjs";
 import {
   prepareSignedReferenceEvidence,
@@ -104,6 +105,7 @@ try {
   const recordedPeer = phases.includes("recorded-peer");
   const replayTransmit = phases.includes("replay-transmit");
   const replayReadonly = phases.includes("replay-readonly");
+  const sessionCrash = phases.includes("session-crash");
   const recordingAcceptance =
     offlineFixture || recordedPeer || replayTransmit || replayReadonly;
   const browserTakeover = phases.includes("browser-takeover");
@@ -212,7 +214,10 @@ try {
   process.on("SIGTERM", interrupt);
   const temporaryBase = realpathSync(tmpdir());
   dataRoot = mkdtempSync(join(temporaryBase, "starter-e2e-"));
-  const profile = join(dataRoot, "host-profile");
+  const crashInput = join(dataRoot, "crash-input");
+  const profile = sessionCrash
+    ? join(crashInput, "profile")
+    : join(dataRoot, "host-profile");
   suiteEnv = {
     ...process.env,
     SWB_PROFILE: profile,
@@ -274,6 +279,7 @@ try {
   if (browserTakeover)
     artifacts = mkdtempSync(join(artifacts, "browser-takeover-"));
   if (lan) artifacts = mkdtempSync(join(artifacts, "lan-desktop-"));
+  if (sessionCrash) artifacts = mkdtempSync(join(artifacts, "session-crash-"));
   writeFileSync(
     join(artifacts, "candidate.json"),
     JSON.stringify(receipt, null, 2),
@@ -282,7 +288,70 @@ try {
     receipt.components.find((item) => item.name === name).path;
   suiteCli = component("serial-workbench-cli");
   suiteHostBinary = component("serial-workbench-host");
-  await startSuiteHost();
+  let retiredCrashPid;
+  if (sessionCrash) {
+    const seed = spawnOwned(
+      "cargo",
+      [
+        "test",
+        "--locked",
+        "--target-dir",
+        join(root, "src-tauri", "target"),
+        "-p",
+        "serial-workbench-host",
+        "--test",
+        "startup_main",
+        "calendar_process_recovery::prepare_native_desktop_crash_profile",
+        "--",
+        "--ignored",
+        "--exact",
+        "--test-threads=1",
+      ],
+      {
+        cwd: root,
+        env: {
+          ...suiteEnv,
+          SWB_TEST_CALENDAR_HOST_BIN: suiteHostBinary,
+          SWB_TEST_CALENDAR_CRASH_OUTPUT: crashInput,
+        },
+        logPath: join(artifacts, "prepare-crash.log"),
+      },
+    );
+    owned.push(seed);
+    await waitOwned(seed, cancellation.signal);
+    const input = JSON.parse(
+      readFileSync(join(crashInput, "native-crash-seed.json"), "utf8"),
+    );
+    const discovery = JSON.parse(
+      readFileSync(join(profile, "host-v0", "discovery.json"), "utf8"),
+    );
+    retiredCrashPid = discovery.pid;
+    const hostReceipt = receipt.components.find(
+      (item) => item.name === "serial-workbench-host",
+    );
+    if (
+      input.hostBinarySha256 !== hostReceipt.sha256 ||
+      input.hostId !== discovery.hostId ||
+      input.oldInstanceEpoch !== discovery.instanceEpoch
+    )
+      throw new Error(
+        "The crash fixture did not use the selected isolated Host",
+      );
+    writeFileSync(
+      join(artifacts, "crash-seed.json"),
+      JSON.stringify(
+        {
+          ...input,
+          crashedPid: retiredCrashPid,
+          before: readCrashObservations(profile, input),
+        },
+        null,
+        2,
+      ),
+      { flag: "wx" },
+    );
+  }
+  await startSuiteHost(retiredCrashPid);
   if (lan) {
     const callerRoot = join(dataRoot, "caller-desktop");
     lanCallerEnv = {
@@ -401,6 +470,7 @@ try {
     if (recordedPeer) env.STARTER_E2E_RECORDED_PEER_DIR = artifacts;
     if (replayTransmit) env.STARTER_E2E_REPLAY_TRANSMIT_DIR = artifacts;
     if (replayReadonly) env.STARTER_E2E_REPLAY_READONLY_DIR = artifacts;
+    if (sessionCrash) env.STARTER_E2E_SESSION_CRASH_DIR = artifacts;
     if (browserTakeover || lan) {
       env.STARTER_E2E_CLI = suiteCli;
       env.STARTER_E2E_MCP = component("serial-workbench-mcp");

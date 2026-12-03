@@ -870,7 +870,13 @@ cargo test --locked -p serial-workbench-host --test capture_api_host windows_ser
 
 从原工作区 revision 读取保存的录制引用。状态与只读尾部均报告未完成，完整同步的前缀仍通过容器校验。核对历史 Host 和会话代次、实际收发字节与 TX 操作 ID。显式恢复到新目录后，核对新副本的记录与原前缀一致，清单记录原指纹，逐字节复查原清单、索引和数据卷。恢复前后新会话仍无收发，显式安排新任务后才出现一笔收发。四目标里程碑 Rust 作业随运行时收据上传 `session-crash-recovery/receipt.json`。
 
-将 `SWB_TEST_SESSION_CRASH_RECEIPT` 指向本轮隔离 Host 的 `session-crash-recovery/receipt.json`，用 `pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1` 检查工作台恢复的只读标签。四目标 Rust 作业复用该目标的进程收据执行这一场景，将进程收据、浏览器日志、截图和 Axe 结果保存到 `session-crash-workbench-<target>`。即使容器校验通过，也要显示「录制未完成」并保留已验证的接收内容。覆盖权限撤销、工作区替换和晚结果，核对恢复标签未发送设备操作。桌面隔离环境用同一 profile 复验工作区首次打开、历史显示和发送前的零写入。正式签名安装候选按同一路径验收。
+将 `SWB_TEST_SESSION_CRASH_RECEIPT` 指向本轮隔离 Host 的 `session-crash-recovery/receipt.json`，用 `pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1` 检查工作台恢复的只读标签。四目标 Rust 作业复用该目标的进程收据执行这一场景，将进程收据、浏览器日志、截图和 Axe 结果保存到 `session-crash-workbench-<target>`。即使容器校验通过，也要显示「录制未完成」并保留已验证的接收内容。覆盖权限撤销、工作区替换和晚结果，核对恢复标签未发送设备操作。正式签名安装候选按同一路径验收。
+
+#### 隔离原生桌面恢复
+
+仅在隔离原生环境或安排好的前台时段运行 `pnpm e2e:build --with-node-runtime` 和 `pnpm test:e2e --interactive --skip-build --session-crash`。该阶段先保存包含录制引用的默认工作区，等待六字节收发进入同步前缀，武装定时发送并终止本次启动的 Host。使用同一 profile 启动 Host 和桌面，由工作台首次加载默认工作区。核对新 Host 代次、原修订、只读标签、录制未完成、HEX 原字节和发送禁用。
+
+超过旧时隙和宽限期后，以只读方式核对操作账本中没有新增设备打开、发送或恢复副本操作，旧任务保持 `unknown` 且没有子任务。核对原件清单、索引和数据卷的摘要，并保留 `crash-seed.json`、`native-session-crash.json`、原生截图与日志。四目标里程碑的原生桌面作业执行本专项，产物不含隔离 profile。
 
 #### Windows COM5 实机恢复
 

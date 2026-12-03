@@ -401,6 +401,17 @@ test("all four Rust targets retain LOG-01 and SESS-06 evidence", () => {
     rust,
     /name: session-crash-workbench-\$\{\{ matrix\.target \}\}/,
   );
+
+  assert.match(job("desktop-e2e"), /session_crash: true/);
+  assert.match(
+    native,
+    /inputs\.session_crash && steps\.desktop-build\.outcome == 'success'/,
+  );
+  assert.match(
+    native,
+    /pnpm test:e2e --interactive --skip-build --session-crash/,
+  );
+  assert.match(native, /native-session-crash\.json/);
 });
 
 test("all native Rust targets run the real redacted archive readback", () => {

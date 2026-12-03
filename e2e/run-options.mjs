@@ -18,6 +18,7 @@ export function parseE2EOptions(args) {
     "recorded-peer": ["recorded-peer"],
     "replay-transmit": ["replay-transmit"],
     "replay-readonly": ["replay-readonly"],
+    "session-crash": ["session-crash"],
     "browser-takeover": ["browser-takeover"],
     "wayland-global-send": ["wayland-global-send"],
     lan: ["lan-owner", "lan-caller"],
@@ -38,7 +39,7 @@ export function parseE2EOptions(args) {
     )
   )
     throw new Error(
-      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --replay-transmit | --replay-readonly | --lan].",
+      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --replay-transmit | --replay-readonly | --session-crash | --lan].",
     );
   if (!args.includes("--interactive"))
     throw new Error(
@@ -55,7 +56,8 @@ export function parseE2EOptions(args) {
           mode === "offline-fixture" ||
           mode === "recorded-peer" ||
           mode === "replay-transmit" ||
-          mode === "replay-readonly",
+          mode === "replay-readonly" ||
+          mode === "session-crash",
       ) || args.includes("--with-node-runtime"),
     phases: modes[specialized[0]] ?? ["fresh", "persisted", "centered"],
   };

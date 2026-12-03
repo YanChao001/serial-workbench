@@ -27,6 +27,9 @@ on:
       recording_suite:
         type: string
         default: ""
+      session_crash:
+        type: boolean
+        default: false
       x11_hidpi:
         type: boolean
         default: false
@@ -139,6 +142,7 @@ jobs:
 
       # 仅 feature=e2e 带内嵌 WebDriver，使用 .e2e 标识及临时用户数据。
       - name: 构建测试专用桌面应用
+        id: desktop-build
         run: pnpm e2e:build ${{ inputs.firmware_only && '--firmware-fixture' || '--with-node-runtime' }}
 
       - name: 准备桌面验收用签名参考包
@@ -274,6 +278,25 @@ jobs:
           const receipt = require("./artifacts/e2e/fresh/" + platform + "-file-drop-receipt.json");
           if (receipt.candidate !== process.env.GITHUB_SHA || receipt.transfer.echoHex !== "fe23" || !receipt.command?.savedAndReopened)
           throw new Error("Missing system file-drop evidence for this candidate");'
+
+      - name: 同一配置的桌面崩溃恢复（SESS-06）
+        if: ${{ !cancelled() && inputs.session_crash && steps.desktop-build.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 15
+        env:
+          WEBKIT_DMABUF_RENDERER_FORCE_SHM: "1"
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-crash-openbox.log 2>&1 & exec pnpm test:e2e --interactive --skip-build --session-crash'
+          else
+            pnpm test:e2e --interactive --skip-build --session-crash
+          fi
+          node -e 'const fs=require("node:fs");
+            const root="artifacts/e2e";
+            const runs=fs.readdirSync(root).filter((name)=>name.startsWith("session-crash-"));
+            if(runs.length!==1) throw new Error("Expected one native crash receipt folder");
+            const result=JSON.parse(fs.readFileSync(root+"/"+runs[0]+"/native-session-crash.json","utf8"));
+            if(result.candidate!==process.env.GITHUB_SHA || result.rxHex!=="00FF52580D0A" || result.oldState!=="unknown" || result.oldChildren!=="0" || result.newDeviceEffects.length!==0) throw new Error("Missing native crash recovery evidence for this candidate");'
 
       - name: 核对录制交互模拟收据
         if: inputs.recording_suite == 'recorded-peer'
