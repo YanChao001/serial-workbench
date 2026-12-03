@@ -186,6 +186,8 @@ Windows 已接线且明确允许 115200 8N1 的 TX/RX 短接回环时，可把�
 
 工作台无头场景运行 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/host-unavailable.spec.ts e2e/browser/replay-layout.spec.ts --workers=1`。保持已选择的 MCP 跟随对象，断开并在离线期间产生一条新的会话活动。显式重试后定位到新活动及原会话，已有活动不再打开旧面板，观察行为不得提交设备操作。回本机后继续检查原工作区设置与草稿。完整物理双机、USB 拔插、跨平台及发行取证依各自范围继续。
 
+Windows 候选 `6030b6f` 通过 Host LAN 7 项、MCP Rust 17 项及无头 Chromium 23 项。Virtual Echo 和 COM5 的进程测试均用实际 TLS，COM5 还确认两个隔离 Host 正常退出。收据 SHA-256 为 `c304dee5282c2cdeda94cdbc54a909b3a39cdfef33ecc45938fc5d875fe4e0a9`。本机日志和截图保存在 `.cache/lan-mcp-reconnect/`。 [交付 PR #201](https://github.com/YanChao001/serial-workbench/pull/201)
+
 ### 本机接管
 
 桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。
