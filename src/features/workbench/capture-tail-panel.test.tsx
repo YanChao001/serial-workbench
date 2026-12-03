@@ -186,6 +186,48 @@ it("ignores an old read rejection after switching capture references", async () 
     }),
   ).toBeInTheDocument();
 });
+it("rereads a verified prefix when revocation and reauthorization are delivered together", async () => {
+  let notify: (allowed: boolean) => void = () => {};
+  const watchActions = (
+    inputs: readonly HostActionCheckInput[],
+    listener: (values: readonly HostActionAvailability[]) => void,
+  ) => {
+    notify = (allowed) =>
+      listener(
+        inputs.map((input) => ({
+          input,
+          error: null,
+          result: { ...input, allowed },
+        })),
+      );
+    notify(true);
+    return () => {};
+  };
+  const read = vi.fn().mockResolvedValue(tail("A"));
+  render(
+    <CaptureTailPanel
+      reference={ref}
+      scopeKey="A"
+      ready
+      read={read}
+      watchActions={watchActions}
+      labels={labels}
+    />,
+  );
+  expect(
+    await screen.findByRole("status", { name: labels.capturePartial }),
+  ).toBeInTheDocument();
+
+  act(() => {
+    notify(false);
+    notify(true);
+  });
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(
+    await screen.findByRole("status", { name: labels.capturePartial }),
+  ).toBeInTheDocument();
+});
+
 it("aborts replaced requests, keeps only the selected verified prefix and hides revoked content", async () => {
   const calls: {
     signal?: AbortSignal;

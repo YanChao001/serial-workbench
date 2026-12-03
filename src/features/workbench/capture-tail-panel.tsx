@@ -26,6 +26,7 @@ import type { WorkbenchLabels } from "./labels";
 import type { StreamPresentationLabels } from "./stream-presentation";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 export type CaptureTailReader = HostContextValue["readCaptureTail"];
+type TailPermission = { key: string; allowed: boolean };
 export function CaptureTailPanel({
   reference,
   scopeKey,
@@ -70,12 +71,9 @@ export function CaptureTailPanel({
     [stableRef, hostId, kind, id],
   );
   const key = JSON.stringify([scopeKey, stableRef]);
-  const [permission, setPermission] = useState<{
-    key: string;
-    allowed: boolean;
-  }>();
+  const [permission, setPermission] = useState<TailPermission>();
   const [loaded, setLoaded] = useState<{
-    key: string;
+    permission: TailPermission;
     value?: CaptureTailResult;
     code?: string;
     eventKey?: string;
@@ -105,26 +103,31 @@ export function CaptureTailPanel({
       stop();
     };
   }, [ready, watchActions, inputs, key]);
-  const allowed = ready && permission?.key === key && permission.allowed;
+  const authority =
+    ready && permission?.key === key && permission.allowed
+      ? permission
+      : undefined;
   useEffect(() => {
-    if (!allowed || !read) return;
+    if (!authority || !read) return;
     const controller = new AbortController();
     setLoaded(undefined);
     void read(stableRef, controller.signal)
       .then((value) => {
-        if (!controller.signal.aborted) setLoaded({ key, value });
+        if (!controller.signal.aborted)
+          setLoaded({ permission: authority, value });
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
         setLoaded({
-          key,
+          permission: authority,
           code: nativeErrorCode(reason) ?? "",
           eventKey: operationFailureEventKey(reason),
         });
       });
     return () => controller.abort();
-  }, [allowed, read, stableRef, key]);
-  const result = allowed && loaded?.key === key ? loaded : undefined;
+  }, [authority, read, stableRef]);
+  // 撤权和重新授权可能在同一批次送达。只采用当前授权期间读取的结果。
+  const result = loaded?.permission === authority ? loaded : undefined;
   const value = result?.value;
   const records =
     value?.records.flatMap((record) =>
@@ -159,7 +162,7 @@ export function CaptureTailPanel({
     >
       {!ready || !read ? (
         <p role="status">{labels.unavailable}</p>
-      ) : !allowed ? (
+      ) : !authority ? (
         <p role="status">{labels.captureDenied}</p>
       ) : !result ? (
         <p role="status">{labels.captureLoading}</p>
