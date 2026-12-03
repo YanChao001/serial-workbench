@@ -24,6 +24,7 @@ const dialog = (name) =>
 const tool = dialog(title);
 const finalBytes = `${tool}//section[@aria-label='Final bytes']`;
 const receiptText = "Completed · Accepted 3 of 3 bytes · 0 unknown";
+const settlement = () => byText("p[@role='status']", receiptText, tool);
 const archiveDigests = (recording) =>
   Object.fromEntries(
     readdirSync(recording)
@@ -131,8 +132,7 @@ describe(`${nativeFilePickerPlatform} native TX replay`, () => {
     assert.deepEqual(beforeConfirmation.events, []);
 
     await click(confirm);
-    const settlement = byText("p[@role='status']", receiptText, tool);
-    await settlement.waitForDisplayed();
+    await settlement().waitForDisplayed();
     const expected = Buffer.from([1, 2, 3]);
     let delivered;
     await browser.waitUntil(
@@ -153,7 +153,8 @@ describe(`${nativeFilePickerPlatform} native TX replay`, () => {
     await byText("*", title, tasks).waitForDisplayed();
     await closeDialog(tasks);
     await openTool(title);
-    await settlement.waitForDisplayed();
+    // Reopening the tool mounts a new dialog and status element.
+    await settlement().waitForDisplayed();
     const saved = await hostQuery("operation.get", "host", undefined, {
       operationId,
     });
