@@ -348,6 +348,18 @@ impl FileService {
                 "Capture record format is unsupported",
             ));
         }
+        if document.authority.kind.as_str() == "capture" {
+            let snapshot = self.auth.snapshot(actor)?;
+            if snapshot.is_lan_peer() {
+                snapshot.require_lan_capture(
+                    permission,
+                    &document.authority,
+                    document.source_ref.revision,
+                )?;
+                self.load(&document.source_ref)?;
+                return Ok(document);
+            }
+        }
         self.auth.require(actor, permission, &document.authority)?;
         Ok(document)
     }
@@ -508,6 +520,13 @@ impl FileService {
         }
         Ok((revision, document))
     }
+
+    pub(crate) fn validate_lan_capture_share(&self, reference: &ObjectRef) -> HostResult<()> {
+        if reference.kind.as_str() != "capture" || reference.revision.is_none() {
+            return Err(invalid());
+        }
+        self.load(reference).map(|_| ())
+    }
     fn load_registration(&self, reference: &ObjectRef) -> HostResult<(U64, FileDocument)> {
         if reference.host_id != self.identity.host_id
             || !["file", "capture"].contains(&reference.kind.as_str())
@@ -581,6 +600,15 @@ impl FileService {
             return Ok(self
                 .record_document(reference, actor, permission)?
                 .authority);
+        }
+        if reference.kind.as_str() == "capture" {
+            let snapshot = self.auth.snapshot(actor)?;
+            if snapshot.is_lan_peer() {
+                let authority = target(reference);
+                snapshot.require_lan_capture(permission, &authority, reference.revision)?;
+                self.load(reference)?;
+                return Ok(authority);
+            }
         }
         let load = |reference: &ObjectRef| {
             if fixed_content {
