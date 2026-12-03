@@ -264,17 +264,6 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     let remote_attached = remote_control.attachment();
     let remote_raw = remote.connect_raw(&peer_endpoint).await.unwrap();
     let bytes = [0_u8, 0xff, b'R', b'X', b'\r', b'\n'];
-    let tx = accepted(
-        remote_control
-            .request(invoke(
-                remote_attached,
-                "session.tx",
-                &session,
-                json!({"bytesBase64":STANDARD.encode(bytes),"writeWaitMs":"1000"}),
-            ))
-            .await
-            .unwrap(),
-    );
     let raw_local = local.connect_raw().await.unwrap();
     let read_live = || {
         RpcRequest::Query(query(
@@ -284,17 +273,30 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
             json!({"sessionId":session.id,"sessionEpoch":session.session_epoch,"startEventSeq":"1","maxEvents":"100","maxBytes":"262144"}),
         ))
     };
-    let live_raw = timeout(Duration::from_secs(6), async {
-        loop {
-            let page = raw_result(raw_local.request(read_live()).await.unwrap());
-            let has_rx = page.events.iter().any(|event| matches!(&event.payload, RawPayload::Rx(rx) if STANDARD.decode(rx.bytes_base64.as_str()).unwrap() == bytes));
-            let has_tx = page.events.iter().any(|event| matches!(&event.payload, RawPayload::Tx(r) if r.operation_id == tx.operation_id && r.outcome == TxOutcome::Accepted));
-            if has_rx && has_tx { break page; }
-            tokio::time::sleep(Duration::from_millis(30)).await;
-        }
-    }).await.unwrap();
+    let mut live_raw = None;
+    for byte_start in [0, bytes.len() as u64] {
+        let tx = submit(
+            remote_control,
+            "session.tx",
+            &session,
+            json!({"bytesBase64":STANDARD.encode(bytes),"writeWaitMs":"1000"}),
+        )
+        .await;
+        live_raw = Some(timeout(Duration::from_secs(6), async {
+            loop {
+                let page = raw_result(raw_local.request(read_live()).await.unwrap());
+                let has_rx = page.events.iter().any(|event| matches!(&event.payload, RawPayload::Rx(rx)
+                    if rx.byte_start.get() == byte_start && STANDARD.decode(rx.bytes_base64.as_str()).unwrap() == bytes));
+                let has_tx = page.events.iter().any(|event| matches!(&event.payload, RawPayload::Tx(r)
+                    if r.operation_id == tx.operation_id && r.outcome == TxOutcome::Accepted));
+                if has_rx && has_tx { break page; }
+                tokio::time::sleep(Duration::from_millis(30)).await;
+            }
+        }).await.unwrap());
+    }
+    let live_raw = live_raw.unwrap();
     wait_for(&local, &writer.operation_id, |op| {
-        op.progress.as_ref().is_some_and(|p| p.completed.get() >= 3)
+        op.progress.as_ref().is_some_and(|p| p.completed.get() >= 6)
     })
     .await;
     let sealed = submit(
@@ -455,6 +457,50 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     };
     assert!(replayed.at_end);
     assert_eq!(replayed.records, tail.records);
+    let local_open = submit(
+        &local,
+        "replay.open",
+        &capture_target,
+        json!({"captureRef":archive,"mode":"fastest"}),
+    )
+    .await;
+    let ActionResult::Opened(local_replay) = completed(&local, local_open).await else {
+        panic!("Expected owner's local replay");
+    };
+    let local_replay_target = Target {
+        session_id: Some(local_replay.session_id.clone()),
+        session_epoch: Some(local_replay.session_epoch),
+        ..target(attached, "session", local_replay.session_id.as_str())
+    };
+    let RpcResult::Query(QueryResult::ReplayRead(local_page)) = success(
+        raw_local
+            .request(RpcRequest::Query(query(
+                attached,
+                "replay.read",
+                &local_replay_target,
+                json!({"sessionId":local_replay.session_id,"sessionEpoch":local_replay.session_epoch,
+                    "maxRecords":"100","maxBytes":"262144"}),
+            )))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("No local replay data");
+    };
+    assert!(local_page.at_end);
+    assert_eq!(local_page.mode, replayed.mode);
+    assert_eq!(local_page.records, replayed.records);
+    let rx_times: Vec<_> = archived_events
+        .iter()
+        .filter_map(|event| {
+            matches!(event.payload, RawPayload::Rx(_)).then_some(event.time.source_mono_ns.get())
+        })
+        .collect();
+    let [first, last] = rx_times.as_slice() else {
+        panic!("Expected two distinct captured RX records");
+    };
+    assert!(last > first);
+    let closed = submit(&local, "replay.close", &local_replay_target, json!({})).await;
+    completed(&local, closed).await;
     let other_actor = peer
         .auth()
         .authenticate(&id("lan-other-replay-reader"), None)
@@ -607,12 +653,27 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         raw_result(raw_local.request(read_live()).await.unwrap()),
         live_raw
     );
+    if let Some(path) = std::env::var_os("SWB_TEST_LAN_REPLAY_RECEIPT") {
+        std::fs::write(
+            path,
+            serde_json::to_vec_pretty(&json!({
+                "captureRef": archive,
+                "sourceFingerprint": tail.source_fingerprint,
+                "local": local_page,
+                "lan": replayed,
+                "elapsedNs": (last - first).to_string(),
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    }
     eprintln!(
-        "lan_recording fingerprint={} verified_records={} bytes_hex=00ff52580d0a instance_epoch={} session_epoch={} old_revision=1 new_revision=2 shared_replay_equals_owner_raw=true revoked_replay_denied=true",
+        "lan_recording fingerprint={} verified_records={} bytes_hex=00ff52580d0a instance_epoch={} session_epoch={} old_revision=1 new_revision=2 shared_replay_equals_owner_raw=true local_replay_equal=true replay_rx_elapsed_ns={} revoked_replay_denied=true",
         tail.source_fingerprint,
         tail.verified_prefix.get(),
         remote_attached.instance_epoch.get(),
-        session.session_epoch.unwrap().get()
+        session.session_epoch.unwrap().get(),
+        last - first
     );
     drop(remote_raw);
     drop(remote);

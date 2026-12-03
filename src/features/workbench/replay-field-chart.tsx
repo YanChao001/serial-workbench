@@ -61,7 +61,7 @@ export default function ReplayFieldChart({
     [records, sourceSelection],
   );
   const [sourceKey, setSourceKey] = useState("");
-  const selection = learning ? sourceSelection?.range : undefined;
+  const selection = sourceSelection?.range;
   const [offset, setOffset] = useState(
     () => selection?.start.offset.toString() ?? "",
   );
