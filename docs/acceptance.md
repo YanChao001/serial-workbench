@@ -775,6 +775,8 @@ Windows 使用 `main@1dbb7d1b` 复验。7 项只读回放、31 项录制完整�
 
 `native_preflight_target=replay-readonly` 使用十条记录的封存样本。从工作区打开回放，验证单步仍暂停，200% 变速后停在第 3 条之前，再切回最快。跳转并单步读取第 6 条未知 TX 和第 9 条缺口，核对详情中的原始来源与事件范围。读完尾记录后复算档案摘要，并核对独立 Virtual Echo 零新增事件。原生收据保存为 `native-replay-readonly.json`。
 
+Windows x64、macOS ARM64 和 macOS Intel 的原生收据来自候选 `366780fc`，Linux x64 的定向收据来自 `c2163a5c`。两候选的产品代码与样本相同。四份收据独立核对事件范围 `[8, 10)`、未知 TX 的源代次、档案索引和数据卷摘要。实际串口源与正式签名安装候选继续按适用条件验收。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47016897024/artifacts/15678327350) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47016897024/artifacts/15677903420) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47016897024/artifacts/15676589167) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47041049734/artifacts/15688440985)
+
 ### 录制交互模拟（LOG-09）
 
 先封存一份连续单流 Raw 录制。在工作区菜单用「打开回放」检查被动查看，再用「模拟录制对端」选择同一录制。分别输入匹配前缀、包含错误字节的片段和正确的余下字节。核对前缀后的进度、错误位置及重试、匹配后的 RX 原始字节和录制序号。模拟标签单独显示输入与响应，关闭命令以模拟会话为目标。每次完整匹配返回该请求后的响应记录。初始状态可以包含首笔请求前的 RX。互动模拟接受完整、未脱敏和未恢复的单来源字节流，最多 4,096 条记录、512 KiB 原始请求与响应字节、4 MiB 编码记录及 8 MiB 录制目录。交互模式的原生选取在登记文件时执行目录上限。超限和无法确认连续性时使用被动回放查看已有记录。
