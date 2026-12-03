@@ -10,6 +10,9 @@ use std::{
 };
 use tokio::time::{sleep, timeout};
 
+#[path = "capture_process_recovery.rs"]
+mod capture_process_recovery;
+
 const CALENDAR: &str = "swb.builtin.automation.calendar";
 const CLIENT: &str = "calendar-recovery-operator";
 
@@ -63,7 +66,8 @@ async fn invoke_at_revision(
         request_context: client.attachment().request_context.clone(),
         expected_revision,
         lease_id: None,
-        execution_mode: (action == CALENDAR).then_some(ExecutionMode::Independent),
+        execution_mode: matches!(action, CALENDAR | "capture.start")
+            .then_some(ExecutionMode::Independent),
         workspace_startup: None,
     };
     let RpcResult::Operation(accepted) =
@@ -321,7 +325,7 @@ async fn grant_calendar_actor(actor: &HostClient, control: &HostClient) {
         "auth.authorize",
         json!({
             "clientId":identity.client_id,
-            "permissions":["metadata.read","content.read","device.modify"],
+            "permissions":["metadata.read","content.read","device.modify","workspace.modify"],
             "targets":[target(actor, "host", identity.host_id.clone())],
         }),
     )
@@ -383,10 +387,12 @@ async fn signed_calendar_does_not_replay_after_host_process_loss() {
     grant_calendar_actor(&actor, &control).await;
     let bundle = automation_runtime(&actor).await;
     let (session, revision) = open_echo(&actor).await;
+    let capture =
+        capture_process_recovery::prepare(&actor, &control, &session, profile.path()).await;
     let due = Utc::now() + chrono::Duration::seconds(24);
     let pending = schedule(&actor, &session, revision, due, b"OLD:CAL\n").await;
     wait_armed(&actor, &pending).await;
-    assert_eq!(raw_io(&actor, &session).await, (Vec::new(), Vec::new()));
+    wait_echo(&actor, &session, capture_process_recovery::RECORDED).await;
     assert!(Utc::now() < due);
     first
         .0
@@ -432,6 +438,10 @@ async fn signed_calendar_does_not_replay_after_host_process_loss() {
     .await
     .expect("Wait past the old schedule and its dispatch window");
     assert_eq!(operation(&actor, &pending.operation_id).await, recovered);
+    assert_eq!(raw_io(&actor, &new_session).await, (Vec::new(), Vec::new()));
+    let capture_receipt =
+        capture_process_recovery::restore(&actor, &control, &capture, restored.instance_epoch)
+            .await;
     assert_eq!(raw_io(&actor, &new_session).await, (Vec::new(), Vec::new()));
 
     let fresh_bytes = b"NEW:CAL\n";
@@ -479,6 +489,7 @@ async fn signed_calendar_does_not_replay_after_host_process_loss() {
         "freshOperation":settled.operation_id,
         "freshConfirmedBytes":fresh_bytes.len(),
         "sameActor":true,
+        "captureRecovery":capture_receipt,
     });
     fs::write(
         output.join("receipt.json"),

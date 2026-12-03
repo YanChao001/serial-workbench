@@ -625,7 +625,12 @@ impl CaptureService {
         let r = reference.clone();
         let a = actor.clone();
         let guard = blocking(move || files.resolve_metadata(&r, &a)).await?;
-        blocking(move || verify::verify_directory(guard.checked_path()).map(|s| s.summary)).await
+        blocking(move || {
+            let mut summary = verify::verify_directory(guard.checked_path())?.summary;
+            summary.state = inactive_state(summary.state);
+            Ok(summary)
+        })
+        .await
     }
     pub async fn stop(
         &self,
@@ -778,7 +783,7 @@ impl CaptureService {
                 mode: scan.summary.mode,
                 capture_ref: reference.clone(),
                 source_fingerprint: scan.report.source_fingerprint.clone(),
-                state: scan.summary.state,
+                state: inactive_state(scan.summary.state),
                 verified_prefix: scan.report.verified_prefix,
                 container_complete: scan.report.container_complete,
                 source_continuous: scan.report.source_continuous,
@@ -1083,6 +1088,13 @@ async fn pump(
             .await?;
     }
 }
+fn inactive_state(state: CaptureState) -> CaptureState {
+    match state {
+        CaptureState::Recording | CaptureState::Finalizing => CaptureState::Incomplete,
+        settled => settled,
+    }
+}
+
 fn close_readers(readers: &[RawSubscription]) {
     for reader in readers {
         reader.close();

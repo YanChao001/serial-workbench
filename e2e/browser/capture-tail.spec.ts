@@ -289,7 +289,7 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
     captureTails: {
       results: {
         [refA.id]: tail(refA, "SAVED_A_BODY"),
-        [refB.id]: tail(refB, "SAVED_B_BODY"),
+        [refB.id]: { ...tail(refB, "SAVED_B_BODY"), containerComplete: true },
       },
     },
   });
@@ -490,6 +490,9 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
   await page.getByRole("option", { name: "LF", exact: true }).click();
   await recording(page, 2).click();
   await expect(panel(page)).toContainText("SAVED_B_BODY");
+  await expect(
+    panel(page).getByText("Recording incomplete", { exact: true }),
+  ).toBeVisible();
   await expect(draft).toHaveValue("43 41 50 54 55 52 45");
   await expect(
     sender.getByRole("radio", { name: "HEX", exact: true }),
