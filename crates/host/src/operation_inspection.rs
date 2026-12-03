@@ -221,6 +221,16 @@ fn authorize_inspection(
                 files.require_inspection_reference(&input.archive_ref, actor, "content.read")?;
             }
         }
+        "lan.recording.start" => {
+            let authorization = auth.snapshot(actor)?;
+            authorization.require("metadata.read", &operation.target)?;
+            if authorization.is_lan_peer() && actor.id() != &operation.actor_id {
+                return Err(HostError::new(
+                    "PERMISSION_DENIED",
+                    "The recording belongs to another actor",
+                ));
+            }
+        }
         "capture.start" => {
             let input: CaptureStartParams = decode(stored()?)?;
             file_read(&input.target_ref)?;

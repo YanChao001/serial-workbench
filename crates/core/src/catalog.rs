@@ -174,6 +174,7 @@ pub enum BuiltinAction {
     NodeSourceApproveKey,
     NodeSourceRevokeKey,
     CaptureStart,
+    LanRecordingStart,
     CaptureStop,
     CaptureStatus,
     CaptureTail,
@@ -266,7 +267,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 139] = [
+    pub const ALL: [Self; 140] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -316,6 +317,7 @@ impl BuiltinAction {
         Self::NodeSourceApproveKey,
         Self::NodeSourceRevokeKey,
         Self::CaptureStart,
+        Self::LanRecordingStart,
         Self::CaptureStop,
         Self::CaptureStatus,
         Self::CaptureTail,
@@ -429,6 +431,7 @@ impl BuiltinAction {
             Self::NodeSourceApproveKey => "node.sources.approveKey",
             Self::NodeSourceRevokeKey => "node.sources.revokeKey",
             Self::CaptureStart => "capture.start",
+            Self::LanRecordingStart => "lan.recording.start",
             Self::CaptureStop => "capture.stop",
             Self::CaptureStatus => "capture.status",
             Self::CaptureTail => "capture.tail",
@@ -578,6 +581,7 @@ impl BuiltinAction {
         matches!(
             self,
             Self::CaptureStart
+                | Self::LanRecordingStart
                 | Self::CaptureStop
                 | Self::CaptureStatus
                 | Self::CaptureTail
@@ -701,6 +705,7 @@ impl BuiltinAction {
             | Self::ExperimentInspect => &["workspace"],
             Self::Client(_) => &["client"],
             Self::CaptureStart | Self::CaptureRecover => &["file"],
+            Self::LanRecordingStart => &["session"],
             Self::CaptureStop => &["capture"],
             Self::CaptureStatus
             | Self::CaptureTail
@@ -892,7 +897,10 @@ impl BuiltinAction {
             cancellation: if self.is_device_action()
                 || matches!(
                     self,
-                    Self::CaptureStart | Self::UsbDfuFlash | Self::OpenOcdFlash
+                    Self::CaptureStart
+                        | Self::LanRecordingStart
+                        | Self::UsbDfuFlash
+                        | Self::OpenOcdFlash
                 )
                 || self.is_node_mutation()
             {
@@ -977,6 +985,11 @@ impl BuiltinAction {
         if self.is_capture_api() {
             meta.permissions = match self {
                 Self::CaptureStart => vec!["workspace.modify", "content.read", "metadata.read"],
+                Self::LanRecordingStart => vec![
+                    crate::LAN_RECORD_PERMISSION,
+                    "content.read",
+                    "metadata.read",
+                ],
                 Self::CaptureStop => vec!["workspace.modify", "metadata.read"],
                 Self::CaptureStatus | Self::CaptureRedactionPreview => vec!["metadata.read"],
                 Self::CaptureRecover | Self::CaptureExport => {
@@ -1079,6 +1092,10 @@ impl BuiltinAction {
             >(meta, dialect),
             Self::CaptureStart => ActionSpec::of_with_dialect::<
                 CaptureStartParams,
+                CaptureStatusResult,
+            >(meta, dialect),
+            Self::LanRecordingStart => ActionSpec::of_with_dialect::<
+                LanRecordingStartParams,
                 CaptureStatusResult,
             >(meta, dialect),
             Self::CaptureStop => {

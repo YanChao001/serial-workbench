@@ -76,7 +76,7 @@ CLI `host stop` 在连接前先核验受保护的 OS 实例锁。已释放时返
 
 `Query={protocolVersion,hostId,instanceEpoch,actorId,requestId,actionId,target,params,revealTarget}`；`Call` 在 Query 上增加必填 `requestContext: string` 以及可选 `expectedRevision: U64,leaseId: Id,executionMode: interactive|independent,workspaceStartup: WorkspaceStartupSelection`（用于工作区签名启动）。actionId 为目录稳定 ID；params 为该动作输入 schema 的对象。外部副作用使用 Call，已接纳任务的子动作使用下述 ChildCall；查询的 requestId 只关联活动，不建立副作用去重。`expectedRevision` 属于 Call 信封，不是业务 `params` 的字段。`session.configure`、`session.setReadOnly` 以及设置、工作区保存要求它；普通 `session.tx` 不以 revision 为必填条件，仍须通过授权与会话代次检查。
 
-未提供 executionMode 时规范化为 interactive。`capture.start`、`transfer.file` 和 `transfer.paste` 须显式传 independent，handler 对不支持的模式返回 INVALID_ARGUMENT。target.hostId 必须等于执行 hostId；target.kind=session 时 id 必须等于 sessionId，不能利用两个不同字段选择不同资源。
+未提供 executionMode 时规范化为 interactive。`capture.start`、`lan.recording.start`、`transfer.file` 和 `transfer.paste` 须显式传 independent，handler 对不支持的模式返回 INVALID_ARGUMENT。target.hostId 必须等于执行 hostId；target.kind=session 时 id 必须等于 sessionId，不能利用两个不同字段选择不同资源。
 
 文件发送的源读取量通过 Raw `action.query` 调用 `transfer.readProgress`。查询的 `target` 与 `params.receiptsRef` 指向同一个 `transfer_receipts` 引用，Host 核对原源资源的 `content.read`。返回 `file_transfer_read_progress`，含当前 `receiptsRef` 和可选的十进制字符串 `read`。计数只纳入已校验并计入传输证据的源数据块。旧回执和粘贴传输省略 `read`。
 
@@ -241,6 +241,10 @@ LAN 入口显式启用，配对绑定 Host 密钥身份并使用认证加密链�
 B 通过本机控制请求 `LanAccessParams.kind = "setShares"`，提供 `target.kind = "capture"`、`access = "readOnly"` 和固定的 `captureRevision`。目标须是 B 所有的已发布录制引用，且省略会话字段。A 通过 `captureRef` 传入相同 Host、ID 和 `revision`，用现有录制验证、Raw 尾部及回放接口读取。无 revision、版本变化或撤销共享会拒绝内容读取，派生记录分页也重新检查原录制版本。该共享只授予录制的元数据与内容读取。设备和会话规则继续省略 `captureRevision`。
 
 `lan.recordings` 通过 Control 查询，目标为 B 的 Host，参数为 `{}`。结果类型为 `lan_recordings`，`value.recordings` 只包含当前配对身份可读且仍可打开的固定 `ObjectRef`，每项包括 Host、类型、ID 和版本。目录跳过已撤权、已移除或版本已过期的引用，仅返回引用。打开录制时再次鉴权。
+
+B 在同一配对的精确 `session` 共享项中提供 `recording: true`，独立授予 `capture.record`。省略或传 false 表示关闭。会话项同时包含 `sessionId` 和 `sessionEpoch`。该字段可与只读、可操作两种串口授权组合。设备与已封存录制的共享项省略该字段。普通 IPC 主体不能凭此调用录制入口。
+
+已获准的 A 使用 `lan.recording.start` 以 B 的会话为目标，参数可选 `mode` 和 `redactionRules`。请求绑定 B 的实例代次并使用 `independent`。B 根据接纳的操作 ID 在自己配置目录内分配新位置。运行回执带上实时录制引用，封存终态带固定 `captureRef`。发起 actor 使用原 `requestContext` 与 `requestId` 取回同一操作，用既有 `capture.status`、`capture.stop` 与只读录制接口跟踪。内容读取使用固定版本。解绑录制授权停止该会话下保有的远端录制。其他 actor 的内容读取沿用显式固定版本共享。
 
 本机 IPC 的 `authenticateLan` 在收到 A 的已验证 Host 问候后提交客户端凭据、客户端类型与 `route:{hostId,address}`。A 先返回普通的 `authenticated`，客户端保存新签发的本机凭据。A 核对本机 `lan.connect` 授权及已配对的 B，在同一请求编号下返回 `lanRouted` 中的 B Host ID、实例代次和 B 分配的客户端 ID。之后该控制连接中继 B 的正常附着及请求帧。Raw 仍向 A 提交原本机附着令牌，A 从对应控制连接建立同一 B 实例上的 Raw，确认后回复 `rawAttached`。撤销 A 的路由权限或在一端解除配对会关闭对应通道。原操作由 B 按其已有接纳规则结算。
 

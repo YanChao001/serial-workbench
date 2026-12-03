@@ -183,7 +183,11 @@ impl Registry {
             }
             if matches!(
                 action,
-                Some(BuiltinAction::StateScopes | BuiltinAction::DeviceList)
+                Some(
+                    BuiltinAction::StateScopes
+                        | BuiltinAction::DeviceList
+                        | BuiltinAction::LanRecordings
+                )
             ) && authorization.is_lan_peer()
             {
                 // 配对身份调用此目录时，逐项查看已共享的投影。
@@ -205,6 +209,33 @@ impl Registry {
                 ) {
                     // Inspection permissions apply to the original resource, not its lookup envelope.
                     operation_resources.clone()
+                } else if action == Some(BuiltinAction::LanRecordingStart) {
+                    if !authorization.is_lan_peer() {
+                        visible = false;
+                        break;
+                    }
+                    spec.target_kinds.clone()
+                } else if authorization.is_lan_peer()
+                    && matches!(action, Some(BuiltinAction::CaptureStop))
+                {
+                    visible &= authorization
+                        .can_discover(LAN_RECORD_PERMISSION, &[ResourceKind::try_from("session")?]);
+                    continue;
+                } else if authorization.is_lan_peer()
+                    && matches!(
+                        action,
+                        Some(
+                            BuiltinAction::CaptureStatus
+                                | BuiltinAction::CaptureTail
+                                | BuiltinAction::CaptureVerify
+                                | BuiltinAction::ReplayOpen
+                        )
+                    )
+                {
+                    ["capture", "session"]
+                        .into_iter()
+                        .map(ResourceKind::try_from)
+                        .collect::<HostResult<Vec<_>>>()?
                 } else if action.is_some_and(BuiltinAction::is_capture_api) {
                     vec![ResourceKind::try_from(
                         if action == Some(BuiltinAction::CaptureStart)

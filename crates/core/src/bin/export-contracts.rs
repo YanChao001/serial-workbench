@@ -2018,6 +2018,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         CaptureRedactionPreviewResult,
         CaptureStorageLimits,
         CaptureStartParams,
+        LanRecordingStartParams,
         CaptureStopParams,
         CaptureVerifyParams,
         VerificationReport,

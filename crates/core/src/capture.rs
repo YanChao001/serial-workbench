@@ -204,6 +204,21 @@ pub struct CaptureStartParams {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LanRecordingStartParams {
+    #[serde(default)]
+    pub mode: CaptureMode,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "Vec<CaptureRedactionRule>")]
+    #[specta(type = Vec<CaptureRedactionRule>, optional)]
+    pub redaction_rules: Option<Vec<CaptureRedactionRule>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CaptureStopParams {
     pub capture_ref: ObjectRef,
 }

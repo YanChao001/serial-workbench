@@ -918,7 +918,12 @@ impl AuthorizationSnapshot {
         source: &Target,
         destination: &Target,
     ) -> HostResult<GrantStamp> {
-        self.capture_bound_grants(&[("content.read", source), ("workspace.modify", destination)])
+        let permission = if self.is_lan_peer() && source == destination {
+            serial_workbench_core::LAN_RECORD_PERMISSION
+        } else {
+            "workspace.modify"
+        };
+        self.capture_bound_grants(&[("content.read", source), (permission, destination)])
     }
 
     pub(crate) fn capture_projection_grant(

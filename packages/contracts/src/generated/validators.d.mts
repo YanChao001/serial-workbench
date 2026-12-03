@@ -149,6 +149,7 @@ import type {
   KermitSendParams,
   LanAccessParams,
   LanAccessResult,
+  LanRecordingStartParams,
   Language,
   LayoutTemplate,
   Lease,
@@ -799,6 +800,9 @@ export declare function validateLanAccessParams(
 export declare function validateLanAccessResult(
   value: unknown,
 ): value is LanAccessResult;
+export declare function validateLanRecordingStartParams(
+  value: unknown,
+): value is LanRecordingStartParams;
 export declare function validateLanguage(value: unknown): value is Language;
 export declare function validateLayoutTemplate(
   value: unknown,

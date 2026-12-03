@@ -100,6 +100,32 @@ impl CaptureApi {
                 })
                 .await
             }
+            BuiltinAction::LanRecordingStart => {
+                let params: LanRecordingStartParams = decode(params)?;
+                if target.kind.as_str() != "session"
+                    || target.session_id.as_ref() != Some(&target.id)
+                    || target.session_epoch.is_none()
+                    || params.redaction_rules.is_some() != (params.mode == CaptureMode::Redacted)
+                {
+                    return Err(invalid());
+                }
+                let auth = self.auth.clone();
+                let actor = actor.clone();
+                let target = target.clone();
+                blocking(move || {
+                    let authorization = auth.snapshot(&actor)?;
+                    if !authorization.is_lan_peer() {
+                        return Err(HostError::new(
+                            "PERMISSION_DENIED",
+                            "Recording requires a LAN peer",
+                        ));
+                    }
+                    authorization.require(LAN_RECORD_PERMISSION, &target)?;
+                    authorization.require("metadata.read", &target)?;
+                    authorization.require("content.read", &target)
+                })
+                .await
+            }
             BuiltinAction::CaptureStop => {
                 let params: CaptureStopParams = decode(params)?;
                 reference_target(target, &params.capture_ref)?;
@@ -432,7 +458,10 @@ impl CaptureApi {
         // Serialize publication with shutdown, but release before the long owner wait.
         let publication = if matches!(
             action,
-            BuiltinAction::CaptureStart | BuiltinAction::ReplayOpen | BuiltinAction::ReplayPeerOpen
+            BuiltinAction::CaptureStart
+                | BuiltinAction::LanRecordingStart
+                | BuiltinAction::ReplayOpen
+                | BuiltinAction::ReplayPeerOpen
         ) {
             let admission = self.closing.read().await;
             if *admission {
@@ -525,14 +554,34 @@ impl CaptureApi {
         let actor = &accepted.actor;
         let call = &accepted.call;
         match action {
-            BuiltinAction::CaptureStart => {
+            BuiltinAction::CaptureStart | BuiltinAction::LanRecordingStart => {
                 if call.execution_mode != Some(ExecutionMode::Independent) {
                     return Err(invalid());
                 }
-                let reference = self
-                    .captures
-                    .start(decode(&call.params)?, owner, actor)
+                let params = if action == BuiltinAction::LanRecordingStart {
+                    let input: LanRecordingStartParams = decode(&call.params)?;
+                    let files = self.files.clone();
+                    let owner_id = owner.operation_id.clone();
+                    let session = call.target.clone();
+                    let creator = actor.clone();
+                    let destination = blocking(move || {
+                        files.lan_recording_destination(&session, &owner_id, &creator)
+                    })
                     .await?;
+                    CaptureStartParams {
+                        session_refs: vec![call.target.clone()],
+                        target_ref: destination,
+                        mode: input.mode,
+                        redaction_rules: input.redaction_rules,
+                        overflow_policy: OverflowPolicy::Stop,
+                        write_mode: CaptureWriteMode::CreateNew,
+                        expected_fingerprint: None,
+                        storage_limits: None,
+                    }
+                } else {
+                    decode(&call.params)?
+                };
+                let reference = self.captures.start(params, owner, actor).await?;
                 drop(publication);
                 self.captures.wait(&reference).await?;
                 let fixed = self.captures.final_reference(&reference, actor).await?;
@@ -684,6 +733,12 @@ pub(crate) fn normalize(action: BuiltinAction, call: &Call) -> HostResult<JsonOb
                 return Err(invalid());
             }
             normalized::<CaptureStartParams>(&call.params)
+        }
+        BuiltinAction::LanRecordingStart => {
+            if call.execution_mode != Some(ExecutionMode::Independent) {
+                return Err(invalid());
+            }
+            normalized::<LanRecordingStartParams>(&call.params)
         }
         BuiltinAction::CaptureStop => normalized::<CaptureStopParams>(&call.params),
         BuiltinAction::CaptureVerify => normalized::<CaptureVerifyParams>(&call.params),

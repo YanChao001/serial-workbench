@@ -154,6 +154,7 @@ async fn paired_hosts_apply_only_shared_scopes_and_recheck_pairing_after_restart
         target: device.clone(),
         access: LanShareAccess::ReadOnly,
         capture_revision: None,
+        recording: false,
     }];
 
     async fn accept(
@@ -249,6 +250,7 @@ async fn paired_hosts_apply_only_shared_scopes_and_recheck_pairing_after_restart
                 target: device.clone(),
                 access: LanShareAccess::Operate,
                 capture_revision: None,
+                recording: false,
             }],
         )
         .unwrap();

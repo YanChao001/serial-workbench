@@ -1,4 +1,30 @@
 use super::*;
+use serial_workbench_client::ControlConnection;
+use tokio::net::TcpStream;
+use tokio_rustls::client::TlsStream;
+
+trait RecordingControl {
+    fn attachment(&self) -> &AttachResult;
+    async fn request(&self, request: RpcRequest) -> HostResult<RpcReply>;
+}
+
+impl RecordingControl for HostClient {
+    fn attachment(&self) -> &AttachResult {
+        self.attachment()
+    }
+    async fn request(&self, request: RpcRequest) -> HostResult<RpcReply> {
+        self.request(request).await
+    }
+}
+
+impl RecordingControl for ControlConnection<TlsStream<TcpStream>> {
+    fn attachment(&self) -> &AttachResult {
+        self.attachment()
+    }
+    async fn request(&self, request: RpcRequest) -> HostResult<RpcReply> {
+        self.request(request).await
+    }
+}
 
 fn target(attached: &AttachResult, kind: &str, name: &str) -> Target {
     Target {
@@ -35,7 +61,8 @@ fn invoke(attached: &AttachResult, action: &str, target: &Target, params: Value)
         reveal_target: query.reveal_target,
         expected_revision: None,
         lease_id: None,
-        execution_mode: (action == "capture.start").then_some(ExecutionMode::Independent),
+        execution_mode: matches!(action, "capture.start" | "lan.recording.start")
+            .then_some(ExecutionMode::Independent),
         workspace_startup: None,
     })
 }
@@ -47,7 +74,12 @@ fn accepted(reply: RpcReply) -> Operation {
     value.operation
 }
 
-async fn submit(client: &HostClient, action: &str, target: &Target, params: Value) -> Operation {
+async fn submit(
+    client: &impl RecordingControl,
+    action: &str,
+    target: &Target,
+    params: Value,
+) -> Operation {
     accepted(
         client
             .request(invoke(client.attachment(), action, target, params))
@@ -57,7 +89,7 @@ async fn submit(client: &HostClient, action: &str, target: &Target, params: Valu
 }
 
 async fn wait_for(
-    client: &HostClient,
+    client: &impl RecordingControl,
     operation_id: &Id,
     ready: impl Fn(&Operation) -> bool,
 ) -> Operation {
@@ -83,7 +115,7 @@ async fn wait_for(
     .expect("Wait for local capture operation")
 }
 
-async fn completed(client: &HostClient, operation: Operation) -> ActionResult {
+async fn completed(client: &impl RecordingControl, operation: Operation) -> ActionResult {
     let ended = wait_for(client, &operation.operation_id, |op| op.state.is_terminal()).await;
     assert_eq!(ended.state, OperationState::Succeeded, "{ended:?}");
     ended.result.unwrap()
@@ -212,6 +244,7 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         target: session.clone(),
         access: LanShareAccess::Operate,
         capture_revision: None,
+        recording: false,
     };
     let shares = |shares| LanAccessParams::SetShares {
         peer: peer_id.clone(),
@@ -308,6 +341,7 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         target: capture_target.clone(),
         access: LanShareAccess::ReadOnly,
         capture_revision: archive.revision,
+        recording: false,
     };
     denied(
         admin
@@ -507,6 +541,317 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         session.session_epoch.unwrap().get()
     );
     drop(remote_raw);
+    drop(remote);
+    stop.send(()).unwrap();
+    timeout(Duration::from_secs(5), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
+    let owner_profile = profile();
+    let peer_profile = profile();
+    let mut owner = HostServer::bind(owner_profile.path()).await.unwrap();
+    let mut peer = HostServer::bind(peer_profile.path()).await.unwrap();
+    let owner_endpoint = owner.lan_endpoint().unwrap();
+    let peer_endpoint = peer.lan_endpoint().unwrap();
+    let owner_id = owner_endpoint.peer().host_id;
+    let peer_id = peer_endpoint.peer();
+    peer_endpoint
+        .set_shares(&operator(&peer, &peer_profile), owner_endpoint.peer(), &[])
+        .unwrap();
+    let store = owner.store();
+    let host = Host::new(store.clone(), owner.auth()).await.unwrap();
+    let device = Target {
+        host_id: owner_id.clone(),
+        kind: ResourceKind::try_from("device").unwrap(),
+        id: id("virtual:echo"),
+        session_id: None,
+        session_epoch: None,
+    };
+    let opened = host
+        .devices()
+        .open(
+            &device,
+            OpenParams {
+                transport_params: None,
+                binding: None,
+                configuration: SerialConfiguration::default(),
+            },
+        )
+        .await
+        .unwrap();
+    let session = Target {
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+        ..device
+    };
+    let (stop, closed) = oneshot::channel();
+    let running = tokio::spawn(async move {
+        owner
+            .serve_until(Arc::new(host), async {
+                let _ = closed.await;
+            })
+            .await
+    });
+    let mut options = ConnectOptions::new(
+        owner_profile.path().into(),
+        id("lan-recorder-owner"),
+        ClientKind::Cli,
+    );
+    options.user_control_credential =
+        Some(read_user_control_credential(owner_profile.path()).unwrap());
+    let admin = HostClient::connect(options).await.unwrap();
+    let state = manage(
+        &admin,
+        LanAccessParams::Enable {
+            address: "127.0.0.1:0".into(),
+        },
+    )
+    .await;
+    let LanListenerState::Listening { address } = state.listener else {
+        panic!("LAN is disabled")
+    };
+    let address = address.parse().unwrap();
+    let grant = |recording| LanAccessParams::SetShares {
+        peer: peer_id.clone(),
+        shares: vec![LanShare {
+            target: session.clone(),
+            access: LanShareAccess::Operate,
+            capture_revision: None,
+            recording,
+        }],
+    };
+    manage(&admin, grant(false)).await;
+    let peer_auth = peer.auth();
+    let initiator = peer_auth
+        .authenticate(&id("lan-recorder"), None)
+        .unwrap()
+        .actor;
+    let connect = || peer_endpoint.connect_client(address, &owner_id, &initiator);
+    let remote = connect().await.unwrap();
+    let control = remote.control();
+    denied(
+        control
+            .request(invoke(
+                control.attachment(),
+                "lan.recording.start",
+                &session,
+                json!({}),
+            ))
+            .await
+            .unwrap(),
+        "PERMISSION_DENIED",
+    );
+    let status = manage(&admin, grant(true)).await;
+    assert!(status.peers[0].shares[0].recording);
+    let stale = Target {
+        session_epoch: Some(opened.session_epoch.checked_next().unwrap()),
+        ..session.clone()
+    };
+    denied(
+        control
+            .request(invoke(
+                control.attachment(),
+                "lan.recording.start",
+                &stale,
+                json!({}),
+            ))
+            .await
+            .unwrap(),
+        "PERMISSION_DENIED",
+    );
+    denied(
+        control
+            .request(invoke(
+                control.attachment(),
+                "lan.recording.start",
+                &session,
+                json!({"path":"from-a.swbr"}),
+            ))
+            .await
+            .unwrap(),
+        "INVALID_ARGUMENT",
+    );
+    let call = invoke(
+        control.attachment(),
+        "lan.recording.start",
+        &session,
+        json!({}),
+    );
+    let started = accepted(control.request(call.clone()).await.unwrap());
+    let ready = wait_for(control, &started.operation_id, |op| op.result.is_some()).await;
+    let Some(ActionResult::Reference(live)) = ready.result else {
+        panic!("No live reference")
+    };
+    assert_eq!(ready.execution_host_id, owner_id);
+    assert_eq!(live.result_ref.host_id, owner_id);
+    assert_eq!(live.result_ref.revision, None);
+    assert!(owner_profile.path().join("host-v0/lan-recordings").is_dir());
+    let live = live.result_ref;
+    control.close().await.unwrap();
+    drop(remote);
+
+    let remote = connect().await.unwrap();
+    let control = remote.control();
+    let replay = accepted(control.request(call).await.unwrap());
+    assert_eq!(replay.operation_id, started.operation_id);
+    assert_eq!(replay.state, OperationState::Running);
+
+    let bytes = [0x00_u8, 0xff, b'R', b'X', 0x0d, 0x0a];
+    let tx = submit(
+        control,
+        "session.tx",
+        &session,
+        json!({"bytesBase64":STANDARD.encode(bytes),"writeWaitMs":"1000"}),
+    )
+    .await;
+    completed(control, tx).await;
+    wait_for(control, &started.operation_id, |op| {
+        op.progress
+            .as_ref()
+            .is_some_and(|progress| progress.completed.get() >= 3)
+    })
+    .await;
+    let stopped = submit(
+        control,
+        "capture.stop",
+        &file_target(&live),
+        json!({"captureRef":live}),
+    )
+    .await;
+    completed(control, stopped).await;
+    let archive_path = owner_profile
+        .path()
+        .join("host-v0/lan-recordings")
+        .join(format!("{}.swbr", started.operation_id));
+    let ActionResult::CaptureStatus(result) = completed(control, started).await else {
+        panic!("Capture did not publish a fixed version")
+    };
+    let fixed = result.capture_ref;
+    assert_eq!(fixed.revision, Some(1.into()));
+    assert_eq!(fixed.id, live.id);
+    assert_eq!(fixed.host_id, owner_id);
+    assert!(archive_path.join("manifest.json").is_file());
+
+    let capture_target = file_target(&fixed);
+    let tail = |attached| {
+        RpcRequest::Query(query(
+            attached,
+            "capture.tail",
+            &capture_target,
+            json!({"captureRef":fixed,"maxRecords":"100","maxBytes":"262144"}),
+        ))
+    };
+    let raw = remote.connect_raw(&peer_endpoint).await.unwrap();
+    let RpcResult::Query(QueryResult::CaptureTail(tail_result)) =
+        success(raw.request(tail(control.attachment())).await.unwrap())
+    else {
+        panic!("No capture tail")
+    };
+    assert!(tail_result.container_complete && tail_result.source_continuous);
+    let directions = tail_result
+        .records
+        .iter()
+        .filter_map(|record| {
+            let ReplayRecord::Inline { record } = record else {
+                return None;
+            };
+            let CaptureEntry::Event(event) = &record.entry else {
+                return None;
+            };
+            assert_eq!(event.host_id, owner_id);
+            assert_eq!(event.session_id, session.id);
+            assert_eq!(Some(event.session_epoch), session.session_epoch);
+            let (direction, data) = match &event.payload {
+                RawPayload::Rx(rx) => (Direction::Rx, &rx.bytes_base64),
+                RawPayload::Tx(tx) => (Direction::Tx, &tx.bytes_base64),
+                _ => return None,
+            };
+            assert_eq!(STANDARD.decode(data.as_str()).unwrap(), bytes);
+            Some(direction)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(directions.len(), 2);
+    assert!(directions.contains(&Direction::Rx));
+    assert!(directions.contains(&Direction::Tx));
+    let sibling = peer_auth
+        .authenticate(&id("lan-recorder-sibling"), None)
+        .unwrap()
+        .actor;
+    let sibling = peer_endpoint
+        .connect_client(address, &owner_id, &sibling)
+        .await
+        .unwrap();
+    let sibling_raw = sibling.connect_raw(&peer_endpoint).await.unwrap();
+    denied(
+        sibling_raw
+            .request(tail(sibling.control().attachment()))
+            .await
+            .unwrap(),
+        "PERMISSION_DENIED",
+    );
+
+    let sibling_control = sibling.control();
+    denied(
+        sibling_control
+            .request(RpcRequest::OperationGet(query(
+                sibling_control.attachment(),
+                "operation.get",
+                &target(
+                    sibling_control.attachment(),
+                    "operation",
+                    replay.operation_id.as_str(),
+                ),
+                json!({"operationId": replay.operation_id}),
+            )))
+            .await
+            .unwrap(),
+        "PERMISSION_DENIED",
+    );
+
+    let revoked = submit(control, "lan.recording.start", &session, json!({})).await;
+    wait_for(control, &revoked.operation_id, |op| op.result.is_some()).await;
+    manage(&admin, grant(false)).await;
+    denied(
+        raw.request(tail(control.attachment())).await.unwrap(),
+        "PERMISSION_DENIED",
+    );
+    let revoked_id = revoked.operation_id;
+    let ended = timeout(Duration::from_secs(12), async {
+        loop {
+            let (operation, _) = store.retained_operation(&revoked_id).unwrap();
+            if operation.state.is_terminal() {
+                return operation;
+            }
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(ended.state, OperationState::Failed);
+    assert_eq!(ended.error.unwrap().code, "PERMISSION_DENIED");
+    let tx = submit(
+        control,
+        "session.tx",
+        &session,
+        json!({"bytesBase64":STANDARD.encode(bytes),"writeWaitMs":"1000"}),
+    )
+    .await;
+    completed(control, tx).await;
+    eprintln!(
+        "lan_capture_remote_start owner={} sample_hex=00ff52580d0a exact_directions={} idempotent_reconnect=true sibling_denied=true revoked_capture_stopped=true session_tx_continued=true",
+        fixed.host_id,
+        directions.len()
+    );
+    drop(raw);
+    drop(sibling_raw);
+    drop(sibling);
     drop(remote);
     stop.send(()).unwrap();
     timeout(Duration::from_secs(5), running)

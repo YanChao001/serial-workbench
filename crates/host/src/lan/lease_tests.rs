@@ -359,6 +359,7 @@ async fn stopped_caller_host_loses_its_interactive_lease_but_owner_settles_indep
                 target: device.clone(),
                 access: LanShareAccess::Operate,
                 capture_revision: None,
+                recording: false,
             }],
         )
         .unwrap();

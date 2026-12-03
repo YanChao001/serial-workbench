@@ -3482,6 +3482,19 @@ export type LanRecordingList_Serialize = {
   recordings: ObjectRef_Serialize[];
 };
 
+export type LanRecordingStartParams =
+  LanRecordingStartParams_Serialize | LanRecordingStartParams_Deserialize;
+
+export type LanRecordingStartParams_Deserialize = {
+  mode?: CaptureMode;
+  redactionRules?: CaptureRedactionRule[];
+};
+
+export type LanRecordingStartParams_Serialize = {
+  mode: CaptureMode;
+  redactionRules?: CaptureRedactionRule[];
+};
+
 export type LanRoute = {
   hostId: Id;
   address: string;
@@ -3495,12 +3508,14 @@ export type LanShare_Deserialize = {
   target: Target_Deserialize;
   access: LanShareAccess;
   captureRevision?: U64;
+  recording?: boolean;
 };
 
 export type LanShare_Serialize = {
   target: Target_Serialize;
   access: LanShareAccess;
   captureRevision?: U64;
+  recording?: boolean;
 };
 
 export type Language = "zh" | "en";

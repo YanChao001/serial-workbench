@@ -125,6 +125,7 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
         target: session.clone(),
         access: LanShareAccess::Operate,
         capture_revision: None,
+        recording: false,
     }];
     let shared = manage(
         &admin,
