@@ -99,6 +99,8 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 [手动 CI](../.github/workflows/ci.yml)覆盖 Windows x64、Linux x64、macOS arm64/x64。里程碑候选本机相关检查通过后，在其分支手动触发，使用 `desktop_e2e=true`、`native_preflight=false`、`runtime_preflight=false`。核对候选 SHA、质量门禁、四个 Rust 和四个 Native 作业及产物。Ubuntu 正式场景须在隔离网络中运行。工作流另含前端、浏览器、IPC 和 Linux 插件检查。失败先读日志并定向复现。同一候选的 runner 或依赖故障恢复后，复跑受影响作业。
 
+首发核心链路从各 Rust 目标的 `mapped-capture-<target>` 核对独立 TCP 对端、Raw 字节、封存回放与发送回执。从 `session-crash-workbench-<target>` 核对该目标的实际 Host 中断收据和无头工作台恢复结果。物理串口和隔离原生桌面按专项记录覆盖。 [LOG-01](./acceptance.md#原始字节日志log-01) · [SESS-06](./acceptance.md#会话崩溃恢复sess-06)
+
 原生预检设置 `native_preflight=true` 和 `desktop_e2e=true`。`native_preflight_target` 可选择单个目标，`macos` 一次复验两种 macOS 架构，`windows-and-macos` 同时复验 Windows。各目标复用原生 E2E 并分别保留日志和收据，完整候选继续按四目标验收。
 
 `native_preflight_target=linux-desktop` 在一次预检中并行执行 Ubuntu 22.04 的 X11 原生场景和 Ubuntu 26.04 的双版本 Wayland 热键专项。两个作业分别保留收据，均通过后预检才通过。

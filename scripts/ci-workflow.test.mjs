@@ -57,12 +57,14 @@ test("both native matrices cover all four targets without scope or tree reuse", 
     );
     const runner = name === "desktop-e2e" ? native : body;
     assert.match(runner, /MACOSX_DEPLOYMENT_TARGET: "14\.0"/);
-    assert.match(
-      runner,
-      new RegExp(
-        `bash scripts/ci-linux-deps\\.sh ${name === "desktop-e2e" ? "native" : "rust"}`,
-      ),
-    );
+    if (name === "desktop-e2e") {
+      assert.match(
+        runner,
+        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.recording_suite != '' && 'native-fixture' \|\| 'native' \}\}/,
+      );
+    } else {
+      assert.match(runner, /bash scripts\/ci-linux-deps\.sh rust/);
+    }
     assert.match(
       runner,
       /key: (?:native|e2e)-\$\{\{ (?:matrix|inputs)\.target \}\}/,
@@ -110,6 +112,12 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.ok(targetGroups);
   const groups = JSON.parse(targetGroups[1]);
+  const allTargets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+  ];
   assert.deepEqual(groups, {
     macos: ["aarch64-apple-darwin", "x86_64-apple-darwin"],
     "windows-and-macos": [
@@ -119,21 +127,25 @@ test("preflight shares the full native runner and retains successful source rece
     ],
     "linux-desktop": ["x86_64-unknown-linux-gnu"],
     "windows-firmware": ["x86_64-pc-windows-msvc"],
-    "file-drop": [
-      "x86_64-unknown-linux-gnu",
-      "x86_64-pc-windows-msvc",
-      "aarch64-apple-darwin",
-      "x86_64-apple-darwin",
-    ],
+    "windows-offline-fixture": ["x86_64-pc-windows-msvc"],
+    "linux-offline-fixture": ["x86_64-unknown-linux-gnu"],
+    "macos-offline-fixture": ["aarch64-apple-darwin", "x86_64-apple-darwin"],
+    "recorded-peer": allTargets,
+    "replay-transmit": allTargets,
+    "replay-readonly": allTargets,
+    "linux-replay-readonly": ["x86_64-unknown-linux-gnu"],
+    "file-drop": allTargets,
   });
   assert.deepEqual(
-    [...targetInput.matchAll(/^ {10}- ([\w-]+)$/gm)].map((match) => match[1]),
+    [...targetInput.matchAll(/^ {10}- ([\w-]+)$/gm)]
+      .map((match) => match[1])
+      .sort(),
     [
       ...Object.keys(JSON.parse(runnerMap[1])),
       ...Object.keys(groups),
       "macos-input",
       "wayland-global-send",
-    ],
+    ].sort(),
   );
   assert.match(preflight, /fail-fast: false/);
   assert.match(
@@ -156,11 +168,11 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && !\(runner\.os == 'Windows' && inputs\.native_file_dialogs\)\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
+    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.native_file_dialogs\)\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
   );
   assert.match(
     native,
-    /if: runner\.os == 'Windows' && inputs\.native_file_dialogs && !inputs\.chart_only && !inputs\.firmware_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
+    /if: runner\.os == 'Windows' && inputs\.native_file_dialogs && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == ''\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
   );
   assert.match(
     preflight,
@@ -172,7 +184,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: \$\{\{ !inputs\.chart_only && !inputs\.windows_reference_only && !inputs\.firmware_only \}\}\n\s+run: >-\n[\s\S]+?-file-drop-receipt\.json/,
+    /if: \$\{\{ !inputs\.chart_only && !inputs\.windows_reference_only && !inputs\.firmware_only && inputs\.recording_suite == '' \}\}\n\s+run: >-\n[\s\S]+?-file-drop-receipt\.json/,
   );
   const triggers = native.split(/^on:\s*$/m)[1]?.split(/^\S/m)[0];
   assert.deepEqual(
@@ -183,7 +195,7 @@ test("preflight shares the full native runner and retains successful source rece
   assert.match(native, /保留原生收据、截图与测试日志\n {8}if: always\(\)/);
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\)\n\s+run: pnpm test:e2e --interactive --skip-build$/m,
+    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\)\n\s+run: pnpm test:e2e --interactive --skip-build$/m,
   );
   assert.match(
     preflight,
@@ -195,7 +207,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.firmware_only && \(inputs\.chart_only \|\| inputs\.chart_with_desktop\)\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: .*inputs\.native_file_dialogs.*\n\s+run: pnpm test:e2e --interactive --skip-build --chart-automated/,
+    /if: runner\.os != 'Linux' && !inputs\.firmware_only && inputs\.recording_suite == '' && \(inputs\.chart_only \|\| inputs\.chart_with_desktop\)\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: .*inputs\.native_file_dialogs.*\n\s+run: pnpm test:e2e --interactive --skip-build --chart-automated/,
   );
   assert.match(
     job("desktop-e2e"),
@@ -309,26 +321,24 @@ test("the gate always gathers every job, and all jobs have a time budget", () =>
   }
 });
 
-test("Windows gates real Chromium file transfer, experiments, mapped capture and held sends with runner-local evidence", () => {
+test("Windows gates real Chromium file transfer, experiments and held sends with runner-local evidence", () => {
   const rust = job("rust");
   const step = rust
     .split("id: paired-workbench-files\n")[1]
     ?.split("\n      - name:")[0];
   assert.ok(step);
   assert.match(step, /if: runner\.os == 'Windows'/);
-  assert.match(step, /pnpm build:web/);
+  const build = rust.indexOf("id: core-workbench-build");
+  assert.ok(build >= 0 && build < rust.indexOf("id: paired-workbench-files"));
+  assert.match(
+    rust.slice(build),
+    /id: core-workbench-build\n\s+run: pnpm build:web/,
+  );
   assert.match(step, /cygpath -am "\$RUNNER_TEMP"/);
   assert.match(step, /文件交接测试进程失败/);
   assert.match(step, /文件交接收据缺失/);
   assert.match(step, /实验包交换测试进程失败/);
   assert.match(step, /实验包交换收据缺失/);
-  assert.match(step, /SWB_NODE_RUNTIME_TEST_ROOT=.*cygpath -am/);
-  assert.match(
-    step,
-    /paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receipts/,
-  );
-  assert.match(step, /字符映射录制测试进程失败/);
-  assert.match(step, /字符映射录制收据缺失/);
   assert.match(
     step,
     /paired_browser_held_send_settles_two_writes_and_stops_on_release/,
@@ -341,11 +351,9 @@ test("Windows gates real Chromium file transfer, experiments, mapped capture and
     step,
     /按住连发收据缺失[^\n]*\n\s+exit 1\n\s+fi\n\s+printf[^\n]*\$GITHUB_SHA[\s\S]*?独立 Raw 确认两笔[\s\S]*?cygpath -u "\$GITHUB_STEP_SUMMARY"/,
   );
-  assert.match(step, /mapped-capture\/host-receipt\.json/);
-  assert.match(step, /mapped-capture\/browser-receipt\.json/);
   assert.doesNotMatch(
     step,
-    /\b(?:cat|tee)\b.*(?:transfer|experiment|mapped-capture|hold-send)\.log/,
+    /\b(?:cat|tee)\b.*(?:transfer|experiment|hold-send)\.log/,
   );
   assert.match(
     step,
@@ -356,6 +364,43 @@ test("Windows gates real Chromium file transfer, experiments, mapped capture and
     /SWB_TEST_EXPERIMENT_BROWSER_OUTPUT=.*\n\s+if ! cargo test .*--test capture_api_host \\\n\s+paired_browsers_exchange_experiment_between_two_hosts \\\n\s+-- --ignored/,
   );
   assert.doesNotMatch(rust, /artifacts\/paired-workbench/);
+});
+
+test("all four Rust targets retain LOG-01 and SESS-06 evidence", () => {
+  const rust = job("rust");
+  const step = (id) => {
+    const body = rust.split(`id: ${id}\n`)[1]?.split("\n      - name:")[0];
+    assert.ok(body, id);
+    return body;
+  };
+  const recording = step("mapped-capture");
+  assert.match(recording, /steps\.core-workbench-build\.outcome == 'success'/);
+  assert.doesNotMatch(recording, /runner\.os/);
+  assert.match(recording, /SWB_NODE_RUNTIME_TEST_ROOT: [^\n]+matrix\.target/);
+  assert.match(
+    recording,
+    /mapped_capture_browser::paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receipts/,
+  );
+  assert.match(recording, /test -s "\$output\/host-receipt\.json"/);
+  assert.match(recording, /test -s "\$output\/browser-receipt\.json"/);
+  assert.match(rust, /name: mapped-capture-\$\{\{ matrix\.target \}\}/);
+
+  const restore = step("session-crash-workbench");
+  assert.match(restore, /steps\.session-crash-process\.outcome == 'success'/);
+  assert.doesNotMatch(restore, /runner\.os/);
+  assert.match(
+    restore,
+    /SWB_TEST_SESSION_CRASH_RECEIPT="\$output\/receipt\.json"/,
+  );
+  assert.match(
+    restore,
+    /pnpm test:browser e2e\/browser\/capture-tail\.spec\.ts/,
+  );
+  assert.match(restore, /crash-recovered-recording-axe\.json/);
+  assert.match(
+    rust,
+    /name: session-crash-workbench-\$\{\{ matrix\.target \}\}/,
+  );
 });
 
 test("all native Rust targets run the real redacted archive readback", () => {

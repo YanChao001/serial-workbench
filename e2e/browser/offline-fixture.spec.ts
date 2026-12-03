@@ -81,11 +81,11 @@ async function mockNative(page: Page) {
   });
 }
 
-async function open(page: Page, language: "en" | "zh-CN") {
+async function open(page: Page, language: "en" | "zh") {
   await seedWorkbenchFixture(page, {
     language,
     theme: language === "en" ? "light" : "dark",
-    sidebarCollapsed: language === "zh-CN",
+    sidebarCollapsed: language === "zh",
   });
   await page.goto("./#/");
   await expect(page.locator(".workbench")).toBeVisible();
@@ -175,7 +175,7 @@ test("shows a located assertion failure and exports a copy in a narrow Chinese w
   page,
 }, info) => {
   await page.setViewportSize({ width: 410, height: 460 });
-  const tool = await open(page, "zh-CN");
+  const tool = await open(page, "zh");
   await tool.getByRole("radio", { name: "夹具文件", exact: true }).click();
   await tool.getByRole("button", { name: "打开并运行…" }).click();
   await expect(tool.getByText("断言失败", { exact: true })).toBeVisible();
