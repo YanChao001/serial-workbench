@@ -27,6 +27,9 @@ mod polynomial_calibration_host;
 mod protocol_learning_browser;
 #[path = "support/replay_search_host.rs"]
 mod replay_search_host;
+#[cfg(windows)]
+#[path = "support/serial_loopback_capture.rs"]
+mod serial_loopback_capture;
 mod support;
 
 fn id(value: &str) -> Id {

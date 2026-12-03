@@ -851,6 +851,19 @@ cargo test --locked -p serial-workbench-host --test capture_integrity --test cap
 
 部分和未知写入复验先运行 `pnpm plugin-sdk:fixture`，设置 `SWB_TEST_NODE_SDK_FIXTURE` 为本次构建的 `.cache/plugin-sdk/examples/native-parity.js` 绝对路径。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_transport_preserves_mapped_tx_on_partial_and_unknown_writes -- --ignored --test-threads=1 --nocapture`，核对实际对端字节、原 Raw 和档案回执，以及原请求重试沿用同一操作。
 
+#### Windows 串口持续收发与录制
+
+准备一只已将 TX 和 RX 短接、允许写入测试数据的串口适配器。用例以 115200 8N1、无流控打开指定端口，用确定性二进制数据持续发送和回环接收至少 120 秒。将下例的端口改为获准使用的端口，证据目录每次使用新路径。
+
+```powershell
+[void][IO.Directory]::CreateDirectory((Join-Path $PWD '.cache'))
+$env:SWB_TEST_LOG01_LOOPBACK_PORT = 'COM5'
+$env:SWB_TEST_LOG01_OUTPUT = Join-Path $PWD ".cache/log01-com5-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+cargo test --locked -p serial-workbench-host --test capture_api_host windows_serial_loopback_records_sustained_bytes_and_receipts -- --ignored --test-threads=1 --nocapture
+```
+
+从实时 Raw 按序读到每笔发送的意图、最终接纳回执及完整回环 RX，再封存录制。核对每笔操作与对应的字节范围、两个方向的累计字节、归档验证前缀以及回放与实时事件的一致性。保存 `receipt.json` 和 `serial-loopback.swbr` 原样副本，收据包含串口配置、实际时长、每方向字节数、载荷 SHA-256、封存指纹和各归档文件的摘要。支持速率矩阵、独立物理双机持续负载、接入故障和正式签名安装各用相应场景补齐。
+
 ### 会话崩溃恢复（SESS-06）
 
 复用[签名定时发送的异常退出用例](#日历定时任务auto-08)及它的隔离 Host 和固定 Node 布局。先在 Virtual Echo 录制 `00 FF 52 58 0D 0A` 的双向原始字节，保存包含录制引用的工作区。接收到录制任务的已同步进度后，武装一项未来发送，再终止测试启动的 Host。用同一 profile 重启，跨过旧时隙及宽限期，核对旧任务仍为 `unknown`，新会话零写入、零回显。

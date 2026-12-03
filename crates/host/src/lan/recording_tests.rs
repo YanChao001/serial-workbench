@@ -470,7 +470,7 @@ async fn check_shared_capture_revision(loopback_port: Option<&str>) {
     )
     .await;
     assert!(granted.peers[0].shares.contains(&archive_share));
-    assert_eq!(catalogue().await, [archive.clone()]);
+    assert_eq!(catalogue().await.as_slice(), std::slice::from_ref(&archive));
     denied(
         remote_raw.request(read(&live, "262144")).await.unwrap(),
         "PERMISSION_DENIED",
@@ -751,7 +751,10 @@ async fn check_shared_capture_revision(loopback_port: Option<&str>) {
         ]),
     )
     .await;
-    assert_eq!(catalogue().await, [revision_two.clone()]);
+    assert_eq!(
+        catalogue().await.as_slice(),
+        std::slice::from_ref(&revision_two)
+    );
     denied(
         remote_control.request(inspect_seek()).await.unwrap(),
         "PERMISSION_DENIED",

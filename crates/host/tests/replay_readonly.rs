@@ -263,6 +263,7 @@ async fn maximum_record_replays_through_bounded_refs_without_changing_original_j
                 mode: ReplayMode::Fastest,
             },
             &h.actor,
+            &h.auth,
         )
         .await
         .unwrap();

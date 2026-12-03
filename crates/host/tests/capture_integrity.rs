@@ -231,6 +231,7 @@ async fn native_indexed_recording_replays_the_millionth_record() {
                 mode: ReplayMode::Fastest,
             },
             &h.actor,
+            &h.auth,
         )
         .await
         .unwrap();
@@ -667,6 +668,7 @@ async fn service_records_real_tx_stream_and_finishes_after_stop() {
                 mode: ReplayMode::Fastest,
             },
             &h.actor,
+            &h.auth,
         )
         .await
         .unwrap();
