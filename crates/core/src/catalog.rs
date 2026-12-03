@@ -205,6 +205,7 @@ pub enum BuiltinAction {
     TransferFile,
     TransferPaste,
     StateScopes,
+    LanRecordings,
     SettingsRead,
     SettingsSave,
     SettingsExport,
@@ -265,7 +266,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 138] = [
+    pub const ALL: [Self; 139] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -346,6 +347,7 @@ impl BuiltinAction {
         Self::TransferFile,
         Self::TransferPaste,
         Self::StateScopes,
+        Self::LanRecordings,
         Self::SettingsRead,
         Self::SettingsSave,
         Self::SettingsExport,
@@ -458,6 +460,7 @@ impl BuiltinAction {
             Self::TransferFile => "transfer.file",
             Self::TransferPaste => "transfer.paste",
             Self::StateScopes => "state.scopes",
+            Self::LanRecordings => "lan.recordings",
             Self::SettingsRead => "settings.read",
             Self::SettingsSave => "settings.save",
             Self::SettingsExport => "settings.export",
@@ -1180,6 +1183,9 @@ impl BuiltinAction {
             >(meta, dialect),
             Self::StateScopes => {
                 ActionSpec::of_with_dialect::<EmptyParams, StateScopesResult>(meta, dialect)
+            }
+            Self::LanRecordings => {
+                ActionSpec::of_with_dialect::<EmptyParams, LanRecordingList>(meta, dialect)
             }
             Self::SettingsRead => {
                 ActionSpec::of_with_dialect::<EmptyParams, SettingsDocumentResult>(meta, dialect)

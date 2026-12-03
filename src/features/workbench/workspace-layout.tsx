@@ -57,6 +57,7 @@ import type { WorkbenchLabels } from "./labels";
 import type { SendSourceMetadata } from "@/providers/host-context";
 import { WorkbenchDialog, WorkbenchPanels } from "./workbench-dialog";
 import { WorkbenchConnection } from "./workbench-connection";
+import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
 import { supportsSessionTemplates } from "./session-templates";
 import type { ConnectionSequenceDevice } from "./connection-sequence-tool";
 import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
@@ -1165,6 +1166,11 @@ export function WorkspaceLayout({
   ]);
   // A CAS revision invalidates displayed bytes, not ownership of an ongoing capture.
   const captureScope = JSON.stringify([captureOwnerScope, workspaceRevision]);
+  const lanConnection = host.connection?.lanRoute ? host.connection : undefined;
+  const [sharedRecordings, setSharedRecordings] = useState<{
+    generation: string;
+    returnFocus: HTMLButtonElement | null;
+  }>();
   const trackCapture = useCaptureOperations(
     captureOwnerScope,
     state.operations,
@@ -2407,7 +2413,7 @@ export function WorkspaceLayout({
       {
         ...initialWorkspace,
         captures: tabs.flatMap((tab) =>
-          tab.captureRef ? [tab.captureRef] : [],
+          tab.captureRef && !tab.transientCapture ? [tab.captureRef] : [],
         ),
       },
       tabs.filter(
@@ -2804,12 +2810,45 @@ export function WorkspaceLayout({
         }
         onUnavailableFocus={focusConnection}
         onReplay={() => openReplay()}
+        onSharedRecordings={
+          lanConnection && !disabled
+            ? (returnFocus) =>
+                setSharedRecordings({
+                  generation: lanConnection.generation,
+                  returnFocus,
+                })
+            : undefined
+        }
         onReplayPeer={
           !disabled && !choosing && onOpenReplayPeer
             ? () => openReplay(onOpenReplayPeer)
             : undefined
         }
       />
+      {lanConnection &&
+      sharedRecordings?.generation === lanConnection.generation ? (
+        <LanRecordingsDialog
+          key={lanConnection.generation}
+          connection={lanConnection}
+          returnFocus={sharedRecordings.returnFocus}
+          onClose={() => setSharedRecordings(undefined)}
+          onOpen={(reference) => {
+            const tab = {
+              ...captureTab(reference),
+              transientCapture: true as const,
+            };
+            focusRevision.current++;
+            setFollowing(false);
+            setViews((current) => ({
+              tabs: current.tabs.some((value) => value.id === tab.id)
+                ? current.tabs
+                : [...current.tabs, tab],
+              selected: tab.id,
+            }));
+            setSharedRecordings(undefined);
+          }}
+        />
+      ) : null}
 
       <WorkbenchNotice
         noticeKey={`connection:${state.status}:${state.error?.message ?? ""}`}

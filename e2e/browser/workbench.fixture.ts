@@ -87,7 +87,8 @@ export type ReplayLayoutFixture = {
   >;
 };
 type FixtureExtensionReply =
-  Extract<QueryResult, { kind: "extension" }> | { error: HostError };
+  | Extract<QueryResult, { kind: "extension" | "lan_recordings" }>
+  | { error: HostError };
 
 export type WorkbenchFixture = {
   setExtensionQueryReply: (
@@ -2453,7 +2454,13 @@ export async function seedWorkbenchFixture(
                 remoteAttachment &&
                 args.generation === remoteAttachment.generation &&
                 request.method === "action.query" &&
-                request.params.actionId !== "stream.credit"
+                request.params.actionId !== "stream.credit" &&
+                request.params.actionId !== "lan.recordings" &&
+                request.params.actionId !== "capture.tail" &&
+                !(
+                  request.params.actionId === "action.check" &&
+                  request.params.params.actionId === "capture.tail"
+                )
               ) {
                 const query = request.params;
                 fixture.hostQueries.push(query.actionId);

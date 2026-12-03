@@ -240,6 +240,8 @@ LAN 入口显式启用，配对绑定 Host 密钥身份并使用认证加密链�
 
 B 通过本机控制请求 `LanAccessParams.kind = "setShares"`，提供 `target.kind = "capture"`、`access = "readOnly"` 和固定的 `captureRevision`。目标须是 B 所有的已发布录制引用，且省略会话字段。A 通过 `captureRef` 传入相同 Host、ID 和 `revision`，用现有录制验证、Raw 尾部及回放接口读取。无 revision、版本变化或撤销共享会拒绝内容读取，派生记录分页也重新检查原录制版本。该共享只授予录制的元数据与内容读取。设备和会话规则继续省略 `captureRevision`。
 
+`lan.recordings` 通过 Control 查询，目标为 B 的 Host，参数为 `{}`。结果类型为 `lan_recordings`，`value.recordings` 只包含当前配对身份可读且仍可打开的固定 `ObjectRef`，每项包括 Host、类型、ID 和版本。目录跳过已撤权、已移除或版本已过期的引用，仅返回引用。打开录制时再次鉴权。
+
 本机 IPC 的 `authenticateLan` 在收到 A 的已验证 Host 问候后提交客户端凭据、客户端类型与 `route:{hostId,address}`。A 先返回普通的 `authenticated`，客户端保存新签发的本机凭据。A 核对本机 `lan.connect` 授权及已配对的 B，在同一请求编号下返回 `lanRouted` 中的 B Host ID、实例代次和 B 分配的客户端 ID。之后该控制连接中继 B 的正常附着及请求帧。Raw 仍向 A 提交原本机附着令牌，A 从对应控制连接建立同一 B 实例上的 Raw，确认后回复 `rawAttached`。撤销 A 的路由权限或在一端解除配对会关闭对应通道。原操作由 B 按其已有接纳规则结算。
 
 ### 配对浏览器文件交接

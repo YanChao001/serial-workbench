@@ -1068,7 +1068,7 @@ export const en = {
     "This address belongs to a different computer. Check the connection information.",
   "lanAccess.title": "LAN sharing",
   "lanAccess.description":
-    "Exchange pairing information and choose which serial ports the other computer can use.",
+    "Exchange pairing information and choose which serial ports and recordings to share.",
   "lanAccess.manage": "Manage sharing",
   "lanAccess.scopeRequired":
     "Add this computer’s numeric interface index to the link-local IPv6 address, for example [fe80::1%12]:8022.",
@@ -1096,6 +1096,16 @@ export const en = {
   "lanAccess.save": "Save sharing",
   "lanAccess.saved": "Sharing settings updated",
   "lanAccess.unpair": "Unpair",
+  "lanRecording.title": "Shared recordings",
+  "lanRecording.description": "Recordings shared by the connected computer.",
+  "lanRecording.name": "Recording …{id}",
+  "lanRecording.version": "Version {version}",
+  "lanRecording.shareVersion": "View only · Version {version}",
+  "lanRecording.open": "Open recording",
+  "lanRecording.empty": "This computer has not shared any recordings.",
+  "lanRecording.loading": "Loading shared recordings…",
+  "lanRecording.versionChanged":
+    "The recording version changed. Choose an available version.",
   "lanAccess.bindFailed":
     "Could not listen on this address. Check the local IP address and port.",
   "lanAccess.peerConflict":

@@ -3471,6 +3471,17 @@ export type LanPeerSettings_Serialize = {
   shares: LanShare_Serialize[];
 };
 
+export type LanRecordingList =
+  LanRecordingList_Serialize | LanRecordingList_Deserialize;
+
+export type LanRecordingList_Deserialize = {
+  recordings: ObjectRef_Deserialize[];
+};
+
+export type LanRecordingList_Serialize = {
+  recordings: ObjectRef_Serialize[];
+};
+
 export type LanRoute = {
   hostId: Id;
   address: string;
@@ -5509,6 +5520,7 @@ export type QueryResult_Deserialize =
     }
   | { kind: "stream_cursor"; value: StreamCursorResult_Deserialize }
   | { kind: "scopes"; value: StateScopesResult_Deserialize }
+  | { kind: "lan_recordings"; value: LanRecordingList_Deserialize }
   | { kind: "settings"; value: SettingsDocumentResult_Deserialize }
   | { kind: "workspace"; value: WorkspaceDocumentResult_Deserialize }
   | { kind: "workspaces"; value: WorkspaceListResult_Deserialize }
@@ -5578,6 +5590,7 @@ export type QueryResult_Serialize =
     }
   | { kind: "stream_cursor"; value: StreamCursorResult_Serialize }
   | { kind: "scopes"; value: StateScopesResult_Serialize }
+  | { kind: "lan_recordings"; value: LanRecordingList_Serialize }
   | { kind: "settings"; value: SettingsDocumentResult_Serialize }
   | { kind: "workspace"; value: WorkspaceDocumentResult_Serialize }
   | { kind: "workspaces"; value: WorkspaceListResult_Serialize }

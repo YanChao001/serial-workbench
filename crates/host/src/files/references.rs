@@ -527,6 +527,30 @@ impl FileService {
         }
         self.load(reference).map(|_| ())
     }
+
+    pub(crate) fn list_lan_recordings(
+        &self,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<LanRecordingList> {
+        let authorization = self.auth.snapshot(actor)?;
+        let candidates = authorization.lan_recording_candidates();
+        let mut recordings = Vec::with_capacity(candidates.len());
+        for reference in candidates {
+            match self.require_reference(&reference, actor, "content.read") {
+                Ok(()) => recordings.push(reference),
+                Err(error)
+                    if matches!(
+                        error.code.as_str(),
+                        "PERMISSION_DENIED" | "NOT_FOUND" | "REVISION_CONFLICT"
+                    ) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        if self.auth.snapshot(actor)?.grant_revision() != authorization.grant_revision() {
+            return Err(denied());
+        }
+        Ok(LanRecordingList { recordings })
+    }
     fn load_registration(&self, reference: &ObjectRef) -> HostResult<(U64, FileDocument)> {
         if reference.host_id != self.identity.host_id
             || !["file", "capture"].contains(&reference.kind.as_str())

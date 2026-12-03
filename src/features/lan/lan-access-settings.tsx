@@ -4,6 +4,7 @@ import type {
   LanPeer,
   LanShare,
   LanShareAccess,
+  ObjectRef,
   Target,
 } from "@serial-workbench/contracts";
 import { SettingRow } from "@/components/setting-row";
@@ -36,6 +37,22 @@ import { readLanInvitation } from "./lan-pairing";
 type SharedSession = { key: string; label: string; target: Target };
 type ShareChoice = LanShareAccess | "none";
 
+function includeFixedRecording(
+  recordings: Map<string, string>,
+  reference: ObjectRef,
+  hostId: string,
+) {
+  if (
+    reference.kind !== "capture" ||
+    reference.hostId !== hostId ||
+    !reference.revision
+  )
+    return;
+  const previous = recordings.get(reference.id);
+  if (!previous || BigInt(reference.revision) > BigInt(previous))
+    recordings.set(reference.id, reference.revision);
+}
+
 function samePeer(left: LanPeer, right: LanPeer) {
   return left.hostId === right.hostId && left.fingerprint === right.fingerprint;
 }
@@ -50,6 +67,8 @@ export function LanAccessSettings() {
   const hostId = connection?.attachment.hostId;
   const devices = host?.state.devices;
   const sessions = host?.state.sessions;
+  const workspace = host?.state.workspace;
+  const operations = host?.state.operations;
   const available = useMemo<SharedSession[]>(() => {
     if (!hostId || !sessions || connection?.lanRoute) return [];
     return sessions
@@ -71,11 +90,26 @@ export function LanAccessSettings() {
         };
       });
   }, [connection?.lanRoute, devices, hostId, sessions]);
+  const recordings = useMemo(() => {
+    const known = new Map<string, string>();
+    if (!hostId || connection?.lanRoute) return known;
+    for (const reference of workspace?.document.value.captures ?? [])
+      includeFixedRecording(known, reference, hostId);
+    for (const operation of operations ?? []) {
+      if (
+        operation.state === "succeeded" &&
+        operation.result?.kind === "capture_status"
+      )
+        includeFixedRecording(known, operation.result.value.captureRef, hostId);
+    }
+    return known;
+  }, [connection?.lanRoute, hostId, operations, workspace]);
   return (
     <LanAccessRow
       key={connection?.generation}
       generation={connection?.generation}
       sessions={available}
+      recordings={recordings}
     />
   );
 }
@@ -83,9 +117,11 @@ export function LanAccessSettings() {
 function LanAccessRow({
   generation,
   sessions,
+  recordings,
 }: {
   generation?: string;
   sessions: SharedSession[];
+  recordings: ReadonlyMap<string, string>;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -95,6 +131,9 @@ function LanAccessRow({
   const [choices, setChoices] = useState<ReadonlyMap<string, ShareChoice>>(
     new Map(),
   );
+  const [recordingChoices, setRecordingChoices] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<
@@ -114,7 +153,26 @@ function LanAccessRow({
   const peer = useMemo(() => readLanInvitation(peerText)?.peer, [peerText]);
   const pairing =
     peer && access?.peers.find((item) => samePeer(item.peer, peer));
-  const changed = sessions.some(({ key }) => choices.has(key));
+  const sharedRecordings = new Map(
+    pairing?.shares
+      .filter((share) => share.target.kind === "capture")
+      .map((share) => [share.target.id, share.captureRevision]),
+  );
+  const recordingIds = new Set([
+    ...recordings.keys(),
+    ...sharedRecordings.keys(),
+  ]);
+  const recordingChoiceChanged = [...recordingIds].some((id) =>
+    recordingChoices.has(id),
+  );
+  const staleRecordingChoice = [...recordingChoices].some(
+    ([id, choice]) =>
+      choice !== "none" &&
+      choice !== recordings.get(id) &&
+      choice !== sharedRecordings.get(id),
+  );
+  const changed =
+    recordingChoiceChanged || sessions.some(({ key }) => choices.has(key));
   const listening =
     access?.listener.kind === "listening" ? access.listener.address : undefined;
   useEffect(() => {
@@ -141,6 +199,7 @@ function LanAccessRow({
       setAccess(next);
       if (saved) {
         setChoices(new Map());
+        setRecordingChoices(new Map());
         setNotice("lanAccess.saved");
       }
     } catch (reason) {
@@ -158,6 +217,7 @@ function LanAccessRow({
     else {
       setPeerText("");
       setChoices(new Map());
+      setRecordingChoices(new Map());
       setNotice(undefined);
       nextFocus.current = null;
     }
@@ -177,7 +237,7 @@ function LanAccessRow({
   }
 
   function savePeer() {
-    if (!peer) return;
+    if (!peer || staleRecordingChoice) return;
     void apply(async (instance) => {
       const current = await hostLanAccess(instance, { kind: "status" });
       const existing = current.peers.find((item) => samePeer(item.peer, peer));
@@ -188,6 +248,20 @@ function LanAccessRow({
         const choice = choices.get(key);
         if (choice === "none") shares.delete(key);
         else if (choice) shares.set(key, { target, access: choice });
+      }
+      for (const [id, revision] of recordingChoices) {
+        const target: Target = {
+          kind: "capture",
+          hostId: current.localPeer.hostId,
+          id,
+        };
+        if (revision === "none") shares.delete(shareKey(target));
+        else
+          shares.set(shareKey(target), {
+            target,
+            access: "readOnly",
+            captureRevision: revision,
+          });
       }
       if (existing && !changed) return current;
       const next = await hostLanAccess(instance, {
@@ -204,6 +278,7 @@ function LanAccessRow({
     nextFocus.current = "peer";
     setPeerText("");
     setChoices(new Map());
+    setRecordingChoices(new Map());
     setNotice(undefined);
   }
 
@@ -410,9 +485,76 @@ function LanAccessRow({
                         </Select>
                       </div>
                     ))}
+                    {recordingIds.size > 0 ? (
+                      <fieldset className="grid min-w-0 gap-2 border-t pt-2">
+                        <legend className="text-sm font-medium">
+                          {t("lanRecording.title")}
+                        </legend>
+                        {[...recordingIds].map((id, index) => {
+                          const input = `lan-recording-${index}`;
+                          const current = sharedRecordings.get(id);
+                          const revisions = [
+                            ...new Set([recordings.get(id), current]),
+                          ].filter((version) => version !== undefined);
+                          const choice = recordingChoices.get(id);
+                          return (
+                            <div
+                              key={id}
+                              className="flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <Label htmlFor={input} title={id}>
+                                {t("lanRecording.name", { id: id.slice(-8) })}
+                              </Label>
+                              <Select
+                                value={
+                                  choice &&
+                                  (choice === "none" ||
+                                    revisions.includes(choice))
+                                    ? choice
+                                    : (current ?? "none")
+                                }
+                                disabled={pending}
+                                onValueChange={(value) =>
+                                  setRecordingChoices((old) =>
+                                    new Map(old).set(id, value),
+                                  )
+                                }
+                              >
+                                <SelectTrigger id={input}>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="none">
+                                    {t("lanAccess.none")}
+                                  </SelectItem>
+                                  {revisions.map((version) => (
+                                    <SelectItem key={version} value={version}>
+                                      {t("lanRecording.shareVersion", {
+                                        version,
+                                      })}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          );
+                        })}
+                      </fieldset>
+                    ) : null}
+                    {staleRecordingChoice ? (
+                      <p
+                        role="status"
+                        className="text-sm text-muted-foreground"
+                      >
+                        {t("lanRecording.versionChanged")}
+                      </p>
+                    ) : null}
                     <div className="flex flex-wrap gap-2">
                       {(!pairing || changed) && (
-                        <Button disabled={pending} onClick={savePeer}>
+                        <Button
+                          disabled={pending || staleRecordingChoice}
+                          onClick={savePeer}
+                        >
                           {t(pairing ? "lanAccess.save" : "lanAccess.pair")}
                         </Button>
                       )}
