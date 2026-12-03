@@ -16,16 +16,16 @@ use std::{
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct LoopbackReceipt {
+pub(super) struct LoopbackReceipt {
     transport: String,
     port: String,
     configuration: SerialConfiguration,
-    source: Target,
+    pub(super) source: Target,
     bytes_per_direction: usize,
     terminal_tx_receipts: usize,
     payload_sha256: String,
-    verification: VerificationReport,
-    archive_sha256: BTreeMap<String, String>,
+    pub(super) verification: VerificationReport,
+    pub(super) archive_sha256: BTreeMap<String, String>,
 }
 
 #[tokio::test]
@@ -33,14 +33,7 @@ struct LoopbackReceipt {
 async fn physical_serial_archive_replay_preserves_timing_and_read_only_controls() {
     let input = evidence_path("SWB_TEST_LOG08_INPUT");
     let output = evidence_path("SWB_TEST_LOG08_OUTPUT");
-    let source: LoopbackReceipt =
-        serde_json::from_slice(&fs::read(input.join("receipt.json")).unwrap()).unwrap();
-    assert_eq!(
-        source.transport,
-        "Windows native serial, physical TX/RX loopback"
-    );
-    let archive = input.join("serial-loopback.swbr").canonicalize().unwrap();
-    assert_eq!(archive_digests(&archive), source.archive_sha256);
+    let (source, archive) = load_loopback_archive(&input);
     let manifest: Manifest = read_json(&archive.join("manifest.json")).unwrap();
     let [recorded_source] = manifest.streams.as_slice() else {
         panic!("Expected the physical recording's single source");
@@ -362,7 +355,19 @@ fn tick(clock: &support::ManualClock, nanoseconds: u64) {
     clock.0.fetch_add(nanoseconds, Ordering::SeqCst);
 }
 
-fn evidence_path(name: &str) -> PathBuf {
+pub(super) fn load_loopback_archive(input: &Path) -> (LoopbackReceipt, PathBuf) {
+    let source: LoopbackReceipt =
+        serde_json::from_slice(&fs::read(input.join("receipt.json")).unwrap()).unwrap();
+    assert_eq!(
+        source.transport,
+        "Windows native serial, physical TX/RX loopback"
+    );
+    let archive = input.join("serial-loopback.swbr").canonicalize().unwrap();
+    assert_eq!(archive_digests(&archive), source.archive_sha256);
+    (source, archive)
+}
+
+pub(super) fn evidence_path(name: &str) -> PathBuf {
     let path = PathBuf::from(std::env::var_os(name).unwrap_or_else(|| panic!("Set {name}")));
     assert!(path.is_absolute(), "{name} must be absolute");
     path
@@ -375,7 +380,7 @@ fn inline(record: &ReplayRecord) -> &CaptureRecord {
     record
 }
 
-fn archive_digests(path: &Path) -> BTreeMap<String, String> {
+pub(super) fn archive_digests(path: &Path) -> BTreeMap<String, String> {
     fs::read_dir(path)
         .unwrap()
         .map(|item| {

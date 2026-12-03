@@ -985,6 +985,19 @@ macOS 候选 `0ddd1e80fc77e9f4d04261554ce5bbab1ed22a3b` 在两种架构各通过
 
 候选 `72c5af76` 的四目标原生软件收据已独立核对。各目标的两个对话框均返回原窗口，三个字节一次接纳且无未知字节，任务回执和录制文件保全通过。独立接线设备、已知且获准的请求响应和测试时段待确认。待取得正式签名安装包。 [原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575/artifacts/15674229692) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575/artifacts/15673847437) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575/artifacts/15675321185) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575/artifacts/15673952839)
 
+#### COM5 发送式回放实机验收
+
+复用 [Windows 串口持续收发与录制](#windows-串口持续收发与录制) 的收据和封存目录。将目标设为已获准、TX/RX 短接的 COM 端口。用例按 115200 8N1、无流控打开，同时将选定的原始 TX 与此前生成的测试字节比对，选中范围匹配后才会发送。
+
+```powershell
+$env:SWB_TEST_LOG14_LOOPBACK_PORT = 'COM5'
+$env:SWB_TEST_LOG14_INPUT = (Resolve-Path '.cache/log01-serial-loopback/20261204-023146-com5').Path
+$env:SWB_TEST_LOG14_OUTPUT = Join-Path $PWD ".cache/log14-com5-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+cargo test --locked -p serial-workbench-host --test capture_api_host physical_serial_replay_transmit_requires_confirmation_and_preserves_receipts -- --ignored --test-threads=1 --nocapture
+```
+
+对照预览的设备代次、线路参数、速率、TX 字节和原录制范围。验证预览、旧摘要、错误代次、只读权限均保持实机 Raw 游标。一次确认以 160 字节/秒回放 160 字节，同一请求重查返回原操作。逐分片核对实机 TX 意图、最终结算、RX 回环和原录制位置。另用每秒 1 字节的 24 字节预览，首片接纳后取消，核对零未知字节、封存的实际前缀以及下一个发送时隙零新增事件。保留 `receipt.json` 和 LOG-01 封存录制，收据可复核目标、操作和各分片。独立响应设备、使用该档案的隔离原生桌面流程以及正式签名安装各自取证。
+
 ### 录制内搜索（LOG-10）
 
 回放搜索读层运行 `cargo test --locked -p serial-workbench-host --lib capture::replay::search::tests -- --test-threads=1`。由真实录制写入器生成可校验的卷及索引，核对跨页、重叠命中、跨源隔离、方向、缺口、配置修订和报文分片。密集命中跨页时，同一记录按字节偏移续查。通过阻断页末权限检查确认本页结果未提交，复查时从原偏移继续。已打开的回放游标保持在原位置，重开后用新搜索游标验证同样的命中。
