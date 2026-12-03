@@ -379,6 +379,10 @@ test("all four Rust targets retain LOG-01 and SESS-06 evidence", () => {
   assert.match(recording, /SWB_NODE_RUNTIME_TEST_ROOT: [^\n]+matrix\.target/);
   assert.match(
     recording,
+    /unset SWB_NODE_RUNTIME_BUILD_IMAGE\n\s+if \[\[ "\$RUNNER_OS" == "macOS" \]\]; then\n\s+export SWB_NODE_RUNTIME_BUILD_IMAGE="\$SWB_NODE_RUNTIME_TEST_ROOT\/runtime\/node-image\.json"\n\s+fi[\s\S]*?cargo test/,
+  );
+  assert.match(
+    recording,
     /mapped_capture_browser::paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receipts/,
   );
   assert.match(recording, /test -s "\$output\/host-receipt\.json"/);

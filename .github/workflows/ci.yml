@@ -434,6 +434,10 @@ jobs:
         env:
           SWB_NODE_RUNTIME_TEST_ROOT: ${{ github.workspace }}/src-tauri/target/${{ matrix.target }}/release
         run: |
+          unset SWB_NODE_RUNTIME_BUILD_IMAGE
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            export SWB_NODE_RUNTIME_BUILD_IMAGE="$SWB_NODE_RUNTIME_TEST_ROOT/runtime/node-image.json"
+          fi
           output="$PWD/artifacts/mapped-capture"
           if [[ "$RUNNER_OS" == "Windows" ]]; then output="$(cygpath -am "$output")"; fi
           mkdir -p "$output"
