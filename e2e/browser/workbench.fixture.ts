@@ -164,6 +164,8 @@ export type WorkbenchFixture = {
   sampleProjectExports: ("peer" | "arduinoSketch")[];
   holdNextSampleProjectExport: boolean;
   cancelSampleProjectExport?: () => void;
+  holdNextProtocolTarget: boolean;
+  releaseProtocolTarget?: () => void;
   chartArtifactSaves: { generation: string; operationId: string }[];
   chartArtifactSaveResult: boolean;
   openedExternalLinks: string[];
@@ -1462,6 +1464,7 @@ export async function seedWorkbenchFixture(
       savedTextExports: [],
       sampleProjectExports: [],
       holdNextSampleProjectExport: false,
+      holdNextProtocolTarget: false,
       chartArtifactSaves: [],
       chartArtifactSaveResult: true,
       openedExternalLinks: [],
@@ -2272,8 +2275,21 @@ export async function seedWorkbenchFixture(
                 (args.role === "captureTarget" ||
                   args.role === "protocolTarget") &&
                 captureTarget
-              )
+              ) {
+                if (
+                  args.role === "protocolTarget" &&
+                  fixture.holdNextProtocolTarget
+                ) {
+                  fixture.holdNextProtocolTarget = false;
+                  return new Promise<SelectedFileResource>((resolve) => {
+                    fixture.releaseProtocolTarget = () => {
+                      delete fixture.releaseProtocolTarget;
+                      resolve(captureTarget);
+                    };
+                  });
+                }
                 return captureTarget;
+              }
               if (args.role === "certificateSource")
                 return certificateSource ?? null;
               if (args.role === "protocolDefinitionSource" && definitionFiles) {

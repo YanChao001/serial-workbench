@@ -70,7 +70,8 @@ export function AsciiTransfer(props: FileProtocolProps) {
         <Button
           type="button"
           variant="outline"
-          disabled={busy}
+          className="aria-disabled:opacity-50"
+          aria-disabled={busy}
           onClick={(event) =>
             task.chooseFile("source", event.currentTarget, setFile)
           }

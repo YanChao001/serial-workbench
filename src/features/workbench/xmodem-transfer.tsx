@@ -242,7 +242,8 @@ export function XmodemTransfer(props: FileProtocolProps) {
                 setFile,
               )
             }
-            disabled={busy}
+            className="aria-disabled:opacity-50"
+            aria-disabled={busy}
           >
             {t(
               sending
