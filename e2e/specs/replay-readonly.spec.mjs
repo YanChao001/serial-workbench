@@ -7,7 +7,6 @@ import { Key } from "webdriverio";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import { virtualEchoRawProbe } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
-import { sessionScopes } from "../session-scopes.mjs";
 import { hostQuery, nativeValue } from "../settings.mjs";
 import {
   nativeFilePickerPlatform,
@@ -28,24 +27,46 @@ const archiveDigests = (directory) =>
   );
 
 async function readonlyProbe(liveSessionId) {
-  let target;
+  const { attachment, generation } = await nativeValue("host_attachment");
+  let operationId;
   await browser.waitUntil(
     async () => {
-      const result = await hostQuery("state.scopes", "host");
-      assert.equal(result.kind, "scopes");
-      const candidates = sessionScopes(result.value.scopes).filter(
-        ({ target }) => target.id !== liveSessionId,
+      const result = await hostQuery("state.snapshot", "host", undefined, {
+        scopeId: "host.operations",
+      });
+      assert.equal(result.kind, "snapshot");
+      const opens = result.value.state.items.filter(
+        (item) =>
+          item.actionId === "replay.open" &&
+          item.actorId === attachment.actorId,
       );
-      if (candidates.length !== 1) return false;
-      target = candidates[0].target;
+      if (!opens.length) return false;
+      assert.equal(opens.length, 1);
+      const open = opens[0];
+      assert.notEqual(open.state, "failed", open.errorCode);
+      if (open.state !== "succeeded") return false;
+      operationId = open.operationId;
       return true;
     },
-    { timeoutMsg: "The actual replay session did not appear in Host state" },
+    {
+      timeoutMsg: "The native replay did not produce a successful open receipt",
+    },
   );
-  assert.equal(target.id, target.sessionId);
-  const { sessionId, sessionEpoch } = target;
-  assert.ok(sessionEpoch);
-  const { attachment, generation } = await nativeValue("host_attachment");
+  const opened = await hostQuery("operation.get", "host", undefined, {
+    operationId,
+  });
+  assert.equal(opened.kind, "operation");
+  const result = opened.value.operation.result;
+  assert.equal(result.kind, "opened");
+  const { sessionId, sessionEpoch } = result.value;
+  assert.notEqual(sessionId, liveSessionId);
+  const target = {
+    hostId: attachment.hostId,
+    kind: "session",
+    id: sessionId,
+    sessionId,
+    sessionEpoch,
+  };
   const inspect = async () => {
     const reply = await nativeValue("host_raw_request", {
       generation,
