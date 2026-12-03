@@ -382,14 +382,19 @@ try {
   await installedPackage.click();
 
   const open = page.getByRole("button", { name: /^(Open plugin|打开插件)$/ });
-  const dialog = page.getByRole("dialog", {
+  const languageLabel = /^(Language|语言)$/;
+  const namedDialogs = page.getByRole("dialog", {
     name: packageName,
     exact: true,
+  });
+  const details = namedDialogs.filter({ has: open });
+  const dialog = namedDialogs.filter({
+    has: page.getByRole("combobox", { name: languageLabel }),
   });
   const iframe = dialog.locator('iframe[title="' + packageName + '"]');
   const frame = dialog.frameLocator("iframe");
   const pageLanguage = page.locator("html");
-  const language = dialog.getByRole("combobox", { name: /^(Language|语言)$/ });
+  const language = dialog.getByRole("combobox", { name: languageLabel });
   const selectLanguage = async (locale) => {
     await language.click();
     await page
@@ -640,7 +645,8 @@ try {
   }
   terminal.phase = "read-workbench-after-close";
   const workbenchReadCount = workbenchReads.length;
-  await installedPackage.click();
+  await details.getByRole("button", { name: /^(Close|关闭)$/ }).click();
+  await expect(details).toHaveCount(0, wait);
   await expect(open).toHaveCount(0, wait);
   await installedPackage.click();
   await expect(open).toBeEnabled(wait);
