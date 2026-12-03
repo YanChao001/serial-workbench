@@ -170,6 +170,22 @@ pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --
 
 Windows 候选 `c0021e4` 中 Host 局域网 7 项、前端定向 32 项、无头 LAN 与回放 16 项通过。用于无头对照的源录制指纹为 `0430d11f9448daf62f8fafca3270e24cdb397387c45b415a58ffbdeb39bee46c`，RX 源端时间差为 52 ms。机读对照摘要的 SHA-256 为 `18533d5177e63ec4908fdf6c73864e1f2211b11e450a6e91f01a7a8505b596e3`，本机复查目录为 `.cache/lan-replay-field-parity/0430d11f/`。 [交付 PR #200](https://github.com/YanChao001/serial-workbench/pull/200)
 
+### LAN MCP 断线恢复与串口回环
+
+在仓库根目录用以下命令构建同源 Host、CLI 和 MCP，使用新证据目录运行生产协议上的双 Host 场景。
+
+```powershell
+cargo build --locked -p serial-workbench-host -p serial-workbench-cli -p serial-workbench-mcp
+$bin = 'src-tauri/target/debug'
+node e2e/lan-route.mjs "$bin/serial-workbench-host.exe" "$bin/serial-workbench-cli.exe" "$bin/serial-workbench-mcp.exe" .cache/lan-mcp-virtual
+```
+
+A 通过实际 MCP 进程写入 B，B 的本机活动和受限会话投影指向同一 actor、请求和操作。暂停 B 的监听以断开原链路，再在同一地址启用。保留同一 MCP 进程，查询原操作终态并以原请求号重复调用。相同内容返回原操作，冲突内容返回 `REQUEST_CONFLICT`。从写入确认后的 Raw 游标查询，检查额外原始事件为零。随后复验参数同步、撤销配对和 B 本机会话连续性。
+
+Windows 已接线且明确允许 115200 8N1 的 TX/RX 短接回环时，可把证据目录改为新的目录并在末尾传入 `--serial-loopback COM5`。B 只打开明确指定的端口，使用 115200 8N1 且关闭流控。CLI 的 `00 41 0D 0A FF` 和 MCP 的 `5A` 必须逐字节回读。收据保存实际配置、原始事件、进程和二进制摘要。此场景使用一台电脑上的两个隔离 Host。
+
+工作台无头场景运行 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/host-unavailable.spec.ts e2e/browser/replay-layout.spec.ts --workers=1`。保持已选择的 MCP 跟随对象，断开并在离线期间产生一条新的会话活动。显式重试后定位到新活动及原会话，已有活动不再打开旧面板，观察行为不得提交设备操作。回本机后继续检查原工作区设置与草稿。完整物理双机、USB 拔插、跨平台及发行取证依各自范围继续。
+
 ### 本机接管
 
 桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。

@@ -868,17 +868,15 @@ test("desktop workbench opens a shared serial view and keeps local drafts and se
   await expect(sharedTab).toHaveAttribute("aria-selected", "true");
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
   await draft.focus();
-  await publish([
-    named,
-    {
-      ...named,
-      activityId: "second-shared-activity",
-      requestId: randomUUID(),
-      operationId: "shared-configure",
-      actionId: "session.configure",
-      revealTarget: { ...named.revealTarget, panelId: "parameters" },
-    },
-  ]);
+  const configured: ActivitySummary = {
+    ...named,
+    activityId: "second-shared-activity",
+    requestId: randomUUID(),
+    operationId: "shared-configure",
+    actionId: "session.configure",
+    revealTarget: { ...named.revealTarget, panelId: "parameters" },
+  };
+  await publish([named, configured]);
   const parameters = page.getByRole("dialog", {
     name: "Connection parameters",
   });
@@ -890,6 +888,51 @@ test("desktop workbench opens a shared serial view and keeps local drafts and se
     path: info.outputPath("desktop-lan-mcp-follow.png"),
   });
   await page.keyboard.press("Escape");
+  await expect(parameters).toBeHidden();
+
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.setSharedConnectionAvailable(false),
+    ),
+  ).toBe(1);
+  const retry = page.getByRole("button", {
+    name: "Retry local service connection",
+    exact: true,
+  });
+  await expect(retry).toBeEnabled();
+  await retry.click();
+  await expect(retry).toBeEnabled();
+  await expect(parameters).toBeHidden();
+  const whileDisconnected: ActivitySummary = {
+    ...configured,
+    activityId: "third-shared-activity",
+    requestId: randomUUID(),
+    operationId: "shared-control",
+    actionId: "session.control",
+    revealTarget: { ...configured.revealTarget, panelId: "controls" },
+  };
+  expect(
+    await page.evaluate(
+      (entries) => window.workbenchFixture.emitSharedActivity(entries),
+      [named, configured, whileDisconnected],
+    ),
+  ).toBe(0);
+  await page.evaluate(() =>
+    window.workbenchFixture.setSharedConnectionAvailable(true),
+  );
+  await retry.click();
+  const controls = page.getByRole("dialog", {
+    name: en["workbench.tools.controls"],
+    exact: true,
+  });
+  await expect(controls).toBeVisible();
+  await expect(parameters).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("desktop-lan-mcp-recovered.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(controls).toBeHidden();
+  await expect(sharedTab).toHaveAttribute("aria-selected", "true");
 
   await draft.fill("draft for the shared port");
   panel = await connectionPanel();
@@ -922,13 +965,17 @@ test("desktop workbench opens a shared serial view and keeps local drafts and se
         actionId === "settings.read" && hostId === "workbench-gui-host",
     ),
     switches: window.workbenchFixture.lanSwitches,
+    followedCalls: window.workbenchFixture.invocations.filter(({ actionId }) =>
+      ["session.tx", "session.configure", "session.control"].includes(actionId),
+    ),
   }));
   expect(ownership.remoteEnumeration).toEqual([]);
+  expect(ownership.followedCalls).toEqual([]);
   expect(ownership.localSettings).toBe(true);
   expect(ownership.switches).toEqual([
     { generation: "1", route: { ...owner, address: "192.168.1.9:8022" } },
     { generation: "1", route: owner },
-    { generation: "2", route: null },
+    { generation: "3", route: null },
   ]);
   panel = await connectionPanel();
   await expect(panel.getByLabel("Other computer’s address")).toHaveValue(

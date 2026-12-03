@@ -35,6 +35,7 @@ struct Bridge {
 }
 struct Connection {
     client: Arc<HostClient>,
+    request_context: ContextToken,
     healthy: Arc<AtomicBool>,
     pump: JoinHandle<()>,
     raw: Mutex<Option<Arc<RawLink>>>,
@@ -71,7 +72,7 @@ impl McpBridge {
         let (changes, _) = watch::channel(None);
         Self {
             inner: Arc::new(Bridge {
-                connection: RwLock::new(Connection::new(client, changes.clone())),
+                connection: RwLock::new(Connection::new(client, changes.clone(), None)),
                 reconnecting: Mutex::new(()),
                 changes,
                 legacy_notifier: StdMutex::new(None),
@@ -91,7 +92,7 @@ impl McpBridge {
         }
         // 只在后续显式调用开始时重新 attach，绝不重发失败中的请求。
         let client = current.client.reconnect().await?;
-        let replacement = Connection::new(client, self.inner.changes.clone());
+        let replacement = Connection::new(client, self.inner.changes.clone(), Some(&current));
         // Host 目录 watch 绑定物理连接；先恢复基线再向并发调用发布新连接。
         Self::catalog_page_on(&replacement, None, None).await?;
         *self.inner.connection.write().await = replacement.clone();
@@ -189,7 +190,7 @@ impl McpBridge {
                 instance_epoch: attach.instance_epoch,
                 actor_id: attach.actor_id.clone(),
                 request_id: input.request_id.unwrap_or_else(request_id),
-                request_context: attach.request_context.clone(),
+                request_context: connection.request_context.clone(),
                 action_id: spec.action_id.clone(),
                 target: input.target,
                 params: input.params,
@@ -276,7 +277,25 @@ impl McpBridge {
 }
 
 impl Connection {
-    fn new(client: HostClient, changes: watch::Sender<Option<(U64, Digest)>>) -> Arc<Self> {
+    fn new(
+        client: HostClient,
+        changes: watch::Sender<Option<(U64, Digest)>>,
+        previous: Option<&Self>,
+    ) -> Arc<Self> {
+        let attach = client.attachment();
+        // 同一 MCP 会话继续用原接纳上下文。物理链路重新附着时，Host 会签发新令牌；
+        // 换用它会使同一个 requestId 成为新操作。
+        let request_context = previous
+            .filter(|origin| {
+                let original = origin.client.attachment();
+                original.host_id == attach.host_id
+                    && original.instance_epoch == attach.instance_epoch
+                    && original.actor_id == attach.actor_id
+            })
+            .map_or_else(
+                || attach.request_context.clone(),
+                |origin| origin.request_context.clone(),
+            );
         let client = Arc::new(client);
         let healthy = Arc::new(AtomicBool::new(true));
         let source = client.clone();
@@ -307,6 +326,7 @@ impl Connection {
         });
         Arc::new(Self {
             client,
+            request_context,
             healthy,
             pump,
             raw: Mutex::new(None),
