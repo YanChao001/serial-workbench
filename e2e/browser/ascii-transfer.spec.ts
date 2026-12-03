@@ -49,7 +49,14 @@ test("ASCII separates raw transfer, validates pace and uses an explicit send", a
   const ascii = dialog.getByRole("tab", { name: "ASCII" });
   const raw = dialog.getByRole("tab", { name: "Raw stream" });
   await expect(raw).toHaveAttribute("aria-selected", "true");
-  await raw.press("End");
+  const tabs = dialog.getByRole("tablist").getByRole("tab");
+  const asciiIndex = (await tabs.allTextContents()).indexOf("ASCII");
+  expect(asciiIndex).toBeGreaterThan(0);
+  await raw.focus();
+  for (let index = 1; index <= asciiIndex; index++) {
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(index)).toBeFocused();
+  }
   await expect(ascii).toBeFocused();
   await expect(ascii).toHaveAttribute("aria-selected", "true");
   const panel = dialog.getByRole("tabpanel", { name: "ASCII" });
