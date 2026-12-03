@@ -444,17 +444,35 @@ test("local and LAN replays plot the same sealed recording", async ({
     if (row.kind !== "inline" || row.record.entry.kind !== "event") return [];
     const event = row.record.entry.value;
     return event.kind === "rx"
-      ? [{ record: row.record, time: event.time }]
+      ? [{ recordOrdinal: row.record.recordOrdinal, event }]
       : [];
   });
-  expect(receives).toHaveLength(2);
-  const [first, last] = receives;
-  if (!first || !last) throw new Error("Missing recorded RX events");
-  const lastRecordOrdinal = last.record.recordOrdinal;
+  const sample = Buffer.concat(
+    receives.map(({ event }) =>
+      Buffer.from(event.payload.bytesBase64, "base64"),
+    ),
+  );
+  expect(sample.toString("hex")).toBe("00ff52580d0a".repeat(2));
+  const first = receives.find(({ event }) => event.payload.byteStart === "0");
+  const second = receives.find(({ event }) => event.payload.byteStart === "6");
+  if (!first || !second) throw new Error("Missing recorded loopback writes");
   const elapsed =
-    BigInt(last.time.sourceMonoNs) - BigInt(first.time.sourceMonoNs);
+    BigInt(second.event.time.sourceMonoNs) -
+    BigInt(first.event.time.sourceMonoNs);
   expect(elapsed).toBeGreaterThan(0n);
   expect(String(elapsed)).toBe(elapsedNs);
+
+  const frameSpans = receives.flatMap(({ event, recordOrdinal }) => {
+    const start = Math.max(Number(event.payload.byteStart), 10);
+    const end = Math.min(Number(event.payload.byteEnd), 12);
+    return start < end
+      ? [
+          new RegExp(
+            `Bytes \\[${start}, ${end}\\).*Capture record ${recordOrdinal}\\b`,
+          ),
+        ]
+      : [];
+  });
 
   const owner = { hostId: captureRef.hostId, address: "192.168.1.8:8022" };
   const definition = JSON.stringify({
@@ -537,11 +555,11 @@ test("local and LAN replays plot the same sealed recording", async ({
       await chart.getByRole("slider", { name: "Frame cursor" }).press("End");
       await expect(chart.getByRole("status")).toHaveText("Frame 6 · 1669 V");
       const source = chart.getByRole("listitem");
-      await expect(source).toContainText(`Capture record ${lastRecordOrdinal}`);
-      await expect(source).toContainText("Bytes [10, 12)");
-      const lines = chart.getByRole("img").locator("polyline");
-      // TX records separate the two RX intervals on the source event axis.
-      await expect(lines).toHaveCount(2);
+      await expect(source).toHaveText(frameSpans);
+      const drawn = chart.getByRole("img");
+      const lines = drawn.locator("polyline");
+      await expect(drawn.locator("g > circle")).toHaveCount(6);
+      if (receives.length === 2) await expect(lines).toHaveCount(2);
       await chart
         .getByRole("button", { name: "Export CSV", exact: true })
         .click();
@@ -563,7 +581,7 @@ test("local and LAN replays plot the same sealed recording", async ({
           elements.map((element) => element.getAttribute("points")),
         ),
         csv,
-        source: await source.innerText(),
+        source: await source.allTextContents(),
       };
     } finally {
       await page.close();

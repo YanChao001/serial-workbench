@@ -170,6 +170,23 @@ pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --
 
 Windows 候选 `c0021e4` 中 Host 局域网 7 项、前端定向 32 项、无头 LAN 与回放 16 项通过。用于无头对照的源录制指纹为 `0430d11f9448daf62f8fafca3270e24cdb397387c45b415a58ffbdeb39bee46c`，RX 源端时间差为 52 ms。机读对照摘要的 SHA-256 为 `18533d5177e63ec4908fdf6c73864e1f2211b11e450a6e91f01a7a8505b596e3`，本机复查目录为 `.cache/lan-replay-field-parity/0430d11f/`。 [交付 PR #200](https://github.com/YanChao001/serial-workbench/pull/200)
 
+### COM5 实机封存录制与 LAN 回放
+
+Windows 上已确认 COM5 为 TX/RX 短接回环并允许测试写入时，从仓库根目录运行。每次选用一个新的证据目录。
+
+```powershell
+$evidence = '.cache/lan-physical-replay-new'
+New-Item -ItemType Directory -Path $evidence | Out-Null
+$env:SWB_TEST_LAN_LOOPBACK_PORT = 'COM5'
+$env:SWB_TEST_LAN_REPLAY_RECEIPT = Join-Path (Resolve-Path $evidence).Path 'host-replay-receipt.json'
+cargo test --locked -p serial-workbench-host --lib paired_host_replays_physical_loopback_recording -- --ignored --test-threads=1 --nocapture
+pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
+```
+
+B 从系统枚举中选择明示端口，按 115200 8N1、无流控打开，在源侧启动原始录制。A 经实际 TLS 分两次发送 `00 FF 52 58 0D 0A`，逐字节核对回环，等待录制写入后封存一次。对照在线 Raw、固定版本验证尾部、B 的本机回放与 A 的 LAN 回放，核对原始数据、TX 接纳范围、记录号、Host 与会话代次、方向和源端时间。继续检查单步、搜索、撤权，以及只授权追加后的新版本时旧读者仍不能读取。完成后关闭实际串口。测试保存初版 `host-replay-receipt.swbr` 和通过全部检查后写出的机读收据。
+
+无头工作台使用两条路径实际读出的响应，沿用同样本字段配置，检查 6 帧数值、曲线及 CSV 一致。最后一帧的 `0D 0A` 要定位到实际覆盖 `[10, 12)` 的原录制记录，允许该区间由多个 RX 记录组成。本次单机串口回环保留 LAN-01 和 LOG-01 可复查的实机证据。物理双机、故障注入、异常退出恢复与正式安装按对应范围继续验收。
+
 ### LAN MCP 断线恢复与串口回环
 
 在仓库根目录用以下命令构建同源 Host、CLI 和 MCP，使用新证据目录运行生产协议上的双 Host 场景。
