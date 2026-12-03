@@ -845,6 +845,29 @@ impl AuthorizationSnapshot {
             .is_some_and(|grants| grants.record().lan_peer.is_some())
     }
 
+    pub(crate) fn lan_recording_candidates(&self) -> Vec<ObjectRef> {
+        let Some(grants) = self.grants.as_ref().filter(|_| self.is_lan_peer()) else {
+            return Vec::new();
+        };
+        grants
+            .record()
+            .rules
+            .iter()
+            .filter_map(|rule| {
+                let revision = rule.capture_revision?;
+                (rule.target.kind.as_str() == "capture"
+                    && rule.allowed
+                    && rule.permission == "content.read")
+                    .then(|| ObjectRef {
+                        host_id: rule.target.host_id.clone(),
+                        id: rule.target.id.clone(),
+                        kind: rule.target.kind.clone(),
+                        revision: Some(revision),
+                    })
+            })
+            .collect()
+    }
+
     pub(crate) fn require_lan_capture(
         &self,
         permission: &str,

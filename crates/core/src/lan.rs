@@ -1,4 +1,4 @@
-use crate::{Digest, HostError, HostResult, Id, ResourceKind, Target, U64};
+use crate::{Digest, HostError, HostResult, Id, ObjectRef, ResourceKind, Target, U64};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -92,6 +92,12 @@ pub struct LanShare {
 pub enum LanShareAccess {
     ReadOnly,
     Operate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LanRecordingList {
+    pub recordings: Vec<ObjectRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]

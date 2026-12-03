@@ -25356,6 +25356,19 @@
           "required": ["peer", "shares"],
           "type": "object"
         },
+        "LanRecordingList": {
+          "additionalProperties": false,
+          "properties": {
+            "recordings": {
+              "items": {
+                "$ref": "#/definitions/ObjectRef"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["recordings"],
+          "type": "object"
+        },
         "LanRoute": {
           "additionalProperties": false,
           "properties": {
@@ -27666,6 +27679,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/StateScopesResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "lan_recordings",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/LanRecordingList"
                 }
               },
               "required": ["kind", "value"],
@@ -54444,6 +54471,19 @@
             }
           ]
         },
+        "LanRecordingList": {
+          "additionalProperties": false,
+          "properties": {
+            "recordings": {
+              "items": {
+                "$ref": "#/definitions/ObjectRef"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["recordings"],
+          "type": "object"
+        },
         "Language": {
           "enum": ["zh", "en"],
           "type": "string"
@@ -59302,6 +59342,20 @@
             },
             "value": {
               "$ref": "#/definitions/StateScopesResult"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "lan_recordings",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/LanRecordingList"
             }
           },
           "required": ["kind", "value"],
@@ -69083,6 +69137,19 @@
           "required": ["peer", "shares"],
           "type": "object"
         },
+        "LanRecordingList": {
+          "additionalProperties": false,
+          "properties": {
+            "recordings": {
+              "items": {
+                "$ref": "#/definitions/ObjectRef"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["recordings"],
+          "type": "object"
+        },
         "LanShare": {
           "additionalProperties": false,
           "properties": {
@@ -71333,6 +71400,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/StateScopesResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "lan_recordings",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/LanRecordingList"
                 }
               },
               "required": ["kind", "value"],
@@ -80522,6 +80603,19 @@
           "required": ["peer", "shares"],
           "type": "object"
         },
+        "LanRecordingList": {
+          "additionalProperties": false,
+          "properties": {
+            "recordings": {
+              "items": {
+                "$ref": "#/definitions/ObjectRef"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["recordings"],
+          "type": "object"
+        },
         "LanShare": {
           "additionalProperties": false,
           "properties": {
@@ -82772,6 +82866,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/StateScopesResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "lan_recordings",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/LanRecordingList"
                 }
               },
               "required": ["kind", "value"],
@@ -98794,6 +98902,19 @@
           "required": ["peer", "shares"],
           "type": "object"
         },
+        "LanRecordingList": {
+          "additionalProperties": false,
+          "properties": {
+            "recordings": {
+              "items": {
+                "$ref": "#/definitions/ObjectRef"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["recordings"],
+          "type": "object"
+        },
         "LanRoute": {
           "additionalProperties": false,
           "properties": {
@@ -101104,6 +101225,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/StateScopesResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "lan_recordings",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/LanRecordingList"
                 }
               },
               "required": ["kind", "value"],

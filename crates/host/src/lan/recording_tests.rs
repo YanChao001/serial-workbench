@@ -285,6 +285,21 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
             json!({"captureRef":reference,"maxRecords":"100","maxBytes":max_bytes}),
         ))
     };
+    let catalogue = || async {
+        let request = RpcRequest::Query(query(
+            remote_attached,
+            "lan.recordings",
+            &owner_host,
+            json!({}),
+        ));
+        let RpcResult::Query(QueryResult::LanRecordings(list)) =
+            success(remote_control.request(request).await.unwrap())
+        else {
+            panic!("Expected the LAN recording directory");
+        };
+        list.recordings
+    };
+    assert!(catalogue().await.is_empty());
     denied(
         remote_raw.request(read(&archive, "262144")).await.unwrap(),
         "PERMISSION_DENIED",
@@ -320,6 +335,7 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     )
     .await;
     assert!(granted.peers[0].shares.contains(&archive_share));
+    assert_eq!(catalogue().await, [archive.clone()]);
     denied(
         remote_raw.request(read(&live, "262144")).await.unwrap(),
         "PERMISSION_DENIED",
@@ -410,6 +426,7 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         live_raw
     );
     manage(&admin, shares(vec![session_share.clone()])).await;
+    assert!(catalogue().await.is_empty());
     denied(
         remote_raw.request(read(&archive, "262144")).await.unwrap(),
         "PERMISSION_DENIED",
@@ -444,6 +461,7 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     let revision_two = revision_two.capture_ref;
     assert_eq!(revision_two.id, archive.id);
     assert_eq!(revision_two.revision, Some(2.into()));
+    assert!(catalogue().await.is_empty());
     denied(
         remote_raw.request(read(&archive, "262144")).await.unwrap(),
         "REVISION_CONFLICT",
@@ -466,6 +484,7 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         ]),
     )
     .await;
+    assert_eq!(catalogue().await, [revision_two.clone()]);
     success(
         remote_raw
             .request(read(&revision_two, "262144"))

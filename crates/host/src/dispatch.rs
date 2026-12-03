@@ -636,10 +636,12 @@ impl Host {
                 if let Some(authorization) = &authorization {
                     if matches!(
                         action,
-                        BuiltinAction::StateScopes | BuiltinAction::DeviceList
+                        BuiltinAction::StateScopes
+                            | BuiltinAction::DeviceList
+                            | BuiltinAction::LanRecordings
                     ) && authorization.is_lan_peer()
                     {
-                        // 此目录由 list_scopes 逐项验权，配对身份只看到 B 明确共享的范围。
+                        // 各目录逐项验权，配对身份只看到 B 明确共享的范围。
                         continue;
                     }
                     authorization.require(permission, &query.target)?;
@@ -1087,6 +1089,7 @@ impl Host {
                     | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::StateScopes
+                    | BuiltinAction::LanRecordings
                     | BuiltinAction::StateSnapshot
                     | BuiltinAction::StateSubscribe
                     | BuiltinAction::SubscriptionClose
@@ -1493,6 +1496,17 @@ impl Host {
                 Ok(QueryResult::Scopes(
                     self.inner.projections.list_scopes(actor).await?,
                 ))
+            }
+            BuiltinAction::LanRecordings => {
+                let _: EmptyParams = decode(&query.params)?;
+                if query.target.id != query.host_id {
+                    return Err(invalid());
+                }
+                let files = self.inner.files.clone();
+                let actor = actor.clone();
+                blocking(move || files.list_lan_recordings(&actor))
+                    .await
+                    .map(QueryResult::LanRecordings)
             }
             BuiltinAction::SettingsRead
             | BuiltinAction::SettingsExport

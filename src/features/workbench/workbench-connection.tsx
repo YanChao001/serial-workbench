@@ -103,6 +103,7 @@ export function WorkbenchConnection({
   onUnavailableFocus,
   onReplay,
   onReplayPeer,
+  onSharedRecordings,
   onCloseOtherViews,
   onCloseAllViews,
 }: {
@@ -145,6 +146,7 @@ export function WorkbenchConnection({
   onRefresh: () => void;
   onReplay: () => void;
   onReplayPeer?: () => void;
+  onSharedRecordings?: (returnFocus: HTMLButtonElement | null) => void;
   onCloseOtherViews?: () => void;
   onCloseAllViews?: () => void;
 }) {
@@ -451,6 +453,17 @@ export function WorkbenchConnection({
               {lan.title}
             </DropdownMenuItem>
           )}
+          {onSharedRecordings ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                menuOpensDialog.current = true;
+                onSharedRecordings(menuTrigger.current);
+              }}
+            >
+              <ScrollText aria-hidden="true" />
+              {t("lanRecording.title")}
+            </DropdownMenuItem>
+          ) : null}
           {canRestoreAccess && (
             <DropdownMenuItem
               disabled={disabled || opening !== null || devicesStale}

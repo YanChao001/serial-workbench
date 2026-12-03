@@ -146,6 +146,7 @@ pub enum QueryResult {
     FileTransferReadProgress(FileTransferReadProgress),
     StreamCursor(StreamCursorResult),
     Scopes(StateScopesResult),
+    LanRecordings(LanRecordingList),
     Settings(SettingsDocumentResult),
     Workspace(WorkspaceDocumentResult),
     Workspaces(WorkspaceListResult),
@@ -396,6 +397,7 @@ impl BuiltinAction {
             | Self::SessionInputs
             | Self::SessionClose
             | Self::TxQueueStatus
+            | Self::LanRecordings
             | Self::HostShutdown => typed!(EmptyParams),
         }
         Ok(())
