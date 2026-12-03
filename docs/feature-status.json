@@ -4237,15 +4237,18 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/103"]
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/103",
+          "https://github.com/YanChao001/serial-workbench/pull/191"
+        ]
       },
       "hardware": {
-        "status": "not-started",
+        "status": "blocked",
         "evidence": []
       },
       "release": {
-        "status": "not-started",
+        "status": "blocked",
         "evidence": []
       }
     },
