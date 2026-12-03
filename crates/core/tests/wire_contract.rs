@@ -133,13 +133,22 @@ fn typed_catalog_schema_dialects_keep_correct_target_dependency_keyword() {
     assert!(current.get("dependentRequired").is_some());
     assert!(current.get("dependencies").is_none());
     for action in BuiltinAction::ALL {
-        let modern =
-            serde_json::to_value(action.spec_with_dialect(SchemaDialect::Draft202012)).unwrap();
-        assert_eq!(
-            modern["inputSchema"]["$schema"],
-            "https://json-schema.org/draft/2020-12/schema"
-        );
-        assert_eq!(modern["actionId"], action.action_id());
+        for (dialect, schema_url) in [
+            (
+                SchemaDialect::Draft07,
+                "http://json-schema.org/draft-07/schema#",
+            ),
+            (
+                SchemaDialect::Draft202012,
+                "https://json-schema.org/draft/2020-12/schema",
+            ),
+        ] {
+            let spec = serde_json::to_value(action.spec_with_dialect(dialect)).unwrap();
+            for field in ["inputSchema", "outputSchema"] {
+                assert_eq!(spec[field]["$schema"], schema_url, "{action:?} {field}");
+            }
+            assert_eq!(spec["actionId"], action.action_id());
+        }
     }
 }
 
