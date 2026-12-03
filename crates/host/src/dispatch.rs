@@ -3398,18 +3398,16 @@ mod tests {
             let mut updates = catalog.subscribe();
             let statuses = tokio::time::timeout(Duration::from_secs(30), async {
                 loop {
-                    let statuses = [
-                        catalog.status(&framing).unwrap(),
-                        catalog.status(&fields).unwrap(),
-                        catalog.status(&modbus).unwrap(),
-                        catalog.status(&slave).unwrap(),
-                        catalog.status(&chart).unwrap(),
-                        catalog.status(&automation).unwrap(),
-                        catalog.status(&tcp).unwrap(),
-                        catalog.status(&rfc2217).unwrap(),
-                        catalog.status(&udp).unwrap(),
-                        catalog.status(&websocket).unwrap(),
-                    ];
+                    let statuses: Vec<_> = crate::node_packages::product_package_ids()
+                        .map(|id| {
+                            catalog.status(id).unwrap_or_else(|error| {
+                                panic!(
+                                    "Unable to read bundled package status for {}: {error:?}",
+                                    id.as_str()
+                                )
+                            })
+                        })
+                        .collect();
                     if statuses
                         .iter()
                         .all(|status| status.phase == NodePackageRuntimePhase::Active)
@@ -3573,6 +3571,12 @@ mod tests {
                     status.archive_sha256.as_ref(),
                     Some(&package.archive_sha256)
                 );
+                assert_eq!(
+                    package.verified_source.as_ref().unwrap().source.as_str(),
+                    "swb.product",
+                    "bundled package {}",
+                    status.id.as_str()
+                );
                 if let Some((_, name, descriptor)) =
                     expected_bundles.iter().find(|(id, _, _)| *id == &status.id)
                 {
@@ -3585,10 +3589,6 @@ mod tests {
                         package.manifest.version.as_str(),
                         descriptor["version"].as_str().unwrap()
                     );
-                    assert_eq!(
-                        package.verified_source.as_ref().unwrap().source.as_str(),
-                        "swb.product"
-                    );
                     eprintln!(
                         "bundled_{name} epoch={epoch} archive={} source=swb.product active=true version={}",
                         package.archive_sha256,
@@ -3596,6 +3596,10 @@ mod tests {
                     );
                 }
             }
+            eprintln!(
+                "bundled_catalog epoch={epoch} active={} source=swb.product",
+                installed.packages.len()
+            );
             let revision = first_revision.get_or_insert(installed.revision);
             assert_eq!(installed.revision, *revision);
             drop(host);
