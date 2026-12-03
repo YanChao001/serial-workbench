@@ -483,7 +483,7 @@ export async function seedWorkbenchFixture(
     ? {
         scopeId: "session.replay-layout",
         target: {
-          hostId,
+          hostId: lanOwner?.hostId ?? hostId,
           kind: "session",
           id: replay.session.sessionId,
           sessionId: replay.session.sessionId,
@@ -514,20 +514,21 @@ export async function seedWorkbenchFixture(
         },
       }
     : null;
-  const replaySummary = replayOperation
-    ? {
-        operationId: replayOperation.operationId,
-        executionHostId: replayOperation.executionHostId,
-        actorId: replayOperation.actorId,
-        actionId: replayOperation.actionId,
-        target: replayOperation.target,
-        executionMode: replayOperation.executionMode,
-        state: replayOperation.state,
-        revision: replayOperation.revision,
-        revealTarget: replayOperation.revealTarget,
-        acceptedAt: replayOperation.acceptedAt,
-      }
-    : null;
+  const replaySummary =
+    replayOperation && !lanOwner
+      ? {
+          operationId: replayOperation.operationId,
+          executionHostId: replayOperation.executionHostId,
+          actorId: replayOperation.actorId,
+          actionId: replayOperation.actionId,
+          target: replayOperation.target,
+          executionMode: replayOperation.executionMode,
+          state: replayOperation.state,
+          revision: replayOperation.revision,
+          revealTarget: replayOperation.revealTarget,
+          acceptedAt: replayOperation.acceptedAt,
+        }
+      : null;
   const peerScope = replayPeer
     ? {
         scopeId: "session.replay-layout-peer",
@@ -623,7 +624,7 @@ export async function seedWorkbenchFixture(
                 },
               ]
             : []),
-          ...(replayScope ? [replayScope] : []),
+          ...(replayScope && !lanOwner ? [replayScope] : []),
           ...(peerScope ? [peerScope] : []),
         ],
       },
@@ -922,6 +923,25 @@ export async function seedWorkbenchFixture(
       target.sessionEpoch === replayScope?.target.sessionEpoch;
     let remoteAttachment: DesktopAttachment | undefined;
     let remoteGeneration = 1;
+    let lanReplayOperation: Operation | undefined;
+    const replayRequestGeneration = () =>
+      lanOwner ? remoteAttachment?.generation : hostAttachment.generation;
+    function lanReplayQuery(query: Query) {
+      return (
+        replayProfile &&
+        ((query.actionId === "operation.get" &&
+          typeof query.params.operationId === "string" &&
+          (query.params.operationId === lanReplayOperation?.operationId ||
+            replayControls.has(query.params.operationId))) ||
+          (validReplayTarget(query.target) &&
+            [
+              "session.get",
+              "replay.read",
+              "replay.search",
+              "action.check",
+            ].includes(query.actionId)))
+      );
+    }
     const sharedDevice = {
       ...hostQueryResults["device.list"].value.devices[0]!,
       deviceId: "shared-serial",
@@ -2503,6 +2523,7 @@ export async function seedWorkbenchFixture(
                 request.params.actionId !== "stream.credit" &&
                 request.params.actionId !== "lan.recordings" &&
                 request.params.actionId !== "capture.tail" &&
+                !lanReplayQuery(request.params) &&
                 !(
                   request.params.actionId === "action.check" &&
                   request.params.params.actionId === "capture.tail"
@@ -2679,6 +2700,37 @@ export async function seedWorkbenchFixture(
                 fixture.invocations.push(request.params);
               if (request.method === "action.invoke") {
                 const call = request.params;
+                if (
+                  lanOwner &&
+                  replayOperation &&
+                  remoteAttachment &&
+                  args.generation === remoteAttachment.generation &&
+                  call.actionId === "replay.open"
+                ) {
+                  lanReplayOperation = {
+                    ...replayOperation,
+                    executionHostId: call.hostId,
+                    actorId: call.actorId,
+                    target: call.target,
+                    requestId: call.requestId,
+                    executionMode: "independent",
+                  };
+                  const {
+                    result: _result,
+                    settledAt: _settledAt,
+                    ...accepted
+                  } = lanReplayOperation;
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...accepted,
+                        state: "queued",
+                        revision: "1",
+                      },
+                    },
+                  };
+                }
                 if (
                   call.actionId === "lan.recording.start" &&
                   remoteAttachment &&
@@ -3271,7 +3323,7 @@ export async function seedWorkbenchFixture(
                 const params = call.params;
                 if (
                   command !== "host_request" ||
-                  args.generation !== hostAttachment.generation ||
+                  args.generation !== replayRequestGeneration() ||
                   !validReplayTarget(call.target) ||
                   params.sessionId !== replayScope?.target.sessionId ||
                   params.sessionEpoch !== replayScope?.target.sessionEpoch ||
@@ -3353,6 +3405,8 @@ export async function seedWorkbenchFixture(
                   rootOperationId: operationId,
                   requestId: call.requestId,
                   actionId: call.actionId,
+                  executionHostId: call.hostId,
+                  actorId: call.actorId,
                   target: call.target,
                   executionMode: call.executionMode ?? "interactive",
                   state: "queued",
@@ -3951,10 +4005,10 @@ export async function seedWorkbenchFixture(
                 if (operation) {
                   if (
                     command !== "host_request" ||
-                    args.generation !== hostAttachment.generation ||
+                    args.generation !== replayRequestGeneration() ||
                     query.target.kind !== "host" ||
-                    query.target.id !== hostAttachment.attachment.hostId ||
-                    query.target.hostId !== hostAttachment.attachment.hostId
+                    query.target.id !== replayScope?.target.hostId ||
+                    query.target.hostId !== replayScope?.target.hostId
                   )
                     throw new Error(
                       "Invalid replay operation observation target",
@@ -3968,13 +4022,14 @@ export async function seedWorkbenchFixture(
               if (
                 replayProfile &&
                 query.actionId === "operation.get" &&
-                query.params.operationId === replayOperation?.operationId
+                query.params.operationId ===
+                  (lanReplayOperation ?? replayOperation)?.operationId
               )
                 return {
                   ok: true,
                   result: {
                     kind: "operation",
-                    value: { operation: replayOperation },
+                    value: { operation: lanReplayOperation ?? replayOperation },
                   },
                 };
               if (
@@ -4034,7 +4089,7 @@ export async function seedWorkbenchFixture(
                 const params = query.params.command;
                 if (
                   command !== "host_raw_request" ||
-                  args.generation !== hostAttachment.generation ||
+                  args.generation !== replayRequestGeneration() ||
                   !validReplayTarget(query.target) ||
                   query.params.sessionId !== replayProfile.session.sessionId ||
                   query.params.sessionEpoch !==
@@ -4086,11 +4141,20 @@ export async function seedWorkbenchFixture(
                 };
               }
               if (replayProfile && query.actionId === "replay.read") {
+                if (fixture.deniedReplayReads.includes(query.target.id))
+                  return {
+                    ok: false,
+                    error: {
+                      code: "PERMISSION_DENIED",
+                      message: "Replay source revoked",
+                      retryable: false,
+                    },
+                  };
                 const archive = query.params.archive;
                 if (archive !== undefined) {
                   if (
                     command !== "host_raw_request" ||
-                    args.generation !== hostAttachment.generation ||
+                    args.generation !== replayRequestGeneration() ||
                     !validReplayTarget(query.target) ||
                     query.params.sessionId !==
                       replayProfile.session.sessionId ||
@@ -4121,7 +4185,7 @@ export async function seedWorkbenchFixture(
                 const inspect = query.params.inspectPlayback === true;
                 if (
                   command !== "host_raw_request" ||
-                  args.generation !== hostAttachment.generation ||
+                  args.generation !== replayRequestGeneration() ||
                   !validReplayTarget(query.target) ||
                   query.params.maxRecords !==
                     (singleStep || inspect ? "1" : "100") ||

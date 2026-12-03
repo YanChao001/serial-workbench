@@ -165,7 +165,12 @@ fn accepted_queued_operation_already_has_immutable_source_authority() {
     let source = f.source("original");
     let Acceptance::New(operation) = f
         .store
-        .accept_with_source(&f.actor, &call, &digest, Some(&source))
+        .accept_with_source(
+            &f.actor,
+            &call,
+            &digest,
+            Some(&super::OperationSource::from_target(source.clone())),
+        )
         .unwrap()
     else {
         panic!("new operation")
@@ -179,7 +184,14 @@ fn accepted_queued_operation_already_has_immutable_source_authority() {
     );
     let Acceptance::Existing(duplicate) = f
         .store
-        .accept_with_source(&f.actor, &call, &digest, Some(&f.source("replacement")))
+        .accept_with_source(
+            &f.actor,
+            &call,
+            &digest,
+            Some(&super::OperationSource::from_target(
+                f.source("replacement"),
+            )),
+        )
         .unwrap()
     else {
         panic!("duplicate operation")
@@ -200,14 +212,23 @@ fn source_authority_is_bound_before_dispatch_idempotent_and_private() {
     let operation = f.queued();
     let source = f.source("original");
     f.store
-        .record_operation_source_authority(&operation.operation_id, &source)
+        .record_operation_source_authority(
+            &operation.operation_id,
+            &super::OperationSource::from_target(source.clone()),
+        )
         .unwrap();
     f.store
-        .record_operation_source_authority(&operation.operation_id, &source)
+        .record_operation_source_authority(
+            &operation.operation_id,
+            &super::OperationSource::from_target(source.clone()),
+        )
         .unwrap();
     assert_eq!(
         f.store
-            .record_operation_source_authority(&operation.operation_id, &f.source("replacement"))
+            .record_operation_source_authority(
+                &operation.operation_id,
+                &super::OperationSource::from_target(f.source("replacement"))
+            )
             .unwrap_err()
             .code,
         "REQUEST_CONFLICT"
@@ -227,7 +248,10 @@ fn source_authority_is_bound_before_dispatch_idempotent_and_private() {
     f.store.mark_dispatch(&late.operation_id).unwrap();
     assert_eq!(
         f.store
-            .record_operation_source_authority(&late.operation_id, &source)
+            .record_operation_source_authority(
+                &late.operation_id,
+                &super::OperationSource::from_target(source.clone())
+            )
             .unwrap_err()
             .code,
         "OPERATION_NOT_RUNNING"

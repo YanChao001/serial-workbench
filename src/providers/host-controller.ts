@@ -313,7 +313,8 @@ export function createHostWorkspace(
       );
     }
     if (
-      operation.actionId === "session.close" &&
+      (operation.actionId === "session.close" ||
+        operation.actionId === "replay.close") &&
       operation.state === "succeeded" &&
       operation.result?.kind === "session"
     ) {

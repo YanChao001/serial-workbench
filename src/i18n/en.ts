@@ -1098,6 +1098,7 @@ export const en = {
   "lanAccess.save": "Save sharing",
   "lanAccess.saved": "Sharing settings updated",
   "lanAccess.unpair": "Unpair",
+  "lanRecording.replay": "Replay",
   "lanRecording.savedOnPeer": "Saved on the connected computer",
   "lanRecording.title": "Shared recordings",
   "lanRecording.description": "Recordings shared by the connected computer.",

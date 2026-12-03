@@ -605,7 +605,14 @@ impl BrowserFileAdmission {
                 grants.require("content.read", &call.target)?;
                 let stamp = grants.capture_grants().ok_or_else(denied)?;
                 let accepted = auth.commit_grant_stamp(&stamp, || {
-                    store.accept_with_source(actor, call, digest, Some(&call.target))
+                    store.accept_with_source(
+                        actor,
+                        call,
+                        digest,
+                        Some(&crate::storage::OperationSource::from_target(
+                            call.target.clone(),
+                        )),
+                    )
                 })?;
                 let source = matches!(accepted, Acceptance::New(_))
                     .then(|| BrowserTransfer::Sequence(Box::new(source)));

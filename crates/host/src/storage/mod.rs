@@ -5,6 +5,7 @@ mod db;
 mod documents;
 mod marketplace;
 mod operations;
+pub(crate) use operations::OperationSource;
 #[cfg(test)]
 mod plugin_observation_tests;
 mod plugin_operations;
@@ -243,14 +244,18 @@ impl Store {
     pub(crate) fn record_operation_source_authority(
         &self,
         id: &Id,
-        source: &Target,
+        source: &OperationSource,
     ) -> HostResult<()> {
         let (id, source) = (id.clone(), source.clone());
         self.request(move |database| database.record_operation_source_authority(&id, &source))
     }
     pub(crate) fn operation_source_authority(&self, id: &Id) -> HostResult<Target> {
         let id = id.clone();
-        self.request(move |database| database.operation_source_authority(&id))
+        self.operation_source(&id).map(|operation| operation.source)
+    }
+    pub(crate) fn operation_source(&self, id: &Id) -> HostResult<OperationSource> {
+        let id = id.clone();
+        self.request(move |database| database.operation_source(&id))
     }
     pub fn request_cancel(&self, actor: &AuthenticatedActor, id: &Id) -> HostResult<Operation> {
         let (actor, id) = (actor.clone(), id.clone());
@@ -294,7 +299,7 @@ impl Store {
         actor: &AuthenticatedActor,
         call: &Call,
         digest: &Digest,
-        source: Option<&Target>,
+        source: Option<&OperationSource>,
     ) -> HostResult<Acceptance> {
         let (actor, call, digest, source) =
             (actor.clone(), call.clone(), digest.clone(), source.cloned());

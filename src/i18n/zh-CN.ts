@@ -1009,6 +1009,7 @@ export const zhCN = {
   "lanAccess.save": "保存共享范围",
   "lanAccess.saved": "共享设置已更新",
   "lanAccess.unpair": "解除配对",
+  "lanRecording.replay": "回放",
   "lanRecording.savedOnPeer": "保存在对端电脑",
   "lanRecording.title": "共享录制",
   "lanRecording.description": "当前连接的电脑共享的录制。",

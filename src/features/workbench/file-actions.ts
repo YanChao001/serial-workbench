@@ -4,6 +4,7 @@ import { sendWaitMs } from "./send-wait";
 import type {
   CaptureStartParams,
   FileTransferParams,
+  ObjectRef,
   ReplayOpenParams,
   ReplayPeerOpenParams,
   Target,
@@ -81,27 +82,54 @@ export function createWorkbenchFileActions(
         latest.connection?.attachment.instanceEpoch
     )
       throw new Error("EPOCH_MISMATCH");
+    return submitReplay(
+      latest,
+      actionId,
+      selected.reference,
+      selected.name,
+      signal,
+    );
+  }
+  async function submitReplay(
+    host: FileActionHost,
+    actionId: "replay.open" | "replay.peer.open",
+    reference: ObjectRef,
+    name: string,
+    signal?: AbortSignal,
+  ) {
     const params: ReplayOpenParams | ReplayPeerOpenParams = {
-      captureRef: selected.reference,
+      captureRef: reference,
       ...(actionId === "replay.open" ? { mode: "original_timing" } : {}),
     };
-    const accepted = await latest.invoke(
+    const accepted = await host.invoke(
       {
         actionId,
         target: {
-          hostId: selected.reference.hostId,
-          kind: selected.reference.kind,
-          id: selected.reference.id,
+          hostId: reference.hostId,
+          kind: reference.kind,
+          id: reference.id,
         },
         params,
         executionMode: "independent",
       },
       signal,
     );
-    return { ...accepted, recordingName: selected.name };
+    return { ...accepted, recordingName: name };
   }
   return {
     replay: (signal?: AbortSignal) => openRecording("replay.open", signal),
+    replayReference(reference: ObjectRef, name: string, signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      const host = current();
+      if (
+        !host.connection?.lanRoute ||
+        reference.hostId !== host.connection.attachment.hostId ||
+        reference.kind !== "capture" ||
+        !reference.revision
+      )
+        throw { code: "PERMISSION_DENIED" };
+      return submitReplay(host, "replay.open", reference, name, signal);
+    },
     replayPeer: (signal?: AbortSignal) =>
       openRecording("replay.peer.open", signal),
 
