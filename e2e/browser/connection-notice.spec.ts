@@ -260,16 +260,19 @@ for (const sample of [
         exact: true,
       })
       .click();
-    await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+    const toasts = page.locator('[data-sonner-toast][data-removed="false"]');
+    await expect(toasts).toHaveCount(1);
+    await expect(toasts.getByRole("alert")).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => window.workbenchFixture.failHost()))
       .toBeGreaterThan(0);
-    const notice = page
-      .locator("[data-sonner-toast]")
-      .filter({ hasText: messages["workbench.hostUnavailable"] });
+    const notice = toasts.filter({
+      hasText: messages["workbench.hostUnavailable"],
+    });
+    await expect(toasts).toHaveCount(2);
     await expect(notice).toBeVisible();
-    await expect(page.locator("[data-sonner-toast]")).toHaveCount(2);
-    const previous = page.locator('[data-sonner-toast][data-front="false"]');
+    const previous = toasts.and(page.locator('[data-front="false"]'));
+    await expect(notice).toHaveAttribute("data-front", "true");
     await expect(notice).toHaveAttribute("data-expanded", "false");
     await expect(previous).toHaveAttribute("data-expanded", "false");
     await expect(previous.locator("[data-content]")).toBeHidden();
@@ -308,16 +311,14 @@ for (const sample of [
     await page.waitForTimeout(250);
     await expect(previous).toHaveAttribute("data-expanded", "true");
     const returned = await notice.boundingBox();
-    const toastBoxes = await page
-      .locator("[data-sonner-toast]")
-      .evaluateAll((nodes) =>
-        nodes
-          .map((node) => ({
-            top: node.getBoundingClientRect().top,
-            bottom: node.getBoundingClientRect().bottom,
-          }))
-          .sort((a, b) => a.top - b.top),
-      );
+    const toastBoxes = await toasts.evaluateAll((nodes) =>
+      nodes
+        .map((node) => ({
+          top: node.getBoundingClientRect().top,
+          bottom: node.getBoundingClientRect().bottom,
+        }))
+        .sort((a, b) => a.top - b.top),
+    );
     await page.screenshot({
       path: info.outputPath("connection-notice-before-or-after.png"),
     });

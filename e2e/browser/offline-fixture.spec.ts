@@ -9,7 +9,7 @@ async function mockNative(page: Page) {
     const invoke: unknown = Reflect.get(native, "invoke");
     if (typeof invoke !== "function") throw new Error("Missing native invoke");
     const requests: unknown[] = [];
-    const state = { requests, release: () => {} };
+    const state: { requests: unknown[]; release?: () => void } = { requests };
     Reflect.set(window, "offlineFixtureTest", state);
     const sourceSha256 = "a".repeat(64);
     const parserPins = {
@@ -122,14 +122,13 @@ test("creates a fixture through the desktop bridge, retaining its draft when sel
   await expect(
     tool.getByText("Waiting for the file selection or fixture result…"),
   ).toBeVisible();
-  await page.evaluate(() => {
+  await page.waitForFunction(() => {
     const state: unknown = Reflect.get(window, "offlineFixtureTest");
-    if (typeof state !== "object" || state === null)
-      throw new Error("Missing fixture");
+    if (typeof state !== "object" || state === null) return false;
     const release: unknown = Reflect.get(state, "release");
-    if (typeof release !== "function")
-      throw new Error("Missing picker release");
+    if (typeof release !== "function") return false;
     release();
+    return true;
   });
   await expect(tool.getByText("File selection cancelled.")).toBeVisible();
   await expect(assertions).toHaveValue(draft);

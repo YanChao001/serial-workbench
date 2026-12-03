@@ -110,8 +110,11 @@ test("the three runnable examples preview and save fixed artifacts without openi
   await expect(saveSketch).toBeDisabled();
   await expect(savePeer).toBeFocused();
   await savePeer.press("Space");
-  await page.evaluate(() => {
-    window.workbenchFixture.cancelSampleProjectExport?.();
+  await page.waitForFunction(() => {
+    const cancel = window.workbenchFixture.cancelSampleProjectExport;
+    if (!cancel) return false;
+    cancel();
+    return true;
   });
   await expect(savePeer).toBeEnabled();
   await expect(savePeer).toBeFocused();
