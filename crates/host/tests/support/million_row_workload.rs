@@ -435,8 +435,9 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
         read_source: Some(Box::new(move |limit, wait| producer.read(limit, wait))),
         ..support::Probe::default()
     });
-    let host =
-        Fixture::with_device(false, None, Some(support::scripted_opener(probe, clock))).await;
+    let opener = support::scripted_opener(probe, clock);
+    let host_clock = Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap());
+    let host = Fixture::with_device(false, None, Some((opener, host_clock))).await;
     use futures_util::FutureExt;
     let check = std::panic::AssertUnwindSafe(run(&host, &input, &output, records))
         .catch_unwind()

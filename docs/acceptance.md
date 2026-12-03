@@ -899,11 +899,23 @@ Windows 候选 `0830972` 通过 COM5 实机、Virtual Echo 恢复、生产启动
 
 Windows 使用 `main@1dbb7d1b` 复验。7 项只读回放、31 项录制完整性、19 项面板单测和 10 项无头 Chromium 用例均通过。完整性测试按原有设置跳过百万条长测，该规模的结果见[百万行基准](#大缓冲渲染与百万行基准disp-15perf-06)。补跑 `cargo test --locked -p serial-workbench-host --test capture_api_host trusted_capture_keeps_independent_owner_after_client_disconnect_and_replays_raw` 也通过，用真实 Host 和 Virtual Echo 核对客户端断开后继续录制、重新查询和回放原始字节。浏览器的控速、断点和单步使用工作台夹具。对应 `windows-host.log`、`windows-panel.log`、`windows-browser.log` 和 `windows-host-raw-replay.log` 在 `.cache/replay-readonly/`。
 
-原生验收在隔离桌面中用系统文件选取打开已封存录制。按同一已知记录序列复跑变速、断点、单步和跳转，核对缺口及未知 TX 在工作台仍保留。其他适用平台、实际串口源录制和正式安装候选仍待复验。
+原生验收在隔离桌面中用系统文件选取打开已封存录制。按同一已知记录序列复跑变速、断点、单步和跳转，核对缺口及未知 TX 在工作台仍保留。四目标原生软件收据和实际串口源的复验范围见本节后续记录。正式签名安装候选仍待验。
 
 `native_preflight_target=replay-readonly` 使用十条记录的封存样本。从工作区打开回放，验证单步仍暂停，200% 变速后停在第 3 条之前，再切回最快。跳转并单步读取第 6 条未知 TX 和第 9 条缺口，核对详情中的原始来源与事件范围。读完尾记录后复算档案摘要，并核对独立 Virtual Echo 零新增事件。原生收据保存为 `native-replay-readonly.json`。
 
-Windows x64、macOS ARM64 和 macOS Intel 的原生收据来自候选 `366780fc`，Linux x64 的定向收据来自 `c2163a5c`。两候选的产品代码与样本相同。四份收据独立核对事件范围 `[8, 10)`、未知 TX 的源代次、档案索引和数据卷摘要。实际串口源与正式签名安装候选继续按适用条件验收。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47016897024/artifacts/15678327350) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47016897024/artifacts/15677903420) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47016897024/artifacts/15676589167) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47041049734/artifacts/15688440985)
+Windows x64、macOS ARM64 和 macOS Intel 的原生收据来自候选 `366780fc`，Linux x64 的定向收据来自 `c2163a5c`。两候选的产品代码与样本相同。四份收据独立核对事件范围 `[8, 10)`、未知 TX 的源代次、档案索引和数据卷摘要。实际串口源的只读复验见下节。正式签名安装候选继续按适用条件验收。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47016897024/artifacts/15678327350) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47016897024/artifacts/15677903420) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47016897024/artifacts/15676589167) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47041049734/artifacts/15688440985)
+
+#### COM5 封存录制的只读回放
+
+复用 [Windows 串口持续收发与录制](#windows-串口持续收发与录制) 输出的 `receipt.json` 与 `serial-loopback.swbr`。把输入环境变量设为这两个条目的共同目录，输出使用新路径。
+
+```powershell
+$env:SWB_TEST_LOG08_INPUT = (Resolve-Path '.cache/log01-serial-loopback/20261204-023146-com5').Path
+$env:SWB_TEST_LOG08_OUTPUT = Join-Path $PWD ".cache/log08-com5-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+cargo test --locked -p serial-workbench-host --test capture_api_host physical_serial_archive_replay_preserves_timing_and_read_only_controls -- --ignored --test-threads=1 --nocapture
+```
+
+隔离 Host 通过操作回执和 Raw 接口核对两条相邻实机事件的原速与 200% 到期边界。断点时当前游标停在该记录之前，单步后继续暂停，另一个读取器可照常读取。跳转更新读取器代次，尾条单步后到达末尾，最快模式逐条匹配封存目录，并核对原始双向载荷摘要。另开的实时会话保持相同 Raw 游标和事件列表，传输后端零写入。输出收据记录原封存指纹、回放副本指纹以及内容一致的清单、索引和数据卷摘要。用例通过已有录制取证，运行时无需连接串口。使用同一实机档案的隔离原生文件选取与正式签名包仍待验收。
 
 ### 录制交互模拟（LOG-09）
 

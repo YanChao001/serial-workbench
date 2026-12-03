@@ -21,6 +21,8 @@ mod mapped_capture_browser;
 mod million_row_workload;
 #[path = "support/operation_source_host.rs"]
 mod operation_source_host;
+#[path = "support/physical_replay_controls.rs"]
+mod physical_replay_controls;
 #[path = "support/polynomial_calibration_host.rs"]
 mod polynomial_calibration_host;
 #[path = "support/protocol_learning_browser.rs"]
@@ -62,7 +64,10 @@ impl Fixture {
     async fn with_device(
         bundled: bool,
         runtime: Option<serial_workbench_host::node_runtime::VerifiedNodeRuntime>,
-        opener: Option<serial_workbench_host::device::TransportOpener>,
+        device: Option<(
+            serial_workbench_host::device::TransportOpener,
+            Arc<dyn Clock>,
+        )>,
     ) -> Self {
         let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         if runtime.is_some() {
@@ -96,15 +101,10 @@ impl Fixture {
             )
             .await
             .unwrap()
-        } else if let Some(opener) = opener {
-            Host::with_runtime(
-                store.clone(),
-                auth.clone(),
-                Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap()),
-                opener,
-            )
-            .await
-            .unwrap()
+        } else if let Some((opener, clock)) = device {
+            Host::with_runtime(store.clone(), auth.clone(), clock, opener)
+                .await
+                .unwrap()
         } else if bundled {
             let startup =
                 serial_workbench_ipc::startup_config::resolve(Some(dir.path().to_path_buf()))
