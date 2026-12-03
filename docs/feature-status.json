@@ -1646,15 +1646,16 @@
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/49",
-          "https://github.com/YanChao001/serial-workbench/pull/50"
+          "https://github.com/YanChao001/serial-workbench/pull/50",
+          "https://github.com/YanChao001/serial-workbench/pull/193"
         ]
       },
       "hardware": {
-        "status": "not-started",
+        "status": "blocked",
         "evidence": []
       },
       "release": {
-        "status": "not-started",
+        "status": "blocked",
         "evidence": []
       }
     },

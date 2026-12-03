@@ -434,6 +434,7 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
                 rx_events.push(event.clone());
             }
             RawPayload::Tx(_) => tx_events.push(event.clone()),
+            RawPayload::Gap(gap) => panic!("Unexpected TCP source gap: {gap:?}"),
             _ => {}
         }
     }
@@ -457,6 +458,27 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
         }]
     );
     assert!(emitted.unknown_ranges.is_empty());
+
+    let request = host.query(
+        &host.user,
+        "operation.get",
+        host.target("operation", emitted.operation_id.as_str()),
+        json!({"operationId":emitted.operation_id}),
+    );
+    let RpcResult::Operation(result) = success(
+        host.user
+            .request(RpcRequest::OperationGet(request))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("Expected the public TX operation");
+    };
+    assert_eq!(result.operation.operation_id, emitted.operation_id);
+    assert_eq!(result.operation.state, OperationState::Succeeded);
+    let Some(ActionResult::Tx(settled)) = result.operation.result else {
+        panic!("Expected the terminal TX receipt");
+    };
+    assert_eq!(&settled, emitted.as_ref());
 
     let query = host.query(
         &host.user,
@@ -504,6 +526,8 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
         panic!("Capture verification failed: {:?}", verified.error);
     };
     assert!(verification.container_complete);
+    assert!(verification.source_continuous);
+    assert!(verification.unsettled_operations.is_empty());
     let replay = host
         .action(
             &host.user,
@@ -578,12 +602,17 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
             "peerAndRawTransmit":STANDARD.encode(wire),
             "txOutcome":emitted.outcome,
             "acceptedRanges":emitted.accepted_ranges,
+            "terminalTxReceipt":settled,
+            "sourceTxEventSeq":tx_event.event_seq,
             "original":original.utf8_base64,
             "transformDigest":transform.configuration_digest,
             "recordedRxEvents":recorded_rx.len(),
             "recordedTxEvents":recorded_tx.len(),
             "recordedTxOutcome":emitted.outcome,
             "completeContainer":verification.container_complete,
+            "continuousSource":verification.source_continuous,
+            "captureFingerprint":verification.source_fingerprint,
+            "verifiedPrefix":verification.verified_prefix,
         }))
         .unwrap(),
     )
