@@ -6,8 +6,8 @@ import { Key } from "webdriverio";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import {
   checkGlobalSendRaw,
-  globalSendRawReader,
   rawRxBytes,
+  virtualEchoRawProbe,
 } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { hostQuery } from "../settings.mjs";
@@ -47,7 +47,21 @@ describe(`${nativeFilePickerPlatform} native TX replay`, () => {
     await language("en");
     await navigate("/");
     await openVirtual();
-    const readRaw = await globalSendRawReader();
+    const { read: readRaw, session } = await virtualEchoRawProbe();
+    const { baudRate, dataBits, parity, stopBits } = session.configuration;
+    const parityCode = {
+      none: "N",
+      even: "E",
+      odd: "O",
+      mark: "M",
+      space: "S",
+    }[parity];
+    const stopBitCount = { one: "1", onePointFive: "1.5", two: "2" }[stopBits];
+    assert.ok(
+      parityCode && stopBitCount,
+      "Expected a serial line configuration",
+    );
+    const targetLabel = `${session.deviceId} · ${baudRate} / ${dataBits}${parityCode}${stopBitCount}`;
 
     await openTool(title);
     const choose = byText("button", "Choose recording", tool);
@@ -70,12 +84,15 @@ describe(`${nativeFilePickerPlatform} native TX replay`, () => {
       `${tool}//button[@role='combobox'][@aria-labelledby=//span[normalize-space()='Writable session']/@id]`,
     );
     await click(target);
-    const liveTarget = $(
-      "//*[@role='option'][contains(normalize-space(), 'virtual:echo') and contains(normalize-space(), '115200')]",
-    );
+    const liveTarget = byText("*[@role='option']", targetLabel);
     await click(liveTarget);
-    const selectedTarget = await target.getText();
-    assert.match(selectedTarget, /virtual:echo.*115200/);
+    await browser.waitUntil(
+      async () => (await target.getText()) === targetLabel,
+      {
+        timeoutMsg:
+          "The selected session did not show its current Host configuration",
+      },
+    );
 
     await click(preview);
     await byText(
@@ -162,7 +179,8 @@ describe(`${nativeFilePickerPlatform} native TX replay`, () => {
       recording: { name: basename(recording), files: archive, preserved: true },
       pickers: { cancelled, picked },
       preview: {
-        target: selectedTarget,
+        target: targetLabel,
+        configuration: { baudRate, dataBits, parity, stopBits },
         direction: "tx",
         bytesHex: "01 02 03",
         record: "1",

@@ -298,6 +298,7 @@ jobs:
           if (result.candidate !== process.env.GITHUB_SHA || result.architecture !== process.arch ||
             Object.keys(result.pickers).length !== 2 || !result.recording.preserved ||
             result.preview.rawEventsBeforeConfirmation !== 0 || !result.preview.invalidatedOnEdit ||
+            !result.preview.target.startsWith("virtual:echo · " + result.preview.configuration.baudRate + " / ") ||
             result.transmission.txEvents !== 1 || result.transmission.echoHex !== "010203" ||
             result.transmission.accepted !== "3" || result.transmission.unknown !== "0" ||
             !result.transmission.recoveredThroughTasks)

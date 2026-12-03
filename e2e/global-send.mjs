@@ -24,6 +24,11 @@ export function checkGlobalSendRaw(page, bytes) {
 }
 
 export async function globalSendRawReader() {
+  const { read } = await virtualEchoRawProbe();
+  return read;
+}
+
+export async function virtualEchoRawProbe() {
   const { attachment, generation } = await nativeValue("host_attachment");
   const scopes = await hostQuery("state.scopes", "host");
   assert.equal(scopes.kind, "scopes");
@@ -91,7 +96,7 @@ export async function globalSendRawReader() {
   assert.equal(before.value.cursor.hostId, attachment.hostId);
   assert.equal(before.value.cursor.instanceEpoch, attachment.instanceEpoch);
   const firstEventSeq = (BigInt(before.value.cursor.position) + 1n).toString();
-  return () => read(firstEventSeq);
+  return { session, read: () => read(firstEventSeq) };
 
   async function query(command, method, actionId, target, params) {
     const reply = await nativeValue(command, {
