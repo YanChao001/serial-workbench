@@ -1,8 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 import type { ActivitySummary, ObjectRef } from "@serial-workbench/contracts";
+import {
+  validateObjectRef,
+  validateReplayReadResult,
+} from "../../packages/contracts/src/generated/validators.mjs";
 import { defaults } from "./json-fixtures";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
@@ -251,6 +257,37 @@ test("desktop workbench opens shared recordings and clears their bytes on revoca
   );
 });
 
+async function sharedRecordings(
+  page: Page,
+  owner: { hostId: string; address: string },
+  reference: ObjectRef,
+) {
+  const menu = page.getByRole("button", { name: "Workspace menu" });
+  await menu.click();
+  await page.getByRole("menuitem", { name: "LAN connection" }).click();
+  const connection = page.getByRole("dialog", { name: "LAN connection" });
+  await connection
+    .getByLabel("Connection information")
+    .fill(JSON.stringify({ ...owner, fingerprint: "b".repeat(64) }));
+  await connection
+    .getByRole("button", { name: "Connect", exact: true })
+    .click();
+  await expect(connection).toHaveCount(0);
+  await page.evaluate(
+    (capture) =>
+      window.workbenchFixture.setExtensionQueryReply("lan.recordings", {
+        kind: "lan_recordings",
+        value: { recordings: [capture] },
+      }),
+    reference,
+  );
+  await menu.click();
+  await page
+    .getByRole("menuitem", { name: "Open replay", exact: true })
+    .click();
+  return page.getByRole("dialog", { name: "Shared recordings" });
+}
+
 test("desktop replays a fixed LAN recording and clears visible playback on revocation", async ({
   page,
 }, info) => {
@@ -309,30 +346,7 @@ test("desktop replays a fixed LAN recording and clears visible playback on revoc
     },
   });
   await page.goto("./#/");
-  const menu = page.getByRole("button", { name: "Workspace menu" });
-  await menu.click();
-  await page.getByRole("menuitem", { name: "LAN connection" }).click();
-  const connection = page.getByRole("dialog", { name: "LAN connection" });
-  await connection
-    .getByLabel("Connection information")
-    .fill(JSON.stringify({ ...owner, fingerprint: "b".repeat(64) }));
-  await connection
-    .getByRole("button", { name: "Connect", exact: true })
-    .click();
-  await expect(connection).toHaveCount(0);
-  await page.evaluate(
-    (capture) =>
-      window.workbenchFixture.setExtensionQueryReply("lan.recordings", {
-        kind: "lan_recordings",
-        value: { recordings: [capture] },
-      }),
-    reference,
-  );
-  await menu.click();
-  await page
-    .getByRole("menuitem", { name: "Open replay", exact: true })
-    .click();
-  const recordings = page.getByRole("dialog", { name: "Shared recordings" });
+  const recordings = await sharedRecordings(page, owner, reference);
   await expect(recordings.getByText("Version 7")).toBeVisible();
   await page.screenshot({
     path: info.outputPath("desktop-lan-replay-source.png"),
@@ -355,12 +369,31 @@ test("desktop replays a fixed LAN recording and clears visible playback on revoc
   await page.screenshot({
     path: info.outputPath("desktop-lan-replay-narrow.png"),
   });
+  await view.getByRole("radio", { name: "HEX", exact: true }).click();
+  const hex = view.getByRole("log").locator("[data-hex-source]").first();
+  await expect(hex).toBeVisible();
+  await hex.evaluate((element) => {
+    const text = element.firstChild;
+    if (!text) throw new Error("Missing recorded HEX");
+    document.getSelection()?.setBaseAndExtent(text, 0, text, 5);
+  });
+  await view
+    .getByRole("button", { name: "Plot selected receive bytes" })
+    .click();
+  const chart = page.getByRole("dialog", { name: "Replay field chart" });
+  await expect(
+    chart.getByRole("textbox", { name: "First frame byte offset" }),
+  ).toHaveValue("0");
+  await expect(
+    chart.getByRole("textbox", { name: en["workbench.framing.fixedLength"] }),
+  ).toHaveValue("2");
   await page.evaluate(
     (id) => window.workbenchFixture.deniedReplayReads.push(id),
     playback.sessionId,
   );
+  await expect(chart).toHaveCount(0);
   await expect(pause).toBeDisabled();
-  await expect(view.getByText(sample)).toHaveCount(0);
+  await expect(hex).toHaveCount(0);
   const observed = await page.evaluate(() => ({
     picks: window.workbenchFixture.filePickerCalls,
     calls: window.workbenchFixture.invocations.filter(
@@ -374,6 +407,178 @@ test("desktop replays a fixed LAN recording and clears visible playback on revoc
     target: { hostId: owner.hostId, kind: "capture", id: reference.id },
     params: { captureRef: reference, mode: "original_timing" },
   });
+});
+
+test("local and LAN replays plot the same sealed recording", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.setTimeout(60_000);
+  const path = process.env.SWB_TEST_LAN_REPLAY_RECEIPT;
+  if (!path) {
+    test.skip(true, "Requires a replay receipt from the two-Host TLS test");
+    return;
+  }
+  const receipt: unknown = JSON.parse(await readFile(path, "utf8"));
+  if (
+    !receipt ||
+    typeof receipt !== "object" ||
+    !("captureRef" in receipt) ||
+    !validateObjectRef(receipt.captureRef) ||
+    !("local" in receipt) ||
+    !validateReplayReadResult(receipt.local) ||
+    !("lan" in receipt) ||
+    !validateReplayReadResult(receipt.lan) ||
+    !("elapsedNs" in receipt) ||
+    typeof receipt.elapsedNs !== "string" ||
+    !("sourceFingerprint" in receipt) ||
+    typeof receipt.sourceFingerprint !== "string"
+  )
+    throw new Error("Invalid sealed replay receipt");
+  const { local, lan, captureRef, elapsedNs, sourceFingerprint } = receipt;
+  expect(captureRef).toMatchObject({ kind: "capture", revision: "1" });
+  expect(sourceFingerprint).toMatch(/^[0-9a-f]{64}$/);
+  expect(lan.records).toEqual(local.records);
+  expect(local.atEnd && lan.atEnd).toBe(true);
+  const receives = local.records.flatMap((row) => {
+    if (row.kind !== "inline" || row.record.entry.kind !== "event") return [];
+    const event = row.record.entry.value;
+    return event.kind === "rx"
+      ? [{ record: row.record, time: event.time }]
+      : [];
+  });
+  expect(receives).toHaveLength(2);
+  const [first, last] = receives;
+  if (!first || !last) throw new Error("Missing recorded RX events");
+  const lastRecordOrdinal = last.record.recordOrdinal;
+  const elapsed =
+    BigInt(last.time.sourceMonoNs) - BigInt(first.time.sourceMonoNs);
+  expect(elapsed).toBeGreaterThan(0n);
+  expect(String(elapsed)).toBe(elapsedNs);
+
+  const owner = { hostId: captureRef.hostId, address: "192.168.1.8:8022" };
+  const definition = JSON.stringify({
+    version: "1",
+    byteLength: 2,
+    fields: [
+      {
+        id: "voltage",
+        kind: "integer",
+        byteOffset: 0,
+        width: 2,
+        order: "big",
+        scale: "0.5",
+        unit: "V",
+      },
+    ],
+  });
+  async function plot(route: "local" | "lan") {
+    const page = await browser.newPage({
+      baseURL,
+      viewport: { width: 1240, height: 780 },
+    });
+    try {
+      await seedWorkbenchFixture(page, {
+        language: "en",
+        hostStart: route === "local" ? "pending" : "ready",
+        lanOwner: route === "lan" ? owner : undefined,
+        replay: {
+          session: { ...session("replay-parity"), readOnly: true },
+          files: {},
+          page: route === "local" ? local : lan,
+        },
+      });
+      await page.goto("./#/");
+      await expect(page.locator(".workbench")).toBeVisible();
+      if (route === "lan") {
+        const recordings = await sharedRecordings(page, owner, captureRef);
+        await recordings
+          .getByRole("button", { name: "Replay", exact: true })
+          .click();
+      } else {
+        await page.evaluate(() => window.workbenchFixture.releaseHost());
+        await page
+          .getByRole("button", { name: "Activity", exact: true })
+          .click();
+        await page
+          .getByRole("dialog", { name: "Activity" })
+          .getByRole("button", { name: "Locate fixture-attached-replay" })
+          .click();
+      }
+      const replay = page.getByRole("region", { name: "Replay", exact: true });
+      await replay.getByRole("button", { name: "Read replay" }).click();
+      await replay
+        .getByRole("button", { name: "Replay field chart", exact: true })
+        .click();
+      const chartDialog = page.getByRole("dialog", {
+        name: "Replay field chart",
+      });
+      await chartDialog
+        .getByRole("textbox", { name: "First frame byte offset" })
+        .fill("0");
+      await chartDialog
+        .getByRole("textbox", { name: en["workbench.framing.fixedLength"] })
+        .fill("2");
+      await chartDialog
+        .getByRole("button", { name: en["workbench.framing.scan"] })
+        .click();
+      await expect(chartDialog.getByRole("status")).toHaveText(
+        "6 complete frames",
+      );
+      await chartDialog
+        .getByRole("textbox", { name: en["workbench.fields.definition"] })
+        .fill(definition);
+      await chartDialog.getByText("Field chart", { exact: true }).click();
+      const chart = chartDialog.getByRole("region", {
+        name: "Field chart",
+        exact: true,
+      });
+      await chart.getByRole("button", { name: "Plot fields" }).click();
+      await chart.getByRole("slider", { name: "Frame cursor" }).press("End");
+      await expect(chart.getByRole("status")).toHaveText("Frame 6 · 1669 V");
+      const source = chart.getByRole("listitem");
+      await expect(source).toContainText(`Capture record ${lastRecordOrdinal}`);
+      await expect(source).toContainText("Bytes [10, 12)");
+      const lines = chart.getByRole("img").locator("polyline");
+      // TX records separate the two RX intervals on the source event axis.
+      await expect(lines).toHaveCount(2);
+      await chart
+        .getByRole("button", { name: "Export CSV", exact: true })
+        .click();
+      const exported = () =>
+        page.evaluate(
+          () => window.workbenchFixture.savedTextExports.at(-1)?.content,
+        );
+      await expect.poll(exported).toBeDefined();
+      const csv = await exported();
+      expect(csv?.trimEnd().split("\r\n")).toHaveLength(7);
+      expect(csv).toContain("voltage,127.5,V,255");
+      expect(csv).toContain("voltage,10540,V,21080");
+      expect(csv).toContain("voltage,1669,V,3338");
+      await page.screenshot({
+        path: info.outputPath(`${route}-replay-field-chart.png`),
+      });
+      return {
+        points: await lines.evaluateAll((elements) =>
+          elements.map((element) => element.getAttribute("points")),
+        ),
+        csv,
+        source: await source.innerText(),
+      };
+    } finally {
+      await page.close();
+    }
+  }
+  const localChart = await plot("local");
+  expect(await plot("lan")).toEqual(localChart);
+  await writeFile(
+    info.outputPath("sealed-replay-parity.json"),
+    JSON.stringify(
+      { captureRef, sourceFingerprint, elapsedNs, ...localChart },
+      null,
+      2,
+    ) + "\n",
+  );
 });
 
 test("desktop capture starts on the shared Host, resumes tracking and opens the sealed recording", async ({
