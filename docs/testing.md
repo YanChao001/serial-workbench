@@ -113,6 +113,8 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 `native_preflight_target=replay-transmit` 在 Windows x64、Linux X11 x64 和 macOS arm64/x64 的隔离桌面运行发送式回放专项。所有目标使用同一封存样本，分别记录系统目录选择器、重新预览前的零写入、一次确认发送的 Raw 字节和恢复的任务回执。 [发送式回放专项](./acceptance.md#发送式回放保护log-14)
 
+`native_preflight_target=replay-readonly` 在同四个隔离桌面运行只读回放。从真实系统目录选择器打开包含未知 TX 和读取缺口的样本。相关证据包括 Host 播放状态、界面详情、实时会话隔离和原档案摘要。 [只读回放专项](./acceptance.md#只读回放控制)
+
 `native_preflight_target=macos-input` 只构建 macOS 热键探针并在两种架构运行，不安装项目依赖或构建工作台。探针确认带功能键标志的 F10 在独立应用前台时收到一对 Carbon 按下和释放回调。收据记录会话内标记事件的数量和修饰键。此结果用于定位系统投递问题，工作台发送仍按 [IO-08 专项](./acceptance.md#桌面全局发送热键)验收。
 
 `native_preflight_target=wayland-global-send` 构建一次测试工作台，在 Ubuntu 26.04 的独立 KWin 会话分别验证批准、取消、清除系统分配后确认，以及系统弹窗待定时重载工作台。应用和前台辅助窗口连接 Wayland，外层 Xvfb 给 KWin 提供窗口及输入。批准会话核对同一个绑定在主工作台置前时写入一次，在速查、偏好设置及次窗口置前时没有新增 TX，返回原发送面后能向 Virtual Echo 再次写入。从工作台打开 KDE 快捷键设置，选择工作台的条目，操作捕获取消、系统键位冲突、换键和撤回。从 Virtual Echo 的独立 Raw 读回核对写入结果。另一个独立配置用同一组合键触发 KWin 的关闭窗口，用来检查输入是否被 KWin 当成全局热键。`wayland-global-send` 产物保存候选摘要、门户和后端版本、前台窗口、门户请求和会话关闭、KWin 注册日志与 Raw 收据。其它环境按 [IO-08 专项](./acceptance.md#桌面全局发送热键)取证。

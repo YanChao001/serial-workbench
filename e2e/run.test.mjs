@@ -29,6 +29,7 @@ test("desktop runs require an explicit foreground choice, including reused build
     ["--offline-fixture"],
     ["--recorded-peer"],
     ["--replay-transmit"],
+    ["--replay-readonly"],
     ["--browser-takeover"],
     ["--wayland-global-send"],
     ["--lan"],
@@ -92,6 +93,10 @@ test("desktop runs require an explicit foreground choice, including reused build
     { skipBuild: true, withNodeRuntime: true, phases: ["replay-transmit"] },
   );
   assert.deepEqual(
+    parseE2EOptions(["--interactive", "--skip-build", "--replay-readonly"]),
+    { skipBuild: true, withNodeRuntime: true, phases: ["replay-readonly"] },
+  );
+  assert.deepEqual(
     parseE2EOptions(["--interactive", "--skip-build", "--lan"]),
     {
       skipBuild: true,
@@ -128,6 +133,7 @@ for (const args of [
   ["--offline-fixture"],
   ["--recorded-peer"],
   ["--replay-transmit"],
+  ["--replay-readonly"],
   ["--browser-takeover"],
   ["--wayland-global-send"],
   ["--lan"],

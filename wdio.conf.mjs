@@ -5,6 +5,7 @@ const phase = process.env.STARTER_E2E_PHASE;
 const directoriesByPhase = {
   "recorded-peer": process.env.STARTER_E2E_RECORDED_PEER_DIR,
   "replay-transmit": process.env.STARTER_E2E_REPLAY_TRANSMIT_DIR,
+  "replay-readonly": process.env.STARTER_E2E_REPLAY_READONLY_DIR,
   "offline-fixture": process.env.STARTER_E2E_OFFLINE_FIXTURE_DIR,
   "terminal-automated": process.env.STARTER_E2E_TERMINAL_DIR,
   firmware: process.env.STARTER_E2E_FIRMWARE_DIR,
@@ -35,6 +36,7 @@ if (
     "offline-fixture",
     "recorded-peer",
     "replay-transmit",
+    "replay-readonly",
     "browser-takeover",
     "wayland-global-send",
     "lan-owner",
@@ -78,6 +80,7 @@ export const config = {
       "offline-fixture",
       "recorded-peer",
       "replay-transmit",
+      "replay-readonly",
     ].includes(phase)
       ? 240000
       : 90000,

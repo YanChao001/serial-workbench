@@ -50,7 +50,7 @@ jobs:
         shell: bash
         run: |
           case "$RECORDING_SUITE" in
-            offline-fixture|recorded-peer|replay-transmit) ;;
+            offline-fixture|recorded-peer|replay-transmit|replay-readonly) ;;
             *) echo "Unsupported recording scenario"; exit 1 ;;
           esac
 
@@ -176,7 +176,8 @@ jobs:
           SWB_E2E_FIXTURE_TARGET: ${{ inputs.target }}
         run: |
           $recording = Join-Path $env:RUNNER_TEMP '示例录制'
-          cargo run --locked --target "$env:SWB_E2E_FIXTURE_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --example capture_fixture -- --offline-fixture "$recording"
+          $fixtureMode = if ($env:RECORDING_SUITE -eq 'replay-readonly') { '--readonly-replay' } else { '--offline-fixture' }
+          cargo run --locked --target "$env:SWB_E2E_FIXTURE_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --example capture_fixture -- "$fixtureMode" "$recording"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "SWB_E2E_OFFLINE_RECORDING=$recording" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
@@ -189,7 +190,9 @@ jobs:
           source="$RUNNER_TEMP/swb-offline-fixture-source"
           mkdir -p "$source"
           recording="$source/示例录制"
-          cargo run --locked --target "$SWB_E2E_FIXTURE_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --example capture_fixture -- --offline-fixture "$recording"
+          fixture_mode=--offline-fixture
+          if [[ "$RECORDING_SUITE" == replay-readonly ]]; then fixture_mode=--readonly-replay; fi
+          cargo run --locked --target "$SWB_E2E_FIXTURE_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --example capture_fixture -- "$fixture_mode" "$recording"
           echo "SWB_E2E_OFFLINE_RECORDING=$recording" >> "$GITHUB_ENV"
 
       - name: Windows 录制专项真实文件选择器
@@ -304,6 +307,23 @@ jobs:
             !result.transmission.recoveredThroughTasks)
             throw new Error("Missing replay-transmit evidence for this candidate");'
 
+      - name: 核对只读回放收据
+        if: inputs.recording_suite == 'replay-readonly'
+        shell: bash
+        run: >-
+          node -e 'const { readdirSync, readFileSync } = require("node:fs");
+          const root = "artifacts/e2e";
+          const dirs = readdirSync(root).filter((name) => name.startsWith("replay-readonly-"));
+          if (dirs.length !== 1) throw new Error("Expected one read-only replay run");
+          const result = JSON.parse(readFileSync(`${root}/${dirs[0]}/native-replay-readonly.json`, "utf8"));
+          if (result.candidate !== process.env.GITHUB_SHA || result.architecture !== process.arch ||
+            !result.recording.preserved || result.liveRawEvents !== 0 ||
+            result.playback.singleStep.nextRecord !== "2" || result.playback.timed.playback.rate.speedPercent !== 200 ||
+            !result.playback.stopped.playback.breakpointHit || result.playback.stopped.nextRecord !== "3" ||
+            result.settlement.recordOrdinal !== "6" || result.settlement.outcome !== "unknown" ||
+            result.displayedGap.range.join(",") !== "8,10" || !result.playback.end.atEnd)
+            throw new Error("Missing read-only replay evidence for this candidate");'
+
       - name: 保存 Linux 应用崩溃的原生线程栈
         if: failure() && runner.os == 'Linux'
         run: |
@@ -314,7 +334,7 @@ jobs:
           binary="$(node --input-type=module -e 'import { readE2EBuild } from "./e2e/build.mjs"; process.stdout.write(readE2EBuild());')"
           shopt -s nullglob
           found=0
-          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log artifacts/e2e/replay-transmit-*/replay-transmit/native.log; do
+          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log artifacts/e2e/replay-transmit-*/replay-transmit/native.log artifacts/e2e/replay-readonly-*/replay-readonly/native.log; do
             pid="$(sed -n 's/.*owned-process-exit .* pid=\([0-9][0-9]*\)$/\1/p' "$native_log" | tail -n 1)"
             [[ "$pid" =~ ^[0-9]+$ ]] || continue
             core="artifacts/e2e/crash/core.$pid"

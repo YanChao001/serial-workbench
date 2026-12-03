@@ -227,11 +227,41 @@ fn write_offline_recording(output: &std::path::Path) -> Result<()> {
     write_archive(output, source()?, entries, CaptureLimits::default())
 }
 
+fn write_readonly_replay(output: &std::path::Path) -> Result<()> {
+    let source = source()?;
+    let mut entries: Vec<_> = input_records()?
+        .into_iter()
+        .map(|record| record.entry)
+        .collect();
+    entries.push(CaptureEntry::ReaderGap(Box::new(ReaderGap {
+        host_id: source.host_id.clone(),
+        instance_epoch: source.instance_epoch,
+        session_id: source.session_id.clone(),
+        session_epoch: source.session_epoch,
+        reason: ReaderGapReason::ReaderOverflow,
+        missing_event_range: ByteRange {
+            start: 8.into(),
+            end: 10.into(),
+        },
+        missing_byte_ranges: None,
+    })));
+    entries.push(checked(serde_json::from_value(event(
+        10,
+        "rx",
+        json!({"bytesBase64":"VEFJTAo=","byteStart":"11","byteEnd":"16"}),
+    )))?);
+    write_archive(output, source, entries, CaptureLimits::default())
+}
+
 fn run() -> Result<()> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    if args.len() != 2 || (args[0] != "--output" && args[0] != "--offline-fixture") {
+    if args.len() != 2
+        || !["--output", "--offline-fixture", "--readonly-replay"]
+            .iter()
+            .any(|mode| args[0] == *mode)
+    {
         return Err(
-            "Usage: capture_fixture (--output | --offline-fixture) <new-absolute-directory>".into(),
+            "Usage: capture_fixture (--output | --offline-fixture | --readonly-replay) <new-absolute-directory>".into(),
         );
     }
     let output = PathBuf::from(&args[1]);
@@ -240,6 +270,9 @@ fn run() -> Result<()> {
     }
     if args[0] == "--offline-fixture" {
         return write_offline_recording(&output);
+    }
+    if args[0] == "--readonly-replay" {
+        return write_readonly_replay(&output);
     }
     let source = source()?;
     let records = input_records()?;
@@ -295,5 +328,42 @@ mod tests {
             expected["finalReceipts"][0]["source"]["instanceEpoch"],
             "9007199254740993"
         );
+    }
+
+    #[test]
+    fn readonly_fixture_replays_settlement_gap_and_trailing_bytes() {
+        use serial_workbench_host::capture::replay::ReplayReader;
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().canonicalize().unwrap().join("replay");
+        write_readonly_replay(&path).unwrap();
+        let mut reader = ReplayReader::open(&path, ReplayMode::Fastest).unwrap();
+        let page = reader.read(20, 0).unwrap();
+        assert!(page.at_end);
+        assert_eq!(page.next_record, 11.into());
+        let record = |index: usize| {
+            let ReplayRecord::Inline { record } = &page.records[index] else {
+                panic!("the fixture should use inline records");
+            };
+            assert_eq!(record.record_ordinal, ((index + 1) as u64).into());
+            &record.entry
+        };
+        assert!(matches!(
+            record(5),
+            CaptureEntry::TxSettlement(value) if value.receipt.outcome == TxOutcome::Unknown
+        ));
+        assert!(matches!(
+            record(8),
+            CaptureEntry::ReaderGap(value)
+                if value.reason == ReaderGapReason::ReaderOverflow
+                    && value.missing_event_range.start == 8.into()
+                    && value.missing_event_range.end == 10.into()
+        ));
+        assert!(matches!(
+            record(9),
+            CaptureEntry::Event(value)
+                if matches!(&value.payload, RawPayload::Rx(payload)
+                    if payload.bytes_base64.as_str() == "VEFJTAo=")
+        ));
     }
 }
