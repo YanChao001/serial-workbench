@@ -876,6 +876,8 @@ pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1
 
 实机收据包含恢复的工作区和实际验证尾部。无头工作台以这两份响应启动，核对「录制未完成」、只读 HEX、原草稿和零设备操作。原录制和恢复副本随 Host 收据保存，实机截图和无障碍结果在浏览器测试产物中。适用平台和正式安装按里程碑取证。
 
+Windows 候选 `0830972` 通过 COM5 实机、Virtual Echo 恢复、生产启动与签名日历回归，以及 5 项无头 Chromium。实机 Host 实例从 1 到 2，旧任务为 `unknown`，3 条已同步记录与原件摘要一致。Host 收据 SHA-256 为 `2c26c11fcc1607eda7abc4da930042a3eab6bf91d005223f1dcaffb2d14673a1`。原件、副本、收据与工作台截图保留于 `.cache/sess06-serial-recovery/501b8e6f/`。 [交付 PR #203](https://github.com/YanChao001/serial-workbench/pull/203)
+
 ### 只读回放控制
 
 用 `cargo test --locked -p serial-workbench-host --test replay_readonly --test capture_integrity` 复验 LOG-08。用可控时钟核对播放中切换倍率、暂停期间调整及跳转后的精确到期点。打开同一录制的两个 reader，检查断点只影响对应游标。核对单步保持暂停、未跨过下一条记录、大记录可按引用读回原始 JSON 和摘要，以及预算不足时游标保留。控制终态沿用原回执格式，单独查询状态不会推进游标。
