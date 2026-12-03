@@ -156,7 +156,7 @@ Windows 双 Host 用例沿用 `cargo test --locked -p serial-workbench-host --li
 
 ### LAN 同样本字段与图表
 
-Windows 从仓库根目录准备可写的 `.cache/`，将同一收据路径传给双 Host 和无头 Chromium。
+本机从仓库根目录准备可写的 `.cache/`，将同一收据路径传给双 Host 和无头 Chromium。以下为 PowerShell 命令。
 
 ```powershell
 $env:SWB_TEST_LAN_REPLAY_RECEIPT = Join-Path (Get-Location).Path '.cache/lan-replay-parity.json'
@@ -169,6 +169,10 @@ pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --
 无头桌面将两份响应分别喂给本机活动定位和 LAN 共享录制入口。按起点 0、帧宽 2、大端无符号整数、倍率 0.5 与单位 V 解析，同样应得到 6 帧、数值 127.5／10540／1669 各两次、相同的曲线点和 CSV。第 6 帧的 `0D 0A` 定位到原录制第 5 条记录的字节区间 `[10, 12)`。撤权场景核对图表与 HEX 一并清除。无头用例在 `artifacts/browser/` 保存两张截图和 `sealed-replay-parity.json`。环境变量未设置时，日常浏览器测试仍覆盖远端的选区预填和撤权清除。物理双机、USB 串口及安装验证继续按 M6 执行。
 
 Windows 候选 `c0021e4` 中 Host 局域网 7 项、前端定向 32 项、无头 LAN 与回放 16 项通过。用于无头对照的源录制指纹为 `0430d11f9448daf62f8fafca3270e24cdb397387c45b415a58ffbdeb39bee46c`，RX 源端时间差为 52 ms。机读对照摘要的 SHA-256 为 `18533d5177e63ec4908fdf6c73864e1f2211b11e450a6e91f01a7a8505b596e3`，本机复查目录为 `.cache/lan-replay-field-parity/0430d11f/`。 [交付 PR #200](https://github.com/YanChao001/serial-workbench/pull/200)
+
+Windows 从 `main@98b5d6e8` 的代码单机复验 Virtual Echo。Host 封存 6 条记录，两次 RX 的源端时间差为 62 ms。本地与 LAN 的工作台对照得到 6 帧，相同曲线、CSV 和字节定位 `[10, 12)`。Host 与浏览器收据的 SHA-256 分别为 `22c5646dafcad3729743f2442c9764fde90647fdd409d17460a5b9219effb287` 与 `9f34abd31e45a095792592e202beac6e04867ab626f0c34bc28cb81d1ebff34f`。本机证据在 `.cache/lan-replay-parity-20261204-073346/`。
+
+四目标里程碑的 Rust 作业在原有工作区测试中保存双 Host TLS 回放收据，复用已构建的工作台和同一收据运行 Chromium 对照。双栈角色互换和 MCP 原操作恢复共用该批次编译的 Host、CLI 和 MCP。每个目标保留 `lan-core-<target>`，内含回放 Host 与浏览器收据、双栈和 MCP 收据、截图及日志。物理双机与正式安装仍按各自专项留证。
 
 ### COM5 实机封存录制与 LAN 回放
 
