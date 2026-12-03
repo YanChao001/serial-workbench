@@ -32,6 +32,9 @@ mod replay_search_host;
 #[cfg(windows)]
 #[path = "support/serial_loopback_capture.rs"]
 mod serial_loopback_capture;
+#[cfg(windows)]
+#[path = "support/serial_replay_transmit.rs"]
+mod serial_replay_transmit;
 mod support;
 
 fn id(value: &str) -> Id {

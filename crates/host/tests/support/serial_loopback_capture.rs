@@ -9,13 +9,7 @@ const ACTIVE_SECONDS: u64 = 120;
 #[tokio::test]
 #[ignore = "Requires an approved Windows COM port with a physical TX/RX short"]
 async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
-    let port = std::env::var("SWB_TEST_LOG01_LOOPBACK_PORT").expect("Set the approved COM port");
-    assert!(
-        port.strip_prefix("COM")
-            .and_then(|number| number.parse::<u16>().ok())
-            .is_some_and(|number| number != 0 && port == format!("COM{number}")),
-        "Expected a canonical COM port name"
-    );
+    let port = approved_port("SWB_TEST_LOG01_LOOPBACK_PORT");
     let output = PathBuf::from(
         std::env::var_os("SWB_TEST_LOG01_OUTPUT").expect("Set a new evidence directory"),
     );
@@ -23,56 +17,7 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
     fs::create_dir(&output).expect("Evidence directory must be new and its parent must exist");
 
     let host = Fixture::new().await;
-    let discovery = host.query(&host.user, "device.refresh", host.host(), json!({}));
-    let RpcResult::Query(QueryResult::Devices(devices)) = success(
-        host.user
-            .request(RpcRequest::Query(discovery))
-            .await
-            .unwrap(),
-    ) else {
-        panic!("Expected device discovery");
-    };
-    let mut matching = devices.devices.into_iter().filter(|device| {
-        device.system_name == port && device.fingerprint.transport == DeviceTransportKind::Serial
-    });
-    let device = matching.next().expect("Approved serial port is absent");
-    assert!(matching.next().is_none(), "Ambiguous COM port");
-    let configuration = SerialConfiguration {
-        baud_rate: PositiveU64::try_from(U64::from(115_200)).unwrap(),
-        data_bits: DataBits::Eight,
-        parity: Parity::None,
-        stop_bits: StopBits::One,
-        flow_control: FlowControl::None,
-        ..SerialConfiguration::default()
-    };
-    let opened = host
-        .action(
-            &host.user,
-            "device.open",
-            host.target("device", device.device_id.as_str()),
-            json!({"configuration": configuration}),
-        )
-        .await;
-    let Some(ActionResult::Opened(session)) = opened.result else {
-        panic!("Approved COM port did not open: {:?}", opened.error);
-    };
-    let session = Target {
-        session_id: Some(session.session_id.clone()),
-        session_epoch: Some(session.session_epoch),
-        ..host.target("session", session.session_id.as_str())
-    };
-    let snapshot = host.query(&host.user, "session.get", session.clone(), json!({}));
-    let RpcResult::Query(QueryResult::Session(actual)) = success(
-        host.user
-            .request(RpcRequest::Query(snapshot))
-            .await
-            .unwrap(),
-    ) else {
-        panic!("Expected a serial session snapshot");
-    };
-    assert_eq!(actual.state, SessionState::Open);
-    assert_eq!(actual.device_id, device.device_id);
-    assert_eq!(actual.configuration, configuration);
+    let (session, configuration) = open_loopback(&host, &port).await;
 
     let raw = host.user.connect_raw().await.unwrap();
     let destination = host.register(CAPTURE).await;
@@ -267,7 +212,72 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
     host.finish().await;
 }
 
-async fn read_page(
+pub(super) fn approved_port(variable: &str) -> String {
+    let port = std::env::var(variable).expect("Set the approved COM port");
+    assert!(
+        port.strip_prefix("COM")
+            .and_then(|number| number.parse::<u16>().ok())
+            .is_some_and(|number| number != 0 && port == format!("COM{number}")),
+        "Expected a canonical COM port name"
+    );
+    port
+}
+
+pub(super) async fn open_loopback(host: &Fixture, port: &str) -> (Target, SerialConfiguration) {
+    let discovery = host.query(&host.user, "device.refresh", host.host(), json!({}));
+    let RpcResult::Query(QueryResult::Devices(devices)) = success(
+        host.user
+            .request(RpcRequest::Query(discovery))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("Expected device discovery");
+    };
+    let mut matching = devices.devices.into_iter().filter(|device| {
+        device.system_name == port && device.fingerprint.transport == DeviceTransportKind::Serial
+    });
+    let device = matching.next().expect("Approved serial port is absent");
+    assert!(matching.next().is_none(), "Ambiguous COM port");
+    let configuration = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(115_200)).unwrap(),
+        data_bits: DataBits::Eight,
+        parity: Parity::None,
+        stop_bits: StopBits::One,
+        flow_control: FlowControl::None,
+        ..SerialConfiguration::default()
+    };
+    let opened = host
+        .action(
+            &host.user,
+            "device.open",
+            host.target("device", device.device_id.as_str()),
+            json!({"configuration": configuration}),
+        )
+        .await;
+    let Some(ActionResult::Opened(session)) = opened.result else {
+        panic!("Approved COM port did not open: {:?}", opened.error);
+    };
+    let session = Target {
+        session_id: Some(session.session_id.clone()),
+        session_epoch: Some(session.session_epoch),
+        ..host.target("session", session.session_id.as_str())
+    };
+    let snapshot = host.query(&host.user, "session.get", session.clone(), json!({}));
+    let RpcResult::Query(QueryResult::Session(actual)) = success(
+        host.user
+            .request(RpcRequest::Query(snapshot))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("Expected a serial session snapshot");
+    };
+    assert_eq!(actual.state, SessionState::Open);
+    assert_eq!(actual.device_id, device.device_id);
+    assert_eq!(actual.configuration, configuration);
+    (session, configuration)
+}
+
+pub(super) async fn read_page(
     host: &Fixture,
     raw: &RawConnection,
     session: &Target,
