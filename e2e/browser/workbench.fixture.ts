@@ -56,7 +56,11 @@ import type {
 
 import { session, operation } from "../../src/features/workbench/test-fixtures";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
-import type { DeviceDescriptor, Operation } from "@serial-workbench/contracts";
+import type {
+  CaptureStatusResult,
+  DeviceDescriptor,
+  Operation,
+} from "@serial-workbench/contracts";
 
 export type FixtureMediaResource = {
   reference: ObjectRef;
@@ -108,6 +112,8 @@ export type WorkbenchFixture = {
   ) => number;
   browserTakeoverDecisions: { takeoverId: string; approve: boolean }[];
   lanCommands: LanAccessParams[];
+  setLanRecordingAllowed: (allowed: boolean) => void;
+  finishLanRecording: () => void;
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
   emitFileProtocolCompletion: (
@@ -937,6 +943,32 @@ export async function seedWorkbenchFixture(
         sessionEpoch: sharedSession.sessionEpoch,
       },
     };
+    let lanRecordingAllowed = false;
+    let lanRecordingOperation: Operation | undefined;
+    let lanStopRequested = false;
+    function lanRecordingStatus(complete: boolean): CaptureStatusResult {
+      return {
+        captureRef: {
+          hostId: sharedDevice.hostId,
+          kind: "capture",
+          id: "owner-recording",
+          ...(complete ? { revision: "1" } : {}),
+        },
+        ownerOperationId: lanRecordingOperation?.operationId,
+        summary: {
+          captureId: "owner-recording",
+          state: complete ? "complete" : "recording",
+          containerComplete: complete,
+          sourceContinuous: true,
+          watermarks: {
+            written: "3",
+            flushed: "3",
+            synced: "3",
+            verified: complete ? "3" : "0",
+          },
+        },
+      };
+    }
     const sharedActivityScope = {
       ...sharedScope,
       scopeId: "session-activity:shared-session",
@@ -1502,6 +1534,20 @@ export async function seedWorkbenchFixture(
           .get(id)
           ?.splice(0)
           .forEach((resolve) => resolve());
+      },
+      setLanRecordingAllowed(allowed) {
+        lanRecordingAllowed = allowed;
+      },
+      finishLanRecording() {
+        if (!lanRecordingOperation || !lanStopRequested)
+          throw new Error("Recording was not stopped");
+        lanRecordingOperation = {
+          ...lanRecordingOperation,
+          state: "succeeded",
+          revision: "3",
+          settledAt: sentOperation.settledAt,
+          result: { kind: "capture_status", value: lanRecordingStatus(true) },
+        };
       },
       setCapturePermission(value) {
         tailPermission = value;
@@ -2487,6 +2533,50 @@ export async function seedWorkbenchFixture(
                         value: { devices: [sharedDevice], stale: false },
                       },
                     };
+                  case "lan.recording.operations":
+                    return {
+                      ok: true,
+                      result: {
+                        kind: "lan_recording_operations",
+                        value: {
+                          operations: lanRecordingOperation
+                            ? [lanRecordingOperation]
+                            : [],
+                        },
+                      },
+                    };
+                  case "action.check":
+                    if (
+                      [
+                        "lan.recording.start",
+                        "capture.status",
+                        "capture.stop",
+                      ].includes(String(query.params.actionId))
+                    )
+                      return {
+                        ok: true,
+                        result: {
+                          kind: "action_check",
+                          value: {
+                            actionId: query.params.actionId,
+                            target: query.target,
+                            allowed: lanRecordingAllowed,
+                          },
+                        },
+                      };
+                    break;
+                  case "capture.status":
+                    if (lanRecordingAllowed && lanRecordingOperation)
+                      return {
+                        ok: true,
+                        result: {
+                          kind: "capture_status",
+                          value: lanRecordingStatus(
+                            lanRecordingOperation.state === "succeeded",
+                          ),
+                        },
+                      };
+                    break;
                   case "state.scopes":
                     return {
                       ok: true,
@@ -2589,6 +2679,76 @@ export async function seedWorkbenchFixture(
                 fixture.invocations.push(request.params);
               if (request.method === "action.invoke") {
                 const call = request.params;
+                if (
+                  call.actionId === "lan.recording.start" &&
+                  remoteAttachment &&
+                  args.generation === remoteAttachment.generation
+                ) {
+                  if (!lanRecordingAllowed)
+                    return {
+                      ok: false,
+                      error: {
+                        code: "PERMISSION_DENIED",
+                        message: "Recording not shared",
+                        retryable: false,
+                      },
+                    };
+                  const operationId = "owner-lan-recording";
+                  lanRecordingOperation = {
+                    ...sentOperation,
+                    operationId,
+                    rootOperationId: operationId,
+                    executionHostId: call.target.hostId,
+                    actorId: remoteAttachment.attachment.actorId,
+                    actionId: call.actionId,
+                    requestId: call.requestId,
+                    target: call.target,
+                    executionMode: "independent",
+                    settledAt: undefined,
+                    revision: "2",
+                    state: "running",
+                    result: {
+                      kind: "reference",
+                      value: {
+                        resultRef: lanRecordingStatus(false).captureRef,
+                      },
+                    },
+                  };
+                  return {
+                    ok: true,
+                    result: { operation: lanRecordingOperation },
+                  };
+                }
+                if (
+                  call.actionId === "capture.stop" &&
+                  lanRecordingOperation &&
+                  remoteAttachment &&
+                  args.generation === remoteAttachment.generation
+                ) {
+                  lanStopRequested = true;
+                  const operationId = "owner-lan-recording-stop";
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        operationId,
+                        rootOperationId: operationId,
+                        executionHostId: call.target.hostId,
+                        actorId: remoteAttachment.attachment.actorId,
+                        actionId: call.actionId,
+                        requestId: call.requestId,
+                        target: call.target,
+                        executionMode: "independent",
+                        state: "succeeded",
+                        result: {
+                          kind: "capture_status",
+                          value: lanRecordingStatus(false),
+                        },
+                      },
+                    },
+                  };
+                }
                 const report = deviceFilesReports[call.actionId];
                 if (report) {
                   const operationId = `fixture-device-file-${deviceFileResults.size + 1}`;

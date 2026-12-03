@@ -550,6 +550,25 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         .unwrap();
 }
 
+async fn recording_operations(client: &impl RecordingControl) -> Vec<Operation> {
+    let attached = client.attachment();
+    let host = target(attached, "host", attached.host_id.as_str());
+    let RpcResult::Query(QueryResult::LanRecordingOperations(result)) = success(
+        client
+            .request(RpcRequest::Query(query(
+                attached,
+                "lan.recording.operations",
+                &host,
+                json!({}),
+            )))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("No recording operation catalogue")
+    };
+    result.operations
+}
+
 #[tokio::test]
 async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
     let owner_profile = profile();
@@ -702,6 +721,10 @@ async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
     let replay = accepted(control.request(call).await.unwrap());
     assert_eq!(replay.operation_id, started.operation_id);
     assert_eq!(replay.state, OperationState::Running);
+    let running_operations = recording_operations(control).await;
+    assert_eq!(running_operations.len(), 1);
+    assert_eq!(running_operations[0].operation_id, started.operation_id);
+    assert_eq!(running_operations[0].state, OperationState::Running);
 
     let bytes = [0x00_u8, 0xff, b'R', b'X', 0x0d, 0x0a];
     let tx = submit(
@@ -798,6 +821,10 @@ async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
     );
 
     let sibling_control = sibling.control();
+    assert!(recording_operations(sibling_control).await.is_empty());
+    let completed_operations = recording_operations(control).await;
+    assert_eq!(completed_operations[0].operation_id, replay.operation_id);
+    assert_eq!(completed_operations[0].state, OperationState::Succeeded);
     denied(
         sibling_control
             .request(RpcRequest::OperationGet(query(
@@ -844,6 +871,17 @@ async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
     )
     .await;
     completed(control, tx).await;
+    let retained = recording_operations(control).await;
+    assert_eq!(retained[0].state, OperationState::Failed);
+    manage(
+        &admin,
+        LanAccessParams::SetShares {
+            peer: peer_id,
+            shares: vec![],
+        },
+    )
+    .await;
+    assert!(recording_operations(control).await.is_empty());
     eprintln!(
         "lan_capture_remote_start owner={} sample_hex=00ff52580d0a exact_directions={} idempotent_reconnect=true sibling_denied=true revoked_capture_stopped=true session_tx_continued=true",
         fixed.host_id,

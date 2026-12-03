@@ -135,6 +135,18 @@ export function createWorkbenchFileActions(
       );
     },
     async capture(sessionId: string, signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      const currentSession = sessionTarget(sessionId);
+      if (currentSession.host.connection?.lanRoute)
+        return currentSession.host.invoke(
+          {
+            actionId: "lan.recording.start",
+            target: currentSession.target,
+            params: {},
+            executionMode: "independent",
+          },
+          signal,
+        );
       const selection = await select(sessionId, "captureTarget", signal);
       if (!selection) return;
       const { host, target, selected } = selection;

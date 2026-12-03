@@ -187,6 +187,7 @@ impl Registry {
                     BuiltinAction::StateScopes
                         | BuiltinAction::DeviceList
                         | BuiltinAction::LanRecordings
+                        | BuiltinAction::LanRecordingOperations
                 )
             ) && authorization.is_lan_peer()
             {

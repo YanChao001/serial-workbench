@@ -186,6 +186,7 @@ type CaptureStatusProps = {
   disabled: boolean;
   labels: WorkbenchLabels;
   watchActions: HostContextValue["watchActions"];
+  open?: { label: string; run: (reference: ObjectRef) => void };
 };
 export function CaptureStatus(props: CaptureStatusProps) {
   return (
@@ -200,6 +201,7 @@ function CaptureStatusView({
   labels,
   watchActions,
   fresh = false,
+  open,
 }: CaptureStatusProps & { fresh?: boolean }) {
   const [snapshot, setSnapshot] = useState({ value, status: value });
   const status = snapshot.value === value ? snapshot.status : value;
@@ -366,22 +368,33 @@ function CaptureStatusView({
         </div>
       </dl>
       <div className="workbench-toolbar">
-        <Button
-          size="sm"
-          variant="outline"
-          aria-busy={busy}
-          disabled={
-            disabled ||
-            busy ||
-            stopRequested ||
-            !onStop ||
-            summary.state !== "recording" ||
-            !allowed(inputs[1])
-          }
-          onClick={() => void stop()}
-        >
-          {labels.stopCapture}
-        </Button>
+        {open && reference.revision && !active ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled || !canRead}
+            onClick={() => open.run(reference)}
+          >
+            {open.label}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            aria-busy={busy}
+            disabled={
+              disabled ||
+              busy ||
+              stopRequested ||
+              !onStop ||
+              summary.state !== "recording" ||
+              !allowed(inputs[1])
+            }
+            onClick={() => void stop()}
+          >
+            {labels.stopCapture}
+          </Button>
+        )}
         <WorkbenchIconButton
           label={labels.retry}
           className={readFailure ? undefined : "invisible"}
