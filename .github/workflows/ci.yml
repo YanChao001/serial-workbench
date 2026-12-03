@@ -396,6 +396,24 @@ jobs:
               | tee artifacts/reference-chart/paired-browser.log
           fi
 
+      - name: 验证异常退出后的录制和任务恢复
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          suffix=""
+          if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=".exe"; fi
+          export SWB_TEST_CALENDAR_HOST_BIN="$PWD/src-tauri/target/${{ matrix.target }}/release/serial-workbench-host$suffix"
+          export SWB_TEST_CALENDAR_CRASH_OUTPUT="$PWD/artifacts/node-runtime/session-crash-recovery"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export SWB_TEST_CALENDAR_HOST_BIN="$(cygpath -am "$SWB_TEST_CALENDAR_HOST_BIN")"
+            export SWB_TEST_CALENDAR_CRASH_OUTPUT="$(cygpath -am "$SWB_TEST_CALENDAR_CRASH_OUTPUT")"
+          fi
+          mkdir -p "$SWB_TEST_CALENDAR_CRASH_OUTPUT"
+          cargo test --locked -p serial-workbench-host --test startup_main \
+            calendar_process_recovery::signed_calendar_does_not_replay_after_host_process_loss \
+            -- --ignored --exact --test-threads=1 2>&1 | tee "$SWB_TEST_CALENDAR_CRASH_OUTPUT/test.log"
+          test -s "$SWB_TEST_CALENDAR_CRASH_OUTPUT/receipt.json"
+
       - name: 验证真实配对浏览器工作台
         id: paired-workbench-files
         if: runner.os == 'Windows'
@@ -487,6 +505,8 @@ jobs:
             artifacts/node-runtime/**/probe.stdout
             artifacts/node-runtime/**/probe.stderr
             artifacts/node-runtime/**/probe-io.txt
+            artifacts/node-runtime/session-crash-recovery/*.stderr
+            artifacts/node-runtime/session-crash-recovery/test.log
             artifacts/reference-terminal/reference-terminal.zip
             artifacts/reference-terminal/signed-terminal.json
             artifacts/reference-terminal/native-reader.log

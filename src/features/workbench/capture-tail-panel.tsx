@@ -191,6 +191,9 @@ export function CaptureTailPanel({
                 {labels.containerComplete}: {labels.captureNo}
               </span>
             )}
+            {value.containerComplete && value.state === "incomplete" ? (
+              <span role="status">{labels.captureStates.incomplete}</span>
+            ) : null}
             {unknownTx && (
               <span role="status" aria-label={labels.txUnknownBytes}>
                 TX · {labels.unknown}
@@ -220,7 +223,7 @@ export function CaptureTailPanel({
                   </div>
                   <div>
                     <dt>{labels.status}</dt>
-                    <dd>{value.state}</dd>
+                    <dd>{labels.captureStates[value.state]}</dd>
                   </div>
                   <div>
                     <dt>{labels.verified}</dt>
@@ -248,9 +251,9 @@ export function CaptureTailPanel({
                     ))}
                   </ul>
                 </details>
-                {!value.containerComplete && (
+                {!value.containerComplete || value.state === "incomplete" ? (
                   <p role="status">{labels.capturePartial}</p>
-                )}
+                ) : null}
                 {value.records.map((record) =>
                   record.kind === "reference" ? (
                     <p

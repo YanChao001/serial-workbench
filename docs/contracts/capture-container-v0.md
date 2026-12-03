@@ -72,6 +72,8 @@ verify 在首个缺失/损坏记录停止，不跨越坏卷。恢复校验 verif
 
 本代仍活动的 capture 返回 `CAPTURE_ACTIVE`，不读取尾部、不停止录制。已非活动且合法无 revision 的 capture 经目录、captureId 和指纹核验后读取快照；已发布时返回真实固定 revision。固定旧 revision 和源变化分别按既有 `REVISION_CONFLICT`、`SOURCE_CHANGED` 拒绝，不更新工作区引用、重新登记或自动授权。验证后绑定、读取和返回前发现源变化时整次失败，不交付部分记录。
 
+本代无活动写入任务时，`capture.status` 和 `capture.tail` 将停留在 `recording` 或 `finalizing` 的快照报告为 `incomplete`。原清单保持原样。完全同步的验证前缀仍可满足 `containerComplete: true`，该值描述索引和数据的结构校验。另存恢复副本保留源指纹和自有索引。
+
 该查询不创建 Operation、Replay Session 或 verification lease，不修改录制原件。每个 Host 同时接纳一个尾部扫描，忙时返回 `HOST_BUSY`；等待者取消后，扫描仍持有名额至实际结束。扫描在阻塞工作线程执行，仍需遍历并哈希容器；有界的是尾部物化、回复及并发数。局部文件句柄随请求工作完成释放。查询前后与 IPC 发送前复核授权，Raw 写入期间沿现有撤权路径中断。
 
 ## 引用、内容修订与队列预算

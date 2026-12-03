@@ -778,6 +778,14 @@ cargo test --locked -p serial-workbench-host --test capture_integrity --test cap
 
 部分和未知写入复验先运行 `pnpm plugin-sdk:fixture`，设置 `SWB_TEST_NODE_SDK_FIXTURE` 为本次构建的 `.cache/plugin-sdk/examples/native-parity.js` 绝对路径。运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_transport_preserves_mapped_tx_on_partial_and_unknown_writes -- --ignored --test-threads=1 --nocapture`，核对实际对端字节、原 Raw 和档案回执，以及原请求重试沿用同一操作。
 
+### 会话崩溃恢复（SESS-06）
+
+复用[签名定时发送的异常退出用例](#日历定时任务auto-08)及它的隔离 Host 和固定 Node 布局。先在 Virtual Echo 录制 `00 FF 52 58 0D 0A` 的双向原始字节，保存包含录制引用的工作区。接收到录制任务的已同步进度后，武装一项未来发送，再终止测试启动的 Host。用同一 profile 重启，跨过旧时隙及宽限期，核对旧任务仍为 `unknown`，新会话零写入、零回显。
+
+从原工作区 revision 读取保存的录制引用。状态与只读尾部均报告未完成，完整同步的前缀仍通过容器校验。核对历史 Host 和会话代次、实际收发字节与 TX 操作 ID。显式恢复到新目录后，核对新副本的记录与原前缀一致，清单记录原指纹，逐字节复查原清单、索引和数据卷。恢复前后新会话仍无收发，显式安排新任务后才出现一笔收发。四目标里程碑 Rust 作业随运行时收据上传 `session-crash-recovery/receipt.json`。
+
+用 `pnpm test:ui e2e/browser/capture-tail.spec.ts --workers=1` 检查工作台恢复的只读标签。即使容器校验通过，也要显示「录制未完成」并保留已验证的接收内容。覆盖权限撤销、工作区替换和晚结果，核对恢复标签未发送设备操作。桌面隔离环境用同一 profile 复验工作区首次打开、历史显示和发送前的零写入。正式签名安装候选按同一路径验收。
+
 ### 只读回放控制
 
 用 `cargo test --locked -p serial-workbench-host --test replay_readonly --test capture_integrity` 复验 LOG-08。用可控时钟核对播放中切换倍率、暂停期间调整及跳转后的精确到期点。打开同一录制的两个 reader，检查断点只影响对应游标。核对单步保持暂停、未跨过下一条记录、大记录可按引用读回原始 JSON 和摘要，以及预算不足时游标保留。控制终态沿用原回执格式，单独查询状态不会推进游标。

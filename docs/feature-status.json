@@ -3224,15 +3224,16 @@
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
           "https://github.com/YanChao001/serial-workbench/pull/42",
-          "https://github.com/YanChao001/serial-workbench/pull/47"
+          "https://github.com/YanChao001/serial-workbench/pull/47",
+          "https://github.com/YanChao001/serial-workbench/pull/194"
         ]
       },
       "hardware": {
-        "status": "not-started",
+        "status": "blocked",
         "evidence": []
       },
       "release": {
-        "status": "not-started",
+        "status": "blocked",
         "evidence": []
       }
     },
