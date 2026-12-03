@@ -1652,7 +1652,10 @@
       },
       "hardware": {
         "status": "in-progress",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/202"]
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/202",
+          "https://github.com/YanChao001/serial-workbench/pull/204"
+        ]
       },
       "release": {
         "status": "blocked",
