@@ -56,6 +56,10 @@ const RECENT_CHART_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/previous/chart-0.1.1.zip");
 const RECENT_CHART_DESCRIPTOR: &str =
     include_str!("../../resources/node-packages/previous/chart-0.1.1.json");
+const CHART_0_1_2_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/previous/chart-0.1.2.zip");
+const CHART_0_1_2_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/chart-0.1.2.json");
 const CHART_MARKER: &str = "node-packages:bundled-chart";
 const AUTOMATION_ARCHIVE: &[u8] = include_bytes!("../../resources/node-packages/automation.zip");
 const AUTOMATION_DESCRIPTOR: &str = include_str!("../../resources/node-packages/automation.json");
@@ -303,8 +307,8 @@ pub(super) fn packages() -> &'static [ProductPackage] {
     })
 }
 
-fn previous_packages() -> &'static [ProductPackage; 30] {
-    static PREVIOUS: OnceLock<[ProductPackage; 30]> = OnceLock::new();
+fn previous_packages() -> &'static [ProductPackage; 31] {
+    static PREVIOUS: OnceLock<[ProductPackage; 31]> = OnceLock::new();
     PREVIOUS.get_or_init(|| {
         [
             ProductPackage::new(
@@ -320,6 +324,7 @@ fn previous_packages() -> &'static [ProductPackage; 30] {
                 CHART_MARKER,
             ),
             ProductPackage::new(RECENT_CHART_DESCRIPTOR, RECENT_CHART_ARCHIVE, CHART_MARKER),
+            ProductPackage::new(CHART_0_1_2_DESCRIPTOR, CHART_0_1_2_ARCHIVE, CHART_MARKER),
             ProductPackage::new(
                 PREVIOUS_AUTOMATION_DESCRIPTOR,
                 PREVIOUS_AUTOMATION_ARCHIVE,
@@ -595,6 +600,7 @@ mod tests {
             comparison_fields,
             old_chart,
             recent_chart,
+            previous_view_contract_chart,
             old_automation,
             recent_automation,
             recording_automation,
@@ -625,8 +631,9 @@ mod tests {
         check_predecessor_upgrade(recent_fields, "0.2.0", "0.5.0");
         check_predecessor_upgrade(comparison_fields, "0.3.0", "0.5.0");
         check_predecessor_upgrade(crc_fields, "0.4.0", "0.5.0");
-        check_predecessor_upgrade(old_chart, "0.1.0", "0.1.2");
-        check_predecessor_upgrade(recent_chart, "0.1.1", "0.1.2");
+        check_predecessor_upgrade(old_chart, "0.1.0", "0.1.3");
+        check_predecessor_upgrade(recent_chart, "0.1.1", "0.1.3");
+        check_predecessor_upgrade(previous_view_contract_chart, "0.1.2", "0.1.3");
         check_predecessor_upgrade(old_automation, "0.1.0", "0.1.12");
         check_predecessor_upgrade(recent_automation, "0.1.1", "0.1.12");
         check_predecessor_upgrade(recording_automation, "0.1.2", "0.1.12");

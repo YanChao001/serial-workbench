@@ -1,19 +1,20 @@
 {
   "id": "swb.builtin.chart",
-  "version": "0.1.2",
-  "archiveSha256": "6c3be538aa9fe362acf24bf57b0037d93eed7e458c0014d050bb7d1172dea522",
+  "version": "0.1.3",
+  "archiveSha256": "c30b76eb3807daaf259050f8468ee86c00b2bf5266a9df6a28e10c84c7555a25",
   "compiledModuleSha256": "b22244ac8dc6e9e9a21a2007eaaf22fdcf76ce3575c2670f3e9960023e5c4d5c",
-  "manifestSha256": "bf3c9561e63bdbe4f24c60931887bbf2e9ef35fc14498785ac330b21b2635176",
+  "manifestSha256": "3411ad795e8f675aa8e58db4039b19533012880d3de26f507b1d5a64178f2acf",
   "viewHtmlSha256": "2fd8c8c040557be18795e6d2a9302e03089bf630cd1357150a15274e5cfb115a",
   "viewCssSha256": "2caa993f0387fa0a0b923db043f59d05c05d0fdb0577bae8442f11b9785b1b8c",
-  "viewScriptSha256": "6afbeaa3cc3d8a52fc1c4292c75a9a016be1ca198b14ca9e3407506a8b34cdb1",
+  "viewScriptSha256": "cdc6d809446c82985cfe867e4884e4b229f4d0107751d73de40074c8678b9775",
   "sourceApproval": {
-    "keyId": "built-in-chart-0.1.2",
+    "keyId": "built-in-chart-0.1.3",
     "publicKey": [
-      138, 124, 8, 241, 104, 106, 230, 39, 5, 79, 225, 23, 185, 254, 19, 20,
-      151, 57, 255, 46, 6, 213, 205, 46, 109, 77, 170, 36, 154, 24, 181, 78
+      131, 63, 206, 57, 114, 141, 131, 232, 202, 237, 4, 153, 202, 226, 249,
+      136, 121, 252, 51, 90, 174, 108, 65, 8, 118, 183, 228, 164, 47, 108, 86,
+      75
     ],
-    "publicKeySha256": "c32bad5d9ef5b9c1915b9907a8ecc996e4edade5a5ef33bc7ef592a374dfe6fa",
+    "publicKeySha256": "573e2f22c77c074a972dbdbe93143ab0cef795bcd4090bb317911b2f46b6218b",
     "source": "swb.product"
   }
 }
