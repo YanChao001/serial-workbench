@@ -103,7 +103,9 @@ try {
   const offlineFixture = phases.includes("offline-fixture");
   const recordedPeer = phases.includes("recorded-peer");
   const replayTransmit = phases.includes("replay-transmit");
-  const recordingAcceptance = offlineFixture || recordedPeer || replayTransmit;
+  const replayReadonly = phases.includes("replay-readonly");
+  const recordingAcceptance =
+    offlineFixture || recordedPeer || replayTransmit || replayReadonly;
   const browserTakeover = phases.includes("browser-takeover");
   const lan = phases.includes("lan-owner");
   const wayland = phases.includes("wayland-global-send");
@@ -167,7 +169,7 @@ try {
     throw new Error("Missing the compiled macOS picker helper from this run.");
   if (recordingAcceptance && !(nativePickers || gtkPickers || macPickers))
     throw new Error(
-      `${offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : "Replay transmit"} acceptance requires an isolated native picker.`,
+      `${offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
     );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (
@@ -398,6 +400,7 @@ try {
     }
     if (recordedPeer) env.STARTER_E2E_RECORDED_PEER_DIR = artifacts;
     if (replayTransmit) env.STARTER_E2E_REPLAY_TRANSMIT_DIR = artifacts;
+    if (replayReadonly) env.STARTER_E2E_REPLAY_READONLY_DIR = artifacts;
     if (browserTakeover || lan) {
       env.STARTER_E2E_CLI = suiteCli;
       env.STARTER_E2E_MCP = component("serial-workbench-mcp");

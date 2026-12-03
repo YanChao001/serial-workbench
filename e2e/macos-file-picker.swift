@@ -376,7 +376,7 @@ struct MacFilePicker {
         }
         if args == ["--check"] { return ["accessibility": trusted, "eventPosting": post] }
         let phase = env["STARTER_E2E_PHASE"]
-        guard phase == "offline-fixture" || phase == "recorded-peer" || phase == "replay-transmit",
+        guard phase == "offline-fixture" || phase == "recorded-peer" || phase == "replay-transmit" || phase == "replay-readonly",
               args.count == 3 || args.count == 4,
               let pid = pid_t(args[0]), pid > 0,
               String(pid) == env["STARTER_E2E_APP_PID"],
