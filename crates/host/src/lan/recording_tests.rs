@@ -130,6 +130,28 @@ fn denied(reply: RpcReply, code: &str) {
 
 #[tokio::test]
 async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
+    check_shared_capture_revision(None).await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "Requires an explicitly approved shorted COM port and an evidence directory"]
+async fn paired_host_replays_physical_loopback_recording() {
+    let port = std::env::var("SWB_TEST_LAN_LOOPBACK_PORT").expect("Approved shorted COM port");
+    assert!(
+        port.strip_prefix("COM")
+            .and_then(|number| number.parse::<u32>().ok())
+            .is_some_and(|number| number > 0),
+        "Expected an explicit Windows COM port"
+    );
+    assert!(
+        std::env::var_os("SWB_TEST_LAN_REPLAY_RECEIPT").is_some(),
+        "Set a new receipt path in the evidence directory"
+    );
+    check_shared_capture_revision(Some(&port)).await;
+}
+
+async fn check_shared_capture_revision(loopback_port: Option<&str>) {
     let owner_profile = profile();
     let peer_profile = profile();
     let mut owner = HostServer::bind(owner_profile.path()).await.unwrap();
@@ -143,6 +165,24 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     let operator = super::operator(&owner, &owner_profile);
     let auth = owner.auth();
     let host = Host::new(owner.store(), auth.clone()).await.unwrap();
+    let mut configuration = SerialConfiguration::default();
+    let physical_device = if let Some(port) = loopback_port {
+        let devices = host.devices().refresh().await.unwrap();
+        assert!(!devices.stale);
+        configuration.baud_rate = PositiveU64::try_from(U64::from(115_200)).unwrap();
+        let mut ports = devices
+            .devices
+            .into_iter()
+            .filter(|device| device.system_name == port);
+        let device = ports.next().expect("Approved COM port is absent");
+        assert!(ports.next().is_none(), "COM port is ambiguous");
+        Some(device)
+    } else {
+        None
+    };
+    let device_id = physical_device
+        .as_ref()
+        .map_or("virtual:echo", |device| device.device_id.as_str());
     let (stop, closed) = oneshot::channel();
     let running = tokio::spawn(async move {
         owner
@@ -188,8 +228,8 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     let opened = submit(
         &local,
         "device.open",
-        &target(attached, "device", "virtual:echo"),
-        json!({"configuration":SerialConfiguration::default()}),
+        &target(attached, "device", device_id),
+        json!({"configuration":configuration}),
     )
     .await;
     let ActionResult::Opened(opened) = completed(&local, opened).await else {
@@ -200,6 +240,17 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         session_epoch: Some(opened.session_epoch),
         ..target(attached, "session", opened.session_id.as_str())
     };
+    if let Some(device) = &physical_device {
+        let request = query(attached, "session.get", &session, json!({}));
+        let RpcResult::Query(QueryResult::Session(opened)) =
+            success(local.request(RpcRequest::Query(request)).await.unwrap())
+        else {
+            panic!("No physical session snapshot");
+        };
+        assert_eq!(opened.device_id, device.device_id);
+        assert_eq!(opened.configuration, configuration);
+        assert_eq!(opened.state, SessionState::Open);
+    }
     let path = owner_profile
         .path()
         .canonicalize()
@@ -274,7 +325,8 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         ))
     };
     let mut live_raw = None;
-    for byte_start in [0, bytes.len() as u64] {
+    for writes in 1..=2 {
+        let expected_rx = bytes.repeat(writes);
         let tx = submit(
             remote_control,
             "session.tx",
@@ -282,21 +334,68 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
             json!({"bytesBase64":STANDARD.encode(bytes),"writeWaitMs":"1000"}),
         )
         .await;
-        live_raw = Some(timeout(Duration::from_secs(6), async {
-            loop {
-                let page = raw_result(raw_local.request(read_live()).await.unwrap());
-                let has_rx = page.events.iter().any(|event| matches!(&event.payload, RawPayload::Rx(rx)
-                    if rx.byte_start.get() == byte_start && STANDARD.decode(rx.bytes_base64.as_str()).unwrap() == bytes));
-                let has_tx = page.events.iter().any(|event| matches!(&event.payload, RawPayload::Tx(r)
-                    if r.operation_id == tx.operation_id && r.outcome == TxOutcome::Accepted));
-                if has_rx && has_tx { break page; }
-                tokio::time::sleep(Duration::from_millis(30)).await;
-            }
-        }).await.unwrap());
+        live_raw = Some(
+            timeout(Duration::from_secs(6), async {
+                loop {
+                    let page = raw_result(raw_local.request(read_live()).await.unwrap());
+                    let mut observed_rx = Vec::new();
+                    let mut has_tx = false;
+                    for event in &page.events {
+                        match &event.payload {
+                            RawPayload::Rx(rx) => {
+                                assert_eq!(rx.byte_start.get(), observed_rx.len() as u64);
+                                STANDARD
+                                    .decode_vec(rx.bytes_base64.as_str(), &mut observed_rx)
+                                    .unwrap();
+                                assert_eq!(rx.byte_end.get(), observed_rx.len() as u64);
+                            }
+                            RawPayload::Tx(receipt) if receipt.operation_id == tx.operation_id => {
+                                assert!(!has_tx, "Duplicate TX receipt");
+                                assert_eq!(receipt.outcome, TxOutcome::Accepted);
+                                assert_eq!(
+                                    receipt.byte_start.get(),
+                                    ((writes - 1) * bytes.len()) as u64
+                                );
+                                assert_eq!(receipt.byte_end.get(), (writes * bytes.len()) as u64);
+                                assert_eq!(
+                                    STANDARD.decode(receipt.bytes_base64.as_str()).unwrap(),
+                                    bytes
+                                );
+                                assert!(receipt.unknown_ranges.is_empty());
+                                has_tx = true;
+                            }
+                            _ => {}
+                        }
+                    }
+                    assert!(
+                        expected_rx.starts_with(&observed_rx),
+                        "Unexpected loopback RX"
+                    );
+                    if expected_rx == observed_rx && has_tx {
+                        break page;
+                    }
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                }
+            })
+            .await
+            .unwrap(),
+        );
     }
     let live_raw = live_raw.unwrap();
+    let expected_records = live_raw
+        .events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event.payload,
+                RawPayload::Rx(_) | RawPayload::Tx(_) | RawPayload::TxIntent(_)
+            )
+        })
+        .count() as u64;
     wait_for(&local, &writer.operation_id, |op| {
-        op.progress.as_ref().is_some_and(|p| p.completed.get() >= 6)
+        op.progress
+            .as_ref()
+            .is_some_and(|p| p.completed.get() >= expected_records)
     })
     .await;
     let sealed = submit(
@@ -489,16 +588,34 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
     assert!(local_page.at_end);
     assert_eq!(local_page.mode, replayed.mode);
     assert_eq!(local_page.records, replayed.records);
-    let rx_times: Vec<_> = archived_events
-        .iter()
-        .filter_map(|event| {
-            matches!(event.payload, RawPayload::Rx(_)).then_some(event.time.source_mono_ns.get())
-        })
-        .collect();
-    let [first, last] = rx_times.as_slice() else {
-        panic!("Expected two distinct captured RX records");
+    let rx_time = |start: u64| {
+        archived_events
+            .iter()
+            .find(|event| matches!(&event.payload, RawPayload::Rx(rx) if rx.byte_start.get() == start))
+            .expect("A write has no corresponding recorded RX")
+            .time
+            .source_mono_ns
+            .get()
     };
-    assert!(last > first);
+    let elapsed_ns = rx_time(bytes.len() as u64).checked_sub(rx_time(0)).unwrap();
+    assert!(elapsed_ns > 0);
+    let receipt_path =
+        std::env::var_os("SWB_TEST_LAN_REPLAY_RECEIPT").map(std::path::PathBuf::from);
+    let sealed_archive_name = physical_device.as_ref().map(|_| {
+        let destination = receipt_path.as_ref().unwrap().with_extension("swbr");
+        std::fs::create_dir(&destination).expect("Use a fresh evidence directory");
+        // 保存已核验的固定版本，后续继续用原容器检查追加和撤权。
+        for entry in std::fs::read_dir(&path).unwrap() {
+            let entry = entry.unwrap();
+            assert!(entry.file_type().unwrap().is_file());
+            std::fs::copy(entry.path(), destination.join(entry.file_name())).unwrap();
+        }
+        destination
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    });
     let closed = submit(&local, "replay.close", &local_replay_target, json!({})).await;
     completed(&local, closed).await;
     let other_actor = peer
@@ -653,28 +770,21 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         raw_result(raw_local.request(read_live()).await.unwrap()),
         live_raw
     );
-    if let Some(path) = std::env::var_os("SWB_TEST_LAN_REPLAY_RECEIPT") {
-        std::fs::write(
-            path,
-            serde_json::to_vec_pretty(&json!({
-                "captureRef": archive,
-                "sourceFingerprint": tail.source_fingerprint,
-                "local": local_page,
-                "lan": replayed,
-                "elapsedNs": (last - first).to_string(),
-            }))
-            .unwrap(),
-        )
-        .unwrap();
-    }
     eprintln!(
         "lan_recording fingerprint={} verified_records={} bytes_hex=00ff52580d0a instance_epoch={} session_epoch={} old_revision=1 new_revision=2 shared_replay_equals_owner_raw=true local_replay_equal=true replay_rx_elapsed_ns={} revoked_replay_denied=true",
         tail.source_fingerprint,
         tail.verified_prefix.get(),
         remote_attached.instance_epoch.get(),
         session.session_epoch.unwrap().get(),
-        last - first
+        elapsed_ns
     );
+    if physical_device.is_some() {
+        let close = submit(&local, "session.close", &session, json!({})).await;
+        let ActionResult::Session(closed) = completed(&local, close).await else {
+            panic!("No physical close receipt");
+        };
+        assert_eq!(closed.state, SessionState::Closed);
+    }
     drop(remote_raw);
     drop(remote);
     stop.send(()).unwrap();
@@ -683,6 +793,30 @@ async fn paired_host_reads_only_the_explicitly_shared_capture_revision() {
         .unwrap()
         .unwrap()
         .unwrap();
+    if let Some(path) = receipt_path {
+        std::fs::write(
+            path,
+            serde_json::to_vec_pretty(&json!({
+                "captureRef": archive,
+                "sourceFingerprint": tail.source_fingerprint,
+                "local": local_page,
+                "lan": replayed,
+                "elapsedNs": elapsed_ns.to_string(),
+                "physicalLoopback": physical_device.as_ref().map(|device| json!({
+                    "port": device.system_name,
+                    "deviceId": device.device_id,
+                    "driver": device.driver,
+                    "configuration": configuration,
+                    "sampleHex": "00ff52580d0a",
+                    "writes": 2,
+                    "sealedArchive": sealed_archive_name,
+                    "portClosed": true,
+                })),
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    }
 }
 
 async fn recording_operations(client: &impl RecordingControl) -> Vec<Operation> {
