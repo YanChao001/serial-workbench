@@ -1340,6 +1340,20 @@ Windows 通过 8 项普通 TLS 库测试与固定 Node 签名 Host 回归。Host
 
 同一候选的 Windows 固定 Node 签名 Host 另通过两项专项。换证回归覆盖公开连接引用、录制导出和第二个独立 Host 的引用重建。传输回归覆盖自定义 CA、默认信任拒绝及无授权时零连接。 [本机专项结果](https://github.com/YanChao001/serial-workbench/pull/210)
 
+#### 工作台原生 WSS 证书与诊断（NET-08）
+
+完整四目标候选启用 `desktop_e2e` 与 `device_tls_e2e`。工作台从系统文件对话框导入专用 CA，先确认导入前拒绝连接，再验证旧新服务端指纹重叠时接受新证书、移除旧指纹后拒绝旧证书。独立 WSS 对端核对系统客户端证书、三次二进制收发和关闭。
+
+原生保存对话框关闭后检查焦点归还，并逐字节比较落盘文件与当前预览。测试检查合成客户端 PFX、私钥文本与测试 PIN 未进入报告。验收制品保留报告字节数与 SHA-256 摘要。
+
+候选 `c396990` 经四目标门禁通过，与 `main@77387d30` 的提交树一致。Windows 首轮签名终端回归在撤权后的重新启用阶段超时，第二轮原生桌面定向复验通过。Windows 收据取自第二轮，其余原生桌面和四目标系统身份收据沿用首轮。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47403033824/artifacts/15885269932) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47403033824/artifacts/15877838502) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47403033824/artifacts/15879681240) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47403033824/artifacts/15880266047) · [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47403033824/attempts/2) · [Windows 首轮](https://github.com/YanChao001/serial-workbench/actions/runs/47403033824/job/145286250592) · [交付 PR #212](https://github.com/YanChao001/serial-workbench/pull/212)
+
+物理令牌在具备相应系统提供方的独立环境复验。先核对令牌及公开证书，再用令牌持有的私钥完成双向认证和实际收发，随后覆盖拔出、认证拒绝和恢复。记录平台、提供方、令牌型号、公开证书指纹、对端握手及帧收据。证据使用公开引用、状态码和摘要。
+
+独立跨机复验仅转移公开配置。在目标机通过当地系统提供方重新选择客户端身份，核对缺少绑定时拒绝连接，重新绑定后完成实际握手与收发，报告仍通过脱敏检查。两端证据记录各自的 Host 实例、平台、公开指纹和收发摘要。
+
+正式发行使用目标平台的最终安装候选，在隔离的支持系统实际安装，从已安装的工作台复验 CA 导入、双向认证、轮换与诊断导出。收据记录候选提交、签名范围、安装器摘要、系统版本和场景结果。 [安装与发行验收](#安装与发行验收)
+
 #### RFC 2217（NET-06）
 
 SDK、签名 Host 与工作台命令见[共用传输检查](#签名插件传输)。

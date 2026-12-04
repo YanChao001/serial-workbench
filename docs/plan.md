@@ -209,7 +209,7 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 ### NET-08 接续点
 
-NET-08 与 SEC-05 的 Windows 切片复验 WSS 指纹、专用 CA、系统身份双向认证与换证。固定 Node、真实签名 Host 和无头 Chromium 的本轮证据见专项。隔离原生桌面的工作台证书导入、连接和诊断导出，以及独立跨机和正式发行继续验收。 [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
+早期 Windows 切片使用固定 Node、签名 Host 和无头 Chromium，复验 WSS 指纹、专用 CA、系统身份双向认证与换证。原生工作台的后续验收见本节。 [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
 
 首方 WebSocket 0.1.1 接通 WSS 客户端叶证书指纹校验和双指纹轮换。固定 Node 回环对端核对信任链、主机名和指纹均须通过，删除旧指纹后拒绝旧证书。14 项固定 Node、11 项无头 Chromium、8 项首方归档与升级测试通过。签名 Windows Host 在带指纹的明文请求中核对对端零连接，并复验原有双角色收发。 [WSS 指纹专项及收据](./acceptance.md#wss-服务器证书指纹net-08) · [需求账本](./feature-status.json)
 
@@ -224,6 +224,8 @@ Linux 工作台接通系统 p11-kit 提供方。令牌签名复用 WSS 一次性
 Windows 共用原生回环现可用个人证书库中已安装的三个合成客户端身份运行。安装身份的正向试验随后在独立的 Windows x64 托管环境通过。无头桌面诊断复现了 PIN、PFX 和私钥字段残留，修复后复验日志读取、脱敏和原子保存，公开 SHA-256 指纹继续可用于排错。真实窗口保存与实际跨机重建仍待验。 [Windows 身份回环](./acceptance.md#windows-系统客户端身份net-08sec-05) · [诊断包验收](./acceptance.md#桌面诊断包diag-06)
 
 四个目标使用各自系统提供方通过 NET-08 的客户端身份回环。候选 `c319a9f0` 与 `main@73cfa9c8` 的提交树一致。Windows CNG、Linux p11-kit 软件令牌和两种 macOS 钥匙串核对三个算法、WSS 收发与关闭，以及错误指纹和缺少客户端证书挑战时零签名。证据同时支持 SEC-05 的系统私钥引用。接续原生工作台的证书选源、握手、轮换和诊断导出，物理令牌、独立跨机与正式发行按各自条件取证。 [交付 PR #210](https://github.com/YanChao001/serial-workbench/pull/210) · [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47314886261/attempts/2) · [系统身份收据](./acceptance.md#系统身份回环net-08sec-05)
+
+NET-08 在 `main@77387d30` 通过软件验收。Windows x64、Ubuntu x64 与两种 macOS 架构各自完成系统证书双向认证、原生 CA 导入、指纹轮换和诊断导出。物理令牌、独立跨机及正式签名安装继续取证。SEC-05 的通用系统凭据与跨机重绑另按自身范围验收。 [交付 PR #212](https://github.com/YanChao001/serial-workbench/pull/212) · [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47403033824/attempts/2) · [原生 WSS 专项](./acceptance.md#工作台原生-wss-证书与诊断net-08)
 
 ### FUT-07 接续点
 
@@ -346,19 +348,19 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 2026-11-27 已按 `main@383bf53` 和 IO-18 单项候选 `3dfdc24` 复核全部 247 项。逐项入口、部分实现和待验条件见[需求与实现核对](./requirements-alignment.md)。IO-18 的历史原生预检已在 Windows x64 和两种 macOS 架构取得通过收据，Linux X11 的文件拖放场景通过，整项作业受后续主题和焦点用例阻塞。IO-18 的后续交付与当前待验范围见本轮交付记录。 [历史预检](https://github.com/YanChao001/serial-workbench/actions/runs/45946239044) · [交付 PR #98](https://github.com/YanChao001/serial-workbench/pull/98)
 
-下表以 `main@36cac4d9` 为基线，计入 [PR #207](https://github.com/YanChao001/serial-workbench/pull/207) 的 LOG-01 和 SESS-06 软件验收结果。每项按需求矩阵的最终目标里程碑计入一次。M0 基座与阶段出口见下方验证基线。实机和发行按账本及专项分别登记。
+下表以 `main@77387d30` 为基线，计入当前账本中已登记的软件验收结果，包括 [NET-08 交付](https://github.com/YanChao001/serial-workbench/pull/212)。每项按需求矩阵的最终目标里程碑计入一次。M0 基座与阶段出口见下方验证基线。实机和发行按账本及专项分别登记。
 
-「待补齐」对应账本的 `in-progress`，统计仍缺实现或适用软件验收证据的需求。第 86 号 PR 核对主线后有 161 项，随后 10 项转为软件通过，IO-15 在通用预处理合入后新增为待补齐，LOG-09、LOG-14、CONN-10、DISP-18、UX-07、UX-09 交付后合计 158 项。#109 推进 DISP-15 和 PERF-06 后共有 160 项待补齐，#114 推进 AUTO-01 后为 161 项，#115 推进 AUTO-02 后为 162 项，#116 推进 AUTO-03 后为 163 项。按 #126 候选账本复算为 167 项。 [当前任务顺序](#当前任务顺序) · [需求账本](./feature-status.json)
+「待补齐」对应账本的 `in-progress`，包含仍需补实现或适用软件验收的需求。 [当前任务顺序](#当前任务顺序) · [需求账本](./feature-status.json)
 
 | 软件需求 | 纳入 | 通过 | 待补齐 | 未启动 |
 | -------- | ---: | ---: | -----: | -----: |
 | M1       |   14 |    2 |     12 |      0 |
 | M2       |    8 |    0 |      8 |      0 |
 | M3       |   19 |    2 |     17 |      0 |
-| M4       |  136 |   31 |     94 |     11 |
+| M4       |  136 |   32 |     93 |     11 |
 | M5       |   41 |    3 |     17 |     21 |
-| M6       |   26 |    0 |     20 |      6 |
-| 合计     |  244 |   38 |    168 |     38 |
+| M6       |   26 |    1 |     19 |      6 |
+| 合计     |  244 |   40 |    166 |     38 |
 
 IO-18 的真实桌面拖放继续验收，FUT-07 的 Windows 市场集成与正式发行接续点见本页专项。实际串口、跨物理机和正式发行各有专项验收条件。
 
