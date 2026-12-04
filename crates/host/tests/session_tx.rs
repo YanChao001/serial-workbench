@@ -14,6 +14,9 @@ use std::sync::{
 };
 mod support;
 
+#[path = "session_tx/lan_receipts.rs"]
+mod lan_receipts;
+
 #[tokio::test]
 async fn large_manual_drafts_keep_one_operation_exact_bytes_and_readable_raw_evidence() {
     for length in [16500, TX_MAX_BYTES] {

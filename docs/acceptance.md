@@ -211,6 +211,10 @@ Windows 已接线且明确允许 115200 8N1 的 TX/RX 短接回环时，可把�
 
 Windows 候选 `6030b6f` 通过 Host LAN 7 项、MCP Rust 17 项及无头 Chromium 23 项。Virtual Echo 和 COM5 的进程测试均用实际 TLS，COM5 还确认两个隔离 Host 正常退出。收据 SHA-256 为 `c304dee5282c2cdeda94cdbc54a909b3a39cdfef33ecc45938fc5d875fe4e0a9`。本机日志和截图保存在 `.cache/lan-mcp-reconnect/`。 [交付 PR #201](https://github.com/YanChao001/serial-workbench/pull/201)
 
+LAN 写入故障专项运行 `cargo test --locked -p serial-workbench-host --test session_tx lan_receipts::mcp_route -- --test-threads=1`。两份隔离 Host 通过实际 TLS 连接，A 以 MCP 客户端身份使用正常路由。B 的测试传输只接纳五字节中的两字节，分别返回部分写入和尾部结果未知。断开监听后以原地址重新连接，A 核对同一操作、已接纳区间 `[0, 2)` 和各自的未知区间。保留原接纳上下文重试时，B 在整个场景仅调用一次写入后端。
+
+独立进程故障用例等 B 的写入已下发、范围仍未知时终止该测试进程。B 使用原配置重启后，A 查询到原操作为 `unknown`，保留 `[0, 5)`、原请求和调用者。旧 Host 代次的请求被拒绝，新实例零后端打开和零写入。两项场景均已在 Windows 本机运行，适用平台复验随 LAN-01 里程碑取证。
+
 ### 本机接管
 
 桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。
