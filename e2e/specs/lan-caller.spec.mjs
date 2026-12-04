@@ -120,8 +120,22 @@ async function sendFileWithNativePicker(session) {
   await browser.saveScreenshot(evidence("shared-file-range.png"));
   await click(panel.$("button=Send file"));
   const rangeBytes = await expectSent(selected, beforeRange);
+  await panel.$("output=Completed").waitForDisplayed();
   await click(dialog.$("button[data-slot='dialog-close']"));
+  await byText(
+    "*",
+    "Save unfinished work",
+    "//*[@role='dialog']",
+  ).waitForDisplayed();
+  await click(dialogButton("Discard and continue"));
   await dialog.waitForExist({ reverse: true });
+  assert.deepEqual(await liveSession(), session);
+  const afterClose = await readMetrics();
+  assert.equal(
+    BigInt(afterClose.txAcceptedBytes),
+    BigInt(beforeRange.txAcceptedBytes) + BigInt(rangeBytes),
+  );
+  assert.equal(afterClose.txUnknownBytes, beforeRange.txUnknownBytes);
   return {
     bytes,
     sessionId: session.sessionId,
@@ -131,6 +145,7 @@ async function sendFileWithNativePicker(session) {
       bytes: rangeBytes,
       offset: Buffer.byteLength(prefix),
       picker: chooseRange,
+      settingsDiscardedOnClose: true,
     },
   };
 }
