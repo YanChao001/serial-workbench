@@ -63,6 +63,8 @@ import {
   hostScriptDebug,
   chooseFileResource,
   chooseLanTransferSource,
+  readLanTransferSample,
+  releaseLanTransferSource,
   sendLanTransferSource,
   claimTransferDrop,
   hostApplyDocumentIntent,
@@ -119,6 +121,8 @@ type HostUserActions = {
   chooseFile: typeof chooseFileResource;
   lanFileTransfer?: {
     choose: typeof chooseLanTransferSource;
+    readSample: typeof readLanTransferSample;
+    release: typeof releaseLanTransferSource;
     send: typeof sendLanTransferSource;
   };
   claimDrop?: typeof claimTransferDrop;
@@ -154,6 +158,8 @@ export function createHostWorkspace(
     chooseFile: chooseFileResource,
     lanFileTransfer: {
       choose: chooseLanTransferSource,
+      readSample: readLanTransferSample,
+      release: releaseLanTransferSource,
       send: sendLanTransferSource,
     },
     claimDrop: claimTransferDrop,
@@ -1621,18 +1627,41 @@ export function createHostWorkspace(
             ? AbortSignal.any([signal, lifetime.signal])
             : lifetime.signal;
           waiting.throwIfAborted();
+          const pending = nativeLanTransfer
+            .choose(connection.generation, target)
+            .then(async (source) => {
+              if (source && waiting.aborted) {
+                await nativeLanTransfer
+                  .release(connection.generation, source.ticket)
+                  .catch(() => {});
+                return null;
+              }
+              return source;
+            });
+          return waitForHost(pending, waiting);
+        },
+        readSample(ticket, offset, length) {
+          lifetime.signal.throwIfAborted();
           return waitForHost(
-            nativeLanTransfer.choose(connection.generation, target),
-            waiting,
+            nativeLanTransfer.readSample(
+              connection.generation,
+              ticket,
+              offset,
+              length,
+            ),
+            lifetime.signal,
           );
         },
-        send(ticket, writeWaitMs, signal) {
+        release(ticket) {
+          return nativeLanTransfer.release(connection.generation, ticket);
+        },
+        send(ticket, options, signal, expectedRevision) {
           const waiting = signal
             ? AbortSignal.any([signal, lifetime.signal])
             : lifetime.signal;
           waiting.throwIfAborted();
           const pending = nativeLanTransfer
-            .send(connection.generation, ticket, writeWaitMs)
+            .send(connection.generation, ticket, options, expectedRevision)
             .then(
               (operation) => {
                 if (!lifetime.signal.aborted) updateOperation(operation);

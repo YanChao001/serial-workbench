@@ -375,6 +375,7 @@ test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
   };
   const recording = step("mapped-capture");
   assert.match(recording, /steps\.core-workbench-build\.outcome == 'success'/);
+  assert.match(recording, /steps\.node-runtime\.outcome == 'success'/);
   assert.doesNotMatch(recording, /runner\.os/);
   assert.match(recording, /SWB_NODE_RUNTIME_TEST_ROOT: [^\n]+matrix\.target/);
   assert.match(
@@ -425,6 +426,21 @@ test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
     /local and LAN replays plot the same sealed recording/,
   );
   assert.match(lanReplay, /sealed-replay-parity\.json/);
+  // Preserve completed LAN evidence before slower runtime test stages.
+  const stages = [
+    "id: lan-route-recovery",
+    "id: core-workbench-build",
+    "id: lan-replay-workbench",
+    "name: lan-core-",
+    "id: node-runtime",
+  ];
+  const positions = stages.map((stage) => rust.indexOf(stage));
+  assert.ok(
+    positions.every(
+      (position, index) =>
+        position >= 0 && (index === 0 || position > positions[index - 1]),
+    ),
+  );
   assert.match(
     rust,
     /name: lan-core-\$\{\{ matrix\.target \}\}\n\s+path: artifacts\/lan-replay\//,

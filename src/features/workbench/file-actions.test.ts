@@ -81,9 +81,12 @@ it("uses the native LAN handoff and the current serial pacing without local file
     generation: "6",
     lanRoute: { hostId: "host", address: "127.0.0.1:20000" },
   } as FileActionHost["connection"];
-  const choose = vi.fn().mockResolvedValue({ ticket: "4", length: "4097" });
+  const choose = vi
+    .fn()
+    .mockResolvedValue({ ticket: "4", name: "payload.bin", length: "4097" });
   const send = vi.fn().mockResolvedValue(operation());
-  host.lanFileTransfer = { choose, send };
+  const release = vi.fn().mockResolvedValue(undefined);
+  host.lanFileTransfer = { choose, send, release, readSample: vi.fn() };
   const actions = createWorkbenchFileActions(() => host);
   const signal = new AbortController().signal;
 
@@ -99,7 +102,19 @@ it("uses the native LAN handoff and the current serial pacing without local file
     },
     signal,
   );
-  expect(send).toHaveBeenCalledExactlyOnceWith("4", "1356", signal);
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    "4",
+    {
+      offset: "0",
+      length: "4097",
+      chunkBytes: "4096",
+      bytesPerSecond: "1048576",
+      interChunkMs: "0",
+      writeWaitMs: "1356",
+    },
+    signal,
+  );
+  expect(release).toHaveBeenCalledExactlyOnceWith("4");
   expect(host.pickFile).not.toHaveBeenCalled();
   expect(host.invoke).not.toHaveBeenCalled();
 });
@@ -111,7 +126,7 @@ it("leaves a LAN source unsubmitted after cancellation or session replacement", 
     lanRoute: { hostId: "host", address: "127.0.0.1:20000" },
   } as FileActionHost["connection"];
   const controller = new AbortController();
-  const source = { ticket: "4", length: "5" };
+  const source = { ticket: "4", name: "payload.bin", length: "5" };
   const choose = vi
     .fn()
     .mockResolvedValueOnce(null)
@@ -127,7 +142,8 @@ it("leaves a LAN source unsubmitted after cancellation or session replacement", 
       return source;
     });
   const send = vi.fn();
-  host.lanFileTransfer = { choose, send };
+  const release = vi.fn().mockResolvedValue(undefined);
+  host.lanFileTransfer = { choose, send, release, readSample: vi.fn() };
   const actions = createWorkbenchFileActions(() => host);
 
   await actions.send("session");
@@ -136,6 +152,7 @@ it("leaves a LAN source unsubmitted after cancellation or session replacement", 
   ).rejects.toMatchObject({ name: "AbortError" });
   await expect(actions.send("session")).rejects.toThrow("EPOCH_MISMATCH");
   expect(send).not.toHaveBeenCalled();
+  expect(release.mock.calls).toEqual([["4"], ["4"]]);
 });
 
 it("captures to the chosen target with a real session reference and never starts after chooser cancellation", async () => {

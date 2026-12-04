@@ -27,7 +27,7 @@ import {
   dialogButton,
   selectWindowsFile,
 } from "./reference-plugin.mjs";
-import { openVirtual } from "./workbench.mjs";
+import { openTool, openVirtual } from "./workbench.mjs";
 
 async function connectionDialog() {
   await click($("button[aria-label='Workspace menu']"));
@@ -58,20 +58,70 @@ async function sendFileWithNativePicker(session) {
   assert.equal(afterCancel.txUnknownBytes, before.txUnknownBytes);
   const opened = await selectWindowsFile(button, "Open", path);
   assert.equal(opened.owner, cancelled.owner);
-  await waitForEcho(text);
-  const bytes = Buffer.byteLength(text);
-  const expected = BigInt(before.txAcceptedBytes) + BigInt(bytes);
-  await browser.waitUntil(
-    async () => {
-      const afterSend = await readMetrics();
-      assert.equal(afterSend.txUnknownBytes, before.txUnknownBytes);
-      assert.ok(BigInt(afterSend.txAcceptedBytes) <= expected);
-      return BigInt(afterSend.txAcceptedBytes) === expected;
-    },
-    { timeoutMsg: "The owner did not settle the exact LAN file byte count" },
-  );
+  async function expectSent(selected, baseline) {
+    await waitForEcho(selected);
+    const bytes = Buffer.byteLength(selected);
+    const expected = BigInt(baseline.txAcceptedBytes) + BigInt(bytes);
+    await browser.waitUntil(
+      async () => {
+        const afterSend = await readMetrics();
+        assert.equal(afterSend.txUnknownBytes, baseline.txUnknownBytes);
+        assert.ok(BigInt(afterSend.txAcceptedBytes) <= expected);
+        return BigInt(afterSend.txAcceptedBytes) === expected;
+      },
+      { timeoutMsg: "The owner did not settle the exact LAN file byte count" },
+    );
+    return bytes;
+  }
+  const bytes = await expectSent(text, before);
   await browser.saveScreenshot(evidence("shared-file-sent.png"));
-  return { bytes, sessionId: session.sessionId, cancelled, opened };
+
+  const rangedPath = join(process.env.STARTER_E2E_DATA_ROOT, "选区样本.txt");
+  const selected = "LAN-range-only";
+  const prefix = "skip-";
+  await writeFile(rangedPath, prefix + selected + "-skip", { flag: "wx" });
+  const beforeRange = await readMetrics();
+  await openTool("File transfer");
+  const dialog = $("[role='dialog']");
+  const panel = dialog.$("section[aria-label='File transfer options']");
+  const chooseRange = await selectWindowsFile(
+    panel.$("button[aria-label='Select source file']"),
+    "Open",
+    rangedPath,
+  );
+  await click(panel.$(".//*[@role='tab'][normalize-space()='Advanced']"));
+  const field = (caption) =>
+    panel.$(`.//label[span[normalize-space()='${caption}']]/input`);
+  await field("Length (bytes)").setValue(String(Buffer.byteLength(selected)));
+  await field("Byte offset").setValue(String(Buffer.byteLength(prefix)));
+  await field("Chunk size (bytes)").setValue("32");
+  await field("Bytes per second").setValue("240");
+  const sample = panel.$("output[aria-label='Beginning of selected bytes']");
+  const hex = Buffer.from(selected)
+    .toString("hex")
+    .toUpperCase()
+    .match(/../g)
+    .join(" ");
+  await browser.waitUntil(async () => (await sample.getText()).includes(hex));
+  const afterPreview = await readMetrics();
+  assert.equal(afterPreview.txAcceptedBytes, beforeRange.txAcceptedBytes);
+  assert.equal(afterPreview.txUnknownBytes, beforeRange.txUnknownBytes);
+  await browser.saveScreenshot(evidence("shared-file-range.png"));
+  await click(panel.$("button=Send file"));
+  const rangeBytes = await expectSent(selected, beforeRange);
+  await click(dialog.$("button[data-slot='dialog-close']"));
+  await dialog.waitForExist({ reverse: true });
+  return {
+    bytes,
+    sessionId: session.sessionId,
+    cancelled,
+    opened,
+    range: {
+      bytes: rangeBytes,
+      offset: Buffer.byteLength(prefix),
+      picker: chooseRange,
+    },
+  };
 }
 
 /* global describe, it */

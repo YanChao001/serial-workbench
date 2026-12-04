@@ -155,13 +155,27 @@ export function createWorkbenchFileActions(
         const transfer = before.host.lanFileTransfer;
         if (!transfer) throw { code: "UNSUPPORTED_CAPABILITY" };
         const source = await transfer.choose(before.target, signal);
-        signal?.throwIfAborted();
-        if (!source) return;
-        await transfer.send(
-          source.ticket,
-          fileWriteWait(sameSession(before), source.length),
-          signal,
-        );
+        if (!source) {
+          signal?.throwIfAborted();
+          return;
+        }
+        try {
+          signal?.throwIfAborted();
+          await transfer.send(
+            source.ticket,
+            {
+              offset: "0",
+              length: source.length,
+              chunkBytes: "4096",
+              bytesPerSecond: "1048576",
+              interChunkMs: "0",
+              writeWaitMs: fileWriteWait(sameSession(before), source.length),
+            },
+            signal,
+          );
+        } finally {
+          void transfer.release(source.ticket).catch(() => {});
+        }
         return;
       }
       const selection = await select(sessionId, "source", signal);

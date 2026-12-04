@@ -960,6 +960,7 @@ export function WorkbenchTools({
             context.session.readOnly
           }
           browserFile={host.browserFile}
+          lanFileTransfer={host.lanFileTransfer}
           observeTransfer={context.observeFileTransfer}
           sessionRevision={context.session?.revision}
           browserTransferAvailable={catalog.some(
@@ -968,14 +969,14 @@ export function WorkbenchTools({
               entry.targetKinds.includes("session"),
           )}
           pickSource={
-            host.browserFile
+            host.browserFile || host.lanFileTransfer
               ? undefined
               : (signal) => host.pickFile("source", signal)
           }
           pickDroppedSource={host.pickDroppedFile}
           readSource={host.readFile}
           onTransfer={
-            context.target && !host.browserFile
+            context.target && !host.browserFile && !host.lanFileTransfer
               ? (params, signal, expectedRevision) =>
                   invoke(
                     {

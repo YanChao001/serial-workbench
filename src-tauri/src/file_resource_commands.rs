@@ -481,6 +481,18 @@ pub(crate) async fn invoke_control(
     }
 }
 
+pub(crate) fn selected_name(path: &Path) -> HostResult<String> {
+    let name: String = path
+        .file_name()
+        .ok_or_else(invalid)?
+        .to_string_lossy()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(120)
+        .collect();
+    Ok(name)
+}
+
 pub(crate) async fn choose_with_picker<F, P>(
     bridge: &crate::host_bridge::DesktopHostBridge,
     window: &str,
@@ -528,14 +540,7 @@ where
             "Media changed between inspection and registration",
         ));
     }
-    let name: String = path
-        .file_name()
-        .ok_or_else(invalid)?
-        .to_string_lossy()
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(120)
-        .collect();
+    let name = selected_name(&path)?;
     // The successful native picker is the explicit user-control gesture. Grant only
     // its newly registered Ref to this generation's authenticated business client.
     let business = bridge.attachment_at_generation(window, generation).await?;

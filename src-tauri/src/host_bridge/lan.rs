@@ -477,12 +477,19 @@ mod tests {
         let bytes: Vec<u8> = (0..length).map(|index| (index % 251) as u8).collect();
         let path = directory.join("selected-operator-file.bin");
         std::fs::write(&path, &bytes).unwrap();
+        let range = if port.is_some() {
+            0..length
+        } else {
+            37..length - 19
+        };
+        let expected = &bytes[range.clone()];
         let accepted = crate::lan_file_commands::submit_selected_fixture(
             bridge,
             instance,
             remote.generation,
             target.clone(),
             &path,
+            range.clone(),
         )
         .await
         .unwrap();
@@ -525,9 +532,43 @@ mod tests {
         let Some(ActionResult::FileTransfer(receipt)) = settled.result else {
             panic!("{settled:?}");
         };
-        assert_eq!(receipt.accepted.get(), bytes.len() as u64);
+        assert_eq!(receipt.requested.get(), expected.len() as u64);
+        assert_eq!(receipt.accepted.get(), expected.len() as u64);
         assert_eq!(receipt.unknown.get(), 0);
-        let mut transmitted = Vec::with_capacity(bytes.len());
+        let reference = &receipt.receipts_ref;
+        let mut read = query(
+            &remote.attachment,
+            "transfer.receiptsRead",
+            serde_json::json!({
+                "receiptsRef": reference, "startOrdinal": "0", "maxReceipts": "1", "maxBytes": "65536"
+            }),
+            super::super::local_request_id().unwrap().as_str(),
+        );
+        read.target = Target {
+            host_id: reference.host_id.clone(),
+            kind: reference.kind.clone(),
+            id: reference.id.clone(),
+            session_id: None,
+            session_epoch: None,
+        };
+        let reply = bridge
+            .raw_request_for_generation("main", remote.generation, RpcRequest::Query(read))
+            .await
+            .unwrap();
+        let RpcReply::Success { result, .. } = reply else {
+            panic!("{reply:?}");
+        };
+        let RpcResult::Query(QueryResult::FileTransferReceipts(page)) = *result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(page.receipts[0].source_offset.get(), range.start as u64);
+        assert_eq!(
+            STANDARD
+                .decode(page.receipts[0].receipt.bytes_base64.as_str())
+                .unwrap(),
+            &expected[..expected.len().min(4096)]
+        );
+        let mut transmitted = Vec::with_capacity(expected.len());
         let mut echoed = Vec::new();
         let mut next = U64::from(1);
         timeout(Duration::from_secs(10), async {
@@ -568,7 +609,7 @@ mod tests {
                     }
                 }
                 if !result.has_more {
-                    if port.is_none() || echoed.len() >= bytes.len() + 5 {
+                    if port.is_none() || echoed.len() >= expected.len() + 5 {
                         break;
                     }
                     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -580,17 +621,17 @@ mod tests {
         })
         .await
         .expect("The approved COM loopback did not return the whole file");
-        assert_eq!(transmitted, bytes);
+        assert_eq!(transmitted, expected);
         if let Some(port) = port {
             assert_eq!(&echoed[..5], &[0, 65, 13, 10, 255]);
-            assert_eq!(&echoed[5..], bytes);
+            assert_eq!(&echoed[5..], expected);
             use sha2::{Digest as _, Sha256};
             println!(
                 "LAN file loopback {port} 115200 8N1 flow=none TX={} RX={} unknown={} sha256={:x}",
                 receipt.accepted.get(),
                 echoed.len() - 5,
                 receipt.unknown.get(),
-                Sha256::digest(&bytes)
+                Sha256::digest(expected)
             );
         }
     }

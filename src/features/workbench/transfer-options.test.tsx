@@ -66,6 +66,89 @@ it("previews an exact large range without sending, then explicitly submits fixed
     ),
   );
 });
+it("previews and sends a LAN range with its original offset and pacing, then releases the ticket", async () => {
+  const source = { ticket: "17", name: "payload.bin", length: "24" };
+  const choose = vi.fn().mockResolvedValue(source);
+  const readSample = vi.fn(
+    async (_ticket: string, offset: string, length: string) =>
+      btoa(
+        String.fromCharCode(
+          ...Array.from(
+            { length: Number(length) },
+            (_, index) => Number(offset) + index,
+          ),
+        ),
+      ),
+  );
+  const release = vi.fn().mockResolvedValue(undefined);
+  const send = vi.fn().mockResolvedValue(operation());
+  const native = { choose, readSample, release, send };
+  const local = vi.fn();
+  const props = {
+    target,
+    watchActions: allowControlActions,
+    labels: toolLabels,
+    lanFileTransfer: native,
+    browserTransferAvailable: true,
+    pickSource: local,
+    writeWaitMs: "1000",
+  };
+  const { rerender } = render(
+    <TransferOptions contextKey="lan:1" {...props} />,
+  );
+  const select = () => screen.getByRole("button", { name: "Select source" });
+  await waitFor(() => expect(select()).toBeEnabled());
+  fireEvent.click(select());
+  await screen.findByText("payload.bin");
+  expect(choose).toHaveBeenCalledWith(target, expect.any(AbortSignal));
+  expect(local).not.toHaveBeenCalled();
+  await userEvent.setup().click(screen.getByRole("tab", { name: "Advanced" }));
+  for (const [label, value] of [
+    ["Length", "3"],
+    ["Offset", "5"],
+    ["Chunk bytes", "2"],
+    ["Bytes per second", "120"],
+    ["Inter chunk milliseconds", "7"],
+    ["Write wait milliseconds", "2300"],
+  ] as const)
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  expect(screen.getByLabelText("Range preview")).toHaveTextContent(
+    "[5, 8) / 24",
+  );
+  await waitFor(() => {
+    expect(
+      screen.getByLabelText("Beginning of selected bytes"),
+    ).toHaveTextContent("5: 05 06 07");
+  });
+  expect(readSample).toHaveBeenLastCalledWith("17", "5", "3");
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Send file" }));
+  await waitFor(() => {
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      "17",
+      {
+        offset: "5",
+        length: "3",
+        chunkBytes: "2",
+        bytesPerSecond: "120",
+        interChunkMs: "7",
+        writeWaitMs: "2300",
+      },
+      expect.any(AbortSignal),
+      undefined,
+    );
+    expect(release).toHaveBeenCalledExactlyOnceWith("17");
+  });
+  rerender(<TransferOptions contextKey="lan:2" {...props} />);
+  await waitFor(() => expect(select()).toBeEnabled());
+  choose.mockResolvedValue({ ...source, ticket: "18" });
+  fireEvent.click(select());
+  await screen.findByText("payload.bin");
+  rerender(<TransferOptions contextKey="lan:3" {...props} />);
+  expect(release).toHaveBeenLastCalledWith("18");
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
 it("reads a bounded desktop sample and discards a late result for a previous range", async () => {
   let finishFirst!: (page: FileReadResult) => void;
   const page = {
