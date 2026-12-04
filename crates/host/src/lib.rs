@@ -4,7 +4,7 @@ pub mod capture;
 mod capture_api;
 pub mod client_effects;
 pub mod clock;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod credential_store;
 mod derived;
 pub mod device;

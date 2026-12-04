@@ -329,7 +329,7 @@ impl TransmissionService {
         self.prepare_with_payload(call, None)
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub(crate) async fn prepare_credential(&self, call: &Call) -> HostResult<OperationPreparation> {
         let params: CredentialTxParams = decode(&call.params)?;
         self.validate_credential_target(call, params.configuration_revision)?;
@@ -399,7 +399,7 @@ impl TransmissionService {
         self.prepare_with_payload(call, Some(payload))
     }
 
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     pub(crate) async fn prepare_credential(
         &self,
         _call: &Call,

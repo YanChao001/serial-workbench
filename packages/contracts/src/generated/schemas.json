@@ -20100,6 +20100,28 @@
           "enum": ["readOnly", "operate"],
           "type": "string"
         },
+        "LocalCredentialSaveRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "hex": {
+              "type": "string"
+            },
+            "hostId": {
+              "$ref": "#/definitions/Id"
+            },
+            "instanceEpoch": {
+              "$ref": "#/definitions/U64"
+            },
+            "name": {
+              "$ref": "#/definitions/Id"
+            },
+            "requestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["requestId", "hostId", "instanceEpoch", "name", "hex"],
+          "type": "object"
+        },
         "NodePackageId": {
           "maxLength": 128,
           "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
@@ -20395,6 +20417,20 @@
                 },
                 "params": {
                   "$ref": "#/definitions/ConfirmedCredentialSend"
+                }
+              },
+              "required": ["method", "params"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "method": {
+                  "const": "credential.saveLocal",
+                  "type": "string"
+                },
+                "params": {
+                  "$ref": "#/definitions/LocalCredentialSaveRequest"
                 }
               },
               "required": ["method", "params"],
@@ -25591,6 +25627,38 @@
             }
           ]
         },
+        "LocalCredentialSaveRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "hex": {
+              "type": "string"
+            },
+            "hostId": {
+              "$ref": "#/definitions/Id"
+            },
+            "instanceEpoch": {
+              "$ref": "#/definitions/U64"
+            },
+            "name": {
+              "$ref": "#/definitions/Id"
+            },
+            "requestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["requestId", "hostId", "instanceEpoch", "name", "hex"],
+          "type": "object"
+        },
+        "LocalCredentialSaved": {
+          "additionalProperties": false,
+          "properties": {
+            "credential": {
+              "$ref": "#/definitions/WorkspaceCredentialReference"
+            }
+          },
+          "required": ["credential"],
+          "type": "object"
+        },
         "MemoryBudget": {
           "additionalProperties": false,
           "description": "同一资源预算拥有者的当前占用和自启动以来的峰值，单位为字节。",
@@ -28973,6 +29041,20 @@
               "additionalProperties": false,
               "properties": {
                 "method": {
+                  "const": "credential.saveLocal",
+                  "type": "string"
+                },
+                "params": {
+                  "$ref": "#/definitions/LocalCredentialSaveRequest"
+                }
+              },
+              "required": ["method", "params"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "method": {
                   "const": "credential.runSequenceConfirmed",
                   "type": "string"
                 },
@@ -29158,6 +29240,9 @@
             },
             {
               "$ref": "#/definitions/ScriptDebugResponse"
+            },
+            {
+              "$ref": "#/definitions/LocalCredentialSaved"
             },
             {
               "$ref": "#/definitions/QueryResult"
@@ -69463,6 +69548,16 @@
             }
           ]
         },
+        "LocalCredentialSaved": {
+          "additionalProperties": false,
+          "properties": {
+            "credential": {
+              "$ref": "#/definitions/WorkspaceCredentialReference"
+            }
+          },
+          "required": ["credential"],
+          "type": "object"
+        },
         "MemoryBudget": {
           "additionalProperties": false,
           "description": "同一资源预算拥有者的当前占用和自启动以来的峰值，单位为字节。",
@@ -72576,6 +72671,9 @@
             },
             {
               "$ref": "#/definitions/ScriptDebugResponse"
+            },
+            {
+              "$ref": "#/definitions/LocalCredentialSaved"
             },
             {
               "$ref": "#/definitions/QueryResult"
@@ -76094,6 +76192,28 @@
           "enum": ["readOnly", "operate"],
           "type": "string"
         },
+        "LocalCredentialSaveRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "hex": {
+              "type": "string"
+            },
+            "hostId": {
+              "$ref": "#/definitions/Id"
+            },
+            "instanceEpoch": {
+              "$ref": "#/definitions/U64"
+            },
+            "name": {
+              "$ref": "#/definitions/Id"
+            },
+            "requestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["requestId", "hostId", "instanceEpoch", "name", "hex"],
+          "type": "object"
+        },
         "NodePackageId": {
           "maxLength": 128,
           "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
@@ -76649,6 +76769,20 @@
           "additionalProperties": false,
           "properties": {
             "method": {
+              "const": "credential.saveLocal",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/definitions/LocalCredentialSaveRequest"
+            }
+          },
+          "required": ["method", "params"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "method": {
               "const": "credential.runSequenceConfirmed",
               "type": "string"
             },
@@ -76836,6 +76970,9 @@
         },
         {
           "$ref": "#/definitions/ScriptDebugResponse"
+        },
+        {
+          "$ref": "#/definitions/LocalCredentialSaved"
         },
         {
           "$ref": "#/definitions/QueryResult"
@@ -80961,6 +81098,16 @@
               "type": "object"
             }
           ]
+        },
+        "LocalCredentialSaved": {
+          "additionalProperties": false,
+          "properties": {
+            "credential": {
+              "$ref": "#/definitions/WorkspaceCredentialReference"
+            }
+          },
+          "required": ["credential"],
+          "type": "object"
         },
         "MemoryBudget": {
           "additionalProperties": false,
@@ -99304,6 +99451,38 @@
             }
           ]
         },
+        "LocalCredentialSaveRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "hex": {
+              "type": "string"
+            },
+            "hostId": {
+              "$ref": "#/definitions/Id"
+            },
+            "instanceEpoch": {
+              "$ref": "#/definitions/U64"
+            },
+            "name": {
+              "$ref": "#/definitions/Id"
+            },
+            "requestId": {
+              "$ref": "#/definitions/RequestId"
+            }
+          },
+          "required": ["requestId", "hostId", "instanceEpoch", "name", "hex"],
+          "type": "object"
+        },
+        "LocalCredentialSaved": {
+          "additionalProperties": false,
+          "properties": {
+            "credential": {
+              "$ref": "#/definitions/WorkspaceCredentialReference"
+            }
+          },
+          "required": ["credential"],
+          "type": "object"
+        },
         "MemoryBudget": {
           "additionalProperties": false,
           "description": "同一资源预算拥有者的当前占用和自启动以来的峰值，单位为字节。",
@@ -102686,6 +102865,20 @@
               "additionalProperties": false,
               "properties": {
                 "method": {
+                  "const": "credential.saveLocal",
+                  "type": "string"
+                },
+                "params": {
+                  "$ref": "#/definitions/LocalCredentialSaveRequest"
+                }
+              },
+              "required": ["method", "params"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "method": {
                   "const": "credential.runSequenceConfirmed",
                   "type": "string"
                 },
@@ -102871,6 +103064,9 @@
             },
             {
               "$ref": "#/definitions/ScriptDebugResponse"
+            },
+            {
+              "$ref": "#/definitions/LocalCredentialSaved"
             },
             {
               "$ref": "#/definitions/QueryResult"

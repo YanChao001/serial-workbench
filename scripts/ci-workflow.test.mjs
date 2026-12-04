@@ -517,8 +517,8 @@ test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
   );
   assert.match(step("device-tls"), /ci-device-tls\.mjs "\$cargo_log"/);
   const tlsStep = rust
-    .split("- name: 验证已安装的系统 WSS 客户端身份\n")[1]
-    ?.split("\n      - name:")[0];
+    .split("\n      - name:")
+    .find((section) => section.includes("\n        id: device-tls\n"));
   assert.ok(tlsStep);
   assert.match(unitTests, /id: workspace-tests/);
   assert.doesNotMatch(unitTests, /continue-on-error/);

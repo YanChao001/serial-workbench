@@ -7,10 +7,15 @@ use zeroize::Zeroizing;
 #[cfg(target_os = "linux")]
 #[path = "serial_credentials/linux.rs"]
 mod platform;
+#[cfg(target_os = "macos")]
+#[path = "serial_credentials/macos.rs"]
+mod platform;
 #[cfg(windows)]
 #[path = "serial_credentials/windows.rs"]
 mod platform;
 
+#[cfg(target_os = "macos")]
+pub use platform::disable_keychain_interaction;
 #[cfg(windows)]
 pub use platform::target_name;
 

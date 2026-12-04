@@ -173,7 +173,7 @@ impl SequenceCredentials {
     }
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn read_payload(
     host_id: &Id,
     reference: &WorkspaceCredentialReference,
@@ -181,7 +181,7 @@ fn read_payload(
     crate::credential_store::read_send_credential(host_id, reference).map(WritePayload::private)
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn read_payload(_: &Id, _: &WorkspaceCredentialReference) -> HostResult<WritePayload> {
     Err(HostError::new(
         "UNSUPPORTED_CAPABILITY",

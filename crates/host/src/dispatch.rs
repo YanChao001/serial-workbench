@@ -3012,6 +3012,30 @@ impl RequestHandler for Host {
                         operation: host.send_confirmed_credential(&actor, params).await?,
                     }))
                 }
+                RpcRequest::SaveLocalCredential(params) => {
+                    if !actor.is_user_control() || context.browser_stopped.is_some() {
+                        return Err(HostError::new(
+                            "PERMISSION_DENIED",
+                            "Credential saving requires local user control",
+                        ));
+                    }
+                    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+                    {
+                        let store = host.inner.store.clone();
+                        let credential =
+                            blocking(move || crate::credential_store::save_local(&store, params))
+                                .await?;
+                        RpcResult::CredentialSaved(LocalCredentialSaved { credential })
+                    }
+                    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+                    {
+                        drop(params);
+                        return Err(HostError::new(
+                            "UNSUPPORTED_CAPABILITY",
+                            "The system credential provider is unavailable on this Host",
+                        ));
+                    }
+                }
                 RpcRequest::RunConfirmedCredentialSequence(params) => {
                     RpcResult::Operation(Box::new(OperationResult {
                         operation: host

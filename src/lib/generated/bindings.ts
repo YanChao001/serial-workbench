@@ -4087,6 +4087,18 @@ export type LocalCredentialSave = {
   hex: string;
 };
 
+export type LocalCredentialSaveRequest = {
+  requestId: RequestId;
+  hostId: Id;
+  instanceEpoch: U64;
+  name: Id;
+  hex: string;
+};
+
+export type LocalCredentialSaved = {
+  credential: WorkspaceCredentialReference;
+};
+
 export type LocalCredentialSequenceIntent =
   | LocalCredentialSequenceIntent_Serialize
   | LocalCredentialSequenceIntent_Deserialize;
@@ -5851,6 +5863,7 @@ export type RpcRequest_Deserialize =
       method: "credential.sendConfirmed";
       params: ConfirmedCredentialSend_Deserialize;
     }
+  | { method: "credential.saveLocal"; params: LocalCredentialSaveRequest }
   | {
       method: "credential.runSequenceConfirmed";
       params: ConfirmedCredentialSequence_Deserialize;
@@ -5890,6 +5903,7 @@ export type RpcRequest_Serialize =
       method: "credential.sendConfirmed";
       params: ConfirmedCredentialSend_Serialize;
     }
+  | { method: "credential.saveLocal"; params: LocalCredentialSaveRequest }
   | {
       method: "credential.runSequenceConfirmed";
       params: ConfirmedCredentialSequence_Serialize;
@@ -5915,6 +5929,7 @@ export type RpcResult_Deserialize =
   | ClientRegistration_Deserialize
   | ClientEffectAcknowledged
   | ScriptDebugResponse
+  | LocalCredentialSaved
   | QueryResult_Deserialize
   | AttachResult
   | OperationResult_Deserialize
@@ -5933,6 +5948,7 @@ export type RpcResult_Serialize =
   | ClientRegistration_Serialize
   | ClientEffectAcknowledged
   | ScriptDebugResponse
+  | LocalCredentialSaved
   | QueryResult_Serialize
   | AttachResult
   | OperationResult_Serialize

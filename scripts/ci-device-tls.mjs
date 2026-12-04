@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -14,6 +15,8 @@ const { GITHUB_ACTIONS, GITHUB_SHA, RUNNER_ENVIRONMENT, RUNNER_TEMP } =
   process.env;
 const testName =
   "device::websocket_tls::system_wss::tests::installed_system_identity_wss_exchanges_frames_and_releases_socket";
+const credentialTest =
+  "credential_store::control_tests::native_system_credential_control_saves_and_sends";
 const password = "loopback-test-only";
 const providers = {
   win32: "CNG",
@@ -124,17 +127,34 @@ function issuerFiles(directory, pfx) {
   });
 }
 
-async function withMacKeychain(directory, pfxFiles, executable, verify) {
+async function withMacKeychain(
+  directory,
+  pfxFiles,
+  executable,
+  verify,
+  useDefaultKeychain,
+) {
   const keychain = join(directory, "loopback.keychain-db");
   const previous = run("security", ["list-keychains", "-d", "user"])
     .trim()
     .split(/\r?\n/)
     .filter(Boolean)
     .map((line) => JSON.parse(line.trim()));
+  const readDefaultKeychain = () =>
+    JSON.parse(run("security", ["default-keychain", "-d", "user"]).trim());
+  const previousDefault = useDefaultKeychain
+    ? readDefaultKeychain()
+    : undefined;
   run("security", ["create-keychain", "-p", password, keychain]);
   try {
     run("security", ["list-keychains", "-d", "user", "-s", keychain]);
     run("security", ["unlock-keychain", "-p", password, keychain]);
+    if (useDefaultKeychain) {
+      run("security", ["default-keychain", "-d", "user", "-s", keychain]);
+      if (realpathSync(readDefaultKeychain()) !== realpathSync(keychain)) {
+        throw new Error("The isolated credential keychain is not the default");
+      }
+    }
     for (const cert of issuerFiles(directory, pfxFiles[0])) {
       run("security", ["add-certificates", "-k", keychain, cert]);
     }
@@ -177,6 +197,15 @@ async function withMacKeychain(directory, pfxFiles, executable, verify) {
   } finally {
     try {
       run("security", ["list-keychains", "-d", "user", "-s", ...previous]);
+      if (previousDefault !== undefined) {
+        run("security", [
+          "default-keychain",
+          "-d",
+          "user",
+          "-s",
+          previousDefault,
+        ]);
+      }
     } finally {
       run("security", ["delete-keychain", keychain]);
     }
@@ -325,7 +354,11 @@ function withLinuxToken(directory, pfxFiles, verify) {
   return verify(env);
 }
 
-export async function withInstalledDeviceTlsIdentities(executable, verify) {
+export async function withInstalledDeviceTlsIdentities(
+  executable,
+  verify,
+  { useDefaultKeychain = false } = {},
+) {
   if (
     GITHUB_ACTIONS !== "true" ||
     RUNNER_ENVIRONMENT !== "github-hosted" ||
@@ -352,7 +385,13 @@ export async function withInstalledDeviceTlsIdentities(executable, verify) {
       case "win32":
         return await withWindowsStore(pfxFiles, verify);
       case "darwin":
-        return await withMacKeychain(directory, pfxFiles, executable, verify);
+        return await withMacKeychain(
+          directory,
+          pfxFiles,
+          executable,
+          verify,
+          useDefaultKeychain,
+        );
       case "linux":
         return await withLinuxToken(directory, pfxFiles, verify);
     }
@@ -364,7 +403,7 @@ export async function withInstalledDeviceTlsIdentities(executable, verify) {
 async function verifyInstalledIdentities(logPath) {
   const executable = workspaceHostTest(logPath);
   const output = resolve(root, "artifacts", "device-tls");
-  await withInstalledDeviceTlsIdentities(executable, (env = process.env) => {
+  const verify = (env = process.env) => {
     mkdirSync(output, { recursive: true });
     const log = run(
       executable,
@@ -399,6 +438,44 @@ async function verifyInstalledIdentities(logPath) {
         2,
       ) + "\n",
     );
+    const credentialArgs = [credentialTest, "--exact", "--nocapture"];
+    if (process.platform !== "win32") credentialArgs.push("--ignored");
+    const credentialLog = run(executable, credentialArgs, {
+      env: {
+        ...env,
+        SWB_TEST_ISOLATED_KEYCHAIN: process.platform === "darwin" ? "1" : "",
+        SWB_TEST_ISOLATED_SECRET_SERVICE:
+          process.platform === "linux" ? "1" : "",
+      },
+    });
+    writeFileSync(join(output, "credential-control.log"), credentialLog);
+    process.stdout.write(credentialLog);
+    if (
+      !credentialLog.includes(
+        "local_credential_control verified=true exact_native_write=true stale_and_foreign_refused=true redacted_receipt=true",
+      ) ||
+      !credentialLog.includes("1 passed; 0 failed")
+    ) {
+      throw new Error("Local credential control receipt is incomplete");
+    }
+    writeFileSync(
+      join(output, "credential-control-receipt.json"),
+      JSON.stringify(
+        {
+          candidate: GITHUB_SHA,
+          platform: process.platform,
+          architecture: process.arch,
+          provider,
+          scenario: credentialTest,
+          verified: true,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+  };
+  await withInstalledDeviceTlsIdentities(executable, verify, {
+    useDefaultKeychain: true,
   });
 }
 

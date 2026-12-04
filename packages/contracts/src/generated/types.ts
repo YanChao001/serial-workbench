@@ -3593,6 +3593,18 @@ export type LineEnding =
   | { kind: "crlf" }
   | { kind: "custom"; bytesBase64: Bytes };
 
+export type LocalCredentialSaveRequest = {
+  requestId: RequestId;
+  hostId: Id;
+  instanceEpoch: U64;
+  name: Id;
+  hex: string;
+};
+
+export type LocalCredentialSaved = {
+  credential: WorkspaceCredentialReference;
+};
+
 /**  同一资源预算拥有者的当前占用和自启动以来的峰值，单位为字节。 */
 export type MemoryBudget = {
   usedBytes: U64;
@@ -6272,6 +6284,7 @@ export type RpcRequest_Deserialize =
       method: "credential.sendConfirmed";
       params: ConfirmedCredentialSend_Deserialize;
     }
+  | { method: "credential.saveLocal"; params: LocalCredentialSaveRequest }
   | {
       method: "credential.runSequenceConfirmed";
       params: ConfirmedCredentialSequence_Deserialize;
@@ -6311,6 +6324,7 @@ export type RpcRequest_Serialize =
       method: "credential.sendConfirmed";
       params: ConfirmedCredentialSend_Serialize;
     }
+  | { method: "credential.saveLocal"; params: LocalCredentialSaveRequest }
   | {
       method: "credential.runSequenceConfirmed";
       params: ConfirmedCredentialSequence_Serialize;
@@ -6336,6 +6350,7 @@ export type RpcResult_Deserialize =
   | ClientRegistration_Deserialize
   | ClientEffectAcknowledged
   | ScriptDebugResponse
+  | LocalCredentialSaved
   | QueryResult_Deserialize
   | AttachResult
   | OperationResult_Deserialize
@@ -6354,6 +6369,7 @@ export type RpcResult_Serialize =
   | ClientRegistration_Serialize
   | ClientEffectAcknowledged
   | ScriptDebugResponse
+  | LocalCredentialSaved
   | QueryResult_Serialize
   | AttachResult
   | OperationResult_Serialize

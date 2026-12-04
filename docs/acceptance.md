@@ -647,6 +647,8 @@ recorded_send_2                   recorded_send_2
 
 Linux 的通用凭据测试使用独立 D-Bus 会话和已解锁的测试集合。设置 `SWB_TEST_ISOLATED_SECRET_SERVICE=1`，运行 `cargo test --locked -p serial-workbench-ipc --lib linux_named_credential_round_trip_is_idempotent_and_bound_to_host -- --ignored --nocapture`。用例核对原始二进制字节、同值重试、同名异值拒绝、不同 Host 无匹配项和测试清理。继续从工作台保存，再确认发送及序列重绑，用独立对端与原始录制核对结果。 [Secret Service](https://specifications.freedesktop.org/secret-service/latest/)
 
+四目标候选启用 `device_tls_e2e` 时，系统身份作业同时运行本机凭据用例并保留 `credential-control-receipt.json`。macOS 使用隔离用户的临时默认钥匙串，在作业结束后还原默认钥匙串和搜索列表。Linux 使用独立 D-Bus 与已解锁的测试集合。测试经真实本机 Control 创建凭据并确认发送，核对普通连接、外部 Host 和旧代次的拒绝、同名重试、独立测试对端的精确字节和 Raw 脱敏缺口。
+
 重绑用例在 430×620 的无头窗口录入每槽的本机名称。进入确认页前禁止接纳，确认页初始焦点在「返回」。缺失引用得到拒绝，夹具记录零写入。换为另一凭据后模拟丢失提交回执，重查使用原请求 ID、游标、已选引用和会话修订。夹具记录一次序列执行，定义保持便携。18 项界面回归在 `.cache/recorded-command-sequence/credential-rebind-ui/`，凭据界面复验及窄窗截图在 `.cache/recorded-command-sequence/credential-rebind-final-ui/`。固定 Node 26.13.0 的命令序列与签名产物测试核对只越过本次确切 TX 缺口、相邻缺口截停、未确认凭据写入截停和当前归档摘要。收据在 `.cache/recorded-command-sequence/node-signed-credential-sequence.log`。
 
 设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为已验证的 Windows Node 26.13.0 分发根目录，运行 `cargo test --locked -p serial-workbench-host --lib windows_signed_credential_sequence -- --ignored --nocapture --test-threads=1`。隔离 Host 随包加载签名自动化，从真实本机 Control IPC 使用 Windows 系统凭据。普通连接、跨 Host 引用及第二个槽缺失均在写入前拒绝。模拟原生传输对端核对普通首帧、替换后的凭据帧和普通尾帧。独立 Raw 读者看见两笔普通 TX 及唯一的凭据区间。删除样本凭据后同键查回原操作，替换同键绑定返回冲突。最终收据在 `.cache/recorded-command-sequence/windows-signed-credential-control-ipc-retest.log`。

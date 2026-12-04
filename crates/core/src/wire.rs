@@ -300,6 +300,34 @@ pub struct ConfirmedCredentialSend {
     pub call: Box<Call>,
 }
 
+#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalCredentialSaveRequest {
+    pub request_id: RequestId,
+    pub host_id: Id,
+    pub instance_epoch: U64,
+    pub name: Id,
+    pub hex: String,
+}
+
+impl std::fmt::Debug for LocalCredentialSaveRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("LocalCredentialSaveRequest([redacted])")
+    }
+}
+
+impl Drop for LocalCredentialSaveRequest {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.hex);
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalCredentialSaved {
+    pub credential: WorkspaceCredentialReference,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConfirmedCredentialSequence {
@@ -338,6 +366,8 @@ pub enum RpcRequest {
     RunConfirmedScript(ConfirmedScriptInvocation),
     #[serde(rename = "credential.sendConfirmed")]
     SendConfirmedCredential(ConfirmedCredentialSend),
+    #[serde(rename = "credential.saveLocal")]
+    SaveLocalCredential(LocalCredentialSaveRequest),
     #[serde(rename = "credential.runSequenceConfirmed")]
     RunConfirmedCredentialSequence(ConfirmedCredentialSequence),
     #[serde(rename = "script.debug")]
@@ -372,6 +402,7 @@ pub enum RpcResult {
     ClientRegistration(ClientRegistration),
     ClientEffectAcknowledged(ClientEffectAcknowledged),
     ScriptDebug(ScriptDebugResponse),
+    CredentialSaved(LocalCredentialSaved),
     Query(QueryResult),
     Attach(AttachResult),
     Operation(Box<OperationResult>),

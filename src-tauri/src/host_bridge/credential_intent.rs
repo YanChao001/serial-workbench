@@ -69,7 +69,31 @@ impl DesktopHostBridge {
                 .await?;
             Ok(saved)
         }
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(target_os = "macos")]
+        {
+            let mut hex = hex;
+            let request = RpcRequest::SaveLocalCredential(LocalCredentialSaveRequest {
+                request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str())?,
+                host_id,
+                instance_epoch: attachment.instance_epoch,
+                name,
+                hex: std::mem::take(&mut *hex),
+            });
+            match self
+                .control_request_at_generation(window, generation, request)
+                .await?
+            {
+                RpcReply::Success { result, .. } => match *result {
+                    RpcResult::CredentialSaved(result) => Ok(result.credential),
+                    _ => Err(HostError::new(
+                        "INTERNAL",
+                        "Invalid credential save response",
+                    )),
+                },
+                RpcReply::Failure { error, .. } => Err(error),
+            }
+        }
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
             drop((name, hex));
             Err(HostError::new(
