@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   CaptureTailResult,
   ObjectRef,
+  TerminalMode,
   TerminalSettings,
 } from "@serial-workbench/contracts";
 import type {
@@ -71,6 +72,29 @@ export function CaptureTailPanel({
     [stableRef, hostId, kind, id],
   );
   const key = JSON.stringify([scopeKey, stableRef]);
+  // 授权未知时卸载已读内容。显示选择归当前录制，重新读回后还原。
+  const [display, setDisplay] = useState<{
+    key: string;
+    mode?: TerminalMode;
+    ansiSelected?: boolean;
+  }>();
+  const currentDisplay = display?.key === key ? display : undefined;
+  const changeMode = useCallback(
+    (mode: TerminalMode) =>
+      setDisplay((current) => ({
+        ...(current?.key === key ? current : { key }),
+        mode,
+      })),
+    [key],
+  );
+  const changeAnsi = useCallback(
+    (ansiSelected: boolean) =>
+      setDisplay((current) => ({
+        ...(current?.key === key ? current : { key }),
+        ansiSelected,
+      })),
+    [key],
+  );
   const [permission, setPermission] = useState<TailPermission>();
   const [loaded, setLoaded] = useState<{
     permission: TailPermission;
@@ -294,6 +318,10 @@ export function CaptureTailPanel({
               key={key}
               items={captureRecordItems(records)}
               labels={labels}
+              mode={currentDisplay?.mode}
+              onReceiveModeChange={changeMode}
+              ansiSelected={currentDisplay?.ansiSelected ?? false}
+              onAnsiSelectedChange={changeAnsi}
               terminalSettings={terminalSettings}
               presentationLabels={presentationLabels}
             />

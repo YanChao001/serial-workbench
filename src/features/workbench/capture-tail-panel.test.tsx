@@ -292,6 +292,7 @@ it("aborts replaced requests, keeps only the selected verified prefix and hides 
     old.resolve(tail("A"));
     calls.at(-1)!.resolve(tail("B"));
   });
+  fireEvent.click(screen.getByRole("radio", { name: "HEX" }));
   fireEvent.click(
     await screen.findByRole("button", {
       name: labels.captureTail + " · " + labels.expand,
@@ -306,6 +307,7 @@ it("aborts replaced requests, keeps only the selected verified prefix and hides 
   expect(
     screen.queryByRole("dialog", { name: labels.captureTail }),
   ).not.toBeInTheDocument();
+  const readsBeforeRegrant = calls.length;
   act(() =>
     listener(
       observed.map((input) => ({
@@ -315,7 +317,10 @@ it("aborts replaced requests, keeps only the selected verified prefix and hides 
       })),
     ),
   );
-  await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(2));
+  await waitFor(() => expect(calls).toHaveLength(readsBeforeRegrant + 1));
+  expect(screen.queryByRole("radio", { name: "HEX" })).not.toBeInTheDocument();
+  await act(async () => calls.at(-1)!.resolve(tail("B")));
+  expect(await screen.findByRole("radio", { name: "HEX" })).toBeChecked();
   view.unmount();
   expect(calls.at(-1)?.signal?.aborted).toBe(true);
 });

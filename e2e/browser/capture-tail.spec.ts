@@ -372,6 +372,29 @@ test("recording tail renders OSC 8 labels and colors as inert data in a narrow w
   const ansi = view.getByRole("region", { name: "ANSI terminal" });
   const cell = ansi.locator(".xterm-rows .xterm-fg-2");
   await expect(cell).toHaveText(label);
+  await page.evaluate((id) => {
+    window.workbenchFixture.holdCaptureTail(id);
+    window.workbenchFixture.setCapturePermission("unknown");
+  }, refA.id);
+  await expect(ansi).toHaveCount(0);
+  await expect(view.getByText(label)).toHaveCount(0);
+  const readsBefore = await page.evaluate(
+    () => window.workbenchFixture.captureTailRequests.length,
+  );
+  await page.evaluate(() =>
+    window.workbenchFixture.setCapturePermission("allow"),
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.captureTailRequests.length),
+    )
+    .toBeGreaterThan(readsBefore);
+  await expect(ansi).toHaveCount(0);
+  await page.evaluate(
+    (id) => window.workbenchFixture.releaseCaptureTail(id),
+    refA.id,
+  );
+  await expect(cell).toHaveText(label);
   await expect(ansi.getByText("Terminal links", { exact: true })).toHaveCount(
     0,
   );

@@ -193,6 +193,8 @@ export type StreamViewProps = {
   onEncodingChange?: (encoding: TextEncoding | null) => void;
   mode?: TerminalMode;
   onReceiveModeChange?: (mode: TerminalMode) => void;
+  ansiSelected?: boolean;
+  onAnsiSelectedChange?: (selected: boolean) => void;
   terminalSettings?: TerminalSettings;
   presentationLabels?: StreamPresentationLabels;
   replay?: boolean;
@@ -237,6 +239,8 @@ export function StreamView({
   initialMode = "text",
   mode: controlledMode,
   onReceiveModeChange,
+  ansiSelected: controlledAnsiSelected,
+  onAnsiSelectedChange,
   encoding: controlledEncoding,
   sendEncoding,
   onEncodingChange,
@@ -282,7 +286,9 @@ export function StreamView({
     sourceOffset?: bigint;
   }>();
   const [split, setSplit] = useState(false);
-  const [ansiSelected, setShowAnsi] = useState(false);
+  const [localAnsiSelected, setLocalAnsiSelected] = useState(false);
+  const ansiSelected = controlledAnsiSelected ?? localAnsiSelected;
+  const setShowAnsi = onAnsiSelectedChange ?? setLocalAnsiSelected;
   const receiveRules = mappedReceive?.rules;
   const [unmappedRules, setUnmappedRules] = useState<CharacterRemapRules>();
   const showMapped =
@@ -507,6 +513,7 @@ export function StreamView({
     rawItems,
     onReceiveModeChange,
     receiveRules,
+    setShowAnsi,
   ]);
   useEffect(() => {
     const previous = chartRevealResult?.snapshot;
