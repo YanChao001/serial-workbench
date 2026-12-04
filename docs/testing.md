@@ -107,6 +107,8 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 `native_preflight_target=file-drop` 在一次预检中执行 Windows x64、macOS arm64/x64 和 Linux X11 的原生桌面作业。X11 在 2 倍缩放的隔离屏幕上运行，所有目标分别保留真实文件传输与命令槽收据。 [文件拖放专项](./acceptance.md#文件拖放发送io-18)
 
+`native_preflight_target=device-tls` 在隔离的四个原生桌面目标复验系统 WSS 身份、证书导入、轮换和诊断导出。各目标保留证书对端收据、诊断落盘摘要和保存操作记录。预检结果用于定位及复验失败的原生专项，里程碑仍按完整四目标门禁验收。 [系统身份专项](./acceptance.md#系统身份回环net-08sec-05)
+
 `native_preflight_target=recorded-peer` 集中复验四个桌面目标的录制目录选择、被动回放、交互匹配和普通会话隔离。各目标分别保留录制摘要和真实桌面收据。 [录制交互模拟专项](./acceptance.md#录制交互模拟log-09)
 
 热键里程碑候选在完整检查中选择 `desktop_e2e=true` 和 `wayland_e2e=true`。同一运行并行执行既定四目标与 KDE Wayland v1/v2，质量门禁要求两部分通过。普通完整检查默认仍按四目标执行。

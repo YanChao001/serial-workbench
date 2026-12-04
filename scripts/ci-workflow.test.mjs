@@ -137,6 +137,19 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
     native,
     /^ {6}device_tls:\n {8}type: boolean\n {8}default: false$/m,
   );
+  const preflight = job("native-preflight");
+  const deviceTlsTarget =
+    "${{ inputs.native_preflight_target == 'device-tls' }}";
+  for (const input of ["device_tls", "device_tls_only"])
+    assert.ok(preflight.includes(`${input}: ${deviceTlsTarget}`));
+  assert.match(
+    native,
+    /^ {6}device_tls_only:\n {8}type: boolean\n {8}default: false$/m,
+  );
+  assert.match(
+    native,
+    /桌面 E2E（Linux）\n {8}if: runner\.os == 'Linux' && !inputs\.device_tls_only/,
+  );
   const step = native
     .split("- name: 系统 WSS 证书导入、换证与原生诊断导出（NET-08）")[1]
     ?.split("\n      - name:")[0];
@@ -205,6 +218,7 @@ test("preflight shares the full native runner and retains successful source rece
     "replay-readonly": allTargets,
     "linux-replay-readonly": ["x86_64-unknown-linux-gnu"],
     "file-drop": allTargets,
+    "device-tls": allTargets,
   });
   assert.deepEqual(
     [...targetInput.matchAll(/^ {10}- ([\w-]+)$/gm)]
@@ -238,11 +252,11 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.native_file_dialogs\)\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
+    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.native_file_dialogs\) && !inputs\.device_tls_only\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
   );
   assert.match(
     native,
-    /if: runner\.os == 'Windows' && inputs\.native_file_dialogs && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == ''\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
+    /if: runner\.os == 'Windows' && inputs\.native_file_dialogs && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !inputs\.device_tls_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
   );
   assert.match(
     preflight,
@@ -254,7 +268,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: \$\{\{ !inputs\.chart_only && !inputs\.windows_reference_only && !inputs\.firmware_only && inputs\.recording_suite == '' \}\}\n\s+run: >-\n[\s\S]+?-file-drop-receipt\.json/,
+    /if: \$\{\{ !inputs\.chart_only && !inputs\.windows_reference_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !inputs\.device_tls_only \}\}\n\s+run: >-\n[\s\S]+?-file-drop-receipt\.json/,
   );
   const triggers = native.split(/^on:\s*$/m)[1]?.split(/^\S/m)[0];
   assert.deepEqual(
@@ -265,7 +279,7 @@ test("preflight shares the full native runner and retains successful source rece
   assert.match(native, /保留原生收据、截图与测试日志\n {8}if: always\(\)/);
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\)\n\s+run: pnpm test:e2e --interactive --skip-build$/m,
+    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\) && !inputs\.device_tls_only\n\s+run: pnpm test:e2e --interactive --skip-build$/m,
   );
   assert.match(
     preflight,
@@ -277,7 +291,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.firmware_only && inputs\.recording_suite == '' && \(inputs\.chart_only \|\| inputs\.chart_with_desktop\)\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: .*inputs\.native_file_dialogs.*\n\s+run: pnpm test:e2e --interactive --skip-build --chart-automated/,
+    /if: runner\.os != 'Linux' && !inputs\.firmware_only && inputs\.recording_suite == '' && \(inputs\.chart_only \|\| inputs\.chart_with_desktop\) && !inputs\.device_tls_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: .*inputs\.native_file_dialogs.*\n\s+run: pnpm test:e2e --interactive --skip-build --chart-automated/,
   );
   assert.match(
     job("desktop-e2e"),

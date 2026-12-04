@@ -3,14 +3,9 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { browser, $ } from "@wdio/globals";
+import { Key } from "webdriverio";
 import { startDeviceTlsPeer } from "../device-tls-peer.mjs";
-import {
-  clickRenderedButton,
-  language,
-  navigate,
-  openDeepLink,
-  ready,
-} from "../helpers.mjs";
+import { language, navigate, openDeepLink, ready } from "../helpers.mjs";
 import {
   nativeFilePickerPlatform,
   selectNativeFile,
@@ -121,28 +116,81 @@ async function exchange(peer, position, clientPin, hex) {
 async function verifyDiagnostics() {
   const output = join(directory, "WSS diagnostics.json");
   await openDeepLink("/diagnostics");
-  const save = "main button[data-testid='diagnostics-save']";
+  const save = byText("button", "Save diagnostics JSON", "//main");
   let preview;
-  await browser.waitUntil(
-    async () => {
-      preview = await browser.execute(
-        () =>
-          document.querySelector("main [data-testid='diagnostics-report']")
-            ?.textContent,
+  let control;
+  await browser
+    .waitUntil(
+      async () => {
+        ({ preview, control } = await browser.execute(() => {
+          const buttons = [...document.querySelectorAll("main button")].filter(
+            (button) => button.textContent?.trim() === "Save diagnostics JSON",
+          );
+          const button = buttons.length === 1 ? buttons[0] : undefined;
+          const preview = document.querySelector(
+            "main [data-testid='diagnostics-report']",
+          )?.textContent;
+          const disabled = button?.matches(":disabled, [aria-disabled='true']");
+          if (preview && button && !disabled) {
+            button.focus({ preventScroll: true });
+            if (document.activeElement === button) {
+              const activation = { clicks: 0, trusted: false };
+              globalThis.__swbDiagnosticsSaveActivation = activation;
+              button.addEventListener(
+                "click",
+                (event) => {
+                  activation.clicks++;
+                  activation.trusted = event.isTrusted;
+                },
+                { capture: true },
+              );
+            }
+          }
+          return {
+            preview,
+            control: {
+              matches: buttons.length,
+              disabled,
+              focused:
+                button !== undefined && document.activeElement === button,
+            },
+          };
+        }));
+        return Boolean(preview) && control.focused && !control.disabled;
+      },
+      {
+        timeoutMsg: "The current diagnostics Save button did not receive focus",
+      },
+    )
+    .finally(() => {
+      writeFileSync(
+        join(directory, "diagnostics-save-ready.json"),
+        JSON.stringify(
+          { ...control, previewReady: Boolean(preview) },
+          null,
+          2,
+        ) + "\n",
+        { flag: "wx" },
       );
-      return Boolean(preview);
-    },
-    { timeoutMsg: "The current diagnostics preview did not load" },
-  );
+    });
   const suggested = "serial-workbench-diagnostics.json";
   try {
-    const picker = await selectNativeFile(
-      $(save),
-      "Save",
-      output,
-      suggested,
-      () => clickRenderedButton(save),
-    );
+    let activation;
+    const picker = await selectNativeFile(save, "Save", output, suggested, () =>
+      browser.keys(Key.Enter),
+    ).finally(async () => {
+      activation = await browser
+        .execute(() => globalThis.__swbDiagnosticsSaveActivation)
+        .catch(() => null);
+      if (activation) {
+        writeFileSync(
+          join(directory, "diagnostics-save-activation.json"),
+          JSON.stringify(activation, null, 2) + "\n",
+          { flag: "wx" },
+        );
+      }
+    });
+    assert.deepEqual(activation, { clicks: 1, trusted: true });
     await browser.waitUntil(() => existsSync(output));
     const payload = readFileSync(output);
     assert.deepEqual(payload, Buffer.from(preview, "utf8"));
