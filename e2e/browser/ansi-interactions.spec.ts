@@ -437,9 +437,12 @@ test("incoming ANSI control requests leave the clipboard, files and serial write
   await ansi.viewer
     .getByRole("button", { name: "Export ANSI screen with colors" })
     .click();
-  const content = await page.evaluate(
-    () => window.workbenchFixture.savedTextExports.at(-1)?.content,
-  );
+  const saved = () =>
+    page.evaluate(() => window.workbenchFixture.savedTextExports.at(-1));
+  await expect
+    .poll(async () => (await saved())?.name)
+    .toBe("serial-workbench-ansi-screen.txt");
+  const content = (await saved())?.content;
   expect(content).toContain(label);
   expect(content).toContain("\x1b[0;38;2;");
   expect(content).not.toContain("\x1b]");
