@@ -11,7 +11,7 @@ import type {
 } from "@serial-workbench/contracts";
 export type FileActionHost = Pick<
   HostContextValue,
-  "state" | "pickFile" | "invoke" | "connection"
+  "state" | "pickFile" | "invoke" | "connection" | "lanFileTransfer"
 >;
 export function createWorkbenchFileActions(
   current: () => FileActionHost,
@@ -38,6 +38,27 @@ export function createWorkbenchFileActions(
     };
     return { host, session, target };
   }
+  function sameSession(before: ReturnType<typeof sessionTarget>) {
+    const latest = sessionTarget(before.session.sessionId);
+    if (
+      before.target.hostId !== latest.target.hostId ||
+      before.session.sessionEpoch !== latest.session.sessionEpoch ||
+      before.host.connection?.generation !== latest.host.connection?.generation
+    )
+      throw new Error("EPOCH_MISMATCH");
+    return latest;
+  }
+  function fileWriteWait(
+    { session, target }: ReturnType<typeof sessionTarget>,
+    length: string,
+  ) {
+    const bytes = BigInt(length);
+    return sendWaitMs(
+      session.configuration,
+      Number(bytes < 4096n ? bytes : 4096n),
+      waitMode(target.hostId, session.deviceId),
+    );
+  }
   async function select(
     sessionId: string,
     role: "source" | "captureTarget",
@@ -50,13 +71,7 @@ export function createWorkbenchFileActions(
       : before.host.pickFile(role, signal));
     signal?.throwIfAborted();
     if (!selected) return null;
-    const latest = sessionTarget(sessionId);
-    if (
-      before.target.hostId !== latest.target.hostId ||
-      before.session.sessionEpoch !== latest.session.sessionEpoch ||
-      before.host.connection?.generation !== latest.host.connection?.generation
-    )
-      throw new Error("EPOCH_MISMATCH");
+    const latest = sameSession(before);
     if (selected.reference.hostId !== latest.target.hostId)
       throw new Error("HOST_MISMATCH");
     return { ...latest, selected };
@@ -134,23 +149,32 @@ export function createWorkbenchFileActions(
       openRecording("replay.peer.open", signal),
 
     async send(sessionId: string, signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      const before = sessionTarget(sessionId);
+      if (before.host.connection?.lanRoute) {
+        const transfer = before.host.lanFileTransfer;
+        if (!transfer) throw { code: "UNSUPPORTED_CAPABILITY" };
+        const source = await transfer.choose(before.target, signal);
+        signal?.throwIfAborted();
+        if (!source) return;
+        await transfer.send(
+          source.ticket,
+          fileWriteWait(sameSession(before), source.length),
+          signal,
+        );
+        return;
+      }
       const selection = await select(sessionId, "source", signal);
       if (!selection) return;
-      const { host, session, target, selected } = selection;
+      const { host, target, selected } = selection;
       const params: FileTransferParams = {
         sourceRef: selected.reference,
         offset: "0",
         length: selected.length,
         chunkBytes: "4096",
-        bytesPerSecond: "0",
+        bytesPerSecond: "1048576",
         interChunkMs: "0",
-        writeWaitMs: sendWaitMs(
-          session.configuration,
-          Number(
-            BigInt(selected.length) < 4096n ? BigInt(selected.length) : 4096n,
-          ),
-          waitMode(target.hostId, session.deviceId),
-        ),
+        writeWaitMs: fileWriteWait(selection, selected.length),
       };
       await host.invoke(
         {

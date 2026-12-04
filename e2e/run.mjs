@@ -126,7 +126,7 @@ try {
   const nativePickers = process.env.SWB_E2E_WINDOWS_NATIVE_PICKERS === "1";
   if (
     nativePickers &&
-    (!(automated || chart || firmware || recordingAcceptance) ||
+    (!(automated || chart || firmware || recordingAcceptance || lan) ||
       process.platform !== "win32" ||
       process.env.GITHUB_ACTIONS !== "true")
   ) {

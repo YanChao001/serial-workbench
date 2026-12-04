@@ -230,6 +230,14 @@ LAN 写入故障专项运行 `cargo test --locked -p serial-workbench-host --tes
 
 独立进程故障用例等 B 的写入已下发、范围仍未知时终止该测试进程。B 使用原配置重启后，A 查询到原操作为 `unknown`，保留 `[0, 5)`、原请求和调用者。旧 Host 代次的请求被拒绝，新实例零后端打开和零写入。两项场景均已在 Windows 本机运行，适用平台复验随 LAN-01 里程碑取证。
 
+### LAN 文件发送
+
+Windows Host 专项运行 `cargo test --locked -p serial-workbench-host --test session_tx lan_file_handoff -- --test-threads=1`。两端经实际 TLS 连接。只读配对、直接本机 IPC 和其他 Host 目标的上传均被拒绝。暂停或撤权前只存在临时上传时，后续分块和旧上传编号无法继续使用。有效连接封存五字节并发送区间 `[1, 4)`，B 的传输端只收到 `02 03 04`。写入接纳后断开 B 的监听，重连以原请求上下文查询到同一操作和三字节回执，未发生第二次写入。
+
+Windows 桌面桥接运行 `cargo test --locked -p serial-workbench --lib desktop_lan_switch_uses_remote_business_and_local_management -- --test-threads=1`。A 的桌面原生服务读取 65,553 字节的本机文件，通过两个上传分块交接给 B。测试拒绝用另一窗口、另一连接代次或同一票据重领文件。B 的原操作终态为成功，Raw TX 逐字节等于来源文件，未知字节为零。前端定向测试核对取消选择和会话切换后不提交。
+
+Windows 里程碑复用原生双 Host 桌面场景。在 A 的已授权共享会话点击「发送文件」，先取消系统选择并核对 B 的接纳和未知字节计数，再通过同一选择器打开中文文件名的样本。B 的接纳数只增加样本字节数，A 读到回显，选择器回焦。该场景在隔离 Windows CI 中保存截图和回执。物理双机用同一入口复验实际串口。
+
 ### 本机接管
 
 桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。

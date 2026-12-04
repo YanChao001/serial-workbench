@@ -90,6 +90,26 @@ export const commands = {
       } | null,
       HostError_Serialize
     >(__TAURI_INVOKE("claim_transfer_drop", { generation, ticket })),
+  chooseLanTransferSource: (generation: U64, target: Target_Deserialize) =>
+    typedError<
+      {
+        ticket: U64;
+        length: U64;
+      } | null,
+      HostError_Serialize
+    >(__TAURI_INVOKE("choose_lan_transfer_source", { generation, target })),
+  sendLanTransferSource: (
+    generation: U64,
+    ticket: U64,
+    writeWaitMs: DurationMs,
+  ) =>
+    typedError<Operation_Serialize, HostError_Serialize>(
+      __TAURI_INVOKE("send_lan_transfer_source", {
+        generation,
+        ticket,
+        writeWaitMs,
+      }),
+    ),
   mediaResolve: (reference: ObjectRef_Deserialize, generation: U64) =>
     typedError<MediaResolution, HostError_Serialize>(
       __TAURI_INVOKE("media_resolve", { reference, generation }),
@@ -3943,6 +3963,11 @@ export type LanShare_Serialize = {
   access: LanShareAccess;
   captureRevision?: U64;
   recording?: boolean;
+};
+
+export type LanTransferSource = {
+  ticket: U64;
+  length: U64;
 };
 
 export type Language = "zh" | "en";

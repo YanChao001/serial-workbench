@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { $, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
 import { queryArgs } from "../cli-query.mjs";
@@ -20,7 +21,12 @@ import {
   sibling,
   waitForEcho,
 } from "./lan.mjs";
-import { byText, click, dialogButton } from "./reference-plugin.mjs";
+import {
+  byText,
+  click,
+  dialogButton,
+  selectWindowsFile,
+} from "./reference-plugin.mjs";
 import { openVirtual } from "./workbench.mjs";
 
 async function connectionDialog() {
@@ -28,6 +34,44 @@ async function connectionDialog() {
   await browser.keys(Key.ArrowDown);
   await click(byText("*[@role='menuitem']", "LAN connection"));
   return $("[role='dialog']");
+}
+
+async function sendFileWithNativePicker(session) {
+  const button = $("button[aria-label='Send file']:has(svg.lucide-file-up)");
+  const text = "LAN file from the caller desktop";
+  const path = join(process.env.STARTER_E2E_DATA_ROOT, "发送样本.txt");
+  await writeFile(path, text, { flag: "wx" });
+  const metrics = queryArgs(
+    "session.metrics",
+    await paramsFile(session),
+    await paramsFile({}),
+  );
+  async function readMetrics() {
+    const { value } = await cli(ownerProfile, ...metrics);
+    return value;
+  }
+  const before = await readMetrics();
+  const cancelled = await selectWindowsFile(button, "Cancel", "");
+  await button.waitForEnabled();
+  const afterCancel = await readMetrics();
+  assert.equal(afterCancel.txAcceptedBytes, before.txAcceptedBytes);
+  assert.equal(afterCancel.txUnknownBytes, before.txUnknownBytes);
+  const opened = await selectWindowsFile(button, "Open", path);
+  assert.equal(opened.owner, cancelled.owner);
+  await waitForEcho(text);
+  const bytes = Buffer.byteLength(text);
+  const expected = BigInt(before.txAcceptedBytes) + BigInt(bytes);
+  await browser.waitUntil(
+    async () => {
+      const afterSend = await readMetrics();
+      assert.equal(afterSend.txUnknownBytes, before.txUnknownBytes);
+      assert.ok(BigInt(afterSend.txAcceptedBytes) <= expected);
+      return BigInt(afterSend.txAcceptedBytes) === expected;
+    },
+    { timeoutMsg: "The owner did not settle the exact LAN file byte count" },
+  );
+  await browser.saveScreenshot(evidence("shared-file-sent.png"));
+  return { bytes, sessionId: session.sessionId, cancelled, opened };
 }
 
 /* global describe, it */
@@ -65,6 +109,10 @@ describe("LAN on the desktop using the shared serial port", () => {
     await waitForEcho("LAN from the caller desktop");
     await browser.saveScreenshot(evidence("shared-workbench.png"));
     await sendDraft().setValue("");
+    const nativeFileSend =
+      process.env.SWB_E2E_WINDOWS_NATIVE_PICKERS === "1"
+        ? await sendFileWithNativePicker(session)
+        : undefined;
 
     const readOwnerSession = queryArgs(
       "session.get",
@@ -167,6 +215,7 @@ describe("LAN on the desktop using the shared serial port", () => {
           ownerGeneration: remote.generation,
           callerGeneration: returned.generation,
           echoedFromDesktop: true,
+          nativeFileSend,
           followedAssistantOperation: configured.operationId,
           baudRate: configuredAt,
           followedAfterLeavingDraft: true,

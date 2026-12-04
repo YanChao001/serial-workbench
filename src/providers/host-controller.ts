@@ -62,6 +62,8 @@ import {
   hostSendConfirmedCredential,
   hostScriptDebug,
   chooseFileResource,
+  chooseLanTransferSource,
+  sendLanTransferSource,
   claimTransferDrop,
   hostApplyDocumentIntent,
   hostOpenCommandLibrary,
@@ -115,6 +117,10 @@ type HostUserActions = {
   sendConfirmedCredential?: typeof hostSendConfirmedCredential;
   scriptDebug?: typeof hostScriptDebug;
   chooseFile: typeof chooseFileResource;
+  lanFileTransfer?: {
+    choose: typeof chooseLanTransferSource;
+    send: typeof sendLanTransferSource;
+  };
   claimDrop?: typeof claimTransferDrop;
   applyDocumentIntent: typeof hostApplyDocumentIntent;
   openCommandLibrary?: typeof hostOpenCommandLibrary;
@@ -146,6 +152,10 @@ export function createHostWorkspace(
     sendConfirmedCredential: hostSendConfirmedCredential,
     scriptDebug: hostScriptDebug,
     chooseFile: chooseFileResource,
+    lanFileTransfer: {
+      choose: chooseLanTransferSource,
+      send: sendLanTransferSource,
+    },
     claimDrop: claimTransferDrop,
     applyDocumentIntent: hostApplyDocumentIntent,
     openCommandLibrary: hostOpenCommandLibrary,
@@ -1601,6 +1611,47 @@ export function createHostWorkspace(
       .catch(() => {});
     return waitForHost(pending, waiting);
   }
+  const nativeLanTransfer = connection.lanRoute
+    ? userActions?.lanFileTransfer
+    : undefined;
+  const lanFileTransfer: HostContextValue["lanFileTransfer"] = nativeLanTransfer
+    ? {
+        choose(target, signal) {
+          const waiting = signal
+            ? AbortSignal.any([signal, lifetime.signal])
+            : lifetime.signal;
+          waiting.throwIfAborted();
+          return waitForHost(
+            nativeLanTransfer.choose(connection.generation, target),
+            waiting,
+          );
+        },
+        send(ticket, writeWaitMs, signal) {
+          const waiting = signal
+            ? AbortSignal.any([signal, lifetime.signal])
+            : lifetime.signal;
+          waiting.throwIfAborted();
+          const pending = nativeLanTransfer
+            .send(connection.generation, ticket, writeWaitMs)
+            .then(
+              (operation) => {
+                if (!lifetime.signal.aborted) updateOperation(operation);
+                return operation;
+              },
+              (error: unknown) => {
+                if (
+                  !lifetime.signal.aborted &&
+                  error instanceof HostRequestError &&
+                  error.code === "PERMISSION_DENIED"
+                )
+                  invalidateActions();
+                throw error;
+              },
+            );
+          return waitForHost(pending, waiting);
+        },
+      }
+    : undefined;
   const claimDrop = connection.lanRoute ? undefined : userActions?.claimDrop;
   const pickDroppedFile: HostContextValue["pickDroppedFile"] = claimDrop
     ? (drop, signal) => {
@@ -2450,6 +2501,7 @@ export function createHostWorkspace(
     operationInput,
     readOperationSummary,
     pickFile,
+    lanFileTransfer,
     pickDroppedFile,
     trustedConnect,
     connectionSequenceIntent,

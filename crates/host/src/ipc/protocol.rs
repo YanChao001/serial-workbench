@@ -107,7 +107,15 @@ pub(super) fn validate_request(
             if context.browser_upload.is_none() {
                 return Err(HostError::new(
                     "PERMISSION_DENIED",
-                    "File handoff requires a paired browser Control connection",
+                    "File handoff requires a paired Control connection",
+                ));
+            }
+            if matches!(params, BrowserFileHandoffParams::SubmitSequence { .. })
+                && context.browser_stopped.is_none()
+            {
+                return Err(HostError::new(
+                    "PERMISSION_DENIED",
+                    "Sequence file handoff requires a paired browser Control connection",
                 ));
             }
             let call = match params {

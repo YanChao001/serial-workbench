@@ -3,7 +3,11 @@ use crate::support::{self, Gate, ManualClock, Probe, Profile, WriteStep, id};
 use serde_json::{Value, json};
 use serial_workbench_client::HostClient;
 use serial_workbench_core::*;
-use serial_workbench_host::{Host, ipc::HostServer, lan::LanShareAccess};
+use serial_workbench_host::{
+    Host,
+    ipc::HostServer,
+    lan::{LanShare, LanShareAccess},
+};
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
@@ -89,15 +93,8 @@ async fn scripted_host(server: &HostServer, probe: Arc<Probe>) -> Host {
     .unwrap()
 }
 
-fn tx_call(client: &HostClient, session: Target) -> Call {
-    let request = query(
-        client,
-        "session.tx",
-        session,
-        json!({
-            "bytesBase64": "AQIDBAU=", "writeWaitMs": "1000",
-        }),
-    );
+fn action_call(client: &HostClient, action: &str, target: Target, params: Value) -> Call {
+    let request = query(client, action, target, params);
     Call {
         protocol_version: request.protocol_version,
         host_id: request.host_id,
@@ -114,6 +111,224 @@ fn tx_call(client: &HostClient, session: Target) -> Call {
         expected_revision: None,
         lease_id: None,
     }
+}
+
+fn tx_call(client: &HostClient, session: Target) -> Call {
+    action_call(
+        client,
+        "session.tx",
+        session,
+        json!({
+            "bytesBase64":"AQIDBAU=", "writeWaitMs":"1000",
+        }),
+    )
+}
+
+async fn handoff(client: &HostClient, params: BrowserFileHandoffParams) -> RpcReply {
+    client
+        .request(RpcRequest::BrowserFileHandoff(params))
+        .await
+        .unwrap()
+}
+
+async fn progress(
+    client: &HostClient,
+    params: BrowserFileHandoffParams,
+) -> BrowserFileHandoffProgress {
+    let RpcResult::BrowserFileHandoff(progress) = success(handoff(client, params).await) else {
+        panic!("Expected file handoff progress");
+    };
+    progress
+}
+
+#[tokio::test]
+async fn lan_file_handoff_sends_one_range_and_discards_unsubmitted_uploads() {
+    let owner_profile = Profile::isolated("lan-file-owner-");
+    let caller_profile = Profile::isolated("lan-file-caller-");
+    let owner_server = HostServer::bind(owner_profile.path()).await.unwrap();
+    let probe = Arc::new(Probe::default());
+    let owner = scripted_host(&owner_server, probe.clone()).await;
+    let session = open_virtual_echo(&owner, owner_server.identity().host_id.clone()).await;
+    let owner_task = serve(owner_server, owner);
+    let owner_operator = operator(owner_profile.path()).await;
+    let (remote, caller_task, address) = paired_mcp(
+        &owner_operator,
+        caller_profile.path(),
+        &session,
+        LanShareAccess::ReadOnly,
+    )
+    .await;
+    let begin = BrowserFileHandoffParams::Begin {
+        target: session.clone(),
+        length: 5.into(),
+    };
+    for client in [&remote, &owner_operator] {
+        let denied = handoff(client, begin.clone()).await;
+        assert!(
+            matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED")
+        );
+    }
+    let peer = manage(&owner_operator, LanAccessParams::Status {})
+        .await
+        .peers
+        .remove(0)
+        .peer;
+    let shared = LanAccessParams::SetShares {
+        peer: peer.clone(),
+        shares: vec![LanShare {
+            target: session.clone(),
+            access: LanShareAccess::Operate,
+            capture_revision: None,
+            recording: false,
+        }],
+    };
+    manage(&owner_operator, shared.clone()).await;
+    let foreign = handoff(
+        &remote,
+        BrowserFileHandoffParams::Begin {
+            target: Target {
+                host_id: id("foreign-owner"),
+                ..session.clone()
+            },
+            length: 5.into(),
+        },
+    )
+    .await;
+    assert!(
+        matches!(&foreign, RpcReply::Failure { error, .. } if error.code == "HOST_ID_MISMATCH"),
+        "{foreign:?}"
+    );
+
+    let revoked = progress(&remote, begin.clone()).await;
+    manage(
+        &owner_operator,
+        LanAccessParams::SetShares {
+            peer,
+            shares: Vec::new(),
+        },
+    )
+    .await;
+    let append = handoff(
+        &remote,
+        BrowserFileHandoffParams::Append {
+            upload_id: revoked.upload_id,
+            offset: 0.into(),
+            bytes_base64: Bytes::try_from("AQI=").unwrap(),
+        },
+    )
+    .await;
+    assert!(matches!(append, RpcReply::Failure { .. }));
+    manage(&owner_operator, shared).await;
+
+    let dropped = progress(&remote, begin.clone()).await;
+    assert_eq!(dropped.received_bytes, 0.into());
+    manage(&owner_operator, LanAccessParams::Disable {}).await;
+    timeout(Duration::from_secs(5), remote.wait_for_disconnect())
+        .await
+        .unwrap();
+    assert_eq!(enable(&owner_operator, &address).await, address);
+    let remote = remote.reconnect().await.unwrap();
+    let old = handoff(
+        &remote,
+        BrowserFileHandoffParams::Seal {
+            upload_id: dropped.upload_id.clone(),
+        },
+    )
+    .await;
+    assert!(matches!(old, RpcReply::Failure { .. }));
+
+    let started = progress(&remote, begin).await;
+    assert_ne!(started.upload_id, dropped.upload_id);
+    let upload_id = started.upload_id;
+    for (offset, data, received) in [(0u64, "AQI=", 2u64), (2, "AwQF", 5)] {
+        let appended = progress(
+            &remote,
+            BrowserFileHandoffParams::Append {
+                upload_id: upload_id.clone(),
+                offset: offset.into(),
+                bytes_base64: Bytes::try_from(data).unwrap(),
+            },
+        )
+        .await;
+        assert_eq!(appended.received_bytes, received.into());
+        assert_eq!(appended.upload_id, upload_id);
+    }
+    let sealed = progress(
+        &remote,
+        BrowserFileHandoffParams::Seal {
+            upload_id: upload_id.clone(),
+        },
+    )
+    .await;
+    assert_eq!(sealed.received_bytes, 5.into());
+    assert!(sealed.sealed_fingerprint.is_some());
+    let source_ref = ObjectRef {
+        host_id: session.host_id.clone(),
+        kind: ResourceKind::try_from("file").unwrap(),
+        id: upload_id.clone(),
+        revision: Some(1.into()),
+    };
+    let call = action_call(
+        &remote,
+        "transfer.file",
+        session.clone(),
+        json!({
+            "sourceRef":source_ref,"offset":"1","length":"3","chunkBytes":"4096",
+            "bytesPerSecond":"1048576","interChunkMs":"0","writeWaitMs":"1000",
+        }),
+    );
+    let gate = Arc::new(Gate::default());
+    probe.steps.lock().unwrap().push_back(WriteStep {
+        accepted: 3,
+        unknown: false,
+        gate: Some(gate.clone()),
+        advance_ms: 0,
+    });
+    let submit = BrowserFileHandoffParams::Submit {
+        upload_id,
+        call: Box::new(call),
+    };
+    let RpcResult::Operation(accepted) = success(handoff(&remote, submit.clone()).await) else {
+        panic!("Expected accepted LAN file transfer");
+    };
+    gate.entered().await;
+    manage(&owner_operator, LanAccessParams::Disable {}).await;
+    timeout(Duration::from_secs(5), remote.wait_for_disconnect())
+        .await
+        .unwrap();
+    gate.release();
+    assert_eq!(enable(&owner_operator, &address).await, address);
+    let reconnected = remote.reconnect().await.unwrap();
+    let finished = timeout(Duration::from_secs(5), async {
+        loop {
+            let current = operation(&reconnected, &accepted.operation).await;
+            if current.state.is_terminal() {
+                break current;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(finished.state, OperationState::Succeeded, "{finished:?}");
+    assert_eq!(finished.execution_host_id, session.host_id);
+    let Some(ActionResult::FileTransfer(result)) = &finished.result else {
+        panic!("Missing file transfer receipt");
+    };
+    assert_eq!(result.accepted, 3.into());
+    let RpcResult::Operation(retry) = success(handoff(&reconnected, submit).await) else {
+        panic!("Expected original LAN file transfer");
+    };
+    assert_eq!(retry.operation, finished);
+
+    drop(reconnected);
+    drop(remote);
+    drop(owner_operator);
+    stop(caller_task).await;
+    stop(owner_task).await;
+    let writes = probe.writes.lock().unwrap();
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0].1, [2, 3, 4]);
 }
 
 #[tokio::test]

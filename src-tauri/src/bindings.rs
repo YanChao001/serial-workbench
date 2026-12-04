@@ -17,6 +17,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             crate::file_commands::host_save_chart_svg,
             file_resource_commands::choose_file_resource,
             crate::transfer_drop::claim_transfer_drop,
+            crate::lan_file_commands::choose_lan_transfer_source,
+            crate::lan_file_commands::send_lan_transfer_source,
             media_protocol::media_resolve,
             media_protocol::media_release,
             commands::client_state_read,

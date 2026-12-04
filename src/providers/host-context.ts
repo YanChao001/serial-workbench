@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { HostConnection } from "@/lib/host-client";
+import type { LanTransferSource } from "@/lib/generated/bindings";
 import type {
   BrowserFileProgress,
   BrowserSequenceDraft,
@@ -228,6 +229,17 @@ export type HostContextValue = {
     signal?: AbortSignal,
     selectedSessionId?: string,
   ): Promise<SelectedFileResource | null>;
+  lanFileTransfer?: {
+    choose(
+      target: Target,
+      signal?: AbortSignal,
+    ): Promise<LanTransferSource | null>;
+    send(
+      ticket: LanTransferSource["ticket"],
+      writeWaitMs: FileTransferParams["writeWaitMs"],
+      signal?: AbortSignal,
+    ): Promise<Operation>;
+  };
   pickDroppedFile?(
     drop: TransferDrop,
     signal?: AbortSignal,

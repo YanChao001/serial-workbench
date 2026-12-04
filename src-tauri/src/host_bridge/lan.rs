@@ -374,6 +374,11 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         }).await.unwrap();
+        assert!(matches!(
+            bridge.lan_attachment_at_generation("main", initial.generation).await,
+            Err(error) if error.code == "PERMISSION_DENIED"
+        ));
+        assert_lan_file_transfer(&bridge, instance, &remote, &session, directory.path()).await;
         bridge
             .business_connection("main", remote.generation)
             .await
@@ -415,5 +420,107 @@ mod tests {
                 .unwrap()
                 .unwrap();
         }
+    }
+
+    async fn assert_lan_file_transfer(
+        bridge: &DesktopHostBridge,
+        instance: u64,
+        remote: &DesktopAttachment,
+        target: &Target,
+        directory: &Path,
+    ) {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let bytes: Vec<u8> = (0..65_553).map(|index| (index % 251) as u8).collect();
+        let path = directory.join("selected-operator-file.bin");
+        std::fs::write(&path, &bytes).unwrap();
+        let accepted = crate::lan_file_commands::submit_selected_fixture(
+            bridge,
+            instance,
+            remote.generation,
+            target.clone(),
+            &path,
+        )
+        .await
+        .unwrap();
+        assert_eq!(accepted.execution_host_id, target.host_id);
+        assert_eq!(accepted.actor_id, remote.attachment.actor_id);
+        assert_eq!(accepted.reveal_target.session_id, target.session_id);
+        let settled = timeout(Duration::from_secs(10), async {
+            loop {
+                let mut read = query(
+                    &remote.attachment,
+                    "operation.get",
+                    serde_json::json!({"operationId": accepted.operation_id}),
+                    super::super::local_request_id().unwrap().as_str(),
+                );
+                read.target.kind = ResourceKind::try_from("operation").unwrap();
+                read.target.id = accepted.operation_id.clone();
+                let reply = bridge
+                    .request_for_generation(
+                        "main",
+                        remote.generation,
+                        RpcRequest::OperationGet(read),
+                    )
+                    .await
+                    .unwrap();
+                let RpcReply::Success { result, .. } = reply else {
+                    panic!("{reply:?}");
+                };
+                let RpcResult::Operation(result) = *result else {
+                    panic!("{result:?}");
+                };
+                if result.operation.state.is_terminal() {
+                    break result.operation;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
+        let Some(ActionResult::FileTransfer(receipt)) = settled.result else {
+            panic!("{settled:?}");
+        };
+        assert_eq!(receipt.accepted.get(), bytes.len() as u64);
+        assert_eq!(receipt.unknown.get(), 0);
+        let mut received = Vec::with_capacity(bytes.len());
+        let mut next = U64::from(1);
+        loop {
+            let mut raw = query(
+                &remote.attachment,
+                "stream.read",
+                serde_json::json!({
+                    "sessionId": target.id, "sessionEpoch": target.session_epoch,
+                    "startEventSeq": next, "maxEvents": "100", "maxBytes": "262144",
+                }),
+                super::super::local_request_id().unwrap().as_str(),
+            );
+            raw.target = target.clone();
+            let reply = bridge
+                .raw_request_for_generation("main", remote.generation, RpcRequest::Query(raw))
+                .await
+                .unwrap();
+            let RpcReply::Success { result, .. } = reply else {
+                panic!("{reply:?}");
+            };
+            let RpcResult::Query(QueryResult::StreamRead(result)) = *result else {
+                panic!("{result:?}");
+            };
+            for event in result.events {
+                if let RawPayload::Tx(tx) = event.payload
+                    && tx.operation_id == accepted.operation_id
+                {
+                    STANDARD
+                        .decode_vec(tx.bytes_base64.as_str(), &mut received)
+                        .unwrap();
+                }
+            }
+            if !result.has_more {
+                break;
+            }
+            assert!(result.next_event_seq.get() > next.get());
+            next = result.next_event_seq;
+        }
+        assert_eq!(received, bytes);
     }
 }

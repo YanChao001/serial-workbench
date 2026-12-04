@@ -47,7 +47,13 @@ struct Listener {
     admission: Arc<LanAdmission>,
     requested: SocketAddr,
     address: SocketAddr,
-    lifetime: watch::Sender<()>,
+    stopped: watch::Sender<bool>,
+}
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        self.stopped.send_replace(true);
+    }
 }
 
 pub(super) struct LanAccess {
@@ -65,7 +71,7 @@ impl LanAccess {
 
     pub(super) async fn accept(
         &self,
-    ) -> io::Result<(TcpStream, Arc<LanAdmission>, watch::Receiver<()>)> {
+    ) -> io::Result<(TcpStream, Arc<LanAdmission>, watch::Receiver<bool>)> {
         let Some(listener) = &self.listener else {
             return pending().await;
         };
@@ -73,7 +79,7 @@ impl LanAccess {
         Ok((
             stream,
             listener.admission.clone(),
-            listener.lifetime.subscribe(),
+            listener.stopped.subscribe(),
         ))
     }
 
@@ -110,7 +116,7 @@ impl LanAccess {
                         requested,
                         address,
                         admission: Arc::new(admission),
-                        lifetime: watch::channel(()).0,
+                        stopped: watch::channel(false).0,
                     });
                 }
             }

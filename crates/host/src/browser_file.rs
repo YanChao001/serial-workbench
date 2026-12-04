@@ -169,7 +169,7 @@ impl BrowserUploadSlot {
         // 仅在数据库提交时持有这两个守卫。等待数据库不会延迟关闭。
         let _commit = self.admission.lock().map_err(|_| busy())?;
         let listener = context
-            .browser_stopped
+            .file_handoff_stopped
             .as_ref()
             .ok_or_else(denied)?
             .borrow();
@@ -738,7 +738,7 @@ impl Host {
         target: &Target,
         previous: Option<&GrantStamp>,
     ) -> HostResult<GrantStamp> {
-        let listener = context.browser_stopped.as_ref().ok_or_else(denied)?;
+        let listener = context.file_handoff_stopped.as_ref().ok_or_else(denied)?;
         if *listener.borrow() || context.is_closed() {
             return Err(closed());
         }
@@ -749,7 +749,7 @@ impl Host {
         if session.state != SessionState::Open || session.read_only {
             return Err(HostError::new(
                 "SESSION_NOT_OPEN",
-                "Browser file handoff requires a writable open session",
+                "File handoff requires a writable open session",
             ));
         }
         if let Some(stamp) = previous {
@@ -771,7 +771,7 @@ impl Host {
     ) {
         let auth = &self.inner.auth;
         let mut grants_changed = auth.subscribe_changes();
-        let Some(mut listener) = context.browser_stopped.clone() else {
+        let Some(mut listener) = context.file_handoff_stopped.clone() else {
             return;
         };
         loop {
@@ -819,12 +819,12 @@ impl Host {
 fn denied() -> HostError {
     HostError::new(
         "PERMISSION_DENIED",
-        "File handoff requires a paired browser Control connection",
+        "File handoff requires a paired Control connection",
     )
 }
 
 fn closed() -> HostError {
-    HostError::new("CLIENT_CLOSED", "Browser file handoff is closed")
+    HostError::new("CLIENT_CLOSED", "File handoff is closed")
 }
 
 fn missing() -> HostError {
@@ -949,7 +949,7 @@ mod tests {
             let (mut context, keep_open) =
                 crate::ipc::test_context(actor.clone(), Id::try_from("browser").unwrap());
             let (stop, stopped) = watch::channel(false);
-            context.browser_stopped = Some(stopped);
+            context.file_handoff_stopped = Some(stopped);
             let slot = Arc::new(BrowserUploadSlot::default());
             let target = Target {
                 host_id: identity.host_id.clone(),

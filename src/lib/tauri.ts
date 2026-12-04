@@ -41,6 +41,7 @@ import type {
   DesktopAttachment,
   DeliveryStream,
   NodeViewPresentation,
+  LanTransferSource,
   TransferDrop,
   ShortcutBinding,
   GlobalSendBinding,
@@ -152,6 +153,24 @@ export function chooseFileResource(
     commands.chooseFileResource(role, generation, captureNameHint ?? null),
   );
 }
+export function chooseLanTransferSource(
+  generation: U64,
+  target: Target,
+): Promise<LanTransferSource | null> {
+  return callHost((commands) =>
+    commands.chooseLanTransferSource(generation, target),
+  );
+}
+export function sendLanTransferSource(
+  generation: U64,
+  ticket: U64,
+  writeWaitMs: U64,
+): Promise<Operation> {
+  return callHost((commands) =>
+    commands.sendLanTransferSource(generation, ticket, writeWaitMs),
+  );
+}
+
 export function claimTransferDrop(
   generation: U64,
   ticket: U64,
