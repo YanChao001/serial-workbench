@@ -238,6 +238,8 @@ Windows 桌面桥接运行 `cargo test --locked -p serial-workbench --lib deskto
 
 Windows 里程碑复用原生双 Host 桌面场景。在 A 的已授权共享会话点击「发送文件」，先取消系统选择并核对 B 的接纳和未知字节计数，再通过同一选择器打开中文文件名的样本。B 的接纳数只增加样本字节数，A 读到回显，选择器回焦。该场景在隔离 Windows CI 中保存截图和回执。物理双机用同一入口复验实际串口。
 
+Windows 上使用已明确授权的 TX/RX 短接端口，通过 `SWB_TEST_LAN_FILE_COM` 指定端口，再运行 `cargo test --locked -p serial-workbench --lib desktop_lan_file_approved_com_loopback -- --ignored --nocapture --test-threads=1`。两份独立 profile 经 TLS 连接，只有 B 打开串口。COM5（CH340）在 115200 8N1、无流控条件下，两次均接纳 513 字节并逐字节回读 513 字节，未知为零。来源文件 SHA-256 为 `c2525d534358baf2020a2560015aa2adbd23d94eeec6455c24092aafdd8cf1b5`。本机复查收据在 `.cache/lan-file-com5-20261204-085353/com5-receipt.json`，产品候选为 `74f8e0b`，收据同时保留测试源码和实际测试程序的摘要。M6 的独立物理双机与正式安装继续验收。
+
 ### 本机接管
 
 桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。

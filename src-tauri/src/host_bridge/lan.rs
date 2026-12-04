@@ -157,6 +157,24 @@ mod tests {
 
     #[tokio::test]
     async fn desktop_lan_switch_uses_remote_business_and_local_management() {
+        exercise_desktop_lan(None).await;
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "requires an explicitly authorized shorted COM port"]
+    async fn desktop_lan_file_approved_com_loopback() {
+        let port = std::env::var("SWB_TEST_LAN_FILE_COM").expect("Set the approved COM port");
+        assert!(
+            port.strip_prefix("COM")
+                .and_then(|number| number.parse::<u16>().ok())
+                .is_some_and(|number| number != 0 && port == format!("COM{number}")),
+            "Expected a canonical COM port name"
+        );
+        exercise_desktop_lan(Some(&port)).await;
+    }
+
+    async fn exercise_desktop_lan(port: Option<&str>) {
         let directory = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         let local_profile = directory.path().join("local");
         let owner_profile = directory.path().join("owner");
@@ -175,10 +193,31 @@ mod tests {
         let owner_endpoint = owner_server.lan_endpoint().unwrap();
         let local_peer = local_endpoint.peer();
         let owner_peer = owner_endpoint.peer();
+        let mut configuration = SerialConfiguration::default();
+        let device_id = if let Some(port) = port {
+            let discovered = owner_host.devices().refresh().await.unwrap();
+            let mut matching = discovered.devices.into_iter().filter(|device| {
+                device.system_name == port
+                    && device.fingerprint.transport == DeviceTransportKind::Serial
+            });
+            let device = matching.next().expect("Approved COM port is absent");
+            assert!(matching.next().is_none(), "Ambiguous COM port");
+            configuration = SerialConfiguration {
+                baud_rate: PositiveU64::try_from(U64::from(115_200)).unwrap(),
+                data_bits: DataBits::Eight,
+                stop_bits: StopBits::One,
+                parity: Parity::None,
+                flow_control: FlowControl::None,
+                ..configuration
+            };
+            device.device_id
+        } else {
+            Id::try_from("virtual:echo").unwrap()
+        };
         let device = Target {
             host_id: owner_peer.host_id.clone(),
             kind: ResourceKind::try_from("device").unwrap(),
-            id: Id::try_from("virtual:echo").unwrap(),
+            id: device_id,
             session_id: None,
             session_epoch: None,
         };
@@ -188,7 +227,7 @@ mod tests {
                 &device,
                 OpenParams {
                     transport_params: None,
-                    configuration: SerialConfiguration::default(),
+                    configuration: configuration.clone(),
                     binding: None,
                 },
             )
@@ -201,6 +240,8 @@ mod tests {
             session_epoch: Some(opened.session_epoch),
             ..device
         };
+        let snapshot = owner_host.devices().snapshot(&session).await.unwrap();
+        assert_eq!(snapshot.configuration, configuration);
         local_endpoint
             .set_shares(&local_operator, owner_peer.clone(), &[])
             .unwrap();
@@ -378,7 +419,8 @@ mod tests {
             bridge.lan_attachment_at_generation("main", initial.generation).await,
             Err(error) if error.code == "PERMISSION_DENIED"
         ));
-        assert_lan_file_transfer(&bridge, instance, &remote, &session, directory.path()).await;
+        assert_lan_file_transfer(&bridge, instance, &remote, &session, directory.path(), port)
+            .await;
         bridge
             .business_connection("main", remote.generation)
             .await
@@ -428,9 +470,11 @@ mod tests {
         remote: &DesktopAttachment,
         target: &Target,
         directory: &Path,
+        port: Option<&str>,
     ) {
         use base64::{Engine as _, engine::general_purpose::STANDARD};
-        let bytes: Vec<u8> = (0..65_553).map(|index| (index % 251) as u8).collect();
+        let length = if port.is_some() { 513 } else { 65_553 };
+        let bytes: Vec<u8> = (0..length).map(|index| (index % 251) as u8).collect();
         let path = directory.join("selected-operator-file.bin");
         std::fs::write(&path, &bytes).unwrap();
         let accepted = crate::lan_file_commands::submit_selected_fixture(
@@ -483,44 +527,71 @@ mod tests {
         };
         assert_eq!(receipt.accepted.get(), bytes.len() as u64);
         assert_eq!(receipt.unknown.get(), 0);
-        let mut received = Vec::with_capacity(bytes.len());
+        let mut transmitted = Vec::with_capacity(bytes.len());
+        let mut echoed = Vec::new();
         let mut next = U64::from(1);
-        loop {
-            let mut raw = query(
-                &remote.attachment,
-                "stream.read",
-                serde_json::json!({
-                    "sessionId": target.id, "sessionEpoch": target.session_epoch,
-                    "startEventSeq": next, "maxEvents": "100", "maxBytes": "262144",
-                }),
-                super::super::local_request_id().unwrap().as_str(),
-            );
-            raw.target = target.clone();
-            let reply = bridge
-                .raw_request_for_generation("main", remote.generation, RpcRequest::Query(raw))
-                .await
-                .unwrap();
-            let RpcReply::Success { result, .. } = reply else {
-                panic!("{reply:?}");
-            };
-            let RpcResult::Query(QueryResult::StreamRead(result)) = *result else {
-                panic!("{result:?}");
-            };
-            for event in result.events {
-                if let RawPayload::Tx(tx) = event.payload
-                    && tx.operation_id == accepted.operation_id
-                {
-                    STANDARD
-                        .decode_vec(tx.bytes_base64.as_str(), &mut received)
-                        .unwrap();
+        timeout(Duration::from_secs(10), async {
+            loop {
+                let mut raw = query(
+                    &remote.attachment,
+                    "stream.read",
+                    serde_json::json!({
+                        "sessionId": target.id, "sessionEpoch": target.session_epoch,
+                        "startEventSeq": next, "maxEvents": "100", "maxBytes": "262144",
+                    }),
+                    super::super::local_request_id().unwrap().as_str(),
+                );
+                raw.target = target.clone();
+                let reply = bridge
+                    .raw_request_for_generation("main", remote.generation, RpcRequest::Query(raw))
+                    .await
+                    .unwrap();
+                let RpcReply::Success { result, .. } = reply else {
+                    panic!("{reply:?}");
+                };
+                let RpcResult::Query(QueryResult::StreamRead(result)) = *result else {
+                    panic!("{result:?}");
+                };
+                for event in result.events {
+                    match event.payload {
+                        RawPayload::Tx(tx) if tx.operation_id == accepted.operation_id => {
+                            STANDARD
+                                .decode_vec(tx.bytes_base64.as_str(), &mut transmitted)
+                                .unwrap();
+                        }
+                        RawPayload::Rx(rx) if port.is_some() => {
+                            STANDARD
+                                .decode_vec(rx.bytes_base64.as_str(), &mut echoed)
+                                .unwrap();
+                        }
+                        _ => {}
+                    }
                 }
+                if !result.has_more {
+                    if port.is_none() || echoed.len() >= bytes.len() + 5 {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                } else {
+                    assert!(result.next_event_seq.get() > next.get());
+                }
+                next = result.next_event_seq;
             }
-            if !result.has_more {
-                break;
-            }
-            assert!(result.next_event_seq.get() > next.get());
-            next = result.next_event_seq;
+        })
+        .await
+        .expect("The approved COM loopback did not return the whole file");
+        assert_eq!(transmitted, bytes);
+        if let Some(port) = port {
+            assert_eq!(&echoed[..5], &[0, 65, 13, 10, 255]);
+            assert_eq!(&echoed[5..], bytes);
+            use sha2::{Digest as _, Sha256};
+            println!(
+                "LAN file loopback {port} 115200 8N1 flow=none TX={} RX={} unknown={} sha256={:x}",
+                receipt.accepted.get(),
+                echoed.len() - 5,
+                receipt.unknown.get(),
+                Sha256::digest(&bytes)
+            );
         }
-        assert_eq!(received, bytes);
     }
 }
