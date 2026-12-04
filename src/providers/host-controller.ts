@@ -62,6 +62,10 @@ import {
   hostSendConfirmedCredential,
   hostScriptDebug,
   chooseFileResource,
+  chooseLanTransferSource,
+  readLanTransferSample,
+  releaseLanTransferSource,
+  sendLanTransferSource,
   claimTransferDrop,
   hostApplyDocumentIntent,
   hostOpenCommandLibrary,
@@ -115,6 +119,12 @@ type HostUserActions = {
   sendConfirmedCredential?: typeof hostSendConfirmedCredential;
   scriptDebug?: typeof hostScriptDebug;
   chooseFile: typeof chooseFileResource;
+  lanFileTransfer?: {
+    choose: typeof chooseLanTransferSource;
+    readSample: typeof readLanTransferSample;
+    release: typeof releaseLanTransferSource;
+    send: typeof sendLanTransferSource;
+  };
   claimDrop?: typeof claimTransferDrop;
   applyDocumentIntent: typeof hostApplyDocumentIntent;
   openCommandLibrary?: typeof hostOpenCommandLibrary;
@@ -137,7 +147,7 @@ function isSessionActivity({ scopeId, target }: StateScopeRef) {
 }
 export function createHostWorkspace(
   connection: HostConnection,
-  userActions: HostUserActions | null = {
+  nativeUserActions: HostUserActions | null = {
     connectDevice: hostConnectDevice,
     connectionSequenceIntent: hostConnectionSequenceIntent,
     runConfirmedScript: hostRunConfirmedScript,
@@ -146,6 +156,12 @@ export function createHostWorkspace(
     sendConfirmedCredential: hostSendConfirmedCredential,
     scriptDebug: hostScriptDebug,
     chooseFile: chooseFileResource,
+    lanFileTransfer: {
+      choose: chooseLanTransferSource,
+      readSample: readLanTransferSample,
+      release: releaseLanTransferSource,
+      send: sendLanTransferSource,
+    },
     claimDrop: claimTransferDrop,
     applyDocumentIntent: hostApplyDocumentIntent,
     openCommandLibrary: hostOpenCommandLibrary,
@@ -153,6 +169,8 @@ export function createHostWorkspace(
     decideBrowserTakeover: hostDecideBrowserTakeover,
   },
 ) {
+  const userActions =
+    connection.browser || connection.lanRoute ? null : nativeUserActions;
   const lifetime = new AbortController();
   const listeners = new Set<() => void>();
   const pendingOpens = new Map<string, Promise<SessionSnapshot>>();
@@ -1601,6 +1619,83 @@ export function createHostWorkspace(
       .catch(() => {});
     return waitForHost(pending, waiting);
   }
+  const nativeLanTransfer =
+    connection.lanRoute && !connection.browser
+      ? nativeUserActions?.lanFileTransfer
+      : undefined;
+  const lanFileTransfer: HostContextValue["lanFileTransfer"] = nativeLanTransfer
+    ? {
+        choose(target, signal) {
+          const waiting = signal
+            ? AbortSignal.any([signal, lifetime.signal])
+            : lifetime.signal;
+          waiting.throwIfAborted();
+          const pending = nativeLanTransfer
+            .choose(connection.generation, target)
+            .then(async (source) => {
+              if (source && waiting.aborted) {
+                await nativeLanTransfer
+                  .release(connection.generation, source.ticket)
+                  .catch(() => {});
+                return null;
+              }
+              return source;
+            });
+          return waitForHost(pending, waiting);
+        },
+        readSample(ticket, offset, length) {
+          lifetime.signal.throwIfAborted();
+          return waitForHost(
+            nativeLanTransfer.readSample(
+              connection.generation,
+              ticket,
+              offset,
+              length,
+            ),
+            lifetime.signal,
+          );
+        },
+        release(ticket) {
+          return nativeLanTransfer.release(connection.generation, ticket);
+        },
+        send(ticket, options, signal, expectedRevision) {
+          const waiting = signal
+            ? AbortSignal.any([signal, lifetime.signal])
+            : lifetime.signal;
+          waiting.throwIfAborted();
+          const pending = nativeLanTransfer
+            .send(connection.generation, ticket, options, expectedRevision)
+            .then(
+              (operation) => {
+                if (!lifetime.signal.aborted) {
+                  updateOperation(operation);
+                  // LAN exposes the admitted operation by ID, without Host-wide history.
+                  // Keep watching after the initiating surface has stopped waiting.
+                  void waitForOperation(
+                    operation,
+                    undefined,
+                    "terminal",
+                    250,
+                  ).catch((error: unknown) => {
+                    if (!lifetime.signal.aborted) report(error);
+                  });
+                }
+                return operation;
+              },
+              (error: unknown) => {
+                if (
+                  !lifetime.signal.aborted &&
+                  error instanceof HostRequestError &&
+                  error.code === "PERMISSION_DENIED"
+                )
+                  invalidateActions();
+                throw error;
+              },
+            );
+          return waitForHost(pending, waiting);
+        },
+      }
+    : undefined;
   const claimDrop = connection.lanRoute ? undefined : userActions?.claimDrop;
   const pickDroppedFile: HostContextValue["pickDroppedFile"] = claimDrop
     ? (drop, signal) => {
@@ -2450,6 +2545,7 @@ export function createHostWorkspace(
     operationInput,
     readOperationSummary,
     pickFile,
+    lanFileTransfer,
     pickDroppedFile,
     trustedConnect,
     connectionSequenceIntent,

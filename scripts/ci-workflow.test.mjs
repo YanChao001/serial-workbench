@@ -366,7 +366,7 @@ test("Windows gates real Chromium file transfer, experiments and held sends with
   assert.doesNotMatch(rust, /artifacts\/paired-workbench/);
 });
 
-test("all four Rust targets retain LOG-01 and SESS-06 evidence", () => {
+test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
   const rust = job("rust");
   const step = (id) => {
     const body = rust.split(`id: ${id}\n`)[1]?.split("\n      - name:")[0];
@@ -375,6 +375,7 @@ test("all four Rust targets retain LOG-01 and SESS-06 evidence", () => {
   };
   const recording = step("mapped-capture");
   assert.match(recording, /steps\.core-workbench-build\.outcome == 'success'/);
+  assert.match(recording, /steps\.node-runtime\.outcome == 'success'/);
   assert.doesNotMatch(recording, /runner\.os/);
   assert.match(recording, /SWB_NODE_RUNTIME_TEST_ROOT: [^\n]+matrix\.target/);
   assert.match(
@@ -404,6 +405,45 @@ test("all four Rust targets retain LOG-01 and SESS-06 evidence", () => {
   assert.match(
     rust,
     /name: session-crash-workbench-\$\{\{ matrix\.target \}\}/,
+  );
+
+  const unitTests = rust
+    .split("- name: 单元测试\n")[1]
+    ?.split("\n      - name:")[0];
+  assert.ok(unitTests);
+  assert.match(
+    unitTests,
+    /export SWB_TEST_LAN_REPLAY_RECEIPT="\$output\/host-receipt\.json"\n\s+cargo test --locked --workspace --no-fail-fast/,
+  );
+  const lanReplay = step("lan-replay-workbench");
+  assert.doesNotMatch(lanReplay, /runner\.os/);
+  assert.match(
+    lanReplay,
+    /test -s "\$SWB_TEST_LAN_REPLAY_RECEIPT"[\s\S]*?pnpm test:browser e2e\/browser\/lan-access\.spec\.ts/,
+  );
+  assert.match(
+    lanReplay,
+    /local and LAN replays plot the same sealed recording/,
+  );
+  assert.match(lanReplay, /sealed-replay-parity\.json/);
+  // Preserve completed LAN evidence before slower runtime test stages.
+  const stages = [
+    "id: lan-route-recovery",
+    "id: core-workbench-build",
+    "id: lan-replay-workbench",
+    "name: lan-core-",
+    "id: node-runtime",
+  ];
+  const positions = stages.map((stage) => rust.indexOf(stage));
+  assert.ok(
+    positions.every(
+      (position, index) =>
+        position >= 0 && (index === 0 || position > positions[index - 1]),
+    ),
+  );
+  assert.match(
+    rust,
+    /name: lan-core-\$\{\{ matrix\.target \}\}\n\s+path: artifacts\/lan-replay\//,
   );
 
   assert.match(job("desktop-e2e"), /session_crash: true/);
@@ -461,7 +501,7 @@ test("all native Rust targets exercise CLI-owned Host and batched replay", () =>
 
 test("all native Rust targets run LAN recovery with fresh isolated profiles", () => {
   const step = job("rust")
-    .split("- name: 验证双栈 LAN 停用与恢复\n")[1]
+    .split("id: lan-route-recovery\n")[1]
     ?.split("\n      - name:")[0];
   assert.ok(step);
   assert.doesNotMatch(step, /\bif:/);
@@ -475,6 +515,14 @@ test("all native Rust targets run LAN recovery with fresh isolated profiles", ()
     /"\$binaries\/serial-workbench-cli\$suffix" "\$binaries\/serial-workbench-mcp\$suffix"/,
   );
   assert.match(step, /"\$evidence\/run" --loopback-roles/);
+  assert.match(
+    step,
+    /cp "\$evidence\/run\/receipt\.json" artifacts\/lan-replay\/dual-stack-receipt\.json/,
+  );
+  assert.match(
+    step,
+    /"\$binaries\/serial-workbench-mcp\$suffix" \\\n\s+artifacts\/lan-replay\/mcp-route\n\s+test -s artifacts\/lan-replay\/mcp-route\/receipt\.json/,
+  );
 });
 
 test("Linux verified backend checks are required and use an independent fixed runtime", () => {

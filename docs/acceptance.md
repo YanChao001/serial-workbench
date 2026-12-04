@@ -134,6 +134,8 @@ S12 软件用例运行 `cargo test --locked -p serial-workbench-host --lib stopp
 
 Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnpm test:e2e --interactive --skip-build --lan`。运行器持有两份 Host 和配置，依次启动 B 和 A 的桌面。B 在设置中共享已打开的串口，接管实际转发的一个 MCP 客户端，验证其他客户端和 B 本机继续收发。A 从工作台连接并打开同一会话，通过桌面收发，跟随命名 MCP 客户端的参数动作，再回到本机 Host。收据、截图、进程日志和构建信息保存在 `artifacts/e2e/lan-desktop-*`。全量四目标 CI 的 Windows 原生作业执行该用例。物理机和实际 USB 串口按 M6 矩阵验收。
 
+候选 `a34739fa` 的 Windows x64 原生双 Host 收据已核对。A 与 B 指向同一 B 端会话。B 接管时只移除选中客户端的写权，读取权限和 B 的回显继续有效。A 从桌面收发，保留本机草稿并跟随 MCP 的参数操作到 19200 波特，B 的会话保持打开。两端进程退出记录与启动进程一致。 [Windows 原生收据与截图](https://github.com/YanChao001/serial-workbench/actions/runs/47229809655/artifacts/15787246801)
+
 ### 固定版本录制共享
 
 已封存录制可从 B 端本机控制的 `lan --params-json` 配置共享。将 B 的录制发布回执 `captureRef` 的 Host 和 ID 用作 `target`，设 `target.kind = "capture"`、`access = "readOnly"` 和 `captureRevision` 为回执的固定版本。提交的 `setShares` 同时保留该对端其余授权项。A 由获准客户端通过原 LAN 路由提交 `capture.verify`、`capture.tail` 或 `replay.open`，传完整固定引用。撤销录制共享后复查现有回放读者和录制引用，并对照 B 的独立本地会话。
@@ -156,7 +158,7 @@ Windows 双 Host 用例沿用 `cargo test --locked -p serial-workbench-host --li
 
 ### LAN 同样本字段与图表
 
-Windows 从仓库根目录准备可写的 `.cache/`，将同一收据路径传给双 Host 和无头 Chromium。
+本机从仓库根目录准备可写的 `.cache/`，将同一收据路径传给双 Host 和无头 Chromium。以下为 PowerShell 命令。
 
 ```powershell
 $env:SWB_TEST_LAN_REPLAY_RECEIPT = Join-Path (Get-Location).Path '.cache/lan-replay-parity.json'
@@ -169,6 +171,23 @@ pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --
 无头桌面将两份响应分别喂给本机活动定位和 LAN 共享录制入口。按起点 0、帧宽 2、大端无符号整数、倍率 0.5 与单位 V 解析，同样应得到 6 帧、数值 127.5／10540／1669 各两次、相同的曲线点和 CSV。第 6 帧的 `0D 0A` 定位到原录制第 5 条记录的字节区间 `[10, 12)`。撤权场景核对图表与 HEX 一并清除。无头用例在 `artifacts/browser/` 保存两张截图和 `sealed-replay-parity.json`。环境变量未设置时，日常浏览器测试仍覆盖远端的选区预填和撤权清除。物理双机、USB 串口及安装验证继续按 M6 执行。
 
 Windows 候选 `c0021e4` 中 Host 局域网 7 项、前端定向 32 项、无头 LAN 与回放 16 项通过。用于无头对照的源录制指纹为 `0430d11f9448daf62f8fafca3270e24cdb397387c45b415a58ffbdeb39bee46c`，RX 源端时间差为 52 ms。机读对照摘要的 SHA-256 为 `18533d5177e63ec4908fdf6c73864e1f2211b11e450a6e91f01a7a8505b596e3`，本机复查目录为 `.cache/lan-replay-field-parity/0430d11f/`。 [交付 PR #200](https://github.com/YanChao001/serial-workbench/pull/200)
+
+Windows 从 `main@98b5d6e8` 的代码单机复验 Virtual Echo。Host 封存 6 条记录，两次 RX 的源端时间差为 62 ms。本地与 LAN 的工作台对照得到 6 帧，相同曲线、CSV 和字节定位 `[10, 12)`。Host 与浏览器收据的 SHA-256 分别为 `22c5646dafcad3729743f2442c9764fde90647fdd409d17460a5b9219effb287` 与 `9f34abd31e45a095792592e202beac6e04867ab626f0c34bc28cb81d1ebff34f`。本机证据在 `.cache/lan-replay-parity-20261204-073346/`。
+
+四目标里程碑的 Rust 作业在原有工作区测试中保存双 Host TLS 回放收据，复用已构建的工作台和同一收据运行 Chromium 对照。双栈角色互换和 MCP 原操作恢复共用该批次编译的 Host、CLI 和 MCP。每个目标保留 `lan-core-<target>`，内含回放 Host 与浏览器收据、双栈和 MCP 收据、截图及日志。 在同一作业进入运行时构建与故障用例前上传，以便后续阶段中断时仍能复查已取得的 LAN 证据。物理双机与正式安装仍按各自专项留证。
+
+### LAN 签名分帧与独立定时发送
+
+在当前目标准备已验证的 `SWB_NODE_RUNTIME_TEST_ROOT`，按签名 SDK 验收执行 `pnpm plugin-sdk:fixture`。用现有的 Host 客户端回归执行两个专项。
+
+```sh
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_reference_framing_reads_real_session_and_preserves_ranges -- --ignored --test-threads=1 --nocapture
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_lan_repeat_remains_on_the_owner_while_caller_is_disconnected -- --ignored --test-threads=1 --nocapture
+```
+
+只读共享下，A 以 MCP 身份调用 B 本机已确认的签名分帧插件。B 的原始字节产生相同两帧和来源区间，文件引用属于 B 并经 Raw 读取。撤销共享后，旧引用读取被拒绝。
+
+可操作共享下，A 发起由 B 的随包签名自动化接纳的独立定时发送，之后停止 B 的 LAN 监听。B 在断线期间完成三笔写入，逐笔核对终态并读回全部九字节。A 重新附着后查询原任务，核对输出中的三笔写入 ID 与 B 的 Raw 一致。按原请求上下文重试仍返回同一操作。Windows 本机两个用例已运行，四目标在已有签名 Node 动态验收步骤复验。
 
 ### COM5 实机封存录制与 LAN 回放
 
@@ -206,6 +225,36 @@ Windows 已接线且明确允许 115200 8N1 的 TX/RX 短接回环时，可把�
 工作台无头场景运行 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/host-unavailable.spec.ts e2e/browser/replay-layout.spec.ts --workers=1`。保持已选择的 MCP 跟随对象，断开并在离线期间产生一条新的会话活动。显式重试后定位到新活动及原会话，已有活动不再打开旧面板，观察行为不得提交设备操作。回本机后继续检查原工作区设置与草稿。完整物理双机、USB 拔插、跨平台及发行取证依各自范围继续。
 
 Windows 候选 `6030b6f` 通过 Host LAN 7 项、MCP Rust 17 项及无头 Chromium 23 项。Virtual Echo 和 COM5 的进程测试均用实际 TLS，COM5 还确认两个隔离 Host 正常退出。收据 SHA-256 为 `c304dee5282c2cdeda94cdbc54a909b3a39cdfef33ecc45938fc5d875fe4e0a9`。本机日志和截图保存在 `.cache/lan-mcp-reconnect/`。 [交付 PR #201](https://github.com/YanChao001/serial-workbench/pull/201)
+
+LAN 写入故障专项运行 `cargo test --locked -p serial-workbench-host --test session_tx lan_receipts::mcp_route -- --test-threads=1`。两份隔离 Host 通过实际 TLS 连接，A 以 MCP 客户端身份使用正常路由。B 的测试传输只接纳五字节中的两字节，分别返回部分写入和尾部结果未知。断开监听后以原地址重新连接，A 核对同一操作、已接纳区间 `[0, 2)` 和各自的未知区间。保留原接纳上下文重试时，B 在整个场景仅调用一次写入后端。
+
+独立进程故障用例等 B 的写入已下发、范围仍未知时终止该测试进程。B 使用原配置重启后，A 查询到原操作为 `unknown`，保留 `[0, 5)`、原请求和调用者。旧 Host 代次的请求被拒绝，新实例零后端打开和零写入。两项场景均已在 Windows 本机运行，适用平台复验随 LAN-01 里程碑取证。
+
+### LAN 慢读者的 Raw 缺口
+
+运行 `cargo test --locked -p serial-workbench-host --test stream_budget small_raw_reader_can_deliver_exact_gap_after_zero_credit_backlog -- --exact`。订阅使用 64 KiB 队列与零初始授信，源端生成 24 组发送意图、终态回执和回显。恢复授信后，核对缺口、已发送记录和游标按源序号无重叠地覆盖原范围，RX 与 TX 缺失区间分别匹配源字节偏移。源端可读取全部记录，同一订阅仍可继续接收。读者内存与授信沿用原预算。
+
+### LAN 文件发送
+
+Windows Host 专项运行 `cargo test --locked -p serial-workbench-host --test session_tx lan_file_handoff -- --test-threads=1`。两端经实际 TLS 连接。只读配对、直接本机 IPC 和其他 Host 目标的上传均被拒绝。暂停或撤权前只存在临时上传时，后续分块和旧上传编号无法继续使用。有效连接封存五字节并发送区间 `[1, 4)`，B 的传输端只收到 `02 03 04`。写入接纳后断开 B 的监听，重连以原请求上下文查询到同一操作和三字节回执，未发生第二次写入。
+
+Windows 桌面桥接运行 `cargo test --locked -p serial-workbench --lib desktop_lan_switch_uses_remote_business_and_local_management -- --test-threads=1`。A 的桌面原生服务读取 65,553 字节的本机文件，通过两个上传分块交接给 B。测试拒绝用另一窗口、另一连接代次或同一票据重领文件。B 的原操作终态为成功，Raw TX 逐字节等于来源文件的选定区间，未知字节为零。前端定向测试核对取消选择和会话切换后不提交。
+
+Windows 里程碑复用原生双 Host 桌面场景。在 A 的已授权共享会话点击「发送文件」，先取消系统选择并核对 B 的接纳和未知字节计数，再通过同一选择器打开中文文件名的样本。B 的接纳数只增加样本字节数，A 读到回显，选择器回焦。该场景在隔离 Windows CI 中保存截图和回执。物理双机用同一入口复验实际串口。
+
+Windows 上使用已明确授权的 TX/RX 短接端口，通过 `SWB_TEST_LAN_FILE_COM` 指定端口，再运行 `cargo test --locked -p serial-workbench --lib desktop_lan_file_approved_com_loopback -- --ignored --nocapture --test-threads=1`。两份独立 profile 经 TLS 连接，只有 B 打开串口。COM5（CH340）在 115200 8N1、无流控条件下，两次均接纳 513 字节并逐字节回读 513 字节，未知为零。来源文件 SHA-256 为 `c2525d534358baf2020a2560015aa2adbd23d94eeec6455c24092aafdd8cf1b5`。本机复查收据在 `.cache/lan-file-com5-20261204-085353/com5-receipt.json`，产品候选为 `74f8e0b`，收据同时保留测试源码和实际测试程序的摘要。M6 的独立物理双机与正式安装继续验收。
+
+Windows 双 Host 还用 65,553 字节文件核对「传输选项」。预览从 A 的已选句柄读取，最长 16 字节，未接纳发送。B 按偏移 `37`、长度 `65497`、分块 `4096`、每秒 `512000` 字节和 `2` 毫秒分块间隔发送。Raw TX 逐字节等于选区，首笔回执保留原文件偏移并与第一个发送块一致，未知字节为零。前端用例覆盖修改范围和速率、换会话时释放票据。 候选 `43456119` 的无头预检复现了共享会话中源文件无法选择。修复后从生产工作台菜单打开共享会话的传输选项。无头夹具只替换原生命令，核对选区 HEX、一次发送请求及其偏移、长度和速率，并验证 Provider 继续隔离本机文件登记与可信脚本入口。隔离 Windows 场景安排系统选文件、预览未发送及实际选区回显，随四目标里程碑运行。 [已取消的四目标批次](https://github.com/YanChao001/serial-workbench/actions/runs/47243528732)
+
+候选 `9d3f6242` 的 Windows 原生取证已观察到系统选择器发送后的回显，但 B 的会话指标漏计分块写入。Host 回归复现了回执已接纳 3 字节、未知 1 字节而会话接纳量仍为 0。修复后运行 `cargo test --locked -p serial-workbench-host --test file_transfer`，14 项通过。测试核对分块和普通发送累加、未知范围单列、速率计数与取消后的已知前缀。双 Host 桌面桥接额外检查 B 的计数增量等于传输回执。COM5 修复后再次逐字节回读 513 字节，会话接纳量增加 513，未知量增量为 0。本机复查日志为 `.cache/lan-milestone-ci-47246506731/com5-bridge-metrics.log`。原生窗口继续按相同增量断言复验。 [失败的 Windows 原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/47246506731/job/144751019111) · [候选 PR #208](https://github.com/YanChao001/serial-workbench/pull/208)
+
+候选 `cab42667` 的 Windows 原生场景核对了整文件回显和 B 端累计字节，随后高级面板因快捷发送只留有接纳回执而持续显示排队。上层继续按原操作 ID 读取至终态。定向回归覆盖关闭提交界面后保留观察，生产构建的无头工作台用例核对排队时禁用、终态后启用选源、选区预览阶段零新增发送及最终精确参数。Windows Rust 同批在 10 秒等待多块传输结束时超时。桌面桥复验改用与工作台相同的查询和 250 毫秒轮询，在资源竞争的运行器上保留 45 秒总限并输出最后观察到的进度，原始字节、偏移及未知量断言不变。 [Windows 原生失败](https://github.com/YanChao001/serial-workbench/actions/runs/47249522486/job/144774999686) · [Windows Rust 超时](https://github.com/YanChao001/serial-workbench/actions/runs/47249522486/job/144777657130)
+
+候选 `d41349a4` 的 Windows 原生截图确认整文件已经完成，B 接纳 32 字节且未知为零。高级面板的选源仍禁用。用真实双 Host 查询确认配对客户端的目录缺少普通 `transfer.file`，同时当前共享会话的 `session.tx` 可用且授权通过。原生交接入口改用当前会话的发送授权；浏览器路径继续核对其独立交接所需的动作目录。回归先按真实目录缺项复现，然后核对拒绝时禁用、允许时可选文件与精确预览、提交前零写入。 [Windows 定向复验现场](https://github.com/YanChao001/serial-workbench/actions/runs/47258160144/artifacts/15805874542)
+
+候选 `4a4f3f0d` 的 Windows 原生验收通过取消选择、32 字节整文件发送、选区预览以及 14 字节高级发送的回显和累计计数。测试随后在关闭面板时停在未保存设置的确认窗。验收脚本现显式放弃本次临时选项并继续，核对关闭后仍为同一共享会话、接纳计数与未知计数保持结算值。 [Windows 高级发送现场](https://github.com/YanChao001/serial-workbench/actions/runs/47260576280/artifacts/15806244255)
+
+同机以 WLAN IPv4 和带作用域的 IPv6 分别连接两个隔离 Host。Host、CLI 和 MCP 的可执行文件摘要一致，B 使用 CH340 COM5 驱动 `4.0.2026.2`（wch.cn），按 115200 8N1 逐字节回读两条测试载荷。每种地址的断线前后各记录 32 次已附着的只读会话查询，保留本机 IPC、网络转发与 Host 处理的合计往返，以及按 1 毫秒墙钟粒度计算的偏移区间。两次均验证恢复原操作和重复请求不新增 Raw。本机收据在 `.cache/lan-milestone-ci-47258160144/com5-dual-stack-local-summary.json`。独立物理双机的链路 RTT、载荷一致性、时钟偏移误差及升级继续按 M6 取证。
 
 ### 本机接管
 

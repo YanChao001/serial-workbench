@@ -61,6 +61,11 @@ enum Item {
     Source(Arc<SourceEvent>),
     Gap(ReaderGap),
 }
+enum PreparationLease {
+    Ready(Lease),
+    AwaitAck,
+    Retry,
+}
 impl PreparedRawBatch {
     pub(crate) fn mark_written(self: &Arc<Self>) -> HostResult<()> {
         let Some(reader) = self.reader.upgrade() else {
@@ -107,6 +112,25 @@ impl ReaderState {
         };
         merge_gap(missing, gap);
         true
+    }
+    fn discard_for_preparation(&mut self, source: &SourceInner) -> bool {
+        let mut missing = None;
+        if self
+            .queue
+            .front()
+            .is_some_and(|front| matches!(front.item, Item::Gap(_)))
+        {
+            if self.queue.len() == 1 {
+                return false;
+            }
+            self.discard_front(source, &mut missing);
+        }
+        self.discard_front(source, &mut missing);
+        if let Some(gap) = missing {
+            self.prepend_gap(gap);
+            return true;
+        }
+        false
     }
     fn prepend_gap(&mut self, gap: ReaderGap) {
         self.logical += 1024;
@@ -227,6 +251,28 @@ impl ReaderInner {
         self.notify.notify_waiters();
         self.ended.notify_waiters();
     }
+    fn reserve_preparation(
+        &self,
+        state: &mut ReaderState,
+        bytes: usize,
+    ) -> HostResult<PreparationLease> {
+        match self.budget.take(bytes) {
+            Ok(lease) => Ok(PreparationLease::Ready(lease)),
+            // 已发送批次仍由 ACK 释放，排队压力不能改写这些批次。
+            Err(_) if !state.replay.is_empty() => Ok(PreparationLease::AwaitAck),
+            Err(_)
+                if self.policy == OverflowPolicy::DropWithGap
+                    && state.discard_for_preparation(&self.source) =>
+            {
+                Ok(PreparationLease::Retry)
+            }
+            Err(error) => {
+                state.end(Some(error.clone()));
+                self.ended.notify_waiters();
+                Err(error)
+            }
+        }
+    }
     async fn authorize(&self) -> HostResult<()> {
         let auth = self.auth.clone();
         let actor = self.actor.clone();
@@ -272,116 +318,109 @@ impl RawSubscription {
         if state.credit.available() == 0 {
             return Ok(None);
         }
-        let Some(front) = state.queue.front() else {
-            return Ok(None);
-        };
-        // 准备中的局部分配也必须保有全局配额，直到帧和临时预算真实释放。
-        let reservation = state.reservation.as_ref().ok_or_else(busy)?.clone();
-        let reserve = front
-            .cost
-            .checked_mul(4)
-            .and_then(|v| v.checked_add(8192))
-            .ok_or_else(limit)?;
-        let lease = match self.0.budget.take(reserve) {
-            Ok(lease) => lease,
-            // 已发未确认的批次仍保有真实内存；等 ACK 归还后重试，不能把背压当故障。
-            Err(_) if !state.replay.is_empty() => return Ok(None),
-            Err(error) => {
-                state.end(Some(error.clone()));
-                self.0.ended.notify_waiters();
-                return Err(error);
-            }
-        };
-        let (item, position, payload_length) = match &front.item {
-            Item::Source(event) => {
-                let (wire, length) = event.wire_without_bytes(&self.0.source)?;
-                (
-                    StreamItem::Source {
-                        event: Box::new(wire),
-                    },
-                    event.seq,
-                    length,
-                )
-            }
-            Item::Gap(gap) => (
-                StreamItem::ReaderGap { gap: gap.clone() },
-                gap.missing_event_range.end.get() - 1,
-                0,
-            ),
-        };
-        let batch = RawBatch {
-            subscription_id: self.0.id.clone(),
-            cursor: Cursor {
-                position: position.into(),
-                ..state.credit.previous()
-            },
-            previous_cursor: state.credit.previous(),
-            items: vec![item],
-        };
-        let length = match json_len(&batch, self.0.batch_limit) {
-            Ok(length) => length,
-            Err(error) => {
-                state.end(Some(error.clone()));
-                self.0.ended.notify_waiters();
-                return Err(error);
-            }
-        }
-        .checked_add(payload_length)
-        .ok_or_else(limit)?;
-        if length > self.0.batch_limit || length > self.0.queue_limit {
-            let error = limit();
-            state.end(Some(error.clone()));
-            self.0.ended.notify_waiters();
-            return Err(error);
-        }
-        if length as u64 > state.credit.available() {
-            return Ok(None);
-        }
-        let mut batch = batch;
-        if let Item::Source(event) = &front.item {
-            batch.items[0] = StreamItem::Source {
-                event: Box::new(event.wire(&self.0.source)?),
+        loop {
+            let Some(front_cost) = state.queue.front().map(|front| front.cost) else {
+                return Ok(None);
             };
-        }
-        let frame = WireFrame {
-            request_id: self.0.request_id.clone(),
-            channel: IpcChannel::Raw,
-            body: IpcMessage::RawBatch {
-                batch: Box::new(batch),
-            },
-        };
-        let delivery_bytes = serial_workbench_ipc::frame::encoded_length(
-            &frame,
-            serial_workbench_ipc::frame::MAX_FRAME_BYTES,
-        )?
-        .checked_mul(2)
-        // 保留原有编码分配余量和 IPC 槽位计费；容量仍来自同一 reader 预算。
-        .and_then(|bytes| bytes.checked_add(256 + 1024))
-        .ok_or_else(limit)?;
-        let delivery = match self.0.budget.take(delivery_bytes) {
-            Ok(delivery) => delivery,
-            Err(_) if !state.replay.is_empty() => return Ok(None),
-            Err(error) => {
+            // 准备中的局部分配也必须保有全局配额，直到帧和临时预算真实释放。
+            let reservation = state.reservation.as_ref().ok_or_else(busy)?.clone();
+            let reserve = front_cost
+                .checked_mul(4)
+                .and_then(|v| v.checked_add(8192))
+                .ok_or_else(limit)?;
+            let lease = match self.0.reserve_preparation(&mut state, reserve)? {
+                PreparationLease::Ready(lease) => lease,
+                PreparationLease::AwaitAck => return Ok(None),
+                PreparationLease::Retry => continue,
+            };
+            let front = state.queue.front().ok_or_else(busy)?;
+            let (item, position, payload_length) = match &front.item {
+                Item::Source(event) => {
+                    let (wire, length) = event.wire_without_bytes(&self.0.source)?;
+                    (
+                        StreamItem::Source {
+                            event: Box::new(wire),
+                        },
+                        event.seq,
+                        length,
+                    )
+                }
+                Item::Gap(gap) => (
+                    StreamItem::ReaderGap { gap: gap.clone() },
+                    gap.missing_event_range.end.get() - 1,
+                    0,
+                ),
+            };
+            let batch = RawBatch {
+                subscription_id: self.0.id.clone(),
+                cursor: Cursor {
+                    position: position.into(),
+                    ..state.credit.previous()
+                },
+                previous_cursor: state.credit.previous(),
+                items: vec![item],
+            };
+            let length = match json_len(&batch, self.0.batch_limit) {
+                Ok(length) => length,
+                Err(error) => {
+                    state.end(Some(error.clone()));
+                    self.0.ended.notify_waiters();
+                    return Err(error);
+                }
+            }
+            .checked_add(payload_length)
+            .ok_or_else(limit)?;
+            if length > self.0.batch_limit || length > self.0.queue_limit {
+                let error = limit();
                 state.end(Some(error.clone()));
                 self.0.ended.notify_waiters();
                 return Err(error);
             }
-        };
-        let prepared = Arc::new(PreparedRawBatch {
-            frame,
-            bytes: length,
-            _lease: lease,
-            delivery_bytes,
-            delivery_reservation: Mutex::new(Some(delivery)),
-            reservation,
-            stamp: self.0.stamp.clone(),
-            liveness: state.liveness.subscribe(),
-            reader: Arc::downgrade(&self.0),
-        });
-        let popped = state.queue.pop_front().ok_or_else(busy)?;
-        state.logical -= popped.cost;
-        state.pending = Some(prepared.clone());
-        Ok(Some(prepared))
+            if length as u64 > state.credit.available() {
+                return Ok(None);
+            }
+            let mut batch = batch;
+            if let Item::Source(event) = &front.item {
+                batch.items[0] = StreamItem::Source {
+                    event: Box::new(event.wire(&self.0.source)?),
+                };
+            }
+            let frame = WireFrame {
+                request_id: self.0.request_id.clone(),
+                channel: IpcChannel::Raw,
+                body: IpcMessage::RawBatch {
+                    batch: Box::new(batch),
+                },
+            };
+            let delivery_bytes = serial_workbench_ipc::frame::encoded_length(
+                &frame,
+                serial_workbench_ipc::frame::MAX_FRAME_BYTES,
+            )?
+            .checked_mul(2)
+            // 保留原有编码分配余量和 IPC 槽位计费；容量仍来自同一 reader 预算。
+            .and_then(|bytes| bytes.checked_add(256 + 1024))
+            .ok_or_else(limit)?;
+            let delivery = match self.0.reserve_preparation(&mut state, delivery_bytes)? {
+                PreparationLease::Ready(delivery) => delivery,
+                PreparationLease::AwaitAck => return Ok(None),
+                PreparationLease::Retry => continue,
+            };
+            let prepared = Arc::new(PreparedRawBatch {
+                frame,
+                bytes: length,
+                _lease: lease,
+                delivery_bytes,
+                delivery_reservation: Mutex::new(Some(delivery)),
+                reservation,
+                stamp: self.0.stamp.clone(),
+                liveness: state.liveness.subscribe(),
+                reader: Arc::downgrade(&self.0),
+            });
+            let popped = state.queue.pop_front().ok_or_else(busy)?;
+            state.logical -= popped.cost;
+            state.pending = Some(prepared.clone());
+            return Ok(Some(prepared));
+        }
     }
     pub async fn next(&self) -> HostResult<Option<Arc<PreparedRawBatch>>> {
         loop {

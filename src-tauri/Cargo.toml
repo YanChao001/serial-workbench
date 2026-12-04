@@ -47,7 +47,7 @@ zeroize = "=1.9.1"
 percent-encoding = "2"
 minisign-verify = "0.3"
 sha2 = "0.10"
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "sync", "time"] }
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 
 [dev-dependencies]
@@ -68,9 +68,12 @@ default = []
 e2e = ["dep:tauri-plugin-wdio-webdriver"]
 bindings = []
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 # Reuse Tauri/Wry's locked COM bindings to separate pinch input from page zoom.
 webview2-com = "=0.39.1"
 windows-core = "=0.62.2"

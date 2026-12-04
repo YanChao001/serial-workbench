@@ -2,6 +2,7 @@ use super::{
     browser::{BrowserCommand, request_access as request_browser_access},
     lan_access::{LanCommand, request_access as request_lan_access},
     lan_route::{LanEndpoints, LanRelay, unavailable as lan_unavailable},
+    loopback::wait_for_stop,
     protocol::*,
     server::{AuthorizedEvent, ConnectionContext, ControlReplyGuard, EventFrame, RequestHandler},
 };
@@ -41,6 +42,11 @@ pub(super) struct ControlSession {
     relay: Option<std::sync::OnceLock<LanRelay>>,
 }
 pub(super) type Sessions = Arc<Mutex<HashMap<ContextToken, Weak<ControlSession>>>>;
+
+pub(super) enum FileHandoffTransport {
+    Browser(watch::Receiver<bool>),
+    Lan(watch::Receiver<bool>),
+}
 
 enum LocalAttachment {
     Control {
@@ -215,15 +221,15 @@ impl ConnectionState {
         self,
         admission: &LanAdmission,
         socket: TcpStream,
-        mut lifetime: watch::Receiver<()>,
+        stopped: watch::Receiver<bool>,
     ) -> HostResult<()> {
         let (actor, remote) = tokio::select! {
-            _ = lifetime.changed() => return Ok(()),
+            _ = wait_for_stop(stopped.clone()) => return Ok(()),
             accepted = admission.accept(socket) => accepted?,
         };
         let mut stream = remote.stream;
         let lane: Lane = tokio::select! {
-            _ = lifetime.changed() => return Ok(()),
+            _ = wait_for_stop(stopped.clone()) => return Ok(()),
             frame = tokio::time::timeout(Duration::from_secs(5), read_lane(&mut stream)) => {
                 frame.map_err(|_| unauthenticated())??
             }
@@ -255,7 +261,7 @@ impl ConnectionState {
         };
         let result = tokio::select! {
             biased;
-            _ = lifetime.changed() => Err(unauthenticated()),
+            _ = wait_for_stop(stopped.clone()) => Err(unauthenticated()),
             sent = tokio::time::timeout(Duration::from_secs(5), write_lane(&mut stream, &ready)) => {
                 sent.map_err(|_| busy()).and_then(|result| result)
             }
@@ -265,9 +271,10 @@ impl ConnectionState {
             return Err(error);
         }
         let revoked = lan_revoked(self.auth.clone(), remote.peer, pairing_id);
+        let listener = stopped.clone();
         let closed = async move {
             tokio::select! {
-                _ = lifetime.changed() => {}
+                _ = wait_for_stop(listener) => {}
                 _ = revoked => {}
             }
         };
@@ -278,7 +285,7 @@ impl ConnectionState {
             (session, token, channel),
             closed,
             None,
-            None,
+            Some(FileHandoffTransport::Lan(stopped)),
         )
         .await
     }
@@ -290,18 +297,24 @@ impl ConnectionState {
         (session, token, channel): (Arc<ControlSession>, Option<ContextToken>, IpcChannel),
         transport_closed: impl Future<Output = ()> + Send,
         access: Option<LocalAccess>,
-        browser_stopped: Option<watch::Receiver<bool>>,
+        file_handoff: Option<FileHandoffTransport>,
     ) -> HostResult<()> {
         let (replies_tx, replies_rx) = mpsc::channel(256);
         let (events_tx, events_rx) = mpsc::channel(256);
         let (catalog_changed, catalog_rx) = watch::channel(None);
+        let (browser_stopped, file_handoff_stopped) = match file_handoff {
+            Some(FileHandoffTransport::Browser(stopped)) => (Some(stopped.clone()), Some(stopped)),
+            Some(FileHandoffTransport::Lan(stopped)) => (None, Some(stopped)),
+            None => (None, None),
+        };
         let context = ConnectionContext {
             connection_id: session.connection_id.clone(),
             actor: session.actor.clone(),
             channel,
-            browser_upload: (channel == IpcChannel::Control && browser_stopped.is_some())
+            browser_upload: (channel == IpcChannel::Control && file_handoff_stopped.is_some())
                 .then(|| Arc::new(crate::dispatch::browser_file::BrowserUploadSlot::default())),
             browser_stopped,
+            file_handoff_stopped,
             supports_events: writer.supports_events(),
             events: events_tx,
             event_budget: Arc::new(Semaphore::new(4 * 1024 * 1024)),
@@ -1126,6 +1139,7 @@ mod tests {
                 actor: actor.clone(),
                 channel: IpcChannel::Raw,
                 browser_stopped: None,
+                file_handoff_stopped: None,
                 browser_upload: None,
                 supports_events: true,
                 events,
@@ -2274,6 +2288,7 @@ mod tests {
             actor: actor.clone(),
             channel: IpcChannel::Control,
             browser_stopped: None,
+            file_handoff_stopped: None,
             browser_upload: None,
             supports_events: true,
             events,

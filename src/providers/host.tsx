@@ -161,10 +161,7 @@ export function HostProvider({
           const reason: unknown = closed.reason;
           throw reason;
         }
-        const attachedWorkspace = createHostWorkspace(
-          connection,
-          connection.browser || connection.lanRoute ? null : undefined,
-        );
+        const attachedWorkspace = createHostWorkspace(connection);
         workspace = attachedWorkspace;
         if (closed) {
           const lost = () => {

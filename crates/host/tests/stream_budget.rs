@@ -103,6 +103,116 @@ async fn reader_memory_headroom_retains_fragmented_burst_without_raising_wire_cr
 }
 
 #[tokio::test]
+async fn small_raw_reader_can_deliver_exact_gap_after_zero_credit_backlog() {
+    let f = Fixture::new(StreamLimits::default());
+    let after = f.source.initial_cursor();
+    let queue_bytes = 65_536_u64;
+    let event_bytes = 2048_u64;
+    let sends = 24_u64;
+    let event_count = sends * 3;
+    let reader = f
+        .hub
+        .subscribe(
+            &f.actor,
+            StreamSubscribeParams {
+                scope_id: after.scope_id.clone(),
+                after: after.clone(),
+                queue_bytes: queue_bytes.into(),
+                initial_credit_bytes: 0.into(),
+                overflow_policy: OverflowPolicy::DropWithGap,
+            },
+        )
+        .await
+        .unwrap();
+    for n in 0..sends {
+        let bytes: Arc<[u8]> = Arc::from(vec![n as u8; event_bytes as usize]);
+        let intent = f
+            .source
+            .append_tx_intent(meta(), id(&format!("send-{n}")), bytes.clone())
+            .unwrap();
+        f.source
+            .complete_tx(
+                &intent,
+                meta(),
+                TxSettlement {
+                    outcome: TxOutcome::Accepted,
+                    accepted_ranges: vec![ByteRange {
+                        start: 0.into(),
+                        end: event_bytes.into(),
+                    }],
+                    unknown_ranges: vec![],
+                    backend_error: None,
+                },
+            )
+            .unwrap();
+        f.source.append_rx(meta(), bytes, None).unwrap();
+    }
+    assert!(reader.try_next().await.unwrap().is_none());
+    f.grant(&reader, after.clone(), queue_bytes).await.unwrap();
+
+    let mut previous = after;
+    let mut grant = queue_bytes;
+    let mut lost_events = 0;
+    let mut delivered_events = Vec::new();
+    while previous.position.get() < event_count {
+        let batch = reader
+            .try_next()
+            .await
+            .unwrap_or_else(|error| panic!("Raw reader after {}: {error:?}", previous.position))
+            .unwrap();
+        assert_eq!(batch.batch().previous_cursor, previous);
+        let next = previous.position.get() + 1;
+        match &batch.batch().items[0] {
+            StreamItem::ReaderGap { gap } => {
+                assert_eq!(gap.reason, ReaderGapReason::ReaderOverflow);
+                assert_eq!(gap.missing_event_range.start.get(), next);
+                let end = gap.missing_event_range.end.get();
+                assert!((next + 1..=event_count + 1).contains(&end));
+                assert_eq!(batch.batch().cursor.position.get(), end - 1);
+                let expected = |direction, first_seq: u64| {
+                    let before = |seq: u64| (seq + 2 - first_seq) / 3 * event_bytes;
+                    let start = before(next);
+                    let end = before(end);
+                    (start != end).then_some(DirectionalRange {
+                        direction,
+                        start: start.into(),
+                        end: end.into(),
+                    })
+                };
+                let expected: Vec<_> = [expected(Direction::Rx, 3), expected(Direction::Tx, 1)]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                let actual = gap.missing_byte_ranges.as_ref().unwrap();
+                assert_eq!(actual.len(), expected.len());
+                assert!(expected.iter().all(|range| actual.contains(range)));
+                lost_events += end - next;
+            }
+            StreamItem::Source { event } => {
+                assert_eq!(batch.batch().cursor.position.get(), next);
+                assert_eq!(event.event_seq.get(), next);
+                delivered_events.push(event.clone());
+            }
+        }
+        previous = batch.batch().cursor.clone();
+        grant += serde_json::to_vec(batch.batch()).unwrap().len() as u64;
+        reader.mark_sent(&batch).unwrap();
+        drop(batch);
+        f.grant(&reader, previous.clone(), grant).await.unwrap();
+    }
+    assert!(lost_events > 0 && !delivered_events.is_empty());
+    assert_eq!(lost_events + delivered_events.len() as u64, event_count);
+    assert!(f.hub.memory_usage().reader_peak <= queue_bytes as usize);
+    reader.close();
+    assert_eq!(f.hub.memory_usage().reader_bytes, 0);
+    let authority = f.read().await;
+    assert_eq!(authority.len() as u64, event_count);
+    for event in delivered_events {
+        assert_eq!(*event, authority[event.event_seq.get() as usize - 1]);
+    }
+}
+
+#[tokio::test]
 async fn fragmented_raw_delivery_waits_for_ack_when_prepared_memory_is_full() {
     let f = Fixture::new(StreamLimits::default());
     let after = f.source.initial_cursor();

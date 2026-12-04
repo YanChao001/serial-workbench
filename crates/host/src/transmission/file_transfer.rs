@@ -770,6 +770,7 @@ impl FileRun<'_> {
             }
         };
         let receipt = intent.receipt(&outcome)?;
+        self.session.record_tx(&receipt, self.service.now())?;
         aggregate.accepted =
             (aggregate.accepted.get() + range_bytes(&receipt.accepted_ranges)?).into();
         aggregate.unknown = (aggregate.unknown.get() - length as u64

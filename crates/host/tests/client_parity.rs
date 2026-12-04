@@ -9,12 +9,18 @@ use tokio::{process::Command, sync::oneshot, time::timeout};
 
 mod support;
 
+#[path = "support/lan_route.rs"]
+mod lan_route;
+
 #[path = "support/parity_clients.rs"]
 mod parity_clients;
 use parity_clients::{Cli, binary, drain, structured, tool};
 
 #[path = "client_parity/reference_framing.rs"]
 mod reference_framing;
+
+#[path = "client_parity/lan_automation.rs"]
+mod lan_automation;
 
 #[path = "client_parity/node_plugins.rs"]
 mod node_plugins;

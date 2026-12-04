@@ -10,6 +10,7 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import type { SelectedFileResource } from "@/lib/tauri";
+import type { LanTransferSource } from "@/lib/generated/bindings";
 import { Button } from "@/components/ui/button";
 import { FolderOpen } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,7 @@ import type { ObserveFileTransfer } from "./use-manual-send-recording";
 import { useBrowserFileDrop } from "./use-browser-file-drop";
 
 const TRANSFER_SAMPLE_BYTES = 16n;
+type TransferSource = SelectedFileResource | LanTransferSource;
 
 export type TransferOptionsLabels = Record<
   | "transferOptions"
@@ -105,6 +107,7 @@ export type TransferOptionsProps = {
   readTransferProgress?: TransferReadProgressReader;
   initialDraft?: TransferDraft;
   browserFile?: HostContextValue["browserFile"];
+  lanFileTransfer?: HostContextValue["lanFileTransfer"];
   browserTransferAvailable?: boolean;
   observeTransfer?: ObserveFileTransfer;
   sessionRevision?: string;
@@ -138,11 +141,12 @@ function TransferOptionsForm({
   operations,
   readTransferProgress,
   browserFile,
+  lanFileTransfer,
   browserTransferAvailable,
   observeTransfer,
   sessionRevision,
 }: TransferOptionsProps) {
-  const [source, setSource] = useState<SelectedFileResource>();
+  const [source, setSource] = useState<TransferSource>();
   const [browserSource, setBrowserSource] = useState<File>();
   const [selectionError, setSelectionError] = useState(false);
   const [browserProgress, setBrowserProgress] = useState<BrowserFileProgress>();
@@ -151,6 +155,19 @@ function TransferOptionsForm({
   const fileInput = useRef<HTMLInputElement>(null);
   const upload = useRef<AbortController | null>(null);
   const isBrowser = Boolean(browserFile);
+  const isHandoff = isBrowser || Boolean(lanFileTransfer);
+  // A native LAN ticket is uploaded by the bridge; the peer's action catalog
+  // can omit direct file-reference sends to which the client has no access.
+  const canCheckHandoff =
+    Boolean(lanFileTransfer) || (isBrowser && browserTransferAvailable);
+  const nativeSource = source && "ticket" in source ? source : undefined;
+  const localSource = source && "reference" in source ? source : undefined;
+  useEffect(() => {
+    if (!lanFileTransfer || !nativeSource) return;
+    return () => {
+      void lanFileTransfer.release(nativeSource.ticket).catch(() => {});
+    };
+  }, [lanFileTransfer, nativeSource]);
   const browserLabels = labels.browserFile;
   const [draft, setDraft] = useState<TransferDraft>(
     initialDraft ?? {
@@ -205,7 +222,7 @@ function TransferOptionsForm({
     offset !== undefined &&
     length !== undefined &&
     total !== undefined &&
-    (!isBrowser || length > 0n) &&
+    (!isHandoff || length > 0n) &&
     offset + length <= total &&
     offset + length <= U64_MAX;
   const validOptions =
@@ -221,19 +238,19 @@ function TransferOptionsForm({
     validRange ? offset : undefined,
     validRange ? length : undefined,
     readSource,
+    lanFileTransfer?.readSample,
   );
   const desktopSampleLoading = Boolean(
-    source &&
-    readSource &&
+    (nativeSource ? lanFileTransfer : localSource && readSource) &&
     validRange &&
     length > 0n &&
     desktopSample === undefined,
   );
   const locked = Boolean(disabled || action.busy || active);
   const needsReceipt = browserFile?.hasPending() ?? false;
-  const browserInputs = useMemo<HostActionCheckInput[]>(
+  const handoffInputs = useMemo<HostActionCheckInput[]>(
     () =>
-      target && isBrowser && browserTransferAvailable
+      target && canCheckHandoff
         ? [
             {
               actionId: "session.tx",
@@ -242,22 +259,22 @@ function TransferOptionsForm({
             },
           ]
         : [],
-    [target, isBrowser, browserTransferAvailable],
+    [target, canCheckHandoff],
   );
   const desktopInputs = useMemo<HostActionCheckInput[]>(
     () =>
-      target && source && validRange && validOptions
+      target && localSource && validRange && validOptions
         ? [
             {
               actionId: "transfer.file",
               target,
-              params: { ...draft, sourceRef: source.reference },
+              params: { ...draft, sourceRef: localSource.reference },
             },
           ]
         : [],
-    [target, source, validRange, validOptions, draft],
+    [target, localSource, validRange, validOptions, draft],
   );
-  const inputs = isBrowser ? browserInputs : desktopInputs;
+  const inputs = isHandoff ? handoffInputs : desktopInputs;
   const allowed = useToolActionAvailability(inputs, watchActions)(inputs[0]);
   const canPickBrowser = isBrowser && allowed && !locked && !needsReceipt;
   const canSend =
@@ -267,17 +284,15 @@ function TransferOptionsForm({
     validOptions &&
     (isBrowser
       ? Boolean(browserSource && target && !needsReceipt)
-      : Boolean(
-          onTransfer &&
-          !desktopSampleLoading &&
-          source?.reference.kind === "file" &&
-          source.reference.revision,
+      : !desktopSampleLoading &&
+        Boolean(
+          (nativeSource && lanFileTransfer) ||
+          (onTransfer &&
+            localSource?.reference.kind === "file" &&
+            localSource.reference.revision),
         ));
   const dropZone = useRef<HTMLDivElement>(null);
-  function acceptSource(
-    selected: SelectedFileResource | null,
-    signal: AbortSignal,
-  ) {
+  function acceptSource(selected: TransferSource | null, signal: AbortSignal) {
     if (!selected || signal.aborted) return;
     setSource(selected);
     setSubmitted(undefined);
@@ -364,8 +379,25 @@ function TransferOptionsForm({
             setCancellingUpload(false);
           }
         }
-      } else if (onTransfer && source) {
-        const params = { ...draft, sourceRef: source.reference };
+      } else if (lanFileTransfer && nativeSource) {
+        const options = { ...draft, chunkBytes: draft.chunkBytes ?? "4096" };
+        const submit = (guarded: boolean) =>
+          lanFileTransfer.send(
+            nativeSource.ticket,
+            options,
+            wait,
+            guarded ? sessionRevision : undefined,
+          );
+        try {
+          const operation = await (observeTransfer
+            ? observeTransfer(draft, submit)
+            : submit(false));
+          showOperation(operation, wait);
+        } finally {
+          if (!wait.aborted) setSource(undefined);
+        }
+      } else if (onTransfer && localSource) {
+        const params = { ...draft, sourceRef: localSource.reference };
         const operation = await (observeTransfer
           ? observeTransfer(draft, (guarded) =>
               onTransfer(params, wait, guarded ? sessionRevision : undefined),
@@ -500,9 +532,28 @@ function TransferOptionsForm({
                 <WorkbenchIconButton
                   label={labels.selectSource}
                   variant="outline"
-                  disabled={isBrowser ? !canPickBrowser : locked || !pickSource}
+                  disabled={
+                    isBrowser
+                      ? !canPickBrowser
+                      : locked ||
+                        (lanFileTransfer ? !allowed || !target : !pickSource)
+                  }
                   onClick={() => {
                     if (isBrowser) fileInput.current?.click();
+                    else if (lanFileTransfer && target)
+                      void action.run(async (signal) => {
+                        const selected = await lanFileTransfer.choose(
+                          target,
+                          signal,
+                        );
+                        if (selected && signal.aborted) {
+                          void lanFileTransfer
+                            .release(selected.ticket)
+                            .catch(() => {});
+                          return;
+                        }
+                        acceptSource(selected, signal);
+                      });
                     else if (pickSource)
                       void action.run(async (signal) => {
                         acceptSource(await pickSource(signal), signal);
@@ -628,7 +679,7 @@ function TransferOptionsForm({
         <p role="status">{browserLabels.receiptPending}</p>
       )}
       <div className="workbench-tool-footer">
-        {!isBrowser && !onTransfer && (
+        {!isHandoff && !onTransfer && (
           <span className="sr-only">{labels.unavailable}</span>
         )}
         {browserProgress ? (
@@ -690,14 +741,17 @@ function TransferOptionsForm({
 }
 
 function useDesktopTransferSample(
-  source: SelectedFileResource | undefined,
+  source: TransferSource | undefined,
   offset: bigint | undefined,
   length: bigint | undefined,
   readSource: TransferOptionsProps["readSource"],
+  readLanSample:
+    | NonNullable<TransferOptionsProps["lanFileTransfer"]>["readSample"]
+    | undefined,
 ) {
   const request = useMemo(
-    () => ({ source, offset, length, readSource }),
-    [source, offset, length, readSource],
+    () => ({ source, offset, length, readSource, readLanSample }),
+    [source, offset, length, readSource, readLanSample],
   );
   const [sample, setSample] = useState<{
     request: typeof request;
@@ -705,36 +759,48 @@ function useDesktopTransferSample(
   }>();
   const pending = useRef(Promise.resolve());
   useEffect(() => {
-    const { source, offset, length, readSource } = request;
-    if (!source || !readSource || offset === undefined || !length) return;
+    const { source, offset, length, readSource, readLanSample } = request;
+    if (!source || offset === undefined || !length) return;
     let current = true;
     // 旧请求可能仍在 Host 核对文件，等它结束再读取新选区。
     pending.current = pending.current.then(async () => {
       if (!current) return;
       let hex: string | null = null;
       try {
-        const reference = source.reference;
         const maxBytes =
           length < TRANSFER_SAMPLE_BYTES ? length : TRANSFER_SAMPLE_BYTES;
-        const page = await readSource({
-          fileRef: reference,
-          offset: String(offset),
-          maxBytes: String(maxBytes),
-        });
-        const nextOffset = String(offset + maxBytes);
-        if (
-          page.fileRef.hostId === reference.hostId &&
-          page.fileRef.kind === reference.kind &&
-          page.fileRef.id === reference.id &&
-          page.fileRef.revision === reference.revision &&
-          page.offset === String(offset) &&
-          page.nextOffset === nextOffset &&
-          page.totalBytes === source.length &&
-          page.atEnd === (nextOffset === source.length) &&
-          page.bytesBase64.length === 4 * Math.ceil(Number(maxBytes) / 3)
-        ) {
-          const bytes = decodeBytes(page.bytesBase64);
-          if (bytes.length === Number(maxBytes)) hex = formatHex(bytes);
+        if ("ticket" in source) {
+          const encoded = await readLanSample?.(
+            source.ticket,
+            String(offset),
+            String(maxBytes),
+          );
+          if (encoded?.length === 4 * Math.ceil(Number(maxBytes) / 3)) {
+            const bytes = decodeBytes(encoded);
+            if (bytes.length === Number(maxBytes)) hex = formatHex(bytes);
+          }
+        } else if (readSource) {
+          const reference = source.reference;
+          const page = await readSource({
+            fileRef: reference,
+            offset: String(offset),
+            maxBytes: String(maxBytes),
+          });
+          const nextOffset = String(offset + maxBytes);
+          if (
+            page.fileRef.hostId === reference.hostId &&
+            page.fileRef.kind === reference.kind &&
+            page.fileRef.id === reference.id &&
+            page.fileRef.revision === reference.revision &&
+            page.offset === String(offset) &&
+            page.nextOffset === nextOffset &&
+            page.totalBytes === source.length &&
+            page.atEnd === (nextOffset === source.length) &&
+            page.bytesBase64.length === 4 * Math.ceil(Number(maxBytes) / 3)
+          ) {
+            const bytes = decodeBytes(page.bytesBase64);
+            if (bytes.length === Number(maxBytes)) hex = formatHex(bytes);
+          }
         }
       } catch {
         // 样本读取失败时保留已选范围，发送仍由 Host 核对授权。

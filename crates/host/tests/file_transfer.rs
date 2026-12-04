@@ -96,6 +96,9 @@ async fn paste_holds_the_session_through_pacing_and_records_ordered_chunks() {
     };
     assert_eq!(result.accepted, 5.into());
     assert_eq!(result.unknown, 0.into());
+    let metrics = h.host.devices().metrics(&target).unwrap();
+    assert_eq!(metrics.tx_accepted_bytes, 6.into());
+    assert_eq!(metrics.tx_unknown_bytes, 0.into());
     let page = receipts(&h, &result.receipts_ref);
     assert!(page.sealed);
     assert_eq!(page.count, 3.into());
@@ -424,6 +427,10 @@ async fn file_transfer_unknown_chunk_preserves_evidence_and_stops_tail() {
     assert_eq!(done.state, OperationState::Unknown);
     assert_eq!(value["value"]["accepted"], "3");
     assert_eq!(value["value"]["unknown"], "1");
+    let metrics = h.host.devices().metrics(&target).unwrap();
+    assert_eq!(metrics.tx_accepted_bytes, 3.into());
+    assert_eq!(metrics.tx_unknown_bytes, 1.into());
+    assert_eq!(metrics.tx_accepted_bytes_per_second, 3.into());
     assert_eq!(h.write_count(), 2);
     let ActionResult::FileTransfer(result) = done.result.as_ref().unwrap() else {
         panic!("transfer evidence")

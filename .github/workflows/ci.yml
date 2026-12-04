@@ -229,7 +229,13 @@ jobs:
 
       - name: 单元测试
         # 保留全部测试程序的结果。后续步骤复用本次编译的三个伴随程序及 software_scenarios。
-        run: cargo test --locked --workspace --no-fail-fast
+        shell: bash
+        run: |
+          output="$PWD/artifacts/lan-replay"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then output="$(cygpath -am "$output")"; fi
+          mkdir -p "$output"
+          export SWB_TEST_LAN_REPLAY_RECEIPT="$output/host-receipt.json"
+          cargo test --locked --workspace --no-fail-fast
 
       - name: 独立读取真实脱敏录制卷
         shell: bash
@@ -248,7 +254,8 @@ jobs:
           cargo test --locked -p serial-workbench-cli --test commands headless_offline_ -- --ignored --test-threads=1
           cargo test --locked -p serial-workbench-host --test capture_api_host cli_batch_replay_search_ -- --ignored --test-threads=1
 
-      - name: 验证双栈 LAN 停用与恢复
+      - name: 验证双栈 LAN 和 MCP 断线恢复
+        id: lan-route-recovery
         shell: bash
         timeout-minutes: 6
         run: |
@@ -260,6 +267,54 @@ jobs:
           node e2e/lan-route.mjs "$binaries/serial-workbench-host$suffix" \
             "$binaries/serial-workbench-cli$suffix" "$binaries/serial-workbench-mcp$suffix" \
             "$evidence/run" --loopback-roles
+          test -s "$evidence/run/receipt.json"
+          cp "$evidence/run/receipt.json" artifacts/lan-replay/dual-stack-receipt.json
+          node e2e/lan-route.mjs "$binaries/serial-workbench-host$suffix" \
+            "$binaries/serial-workbench-cli$suffix" "$binaries/serial-workbench-mcp$suffix" \
+            artifacts/lan-replay/mcp-route
+          test -s artifacts/lan-replay/mcp-route/receipt.json
+
+      - name: 准备四目标核心链路验收用 Chromium
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            source scripts/ci-linux-deps.sh
+            prepare_linux_index
+            pnpm exec playwright install --with-deps --only-shell chromium
+          else
+            pnpm exec playwright install --only-shell chromium
+          fi
+
+      - name: 构建核心链路的浏览器工作台
+        id: core-workbench-build
+        run: pnpm build:web
+
+      - name: 对照本机与 LAN 的同一封存录制（LAN-01）
+        id: lan-replay-workbench
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          output="$PWD/artifacts/lan-replay"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then output="$(cygpath -am "$output")"; fi
+          export SWB_TEST_LAN_REPLAY_RECEIPT="$output/host-receipt.json"
+          if ! test -s "$SWB_TEST_LAN_REPLAY_RECEIPT"; then
+            echo "::error::双 Host TLS 回放收据缺失。"
+            exit 1
+          fi
+          pnpm test:browser e2e/browser/lan-access.spec.ts --workers=1 \
+            --grep 'local and LAN replays plot the same sealed recording' \
+            --output "$output/browser" 2>&1 | tee "$output/browser.log"
+          evidence="$(find "$output/browser" -type f -name 'sealed-replay-parity.json' -print -quit)"
+          test -n "$evidence" && test -s "$evidence"
+
+      - name: 保留 LAN 回放、双栈与 MCP 恢复收据
+        if: always() && (steps.lan-route-recovery.outcome == 'success' || steps.lan-route-recovery.outcome == 'failure' || steps.lan-replay-workbench.outcome == 'success' || steps.lan-replay-workbench.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lan-core-${{ matrix.target }}
+          path: artifacts/lan-replay/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: 保留失败 Rust 场景现场
         if: failure()
@@ -323,17 +378,6 @@ jobs:
           cargo build --locked -p serial-workbench-host \
             --example node_runtime_probe --example sign_reference_terminal \
             --example sign_reference_chart --example sign_reference_automation --example sign_reference_mdf4
-
-      - name: 准备四目标核心链路验收用 Chromium
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            source scripts/ci-linux-deps.sh
-            prepare_linux_index
-            pnpm exec playwright install --with-deps --only-shell chromium
-          else
-            pnpm exec playwright install --only-shell chromium
-          fi
 
       - name: 验证原生 runtime 安装布局与故障
         id: node-runtime
@@ -403,10 +447,6 @@ jobs:
               | tee artifacts/reference-chart/paired-browser.log
           fi
 
-      - name: 构建核心链路的浏览器工作台
-        id: core-workbench-build
-        run: pnpm build:web
-
       - name: 验证异常退出后的录制和任务恢复
         id: session-crash-process
         shell: bash
@@ -428,7 +468,7 @@ jobs:
 
       - name: 核对独立 TCP 对端的收发与封存（LOG-01）
         id: mapped-capture
-        if: ${{ !cancelled() && steps.core-workbench-build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.core-workbench-build.outcome == 'success' && steps.node-runtime.outcome == 'success' }}
         shell: bash
         timeout-minutes: 8
         env:

@@ -1,6 +1,7 @@
 //! 用签名随包清单和真实 Host 验证帧与原始字节范围。
 use super::*;
-use serial_workbench_host::device::DeviceService;
+use crate::lan_route::{manage, paired_mcp, stop};
+use serial_workbench_host::{device::DeviceService, lan::LanShareAccess};
 use std::collections::BTreeMap;
 use support::{
     node_host_actions::Fixture,
@@ -146,16 +147,10 @@ async fn check_scan(fixture: &Fixture, backend: Vec<u8>) {
     .await
     .expect("Virtual Echo should expose all sent bytes");
 
-    let scan = settle(
-        fixture,
-        &fixture.client,
-        &session,
-        SCAN,
-        json!({"startEventSeq":"1","endEventSeq":read.next_event_seq,
-               "headerBase64":"pVo=","footerBase64":"DQ==","maxFrameLength":32,
-               "lengthField":{"offset":2,"width":1,"byteOrder":"be","adjustment":4}}),
-    )
-    .await;
+    let params = json!({"startEventSeq":"1","endEventSeq":read.next_event_seq,
+        "headerBase64":"pVo=","footerBase64":"DQ==","maxFrameLength":32,
+        "lengthField":{"offset":2,"width":1,"byteOrder":"be","adjustment":4}});
+    let scan = settle(fixture, &fixture.client, &session, SCAN, params.clone()).await;
     assert_eq!(scan.state, OperationState::Succeeded, "{scan:?}");
     let result = fixture.result_on_raw(&fixture.client, &raw, &scan).await;
     assert_eq!(result["incompleteBytes"], 3);
@@ -191,6 +186,69 @@ async fn check_scan(fixture: &Fixture, backend: Vec<u8>) {
         scan.operation_id,
         WIRE.len()
     );
+
+    let caller = support::Profile::isolated("framing-lan-caller-");
+    let (remote, caller_task, _) = paired_mcp(
+        &fixture.user,
+        caller.path(),
+        &session,
+        LanShareAccess::ReadOnly,
+    )
+    .await;
+    let routed = settle(fixture, &remote, &session, SCAN, params).await;
+    assert_eq!(routed.state, OperationState::Succeeded, "{routed:?}");
+    assert_eq!(routed.execution_host_id, session.host_id);
+    assert_eq!(routed.target, session);
+    assert_eq!(routed.owner.kind, OwnerKind::Plugin);
+    assert_eq!(routed.owner.id.as_str(), PACKAGE);
+    assert_eq!(routed.actor_id, remote.attachment().actor_id);
+    let Some(ActionResult::Reference(output)) = &routed.result else {
+        panic!("Expected the remote framing result reference: {routed:?}");
+    };
+    let reference = &output.result_ref;
+    assert_eq!(reference.host_id, session.host_id);
+    let remote_raw = remote.connect_raw().await.unwrap();
+    assert_eq!(
+        fixture.result_on_raw(&remote, &remote_raw, &routed).await,
+        result
+    );
+
+    let status = manage(&fixture.user, LanAccessParams::Status {}).await;
+    let [caller_settings] = status.peers.as_slice() else {
+        panic!("Expected the one isolated LAN peer");
+    };
+    manage(
+        &fixture.user,
+        LanAccessParams::SetShares {
+            peer: caller_settings.peer.clone(),
+            shares: Vec::new(),
+        },
+    )
+    .await;
+    let result_target = Target {
+        host_id: reference.host_id.clone(),
+        kind: reference.kind.clone(),
+        id: reference.id.clone(),
+        session_id: None,
+        session_epoch: None,
+    };
+    let denied = remote_raw
+        .request(RpcRequest::Query(fixture.query_call(
+            &remote,
+            &result_target,
+            "file.read",
+            json!({"fileRef":reference,"offset":"0","maxBytes":"65536"}),
+        )))
+        .await
+        .unwrap();
+    assert!(matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"));
+    eprintln!(
+        "reference_framing_lan signed_archive={digest} owner_host={} operation={} result_ref={} frames=2 revoked=true",
+        routed.execution_host_id, routed.operation_id, reference.id
+    );
+    drop(remote_raw);
+    drop(remote);
+    stop(caller_task).await;
 }
 
 async fn grant(fixture: &Fixture, target: &Target, permissions: &[&str]) {

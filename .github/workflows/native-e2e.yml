@@ -223,6 +223,8 @@ jobs:
 
       - name: 双 Host 串口共享与接管（Windows）
         if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == ''
+        env:
+          SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ inputs.native_file_dialogs && '1' || '0' }}
         run: pnpm test:e2e --interactive --skip-build --lan
 
       - name: 签名终端与文件选择夹具（Windows / macOS）

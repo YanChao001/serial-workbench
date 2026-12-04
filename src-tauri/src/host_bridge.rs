@@ -1418,6 +1418,25 @@ impl DesktopHostBridge {
             .ok_or_else(|| HostError::new("EPOCH_MISMATCH", "Window Host connection changed"))?;
         Ok(connected.client.attachment().clone())
     }
+    pub(crate) async fn lan_attachment_at_generation(
+        &self,
+        window: &str,
+        generation: U64,
+    ) -> HostResult<serial_workbench_core::AttachResult> {
+        let current = self.lock_current_generation(window, generation).await?;
+        let connected = current
+            .state
+            .connection(window, generation.get())
+            .expect("locked generation");
+        if connected.lan_route.is_none() {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "A paired LAN connection is required",
+            ));
+        }
+        Ok(connected.client.attachment().clone())
+    }
+
     pub(crate) async fn request_at_generation(
         &self,
         window: &str,

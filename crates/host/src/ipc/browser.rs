@@ -2,7 +2,9 @@
 mod plugin_frame;
 
 use super::{
-    connection::{ConnectionState, ControlSession, FrameReader, FrameWriter, Sessions},
+    connection::{
+        ConnectionState, ControlSession, FileHandoffTransport, FrameReader, FrameWriter, Sessions,
+    },
     loopback::{LoopbackListener, listener_actor, only_header, wait_for_stop},
     protocol::{blocking, busy, error_frame, invalid, storage, unauthenticated},
 };
@@ -399,7 +401,7 @@ async fn serve_socket(mut socket: WebSocket, state: BrowserState) -> HostResult<
             (session, token, channel),
             wait_for_stop(stopped.clone()),
             None,
-            Some(stopped),
+            Some(FileHandoffTransport::Browser(stopped)),
         )
         .await
 }

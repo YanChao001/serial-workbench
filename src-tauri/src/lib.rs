@@ -26,6 +26,7 @@ mod file_resource_commands;
 mod fixture_commands;
 mod global_send;
 mod host_bridge;
+mod lan_file_commands;
 mod lifecycle;
 mod media_protocol;
 mod network;
@@ -177,6 +178,7 @@ pub fn run() {
         let system = system_commands::SystemState::open(paths.config.join("workspace.json"));
         app.manage(media_protocol::MediaTickets::default());
         app.manage(transfer_drop::TransferDrops::default());
+        app.manage(lan_file_commands::SourceTickets::default());
         app.manage(paths);
         app.manage(initialized.recovery);
         app.manage(initialized.client_state);

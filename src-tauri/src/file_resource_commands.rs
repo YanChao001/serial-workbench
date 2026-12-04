@@ -481,6 +481,18 @@ pub(crate) async fn invoke_control(
     }
 }
 
+pub(crate) fn selected_name(path: &Path) -> HostResult<String> {
+    let name: String = path
+        .file_name()
+        .ok_or_else(invalid)?
+        .to_string_lossy()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(120)
+        .collect();
+    Ok(name)
+}
+
 pub(crate) async fn choose_with_picker<F, P>(
     bridge: &crate::host_bridge::DesktopHostBridge,
     window: &str,
@@ -528,14 +540,7 @@ where
             "Media changed between inspection and registration",
         ));
     }
-    let name: String = path
-        .file_name()
-        .ok_or_else(invalid)?
-        .to_string_lossy()
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(120)
-        .collect();
+    let name = selected_name(&path)?;
     // The successful native picker is the explicit user-control gesture. Grant only
     // its newly registered Ref to this generation's authenticated business client.
     let business = bridge.attachment_at_generation(window, generation).await?;
@@ -595,6 +600,9 @@ pub async fn choose_file_resource(
     choose_with_picker(&bridge, &label, generation, role, || async move {
         tauri::async_runtime::spawn_blocking(move || {
             use tauri_plugin_dialog::DialogExt;
+            if matches!(role, FileResourceRole::Source) {
+                return pick_transfer_source(&app, &window);
+            }
             select_path(window.label(), || {
                 // 测试构建只替换系统对话框，后续文件检查、登记和授权仍走正式链路。
                 #[cfg(feature = "e2e")]
@@ -603,7 +611,7 @@ pub async fn choose_file_resource(
                 }
                 let dialog = app.dialog().file().set_parent(&window);
                 let selected = match role {
-                    FileResourceRole::Source => dialog.blocking_pick_file(),
+                    FileResourceRole::Source => unreachable!("handled by source picker"),
                     FileResourceRole::ProtocolDefinitionSource => dialog
                         .add_filter("JSON / YAML", &["json", "yaml", "yml"])
                         .blocking_pick_file(),
@@ -655,6 +663,26 @@ pub async fn choose_file_resource(
         .map_err(|_| invalid())?
     })
     .await
+}
+
+/// 本机登记和 LAN 发送共用系统来源文件选择入口。
+pub(crate) fn pick_transfer_source(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+) -> HostResult<Option<PathBuf>> {
+    use tauri_plugin_dialog::DialogExt;
+    select_path(window.label(), || {
+        #[cfg(feature = "e2e")]
+        if let Some(path) = e2e_picker_path(FileResourceRole::Source)? {
+            return Ok(Some(path));
+        }
+        app.dialog()
+            .file()
+            .set_parent(window)
+            .blocking_pick_file()
+            .map(|path| path.into_path().map_err(|_| invalid()))
+            .transpose()
+    })
 }
 
 #[cfg(feature = "e2e")]

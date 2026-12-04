@@ -4655,6 +4655,7 @@ dependencies = [
  "futures-util",
  "global-hotkey",
  "image",
+ "libc",
  "log",
  "minisign-verify",
  "percent-encoding",
