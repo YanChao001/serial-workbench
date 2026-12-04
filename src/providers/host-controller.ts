@@ -147,7 +147,7 @@ function isSessionActivity({ scopeId, target }: StateScopeRef) {
 }
 export function createHostWorkspace(
   connection: HostConnection,
-  userActions: HostUserActions | null = {
+  nativeUserActions: HostUserActions | null = {
     connectDevice: hostConnectDevice,
     connectionSequenceIntent: hostConnectionSequenceIntent,
     runConfirmedScript: hostRunConfirmedScript,
@@ -169,6 +169,8 @@ export function createHostWorkspace(
     decideBrowserTakeover: hostDecideBrowserTakeover,
   },
 ) {
+  const userActions =
+    connection.browser || connection.lanRoute ? null : nativeUserActions;
   const lifetime = new AbortController();
   const listeners = new Set<() => void>();
   const pendingOpens = new Map<string, Promise<SessionSnapshot>>();
@@ -1617,9 +1619,10 @@ export function createHostWorkspace(
       .catch(() => {});
     return waitForHost(pending, waiting);
   }
-  const nativeLanTransfer = connection.lanRoute
-    ? userActions?.lanFileTransfer
-    : undefined;
+  const nativeLanTransfer =
+    connection.lanRoute && !connection.browser
+      ? nativeUserActions?.lanFileTransfer
+      : undefined;
   const lanFileTransfer: HostContextValue["lanFileTransfer"] = nativeLanTransfer
     ? {
         choose(target, signal) {

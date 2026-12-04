@@ -714,6 +714,42 @@ describe("HostProvider lifecycle", () => {
     expect(screen.getByText("preview")).toBeInTheDocument();
     expect(connect).not.toHaveBeenCalled();
   });
+  it("publishes desktop LAN file handoff through the provider while local native actions stay gated", async () => {
+    const connection = await createHostConnection(port());
+    connection.lanRoute = {
+      hostId: connection.attachment.hostId,
+      address: "127.0.0.1:33562",
+    };
+    const connect = async () => connection;
+    let attached: ReturnType<typeof useHost> | undefined;
+    function LanProbe() {
+      attached = useHost();
+      return <Probe />;
+    }
+    const view = render(
+      <HostProvider connect={connect} enabled>
+        <LanProbe />
+      </HostProvider>,
+    );
+    try {
+      await waitFor(() => expect(attached?.state.status).toBe("ready"));
+      expect(attached?.connection?.lanRoute).toEqual(connection.lanRoute);
+      expect(attached?.lanFileTransfer).toEqual({
+        choose: expect.any(Function),
+        readSample: expect.any(Function),
+        release: expect.any(Function),
+        send: expect.any(Function),
+      });
+      expect(attached?.pickDroppedFile).toBeUndefined();
+      expect(attached?.runConfirmedScript).toBeUndefined();
+      expect(attached?.takeover).toBeUndefined();
+      await expect(attached?.pickFile("source")).rejects.toMatchObject({
+        code: "UNSUPPORTED_CAPABILITY",
+      });
+    } finally {
+      view.unmount();
+    }
+  });
   it("StrictMode discards the first late connection and closes the live one on unmount", async () => {
     const first = await createHostConnection(port());
     const second = await createHostConnection(port());
