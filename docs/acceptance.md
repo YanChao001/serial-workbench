@@ -230,6 +230,10 @@ LAN 写入故障专项运行 `cargo test --locked -p serial-workbench-host --tes
 
 独立进程故障用例等 B 的写入已下发、范围仍未知时终止该测试进程。B 使用原配置重启后，A 查询到原操作为 `unknown`，保留 `[0, 5)`、原请求和调用者。旧 Host 代次的请求被拒绝，新实例零后端打开和零写入。两项场景均已在 Windows 本机运行，适用平台复验随 LAN-01 里程碑取证。
 
+### LAN 慢读者的 Raw 缺口
+
+运行 `cargo test --locked -p serial-workbench-host --test stream_budget small_raw_reader_can_deliver_exact_gap_after_zero_credit_backlog -- --exact`。订阅使用 64 KiB 队列与零初始授信，源端生成 24 组发送意图、终态回执和回显。恢复授信后，核对缺口、已发送记录和游标按源序号无重叠地覆盖原范围，RX 与 TX 缺失区间分别匹配源字节偏移。源端可读取全部记录，同一订阅仍可继续接收。读者内存与授信沿用原预算。
+
 ### LAN 文件发送
 
 Windows Host 专项运行 `cargo test --locked -p serial-workbench-host --test session_tx lan_file_handoff -- --test-threads=1`。两端经实际 TLS 连接。只读配对、直接本机 IPC 和其他 Host 目标的上传均被拒绝。暂停或撤权前只存在临时上传时，后续分块和旧上传编号无法继续使用。有效连接封存五字节并发送区间 `[1, 4)`，B 的传输端只收到 `02 03 04`。写入接纳后断开 B 的监听，重连以原请求上下文查询到同一操作和三字节回执，未发生第二次写入。
