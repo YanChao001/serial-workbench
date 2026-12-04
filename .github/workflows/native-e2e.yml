@@ -277,7 +277,7 @@ jobs:
           fi
 
       - name: 系统 WSS 证书导入、换证与原生诊断导出（NET-08）
-        if: inputs.device_tls
+        if: ${{ !cancelled() && inputs.device_tls && steps.desktop-build.outcome == 'success' }}
         shell: bash
         timeout-minutes: 8
         env:

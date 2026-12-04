@@ -141,12 +141,21 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
     .split("- name: 系统 WSS 证书导入、换证与原生诊断导出（NET-08）")[1]
     ?.split("\n      - name:")[0];
   assert.ok(step);
-  assert.match(step, /if: inputs\.device_tls/);
+  assert.match(
+    step,
+    /if: \$\{\{ !cancelled\(\) && inputs\.device_tls && steps\.desktop-build\.outcome == 'success' \}\}/,
+  );
   assert.match(step, /dbus-run-session -- xvfb-run -a/);
   assert.match(step, /node e2e\/device-tls-desktop\.mjs/);
   assert.doesNotMatch(
     native,
     /echo "SWB_E2E_MACOS_NATIVE_PICKERS=1" >> "\$GITHUB_ENV"/,
+  );
+  const macPicker = read("e2e/macos-file-picker.swift");
+  assert.match(macPicker, /case "device-tls":\s+actions = \["Open", "Save"\]/);
+  assert.match(
+    macPicker,
+    /if phase == "device-tls" \{\s+guard env\["RUNNER_ENVIRONMENT"\] == "github-hosted",\s+let output = env\["STARTER_E2E_DEVICE_TLS_DIR"\]/,
   );
 });
 

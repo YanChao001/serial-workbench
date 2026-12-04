@@ -4,7 +4,13 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { browser, $ } from "@wdio/globals";
 import { startDeviceTlsPeer } from "../device-tls-peer.mjs";
-import { language, navigate, openDeepLink, ready } from "../helpers.mjs";
+import {
+  clickRenderedButton,
+  language,
+  navigate,
+  openDeepLink,
+  ready,
+} from "../helpers.mjs";
 import {
   nativeFilePickerPlatform,
   selectNativeFile,
@@ -115,17 +121,28 @@ async function exchange(peer, position, clientPin, hex) {
 async function verifyDiagnostics() {
   const output = join(directory, "WSS diagnostics.json");
   await openDeepLink("/diagnostics");
-  const save = $("[data-testid='diagnostics-save']");
-  await save.waitForEnabled();
-  const preview = await browser.execute(
-    () =>
-      document.querySelector("main [data-testid='diagnostics-report']")
-        ?.textContent,
+  const save = "main button[data-testid='diagnostics-save']";
+  let preview;
+  await browser.waitUntil(
+    async () => {
+      preview = await browser.execute(
+        () =>
+          document.querySelector("main [data-testid='diagnostics-report']")
+            ?.textContent,
+      );
+      return Boolean(preview);
+    },
+    { timeoutMsg: "The current diagnostics preview did not load" },
   );
-  assert.ok(preview);
   const suggested = "serial-workbench-diagnostics.json";
   try {
-    const picker = await selectNativeFile(save, "Save", output, suggested);
+    const picker = await selectNativeFile(
+      $(save),
+      "Save",
+      output,
+      suggested,
+      () => clickRenderedButton(save),
+    );
     await browser.waitUntil(() => existsSync(output));
     const payload = readFileSync(output);
     assert.deepEqual(payload, Buffer.from(preview, "utf8"));
@@ -207,24 +224,25 @@ describe(nativeFilePickerPlatform + " native system WSS", () => {
         peer.identityPins.p384,
         "a501",
       );
+      const transport = {
+        candidate: process.env.GITHUB_SHA,
+        platform: nativeFilePickerPlatform,
+        caImports: [firstPicker, overlapPicker, replacementPicker],
+        exchanges: [first, withBothPins, replacement],
+        untrustedServerRejectedBeforeCaImport: true,
+        rotatedServerAcceptedWithBothPins: true,
+        retiredServerCertificateRejected: true,
+      };
+      writeFileSync(
+        join(directory, "device-tls-transport-receipt.json"),
+        JSON.stringify(transport, null, 2) + "\n",
+        { flag: "wx" },
+      );
       await saveDrafts();
       const diagnostics = await verifyDiagnostics();
       writeFileSync(
         join(directory, "device-tls-desktop-receipt.json"),
-        JSON.stringify(
-          {
-            candidate: process.env.GITHUB_SHA,
-            platform: nativeFilePickerPlatform,
-            caImports: [firstPicker, overlapPicker, replacementPicker],
-            exchanges: [first, withBothPins, replacement],
-            untrustedServerRejectedBeforeCaImport: true,
-            rotatedServerAcceptedWithBothPins: true,
-            retiredServerCertificateRejected: true,
-            diagnostics,
-          },
-          null,
-          2,
-        ) + "\n",
+        JSON.stringify({ ...transport, diagnostics }, null, 2) + "\n",
         { flag: "wx" },
       );
     } finally {

@@ -376,15 +376,32 @@ struct MacFilePicker {
         }
         if args == ["--check"] { return ["accessibility": trusted, "eventPosting": post] }
         let phase = env["STARTER_E2E_PHASE"]
-        guard phase == "offline-fixture" || phase == "recorded-peer" || phase == "replay-transmit" || phase == "replay-readonly",
-              args.count == 3 || args.count == 4,
+        let actions: [String]
+        switch phase {
+        case "offline-fixture":
+            actions = ["Open", "OpenForSave", "Folder", "Save", "Replace", "Cancel"]
+        case "recorded-peer", "replay-transmit", "replay-readonly":
+            actions = ["Folder", "Cancel"]
+        case "device-tls":
+            actions = ["Open", "Save"]
+        default:
+            actions = []
+        }
+        guard args.count == 3 || args.count == 4,
               let pid = pid_t(args[0]), pid > 0,
               String(pid) == env["STARTER_E2E_APP_PID"],
-              ["Open", "OpenForSave", "Folder", "Save", "Replace", "Cancel"].contains(args[1]),
-              phase == "offline-fixture" || ["Folder", "Cancel"].contains(args[1]),
+              actions.contains(args[1]),
               (args[1] == "Cancel" ? args[2].isEmpty : args[2].hasPrefix("/")),
               (["Save", "Replace"].contains(args[1])) == (args.count == 4) else {
             throw PickerError("Expected the suite phase, application PID, picker action and an absolute fixture path")
+        }
+        if phase == "device-tls" {
+            guard env["RUNNER_ENVIRONMENT"] == "github-hosted",
+                  let output = env["STARTER_E2E_DEVICE_TLS_DIR"], output.hasPrefix("/"),
+                  URL(fileURLWithPath: args[2]).standardizedFileURL.deletingLastPathComponent().path ==
+                    URL(fileURLWithPath: output).standardizedFileURL.path else {
+                throw PickerError("Native WSS picker paths must be inside the hosted suite output directory")
+            }
         }
         var isDirectory: ObjCBool = false
         if args[1] == "Folder" || args[1] == "Replace" {
