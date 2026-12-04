@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -21,21 +22,6 @@ const providers = {
 };
 const provider = providers[process.platform];
 
-if (
-  GITHUB_ACTIONS !== "true" ||
-  RUNNER_ENVIRONMENT !== "github-hosted" ||
-  !RUNNER_TEMP ||
-  !isAbsolute(RUNNER_TEMP) ||
-  !provider ||
-  !/^[a-f0-9]{40}$/.test(GITHUB_SHA ?? "")
-) {
-  throw new Error(
-    "Use a disposable GitHub-hosted runner for the installed identity test",
-  );
-}
-
-const output = resolve(root, "artifacts", "device-tls");
-mkdirSync(output, { recursive: true });
 const identities = JSON.parse(
   readFileSync(
     join(root, "scripts/test-fixtures/device-websocket-windows-client.json"),
@@ -54,8 +40,7 @@ function run(command, args, options = {}) {
     ...options,
   });
   if (result.error || result.status !== 0) {
-    if (result.stdout && command !== "cargo")
-      process.stderr.write(result.stdout);
+    if (result.stdout) process.stderr.write(result.stdout);
     throw new Error(command + " " + (args[0] ?? "") + " failed", {
       cause: result.error ?? result.status,
     });
@@ -63,34 +48,30 @@ function run(command, args, options = {}) {
   return result.stdout ?? "";
 }
 
-function compileHostTest() {
-  const messages = run(
-    "cargo",
-    [
-      "test",
-      "--locked",
-      "-p",
-      "serial-workbench-host",
-      "--lib",
-      "--no-run",
-      "--message-format=json-render-diagnostics",
-    ],
-    { timeout: 360_000 },
-  );
-  const binaries = messages
-    .trim()
-    .split(/\r?\n/)
-    .map((line) => JSON.parse(line))
-    .filter(
-      (entry) =>
-        entry.reason === "compiler-artifact" &&
-        entry.target.name === "serial_workbench_host" &&
-        entry.profile.test &&
-        entry.executable,
+export function workspaceHostTest(logPath) {
+  const binaries = new Set();
+  const hostManifest = resolve(root, "crates", "host", "Cargo.toml");
+  for (const line of readFileSync(logPath, "utf8").split(/\r?\n/)) {
+    if (!line.startsWith('{"reason":"compiler-artifact",')) continue;
+    const entry = JSON.parse(line);
+    if (
+      resolve(entry.manifest_path) === hostManifest &&
+      entry.target.name === "serial_workbench_host" &&
+      entry.target.kind.includes("lib") &&
+      entry.profile.test &&
+      entry.executable
+    ) {
+      binaries.add(entry.executable);
+    }
+  }
+  if (binaries.size !== 1)
+    throw new Error(
+      "Expected one compiled Host library test in the workspace Cargo output",
     );
-  if (binaries.length !== 1)
-    throw new Error("Expected one Host library test executable");
-  return binaries[0].executable;
+  const [executable] = binaries;
+  if (!isAbsolute(executable) || !existsSync(executable))
+    throw new Error("The compiled Host library test executable is unavailable");
+  return executable;
 }
 
 function withWindowsStore(pfxFiles, verify) {
@@ -344,62 +325,86 @@ function withLinuxToken(directory, pfxFiles, verify) {
   verify(env);
 }
 
-const executable = compileHostTest();
-const directory = mkdtempSync(join(RUNNER_TEMP, "swb-device-tls-"));
-try {
-  const pfxFiles = cases.map((name) => {
-    const path = join(directory, name + ".pfx");
-    writeFileSync(path, Buffer.from(identities[name].pfx, "base64"), {
-      mode: 0o600,
-    });
-    return path;
-  });
-  const verify = (env = process.env) => {
-    const log = run(
-      executable,
-      [testName, "--ignored", "--exact", "--nocapture"],
-      { env },
+function verifyInstalledIdentities(logPath) {
+  if (
+    GITHUB_ACTIONS !== "true" ||
+    RUNNER_ENVIRONMENT !== "github-hosted" ||
+    !RUNNER_TEMP ||
+    !isAbsolute(RUNNER_TEMP) ||
+    !provider ||
+    !/^[a-f0-9]{40}$/.test(GITHUB_SHA ?? "")
+  ) {
+    throw new Error(
+      "Use a disposable GitHub-hosted runner for the installed identity test",
     );
-    writeFileSync(join(output, "installed-identities.log"), log);
-    process.stdout.write(log);
-    const expected = cases.map(
-      (identity) =>
-        "identity=" +
-        identity +
-        " peer_certificate_verified=true tx=00ff rx_fragments=true empty_message=true closed=true",
-    );
-    expected.push(
-      "wrong_peer_fingerprint_signed=false unchallenged_signed=false",
-      "1 passed; 0 failed",
-    );
-    if (!expected.every((marker) => log.includes(marker)))
-      throw new Error("Installed-identity receipt is incomplete");
-    writeFileSync(
-      join(output, "receipt.json"),
-      JSON.stringify(
-        {
-          candidate: GITHUB_SHA,
-          platform: process.platform,
-          architecture: process.arch,
-          provider,
-          verified: expected.slice(0, -1),
-        },
-        null,
-        2,
-      ) + "\n",
-    );
-  };
-  switch (process.platform) {
-    case "win32":
-      withWindowsStore(pfxFiles, verify);
-      break;
-    case "darwin":
-      withMacKeychain(directory, pfxFiles, executable, verify);
-      break;
-    case "linux":
-      withLinuxToken(directory, pfxFiles, verify);
-      break;
   }
-} finally {
-  rmSync(directory, { recursive: true });
+
+  const output = resolve(root, "artifacts", "device-tls");
+  mkdirSync(output, { recursive: true });
+  const executable = workspaceHostTest(logPath);
+  const directory = mkdtempSync(join(RUNNER_TEMP, "swb-device-tls-"));
+  try {
+    const pfxFiles = cases.map((name) => {
+      const path = join(directory, name + ".pfx");
+      writeFileSync(path, Buffer.from(identities[name].pfx, "base64"), {
+        mode: 0o600,
+      });
+      return path;
+    });
+    const verify = (env = process.env) => {
+      const log = run(
+        executable,
+        [testName, "--ignored", "--exact", "--nocapture"],
+        { env },
+      );
+      writeFileSync(join(output, "installed-identities.log"), log);
+      process.stdout.write(log);
+      const expected = cases.map(
+        (identity) =>
+          "identity=" +
+          identity +
+          " peer_certificate_verified=true tx=00ff rx_fragments=true empty_message=true closed=true",
+      );
+      expected.push(
+        "wrong_peer_fingerprint_signed=false unchallenged_signed=false",
+        "1 passed; 0 failed",
+      );
+      if (!expected.every((marker) => log.includes(marker)))
+        throw new Error("Installed-identity receipt is incomplete");
+      writeFileSync(
+        join(output, "receipt.json"),
+        JSON.stringify(
+          {
+            candidate: GITHUB_SHA,
+            platform: process.platform,
+            architecture: process.arch,
+            provider,
+            verified: expected.slice(0, -1),
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+    };
+    switch (process.platform) {
+      case "win32":
+        withWindowsStore(pfxFiles, verify);
+        break;
+      case "darwin":
+        withMacKeychain(directory, pfxFiles, executable, verify);
+        break;
+      case "linux":
+        withLinuxToken(directory, pfxFiles, verify);
+        break;
+    }
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
+}
+
+if (import.meta.main) {
+  const [logPath, extra] = process.argv.slice(2);
+  if (!logPath || extra || !isAbsolute(logPath))
+    throw new Error("Pass the absolute workspace Cargo output path");
+  verifyInstalledIdentities(logPath);
 }

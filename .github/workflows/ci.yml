@@ -167,8 +167,8 @@ jobs:
     if: ${{ !cancelled() && !inputs.native_preflight && !inputs.runtime_preflight }}
     name: Rust 校验（${{ matrix.platform }}）
     runs-on: ${{ matrix.platform }}
-    # Intel macOS 冷缓存编译约 46 分钟，完整 runtime 场景另需约 21 分钟。
-    timeout-minutes: ${{ matrix.platform == 'macos-15-intel' && 90 || 60 }}
+    # 冷缓存的 Intel WSS 候选在 90 分钟内通过运行时回归，后续恢复场景仍需余量。
+    timeout-minutes: ${{ matrix.platform == 'macos-15-intel' && (inputs.device_tls_e2e && 105 || 90) || 60 }}
     env:
       # 无 GUI 的契约与功能检查不需要调试符号，减小链接与缓存开销。
       # 桌面 E2E 保留其调试信息，失败时仍可读取原生线程栈。
@@ -241,14 +241,21 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: 单元测试
-        # 保留全部测试程序的结果。后续步骤复用本次编译的三个伴随程序及 software_scenarios。
+        # 保留全部测试结果，WSS 专项从同一 Cargo 输出定位已构建的 Host 库测试程序。
         shell: bash
+        env:
+          SWB_DEVICE_TLS_E2E: ${{ inputs.device_tls_e2e }}
         run: |
           output="$PWD/artifacts/lan-replay"
           if [[ "$RUNNER_OS" == "Windows" ]]; then output="$(cygpath -am "$output")"; fi
           mkdir -p "$output"
           export SWB_TEST_LAN_REPLAY_RECEIPT="$output/host-receipt.json"
-          cargo test --locked --workspace --no-fail-fast
+          if [[ "$SWB_DEVICE_TLS_E2E" == true ]]; then
+            cargo test --locked --workspace --no-fail-fast --message-format=json-render-diagnostics \
+              | tee "$RUNNER_TEMP/swb-device-tls-cargo.log" | sed '/^{"reason":/d'
+          else
+            cargo test --locked --workspace --no-fail-fast
+          fi
 
       - name: 验证已安装的系统 WSS 客户端身份
         if: inputs.device_tls_e2e
@@ -256,10 +263,11 @@ jobs:
         shell: bash
         timeout-minutes: 8
         run: |
+          cargo_log="$RUNNER_TEMP/swb-device-tls-cargo.log"
           if [[ "$RUNNER_OS" == "Linux" ]]; then
-            dbus-run-session -- node scripts/ci-device-tls.mjs
+            dbus-run-session -- node scripts/ci-device-tls.mjs "$cargo_log"
           else
-            node scripts/ci-device-tls.mjs
+            node scripts/ci-device-tls.mjs "$cargo_log"
           fi
 
       - name: 保留系统 WSS 身份收据
