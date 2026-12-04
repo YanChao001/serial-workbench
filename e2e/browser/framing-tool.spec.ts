@@ -1314,8 +1314,16 @@ test("CRC recognition asks for independent samples and validates the wire byte o
   const width = dialog.getByRole("combobox", {
     name: en["workbench.crc.width"],
   });
-  await width.click();
-  await page.getByRole("option", { name: "16 bits", exact: true }).click();
+  await width.press("Enter");
+  await expect(
+    page.getByRole("option", { name: en["workbench.crc.auto"], exact: true }),
+  ).toBeFocused();
+  await page.keyboard.type("16");
+  await expect(
+    page.getByRole("option", { name: "16 bits", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(width).toHaveText("16 bits");
   const first = dialog.getByRole("group", { name: "Sample 1", exact: true });
   const second = dialog.getByRole("group", { name: "Sample 2", exact: true });
   const input = (group: typeof first, key: "bytes" | "checksum") =>

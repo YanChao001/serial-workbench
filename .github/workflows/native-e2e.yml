@@ -30,6 +30,12 @@ on:
       session_crash:
         type: boolean
         default: false
+      device_tls:
+        type: boolean
+        default: false
+      device_tls_only:
+        type: boolean
+        default: false
       x11_hidpi:
         type: boolean
         default: false
@@ -79,7 +85,7 @@ jobs:
           "SWB_E2E_GLOBAL_SEND_HELPER=$picker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: 构建 Windows 系统文件拖放源
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == ''
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
         shell: powershell
         timeout-minutes: 2
         run: |
@@ -88,7 +94,7 @@ jobs:
           "SWB_E2E_FILE_DRAG=$fileDrag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: 构建 macOS 热键与文件拖放辅助程序
-        if: runner.os == 'macOS' && !inputs.chart_only && inputs.recording_suite == ''
+        if: runner.os == 'macOS' && !inputs.chart_only && inputs.recording_suite == '' && !inputs.device_tls_only
         shell: bash
         timeout-minutes: 2
         run: |
@@ -100,7 +106,7 @@ jobs:
           echo "SWB_E2E_FILE_DRAG=$file_drag" >> "$GITHUB_ENV"
 
       - name: 编译 macOS 系统选择器助手并核对原生权限
-        if: runner.os == 'macOS' && inputs.recording_suite != ''
+        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls)
         shell: bash
         env:
           SWB_E2E_MACOS_NATIVE_PICKERS: "1"
@@ -111,12 +117,11 @@ jobs:
             -framework AppKit -framework ApplicationServices -framework CoreGraphics -framework Carbon
           "$picker" --check
           echo "SWB_E2E_MACOS_PICKER_BIN=$picker" >> "$GITHUB_ENV"
-          echo "SWB_E2E_MACOS_NATIVE_PICKERS=1" >> "$GITHUB_ENV"
 
       - name: 安装 Linux 桌面依赖
         if: runner.os == 'Linux'
         timeout-minutes: 12
-        run: bash scripts/ci-linux-deps.sh ${{ inputs.recording_suite != '' && 'native-fixture' || 'native' }}
+        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || inputs.recording_suite != '' && 'native-fixture' || 'native' }}
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 
@@ -146,7 +151,7 @@ jobs:
         run: pnpm e2e:build ${{ inputs.firmware_only && '--firmware-fixture' || '--with-node-runtime' }}
 
       - name: 准备桌面验收用签名参考包
-        if: ${{ !inputs.firmware_only && inputs.recording_suite == '' }}
+        if: ${{ !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only }}
         shell: bash
         env:
           REFERENCES: ${{ inputs.chart_only && 'chart' || (inputs.chart_with_desktop && 'terminal chart' || 'terminal') }}
@@ -208,43 +213,44 @@ jobs:
       - name: macOS 录制专项真实文件选择器
         if: runner.os == 'macOS' && inputs.recording_suite != ''
         env:
+          SWB_E2E_MACOS_NATIVE_PICKERS: "1"
           LC_ALL: en_US.UTF-8
         run: pnpm test:e2e --interactive --skip-build --"$RECORDING_SUITE"
 
       - name: 桌面 E2E（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.windows_reference_only)
+        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.windows_reference_only) && !inputs.device_tls_only
         run: pnpm test:e2e --interactive --skip-build
 
       - name: 桌面配对与浏览器接管（Windows）
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == ''
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
         run: |
           pnpm exec playwright install --only-shell chromium
           pnpm test:e2e --interactive --skip-build --browser-takeover
 
       - name: 双 Host 串口共享与接管（Windows）
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == ''
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ inputs.native_file_dialogs && '1' || '0' }}
         run: pnpm test:e2e --interactive --skip-build --lan
 
       - name: 签名终端与文件选择夹具（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.native_file_dialogs)
+        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.native_file_dialogs) && !inputs.device_tls_only
         run: pnpm test:e2e --interactive --skip-build --terminal-automated
 
       - name: Windows 实际文件对话框与焦点
-        if: runner.os == 'Windows' && inputs.native_file_dialogs && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == ''
+        if: runner.os == 'Windows' && inputs.native_file_dialogs && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
         run: pnpm test:e2e --interactive --skip-build --terminal-automated
 
       - name: 签名图表实际窗口（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.firmware_only && inputs.recording_suite == '' && (inputs.chart_only || inputs.chart_with_desktop)
+        if: runner.os != 'Linux' && !inputs.firmware_only && inputs.recording_suite == '' && (inputs.chart_only || inputs.chart_with_desktop) && !inputs.device_tls_only
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ runner.os == 'Windows' && inputs.native_file_dialogs && '1' || '0' }}
         run: pnpm test:e2e --interactive --skip-build --chart-automated
 
       - name: 桌面 E2E（Linux）
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !inputs.device_tls_only
         env:
           WEBKIT_DMABUF_RENDERER_FORCE_SHM: "1"
           SWB_E2E_X11_GLOBAL_SEND: "1"
@@ -273,8 +279,23 @@ jobs:
             dbus-run-session -- xvfb-run -a "${xvfb[@]}" sh -c 'openbox >/tmp/serial-workbench-openbox.log 2>&1 & pnpm test:e2e --interactive --skip-build && pnpm test:e2e --interactive --skip-build --terminal-automated'
           fi
 
+      - name: 系统 WSS 证书导入、换证与原生诊断导出（NET-08）
+        if: ${{ !cancelled() && inputs.device_tls && steps.desktop-build.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 8
+        env:
+          SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ runner.os == 'Windows' && '1' || '0' }}
+          SWB_E2E_MACOS_NATIVE_PICKERS: ${{ runner.os == 'macOS' && '1' || '0' }}
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            export SWB_E2E_GTK_NATIVE_PICKERS=1 GDK_BACKEND=x11 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge LANG=C.UTF-8 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
+            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-wss-openbox.log 2>&1 & exec node e2e/device-tls-desktop.mjs'
+          else
+            node e2e/device-tls-desktop.mjs
+          fi
+
       - name: 核对系统文件拖放收据
-        if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' }}
+        if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only }}
         run: >-
           node -e 'const platform = {linux:"x11", win32:"windows", darwin:"macos"}[process.platform];
           const receipt = require("./artifacts/e2e/fresh/" + platform + "-file-drop-receipt.json");

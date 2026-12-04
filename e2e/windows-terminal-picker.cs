@@ -695,8 +695,17 @@ internal static class TerminalPickerWindow
             if (GetForegroundWindow() != dialog || GetWindow(dialog, OwnerWindow) != owner)
                 throw new InvalidOperationException("The owned dialog lost foreground focus before typing.");
             edit = FocusFileName(dialog, edit, applicationPid);
+            if (GetForegroundWindow() != dialog || GetWindow(dialog, OwnerWindow) != owner)
+                throw new InvalidOperationException("The owned dialog lost foreground focus before typing.");
             if (!BelongsTo(edit, applicationPid) || !IsChild(dialog, edit) || !HasFocus(dialog, edit))
-                throw new InvalidOperationException("The filename edit lost keyboard focus before typing.");
+            {
+                if (attempt == 3)
+                    throw new InvalidOperationException("The filename edit lost keyboard focus before typing.");
+                // Explorer can replace the Edit as the dialog settles. Resolve focus again before sending any path.
+                Console.Error.WriteLine("Filename edit focus changed before typing on attempt " + attempt);
+                Thread.Sleep(50);
+                continue;
+            }
             SendKeys(keystrokes);
 
             var entry = Stopwatch.StartNew();

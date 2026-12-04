@@ -108,6 +108,27 @@ export async function waitForLifecycleDialogToClose() {
   }
 }
 
+/** 同一次 WebView 调用中查找并点击当前按钮，避免切换时复用旧元素。 */
+export async function clickRenderedButton(selector) {
+  await browser.waitUntil(
+    () =>
+      browser.execute((target) => {
+        const button = document.querySelector(target);
+        if (
+          !(button instanceof HTMLButtonElement) ||
+          button.disabled ||
+          button.getAttribute("aria-disabled") === "true" ||
+          button.getClientRects().length === 0 ||
+          getComputedStyle(button).visibility !== "visible"
+        )
+          return false;
+        button.click();
+        return true;
+      }, selector),
+    { timeoutMsg: "No enabled rendered button matched " + selector },
+  );
+}
+
 export async function navigate(path) {
   const link = await $(`a[href="#${path}"]`);
   await link.click();

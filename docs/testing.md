@@ -107,6 +107,10 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 `native_preflight_target=file-drop` 在一次预检中执行 Windows x64、macOS arm64/x64 和 Linux X11 的原生桌面作业。X11 在 2 倍缩放的隔离屏幕上运行，所有目标分别保留真实文件传输与命令槽收据。 [文件拖放专项](./acceptance.md#文件拖放发送io-18)
 
+`native_preflight_target=device-tls` 在隔离的四个原生桌面目标复验系统 WSS 身份、证书导入、轮换和诊断导出。各目标保留证书对端收据、诊断落盘摘要和保存操作记录。预检结果用于定位及复验失败的原生专项，里程碑仍按完整四目标门禁验收。 [系统身份专项](./acceptance.md#系统身份回环net-08sec-05)
+
+Windows 文件对话框或崩溃恢复在完整作业中失败时，使用 `native_preflight_target=x86_64-pc-windows-msvc`，同时开启 `desktop_e2e` 和 `device_tls_e2e`。同一 Windows 作业按完整检查的顺序运行原生桌面、文件对话框、WSS 证书导入与诊断导出，以及同一配置的崩溃恢复。
+
 `native_preflight_target=recorded-peer` 集中复验四个桌面目标的录制目录选择、被动回放、交互匹配和普通会话隔离。各目标分别保留录制摘要和真实桌面收据。 [录制交互模拟专项](./acceptance.md#录制交互模拟log-09)
 
 热键里程碑候选在完整检查中选择 `desktop_e2e=true` 和 `wayland_e2e=true`。同一运行并行执行既定四目标与 KDE Wayland v1/v2，质量门禁要求两部分通过。普通完整检查默认仍按四目标执行。
@@ -131,7 +135,9 @@ Wayland 作业在构建前用 `python3 -B e2e/wayland-desktop.test.py` 验证观
 
 工作区测试已经构建 Host、CLI、MCP 和默认示例。按 `compiler-artifact` 核对路径与目标特性后复用，保留测试范围和负载。[Cargo 测试目标选择](https://doc.rust-lang.org/cargo/commands/cargo-test.html#target-selection)
 
-启用 `device_tls_e2e` 时，同一份 Cargo 输出提供系统身份专项使用的 Host 库测试路径。Intel 作业在此模式下为冷构建和后续回归预留 105 分钟。 [系统身份专项](./acceptance.md#系统身份回环net-08sec-05)
+启用 `device_tls_e2e` 时，同一份 Cargo 输出提供系统身份专项使用的 Host 库测试路径。工作区测试失败后仍可使用已构建的程序采集专项收据，工作区测试的失败保留在质量门禁。系统身份收据按目标和 GitHub 执行轮次命名，保留失败前后的证据。Intel 作业在此模式下为冷构建和后续回归预留 105 分钟。
+
+同一选项在四个原生桌面目标运行工作台 WSS 场景。从系统文件对话框选用专用 CA，核对导入前的拒绝、已安装客户端身份、同地址双指纹轮换、移除旧指纹后的拒绝和诊断导出。 [系统身份专项](./acceptance.md#系统身份回环net-08sec-05)
 
 固定运行时的探针和终端、图表、自动化、MDF4 四个签名工具使用同一 Cargo 包和运行时镜像。五个入口在一次调用构建，后续从原路径执行探针与签名。
 

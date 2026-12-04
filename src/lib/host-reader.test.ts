@@ -1315,8 +1315,14 @@ describe("Host raw reader owner", () => {
       expect(
         h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
       ).toHaveLength(100);
-      expect(changed.mock.calls.length).toBeLessThanOrEqual(1);
-      await vi.advanceTimersByTimeAsync(16);
+      await vi.advanceTimersByTimeAsync(31);
+      expect(changed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(changed).toHaveBeenCalledOnce();
+      h.batch(0, "100", "101");
+      expect(
+        h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
+      ).toHaveLength(101);
       expect(changed).toHaveBeenCalledOnce();
       h.deliveries[0]!.lifecycle({
         requestId: h.deliveries[0]!.query.requestId,

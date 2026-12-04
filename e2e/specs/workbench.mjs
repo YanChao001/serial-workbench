@@ -8,7 +8,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { browser, $ } from "@wdio/globals";
 import { Key } from "webdriverio";
-import { openDeepLink, reloadDocument } from "../helpers.mjs";
+import {
+  clickRenderedButton,
+  openDeepLink,
+  reloadDocument,
+} from "../helpers.mjs";
 import { withGlobalSendPeer } from "../global-send-peer.mjs";
 import { fileDropChecks } from "./file-drop.mjs";
 import {
@@ -133,9 +137,7 @@ async function selectVirtual() {
 }
 export async function openVirtual() {
   await selectVirtual();
-  const open = await $("button[aria-label='Open virtual:echo']");
-  await open.waitForEnabled();
-  await open.click();
+  await clickRenderedButton("button[aria-label='Open virtual:echo']");
   await $("button[aria-label='Close session']").waitForEnabled();
 }
 
