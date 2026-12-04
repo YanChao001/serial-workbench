@@ -1,0 +1,405 @@
+import { spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "..");
+const { GITHUB_ACTIONS, GITHUB_SHA, RUNNER_ENVIRONMENT, RUNNER_TEMP } =
+  process.env;
+const testName =
+  "device::websocket_tls::system_wss::tests::installed_system_identity_wss_exchanges_frames_and_releases_socket";
+const password = "loopback-test-only";
+const providers = {
+  win32: "CNG",
+  darwin: "Keychain",
+  linux: "p11-kit/SoftHSM/Secret Service",
+};
+const provider = providers[process.platform];
+
+if (
+  GITHUB_ACTIONS !== "true" ||
+  RUNNER_ENVIRONMENT !== "github-hosted" ||
+  !RUNNER_TEMP ||
+  !isAbsolute(RUNNER_TEMP) ||
+  !provider ||
+  !/^[a-f0-9]{40}$/.test(GITHUB_SHA ?? "")
+) {
+  throw new Error(
+    "Use a disposable GitHub-hosted runner for the installed identity test",
+  );
+}
+
+const output = resolve(root, "artifacts", "device-tls");
+mkdirSync(output, { recursive: true });
+const identities = JSON.parse(
+  readFileSync(
+    join(root, "scripts/test-fixtures/device-websocket-windows-client.json"),
+    "utf8",
+  ),
+).identities;
+const cases = ["p256", "p384", "rsa"];
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 30_000,
+    stdio: ["pipe", "pipe", "inherit"],
+    ...options,
+  });
+  if (result.error || result.status !== 0) {
+    if (result.stdout && command !== "cargo")
+      process.stderr.write(result.stdout);
+    throw new Error(command + " " + (args[0] ?? "") + " failed", {
+      cause: result.error ?? result.status,
+    });
+  }
+  return result.stdout ?? "";
+}
+
+function compileHostTest() {
+  const messages = run(
+    "cargo",
+    [
+      "test",
+      "--locked",
+      "-p",
+      "serial-workbench-host",
+      "--lib",
+      "--no-run",
+      "--message-format=json-render-diagnostics",
+    ],
+    { timeout: 360_000 },
+  );
+  const binaries = messages
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line))
+    .filter(
+      (entry) =>
+        entry.reason === "compiler-artifact" &&
+        entry.target.name === "serial_workbench_host" &&
+        entry.profile.test &&
+        entry.executable,
+    );
+  if (binaries.length !== 1)
+    throw new Error("Expected one Host library test executable");
+  return binaries[0].executable;
+}
+
+function withWindowsStore(pfxFiles, verify) {
+  // This user store and the imported CNG keys are owned by the disposable runner.
+  for (const pfx of pfxFiles) {
+    run("certutil.exe", [
+      "-user",
+      "-p",
+      password,
+      "-csp",
+      "Microsoft Software Key Storage Provider",
+      "-importPFX",
+      "My",
+      pfx,
+      "NoExport,NoRoot",
+    ]);
+  }
+  verify();
+}
+
+function readPfx(pfx, args) {
+  return run("openssl", [
+    "pkcs12",
+    "-in",
+    pfx,
+    "-passin",
+    "pass:" + password,
+    ...args,
+  ]);
+}
+
+function unpackIdentity(directory, name, pfx) {
+  const cert = join(directory, name + ".pem");
+  const rawKey = join(directory, name + "-key.pem");
+  readPfx(pfx, ["-clcerts", "-nokeys", "-out", cert]);
+  readPfx(pfx, ["-nocerts", "-nodes", "-out", rawKey]);
+  return { cert, rawKey };
+}
+
+function issuerFiles(directory, pfx) {
+  const chain = readPfx(pfx, ["-cacerts", "-nokeys"]).match(
+    /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g,
+  );
+  if (chain?.length !== 2)
+    throw new Error("Expected a root and intermediate in the TLS fixture");
+  return chain.map((pem, index) => {
+    const path = join(directory, "issuer-" + index + ".pem");
+    writeFileSync(path, pem + "\n");
+    return path;
+  });
+}
+
+function withMacKeychain(directory, pfxFiles, executable, verify) {
+  const keychain = join(directory, "loopback.keychain-db");
+  const previous = run("security", ["list-keychains", "-d", "user"])
+    .trim()
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => JSON.parse(line.trim()));
+  run("security", ["create-keychain", "-p", password, keychain]);
+  try {
+    run("security", ["list-keychains", "-d", "user", "-s", keychain]);
+    run("security", ["unlock-keychain", "-p", password, keychain]);
+    for (const cert of issuerFiles(directory, pfxFiles[0])) {
+      run("security", ["add-certificates", "-k", keychain, cert]);
+    }
+    for (const [index, name] of cases.entries()) {
+      const { cert, rawKey } = unpackIdentity(directory, name, pfxFiles[index]);
+      const pfx = join(directory, name + "-keychain.pfx");
+      // Encode only a test leaf and key for file-based Keychain import.
+      run("openssl", [
+        "pkcs12",
+        "-export",
+        "-in",
+        cert,
+        "-inkey",
+        rawKey,
+        "-out",
+        pfx,
+        "-passout",
+        "pass:" + password,
+        "-keypbe",
+        "PBE-SHA1-3DES",
+        "-certpbe",
+        "PBE-SHA1-3DES",
+        "-macalg",
+        "sha1",
+      ]);
+      run("security", [
+        "import",
+        pfx,
+        "-k",
+        keychain,
+        "-f",
+        "pkcs12",
+        "-P",
+        password,
+        "-T",
+        executable,
+      ]);
+    }
+    verify();
+  } finally {
+    try {
+      run("security", ["list-keychains", "-d", "user", "-s", ...previous]);
+    } finally {
+      run("security", ["delete-keychain", keychain]);
+    }
+  }
+}
+
+function withLinuxToken(directory, pfxFiles, verify) {
+  if (!process.env.DBUS_SESSION_BUS_ADDRESS)
+    throw new Error("Start this test inside dbus-run-session");
+  const config = join(directory, "config");
+  const data = join(directory, "data");
+  const runtime = join(directory, "runtime");
+  const tokens = join(directory, "tokens");
+  const modules = join(config, "pkcs11", "modules");
+  for (const path of [modules, data, runtime, tokens])
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+  const env = {
+    ...process.env,
+    XDG_CONFIG_HOME: config,
+    XDG_DATA_HOME: data,
+    XDG_RUNTIME_DIR: runtime,
+    SOFTHSM2_CONF: join(directory, "softhsm2.conf"),
+  };
+  const exec = (program, args, options) =>
+    run(program, args, { env, ...options });
+  const token = "SWB WSS CI";
+  const pin = "246801";
+  writeFileSync(
+    env.SOFTHSM2_CONF,
+    "directories.tokendir = " + tokens + "\nobjectstore.backend = file\n",
+  );
+  const modulePaths = exec("dpkg-query", ["-L", "libsofthsm2"])
+    .trim()
+    .split("\n");
+  const module = modulePaths.find((path) => path.endsWith("/libsofthsm2.so"));
+  if (!module) throw new Error("SoftHSM's PKCS#11 library is missing");
+  writeFileSync(join(modules, "swb-wss-ci.module"), "module: " + module + "\n");
+  exec("softhsm2-util", [
+    "--init-token",
+    "--free",
+    "--label",
+    token,
+    "--so-pin",
+    "139807",
+    "--pin",
+    pin,
+  ]);
+  const slots = exec("softhsm2-util", ["--show-slots"]);
+  const serial = slots.match(
+    /^[ \t]*Serial number:[ \t]*([a-f0-9]{16})[ \t]*$/im,
+  )?.[1];
+  if (!serial)
+    throw new Error("SoftHSM did not report the initialized token serial");
+  if (!exec("p11-kit", ["list-modules"]).includes(token))
+    throw new Error("p11-kit did not discover the isolated token");
+
+  // Create and unlock a login collection on this step's private D-Bus session.
+  exec(
+    "gnome-keyring-daemon",
+    ["--unlock", "--components=secrets", "--control-directory", runtime],
+    {
+      input: password,
+      stdio: ["pipe", "inherit", "inherit"],
+    },
+  );
+  exec("gdbus", [
+    "wait",
+    "--session",
+    "--timeout",
+    "10",
+    "org.freedesktop.secrets",
+  ]);
+
+  const installCertificate = (pem, id, label) => {
+    const der = join(directory, label + ".der");
+    exec("openssl", ["x509", "-in", pem, "-outform", "DER", "-out", der]);
+    exec("pkcs11-tool", [
+      "--module",
+      module,
+      "--token-label",
+      token,
+      "--login",
+      "--pin",
+      pin,
+      "--write-object",
+      der,
+      "--type",
+      "cert",
+      "--id",
+      id,
+      "--label",
+      label,
+    ]);
+  };
+  for (const [index, cert] of issuerFiles(directory, pfxFiles[0]).entries()) {
+    installCertificate(cert, "8" + index, "issuer-" + index);
+  }
+
+  for (const [index, name] of cases.entries()) {
+    const { cert, rawKey } = unpackIdentity(directory, name, pfxFiles[index]);
+    const key = join(directory, name + "-pkcs8.pem");
+    const id = "0" + (index + 1);
+    exec("openssl", [
+      "pkcs8",
+      "-topk8",
+      "-nocrypt",
+      "-in",
+      rawKey,
+      "-out",
+      key,
+    ]);
+    exec("softhsm2-util", [
+      "--import",
+      key,
+      "--token",
+      token,
+      "--label",
+      name,
+      "--id",
+      id,
+      "--pin",
+      pin,
+    ]);
+    installCertificate(cert, id, name);
+    exec(
+      "secret-tool",
+      [
+        "store",
+        "--label=SWB WSS CI",
+        "application",
+        "serial-workbench",
+        "purpose",
+        "pkcs11-pin",
+        "certificate-sha256",
+        identities[name].sha256,
+        "token-manufacturer",
+        "SoftHSM project",
+        "token-model",
+        "SoftHSM v2",
+        "token-serial",
+        serial,
+      ],
+      { input: pin },
+    );
+  }
+  verify(env);
+}
+
+const executable = compileHostTest();
+const directory = mkdtempSync(join(RUNNER_TEMP, "swb-device-tls-"));
+try {
+  const pfxFiles = cases.map((name) => {
+    const path = join(directory, name + ".pfx");
+    writeFileSync(path, Buffer.from(identities[name].pfx, "base64"), {
+      mode: 0o600,
+    });
+    return path;
+  });
+  const verify = (env = process.env) => {
+    const log = run(
+      executable,
+      [testName, "--ignored", "--exact", "--nocapture"],
+      { env },
+    );
+    writeFileSync(join(output, "installed-identities.log"), log);
+    process.stdout.write(log);
+    const expected = cases.map(
+      (identity) =>
+        "identity=" +
+        identity +
+        " peer_certificate_verified=true tx=00ff rx_fragments=true empty_message=true closed=true",
+    );
+    expected.push(
+      "wrong_peer_fingerprint_signed=false unchallenged_signed=false",
+      "1 passed; 0 failed",
+    );
+    if (!expected.every((marker) => log.includes(marker)))
+      throw new Error("Installed-identity receipt is incomplete");
+    writeFileSync(
+      join(output, "receipt.json"),
+      JSON.stringify(
+        {
+          candidate: GITHUB_SHA,
+          platform: process.platform,
+          architecture: process.arch,
+          provider,
+          verified: expected.slice(0, -1),
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+  };
+  switch (process.platform) {
+    case "win32":
+      withWindowsStore(pfxFiles, verify);
+      break;
+    case "darwin":
+      withMacKeychain(directory, pfxFiles, executable, verify);
+      break;
+    case "linux":
+      withLinuxToken(directory, pfxFiles, verify);
+      break;
+  }
+} finally {
+  rmSync(directory, { recursive: true });
+}

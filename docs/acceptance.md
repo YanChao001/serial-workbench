@@ -1287,10 +1287,10 @@ cargo test --locked --offline -j1 --config profile.test.package.serial-workbench
 
 同一候选的七项 TLS 库测试和原有签名 IPC 回归通过。回归核对普通 WebSocket 双角色、专用 CA 和系统身份拒绝，使用生产证书查找入口。收据为 `windows-wss-credential-lib.log` 和 `windows-wss-credential-signed-regression.log`。Host 全 target Clippy 排除既有枚举告警后通过，见 `windows-wss-credential-clippy.log`。
 
-Windows 系统库回环可在独立 Windows 用户环境运行。从 [合成夹具](../scripts/test-fixtures/device-websocket-windows-client.json)的 `identities.p256.pfx`、`identities.p384.pfx` 和 `identities.rsa.pfx` 解码测试 PFX。将 `$fixturePath` 设为解码后的文件路径，逐一导入，再运行[系统身份回环](#系统身份回环net-08sec-05)。测试密码为 `loopback-test-only`。临时 PFX 和证书库随隔离环境清理。 [Certutil 导入参数](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certutil#importpfx)
+Windows 系统库回环可在独立 Windows 用户环境运行。从 [合成夹具](../scripts/test-fixtures/device-websocket-windows-client.json)的 `identities.p256.pfx`、`identities.p384.pfx` 和 `identities.rsa.pfx` 解码测试 PFX。将 `$fixturePath` 设为解码后的文件路径，逐一导入，再运行[系统身份回环](#系统身份回环net-08sec-05)。测试密码为 `loopback-test-only`。PFX 包含共用中间证书，须保留以供 Host 构造客户端证书链。客户端系统证书库无需信任合成根证书。临时 PFX 和证书库随隔离环境清理。 [Certutil 导入参数](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certutil#importpfx)
 
 ```powershell
-certutil.exe -user -p loopback-test-only -csp 'Microsoft Software Key Storage Provider' -importPFX My $fixturePath 'NoExport,NoRoot,NoChain'
+certutil.exe -user -p loopback-test-only -csp 'Microsoft Software Key Storage Provider' -importPFX My $fixturePath 'NoExport,NoRoot'
 ```
 
 本机查询 Windows 可选功能时系统要求管理员权限，且没有可执行的 Windows Sandbox 或 `.wsb` 文件关联。使用已安装身份的原生回环保留为独立 Windows 环境取证。
@@ -1333,6 +1333,8 @@ cargo test --locked --offline -j1 -p serial-workbench-host --lib installed_syste
 ```
 
 Windows 通过 8 项普通 TLS 库测试与固定 Node 签名 Host 回归。Host 测试首次在 LLVM 阶段内存不足，关闭增量构建并为 Host 设置 `debug=0` 和 `codegen-units=64` 后复验通过。收据位于 `.cache/device-tls/` 的 `tls-installed-fixture-windows.log`、`tls-installed-fixture-windows-retest.log` 和 `tls-installed-fixture-windows-signed.log`。Linux x86_64 与 macOS Apple arm64 的 Host 全目标交叉 Clippy 通过，收据为同目录的 `tls-installed-fixture-linux-clippy.log` 和 `tls-installed-fixture-macos-clippy.log`。使用系统已安装身份的回环保留为三平台专项待验。
+
+里程碑候选选择完整四目标检查并开启 `device_tls_e2e`，在隔离托管 runner 上运行同一个库用例。Windows 使用当前用户 CNG 证书库。macOS 使用临时钥匙串，只授权当前候选的测试程序并在结束时恢复搜索列表。Linux 在独立 D-Bus 会话与临时用户目录中使用 p11-kit、SoftHSM 与 Secret Service，核对软件令牌 PIN 查找与真实 TLS 签名。每个目标保留候选 SHA、三种合成客户端证书的 WSS 帧收发与关闭结果、错误指纹及缺少证书挑战的拒绝记录。适用原生桌面、物理令牌、独立跨机和正式发行继续按上面的步骤验收。 [Apple 钥匙串命令](https://github.com/apple-oss-distributions/Security/blob/main/SecurityTool/macOS/security.c) · [p11-kit 用户配置](https://p11-glue.github.io/p11-glue/p11-kit/manual/pkcs11-conf.html)
 
 #### RFC 2217（NET-06）
 
