@@ -138,10 +138,14 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
     /^ {6}device_tls:\n {8}type: boolean\n {8}default: false$/m,
   );
   const preflight = job("native-preflight");
-  const deviceTlsTarget =
-    "${{ inputs.native_preflight_target == 'device-tls' }}";
-  for (const input of ["device_tls", "device_tls_only"])
-    assert.ok(preflight.includes(`${input}: ${deviceTlsTarget}`));
+  assert.match(
+    preflight,
+    /device_tls: \$\{\{ inputs\.native_preflight_target == 'device-tls' \|\| \(inputs\.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs\.desktop_e2e && inputs\.device_tls_e2e\) \}\}/,
+  );
+  assert.match(
+    preflight,
+    /device_tls_only: \$\{\{ inputs\.native_preflight_target == 'device-tls' \}\}/,
+  );
   assert.match(
     native,
     /^ {6}device_tls_only:\n {8}type: boolean\n {8}default: false$/m,
