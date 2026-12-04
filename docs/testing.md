@@ -131,6 +131,8 @@ Wayland 作业在构建前用 `python3 -B e2e/wayland-desktop.test.py` 验证观
 
 工作区测试已经构建 Host、CLI、MCP 和默认示例。按 `compiler-artifact` 核对路径与目标特性后复用，保留测试范围和负载。[Cargo 测试目标选择](https://doc.rust-lang.org/cargo/commands/cargo-test.html#target-selection)
 
+启用 `device_tls_e2e` 时，同一份 Cargo 输出提供系统身份专项使用的 Host 库测试路径。Intel 作业在此模式下为冷构建和后续回归预留 105 分钟。 [系统身份专项](./acceptance.md#系统身份回环net-08sec-05)
+
 固定运行时的探针和终端、图表、自动化、MDF4 四个签名工具使用同一 Cargo 包和运行时镜像。五个入口在一次调用构建，后续从原路径执行探针与签名。
 
 完整模式将 Linux x64 的 `verified_backend_` 用例放在独立必跑作业。该作业按同一候选验签并准备固定运行时，串行执行原筛选范围，保存候选 SHA、完整测试输出、运行时收据和失败夹具。Ubuntu Rust 作业仍覆盖 workspace、离线六场景和 600 秒负载，并在同次未签名构建上验证运行时安装布局及终端、图表、自动化和 MDF4 四个签名参考包。两个作业均须通过，单项断言和原 60 分钟作业上限继续适用。

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import test from "node:test";
+import { workspaceHostTest } from "./ci-device-tls.mjs";
 import { removeProjectPath } from "./fs-utils.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -17,6 +18,44 @@ const job = (name, source = ci) => {
 
 // These assertions lock repository policy; actionlint and an actual manual run
 // validate GitHub syntax, runner availability and the commands themselves.
+test("installed WSS identities reuse exactly the workspace Host library test", (t) => {
+  const parent = resolve(root, ".cache", "ci-workflow");
+  mkdirSync(parent, { recursive: true });
+  const directory = mkdtempSync(join(parent, "workspace-host-"));
+  t.after(() => removeProjectPath(root, relative(root, directory)));
+  const log = join(directory, "cargo.log");
+  const hostTest = {
+    reason: "compiler-artifact",
+    manifest_path: resolve(root, "crates/host/Cargo.toml"),
+    target: { name: "serial_workbench_host", kind: ["lib"] },
+    profile: { test: true },
+    executable: process.execPath,
+  };
+  const other = [
+    { ...hostTest, target: { ...hostTest.target, kind: ["test"] } },
+    { ...hostTest, manifest_path: resolve(root, "crates/core/Cargo.toml") },
+    { ...hostTest, profile: { test: false } },
+  ].map((entry) => ({ ...entry, executable: join(directory, "other") }));
+  writeFileSync(
+    log,
+    [
+      "running 1 test",
+      ...other.map((entry) => JSON.stringify(entry)),
+      JSON.stringify(hostTest),
+      JSON.stringify(hostTest),
+      "test result: ok.",
+    ].join("\n"),
+  );
+  assert.equal(workspaceHostTest(log), process.execPath);
+  writeFileSync(
+    log,
+    [hostTest, { ...hostTest, executable: join(directory, "ambiguous") }]
+      .map((entry) => JSON.stringify(entry))
+      .join("\n"),
+  );
+  assert.throws(() => workspaceHostTest(log), /Expected one compiled Host/);
+});
+
 test("CI and audit run only on manual dispatch and use read-only repository permission", () => {
   for (const name of ["ci", "audit"]) {
     const content = read(`.github/workflows/${name}.yml`);
@@ -413,8 +452,17 @@ test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
   assert.ok(unitTests);
   assert.match(
     unitTests,
-    /export SWB_TEST_LAN_REPLAY_RECEIPT="\$output\/host-receipt\.json"\n\s+cargo test --locked --workspace --no-fail-fast/,
+    /export SWB_TEST_LAN_REPLAY_RECEIPT="\$output\/host-receipt\.json"\n\s+if \[\[ "\$SWB_DEVICE_TLS_E2E" == true \]\]; then/,
   );
+  assert.match(
+    unitTests,
+    /cargo test --locked --workspace --no-fail-fast --message-format=json-render-diagnostics \\\n\s+\| tee "\$RUNNER_TEMP\/swb-device-tls-cargo\.log"/,
+  );
+  assert.match(
+    unitTests,
+    /else\n\s+cargo test --locked --workspace --no-fail-fast\n\s+fi/,
+  );
+  assert.match(step("device-tls"), /ci-device-tls\.mjs "\$cargo_log"/);
   const lanReplay = step("lan-replay-workbench");
   assert.doesNotMatch(lanReplay, /runner\.os/);
   assert.match(

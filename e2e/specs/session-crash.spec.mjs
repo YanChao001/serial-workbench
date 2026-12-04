@@ -55,12 +55,29 @@ describe("Crash recovery on the real desktop", () => {
     const recording = zh ? "录制" : "Recording";
     const tabName = `${recording} 1 · ${zh ? "只读" : "Read only"}`;
     await click(byText("*[@role='tab']", tabName));
-    const panel = `//*[@aria-label=${JSON.stringify(recording)}]`;
-    await byText(
-      "*",
-      zh ? "录制未完成" : "Recording incomplete",
-      panel,
-    ).waitForDisplayed();
+    const panel = `//section[@aria-label=${JSON.stringify(recording)}]`;
+    const incomplete = zh ? "录制未完成" : "Recording incomplete";
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          ({ recording, incomplete }) =>
+            Array.from(document.querySelectorAll("section[aria-label]")).some(
+              (section) =>
+                section.getAttribute("aria-label") === recording &&
+                Array.from(section.querySelectorAll("[role=status]")).some(
+                  (status) =>
+                    status.textContent?.trim() === incomplete &&
+                    status.getClientRects().length > 0 &&
+                    getComputedStyle(status).visibility === "visible",
+                ),
+            ),
+          { recording, incomplete },
+        ),
+      {
+        timeoutMsg:
+          "The read-only recording region did not show its incomplete status",
+      },
+    );
     await click(byText("*[@role='radio']", "HEX", panel));
     const expected = Buffer.from(seed.capture.rxBase64, "base64")
       .toString("hex")
@@ -72,7 +89,7 @@ describe("Crash recovery on the real desktop", () => {
           (label) =>
             Array.from(
               document.querySelectorAll(
-                `[aria-label="${label}"] [data-direction="rx"] [data-hex-source]`,
+                `section[aria-label="${label}"] [data-direction="rx"] [data-hex-source]`,
               ),
               (cell) => cell.textContent,
             )
