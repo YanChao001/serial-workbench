@@ -4799,6 +4799,7 @@ dependencies = [
  "hmac",
  "libc",
  "log",
+ "secret-service",
  "serde",
  "serde_json",
  "serial-workbench-core",

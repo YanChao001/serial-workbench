@@ -57,7 +57,7 @@ impl DesktopHostBridge {
                 "Choose the current local Host",
             ));
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             let profile = self.profile.clone();
             let saved = tokio::task::spawn_blocking(move || {
@@ -69,7 +69,7 @@ impl DesktopHostBridge {
                 .await?;
             Ok(saved)
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             drop((name, hex));
             Err(HostError::new(

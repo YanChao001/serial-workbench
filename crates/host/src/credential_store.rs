@@ -14,7 +14,7 @@ pub(crate) fn read_send_credential(
     serial_credentials::read(host_id, &reference.reference_id)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use crate::test_support::{Harness, WriteStep};
