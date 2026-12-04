@@ -116,20 +116,33 @@ async function exchange(peer, position, clientPin, hex) {
 async function verifyDiagnostics() {
   const output = join(directory, "WSS diagnostics.json");
   await openDeepLink("/diagnostics");
-  const save = byText("button", "Save diagnostics JSON", "//main");
+  const save = $("main button[data-testid='diagnostics-save']:focus");
   let preview;
   let control;
   await browser
     .waitUntil(
       async () => {
         ({ preview, control } = await browser.execute(() => {
-          const buttons = [...document.querySelectorAll("main button")].filter(
-            (button) => button.textContent?.trim() === "Save diagnostics JSON",
+          const buttons = [
+            ...document.querySelectorAll(
+              "main button[data-testid='diagnostics-save']",
+            ),
+          ];
+          // Settings also renders diagnostics and remains mounted while hidden.
+          const visible = buttons.filter(
+            (button) =>
+              button.getClientRects().length > 0 &&
+              getComputedStyle(button).visibility === "visible" &&
+              !button.closest("[hidden], [inert], [aria-hidden='true']") &&
+              button
+                .closest(".studio-page")
+                ?.querySelector(":scope > .studio-intro > h2")
+                ?.textContent?.trim() === "Diagnostics & recovery",
           );
-          const button = buttons.length === 1 ? buttons[0] : undefined;
-          const preview = document.querySelector(
-            "main [data-testid='diagnostics-report']",
-          )?.textContent;
+          const button = visible.length === 1 ? visible[0] : undefined;
+          const preview = button
+            ?.closest('[role="region"]')
+            ?.querySelector("[data-testid='diagnostics-report']")?.textContent;
           const disabled = button?.matches(":disabled, [aria-disabled='true']");
           if (preview && button && !disabled) {
             button.focus({ preventScroll: true });
@@ -149,7 +162,8 @@ async function verifyDiagnostics() {
           return {
             preview,
             control: {
-              matches: buttons.length,
+              matches: visible.length,
+              hiddenMatches: buttons.length - visible.length,
               disabled,
               focused:
                 button !== undefined && document.activeElement === button,
