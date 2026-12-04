@@ -3105,6 +3105,89 @@ it("discards an old target observer's late grant while a new target checks indep
   vi.useRealTimers();
 });
 
+it("observes a native LAN file to its terminal receipt without a Host-wide operation projection", async () => {
+  const connection = await createHostConnection(port());
+  connection.lanRoute = {
+    hostId: connection.attachment.hostId,
+    address: "127.0.0.1:33562",
+  };
+  const parsed = parseReply({
+    ok: true,
+    result: { operation: fixture("Operation") },
+  });
+  if (!parsed.ok || !("operation" in parsed.result))
+    throw new Error("operation fixture");
+  const queued = {
+    ...parsed.result.operation,
+    actionId: "transfer.file",
+    actorId: connection.attachment.actorId,
+    executionHostId: connection.attachment.hostId,
+    target: {
+      hostId: connection.attachment.hostId,
+      kind: "session" as const,
+      id: "shared-session",
+      sessionId: "shared-session",
+      sessionEpoch: "2",
+    },
+    executionMode: "independent" as const,
+    revision: "1",
+    state: "queued" as const,
+  };
+  const succeeded = { ...queued, state: "succeeded" as const, revision: "3" };
+  const query = vi
+    .spyOn(connection.client, "query")
+    .mockImplementation(async (query) => {
+      if (query.actionId === "operation.get")
+        return { kind: "operation", value: { operation: succeeded } };
+      throw new Error(query.actionId);
+    });
+  const send = vi.fn().mockResolvedValue(queued);
+  const workspace = createHostWorkspace(connection, {
+    connectDevice: vi.fn(),
+    chooseFile: vi.fn(),
+    applyDocumentIntent: vi.fn(),
+    lanFileTransfer: {
+      choose: vi.fn(),
+      readSample: vi.fn(),
+      release: vi.fn(),
+      send,
+    },
+  });
+  const selection = new AbortController();
+  try {
+    const accepted = await workspace.lanFileTransfer?.send(
+      "native-ticket",
+      {
+        offset: "0",
+        length: "32",
+        chunkBytes: "4096",
+        bytesPerSecond: "1048576",
+        interChunkMs: "0",
+        writeWaitMs: "1000",
+      },
+      selection.signal,
+    );
+    expect(accepted).toEqual(queued);
+    expect(workspace.getSnapshot().state.operations).toEqual([queued]);
+
+    // Closing the initiating surface must not stop observing the Host-owned send.
+    selection.abort();
+    await waitFor(() =>
+      expect(workspace.getSnapshot().state.operations).toEqual([succeeded]),
+    );
+    expect(send).toHaveBeenCalledOnce();
+    expect(query).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        actionId: "operation.get",
+        params: { operationId: queued.operationId },
+      }),
+      expect.any(AbortSignal),
+    );
+  } finally {
+    workspace.dispose();
+  }
+});
+
 it("uses the first explicit Native save and returns its terminal receipt without a later workspace read", async () => {
   const connection = await createHostConnection(port());
   const base = workspaceFixture();

@@ -506,38 +506,45 @@ mod tests {
         assert_eq!(accepted.execution_host_id, target.host_id);
         assert_eq!(accepted.actor_id, remote.attachment.actor_id);
         assert_eq!(accepted.reveal_target.session_id, target.session_id);
-        let settled = timeout(Duration::from_secs(10), async {
+        let mut last = (accepted.state, accepted.revision, None);
+        // Each block stages durable evidence. Allow the full write to finish on a busy runner.
+        let settled = timeout(Duration::from_secs(45), async {
             loop {
-                let mut read = query(
+                let read = query(
                     &remote.attachment,
                     "operation.get",
                     serde_json::json!({"operationId": accepted.operation_id}),
                     super::super::local_request_id().unwrap().as_str(),
                 );
-                read.target.kind = ResourceKind::try_from("operation").unwrap();
-                read.target.id = accepted.operation_id.clone();
                 let reply = bridge
-                    .request_for_generation(
-                        "main",
-                        remote.generation,
-                        RpcRequest::OperationGet(read),
-                    )
+                    .request_for_generation("main", remote.generation, RpcRequest::Query(read))
                     .await
                     .unwrap();
                 let RpcReply::Success { result, .. } = reply else {
                     panic!("{reply:?}");
                 };
-                let RpcResult::Operation(result) = *result else {
+                let RpcResult::Query(QueryResult::Operation(result)) = *result else {
                     panic!("{result:?}");
                 };
-                if result.operation.state.is_terminal() {
-                    break result.operation;
+                let operation = result.operation;
+                if operation.state.is_terminal() {
+                    break operation;
                 }
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                last = (
+                    operation.state,
+                    operation.revision,
+                    operation.progress.as_ref().map(|progress| progress.completed),
+                );
+                tokio::time::sleep(Duration::from_millis(250)).await;
             }
         })
         .await
-        .unwrap();
+        .unwrap_or_else(|_| {
+            panic!(
+                "LAN file transfer {} did not settle. Last observation (state, revision, completed bytes): {last:?}",
+                accepted.operation_id
+            )
+        });
         assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
         let Some(ActionResult::FileTransfer(receipt)) = settled.result else {
             panic!("{settled:?}");

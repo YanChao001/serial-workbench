@@ -1667,7 +1667,19 @@ export function createHostWorkspace(
             .send(connection.generation, ticket, options, expectedRevision)
             .then(
               (operation) => {
-                if (!lifetime.signal.aborted) updateOperation(operation);
+                if (!lifetime.signal.aborted) {
+                  updateOperation(operation);
+                  // LAN exposes the admitted operation by ID, without Host-wide history.
+                  // Keep watching after the initiating surface has stopped waiting.
+                  void waitForOperation(
+                    operation,
+                    undefined,
+                    "terminal",
+                    250,
+                  ).catch((error: unknown) => {
+                    if (!lifetime.signal.aborted) report(error);
+                  });
+                }
                 return operation;
               },
               (error: unknown) => {
