@@ -462,21 +462,46 @@ mod tests {
         )
         .await
         .unwrap();
-        let package = NodePackageId::try_from("swb.builtin.automation").unwrap();
+        // Invocation resolves against the shared catalog, including other startup packages.
+        let startup_packages: Vec<_> =
+            crate::node_packages::NodePackageInstaller::read_snapshot(&store)
+                .unwrap()
+                .packages
+                .into_iter()
+                .filter(|package| {
+                    package.enabled
+                        && package
+                            .manifest
+                            .activation
+                            .iter()
+                            .any(|id| id.as_str() == "startup")
+                })
+                .collect();
+        assert!(
+            startup_packages
+                .iter()
+                .any(|package| package.manifest.id.as_str() == "swb.builtin.automation"),
+            "Signed automation must be enabled for startup"
+        );
         let catalog = &host.inner.registry.runtime;
         let mut changes = catalog.subscribe();
-        tokio::time::timeout(Duration::from_secs(20), async {
+        tokio::time::timeout(Duration::from_secs(40), async {
             loop {
-                let status = catalog.status(&package).unwrap();
-                assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
-                if status.phase == NodePackageRuntimePhase::Active {
+                let mut ready = true;
+                for package in &startup_packages {
+                    let status = catalog.status(&package.manifest.id).unwrap();
+                    assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
+                    ready &= status.phase == NodePackageRuntimePhase::Active
+                        && status.archive_sha256.as_ref() == Some(&package.archive_sha256);
+                }
+                if ready {
                     break;
                 }
                 changes.changed().await.unwrap();
             }
         })
         .await
-        .unwrap();
+        .expect("Signed startup packages did not finish registering");
         let device = Target {
             host_id: identity.host_id.clone(),
             kind: ResourceKind::try_from("device").unwrap(),
