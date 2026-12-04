@@ -84,7 +84,7 @@ LAN-01 已交付 MCP 远端操作的回执恢复与工作台跟随。Windows 双
 
 COM5 已完成实机封存录制和同一样本的本机、LAN 回放对照。隔离 Host 用实际 TLS 对照 6 条记录、源端时间、字段、曲线和 CSV，保留封存初版。证据同时支持 LOG-01 的实机原字节与接纳回执验收，故障和速率场景待补。LAN-01 的独立物理双机及各适用发行证据待验。 [交付 PR #202](https://github.com/YanChao001/serial-workbench/pull/202) · [实机验收](./acceptance.md#com5-实机封存录制与-lan-回放)
 
-LAN-01 候选在 Windows 接通从 A 的工作台选择本机文件，经配对通道分块交接给 B 的独立发送。双 Host 桌面桥接核对 65,553 个原始 TX 字节，Host 专项核对撤权、断开及原回执恢复。同机隔离双 Host 在 CH340 COM5 回环逐字节核对 513 字节 TX 与 RX，未知为零。高级传输选项已在 Windows 验证本机 HEX 预览、非零偏移、独立速率及 B 端原始回执。候选继续汇集四目标取证，隔离原生文件选择、两台独立 Windows 电脑及正式安装仍待验。 [候选 PR #208](https://github.com/YanChao001/serial-workbench/pull/208) · [文件发送验收](./acceptance.md#lan-文件发送)
+LAN-01 候选在 Windows 接通从 A 的工作台选择本机文件，经配对通道分块交接给 B 的独立发送。双 Host 桌面桥接从 65,553 字节来源文件核对 65,497 个选区 TX 字节，Host 专项核对撤权、断开及原回执恢复。同机隔离双 Host 在 CH340 COM5 回环逐字节核对 513 字节 TX 与 RX，未知为零。高级传输选项已在 Windows 验证本机 HEX 预览、非零偏移、独立速率及 B 端原始回执。候选继续汇集四目标取证，隔离原生文件选择、两台独立 Windows 电脑及正式安装仍待验。 [候选 PR #208](https://github.com/YanChao001/serial-workbench/pull/208) · [文件发送验收](./acceptance.md#lan-文件发送)
 
 SESS-06 的 COM5 异常退出恢复已取得 Windows 实机证据。重启后拒绝旧实时目标，原工作区 revision 保留，3 条已同步记录逐条匹配，原件和恢复副本可复查。旧任务为 `unknown`，零子操作和零重放；无头工作台按同一收据显示未完成的只读历史。其他实机条件与正式安装继续验收。 [交付 PR #203](https://github.com/YanChao001/serial-workbench/pull/203) · [实机验收](./acceptance.md#windows-com5-实机恢复)
 

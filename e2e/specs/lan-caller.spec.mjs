@@ -62,15 +62,26 @@ async function sendFileWithNativePicker(session) {
     await waitForEcho(selected);
     const bytes = Buffer.byteLength(selected);
     const expected = BigInt(baseline.txAcceptedBytes) + BigInt(bytes);
-    await browser.waitUntil(
-      async () => {
-        const afterSend = await readMetrics();
-        assert.equal(afterSend.txUnknownBytes, baseline.txUnknownBytes);
-        assert.ok(BigInt(afterSend.txAcceptedBytes) <= expected);
-        return BigInt(afterSend.txAcceptedBytes) === expected;
-      },
-      { timeoutMsg: "The owner did not settle the exact LAN file byte count" },
-    );
+    let afterSend = baseline;
+    try {
+      await browser.waitUntil(async () => {
+        afterSend = await readMetrics();
+        return BigInt(afterSend.txAcceptedBytes) >= expected;
+      });
+    } catch (cause) {
+      const counters = JSON.stringify({
+        before: baseline.txAcceptedBytes,
+        after: afterSend.txAcceptedBytes,
+        expected: expected.toString(),
+        unknown: afterSend.txUnknownBytes,
+      });
+      throw new Error(
+        `The owner did not settle the exact LAN file byte count: ${counters}`,
+        { cause },
+      );
+    }
+    assert.equal(afterSend.txAcceptedBytes, expected.toString());
+    assert.equal(afterSend.txUnknownBytes, baseline.txUnknownBytes);
     return bytes;
   }
   const bytes = await expectSent(text, before);
@@ -157,6 +168,9 @@ describe("LAN on the desktop using the shared serial port", () => {
     await sendDraft().setValue("LAN from the caller desktop");
     await click($("button[aria-label='Send']"));
     await waitForEcho("LAN from the caller desktop");
+    await $("button[aria-label='Send'][aria-busy='true']").waitForExist({
+      reverse: true,
+    });
     await browser.saveScreenshot(evidence("shared-workbench.png"));
     await sendDraft().setValue("");
     const nativeFileSend =

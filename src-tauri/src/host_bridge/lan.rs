@@ -419,8 +419,16 @@ mod tests {
             bridge.lan_attachment_at_generation("main", initial.generation).await,
             Err(error) if error.code == "PERMISSION_DENIED"
         ));
-        assert_lan_file_transfer(&bridge, instance, &remote, &session, directory.path(), port)
-            .await;
+        assert_lan_file_transfer(
+            &bridge,
+            instance,
+            &remote,
+            &owner_host,
+            &session,
+            directory.path(),
+            port,
+        )
+        .await;
         bridge
             .business_connection("main", remote.generation)
             .await
@@ -468,6 +476,7 @@ mod tests {
         bridge: &DesktopHostBridge,
         instance: u64,
         remote: &DesktopAttachment,
+        owner_host: &Host,
         target: &Target,
         directory: &Path,
         port: Option<&str>,
@@ -483,6 +492,7 @@ mod tests {
             37..length - 19
         };
         let expected = &bytes[range.clone()];
+        let before = owner_host.devices().metrics(target).unwrap();
         let accepted = crate::lan_file_commands::submit_selected_fixture(
             bridge,
             instance,
@@ -535,6 +545,12 @@ mod tests {
         assert_eq!(receipt.requested.get(), expected.len() as u64);
         assert_eq!(receipt.accepted.get(), expected.len() as u64);
         assert_eq!(receipt.unknown.get(), 0);
+        let after = owner_host.devices().metrics(target).unwrap();
+        assert_eq!(
+            after.tx_accepted_bytes.get(),
+            before.tx_accepted_bytes.get() + receipt.accepted.get()
+        );
+        assert_eq!(after.tx_unknown_bytes, before.tx_unknown_bytes);
         let reference = &receipt.receipts_ref;
         let mut read = query(
             &remote.attachment,
@@ -627,10 +643,12 @@ mod tests {
             assert_eq!(&echoed[5..], expected);
             use sha2::{Digest as _, Sha256};
             println!(
-                "LAN file loopback {port} 115200 8N1 flow=none TX={} RX={} unknown={} sha256={:x}",
+                "LAN file loopback {port} 115200 8N1 flow=none TX={} RX={} unknown={} sessionTxDelta={} sessionUnknownDelta={} sha256={:x}",
                 receipt.accepted.get(),
                 echoed.len() - 5,
                 receipt.unknown.get(),
+                after.tx_accepted_bytes.get() - before.tx_accepted_bytes.get(),
+                after.tx_unknown_bytes.get() - before.tx_unknown_bytes.get(),
                 Sha256::digest(expected)
             );
         }

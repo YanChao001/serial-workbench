@@ -234,13 +234,15 @@ LAN 写入故障专项运行 `cargo test --locked -p serial-workbench-host --tes
 
 Windows Host 专项运行 `cargo test --locked -p serial-workbench-host --test session_tx lan_file_handoff -- --test-threads=1`。两端经实际 TLS 连接。只读配对、直接本机 IPC 和其他 Host 目标的上传均被拒绝。暂停或撤权前只存在临时上传时，后续分块和旧上传编号无法继续使用。有效连接封存五字节并发送区间 `[1, 4)`，B 的传输端只收到 `02 03 04`。写入接纳后断开 B 的监听，重连以原请求上下文查询到同一操作和三字节回执，未发生第二次写入。
 
-Windows 桌面桥接运行 `cargo test --locked -p serial-workbench --lib desktop_lan_switch_uses_remote_business_and_local_management -- --test-threads=1`。A 的桌面原生服务读取 65,553 字节的本机文件，通过两个上传分块交接给 B。测试拒绝用另一窗口、另一连接代次或同一票据重领文件。B 的原操作终态为成功，Raw TX 逐字节等于来源文件，未知字节为零。前端定向测试核对取消选择和会话切换后不提交。
+Windows 桌面桥接运行 `cargo test --locked -p serial-workbench --lib desktop_lan_switch_uses_remote_business_and_local_management -- --test-threads=1`。A 的桌面原生服务读取 65,553 字节的本机文件，通过两个上传分块交接给 B。测试拒绝用另一窗口、另一连接代次或同一票据重领文件。B 的原操作终态为成功，Raw TX 逐字节等于来源文件的选定区间，未知字节为零。前端定向测试核对取消选择和会话切换后不提交。
 
 Windows 里程碑复用原生双 Host 桌面场景。在 A 的已授权共享会话点击「发送文件」，先取消系统选择并核对 B 的接纳和未知字节计数，再通过同一选择器打开中文文件名的样本。B 的接纳数只增加样本字节数，A 读到回显，选择器回焦。该场景在隔离 Windows CI 中保存截图和回执。物理双机用同一入口复验实际串口。
 
 Windows 上使用已明确授权的 TX/RX 短接端口，通过 `SWB_TEST_LAN_FILE_COM` 指定端口，再运行 `cargo test --locked -p serial-workbench --lib desktop_lan_file_approved_com_loopback -- --ignored --nocapture --test-threads=1`。两份独立 profile 经 TLS 连接，只有 B 打开串口。COM5（CH340）在 115200 8N1、无流控条件下，两次均接纳 513 字节并逐字节回读 513 字节，未知为零。来源文件 SHA-256 为 `c2525d534358baf2020a2560015aa2adbd23d94eeec6455c24092aafdd8cf1b5`。本机复查收据在 `.cache/lan-file-com5-20261204-085353/com5-receipt.json`，产品候选为 `74f8e0b`，收据同时保留测试源码和实际测试程序的摘要。M6 的独立物理双机与正式安装继续验收。
 
 Windows 双 Host 还用 65,553 字节文件核对「传输选项」。预览从 A 的已选句柄读取，最长 16 字节，未接纳发送。B 按偏移 `37`、长度 `65497`、分块 `4096`、每秒 `512000` 字节和 `2` 毫秒分块间隔发送。Raw TX 逐字节等于选区，首笔回执保留原文件偏移并与第一个发送块一致，未知字节为零。前端用例覆盖修改范围和速率、换会话时释放票据。 候选 `43456119` 的无头预检复现了共享会话中源文件无法选择。修复后从生产工作台菜单打开共享会话的传输选项。无头夹具只替换原生命令，核对选区 HEX、一次发送请求及其偏移、长度和速率，并验证 Provider 继续隔离本机文件登记与可信脚本入口。隔离 Windows 场景安排系统选文件、预览未发送及实际选区回显，随四目标里程碑运行。 [已取消的四目标批次](https://github.com/YanChao001/serial-workbench/actions/runs/47243528732)
+
+候选 `9d3f6242` 的 Windows 原生取证已观察到系统选择器发送后的回显，但 B 的会话指标漏计分块写入。Host 回归复现了回执已接纳 3 字节、未知 1 字节而会话接纳量仍为 0。修复后运行 `cargo test --locked -p serial-workbench-host --test file_transfer`，14 项通过。测试核对分块和普通发送累加、未知范围单列、速率计数与取消后的已知前缀。双 Host 桌面桥接额外检查 B 的计数增量等于传输回执。COM5 修复后再次逐字节回读 513 字节，会话接纳量增加 513，未知量增量为 0。本机复查日志为 `.cache/lan-milestone-ci-47246506731/com5-bridge-metrics.log`。原生窗口继续按相同增量断言复验。 [失败的 Windows 原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/47246506731/job/144751019111) · [候选 PR #208](https://github.com/YanChao001/serial-workbench/pull/208)
 
 ### 本机接管
 
