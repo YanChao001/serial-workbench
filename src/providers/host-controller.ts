@@ -220,7 +220,7 @@ export function createHostWorkspace(
     deferredNotification = undefined;
     if (!lifetime.signal.aborted) for (const listener of listeners) listener();
   };
-  const change = (patch: Partial<HostState>, deferNotification = false) => {
+  const change = (patch: Partial<HostState>, notificationDelayMs?: number) => {
     if (lifetime.signal.aborted) return;
     state = { ...state, ...patch };
     const commandLibrary =
@@ -229,17 +229,23 @@ export function createHostWorkspace(
         : commandLibraryForState();
     snapshot = { ...actions, state, connection, commandLibrary };
     // 快照即时推进；连续的小读块和后台历史详情共用一次界面通知。
-    if (deferNotification) {
-      deferredNotification ??= setTimeout(notify, 16);
+    if (notificationDelayMs !== undefined) {
+      deferredNotification ??= setTimeout(notify, notificationDelayMs);
     } else notify();
   };
   const readers = createSessionReaders(
     connection,
     (sessionId, view) => {
+      const previous = state.streams.get(sessionId);
+      const rawDataUpdate =
+        previous?.error === null &&
+        view?.error === null &&
+        view.sourceSubscriptionId === previous.sourceSubscriptionId;
       const streams = new Map(state.streams);
       if (view) streams.set(sessionId, view);
       else streams.delete(sessionId);
-      change({ streams }, view !== undefined && view.error === null);
+      // 合并连续数据的界面刷新，给 Raw 批次处理和输入留出主线程时间。
+      change({ streams }, rawDataUpdate ? 32 : undefined);
     },
     (session) => pendingTrustedConnections.get(session.deviceId),
     updateSession,
@@ -327,7 +333,7 @@ export function createHostWorkspace(
             operation,
           ].slice(-128),
         },
-        deferNotification,
+        deferNotification ? 16 : undefined,
       );
     }
     if (
