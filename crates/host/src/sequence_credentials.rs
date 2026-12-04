@@ -260,6 +260,7 @@ fn credential_slots(params: &JsonObject) -> HostResult<BTreeSet<Id>> {
 mod tests {
     use super::*;
     use crate::{
+        credential_store::fixtures::{TestCredential, assert_missing},
         ipc::HostServer,
         node_runtime::{NodeRuntimeLimits, verify_node_runtime},
         test_support::{Gate, ManualClock, Probe, Profile, WriteStep, scripted_opener},
@@ -272,18 +273,7 @@ mod tests {
         sync::atomic::{AtomicBool, AtomicU64},
         time::Duration,
     };
-    struct SampleCredential(WorkspaceCredentialReference);
-
-    impl Drop for SampleCredential {
-        fn drop(&mut self) {
-            let _ = serial_workbench_ipc::serial_credentials::remove_test_credential(
-                &self.0.host_id,
-                &self.0.reference_id,
-            );
-        }
-    }
-
-    async fn save_fixture(client: &HostClient, name: Id, hex: &str) -> SampleCredential {
+    async fn save_fixture(client: &HostClient, name: Id, hex: &str) -> TestCredential {
         let attachment = client.attachment();
         let request = RpcRequest::SaveLocalCredential(LocalCredentialSaveRequest {
             request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
@@ -298,7 +288,7 @@ mod tests {
         let RpcResult::CredentialSaved(saved) = *result else {
             panic!("Expected a local credential reference");
         };
-        SampleCredential(saved.credential)
+        TestCredential(saved.credential)
     }
 
     async fn submit(client: &HostClient, request: RpcRequest) -> HostResult<Operation> {
@@ -1090,15 +1080,11 @@ mod tests {
         }
 
         drop(saved);
-        assert_eq!(
-            serial_workbench_ipc::serial_credentials::read(
-                &replacement.host_id,
-                &replacement.reference_id,
-            )
-            .unwrap_err()
-            .code,
-            "NOT_FOUND",
-        );
+        assert_missing(
+            replacement.host_id.clone(),
+            replacement.reference_id.clone(),
+        )
+        .await;
         println!("credential_sequence credential_removed_before_retry=true");
         let replay = submit(&operator_client, confirmation).await.unwrap();
         assert_eq!(replay.operation_id, parent.operation_id);

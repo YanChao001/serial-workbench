@@ -45,6 +45,37 @@ pub(crate) fn read_send_credential(
 #[cfg(test)]
 mod control_tests;
 
+#[cfg(test)]
+pub(crate) mod fixtures {
+    use super::*;
+
+    pub(crate) struct TestCredential(pub(crate) WorkspaceCredentialReference);
+
+    impl Drop for TestCredential {
+        fn drop(&mut self) {
+            // The Linux provider uses a blocking D-Bus client with its own runtime.
+            std::thread::scope(|scope| {
+                if let Ok(worker) = std::thread::Builder::new().spawn_scoped(scope, || {
+                    serial_credentials::remove_test_credential(
+                        &self.0.host_id,
+                        &self.0.reference_id,
+                    )
+                }) {
+                    let _ = worker.join();
+                }
+            });
+        }
+    }
+
+    pub(crate) async fn assert_missing(host_id: Id, reference_id: Id) {
+        let result =
+            tokio::task::spawn_blocking(move || serial_credentials::read(&host_id, &reference_id))
+                .await
+                .unwrap();
+        assert_eq!(result.unwrap_err().code, "NOT_FOUND");
+    }
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -57,13 +88,9 @@ mod tests {
     };
     use zeroize::Zeroizing;
 
-    pub(super) struct Fixture(Vec<u16>);
+    struct Fixture(Vec<u16>);
 
     impl Fixture {
-        pub(super) fn named(host: &Id, reference: &Id) -> Self {
-            Self(target_name(host, reference))
-        }
-
         fn write(host: &Id, reference: &Id, bytes: &mut [u8]) -> Self {
             let mut name = target_name(host, reference);
             let value = CREDENTIALW {

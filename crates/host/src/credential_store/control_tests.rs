@@ -1,4 +1,4 @@
-use super::serial_credentials;
+use super::fixtures::{TestCredential, assert_missing};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serial_workbench_core::*;
 use zeroize::Zeroizing;
@@ -112,8 +112,11 @@ async fn native_system_credential_control_saves_and_sends() {
     .unwrap();
     let attachment = client.attachment();
     let name = id(&format!("rpc-fixture-{}", uuid::Uuid::new_v4()));
-    #[cfg(windows)]
-    let _fixture = super::tests::Fixture::named(&host_id, &name);
+    let _fixture = TestCredential(WorkspaceCredentialReference {
+        host_id: host_id.clone(),
+        reference_id: name.clone(),
+        slot: name.clone(),
+    });
     let sample = Zeroizing::new([0x00_u8, 0xff, 0xd3, 0x86]);
     let save = |host_id: Id, instance_epoch: U64, hex: &str| {
         RpcRequest::SaveLocalCredential(LocalCredentialSaveRequest {
@@ -153,10 +156,7 @@ async fn native_system_credential_control_saves_and_sends() {
     for (reply, expected) in refused {
         assert!(matches!(reply, RpcReply::Failure { error, .. } if error.code == expected));
     }
-    assert_eq!(
-        serial_credentials::read(&host_id, &name).unwrap_err().code,
-        "NOT_FOUND"
-    );
+    assert_missing(host_id.clone(), name.clone()).await;
     let reference = match control.request(save_local()).await.unwrap() {
         RpcReply::Success { result, .. } => match *result {
             RpcResult::CredentialSaved(saved) => saved.credential,
