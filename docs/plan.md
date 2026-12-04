@@ -209,19 +209,21 @@ NET-09 的 Windows 实测覆盖实际网卡链路本地 IPv6 的双 Host 互换�
 
 ### NET-08 接续点
 
-NET-08 与 SEC-05 的 Windows 切片复验 WSS 指纹、专用 CA、系统身份双向认证与换证。固定 Node、真实签名 Host 和无头 Chromium 的本轮证据见专项。隔离环境中已安装的系统身份、原生桌面、跨机、其他适用平台和正式发行继续验收。 [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
+NET-08 与 SEC-05 的 Windows 切片复验 WSS 指纹、专用 CA、系统身份双向认证与换证。固定 Node、真实签名 Host 和无头 Chromium 的本轮证据见专项。隔离原生桌面的工作台证书导入、连接和诊断导出，以及独立跨机和正式发行继续验收。 [TLS 专项](./acceptance.md#wss-服务器证书指纹net-08) · [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
 
 首方 WebSocket 0.1.1 接通 WSS 客户端叶证书指纹校验和双指纹轮换。固定 Node 回环对端核对信任链、主机名和指纹均须通过，删除旧指纹后拒绝旧证书。14 项固定 Node、11 项无头 Chromium、8 项首方归档与升级测试通过。签名 Windows Host 在带指纹的明文请求中核对对端零连接，并复验原有双角色收发。 [WSS 指纹专项及收据](./acceptance.md#wss-服务器证书指纹net-08) · [需求账本](./feature-status.json)
 
 首方 WebSocket 0.1.2 接通专用 CA 导入。Windows 签名 Host 从授权的带修订文件引用读取信任根，独立 TLS 对端核对发送 `00 FF`，Host Raw 核对文本回传。默认信任拒绝该对端。未授权、撤权和源文件变化均核对对端零新增连接。固定 Node、CA 解析、归档升级及原生绑定复核通过。客户端证书、系统私钥和双向认证继续结合 SEC-05 实现。 [专用 CA 验收及收据](./acceptance.md#专用-ca-证书导入net-08)
 
-本机 Windows 工作台接通系统客户端证书指纹。Control 发放绑定客户端、业务 actor、设备、请求和完整打开参数的一次性授权。隔离回环已验证 ECDSA P-256、P-384 和 RSA-PSS 的 TLS 1.3 签名，以及实际 WSS 文本、二进制、空消息、分片和关闭。错误服务端指纹或缺少客户端挑战时未升级 WebSocket。签名 Host 的正向 IPC 专项已覆盖 Raw 收发、同一端点的证书轮换、两个隔离 Host 的公开配置重建及正式录制导出。误填私钥及类型错误在接纳前被拒绝，复验时未留下操作或 SQLite 标记。NET-08 与 SEC-05 的软件状态均为进行中。接续在独立 Windows 环境验证原生窗口、安装的系统证书、实际跨机重建和桌面诊断包，再按路线完成其他适用平台及发行。 [Windows 系统客户端身份验收](./acceptance.md#windows-系统客户端身份net-08sec-05)
+本机 Windows 工作台接通系统客户端证书指纹。Control 发放绑定客户端、业务 actor、设备、请求和完整打开参数的一次性授权。隔离回环已验证 ECDSA P-256、P-384 和 RSA-PSS 的 TLS 1.3 签名，以及实际 WSS 文本、二进制、空消息、分片和关闭。错误服务端指纹或缺少客户端挑战时未升级 WebSocket。签名 Host 的正向 IPC 专项已覆盖 Raw 收发、同一端点的证书轮换、两个隔离 Host 的公开配置重建及正式录制导出。误填私钥及类型错误在接纳前被拒绝，复验时未留下操作或 SQLite 标记。NET-08 与 SEC-05 的软件状态均为进行中。当时的签名 Host 回归使用临时证书库。后续四目标回环的证据见本节末尾。 [Windows 系统客户端身份验收](./acceptance.md#windows-系统客户端身份net-08sec-05)
 
-macOS 工作台接通当前用户文件型钥匙串中的客户端身份，经同一 Host WSS 连接和一次性授权执行。先完成 Apple arm64 局部类型检查，本轮用 Zig 提供 Darwin C 头文件后通过该目标的 Host 全 target 交叉 Clippy。隔离钥匙串、原生窗口和发行候选待实测。 [macOS 系统客户端身份验收](./acceptance.md#macos-系统客户端身份net-08sec-05)
+macOS 工作台接通当前用户文件型钥匙串中的客户端身份，经同一 Host WSS 连接和一次性授权执行。先完成 Apple arm64 局部类型检查，本轮用 Zig 提供 Darwin C 头文件后通过该目标的 Host 全 target 交叉 Clippy。后续两种 macOS 架构均有隔离钥匙串握手收据。原生工作台端到端和发行候选继续验收。 [macOS 系统客户端身份验收](./acceptance.md#macos-系统客户端身份net-08sec-05)
 
-Linux 工作台接通系统 p11-kit 提供方。令牌签名复用 WSS 一次性授权，需认证的令牌可用硬件认证或当前用户 Secret Service 中的 PIN。Windows 上使用 Zig 0.15.2 完成 Linux x86_64 Host 全 target 交叉 Clippy，14 项无头 Chromium 通过。Linux 和 macOS 新增同一实际系统身份的回环用例。隔离 Windows 安装身份、Linux 与 macOS 原生令牌、跨机重建、诊断包和正式发行仍待验。 [Linux 系统客户端身份验收](./acceptance.md#linux-系统客户端身份net-08sec-05)
+Linux 工作台接通系统 p11-kit 提供方。令牌签名复用 WSS 一次性授权，需认证的令牌可用硬件认证或当前用户 Secret Service 中的 PIN。Windows 上使用 Zig 0.15.2 完成 Linux x86_64 Host 全 target 交叉 Clippy，14 项无头 Chromium 通过。Linux 和 macOS 新增同一实际系统身份的回环用例。后续四目标隔离身份获得实际握手证据。物理令牌、独立跨机重建、原生诊断导出和正式发行继续验收。 [Linux 系统客户端身份验收](./acceptance.md#linux-系统客户端身份net-08sec-05)
 
-Windows 共用原生回环现可用个人证书库中已安装的三个合成客户端身份运行。本机缺少可直接启动的 Windows Sandbox，安装身份的正向试验留待独立环境。无头桌面诊断复现了 PIN、PFX 和私钥字段残留，修复后复验日志读取、脱敏和原子保存，公开 SHA-256 指纹继续可用于排错。真实窗口保存与实际跨机重建仍待验。 [Windows 身份回环](./acceptance.md#windows-系统客户端身份net-08sec-05) · [诊断包验收](./acceptance.md#桌面诊断包diag-06)
+Windows 共用原生回环现可用个人证书库中已安装的三个合成客户端身份运行。安装身份的正向试验随后在独立的 Windows x64 托管环境通过。无头桌面诊断复现了 PIN、PFX 和私钥字段残留，修复后复验日志读取、脱敏和原子保存，公开 SHA-256 指纹继续可用于排错。真实窗口保存与实际跨机重建仍待验。 [Windows 身份回环](./acceptance.md#windows-系统客户端身份net-08sec-05) · [诊断包验收](./acceptance.md#桌面诊断包diag-06)
+
+四个目标使用各自系统提供方通过 NET-08 的客户端身份回环。候选 `c319a9f0` 与 `main@73cfa9c8` 的提交树一致。Windows CNG、Linux p11-kit 软件令牌和两种 macOS 钥匙串核对三个算法、WSS 收发与关闭，以及错误指纹和缺少客户端证书挑战时零签名。证据同时支持 SEC-05 的系统私钥引用。接续原生工作台的证书选源、握手、轮换和诊断导出，物理令牌、独立跨机与正式发行按各自条件取证。 [交付 PR #210](https://github.com/YanChao001/serial-workbench/pull/210) · [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47314886261/attempts/2) · [系统身份收据](./acceptance.md#系统身份回环net-08sec-05)
 
 ### FUT-07 接续点
 
