@@ -531,6 +531,23 @@ test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
     rust,
     /name: device-tls-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}/,
   );
+  const credentialSequence = step("credential-sequence");
+  assert.match(
+    credentialSequence,
+    /inputs\.device_tls_e2e && steps\.node-runtime\.outcome == 'success'/,
+  );
+  assert.match(
+    credentialSequence,
+    /export SWB_NODE_RUNTIME_BUILD_IMAGE="\$SWB_NODE_RUNTIME_TEST_ROOT\/runtime\/node-image\.json"/,
+  );
+  assert.match(
+    credentialSequence,
+    /dbus-run-session -- node scripts\/ci-device-tls\.mjs --credential-sequence/,
+  );
+  assert.match(
+    rust,
+    /credential-sequence-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}\n\s+path: artifacts\/credential-sequence\//,
+  );
   const lanReplay = step("lan-replay-workbench");
   assert.doesNotMatch(lanReplay, /runner\.os/);
   assert.match(

@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+test-credential-store = []
+
 [dependencies]
 serial-workbench-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }

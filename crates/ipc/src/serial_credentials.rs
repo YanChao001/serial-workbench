@@ -92,6 +92,12 @@ pub fn read(host_id: &Id, reference_id: &Id) -> HostResult<CredentialBytes> {
     platform::read(&storage_key(host_id, reference_id))
 }
 
+/// Removes a synthetic item created by a native credential test.
+#[cfg(feature = "test-credential-store")]
+pub fn remove_test_credential(host_id: &Id, reference_id: &Id) -> HostResult<()> {
+    platform::remove_for_test(&storage_key(host_id, reference_id))
+}
+
 fn validate_length(bytes: &[u8]) -> HostResult<()> {
     if bytes.is_empty() || bytes.len() > MAX_SEND_BYTES {
         return Err(HostError::new(

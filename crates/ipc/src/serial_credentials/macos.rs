@@ -52,6 +52,18 @@ pub(super) fn write_new(target: &str, bytes: &mut [u8]) -> HostResult<()> {
         })
 }
 
+#[cfg(feature = "test-credential-store")]
+pub(super) fn remove_for_test(target: &str) -> HostResult<()> {
+    match keychain()?.find_generic_password(SERVICE, target) {
+        Ok((_, item)) => {
+            item.delete();
+            Ok(())
+        }
+        Err(error) if error.code() == errSecItemNotFound => Ok(()),
+        Err(_) => Err(unavailable()),
+    }
+}
+
 fn unavailable() -> HostError {
     HostError::new(
         "CREDENTIAL_UNAVAILABLE",

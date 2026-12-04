@@ -76,6 +76,21 @@ pub fn target_name(host: &Id, reference: &Id) -> Vec<u16> {
     wide_target(&storage_key(host, reference))
 }
 
+#[cfg(feature = "test-credential-store")]
+pub(super) fn remove_for_test(target: &str) -> HostResult<()> {
+    use windows_sys::Win32::Security::Credentials::CredDeleteW;
+
+    let target = wide_target(target);
+    // WinCred 仅在调用期间读取由此测试命名空间生成的 NUL 结尾目标。
+    if unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) } != 0
+        || unsafe { GetLastError() } == ERROR_NOT_FOUND
+    {
+        Ok(())
+    } else {
+        Err(unavailable())
+    }
+}
+
 fn wide_target(target: &str) -> Vec<u16> {
     target.encode_utf16().chain([0]).collect()
 }

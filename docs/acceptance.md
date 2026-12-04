@@ -651,7 +651,9 @@ Linux 的通用凭据测试使用独立 D-Bus 会话和已解锁的测试集合�
 
 重绑用例在 430×620 的无头窗口录入每槽的本机名称。进入确认页前禁止接纳，确认页初始焦点在「返回」。缺失引用得到拒绝，夹具记录零写入。换为另一凭据后模拟丢失提交回执，重查使用原请求 ID、游标、已选引用和会话修订。夹具记录一次序列执行，定义保持便携。18 项界面回归在 `.cache/recorded-command-sequence/credential-rebind-ui/`，凭据界面复验及窄窗截图在 `.cache/recorded-command-sequence/credential-rebind-final-ui/`。固定 Node 26.13.0 的命令序列与签名产物测试核对只越过本次确切 TX 缺口、相邻缺口截停、未确认凭据写入截停和当前归档摘要。收据在 `.cache/recorded-command-sequence/node-signed-credential-sequence.log`。
 
-设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为已验证的 Windows Node 26.13.0 分发根目录，运行 `cargo test --locked -p serial-workbench-host --lib windows_signed_credential_sequence -- --ignored --nocapture --test-threads=1`。隔离 Host 随包加载签名自动化，从真实本机 Control IPC 使用 Windows 系统凭据。普通连接、跨 Host 引用及第二个槽缺失均在写入前拒绝。模拟原生传输对端核对普通首帧、替换后的凭据帧和普通尾帧。独立 Raw 读者看见两笔普通 TX 及唯一的凭据区间。删除样本凭据后同键查回原操作，替换同键绑定返回冲突。最终收据在 `.cache/recorded-command-sequence/windows-signed-credential-control-ipc-retest.log`。
+按[签名运行时与 SDK](#签名运行时与-sdk)准备对应平台的固定 Node 资源根，设置 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上先将同套资源的 `runtime/node-image.json` 绑定到 `SWB_NODE_RUNTIME_BUILD_IMAGE`。在隔离环境运行 `cargo test --locked -p serial-workbench-host --lib native_system_credential_sequence_binds_all_slots_before_writing -- --ignored --nocapture --test-threads=1`。macOS 使用临时默认钥匙串并设置 `SWB_TEST_ISOLATED_KEYCHAIN=1`。Linux 使用私有 D-Bus 会话及独立、已解锁的 Secret Service 集合，并设置 `SWB_TEST_ISOLATED_SECRET_SERVICE=1`。里程碑的 `device_tls_e2e` 在四个目标上准备环境并保留 `credential-sequence-<target>-attempt-<attempt>` 收据，内含候选提交和测试日志。
+
+隔离 Host 随包加载签名自动化，从真实本机 Control IPC 保存和读取系统凭据。普通连接、跨 Host 引用及第二个槽缺失均在写入前拒绝。模拟原生传输对端核对普通首帧、凭据帧和普通尾帧。独立 Raw 读者看见两笔普通 TX 及唯一的脱敏凭据区间。确认样本凭据删除后，同键查回原操作，替换同键绑定返回冲突。另核对撤权和取消后的尾步、会话换代重绑及混合文件序列。原 Windows 专项的收据在 `.cache/recorded-command-sequence/windows-signed-credential-control-ipc-retest.log`。
 
 同一用例分别在凭据子写入已进入后端、实际回执仍等待时提交用户取消或撤销该会话的写入授权。取消回执先报告父操作「取消中」，两个场景均等子写入结算。后端报告已接纳后，保留子写入的完整范围，父操作分别结算 `CANCELLED` 和 `PERMISSION_DENIED`，持有的事务租约到期，尾帧无接纳。独立对端与 Raw 核对首帧及唯一凭据区间。同键重查回到原终态，旧会话修订的新请求被拒绝。SQLite 和存在的 WAL 中均无合成凭据字节、Base64 或本机名称。收据在 `.cache/recorded-command-sequence/windows-signed-credential-interruption.log`。
 

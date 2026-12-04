@@ -1,5 +1,8 @@
 use super::{CredentialBytes, missing, validate_length};
-use secret_service::{EncryptionType, blocking::SecretService};
+use secret_service::{
+    EncryptionType,
+    blocking::{Item, SecretService},
+};
 use serial_workbench_core::{HostError, HostResult};
 use std::collections::HashMap;
 use zeroize::Zeroizing;
@@ -12,7 +15,10 @@ fn attributes(target: &str) -> HashMap<&str, &str> {
     ])
 }
 
-pub(super) fn read(target: &str) -> HostResult<CredentialBytes> {
+fn use_unlocked_item<T>(
+    target: &str,
+    use_item: impl FnOnce(&Item<'_>) -> HostResult<T>,
+) -> HostResult<T> {
     let service = SecretService::connect(EncryptionType::Dh).map_err(|_| unavailable())?;
     let matches = service
         .search_items(attributes(target))
@@ -20,14 +26,27 @@ pub(super) fn read(target: &str) -> HostResult<CredentialBytes> {
     if !matches.locked.is_empty() {
         return Err(unavailable());
     }
-    let item = match matches.unlocked.as_slice() {
-        [] => return Err(missing()),
-        [item] => item,
-        _ => return Err(unavailable()),
-    };
-    let bytes = Zeroizing::new(item.get_secret().map_err(|_| unavailable())?);
-    validate_length(&bytes)?;
-    Ok(CredentialBytes(bytes))
+    match matches.unlocked.as_slice() {
+        [] => Err(missing()),
+        [item] => use_item(item),
+        _ => Err(unavailable()),
+    }
+}
+
+pub(super) fn read(target: &str) -> HostResult<CredentialBytes> {
+    use_unlocked_item(target, |item| {
+        let bytes = Zeroizing::new(item.get_secret().map_err(|_| unavailable())?);
+        validate_length(&bytes)?;
+        Ok(CredentialBytes(bytes))
+    })
+}
+
+#[cfg(feature = "test-credential-store")]
+pub(super) fn remove_for_test(target: &str) -> HostResult<()> {
+    match use_unlocked_item(target, |item| item.delete().map_err(|_| unavailable())) {
+        Err(error) if error.code == "NOT_FOUND" => Ok(()),
+        result => result,
+    }
 }
 
 pub(super) fn write_new(target: &str, bytes: &mut [u8]) -> HostResult<()> {
