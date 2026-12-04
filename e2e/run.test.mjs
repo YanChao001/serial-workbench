@@ -102,6 +102,15 @@ test("desktop runs require an explicit foreground choice, including reused build
     { skipBuild: true, withNodeRuntime: true, phases: ["session-crash"] },
   );
   assert.deepEqual(
+    parseE2EOptions(["--interactive", "--skip-build", "--device-tls"]),
+    { skipBuild: true, withNodeRuntime: true, phases: ["device-tls"] },
+  );
+  assert.throws(() => parseE2EOptions(["--device-tls"]), /默认不启动/);
+  assert.throws(
+    () => parseE2EOptions(["--interactive", "--device-tls", "--session-crash"]),
+    /Usage/,
+  );
+  assert.deepEqual(
     parseE2EOptions(["--interactive", "--skip-build", "--lan"]),
     {
       skipBuild: true,
@@ -190,6 +199,46 @@ for (const mode of [
     assert.equal(result.error, undefined);
     assert.equal(result.status, 1);
     assert.ok(result.stderr.includes(`absolute signed ${name} receipt path`));
+    assert.equal(result.stdout, "");
+  });
+}
+
+for (const [runnerEnvironment, message] of [
+  ["self-hosted", /Use the hosted desktop WSS runner/],
+  ["github-hosted", /System WSS acceptance requires an isolated native picker/],
+]) {
+  test(`native WSS rejects an unprovisioned ${runnerEnvironment} runner before build or launch`, () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--permission",
+        "--allow-fs-read=*",
+        "--allow-addons", // run.mjs loads the SVG fixture renderer on import.
+        fileURLToPath(new URL("./run.mjs", import.meta.url)),
+        "--interactive",
+        "--skip-build",
+        "--device-tls",
+      ],
+      {
+        env: {
+          ...process.env,
+          GITHUB_ACTIONS: "true",
+          RUNNER_ENVIRONMENT: runnerEnvironment,
+          SWB_E2E_DEVICE_TLS_OUTPUT: fileURLToPath(
+            new URL(".", import.meta.url),
+          ),
+          SWB_E2E_WINDOWS_NATIVE_PICKERS: "",
+          SWB_E2E_GTK_NATIVE_PICKERS: "",
+          SWB_E2E_MACOS_NATIVE_PICKERS: "",
+        },
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 15000,
+      },
+    );
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
     assert.equal(result.stdout, "");
   });
 }

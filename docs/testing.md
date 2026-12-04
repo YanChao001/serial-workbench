@@ -131,7 +131,9 @@ Wayland 作业在构建前用 `python3 -B e2e/wayland-desktop.test.py` 验证观
 
 工作区测试已经构建 Host、CLI、MCP 和默认示例。按 `compiler-artifact` 核对路径与目标特性后复用，保留测试范围和负载。[Cargo 测试目标选择](https://doc.rust-lang.org/cargo/commands/cargo-test.html#target-selection)
 
-启用 `device_tls_e2e` 时，同一份 Cargo 输出提供系统身份专项使用的 Host 库测试路径。Intel 作业在此模式下为冷构建和后续回归预留 105 分钟。 [系统身份专项](./acceptance.md#系统身份回环net-08sec-05)
+启用 `device_tls_e2e` 时，同一份 Cargo 输出提供系统身份专项使用的 Host 库测试路径。工作区测试失败后仍可使用已构建的程序采集专项收据，工作区测试的失败保留在质量门禁。系统身份收据按目标和 GitHub 执行轮次命名，保留失败前后的证据。Intel 作业在此模式下为冷构建和后续回归预留 105 分钟。
+
+同一选项在四个原生桌面目标运行工作台 WSS 场景。从系统文件对话框选用专用 CA，核对导入前的拒绝、已安装客户端身份、同地址双指纹轮换、移除旧指纹后的拒绝和诊断导出。 [系统身份专项](./acceptance.md#系统身份回环net-08sec-05)
 
 固定运行时的探针和终端、图表、自动化、MDF4 四个签名工具使用同一 Cargo 包和运行时镜像。五个入口在一次调用构建，后续从原路径执行探针与签名。
 

@@ -166,7 +166,7 @@ test(
   },
 );
 
-for (const mode of ["rust", "native", "wayland"]) {
+for (const mode of ["rust", "native", "native-wss", "wayland"]) {
   test(
     `${mode} downloads once before offline installation and preserves required packages`,
     { skip: skipReason },
@@ -223,7 +223,30 @@ for (const mode of ["rust", "native", "wayland"]) {
           "gstreamer1.0-plugins-bad",
           "gstreamer1.0-libav",
         ])
-          assert.equal(command.includes(required), mode === "native", required);
+          assert.equal(
+            command.includes(required),
+            mode === "native" || mode === "native-wss",
+            required,
+          );
+        for (const required of [
+          "gnome-keyring",
+          "libsecret-tools",
+          "opensc",
+          "p11-kit",
+          "softhsm2",
+          "gir1.2-atspi-2.0",
+        ])
+          assert.equal(
+            command.includes(required),
+            mode === "native-wss",
+            required,
+          );
+        for (const shared of ["libglib2.0-bin", "at-spi2-core", "python3-gi"])
+          assert.equal(
+            command.includes(shared),
+            mode === "native-wss" || mode === "wayland",
+            shared,
+          );
         for (const required of ["xvfb", "xauth", "xdotool"])
           assert.equal(command.includes(required), mode !== "rust", required);
         for (const required of [

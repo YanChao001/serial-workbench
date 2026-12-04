@@ -106,8 +106,23 @@ try {
   const replayTransmit = phases.includes("replay-transmit");
   const replayReadonly = phases.includes("replay-readonly");
   const sessionCrash = phases.includes("session-crash");
+  const deviceTls = phases.includes("device-tls");
   const recordingAcceptance =
     offlineFixture || recordedPeer || replayTransmit || replayReadonly;
+  const nativePickerAcceptance = recordingAcceptance || deviceTls;
+  if (deviceTls) {
+    const output = process.env.SWB_E2E_DEVICE_TLS_OUTPUT;
+    if (
+      process.env.GITHUB_ACTIONS !== "true" ||
+      process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
+      !isAbsolute(output ?? "") ||
+      !existsSync(output)
+    )
+      throw new Error(
+        "Use the hosted desktop WSS runner to provision the system identities.",
+      );
+    artifacts = output;
+  }
   const browserTakeover = phases.includes("browser-takeover");
   const lan = phases.includes("lan-owner");
   const wayland = phases.includes("wayland-global-send");
@@ -126,7 +141,7 @@ try {
   const nativePickers = process.env.SWB_E2E_WINDOWS_NATIVE_PICKERS === "1";
   if (
     nativePickers &&
-    (!(automated || chart || firmware || recordingAcceptance || lan) ||
+    (!(automated || chart || firmware || nativePickerAcceptance || lan) ||
       process.platform !== "win32" ||
       process.env.GITHUB_ACTIONS !== "true")
   ) {
@@ -141,7 +156,7 @@ try {
   const gtkPickers = process.env.SWB_E2E_GTK_NATIVE_PICKERS === "1";
   if (
     gtkPickers &&
-    (!recordingAcceptance ||
+    (!nativePickerAcceptance ||
       process.platform !== "linux" ||
       process.env.GITHUB_ACTIONS !== "true" ||
       process.env.GDK_BACKEND !== "x11" ||
@@ -155,7 +170,7 @@ try {
   const macPickers = process.env.SWB_E2E_MACOS_NATIVE_PICKERS === "1";
   if (
     macPickers &&
-    (!recordingAcceptance ||
+    (!nativePickerAcceptance ||
       process.platform !== "darwin" ||
       process.env.GITHUB_ACTIONS !== "true")
   ) {
@@ -169,9 +184,9 @@ try {
     (!macPicker || !isAbsolute(macPicker) || !existsSync(macPicker))
   )
     throw new Error("Missing the compiled macOS picker helper from this run.");
-  if (recordingAcceptance && !(nativePickers || gtkPickers || macPickers))
+  if (nativePickerAcceptance && !(nativePickers || gtkPickers || macPickers))
     throw new Error(
-      `${offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
+      `${deviceTls ? "System WSS" : offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
     );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (
@@ -262,13 +277,21 @@ try {
     artifacts = mkdtempSync(join(artifacts, `${phases[0]}-`));
   if (gtkPickers) {
     // Only this owned desktop has bookmarks for the two acceptance directories.
-    const config = join(dataRoot, "xdg-config");
+    const config = deviceTls
+      ? suiteEnv.XDG_CONFIG_HOME
+      : join(dataRoot, "xdg-config");
+    if (!isAbsolute(config ?? ""))
+      throw new Error("The isolated WSS token configuration is unavailable.");
     const gtk = join(config, "gtk-3.0");
     mkdirSync(gtk, { recursive: true });
     writeFileSync(
       join(gtk, "bookmarks"),
       [
-        `${pathToFileURL(dirname(fixtureRecording)).href} Fixture recordings`,
+        ...(recordingAcceptance
+          ? [
+              `${pathToFileURL(dirname(fixtureRecording)).href} Fixture recordings`,
+            ]
+          : []),
         `${pathToFileURL(artifacts).href} Fixture output`,
         "",
       ].join("\n"),
@@ -471,6 +494,7 @@ try {
     if (replayTransmit) env.STARTER_E2E_REPLAY_TRANSMIT_DIR = artifacts;
     if (replayReadonly) env.STARTER_E2E_REPLAY_READONLY_DIR = artifacts;
     if (sessionCrash) env.STARTER_E2E_SESSION_CRASH_DIR = artifacts;
+    if (deviceTls) env.STARTER_E2E_DEVICE_TLS_DIR = artifacts;
     if (browserTakeover || lan) {
       env.STARTER_E2E_CLI = suiteCli;
       env.STARTER_E2E_MCP = component("serial-workbench-mcp");

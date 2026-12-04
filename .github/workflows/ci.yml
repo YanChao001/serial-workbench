@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
       device_tls_e2e:
-        description: 完整检查时复验四目标的系统 WSS 客户端身份（NET-08、SEC-05）
+        description: 完整检查时复验四目标的系统 WSS 身份与原生工作台（NET-08、SEC-05）
         type: boolean
         default: false
       native_preflight:
@@ -241,6 +241,7 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: 单元测试
+        id: workspace-tests
         # 保留全部测试结果，WSS 专项从同一 Cargo 输出定位已构建的 Host 库测试程序。
         shell: bash
         env:
@@ -258,7 +259,8 @@ jobs:
           fi
 
       - name: 验证已安装的系统 WSS 客户端身份
-        if: inputs.device_tls_e2e
+        # 单元测试失败仍可保留已编译的 WSS 证据，失败继续阻断门禁。
+        if: ${{ !cancelled() && inputs.device_tls_e2e && (steps.workspace-tests.outcome == 'success' || steps.workspace-tests.outcome == 'failure') }}
         id: device-tls
         shell: bash
         timeout-minutes: 8
@@ -274,7 +276,7 @@ jobs:
         if: always() && steps.device-tls.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: device-tls-${{ matrix.target }}
+          name: device-tls-${{ matrix.target }}-attempt-${{ github.run_attempt }}
           path: artifacts/device-tls/
           if-no-files-found: error
           retention-days: 30
@@ -944,6 +946,7 @@ jobs:
       native_file_dialogs: ${{ matrix.target == 'x86_64-pc-windows-msvc' }}
       chart_with_desktop: ${{ inputs.desktop_chart && matrix.target == 'x86_64-pc-windows-msvc' }}
       session_crash: true
+      device_tls: ${{ inputs.device_tls_e2e }}
 
   quality-gate:
     name: ${{ inputs.native_preflight && '原生预检结果（非里程碑验收）' || '质量门禁' }}

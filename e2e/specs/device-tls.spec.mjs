@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { browser, $ } from "@wdio/globals";
+import { startDeviceTlsPeer } from "../device-tls-peer.mjs";
+import { language, navigate, openDeepLink, ready } from "../helpers.mjs";
+import {
+  nativeFilePickerPlatform,
+  selectNativeFile,
+} from "./native-file-picker.mjs";
+import { byText, click, dialogButton } from "./reference-plugin.mjs";
+import { saveDrafts } from "./workbench.mjs";
+import clientCertificates from "../../scripts/test-fixtures/device-websocket-windows-client.json" with { type: "json" };
+
+const directory = process.env.STARTER_E2E_DEVICE_TLS_DIR;
+const open = () => $("button[aria-label='Open WebSocket device']");
+const close = () => $("button[aria-label='Close session']");
+const dialogPath =
+  "//*[@role='dialog' and .//*[@data-slot='dialog-title' and normalize-space()='WebSocket device']]";
+const dialog = () => $(dialogPath);
+const field = (name) => $("form input[name='" + name + "']");
+const connect = () => dialogButton("Connect");
+const fingerprint = () => field("peerCertificateSha256");
+const identity = () => field("clientCertificateSha256");
+
+async function openParameters(peer, serverPin, clientPin) {
+  await click(open());
+  await dialog().waitForDisplayed();
+  const url = field("url");
+  await url.waitForDisplayed();
+  await url.setValue(peer.url);
+  await fingerprint().waitForDisplayed();
+  await fingerprint().setValue(serverPin);
+  await identity().waitForDisplayed();
+  await identity().setValue(clientPin);
+}
+
+async function selectCa(path) {
+  const choose = dialogButton("Choose CA file");
+  const receipt = await selectNativeFile(choose, "Open", path);
+  await dialogButton("Clear CA file").waitForDisplayed();
+  await connect().waitForEnabled();
+  return receipt;
+}
+
+async function expectConnectionRefused(peer, existingConnections) {
+  await click(connect());
+  await dialog().$("[role='alert']").waitForDisplayed();
+  await connect().waitForEnabled();
+  assert.equal(
+    peer.connections.length,
+    existingConnections,
+    "The untrusted WSS connection must not upgrade",
+  );
+}
+
+async function selectHex(panel) {
+  const control = byText(
+    "*[@role='radio']",
+    "HEX",
+    "//*[@data-panel-id='" + panel + "']",
+  );
+  await control.waitForEnabled();
+  if ((await control.getAttribute("aria-checked")) !== "true")
+    await click(control);
+  assert.equal(await control.getAttribute("aria-checked"), "true");
+}
+
+async function exchange(peer, position, clientPin, hex) {
+  await click(connect());
+  await dialog().waitForDisplayed({ reverse: true });
+  await close().waitForEnabled();
+  await browser.waitUntil(() => peer.connections.length === position + 1, {
+    timeoutMsg:
+      "The independent WSS peer did not authenticate the expected connection",
+  });
+  const receipt = peer.connections[position];
+  assert.equal(receipt.fingerprint, clientPin);
+  await selectHex("terminal");
+  await selectHex("send");
+  const draft = $(".workbench-draft");
+  await draft.waitForEnabled();
+  await draft.setValue(hex.match(/../g).join(" "));
+  await click($("button[aria-label='Send']"));
+  await browser.waitUntil(() => receipt.received.length > 0, {
+    timeoutMsg: "No binary frame reached the independent WSS peer",
+  });
+  await browser.waitUntil(
+    () =>
+      browser.execute((expected) => {
+        const incoming = document.querySelectorAll(
+          '.workbench-receive-frame [data-direction="rx"] [data-hex-byte-count]',
+        );
+        return Array.from(incoming).some(
+          (item) =>
+            Number(item.getAttribute("data-hex-byte-count")) * 2 ===
+              expected.length &&
+            item.textContent?.replace(/\s/g, "").toLowerCase() === expected,
+        );
+      }, hex),
+    { timeoutMsg: "The native workbench did not render the echoed HEX bytes" },
+  );
+  await click(close());
+  await open().waitForEnabled();
+  await browser.waitUntil(() => receipt.closeCode !== null, {
+    timeoutMsg: "The WSS peer has not observed its terminal close",
+  });
+  // The Host sends a WebSocket close with an empty status payload.
+  assert.equal(receipt.closeCode, 1005);
+  assert.deepEqual(receipt.received, [{ hex, binary: true }]);
+  return { ...receipt, displayedHex: hex };
+}
+
+async function verifyDiagnostics() {
+  const output = join(directory, "WSS diagnostics.json");
+  await openDeepLink("/diagnostics");
+  const save = $("[data-testid='diagnostics-save']");
+  await save.waitForEnabled();
+  const preview = await browser.execute(
+    () =>
+      document.querySelector("main [data-testid='diagnostics-report']")
+        ?.textContent,
+  );
+  assert.ok(preview);
+  const suggested = "serial-workbench-diagnostics.json";
+  try {
+    const picker = await selectNativeFile(save, "Save", output, suggested);
+    await browser.waitUntil(() => existsSync(output));
+    const payload = readFileSync(output);
+    assert.deepEqual(payload, Buffer.from(preview, "utf8"));
+    const report = JSON.parse(payload.toString("utf8"));
+    assert.equal(report.formatVersion, "0.1");
+    assert.equal(report.platform, nativeFilePickerPlatform);
+    const text = payload.toString("utf8");
+    for (const test of Object.values(clientCertificates.identities)) {
+      assert.ok(
+        !text.includes(test.pfx),
+        "Client PFX bytes appeared in diagnostics",
+      );
+    }
+    assert.doesNotMatch(
+      text,
+      /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|loopback-test-only/,
+    );
+    return {
+      picker,
+      bytes: payload.length,
+      sha256: createHash("sha256").update(payload).digest("hex"),
+    };
+  } finally {
+    if (existsSync(output)) unlinkSync(output);
+  }
+}
+
+describe(nativeFilePickerPlatform + " native system WSS", () => {
+  it("imports a CA, verifies system identity and server rotation, and exports diagnostics", async function () {
+    this.timeout(180_000);
+    assert.ok(isAbsolute(directory ?? ""));
+    const peer = await startDeviceTlsPeer();
+    try {
+      const path = join(directory, "WSS device CA.pem");
+      writeFileSync(path, peer.ca, { flag: "wx" });
+      await ready();
+      await language("en");
+      await navigate("/");
+      await click($(".workbench-device-select"));
+      await click(byText("*[@role='option']", "WebSocket device"));
+      await openParameters(
+        peer,
+        peer.serverPins.current,
+        peer.identityPins.p256,
+      );
+      await expectConnectionRefused(peer, 0);
+      const firstPicker = await selectCa(path);
+      const first = await exchange(peer, 0, peer.identityPins.p256, "00ff");
+
+      peer.useServerCertificate("replacement");
+      await openParameters(
+        peer,
+        [peer.serverPins.current, peer.serverPins.replacement].join(", "),
+        peer.identityPins.p384,
+      );
+      const overlapPicker = await selectCa(path);
+      const withBothPins = await exchange(
+        peer,
+        1,
+        peer.identityPins.p384,
+        "fe23",
+      );
+
+      peer.useServerCertificate("current");
+      await openParameters(
+        peer,
+        peer.serverPins.replacement,
+        peer.identityPins.p384,
+      );
+      const replacementPicker = await selectCa(path);
+      await expectConnectionRefused(peer, 2);
+      assert.equal(await fingerprint().getValue(), peer.serverPins.replacement);
+      assert.equal(await identity().getValue(), peer.identityPins.p384);
+
+      peer.useServerCertificate("replacement");
+      const replacement = await exchange(
+        peer,
+        2,
+        peer.identityPins.p384,
+        "a501",
+      );
+      await saveDrafts();
+      const diagnostics = await verifyDiagnostics();
+      writeFileSync(
+        join(directory, "device-tls-desktop-receipt.json"),
+        JSON.stringify(
+          {
+            candidate: process.env.GITHUB_SHA,
+            platform: nativeFilePickerPlatform,
+            caImports: [firstPicker, overlapPicker, replacementPicker],
+            exchanges: [first, withBothPins, replacement],
+            untrustedServerRejectedBeforeCaImport: true,
+            rotatedServerAcceptedWithBothPins: true,
+            retiredServerCertificateRejected: true,
+            diagnostics,
+          },
+          null,
+          2,
+        ) + "\n",
+        { flag: "wx" },
+      );
+    } finally {
+      await peer.close();
+    }
+  });
+});

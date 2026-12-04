@@ -89,7 +89,7 @@ function withWindowsStore(pfxFiles, verify) {
       "NoExport,NoRoot",
     ]);
   }
-  verify();
+  return verify();
 }
 
 function readPfx(pfx, args) {
@@ -124,7 +124,7 @@ function issuerFiles(directory, pfx) {
   });
 }
 
-function withMacKeychain(directory, pfxFiles, executable, verify) {
+async function withMacKeychain(directory, pfxFiles, executable, verify) {
   const keychain = join(directory, "loopback.keychain-db");
   const previous = run("security", ["list-keychains", "-d", "user"])
     .trim()
@@ -173,7 +173,7 @@ function withMacKeychain(directory, pfxFiles, executable, verify) {
         executable,
       ]);
     }
-    verify();
+    return await verify();
   } finally {
     try {
       run("security", ["list-keychains", "-d", "user", "-s", ...previous]);
@@ -322,10 +322,10 @@ function withLinuxToken(directory, pfxFiles, verify) {
       { input: pin },
     );
   }
-  verify(env);
+  return verify(env);
 }
 
-function verifyInstalledIdentities(logPath) {
+export async function withInstalledDeviceTlsIdentities(executable, verify) {
   if (
     GITHUB_ACTIONS !== "true" ||
     RUNNER_ENVIRONMENT !== "github-hosted" ||
@@ -339,9 +339,6 @@ function verifyInstalledIdentities(logPath) {
     );
   }
 
-  const output = resolve(root, "artifacts", "device-tls");
-  mkdirSync(output, { recursive: true });
-  const executable = workspaceHostTest(logPath);
   const directory = mkdtempSync(join(RUNNER_TEMP, "swb-device-tls-"));
   try {
     const pfxFiles = cases.map((name) => {
@@ -351,60 +348,63 @@ function verifyInstalledIdentities(logPath) {
       });
       return path;
     });
-    const verify = (env = process.env) => {
-      const log = run(
-        executable,
-        [testName, "--ignored", "--exact", "--nocapture"],
-        { env },
-      );
-      writeFileSync(join(output, "installed-identities.log"), log);
-      process.stdout.write(log);
-      const expected = cases.map(
-        (identity) =>
-          "identity=" +
-          identity +
-          " peer_certificate_verified=true tx=00ff rx_fragments=true empty_message=true closed=true",
-      );
-      expected.push(
-        "wrong_peer_fingerprint_signed=false unchallenged_signed=false",
-        "1 passed; 0 failed",
-      );
-      if (!expected.every((marker) => log.includes(marker)))
-        throw new Error("Installed-identity receipt is incomplete");
-      writeFileSync(
-        join(output, "receipt.json"),
-        JSON.stringify(
-          {
-            candidate: GITHUB_SHA,
-            platform: process.platform,
-            architecture: process.arch,
-            provider,
-            verified: expected.slice(0, -1),
-          },
-          null,
-          2,
-        ) + "\n",
-      );
-    };
     switch (process.platform) {
       case "win32":
-        withWindowsStore(pfxFiles, verify);
-        break;
+        return await withWindowsStore(pfxFiles, verify);
       case "darwin":
-        withMacKeychain(directory, pfxFiles, executable, verify);
-        break;
+        return await withMacKeychain(directory, pfxFiles, executable, verify);
       case "linux":
-        withLinuxToken(directory, pfxFiles, verify);
-        break;
+        return await withLinuxToken(directory, pfxFiles, verify);
     }
   } finally {
     rmSync(directory, { recursive: true });
   }
 }
 
+async function verifyInstalledIdentities(logPath) {
+  const executable = workspaceHostTest(logPath);
+  const output = resolve(root, "artifacts", "device-tls");
+  await withInstalledDeviceTlsIdentities(executable, (env = process.env) => {
+    mkdirSync(output, { recursive: true });
+    const log = run(
+      executable,
+      [testName, "--ignored", "--exact", "--nocapture"],
+      { env },
+    );
+    writeFileSync(join(output, "installed-identities.log"), log);
+    process.stdout.write(log);
+    const expected = cases.map(
+      (identity) =>
+        "identity=" +
+        identity +
+        " peer_certificate_verified=true tx=00ff rx_fragments=true empty_message=true closed=true",
+    );
+    expected.push(
+      "wrong_peer_fingerprint_signed=false unchallenged_signed=false",
+      "1 passed; 0 failed",
+    );
+    if (!expected.every((marker) => log.includes(marker)))
+      throw new Error("Installed-identity receipt is incomplete");
+    writeFileSync(
+      join(output, "receipt.json"),
+      JSON.stringify(
+        {
+          candidate: GITHUB_SHA,
+          platform: process.platform,
+          architecture: process.arch,
+          provider,
+          verified: expected.slice(0, -1),
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+  });
+}
+
 if (import.meta.main) {
   const [logPath, extra] = process.argv.slice(2);
   if (!logPath || extra || !isAbsolute(logPath))
     throw new Error("Pass the absolute workspace Cargo output path");
-  verifyInstalledIdentities(logPath);
+  await verifyInstalledIdentities(logPath);
 }

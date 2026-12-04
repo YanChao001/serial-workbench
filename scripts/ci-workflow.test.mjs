@@ -99,7 +99,7 @@ test("both native matrices cover all four targets without scope or tree reuse", 
     if (name === "desktop-e2e") {
       assert.match(
         runner,
-        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.recording_suite != '' && 'native-fixture' \|\| 'native' \}\}/,
+        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| inputs\.recording_suite != '' && 'native-fixture' \|\| 'native' \}\}/,
       );
     } else {
       assert.match(runner, /bash scripts\/ci-linux-deps\.sh rust/);
@@ -126,6 +126,28 @@ test("both native matrices cover all four targets without scope or tree reuse", 
   assert.match(job("rust"), /cargo test --locked --workspace --no-fail-fast/);
   assert.match(job("rust"), /pnpm app:build --no-bundle --target/);
   assert.match(job("bindings"), /pnpm bindings:check/);
+});
+
+test("the selected WSS milestone uses all desktop targets and isolates native file selection", () => {
+  assert.match(
+    job("desktop-e2e"),
+    /device_tls: \$\{\{ inputs\.device_tls_e2e \}\}/,
+  );
+  assert.match(
+    native,
+    /^ {6}device_tls:\n {8}type: boolean\n {8}default: false$/m,
+  );
+  const step = native
+    .split("- name: 系统 WSS 证书导入、换证与原生诊断导出（NET-08）")[1]
+    ?.split("\n      - name:")[0];
+  assert.ok(step);
+  assert.match(step, /if: inputs\.device_tls/);
+  assert.match(step, /dbus-run-session -- xvfb-run -a/);
+  assert.match(step, /node e2e\/device-tls-desktop\.mjs/);
+  assert.doesNotMatch(
+    native,
+    /echo "SWB_E2E_MACOS_NATIVE_PICKERS=1" >> "\$GITHUB_ENV"/,
+  );
 });
 
 test("preflight shares the full native runner and retains successful source receipts", () => {
@@ -463,6 +485,21 @@ test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
     /else\n\s+cargo test --locked --workspace --no-fail-fast\n\s+fi/,
   );
   assert.match(step("device-tls"), /ci-device-tls\.mjs "\$cargo_log"/);
+  const tlsStep = rust
+    .split("- name: 验证已安装的系统 WSS 客户端身份\n")[1]
+    ?.split("\n      - name:")[0];
+  assert.ok(tlsStep);
+  assert.match(unitTests, /id: workspace-tests/);
+  assert.doesNotMatch(unitTests, /continue-on-error/);
+  assert.match(tlsStep, /!cancelled\(\) && inputs\.device_tls_e2e/);
+  assert.match(
+    tlsStep,
+    /steps\.workspace-tests\.outcome == 'success' \|\| steps\.workspace-tests\.outcome == 'failure'/,
+  );
+  assert.match(
+    rust,
+    /name: device-tls-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}/,
+  );
   const lanReplay = step("lan-replay-workbench");
   assert.doesNotMatch(lanReplay, /runner\.os/);
   assert.match(
