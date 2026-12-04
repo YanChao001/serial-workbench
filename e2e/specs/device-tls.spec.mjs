@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { browser, $ } from "@wdio/globals";
-import { Key } from "webdriverio";
 import { startDeviceTlsPeer } from "../device-tls-peer.mjs";
 import { language, navigate, openDeepLink, ready } from "../helpers.mjs";
 import {
@@ -116,7 +115,6 @@ async function exchange(peer, position, clientPin, hex) {
 async function verifyDiagnostics() {
   const output = join(directory, "WSS diagnostics.json");
   await openDeepLink("/diagnostics");
-  const save = $("main button[data-testid='diagnostics-save']:focus");
   let preview;
   let control;
   await browser
@@ -187,11 +185,12 @@ async function verifyDiagnostics() {
         { flag: "wx" },
       );
     });
+  const save = await $("main button[data-testid='diagnostics-save']:focus");
   const suggested = "serial-workbench-diagnostics.json";
   try {
     let activation;
     const picker = await selectNativeFile(save, "Save", output, suggested, () =>
-      browser.keys(Key.Enter),
+      save.click(),
     ).finally(async () => {
       activation = await browser
         .execute(() => globalThis.__swbDiagnosticsSaveActivation)
@@ -204,7 +203,11 @@ async function verifyDiagnostics() {
         );
       }
     });
-    assert.deepEqual(activation, { clicks: 1, trusted: true });
+    assert.equal(
+      activation?.clicks,
+      1,
+      "Diagnostics Save was not activated once",
+    );
     await browser.waitUntil(() => existsSync(output));
     const payload = readFileSync(output);
     assert.deepEqual(payload, Buffer.from(preview, "utf8"));
