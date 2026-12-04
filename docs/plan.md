@@ -21,7 +21,7 @@ M1–M6 按需求依赖及各项适用平台推进。共享功能核对 Windows�
 | 恢复顺序                         | 当前状态                                                                                              | 接续和判定                                                                                          |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | 1. AUTO-18／XFER-07 共用烧录能力 | Windows 原生双签名包、esptool、AVRDUDE、BOSSA、USB DFU 和 OpenOCD 的工作台入口已有软件验收证据。      | OpenOCD 已完成 Windows 隔离原生取证。板卡、适用平台和市场签名分发待验，先接续可验证的首发核心链路。 |
-| 2. 首发核心链路                  | AUTO-19、LOG-01、LOG-08、LOG-09、LOG-14、SESS-06 已取得 T08 四个桌面目标的软件验收证据。              | 接续 LAN-01 同一封存录制、双栈角色互换和 MCP 恢复四目标验收。实机与正式安装继续取证。               |
+| 2. 首发核心链路                  | AUTO-19、LOG-01、LOG-08、LOG-09、LOG-14、SESS-06 和 LAN-01 已通过各自的四目标软件验收。               | LAN-01 的独立物理双机、USB 拔插和正式签名安装按 M6 继续取证。接续可验证的按需扩展。                 |
 | 3. 按需扩展和发行                | 市场、TLS、学习模式、离线分析及文件传输各已有部分交付。部分硬件、隔离系统、时段及正式发布条件待具备。 | 按插件能力分批推进，保留器材、测试系统和签名条件。发行候选执行完整适用门禁。                        |
 
 AUTO-18／XFER-07 已取得 Windows x64 原生双签名包验收证据。修复工作台查询的 Host 代次，以及串口交还后原客户端的会话授权。工具成功、失败和取消后的新会话均可从工作台收发。正式烧录包、真板与市场分发继续按各自范围登记。 [交付 PR #172](https://github.com/YanChao001/serial-workbench/pull/172) · [原生专项产物](https://github.com/YanChao001/serial-workbench/actions/runs/46731795184/artifacts/15532784665) · [工作台烧录验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07) · [esptool 专项](./acceptance.md#windows-esptool-单固件烧录xfer-07) · [验收边界](#验收边界与未决问题)
@@ -84,9 +84,9 @@ LAN-01 已交付 MCP 远端操作的回执恢复与工作台跟随。Windows 双
 
 COM5 已完成实机封存录制和同一样本的本机、LAN 回放对照。隔离 Host 用实际 TLS 对照 6 条记录、源端时间、字段、曲线和 CSV，保留封存初版。证据同时支持 LOG-01 的实机原字节与接纳回执验收，故障和速率场景待补。LAN-01 的独立物理双机及各适用发行证据待验。 [交付 PR #202](https://github.com/YanChao001/serial-workbench/pull/202) · [实机验收](./acceptance.md#com5-实机封存录制与-lan-回放)
 
-LAN-01 候选在 Windows 接通从 A 的工作台选择本机文件，经配对通道分块交接给 B 的独立发送。双 Host 桌面桥接从 65,553 字节来源文件核对 65,497 个选区 TX 字节，Host 专项核对撤权、断开及原回执恢复。同机隔离双 Host 在 CH340 COM5 回环逐字节核对 513 字节 TX 与 RX，未知为零。高级传输选项已在 Windows 验证本机 HEX 预览、非零偏移、独立速率及 B 端原始回执。候选继续汇集四目标取证，隔离原生文件选择、两台独立 Windows 电脑及正式安装仍待验。 [候选 PR #208](https://github.com/YanChao001/serial-workbench/pull/208) · [文件发送验收](./acceptance.md#lan-文件发送)
+LAN-01 已随 `8bdb32bf` 合入。候选 `fffb7a62` 的 Windows x64、Linux x64、macOS ARM64 和 macOS Intel Rust、原生桌面及质量门禁均通过。同一封存录制的本机与 LAN 回放得到一致的原字节、图表、CSV 和定位，双栈角色互换及 MCP 断线恢复均有四目标收据。Windows 原生工作台核对系统选源、32 字节快捷发送、非零偏移的 14 字节选区、草稿确认和实际回显。实机同机回环另核对 COM5 设备共享、参数投影、浏览器写入仲裁、重开及异常重启。独立物理双机、USB 拔插和正式签名安装待验。 [交付 PR #208](https://github.com/YanChao001/serial-workbench/pull/208) · [完整门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952) · [文件发送验收](./acceptance.md#lan-文件发送)
 
-LAN-01 的慢读者在授信恢复时可能因组帧暂存与排队记录争用内存而关闭。修复后，Windows 本机隔离双 Host 使用 Virtual Echo，分别通过 IPv4、IPv6 回环 TLS 验证 64 KiB 队列、零初始授信和 24 次发送。四段缺口与源序号及字节偏移一致，回读 72 条与 B 逐条一致，补读零额外写入，原订阅继续收到后续发送意图、回显和终态回执。Host 的 30 项 Raw 回归通过。物理双机和正式安装继续按各自条件取证。 [候选 PR #208](https://github.com/YanChao001/serial-workbench/pull/208) · [慢读者验收](./acceptance.md#lan-慢读者的-raw-缺口)
+LAN-01 的慢读者在授信恢复时可能因组帧暂存与排队记录争用内存而关闭。修复后，Windows 本机隔离双 Host 使用 Virtual Echo，分别通过 IPv4、IPv6 回环 TLS 验证 64 KiB 队列、零初始授信和 24 次发送。四段缺口与源序号及字节偏移一致，回读 72 条与 B 逐条一致，补读零额外写入，原订阅继续收到后续发送意图、回显和终态回执。Host 的 30 项 Raw 回归通过。物理双机和正式安装继续按各自条件取证。 [交付 PR #208](https://github.com/YanChao001/serial-workbench/pull/208) · [慢读者验收](./acceptance.md#lan-慢读者的-raw-缺口)
 
 SESS-06 的 COM5 异常退出恢复已取得 Windows 实机证据。重启后拒绝旧实时目标，原工作区 revision 保留，3 条已同步记录逐条匹配，原件和恢复副本可复查。旧任务为 `unknown`，零子操作和零重放；无头工作台按同一收据显示未完成的只读历史。其他实机条件与正式安装继续验收。 [交付 PR #203](https://github.com/YanChao001/serial-workbench/pull/203) · [实机验收](./acceptance.md#windows-com5-实机恢复)
 

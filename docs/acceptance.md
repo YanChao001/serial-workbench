@@ -176,6 +176,10 @@ Windows 从 `main@98b5d6e8` 的代码单机复验 Virtual Echo。Host 封存 6 �
 
 四目标里程碑的 Rust 作业在原有工作区测试中保存双 Host TLS 回放收据，复用已构建的工作台和同一收据运行 Chromium 对照。双栈角色互换和 MCP 原操作恢复共用该批次编译的 Host、CLI 和 MCP。每个目标保留 `lan-core-<target>`，内含回放 Host 与浏览器收据、双栈和 MCP 收据、截图及日志。 在同一作业进入运行时构建与故障用例前上传，以便后续阶段中断时仍能复查已取得的 LAN 证据。物理双机与正式安装仍按各自专项留证。
 
+候选 `fffb7a62` 的四目标 Rust、原生桌面和质量门禁均通过。已核对同一封存录制的原字节、字段、曲线、CSV 与字节定位，以及 IPv4/IPv6 角色互换和 MCP 断线后的原操作、重复与冲突请求。候选与 `main@8bdb32bf` 的提交树一致。具体收据按目标查看。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15813116262) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15812386478) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15812921789) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15813162356) · [完整门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952)
+
+Windows x64 原生桌面还核对了授权共享会话上的系统文件选择器、快捷发送、高级选区及关闭时的草稿确认。Windows 同机 COM5 证据覆盖设备和会话两级授权、源端异常重启、只读诊断、实际配对浏览器与 LAN 的写入顺序。正式 CLI 批次通过两个隔离 Host 核对会话引用、原操作恢复和失败后的零写入。独立物理双机、USB 拔插及正式签名安装继续按各自条件验收。 [Windows 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15810889424) · [交付 PR 与本机收据索引](https://github.com/YanChao001/serial-workbench/pull/208)
+
 ### LAN 签名分帧与独立定时发送
 
 在当前目标准备已验证的 `SWB_NODE_RUNTIME_TEST_ROOT`，按签名 SDK 验收执行 `pnpm plugin-sdk:fixture`。用现有的 Host 客户端回归执行两个专项。
