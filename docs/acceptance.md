@@ -1332,9 +1332,13 @@ Windows 工作区使用 SHA-256 校验过的 Zig 0.15.2 提供 Linux C 工具链
 cargo test --locked --offline -j1 -p serial-workbench-host --lib installed_system_identity_wss_exchanges_frames_and_releases_socket -- --ignored --nocapture
 ```
 
-Windows 通过 8 项普通 TLS 库测试与固定 Node 签名 Host 回归。Host 测试首次在 LLVM 阶段内存不足，关闭增量构建并为 Host 设置 `debug=0` 和 `codegen-units=64` 后复验通过。收据位于 `.cache/device-tls/` 的 `tls-installed-fixture-windows.log`、`tls-installed-fixture-windows-retest.log` 和 `tls-installed-fixture-windows-signed.log`。Linux x86_64 与 macOS Apple arm64 的 Host 全目标交叉 Clippy 通过，收据为同目录的 `tls-installed-fixture-linux-clippy.log` 和 `tls-installed-fixture-macos-clippy.log`。使用系统已安装身份的回环保留为三平台专项待验。
+Windows 通过 8 项普通 TLS 库测试与固定 Node 签名 Host 回归。Host 测试首次在 LLVM 阶段内存不足，关闭增量构建并为 Host 设置 `debug=0` 和 `codegen-units=64` 后复验通过。收据位于 `.cache/device-tls/` 的 `tls-installed-fixture-windows.log`、`tls-installed-fixture-windows-retest.log` 和 `tls-installed-fixture-windows-signed.log`。Linux x86_64 与 macOS Apple arm64 的 Host 全目标交叉 Clippy 通过，收据为同目录的 `tls-installed-fixture-linux-clippy.log` 和 `tls-installed-fixture-macos-clippy.log`。其时使用系统已安装身份的回环仍待验。
 
 里程碑候选选择完整四目标检查并开启 `device_tls_e2e`，在隔离托管 runner 上运行同一个库用例。Windows 使用当前用户 CNG 证书库。macOS 使用临时钥匙串，只授权当前候选的测试程序并在结束时恢复搜索列表。Linux 在独立 D-Bus 会话与临时用户目录中使用 p11-kit、SoftHSM 与 Secret Service，核对软件令牌 PIN 查找与真实 TLS 签名。每个目标保留候选 SHA、三种合成客户端证书的 WSS 帧收发与关闭结果、错误指纹及缺少证书挑战的拒绝记录。适用原生桌面、物理令牌、独立跨机和正式发行继续按上面的步骤验收。 [Apple 钥匙串命令](https://github.com/apple-oss-distributions/Security/blob/main/SecurityTool/macOS/security.c) · [p11-kit 用户配置](https://p11-glue.github.io/p11-glue/p11-kit/manual/pkcs11-conf.html)
+
+候选 `c319a9f0` 的四目标运行通过。四份收据分别确认 P-256、P-384 和 RSA-PSS 已通过 TLS 1.3 双向认证，独立对端收到预期叶指纹与 `00 FF`，Host 收到文本分片、空消息并完成关闭。错误服务端指纹与服务端缺少客户端证书挑战均在签名前拒绝。Linux 使用实际 SoftHSM 令牌和 Secret Service，macOS 来自隔离文件型钥匙串，Windows 来自当前用户 CNG 证书库。四个平台的原生桌面基线与中断恢复均有同一候选收据。工作台的证书选源、握手及诊断导出的原生端到端场景继续取证。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47314886261/artifacts/15840741744) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47314886261/artifacts/15832257093) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47314886261/artifacts/15840682424) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47314886261/artifacts/15834986427) · [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47314886261/attempts/2) · [交付 PR #210](https://github.com/YanChao001/serial-workbench/pull/210)
+
+同一候选的 Windows 固定 Node 签名 Host 另通过两项专项。换证回归覆盖公开连接引用、录制导出和第二个独立 Host 的引用重建。传输回归覆盖自定义 CA、默认信任拒绝及无授权时零连接。 [本机专项结果](https://github.com/YanChao001/serial-workbench/pull/210)
 
 #### RFC 2217（NET-06）
 
