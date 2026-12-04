@@ -27,7 +27,7 @@ on:
         default: false
         required: true
       runtime_preflight:
-        description: 定向验证固定运行时或离线安装，不作为里程碑验收
+        description: 定向验证固定运行时、系统凭据或离线安装，不作为里程碑验收
         type: boolean
         default: false
         required: true
@@ -49,6 +49,7 @@ on:
         options:
           - all
           - host-ipc
+          - credential-sequence
           - macos-signature
           - windows-nsis-stage
           - windows-nsis-switch

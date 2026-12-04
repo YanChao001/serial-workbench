@@ -109,6 +109,8 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 `native_preflight_target=device-tls` 在隔离的四个原生桌面目标复验系统 WSS 身份、证书导入、轮换和诊断导出。各目标保留证书对端收据、诊断落盘摘要和保存操作记录。预检结果用于定位及复验失败的原生专项，里程碑仍按完整四目标门禁验收。 [系统身份专项](./acceptance.md#系统身份回环net-08sec-05)
 
+签名序列的系统凭据重绑在完整作业中失败时，设置 `runtime_preflight=true` 和 `runtime_preflight_suite=credential-sequence`，再用 `runtime_preflight_target` 选择失败目标。预检准备同一固定 Node，用同一项 Host 测试和收据断言，覆盖重绑、授权撤销、取消和原始记录脱敏。Linux 使用私有 D-Bus 会话，macOS 使用一次性 Keychain。通过后依据该提交及 `credential-sequence-preflight-<target>-attempt-<n>` 复核定向结果，再按里程碑执行完整门禁。 [系统密钥槽验收](./acceptance.md#系统密钥槽的录制和重绑)
+
 Windows 文件对话框或崩溃恢复在完整作业中失败时，使用 `native_preflight_target=x86_64-pc-windows-msvc`，同时开启 `desktop_e2e` 和 `device_tls_e2e`。同一 Windows 作业按完整检查的顺序运行原生桌面、文件对话框、WSS 证书导入与诊断导出，以及同一配置的崩溃恢复。
 
 `native_preflight_target=recorded-peer` 集中复验四个桌面目标的录制目录选择、被动回放、交互匹配和普通会话隔离。各目标分别保留录制摘要和真实桌面收据。 [录制交互模拟专项](./acceptance.md#录制交互模拟log-09)

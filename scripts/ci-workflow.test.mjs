@@ -927,6 +927,10 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
   ]);
   for (const [target, suite, platform] of [
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
+    ["x86_64-unknown-linux-gnu", "credential-sequence", "ubuntu-22.04"],
+    ["x86_64-pc-windows-msvc", "credential-sequence", "windows-2022"],
+    ["aarch64-apple-darwin", "credential-sequence", "macos-15"],
+    ["x86_64-apple-darwin", "credential-sequence", "macos-15-intel"],
     ["x86_64-apple-darwin", "macos-signature", "macos-15-intel"],
     ["x86_64-pc-windows-msvc", "windows-nsis-stage", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-switch", "windows-2022"],
@@ -947,6 +951,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["unknown", "false", "all", /Unsupported runtime preflight target/],
     ["all", "false", "unknown", /Unsupported runtime preflight suite/],
     ["all", "false", "host-ipc", /needs one target/],
+    ["all", "false", "credential-sequence", /needs one target/],
     ["x86_64-pc-windows-msvc", "false", "macos-signature", /requires macOS/],
     [
       "x86_64-unknown-linux-gnu",
