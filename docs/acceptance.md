@@ -246,6 +246,10 @@ Windows 双 Host 还用 65,553 字节文件核对「传输选项」。预览从 
 
 候选 `cab42667` 的 Windows 原生场景核对了整文件回显和 B 端累计字节，随后高级面板因快捷发送只留有接纳回执而持续显示排队。上层继续按原操作 ID 读取至终态。定向回归覆盖关闭提交界面后保留观察，生产构建的无头工作台用例核对排队时禁用、终态后启用选源、选区预览阶段零新增发送及最终精确参数。Windows Rust 同批在 10 秒等待多块传输结束时超时。桌面桥复验改用与工作台相同的查询和 250 毫秒轮询，在资源竞争的运行器上保留 45 秒总限并输出最后观察到的进度，原始字节、偏移及未知量断言不变。 [Windows 原生失败](https://github.com/YanChao001/serial-workbench/actions/runs/47249522486/job/144774999686) · [Windows Rust 超时](https://github.com/YanChao001/serial-workbench/actions/runs/47249522486/job/144777657130)
 
+候选 `d41349a4` 的 Windows 原生截图确认整文件已经完成，B 接纳 32 字节且未知为零。高级面板的选源仍禁用。用真实双 Host 查询确认配对客户端的目录缺少普通 `transfer.file`，同时当前共享会话的 `session.tx` 可用且授权通过。原生交接入口改用当前会话的发送授权；浏览器路径继续核对其独立交接所需的动作目录。回归先按真实目录缺项复现，然后核对拒绝时禁用、允许时可选文件与精确预览、提交前零写入。 [Windows 定向复验现场](https://github.com/YanChao001/serial-workbench/actions/runs/47258160144/artifacts/15805874542)
+
+同机以 WLAN IPv4 和带作用域的 IPv6 分别连接两个隔离 Host。Host、CLI 和 MCP 的可执行文件摘要一致，B 使用 CH340 COM5 驱动 `4.0.2026.2`（wch.cn），按 115200 8N1 逐字节回读两条测试载荷。每种地址的断线前后各记录 32 次已附着的只读会话查询，保留本机 IPC、网络转发与 Host 处理的合计往返，以及按 1 毫秒墙钟粒度计算的偏移区间。两次均验证恢复原操作和重复请求不新增 Raw。本机收据在 `.cache/lan-milestone-ci-47258160144/com5-dual-stack-local-summary.json`。独立物理双机的链路 RTT、载荷一致性、时钟偏移误差及升级继续按 M6 取证。
+
 ### 本机接管
 
 桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。

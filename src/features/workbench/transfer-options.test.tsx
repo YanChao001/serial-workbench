@@ -89,14 +89,31 @@ it("previews and sends a LAN range with its original offset and pacing, then rel
     watchActions: allowControlActions,
     labels: toolLabels,
     lanFileTransfer: native,
-    browserTransferAvailable: true,
+    browserTransferAvailable: false,
     pickSource: local,
     writeWaitMs: "1000",
   };
+  const controls = observeControlActions();
   const { rerender } = render(
-    <TransferOptions contextKey="lan:1" {...props} />,
+    <TransferOptions
+      contextKey="lan:1"
+      {...props}
+      watchActions={controls.watchActions}
+    />,
   );
   const select = () => screen.getByRole("button", { name: "Select source" });
+  const permission = controls.subscriptions[0]!;
+  expect(permission.inputs).toEqual([
+    {
+      actionId: "session.tx",
+      target,
+      params: { bytesBase64: "AA==", writeWaitMs: "1000" },
+    },
+  ]);
+  act(() => controls.publish(permission, () => false));
+  expect(select()).toBeDisabled();
+  expect(choose).not.toHaveBeenCalled();
+  act(() => controls.publish(permission, () => true));
   await waitFor(() => expect(select()).toBeEnabled());
   fireEvent.click(select());
   await screen.findByText("payload.bin");

@@ -156,6 +156,10 @@ function TransferOptionsForm({
   const upload = useRef<AbortController | null>(null);
   const isBrowser = Boolean(browserFile);
   const isHandoff = isBrowser || Boolean(lanFileTransfer);
+  // A native LAN ticket is uploaded by the bridge; the peer's action catalog
+  // can omit direct file-reference sends to which the client has no access.
+  const canCheckHandoff =
+    Boolean(lanFileTransfer) || (isBrowser && browserTransferAvailable);
   const nativeSource = source && "ticket" in source ? source : undefined;
   const localSource = source && "reference" in source ? source : undefined;
   useEffect(() => {
@@ -246,7 +250,7 @@ function TransferOptionsForm({
   const needsReceipt = browserFile?.hasPending() ?? false;
   const handoffInputs = useMemo<HostActionCheckInput[]>(
     () =>
-      target && isHandoff && browserTransferAvailable
+      target && canCheckHandoff
         ? [
             {
               actionId: "session.tx",
@@ -255,7 +259,7 @@ function TransferOptionsForm({
             },
           ]
         : [],
-    [target, isHandoff, browserTransferAvailable],
+    [target, canCheckHandoff],
   );
   const desktopInputs = useMemo<HostActionCheckInput[]>(
     () =>
