@@ -14,6 +14,9 @@ use std::sync::{
 };
 mod support;
 
+#[path = "support/lan_route.rs"]
+mod lan_route;
+
 #[path = "session_tx/lan_receipts.rs"]
 mod lan_receipts;
 

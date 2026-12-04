@@ -1,12 +1,9 @@
+use crate::lan_route::{enable, manage, open_virtual_echo, operator, paired_mcp, serve, stop};
 use crate::support::{self, Gate, ManualClock, Probe, Profile, WriteStep, id};
 use serde_json::{Value, json};
-use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_credential};
+use serial_workbench_client::HostClient;
 use serial_workbench_core::*;
-use serial_workbench_host::{
-    Host,
-    ipc::HostServer,
-    lan::{LanShare, LanShareAccess},
-};
+use serial_workbench_host::{Host, ipc::HostServer, lan::LanShareAccess};
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
@@ -15,43 +12,8 @@ use std::{
 };
 use tokio::{
     process::Command,
-    sync::oneshot,
-    task::JoinHandle,
     time::{sleep, timeout},
 };
-
-type ServerTask = (oneshot::Sender<()>, JoinHandle<HostResult<()>>);
-
-fn serve(mut server: HostServer, host: Host) -> ServerTask {
-    let (stop, stopped) = oneshot::channel();
-    let task = tokio::spawn(async move {
-        server
-            .serve_until(Arc::new(host), async {
-                let _ = stopped.await;
-            })
-            .await
-    });
-    (stop, task)
-}
-
-async fn stop((signal, task): ServerTask) {
-    signal.send(()).unwrap();
-    timeout(Duration::from_secs(5), task)
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-}
-
-async fn operator(profile: &Path) -> HostClient {
-    let mut options = ConnectOptions::new(
-        profile.to_owned(),
-        id("lan-receipt-operator"),
-        ClientKind::Cli,
-    );
-    options.user_control_credential = Some(read_user_control_credential(profile).unwrap());
-    HostClient::connect(options).await.unwrap()
-}
 
 fn success(reply: RpcReply) -> RpcResult {
     match reply {
@@ -115,29 +77,6 @@ async fn operation(client: &HostClient, accepted: &Operation) -> Operation {
     result.operation
 }
 
-async fn manage(client: &HostClient, params: LanAccessParams) -> LanAccessResult {
-    let RpcResult::LanAccess(status) =
-        success(client.request(RpcRequest::LanAccess(params)).await.unwrap())
-    else {
-        panic!("Expected LAN status");
-    };
-    status
-}
-
-async fn enable(client: &HostClient, address: &str) -> String {
-    let listener = manage(
-        client,
-        LanAccessParams::Enable {
-            address: address.into(),
-        },
-    )
-    .await;
-    let LanListenerState::Listening { address } = listener.listener else {
-        panic!("Expected the owner Host to listen");
-    };
-    address
-}
-
 async fn scripted_host(server: &HostServer, probe: Arc<Probe>) -> Host {
     let clock = Arc::new(ManualClock(0.into()));
     Host::with_runtime(
@@ -148,114 +87,6 @@ async fn scripted_host(server: &HostServer, probe: Arc<Probe>) -> Host {
     )
     .await
     .unwrap()
-}
-
-async fn open_session(host: &Host, host_id: Id) -> Target {
-    let device = Target {
-        host_id,
-        kind: ResourceKind::try_from("device").unwrap(),
-        id: id("virtual:echo"),
-        session_id: None,
-        session_epoch: None,
-    };
-    let opened = host
-        .devices()
-        .open(
-            &device,
-            OpenParams {
-                transport_params: None,
-                binding: None,
-                configuration: SerialConfiguration::default(),
-            },
-        )
-        .await
-        .unwrap();
-    Target {
-        kind: ResourceKind::try_from("session").unwrap(),
-        id: opened.session_id.clone(),
-        session_id: Some(opened.session_id),
-        session_epoch: Some(opened.session_epoch),
-        ..device
-    }
-}
-
-async fn paired_mcp(
-    owner_operator: &HostClient,
-    caller_profile: &Path,
-    session: &Target,
-) -> (HostClient, ServerTask, String) {
-    let mut caller_server = HostServer::bind(caller_profile).await.unwrap();
-    let caller_peer = caller_server.lan_endpoint().unwrap().peer();
-    let caller_auth = caller_server.auth();
-    let caller = Host::new(caller_server.store(), caller_auth.clone())
-        .await
-        .unwrap();
-    let caller_task = serve(caller_server, caller);
-    let caller_operator = operator(caller_profile).await;
-    let owner_peer = manage(owner_operator, LanAccessParams::Status {})
-        .await
-        .local_peer;
-    let address = enable(owner_operator, "127.0.0.1:0").await;
-    manage(
-        owner_operator,
-        LanAccessParams::SetShares {
-            peer: caller_peer.clone(),
-            shares: vec![LanShare {
-                target: session.clone(),
-                access: LanShareAccess::Operate,
-                capture_revision: None,
-                recording: false,
-            }],
-        },
-    )
-    .await;
-    manage(
-        &caller_operator,
-        LanAccessParams::SetShares {
-            peer: owner_peer.clone(),
-            shares: vec![],
-        },
-    )
-    .await;
-
-    let mut options = ConnectOptions::new(
-        caller_profile.to_owned(),
-        id("lan-receipt-mcp"),
-        ClientKind::Mcp,
-    );
-    let local = HostClient::connect(options.clone()).await.unwrap();
-    let caller_user = caller_auth
-        .authenticate_user_control(
-            &caller_operator.attachment().client_id,
-            &read_user_control_credential(caller_profile).unwrap(),
-        )
-        .unwrap();
-    caller_auth
-        .authorize(
-            &caller_user,
-            AuthorizeParams {
-                client_id: local.attachment().client_id.clone(),
-                permissions: vec![LAN_CONNECT_PERMISSION.into()],
-                targets: vec![Target {
-                    host_id: caller_peer.host_id.clone(),
-                    kind: ResourceKind::try_from("host").unwrap(),
-                    id: caller_peer.host_id,
-                    session_id: None,
-                    session_epoch: None,
-                }],
-                expires_at: None,
-            },
-        )
-        .unwrap();
-    options.lan_route = Some(LanRoute {
-        host_id: owner_peer.host_id,
-        address: address.clone(),
-    });
-    (
-        HostClient::connect(options).await.unwrap(),
-        caller_task,
-        address,
-    )
 }
 
 fn tx_call(client: &HostClient, session: Target) -> Call {
@@ -293,11 +124,16 @@ async fn mcp_route_recovers_partial_and_unknown_tx_receipts_without_writing_agai
         let owner_server = HostServer::bind(owner_profile.path()).await.unwrap();
         let probe = Arc::new(Probe::default());
         let owner = scripted_host(&owner_server, probe.clone()).await;
-        let session = open_session(&owner, owner_server.identity().host_id.clone()).await;
+        let session = open_virtual_echo(&owner, owner_server.identity().host_id.clone()).await;
         let owner_task = serve(owner_server, owner);
         let owner_operator = operator(owner_profile.path()).await;
-        let (remote, caller_task, address) =
-            paired_mcp(&owner_operator, caller_profile.path(), &session).await;
+        let (remote, caller_task, address) = paired_mcp(
+            &owner_operator,
+            caller_profile.path(),
+            &session,
+            LanShareAccess::Operate,
+        )
+        .await;
 
         probe.steps.lock().unwrap().push_back(WriteStep {
             accepted: 2,
@@ -375,7 +211,7 @@ async fn lan_crash_owner_fixture() {
         advance_ms: 0,
     });
     let host = scripted_host(&server, probe).await;
-    let session = open_session(&host, server.identity().host_id.clone()).await;
+    let session = open_virtual_echo(&host, server.identity().host_id.clone()).await;
     server.publish_discovery().await.unwrap();
     let ready = profile.join("lan-crash-session.json");
     let pending = ready.with_extension("tmp");
@@ -424,8 +260,13 @@ async fn mcp_route_reads_unknown_after_owner_process_exit() {
     wait_for_file(&ready).await;
     let session = serde_json::from_slice(&std::fs::read(ready).unwrap()).unwrap();
     let owner_operator = operator(owner_profile.path()).await;
-    let (remote, caller_task, address) =
-        paired_mcp(&owner_operator, caller_profile.path(), &session).await;
+    let (remote, caller_task, address) = paired_mcp(
+        &owner_operator,
+        caller_profile.path(),
+        &session,
+        LanShareAccess::Operate,
+    )
+    .await;
     let call = tx_call(&remote, session);
     let accepted = submit(&remote, call.clone()).await;
     wait_for_file(&owner_profile.path().join("lan-crash-write-dispatched")).await;

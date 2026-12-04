@@ -134,6 +134,8 @@ S12 软件用例运行 `cargo test --locked -p serial-workbench-host --lib stopp
 
 Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnpm test:e2e --interactive --skip-build --lan`。运行器持有两份 Host 和配置，依次启动 B 和 A 的桌面。B 在设置中共享已打开的串口，接管实际转发的一个 MCP 客户端，验证其他客户端和 B 本机继续收发。A 从工作台连接并打开同一会话，通过桌面收发，跟随命名 MCP 客户端的参数动作，再回到本机 Host。收据、截图、进程日志和构建信息保存在 `artifacts/e2e/lan-desktop-*`。全量四目标 CI 的 Windows 原生作业执行该用例。物理机和实际 USB 串口按 M6 矩阵验收。
 
+候选 `a34739fa` 的 Windows x64 原生双 Host 收据已核对。A 与 B 指向同一 B 端会话。B 接管时只移除选中客户端的写权，读取权限和 B 的回显继续有效。A 从桌面收发，保留本机草稿并跟随 MCP 的参数操作到 19200 波特，B 的会话保持打开。两端进程退出记录与启动进程一致。 [Windows 原生收据与截图](https://github.com/YanChao001/serial-workbench/actions/runs/47229809655/artifacts/15787246801)
+
 ### 固定版本录制共享
 
 已封存录制可从 B 端本机控制的 `lan --params-json` 配置共享。将 B 的录制发布回执 `captureRef` 的 Host 和 ID 用作 `target`，设 `target.kind = "capture"`、`access = "readOnly"` 和 `captureRevision` 为回执的固定版本。提交的 `setShares` 同时保留该对端其余授权项。A 由获准客户端通过原 LAN 路由提交 `capture.verify`、`capture.tail` 或 `replay.open`，传完整固定引用。撤销录制共享后复查现有回放读者和录制引用，并对照 B 的独立本地会话。
@@ -173,6 +175,19 @@ Windows 候选 `c0021e4` 中 Host 局域网 7 项、前端定向 32 项、无头
 Windows 从 `main@98b5d6e8` 的代码单机复验 Virtual Echo。Host 封存 6 条记录，两次 RX 的源端时间差为 62 ms。本地与 LAN 的工作台对照得到 6 帧，相同曲线、CSV 和字节定位 `[10, 12)`。Host 与浏览器收据的 SHA-256 分别为 `22c5646dafcad3729743f2442c9764fde90647fdd409d17460a5b9219effb287` 与 `9f34abd31e45a095792592e202beac6e04867ab626f0c34bc28cb81d1ebff34f`。本机证据在 `.cache/lan-replay-parity-20261204-073346/`。
 
 四目标里程碑的 Rust 作业在原有工作区测试中保存双 Host TLS 回放收据，复用已构建的工作台和同一收据运行 Chromium 对照。双栈角色互换和 MCP 原操作恢复共用该批次编译的 Host、CLI 和 MCP。每个目标保留 `lan-core-<target>`，内含回放 Host 与浏览器收据、双栈和 MCP 收据、截图及日志。物理双机与正式安装仍按各自专项留证。
+
+### LAN 签名分帧与独立定时发送
+
+在当前目标准备已验证的 `SWB_NODE_RUNTIME_TEST_ROOT`，按签名 SDK 验收执行 `pnpm plugin-sdk:fixture`。用现有的 Host 客户端回归执行两个专项。
+
+```sh
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_reference_framing_reads_real_session_and_preserves_ranges -- --ignored --test-threads=1 --nocapture
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_lan_repeat_remains_on_the_owner_while_caller_is_disconnected -- --ignored --test-threads=1 --nocapture
+```
+
+只读共享下，A 以 MCP 身份调用 B 本机已确认的签名分帧插件。B 的原始字节产生相同两帧和来源区间，文件引用属于 B 并经 Raw 读取。撤销共享后，旧引用读取被拒绝。
+
+可操作共享下，A 发起由 B 的随包签名自动化接纳的独立定时发送，之后停止 B 的 LAN 监听。B 在断线期间完成三笔写入，逐笔核对终态并读回全部九字节。A 重新附着后查询原任务，核对输出中的三笔写入 ID 与 B 的 Raw 一致。按原请求上下文重试仍返回同一操作。Windows 本机两个用例已运行，四目标在已有签名 Node 动态验收步骤复验。
 
 ### COM5 实机封存录制与 LAN 回放
 
