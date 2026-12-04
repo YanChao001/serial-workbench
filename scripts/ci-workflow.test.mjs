@@ -147,6 +147,10 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
     /device_tls_only: \$\{\{ inputs\.native_preflight_target == 'device-tls' \}\}/,
   );
   assert.match(
+    preflight,
+    /session_crash: \$\{\{ inputs\.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs\.desktop_e2e && inputs\.device_tls_e2e \}\}/,
+  );
+  assert.match(
     native,
     /^ {6}device_tls_only:\n {8}type: boolean\n {8}default: false$/m,
   );
