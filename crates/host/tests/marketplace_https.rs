@@ -36,6 +36,11 @@ fn openssl(directory: &Path, args: &[&str]) {
 }
 
 fn fixture_tls() -> (ClientConfig, Arc<ServerConfig>) {
+    let (client, server, _) = fixture_tls_with_ca();
+    (client, server)
+}
+
+fn fixture_tls_with_ca() -> (ClientConfig, Arc<ServerConfig>, Vec<u8>) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path();
     openssl(
@@ -123,7 +128,11 @@ fn fixture_tls() -> (ClientConfig, Arc<ServerConfig>) {
             PrivateKeyDer::from_pem_file(path.join("server.key")).unwrap(),
         )
         .unwrap();
-    (client, Arc::new(server))
+    (
+        client,
+        Arc::new(server),
+        std::fs::read(path.join("ca.pem")).unwrap(),
+    )
 }
 
 async fn endpoint(

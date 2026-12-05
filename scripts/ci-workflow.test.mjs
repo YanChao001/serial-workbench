@@ -18,6 +18,53 @@ const job = (name, source = ci) => {
 
 // These assertions lock repository policy; actionlint and an actual manual run
 // validate GitHub syntax, runner availability and the commands themselves.
+test("marketplace milestone checks use the candidate submodule on each Rust target", () => {
+  assert.match(ci, /^ {6}marketplace_e2e:\n[\s\S]+?default: false/m);
+  const rust = job("rust");
+  assert.match(
+    rust,
+    /timeout-minutes: \$\{\{ matrix\.platform == 'macos-15-intel' && \(\(inputs\.device_tls_e2e \|\| inputs\.marketplace_e2e\) && 105 \|\| 90\) \|\| 60 \}\}/,
+  );
+  assert.match(
+    rust,
+    /if: inputs\.marketplace_e2e\n\s+id: marketplace[\s\S]+?SWB_MARKETPLACE_TARGET: \$\{\{ matrix\.target \}\}[\s\S]+?git submodule update --init -- marketplace[\s\S]+?node scripts\/ci-marketplace\.mjs/,
+  );
+  assert.match(
+    rust,
+    /name: marketplace-host-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}\n\s+path: artifacts\/marketplace\//,
+  );
+  assert.match(
+    job("desktop-e2e"),
+    /marketplace: \$\{\{ inputs\.marketplace_e2e \}\}/,
+  );
+  assert.match(
+    native,
+    /inputs\.marketplace && steps\.desktop-build\.outcome == 'success'/,
+  );
+  assert.match(native, /node e2e\/marketplace-desktop\.mjs/);
+  assert.match(
+    job("quality-gate"),
+    /inputs\.marketplace_e2e && !inputs\.desktop_e2e/,
+  );
+});
+
+test("marketplace compiles its fixture without replacing receipted desktop components", () => {
+  const scenario = read("e2e/marketplace-desktop.mjs");
+  assert.match(
+    scenario,
+    /export function buildMarketplaceFixture\(\)[\s\S]+?readE2EBuildReceipt\(root, buildOptions\);[\s\S]+?const compilation = run\("cargo", \[[\s\S]+?join\(root, "src-tauri", "target"\),[\s\S]+?readE2EBuildReceipt\(root, buildOptions\);/,
+  );
+  const sourceCache = /key: swb-linux-runtime-sources-[^\n]+/;
+  assert.equal(
+    native.match(sourceCache)?.[0],
+    job("linux-node-backend").match(sourceCache)?.[0],
+  );
+  assert.match(
+    native,
+    /恢复已完整下载的 Ubuntu 固定源码\n\s+if: runner\.os == 'Linux'\n\s+uses: actions\/cache\/restore@/,
+  );
+});
+
 test("installed WSS identities reuse exactly the workspace Host library test", (t) => {
   const parent = resolve(root, ".cache", "ci-workflow");
   mkdirSync(parent, { recursive: true });

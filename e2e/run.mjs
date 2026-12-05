@@ -44,6 +44,7 @@ let suiteHost;
 let suiteCli;
 let suiteEnv;
 let suiteHostBinary;
+let suiteHostMarketplaceCa;
 let suiteControl;
 let lanCaller;
 let lanCallerEnv;
@@ -72,7 +73,9 @@ async function hostCommand(
 async function startSuiteHost(retiredPid) {
   suiteHost = spawnOwned(suiteHostBinary, ["--profile", suiteEnv.SWB_PROFILE], {
     cwd: root,
-    env: suiteEnv,
+    env: suiteHostMarketplaceCa
+      ? { ...suiteEnv, SWB_MARKETPLACE_E2E_CA: suiteHostMarketplaceCa }
+      : suiteEnv,
     logPath: join(artifacts, `host-${hostRun}.log`),
   });
   owned.push(suiteHost);
@@ -107,6 +110,8 @@ try {
   const replayReadonly = phases.includes("replay-readonly");
   const sessionCrash = phases.includes("session-crash");
   const deviceTls = phases.includes("device-tls");
+  const marketplace = phases.includes("marketplace");
+  const marketplaceFixture = process.env.SWB_MARKETPLACE_FIXTURE_DIR;
   const recordingAcceptance =
     offlineFixture || recordedPeer || replayTransmit || replayReadonly;
   const nativePickerAcceptance = recordingAcceptance || deviceTls;
@@ -121,6 +126,22 @@ try {
       throw new Error(
         "Use the hosted desktop WSS runner to provision the system identities.",
       );
+    artifacts = output;
+  }
+  if (marketplace) {
+    const output = process.env.SWB_MARKETPLACE_DESKTOP_OUTPUT;
+    if (
+      process.env.GITHUB_ACTIONS !== "true" ||
+      process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
+      !isAbsolute(output ?? "") ||
+      !existsSync(output) ||
+      !isAbsolute(marketplaceFixture ?? "") ||
+      !existsSync(join(marketplaceFixture, "ready.json"))
+    ) {
+      throw new Error(
+        "Use the hosted desktop marketplace runner to provision the signed loopback.",
+      );
+    }
     artifacts = output;
   }
   const browserTakeover = phases.includes("browser-takeover");
@@ -374,6 +395,34 @@ try {
       { flag: "wx" },
     );
   }
+  if (marketplace) {
+    const { configuration } = JSON.parse(
+      readFileSync(join(marketplaceFixture, "ready.json"), "utf8"),
+    );
+    for (const [address, path] of [
+      [configuration.catalogUrl, "/catalog.json"],
+      [configuration.signatureUrl, "/catalog.sig"],
+    ]) {
+      const url = new URL(address);
+      if (
+        url.protocol !== "https:" ||
+        url.hostname !== "127.0.0.1" ||
+        url.pathname !== path
+      ) {
+        throw new Error(
+          "The isolated marketplace must point at the owned loopback catalog.",
+        );
+      }
+    }
+    mkdirSync(profile);
+    writeFileSync(
+      join(profile, "marketplace-v1.json"),
+      JSON.stringify(configuration),
+      { flag: "wx" },
+    );
+    if (process.platform === "darwin")
+      suiteHostMarketplaceCa = join(marketplaceFixture, "ca.pem");
+  }
   await startSuiteHost(retiredCrashPid);
   if (lan) {
     const callerRoot = join(dataRoot, "caller-desktop");
@@ -495,6 +544,7 @@ try {
     if (replayReadonly) env.STARTER_E2E_REPLAY_READONLY_DIR = artifacts;
     if (sessionCrash) env.STARTER_E2E_SESSION_CRASH_DIR = artifacts;
     if (deviceTls) env.STARTER_E2E_DEVICE_TLS_DIR = artifacts;
+    if (marketplace) env.STARTER_E2E_MARKETPLACE_DIR = artifacts;
     if (browserTakeover || lan) {
       env.STARTER_E2E_CLI = suiteCli;
       env.STARTER_E2E_MCP = component("serial-workbench-mcp");
@@ -545,6 +595,7 @@ try {
             chart ||
             firmware ||
             recordingAcceptance ||
+            marketplace ||
             browserTakeover ||
             lan ||
             wayland

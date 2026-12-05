@@ -480,15 +480,7 @@ impl NodePackageInstaller {
             code.create_directory().map_err(|_| storage())?;
             extract(&package, &code, limits, &control, &mut report)?;
             let destination = objects.child(&object_id.to_string())?;
-            control.check()?;
-            {
-                let _authority = (lifecycle.authorize)()?;
-                // Windows 的目录句柄拒绝 delete-share，发布前只释放待移动的最终目录。
-                code.release_directory();
-                code.rename_to(&destination, false).map_err(|_| storage())?;
-                destination.sync_parent().map_err(|_| storage())?;
-                code.sync_parent().map_err(|_| storage())?;
-            }
+            publish_code(&mut code, &destination, &control, &mut lifecycle.authorize)?;
             let previous = document.packages.get(package.manifest().id.as_str());
             let product_initial = lifecycle.product_marker.is_some();
             let retained_product_trust = lifecycle.product_upgrade.is_some()
@@ -576,6 +568,65 @@ impl NodePackageInstaller {
         }
         outcome
     }
+}
+
+#[cfg(windows)]
+fn publish_code<G>(
+    code: &mut PathGuard,
+    destination: &PathGuard,
+    control: &Control<'_>,
+    authorize: &mut impl FnMut() -> HostResult<G>,
+) -> HostResult<()> {
+    use std::{thread, time::Duration};
+    use windows_sys::Win32::Foundation::{
+        ERROR_ACCESS_DENIED, ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION,
+    };
+
+    let source_identity = code.directory_identity().map_err(|_| storage())?;
+    let mut delays = [20, 40, 80, 160, 320].into_iter();
+    loop {
+        control.check()?;
+        let error = {
+            let _authority = authorize()?;
+            // Windows 的守卫句柄拒绝 delete-share。发布时只释放源目录本身。
+            code.release_directory();
+            match code.rename_no_clobber_windows(destination) {
+                Ok(()) => return Ok(()),
+                Err(error) => error,
+            }
+        };
+        // 其他进程短暂打开解包成员时，Windows 可能拒绝移动整个目录。
+        if !error.raw_os_error().is_some_and(|code| {
+            matches!(
+                code as u32,
+                ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION
+            )
+        }) || destination.checked_path().exists()
+        {
+            return Err(storage());
+        }
+        let delay = delays.next().ok_or_else(storage)?;
+        code.open_existing_directory().map_err(|_| storage())?;
+        if code.directory_identity().map_err(|_| storage())? != source_identity {
+            return Err(storage());
+        }
+        thread::sleep(Duration::from_millis(delay));
+    }
+}
+
+#[cfg(not(windows))]
+fn publish_code<G>(
+    code: &mut PathGuard,
+    destination: &PathGuard,
+    control: &Control<'_>,
+    authorize: &mut impl FnMut() -> HostResult<G>,
+) -> HostResult<()> {
+    control.check()?;
+    let _authority = authorize()?;
+    code.release_directory();
+    code.rename_to(destination, false).map_err(|_| storage())?;
+    destination.sync_parent().map_err(|_| storage())?;
+    code.sync_parent().map_err(|_| storage())
 }
 
 fn inherited_trust(
@@ -781,4 +832,77 @@ fn storage() -> HostError {
 }
 fn conflict() -> HostError {
     failure("REVISION_CONFLICT", "installationRevision")
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::{fs::File, os::windows::fs::OpenOptionsExt, time::Duration};
+    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+    fn locked_candidate(root: &Path) -> (PathGuard, PathGuard, File) {
+        let staged = root.join("staged");
+        fs::create_dir(&staged).unwrap();
+        let member = staged.join("entry.mjs");
+        fs::write(&member, b"export {};").unwrap();
+        let reader = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(member)
+            .unwrap();
+        (
+            PathGuard::new(&staged).unwrap(),
+            PathGuard::new(&root.join("published")).unwrap(),
+            reader,
+        )
+    }
+
+    #[test]
+    fn windows_publish_retries_after_an_open_member_is_released() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut staged, destination, reader) = locked_candidate(directory.path());
+        let mut reader = Some(reader);
+        let cancel = AtomicBool::new(false);
+        let control = Control::new(&cancel, Duration::from_secs(5)).unwrap();
+        let mut attempts = 0;
+
+        publish_code(&mut staged, &destination, &control, &mut || {
+            attempts += 1;
+            if attempts > 1 {
+                drop(reader.take());
+            }
+            Ok(())
+        })
+        .unwrap();
+
+        assert!(attempts >= 2);
+        assert!(!staged.checked_path().exists());
+        assert_eq!(
+            fs::read(destination.checked_path().join("entry.mjs")).unwrap(),
+            b"export {};"
+        );
+    }
+
+    #[test]
+    fn windows_publish_rechecks_authority_before_retrying() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut staged, destination, _reader) = locked_candidate(directory.path());
+        let cancel = AtomicBool::new(false);
+        let control = Control::new(&cancel, Duration::from_secs(5)).unwrap();
+        let mut attempts = 0;
+
+        let error = publish_code(&mut staged, &destination, &control, &mut || {
+            attempts += 1;
+            if attempts == 1 {
+                return Ok(());
+            }
+            Err(failure("PERMISSION_DENIED", "testRevoked"))
+        })
+        .unwrap_err();
+
+        assert_eq!(error.code.as_str(), "PERMISSION_DENIED");
+        assert_eq!(attempts, 2);
+        assert!(staged.checked_path().join("entry.mjs").is_file());
+        assert!(!destination.checked_path().exists());
+    }
 }

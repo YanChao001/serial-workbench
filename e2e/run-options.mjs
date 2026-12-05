@@ -20,6 +20,7 @@ export function parseE2EOptions(args) {
     "replay-readonly": ["replay-readonly"],
     "session-crash": ["session-crash"],
     "device-tls": ["device-tls"],
+    marketplace: ["marketplace"],
     "browser-takeover": ["browser-takeover"],
     "wayland-global-send": ["wayland-global-send"],
     lan: ["lan-owner", "lan-caller"],
@@ -40,7 +41,7 @@ export function parseE2EOptions(args) {
     )
   )
     throw new Error(
-      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --replay-transmit | --replay-readonly | --session-crash | --device-tls | --lan].",
+      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --replay-transmit | --replay-readonly | --session-crash | --device-tls | --marketplace | --lan].",
     );
   if (!args.includes("--interactive"))
     throw new Error(
@@ -59,7 +60,8 @@ export function parseE2EOptions(args) {
           mode === "replay-transmit" ||
           mode === "replay-readonly" ||
           mode === "session-crash" ||
-          mode === "device-tls",
+          mode === "device-tls" ||
+          mode === "marketplace",
       ) || args.includes("--with-node-runtime"),
     phases: modes[specialized[0]] ?? ["fresh", "persisted", "centered"],
   };

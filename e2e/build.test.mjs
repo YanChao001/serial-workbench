@@ -241,6 +241,13 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
       "sign_reference_chart",
     ],
   );
+  for (const macTarget of ["aarch64-apple-darwin", "x86_64-apple-darwin"]) {
+    const args = e2eBuild.e2eBuildArgs(macTarget, "desktop-app");
+    assert.equal(
+      args[args.indexOf("--features") + 1],
+      "e2e,serial-workbench-host/marketplace-e2e",
+    );
+  }
 });
 
 test("all desktop E2E profiles resolve named capabilities and retain the driver", () => {

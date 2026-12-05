@@ -6,6 +6,7 @@ license.workspace = true
 
 [features]
 firmware-e2e = []
+marketplace-e2e = []
 
 [dependencies]
 serial-workbench-client = { path = "../client" }

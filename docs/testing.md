@@ -101,6 +101,8 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 首发核心链路从各 Rust 目标的 `mapped-capture-<target>` 核对独立 TCP 对端、Raw 字节、封存回放与发送回执。从 `session-crash-workbench-<target>` 核对该目标的实际 Host 中断收据和无头工作台恢复结果。物理串口和隔离原生桌面按专项记录覆盖。 [LOG-01](./acceptance.md#原始字节日志log-01) · [SESS-06](./acceptance.md#会话崩溃恢复sess-06)
 
+插件市场里程碑设 `marketplace_e2e=true` 和 `desktop_e2e=true`。从四个 `marketplace-host-<target>-attempt-<attempt>` 产物核对提交和市场子模块版本、独立签发目录、回环 HTTPS 的版本升级和取消，以及离线发布整理。从四目标的 `desktop-e2e-<target>` 核对实际桌面的来源认可、安装、升级和回环对端的两笔归档请求。宿主专项也可在已初始化子模块、准备固定 Node 和 OpenSSL 3 的环境运行 `node scripts/ci-marketplace.mjs`。公开发布按专项另验。 [FUT-07](./acceptance.md#宿主市场目录与归档fut-07)
+
 原生预检设置 `native_preflight=true` 和 `desktop_e2e=true`。`native_preflight_target` 可选择单个目标，`macos` 一次复验两种 macOS 架构，`windows-and-macos` 同时复验 Windows。各目标复用原生 E2E 并分别保留日志和收据，完整候选继续按四目标验收。
 
 `native_preflight_target=linux-desktop` 在一次预检中并行执行 Ubuntu 22.04 的 X11 原生场景和 Ubuntu 26.04 的双版本 Wayland 热键专项。两个作业分别保留收据，均通过后预检才通过。

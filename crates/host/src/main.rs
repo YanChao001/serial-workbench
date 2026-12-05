@@ -89,6 +89,8 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
     }
     let mut host = HostServer::prepare(profile).await?;
     let handler = host_handler(&host, startup.snapshot()).await?;
+    #[cfg(all(debug_assertions, feature = "marketplace-e2e"))]
+    initialize_marketplace_e2e_ca(&handler)?;
     let entry = match &transfer {
         StartupTransfer::Browser(assets) => {
             Some(serde_json::to_vec(&host.enable_browser(assets).await?))
@@ -133,6 +135,42 @@ async fn host_handler(
         .await;
     }
     Host::with_startup_config(host.store(), host.auth(), snapshot).await
+}
+
+#[cfg(all(debug_assertions, feature = "marketplace-e2e"))]
+fn initialize_marketplace_e2e_ca(host: &Host) -> HostResult<()> {
+    use rustls::pki_types::pem::PemObject;
+    use rustls::{ClientConfig, crypto::ring::default_provider, pki_types::CertificateDer};
+    use rustls_platform_verifier::Verifier;
+
+    let Some(certificate_path) = std::env::var_os("SWB_MARKETPLACE_E2E_CA").map(PathBuf::from)
+    else {
+        return Ok(());
+    };
+    if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
+        || std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
+        || !certificate_path.is_absolute()
+    {
+        return Err(invalid_args());
+    }
+    let configuration_error = || {
+        HostError::new(
+            "HOST_START_FAILED",
+            "Cannot configure marketplace E2E certificate",
+        )
+    };
+    let certificate =
+        CertificateDer::from_pem_file(certificate_path).map_err(|_| configuration_error())?;
+    let provider = Arc::new(default_provider());
+    let verifier = Verifier::new_with_extra_roots([certificate], provider.clone())
+        .map_err(|_| configuration_error())?;
+    let tls = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| configuration_error())?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_no_client_auth();
+    host.initialize_market_tls(tls)
 }
 
 fn watch_owned_run() -> HostResult<tokio::sync::oneshot::Receiver<()>> {

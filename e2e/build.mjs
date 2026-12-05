@@ -142,6 +142,10 @@ export function e2eBuildArgs(
   packageName,
   { withNodeRuntime = false, firmwareFixture = false } = {},
 ) {
+  const features = ["e2e"];
+  if (firmwareFixture) features.push("serial-workbench-host/firmware-e2e");
+  if (target.endsWith("-apple-darwin"))
+    features.push("serial-workbench-host/marketplace-e2e");
   return [
     "build",
     "--debug",
@@ -149,7 +153,7 @@ export function e2eBuildArgs(
     "--target",
     target,
     "--features",
-    firmwareFixture ? "e2e,serial-workbench-host/firmware-e2e" : "e2e",
+    features.join(","),
     "--config",
     "src-tauri/tauri.e2e.conf.json",
     "--",
