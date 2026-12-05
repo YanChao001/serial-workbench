@@ -227,6 +227,8 @@ Windows 共用原生回环现可用个人证书库中已安装的三个合成客
 
 NET-08 在 `main@77387d30` 通过软件验收。Windows x64、Ubuntu x64 与两种 macOS 架构各自完成系统证书双向认证、原生 CA 导入、指纹轮换和诊断导出。物理令牌、独立跨机及正式签名安装继续取证。SEC-05 的通用系统凭据与跨机重绑另按自身范围验收。 [交付 PR #212](https://github.com/YanChao001/serial-workbench/pull/212) · [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47403033824/attempts/2) · [原生 WSS 专项](./acceptance.md#工作台原生-wss-证书与诊断net-08)
 
+SEC-05 在 `main@e9a68bc4` 通过软件验收。Windows 凭据管理器、Linux Secret Service 与两种 macOS 架构的钥匙串均通过本机 Control 和签名序列验收。系统私钥只通过引用访问，导出的录制与诊断保留必要的公开信息。Windows 本机的两个隔离 Host 验证导入公开配置后须在目标侧重建凭据。通用凭据实窗、独立接线对端、跨物理机和正式签名安装继续按专项取证。 [交付 PR #214](https://github.com/YanChao001/serial-workbench/pull/214) · [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/attempts/2) · [凭据专项](./acceptance.md#系统密钥槽的录制和重绑)
+
 ### FUT-07 接续点
 
 `feature/host-plugin-marketplace` 从 `main@1dbb7d1b` 接入 Host 对 v1 市场目录的签名、有效期、持久检查点及兼容搜索。初次五项 Windows Host 集成测试验证独立签发互通、重启后拒绝回退、选中归档与清单绑定，以及既有安装器的相容升级和扩权处理。独立市场固定 Node 的五项测试通过。首次 Host 单测二进制编译遇 LLVM 内存不足，专项切到集成测试入口后通过。 [市场架构](./architecture.md#宿主插件市场fut-07) · [本机验收](./acceptance.md#宿主市场目录与归档fut-07)
@@ -348,7 +350,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 2026-11-27 已按 `main@383bf53` 和 IO-18 单项候选 `3dfdc24` 复核全部 247 项。逐项入口、部分实现和待验条件见[需求与实现核对](./requirements-alignment.md)。IO-18 的历史原生预检已在 Windows x64 和两种 macOS 架构取得通过收据，Linux X11 的文件拖放场景通过，整项作业受后续主题和焦点用例阻塞。IO-18 的后续交付与当前待验范围见本轮交付记录。 [历史预检](https://github.com/YanChao001/serial-workbench/actions/runs/45946239044) · [交付 PR #98](https://github.com/YanChao001/serial-workbench/pull/98)
 
-下表以 `main@77387d30` 为基线，计入当前账本中已登记的软件验收结果，包括 [NET-08 交付](https://github.com/YanChao001/serial-workbench/pull/212)。每项按需求矩阵的最终目标里程碑计入一次。M0 基座与阶段出口见下方验证基线。实机和发行按账本及专项分别登记。
+下表以 `main@e9a68bc4` 为基线，计入当前账本中已登记的软件验收结果，包括 NET-08 和 SEC-05。每项按需求矩阵的最终目标里程碑计入一次。M0 基座与阶段出口见下方验证基线。实机和发行按账本及专项分别登记。
 
 「待补齐」对应账本的 `in-progress`，包含仍需补实现或适用软件验收的需求。 [当前任务顺序](#当前任务顺序) · [需求账本](./feature-status.json)
 
@@ -359,8 +361,8 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 | M3       |   19 |    2 |     17 |      0 |
 | M4       |  136 |   32 |     93 |     11 |
 | M5       |   41 |    3 |     17 |     21 |
-| M6       |   26 |    1 |     19 |      6 |
-| 合计     |  244 |   40 |    166 |     38 |
+| M6       |   26 |    2 |     18 |      6 |
+| 合计     |  244 |   41 |    165 |     38 |
 
 IO-18 的真实桌面拖放继续验收，FUT-07 的 Windows 市场集成与正式发行接续点见本页专项。实际串口、跨物理机和正式发行各有专项验收条件。
 

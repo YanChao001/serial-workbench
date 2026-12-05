@@ -3820,11 +3820,12 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/117",
           "https://github.com/YanChao001/serial-workbench/pull/125",
-          "https://github.com/YanChao001/serial-workbench/pull/210"
+          "https://github.com/YanChao001/serial-workbench/pull/210",
+          "https://github.com/YanChao001/serial-workbench/pull/214"
         ]
       },
       "hardware": {

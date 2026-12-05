@@ -667,6 +667,10 @@ Windows 日志尾部与保存回归另核对分组 HEX 和带引号 Base64 凭�
 
 生产前端、Host、CLI、MCP 和固定 Node 的真实配对复验以 `6a81d4f4` 为产品候选。长文件重绑仍以一次上传发出七笔匹配范围的 TX。配对浏览器能预览版本 3 并提示在本机桌面端重绑。浏览器无名称绑定字段，运行按钮不可用，独立 CLI Raw 和交接信封核对预览零写入、零新增上传。Host 正常退出。证据在 `.cache/recorded-command-sequence/windows-paired-automation-012-e61561c61ca44b9a8d05d0026d963539/evidence/`。
 
+SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS Intel 通过软件验收。各目标使用实际系统凭据提供方，经本机 Control IPC 验证保存、授权、重绑和签名序列。隔离测试对端核对实际送达的字节，录制核对只保留精确的 TX 脱敏区间。Windows 收据取自第二轮定向复跑，其余目标沿用同一候选第一轮的通过结果。 [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/attempts/2) · [Windows x64 签名序列](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/artifacts/15914208676) · [Linux x64 签名序列](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/artifacts/15908938429) · [macOS arm64 签名序列](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/artifacts/15910516941) · [macOS Intel 签名序列](https://github.com/YanChao001/serial-workbench/actions/runs/47463336513/artifacts/15911833536)
+
+同一候选在 Windows 本机的两个隔离 Host 间导入公开配置，旧引用在目标 Host 被拒绝，重建后才使用目标系统凭据。无窗口桌面桥接验证真实 Control IPC 和凭据管理器。12 项桌面库测试与 24 项前端测试覆盖诊断脱敏、公开证书指纹和保存行为。本机收据在 `.cache/sec05-cross/` 的 `windows-90ade42b-local-evidence.json` 和 `windows-90ade42b-diagnostics-evidence.json`。独立物理接线、跨物理机与正式签名安装需各自取证。
+
 隔离原生桌面和物理对端复验使用本机临时凭据。从工作台依次发送普通首帧、凭据帧和普通尾帧，停止录制并保存。核对生成稿只保留槽名、顺序和写入期限，预览时没有读取实际凭据或派发写入。重新打开草稿后先以缺失和其他 Host 的引用确认零写入，再绑定同一 Host 的另一项合成凭据。显式运行后由对端核对两个普通帧及替换后的凭据帧，Raw 中间只保留对应 TX 区间的 `redacted` 缺口。检查导出序列、录制文件和诊断省略出站样本的正文及编码形式。另验会话换代、撤权、取消与同键重查，并用新的 Host 复验原引用需要重新绑定。
 
 ### 测试用例与断言（AUTO-05）
