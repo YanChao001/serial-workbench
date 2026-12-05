@@ -1569,6 +1569,8 @@ Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，�
 
 复验四目标软件时启用 `send_preprocess_e2e` 和 `desktop_e2e`。Host 专项复用该目标已验证的固定运行时，收据记录候选提交、运行时清单及测试 ZIP 的 SHA-256。隔离原生工作台从市场认可签发密钥、安装同一签名插件并启用，验证无效公钥时发送按钮禁用且 Raw 没有发送或写入意图。有效配置核对预览的 450 字节和实际 TX、RX 一致，接收端验证认证标签并解压回 `00 41 FF`。本机可用 `SWB_SEND_PREPROCESS_TARGET`、`SWB_NODE_RUNTIME_TEST_ROOT` 及 OpenSSL 3 配置运行 `node scripts/ci-send-preprocess.mjs`，从 `artifacts/send-preprocess/host-*/receipt.json` 核对本机收据。 [里程碑参数与产物](./testing.md#持续集成)
 
+候选 `955b08fb` 的四个 Host 和四个隔离原生桌面均通过。各目标的签发收据、Host 测试与原生安装使用同一包摘要。原生按一次归档下载、无效公钥零写入、有效配置唯一一笔 450 字节 TX 和完整 RX 验收。独立接收端验证认证标签并恢复 `00 41 FF`。Windows CH340 COM5 在 115200 8N1、无流控下通过物理短接回环。实机收据保留发送操作 ID、双向载荷摘要和已关闭会话，详见交付 PR。独立物理串口对端和正式签名安装待验。 [交付 PR #218](https://github.com/YanChao001/serial-workbench/pull/218) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986)
+
 ### CRC 识别与验证（PROTO-03）
 
 在工作台的「协议分帧」内展开「CRC 识别」。分别填写参与计算的 HEX 字节和从实物或样本读取的校验字节。可限定目录中的位宽或校验字节序，也可自动寻找同字节长度的候选。非整字节位宽右对齐填写。输入 `31 32 33 34 35 36 37 38 39` 与 `37 4B`，选择 16 位，核对列出低位字节在前的 CRC-16/MODBUS，并仍提示补充样本。重复该输入时不同样本计数保持为 1，给相同报文输入不同校验值时显示冲突。

@@ -18,11 +18,11 @@ M1–M6 按需求依赖及各项适用平台推进。共享功能核对 Windows�
 
 按依赖顺序只推进队列中的当前任务。日常交付以相关检查和待验记录衔接。里程碑候选再核对完整四目标 CI。工作区和分支按[主工作区与单任务](./conventions.md#主工作区与单任务)管理，交付合入时按[合入与清理](./conventions.md#合入与清理)收尾。
 
-| 恢复顺序                         | 当前状态                                                                                         | 接续和判定                                                                                          |
-| -------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| 1. AUTO-18／XFER-07 共用烧录能力 | Windows 原生双签名包、esptool、AVRDUDE、BOSSA、USB DFU 和 OpenOCD 的工作台入口已有软件验收证据。 | OpenOCD 已完成 Windows 隔离原生取证。板卡、适用平台和市场签名分发待验，先接续可验证的首发核心链路。 |
-| 2. 首发核心链路                  | AUTO-19、LOG-01、LOG-08、LOG-09、LOG-14、SESS-06 和 LAN-01 已通过各自的四目标软件验收。          | LAN-01 的独立物理双机、USB 拔插和正式签名安装按 M6 继续取证。接续可验证的按需扩展。                 |
-| 3. 按需扩展和发行                | FUT-07 市场已通过四目标软件验收。TLS、学习模式、离线分析及文件传输各已有部分交付。               | 接续使用市场分发的 IO-15。正式市场具备目录、签发和端点后按发行专项验收。                            |
+| 恢复顺序                         | 当前状态                                                                                         | 接续和判定                                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| 1. AUTO-18／XFER-07 共用烧录能力 | Windows 原生双签名包、esptool、AVRDUDE、BOSSA、USB DFU 和 OpenOCD 的工作台入口已有软件验收证据。 | OpenOCD 已完成 Windows 隔离原生取证。板卡、适用平台和市场签名分发待验，先接续可验证的首发核心链路。   |
+| 2. 首发核心链路                  | AUTO-19、LOG-01、LOG-08、LOG-09、LOG-14、SESS-06 和 LAN-01 已通过各自的四目标软件验收。          | LAN-01 的独立物理双机、USB 拔插和正式签名安装按 M6 继续取证。接续可验证的按需扩展。                   |
+| 3. 按需扩展和发行                | FUT-07 和 IO-15 软件验收通过。TLS、学习模式、离线分析及文件传输各已有部分交付。                  | 接续 IO-18 的真实桌面拖放。IO-15 继续验证独立串口对端，正式市场具备目录、签发和端点后按发行专项验收。 |
 
 AUTO-18／XFER-07 已取得 Windows x64 原生双签名包验收证据。修复工作台查询的 Host 代次，以及串口交还后原客户端的会话授权。工具成功、失败和取消后的新会话均可从工作台收发。正式烧录包、真板与市场分发继续按各自范围登记。 [交付 PR #172](https://github.com/YanChao001/serial-workbench/pull/172) · [原生专项产物](https://github.com/YanChao001/serial-workbench/actions/runs/46731795184/artifacts/15532784665) · [工作台烧录验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07) · [esptool 专项](./acceptance.md#windows-esptool-单固件烧录xfer-07) · [验收边界](#验收边界与未决问题)
 
@@ -231,7 +231,7 @@ SEC-05 在 `main@e9a68bc4` 通过软件验收。Windows 凭据管理器、Linux 
 
 ### FUT-07 接续点
 
-FUT-07 在 `main@75e9c678` 通过四目标软件验收。Host 覆盖独立签发、目录校验、隔离 HTTPS 和静态发布整理。四个原生桌面通过来源认可、签名安装及升级。正式市场仍需公开目录身份、正式签发、实际评分出处和 HTTPS 端点。市场软件交付后接续依赖其分发链路的 IO-15，按各自范围补齐原生、平台、实机与发行证据。 [交付 PR #216](https://github.com/YanChao001/serial-workbench/pull/216) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+FUT-07 在 `main@75e9c678` 通过四目标软件验收。Host 覆盖独立签发、目录校验、隔离 HTTPS 和静态发布整理。四个原生桌面通过来源认可、签名安装及升级。正式市场仍需公开目录身份、正式签发、实际评分出处和 HTTPS 端点。使用市场分发的 IO-15 软件验收见下文。 [交付 PR #216](https://github.com/YanChao001/serial-workbench/pull/216) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
 
 `feature/host-plugin-marketplace` 从 `main@1dbb7d1b` 接入 Host 对 v1 市场目录的签名、有效期、持久检查点及兼容搜索。初次五项 Windows Host 集成测试验证独立签发互通、重启后拒绝回退、选中归档与清单绑定，以及既有安装器的相容升级和扩权处理。独立市场固定 Node 的五项测试通过。首次 Host 单测二进制编译遇 LLVM 内存不足，专项切到集成测试入口后通过。 [市场架构](./architecture.md#宿主插件市场fut-07) · [本机验收](./acceptance.md#宿主市场目录与归档fut-07)
 
@@ -239,11 +239,13 @@ FUT-07 在 `main@75e9c678` 通过四目标软件验收。Host 覆盖独立签发
 
 桌面「插件」页已接入搜索、评分讨论、版本选择及安装。Windows 的 10 项无头插件页用例覆盖宽窗英文、窄窗中文、来源精确匹配、安装回执和取消终态。真实 HTTPS 和 IPC 的安装、升级及撤权证据见上一段。正式目录、独立原生桌面和其他适用平台继续验收。 [工作台草稿](./ui-design.md#插件市场草稿fut-07) · [验收日志](./acceptance.md#宿主市场目录与归档fut-07)
 
-M5 发送前预处理（IO-15）已接入可独立签发的市场包。Windows 本机经隔离 HTTPS 安装签发候选，固定 Node 生成压缩和加密结果。无效公钥及未授写入权限时 Raw 均无 TX。Virtual Echo 精确回显 450 字节，独立接收进程验证认证标签，并解密、解压恢复原始数据。正式目录、跨平台、原生和实机继续验收。 [预处理专项](./acceptance.md#发送前预处理io-15)
-
-FUT-07 增加离线发布整理。Windows 8 项测试验证从签发材料生成静态 HTTPS 候选、所有版本逐包核验、前版防回滚和失败目录清理。独立 Node 工具为已验收的 IO-15 ZIP 签发两期目录，整理后的第二期可独立检索。实际 Host 经隔离 HTTPS 从整理产物安装同一 ZIP，并复验 IO-15 的零 TX 条件和 450 字节回环。正式发行身份、端点、评分和原生及跨平台门禁仍待验。 [发布整理](./development.md#整理市场发布候选) · [验收](./acceptance.md#宿主市场目录与归档fut-07)
+FUT-07 增加离线发布整理。Windows 8 项测试验证从签发材料生成静态 HTTPS 候选、所有版本逐包核验、前版防回滚和失败目录清理。独立 Node 工具为已验收的 IO-15 ZIP 签发两期目录，整理后的第二期可独立检索。实际 Host 经隔离 HTTPS 从整理产物安装同一 ZIP，并复验 IO-15 的零 TX 条件和 450 字节回环。正式发行身份、端点和评分继续按市场专项验收。 [发布整理](./development.md#整理市场发布候选) · [验收](./acceptance.md#宿主市场目录与归档fut-07)
 
 Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` 在 Windows 链接阶段报 `LNK1102`。加 `--config profile.dev.package.serial-workbench.debug=0 --config profile.dev.package.serial-workbench.codegen-units=64` 运行同一 `export-bindings` 后，两次独立导出及格式化结果一致。日志在同一证据目录的 `windows-bindings-*-no-debug.log`。
+
+### IO-15 发送前预处理
+
+IO-15 在 `main@8eda2cb4` 通过四目标软件验收。候选 `955b08fb` 的 Host 核对签名包和写入权限。四个隔离原生桌面验证市场授权、安装、启用、失败零 TX，以及预览与唯一一笔 450 字节 TX、完整 RX 一致。独立接收端核验认证标签并恢复 `00 41 FF`。Windows CH340 COM5 在 115200 8N1、无流控下通过物理短接回环。独立物理串口对端、正式目录及签名安装继续验收。 [交付 PR #218](https://github.com/YanChao001/serial-workbench/pull/218) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986/artifacts/15931033994) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986/artifacts/15931328204) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986/artifacts/15930974212) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986/artifacts/15930834763) · [预处理专项](./acceptance.md#发送前预处理io-15)
 
 ### 本轮交付与验收
 
@@ -301,7 +303,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 - IO-16 软件验收通过。59 项本地脚本和 11 项无头用例覆盖通用命令序列、Modbus 重试和随包自动化。Windows 固定 Node 的签名专项核对首次 `53` 超时、第二次 `54` 匹配 `A5` 及不同 TX 操作标识。首笔 `55` 确认后断线重开，新代次收到迟到的 `A6`，旧任务结算且对端未收到任何补发。公开查询返回原 TX 回执。物理串口需要能独立控制应答和断线的对端，正式签名安装按同一场景复验。 [响应匹配与重试专项](./acceptance.md#响应匹配与重试io-16)
 
-- IO-15 的 M4 前置接入随工作台分发的编码、JSON 与现有 SDK 会话查询。67 项单元与组件测试覆盖取消、视图切换和同一视图换代后重新生成。9 项无头 Chromium 用例使用受控 IPC 核对宽窄入口、无效步骤时零发送，以及三种发送入口的最终字节。Windows 固定 Node 的签名 Host 专项用独立客户端核对读写分别授予、Virtual Echo 的精确 3 字节回执与会话代次。M5 已从隔离市场安装专用加密与压缩扩展并完成 Windows 本地闭环，正式目录与其他平台待验。独立对端与正式签名安装分别留待实机和发行。 [发送前预处理专项](./acceptance.md#发送前预处理io-15)
+- IO-15 的 M4 前置接入随工作台分发的编码、JSON 与现有 SDK 会话查询。67 项单元与组件测试覆盖取消、视图切换和同一视图换代后重新生成。9 项无头 Chromium 用例使用受控 IPC 核对宽窄入口、无效步骤时零发送，以及三种发送入口的最终字节。Windows 固定 Node 的签名 Host 专项用独立客户端核对读写分别授予、Virtual Echo 的精确 3 字节回执与会话代次。M5 的四目标软件及 COM5 实机回环证据见 [IO-15](#io-15-发送前预处理)。独立物理对端与正式签名安装继续验收。 [发送前预处理专项](./acceptance.md#发送前预处理io-15)
 
 - IO-14 软件验收通过。23 项定向 Node 测试核对六段拼装、具名变量、UTF-8 字节长度、校验顺序、反解与锁定归档。420 和 1240 像素的两项无头 Chromium 用例确认最终 HEX、字段范围、校验错误提示和零发送。候选 `521057c` 的四目标签名 Host 用例通过无权限拒绝、授权后的构造与反解、损坏校验定位及重启登记。帧模板只处理明确提供的完整字节，硬件验收不适用。正式签名候选可用后，在独立环境断网安装并复验随包登记与金样。 [原交付 PR](https://github.com/YanChao001/serial-workbench/pull/82) · [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/45927017928) · [帧模板专项](./acceptance.md#帧模板io-14)
 
@@ -352,7 +354,7 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 
 2026-11-27 已按 `main@383bf53` 和 IO-18 单项候选 `3dfdc24` 复核全部 247 项。逐项入口、部分实现和待验条件见[需求与实现核对](./requirements-alignment.md)。IO-18 的历史原生预检已在 Windows x64 和两种 macOS 架构取得通过收据，Linux X11 的文件拖放场景通过，整项作业受后续主题和焦点用例阻塞。IO-18 的后续交付与当前待验范围见本轮交付记录。 [历史预检](https://github.com/YanChao001/serial-workbench/actions/runs/45946239044) · [交付 PR #98](https://github.com/YanChao001/serial-workbench/pull/98)
 
-下表以 `main@75e9c678` 为基线，计入当前账本中已登记的软件验收结果，包括 FUT-07。每项按需求矩阵的最终目标里程碑计入一次。M0 基座与阶段出口见下方验证基线。实机和发行按账本及专项分别登记。
+下表以 `main@8eda2cb4` 为基线，计入当前账本中已登记的软件验收结果，包括 FUT-07 和 IO-15。每项按需求矩阵的最终目标里程碑计入一次。M0 基座与阶段出口见下方验证基线。实机和发行按账本及专项分别登记。
 
 「待补齐」对应账本的 `in-progress`，包含仍需补实现或适用软件验收的需求。 [当前任务顺序](#当前任务顺序) · [需求账本](./feature-status.json)
 
@@ -362,9 +364,9 @@ Host wire 生成与 `contracts:check` 通过。默认 `pnpm bindings:generate` �
 | M2       |    8 |    0 |      8 |      0 |
 | M3       |   19 |    2 |     17 |      0 |
 | M4       |  136 |   32 |     93 |     11 |
-| M5       |   41 |    4 |     16 |     21 |
+| M5       |   41 |    5 |     15 |     21 |
 | M6       |   26 |    2 |     18 |      6 |
-| 合计     |  244 |   42 |    164 |     38 |
+| 合计     |  244 |   43 |    163 |     38 |
 
 IO-18 的真实桌面拖放继续验收。FUT-07 的四目标软件收据及正式市场验收条件见市场专项。实际串口、跨物理机和正式发行各有专项验收条件。
 
