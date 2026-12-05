@@ -4,13 +4,51 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use std::collections::BTreeMap;
 use support::node_package::{archive, with_metadata};
 
+#[path = "../../examples/support/protocol_learning_package.rs"]
+mod protocol_learning_package;
+
 const PACKAGE: &str = "swb.reference.protocol-learning";
 const ACTION: &str = "swb.reference.protocol-learning.infer";
 const BUILTIN_ACTION: &str = "swb.builtin.protocol-learning.infer";
+const MARKET_PACKAGE: &str = "swb.market.protocol-learning";
+const MARKET_ACTION: &str = "swb.market.protocol-learning.infer";
 
 #[tokio::test]
 #[ignore = "Requires pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
 async fn native_node_dynamic_protocol_learning_returns_verified_sample_evidence() {
+    verify_external_learning(
+        PACKAGE,
+        ACTION,
+        "main.mjs",
+        include_bytes!(
+            "../../../../packages/plugin-sdk/examples/reference-protocol-learning/manifest.json"
+        )
+        .to_vec(),
+        "SWB_TEST_SIGNED_PROTOCOL_LEARNING",
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "Requires pnpm plugin-sdk:fixture and SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_dynamic_protocol_learning_loads_the_signed_market_action() {
+    verify_external_learning(
+        MARKET_PACKAGE,
+        MARKET_ACTION,
+        "market.mjs",
+        protocol_learning_package::manifest(MARKET_PACKAGE).unwrap(),
+        "SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING",
+    )
+    .await;
+}
+
+async fn verify_external_learning(
+    package_id: &str,
+    action: &str,
+    module: &str,
+    manifest: Vec<u8>,
+    signed_archive_env: &str,
+) {
     let fixture = Fixture::connected(
         vec![
             "plugins.manage".into(),
@@ -22,16 +60,26 @@ async fn native_node_dynamic_protocol_learning_returns_verified_sample_evidence(
     .await;
     fixture.approve_test_source().await;
     let path = fixture.dir.path().join("signed-protocol-learning.zip");
-    if let Some(source) = std::env::var_os("SWB_TEST_SIGNED_PROTOCOL_LEARNING") {
+    if let Some(source) = std::env::var_os(signed_archive_env) {
         std::fs::copy(source, &path).unwrap();
     } else {
         let module = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.cache/plugin-sdk/examples/reference-protocol-learning/main.mjs");
+            .join("../../.cache/plugin-sdk/examples/reference-protocol-learning")
+            .join(module);
         let files = BTreeMap::from([
-            ("dist/main.mjs".into(), std::fs::read(module).expect("Bundle the protocol learning worker")),
-            ("manifest.json".into(), include_bytes!("../../../../packages/plugin-sdk/examples/reference-protocol-learning/manifest.json").to_vec()),
-            ("LICENSE".into(), include_bytes!("../../../../LICENSE").to_vec()),
-            ("NOTICE".into(), include_bytes!("../../../../NOTICE").to_vec()),
+            (
+                "dist/main.mjs".into(),
+                std::fs::read(module).expect("Bundle the protocol learning worker"),
+            ),
+            ("manifest.json".into(), manifest),
+            (
+                "LICENSE".into(),
+                include_bytes!("../../../../LICENSE").to_vec(),
+            ),
+            (
+                "NOTICE".into(),
+                include_bytes!("../../../../NOTICE").to_vec(),
+            ),
         ]);
         std::fs::write(&path, archive(&with_metadata(files, true))).unwrap();
     }
@@ -46,7 +94,7 @@ async fn native_node_dynamic_protocol_learning_returns_verified_sample_evidence(
         panic!("Expected the signed protocol learning package");
     };
     let package = installation.package;
-    assert_eq!(package.id.as_str(), PACKAGE);
+    assert_eq!(package.id.as_str(), package_id);
     assert!(package.source_verified && !package.enabled && !package.execution_approved);
     let mut identity = json!({"id":package.id,"archiveSha256":&package.archive_sha256});
     let trusted = fixture
@@ -71,7 +119,7 @@ async fn native_node_dynamic_protocol_learning_returns_verified_sample_evidence(
         .await;
     assert_eq!(enabled.state, OperationState::Succeeded, "{enabled:?}");
 
-    verify_report(&fixture, ACTION, PACKAGE, &package.archive_sha256).await;
+    verify_report(&fixture, action, package_id, &package.archive_sha256).await;
     let _profile = fixture.finish().await;
 }
 

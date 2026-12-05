@@ -158,7 +158,9 @@ XFER-10 的 Windows 切片通过签名 Node 任务验证同根租约、原始 `0
 
 PROTO-16 的多项式标定已完成 Windows 本地验收。整数和位字段共用精确解码、唯一反解、范围外标记、图表回指和自动化条件。无头工作台以 137 位物理值构造并读回 64 位最大无符号码。原生 Host 冷启动以固定 Node 26.13.0 装载字段包 0.5.0 与首方自动化 0.1.11，核对真实编解码。专用标定扩展、其他适用平台、独立设备与发行仍待验。 [字段标定专项](./acceptance.md#字段标定proto-16) · [交付 PR #118](https://github.com/YanChao001/serial-workbench/pull/118)
 
-PROTO-12、FUT-05 的 Windows 切片覆盖实时 RX 和封存回放选样、原字节回指、版本 1 草案编辑与显式保存。当前候选通过真实配对回放、2 项签名 Host、32 项 Node、28 项定向 Vitest 和 13 项无头 Chromium。实时同键和封存回放报告均按源权限重查，历史省略原始样本。原生保存对话框、其他适用平台和正式市场分发待验。 [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [交付 PR #124](https://github.com/YanChao001/serial-workbench/pull/124)
+PROTO-12、FUT-05 的独立市场包切片在 Windows x64 核对签名目录、唯一一次归档下载、执行信任、实时样本和真实配对回放。市场报告复验原字节回指、草案下载和来源撤权。原生保存、停止新装预置旧包、旧安装升级及其他适用平台继续验收。 [协议学习专项](./acceptance.md#协议学习模式proto-12fut-05)
+
+PROTO-12、FUT-05 的早期 Windows 切片覆盖实时 RX 和封存回放选样、原字节回指、版本 1 草案编辑与显式保存。当前候选通过真实配对回放、2 项签名 Host、32 项 Node、28 项定向 Vitest 和 13 项无头 Chromium。实时同键和封存回放报告均按源权限重查，历史省略原始样本。原生保存对话框、其他适用平台和正式市场分发待验。 [学习模式专项](./acceptance.md#协议学习模式proto-12fut-05) · [交付 PR #124](https://github.com/YanChao001/serial-workbench/pull/124)
 
 AUTO-04 的 Windows 切片随 #117 合入 `main@9c357018`。合并 PROTO-16 后重建首方自动化 0.1.12，并逐字节保留 `main@d4bcfd94` 的 0.1.11 签名包与描述。版本 3 凭据重绑当前接入 Windows 凭据管理器，其他适用平台的系统密钥提供端及验收仍待补齐。隔离桌面及测试对端具备后复验。 [交付 PR #117](https://github.com/YanChao001/serial-workbench/pull/117)
 

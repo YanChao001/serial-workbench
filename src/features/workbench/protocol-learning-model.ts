@@ -14,6 +14,7 @@ import type { HostContextValue } from "@/providers/host-context";
 import { compileProtocolFields } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   builtinProtocolLearningAction,
+  marketProtocolLearningAction,
   protocolLearningAction,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import type { ProtocolCandidate } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/infer-protocol";
@@ -31,7 +32,11 @@ export type ReplayProtocolLearningAccess = ProtocolLearningAccess &
   Pick<HostContextValue, "checkAction" | "watchActions">;
 
 export function protocolLearningActionFor(catalog: readonly ActionSpec[]) {
-  return [builtinProtocolLearningAction, protocolLearningAction].find((id) =>
+  return [
+    marketProtocolLearningAction,
+    builtinProtocolLearningAction,
+    protocolLearningAction,
+  ].find((id) =>
     catalog.some(
       (spec) => spec.actionId === id && spec.targetKinds.includes("session"),
     ),
