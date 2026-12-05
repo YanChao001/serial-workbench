@@ -2179,9 +2179,13 @@ COM15  终态                       COM14  已接纳 [停止]
 
 ### 文件拖放发送（IO-18）
 
-在可写的本机桌面会话打开「文件传输」，将单个普通文件拖到源文件字段。常规页显示文件名、大小、全文件范围和开头至多 16 字节的 HEX。到高级页调整偏移和长度，检查样本按当前选区更新。读取期间发送按钮等待，读取失败时原位提示并保留选区。临时清空传输速率等高级参数仍应保留选区预览。确认发送后 Host 才接纳操作，并继续复核写入授权。拖到字段外、同时拖入多个文件、切换窗口、重载或换代后使用旧票据，均不应将该文件带入预览。复用物理串口对端核对确认后的实际字节。用 `pnpm test:ui e2e/browser/transfer-progress.spec.ts --workers=1` 验证落点、代次和确认，桌面 Rust 单测核对票据归属、一次性、过期及多文件限制。三平台操作系统的实际拖放、配对浏览器文件交接和正式发行继续验收。桌面命令槽的专项场景见下文。
+在可写的本机桌面会话打开「文件传输」，将单个普通文件拖到源文件字段。常规页显示文件名、大小、全文件范围和开头至多 16 字节的 HEX。到高级页调整偏移和长度，检查样本按当前选区更新。读取期间发送按钮等待，读取失败时原位提示并保留选区。临时清空传输速率等高级参数仍应保留选区预览。确认发送后 Host 才接纳操作，并继续复核写入授权。拖到字段外、同时拖入多个文件、切换窗口、重载或换代后使用旧票据，均不应将该文件带入预览。复用物理串口对端核对确认后的实际字节。用 `pnpm test:ui e2e/browser/transfer-progress.spec.ts --workers=1` 验证落点、代次和确认，桌面 Rust 单测核对票据归属、一次性、过期及多文件限制。三平台操作系统的实际拖放与配对浏览器文件交接结果见下方。独立物理串口对端及正式发行继续验收。
 
 原生预检在临时 Host profile 运行。Linux 的 GTK 文件源提供文件 URI，Windows 的 WinForms 源提供系统文件拖放数据，macOS 的 AppKit 源提供逐项文件 URL。各平台用真实系统指针先拖到字段外，再向字段拖入两个文件，检查预览为空。拖入单文件后核对文件名和选区 `FE 23`，确认前 Raw 无 TX，确认后 Virtual Echo 仅回显选中的 2 字节。将另一个文件拖到命令正文，应用前保留原稿，保存并重开后核对 `09 FF 00 41`，命令槽全程零 TX。每个作业在 `artifacts/e2e/fresh` 保存以 `x11`、`windows` 或 `macos` 为前缀的收据和两张截图，并核对候选提交。定向预检在 X11 以 2 倍缩放运行并核对实际设备像素比。 [原生工作流](../.github/workflows/native-e2e.yml)
+
+候选 `955b08fb21b0820922a067abd741cf966c019746` 通过完整四目标 CI，至 `main@8e7ed1a192b4f350bb7085a78da32c69e4093d83` 只有文档差异。四份 `file-drop-receipt.json` 对应相同候选与实际原生窗口。原生场景拒绝字段外和多文件落点，确认前保持零 TX。确认后 Virtual Echo 仅回显偏移 1、长度 2 的 `FE 23`，有效区间为 `[0, 2)`。命令槽保存并重开为 `09 FF 00 41`，全程零 TX。 [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986/artifacts/15931033994) · [Ubuntu X11 x64](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986/artifacts/15931328204) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986/artifacts/15930974212) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986/artifacts/15930834763)
+
+Windows CI 同轮通过真实配对浏览器文件交接步骤，校验收据存在。主线本机 14 项无头 Chromium 及 1 项真实配对 Chromium 复验通过。实际 Host 依次执行 begin、append、seal 和单次 submit，核对请求信封、偏移 1、长度 2 和 2 字节接纳回执，独立 Raw 读端收到 `FE 23`。撤权后归还交接配额，命令槽保存并重开为 `09 FF 00 41`。本机文件 `.cache/io18/8e7ed1a1-20261205-212813/paired-transfer/browser-transfer-receipt.json` 的 SHA-256 为 `e084d8031db7e2b0a6faaf997e7175b93b72c674cfe06ac38465bba3ae252f74`。 [交付 PR #98](https://github.com/YanChao001/serial-workbench/pull/98) · [真实配对测试](../crates/host/tests/browser_pairing/file_handoff.rs) · [验收登记 PR #220](https://github.com/YanChao001/serial-workbench/pull/220)
 
 #### 浏览器交接草稿
 
@@ -2201,7 +2205,7 @@ COM15  终态                       COM14  已接纳 [停止]
 
 交接软测以真实配对连接和 Virtual Echo 比较范围对应的原始字节，分别触发接纳前关页、撤销、断开重连，以及接纳后停止和回执重查。检查第二个连接无法复用临时引用，失败和重启回收磁盘，用户确认前设备保持静默。
 
-Host 分块交接运行 `cargo test --locked -p serial-workbench-host --lib --test browser_pairing browser_file -- --test-threads=1`，核对磁盘上的封存字节、SHA-256、错序、写失败、闲置回收、连接隔离、撤权后重新授权与撤销配对。封存 `00 FF 24 7B` 后选择偏移 1、长度 2，使用 Virtual Echo 的独立 Raw 读端核对恰好收到 `FF 24`。发起连接取得接纳回执后断开，从同一配对身份的另一个连接以原请求号查询同一操作。修改选区后复用请求号应拒绝，另起请求也无法再使用已转移或已丢弃的封存文件。完整配对回归另外覆盖只读权限、连接来源与通道边界。需要真实配对 Chromium 时，按[文件交接专项](#真实配对工作台专项)准备前端、设置输出变量和收集收据。测试由隔离 Host 服务 `dist-web`，经真实配对进入 Virtual Echo，在 420×610 和 1240×820 检查文件选取、拖放命中、长文件名、完整选区预览及硬盘文件交接前的静默。确认后核对同一调用信封、2 B 写入回执和独立 Raw 读端的 `FE 23`，保存宽窄截图和脱敏回执。物理串口、三平台系统拖放和正式发行继续专项验收。
+Host 分块交接运行 `cargo test --locked -p serial-workbench-host --lib --test browser_pairing browser_file -- --test-threads=1`，核对磁盘上的封存字节、SHA-256、错序、写失败、闲置回收、连接隔离、撤权后重新授权与撤销配对。封存 `00 FF 24 7B` 后选择偏移 1、长度 2，使用 Virtual Echo 的独立 Raw 读端核对恰好收到 `FF 24`。发起连接取得接纳回执后断开，从同一配对身份的另一个连接以原请求号查询同一操作。修改选区后复用请求号应拒绝，另起请求也无法再使用已转移或已丢弃的封存文件。完整配对回归另外覆盖只读权限、连接来源与通道边界。需要真实配对 Chromium 时，按[文件交接专项](#真实配对工作台专项)准备前端、设置输出变量和收集收据。测试由隔离 Host 服务 `dist-web`，经真实配对进入 Virtual Echo，在 420×610 和 1240×820 检查文件选取、拖放命中、长文件名、完整选区预览及硬盘文件交接前的静默。确认后核对同一调用信封、2 B 写入回执和独立 Raw 读端的 `FE 23`，保存宽窄截图和脱敏回执。独立物理串口对端与正式发行继续专项验收。
 
 #### 命令槽文件导入
 
