@@ -164,7 +164,7 @@ test("both native matrices cover all four targets without scope or tree reuse", 
     if (name === "desktop-e2e") {
       assert.match(
         runner,
-        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| inputs\.recording_suite != '' && 'native-fixture' \|\| 'native' \}\}/,
+        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace\) && 'native-fixture' \|\| 'native' \}\}/,
       );
     } else {
       assert.match(runner, /bash scripts\/ci-linux-deps\.sh rust/);

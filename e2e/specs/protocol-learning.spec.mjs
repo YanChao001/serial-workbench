@@ -28,7 +28,7 @@ import {
   showPluginDetails,
   trustAndEnablePlugin,
 } from "./reference-plugin.mjs";
-import { openVirtual, sendDraft } from "./workbench.mjs";
+import { openTool, openVirtual, sendDraft } from "./workbench.mjs";
 
 const marketPackage = "swb.market.protocol-learning";
 const previousPackage = "swb.builtin.protocol-learning";
@@ -98,8 +98,7 @@ describe("native protocol learning", () => {
       rawRxBytes(await read()).equals(sampleBytes),
     );
     checkGlobalSendRaw(await read(), sampleBytes);
-    await click($("button[aria-label='Workspace menu']"));
-    await click(byText("*[@role='menuitem']", "Protocol framing"));
+    await openTool("Protocol framing");
     const length = $(
       `${dialog}//input[@id=${dialog}//label[normalize-space()='Frame length (bytes)']/@for] | ${dialog}//label[normalize-space()='Frame length (bytes)']//input`,
     );

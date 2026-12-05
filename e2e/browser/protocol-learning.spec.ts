@@ -417,7 +417,7 @@ test("learns variable-length samples on one archive page and reveals their recor
     language: "en",
     sidebarCollapsed: true,
     hostStart: "pending",
-    extraActions: [builtinLearning],
+    extraActions: [learning],
     replay: {
       session: { ...session("learning-replay"), readOnly: true },
       files: {},
@@ -454,7 +454,7 @@ test("learns variable-length samples on one archive page and reveals their recor
   });
   const analyses = await runLearningInFixture(
     page,
-    builtinProtocolLearningAction,
+    protocolLearningAction,
     input,
     "learning-replay",
     session("learning-replay").sessionEpoch,
