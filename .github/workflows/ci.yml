@@ -25,6 +25,10 @@ on:
         description: 完整检查时复验四目标的市场签发、发布整理和原生桌面安装升级（FUT-07）
         type: boolean
         default: false
+      send_preprocess_e2e:
+        description: 完整检查时复验四目标的签名市场安装与发送前预处理（IO-15）
+        type: boolean
+        default: false
       native_preflight:
         description: 仅执行所选目标的原生全场景预检，不作为里程碑验收
         type: boolean
@@ -174,7 +178,7 @@ jobs:
     name: Rust 校验（${{ matrix.platform }}）
     runs-on: ${{ matrix.platform }}
     # Intel 冷缓存的 WSS 与市场里程碑需留出原生运行时和收发恢复的完整验收时间。
-    timeout-minutes: ${{ matrix.platform == 'macos-15-intel' && ((inputs.device_tls_e2e || inputs.marketplace_e2e) && 105 || 90) || 60 }}
+    timeout-minutes: ${{ matrix.platform == 'macos-15-intel' && ((inputs.device_tls_e2e || inputs.marketplace_e2e || inputs.send_preprocess_e2e) && 105 || 90) || 60 }}
     env:
       # 无 GUI 的契约与功能检查不需要调试符号，减小链接与缓存开销。
       # 桌面 E2E 保留其调试信息，失败时仍可读取原生线程栈。
@@ -517,6 +521,34 @@ jobs:
             cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_reads_and_retires_a_signed_chart_view -- --ignored --test-threads=1 --nocapture 2>&1 \
               | tee artifacts/reference-chart/paired-browser.log
           fi
+
+      - name: 验证签名安装与发送前预处理（IO-15）
+        if: inputs.send_preprocess_e2e && steps.node-runtime.outcome == 'success'
+        id: send-preprocess-host
+        shell: bash
+        env:
+          SWB_SEND_PREPROCESS_TARGET: ${{ matrix.target }}
+          SWB_NODE_RUNTIME_TEST_ROOT: ${{ github.workspace }}/src-tauri/target/${{ matrix.target }}/release
+        run: |
+          unset SWB_NODE_RUNTIME_BUILD_IMAGE
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export SWB_TEST_OPENSSL="$(cygpath -am /usr/bin/openssl.exe)"
+          elif [[ "$RUNNER_OS" == "macOS" ]]; then
+            export SWB_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+            export SWB_NODE_RUNTIME_BUILD_IMAGE="$SWB_NODE_RUNTIME_TEST_ROOT/runtime/node-image.json"
+          fi
+          node scripts/ci-send-preprocess.mjs
+
+      - name: 保留发送前预处理 Host 收据
+        if: ${{ !cancelled() && (steps.send-preprocess-host.outcome == 'success' || steps.send-preprocess-host.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: send-preprocess-host-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: |
+            artifacts/send-preprocess/host-*/market-https.log
+            artifacts/send-preprocess/host-*/receipt.json
+            artifacts/send-preprocess/host-*/signed-reference.json
+          if-no-files-found: warn
 
       - name: 验证异常退出后的录制和任务恢复
         id: session-crash-process
@@ -1004,6 +1036,7 @@ jobs:
       session_crash: true
       device_tls: ${{ inputs.device_tls_e2e }}
       marketplace: ${{ inputs.marketplace_e2e }}
+      send_preprocess: ${{ inputs.send_preprocess_e2e }}
 
   quality-gate:
     name: ${{ inputs.native_preflight && '原生预检结果（非里程碑验收）' || '质量门禁' }}
@@ -1034,10 +1067,10 @@ jobs:
           CI_DESKTOP_E2E: ${{ inputs.desktop_e2e }}
           CI_WAYLAND_E2E: ${{ inputs.wayland_e2e }}
         run: node scripts/ci-quality-gate.mjs
-      - name: 确认市场里程碑包含原生桌面
-        if: ${{ !inputs.native_preflight && inputs.marketplace_e2e && !inputs.desktop_e2e }}
+      - name: 确认插件里程碑包含原生桌面
+        if: ${{ !inputs.native_preflight && (inputs.marketplace_e2e || inputs.send_preprocess_e2e) && !inputs.desktop_e2e }}
         run: |
-          echo "The marketplace milestone requires desktop_e2e=true."
+          echo "The selected plugin milestone requires desktop_e2e=true."
           exit 1
       - name: 确认原生预检结果
         if: inputs.native_preflight
@@ -1062,9 +1095,11 @@ jobs:
           CHECKED_SHA: ${{ github.sha }}
           DESKTOP_E2E: ${{ inputs.desktop_e2e }}
           MARKETPLACE_E2E: ${{ inputs.marketplace_e2e }}
+          SEND_PREPROCESS_E2E: ${{ inputs.send_preprocess_e2e }}
         run: |
           echo "Checked commit: $CHECKED_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Desktop E2E requested: $DESKTOP_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Host marketplace checks requested: $MARKETPLACE_E2E" >> "$GITHUB_STEP_SUMMARY"
+          echo "Send preprocessing Host and desktop checks requested: $SEND_PREPROCESS_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Targets: Windows x64 / Ubuntu 22.04 x64 / macOS 15 arm64 + x64 (deployment target 14.0)." >> "$GITHUB_STEP_SUMMARY"
           echo "Evidence: checks and unsigned no-bundle builds. Hardware, macOS 14 runtime, installers, signing and 72h soak require their own acceptance." >> "$GITHUB_STEP_SUMMARY"

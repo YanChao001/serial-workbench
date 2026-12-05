@@ -111,6 +111,11 @@ test("desktop runs require an explicit foreground choice, including reused build
     { skipBuild: true, withNodeRuntime: true, phases: ["marketplace"] },
   );
   assert.throws(() => parseE2EOptions(["--marketplace"]), /默认不启动/);
+  assert.deepEqual(
+    parseE2EOptions(["--interactive", "--skip-build", "--send-preprocess"]),
+    { skipBuild: true, withNodeRuntime: true, phases: ["send-preprocess"] },
+  );
+  assert.throws(() => parseE2EOptions(["--send-preprocess"]), /默认不启动/);
   assert.throws(
     () => parseE2EOptions(["--interactive", "--device-tls", "--session-crash"]),
     /Usage/,

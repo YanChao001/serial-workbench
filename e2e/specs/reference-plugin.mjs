@@ -111,7 +111,7 @@ export async function installPlugin(fixture, selectFile = click) {
   await closePluginDetails();
 }
 
-export async function trustAndEnablePlugin() {
+export async function trustAndEnablePlugin({ opensView = true } = {}) {
   const trust = "Trust this plugin";
   await click(button(trust));
   const confirmation = `//*[@role='dialog' and .//*[@data-slot='dialog-title' and normalize-space()=${JSON.stringify(trust)}]]`;
@@ -119,7 +119,7 @@ export async function trustAndEnablePlugin() {
   await click(byText("button", trust, confirmation));
   await $(confirmation).waitForDisplayed({ reverse: true });
   await click(button("Enable"));
-  await button("Open plugin").waitForEnabled();
+  if (opensView) await button("Open plugin").waitForEnabled();
 }
 
 export async function sendHex(hex) {

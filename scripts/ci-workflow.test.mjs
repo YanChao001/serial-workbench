@@ -23,7 +23,7 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
   const rust = job("rust");
   assert.match(
     rust,
-    /timeout-minutes: \$\{\{ matrix\.platform == 'macos-15-intel' && \(\(inputs\.device_tls_e2e \|\| inputs\.marketplace_e2e\) && 105 \|\| 90\) \|\| 60 \}\}/,
+    /timeout-minutes: \$\{\{ matrix\.platform == 'macos-15-intel' && \(\(inputs\.device_tls_e2e \|\| inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e\) && 105 \|\| 90\) \|\| 60 \}\}/,
   );
   assert.match(
     rust,
@@ -39,13 +39,31 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
   );
   assert.match(
     native,
-    /inputs\.marketplace && steps\.desktop-build\.outcome == 'success'/,
+    /\(inputs\.marketplace \|\| inputs\.send_preprocess\) && steps\.desktop-build\.outcome == 'success'/,
   );
   assert.match(native, /node e2e\/marketplace-desktop\.mjs/);
   assert.match(
     job("quality-gate"),
-    /inputs\.marketplace_e2e && !inputs\.desktop_e2e/,
+    /\(inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e\) && !inputs\.desktop_e2e/,
   );
+});
+
+test("send preprocessing milestone reuses the verified Host runtime on each Rust target", () => {
+  assert.match(ci, /^ {6}send_preprocess_e2e:\n[\s\S]+?default: false/m);
+  const rust = job("rust");
+  assert.match(
+    rust,
+    /if: inputs\.send_preprocess_e2e && steps\.node-runtime\.outcome == 'success'\n\s+id: send-preprocess-host[\s\S]+?SWB_SEND_PREPROCESS_TARGET: \$\{\{ matrix\.target \}\}[\s\S]+?node scripts\/ci-send-preprocess\.mjs/,
+  );
+  assert.match(
+    rust,
+    /name: send-preprocess-host-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}[\s\S]+?artifacts\/send-preprocess\/host-\*\/receipt\.json/,
+  );
+  assert.match(
+    job("desktop-e2e"),
+    /send_preprocess: \$\{\{ inputs\.send_preprocess_e2e \}\}/,
+  );
+  assert.match(native, /run_market_desktop --send-preprocess/);
 });
 
 test("marketplace compiles its fixture without replacing receipted desktop components", () => {
