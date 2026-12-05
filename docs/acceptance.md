@@ -1608,7 +1608,7 @@ pnpm test:ui e2e/browser/protocol-learning.spec.ts e2e/browser/replay-layout.spe
 
 产品组件清单和全新 profile 均不包含协议学习包。升级旧 profile 时，Host 按[旧首方签名记录](../crates/host/resources/node-packages/previous/protocol-learning-0.1.0.json)复核已安装归档。Windows x64 重启验收覆盖空 profile 不预置、原启用副本重新运行、停用后重启不登记动作、卸载后重启不重装，以及仍有当前权限的客户端读取旧报告。完整签名归档只保留为[迁移测试夹具](../crates/host/tests/node_packages/retired-protocol-learning-0.1.0.zip)。修改该归档的验证被拒绝。
 
-独立市场入口为同目录的 `market.mjs`。签发器 `sign_market_protocol_learning` 复用参考清单的输入、输出、权限及许可，使用独立市场包 ID 与动作 ID。参数与参考签发器相同。可把输出归档交给既有[目录候选整理](./development.md#宿主市场来源)。本地验收使用独立测试发布者，先核对未认可来源时零下载，再认可来源、按目录与归档摘要安装。首次安装需另行确认执行信任并启用。
+独立市场入口为同目录的 `market.mjs`。签发器 `sign_market_protocol_learning` 复用参考清单的输入、输出、权限及许可，使用独立市场包 ID 与动作 ID。参数与参考签发器相同。可把输出归档交给既有[目录候选整理](./development.md#整理市场发布候选)。本地验收使用独立测试发布者，先核对未认可来源时零下载，再认可来源、按目录与归档摘要安装。首次安装需另行确认执行信任并启用。
 
 ```sh
 cargo run --locked -p serial-workbench-host --example sign_market_protocol_learning -- <market.mjs> <32-byte-seed> <new-zip> <source-id> <key-id>
@@ -1618,6 +1618,16 @@ cargo test --locked -p serial-workbench-host --features marketplace-e2e --test m
 通过 `SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING` 将同一测试签名 ZIP 交给 HTTPS、Host 与真实配对回放专项。Windows 本机可通过 `SWB_TEST_OPENSSL` 指定 OpenSSL 3 的绝对路径。市场包的原生保存和其他适用平台由市场里程碑验收。完整四目标 CI 使用 `desktop_e2e=true` 与 `marketplace_e2e=true`。公开目录分发按发行环境另行取证。
 
 隔离桌面从空 profile 查找市场包。认可发布者前安装入口禁用，认可后只下载一次，安装回执和启用运行时核对同一签名归档 SHA-256。Virtual Echo 依次回显 `A5 F1 03 7E`、`A5 F1 05 7E`、`A5 F1 08 7E` 三帧，工作台核对三个候选依据的固定头。草案字段改名后通过系统保存对话框取消，检查草案仍留在编辑器且目标文件未写入。再次保存后，目标文件按 UTF-8 逐字节匹配编辑器内容，三帧分析与保存期间没有新增 TX。原生收据登记候选、签名 ZIP 和草案摘要、系统对话框回焦及截图。四份 Host 收据覆盖空 profile、升级后停用和卸载、HTTPS 安装与签名推断。Windows 配套真实浏览器验证原文回指、草案及授权收回。
+
+候选 `44ae326d9f428825adea7fbe4e569b1670ee3806` 的四平台 Rust、原生桌面及汇总门禁通过。原生收据使用对应目标 Host 收据中的同一测试签名归档，确认首次配置无预置、未认可来源时零下载、认可后一次下载及原生保存。取消零写入，取消与保存后焦点返回同一窗体。四份 363 字节草案逐字节相同，SHA-256 为 `6c30637e601071a844567c507f4c093f9ee881b47aa44703af25121638315f81`。生产浏览器 453 项通过、2 项按条件跳过，零重试。 [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668) · [Windows x64 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15955886120) · [Linux x64 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15956100154) · [macOS ARM64 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15955711334) · [macOS Intel 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15956231832)
+
+四个平台的签名 Host 复验空配置、旧安装迁移和市场推断。Windows 配套 Chromium 对封存变长样本回指原文，撤权后拒绝再次读取报告与操作回执。 [Windows x64 Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15957315720) · [Linux x64 Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15957240228) · [macOS ARM64 Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15955889618) · [macOS Intel Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15957661776)
+
+同一候选在 Windows CH340 COM5（115200 8N1、无流控）完成短接回环。收发各 12 字节，十六进制均为 `a51001a52002cca53003dd7e`。实机等待每次接收前缀完整再发送下一段，留下四个连续的 RX 事件和 12 条封存记录。真实配对 Chromium 选取 3、4、5 字节三帧，识别帧首偏移 2 的字段，回到第 5 条录制的 `[2, 3)` 区间并选中 `01`。改名后的草案 SHA-256 为 `504bab1c30e7f07df943e3e8a5ed2fbab6489fd5d5b607f649a7778826565363`。撤回录制读取权后，浏览器收回归档和分析入口，Host 拒绝报告及回执查询。测试关闭实际串口会话。封存指纹为 `bc2566233736cc0ca16538863b6713b2e3904af2dd59e4915aafa5e903202d0d`，本机证据清单 SHA-256 为 `df710df834196d2361acb4d1e0c8befbe010ef08c16c31c7bf184c7b927116d6`。 [实机证据摘要](https://github.com/YanChao001/serial-workbench/pull/224)
+
+同一 CH340 在同一候选发送既有 Modbus CRC 金样，一笔 TX 接纳 1,111 字节，按 Raw 游标逐页读取四条 RX 事件，接收字节逐一匹配。六帧宽度为 12、265、522、267、21、24 字节。识别帧首偏移 2 的大端长度、偏移 4 的枚举 `0x10` 和 `0x20`，以及距帧尾 1 字节的小端 Modbus CRC。六份草案均可解码对应实收帧，校验结果正确。两个独立样本加一份重复样本时返回 `insufficient`，无候选和草案。串口会话已关闭，证据清单 SHA-256 为 `b30ba5a6df7ed63736dc0ed415a141472cba53b1c1fa3e40a44222556e9dc8ab`。 [实机签名 Host 收据摘要](https://github.com/YanChao001/serial-workbench/pull/224)
+
+正式分发仍待可公开核对的目录身份、公钥、签发的目录及归档、实际 HTTPS 地址。取得后，使用正式安装候选在适用桌面从空配置核对来源、唯一归档下载、启用、推断和草案保存，并按同一发布者与归档摘要登记。 [市场发布整理](./development.md#整理市场发布候选)
 
 早期 Windows 固定 Node 的 17 项通过，覆盖两字节长度、枚举证据、回绕序号、尾部 CRC、有冲突的校验假设、去重、取消、草案编译、当时的首方入口复建摘要和发行清单。迁移后重新运行 17 项测试，核对退役归档摘要及当前产品组件清单。另用打包入口执行 16 帧、每帧 4096 字节的边界语料。早期两项签名 Host 用例通过。当时的首方包从空配置等待动作目录发布，动作依赖摘要为 `977121871300f76a13ea53afbbaf2d051e18b56bd675158c2eade7ee49de433b`。参考包经来源验证、执行信任和启用，动作依赖摘要为 `6bfbf74da9a6d23eb0ed2bd7b289842b63f2f1538b48f63f1f20523246ea41bf`。两条路径均核对六个独立样本、长度调整量 6、距帧尾 1 字节的 SUM 位置及六份草案。 [签名 Host 用例](../crates/host/tests/client_parity/protocol_learning.rs)
 
