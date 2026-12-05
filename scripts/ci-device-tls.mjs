@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -14,6 +15,10 @@ const { GITHUB_ACTIONS, GITHUB_SHA, RUNNER_ENVIRONMENT, RUNNER_TEMP } =
   process.env;
 const testName =
   "device::websocket_tls::system_wss::tests::installed_system_identity_wss_exchanges_frames_and_releases_socket";
+const credentialTest =
+  "credential_store::control_tests::native_system_credential_control_saves_and_sends";
+const credentialSequenceTest =
+  "dispatch::sequence_credentials::tests::native_system_credential_sequence_binds_all_slots_before_writing";
 const password = "loopback-test-only";
 const providers = {
   win32: "CNG",
@@ -124,17 +129,55 @@ function issuerFiles(directory, pfx) {
   });
 }
 
-async function withMacKeychain(directory, pfxFiles, executable, verify) {
+async function withIsolatedMacKeychain(directory, useDefaultKeychain, verify) {
   const keychain = join(directory, "loopback.keychain-db");
   const previous = run("security", ["list-keychains", "-d", "user"])
     .trim()
     .split(/\r?\n/)
     .filter(Boolean)
     .map((line) => JSON.parse(line.trim()));
+  const readDefaultKeychain = () =>
+    JSON.parse(run("security", ["default-keychain", "-d", "user"]).trim());
+  const previousDefault = useDefaultKeychain
+    ? readDefaultKeychain()
+    : undefined;
   run("security", ["create-keychain", "-p", password, keychain]);
   try {
     run("security", ["list-keychains", "-d", "user", "-s", keychain]);
     run("security", ["unlock-keychain", "-p", password, keychain]);
+    if (useDefaultKeychain) {
+      run("security", ["default-keychain", "-d", "user", "-s", keychain]);
+      if (realpathSync(readDefaultKeychain()) !== realpathSync(keychain)) {
+        throw new Error("The isolated credential keychain is not the default");
+      }
+    }
+    return await verify(keychain);
+  } finally {
+    try {
+      run("security", ["list-keychains", "-d", "user", "-s", ...previous]);
+      if (previousDefault !== undefined) {
+        run("security", [
+          "default-keychain",
+          "-d",
+          "user",
+          "-s",
+          previousDefault,
+        ]);
+      }
+    } finally {
+      run("security", ["delete-keychain", keychain]);
+    }
+  }
+}
+
+async function withMacKeychain(
+  directory,
+  pfxFiles,
+  executable,
+  verify,
+  useDefaultKeychain,
+) {
+  return withIsolatedMacKeychain(directory, useDefaultKeychain, (keychain) => {
     for (const cert of issuerFiles(directory, pfxFiles[0])) {
       run("security", ["add-certificates", "-k", keychain, cert]);
     }
@@ -173,33 +216,53 @@ async function withMacKeychain(directory, pfxFiles, executable, verify) {
         executable,
       ]);
     }
-    return await verify();
-  } finally {
-    try {
-      run("security", ["list-keychains", "-d", "user", "-s", ...previous]);
-    } finally {
-      run("security", ["delete-keychain", keychain]);
-    }
-  }
+    return verify();
+  });
 }
 
-function withLinuxToken(directory, pfxFiles, verify) {
+function linuxFixtureEnvironment(directory) {
   if (!process.env.DBUS_SESSION_BUS_ADDRESS)
     throw new Error("Start this test inside dbus-run-session");
   const config = join(directory, "config");
   const data = join(directory, "data");
   const runtime = join(directory, "runtime");
-  const tokens = join(directory, "tokens");
-  const modules = join(config, "pkcs11", "modules");
-  for (const path of [modules, data, runtime, tokens])
-    mkdirSync(path, { recursive: true, mode: 0o700 });
-  const env = {
+  for (const path of [config, data, runtime]) mkdirSync(path, { mode: 0o700 });
+  return {
     ...process.env,
     XDG_CONFIG_HOME: config,
     XDG_DATA_HOME: data,
     XDG_RUNTIME_DIR: runtime,
+  };
+}
+
+function unlockLinuxKeyring(env) {
+  // Create and unlock a login collection on this step's private D-Bus session.
+  run(
+    "gnome-keyring-daemon",
+    [
+      "--unlock",
+      "--components=secrets",
+      "--control-directory",
+      env.XDG_RUNTIME_DIR,
+    ],
+    { env, input: password, stdio: ["pipe", "inherit", "inherit"] },
+  );
+  run(
+    "gdbus",
+    ["wait", "--session", "--timeout", "10", "org.freedesktop.secrets"],
+    { env },
+  );
+}
+
+function withLinuxToken(directory, pfxFiles, verify) {
+  const env = {
+    ...linuxFixtureEnvironment(directory),
     SOFTHSM2_CONF: join(directory, "softhsm2.conf"),
   };
+  const tokens = join(directory, "tokens");
+  const modules = join(env.XDG_CONFIG_HOME, "pkcs11", "modules");
+  for (const path of [modules, tokens])
+    mkdirSync(path, { recursive: true, mode: 0o700 });
   const exec = (program, args, options) =>
     run(program, args, { env, ...options });
   const token = "SWB WSS CI";
@@ -233,22 +296,7 @@ function withLinuxToken(directory, pfxFiles, verify) {
   if (!exec("p11-kit", ["list-modules"]).includes(token))
     throw new Error("p11-kit did not discover the isolated token");
 
-  // Create and unlock a login collection on this step's private D-Bus session.
-  exec(
-    "gnome-keyring-daemon",
-    ["--unlock", "--components=secrets", "--control-directory", runtime],
-    {
-      input: password,
-      stdio: ["pipe", "inherit", "inherit"],
-    },
-  );
-  exec("gdbus", [
-    "wait",
-    "--session",
-    "--timeout",
-    "10",
-    "org.freedesktop.secrets",
-  ]);
+  unlockLinuxKeyring(env);
 
   const installCertificate = (pem, id, label) => {
     const der = join(directory, label + ".der");
@@ -325,7 +373,7 @@ function withLinuxToken(directory, pfxFiles, verify) {
   return verify(env);
 }
 
-export async function withInstalledDeviceTlsIdentities(executable, verify) {
+function requireHostedRunner() {
   if (
     GITHUB_ACTIONS !== "true" ||
     RUNNER_ENVIRONMENT !== "github-hosted" ||
@@ -335,10 +383,17 @@ export async function withInstalledDeviceTlsIdentities(executable, verify) {
     !/^[a-f0-9]{40}$/.test(GITHUB_SHA ?? "")
   ) {
     throw new Error(
-      "Use a disposable GitHub-hosted runner for the installed identity test",
+      "Use a disposable GitHub-hosted runner for system credential tests",
     );
   }
+}
 
+export async function withInstalledDeviceTlsIdentities(
+  executable,
+  verify,
+  { useDefaultKeychain = false } = {},
+) {
+  requireHostedRunner();
   const directory = mkdtempSync(join(RUNNER_TEMP, "swb-device-tls-"));
   try {
     const pfxFiles = cases.map((name) => {
@@ -352,7 +407,13 @@ export async function withInstalledDeviceTlsIdentities(executable, verify) {
       case "win32":
         return await withWindowsStore(pfxFiles, verify);
       case "darwin":
-        return await withMacKeychain(directory, pfxFiles, executable, verify);
+        return await withMacKeychain(
+          directory,
+          pfxFiles,
+          executable,
+          verify,
+          useDefaultKeychain,
+        );
       case "linux":
         return await withLinuxToken(directory, pfxFiles, verify);
     }
@@ -364,7 +425,7 @@ export async function withInstalledDeviceTlsIdentities(executable, verify) {
 async function verifyInstalledIdentities(logPath) {
   const executable = workspaceHostTest(logPath);
   const output = resolve(root, "artifacts", "device-tls");
-  await withInstalledDeviceTlsIdentities(executable, (env = process.env) => {
+  const verify = (env = process.env) => {
     mkdirSync(output, { recursive: true });
     const log = run(
       executable,
@@ -399,12 +460,133 @@ async function verifyInstalledIdentities(logPath) {
         2,
       ) + "\n",
     );
+    const credentialArgs = [credentialTest, "--exact", "--nocapture"];
+    if (process.platform !== "win32") credentialArgs.push("--ignored");
+    const credentialLog = run(executable, credentialArgs, {
+      env: {
+        ...env,
+        SWB_TEST_ISOLATED_KEYCHAIN: process.platform === "darwin" ? "1" : "",
+        SWB_TEST_ISOLATED_SECRET_SERVICE:
+          process.platform === "linux" ? "1" : "",
+      },
+    });
+    writeFileSync(join(output, "credential-control.log"), credentialLog);
+    process.stdout.write(credentialLog);
+    if (
+      !credentialLog.includes(
+        "local_credential_control verified=true exact_native_write=true stale_and_foreign_refused=true redacted_receipt=true",
+      ) ||
+      !credentialLog.includes("1 passed; 0 failed")
+    ) {
+      throw new Error("Local credential control receipt is incomplete");
+    }
+    writeFileSync(
+      join(output, "credential-control-receipt.json"),
+      JSON.stringify(
+        {
+          candidate: GITHUB_SHA,
+          platform: process.platform,
+          architecture: process.arch,
+          provider,
+          scenario: credentialTest,
+          verified: true,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+  };
+  await withInstalledDeviceTlsIdentities(executable, verify, {
+    useDefaultKeychain: true,
   });
 }
 
+async function verifyCredentialSequence() {
+  requireHostedRunner();
+  const runtime = process.env.SWB_NODE_RUNTIME_TEST_ROOT;
+  if (!runtime || !isAbsolute(runtime))
+    throw new Error("Pass the absolute verified Node resource root");
+
+  const verify = (env = process.env) => {
+    const output = resolve(root, "artifacts", "credential-sequence");
+    mkdirSync(output, { recursive: true });
+    const log = run(
+      "cargo",
+      [
+        "test",
+        "--locked",
+        "-p",
+        "serial-workbench-host",
+        "--lib",
+        credentialSequenceTest,
+        "--",
+        "--ignored",
+        "--exact",
+        "--test-threads=1",
+        "--nocapture",
+      ],
+      { timeout: 8 * 60_000, env },
+    );
+    writeFileSync(join(output, "test.log"), log);
+    process.stdout.write(log);
+    const expected = [
+      "raw=tx,redacted,tx private_bytes_absent=true",
+      "interruption=CANCELLED child_written=true tail_admissions=0 lease_expired=true raw=tx,redacted replay_once=true",
+      "interruption=PERMISSION_DENIED child_written=true tail_admissions=0 lease_expired=true raw=tx,redacted replay_once=true",
+      "credential_sequence credential_removed_before_retry=true",
+      "epoch_advanced=true old_confirmation_denied=true mixed_file_permission_denied_zero=true mixed_file_accepted=768 mixed_writes=6 mixed_replay_once=true",
+      "steps=3 raw=tx,redacted,tx rebound=true second_slot_missing_zero=true standard_denied=true replay_once=true",
+    ];
+    if (
+      !expected.every((marker) => log.includes(marker)) ||
+      !log.includes("1 passed; 0 failed")
+    ) {
+      throw new Error("Credential sequence receipt is incomplete");
+    }
+    writeFileSync(
+      join(output, "receipt.json"),
+      JSON.stringify(
+        {
+          candidate: GITHUB_SHA,
+          platform: process.platform,
+          architecture: process.arch,
+          scenario: credentialSequenceTest,
+          verified: expected,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+  };
+
+  if (process.platform === "win32") {
+    verify();
+    return;
+  }
+
+  const directory = mkdtempSync(join(RUNNER_TEMP, "swb-credential-sequence-"));
+  try {
+    if (process.platform === "darwin") {
+      await withIsolatedMacKeychain(directory, true, () =>
+        verify({ ...process.env, SWB_TEST_ISOLATED_KEYCHAIN: "1" }),
+      );
+    } else {
+      const env = linuxFixtureEnvironment(directory);
+      unlockLinuxKeyring(env);
+      verify({ ...env, SWB_TEST_ISOLATED_SECRET_SERVICE: "1" });
+    }
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
+}
+
 if (import.meta.main) {
-  const [logPath, extra] = process.argv.slice(2);
-  if (!logPath || extra || !isAbsolute(logPath))
+  const [arg, extra] = process.argv.slice(2);
+  if (arg === "--credential-sequence" && !extra) {
+    await verifyCredentialSequence();
+  } else if (arg && !extra && isAbsolute(arg)) {
+    await verifyInstalledIdentities(arg);
+  } else {
     throw new Error("Pass the absolute workspace Cargo output path");
-  await verifyInstalledIdentities(logPath);
+  }
 }

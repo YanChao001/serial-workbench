@@ -44,8 +44,8 @@ var require_ucs2length = __commonJS({
 });
 
 // host-validators.mjs
-var validateAccent = validate2512;
-var schema585 = {
+var validateAccent = validate2522;
+var schema587 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: [
     "neutral",
@@ -66,7 +66,7 @@ var schema585 = {
   title: "Accent",
   type: "string",
 };
-function validate2512(
+function validate2522(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -107,7 +107,7 @@ function validate2512(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema585.enum },
+      params: { allowedValues: schema587.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -117,10 +117,10 @@ function validate2512(
     }
     errors++;
   }
-  validate2512.errors = vErrors;
+  validate2522.errors = vErrors;
   return errors === 0;
 }
-var validateActionCheckParams = validate2513;
+var validateActionCheckParams = validate2523;
 var func0 = Object.prototype.hasOwnProperty;
 var pattern1 = new RegExp("^[A-Za-z0-9._:-]{1,128}$", "u");
 function validate28(
@@ -415,7 +415,7 @@ function validate366(
   validate366.errors = vErrors;
   return errors === 0;
 }
-function validate2513(
+function validate2523(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -538,10 +538,10 @@ function validate2513(
     }
     errors++;
   }
-  validate2513.errors = vErrors;
+  validate2523.errors = vErrors;
   return errors === 0;
 }
-var validateActionCheckResult = validate2516;
+var validateActionCheckResult = validate2526;
 var pattern5 = new RegExp(
   "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
   "u",
@@ -948,7 +948,7 @@ function validate644(
   validate644.errors = vErrors;
   return errors === 0;
 }
-function validate2516(
+function validate2526(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -1081,17 +1081,17 @@ function validate2516(
     }
     errors++;
   }
-  validate2516.errors = vErrors;
+  validate2526.errors = vErrors;
   return errors === 0;
 }
-var validateActionKind = validate2519;
-var schema588 = {
+var validateActionKind = validate2529;
+var schema590 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["query", "action"],
   title: "ActionKind",
   type: "string",
 };
-function validate2519(
+function validate2529(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -1117,7 +1117,7 @@ function validate2519(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema588.enum },
+      params: { allowedValues: schema590.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -1127,7 +1127,7 @@ function validate2519(
     }
     errors++;
   }
-  validate2519.errors = vErrors;
+  validate2529.errors = vErrors;
   return errors === 0;
 }
 var validateActionResult = validate328;
@@ -37136,8 +37136,8 @@ function validate328(
   validate328.errors = vErrors;
   return errors === 0;
 }
-var validateActionSpec = validate2520;
-var schema589 = {
+var validateActionSpec = validate2530;
+var schema591 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -37496,7 +37496,7 @@ function validate113(
   validate113.errors = vErrors;
   return errors === 0;
 }
-function validate2520(
+function validate2530(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -37672,7 +37672,7 @@ function validate2520(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema589.properties, key0)) {
+      if (!func0.call(schema591.properties, key0)) {
         const err11 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -38009,11 +38009,11 @@ function validate2520(
     }
     errors++;
   }
-  validate2520.errors = vErrors;
+  validate2530.errors = vErrors;
   return errors === 0;
 }
-var validateActivitySnapshot = validate2529;
-var schema591 = {
+var validateActivitySnapshot = validate2539;
+var schema593 = {
   additionalProperties: false,
   properties: {
     actionId: { $ref: "#/definitions/shared/definitions/Id" },
@@ -38039,7 +38039,7 @@ var schema591 = {
   ],
   type: "object",
 };
-function validate2530(
+function validate2540(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -38167,7 +38167,7 @@ function validate2530(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema591.properties, key0)) {
+      if (!func0.call(schema593.properties, key0)) {
         const err8 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -38358,10 +38358,10 @@ function validate2530(
     }
     errors++;
   }
-  validate2530.errors = vErrors;
+  validate2540.errors = vErrors;
   return errors === 0;
 }
-function validate2542(
+function validate2552(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -38529,10 +38529,10 @@ function validate2542(
     }
     errors++;
   }
-  validate2542.errors = vErrors;
+  validate2552.errors = vErrors;
   return errors === 0;
 }
-function validate2529(
+function validate2539(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -38577,7 +38577,7 @@ function validate2529(
         const len0 = data0.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate2530(data0[i0], {
+            !validate2540(data0[i0], {
               instancePath: instancePath + "/items/" + i0,
               parentData: data0,
               parentDataProperty: i0,
@@ -38586,8 +38586,8 @@ function validate2529(
           ) {
             vErrors =
               vErrors === null
-                ? validate2530.errors
-                : vErrors.concat(validate2530.errors);
+                ? validate2540.errors
+                : vErrors.concat(validate2540.errors);
             errors = vErrors.length;
           }
         }
@@ -38612,7 +38612,7 @@ function validate2529(
       func0.call(data, "pendingTakeover")
     ) {
       if (
-        !validate2542(data.pendingTakeover, {
+        !validate2552(data.pendingTakeover, {
           instancePath: instancePath + "/pendingTakeover",
           parentData: data,
           parentDataProperty: "pendingTakeover",
@@ -38621,8 +38621,8 @@ function validate2529(
       ) {
         vErrors =
           vErrors === null
-            ? validate2542.errors
-            : vErrors.concat(validate2542.errors);
+            ? validate2552.errors
+            : vErrors.concat(validate2552.errors);
         errors = vErrors.length;
       }
     }
@@ -38641,11 +38641,11 @@ function validate2529(
     }
     errors++;
   }
-  validate2529.errors = vErrors;
+  validate2539.errors = vErrors;
   return errors === 0;
 }
-var validateAdmission = validate2548;
-function validate2548(
+var validateAdmission = validate2558;
+function validate2558(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -39004,63 +39004,17 @@ function validate2548(
       }
     }
   }
-  validate2548.errors = vErrors;
+  validate2558.errors = vErrors;
   return errors === 0;
 }
-var validateAsciiLineEnding = validate2553;
-var schema594 = {
+var validateAsciiLineEnding = validate2563;
+var schema596 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["preserve", "lf", "cr", "crlf"],
   title: "AsciiLineEnding",
   type: "string",
 };
-function validate2553(
-  data,
-  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
-) {
-  let vErrors = null;
-  let errors = 0;
-  if (typeof data !== "string") {
-    const err0 = {
-      instancePath,
-      schemaPath: "#/type",
-      keyword: "type",
-      params: { type: "string" },
-      message: "must be string",
-    };
-    if (vErrors === null) {
-      vErrors = [err0];
-    } else {
-      vErrors.push(err0);
-    }
-    errors++;
-  }
-  if (!(
-    data === "preserve" ||
-    data === "lf" ||
-    data === "cr" ||
-    data === "crlf"
-  )) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema594.enum },
-      message: "must be equal to one of the allowed values",
-    };
-    if (vErrors === null) {
-      vErrors = [err1];
-    } else {
-      vErrors.push(err1);
-    }
-    errors++;
-  }
-  validate2553.errors = vErrors;
-  return errors === 0;
-}
-var validateAsciiSendParams = validate2554;
-var schema596 = { enum: ["preserve", "lf", "cr", "crlf"], type: "string" };
-function validate2557(
+function validate2563(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -39101,10 +39055,56 @@ function validate2557(
     }
     errors++;
   }
-  validate2557.errors = vErrors;
+  validate2563.errors = vErrors;
   return errors === 0;
 }
-function validate2554(
+var validateAsciiSendParams = validate2564;
+var schema598 = { enum: ["preserve", "lf", "cr", "crlf"], type: "string" };
+function validate2567(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (typeof data !== "string") {
+    const err0 = {
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      params: { type: "string" },
+      message: "must be string",
+    };
+    if (vErrors === null) {
+      vErrors = [err0];
+    } else {
+      vErrors.push(err0);
+    }
+    errors++;
+  }
+  if (!(
+    data === "preserve" ||
+    data === "lf" ||
+    data === "cr" ||
+    data === "crlf"
+  )) {
+    const err1 = {
+      instancePath,
+      schemaPath: "#/enum",
+      keyword: "enum",
+      params: { allowedValues: schema598.enum },
+      message: "must be equal to one of the allowed values",
+    };
+    if (vErrors === null) {
+      vErrors = [err1];
+    } else {
+      vErrors.push(err1);
+    }
+    errors++;
+  }
+  validate2567.errors = vErrors;
+  return errors === 0;
+}
+function validate2564(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -39227,7 +39227,7 @@ function validate2554(
     }
     if (data.lineEnding !== void 0 && func0.call(data, "lineEnding")) {
       if (
-        !validate2557(data.lineEnding, {
+        !validate2567(data.lineEnding, {
           instancePath: instancePath + "/lineEnding",
           parentData: data,
           parentDataProperty: "lineEnding",
@@ -39236,8 +39236,8 @@ function validate2554(
       ) {
         vErrors =
           vErrors === null
-            ? validate2557.errors
-            : vErrors.concat(validate2557.errors);
+            ? validate2567.errors
+            : vErrors.concat(validate2567.errors);
         errors = vErrors.length;
       }
     }
@@ -39272,10 +39272,10 @@ function validate2554(
     }
     errors++;
   }
-  validate2554.errors = vErrors;
+  validate2564.errors = vErrors;
   return errors === 0;
 }
-var validateAttachParams = validate2560;
+var validateAttachParams = validate2570;
 var schema420 = {
   enum: ["desktop", "browser", "cli", "mcp", "node", "peer"],
   type: "string",
@@ -39326,7 +39326,7 @@ function validate1682(
   validate1682.errors = vErrors;
   return errors === 0;
 }
-function validate2560(
+function validate2570(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -39506,11 +39506,11 @@ function validate2560(
     }
     errors++;
   }
-  validate2560.errors = vErrors;
+  validate2570.errors = vErrors;
   return errors === 0;
 }
-var validateAttachResult = validate2564;
-var schema598 = {
+var validateAttachResult = validate2574;
+var schema600 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -39546,7 +39546,7 @@ var pattern33 = new RegExp(
   "^(?:604799999|[1-5][0-9]{8}|60[0-3][0-9]{6}|604[0-6][0-9]{5}|6047[0-8][0-9]{4}|60479[0-8][0-9]{3}|604799[0-8][0-9]{2}|6047999[0-8][0-9]{1}|60479999[0-8][0-9]{0}|[1-9][0-9]{0,7}|0)$",
   "u",
 );
-function validate1965(
+function validate1974(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -39625,10 +39625,10 @@ function validate1965(
     }
     errors++;
   }
-  validate1965.errors = vErrors;
+  validate1974.errors = vErrors;
   return errors === 0;
 }
-function validate1959(
+function validate1968(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -39849,7 +39849,7 @@ function validate1959(
       func0.call(data, "resultRetentionMs")
     ) {
       if (
-        !validate1965(data.resultRetentionMs, {
+        !validate1974(data.resultRetentionMs, {
           instancePath: instancePath + "/resultRetentionMs",
           parentData: data,
           parentDataProperty: "resultRetentionMs",
@@ -39858,8 +39858,8 @@ function validate1959(
       ) {
         vErrors =
           vErrors === null
-            ? validate1965.errors
-            : vErrors.concat(validate1965.errors);
+            ? validate1974.errors
+            : vErrors.concat(validate1974.errors);
         errors = vErrors.length;
       }
     }
@@ -39878,7 +39878,7 @@ function validate1959(
     }
     errors++;
   }
-  validate1959.errors = vErrors;
+  validate1968.errors = vErrors;
   return errors === 0;
 }
 var schema406 = { enum: ["1.0"], type: "string" };
@@ -39962,7 +39962,7 @@ function validate1616(
   validate1616.errors = vErrors;
   return errors === 0;
 }
-function validate2564(
+function validate2574(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -40111,7 +40111,7 @@ function validate2564(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema598.properties, key0)) {
+      if (!func0.call(schema600.properties, key0)) {
         const err9 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -40209,7 +40209,7 @@ function validate2564(
     }
     if (data.limits !== void 0 && func0.call(data, "limits")) {
       if (
-        !validate1959(data.limits, {
+        !validate1968(data.limits, {
           instancePath: instancePath + "/limits",
           parentData: data,
           parentDataProperty: "limits",
@@ -40218,8 +40218,8 @@ function validate2564(
       ) {
         vErrors =
           vErrors === null
-            ? validate1959.errors
-            : vErrors.concat(validate1959.errors);
+            ? validate1968.errors
+            : vErrors.concat(validate1968.errors);
         errors = vErrors.length;
       }
     }
@@ -40292,11 +40292,11 @@ function validate2564(
     }
     errors++;
   }
-  validate2564.errors = vErrors;
+  validate2574.errors = vErrors;
   return errors === 0;
 }
-var validateAuthorizationResult = validate2574;
-function validate2574(
+var validateAuthorizationResult = validate2584;
+function validate2584(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -40366,11 +40366,11 @@ function validate2574(
     }
     errors++;
   }
-  validate2574.errors = vErrors;
+  validate2584.errors = vErrors;
   return errors === 0;
 }
-var validateAuthorizeParams = validate2167;
-function validate2167(
+var validateAuthorizeParams = validate2177;
+function validate2177(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -40564,17 +40564,17 @@ function validate2167(
     }
     errors++;
   }
-  validate2167.errors = vErrors;
+  validate2177.errors = vErrors;
   return errors === 0;
 }
-var validateBackgroundFit = validate2576;
-var schema600 = {
+var validateBackgroundFit = validate2586;
+var schema602 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["cover", "contain"],
   title: "BackgroundFit",
   type: "string",
 };
-function validate2576(
+function validate2586(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -40600,7 +40600,7 @@ function validate2576(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema600.enum },
+      params: { allowedValues: schema602.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -40610,11 +40610,11 @@ function validate2576(
     }
     errors++;
   }
-  validate2576.errors = vErrors;
+  validate2586.errors = vErrors;
   return errors === 0;
 }
-var validateBackgroundPreset = validate2577;
-var schema601 = {
+var validateBackgroundPreset = validate2587;
+var schema603 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: [
     "plain",
@@ -40630,7 +40630,7 @@ var schema601 = {
   title: "BackgroundPreset",
   type: "string",
 };
-function validate2577(
+function validate2587(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -40666,7 +40666,7 @@ function validate2577(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema601.enum },
+      params: { allowedValues: schema603.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -40676,11 +40676,11 @@ function validate2577(
     }
     errors++;
   }
-  validate2577.errors = vErrors;
+  validate2587.errors = vErrors;
   return errors === 0;
 }
-var validateBackgroundSelection = validate2578;
-function validate2578(
+var validateBackgroundSelection = validate2588;
+function validate2588(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -41108,11 +41108,11 @@ function validate2578(
       }
     }
   }
-  validate2578.errors = vErrors;
+  validate2588.errors = vErrors;
   return errors === 0;
 }
-var validateBreakParams = validate2372;
-function validate2372(
+var validateBreakParams = validate2382;
+function validate2382(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -41182,11 +41182,11 @@ function validate2372(
     }
     errors++;
   }
-  validate2372.errors = vErrors;
+  validate2382.errors = vErrors;
   return errors === 0;
 }
-var validateBreakReceipt = validate2378;
-function validate2378(
+var validateBreakReceipt = validate2388;
+function validate2388(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -41287,11 +41287,11 @@ function validate2378(
     }
     errors++;
   }
-  validate2378.errors = vErrors;
+  validate2388.errors = vErrors;
   return errors === 0;
 }
-var validateByteRange = validate2583;
-function validate2583(
+var validateByteRange = validate2593;
+function validate2593(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -41392,11 +41392,11 @@ function validate2583(
     }
     errors++;
   }
-  validate2583.errors = vErrors;
+  validate2593.errors = vErrors;
   return errors === 0;
 }
-var validateBytes = validate1767;
-function validate1767(
+var validateBytes = validate1773;
+function validate1773(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -41437,11 +41437,11 @@ function validate1767(
     }
     errors++;
   }
-  validate1767.errors = vErrors;
+  validate1773.errors = vErrors;
   return errors === 0;
 }
-var validateCall = validate1771;
-var schema438 = {
+var validateCall = validate1777;
+var schema439 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -41848,7 +41848,7 @@ function validate1621(
   validate1621.errors = vErrors;
   return errors === 0;
 }
-function validate1771(
+function validate1777(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -42009,7 +42009,7 @@ function validate1771(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema438.properties, key0)) {
+      if (!func0.call(schema439.properties, key0)) {
         const err10 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -42295,17 +42295,17 @@ function validate1771(
     }
     errors++;
   }
-  validate1771.errors = vErrors;
+  validate1777.errors = vErrors;
   return errors === 0;
 }
-var validateCancelReason = validate2586;
-var schema604 = {
+var validateCancelReason = validate2596;
+var schema606 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["user", "revoked", "takeover", "shutdown"],
   title: "CancelReason",
   type: "string",
 };
-function validate2586(
+function validate2596(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -42336,7 +42336,7 @@ function validate2586(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema604.enum },
+      params: { allowedValues: schema606.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -42346,17 +42346,17 @@ function validate2586(
     }
     errors++;
   }
-  validate2586.errors = vErrors;
+  validate2596.errors = vErrors;
   return errors === 0;
 }
-var validateCancellation = validate2587;
-var schema605 = {
+var validateCancellation = validate2597;
+var schema607 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["none", "cooperative"],
   title: "Cancellation",
   type: "string",
 };
-function validate2587(
+function validate2597(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -42382,7 +42382,7 @@ function validate2587(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema605.enum },
+      params: { allowedValues: schema607.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -42392,11 +42392,11 @@ function validate2587(
     }
     errors++;
   }
-  validate2587.errors = vErrors;
+  validate2597.errors = vErrors;
   return errors === 0;
 }
-var validateCancellationResult = validate2588;
-function validate2588(
+var validateCancellationResult = validate2598;
+function validate2598(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -42497,11 +42497,11 @@ function validate2588(
     }
     errors++;
   }
-  validate2588.errors = vErrors;
+  validate2598.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureRecord = validate2591;
-function validate2591(
+var validateCaptureRecord = validate2601;
+function validate2601(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -42602,11 +42602,11 @@ function validate2591(
     }
     errors++;
   }
-  validate2591.errors = vErrors;
+  validate2601.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureRedactedRecord = validate2594;
-var schema608 = {
+var validateCaptureRedactedRecord = validate2604;
+var schema610 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -42633,7 +42633,7 @@ var schema608 = {
   title: "CaptureRedactedRecord",
   type: "object",
 };
-function validate2594(
+function validate2604(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -42761,7 +42761,7 @@ function validate2594(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema608.properties, key0)) {
+      if (!func0.call(schema610.properties, key0)) {
         const err8 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -42936,11 +42936,11 @@ function validate2594(
     }
     errors++;
   }
-  validate2594.errors = vErrors;
+  validate2604.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureRedactedResult = validate2604;
-function validate2604(
+var validateCaptureRedactedResult = validate2614;
+function validate2614(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -43246,17 +43246,17 @@ function validate2604(
       }
     }
   }
-  validate2604.errors = vErrors;
+  validate2614.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureRedactionOmission = validate2607;
-var schema610 = {
+var validateCaptureRedactionOmission = validate2617;
+var schema612 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["boundary", "invalid_text", "line_too_long", "incomplete"],
   title: "CaptureRedactionOmission",
   type: "string",
 };
-function validate2607(
+function validate2617(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -43287,7 +43287,7 @@ function validate2607(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema610.enum },
+      params: { allowedValues: schema612.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -43297,10 +43297,10 @@ function validate2607(
     }
     errors++;
   }
-  validate2607.errors = vErrors;
+  validate2617.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureRedactionPreviewParams = validate2608;
+var validateCaptureRedactionPreviewParams = validate2618;
 function validate1474(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -43407,7 +43407,7 @@ function validate1474(
   validate1474.errors = vErrors;
   return errors === 0;
 }
-function validate2608(
+function validate2618(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -43529,11 +43529,11 @@ function validate2608(
     }
     errors++;
   }
-  validate2608.errors = vErrors;
+  validate2618.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureRedactionPreviewResult = validate2610;
-function validate2610(
+var validateCaptureRedactionPreviewResult = validate2620;
+function validate2620(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -43635,11 +43635,11 @@ function validate2610(
     }
     errors++;
   }
-  validate2610.errors = vErrors;
+  validate2620.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureRedactionRule = validate2612;
-function validate2612(
+var validateCaptureRedactionRule = validate2622;
+function validate2622(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -43742,10 +43742,10 @@ function validate2612(
     }
     errors++;
   }
-  validate2612.errors = vErrors;
+  validate2622.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureStartParams = validate2613;
+var validateCaptureStartParams = validate2623;
 var schema370 = {
   enum: ["drop_with_gap", "stop", "flow_control"],
   type: "string",
@@ -43937,7 +43937,7 @@ function validate1482(
   validate1482.errors = vErrors;
   return errors === 0;
 }
-function validate2613(
+function validate2623(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44201,11 +44201,11 @@ function validate2613(
     }
     errors++;
   }
-  validate2613.errors = vErrors;
+  validate2623.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureStatusResult = validate2622;
-function validate2622(
+var validateCaptureStatusResult = validate2632;
+function validate2632(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44329,11 +44329,11 @@ function validate2622(
     }
     errors++;
   }
-  validate2622.errors = vErrors;
+  validate2632.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureStopParams = validate2626;
-function validate2626(
+var validateCaptureStopParams = validate2636;
+function validate2636(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44403,11 +44403,11 @@ function validate2626(
     }
     errors++;
   }
-  validate2626.errors = vErrors;
+  validate2636.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureStorageLimits = validate2628;
-function validate2628(
+var validateCaptureStorageLimits = validate2638;
+function validate2638(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44508,16 +44508,16 @@ function validate2628(
     }
     errors++;
   }
-  validate2628.errors = vErrors;
+  validate2638.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureTailParams = validate1748;
+var validateCaptureTailParams = validate1754;
 var pattern27 = new RegExp(
   "^(?:[1-9][0-9]{0,4}|1[0-9]{5}|2[0-5][0-9]{4}|26[01][0-9]{3}|2620[0-9]{2}|2621[0-3][0-9]|26214[0-4])$",
   "u",
 );
 var pattern28 = new RegExp("^(?:[1-9]|[1-9][0-9]|100)$", "u");
-function validate1748(
+function validate1754(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44663,11 +44663,11 @@ function validate1748(
     }
     errors++;
   }
-  validate1748.errors = vErrors;
+  validate1754.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureTailResult = validate1750;
-var schema430 = {
+var validateCaptureTailResult = validate1756;
+var schema431 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -44697,7 +44697,7 @@ var schema430 = {
   title: "CaptureTailResult",
   type: "object",
 };
-function validate1750(
+function validate1756(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -44834,7 +44834,7 @@ function validate1750(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema430.properties, key0)) {
+      if (!func0.call(schema431.properties, key0)) {
         const err8 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -45040,11 +45040,11 @@ function validate1750(
     }
     errors++;
   }
-  validate1750.errors = vErrors;
+  validate1756.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureTxSettlement = validate2631;
-function validate2631(
+var validateCaptureTxSettlement = validate2641;
+function validate2641(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45180,11 +45180,11 @@ function validate2631(
     }
     errors++;
   }
-  validate2631.errors = vErrors;
+  validate2641.errors = vErrors;
   return errors === 0;
 }
-var validateCaptureVerifyParams = validate2635;
-function validate2635(
+var validateCaptureVerifyParams = validate2645;
+function validate2645(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45254,11 +45254,11 @@ function validate2635(
     }
     errors++;
   }
-  validate2635.errors = vErrors;
+  validate2645.errors = vErrors;
   return errors === 0;
 }
-var validateCatalogListParams = validate2637;
-function validate2637(
+var validateCatalogListParams = validate2647;
+function validate2647(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -45365,10 +45365,10 @@ function validate2637(
     }
     errors++;
   }
-  validate2637.errors = vErrors;
+  validate2647.errors = vErrors;
   return errors === 0;
 }
-var validateCatalogListResult = validate2640;
+var validateCatalogListResult = validate2650;
 var schema31 = {
   additionalProperties: false,
   properties: {
@@ -45930,7 +45930,7 @@ function validate105(
   validate105.errors = vErrors;
   return errors === 0;
 }
-function validate2640(
+function validate2650(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -46072,17 +46072,17 @@ function validate2640(
     }
     errors++;
   }
-  validate2640.errors = vErrors;
+  validate2650.errors = vErrors;
   return errors === 0;
 }
-var validateCertainty = validate2643;
-var schema622 = {
+var validateCertainty = validate2653;
+var schema624 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["confirmed", "uncertain"],
   title: "Certainty",
   type: "string",
 };
-function validate2643(
+function validate2653(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -46108,7 +46108,7 @@ function validate2643(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema622.enum },
+      params: { allowedValues: schema624.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -46118,10 +46118,10 @@ function validate2643(
     }
     errors++;
   }
-  validate2643.errors = vErrors;
+  validate2653.errors = vErrors;
   return errors === 0;
 }
-var validateCharacterRemapRules = validate2644;
+var validateCharacterRemapRules = validate2654;
 var schema361 = { enum: ["keep", "remove", "apply"], type: "string" };
 function validate1431(
   data,
@@ -46397,7 +46397,7 @@ function validate1437(
   validate1437.errors = vErrors;
   return errors === 0;
 }
-function validate2644(
+function validate2654(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -46600,11 +46600,11 @@ function validate2644(
     }
     errors++;
   }
-  validate2644.errors = vErrors;
+  validate2654.errors = vErrors;
   return errors === 0;
 }
-var validateChildCall = validate1805;
-var schema443 = {
+var validateChildCall = validate1811;
+var schema444 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -46645,7 +46645,7 @@ var schema443 = {
   title: "ChildCall",
   type: "object",
 };
-function validate1805(
+function validate1811(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -46824,7 +46824,7 @@ function validate1805(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema443.properties, key0)) {
+      if (!func0.call(schema444.properties, key0)) {
         const err11 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -47094,11 +47094,11 @@ function validate1805(
     }
     errors++;
   }
-  validate1805.errors = vErrors;
+  validate1811.errors = vErrors;
   return errors === 0;
 }
-var validateClientAutostartParams = validate2649;
-function validate2649(
+var validateClientAutostartParams = validate2659;
+function validate2659(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -47169,11 +47169,11 @@ function validate2649(
     }
     errors++;
   }
-  validate2649.errors = vErrors;
+  validate2659.errors = vErrors;
   return errors === 0;
 }
-var validateClientCapability = validate2650;
-var schema625 = {
+var validateClientCapability = validate2660;
+var schema627 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: [
     "client.window.read",
@@ -47202,7 +47202,7 @@ var schema625 = {
   title: "ClientCapability",
   type: "string",
 };
-function validate2650(
+function validate2660(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -47251,7 +47251,7 @@ function validate2650(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema625.enum },
+      params: { allowedValues: schema627.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -47261,11 +47261,11 @@ function validate2650(
     }
     errors++;
   }
-  validate2650.errors = vErrors;
+  validate2660.errors = vErrors;
   return errors === 0;
 }
-var validateClientClipboardWriteParams = validate2651;
-function validate2651(
+var validateClientClipboardWriteParams = validate2661;
+function validate2661(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -47336,11 +47336,11 @@ function validate2651(
     }
     errors++;
   }
-  validate2651.errors = vErrors;
+  validate2661.errors = vErrors;
   return errors === 0;
 }
-var validateClientEffectAcknowledged = validate2652;
-function validate2652(
+var validateClientEffectAcknowledged = validate2662;
+function validate2662(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -47410,11 +47410,11 @@ function validate2652(
     }
     errors++;
   }
-  validate2652.errors = vErrors;
+  validate2662.errors = vErrors;
   return errors === 0;
 }
-var validateClientEffectAction = validate2654;
-function validate2654(
+var validateClientEffectAction = validate2664;
+function validate2664(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -51479,11 +51479,11 @@ function validate2654(
       }
     }
   }
-  validate2654.errors = vErrors;
+  validate2664.errors = vErrors;
   return errors === 0;
 }
-var validateClientEffectOutcome = validate2657;
-function validate2657(
+var validateClientEffectOutcome = validate2667;
+function validate2667(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -51757,10 +51757,10 @@ function validate2657(
       }
     }
   }
-  validate2657.errors = vErrors;
+  validate2667.errors = vErrors;
   return errors === 0;
 }
-var validateClientEffectReceipt = validate2660;
+var validateClientEffectReceipt = validate2670;
 function validate1235(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -52038,7 +52038,7 @@ function validate1235(
   validate1235.errors = vErrors;
   return errors === 0;
 }
-function validate2660(
+function validate2670(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -52270,10 +52270,10 @@ function validate2660(
     }
     errors++;
   }
-  validate2660.errors = vErrors;
+  validate2670.errors = vErrors;
   return errors === 0;
 }
-var validateClientEffectRequest = validate2667;
+var validateClientEffectRequest = validate2677;
 function validate1494(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -56342,7 +56342,7 @@ function validate1494(
   validate1494.errors = vErrors;
   return errors === 0;
 }
-function validate2667(
+function validate2677(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -56623,11 +56623,11 @@ function validate2667(
     }
     errors++;
   }
-  validate2667.errors = vErrors;
+  validate2677.errors = vErrors;
   return errors === 0;
 }
-var validateClientEffectResult = validate2676;
-function validate2676(
+var validateClientEffectResult = validate2686;
+function validate2686(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59111,11 +59111,11 @@ function validate2676(
       }
     }
   }
-  validate2676.errors = vErrors;
+  validate2686.errors = vErrors;
   return errors === 0;
 }
-var validateClientFullscreenParams = validate2687;
-function validate2687(
+var validateClientFullscreenParams = validate2697;
+function validate2697(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59186,17 +59186,17 @@ function validate2687(
     }
     errors++;
   }
-  validate2687.errors = vErrors;
+  validate2697.errors = vErrors;
   return errors === 0;
 }
-var validateClientKind = validate2688;
-var schema634 = {
+var validateClientKind = validate2698;
+var schema636 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["desktop", "browser", "cli", "mcp", "node", "peer"],
   title: "ClientKind",
   type: "string",
 };
-function validate2688(
+function validate2698(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59229,7 +59229,7 @@ function validate2688(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema634.enum },
+      params: { allowedValues: schema636.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -59239,10 +59239,10 @@ function validate2688(
     }
     errors++;
   }
-  validate2688.errors = vErrors;
+  validate2698.errors = vErrors;
   return errors === 0;
 }
-var validateClientListItem = validate2689;
+var validateClientListItem = validate2699;
 var schema275 = {
   enum: [
     "client.window.read",
@@ -59630,7 +59630,7 @@ function validate974(
   validate974.errors = vErrors;
   return errors === 0;
 }
-function validate2689(
+function validate2699(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59719,10 +59719,10 @@ function validate2689(
     }
     errors++;
   }
-  validate2689.errors = vErrors;
+  validate2699.errors = vErrors;
   return errors === 0;
 }
-var validateClientListResult = validate2692;
+var validateClientListResult = validate2702;
 function validate967(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -59815,7 +59815,7 @@ function validate967(
   validate967.errors = vErrors;
   return errors === 0;
 }
-function validate2692(
+function validate2702(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -59905,10 +59905,10 @@ function validate2692(
     }
     errors++;
   }
-  validate2692.errors = vErrors;
+  validate2702.errors = vErrors;
   return errors === 0;
 }
-var validateClientReceiptSubmission = validate2694;
+var validateClientReceiptSubmission = validate2704;
 function validate1229(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -60347,7 +60347,7 @@ function validate1660(
   validate1660.errors = vErrors;
   return errors === 0;
 }
-function validate2694(
+function validate2704(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -60744,11 +60744,11 @@ function validate2694(
       }
     }
   }
-  validate2694.errors = vErrors;
+  validate2704.errors = vErrors;
   return errors === 0;
 }
-var validateClientRegisterParams = validate2509;
-function validate2509(
+var validateClientRegisterParams = validate2519;
+function validate2519(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -60869,11 +60869,11 @@ function validate2509(
     }
     errors++;
   }
-  validate2509.errors = vErrors;
+  validate2519.errors = vErrors;
   return errors === 0;
 }
-var validateClientRegistration = validate2698;
-function validate2698(
+var validateClientRegistration = validate2708;
+function validate2708(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61029,11 +61029,11 @@ function validate2698(
     }
     errors++;
   }
-  validate2698.errors = vErrors;
+  validate2708.errors = vErrors;
   return errors === 0;
 }
-var validateClientResetGeometryParams = validate2702;
-function validate2702(
+var validateClientResetGeometryParams = validate2712;
+function validate2712(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61104,11 +61104,11 @@ function validate2702(
     }
     errors++;
   }
-  validate2702.errors = vErrors;
+  validate2712.errors = vErrors;
   return errors === 0;
 }
-var validateClientSettingsObservation = validate2703;
-function validate2703(
+var validateClientSettingsObservation = validate2713;
+function validate2713(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61244,11 +61244,11 @@ function validate2703(
     }
     errors++;
   }
-  validate2703.errors = vErrors;
+  validate2713.errors = vErrors;
   return errors === 0;
 }
-var validateClientUnregisterParams = validate2707;
-function validate2707(
+var validateClientUnregisterParams = validate2717;
+function validate2717(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61349,11 +61349,11 @@ function validate2707(
     }
     errors++;
   }
-  validate2707.errors = vErrors;
+  validate2717.errors = vErrors;
   return errors === 0;
 }
-var validateClientUpdatePreparation = validate2710;
-function validate2710(
+var validateClientUpdatePreparation = validate2720;
+function validate2720(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61553,11 +61553,11 @@ function validate2710(
     }
     errors++;
   }
-  validate2710.errors = vErrors;
+  validate2720.errors = vErrors;
   return errors === 0;
 }
-var validateClientWindowSizeParams = validate2716;
-function validate2716(
+var validateClientWindowSizeParams = validate2726;
+function validate2726(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61658,11 +61658,11 @@ function validate2716(
     }
     errors++;
   }
-  validate2716.errors = vErrors;
+  validate2726.errors = vErrors;
   return errors === 0;
 }
-var validateClosedResult = validate2719;
-function validate2719(
+var validateClosedResult = validate2729;
+function validate2729(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -61732,10 +61732,10 @@ function validate2719(
     }
     errors++;
   }
-  validate2719.errors = vErrors;
+  validate2729.errors = vErrors;
   return errors === 0;
 }
-var validateCommandLibraryChange = validate2231;
+var validateCommandLibraryChange = validate2241;
 function validate917(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -62253,7 +62253,7 @@ function validate903(
   validate903.errors = vErrors;
   return errors === 0;
 }
-function validate2231(
+function validate2241(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -62998,11 +62998,11 @@ function validate2231(
       }
     }
   }
-  validate2231.errors = vErrors;
+  validate2241.errors = vErrors;
   return errors === 0;
 }
-var validateCommandLibraryFileParams = validate2229;
-function validate2229(
+var validateCommandLibraryFileParams = validate2239;
+function validate2239(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63072,11 +63072,11 @@ function validate2229(
     }
     errors++;
   }
-  validate2229.errors = vErrors;
+  validate2239.errors = vErrors;
   return errors === 0;
 }
-var validateCommandLibraryReadParams = validate2216;
-function validate2218(
+var validateCommandLibraryReadParams = validate2226;
+function validate2228(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63574,10 +63574,10 @@ function validate2218(
       }
     }
   }
-  validate2218.errors = vErrors;
+  validate2228.errors = vErrors;
   return errors === 0;
 }
-function validate2216(
+function validate2226(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -63684,7 +63684,7 @@ function validate2216(
     }
     if (data.selection !== void 0 && func0.call(data, "selection")) {
       if (
-        !validate2218(data.selection, {
+        !validate2228(data.selection, {
           instancePath: instancePath + "/selection",
           parentData: data,
           parentDataProperty: "selection",
@@ -63693,8 +63693,8 @@ function validate2216(
       ) {
         vErrors =
           vErrors === null
-            ? validate2218.errors
-            : vErrors.concat(validate2218.errors);
+            ? validate2228.errors
+            : vErrors.concat(validate2228.errors);
         errors = vErrors.length;
       }
     }
@@ -63713,10 +63713,10 @@ function validate2216(
     }
     errors++;
   }
-  validate2216.errors = vErrors;
+  validate2226.errors = vErrors;
   return errors === 0;
 }
-var validateCommandLibraryReadResult = validate2224;
+var validateCommandLibraryReadResult = validate2234;
 function validate1326(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -64289,7 +64289,7 @@ function validate1326(
   validate1326.errors = vErrors;
   return errors === 0;
 }
-function validate2224(
+function validate2234(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64390,11 +64390,11 @@ function validate2224(
     }
     errors++;
   }
-  validate2224.errors = vErrors;
+  validate2234.errors = vErrors;
   return errors === 0;
 }
-var validateCommandLibraryRevision = validate2227;
-function validate2227(
+var validateCommandLibraryRevision = validate2237;
+function validate2237(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64464,11 +64464,11 @@ function validate2227(
     }
     errors++;
   }
-  validate2227.errors = vErrors;
+  validate2237.errors = vErrors;
   return errors === 0;
 }
-var validateConfigField = validate2364;
-function validate2364(
+var validateConfigField = validate2374;
+function validate2374(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64623,11 +64623,11 @@ function validate2364(
     }
     errors++;
   }
-  validate2364.errors = vErrors;
+  validate2374.errors = vErrors;
   return errors === 0;
 }
-var validateConfigReceipt = validate2357;
-function validate2357(
+var validateConfigReceipt = validate2367;
+function validate2367(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -64907,11 +64907,11 @@ function validate2357(
     }
     errors++;
   }
-  validate2357.errors = vErrors;
+  validate2367.errors = vErrors;
   return errors === 0;
 }
-var validateConfigurationBoundary = validate2721;
-function validate2721(
+var validateConfigurationBoundary = validate2731;
+function validate2731(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65047,11 +65047,11 @@ function validate2721(
     }
     errors++;
   }
-  validate2721.errors = vErrors;
+  validate2731.errors = vErrors;
   return errors === 0;
 }
-var validateConfigureParams = validate2355;
-function validate2355(
+var validateConfigureParams = validate2365;
+function validate2365(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65121,11 +65121,11 @@ function validate2355(
     }
     errors++;
   }
-  validate2355.errors = vErrors;
+  validate2365.errors = vErrors;
   return errors === 0;
 }
-var validateContextToken = validate2725;
-function validate2725(
+var validateContextToken = validate2735;
+function validate2735(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65162,17 +65162,17 @@ function validate2725(
     }
     errors++;
   }
-  validate2725.errors = vErrors;
+  validate2735.errors = vErrors;
   return errors === 0;
 }
-var validateControlLine = validate2264;
-var schema518 = {
+var validateControlLine = validate2274;
+var schema520 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["dtr", "rts"],
   title: "ControlLine",
   type: "string",
 };
-function validate2264(
+function validate2274(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65198,7 +65198,7 @@ function validate2264(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema518.enum },
+      params: { allowedValues: schema520.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -65208,11 +65208,11 @@ function validate2264(
     }
     errors++;
   }
-  validate2264.errors = vErrors;
+  validate2274.errors = vErrors;
   return errors === 0;
 }
-var validateControlParams = validate2367;
-function validate2367(
+var validateControlParams = validate2377;
+function validate2377(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65314,11 +65314,11 @@ function validate2367(
     }
     errors++;
   }
-  validate2367.errors = vErrors;
+  validate2377.errors = vErrors;
   return errors === 0;
 }
-var validateControlReceipt = validate2369;
-function validate2369(
+var validateControlReceipt = validate2379;
+function validate2379(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65473,17 +65473,17 @@ function validate2369(
     }
     errors++;
   }
-  validate2369.errors = vErrors;
+  validate2379.errors = vErrors;
   return errors === 0;
 }
-var validateControlState = validate2263;
-var schema517 = {
+var validateControlState = validate2273;
+var schema519 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["clear", "asserting", "asserted", "clearing", "unknown"],
   title: "ControlState",
   type: "string",
 };
-function validate2263(
+function validate2273(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65515,7 +65515,7 @@ function validate2263(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema517.enum },
+      params: { allowedValues: schema519.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -65525,17 +65525,17 @@ function validate2263(
     }
     errors++;
   }
-  validate2263.errors = vErrors;
+  validate2273.errors = vErrors;
   return errors === 0;
 }
-var validateControlStatus = validate2726;
-var schema647 = {
+var validateControlStatus = validate2736;
+var schema649 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["confirmed", "failed", "unknown"],
   title: "ControlStatus",
   type: "string",
 };
-function validate2726(
+function validate2736(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65561,7 +65561,7 @@ function validate2726(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema647.enum },
+      params: { allowedValues: schema649.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -65571,11 +65571,11 @@ function validate2726(
     }
     errors++;
   }
-  validate2726.errors = vErrors;
+  validate2736.errors = vErrors;
   return errors === 0;
 }
-var validateControlTransition = validate2374;
-function validate2374(
+var validateControlTransition = validate2384;
+function validate2384(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65692,10 +65692,10 @@ function validate2374(
     }
     errors++;
   }
-  validate2374.errors = vErrors;
+  validate2384.errors = vErrors;
   return errors === 0;
 }
-var validateCredentialTxParams = validate2342;
+var validateCredentialTxParams = validate2352;
 function validate912(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -65831,7 +65831,7 @@ function validate912(
   validate912.errors = vErrors;
   return errors === 0;
 }
-function validate2342(
+function validate2352(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -65973,11 +65973,11 @@ function validate2342(
     }
     errors++;
   }
-  validate2342.errors = vErrors;
+  validate2352.errors = vErrors;
   return errors === 0;
 }
-var validateCredentialTxReceipt = validate2346;
-function validate2346(
+var validateCredentialTxReceipt = validate2356;
+function validate2356(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66185,11 +66185,11 @@ function validate2346(
     }
     errors++;
   }
-  validate2346.errors = vErrors;
+  validate2356.errors = vErrors;
   return errors === 0;
 }
-var validateCursor = validate2423;
-function validate2423(
+var validateCursor = validate2433;
+function validate2433(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66357,17 +66357,17 @@ function validate2423(
     }
     errors++;
   }
-  validate2423.errors = vErrors;
+  validate2433.errors = vErrors;
   return errors === 0;
 }
-var validateDataBits = validate2176;
-var schema488 = {
+var validateDataBits = validate2186;
+var schema490 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["5", "6", "7", "8"],
   title: "DataBits",
   type: "string",
 };
-function validate2176(
+function validate2186(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66393,7 +66393,7 @@ function validate2176(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema488.enum },
+      params: { allowedValues: schema490.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -66403,10 +66403,10 @@ function validate2176(
     }
     errors++;
   }
-  validate2176.errors = vErrors;
+  validate2186.errors = vErrors;
   return errors === 0;
 }
-var validateDelta = validate2727;
+var validateDelta = validate2737;
 function validate1203(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -66578,7 +66578,7 @@ function validate1203(
   validate1203.errors = vErrors;
   return errors === 0;
 }
-function validate2727(
+function validate2737(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66800,11 +66800,11 @@ function validate2727(
     }
     errors++;
   }
-  validate2727.errors = vErrors;
+  validate2737.errors = vErrors;
   return errors === 0;
 }
-var validateDependency = validate2733;
-function validate2733(
+var validateDependency = validate2743;
+function validate2743(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -66937,10 +66937,10 @@ function validate2733(
     }
     errors++;
   }
-  validate2733.errors = vErrors;
+  validate2743.errors = vErrors;
   return errors === 0;
 }
-var validateDerivedMemoryMetrics = validate2506;
+var validateDerivedMemoryMetrics = validate2516;
 function validate982(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -67080,7 +67080,7 @@ function validate982(
   validate982.errors = vErrors;
   return errors === 0;
 }
-function validate2506(
+function validate2516(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67181,10 +67181,10 @@ function validate2506(
     }
     errors++;
   }
-  validate2506.errors = vErrors;
+  validate2516.errors = vErrors;
   return errors === 0;
 }
-var validateDerivedProvenance = validate2736;
+var validateDerivedProvenance = validate2746;
 var schema344 = {
   enum: ["complete", "gap", "partial", "unknown", "transformed"],
   type: "string",
@@ -67488,7 +67488,7 @@ function validate1140(
   validate1140.errors = vErrors;
   return errors === 0;
 }
-function validate2736(
+function validate2746(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -67753,10 +67753,10 @@ function validate2736(
     }
     errors++;
   }
-  validate2736.errors = vErrors;
+  validate2746.errors = vErrors;
   return errors === 0;
 }
-var validateDerivedPublishParams = validate2443;
+var validateDerivedPublishParams = validate2453;
 var wrapper4 = { validate: validate893 };
 function validate893(
   data,
@@ -67949,7 +67949,7 @@ function validate893(
   validate893.errors = vErrors;
   return errors === 0;
 }
-function validate2443(
+function validate2453(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68235,11 +68235,11 @@ function validate2443(
     }
     errors++;
   }
-  validate2443.errors = vErrors;
+  validate2453.errors = vErrors;
   return errors === 0;
 }
-var validateDerivedPublishResult = validate2447;
-function validate2447(
+var validateDerivedPublishResult = validate2457;
+function validate2457(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68340,17 +68340,17 @@ function validate2447(
     }
     errors++;
   }
-  validate2447.errors = vErrors;
+  validate2457.errors = vErrors;
   return errors === 0;
 }
-var validateDerivedQuality = validate2741;
-var schema651 = {
+var validateDerivedQuality = validate2751;
+var schema653 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["complete", "gap", "partial", "unknown", "transformed"],
   title: "DerivedQuality",
   type: "string",
 };
-function validate2741(
+function validate2751(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68382,7 +68382,7 @@ function validate2741(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema651.enum },
+      params: { allowedValues: schema653.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -68392,11 +68392,11 @@ function validate2741(
     }
     errors++;
   }
-  validate2741.errors = vErrors;
+  validate2751.errors = vErrors;
   return errors === 0;
 }
-var validateDerivedReadParams = validate2450;
-function validate2450(
+var validateDerivedReadParams = validate2460;
+function validate2460(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -68564,10 +68564,10 @@ function validate2450(
     }
     errors++;
   }
-  validate2450.errors = vErrors;
+  validate2460.errors = vErrors;
   return errors === 0;
 }
-var validateDerivedReadResult = validate2455;
+var validateDerivedReadResult = validate2465;
 function validate1347(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -68971,7 +68971,7 @@ function validate1345(
   validate1345.errors = vErrors;
   return errors === 0;
 }
-function validate2455(
+function validate2465(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69192,11 +69192,11 @@ function validate2455(
     }
     errors++;
   }
-  validate2455.errors = vErrors;
+  validate2465.errors = vErrors;
   return errors === 0;
 }
-var validateDerivedSample = validate2742;
-function validate2742(
+var validateDerivedSample = validate2752;
+function validate2752(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69328,11 +69328,11 @@ function validate2742(
     }
     errors++;
   }
-  validate2742.errors = vErrors;
+  validate2752.errors = vErrors;
   return errors === 0;
 }
-var validateDeviceBindingReference = validate2319;
-function validate2319(
+var validateDeviceBindingReference = validate2329;
+function validate2329(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69433,11 +69433,11 @@ function validate2319(
     }
     errors++;
   }
-  validate2319.errors = vErrors;
+  validate2329.errors = vErrors;
   return errors === 0;
 }
-var validateDeviceDescriptor = validate2312;
-function validate2312(
+var validateDeviceDescriptor = validate2322;
+function validate2322(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69692,11 +69692,11 @@ function validate2312(
     }
     errors++;
   }
-  validate2312.errors = vErrors;
+  validate2322.errors = vErrors;
   return errors === 0;
 }
-var validateDeviceIdentityGrantParams = validate1786;
-function validate1786(
+var validateDeviceIdentityGrantParams = validate1792;
+function validate1792(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69902,11 +69902,11 @@ function validate1786(
     }
     errors++;
   }
-  validate1786.errors = vErrors;
+  validate1792.errors = vErrors;
   return errors === 0;
 }
-var validateDeviceIdentityGrantResult = validate2746;
-function validate2746(
+var validateDeviceIdentityGrantResult = validate2756;
+function validate2756(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -69976,10 +69976,10 @@ function validate2746(
     }
     errors++;
   }
-  validate2746.errors = vErrors;
+  validate2756.errors = vErrors;
   return errors === 0;
 }
-var validateDeviceList = validate2317;
+var validateDeviceList = validate2327;
 function validate1367(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -70238,7 +70238,7 @@ function validate1367(
   validate1367.errors = vErrors;
   return errors === 0;
 }
-function validate2317(
+function validate2327(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70360,11 +70360,11 @@ function validate2317(
     }
     errors++;
   }
-  validate2317.errors = vErrors;
+  validate2327.errors = vErrors;
   return errors === 0;
 }
-var validateDigest = validate2748;
-function validate2748(
+var validateDigest = validate2758;
+function validate2758(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70401,17 +70401,17 @@ function validate2748(
     }
     errors++;
   }
-  validate2748.errors = vErrors;
+  validate2758.errors = vErrors;
   return errors === 0;
 }
-var validateDirection = validate2749;
-var schema655 = {
+var validateDirection = validate2759;
+var schema657 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["rx", "tx"],
   title: "Direction",
   type: "string",
 };
-function validate2749(
+function validate2759(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70437,7 +70437,7 @@ function validate2749(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema655.enum },
+      params: { allowedValues: schema657.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -70447,11 +70447,11 @@ function validate2749(
     }
     errors++;
   }
-  validate2749.errors = vErrors;
+  validate2759.errors = vErrors;
   return errors === 0;
 }
-var validateDirectionalRange = validate2750;
-function validate2750(
+var validateDirectionalRange = validate2760;
+function validate2760(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70583,11 +70583,11 @@ function validate2750(
     }
     errors++;
   }
-  validate2750.errors = vErrors;
+  validate2760.errors = vErrors;
   return errors === 0;
 }
-var validateDocumentImportParams = validate2247;
-function validate2247(
+var validateDocumentImportParams = validate2257;
+function validate2257(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70658,11 +70658,11 @@ function validate2247(
     }
     errors++;
   }
-  validate2247.errors = vErrors;
+  validate2257.errors = vErrors;
   return errors === 0;
 }
-var validateDocumentJsonResult = validate2248;
-function validate2248(
+var validateDocumentJsonResult = validate2258;
+function validate2258(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70733,11 +70733,11 @@ function validate2248(
     }
     errors++;
   }
-  validate2248.errors = vErrors;
+  validate2258.errors = vErrors;
   return errors === 0;
 }
-var validateDrainParams = validate2405;
-function validate2405(
+var validateDrainParams = validate2415;
+function validate2415(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70807,11 +70807,11 @@ function validate2405(
     }
     errors++;
   }
-  validate2405.errors = vErrors;
+  validate2415.errors = vErrors;
   return errors === 0;
 }
-var validateDrainReceipt = validate2407;
-function validate2407(
+var validateDrainReceipt = validate2417;
+function validate2417(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70881,11 +70881,11 @@ function validate2407(
     }
     errors++;
   }
-  validate2407.errors = vErrors;
+  validate2417.errors = vErrors;
   return errors === 0;
 }
-var validateDurationMs = validate2017;
-function validate2017(
+var validateDurationMs = validate2027;
+function validate2027(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -70964,11 +70964,11 @@ function validate2017(
     }
     errors++;
   }
-  validate2017.errors = vErrors;
+  validate2027.errors = vErrors;
   return errors === 0;
 }
-var validateEmptyParams = validate2311;
-function validate2311(
+var validateEmptyParams = validate2321;
+function validate2321(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71005,11 +71005,11 @@ function validate2311(
     }
     errors++;
   }
-  validate2311.errors = vErrors;
+  validate2321.errors = vErrors;
   return errors === 0;
 }
-var validateEsptoolFlashParams = validate2754;
-function validate2754(
+var validateEsptoolFlashParams = validate2764;
+function validate2764(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71306,11 +71306,11 @@ function validate2754(
     }
     errors++;
   }
-  validate2754.errors = vErrors;
+  validate2764.errors = vErrors;
   return errors === 0;
 }
-var validateEsptoolFlashResult = validate2756;
-var schema658 = {
+var validateEsptoolFlashResult = validate2766;
+var schema660 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -71337,7 +71337,7 @@ var schema658 = {
   title: "EsptoolFlashResult",
   type: "object",
 };
-function validate2756(
+function validate2766(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71465,7 +71465,7 @@ function validate2756(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema658.properties, key0)) {
+      if (!func0.call(schema660.properties, key0)) {
         const err8 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -71802,11 +71802,11 @@ function validate2756(
     }
     errors++;
   }
-  validate2756.errors = vErrors;
+  validate2766.errors = vErrors;
   return errors === 0;
 }
-var validateEventTime = validate2759;
-function validate2759(
+var validateEventTime = validate2769;
+function validate2769(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -71997,17 +71997,17 @@ function validate2759(
     }
     errors++;
   }
-  validate2759.errors = vErrors;
+  validate2769.errors = vErrors;
   return errors === 0;
 }
-var validateExecutionLocation = validate2765;
-var schema660 = {
+var validateExecutionLocation = validate2775;
+var schema662 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["resource_host", "client"],
   title: "ExecutionLocation",
   type: "string",
 };
-function validate2765(
+function validate2775(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72033,7 +72033,7 @@ function validate2765(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema660.enum },
+      params: { allowedValues: schema662.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -72043,17 +72043,17 @@ function validate2765(
     }
     errors++;
   }
-  validate2765.errors = vErrors;
+  validate2775.errors = vErrors;
   return errors === 0;
 }
-var validateExecutionMode = validate2766;
-var schema661 = {
+var validateExecutionMode = validate2776;
+var schema663 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["interactive", "independent"],
   title: "ExecutionMode",
   type: "string",
 };
-function validate2766(
+function validate2776(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72079,7 +72079,7 @@ function validate2766(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema661.enum },
+      params: { allowedValues: schema663.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -72089,10 +72089,10 @@ function validate2766(
     }
     errors++;
   }
-  validate2766.errors = vErrors;
+  validate2776.errors = vErrors;
   return errors === 0;
 }
-var validateExperimentExportParams = validate2249;
+var validateExperimentExportParams = validate2259;
 function validate942(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -72237,7 +72237,7 @@ function validate942(
   validate942.errors = vErrors;
   return errors === 0;
 }
-function validate2249(
+function validate2259(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -72523,10 +72523,10 @@ function validate2249(
     }
     errors++;
   }
-  validate2249.errors = vErrors;
+  validate2259.errors = vErrors;
   return errors === 0;
 }
-var validateExperimentInspection = validate2767;
+var validateExperimentInspection = validate2777;
 function validate944(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -73267,7 +73267,7 @@ function validate961(
   validate961.errors = vErrors;
   return errors === 0;
 }
-function validate2767(
+function validate2777(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -73449,11 +73449,11 @@ function validate2767(
     }
     errors++;
   }
-  validate2767.errors = vErrors;
+  validate2777.errors = vErrors;
   return errors === 0;
 }
-var validateExperimentPackage = validate2255;
-function validate2255(
+var validateExperimentPackage = validate2265;
+function validate2265(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -73766,17 +73766,17 @@ function validate2255(
     }
     errors++;
   }
-  validate2255.errors = vErrors;
+  validate2265.errors = vErrors;
   return errors === 0;
 }
-var validateExplicitLeaseKind = validate2269;
-var schema523 = {
+var validateExplicitLeaseKind = validate2279;
+var schema525 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["transaction", "exclusive", "file_protocol"],
   title: "ExplicitLeaseKind",
   type: "string",
 };
-function validate2269(
+function validate2279(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -73806,7 +73806,7 @@ function validate2269(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema523.enum },
+      params: { allowedValues: schema525.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -73816,11 +73816,11 @@ function validate2269(
     }
     errors++;
   }
-  validate2269.errors = vErrors;
+  validate2279.errors = vErrors;
   return errors === 0;
 }
-var validateFavoritesSaveParams = validate2771;
-function validate2771(
+var validateFavoritesSaveParams = validate2781;
+function validate2781(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -73910,17 +73910,17 @@ function validate2771(
     }
     errors++;
   }
-  validate2771.errors = vErrors;
+  validate2781.errors = vErrors;
   return errors === 0;
 }
-var validateFieldStatus = validate2773;
-var schema664 = {
+var validateFieldStatus = validate2783;
+var schema666 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["applied", "rejected", "unknown"],
   title: "FieldStatus",
   type: "string",
 };
-function validate2773(
+function validate2783(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -73946,7 +73946,7 @@ function validate2773(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema664.enum },
+      params: { allowedValues: schema666.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -73956,11 +73956,11 @@ function validate2773(
     }
     errors++;
   }
-  validate2773.errors = vErrors;
+  validate2783.errors = vErrors;
   return errors === 0;
 }
-var validateFileMetadata = validate2774;
-function validate2774(
+var validateFileMetadata = validate2784;
+function validate2784(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -74128,11 +74128,11 @@ function validate2774(
     }
     errors++;
   }
-  validate2774.errors = vErrors;
+  validate2784.errors = vErrors;
   return errors === 0;
 }
-var validateFileMetadataParams = validate2779;
-function validate2779(
+var validateFileMetadataParams = validate2789;
+function validate2789(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -74202,11 +74202,11 @@ function validate2779(
     }
     errors++;
   }
-  validate2779.errors = vErrors;
+  validate2789.errors = vErrors;
   return errors === 0;
 }
-var validateFileReadParams = validate2781;
-function validate2781(
+var validateFileReadParams = validate2791;
+function validate2791(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -74338,11 +74338,11 @@ function validate2781(
     }
     errors++;
   }
-  validate2781.errors = vErrors;
+  validate2791.errors = vErrors;
   return errors === 0;
 }
-var validateFileReadResult = validate2785;
-function validate2785(
+var validateFileReadResult = validate2795;
+function validate2795(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -74607,11 +74607,11 @@ function validate2785(
     }
     errors++;
   }
-  validate2785.errors = vErrors;
+  validate2795.errors = vErrors;
   return errors === 0;
 }
-var validateFileTransferParams = validate2792;
-function validate2792(
+var validateFileTransferParams = validate2802;
+function validate2802(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -74860,11 +74860,11 @@ function validate2792(
     }
     errors++;
   }
-  validate2792.errors = vErrors;
+  validate2802.errors = vErrors;
   return errors === 0;
 }
-var validateFileTransferReadProgress = validate2800;
-function validate2800(
+var validateFileTransferReadProgress = validate2810;
+function validate2810(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -74950,11 +74950,11 @@ function validate2800(
     }
     errors++;
   }
-  validate2800.errors = vErrors;
+  validate2810.errors = vErrors;
   return errors === 0;
 }
-var validateFileTransferReadProgressParams = validate2803;
-function validate2803(
+var validateFileTransferReadProgressParams = validate2813;
+function validate2813(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75024,10 +75024,10 @@ function validate2803(
     }
     errors++;
   }
-  validate2803.errors = vErrors;
+  validate2813.errors = vErrors;
   return errors === 0;
 }
-var validateFileTransferReceipt = validate2805;
+var validateFileTransferReceipt = validate2815;
 function validate1137(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -75167,7 +75167,7 @@ function validate1137(
   validate1137.errors = vErrors;
   return errors === 0;
 }
-function validate2805(
+function validate2815(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75308,11 +75308,11 @@ function validate2805(
     }
     errors++;
   }
-  validate2805.errors = vErrors;
+  validate2815.errors = vErrors;
   return errors === 0;
 }
-var validateFileTransferReceiptsParams = validate2809;
-function validate2809(
+var validateFileTransferReceiptsParams = validate2819;
+function validate2819(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75480,10 +75480,10 @@ function validate2809(
     }
     errors++;
   }
-  validate2809.errors = vErrors;
+  validate2819.errors = vErrors;
   return errors === 0;
 }
-var validateFileTransferReceiptsResult = validate2814;
+var validateFileTransferReceiptsResult = validate2824;
 function validate1191(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -75628,7 +75628,7 @@ function validate1191(
   validate1191.errors = vErrors;
   return errors === 0;
 }
-function validate2814(
+function validate2824(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -75882,11 +75882,11 @@ function validate2814(
     }
     errors++;
   }
-  validate2814.errors = vErrors;
+  validate2824.errors = vErrors;
   return errors === 0;
 }
-var validateFileTransferResult = validate2819;
-function validate2819(
+var validateFileTransferResult = validate2829;
+function validate2829(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76093,17 +76093,17 @@ function validate2819(
     }
     errors++;
   }
-  validate2819.errors = vErrors;
+  validate2829.errors = vErrors;
   return errors === 0;
 }
-var validateFlowControl = validate2179;
-var schema491 = {
+var validateFlowControl = validate2189;
+var schema493 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["none", "rtsCts", "xonXoff", "dsrDtr"],
   title: "FlowControl",
   type: "string",
 };
-function validate2179(
+function validate2189(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76134,7 +76134,7 @@ function validate2179(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema491.enum },
+      params: { allowedValues: schema493.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -76144,17 +76144,17 @@ function validate2179(
     }
     errors++;
   }
-  validate2179.errors = vErrors;
+  validate2189.errors = vErrors;
   return errors === 0;
 }
-var validateFont = validate2824;
-var schema676 = {
+var validateFont = validate2834;
+var schema678 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["geist", "system", "serif", "mono"],
   title: "Font",
   type: "string",
 };
-function validate2824(
+function validate2834(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76185,7 +76185,7 @@ function validate2824(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema676.enum },
+      params: { allowedValues: schema678.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -76195,17 +76195,17 @@ function validate2824(
     }
     errors++;
   }
-  validate2824.errors = vErrors;
+  validate2834.errors = vErrors;
   return errors === 0;
 }
-var validateFontSize = validate2825;
-var schema677 = {
+var validateFontSize = validate2835;
+var schema679 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["sm", "md", "lg"],
   title: "FontSize",
   type: "string",
 };
-function validate2825(
+function validate2835(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76231,7 +76231,7 @@ function validate2825(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema677.enum },
+      params: { allowedValues: schema679.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -76241,11 +76241,11 @@ function validate2825(
     }
     errors++;
   }
-  validate2825.errors = vErrors;
+  validate2835.errors = vErrors;
   return errors === 0;
 }
-var validateHostError = validate2826;
-function validate2826(
+var validateHostError = validate2836;
+function validate2836(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76457,11 +76457,11 @@ function validate2826(
     }
     errors++;
   }
-  validate2826.errors = vErrors;
+  validate2836.errors = vErrors;
   return errors === 0;
 }
-var validateHostMetrics = validate2494;
-var schema582 = {
+var validateHostMetrics = validate2504;
+var schema584 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   description:
@@ -76785,7 +76785,7 @@ function validate993(
   validate993.errors = vErrors;
   return errors === 0;
 }
-function validate2494(
+function validate2504(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -76928,7 +76928,7 @@ function validate2494(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema582.properties, key0)) {
+      if (!func0.call(schema584.properties, key0)) {
         const err9 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -77135,11 +77135,11 @@ function validate2494(
     }
     errors++;
   }
-  validate2494.errors = vErrors;
+  validate2504.errors = vErrors;
   return errors === 0;
 }
-var validateHostMetricsParams = validate2830;
-function validate2830(
+var validateHostMetricsParams = validate2840;
+function validate2840(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -77176,11 +77176,11 @@ function validate2830(
     }
     errors++;
   }
-  validate2830.errors = vErrors;
+  validate2840.errors = vErrors;
   return errors === 0;
 }
-var validateHttpControlEntry = validate2831;
-function validate2831(
+var validateHttpControlEntry = validate2841;
+function validate2841(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -77313,10 +77313,10 @@ function validate2831(
     }
     errors++;
   }
-  validate2831.errors = vErrors;
+  validate2841.errors = vErrors;
   return errors === 0;
 }
-var validateHttpControlRequest = validate1988;
+var validateHttpControlRequest = validate1997;
 var schema403 = { enum: ["readOnly", "operate"], type: "string" };
 function validate1595(
   data,
@@ -81820,6 +81820,210 @@ function validate1696(
   let vErrors = null;
   let errors = 0;
   if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.requestId === void 0 || !func0.call(data, "requestId")) {
+      const err0 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "requestId" },
+        message: "must have required property 'requestId'",
+      };
+      if (vErrors === null) {
+        vErrors = [err0];
+      } else {
+        vErrors.push(err0);
+      }
+      errors++;
+    }
+    if (data.hostId === void 0 || !func0.call(data, "hostId")) {
+      const err1 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "hostId" },
+        message: "must have required property 'hostId'",
+      };
+      if (vErrors === null) {
+        vErrors = [err1];
+      } else {
+        vErrors.push(err1);
+      }
+      errors++;
+    }
+    if (data.instanceEpoch === void 0 || !func0.call(data, "instanceEpoch")) {
+      const err2 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "instanceEpoch" },
+        message: "must have required property 'instanceEpoch'",
+      };
+      if (vErrors === null) {
+        vErrors = [err2];
+      } else {
+        vErrors.push(err2);
+      }
+      errors++;
+    }
+    if (data.name === void 0 || !func0.call(data, "name")) {
+      const err3 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "name" },
+        message: "must have required property 'name'",
+      };
+      if (vErrors === null) {
+        vErrors = [err3];
+      } else {
+        vErrors.push(err3);
+      }
+      errors++;
+    }
+    if (data.hex === void 0 || !func0.call(data, "hex")) {
+      const err4 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "hex" },
+        message: "must have required property 'hex'",
+      };
+      if (vErrors === null) {
+        vErrors = [err4];
+      } else {
+        vErrors.push(err4);
+      }
+      errors++;
+    }
+    for (const key0 of Object.keys(data)) {
+      if (!(
+        key0 === "hex" ||
+        key0 === "hostId" ||
+        key0 === "instanceEpoch" ||
+        key0 === "name" ||
+        key0 === "requestId"
+      )) {
+        const err5 = {
+          instancePath,
+          schemaPath: "#/additionalProperties",
+          keyword: "additionalProperties",
+          params: { additionalProperty: key0 },
+          message: "must NOT have additional properties",
+        };
+        if (vErrors === null) {
+          vErrors = [err5];
+        } else {
+          vErrors.push(err5);
+        }
+        errors++;
+      }
+    }
+    if (data.hex !== void 0 && func0.call(data, "hex")) {
+      if (typeof data.hex !== "string") {
+        const err6 = {
+          instancePath: instancePath + "/hex",
+          schemaPath: "#/properties/hex/type",
+          keyword: "type",
+          params: { type: "string" },
+          message: "must be string",
+        };
+        if (vErrors === null) {
+          vErrors = [err6];
+        } else {
+          vErrors.push(err6);
+        }
+        errors++;
+      }
+    }
+    if (data.hostId !== void 0 && func0.call(data, "hostId")) {
+      if (
+        !validate28(data.hostId, {
+          instancePath: instancePath + "/hostId",
+          parentData: data,
+          parentDataProperty: "hostId",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate28.errors
+            : vErrors.concat(validate28.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.instanceEpoch !== void 0 && func0.call(data, "instanceEpoch")) {
+      if (
+        !validate32(data.instanceEpoch, {
+          instancePath: instancePath + "/instanceEpoch",
+          parentData: data,
+          parentDataProperty: "instanceEpoch",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate32.errors
+            : vErrors.concat(validate32.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.name !== void 0 && func0.call(data, "name")) {
+      if (
+        !validate28(data.name, {
+          instancePath: instancePath + "/name",
+          parentData: data,
+          parentDataProperty: "name",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate28.errors
+            : vErrors.concat(validate28.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.requestId !== void 0 && func0.call(data, "requestId")) {
+      if (
+        !validate869(data.requestId, {
+          instancePath: instancePath + "/requestId",
+          parentData: data,
+          parentDataProperty: "requestId",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate869.errors
+            : vErrors.concat(validate869.errors);
+        errors = vErrors.length;
+      }
+    }
+  } else {
+    const err7 = {
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      params: { type: "object" },
+      message: "must be object",
+    };
+    if (vErrors === null) {
+      vErrors = [err7];
+    } else {
+      vErrors.push(err7);
+    }
+    errors++;
+  }
+  validate1696.errors = vErrors;
+  return errors === 0;
+}
+function validate1702(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
     if (data.clientId === void 0 || !func0.call(data, "clientId")) {
       const err0 = {
         instancePath,
@@ -82007,10 +82211,10 @@ function validate1696(
     }
     errors++;
   }
-  validate1696.errors = vErrors;
+  validate1702.errors = vErrors;
   return errors === 0;
 }
-function validate1706(
+function validate1712(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -82727,10 +82931,10 @@ function validate1706(
       }
     }
   }
-  validate1706.errors = vErrors;
+  validate1712.errors = vErrors;
   return errors === 0;
 }
-function validate1705(
+function validate1711(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -82877,7 +83081,7 @@ function validate1705(
     }
     if (data.command !== void 0 && func0.call(data, "command")) {
       if (
-        !validate1706(data.command, {
+        !validate1712(data.command, {
           instancePath: instancePath + "/command",
           parentData: data,
           parentDataProperty: "command",
@@ -82886,8 +83090,8 @@ function validate1705(
       ) {
         vErrors =
           vErrors === null
-            ? validate1706.errors
-            : vErrors.concat(validate1706.errors);
+            ? validate1712.errors
+            : vErrors.concat(validate1712.errors);
         errors = vErrors.length;
       }
     }
@@ -82973,10 +83177,10 @@ function validate1705(
       }
     }
   }
-  validate1705.errors = vErrors;
+  validate1711.errors = vErrors;
   return errors === 0;
 }
-function validate1702(
+function validate1708(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83115,7 +83319,7 @@ function validate1702(
     }
     if (data.intent !== void 0 && func0.call(data, "intent")) {
       if (
-        !validate1705(data.intent, {
+        !validate1711(data.intent, {
           instancePath: instancePath + "/intent",
           parentData: data,
           parentDataProperty: "intent",
@@ -83124,8 +83328,8 @@ function validate1702(
       ) {
         vErrors =
           vErrors === null
-            ? validate1705.errors
-            : vErrors.concat(validate1705.errors);
+            ? validate1711.errors
+            : vErrors.concat(validate1711.errors);
         errors = vErrors.length;
       }
     }
@@ -83176,10 +83380,10 @@ function validate1702(
     }
     errors++;
   }
-  validate1702.errors = vErrors;
+  validate1708.errors = vErrors;
   return errors === 0;
 }
-var schema427 = {
+var schema428 = {
   additionalProperties: false,
   properties: {
     actionId: { $ref: "#/definitions/shared/definitions/Id" },
@@ -83218,7 +83422,7 @@ var schema427 = {
   ],
   type: "object",
 };
-function validate1717(
+function validate1723(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -83397,7 +83601,7 @@ function validate1717(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema427.properties, key0)) {
+      if (!func0.call(schema428.properties, key0)) {
         const err11 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -83667,10 +83871,10 @@ function validate1717(
     }
     errors++;
   }
-  validate1717.errors = vErrors;
+  validate1723.errors = vErrors;
   return errors === 0;
 }
-function validate1989(
+function validate1998(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -85393,17 +85597,14 @@ function validate1989(
                                 }
                                 errors++;
                               }
-                              if (
-                                "credential.runSequenceConfirmed" !== data26
-                              ) {
+                              if ("credential.saveLocal" !== data26) {
                                 const err82 = {
                                   instancePath: instancePath + "/method",
                                   schemaPath:
                                     "#/oneOf/13/properties/method/const",
                                   keyword: "const",
                                   params: {
-                                    allowedValue:
-                                      "credential.runSequenceConfirmed",
+                                    allowedValue: "credential.saveLocal",
                                   },
                                   message: "must be equal to constant",
                                 };
@@ -85544,13 +85745,18 @@ function validate1989(
                                   }
                                   errors++;
                                 }
-                                if ("script.debug" !== data28) {
+                                if (
+                                  "credential.runSequenceConfirmed" !== data28
+                                ) {
                                   const err88 = {
                                     instancePath: instancePath + "/method",
                                     schemaPath:
                                       "#/oneOf/14/properties/method/const",
                                     keyword: "const",
-                                    params: { allowedValue: "script.debug" },
+                                    params: {
+                                      allowedValue:
+                                        "credential.runSequenceConfirmed",
+                                    },
                                     message: "must be equal to constant",
                                   };
                                   if (vErrors === null) {
@@ -85690,15 +85896,13 @@ function validate1989(
                                     }
                                     errors++;
                                   }
-                                  if ("action.invokeChild" !== data30) {
+                                  if ("script.debug" !== data30) {
                                     const err94 = {
                                       instancePath: instancePath + "/method",
                                       schemaPath:
                                         "#/oneOf/15/properties/method/const",
                                       keyword: "const",
-                                      params: {
-                                        allowedValue: "action.invokeChild",
-                                      },
+                                      params: { allowedValue: "script.debug" },
                                       message: "must be equal to constant",
                                     };
                                     if (vErrors === null) {
@@ -85714,7 +85918,7 @@ function validate1989(
                                   func0.call(data, "params")
                                 ) {
                                   if (
-                                    !validate1717(data.params, {
+                                    !validate1708(data.params, {
                                       instancePath: instancePath + "/params",
                                       parentData: data,
                                       parentDataProperty: "params",
@@ -85723,8 +85927,8 @@ function validate1989(
                                   ) {
                                     vErrors =
                                       vErrors === null
-                                        ? validate1717.errors
-                                        : vErrors.concat(validate1717.errors);
+                                        ? validate1708.errors
+                                        : vErrors.concat(validate1708.errors);
                                     errors = vErrors.length;
                                   }
                                 }
@@ -85838,14 +86042,14 @@ function validate1989(
                                       }
                                       errors++;
                                     }
-                                    if ("operation.get" !== data32) {
+                                    if ("action.invokeChild" !== data32) {
                                       const err100 = {
                                         instancePath: instancePath + "/method",
                                         schemaPath:
                                           "#/oneOf/16/properties/method/const",
                                         keyword: "const",
                                         params: {
-                                          allowedValue: "operation.get",
+                                          allowedValue: "action.invokeChild",
                                         },
                                         message: "must be equal to constant",
                                       };
@@ -85862,7 +86066,7 @@ function validate1989(
                                     func0.call(data, "params")
                                   ) {
                                     if (
-                                      !validate1669(data.params, {
+                                      !validate1723(data.params, {
                                         instancePath: instancePath + "/params",
                                         parentData: data,
                                         parentDataProperty: "params",
@@ -85871,8 +86075,8 @@ function validate1989(
                                     ) {
                                       vErrors =
                                         vErrors === null
-                                          ? validate1669.errors
-                                          : vErrors.concat(validate1669.errors);
+                                          ? validate1723.errors
+                                          : vErrors.concat(validate1723.errors);
                                       errors = vErrors.length;
                                     }
                                   }
@@ -85987,7 +86191,7 @@ function validate1989(
                                         }
                                         errors++;
                                       }
-                                      if ("operation.cancel" !== data34) {
+                                      if ("operation.get" !== data34) {
                                         const err106 = {
                                           instancePath:
                                             instancePath + "/method",
@@ -85995,7 +86199,7 @@ function validate1989(
                                             "#/oneOf/17/properties/method/const",
                                           keyword: "const",
                                           params: {
-                                            allowedValue: "operation.cancel",
+                                            allowedValue: "operation.get",
                                           },
                                           message: "must be equal to constant",
                                         };
@@ -86012,7 +86216,7 @@ function validate1989(
                                       func0.call(data, "params")
                                     ) {
                                       if (
-                                        !validate1605(data.params, {
+                                        !validate1669(data.params, {
                                           instancePath:
                                             instancePath + "/params",
                                           parentData: data,
@@ -86022,9 +86226,9 @@ function validate1989(
                                       ) {
                                         vErrors =
                                           vErrors === null
-                                            ? validate1605.errors
+                                            ? validate1669.errors
                                             : vErrors.concat(
-                                                validate1605.errors,
+                                                validate1669.errors,
                                               );
                                         errors = vErrors.length;
                                       }
@@ -86143,7 +86347,7 @@ function validate1989(
                                           }
                                           errors++;
                                         }
-                                        if ("state.snapshot" !== data36) {
+                                        if ("operation.cancel" !== data36) {
                                           const err112 = {
                                             instancePath:
                                               instancePath + "/method",
@@ -86151,7 +86355,7 @@ function validate1989(
                                               "#/oneOf/18/properties/method/const",
                                             keyword: "const",
                                             params: {
-                                              allowedValue: "state.snapshot",
+                                              allowedValue: "operation.cancel",
                                             },
                                             message:
                                               "must be equal to constant",
@@ -86169,7 +86373,7 @@ function validate1989(
                                         func0.call(data, "params")
                                       ) {
                                         if (
-                                          !validate1669(data.params, {
+                                          !validate1605(data.params, {
                                             instancePath:
                                               instancePath + "/params",
                                             parentData: data,
@@ -86179,9 +86383,9 @@ function validate1989(
                                         ) {
                                           vErrors =
                                             vErrors === null
-                                              ? validate1669.errors
+                                              ? validate1605.errors
                                               : vErrors.concat(
-                                                  validate1669.errors,
+                                                  validate1605.errors,
                                                 );
                                           errors = vErrors.length;
                                         }
@@ -86304,7 +86508,7 @@ function validate1989(
                                             }
                                             errors++;
                                           }
-                                          if ("state.subscribe" !== data38) {
+                                          if ("state.snapshot" !== data38) {
                                             const err118 = {
                                               instancePath:
                                                 instancePath + "/method",
@@ -86312,7 +86516,7 @@ function validate1989(
                                                 "#/oneOf/19/properties/method/const",
                                               keyword: "const",
                                               params: {
-                                                allowedValue: "state.subscribe",
+                                                allowedValue: "state.snapshot",
                                               },
                                               message:
                                                 "must be equal to constant",
@@ -86467,9 +86671,7 @@ function validate1989(
                                               }
                                               errors++;
                                             }
-                                            if (
-                                              "subscription.close" !== data40
-                                            ) {
+                                            if ("state.subscribe" !== data40) {
                                               const err124 = {
                                                 instancePath:
                                                   instancePath + "/method",
@@ -86478,7 +86680,7 @@ function validate1989(
                                                 keyword: "const",
                                                 params: {
                                                   allowedValue:
-                                                    "subscription.close",
+                                                    "state.subscribe",
                                                 },
                                                 message:
                                                   "must be equal to constant",
@@ -86636,7 +86838,9 @@ function validate1989(
                                                 }
                                                 errors++;
                                               }
-                                              if ("object.read" !== data42) {
+                                              if (
+                                                "subscription.close" !== data42
+                                              ) {
                                                 const err130 = {
                                                   instancePath:
                                                     instancePath + "/method",
@@ -86644,7 +86848,8 @@ function validate1989(
                                                     "#/oneOf/21/properties/method/const",
                                                   keyword: "const",
                                                   params: {
-                                                    allowedValue: "object.read",
+                                                    allowedValue:
+                                                      "subscription.close",
                                                   },
                                                   message:
                                                     "must be equal to constant",
@@ -86804,7 +87009,7 @@ function validate1989(
                                                   }
                                                   errors++;
                                                 }
-                                                if ("stream.read" !== data44) {
+                                                if ("object.read" !== data44) {
                                                   const err136 = {
                                                     instancePath:
                                                       instancePath + "/method",
@@ -86813,7 +87018,7 @@ function validate1989(
                                                     keyword: "const",
                                                     params: {
                                                       allowedValue:
-                                                        "stream.read",
+                                                        "object.read",
                                                     },
                                                     message:
                                                       "must be equal to constant",
@@ -86979,8 +87184,7 @@ function validate1989(
                                                     errors++;
                                                   }
                                                   if (
-                                                    "stream.subscribe" !==
-                                                    data46
+                                                    "stream.read" !== data46
                                                   ) {
                                                     const err142 = {
                                                       instancePath:
@@ -86991,7 +87195,7 @@ function validate1989(
                                                       keyword: "const",
                                                       params: {
                                                         allowedValue:
-                                                          "stream.subscribe",
+                                                          "stream.read",
                                                       },
                                                       message:
                                                         "must be equal to constant",
@@ -87161,7 +87365,8 @@ function validate1989(
                                                       errors++;
                                                     }
                                                     if (
-                                                      "stream.credit" !== data48
+                                                      "stream.subscribe" !==
+                                                      data48
                                                     ) {
                                                       const err148 = {
                                                         instancePath:
@@ -87172,7 +87377,7 @@ function validate1989(
                                                         keyword: "const",
                                                         params: {
                                                           allowedValue:
-                                                            "stream.credit",
+                                                            "stream.subscribe",
                                                         },
                                                         message:
                                                           "must be equal to constant",
@@ -87238,6 +87443,203 @@ function validate1989(
                                                     valid0 = true;
                                                     passing0 = 24;
                                                   }
+                                                  const _errs151 = errors;
+                                                  if (
+                                                    data &&
+                                                    typeof data == "object" &&
+                                                    !Array.isArray(data)
+                                                  ) {
+                                                    if (
+                                                      data.method === void 0 ||
+                                                      !func0.call(
+                                                        data,
+                                                        "method",
+                                                      )
+                                                    ) {
+                                                      const err150 = {
+                                                        instancePath,
+                                                        schemaPath:
+                                                          "#/oneOf/25/required",
+                                                        keyword: "required",
+                                                        params: {
+                                                          missingProperty:
+                                                            "method",
+                                                        },
+                                                        message:
+                                                          "must have required property 'method'",
+                                                      };
+                                                      if (vErrors === null) {
+                                                        vErrors = [err150];
+                                                      } else {
+                                                        vErrors.push(err150);
+                                                      }
+                                                      errors++;
+                                                    }
+                                                    if (
+                                                      data.params === void 0 ||
+                                                      !func0.call(
+                                                        data,
+                                                        "params",
+                                                      )
+                                                    ) {
+                                                      const err151 = {
+                                                        instancePath,
+                                                        schemaPath:
+                                                          "#/oneOf/25/required",
+                                                        keyword: "required",
+                                                        params: {
+                                                          missingProperty:
+                                                            "params",
+                                                        },
+                                                        message:
+                                                          "must have required property 'params'",
+                                                      };
+                                                      if (vErrors === null) {
+                                                        vErrors = [err151];
+                                                      } else {
+                                                        vErrors.push(err151);
+                                                      }
+                                                      errors++;
+                                                    }
+                                                    for (const key25 of Object.keys(
+                                                      data,
+                                                    )) {
+                                                      if (!(
+                                                        key25 === "method" ||
+                                                        key25 === "params"
+                                                      )) {
+                                                        const err152 = {
+                                                          instancePath,
+                                                          schemaPath:
+                                                            "#/oneOf/25/additionalProperties",
+                                                          keyword:
+                                                            "additionalProperties",
+                                                          params: {
+                                                            additionalProperty:
+                                                              key25,
+                                                          },
+                                                          message:
+                                                            "must NOT have additional properties",
+                                                        };
+                                                        if (vErrors === null) {
+                                                          vErrors = [err152];
+                                                        } else {
+                                                          vErrors.push(err152);
+                                                        }
+                                                        errors++;
+                                                      }
+                                                    }
+                                                    if (
+                                                      data.method !== void 0 &&
+                                                      func0.call(data, "method")
+                                                    ) {
+                                                      let data50 = data.method;
+                                                      if (
+                                                        typeof data50 !==
+                                                        "string"
+                                                      ) {
+                                                        const err153 = {
+                                                          instancePath:
+                                                            instancePath +
+                                                            "/method",
+                                                          schemaPath:
+                                                            "#/oneOf/25/properties/method/type",
+                                                          keyword: "type",
+                                                          params: {
+                                                            type: "string",
+                                                          },
+                                                          message:
+                                                            "must be string",
+                                                        };
+                                                        if (vErrors === null) {
+                                                          vErrors = [err153];
+                                                        } else {
+                                                          vErrors.push(err153);
+                                                        }
+                                                        errors++;
+                                                      }
+                                                      if (
+                                                        "stream.credit" !==
+                                                        data50
+                                                      ) {
+                                                        const err154 = {
+                                                          instancePath:
+                                                            instancePath +
+                                                            "/method",
+                                                          schemaPath:
+                                                            "#/oneOf/25/properties/method/const",
+                                                          keyword: "const",
+                                                          params: {
+                                                            allowedValue:
+                                                              "stream.credit",
+                                                          },
+                                                          message:
+                                                            "must be equal to constant",
+                                                        };
+                                                        if (vErrors === null) {
+                                                          vErrors = [err154];
+                                                        } else {
+                                                          vErrors.push(err154);
+                                                        }
+                                                        errors++;
+                                                      }
+                                                    }
+                                                    if (
+                                                      data.params !== void 0 &&
+                                                      func0.call(data, "params")
+                                                    ) {
+                                                      if (
+                                                        !validate1669(
+                                                          data.params,
+                                                          {
+                                                            instancePath:
+                                                              instancePath +
+                                                              "/params",
+                                                            parentData: data,
+                                                            parentDataProperty:
+                                                              "params",
+                                                            rootData,
+                                                          },
+                                                        )
+                                                      ) {
+                                                        vErrors =
+                                                          vErrors === null
+                                                            ? validate1669.errors
+                                                            : vErrors.concat(
+                                                                validate1669.errors,
+                                                              );
+                                                        errors = vErrors.length;
+                                                      }
+                                                    }
+                                                  } else {
+                                                    const err155 = {
+                                                      instancePath,
+                                                      schemaPath:
+                                                        "#/oneOf/25/type",
+                                                      keyword: "type",
+                                                      params: {
+                                                        type: "object",
+                                                      },
+                                                      message: "must be object",
+                                                    };
+                                                    if (vErrors === null) {
+                                                      vErrors = [err155];
+                                                    } else {
+                                                      vErrors.push(err155);
+                                                    }
+                                                    errors++;
+                                                  }
+                                                  var _valid0 =
+                                                    _errs151 === errors;
+                                                  if (_valid0 && valid0) {
+                                                    valid0 = false;
+                                                    passing0 = [passing0, 25];
+                                                  } else {
+                                                    if (_valid0) {
+                                                      valid0 = true;
+                                                      passing0 = 25;
+                                                    }
+                                                  }
                                                 }
                                               }
                                             }
@@ -87263,7 +87665,7 @@ function validate1989(
     }
   }
   if (!valid0) {
-    const err150 = {
+    const err156 = {
       instancePath,
       schemaPath: "#/oneOf",
       keyword: "oneOf",
@@ -87271,9 +87673,9 @@ function validate1989(
       message: "must match exactly one schema in oneOf",
     };
     if (vErrors === null) {
-      vErrors = [err150];
+      vErrors = [err156];
     } else {
-      vErrors.push(err150);
+      vErrors.push(err156);
     }
     errors++;
   } else {
@@ -87286,10 +87688,10 @@ function validate1989(
       }
     }
   }
-  validate1989.errors = vErrors;
+  validate1998.errors = vErrors;
   return errors === 0;
 }
-function validate1988(
+function validate1997(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87345,7 +87747,7 @@ function validate1988(
     }
     if (data.request !== void 0 && func0.call(data, "request")) {
       if (
-        !validate1989(data.request, {
+        !validate1998(data.request, {
           instancePath: instancePath + "/request",
           parentData: data,
           parentDataProperty: "request",
@@ -87354,8 +87756,8 @@ function validate1988(
       ) {
         vErrors =
           vErrors === null
-            ? validate1989.errors
-            : vErrors.concat(validate1989.errors);
+            ? validate1998.errors
+            : vErrors.concat(validate1998.errors);
         errors = vErrors.length;
       }
     }
@@ -87390,11 +87792,11 @@ function validate1988(
     }
     errors++;
   }
-  validate1988.errors = vErrors;
+  validate1997.errors = vErrors;
   return errors === 0;
 }
-var validateId = validate2834;
-function validate2834(
+var validateId = validate2844;
+function validate2844(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87431,17 +87833,17 @@ function validate2834(
     }
     errors++;
   }
-  validate2834.errors = vErrors;
+  validate2844.errors = vErrors;
   return errors === 0;
 }
-var validateIpcChannel = validate2125;
-var schema481 = {
+var validateIpcChannel = validate2135;
+var schema483 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["control", "raw", "state"],
   title: "IpcChannel",
   type: "string",
 };
-function validate2125(
+function validate2135(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87467,7 +87869,7 @@ function validate2125(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema481.enum },
+      params: { allowedValues: schema483.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -87477,11 +87879,11 @@ function validate2125(
     }
     errors++;
   }
-  validate2125.errors = vErrors;
+  validate2135.errors = vErrors;
   return errors === 0;
 }
-var validateIpcMessage = validate2062;
-function validate2063(
+var validateIpcMessage = validate2072;
+function validate2073(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87762,10 +88164,10 @@ function validate2063(
     }
     errors++;
   }
-  validate2063.errors = vErrors;
+  validate2073.errors = vErrors;
   return errors === 0;
 }
-function validate2087(
+function validate2097(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -87867,10 +88269,10 @@ function validate2087(
     }
     errors++;
   }
-  validate2087.errors = vErrors;
+  validate2097.errors = vErrors;
   return errors === 0;
 }
-function validate1850(
+function validate1856(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88003,10 +88405,10 @@ function validate1850(
     }
     errors++;
   }
-  validate1850.errors = vErrors;
+  validate1856.errors = vErrors;
   return errors === 0;
 }
-function validate1848(
+function validate1854(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88322,7 +88724,7 @@ function validate1848(
       }
       if (data.entry !== void 0 && func0.call(data, "entry")) {
         if (
-          !validate1850(data.entry, {
+          !validate1856(data.entry, {
             instancePath: instancePath + "/entry",
             parentData: data,
             parentDataProperty: "entry",
@@ -88331,8 +88733,8 @@ function validate1848(
         ) {
           vErrors =
             vErrors === null
-              ? validate1850.errors
-              : vErrors.concat(validate1850.errors);
+              ? validate1856.errors
+              : vErrors.concat(validate1856.errors);
           errors = vErrors.length;
         }
       }
@@ -88435,10 +88837,10 @@ function validate1848(
       }
     }
   }
-  validate1848.errors = vErrors;
+  validate1854.errors = vErrors;
   return errors === 0;
 }
-function validate1847(
+function validate1853(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88479,7 +88881,7 @@ function validate1847(
     }
     if (data.browserAccess !== void 0 && func0.call(data, "browserAccess")) {
       if (
-        !validate1848(data.browserAccess, {
+        !validate1854(data.browserAccess, {
           instancePath: instancePath + "/browserAccess",
           parentData: data,
           parentDataProperty: "browserAccess",
@@ -88488,8 +88890,8 @@ function validate1847(
       ) {
         vErrors =
           vErrors === null
-            ? validate1848.errors
-            : vErrors.concat(validate1848.errors);
+            ? validate1854.errors
+            : vErrors.concat(validate1854.errors);
         errors = vErrors.length;
       }
     }
@@ -88508,10 +88910,10 @@ function validate1847(
     }
     errors++;
   }
-  validate1847.errors = vErrors;
+  validate1853.errors = vErrors;
   return errors === 0;
 }
-function validate1857(
+function validate1863(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88667,10 +89069,10 @@ function validate1857(
     }
     errors++;
   }
-  validate1857.errors = vErrors;
+  validate1863.errors = vErrors;
   return errors === 0;
 }
-function validate1864(
+function validate1870(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -88914,10 +89316,10 @@ function validate1864(
       }
     }
   }
-  validate1864.errors = vErrors;
+  validate1870.errors = vErrors;
   return errors === 0;
 }
-function validate1867(
+function validate1873(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89038,10 +89440,10 @@ function validate1867(
     }
     errors++;
   }
-  validate1867.errors = vErrors;
+  validate1873.errors = vErrors;
   return errors === 0;
 }
-function validate1863(
+function validate1869(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89112,7 +89514,7 @@ function validate1863(
     }
     if (data.listener !== void 0 && func0.call(data, "listener")) {
       if (
-        !validate1864(data.listener, {
+        !validate1870(data.listener, {
           instancePath: instancePath + "/listener",
           parentData: data,
           parentDataProperty: "listener",
@@ -89121,8 +89523,8 @@ function validate1863(
       ) {
         vErrors =
           vErrors === null
-            ? validate1864.errors
-            : vErrors.concat(validate1864.errors);
+            ? validate1870.errors
+            : vErrors.concat(validate1870.errors);
         errors = vErrors.length;
       }
     }
@@ -89148,7 +89550,7 @@ function validate1863(
         const len0 = data2.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate1867(data2[i0], {
+            !validate1873(data2[i0], {
               instancePath: instancePath + "/peers/" + i0,
               parentData: data2,
               parentDataProperty: i0,
@@ -89157,8 +89559,8 @@ function validate1863(
           ) {
             vErrors =
               vErrors === null
-                ? validate1867.errors
-                : vErrors.concat(validate1867.errors);
+                ? validate1873.errors
+                : vErrors.concat(validate1873.errors);
             errors = vErrors.length;
           }
         }
@@ -89193,10 +89595,10 @@ function validate1863(
     }
     errors++;
   }
-  validate1863.errors = vErrors;
+  validate1869.errors = vErrors;
   return errors === 0;
 }
-function validate1873(
+function validate1879(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89266,10 +89668,10 @@ function validate1873(
     }
     errors++;
   }
-  validate1873.errors = vErrors;
+  validate1879.errors = vErrors;
   return errors === 0;
 }
-function validate1881(
+function validate1887(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89480,10 +89882,10 @@ function validate1881(
     }
     errors++;
   }
-  validate1881.errors = vErrors;
+  validate1887.errors = vErrors;
   return errors === 0;
 }
-var schema460 = {
+var schema461 = {
   enum: [
     "unavailable",
     "string",
@@ -89498,7 +89900,7 @@ var schema460 = {
   ],
   type: "string",
 };
-function validate1885(
+function validate1891(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89535,7 +89937,7 @@ function validate1885(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema460.enum },
+      params: { allowedValues: schema461.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -89545,10 +89947,10 @@ function validate1885(
     }
     errors++;
   }
-  validate1885.errors = vErrors;
+  validate1891.errors = vErrors;
   return errors === 0;
 }
-function validate1884(
+function validate1890(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -89653,7 +90055,7 @@ function validate1884(
     }
     if (data.type !== void 0 && func0.call(data, "type")) {
       if (
-        !validate1885(data.type, {
+        !validate1891(data.type, {
           instancePath: instancePath + "/type",
           parentData: data,
           parentDataProperty: "type",
@@ -89662,8 +90064,8 @@ function validate1884(
       ) {
         vErrors =
           vErrors === null
-            ? validate1885.errors
-            : vErrors.concat(validate1885.errors);
+            ? validate1891.errors
+            : vErrors.concat(validate1891.errors);
         errors = vErrors.length;
       }
     }
@@ -89682,10 +90084,10 @@ function validate1884(
     }
     errors++;
   }
-  validate1884.errors = vErrors;
+  validate1890.errors = vErrors;
   return errors === 0;
 }
-function validate1878(
+function validate1884(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -90040,7 +90442,7 @@ function validate1878(
           const len0 = data4.length;
           for (let i0 = 0; i0 < len0; i0++) {
             if (
-              !validate1881(data4[i0], {
+              !validate1887(data4[i0], {
                 instancePath: instancePath + "/frames/" + i0,
                 parentData: data4,
                 parentDataProperty: i0,
@@ -90049,8 +90451,8 @@ function validate1878(
             ) {
               vErrors =
                 vErrors === null
-                  ? validate1881.errors
-                  : vErrors.concat(validate1881.errors);
+                  ? validate1887.errors
+                  : vErrors.concat(validate1887.errors);
               errors = vErrors.length;
             }
           }
@@ -90180,7 +90582,7 @@ function validate1878(
           const len1 = data9.length;
           for (let i1 = 0; i1 < len1; i1++) {
             if (
-              !validate1884(data9[i1], {
+              !validate1890(data9[i1], {
                 instancePath: instancePath + "/variables/" + i1,
                 parentData: data9,
                 parentDataProperty: i1,
@@ -90189,8 +90591,8 @@ function validate1878(
             ) {
               vErrors =
                 vErrors === null
-                  ? validate1884.errors
-                  : vErrors.concat(validate1884.errors);
+                  ? validate1890.errors
+                  : vErrors.concat(validate1890.errors);
               errors = vErrors.length;
             }
           }
@@ -90260,10 +90662,10 @@ function validate1878(
       }
     }
   }
-  validate1878.errors = vErrors;
+  validate1884.errors = vErrors;
   return errors === 0;
 }
-function validate1877(
+function validate1883(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -90356,7 +90758,7 @@ function validate1877(
     }
     if (data.snapshot !== void 0 && func0.call(data, "snapshot")) {
       if (
-        !validate1878(data.snapshot, {
+        !validate1884(data.snapshot, {
           instancePath: instancePath + "/snapshot",
           parentData: data,
           parentDataProperty: "snapshot",
@@ -90365,8 +90767,8 @@ function validate1877(
       ) {
         vErrors =
           vErrors === null
-            ? validate1878.errors
-            : vErrors.concat(validate1878.errors);
+            ? validate1884.errors
+            : vErrors.concat(validate1884.errors);
         errors = vErrors.length;
       }
     }
@@ -90506,10 +90908,10 @@ function validate1877(
       }
     }
   }
-  validate1877.errors = vErrors;
+  validate1883.errors = vErrors;
   return errors === 0;
 }
-function validate1876(
+function validate1882(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -90550,7 +90952,7 @@ function validate1876(
     }
     if (data.scriptDebug !== void 0 && func0.call(data, "scriptDebug")) {
       if (
-        !validate1877(data.scriptDebug, {
+        !validate1883(data.scriptDebug, {
           instancePath: instancePath + "/scriptDebug",
           parentData: data,
           parentDataProperty: "scriptDebug",
@@ -90559,8 +90961,8 @@ function validate1876(
       ) {
         vErrors =
           vErrors === null
-            ? validate1877.errors
-            : vErrors.concat(validate1877.errors);
+            ? validate1883.errors
+            : vErrors.concat(validate1883.errors);
         errors = vErrors.length;
       }
     }
@@ -90579,7 +90981,80 @@ function validate1876(
     }
     errors++;
   }
-  validate1876.errors = vErrors;
+  validate1882.errors = vErrors;
+  return errors === 0;
+}
+function validate1897(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.credential === void 0 || !func0.call(data, "credential")) {
+      const err0 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "credential" },
+        message: "must have required property 'credential'",
+      };
+      if (vErrors === null) {
+        vErrors = [err0];
+      } else {
+        vErrors.push(err0);
+      }
+      errors++;
+    }
+    for (const key0 of Object.keys(data)) {
+      if (!(key0 === "credential")) {
+        const err1 = {
+          instancePath,
+          schemaPath: "#/additionalProperties",
+          keyword: "additionalProperties",
+          params: { additionalProperty: key0 },
+          message: "must NOT have additional properties",
+        };
+        if (vErrors === null) {
+          vErrors = [err1];
+        } else {
+          vErrors.push(err1);
+        }
+        errors++;
+      }
+    }
+    if (data.credential !== void 0 && func0.call(data, "credential")) {
+      if (
+        !validate912(data.credential, {
+          instancePath: instancePath + "/credential",
+          parentData: data,
+          parentDataProperty: "credential",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate912.errors
+            : vErrors.concat(validate912.errors);
+        errors = vErrors.length;
+      }
+    }
+  } else {
+    const err2 = {
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      params: { type: "object" },
+      message: "must be object",
+    };
+    if (vErrors === null) {
+      vErrors = [err2];
+    } else {
+      vErrors.push(err2);
+    }
+    errors++;
+  }
+  validate1897.errors = vErrors;
   return errors === 0;
 }
 function validate895(
@@ -117817,7 +118292,7 @@ function validate1517(
   validate1517.errors = vErrors;
   return errors === 0;
 }
-function validate1891(
+function validate1900(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -131317,10 +131792,10 @@ function validate1891(
       }
     }
   }
-  validate1891.errors = vErrors;
+  validate1900.errors = vErrors;
   return errors === 0;
 }
-var schema462 = {
+var schema464 = {
   additionalProperties: false,
   properties: {
     actorId: { $ref: "#/definitions/shared/definitions/Id" },
@@ -131350,7 +131825,7 @@ var schema462 = {
   ],
   type: "object",
 };
-function validate1953(
+function validate1962(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -131499,7 +131974,7 @@ function validate1953(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema462.properties, key0)) {
+      if (!func0.call(schema464.properties, key0)) {
         const err9 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -131597,7 +132072,7 @@ function validate1953(
     }
     if (data.limits !== void 0 && func0.call(data, "limits")) {
       if (
-        !validate1959(data.limits, {
+        !validate1968(data.limits, {
           instancePath: instancePath + "/limits",
           parentData: data,
           parentDataProperty: "limits",
@@ -131606,8 +132081,8 @@ function validate1953(
       ) {
         vErrors =
           vErrors === null
-            ? validate1959.errors
-            : vErrors.concat(validate1959.errors);
+            ? validate1968.errors
+            : vErrors.concat(validate1968.errors);
         errors = vErrors.length;
       }
     }
@@ -131680,10 +132155,10 @@ function validate1953(
     }
     errors++;
   }
-  validate1953.errors = vErrors;
+  validate1962.errors = vErrors;
   return errors === 0;
 }
-function validate1977(
+function validate1986(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -131836,10 +132311,10 @@ function validate1977(
     }
     errors++;
   }
-  validate1977.errors = vErrors;
+  validate1986.errors = vErrors;
   return errors === 0;
 }
-function validate1846(
+function validate1852(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -131849,7 +132324,7 @@ function validate1846(
   let valid0 = false;
   const _errs1 = errors;
   if (
-    !validate1847(data, {
+    !validate1853(data, {
       instancePath,
       parentData,
       parentDataProperty,
@@ -131858,8 +132333,8 @@ function validate1846(
   ) {
     vErrors =
       vErrors === null
-        ? validate1847.errors
-        : vErrors.concat(validate1847.errors);
+        ? validate1853.errors
+        : vErrors.concat(validate1853.errors);
     errors = vErrors.length;
   }
   var _valid0 = _errs1 === errors;
@@ -131867,7 +132342,7 @@ function validate1846(
   if (!valid0) {
     const _errs2 = errors;
     if (
-      !validate1857(data, {
+      !validate1863(data, {
         instancePath,
         parentData,
         parentDataProperty,
@@ -131876,8 +132351,8 @@ function validate1846(
     ) {
       vErrors =
         vErrors === null
-          ? validate1857.errors
-          : vErrors.concat(validate1857.errors);
+          ? validate1863.errors
+          : vErrors.concat(validate1863.errors);
       errors = vErrors.length;
     }
     var _valid0 = _errs2 === errors;
@@ -131885,7 +132360,7 @@ function validate1846(
     if (!valid0) {
       const _errs3 = errors;
       if (
-        !validate1863(data, {
+        !validate1869(data, {
           instancePath,
           parentData,
           parentDataProperty,
@@ -131894,8 +132369,8 @@ function validate1846(
       ) {
         vErrors =
           vErrors === null
-            ? validate1863.errors
-            : vErrors.concat(validate1863.errors);
+            ? validate1869.errors
+            : vErrors.concat(validate1869.errors);
         errors = vErrors.length;
       }
       var _valid0 = _errs3 === errors;
@@ -131921,7 +132396,7 @@ function validate1846(
         if (!valid0) {
           const _errs5 = errors;
           if (
-            !validate1873(data, {
+            !validate1879(data, {
               instancePath,
               parentData,
               parentDataProperty,
@@ -131930,8 +132405,8 @@ function validate1846(
           ) {
             vErrors =
               vErrors === null
-                ? validate1873.errors
-                : vErrors.concat(validate1873.errors);
+                ? validate1879.errors
+                : vErrors.concat(validate1879.errors);
             errors = vErrors.length;
           }
           var _valid0 = _errs5 === errors;
@@ -131939,7 +132414,7 @@ function validate1846(
           if (!valid0) {
             const _errs6 = errors;
             if (
-              !validate1876(data, {
+              !validate1882(data, {
                 instancePath,
                 parentData,
                 parentDataProperty,
@@ -131948,8 +132423,8 @@ function validate1846(
             ) {
               vErrors =
                 vErrors === null
-                  ? validate1876.errors
-                  : vErrors.concat(validate1876.errors);
+                  ? validate1882.errors
+                  : vErrors.concat(validate1882.errors);
               errors = vErrors.length;
             }
             var _valid0 = _errs6 === errors;
@@ -131957,7 +132432,7 @@ function validate1846(
             if (!valid0) {
               const _errs7 = errors;
               if (
-                !validate1891(data, {
+                !validate1897(data, {
                   instancePath,
                   parentData,
                   parentDataProperty,
@@ -131966,8 +132441,8 @@ function validate1846(
               ) {
                 vErrors =
                   vErrors === null
-                    ? validate1891.errors
-                    : vErrors.concat(validate1891.errors);
+                    ? validate1897.errors
+                    : vErrors.concat(validate1897.errors);
                 errors = vErrors.length;
               }
               var _valid0 = _errs7 === errors;
@@ -131975,7 +132450,7 @@ function validate1846(
               if (!valid0) {
                 const _errs8 = errors;
                 if (
-                  !validate1953(data, {
+                  !validate1900(data, {
                     instancePath,
                     parentData,
                     parentDataProperty,
@@ -131984,8 +132459,8 @@ function validate1846(
                 ) {
                   vErrors =
                     vErrors === null
-                      ? validate1953.errors
-                      : vErrors.concat(validate1953.errors);
+                      ? validate1900.errors
+                      : vErrors.concat(validate1900.errors);
                   errors = vErrors.length;
                 }
                 var _valid0 = _errs8 === errors;
@@ -131993,7 +132468,7 @@ function validate1846(
                 if (!valid0) {
                   const _errs9 = errors;
                   if (
-                    !validate1408(data, {
+                    !validate1962(data, {
                       instancePath,
                       parentData,
                       parentDataProperty,
@@ -132002,8 +132477,8 @@ function validate1846(
                   ) {
                     vErrors =
                       vErrors === null
-                        ? validate1408.errors
-                        : vErrors.concat(validate1408.errors);
+                        ? validate1962.errors
+                        : vErrors.concat(validate1962.errors);
                     errors = vErrors.length;
                   }
                   var _valid0 = _errs9 === errors;
@@ -132011,7 +132486,7 @@ function validate1846(
                   if (!valid0) {
                     const _errs10 = errors;
                     if (
-                      !validate1404(data, {
+                      !validate1408(data, {
                         instancePath,
                         parentData,
                         parentDataProperty,
@@ -132020,8 +132495,8 @@ function validate1846(
                     ) {
                       vErrors =
                         vErrors === null
-                          ? validate1404.errors
-                          : vErrors.concat(validate1404.errors);
+                          ? validate1408.errors
+                          : vErrors.concat(validate1408.errors);
                       errors = vErrors.length;
                     }
                     var _valid0 = _errs10 === errors;
@@ -132029,7 +132504,7 @@ function validate1846(
                     if (!valid0) {
                       const _errs11 = errors;
                       if (
-                        !validate1507(data, {
+                        !validate1404(data, {
                           instancePath,
                           parentData,
                           parentDataProperty,
@@ -132038,8 +132513,8 @@ function validate1846(
                       ) {
                         vErrors =
                           vErrors === null
-                            ? validate1507.errors
-                            : vErrors.concat(validate1507.errors);
+                            ? validate1404.errors
+                            : vErrors.concat(validate1404.errors);
                         errors = vErrors.length;
                       }
                       var _valid0 = _errs11 === errors;
@@ -132047,7 +132522,7 @@ function validate1846(
                       if (!valid0) {
                         const _errs12 = errors;
                         if (
-                          !validate1514(data, {
+                          !validate1507(data, {
                             instancePath,
                             parentData,
                             parentDataProperty,
@@ -132056,8 +132531,8 @@ function validate1846(
                         ) {
                           vErrors =
                             vErrors === null
-                              ? validate1514.errors
-                              : vErrors.concat(validate1514.errors);
+                              ? validate1507.errors
+                              : vErrors.concat(validate1507.errors);
                           errors = vErrors.length;
                         }
                         var _valid0 = _errs12 === errors;
@@ -132065,7 +132540,7 @@ function validate1846(
                         if (!valid0) {
                           const _errs13 = errors;
                           if (
-                            !validate1517(data, {
+                            !validate1514(data, {
                               instancePath,
                               parentData,
                               parentDataProperty,
@@ -132074,8 +132549,8 @@ function validate1846(
                           ) {
                             vErrors =
                               vErrors === null
-                                ? validate1517.errors
-                                : vErrors.concat(validate1517.errors);
+                                ? validate1514.errors
+                                : vErrors.concat(validate1514.errors);
                             errors = vErrors.length;
                           }
                           var _valid0 = _errs13 === errors;
@@ -132083,7 +132558,7 @@ function validate1846(
                           if (!valid0) {
                             const _errs14 = errors;
                             if (
-                              !validate1977(data, {
+                              !validate1517(data, {
                                 instancePath,
                                 parentData,
                                 parentDataProperty,
@@ -132092,8 +132567,8 @@ function validate1846(
                             ) {
                               vErrors =
                                 vErrors === null
-                                  ? validate1977.errors
-                                  : vErrors.concat(validate1977.errors);
+                                  ? validate1517.errors
+                                  : vErrors.concat(validate1517.errors);
                               errors = vErrors.length;
                             }
                             var _valid0 = _errs14 === errors;
@@ -132101,7 +132576,7 @@ function validate1846(
                             if (!valid0) {
                               const _errs15 = errors;
                               if (
-                                !validate1337(data, {
+                                !validate1986(data, {
                                   instancePath,
                                   parentData,
                                   parentDataProperty,
@@ -132110,8 +132585,8 @@ function validate1846(
                               ) {
                                 vErrors =
                                   vErrors === null
-                                    ? validate1337.errors
-                                    : vErrors.concat(validate1337.errors);
+                                    ? validate1986.errors
+                                    : vErrors.concat(validate1986.errors);
                                 errors = vErrors.length;
                               }
                               var _valid0 = _errs15 === errors;
@@ -132119,7 +132594,7 @@ function validate1846(
                               if (!valid0) {
                                 const _errs16 = errors;
                                 if (
-                                  !validate1360(data, {
+                                  !validate1337(data, {
                                     instancePath,
                                     parentData,
                                     parentDataProperty,
@@ -132128,12 +132603,31 @@ function validate1846(
                                 ) {
                                   vErrors =
                                     vErrors === null
-                                      ? validate1360.errors
-                                      : vErrors.concat(validate1360.errors);
+                                      ? validate1337.errors
+                                      : vErrors.concat(validate1337.errors);
                                   errors = vErrors.length;
                                 }
                                 var _valid0 = _errs16 === errors;
                                 valid0 = valid0 || _valid0;
+                                if (!valid0) {
+                                  const _errs17 = errors;
+                                  if (
+                                    !validate1360(data, {
+                                      instancePath,
+                                      parentData,
+                                      parentDataProperty,
+                                      rootData,
+                                    })
+                                  ) {
+                                    vErrors =
+                                      vErrors === null
+                                        ? validate1360.errors
+                                        : vErrors.concat(validate1360.errors);
+                                    errors = vErrors.length;
+                                  }
+                                  var _valid0 = _errs17 === errors;
+                                  valid0 = valid0 || _valid0;
+                                }
                               }
                             }
                           }
@@ -132173,10 +132667,10 @@ function validate1846(
       }
     }
   }
-  validate1846.errors = vErrors;
+  validate1852.errors = vErrors;
   return errors === 0;
 }
-function validate2100(
+function validate2110(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -132251,7 +132745,7 @@ function validate2100(
     }
     if (data.result !== void 0 && func0.call(data, "result")) {
       if (
-        !validate1846(data.result, {
+        !validate1852(data.result, {
           instancePath: instancePath + "/result",
           parentData: data,
           parentDataProperty: "result",
@@ -132260,8 +132754,8 @@ function validate2100(
       ) {
         vErrors =
           vErrors === null
-            ? validate1846.errors
-            : vErrors.concat(validate1846.errors);
+            ? validate1852.errors
+            : vErrors.concat(validate1852.errors);
         errors = vErrors.length;
       }
     }
@@ -132406,10 +132900,10 @@ function validate2100(
       }
     }
   }
-  validate2100.errors = vErrors;
+  validate2110.errors = vErrors;
   return errors === 0;
 }
-function validate2036(
+function validate2046(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -132683,10 +133177,10 @@ function validate2036(
       }
     }
   }
-  validate2036.errors = vErrors;
+  validate2046.errors = vErrors;
   return errors === 0;
 }
-function validate2107(
+function validate2117(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -132812,7 +133306,7 @@ function validate2107(
         const len0 = data1.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate2036(data1[i0], {
+            !validate2046(data1[i0], {
               instancePath: instancePath + "/items/" + i0,
               parentData: data1,
               parentDataProperty: i0,
@@ -132821,8 +133315,8 @@ function validate2107(
           ) {
             vErrors =
               vErrors === null
-                ? validate2036.errors
-                : vErrors.concat(validate2036.errors);
+                ? validate2046.errors
+                : vErrors.concat(validate2046.errors);
             errors = vErrors.length;
           }
         }
@@ -132889,10 +133383,10 @@ function validate2107(
     }
     errors++;
   }
-  validate2107.errors = vErrors;
+  validate2117.errors = vErrors;
   return errors === 0;
 }
-function validate2113(
+function validate2123(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -133114,10 +133608,10 @@ function validate2113(
     }
     errors++;
   }
-  validate2113.errors = vErrors;
+  validate2123.errors = vErrors;
   return errors === 0;
 }
-function validate2062(
+function validate2072(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -133177,7 +133671,7 @@ function validate2062(
     }
     if (data.request !== void 0 && func0.call(data, "request")) {
       if (
-        !validate2063(data.request, {
+        !validate2073(data.request, {
           instancePath: instancePath + "/request",
           parentData: data,
           parentDataProperty: "request",
@@ -133186,8 +133680,8 @@ function validate2062(
       ) {
         vErrors =
           vErrors === null
-            ? validate2063.errors
-            : vErrors.concat(validate2063.errors);
+            ? validate2073.errors
+            : vErrors.concat(validate2073.errors);
         errors = vErrors.length;
       }
     }
@@ -134139,7 +134633,7 @@ function validate2062(
             }
             if (data.route !== void 0 && func0.call(data, "route")) {
               if (
-                !validate2087(data.route, {
+                !validate2097(data.route, {
                   instancePath: instancePath + "/route",
                   parentData: data,
                   parentDataProperty: "route",
@@ -134148,8 +134642,8 @@ function validate2062(
               ) {
                 vErrors =
                   vErrors === null
-                    ? validate2087.errors
-                    : vErrors.concat(validate2087.errors);
+                    ? validate2097.errors
+                    : vErrors.concat(validate2097.errors);
                 errors = vErrors.length;
               }
             }
@@ -135041,7 +135535,7 @@ function validate2062(
                           func0.call(data, "request")
                         ) {
                           if (
-                            !validate1989(data.request, {
+                            !validate1998(data.request, {
                               instancePath: instancePath + "/request",
                               parentData: data,
                               parentDataProperty: "request",
@@ -135050,8 +135544,8 @@ function validate2062(
                           ) {
                             vErrors =
                               vErrors === null
-                                ? validate1989.errors
-                                : vErrors.concat(validate1989.errors);
+                                ? validate1998.errors
+                                : vErrors.concat(validate1998.errors);
                             errors = vErrors.length;
                           }
                         }
@@ -135176,7 +135670,7 @@ function validate2062(
                             func0.call(data, "reply")
                           ) {
                             if (
-                              !validate2100(data.reply, {
+                              !validate2110(data.reply, {
                                 instancePath: instancePath + "/reply",
                                 parentData: data,
                                 parentDataProperty: "reply",
@@ -135185,8 +135679,8 @@ function validate2062(
                             ) {
                               vErrors =
                                 vErrors === null
-                                  ? validate2100.errors
-                                  : vErrors.concat(validate2100.errors);
+                                  ? validate2110.errors
+                                  : vErrors.concat(validate2110.errors);
                               errors = vErrors.length;
                             }
                           }
@@ -135457,7 +135951,7 @@ function validate2062(
                                 func0.call(data, "batch")
                               ) {
                                 if (
-                                  !validate2107(data.batch, {
+                                  !validate2117(data.batch, {
                                     instancePath: instancePath + "/batch",
                                     parentData: data,
                                     parentDataProperty: "batch",
@@ -135466,8 +135960,8 @@ function validate2062(
                                 ) {
                                   vErrors =
                                     vErrors === null
-                                      ? validate2107.errors
-                                      : vErrors.concat(validate2107.errors);
+                                      ? validate2117.errors
+                                      : vErrors.concat(validate2117.errors);
                                   errors = vErrors.length;
                                 }
                               }
@@ -135626,7 +136120,7 @@ function validate2062(
                                   func0.call(data, "delta")
                                 ) {
                                   if (
-                                    !validate2113(data.delta, {
+                                    !validate2123(data.delta, {
                                       instancePath: instancePath + "/delta",
                                       parentData: data,
                                       parentDataProperty: "delta",
@@ -135635,8 +136129,8 @@ function validate2062(
                                   ) {
                                     vErrors =
                                       vErrors === null
-                                        ? validate2113.errors
-                                        : vErrors.concat(validate2113.errors);
+                                        ? validate2123.errors
+                                        : vErrors.concat(validate2123.errors);
                                     errors = vErrors.length;
                                   }
                                 }
@@ -136148,12 +136642,12 @@ function validate2062(
       }
     }
   }
-  validate2062.errors = vErrors;
+  validate2072.errors = vErrors;
   return errors === 0;
 }
-var validateJsonValue = validate1769;
-var wrapper6 = { validate: validate1769 };
-function validate1769(
+var validateJsonValue = validate1775;
+var wrapper6 = { validate: validate1775 };
+function validate1775(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -136340,11 +136834,11 @@ function validate1769(
       }
     }
   }
-  validate1769.errors = vErrors;
+  validate1775.errors = vErrors;
   return errors === 0;
 }
-var validateKermitReceiveParams = validate2835;
-function validate2835(
+var validateKermitReceiveParams = validate2845;
+function validate2845(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -136445,11 +136939,11 @@ function validate2835(
     }
     errors++;
   }
-  validate2835.errors = vErrors;
+  validate2845.errors = vErrors;
   return errors === 0;
 }
-var validateKermitSendParams = validate2838;
-function validate2838(
+var validateKermitSendParams = validate2848;
+function validate2848(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -136586,11 +137080,11 @@ function validate2838(
     }
     errors++;
   }
-  validate2838.errors = vErrors;
+  validate2848.errors = vErrors;
   return errors === 0;
 }
-var validateLanAccessParams = validate2841;
-function validate2841(
+var validateLanAccessParams = validate2851;
+function validate2851(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -137223,11 +137717,11 @@ function validate2841(
       }
     }
   }
-  validate2841.errors = vErrors;
+  validate2851.errors = vErrors;
   return errors === 0;
 }
-var validateLanAccessResult = validate2845;
-function validate2845(
+var validateLanAccessResult = validate2855;
+function validate2855(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -137298,7 +137792,7 @@ function validate2845(
     }
     if (data.listener !== void 0 && func0.call(data, "listener")) {
       if (
-        !validate1864(data.listener, {
+        !validate1870(data.listener, {
           instancePath: instancePath + "/listener",
           parentData: data,
           parentDataProperty: "listener",
@@ -137307,8 +137801,8 @@ function validate2845(
       ) {
         vErrors =
           vErrors === null
-            ? validate1864.errors
-            : vErrors.concat(validate1864.errors);
+            ? validate1870.errors
+            : vErrors.concat(validate1870.errors);
         errors = vErrors.length;
       }
     }
@@ -137334,7 +137828,7 @@ function validate2845(
         const len0 = data2.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate1867(data2[i0], {
+            !validate1873(data2[i0], {
               instancePath: instancePath + "/peers/" + i0,
               parentData: data2,
               parentDataProperty: i0,
@@ -137343,8 +137837,8 @@ function validate2845(
           ) {
             vErrors =
               vErrors === null
-                ? validate1867.errors
-                : vErrors.concat(validate1867.errors);
+                ? validate1873.errors
+                : vErrors.concat(validate1873.errors);
             errors = vErrors.length;
           }
         }
@@ -137379,11 +137873,11 @@ function validate2845(
     }
     errors++;
   }
-  validate2845.errors = vErrors;
+  validate2855.errors = vErrors;
   return errors === 0;
 }
-var validateLanRecordingStartParams = validate2849;
-function validate2849(
+var validateLanRecordingStartParams = validate2859;
+function validate2859(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -137474,17 +137968,17 @@ function validate2849(
     }
     errors++;
   }
-  validate2849.errors = vErrors;
+  validate2859.errors = vErrors;
   return errors === 0;
 }
-var validateLanguage = validate2852;
-var schema687 = {
+var validateLanguage = validate2862;
+var schema689 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["zh", "en"],
   title: "Language",
   type: "string",
 };
-function validate2852(
+function validate2862(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -137510,7 +138004,7 @@ function validate2852(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema687.enum },
+      params: { allowedValues: schema689.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -137520,11 +138014,11 @@ function validate2852(
     }
     errors++;
   }
-  validate2852.errors = vErrors;
+  validate2862.errors = vErrors;
   return errors === 0;
 }
-var validateLayoutTemplate = validate2853;
-function validate2853(
+var validateLayoutTemplate = validate2863;
+function validate2863(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -137727,11 +138221,11 @@ function validate2853(
     }
     errors++;
   }
-  validate2853.errors = vErrors;
+  validate2863.errors = vErrors;
   return errors === 0;
 }
-var validateLease = validate2301;
-var schema531 = {
+var validateLease = validate2311;
+var schema533 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -137759,7 +138253,7 @@ var schema531 = {
   title: "Lease",
   type: "object",
 };
-function validate2301(
+function validate2311(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -137908,7 +138402,7 @@ function validate2301(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema531.properties, key0)) {
+      if (!func0.call(schema533.properties, key0)) {
         const err9 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -138089,15 +138583,15 @@ function validate2301(
     }
     errors++;
   }
-  validate2301.errors = vErrors;
+  validate2311.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseAcquireParams = validate2382;
-var schema553 = {
+var validateLeaseAcquireParams = validate2392;
+var schema555 = {
   enum: ["transaction", "exclusive", "file_protocol"],
   type: "string",
 };
-function validate2383(
+function validate2393(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -138127,7 +138621,7 @@ function validate2383(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema553.enum },
+      params: { allowedValues: schema555.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -138137,10 +138631,10 @@ function validate2383(
     }
     errors++;
   }
-  validate2383.errors = vErrors;
+  validate2393.errors = vErrors;
   return errors === 0;
 }
-function validate2382(
+function validate2392(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -138196,7 +138690,7 @@ function validate2382(
     }
     if (data.kind !== void 0 && func0.call(data, "kind")) {
       if (
-        !validate2383(data.kind, {
+        !validate2393(data.kind, {
           instancePath: instancePath + "/kind",
           parentData: data,
           parentDataProperty: "kind",
@@ -138205,8 +138699,8 @@ function validate2382(
       ) {
         vErrors =
           vErrors === null
-            ? validate2383.errors
-            : vErrors.concat(validate2383.errors);
+            ? validate2393.errors
+            : vErrors.concat(validate2393.errors);
         errors = vErrors.length;
       }
     }
@@ -138241,17 +138735,17 @@ function validate2382(
     }
     errors++;
   }
-  validate2382.errors = vErrors;
+  validate2392.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseKind = validate2268;
-var schema522 = {
+var validateLeaseKind = validate2278;
+var schema524 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["ordinary", "transaction", "exclusive", "file_protocol"],
   title: "LeaseKind",
   type: "string",
 };
-function validate2268(
+function validate2278(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -138282,7 +138776,7 @@ function validate2268(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema522.enum },
+      params: { allowedValues: schema524.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -138292,11 +138786,11 @@ function validate2268(
     }
     errors++;
   }
-  validate2268.errors = vErrors;
+  validate2278.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseReleaseParams = validate2389;
-function validate2389(
+var validateLeaseReleaseParams = validate2399;
+function validate2399(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -138366,11 +138860,11 @@ function validate2389(
     }
     errors++;
   }
-  validate2389.errors = vErrors;
+  validate2399.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseRenewParams = validate2386;
-function validate2386(
+var validateLeaseRenewParams = validate2396;
+function validate2396(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -138471,17 +138965,17 @@ function validate2386(
     }
     errors++;
   }
-  validate2386.errors = vErrors;
+  validate2396.errors = vErrors;
   return errors === 0;
 }
-var validateLeaseState = validate2270;
-var schema524 = {
+var validateLeaseState = validate2280;
+var schema526 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["active", "revoking", "released", "expired"],
   title: "LeaseState",
   type: "string",
 };
-function validate2270(
+function validate2280(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -138512,7 +139006,7 @@ function validate2270(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema524.enum },
+      params: { allowedValues: schema526.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -138522,11 +139016,11 @@ function validate2270(
     }
     errors++;
   }
-  validate2270.errors = vErrors;
+  validate2280.errors = vErrors;
   return errors === 0;
 }
-var validateLimits = validate2854;
-function validate2854(
+var validateLimits = validate2864;
+function validate2864(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -138747,7 +139241,7 @@ function validate2854(
       func0.call(data, "resultRetentionMs")
     ) {
       if (
-        !validate1965(data.resultRetentionMs, {
+        !validate1974(data.resultRetentionMs, {
           instancePath: instancePath + "/resultRetentionMs",
           parentData: data,
           parentDataProperty: "resultRetentionMs",
@@ -138756,8 +139250,8 @@ function validate2854(
       ) {
         vErrors =
           vErrors === null
-            ? validate1965.errors
-            : vErrors.concat(validate1965.errors);
+            ? validate1974.errors
+            : vErrors.concat(validate1974.errors);
         errors = vErrors.length;
       }
     }
@@ -138776,11 +139270,11 @@ function validate2854(
     }
     errors++;
   }
-  validate2854.errors = vErrors;
+  validate2864.errors = vErrors;
   return errors === 0;
 }
-var validateLineEnding = validate2180;
-function validate2180(
+var validateLineEnding = validate2190;
+function validate2190(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -139299,11 +139793,11 @@ function validate2180(
       }
     }
   }
-  validate2180.errors = vErrors;
+  validate2190.errors = vErrors;
   return errors === 0;
 }
-var validateMemoryBudget = validate2861;
-function validate2861(
+var validateMemoryBudget = validate2871;
+function validate2871(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -139439,11 +139933,11 @@ function validate2861(
     }
     errors++;
   }
-  validate2861.errors = vErrors;
+  validate2871.errors = vErrors;
   return errors === 0;
 }
-var validateMessageFragment = validate2865;
-function validate2865(
+var validateMessageFragment = validate2875;
+function validate2875(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -139612,17 +140106,17 @@ function validate2865(
     }
     errors++;
   }
-  validate2865.errors = vErrors;
+  validate2875.errors = vErrors;
   return errors === 0;
 }
-var validateMotion = validate2869;
-var schema692 = {
+var validateMotion = validate2879;
+var schema694 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["full", "reduced"],
   title: "Motion",
   type: "string",
 };
-function validate2869(
+function validate2879(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -139648,7 +140142,7 @@ function validate2869(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema692.enum },
+      params: { allowedValues: schema694.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -139658,17 +140152,17 @@ function validate2869(
     }
     errors++;
   }
-  validate2869.errors = vErrors;
+  validate2879.errors = vErrors;
   return errors === 0;
 }
-var validateNetworkMode = validate2870;
-var schema693 = {
+var validateNetworkMode = validate2880;
+var schema695 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["system", "direct"],
   title: "NetworkMode",
   type: "string",
 };
-function validate2870(
+function validate2880(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -139694,7 +140188,7 @@ function validate2870(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema693.enum },
+      params: { allowedValues: schema695.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -139704,10 +140198,10 @@ function validate2870(
     }
     errors++;
   }
-  validate2870.errors = vErrors;
+  validate2880.errors = vErrors;
   return errors === 0;
 }
-var validateNodeExecutionTrust = validate2871;
+var validateNodeExecutionTrust = validate2881;
 function validate189(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -140059,7 +140553,7 @@ function validate187(
   validate187.errors = vErrors;
   return errors === 0;
 }
-function validate2871(
+function validate2881(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -140230,7 +140724,7 @@ function validate2871(
     }
     errors++;
   }
-  validate2871.errors = vErrors;
+  validate2881.errors = vErrors;
   return errors === 0;
 }
 var validateNodeMarketInstallParams = validate280;
@@ -140405,8 +140899,8 @@ function validate280(
   validate280.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMarketPackage = validate2875;
-function validate2875(
+var validateNodeMarketPackage = validate2885;
+function validate2885(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -140699,7 +141193,7 @@ function validate2875(
     }
     errors++;
   }
-  validate2875.errors = vErrors;
+  validate2885.errors = vErrors;
   return errors === 0;
 }
 var validateNodeMarketRating = validate303;
@@ -140908,8 +141402,8 @@ function validate303(
   validate303.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMarketRelease = validate2879;
-function validate2879(
+var validateNodeMarketRelease = validate2889;
+function validate2889(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -141109,7 +141603,7 @@ function validate2879(
     }
     errors++;
   }
-  validate2879.errors = vErrors;
+  validate2889.errors = vErrors;
   return errors === 0;
 }
 var validateNodeMarketSearchParams = validate277;
@@ -141381,8 +141875,8 @@ function validate285(
   validate285.errors = vErrors;
   return errors === 0;
 }
-var validateNodeMetrics = validate2488;
-function validate2488(
+var validateNodeMetrics = validate2498;
+function validate2498(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -141567,7 +142061,7 @@ function validate2488(
     }
     errors++;
   }
-  validate2488.errors = vErrors;
+  validate2498.errors = vErrors;
   return errors === 0;
 }
 var validateNodePackageChangeResult = validate321;
@@ -142153,8 +142647,8 @@ function validate312(
   validate312.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageHostProtocolVersion = validate2885;
-var schema697 = {
+var validateNodePackageHostProtocolVersion = validate2895;
+var schema699 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   description:
     "\u6E05\u5355\u4FDD\u7559\u65E2\u6709 SDK \u517C\u5BB9\u6807\u8BB0\uFF0C\u7B7E\u540D\u5305\u7684\u683C\u5F0F\u4E0E\u5916\u90E8 IPC \u63E1\u624B\u5206\u522B\u6F14\u8FDB\u3002",
@@ -142162,7 +142656,7 @@ var schema697 = {
   title: "NodePackageHostProtocolVersion",
   type: "string",
 };
-function validate2885(
+function validate2895(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -142188,7 +142682,7 @@ function validate2885(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema697.enum },
+      params: { allowedValues: schema699.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -142198,7 +142692,7 @@ function validate2885(
     }
     errors++;
   }
-  validate2885.errors = vErrors;
+  validate2895.errors = vErrors;
   return errors === 0;
 }
 var validateNodePackageId = validate208;
@@ -142744,8 +143238,8 @@ function validate1524(
   validate1524.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageInstallSource = validate2886;
-function validate2886(
+var validateNodePackageInstallSource = validate2896;
+function validate2896(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -143019,7 +143513,7 @@ function validate2886(
       }
     }
   }
-  validate2886.errors = vErrors;
+  validate2896.errors = vErrors;
   return errors === 0;
 }
 var validateNodePackageInstallation = validate246;
@@ -150473,14 +150967,14 @@ function validate883(
   validate883.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageRuntimePhase = validate2889;
-var schema699 = {
+var validateNodePackageRuntimePhase = validate2899;
+var schema701 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["inactive", "starting", "active", "stopping", "failed"],
   title: "NodePackageRuntimePhase",
   type: "string",
 };
-function validate2889(
+function validate2899(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -150512,7 +151006,7 @@ function validate2889(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema699.enum },
+      params: { allowedValues: schema701.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -150522,7 +151016,7 @@ function validate2889(
     }
     errors++;
   }
-  validate2889.errors = vErrors;
+  validate2899.errors = vErrors;
   return errors === 0;
 }
 var validateNodePackageRuntimeStatus = validate885;
@@ -151363,8 +151857,8 @@ function validate1530(
   validate1530.errors = vErrors;
   return errors === 0;
 }
-var validateNodePackageSummary = validate2890;
-function validate2890(
+var validateNodePackageSummary = validate2900;
+function validate2900(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -151609,7 +152103,7 @@ function validate2890(
     }
     errors++;
   }
-  validate2890.errors = vErrors;
+  validate2900.errors = vErrors;
   return errors === 0;
 }
 var validateNodePackageUninstallResult = validate324;
@@ -151793,8 +152287,8 @@ function validate207(
   validate207.errors = vErrors;
   return errors === 0;
 }
-var validateNodeProtocolFileRequest = validate2893;
-function validate2893(
+var validateNodeProtocolFileRequest = validate2903;
+function validate2903(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -153217,11 +153711,11 @@ function validate2893(
       }
     }
   }
-  validate2893.errors = vErrors;
+  validate2903.errors = vErrors;
   return errors === 0;
 }
-var validateNodeProtocolFileResult = validate2905;
-function validate2905(
+var validateNodeProtocolFileResult = validate2915;
+function validate2915(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -154462,7 +154956,7 @@ function validate2905(
       }
     }
   }
-  validate2905.errors = vErrors;
+  validate2915.errors = vErrors;
   return errors === 0;
 }
 var validateNodeRuntimeLibraryRelease = validate22;
@@ -158246,8 +158740,8 @@ function validate1549(
   validate1549.errors = vErrors;
   return errors === 0;
 }
-var validateNodeThemeEntry = validate2919;
-function validate2919(
+var validateNodeThemeEntry = validate2929;
+function validate2929(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -158466,11 +158960,11 @@ function validate2919(
     }
     errors++;
   }
-  validate2919.errors = vErrors;
+  validate2929.errors = vErrors;
   return errors === 0;
 }
-var validateNodeThemeReference = validate2923;
-function validate2923(
+var validateNodeThemeReference = validate2933;
+function validate2933(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -158606,11 +159100,11 @@ function validate2923(
     }
     errors++;
   }
-  validate2923.errors = vErrors;
+  validate2933.errors = vErrors;
   return errors === 0;
 }
-var validateNodeThemeTokens = validate2194;
-function validate2194(
+var validateNodeThemeTokens = validate2204;
+function validate2204(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -158698,11 +159192,11 @@ function validate2194(
     }
     errors++;
   }
-  validate2194.errors = vErrors;
+  validate2204.errors = vErrors;
   return errors === 0;
 }
-var validateNodeThemesResult = validate2927;
-function validate2927(
+var validateNodeThemesResult = validate2937;
+function validate2937(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -158792,7 +159286,7 @@ function validate2927(
     }
     errors++;
   }
-  validate2927.errors = vErrors;
+  validate2937.errors = vErrors;
   return errors === 0;
 }
 var validateNodeViewAssetReadParams = validate1520;
@@ -158916,8 +159410,8 @@ function validate1520(
   validate1520.errors = vErrors;
   return errors === 0;
 }
-var validateNodeViewAssetReadResult = validate2929;
-var schema706 = {
+var validateNodeViewAssetReadResult = validate2939;
+var schema708 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -158951,7 +159445,7 @@ var schema706 = {
   title: "NodeViewAssetReadResult",
   type: "object",
 };
-function validate2929(
+function validate2939(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -159139,7 +159633,7 @@ function validate2929(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema706.properties, key0)) {
+      if (!func0.call(schema708.properties, key0)) {
         const err12 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -159362,11 +159856,11 @@ function validate2929(
     }
     errors++;
   }
-  validate2929.errors = vErrors;
+  validate2939.errors = vErrors;
   return errors === 0;
 }
-var validateObjectReadResult = validate2942;
-function validate2942(
+var validateObjectReadResult = validate2952;
+function validate2952(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -159519,11 +160013,11 @@ function validate2942(
     }
     errors++;
   }
-  validate2942.errors = vErrors;
+  validate2952.errors = vErrors;
   return errors === 0;
 }
-var validateObjectRef = validate1761;
-function validate1761(
+var validateObjectRef = validate1767;
+function validate1767(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -159676,11 +160170,11 @@ function validate1761(
     }
     errors++;
   }
-  validate1761.errors = vErrors;
+  validate1767.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdAdaptersParams = validate2947;
-function validate2947(
+var validateOpenOcdAdaptersParams = validate2957;
+function validate2957(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -159886,11 +160380,11 @@ function validate2947(
     }
     errors++;
   }
-  validate2947.errors = vErrors;
+  validate2957.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdAdaptersResult = validate2953;
-function validate2953(
+var validateOpenOcdAdaptersResult = validate2963;
+function validate2963(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -160053,11 +160547,11 @@ function validate2953(
     }
     errors++;
   }
-  validate2953.errors = vErrors;
+  validate2963.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdFlashParams = validate2956;
-function validate2956(
+var validateOpenOcdFlashParams = validate2966;
+function validate2966(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -160158,11 +160652,11 @@ function validate2956(
     }
     errors++;
   }
-  validate2956.errors = vErrors;
+  validate2966.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdFlashResult = validate2959;
-var schema711 = {
+var validateOpenOcdFlashResult = validate2969;
+var schema713 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -160193,7 +160687,7 @@ var schema711 = {
   title: "OpenOcdFlashResult",
   type: "object",
 };
-function validate2959(
+function validate2969(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -160327,7 +160821,7 @@ function validate2959(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema711.properties, key0)) {
+      if (!func0.call(schema713.properties, key0)) {
         const err8 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -160626,11 +161120,11 @@ function validate2959(
     }
     errors++;
   }
-  validate2959.errors = vErrors;
+  validate2969.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdFlashSelection = validate2964;
-function validate2964(
+var validateOpenOcdFlashSelection = validate2974;
+function validate2974(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -161063,11 +161557,11 @@ function validate2964(
     }
     errors++;
   }
-  validate2964.errors = vErrors;
+  validate2974.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdProfileList = validate2967;
-function validate2967(
+var validateOpenOcdProfileList = validate2977;
+function validate2977(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -161157,11 +161651,11 @@ function validate2967(
     }
     errors++;
   }
-  validate2967.errors = vErrors;
+  validate2977.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdProfileSummary = validate2969;
-function validate2969(
+var validateOpenOcdProfileSummary = validate2979;
+function validate2979(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -161416,11 +161910,11 @@ function validate2969(
     }
     errors++;
   }
-  validate2969.errors = vErrors;
+  validate2979.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdTargetParams = validate2973;
-function validate2973(
+var validateOpenOcdTargetParams = validate2983;
+function validate2983(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -161521,11 +162015,11 @@ function validate2973(
     }
     errors++;
   }
-  validate2973.errors = vErrors;
+  validate2983.errors = vErrors;
   return errors === 0;
 }
-var validateOpenOcdTargetResult = validate2976;
-function validate2976(
+var validateOpenOcdTargetResult = validate2986;
+function validate2986(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -161963,11 +162457,11 @@ function validate2976(
     }
     errors++;
   }
-  validate2976.errors = vErrors;
+  validate2986.errors = vErrors;
   return errors === 0;
 }
-var validateOpenParams = validate2322;
-function validate2322(
+var validateOpenParams = validate2332;
+function validate2332(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -162098,11 +162592,11 @@ function validate2322(
     }
     errors++;
   }
-  validate2322.errors = vErrors;
+  validate2332.errors = vErrors;
   return errors === 0;
 }
-var validateOpenResult = validate2326;
-function validate2326(
+var validateOpenResult = validate2336;
+function validate2336(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -162288,11 +162782,11 @@ function validate2326(
     }
     errors++;
   }
-  validate2326.errors = vErrors;
+  validate2336.errors = vErrors;
   return errors === 0;
 }
-var validateOperation = validate1819;
-var schema444 = {
+var validateOperation = validate1825;
+var schema445 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -162348,7 +162842,7 @@ var schema444 = {
   title: "Operation",
   type: "object",
 };
-function validate1819(
+function validate1825(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -162590,7 +163084,7 @@ function validate1819(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema444.properties, key0)) {
+      if (!func0.call(schema445.properties, key0)) {
         const err15 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -163043,15 +163537,15 @@ function validate1819(
     }
     errors++;
   }
-  validate1819.errors = vErrors;
+  validate1825.errors = vErrors;
   return errors === 0;
 }
-var validateOperationCancelParams = validate2980;
-var schema718 = {
+var validateOperationCancelParams = validate2990;
+var schema720 = {
   enum: ["user", "revoked", "takeover", "shutdown"],
   type: "string",
 };
-function validate2981(
+function validate2991(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -163082,7 +163576,7 @@ function validate2981(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema718.enum },
+      params: { allowedValues: schema720.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -163092,10 +163586,10 @@ function validate2981(
     }
     errors++;
   }
-  validate2981.errors = vErrors;
+  validate2991.errors = vErrors;
   return errors === 0;
 }
-function validate2980(
+function validate2990(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -163136,7 +163630,7 @@ function validate2980(
     }
     if (data.reason !== void 0 && func0.call(data, "reason")) {
       if (
-        !validate2981(data.reason, {
+        !validate2991(data.reason, {
           instancePath: instancePath + "/reason",
           parentData: data,
           parentDataProperty: "reason",
@@ -163145,8 +163639,8 @@ function validate2980(
       ) {
         vErrors =
           vErrors === null
-            ? validate2981.errors
-            : vErrors.concat(validate2981.errors);
+            ? validate2991.errors
+            : vErrors.concat(validate2991.errors);
         errors = vErrors.length;
       }
     }
@@ -163165,11 +163659,11 @@ function validate2980(
     }
     errors++;
   }
-  validate2980.errors = vErrors;
+  validate2990.errors = vErrors;
   return errors === 0;
 }
-var validateOperationGetParams = validate2983;
-function validate2983(
+var validateOperationGetParams = validate2993;
+function validate2993(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -163531,11 +164025,11 @@ function validate2983(
       }
     }
   }
-  validate2983.errors = vErrors;
+  validate2993.errors = vErrors;
   return errors === 0;
 }
-var validateOperationInput = validate2991;
-function validate2991(
+var validateOperationInput = validate3001;
+function validate3001(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -165258,11 +165752,11 @@ function validate2991(
       }
     }
   }
-  validate2991.errors = vErrors;
+  validate3001.errors = vErrors;
   return errors === 0;
 }
-var validateOperationInputParams = validate3005;
-function validate3005(
+var validateOperationInputParams = validate3015;
+function validate3015(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -165332,11 +165826,11 @@ function validate3005(
     }
     errors++;
   }
-  validate3005.errors = vErrors;
+  validate3015.errors = vErrors;
   return errors === 0;
 }
-var validateOperationInputRedaction = validate3007;
-var schema722 = {
+var validateOperationInputRedaction = validate3017;
+var schema724 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: [
     "sensitive_path",
@@ -165347,7 +165841,7 @@ var schema722 = {
   title: "OperationInputRedaction",
   type: "string",
 };
-function validate3007(
+function validate3017(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -165378,7 +165872,7 @@ function validate3007(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema722.enum },
+      params: { allowedValues: schema724.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -165388,11 +165882,11 @@ function validate3007(
     }
     errors++;
   }
-  validate3007.errors = vErrors;
+  validate3017.errors = vErrors;
   return errors === 0;
 }
-var validateOperationResult = validate3008;
-function validate3008(
+var validateOperationResult = validate3018;
+function validate3018(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -165462,11 +165956,11 @@ function validate3008(
     }
     errors++;
   }
-  validate3008.errors = vErrors;
+  validate3018.errors = vErrors;
   return errors === 0;
 }
-var validateOperationState = validate3010;
-var schema724 = {
+var validateOperationState = validate3020;
+var schema726 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: [
     "queued",
@@ -165481,7 +165975,7 @@ var schema724 = {
   title: "OperationState",
   type: "string",
 };
-function validate3010(
+function validate3020(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -165516,7 +166010,7 @@ function validate3010(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema724.enum },
+      params: { allowedValues: schema726.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -165526,11 +166020,11 @@ function validate3010(
     }
     errors++;
   }
-  validate3010.errors = vErrors;
+  validate3020.errors = vErrors;
   return errors === 0;
 }
-var validateOperationSummary = validate3011;
-var schema725 = {
+var validateOperationSummary = validate3021;
+var schema727 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -165564,463 +166058,7 @@ var schema725 = {
   title: "OperationSummary",
   type: "object",
 };
-function validate3011(
-  data,
-  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
-) {
-  let vErrors = null;
-  let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
-    if (data.operationId === void 0 || !func0.call(data, "operationId")) {
-      const err0 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "operationId" },
-        message: "must have required property 'operationId'",
-      };
-      if (vErrors === null) {
-        vErrors = [err0];
-      } else {
-        vErrors.push(err0);
-      }
-      errors++;
-    }
-    if (
-      data.executionHostId === void 0 ||
-      !func0.call(data, "executionHostId")
-    ) {
-      const err1 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "executionHostId" },
-        message: "must have required property 'executionHostId'",
-      };
-      if (vErrors === null) {
-        vErrors = [err1];
-      } else {
-        vErrors.push(err1);
-      }
-      errors++;
-    }
-    if (data.actorId === void 0 || !func0.call(data, "actorId")) {
-      const err2 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "actorId" },
-        message: "must have required property 'actorId'",
-      };
-      if (vErrors === null) {
-        vErrors = [err2];
-      } else {
-        vErrors.push(err2);
-      }
-      errors++;
-    }
-    if (data.actionId === void 0 || !func0.call(data, "actionId")) {
-      const err3 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "actionId" },
-        message: "must have required property 'actionId'",
-      };
-      if (vErrors === null) {
-        vErrors = [err3];
-      } else {
-        vErrors.push(err3);
-      }
-      errors++;
-    }
-    if (data.target === void 0 || !func0.call(data, "target")) {
-      const err4 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "target" },
-        message: "must have required property 'target'",
-      };
-      if (vErrors === null) {
-        vErrors = [err4];
-      } else {
-        vErrors.push(err4);
-      }
-      errors++;
-    }
-    if (data.executionMode === void 0 || !func0.call(data, "executionMode")) {
-      const err5 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "executionMode" },
-        message: "must have required property 'executionMode'",
-      };
-      if (vErrors === null) {
-        vErrors = [err5];
-      } else {
-        vErrors.push(err5);
-      }
-      errors++;
-    }
-    if (data.state === void 0 || !func0.call(data, "state")) {
-      const err6 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "state" },
-        message: "must have required property 'state'",
-      };
-      if (vErrors === null) {
-        vErrors = [err6];
-      } else {
-        vErrors.push(err6);
-      }
-      errors++;
-    }
-    if (data.revision === void 0 || !func0.call(data, "revision")) {
-      const err7 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "revision" },
-        message: "must have required property 'revision'",
-      };
-      if (vErrors === null) {
-        vErrors = [err7];
-      } else {
-        vErrors.push(err7);
-      }
-      errors++;
-    }
-    if (data.revealTarget === void 0 || !func0.call(data, "revealTarget")) {
-      const err8 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "revealTarget" },
-        message: "must have required property 'revealTarget'",
-      };
-      if (vErrors === null) {
-        vErrors = [err8];
-      } else {
-        vErrors.push(err8);
-      }
-      errors++;
-    }
-    if (data.acceptedAt === void 0 || !func0.call(data, "acceptedAt")) {
-      const err9 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "acceptedAt" },
-        message: "must have required property 'acceptedAt'",
-      };
-      if (vErrors === null) {
-        vErrors = [err9];
-      } else {
-        vErrors.push(err9);
-      }
-      errors++;
-    }
-    for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema725.properties, key0)) {
-        const err10 = {
-          instancePath,
-          schemaPath: "#/additionalProperties",
-          keyword: "additionalProperties",
-          params: { additionalProperty: key0 },
-          message: "must NOT have additional properties",
-        };
-        if (vErrors === null) {
-          vErrors = [err10];
-        } else {
-          vErrors.push(err10);
-        }
-        errors++;
-      }
-    }
-    if (data.acceptedAt !== void 0 && func0.call(data, "acceptedAt")) {
-      if (
-        !validate292(data.acceptedAt, {
-          instancePath: instancePath + "/acceptedAt",
-          parentData: data,
-          parentDataProperty: "acceptedAt",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate292.errors
-            : vErrors.concat(validate292.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.actionId !== void 0 && func0.call(data, "actionId")) {
-      if (
-        !validate28(data.actionId, {
-          instancePath: instancePath + "/actionId",
-          parentData: data,
-          parentDataProperty: "actionId",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate28.errors
-            : vErrors.concat(validate28.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.actorId !== void 0 && func0.call(data, "actorId")) {
-      if (
-        !validate28(data.actorId, {
-          instancePath: instancePath + "/actorId",
-          parentData: data,
-          parentDataProperty: "actorId",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate28.errors
-            : vErrors.concat(validate28.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.errorCode !== void 0 && func0.call(data, "errorCode")) {
-      if (typeof data.errorCode !== "string") {
-        const err11 = {
-          instancePath: instancePath + "/errorCode",
-          schemaPath: "#/properties/errorCode/type",
-          keyword: "type",
-          params: { type: "string" },
-          message: "must be string",
-        };
-        if (vErrors === null) {
-          vErrors = [err11];
-        } else {
-          vErrors.push(err11);
-        }
-        errors++;
-      }
-    }
-    if (
-      data.executionHostId !== void 0 &&
-      func0.call(data, "executionHostId")
-    ) {
-      if (
-        !validate28(data.executionHostId, {
-          instancePath: instancePath + "/executionHostId",
-          parentData: data,
-          parentDataProperty: "executionHostId",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate28.errors
-            : vErrors.concat(validate28.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.executionMode !== void 0 && func0.call(data, "executionMode")) {
-      if (
-        !validate783(data.executionMode, {
-          instancePath: instancePath + "/executionMode",
-          parentData: data,
-          parentDataProperty: "executionMode",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate783.errors
-            : vErrors.concat(validate783.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.operationId !== void 0 && func0.call(data, "operationId")) {
-      if (
-        !validate28(data.operationId, {
-          instancePath: instancePath + "/operationId",
-          parentData: data,
-          parentDataProperty: "operationId",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate28.errors
-            : vErrors.concat(validate28.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.progress !== void 0 && func0.call(data, "progress")) {
-      if (
-        !validate1253(data.progress, {
-          instancePath: instancePath + "/progress",
-          parentData: data,
-          parentDataProperty: "progress",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate1253.errors
-            : vErrors.concat(validate1253.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.revealTarget !== void 0 && func0.call(data, "revealTarget")) {
-      if (
-        !validate116(data.revealTarget, {
-          instancePath: instancePath + "/revealTarget",
-          parentData: data,
-          parentDataProperty: "revealTarget",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate116.errors
-            : vErrors.concat(validate116.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.revision !== void 0 && func0.call(data, "revision")) {
-      if (
-        !validate32(data.revision, {
-          instancePath: instancePath + "/revision",
-          parentData: data,
-          parentDataProperty: "revision",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate32.errors
-            : vErrors.concat(validate32.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.settledAt !== void 0 && func0.call(data, "settledAt")) {
-      if (
-        !validate292(data.settledAt, {
-          instancePath: instancePath + "/settledAt",
-          parentData: data,
-          parentDataProperty: "settledAt",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate292.errors
-            : vErrors.concat(validate292.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.startedAt !== void 0 && func0.call(data, "startedAt")) {
-      if (
-        !validate292(data.startedAt, {
-          instancePath: instancePath + "/startedAt",
-          parentData: data,
-          parentDataProperty: "startedAt",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate292.errors
-            : vErrors.concat(validate292.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.state !== void 0 && func0.call(data, "state")) {
-      if (
-        !validate874(data.state, {
-          instancePath: instancePath + "/state",
-          parentData: data,
-          parentDataProperty: "state",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate874.errors
-            : vErrors.concat(validate874.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.target !== void 0 && func0.call(data, "target")) {
-      if (
-        !validate644(data.target, {
-          instancePath: instancePath + "/target",
-          parentData: data,
-          parentDataProperty: "target",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate644.errors
-            : vErrors.concat(validate644.errors);
-        errors = vErrors.length;
-      }
-    }
-  } else {
-    const err12 = {
-      instancePath,
-      schemaPath: "#/type",
-      keyword: "type",
-      params: { type: "object" },
-      message: "must be object",
-    };
-    if (vErrors === null) {
-      vErrors = [err12];
-    } else {
-      vErrors.push(err12);
-    }
-    errors++;
-  }
-  validate3011.errors = vErrors;
-  return errors === 0;
-}
-var validateOperationsSnapshot = validate3025;
-var schema727 = {
-  additionalProperties: false,
-  properties: {
-    acceptedAt: { $ref: "#/definitions/shared/definitions/Timestamp" },
-    actionId: { $ref: "#/definitions/shared/definitions/Id" },
-    actorId: { $ref: "#/definitions/shared/definitions/Id" },
-    errorCode: { type: "string" },
-    executionHostId: { $ref: "#/definitions/shared/definitions/Id" },
-    executionMode: { $ref: "#/definitions/shared/definitions/ExecutionMode" },
-    operationId: { $ref: "#/definitions/shared/definitions/Id" },
-    progress: { $ref: "#/definitions/shared/definitions/Progress" },
-    revealTarget: { $ref: "#/definitions/shared/definitions/RevealTarget" },
-    revision: { $ref: "#/definitions/shared/definitions/U64" },
-    settledAt: { $ref: "#/definitions/shared/definitions/Timestamp" },
-    startedAt: { $ref: "#/definitions/shared/definitions/Timestamp" },
-    state: { $ref: "#/definitions/shared/definitions/OperationState" },
-    target: { $ref: "#/definitions/shared/definitions/Target" },
-  },
-  required: [
-    "operationId",
-    "executionHostId",
-    "actorId",
-    "actionId",
-    "target",
-    "executionMode",
-    "state",
-    "revision",
-    "revealTarget",
-    "acceptedAt",
-  ],
-  type: "object",
-};
-function validate3026(
+function validate3021(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -166440,10 +166478,466 @@ function validate3026(
     }
     errors++;
   }
-  validate3026.errors = vErrors;
+  validate3021.errors = vErrors;
   return errors === 0;
 }
-function validate3025(
+var validateOperationsSnapshot = validate3035;
+var schema729 = {
+  additionalProperties: false,
+  properties: {
+    acceptedAt: { $ref: "#/definitions/shared/definitions/Timestamp" },
+    actionId: { $ref: "#/definitions/shared/definitions/Id" },
+    actorId: { $ref: "#/definitions/shared/definitions/Id" },
+    errorCode: { type: "string" },
+    executionHostId: { $ref: "#/definitions/shared/definitions/Id" },
+    executionMode: { $ref: "#/definitions/shared/definitions/ExecutionMode" },
+    operationId: { $ref: "#/definitions/shared/definitions/Id" },
+    progress: { $ref: "#/definitions/shared/definitions/Progress" },
+    revealTarget: { $ref: "#/definitions/shared/definitions/RevealTarget" },
+    revision: { $ref: "#/definitions/shared/definitions/U64" },
+    settledAt: { $ref: "#/definitions/shared/definitions/Timestamp" },
+    startedAt: { $ref: "#/definitions/shared/definitions/Timestamp" },
+    state: { $ref: "#/definitions/shared/definitions/OperationState" },
+    target: { $ref: "#/definitions/shared/definitions/Target" },
+  },
+  required: [
+    "operationId",
+    "executionHostId",
+    "actorId",
+    "actionId",
+    "target",
+    "executionMode",
+    "state",
+    "revision",
+    "revealTarget",
+    "acceptedAt",
+  ],
+  type: "object",
+};
+function validate3036(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.operationId === void 0 || !func0.call(data, "operationId")) {
+      const err0 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "operationId" },
+        message: "must have required property 'operationId'",
+      };
+      if (vErrors === null) {
+        vErrors = [err0];
+      } else {
+        vErrors.push(err0);
+      }
+      errors++;
+    }
+    if (
+      data.executionHostId === void 0 ||
+      !func0.call(data, "executionHostId")
+    ) {
+      const err1 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "executionHostId" },
+        message: "must have required property 'executionHostId'",
+      };
+      if (vErrors === null) {
+        vErrors = [err1];
+      } else {
+        vErrors.push(err1);
+      }
+      errors++;
+    }
+    if (data.actorId === void 0 || !func0.call(data, "actorId")) {
+      const err2 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "actorId" },
+        message: "must have required property 'actorId'",
+      };
+      if (vErrors === null) {
+        vErrors = [err2];
+      } else {
+        vErrors.push(err2);
+      }
+      errors++;
+    }
+    if (data.actionId === void 0 || !func0.call(data, "actionId")) {
+      const err3 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "actionId" },
+        message: "must have required property 'actionId'",
+      };
+      if (vErrors === null) {
+        vErrors = [err3];
+      } else {
+        vErrors.push(err3);
+      }
+      errors++;
+    }
+    if (data.target === void 0 || !func0.call(data, "target")) {
+      const err4 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "target" },
+        message: "must have required property 'target'",
+      };
+      if (vErrors === null) {
+        vErrors = [err4];
+      } else {
+        vErrors.push(err4);
+      }
+      errors++;
+    }
+    if (data.executionMode === void 0 || !func0.call(data, "executionMode")) {
+      const err5 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "executionMode" },
+        message: "must have required property 'executionMode'",
+      };
+      if (vErrors === null) {
+        vErrors = [err5];
+      } else {
+        vErrors.push(err5);
+      }
+      errors++;
+    }
+    if (data.state === void 0 || !func0.call(data, "state")) {
+      const err6 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "state" },
+        message: "must have required property 'state'",
+      };
+      if (vErrors === null) {
+        vErrors = [err6];
+      } else {
+        vErrors.push(err6);
+      }
+      errors++;
+    }
+    if (data.revision === void 0 || !func0.call(data, "revision")) {
+      const err7 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "revision" },
+        message: "must have required property 'revision'",
+      };
+      if (vErrors === null) {
+        vErrors = [err7];
+      } else {
+        vErrors.push(err7);
+      }
+      errors++;
+    }
+    if (data.revealTarget === void 0 || !func0.call(data, "revealTarget")) {
+      const err8 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "revealTarget" },
+        message: "must have required property 'revealTarget'",
+      };
+      if (vErrors === null) {
+        vErrors = [err8];
+      } else {
+        vErrors.push(err8);
+      }
+      errors++;
+    }
+    if (data.acceptedAt === void 0 || !func0.call(data, "acceptedAt")) {
+      const err9 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "acceptedAt" },
+        message: "must have required property 'acceptedAt'",
+      };
+      if (vErrors === null) {
+        vErrors = [err9];
+      } else {
+        vErrors.push(err9);
+      }
+      errors++;
+    }
+    for (const key0 of Object.keys(data)) {
+      if (!func0.call(schema729.properties, key0)) {
+        const err10 = {
+          instancePath,
+          schemaPath: "#/additionalProperties",
+          keyword: "additionalProperties",
+          params: { additionalProperty: key0 },
+          message: "must NOT have additional properties",
+        };
+        if (vErrors === null) {
+          vErrors = [err10];
+        } else {
+          vErrors.push(err10);
+        }
+        errors++;
+      }
+    }
+    if (data.acceptedAt !== void 0 && func0.call(data, "acceptedAt")) {
+      if (
+        !validate292(data.acceptedAt, {
+          instancePath: instancePath + "/acceptedAt",
+          parentData: data,
+          parentDataProperty: "acceptedAt",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate292.errors
+            : vErrors.concat(validate292.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.actionId !== void 0 && func0.call(data, "actionId")) {
+      if (
+        !validate28(data.actionId, {
+          instancePath: instancePath + "/actionId",
+          parentData: data,
+          parentDataProperty: "actionId",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate28.errors
+            : vErrors.concat(validate28.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.actorId !== void 0 && func0.call(data, "actorId")) {
+      if (
+        !validate28(data.actorId, {
+          instancePath: instancePath + "/actorId",
+          parentData: data,
+          parentDataProperty: "actorId",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate28.errors
+            : vErrors.concat(validate28.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.errorCode !== void 0 && func0.call(data, "errorCode")) {
+      if (typeof data.errorCode !== "string") {
+        const err11 = {
+          instancePath: instancePath + "/errorCode",
+          schemaPath: "#/properties/errorCode/type",
+          keyword: "type",
+          params: { type: "string" },
+          message: "must be string",
+        };
+        if (vErrors === null) {
+          vErrors = [err11];
+        } else {
+          vErrors.push(err11);
+        }
+        errors++;
+      }
+    }
+    if (
+      data.executionHostId !== void 0 &&
+      func0.call(data, "executionHostId")
+    ) {
+      if (
+        !validate28(data.executionHostId, {
+          instancePath: instancePath + "/executionHostId",
+          parentData: data,
+          parentDataProperty: "executionHostId",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate28.errors
+            : vErrors.concat(validate28.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.executionMode !== void 0 && func0.call(data, "executionMode")) {
+      if (
+        !validate783(data.executionMode, {
+          instancePath: instancePath + "/executionMode",
+          parentData: data,
+          parentDataProperty: "executionMode",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate783.errors
+            : vErrors.concat(validate783.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.operationId !== void 0 && func0.call(data, "operationId")) {
+      if (
+        !validate28(data.operationId, {
+          instancePath: instancePath + "/operationId",
+          parentData: data,
+          parentDataProperty: "operationId",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate28.errors
+            : vErrors.concat(validate28.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.progress !== void 0 && func0.call(data, "progress")) {
+      if (
+        !validate1253(data.progress, {
+          instancePath: instancePath + "/progress",
+          parentData: data,
+          parentDataProperty: "progress",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate1253.errors
+            : vErrors.concat(validate1253.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.revealTarget !== void 0 && func0.call(data, "revealTarget")) {
+      if (
+        !validate116(data.revealTarget, {
+          instancePath: instancePath + "/revealTarget",
+          parentData: data,
+          parentDataProperty: "revealTarget",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate116.errors
+            : vErrors.concat(validate116.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.revision !== void 0 && func0.call(data, "revision")) {
+      if (
+        !validate32(data.revision, {
+          instancePath: instancePath + "/revision",
+          parentData: data,
+          parentDataProperty: "revision",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate32.errors
+            : vErrors.concat(validate32.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.settledAt !== void 0 && func0.call(data, "settledAt")) {
+      if (
+        !validate292(data.settledAt, {
+          instancePath: instancePath + "/settledAt",
+          parentData: data,
+          parentDataProperty: "settledAt",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate292.errors
+            : vErrors.concat(validate292.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.startedAt !== void 0 && func0.call(data, "startedAt")) {
+      if (
+        !validate292(data.startedAt, {
+          instancePath: instancePath + "/startedAt",
+          parentData: data,
+          parentDataProperty: "startedAt",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate292.errors
+            : vErrors.concat(validate292.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.state !== void 0 && func0.call(data, "state")) {
+      if (
+        !validate874(data.state, {
+          instancePath: instancePath + "/state",
+          parentData: data,
+          parentDataProperty: "state",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate874.errors
+            : vErrors.concat(validate874.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.target !== void 0 && func0.call(data, "target")) {
+      if (
+        !validate644(data.target, {
+          instancePath: instancePath + "/target",
+          parentData: data,
+          parentDataProperty: "target",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate644.errors
+            : vErrors.concat(validate644.errors);
+        errors = vErrors.length;
+      }
+    }
+  } else {
+    const err12 = {
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      params: { type: "object" },
+      message: "must be object",
+    };
+    if (vErrors === null) {
+      vErrors = [err12];
+    } else {
+      vErrors.push(err12);
+    }
+    errors++;
+  }
+  validate3036.errors = vErrors;
+  return errors === 0;
+}
+function validate3035(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -166488,7 +166982,7 @@ function validate3025(
         const len0 = data0.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate3026(data0[i0], {
+            !validate3036(data0[i0], {
               instancePath: instancePath + "/items/" + i0,
               parentData: data0,
               parentDataProperty: i0,
@@ -166497,8 +166991,8 @@ function validate3025(
           ) {
             vErrors =
               vErrors === null
-                ? validate3026.errors
-                : vErrors.concat(validate3026.errors);
+                ? validate3036.errors
+                : vErrors.concat(validate3036.errors);
             errors = vErrors.length;
           }
         }
@@ -166533,17 +167027,17 @@ function validate3025(
     }
     errors++;
   }
-  validate3025.errors = vErrors;
+  validate3035.errors = vErrors;
   return errors === 0;
 }
-var validateOverflowPolicy = validate3041;
-var schema728 = {
+var validateOverflowPolicy = validate3051;
+var schema730 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["drop_with_gap", "stop", "flow_control"],
   title: "OverflowPolicy",
   type: "string",
 };
-function validate3041(
+function validate3051(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -166573,7 +167067,7 @@ function validate3041(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema728.enum },
+      params: { allowedValues: schema730.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -166583,11 +167077,11 @@ function validate3041(
     }
     errors++;
   }
-  validate3041.errors = vErrors;
+  validate3051.errors = vErrors;
   return errors === 0;
 }
-var validateOwner = validate3042;
-function validate3042(
+var validateOwner = validate3052;
+function validate3052(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -166705,17 +167199,17 @@ function validate3042(
     }
     errors++;
   }
-  validate3042.errors = vErrors;
+  validate3052.errors = vErrors;
   return errors === 0;
 }
-var validateOwnerKind = validate3045;
-var schema730 = {
+var validateOwnerKind = validate3055;
+var schema732 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["host", "plugin"],
   title: "OwnerKind",
   type: "string",
 };
-function validate3045(
+function validate3055(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -166741,7 +167235,7 @@ function validate3045(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema730.enum },
+      params: { allowedValues: schema732.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -166751,17 +167245,17 @@ function validate3045(
     }
     errors++;
   }
-  validate3045.errors = vErrors;
+  validate3055.errors = vErrors;
   return errors === 0;
 }
-var validateParity = validate2177;
-var schema489 = {
+var validateParity = validate2187;
+var schema491 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["none", "even", "odd", "mark", "space"],
   title: "Parity",
   type: "string",
 };
-function validate2177(
+function validate2187(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -166793,7 +167287,7 @@ function validate2177(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema489.enum },
+      params: { allowedValues: schema491.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -166803,11 +167297,11 @@ function validate2177(
     }
     errors++;
   }
-  validate2177.errors = vErrors;
+  validate2187.errors = vErrors;
   return errors === 0;
 }
-var validatePasteTransferParams = validate3046;
-function validate3046(
+var validatePasteTransferParams = validate3056;
+function validate3056(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -167135,11 +167629,11 @@ function validate3046(
     }
     errors++;
   }
-  validate3046.errors = vErrors;
+  validate3056.errors = vErrors;
   return errors === 0;
 }
-var validatePositiveU64 = validate3052;
-function validate3052(
+var validatePositiveU64 = validate3062;
+function validate3062(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -167218,11 +167712,11 @@ function validate3052(
     }
     errors++;
   }
-  validate3052.errors = vErrors;
+  validate3062.errors = vErrors;
   return errors === 0;
 }
-var validateProgress = validate3053;
-function validate3053(
+var validateProgress = validate3063;
+function validate3063(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -167340,11 +167834,11 @@ function validate3053(
     }
     errors++;
   }
-  validate3053.errors = vErrors;
+  validate3063.errors = vErrors;
   return errors === 0;
 }
-var validateProtocolBatchFiles = validate3056;
-function validate3056(
+var validateProtocolBatchFiles = validate3066;
+function validate3066(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -167465,17 +167959,17 @@ function validate3056(
     }
     errors++;
   }
-  validate3056.errors = vErrors;
+  validate3066.errors = vErrors;
   return errors === 0;
 }
-var validateProtocolVersion = validate3059;
-var schema735 = {
+var validateProtocolVersion = validate3069;
+var schema737 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["1.0"],
   title: "ProtocolVersion",
   type: "string",
 };
-function validate3059(
+function validate3069(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -167501,7 +167995,7 @@ function validate3059(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema735.enum },
+      params: { allowedValues: schema737.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -167511,17 +168005,17 @@ function validate3059(
     }
     errors++;
   }
-  validate3059.errors = vErrors;
+  validate3069.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeDirection = validate2265;
-var schema519 = {
+var validatePurgeDirection = validate2275;
+var schema521 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["rx", "tx", "both"],
   title: "PurgeDirection",
   type: "string",
 };
-function validate2265(
+function validate2275(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -167547,7 +168041,7 @@ function validate2265(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema519.enum },
+      params: { allowedValues: schema521.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -167557,17 +168051,17 @@ function validate2265(
     }
     errors++;
   }
-  validate2265.errors = vErrors;
+  validate2275.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeOutcome = validate2267;
-var schema521 = {
+var validatePurgeOutcome = validate2277;
+var schema523 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["completed", "partial", "unknown"],
   title: "PurgeOutcome",
   type: "string",
 };
-function validate2267(
+function validate2277(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -167593,7 +168087,7 @@ function validate2267(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema521.enum },
+      params: { allowedValues: schema523.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -167603,11 +168097,11 @@ function validate2267(
     }
     errors++;
   }
-  validate2267.errors = vErrors;
+  validate2277.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeParams = validate2409;
-function validate2409(
+var validatePurgeParams = validate2419;
+function validate2419(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -167708,11 +168202,11 @@ function validate2409(
     }
     errors++;
   }
-  validate2409.errors = vErrors;
+  validate2419.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeReceipt = validate2412;
-function validate2412(
+var validatePurgeReceipt = validate2422;
+function validate2422(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -167991,17 +168485,17 @@ function validate2412(
     }
     errors++;
   }
-  validate2412.errors = vErrors;
+  validate2422.errors = vErrors;
   return errors === 0;
 }
-var validatePurgeScope = validate2266;
-var schema520 = {
+var validatePurgeScope = validate2276;
+var schema522 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["application", "driver", "both"],
   title: "PurgeScope",
   type: "string",
 };
-function validate2266(
+function validate2276(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -168027,7 +168521,7 @@ function validate2266(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema520.enum },
+      params: { allowedValues: schema522.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -168037,11 +168531,11 @@ function validate2266(
     }
     errors++;
   }
-  validate2266.errors = vErrors;
+  validate2276.errors = vErrors;
   return errors === 0;
 }
-var validateQuery = validate3060;
-var schema736 = {
+var validateQuery = validate3070;
+var schema738 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -168076,7 +168570,7 @@ var schema736 = {
   title: "Query",
   type: "object",
 };
-function validate3060(
+function validate3070(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -168222,7 +168716,7 @@ function validate3060(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema736.properties, key0)) {
+      if (!func0.call(schema738.properties, key0)) {
         const err9 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -168422,7 +168916,7 @@ function validate3060(
     }
     errors++;
   }
-  validate3060.errors = vErrors;
+  validate3070.errors = vErrors;
   return errors === 0;
 }
 var validateQueryResult = validate892;
@@ -181929,9 +182423,9 @@ function validate892(
   validate892.errors = vErrors;
   return errors === 0;
 }
-var validateQueryValue = validate3070;
-var wrapper8 = { validate: validate3070 };
-function validate3070(
+var validateQueryValue = validate3080;
+var wrapper8 = { validate: validate3080 };
+function validate3080(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -182119,11 +182613,11 @@ function validate3070(
       }
     }
   }
-  validate3070.errors = vErrors;
+  validate3080.errors = vErrors;
   return errors === 0;
 }
-var validateQueueStatus = validate2402;
-function validate2402(
+var validateQueueStatus = validate2412;
+function validate2412(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -182224,17 +182718,17 @@ function validate2402(
     }
     errors++;
   }
-  validate2402.errors = vErrors;
+  validate2412.errors = vErrors;
   return errors === 0;
 }
-var validateRadius = validate3071;
-var schema738 = {
+var validateRadius = validate3081;
+var schema740 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["sharp", "soft", "round"],
   title: "Radius",
   type: "string",
 };
-function validate3071(
+function validate3081(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -182260,7 +182754,7 @@ function validate3071(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema738.enum },
+      params: { allowedValues: schema740.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -182270,11 +182764,11 @@ function validate3071(
     }
     errors++;
   }
-  validate3071.errors = vErrors;
+  validate3081.errors = vErrors;
   return errors === 0;
 }
-var validateRawBatch = validate2034;
-function validate2034(
+var validateRawBatch = validate2044;
+function validate2044(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -182400,7 +182894,7 @@ function validate2034(
         const len0 = data1.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate2036(data1[i0], {
+            !validate2046(data1[i0], {
               instancePath: instancePath + "/items/" + i0,
               parentData: data1,
               parentDataProperty: i0,
@@ -182409,8 +182903,8 @@ function validate2034(
           ) {
             vErrors =
               vErrors === null
-                ? validate2036.errors
-                : vErrors.concat(validate2036.errors);
+                ? validate2046.errors
+                : vErrors.concat(validate2046.errors);
             errors = vErrors.length;
           }
         }
@@ -182477,11 +182971,11 @@ function validate2034(
     }
     errors++;
   }
-  validate2034.errors = vErrors;
+  validate2044.errors = vErrors;
   return errors === 0;
 }
-var validateRawEvent = validate2019;
-var schema470 = {
+var validateRawEvent = validate2029;
+var schema472 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   oneOf: [
@@ -182577,7 +183071,7 @@ var schema470 = {
   title: "RawEvent",
   type: "object",
 };
-function validate2019(
+function validate2029(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -183509,7 +184003,7 @@ function validate2019(
       errors++;
     }
     for (const key2 of Object.keys(data)) {
-      if (!func0.call(schema470.properties, key2)) {
+      if (!func0.call(schema472.properties, key2)) {
         const err45 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -183655,11 +184149,11 @@ function validate2019(
     }
     errors++;
   }
-  validate2019.errors = vErrors;
+  validate2029.errors = vErrors;
   return errors === 0;
 }
-var validateRawPayload = validate3072;
-function validate3072(
+var validateRawPayload = validate3082;
+function validate3082(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -184600,11 +185094,11 @@ function validate3072(
       }
     }
   }
-  validate3072.errors = vErrors;
+  validate3082.errors = vErrors;
   return errors === 0;
 }
-var validateReaderGap = validate2042;
-function validate2042(
+var validateReaderGap = validate2052;
+function validate2052(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -184882,11 +185376,11 @@ function validate2042(
     }
     errors++;
   }
-  validate2042.errors = vErrors;
+  validate2052.errors = vErrors;
   return errors === 0;
 }
-var validateReaderGapReason = validate3080;
-var schema740 = {
+var validateReaderGapReason = validate3090;
+var schema742 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: [
     "reader_overflow",
@@ -184897,7 +185391,7 @@ var schema740 = {
   title: "ReaderGapReason",
   type: "string",
 };
-function validate3080(
+function validate3090(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -184928,7 +185422,7 @@ function validate3080(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema740.enum },
+      params: { allowedValues: schema742.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -184938,11 +185432,11 @@ function validate3080(
     }
     errors++;
   }
-  validate3080.errors = vErrors;
+  validate3090.errors = vErrors;
   return errors === 0;
 }
-var validateRebindParams = validate3081;
-function validate3081(
+var validateRebindParams = validate3091;
+function validate3091(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -185043,11 +185537,11 @@ function validate3081(
     }
     errors++;
   }
-  validate3081.errors = vErrors;
+  validate3091.errors = vErrors;
   return errors === 0;
 }
-var validateRecentList = validate3084;
-function validate3084(
+var validateRecentList = validate3094;
+function validate3094(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -185168,17 +185662,17 @@ function validate3084(
     }
     errors++;
   }
-  validate3084.errors = vErrors;
+  validate3094.errors = vErrors;
   return errors === 0;
 }
-var validateReconnectState = validate2296;
-var schema529 = {
+var validateReconnectState = validate2306;
+var schema531 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["idle", "waiting", "attempting", "requires_rebind", "stopped"],
   title: "ReconnectState",
   type: "string",
 };
-function validate2296(
+function validate2306(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -185210,7 +185704,7 @@ function validate2296(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema529.enum },
+      params: { allowedValues: schema531.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -185220,11 +185714,11 @@ function validate2296(
     }
     errors++;
   }
-  validate2296.errors = vErrors;
+  validate2306.errors = vErrors;
   return errors === 0;
 }
-var validateReconnectStatus = validate2297;
-function validate2297(
+var validateReconnectStatus = validate2307;
+function validate2307(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -185341,11 +185835,11 @@ function validate2297(
     }
     errors++;
   }
-  validate2297.errors = vErrors;
+  validate2307.errors = vErrors;
   return errors === 0;
 }
-var validateRecoverPrefixParams = validate3087;
-function validate3087(
+var validateRecoverPrefixParams = validate3097;
+function validate3097(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -185487,11 +185981,11 @@ function validate3087(
     }
     errors++;
   }
-  validate3087.errors = vErrors;
+  validate3097.errors = vErrors;
   return errors === 0;
 }
-var validateRegisterFileParams = validate1758;
-function validate1758(
+var validateRegisterFileParams = validate1764;
+function validate1764(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -185593,11 +186087,11 @@ function validate1758(
     }
     errors++;
   }
-  validate1758.errors = vErrors;
+  validate1764.errors = vErrors;
   return errors === 0;
 }
-var validateReplayArchiveRange = validate3091;
-function validate3091(
+var validateReplayArchiveRange = validate3101;
+function validate3101(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -185871,7 +186365,7 @@ function validate3091(
       }
     }
   }
-  validate3091.errors = vErrors;
+  validate3101.errors = vErrors;
   return errors === 0;
 }
 var validateReplayControlParams = validate1569;
@@ -186311,9 +186805,9 @@ function validate1569(
   validate1569.errors = vErrors;
   return errors === 0;
 }
-var validateReplayOpenParams = validate3094;
-var schema746 = { enum: ["original_timing", "fastest"], type: "string" };
-function validate3096(
+var validateReplayOpenParams = validate3104;
+var schema748 = { enum: ["original_timing", "fastest"], type: "string" };
+function validate3106(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -186339,7 +186833,7 @@ function validate3096(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema746.enum },
+      params: { allowedValues: schema748.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -186349,10 +186843,10 @@ function validate3096(
     }
     errors++;
   }
-  validate3096.errors = vErrors;
+  validate3106.errors = vErrors;
   return errors === 0;
 }
-function validate3094(
+function validate3104(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -186409,7 +186903,7 @@ function validate3094(
     }
     if (data.mode !== void 0 && func0.call(data, "mode")) {
       if (
-        !validate3096(data.mode, {
+        !validate3106(data.mode, {
           instancePath: instancePath + "/mode",
           parentData: data,
           parentDataProperty: "mode",
@@ -186418,8 +186912,8 @@ function validate3094(
       ) {
         vErrors =
           vErrors === null
-            ? validate3096.errors
-            : vErrors.concat(validate3096.errors);
+            ? validate3106.errors
+            : vErrors.concat(validate3106.errors);
         errors = vErrors.length;
       }
     }
@@ -186438,11 +186932,11 @@ function validate3094(
     }
     errors++;
   }
-  validate3094.errors = vErrors;
+  validate3104.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerClosed = validate3098;
-function validate3098(
+var validateReplayPeerClosed = validate3108;
+function validate3108(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -186578,11 +187072,11 @@ function validate3098(
     }
     errors++;
   }
-  validate3098.errors = vErrors;
+  validate3108.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerOpenParams = validate3102;
-function validate3102(
+var validateReplayPeerOpenParams = validate3112;
+function validate3112(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -186652,11 +187146,11 @@ function validate3102(
     }
     errors++;
   }
-  validate3102.errors = vErrors;
+  validate3112.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerProgress = validate3104;
-function validate3104(
+var validateReplayPeerProgress = validate3114;
+function validate3114(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -186895,11 +187389,11 @@ function validate3104(
     }
     errors++;
   }
-  validate3104.errors = vErrors;
+  validate3114.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerResponse = validate3110;
-function validate3110(
+var validateReplayPeerResponse = validate3120;
+function validate3120(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -187000,11 +187494,11 @@ function validate3110(
     }
     errors++;
   }
-  validate3110.errors = vErrors;
+  validate3120.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerState = validate3113;
-function validate3113(
+var validateReplayPeerState = validate3123;
+function validate3123(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -187192,11 +187686,11 @@ function validate3113(
     }
     errors++;
   }
-  validate3113.errors = vErrors;
+  validate3123.errors = vErrors;
   return errors === 0;
 }
-var validateReplayPeerSubmitParams = validate3118;
-function validate3118(
+var validateReplayPeerSubmitParams = validate3128;
+function validate3128(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -187266,7 +187760,7 @@ function validate3118(
     }
     errors++;
   }
-  validate3118.errors = vErrors;
+  validate3128.errors = vErrors;
   return errors === 0;
 }
 var validateReplayReadParams = validate1553;
@@ -188045,8 +188539,8 @@ function validate1562(
   validate1562.errors = vErrors;
   return errors === 0;
 }
-var validateReplayRecord = validate3120;
-function validate3120(
+var validateReplayRecord = validate3130;
+function validate3130(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -188419,12 +188913,12 @@ function validate3120(
       }
     }
   }
-  validate3120.errors = vErrors;
+  validate3130.errors = vErrors;
   return errors === 0;
 }
-var validateReplaySearchCommand = validate3126;
+var validateReplaySearchCommand = validate3136;
 var pattern25 = new RegExp("==$", "u");
-function validate3126(
+function validate3136(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -189021,11 +189515,11 @@ function validate3126(
       }
     }
   }
-  validate3126.errors = vErrors;
+  validate3136.errors = vErrors;
   return errors === 0;
 }
-var validateReplaySearchHit = validate3133;
-function validate3133(
+var validateReplaySearchHit = validate3143;
+function validate3143(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -189225,11 +189719,11 @@ function validate3133(
     }
     errors++;
   }
-  validate3133.errors = vErrors;
+  validate3143.errors = vErrors;
   return errors === 0;
 }
-var validateReplaySearchPage = validate3139;
-function validate3139(
+var validateReplaySearchPage = validate3149;
+function validate3149(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -189418,7 +189912,7 @@ function validate3139(
     }
     errors++;
   }
-  validate3139.errors = vErrors;
+  validate3149.errors = vErrors;
   return errors === 0;
 }
 var validateReplaySearchParams = validate1577;
@@ -190538,8 +191032,8 @@ function validate1588(
   validate1588.errors = vErrors;
   return errors === 0;
 }
-var validateReplayTransmitParams = validate3143;
-function validate3145(
+var validateReplayTransmitParams = validate3153;
+function validate3155(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -190692,10 +191186,10 @@ function validate3145(
     }
     errors++;
   }
-  validate3145.errors = vErrors;
+  validate3155.errors = vErrors;
   return errors === 0;
 }
-function validate3143(
+function validate3153(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -190767,7 +191261,7 @@ function validate3143(
     }
     if (data.selection !== void 0 && func0.call(data, "selection")) {
       if (
-        !validate3145(data.selection, {
+        !validate3155(data.selection, {
           instancePath: instancePath + "/selection",
           parentData: data,
           parentDataProperty: "selection",
@@ -190776,8 +191270,8 @@ function validate3143(
       ) {
         vErrors =
           vErrors === null
-            ? validate3145.errors
-            : vErrors.concat(validate3145.errors);
+            ? validate3155.errors
+            : vErrors.concat(validate3155.errors);
         errors = vErrors.length;
       }
     }
@@ -190796,11 +191290,11 @@ function validate3143(
     }
     errors++;
   }
-  validate3143.errors = vErrors;
+  validate3153.errors = vErrors;
   return errors === 0;
 }
-var validateReplayTransmitPreview = validate3151;
-var schema759 = {
+var validateReplayTransmitPreview = validate3161;
+var schema761 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -190833,7 +191327,7 @@ var schema759 = {
   title: "ReplayTransmitPreview",
   type: "object",
 };
-function validate3151(
+function validate3161(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -190976,7 +191470,7 @@ function validate3151(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema759.properties, key0)) {
+      if (!func0.call(schema761.properties, key0)) {
         const err9 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -191171,11 +191665,11 @@ function validate3151(
     }
     errors++;
   }
-  validate3151.errors = vErrors;
+  validate3161.errors = vErrors;
   return errors === 0;
 }
-var validateReplayTransmitSelection = validate3161;
-function validate3161(
+var validateReplayTransmitSelection = validate3171;
+function validate3171(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -191328,11 +191822,11 @@ function validate3161(
     }
     errors++;
   }
-  validate3161.errors = vErrors;
+  validate3171.errors = vErrors;
   return errors === 0;
 }
-var validateReplayTransmitSpan = validate3166;
-function validate3166(
+var validateReplayTransmitSpan = validate3176;
+function validate3176(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -191468,11 +191962,11 @@ function validate3166(
     }
     errors++;
   }
-  validate3166.errors = vErrors;
+  validate3176.errors = vErrors;
   return errors === 0;
 }
-var validateRequestId = validate3170;
-function validate3170(
+var validateRequestId = validate3180;
+function validate3180(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -191513,11 +192007,11 @@ function validate3170(
     }
     errors++;
   }
-  validate3170.errors = vErrors;
+  validate3180.errors = vErrors;
   return errors === 0;
 }
-var validateResourceKind = validate1760;
-function validate1760(
+var validateResourceKind = validate1766;
+function validate1766(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -191558,11 +192052,11 @@ function validate1760(
     }
     errors++;
   }
-  validate1760.errors = vErrors;
+  validate1766.errors = vErrors;
   return errors === 0;
 }
-var validateResultReference = validate3171;
-function validate3171(
+var validateResultReference = validate3181;
+function validate3181(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -191632,11 +192126,11 @@ function validate3171(
     }
     errors++;
   }
-  validate3171.errors = vErrors;
+  validate3181.errors = vErrors;
   return errors === 0;
 }
-var validateRetentionMs = validate2018;
-function validate2018(
+var validateRetentionMs = validate2028;
+function validate2028(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -191715,11 +192209,11 @@ function validate2018(
     }
     errors++;
   }
-  validate2018.errors = vErrors;
+  validate2028.errors = vErrors;
   return errors === 0;
 }
-var validateRevealTarget = validate3173;
-function validate3173(
+var validateRevealTarget = validate3183;
+function validate3183(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -191859,11 +192353,11 @@ function validate3173(
     }
     errors++;
   }
-  validate3173.errors = vErrors;
+  validate3183.errors = vErrors;
   return errors === 0;
 }
-var validateRevokeParams = validate2171;
-function validate2171(
+var validateRevokeParams = validate2181;
+function validate2181(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -192040,11 +192534,11 @@ function validate2171(
     }
     errors++;
   }
-  validate2171.errors = vErrors;
+  validate2181.errors = vErrors;
   return errors === 0;
 }
-var validateRpcReply = validate1844;
-function validate1844(
+var validateRpcReply = validate1850;
+function validate1850(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -192119,7 +192613,7 @@ function validate1844(
     }
     if (data.result !== void 0 && func0.call(data, "result")) {
       if (
-        !validate1846(data.result, {
+        !validate1852(data.result, {
           instancePath: instancePath + "/result",
           parentData: data,
           parentDataProperty: "result",
@@ -192128,8 +192622,8 @@ function validate1844(
       ) {
         vErrors =
           vErrors === null
-            ? validate1846.errors
-            : vErrors.concat(validate1846.errors);
+            ? validate1852.errors
+            : vErrors.concat(validate1852.errors);
         errors = vErrors.length;
       }
     }
@@ -192274,7 +192768,7 @@ function validate1844(
       }
     }
   }
-  validate1844.errors = vErrors;
+  validate1850.errors = vErrors;
   return errors === 0;
 }
 var validateRpcRequest = validate1593;
@@ -194001,17 +194495,14 @@ function validate1593(
                                 }
                                 errors++;
                               }
-                              if (
-                                "credential.runSequenceConfirmed" !== data26
-                              ) {
+                              if ("credential.saveLocal" !== data26) {
                                 const err82 = {
                                   instancePath: instancePath + "/method",
                                   schemaPath:
                                     "#/oneOf/13/properties/method/const",
                                   keyword: "const",
                                   params: {
-                                    allowedValue:
-                                      "credential.runSequenceConfirmed",
+                                    allowedValue: "credential.saveLocal",
                                   },
                                   message: "must be equal to constant",
                                 };
@@ -194152,13 +194643,18 @@ function validate1593(
                                   }
                                   errors++;
                                 }
-                                if ("script.debug" !== data28) {
+                                if (
+                                  "credential.runSequenceConfirmed" !== data28
+                                ) {
                                   const err88 = {
                                     instancePath: instancePath + "/method",
                                     schemaPath:
                                       "#/oneOf/14/properties/method/const",
                                     keyword: "const",
-                                    params: { allowedValue: "script.debug" },
+                                    params: {
+                                      allowedValue:
+                                        "credential.runSequenceConfirmed",
+                                    },
                                     message: "must be equal to constant",
                                   };
                                   if (vErrors === null) {
@@ -194298,15 +194794,13 @@ function validate1593(
                                     }
                                     errors++;
                                   }
-                                  if ("action.invokeChild" !== data30) {
+                                  if ("script.debug" !== data30) {
                                     const err94 = {
                                       instancePath: instancePath + "/method",
                                       schemaPath:
                                         "#/oneOf/15/properties/method/const",
                                       keyword: "const",
-                                      params: {
-                                        allowedValue: "action.invokeChild",
-                                      },
+                                      params: { allowedValue: "script.debug" },
                                       message: "must be equal to constant",
                                     };
                                     if (vErrors === null) {
@@ -194322,7 +194816,7 @@ function validate1593(
                                   func0.call(data, "params")
                                 ) {
                                   if (
-                                    !validate1717(data.params, {
+                                    !validate1708(data.params, {
                                       instancePath: instancePath + "/params",
                                       parentData: data,
                                       parentDataProperty: "params",
@@ -194331,8 +194825,8 @@ function validate1593(
                                   ) {
                                     vErrors =
                                       vErrors === null
-                                        ? validate1717.errors
-                                        : vErrors.concat(validate1717.errors);
+                                        ? validate1708.errors
+                                        : vErrors.concat(validate1708.errors);
                                     errors = vErrors.length;
                                   }
                                 }
@@ -194446,14 +194940,14 @@ function validate1593(
                                       }
                                       errors++;
                                     }
-                                    if ("operation.get" !== data32) {
+                                    if ("action.invokeChild" !== data32) {
                                       const err100 = {
                                         instancePath: instancePath + "/method",
                                         schemaPath:
                                           "#/oneOf/16/properties/method/const",
                                         keyword: "const",
                                         params: {
-                                          allowedValue: "operation.get",
+                                          allowedValue: "action.invokeChild",
                                         },
                                         message: "must be equal to constant",
                                       };
@@ -194470,7 +194964,7 @@ function validate1593(
                                     func0.call(data, "params")
                                   ) {
                                     if (
-                                      !validate1669(data.params, {
+                                      !validate1723(data.params, {
                                         instancePath: instancePath + "/params",
                                         parentData: data,
                                         parentDataProperty: "params",
@@ -194479,8 +194973,8 @@ function validate1593(
                                     ) {
                                       vErrors =
                                         vErrors === null
-                                          ? validate1669.errors
-                                          : vErrors.concat(validate1669.errors);
+                                          ? validate1723.errors
+                                          : vErrors.concat(validate1723.errors);
                                       errors = vErrors.length;
                                     }
                                   }
@@ -194595,7 +195089,7 @@ function validate1593(
                                         }
                                         errors++;
                                       }
-                                      if ("operation.cancel" !== data34) {
+                                      if ("operation.get" !== data34) {
                                         const err106 = {
                                           instancePath:
                                             instancePath + "/method",
@@ -194603,7 +195097,7 @@ function validate1593(
                                             "#/oneOf/17/properties/method/const",
                                           keyword: "const",
                                           params: {
-                                            allowedValue: "operation.cancel",
+                                            allowedValue: "operation.get",
                                           },
                                           message: "must be equal to constant",
                                         };
@@ -194620,7 +195114,7 @@ function validate1593(
                                       func0.call(data, "params")
                                     ) {
                                       if (
-                                        !validate1605(data.params, {
+                                        !validate1669(data.params, {
                                           instancePath:
                                             instancePath + "/params",
                                           parentData: data,
@@ -194630,9 +195124,9 @@ function validate1593(
                                       ) {
                                         vErrors =
                                           vErrors === null
-                                            ? validate1605.errors
+                                            ? validate1669.errors
                                             : vErrors.concat(
-                                                validate1605.errors,
+                                                validate1669.errors,
                                               );
                                         errors = vErrors.length;
                                       }
@@ -194751,7 +195245,7 @@ function validate1593(
                                           }
                                           errors++;
                                         }
-                                        if ("state.snapshot" !== data36) {
+                                        if ("operation.cancel" !== data36) {
                                           const err112 = {
                                             instancePath:
                                               instancePath + "/method",
@@ -194759,7 +195253,7 @@ function validate1593(
                                               "#/oneOf/18/properties/method/const",
                                             keyword: "const",
                                             params: {
-                                              allowedValue: "state.snapshot",
+                                              allowedValue: "operation.cancel",
                                             },
                                             message:
                                               "must be equal to constant",
@@ -194777,7 +195271,7 @@ function validate1593(
                                         func0.call(data, "params")
                                       ) {
                                         if (
-                                          !validate1669(data.params, {
+                                          !validate1605(data.params, {
                                             instancePath:
                                               instancePath + "/params",
                                             parentData: data,
@@ -194787,9 +195281,9 @@ function validate1593(
                                         ) {
                                           vErrors =
                                             vErrors === null
-                                              ? validate1669.errors
+                                              ? validate1605.errors
                                               : vErrors.concat(
-                                                  validate1669.errors,
+                                                  validate1605.errors,
                                                 );
                                           errors = vErrors.length;
                                         }
@@ -194912,7 +195406,7 @@ function validate1593(
                                             }
                                             errors++;
                                           }
-                                          if ("state.subscribe" !== data38) {
+                                          if ("state.snapshot" !== data38) {
                                             const err118 = {
                                               instancePath:
                                                 instancePath + "/method",
@@ -194920,7 +195414,7 @@ function validate1593(
                                                 "#/oneOf/19/properties/method/const",
                                               keyword: "const",
                                               params: {
-                                                allowedValue: "state.subscribe",
+                                                allowedValue: "state.snapshot",
                                               },
                                               message:
                                                 "must be equal to constant",
@@ -195075,9 +195569,7 @@ function validate1593(
                                               }
                                               errors++;
                                             }
-                                            if (
-                                              "subscription.close" !== data40
-                                            ) {
+                                            if ("state.subscribe" !== data40) {
                                               const err124 = {
                                                 instancePath:
                                                   instancePath + "/method",
@@ -195086,7 +195578,7 @@ function validate1593(
                                                 keyword: "const",
                                                 params: {
                                                   allowedValue:
-                                                    "subscription.close",
+                                                    "state.subscribe",
                                                 },
                                                 message:
                                                   "must be equal to constant",
@@ -195244,7 +195736,9 @@ function validate1593(
                                                 }
                                                 errors++;
                                               }
-                                              if ("object.read" !== data42) {
+                                              if (
+                                                "subscription.close" !== data42
+                                              ) {
                                                 const err130 = {
                                                   instancePath:
                                                     instancePath + "/method",
@@ -195252,7 +195746,8 @@ function validate1593(
                                                     "#/oneOf/21/properties/method/const",
                                                   keyword: "const",
                                                   params: {
-                                                    allowedValue: "object.read",
+                                                    allowedValue:
+                                                      "subscription.close",
                                                   },
                                                   message:
                                                     "must be equal to constant",
@@ -195412,7 +195907,7 @@ function validate1593(
                                                   }
                                                   errors++;
                                                 }
-                                                if ("stream.read" !== data44) {
+                                                if ("object.read" !== data44) {
                                                   const err136 = {
                                                     instancePath:
                                                       instancePath + "/method",
@@ -195421,7 +195916,7 @@ function validate1593(
                                                     keyword: "const",
                                                     params: {
                                                       allowedValue:
-                                                        "stream.read",
+                                                        "object.read",
                                                     },
                                                     message:
                                                       "must be equal to constant",
@@ -195587,8 +196082,7 @@ function validate1593(
                                                     errors++;
                                                   }
                                                   if (
-                                                    "stream.subscribe" !==
-                                                    data46
+                                                    "stream.read" !== data46
                                                   ) {
                                                     const err142 = {
                                                       instancePath:
@@ -195599,7 +196093,7 @@ function validate1593(
                                                       keyword: "const",
                                                       params: {
                                                         allowedValue:
-                                                          "stream.subscribe",
+                                                          "stream.read",
                                                       },
                                                       message:
                                                         "must be equal to constant",
@@ -195769,7 +196263,8 @@ function validate1593(
                                                       errors++;
                                                     }
                                                     if (
-                                                      "stream.credit" !== data48
+                                                      "stream.subscribe" !==
+                                                      data48
                                                     ) {
                                                       const err148 = {
                                                         instancePath:
@@ -195780,7 +196275,7 @@ function validate1593(
                                                         keyword: "const",
                                                         params: {
                                                           allowedValue:
-                                                            "stream.credit",
+                                                            "stream.subscribe",
                                                         },
                                                         message:
                                                           "must be equal to constant",
@@ -195846,6 +196341,203 @@ function validate1593(
                                                     valid0 = true;
                                                     passing0 = 24;
                                                   }
+                                                  const _errs151 = errors;
+                                                  if (
+                                                    data &&
+                                                    typeof data == "object" &&
+                                                    !Array.isArray(data)
+                                                  ) {
+                                                    if (
+                                                      data.method === void 0 ||
+                                                      !func0.call(
+                                                        data,
+                                                        "method",
+                                                      )
+                                                    ) {
+                                                      const err150 = {
+                                                        instancePath,
+                                                        schemaPath:
+                                                          "#/oneOf/25/required",
+                                                        keyword: "required",
+                                                        params: {
+                                                          missingProperty:
+                                                            "method",
+                                                        },
+                                                        message:
+                                                          "must have required property 'method'",
+                                                      };
+                                                      if (vErrors === null) {
+                                                        vErrors = [err150];
+                                                      } else {
+                                                        vErrors.push(err150);
+                                                      }
+                                                      errors++;
+                                                    }
+                                                    if (
+                                                      data.params === void 0 ||
+                                                      !func0.call(
+                                                        data,
+                                                        "params",
+                                                      )
+                                                    ) {
+                                                      const err151 = {
+                                                        instancePath,
+                                                        schemaPath:
+                                                          "#/oneOf/25/required",
+                                                        keyword: "required",
+                                                        params: {
+                                                          missingProperty:
+                                                            "params",
+                                                        },
+                                                        message:
+                                                          "must have required property 'params'",
+                                                      };
+                                                      if (vErrors === null) {
+                                                        vErrors = [err151];
+                                                      } else {
+                                                        vErrors.push(err151);
+                                                      }
+                                                      errors++;
+                                                    }
+                                                    for (const key25 of Object.keys(
+                                                      data,
+                                                    )) {
+                                                      if (!(
+                                                        key25 === "method" ||
+                                                        key25 === "params"
+                                                      )) {
+                                                        const err152 = {
+                                                          instancePath,
+                                                          schemaPath:
+                                                            "#/oneOf/25/additionalProperties",
+                                                          keyword:
+                                                            "additionalProperties",
+                                                          params: {
+                                                            additionalProperty:
+                                                              key25,
+                                                          },
+                                                          message:
+                                                            "must NOT have additional properties",
+                                                        };
+                                                        if (vErrors === null) {
+                                                          vErrors = [err152];
+                                                        } else {
+                                                          vErrors.push(err152);
+                                                        }
+                                                        errors++;
+                                                      }
+                                                    }
+                                                    if (
+                                                      data.method !== void 0 &&
+                                                      func0.call(data, "method")
+                                                    ) {
+                                                      let data50 = data.method;
+                                                      if (
+                                                        typeof data50 !==
+                                                        "string"
+                                                      ) {
+                                                        const err153 = {
+                                                          instancePath:
+                                                            instancePath +
+                                                            "/method",
+                                                          schemaPath:
+                                                            "#/oneOf/25/properties/method/type",
+                                                          keyword: "type",
+                                                          params: {
+                                                            type: "string",
+                                                          },
+                                                          message:
+                                                            "must be string",
+                                                        };
+                                                        if (vErrors === null) {
+                                                          vErrors = [err153];
+                                                        } else {
+                                                          vErrors.push(err153);
+                                                        }
+                                                        errors++;
+                                                      }
+                                                      if (
+                                                        "stream.credit" !==
+                                                        data50
+                                                      ) {
+                                                        const err154 = {
+                                                          instancePath:
+                                                            instancePath +
+                                                            "/method",
+                                                          schemaPath:
+                                                            "#/oneOf/25/properties/method/const",
+                                                          keyword: "const",
+                                                          params: {
+                                                            allowedValue:
+                                                              "stream.credit",
+                                                          },
+                                                          message:
+                                                            "must be equal to constant",
+                                                        };
+                                                        if (vErrors === null) {
+                                                          vErrors = [err154];
+                                                        } else {
+                                                          vErrors.push(err154);
+                                                        }
+                                                        errors++;
+                                                      }
+                                                    }
+                                                    if (
+                                                      data.params !== void 0 &&
+                                                      func0.call(data, "params")
+                                                    ) {
+                                                      if (
+                                                        !validate1669(
+                                                          data.params,
+                                                          {
+                                                            instancePath:
+                                                              instancePath +
+                                                              "/params",
+                                                            parentData: data,
+                                                            parentDataProperty:
+                                                              "params",
+                                                            rootData,
+                                                          },
+                                                        )
+                                                      ) {
+                                                        vErrors =
+                                                          vErrors === null
+                                                            ? validate1669.errors
+                                                            : vErrors.concat(
+                                                                validate1669.errors,
+                                                              );
+                                                        errors = vErrors.length;
+                                                      }
+                                                    }
+                                                  } else {
+                                                    const err155 = {
+                                                      instancePath,
+                                                      schemaPath:
+                                                        "#/oneOf/25/type",
+                                                      keyword: "type",
+                                                      params: {
+                                                        type: "object",
+                                                      },
+                                                      message: "must be object",
+                                                    };
+                                                    if (vErrors === null) {
+                                                      vErrors = [err155];
+                                                    } else {
+                                                      vErrors.push(err155);
+                                                    }
+                                                    errors++;
+                                                  }
+                                                  var _valid0 =
+                                                    _errs151 === errors;
+                                                  if (_valid0 && valid0) {
+                                                    valid0 = false;
+                                                    passing0 = [passing0, 25];
+                                                  } else {
+                                                    if (_valid0) {
+                                                      valid0 = true;
+                                                      passing0 = 25;
+                                                    }
+                                                  }
                                                 }
                                               }
                                             }
@@ -195871,7 +196563,7 @@ function validate1593(
     }
   }
   if (!valid0) {
-    const err150 = {
+    const err156 = {
       instancePath,
       schemaPath: "#/oneOf",
       keyword: "oneOf",
@@ -195879,9 +196571,9 @@ function validate1593(
       message: "must match exactly one schema in oneOf",
     };
     if (vErrors === null) {
-      vErrors = [err150];
+      vErrors = [err156];
     } else {
-      vErrors.push(err150);
+      vErrors.push(err156);
     }
     errors++;
   } else {
@@ -195897,8 +196589,8 @@ function validate1593(
   validate1593.errors = vErrors;
   return errors === 0;
 }
-var validateRpcResult = validate3179;
-function validate3179(
+var validateRpcResult = validate3189;
+function validate3189(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -195908,7 +196600,7 @@ function validate3179(
   let valid0 = false;
   const _errs1 = errors;
   if (
-    !validate1847(data, {
+    !validate1853(data, {
       instancePath,
       parentData,
       parentDataProperty,
@@ -195917,8 +196609,8 @@ function validate3179(
   ) {
     vErrors =
       vErrors === null
-        ? validate1847.errors
-        : vErrors.concat(validate1847.errors);
+        ? validate1853.errors
+        : vErrors.concat(validate1853.errors);
     errors = vErrors.length;
   }
   var _valid0 = _errs1 === errors;
@@ -195926,7 +196618,7 @@ function validate3179(
   if (!valid0) {
     const _errs2 = errors;
     if (
-      !validate1857(data, {
+      !validate1863(data, {
         instancePath,
         parentData,
         parentDataProperty,
@@ -195935,8 +196627,8 @@ function validate3179(
     ) {
       vErrors =
         vErrors === null
-          ? validate1857.errors
-          : vErrors.concat(validate1857.errors);
+          ? validate1863.errors
+          : vErrors.concat(validate1863.errors);
       errors = vErrors.length;
     }
     var _valid0 = _errs2 === errors;
@@ -195944,7 +196636,7 @@ function validate3179(
     if (!valid0) {
       const _errs3 = errors;
       if (
-        !validate1863(data, {
+        !validate1869(data, {
           instancePath,
           parentData,
           parentDataProperty,
@@ -195953,8 +196645,8 @@ function validate3179(
       ) {
         vErrors =
           vErrors === null
-            ? validate1863.errors
-            : vErrors.concat(validate1863.errors);
+            ? validate1869.errors
+            : vErrors.concat(validate1869.errors);
         errors = vErrors.length;
       }
       var _valid0 = _errs3 === errors;
@@ -195980,7 +196672,7 @@ function validate3179(
         if (!valid0) {
           const _errs5 = errors;
           if (
-            !validate1873(data, {
+            !validate1879(data, {
               instancePath,
               parentData,
               parentDataProperty,
@@ -195989,8 +196681,8 @@ function validate3179(
           ) {
             vErrors =
               vErrors === null
-                ? validate1873.errors
-                : vErrors.concat(validate1873.errors);
+                ? validate1879.errors
+                : vErrors.concat(validate1879.errors);
             errors = vErrors.length;
           }
           var _valid0 = _errs5 === errors;
@@ -195998,7 +196690,7 @@ function validate3179(
           if (!valid0) {
             const _errs6 = errors;
             if (
-              !validate1876(data, {
+              !validate1882(data, {
                 instancePath,
                 parentData,
                 parentDataProperty,
@@ -196007,8 +196699,8 @@ function validate3179(
             ) {
               vErrors =
                 vErrors === null
-                  ? validate1876.errors
-                  : vErrors.concat(validate1876.errors);
+                  ? validate1882.errors
+                  : vErrors.concat(validate1882.errors);
               errors = vErrors.length;
             }
             var _valid0 = _errs6 === errors;
@@ -196016,7 +196708,7 @@ function validate3179(
             if (!valid0) {
               const _errs7 = errors;
               if (
-                !validate1891(data, {
+                !validate1897(data, {
                   instancePath,
                   parentData,
                   parentDataProperty,
@@ -196025,8 +196717,8 @@ function validate3179(
               ) {
                 vErrors =
                   vErrors === null
-                    ? validate1891.errors
-                    : vErrors.concat(validate1891.errors);
+                    ? validate1897.errors
+                    : vErrors.concat(validate1897.errors);
                 errors = vErrors.length;
               }
               var _valid0 = _errs7 === errors;
@@ -196034,7 +196726,7 @@ function validate3179(
               if (!valid0) {
                 const _errs8 = errors;
                 if (
-                  !validate1953(data, {
+                  !validate1900(data, {
                     instancePath,
                     parentData,
                     parentDataProperty,
@@ -196043,8 +196735,8 @@ function validate3179(
                 ) {
                   vErrors =
                     vErrors === null
-                      ? validate1953.errors
-                      : vErrors.concat(validate1953.errors);
+                      ? validate1900.errors
+                      : vErrors.concat(validate1900.errors);
                   errors = vErrors.length;
                 }
                 var _valid0 = _errs8 === errors;
@@ -196052,7 +196744,7 @@ function validate3179(
                 if (!valid0) {
                   const _errs9 = errors;
                   if (
-                    !validate1408(data, {
+                    !validate1962(data, {
                       instancePath,
                       parentData,
                       parentDataProperty,
@@ -196061,8 +196753,8 @@ function validate3179(
                   ) {
                     vErrors =
                       vErrors === null
-                        ? validate1408.errors
-                        : vErrors.concat(validate1408.errors);
+                        ? validate1962.errors
+                        : vErrors.concat(validate1962.errors);
                     errors = vErrors.length;
                   }
                   var _valid0 = _errs9 === errors;
@@ -196070,7 +196762,7 @@ function validate3179(
                   if (!valid0) {
                     const _errs10 = errors;
                     if (
-                      !validate1404(data, {
+                      !validate1408(data, {
                         instancePath,
                         parentData,
                         parentDataProperty,
@@ -196079,8 +196771,8 @@ function validate3179(
                     ) {
                       vErrors =
                         vErrors === null
-                          ? validate1404.errors
-                          : vErrors.concat(validate1404.errors);
+                          ? validate1408.errors
+                          : vErrors.concat(validate1408.errors);
                       errors = vErrors.length;
                     }
                     var _valid0 = _errs10 === errors;
@@ -196088,7 +196780,7 @@ function validate3179(
                     if (!valid0) {
                       const _errs11 = errors;
                       if (
-                        !validate1507(data, {
+                        !validate1404(data, {
                           instancePath,
                           parentData,
                           parentDataProperty,
@@ -196097,8 +196789,8 @@ function validate3179(
                       ) {
                         vErrors =
                           vErrors === null
-                            ? validate1507.errors
-                            : vErrors.concat(validate1507.errors);
+                            ? validate1404.errors
+                            : vErrors.concat(validate1404.errors);
                         errors = vErrors.length;
                       }
                       var _valid0 = _errs11 === errors;
@@ -196106,7 +196798,7 @@ function validate3179(
                       if (!valid0) {
                         const _errs12 = errors;
                         if (
-                          !validate1514(data, {
+                          !validate1507(data, {
                             instancePath,
                             parentData,
                             parentDataProperty,
@@ -196115,8 +196807,8 @@ function validate3179(
                         ) {
                           vErrors =
                             vErrors === null
-                              ? validate1514.errors
-                              : vErrors.concat(validate1514.errors);
+                              ? validate1507.errors
+                              : vErrors.concat(validate1507.errors);
                           errors = vErrors.length;
                         }
                         var _valid0 = _errs12 === errors;
@@ -196124,7 +196816,7 @@ function validate3179(
                         if (!valid0) {
                           const _errs13 = errors;
                           if (
-                            !validate1517(data, {
+                            !validate1514(data, {
                               instancePath,
                               parentData,
                               parentDataProperty,
@@ -196133,8 +196825,8 @@ function validate3179(
                           ) {
                             vErrors =
                               vErrors === null
-                                ? validate1517.errors
-                                : vErrors.concat(validate1517.errors);
+                                ? validate1514.errors
+                                : vErrors.concat(validate1514.errors);
                             errors = vErrors.length;
                           }
                           var _valid0 = _errs13 === errors;
@@ -196142,7 +196834,7 @@ function validate3179(
                           if (!valid0) {
                             const _errs14 = errors;
                             if (
-                              !validate1977(data, {
+                              !validate1517(data, {
                                 instancePath,
                                 parentData,
                                 parentDataProperty,
@@ -196151,8 +196843,8 @@ function validate3179(
                             ) {
                               vErrors =
                                 vErrors === null
-                                  ? validate1977.errors
-                                  : vErrors.concat(validate1977.errors);
+                                  ? validate1517.errors
+                                  : vErrors.concat(validate1517.errors);
                               errors = vErrors.length;
                             }
                             var _valid0 = _errs14 === errors;
@@ -196160,7 +196852,7 @@ function validate3179(
                             if (!valid0) {
                               const _errs15 = errors;
                               if (
-                                !validate1337(data, {
+                                !validate1986(data, {
                                   instancePath,
                                   parentData,
                                   parentDataProperty,
@@ -196169,8 +196861,8 @@ function validate3179(
                               ) {
                                 vErrors =
                                   vErrors === null
-                                    ? validate1337.errors
-                                    : vErrors.concat(validate1337.errors);
+                                    ? validate1986.errors
+                                    : vErrors.concat(validate1986.errors);
                                 errors = vErrors.length;
                               }
                               var _valid0 = _errs15 === errors;
@@ -196178,7 +196870,7 @@ function validate3179(
                               if (!valid0) {
                                 const _errs16 = errors;
                                 if (
-                                  !validate1360(data, {
+                                  !validate1337(data, {
                                     instancePath,
                                     parentData,
                                     parentDataProperty,
@@ -196187,12 +196879,31 @@ function validate3179(
                                 ) {
                                   vErrors =
                                     vErrors === null
-                                      ? validate1360.errors
-                                      : vErrors.concat(validate1360.errors);
+                                      ? validate1337.errors
+                                      : vErrors.concat(validate1337.errors);
                                   errors = vErrors.length;
                                 }
                                 var _valid0 = _errs16 === errors;
                                 valid0 = valid0 || _valid0;
+                                if (!valid0) {
+                                  const _errs17 = errors;
+                                  if (
+                                    !validate1360(data, {
+                                      instancePath,
+                                      parentData,
+                                      parentDataProperty,
+                                      rootData,
+                                    })
+                                  ) {
+                                    vErrors =
+                                      vErrors === null
+                                        ? validate1360.errors
+                                        : vErrors.concat(validate1360.errors);
+                                    errors = vErrors.length;
+                                  }
+                                  var _valid0 = _errs17 === errors;
+                                  valid0 = valid0 || _valid0;
+                                }
                               }
                             }
                           }
@@ -196232,11 +196943,11 @@ function validate3179(
       }
     }
   }
-  validate3179.errors = vErrors;
+  validate3189.errors = vErrors;
   return errors === 0;
 }
-var validateRxPayload = validate3196;
-function validate3196(
+var validateRxPayload = validate3207;
+function validate3207(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -196389,11 +197100,11 @@ function validate3196(
     }
     errors++;
   }
-  validate3196.errors = vErrors;
+  validate3207.errors = vErrors;
   return errors === 0;
 }
-var validateSafeInteger = validate3201;
-function validate3201(
+var validateSafeInteger = validate3212;
+function validate3212(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -196451,11 +197162,11 @@ function validate3201(
       errors++;
     }
   }
-  validate3201.errors = vErrors;
+  validate3212.errors = vErrors;
   return errors === 0;
 }
-var validateSerialConfiguration = validate2272;
-function validate2272(
+var validateSerialConfiguration = validate2282;
+function validate2282(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -196757,11 +197468,11 @@ function validate2272(
     }
     errors++;
   }
-  validate2272.errors = vErrors;
+  validate2282.errors = vErrors;
   return errors === 0;
 }
-var validateSerialToolRecipeList = validate3202;
-function validate3202(
+var validateSerialToolRecipeList = validate3213;
+function validate3213(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -196888,11 +197599,11 @@ function validate3202(
     }
     errors++;
   }
-  validate3202.errors = vErrors;
+  validate3213.errors = vErrors;
   return errors === 0;
 }
-var validateSessionInputs = validate3205;
-function validate3205(
+var validateSessionInputs = validate3216;
+function validate3216(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -197192,11 +197903,11 @@ function validate3205(
     }
     errors++;
   }
-  validate3205.errors = vErrors;
+  validate3216.errors = vErrors;
   return errors === 0;
 }
-var validateSessionMetrics = validate3210;
-var schema770 = {
+var validateSessionMetrics = validate3221;
+var schema772 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   description:
@@ -197242,7 +197953,7 @@ var schema770 = {
   title: "SessionMetrics",
   type: "object",
 };
-function validate3210(
+function validate3221(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -197526,7 +198237,7 @@ function validate3210(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema770.properties, key0)) {
+      if (!func0.call(schema772.properties, key0)) {
         const err17 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -197850,11 +198561,11 @@ function validate3210(
     }
     errors++;
   }
-  validate3210.errors = vErrors;
+  validate3221.errors = vErrors;
   return errors === 0;
 }
-var validateSessionSnapshot = validate2283;
-var schema528 = {
+var validateSessionSnapshot = validate2293;
+var schema530 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -197892,7 +198603,7 @@ var schema528 = {
   title: "SessionSnapshot",
   type: "object",
 };
-function validate2283(
+function validate2293(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -198068,7 +198779,7 @@ function validate2283(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema528.properties, key0)) {
+      if (!func0.call(schema530.properties, key0)) {
         const err11 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -198311,17 +199022,17 @@ function validate2283(
     }
     errors++;
   }
-  validate2283.errors = vErrors;
+  validate2293.errors = vErrors;
   return errors === 0;
 }
-var validateSessionState = validate2262;
-var schema516 = {
+var validateSessionState = validate2272;
+var schema518 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["closed", "opening", "open", "disconnected", "closing"],
   title: "SessionState",
   type: "string",
 };
-function validate2262(
+function validate2272(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -198353,7 +199064,7 @@ function validate2262(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema516.enum },
+      params: { allowedValues: schema518.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -198363,11 +199074,11 @@ function validate2262(
     }
     errors++;
   }
-  validate2262.errors = vErrors;
+  validate2272.errors = vErrors;
   return errors === 0;
 }
-var validateSetReadOnlyParams = validate2381;
-function validate2381(
+var validateSetReadOnlyParams = validate2391;
+function validate2391(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -198438,11 +199149,11 @@ function validate2381(
     }
     errors++;
   }
-  validate2381.errors = vErrors;
+  validate2391.errors = vErrors;
   return errors === 0;
 }
-var validateSettingsDocumentResult = validate2210;
-function validate2210(
+var validateSettingsDocumentResult = validate2220;
+function validate2220(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -198543,11 +199254,11 @@ function validate2210(
     }
     errors++;
   }
-  validate2210.errors = vErrors;
+  validate2220.errors = vErrors;
   return errors === 0;
 }
-var validateSettingsSaveParams = validate2201;
-function validate2201(
+var validateSettingsSaveParams = validate2211;
+function validate2211(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -198617,11 +199328,11 @@ function validate2201(
     }
     errors++;
   }
-  validate2201.errors = vErrors;
+  validate2211.errors = vErrors;
   return errors === 0;
 }
-var validateSettingsSnapshot = validate3228;
-function validate3228(
+var validateSettingsSnapshot = validate3239;
+function validate3239(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -198722,11 +199433,11 @@ function validate3228(
     }
     errors++;
   }
-  validate3228.errors = vErrors;
+  validate3239.errors = vErrors;
   return errors === 0;
 }
-var validateSharedSettings = validate2182;
-var schema493 = {
+var validateSharedSettings = validate2192;
+var schema495 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -198767,7 +199478,7 @@ var schema493 = {
   title: "SharedSettings",
   type: "object",
 };
-function validate2182(
+function validate2192(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -198994,7 +199705,7 @@ function validate2182(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema493.properties, key0)) {
+      if (!func0.call(schema495.properties, key0)) {
         const err14 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -199333,58 +200044,17 @@ function validate2182(
     }
     errors++;
   }
-  validate2182.errors = vErrors;
+  validate2192.errors = vErrors;
   return errors === 0;
 }
-var validateShutdownMode = validate3231;
-var schema772 = {
+var validateShutdownMode = validate3242;
+var schema774 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["settle", "cancel_and_settle"],
   title: "ShutdownMode",
   type: "string",
 };
-function validate3231(
-  data,
-  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
-) {
-  let vErrors = null;
-  let errors = 0;
-  if (typeof data !== "string") {
-    const err0 = {
-      instancePath,
-      schemaPath: "#/type",
-      keyword: "type",
-      params: { type: "string" },
-      message: "must be string",
-    };
-    if (vErrors === null) {
-      vErrors = [err0];
-    } else {
-      vErrors.push(err0);
-    }
-    errors++;
-  }
-  if (!(data === "settle" || data === "cancel_and_settle")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema772.enum },
-      message: "must be equal to one of the allowed values",
-    };
-    if (vErrors === null) {
-      vErrors = [err1];
-    } else {
-      vErrors.push(err1);
-    }
-    errors++;
-  }
-  validate3231.errors = vErrors;
-  return errors === 0;
-}
-var validateShutdownReport = validate3232;
-var schema774 = { enum: ["settle", "cancel_and_settle"], type: "string" };
-function validate3236(
+function validate3242(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -199420,10 +200090,51 @@ function validate3236(
     }
     errors++;
   }
-  validate3236.errors = vErrors;
+  validate3242.errors = vErrors;
   return errors === 0;
 }
-function validate3232(
+var validateShutdownReport = validate3243;
+var schema776 = { enum: ["settle", "cancel_and_settle"], type: "string" };
+function validate3247(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (typeof data !== "string") {
+    const err0 = {
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      params: { type: "string" },
+      message: "must be string",
+    };
+    if (vErrors === null) {
+      vErrors = [err0];
+    } else {
+      vErrors.push(err0);
+    }
+    errors++;
+  }
+  if (!(data === "settle" || data === "cancel_and_settle")) {
+    const err1 = {
+      instancePath,
+      schemaPath: "#/enum",
+      keyword: "enum",
+      params: { allowedValues: schema776.enum },
+      message: "must be equal to one of the allowed values",
+    };
+    if (vErrors === null) {
+      vErrors = [err1];
+    } else {
+      vErrors.push(err1);
+    }
+    errors++;
+  }
+  validate3247.errors = vErrors;
+  return errors === 0;
+}
+function validate3243(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -199661,7 +200372,7 @@ function validate3232(
     }
     if (data.mode !== void 0 && func0.call(data, "mode")) {
       if (
-        !validate3236(data.mode, {
+        !validate3247(data.mode, {
           instancePath: instancePath + "/mode",
           parentData: data,
           parentDataProperty: "mode",
@@ -199670,8 +200381,8 @@ function validate3232(
       ) {
         vErrors =
           vErrors === null
-            ? validate3236.errors
-            : vErrors.concat(validate3236.errors);
+            ? validate3247.errors
+            : vErrors.concat(validate3247.errors);
         errors = vErrors.length;
       }
     }
@@ -199768,11 +200479,11 @@ function validate3232(
     }
     errors++;
   }
-  validate3232.errors = vErrors;
+  validate3243.errors = vErrors;
   return errors === 0;
 }
-var validateShutdownRequested = validate2174;
-function validate2174(
+var validateShutdownRequested = validate2184;
+function validate2184(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -199842,11 +200553,11 @@ function validate2174(
     }
     errors++;
   }
-  validate2174.errors = vErrors;
+  validate2184.errors = vErrors;
   return errors === 0;
 }
-var validateSignedDecimal = validate3240;
-function validate3240(
+var validateSignedDecimal = validate3251;
+function validate3251(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -199883,11 +200594,11 @@ function validate3240(
     }
     errors++;
   }
-  validate3240.errors = vErrors;
+  validate3251.errors = vErrors;
   return errors === 0;
 }
-var validateSnapshot = validate3241;
-function validate3241(
+var validateSnapshot = validate3252;
+function validate3252(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -200109,11 +200820,11 @@ function validate3241(
     }
     errors++;
   }
-  validate3241.errors = vErrors;
+  validate3252.errors = vErrors;
   return errors === 0;
 }
-var validateSourceGap = validate3247;
-function validate3247(
+var validateSourceGap = validate3258;
+function validate3258(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -200275,17 +200986,17 @@ function validate3247(
     }
     errors++;
   }
-  validate3247.errors = vErrors;
+  validate3258.errors = vErrors;
   return errors === 0;
 }
-var validateSourceGapReason = validate3252;
-var schema778 = {
+var validateSourceGapReason = validate3263;
+var schema780 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["network_loss", "backend_loss", "purge", "redacted", "source_unknown"],
   title: "SourceGapReason",
   type: "string",
 };
-function validate3252(
+function validate3263(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -200317,7 +201028,7 @@ function validate3252(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema778.enum },
+      params: { allowedValues: schema780.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -200327,11 +201038,11 @@ function validate3252(
     }
     errors++;
   }
-  validate3252.errors = vErrors;
+  validate3263.errors = vErrors;
   return errors === 0;
 }
-var validateSourceRange = validate2434;
-function validate2434(
+var validateSourceRange = validate2444;
+function validate2444(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -200582,11 +201293,11 @@ function validate2434(
     }
     errors++;
   }
-  validate2434.errors = vErrors;
+  validate2444.errors = vErrors;
   return errors === 0;
 }
-var validateStartupConfigSnapshot = validate3253;
-function validate3253(
+var validateStartupConfigSnapshot = validate3264;
+function validate3264(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -200760,17 +201471,17 @@ function validate3253(
     }
     errors++;
   }
-  validate3253.errors = vErrors;
+  validate3264.errors = vErrors;
   return errors === 0;
 }
-var validateStartupConfigSource = validate3258;
-var schema780 = {
+var validateStartupConfigSource = validate3269;
+var schema782 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["argument", "environment", "default"],
   title: "StartupConfigSource",
   type: "string",
 };
-function validate3258(
+function validate3269(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -200796,7 +201507,7 @@ function validate3258(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema780.enum },
+      params: { allowedValues: schema782.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -200806,17 +201517,17 @@ function validate3258(
     }
     errors++;
   }
-  validate3258.errors = vErrors;
+  validate3269.errors = vErrors;
   return errors === 0;
 }
-var validateStartupLogLevel = validate3259;
-var schema781 = {
+var validateStartupLogLevel = validate3270;
+var schema783 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["off", "error", "warn", "info", "debug", "trace"],
   title: "StartupLogLevel",
   type: "string",
 };
-function validate3259(
+function validate3270(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -200849,7 +201560,7 @@ function validate3259(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema781.enum },
+      params: { allowedValues: schema783.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -200859,17 +201570,17 @@ function validate3259(
     }
     errors++;
   }
-  validate3259.errors = vErrors;
+  validate3270.errors = vErrors;
   return errors === 0;
 }
-var validateStartupProfileReference = validate3260;
-var schema782 = {
+var validateStartupProfileReference = validate3271;
+var schema784 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["host:profile"],
   title: "StartupProfileReference",
   type: "string",
 };
-function validate3260(
+function validate3271(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -200895,7 +201606,7 @@ function validate3260(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema782.enum },
+      params: { allowedValues: schema784.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -200905,11 +201616,11 @@ function validate3260(
     }
     errors++;
   }
-  validate3260.errors = vErrors;
+  validate3271.errors = vErrors;
   return errors === 0;
 }
-var validateStateScopeRef = validate2205;
-function validate2205(
+var validateStateScopeRef = validate2215;
+function validate2215(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -201010,11 +201721,11 @@ function validate2205(
     }
     errors++;
   }
-  validate2205.errors = vErrors;
+  validate2215.errors = vErrors;
   return errors === 0;
 }
-var validateStateScopesResult = validate2208;
-function validate2208(
+var validateStateScopesResult = validate2218;
+function validate2218(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -201104,11 +201815,11 @@ function validate2208(
     }
     errors++;
   }
-  validate2208.errors = vErrors;
+  validate2218.errors = vErrors;
   return errors === 0;
 }
-var validateStateSnapshotParams = validate3261;
-function validate3261(
+var validateStateSnapshotParams = validate3272;
+function validate3272(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -201178,11 +201889,11 @@ function validate3261(
     }
     errors++;
   }
-  validate3261.errors = vErrors;
+  validate3272.errors = vErrors;
   return errors === 0;
 }
-var validateStateSubscribeParams = validate3263;
-function validate3263(
+var validateStateSubscribeParams = validate3274;
+function validate3274(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -201283,17 +201994,17 @@ function validate3263(
     }
     errors++;
   }
-  validate3263.errors = vErrors;
+  validate3274.errors = vErrors;
   return errors === 0;
 }
-var validateStopBits = validate2178;
-var schema490 = {
+var validateStopBits = validate2188;
+var schema492 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["one", "onePointFive", "two"],
   title: "StopBits",
   type: "string",
 };
-function validate2178(
+function validate2188(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -201319,7 +202030,7 @@ function validate2178(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema490.enum },
+      params: { allowedValues: schema492.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -201329,11 +202040,11 @@ function validate2178(
     }
     errors++;
   }
-  validate2178.errors = vErrors;
+  validate2188.errors = vErrors;
   return errors === 0;
 }
-var validateStreamCreditParams = validate2471;
-function validate2471(
+var validateStreamCreditParams = validate2481;
+function validate2481(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -201475,11 +202186,11 @@ function validate2471(
     }
     errors++;
   }
-  validate2471.errors = vErrors;
+  validate2481.errors = vErrors;
   return errors === 0;
 }
-var validateStreamCreditResult = validate2475;
-function validate2475(
+var validateStreamCreditResult = validate2485;
+function validate2485(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -201659,11 +202370,11 @@ function validate2475(
     }
     errors++;
   }
-  validate2475.errors = vErrors;
+  validate2485.errors = vErrors;
   return errors === 0;
 }
-var validateStreamCursorResult = validate3266;
-function validate3266(
+var validateStreamCursorResult = validate3277;
+function validate3277(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -201764,11 +202475,11 @@ function validate3266(
     }
     errors++;
   }
-  validate3266.errors = vErrors;
+  validate3277.errors = vErrors;
   return errors === 0;
 }
-var validateStreamItem = validate3269;
-function validate3269(
+var validateStreamItem = validate3280;
+function validate3280(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -202042,11 +202753,11 @@ function validate3269(
       }
     }
   }
-  validate3269.errors = vErrors;
+  validate3280.errors = vErrors;
   return errors === 0;
 }
-var validateStreamReadParams = validate2428;
-function validate2428(
+var validateStreamReadParams = validate2438;
+function validate2438(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -202246,11 +202957,11 @@ function validate2428(
     }
     errors++;
   }
-  validate2428.errors = vErrors;
+  validate2438.errors = vErrors;
   return errors === 0;
 }
-var validateStreamReadResult = validate2460;
-function validate2460(
+var validateStreamReadResult = validate2470;
+function validate2470(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -202407,11 +203118,11 @@ function validate2460(
     }
     errors++;
   }
-  validate2460.errors = vErrors;
+  validate2470.errors = vErrors;
   return errors === 0;
 }
-var validateStreamSubscribeParams = validate2463;
-function validate2463(
+var validateStreamSubscribeParams = validate2473;
+function validate2473(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -202617,11 +203328,11 @@ function validate2463(
     }
     errors++;
   }
-  validate2463.errors = vErrors;
+  validate2473.errors = vErrors;
   return errors === 0;
 }
-var validateStreamSubscribeResult = validate2469;
-function validate2469(
+var validateStreamSubscribeResult = validate2479;
+function validate2479(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -202691,11 +203402,11 @@ function validate2469(
     }
     errors++;
   }
-  validate2469.errors = vErrors;
+  validate2479.errors = vErrors;
   return errors === 0;
 }
-var validateSubscriptionCloseParams = validate3272;
-function validate3272(
+var validateSubscriptionCloseParams = validate3283;
+function validate3283(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -202765,11 +203476,11 @@ function validate3272(
     }
     errors++;
   }
-  validate3272.errors = vErrors;
+  validate3283.errors = vErrors;
   return errors === 0;
 }
-var validateSubscriptionResult = validate3274;
-function validate3274(
+var validateSubscriptionResult = validate3285;
+function validate3285(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -202839,12 +203550,12 @@ function validate3274(
     }
     errors++;
   }
-  validate3274.errors = vErrors;
+  validate3285.errors = vErrors;
   return errors === 0;
 }
-var validateTakeoverParams = validate2391;
-var schema557 = { enum: ["user"], type: "string" };
-function validate2393(
+var validateTakeoverParams = validate2401;
+var schema559 = { enum: ["user"], type: "string" };
+function validate2403(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -202870,7 +203581,7 @@ function validate2393(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema557.enum },
+      params: { allowedValues: schema559.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -202880,10 +203591,10 @@ function validate2393(
     }
     errors++;
   }
-  validate2393.errors = vErrors;
+  validate2403.errors = vErrors;
   return errors === 0;
 }
-function validate2391(
+function validate2401(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -202955,7 +203666,7 @@ function validate2391(
     }
     if (data.reason !== void 0 && func0.call(data, "reason")) {
       if (
-        !validate2393(data.reason, {
+        !validate2403(data.reason, {
           instancePath: instancePath + "/reason",
           parentData: data,
           parentDataProperty: "reason",
@@ -202964,8 +203675,8 @@ function validate2391(
       ) {
         vErrors =
           vErrors === null
-            ? validate2393.errors
-            : vErrors.concat(validate2393.errors);
+            ? validate2403.errors
+            : vErrors.concat(validate2403.errors);
         errors = vErrors.length;
       }
     }
@@ -202984,17 +203695,17 @@ function validate2391(
     }
     errors++;
   }
-  validate2391.errors = vErrors;
+  validate2401.errors = vErrors;
   return errors === 0;
 }
-var validateTakeoverReason = validate2271;
-var schema525 = {
+var validateTakeoverReason = validate2281;
+var schema527 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["user"],
   title: "TakeoverReason",
   type: "string",
 };
-function validate2271(
+function validate2281(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -203020,7 +203731,7 @@ function validate2271(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema525.enum },
+      params: { allowedValues: schema527.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -203030,11 +203741,11 @@ function validate2271(
     }
     errors++;
   }
-  validate2271.errors = vErrors;
+  validate2281.errors = vErrors;
   return errors === 0;
 }
-var validateTakeoverReceipt = validate2395;
-function validate2395(
+var validateTakeoverReceipt = validate2405;
+function validate2405(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -203130,11 +203841,11 @@ function validate2395(
     }
     errors++;
   }
-  validate2395.errors = vErrors;
+  validate2405.errors = vErrors;
   return errors === 0;
 }
-var validateTarget = validate3276;
-function validate3276(
+var validateTarget = validate3287;
+function validate3287(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -203441,17 +204152,17 @@ function validate3276(
     }
     errors++;
   }
-  validate3276.errors = vErrors;
+  validate3287.errors = vErrors;
   return errors === 0;
 }
-var validateTerminalMode = validate3282;
-var schema790 = {
+var validateTerminalMode = validate3293;
+var schema792 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["text", "hex"],
   title: "TerminalMode",
   type: "string",
 };
-function validate3282(
+function validate3293(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -203477,7 +204188,7 @@ function validate3282(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema790.enum },
+      params: { allowedValues: schema792.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -203487,11 +204198,11 @@ function validate3282(
     }
     errors++;
   }
-  validate3282.errors = vErrors;
+  validate3293.errors = vErrors;
   return errors === 0;
 }
-var validateTerminalSettings = validate1741;
-function validate1741(
+var validateTerminalSettings = validate1747;
+function validate1747(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -203731,11 +204442,11 @@ function validate1741(
     }
     errors++;
   }
-  validate1741.errors = vErrors;
+  validate1747.errors = vErrors;
   return errors === 0;
 }
-var validateTerminalTypography = validate3283;
-function validate3283(
+var validateTerminalTypography = validate3294;
+function validate3294(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -204040,12 +204751,12 @@ function validate3283(
     }
     errors++;
   }
-  validate3283.errors = vErrors;
+  validate3294.errors = vErrors;
   return errors === 0;
 }
-var validateTextExportParams = validate3284;
-var schema793 = { enum: ["jsonl", "csv"], type: "string" };
-function validate3286(
+var validateTextExportParams = validate3295;
+var schema795 = { enum: ["jsonl", "csv"], type: "string" };
+function validate3297(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -204071,7 +204782,7 @@ function validate3286(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema793.enum },
+      params: { allowedValues: schema795.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -204081,10 +204792,10 @@ function validate3286(
     }
     errors++;
   }
-  validate3286.errors = vErrors;
+  validate3297.errors = vErrors;
   return errors === 0;
 }
-function validate3284(
+function validate3295(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -204160,7 +204871,7 @@ function validate3284(
     }
     if (data.format !== void 0 && func0.call(data, "format")) {
       if (
-        !validate3286(data.format, {
+        !validate3297(data.format, {
           instancePath: instancePath + "/format",
           parentData: data,
           parentDataProperty: "format",
@@ -204169,8 +204880,8 @@ function validate3284(
       ) {
         vErrors =
           vErrors === null
-            ? validate3286.errors
-            : vErrors.concat(validate3286.errors);
+            ? validate3297.errors
+            : vErrors.concat(validate3297.errors);
         errors = vErrors.length;
       }
     }
@@ -204205,17 +204916,17 @@ function validate3284(
     }
     errors++;
   }
-  validate3284.errors = vErrors;
+  validate3295.errors = vErrors;
   return errors === 0;
 }
-var validateTheme = validate3289;
-var schema794 = {
+var validateTheme = validate3300;
+var schema796 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["light", "dark", "system"],
   title: "Theme",
   type: "string",
 };
-function validate3289(
+function validate3300(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -204241,7 +204952,7 @@ function validate3289(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema794.enum },
+      params: { allowedValues: schema796.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -204251,11 +204962,11 @@ function validate3289(
     }
     errors++;
   }
-  validate3289.errors = vErrors;
+  validate3300.errors = vErrors;
   return errors === 0;
 }
-var validateTimePrecision = validate3290;
-function validate3290(
+var validateTimePrecision = validate3301;
+function validate3301(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -204446,17 +205157,17 @@ function validate3290(
     }
     errors++;
   }
-  validate3290.errors = vErrors;
+  validate3301.errors = vErrors;
   return errors === 0;
 }
-var validateTimeSource = validate3296;
-var schema796 = {
+var validateTimeSource = validate3307;
+var schema798 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["host_read", "device", "line_capture", "sample_clock"],
   title: "TimeSource",
   type: "string",
 };
-function validate3296(
+function validate3307(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -204487,7 +205198,7 @@ function validate3296(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema796.enum },
+      params: { allowedValues: schema798.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -204497,11 +205208,11 @@ function validate3296(
     }
     errors++;
   }
-  validate3296.errors = vErrors;
+  validate3307.errors = vErrors;
   return errors === 0;
 }
-var validateTimestamp = validate1768;
-function validate1768(
+var validateTimestamp = validate1774;
+function validate1774(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -204542,11 +205253,11 @@ function validate1768(
     }
     errors++;
   }
-  validate1768.errors = vErrors;
+  validate1774.errors = vErrors;
   return errors === 0;
 }
-var validateToolHandoffParams = validate1792;
-function validate1794(
+var validateToolHandoffParams = validate1798;
+function validate1800(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -204843,10 +205554,10 @@ function validate1794(
     }
     errors++;
   }
-  validate1794.errors = vErrors;
+  validate1800.errors = vErrors;
   return errors === 0;
 }
-function validate1799(
+function validate1805(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -205175,10 +205886,10 @@ function validate1799(
     }
     errors++;
   }
-  validate1799.errors = vErrors;
+  validate1805.errors = vErrors;
   return errors === 0;
 }
-function validate1792(
+function validate1798(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -205306,7 +206017,7 @@ function validate1792(
     }
     if (data.esptool !== void 0 && func0.call(data, "esptool")) {
       if (
-        !validate1794(data.esptool, {
+        !validate1800(data.esptool, {
           instancePath: instancePath + "/esptool",
           parentData: data,
           parentDataProperty: "esptool",
@@ -205315,8 +206026,8 @@ function validate1792(
       ) {
         vErrors =
           vErrors === null
-            ? validate1794.errors
-            : vErrors.concat(validate1794.errors);
+            ? validate1800.errors
+            : vErrors.concat(validate1800.errors);
         errors = vErrors.length;
       }
     }
@@ -205357,7 +206068,7 @@ function validate1792(
     }
     if (data.recipe !== void 0 && func0.call(data, "recipe")) {
       if (
-        !validate1799(data.recipe, {
+        !validate1805(data.recipe, {
           instancePath: instancePath + "/recipe",
           parentData: data,
           parentDataProperty: "recipe",
@@ -205366,8 +206077,8 @@ function validate1792(
       ) {
         vErrors =
           vErrors === null
-            ? validate1799.errors
-            : vErrors.concat(validate1799.errors);
+            ? validate1805.errors
+            : vErrors.concat(validate1805.errors);
         errors = vErrors.length;
       }
     }
@@ -205418,11 +206129,11 @@ function validate1792(
     }
     errors++;
   }
-  validate1792.errors = vErrors;
+  validate1798.errors = vErrors;
   return errors === 0;
 }
-var validateToolHandoffResult = validate3297;
-function validate3297(
+var validateToolHandoffResult = validate3308;
+function validate3308(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -205608,17 +206319,17 @@ function validate3297(
     }
     errors++;
   }
-  validate3297.errors = vErrors;
+  validate3308.errors = vErrors;
   return errors === 0;
 }
-var validateTransferDigestAlgorithm = validate3301;
-var schema798 = {
+var validateTransferDigestAlgorithm = validate3312;
+var schema800 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["md5", "sha256", "crc32"],
   title: "TransferDigestAlgorithm",
   type: "string",
 };
-function validate3301(
+function validate3312(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -205640,158 +206351,6 @@ function validate3301(
     errors++;
   }
   if (!(data === "md5" || data === "sha256" || data === "crc32")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema798.enum },
-      message: "must be equal to one of the allowed values",
-    };
-    if (vErrors === null) {
-      vErrors = [err1];
-    } else {
-      vErrors.push(err1);
-    }
-    errors++;
-  }
-  validate3301.errors = vErrors;
-  return errors === 0;
-}
-var validateTransferDigestSummary = validate3302;
-function validate3302(
-  data,
-  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
-) {
-  let vErrors = null;
-  let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
-    if (data.bytes === void 0 || !func0.call(data, "bytes")) {
-      const err0 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "bytes" },
-        message: "must have required property 'bytes'",
-      };
-      if (vErrors === null) {
-        vErrors = [err0];
-      } else {
-        vErrors.push(err0);
-      }
-      errors++;
-    }
-    if (data.digest === void 0 || !func0.call(data, "digest")) {
-      const err1 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "digest" },
-        message: "must have required property 'digest'",
-      };
-      if (vErrors === null) {
-        vErrors = [err1];
-      } else {
-        vErrors.push(err1);
-      }
-      errors++;
-    }
-    for (const key0 of Object.keys(data)) {
-      if (!(key0 === "bytes" || key0 === "digest")) {
-        const err2 = {
-          instancePath,
-          schemaPath: "#/additionalProperties",
-          keyword: "additionalProperties",
-          params: { additionalProperty: key0 },
-          message: "must NOT have additional properties",
-        };
-        if (vErrors === null) {
-          vErrors = [err2];
-        } else {
-          vErrors.push(err2);
-        }
-        errors++;
-      }
-    }
-    if (data.bytes !== void 0 && func0.call(data, "bytes")) {
-      if (
-        !validate32(data.bytes, {
-          instancePath: instancePath + "/bytes",
-          parentData: data,
-          parentDataProperty: "bytes",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate32.errors
-            : vErrors.concat(validate32.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (data.digest !== void 0 && func0.call(data, "digest")) {
-      if (typeof data.digest !== "string") {
-        const err3 = {
-          instancePath: instancePath + "/digest",
-          schemaPath: "#/properties/digest/type",
-          keyword: "type",
-          params: { type: "string" },
-          message: "must be string",
-        };
-        if (vErrors === null) {
-          vErrors = [err3];
-        } else {
-          vErrors.push(err3);
-        }
-        errors++;
-      }
-    }
-  } else {
-    const err4 = {
-      instancePath,
-      schemaPath: "#/type",
-      keyword: "type",
-      params: { type: "object" },
-      message: "must be object",
-    };
-    if (vErrors === null) {
-      vErrors = [err4];
-    } else {
-      vErrors.push(err4);
-    }
-    errors++;
-  }
-  validate3302.errors = vErrors;
-  return errors === 0;
-}
-var validateTransferReadbackOutcome = validate3304;
-var schema800 = {
-  $schema: "http://json-schema.org/draft-07/schema#",
-  enum: ["matched", "mismatch"],
-  title: "TransferReadbackOutcome",
-  type: "string",
-};
-function validate3304(
-  data,
-  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
-) {
-  let vErrors = null;
-  let errors = 0;
-  if (typeof data !== "string") {
-    const err0 = {
-      instancePath,
-      schemaPath: "#/type",
-      keyword: "type",
-      params: { type: "string" },
-      message: "must be string",
-    };
-    if (vErrors === null) {
-      vErrors = [err0];
-    } else {
-      vErrors.push(err0);
-    }
-    errors++;
-  }
-  if (!(data === "matched" || data === "mismatch")) {
     const err1 = {
       instancePath,
       schemaPath: "#/enum",
@@ -205806,202 +206365,10 @@ function validate3304(
     }
     errors++;
   }
-  validate3304.errors = vErrors;
+  validate3312.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackParams = validate3305;
-var schema802 = { enum: ["md5", "sha256", "crc32"], type: "string" };
-function validate3306(
-  data,
-  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
-) {
-  let vErrors = null;
-  let errors = 0;
-  if (typeof data !== "string") {
-    const err0 = {
-      instancePath,
-      schemaPath: "#/type",
-      keyword: "type",
-      params: { type: "string" },
-      message: "must be string",
-    };
-    if (vErrors === null) {
-      vErrors = [err0];
-    } else {
-      vErrors.push(err0);
-    }
-    errors++;
-  }
-  if (!(data === "md5" || data === "sha256" || data === "crc32")) {
-    const err1 = {
-      instancePath,
-      schemaPath: "#/enum",
-      keyword: "enum",
-      params: { allowedValues: schema802.enum },
-      message: "must be equal to one of the allowed values",
-    };
-    if (vErrors === null) {
-      vErrors = [err1];
-    } else {
-      vErrors.push(err1);
-    }
-    errors++;
-  }
-  validate3306.errors = vErrors;
-  return errors === 0;
-}
-function validate3305(
-  data,
-  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
-) {
-  let vErrors = null;
-  let errors = 0;
-  if (data && typeof data == "object" && !Array.isArray(data)) {
-    if (
-      data.sendOperationId === void 0 ||
-      !func0.call(data, "sendOperationId")
-    ) {
-      const err0 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "sendOperationId" },
-        message: "must have required property 'sendOperationId'",
-      };
-      if (vErrors === null) {
-        vErrors = [err0];
-      } else {
-        vErrors.push(err0);
-      }
-      errors++;
-    }
-    if (
-      data.readbackOperationId === void 0 ||
-      !func0.call(data, "readbackOperationId")
-    ) {
-      const err1 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "readbackOperationId" },
-        message: "must have required property 'readbackOperationId'",
-      };
-      if (vErrors === null) {
-        vErrors = [err1];
-      } else {
-        vErrors.push(err1);
-      }
-      errors++;
-    }
-    if (data.algorithm === void 0 || !func0.call(data, "algorithm")) {
-      const err2 = {
-        instancePath,
-        schemaPath: "#/required",
-        keyword: "required",
-        params: { missingProperty: "algorithm" },
-        message: "must have required property 'algorithm'",
-      };
-      if (vErrors === null) {
-        vErrors = [err2];
-      } else {
-        vErrors.push(err2);
-      }
-      errors++;
-    }
-    for (const key0 of Object.keys(data)) {
-      if (!(
-        key0 === "algorithm" ||
-        key0 === "readbackOperationId" ||
-        key0 === "sendOperationId"
-      )) {
-        const err3 = {
-          instancePath,
-          schemaPath: "#/additionalProperties",
-          keyword: "additionalProperties",
-          params: { additionalProperty: key0 },
-          message: "must NOT have additional properties",
-        };
-        if (vErrors === null) {
-          vErrors = [err3];
-        } else {
-          vErrors.push(err3);
-        }
-        errors++;
-      }
-    }
-    if (data.algorithm !== void 0 && func0.call(data, "algorithm")) {
-      if (
-        !validate3306(data.algorithm, {
-          instancePath: instancePath + "/algorithm",
-          parentData: data,
-          parentDataProperty: "algorithm",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate3306.errors
-            : vErrors.concat(validate3306.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (
-      data.readbackOperationId !== void 0 &&
-      func0.call(data, "readbackOperationId")
-    ) {
-      if (
-        !validate28(data.readbackOperationId, {
-          instancePath: instancePath + "/readbackOperationId",
-          parentData: data,
-          parentDataProperty: "readbackOperationId",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate28.errors
-            : vErrors.concat(validate28.errors);
-        errors = vErrors.length;
-      }
-    }
-    if (
-      data.sendOperationId !== void 0 &&
-      func0.call(data, "sendOperationId")
-    ) {
-      if (
-        !validate28(data.sendOperationId, {
-          instancePath: instancePath + "/sendOperationId",
-          parentData: data,
-          parentDataProperty: "sendOperationId",
-          rootData,
-        })
-      ) {
-        vErrors =
-          vErrors === null
-            ? validate28.errors
-            : vErrors.concat(validate28.errors);
-        errors = vErrors.length;
-      }
-    }
-  } else {
-    const err4 = {
-      instancePath,
-      schemaPath: "#/type",
-      keyword: "type",
-      params: { type: "object" },
-      message: "must be object",
-    };
-    if (vErrors === null) {
-      vErrors = [err4];
-    } else {
-      vErrors.push(err4);
-    }
-    errors++;
-  }
-  validate3305.errors = vErrors;
-  return errors === 0;
-}
-var validateTransferReadbackResult = validate3310;
+var validateTransferDigestSummary = validate3313;
 function validate3313(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
@@ -206107,8 +206474,14 @@ function validate3313(
   validate3313.errors = vErrors;
   return errors === 0;
 }
-var schema805 = { enum: ["matched", "mismatch"], type: "string" };
-function validate3316(
+var validateTransferReadbackOutcome = validate3315;
+var schema802 = {
+  $schema: "http://json-schema.org/draft-07/schema#",
+  enum: ["matched", "mismatch"],
+  title: "TransferReadbackOutcome",
+  type: "string",
+};
+function validate3315(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -206134,7 +206507,7 @@ function validate3316(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema805.enum },
+      params: { allowedValues: schema802.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -206144,10 +206517,348 @@ function validate3316(
     }
     errors++;
   }
+  validate3315.errors = vErrors;
+  return errors === 0;
+}
+var validateTransferReadbackParams = validate3316;
+var schema804 = { enum: ["md5", "sha256", "crc32"], type: "string" };
+function validate3317(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (typeof data !== "string") {
+    const err0 = {
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      params: { type: "string" },
+      message: "must be string",
+    };
+    if (vErrors === null) {
+      vErrors = [err0];
+    } else {
+      vErrors.push(err0);
+    }
+    errors++;
+  }
+  if (!(data === "md5" || data === "sha256" || data === "crc32")) {
+    const err1 = {
+      instancePath,
+      schemaPath: "#/enum",
+      keyword: "enum",
+      params: { allowedValues: schema804.enum },
+      message: "must be equal to one of the allowed values",
+    };
+    if (vErrors === null) {
+      vErrors = [err1];
+    } else {
+      vErrors.push(err1);
+    }
+    errors++;
+  }
+  validate3317.errors = vErrors;
+  return errors === 0;
+}
+function validate3316(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (
+      data.sendOperationId === void 0 ||
+      !func0.call(data, "sendOperationId")
+    ) {
+      const err0 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "sendOperationId" },
+        message: "must have required property 'sendOperationId'",
+      };
+      if (vErrors === null) {
+        vErrors = [err0];
+      } else {
+        vErrors.push(err0);
+      }
+      errors++;
+    }
+    if (
+      data.readbackOperationId === void 0 ||
+      !func0.call(data, "readbackOperationId")
+    ) {
+      const err1 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "readbackOperationId" },
+        message: "must have required property 'readbackOperationId'",
+      };
+      if (vErrors === null) {
+        vErrors = [err1];
+      } else {
+        vErrors.push(err1);
+      }
+      errors++;
+    }
+    if (data.algorithm === void 0 || !func0.call(data, "algorithm")) {
+      const err2 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "algorithm" },
+        message: "must have required property 'algorithm'",
+      };
+      if (vErrors === null) {
+        vErrors = [err2];
+      } else {
+        vErrors.push(err2);
+      }
+      errors++;
+    }
+    for (const key0 of Object.keys(data)) {
+      if (!(
+        key0 === "algorithm" ||
+        key0 === "readbackOperationId" ||
+        key0 === "sendOperationId"
+      )) {
+        const err3 = {
+          instancePath,
+          schemaPath: "#/additionalProperties",
+          keyword: "additionalProperties",
+          params: { additionalProperty: key0 },
+          message: "must NOT have additional properties",
+        };
+        if (vErrors === null) {
+          vErrors = [err3];
+        } else {
+          vErrors.push(err3);
+        }
+        errors++;
+      }
+    }
+    if (data.algorithm !== void 0 && func0.call(data, "algorithm")) {
+      if (
+        !validate3317(data.algorithm, {
+          instancePath: instancePath + "/algorithm",
+          parentData: data,
+          parentDataProperty: "algorithm",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate3317.errors
+            : vErrors.concat(validate3317.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (
+      data.readbackOperationId !== void 0 &&
+      func0.call(data, "readbackOperationId")
+    ) {
+      if (
+        !validate28(data.readbackOperationId, {
+          instancePath: instancePath + "/readbackOperationId",
+          parentData: data,
+          parentDataProperty: "readbackOperationId",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate28.errors
+            : vErrors.concat(validate28.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (
+      data.sendOperationId !== void 0 &&
+      func0.call(data, "sendOperationId")
+    ) {
+      if (
+        !validate28(data.sendOperationId, {
+          instancePath: instancePath + "/sendOperationId",
+          parentData: data,
+          parentDataProperty: "sendOperationId",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate28.errors
+            : vErrors.concat(validate28.errors);
+        errors = vErrors.length;
+      }
+    }
+  } else {
+    const err4 = {
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      params: { type: "object" },
+      message: "must be object",
+    };
+    if (vErrors === null) {
+      vErrors = [err4];
+    } else {
+      vErrors.push(err4);
+    }
+    errors++;
+  }
   validate3316.errors = vErrors;
   return errors === 0;
 }
-function validate3310(
+var validateTransferReadbackResult = validate3321;
+function validate3324(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.bytes === void 0 || !func0.call(data, "bytes")) {
+      const err0 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "bytes" },
+        message: "must have required property 'bytes'",
+      };
+      if (vErrors === null) {
+        vErrors = [err0];
+      } else {
+        vErrors.push(err0);
+      }
+      errors++;
+    }
+    if (data.digest === void 0 || !func0.call(data, "digest")) {
+      const err1 = {
+        instancePath,
+        schemaPath: "#/required",
+        keyword: "required",
+        params: { missingProperty: "digest" },
+        message: "must have required property 'digest'",
+      };
+      if (vErrors === null) {
+        vErrors = [err1];
+      } else {
+        vErrors.push(err1);
+      }
+      errors++;
+    }
+    for (const key0 of Object.keys(data)) {
+      if (!(key0 === "bytes" || key0 === "digest")) {
+        const err2 = {
+          instancePath,
+          schemaPath: "#/additionalProperties",
+          keyword: "additionalProperties",
+          params: { additionalProperty: key0 },
+          message: "must NOT have additional properties",
+        };
+        if (vErrors === null) {
+          vErrors = [err2];
+        } else {
+          vErrors.push(err2);
+        }
+        errors++;
+      }
+    }
+    if (data.bytes !== void 0 && func0.call(data, "bytes")) {
+      if (
+        !validate32(data.bytes, {
+          instancePath: instancePath + "/bytes",
+          parentData: data,
+          parentDataProperty: "bytes",
+          rootData,
+        })
+      ) {
+        vErrors =
+          vErrors === null
+            ? validate32.errors
+            : vErrors.concat(validate32.errors);
+        errors = vErrors.length;
+      }
+    }
+    if (data.digest !== void 0 && func0.call(data, "digest")) {
+      if (typeof data.digest !== "string") {
+        const err3 = {
+          instancePath: instancePath + "/digest",
+          schemaPath: "#/properties/digest/type",
+          keyword: "type",
+          params: { type: "string" },
+          message: "must be string",
+        };
+        if (vErrors === null) {
+          vErrors = [err3];
+        } else {
+          vErrors.push(err3);
+        }
+        errors++;
+      }
+    }
+  } else {
+    const err4 = {
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      params: { type: "object" },
+      message: "must be object",
+    };
+    if (vErrors === null) {
+      vErrors = [err4];
+    } else {
+      vErrors.push(err4);
+    }
+    errors++;
+  }
+  validate3324.errors = vErrors;
+  return errors === 0;
+}
+var schema807 = { enum: ["matched", "mismatch"], type: "string" };
+function validate3327(
+  data,
+  { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
+) {
+  let vErrors = null;
+  let errors = 0;
+  if (typeof data !== "string") {
+    const err0 = {
+      instancePath,
+      schemaPath: "#/type",
+      keyword: "type",
+      params: { type: "string" },
+      message: "must be string",
+    };
+    if (vErrors === null) {
+      vErrors = [err0];
+    } else {
+      vErrors.push(err0);
+    }
+    errors++;
+  }
+  if (!(data === "matched" || data === "mismatch")) {
+    const err1 = {
+      instancePath,
+      schemaPath: "#/enum",
+      keyword: "enum",
+      params: { allowedValues: schema807.enum },
+      message: "must be equal to one of the allowed values",
+    };
+    if (vErrors === null) {
+      vErrors = [err1];
+    } else {
+      vErrors.push(err1);
+    }
+    errors++;
+  }
+  validate3327.errors = vErrors;
+  return errors === 0;
+}
+function validate3321(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -206292,7 +207003,7 @@ function validate3310(
     }
     if (data.algorithm !== void 0 && func0.call(data, "algorithm")) {
       if (
-        !validate3306(data.algorithm, {
+        !validate3317(data.algorithm, {
           instancePath: instancePath + "/algorithm",
           parentData: data,
           parentDataProperty: "algorithm",
@@ -206301,8 +207012,8 @@ function validate3310(
       ) {
         vErrors =
           vErrors === null
-            ? validate3306.errors
-            : vErrors.concat(validate3306.errors);
+            ? validate3317.errors
+            : vErrors.concat(validate3317.errors);
         errors = vErrors.length;
       }
     }
@@ -206324,7 +207035,7 @@ function validate3310(
     }
     if (data.original !== void 0 && func0.call(data, "original")) {
       if (
-        !validate3313(data.original, {
+        !validate3324(data.original, {
           instancePath: instancePath + "/original",
           parentData: data,
           parentDataProperty: "original",
@@ -206333,14 +207044,14 @@ function validate3310(
       ) {
         vErrors =
           vErrors === null
-            ? validate3313.errors
-            : vErrors.concat(validate3313.errors);
+            ? validate3324.errors
+            : vErrors.concat(validate3324.errors);
         errors = vErrors.length;
       }
     }
     if (data.outcome !== void 0 && func0.call(data, "outcome")) {
       if (
-        !validate3316(data.outcome, {
+        !validate3327(data.outcome, {
           instancePath: instancePath + "/outcome",
           parentData: data,
           parentDataProperty: "outcome",
@@ -206349,14 +207060,14 @@ function validate3310(
       ) {
         vErrors =
           vErrors === null
-            ? validate3316.errors
-            : vErrors.concat(validate3316.errors);
+            ? validate3327.errors
+            : vErrors.concat(validate3327.errors);
         errors = vErrors.length;
       }
     }
     if (data.readback !== void 0 && func0.call(data, "readback")) {
       if (
-        !validate3313(data.readback, {
+        !validate3324(data.readback, {
           instancePath: instancePath + "/readback",
           parentData: data,
           parentDataProperty: "readback",
@@ -206365,8 +207076,8 @@ function validate3310(
       ) {
         vErrors =
           vErrors === null
-            ? validate3313.errors
-            : vErrors.concat(validate3313.errors);
+            ? validate3324.errors
+            : vErrors.concat(validate3324.errors);
         errors = vErrors.length;
       }
     }
@@ -206423,11 +207134,11 @@ function validate3310(
     }
     errors++;
   }
-  validate3310.errors = vErrors;
+  validate3321.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackRetryOutcome = validate3321;
-function validate3321(
+var validateTransferReadbackRetryOutcome = validate3332;
+function validate3332(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -206886,11 +207597,11 @@ function validate3321(
       }
     }
   }
-  validate3321.errors = vErrors;
+  validate3332.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackRetryParams = validate3323;
-function validate3324(
+var validateTransferReadbackRetryParams = validate3334;
+function validate3335(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -206971,7 +207682,7 @@ function validate3324(
     }
     if (data.algorithm !== void 0 && func0.call(data, "algorithm")) {
       if (
-        !validate3306(data.algorithm, {
+        !validate3317(data.algorithm, {
           instancePath: instancePath + "/algorithm",
           parentData: data,
           parentDataProperty: "algorithm",
@@ -206980,8 +207691,8 @@ function validate3324(
       ) {
         vErrors =
           vErrors === null
-            ? validate3306.errors
-            : vErrors.concat(validate3306.errors);
+            ? validate3317.errors
+            : vErrors.concat(validate3317.errors);
         errors = vErrors.length;
       }
     }
@@ -207038,10 +207749,10 @@ function validate3324(
     }
     errors++;
   }
-  validate3324.errors = vErrors;
+  validate3335.errors = vErrors;
   return errors === 0;
 }
-function validate3323(
+function validate3334(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -207097,7 +207808,7 @@ function validate3323(
     }
     if (data.comparison !== void 0 && func0.call(data, "comparison")) {
       if (
-        !validate3324(data.comparison, {
+        !validate3335(data.comparison, {
           instancePath: instancePath + "/comparison",
           parentData: data,
           parentDataProperty: "comparison",
@@ -207106,8 +207817,8 @@ function validate3323(
       ) {
         vErrors =
           vErrors === null
-            ? validate3324.errors
-            : vErrors.concat(validate3324.errors);
+            ? validate3335.errors
+            : vErrors.concat(validate3335.errors);
         errors = vErrors.length;
       }
     }
@@ -207143,11 +207854,11 @@ function validate3323(
     }
     errors++;
   }
-  validate3323.errors = vErrors;
+  validate3334.errors = vErrors;
   return errors === 0;
 }
-var validateTransferReadbackRetryResult = validate3329;
-function validate3330(
+var validateTransferReadbackRetryResult = validate3340;
+function validate3341(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -207292,7 +208003,7 @@ function validate3330(
     }
     if (data.algorithm !== void 0 && func0.call(data, "algorithm")) {
       if (
-        !validate3306(data.algorithm, {
+        !validate3317(data.algorithm, {
           instancePath: instancePath + "/algorithm",
           parentData: data,
           parentDataProperty: "algorithm",
@@ -207301,8 +208012,8 @@ function validate3330(
       ) {
         vErrors =
           vErrors === null
-            ? validate3306.errors
-            : vErrors.concat(validate3306.errors);
+            ? validate3317.errors
+            : vErrors.concat(validate3317.errors);
         errors = vErrors.length;
       }
     }
@@ -207324,7 +208035,7 @@ function validate3330(
     }
     if (data.original !== void 0 && func0.call(data, "original")) {
       if (
-        !validate3313(data.original, {
+        !validate3324(data.original, {
           instancePath: instancePath + "/original",
           parentData: data,
           parentDataProperty: "original",
@@ -207333,14 +208044,14 @@ function validate3330(
       ) {
         vErrors =
           vErrors === null
-            ? validate3313.errors
-            : vErrors.concat(validate3313.errors);
+            ? validate3324.errors
+            : vErrors.concat(validate3324.errors);
         errors = vErrors.length;
       }
     }
     if (data.outcome !== void 0 && func0.call(data, "outcome")) {
       if (
-        !validate3316(data.outcome, {
+        !validate3327(data.outcome, {
           instancePath: instancePath + "/outcome",
           parentData: data,
           parentDataProperty: "outcome",
@@ -207349,14 +208060,14 @@ function validate3330(
       ) {
         vErrors =
           vErrors === null
-            ? validate3316.errors
-            : vErrors.concat(validate3316.errors);
+            ? validate3327.errors
+            : vErrors.concat(validate3327.errors);
         errors = vErrors.length;
       }
     }
     if (data.readback !== void 0 && func0.call(data, "readback")) {
       if (
-        !validate3313(data.readback, {
+        !validate3324(data.readback, {
           instancePath: instancePath + "/readback",
           parentData: data,
           parentDataProperty: "readback",
@@ -207365,8 +208076,8 @@ function validate3330(
       ) {
         vErrors =
           vErrors === null
-            ? validate3313.errors
-            : vErrors.concat(validate3313.errors);
+            ? validate3324.errors
+            : vErrors.concat(validate3324.errors);
         errors = vErrors.length;
       }
     }
@@ -207423,10 +208134,10 @@ function validate3330(
     }
     errors++;
   }
-  validate3330.errors = vErrors;
+  validate3341.errors = vErrors;
   return errors === 0;
 }
-function validate3339(
+function validate3350(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -207885,10 +208596,10 @@ function validate3339(
       }
     }
   }
-  validate3339.errors = vErrors;
+  validate3350.errors = vErrors;
   return errors === 0;
 }
-function validate3329(
+function validate3340(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -207944,7 +208655,7 @@ function validate3329(
     }
     if (data.comparison !== void 0 && func0.call(data, "comparison")) {
       if (
-        !validate3330(data.comparison, {
+        !validate3341(data.comparison, {
           instancePath: instancePath + "/comparison",
           parentData: data,
           parentDataProperty: "comparison",
@@ -207953,14 +208664,14 @@ function validate3329(
       ) {
         vErrors =
           vErrors === null
-            ? validate3330.errors
-            : vErrors.concat(validate3330.errors);
+            ? validate3341.errors
+            : vErrors.concat(validate3341.errors);
         errors = vErrors.length;
       }
     }
     if (data.retry !== void 0 && func0.call(data, "retry")) {
       if (
-        !validate3339(data.retry, {
+        !validate3350(data.retry, {
           instancePath: instancePath + "/retry",
           parentData: data,
           parentDataProperty: "retry",
@@ -207969,8 +208680,8 @@ function validate3329(
       ) {
         vErrors =
           vErrors === null
-            ? validate3339.errors
-            : vErrors.concat(validate3339.errors);
+            ? validate3350.errors
+            : vErrors.concat(validate3350.errors);
         errors = vErrors.length;
       }
     }
@@ -207989,11 +208700,11 @@ function validate3329(
     }
     errors++;
   }
-  validate3329.errors = vErrors;
+  validate3340.errors = vErrors;
   return errors === 0;
 }
-var validateTransformReference = validate2331;
-function validate2331(
+var validateTransformReference = validate2341;
+function validate2341(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -208136,11 +208847,11 @@ function validate2331(
     }
     errors++;
   }
-  validate2331.errors = vErrors;
+  validate2341.errors = vErrors;
   return errors === 0;
 }
-var validateTransportCapabilities = validate2281;
-var schema527 = {
+var validateTransportCapabilities = validate2291;
+var schema529 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -208168,7 +208879,7 @@ var schema527 = {
   title: "TransportCapabilities",
   type: "object",
 };
-function validate2281(
+function validate2291(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -208311,7 +209022,7 @@ function validate2281(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema527.properties, key0)) {
+      if (!func0.call(schema529.properties, key0)) {
         const err9 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -208494,17 +209205,17 @@ function validate2281(
     }
     errors++;
   }
-  validate2281.errors = vErrors;
+  validate2291.errors = vErrors;
   return errors === 0;
 }
-var validateTransportSemantics = validate2261;
-var schema515 = {
+var validateTransportSemantics = validate2271;
+var schema517 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["stream", "message"],
   title: "TransportSemantics",
   type: "string",
 };
-function validate2261(
+function validate2271(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -208530,7 +209241,7 @@ function validate2261(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema515.enum },
+      params: { allowedValues: schema517.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -208540,11 +209251,11 @@ function validate2261(
     }
     errors++;
   }
-  validate2261.errors = vErrors;
+  validate2271.errors = vErrors;
   return errors === 0;
 }
-var validateTxDispatchWindow = validate3342;
-function validate3342(
+var validateTxDispatchWindow = validate3353;
+function validate3353(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -208645,11 +209356,11 @@ function validate3342(
     }
     errors++;
   }
-  validate3342.errors = vErrors;
+  validate3353.errors = vErrors;
   return errors === 0;
 }
-var validateTxGate = validate3345;
-var schema813 = {
+var validateTxGate = validate3356;
+var schema815 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: [
     "ready",
@@ -208661,7 +209372,7 @@ var schema813 = {
   title: "TxGate",
   type: "string",
 };
-function validate3345(
+function validate3356(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -208693,7 +209404,7 @@ function validate3345(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema813.enum },
+      params: { allowedValues: schema815.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -208703,11 +209414,11 @@ function validate3345(
     }
     errors++;
   }
-  validate3345.errors = vErrors;
+  validate3356.errors = vErrors;
   return errors === 0;
 }
-var validateTxIntent = validate2418;
-function validate2418(
+var validateTxIntent = validate2428;
+function validate2428(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -208875,17 +209586,17 @@ function validate2418(
     }
     errors++;
   }
-  validate2418.errors = vErrors;
+  validate2428.errors = vErrors;
   return errors === 0;
 }
-var validateTxOutcome = validate3346;
-var schema814 = {
+var validateTxOutcome = validate3357;
+var schema816 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   enum: ["accepted", "partial", "rejected", "unknown"],
   title: "TxOutcome",
   type: "string",
 };
-function validate3346(
+function validate3357(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -208916,7 +209627,7 @@ function validate3346(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema814.enum },
+      params: { allowedValues: schema816.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -208926,11 +209637,11 @@ function validate3346(
     }
     errors++;
   }
-  validate3346.errors = vErrors;
+  validate3357.errors = vErrors;
   return errors === 0;
 }
-var validateTxParams = validate2334;
-function validate2334(
+var validateTxParams = validate2344;
+function validate2344(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -209282,11 +209993,11 @@ function validate2334(
     }
     errors++;
   }
-  validate2334.errors = vErrors;
+  validate2344.errors = vErrors;
   return errors === 0;
 }
-var validateTxReceipt = validate2050;
-var schema474 = {
+var validateTxReceipt = validate2060;
+var schema476 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -209323,7 +210034,7 @@ var schema474 = {
   title: "TxReceipt",
   type: "object",
 };
-function validate2050(
+function validate2060(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -209484,7 +210195,7 @@ function validate2050(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema474.properties, key0)) {
+      if (!func0.call(schema476.properties, key0)) {
         const err10 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -209734,11 +210445,11 @@ function validate2050(
     }
     errors++;
   }
-  validate2050.errors = vErrors;
+  validate2060.errors = vErrors;
   return errors === 0;
 }
-var validateTxSourceText = validate2351;
-function validate2351(
+var validateTxSourceText = validate2361;
+function validate2361(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -210070,11 +210781,11 @@ function validate2351(
     }
     errors++;
   }
-  validate2351.errors = vErrors;
+  validate2361.errors = vErrors;
   return errors === 0;
 }
-var validateU64 = validate1766;
-function validate1766(
+var validateU64 = validate1772;
+function validate1772(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -210115,11 +210826,11 @@ function validate1766(
     }
     errors++;
   }
-  validate1766.errors = vErrors;
+  validate1772.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuFlashParams = validate3347;
-function validate3347(
+var validateUsbDfuFlashParams = validate3358;
+function validate3358(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -210220,11 +210931,11 @@ function validate3347(
     }
     errors++;
   }
-  validate3347.errors = vErrors;
+  validate3358.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuFlashResult = validate3350;
-var schema816 = {
+var validateUsbDfuFlashResult = validate3361;
+var schema818 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -210253,7 +210964,7 @@ var schema816 = {
   title: "UsbDfuFlashResult",
   type: "object",
 };
-function validate3350(
+function validate3361(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -210372,7 +211083,7 @@ function validate3350(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema816.properties, key0)) {
+      if (!func0.call(schema818.properties, key0)) {
         const err7 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -210654,11 +211365,11 @@ function validate3350(
     }
     errors++;
   }
-  validate3350.errors = vErrors;
+  validate3361.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuFlashSelection = validate3355;
-function validate3355(
+var validateUsbDfuFlashSelection = validate3366;
+function validate3366(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -211019,11 +211730,11 @@ function validate3355(
     }
     errors++;
   }
-  validate3355.errors = vErrors;
+  validate3366.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuProfileList = validate3359;
-function validate3359(
+var validateUsbDfuProfileList = validate3370;
+function validate3370(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -211113,11 +211824,11 @@ function validate3359(
     }
     errors++;
   }
-  validate3359.errors = vErrors;
+  validate3370.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuProfileSummary = validate3361;
-function validate3361(
+var validateUsbDfuProfileSummary = validate3372;
+function validate3372(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -211372,11 +212083,11 @@ function validate3361(
     }
     errors++;
   }
-  validate3361.errors = vErrors;
+  validate3372.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuTarget = validate3365;
-var schema820 = {
+var validateUsbDfuTarget = validate3376;
+var schema822 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -211406,7 +212117,7 @@ var schema820 = {
   title: "UsbDfuTarget",
   type: "object",
 };
-function validate3365(
+function validate3376(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -211567,7 +212278,7 @@ function validate3365(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema820.properties, key0)) {
+      if (!func0.call(schema822.properties, key0)) {
         const err10 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -212037,11 +212748,11 @@ function validate3365(
     }
     errors++;
   }
-  validate3365.errors = vErrors;
+  validate3376.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuTargetsParams = validate3366;
-function validate3366(
+var validateUsbDfuTargetsParams = validate3377;
+function validate3377(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -212247,11 +212958,11 @@ function validate3366(
     }
     errors++;
   }
-  validate3366.errors = vErrors;
+  validate3377.errors = vErrors;
   return errors === 0;
 }
-var validateUsbDfuTargetsResult = validate3372;
-function validate3372(
+var validateUsbDfuTargetsResult = validate3383;
+function validate3383(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -212414,11 +213125,11 @@ function validate3372(
     }
     errors++;
   }
-  validate3372.errors = vErrors;
+  validate3383.errors = vErrors;
   return errors === 0;
 }
-var validateVerificationReport = validate3375;
-var schema823 = {
+var validateVerificationReport = validate3386;
+var schema825 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -212451,7 +213162,7 @@ var schema823 = {
   title: "VerificationReport",
   type: "object",
 };
-function validate3375(
+function validate3386(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -212591,7 +213302,7 @@ function validate3375(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema823.properties, key0)) {
+      if (!func0.call(schema825.properties, key0)) {
         const err8 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -212821,11 +213532,11 @@ function validate3375(
     }
     errors++;
   }
-  validate3375.errors = vErrors;
+  validate3386.errors = vErrors;
   return errors === 0;
 }
-var validateVerifiedNodePackageSource = validate3382;
-function validate3382(
+var validateVerifiedNodePackageSource = validate3393;
+function validate3393(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -212967,11 +213678,11 @@ function validate3382(
     }
     errors++;
   }
-  validate3382.errors = vErrors;
+  validate3393.errors = vErrors;
   return errors === 0;
 }
-var validateWaitBoundaryParams = validate2397;
-function validate2397(
+var validateWaitBoundaryParams = validate2407;
+function validate2407(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -213078,11 +213789,11 @@ function validate2397(
     }
     errors++;
   }
-  validate2397.errors = vErrors;
+  validate2407.errors = vErrors;
   return errors === 0;
 }
-var validateWaitBoundaryReceipt = validate2400;
-function validate2400(
+var validateWaitBoundaryReceipt = validate2410;
+function validate2410(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -213158,11 +213869,11 @@ function validate2400(
     }
     errors++;
   }
-  validate2400.errors = vErrors;
+  validate2410.errors = vErrors;
   return errors === 0;
 }
-var validateWireFrame = validate2126;
-function validate2127(
+var validateWireFrame = validate2136;
+function validate2137(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -213222,7 +213933,7 @@ function validate2127(
     }
     if (data.request !== void 0 && func0.call(data, "request")) {
       if (
-        !validate2063(data.request, {
+        !validate2073(data.request, {
           instancePath: instancePath + "/request",
           parentData: data,
           parentDataProperty: "request",
@@ -213231,8 +213942,8 @@ function validate2127(
       ) {
         vErrors =
           vErrors === null
-            ? validate2063.errors
-            : vErrors.concat(validate2063.errors);
+            ? validate2073.errors
+            : vErrors.concat(validate2073.errors);
         errors = vErrors.length;
       }
     }
@@ -214184,7 +214895,7 @@ function validate2127(
             }
             if (data.route !== void 0 && func0.call(data, "route")) {
               if (
-                !validate2087(data.route, {
+                !validate2097(data.route, {
                   instancePath: instancePath + "/route",
                   parentData: data,
                   parentDataProperty: "route",
@@ -214193,8 +214904,8 @@ function validate2127(
               ) {
                 vErrors =
                   vErrors === null
-                    ? validate2087.errors
-                    : vErrors.concat(validate2087.errors);
+                    ? validate2097.errors
+                    : vErrors.concat(validate2097.errors);
                 errors = vErrors.length;
               }
             }
@@ -215086,7 +215797,7 @@ function validate2127(
                           func0.call(data, "request")
                         ) {
                           if (
-                            !validate1989(data.request, {
+                            !validate1998(data.request, {
                               instancePath: instancePath + "/request",
                               parentData: data,
                               parentDataProperty: "request",
@@ -215095,8 +215806,8 @@ function validate2127(
                           ) {
                             vErrors =
                               vErrors === null
-                                ? validate1989.errors
-                                : vErrors.concat(validate1989.errors);
+                                ? validate1998.errors
+                                : vErrors.concat(validate1998.errors);
                             errors = vErrors.length;
                           }
                         }
@@ -215221,7 +215932,7 @@ function validate2127(
                             func0.call(data, "reply")
                           ) {
                             if (
-                              !validate2100(data.reply, {
+                              !validate2110(data.reply, {
                                 instancePath: instancePath + "/reply",
                                 parentData: data,
                                 parentDataProperty: "reply",
@@ -215230,8 +215941,8 @@ function validate2127(
                             ) {
                               vErrors =
                                 vErrors === null
-                                  ? validate2100.errors
-                                  : vErrors.concat(validate2100.errors);
+                                  ? validate2110.errors
+                                  : vErrors.concat(validate2110.errors);
                               errors = vErrors.length;
                             }
                           }
@@ -215502,7 +216213,7 @@ function validate2127(
                                 func0.call(data, "batch")
                               ) {
                                 if (
-                                  !validate2107(data.batch, {
+                                  !validate2117(data.batch, {
                                     instancePath: instancePath + "/batch",
                                     parentData: data,
                                     parentDataProperty: "batch",
@@ -215511,8 +216222,8 @@ function validate2127(
                                 ) {
                                   vErrors =
                                     vErrors === null
-                                      ? validate2107.errors
-                                      : vErrors.concat(validate2107.errors);
+                                      ? validate2117.errors
+                                      : vErrors.concat(validate2117.errors);
                                   errors = vErrors.length;
                                 }
                               }
@@ -215671,7 +216382,7 @@ function validate2127(
                                   func0.call(data, "delta")
                                 ) {
                                   if (
-                                    !validate2113(data.delta, {
+                                    !validate2123(data.delta, {
                                       instancePath: instancePath + "/delta",
                                       parentData: data,
                                       parentDataProperty: "delta",
@@ -215680,8 +216391,8 @@ function validate2127(
                                   ) {
                                     vErrors =
                                       vErrors === null
-                                        ? validate2113.errors
-                                        : vErrors.concat(validate2113.errors);
+                                        ? validate2123.errors
+                                        : vErrors.concat(validate2123.errors);
                                     errors = vErrors.length;
                                   }
                                 }
@@ -216193,11 +216904,11 @@ function validate2127(
       }
     }
   }
-  validate2127.errors = vErrors;
+  validate2137.errors = vErrors;
   return errors === 0;
 }
-var schema484 = { enum: ["control", "raw", "state"], type: "string" };
-function validate2164(
+var schema486 = { enum: ["control", "raw", "state"], type: "string" };
+function validate2174(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -216223,7 +216934,7 @@ function validate2164(
       instancePath,
       schemaPath: "#/enum",
       keyword: "enum",
-      params: { allowedValues: schema484.enum },
+      params: { allowedValues: schema486.enum },
       message: "must be equal to one of the allowed values",
     };
     if (vErrors === null) {
@@ -216233,10 +216944,10 @@ function validate2164(
     }
     errors++;
   }
-  validate2164.errors = vErrors;
+  validate2174.errors = vErrors;
   return errors === 0;
 }
-function validate2126(
+function validate2136(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -216307,7 +217018,7 @@ function validate2126(
     }
     if (data.body !== void 0 && func0.call(data, "body")) {
       if (
-        !validate2127(data.body, {
+        !validate2137(data.body, {
           instancePath: instancePath + "/body",
           parentData: data,
           parentDataProperty: "body",
@@ -216316,14 +217027,14 @@ function validate2126(
       ) {
         vErrors =
           vErrors === null
-            ? validate2127.errors
-            : vErrors.concat(validate2127.errors);
+            ? validate2137.errors
+            : vErrors.concat(validate2137.errors);
         errors = vErrors.length;
       }
     }
     if (data.channel !== void 0 && func0.call(data, "channel")) {
       if (
-        !validate2164(data.channel, {
+        !validate2174(data.channel, {
           instancePath: instancePath + "/channel",
           parentData: data,
           parentDataProperty: "channel",
@@ -216332,8 +217043,8 @@ function validate2126(
       ) {
         vErrors =
           vErrors === null
-            ? validate2164.errors
-            : vErrors.concat(validate2164.errors);
+            ? validate2174.errors
+            : vErrors.concat(validate2174.errors);
         errors = vErrors.length;
       }
     }
@@ -216368,11 +217079,11 @@ function validate2126(
     }
     errors++;
   }
-  validate2126.errors = vErrors;
+  validate2136.errors = vErrors;
   return errors === 0;
 }
-var validateWorkerMemorySample = validate2480;
-function validate2480(
+var validateWorkerMemorySample = validate2490;
+function validate2490(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -216520,11 +217231,11 @@ function validate2480(
     }
     errors++;
   }
-  validate2480.errors = vErrors;
+  validate2490.errors = vErrors;
   return errors === 0;
 }
-var validateWorkerObservation = validate2484;
-function validate2484(
+var validateWorkerObservation = validate2494;
+function validate2494(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -216645,11 +217356,11 @@ function validate2484(
     }
     errors++;
   }
-  validate2484.errors = vErrors;
+  validate2494.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceConfigurationExportParams = validate3386;
-function validate3386(
+var validateWorkspaceConfigurationExportParams = validate3397;
+function validate3397(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -216821,11 +217532,11 @@ function validate3386(
     }
     errors++;
   }
-  validate3386.errors = vErrors;
+  validate3397.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceConfigurationImportParams = validate3391;
-function validate3391(
+var validateWorkspaceConfigurationImportParams = validate3402;
+function validate3402(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -216915,11 +217626,11 @@ function validate3391(
     }
     errors++;
   }
-  validate3391.errors = vErrors;
+  validate3402.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceConfigurationImportResult = validate3393;
-function validate3393(
+var validateWorkspaceConfigurationImportResult = validate3404;
+function validate3404(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -217008,11 +217719,11 @@ function validate3393(
     }
     errors++;
   }
-  validate3393.errors = vErrors;
+  validate3404.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceConfigurationInspection = validate3396;
-function validate3396(
+var validateWorkspaceConfigurationInspection = validate3407;
+function validate3407(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -217194,11 +217905,11 @@ function validate3396(
     }
     errors++;
   }
-  validate3396.errors = vErrors;
+  validate3407.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceDocument = validate2195;
-function validate2195(
+var validateWorkspaceDocument = validate2205;
+function validate2205(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -217535,11 +218246,11 @@ function validate2195(
     }
     errors++;
   }
-  validate2195.errors = vErrors;
+  validate2205.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceDocumentResult = validate2213;
-function validate2213(
+var validateWorkspaceDocumentResult = validate2223;
+function validate2223(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -217640,11 +218351,11 @@ function validate2213(
     }
     errors++;
   }
-  validate2213.errors = vErrors;
+  validate2223.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceListParams = validate2239;
-function validate2239(
+var validateWorkspaceListParams = validate2249;
+function validate2249(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -217749,11 +218460,11 @@ function validate2239(
     }
     errors++;
   }
-  validate2239.errors = vErrors;
+  validate2249.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceListResult = validate2244;
-function validate2244(
+var validateWorkspaceListResult = validate2254;
+function validate2254(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -217909,11 +218620,11 @@ function validate2244(
     }
     errors++;
   }
-  validate2244.errors = vErrors;
+  validate2254.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceSaveParams = validate2203;
-function validate2203(
+var validateWorkspaceSaveParams = validate2213;
+function validate2213(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -217983,11 +218694,11 @@ function validate2203(
     }
     errors++;
   }
-  validate2203.errors = vErrors;
+  validate2213.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceSnapshot = validate3401;
-function validate3401(
+var validateWorkspaceSnapshot = validate3412;
+function validate3412(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -218088,11 +218799,11 @@ function validate3401(
     }
     errors++;
   }
-  validate3401.errors = vErrors;
+  validate3412.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceStartupPlan = validate3404;
-function validate3404(
+var validateWorkspaceStartupPlan = validate3415;
+function validate3415(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -218254,11 +218965,11 @@ function validate3404(
     }
     errors++;
   }
-  validate3404.errors = vErrors;
+  validate3415.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceStartupPlanParams = validate3408;
-function validate3408(
+var validateWorkspaceStartupPlanParams = validate3419;
+function validate3419(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -218334,11 +219045,11 @@ function validate3408(
     }
     errors++;
   }
-  validate3408.errors = vErrors;
+  validate3419.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceSummary = validate2241;
-function validate2241(
+var validateWorkspaceSummary = validate2251;
+function validate2251(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -218471,11 +219182,11 @@ function validate2241(
     }
     errors++;
   }
-  validate2241.errors = vErrors;
+  validate2251.errors = vErrors;
   return errors === 0;
 }
-var validateWorkspaceView = validate3410;
-var schema832 = {
+var validateWorkspaceView = validate3421;
+var schema834 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   additionalProperties: false,
   properties: {
@@ -218512,7 +219223,7 @@ var schema832 = {
   title: "WorkspaceView",
   type: "object",
 };
-function validate3410(
+function validate3421(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -218640,7 +219351,7 @@ function validate3410(
       errors++;
     }
     for (const key0 of Object.keys(data)) {
-      if (!func0.call(schema832.properties, key0)) {
+      if (!func0.call(schema834.properties, key0)) {
         const err8 = {
           instancePath,
           schemaPath: "#/additionalProperties",
@@ -218888,11 +219599,11 @@ function validate3410(
     }
     errors++;
   }
-  validate3410.errors = vErrors;
+  validate3421.errors = vErrors;
   return errors === 0;
 }
-var validateXmodemReceiveParams = validate3417;
-function validate3417(
+var validateXmodemReceiveParams = validate3428;
+function validate3428(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -219045,11 +219756,11 @@ function validate3417(
     }
     errors++;
   }
-  validate3417.errors = vErrors;
+  validate3428.errors = vErrors;
   return errors === 0;
 }
-var validateXmodemSendParams = validate3422;
-function validate3422(
+var validateXmodemSendParams = validate3433;
+function validate3433(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -219185,11 +219896,11 @@ function validate3422(
     }
     errors++;
   }
-  validate3422.errors = vErrors;
+  validate3433.errors = vErrors;
   return errors === 0;
 }
-var validateYmodemReceiveParams = validate3426;
-function validate3426(
+var validateYmodemReceiveParams = validate3437;
+function validate3437(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -219290,11 +220001,11 @@ function validate3426(
     }
     errors++;
   }
-  validate3426.errors = vErrors;
+  validate3437.errors = vErrors;
   return errors === 0;
 }
-var validateYmodemSendParams = validate3429;
-function validate3431(
+var validateYmodemSendParams = validate3440;
+function validate3442(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -219396,10 +220107,10 @@ function validate3431(
     }
     errors++;
   }
-  validate3431.errors = vErrors;
+  validate3442.errors = vErrors;
   return errors === 0;
 }
-function validate3429(
+function validate3440(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -219494,7 +220205,7 @@ function validate3429(
         const len0 = data1.length;
         for (let i0 = 0; i0 < len0; i0++) {
           if (
-            !validate3431(data1[i0], {
+            !validate3442(data1[i0], {
               instancePath: instancePath + "/sources/" + i0,
               parentData: data1,
               parentDataProperty: i0,
@@ -219503,8 +220214,8 @@ function validate3429(
           ) {
             vErrors =
               vErrors === null
-                ? validate3431.errors
-                : vErrors.concat(validate3431.errors);
+                ? validate3442.errors
+                : vErrors.concat(validate3442.errors);
             errors = vErrors.length;
           }
         }
@@ -219555,11 +220266,11 @@ function validate3429(
     }
     errors++;
   }
-  validate3429.errors = vErrors;
+  validate3440.errors = vErrors;
   return errors === 0;
 }
-var validateYmodemSourceFile = validate3435;
-function validate3435(
+var validateYmodemSourceFile = validate3446;
+function validate3446(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -219661,11 +220372,11 @@ function validate3435(
     }
     errors++;
   }
-  validate3435.errors = vErrors;
+  validate3446.errors = vErrors;
   return errors === 0;
 }
-var validateZmodemReceiveParams = validate3437;
-function validate3437(
+var validateZmodemReceiveParams = validate3448;
+function validate3448(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -219786,11 +220497,11 @@ function validate3437(
     }
     errors++;
   }
-  validate3437.errors = vErrors;
+  validate3448.errors = vErrors;
   return errors === 0;
 }
-var validateZmodemSendParams = validate3441;
-function validate3441(
+var validateZmodemSendParams = validate3452;
+function validate3452(
   data,
   { instancePath = "", parentData, parentDataProperty, rootData = data } = {},
 ) {
@@ -219927,7 +220638,7 @@ function validate3441(
     }
     errors++;
   }
-  validate3441.errors = vErrors;
+  validate3452.errors = vErrors;
   return errors === 0;
 }
 export {

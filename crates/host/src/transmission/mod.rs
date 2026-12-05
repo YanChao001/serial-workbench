@@ -329,7 +329,7 @@ impl TransmissionService {
         self.prepare_with_payload(call, None)
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub(crate) async fn prepare_credential(&self, call: &Call) -> HostResult<OperationPreparation> {
         let params: CredentialTxParams = decode(&call.params)?;
         self.validate_credential_target(call, params.configuration_revision)?;
@@ -399,7 +399,7 @@ impl TransmissionService {
         self.prepare_with_payload(call, Some(payload))
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     pub(crate) async fn prepare_credential(
         &self,
         _call: &Call,
@@ -821,6 +821,24 @@ impl TransmissionService {
             .or_insert_with(|| Arc::new(Runtime::default()))
             .clone())
     }
+    #[cfg(test)]
+    pub(crate) fn is_queued(&self, target: &Target, operation: &Id) -> bool {
+        let key = (
+            target.id.clone(),
+            target.session_epoch.expect("session epoch"),
+        );
+        let runtime = self.runtimes.lock().unwrap().get(&key).cloned();
+        runtime.is_some_and(|runtime| {
+            runtime
+                .queue
+                .lock()
+                .unwrap()
+                .entries
+                .iter()
+                .any(|entry| &entry.id == operation)
+        })
+    }
+
     fn now(&self) -> u64 {
         self.devices.inner.clock.mono_ns()
     }

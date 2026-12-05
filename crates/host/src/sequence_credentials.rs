@@ -173,7 +173,7 @@ impl SequenceCredentials {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn read_payload(
     host_id: &Id,
     reference: &WorkspaceCredentialReference,
@@ -181,7 +181,7 @@ fn read_payload(
     crate::credential_store::read_send_credential(host_id, reference).map(WritePayload::private)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn read_payload(_: &Id, _: &WorkspaceCredentialReference) -> HostResult<WritePayload> {
     Err(HostError::new(
         "UNSUPPORTED_CAPABILITY",
@@ -256,10 +256,11 @@ fn credential_slots(params: &JsonObject) -> HostResult<BTreeSet<Id>> {
     Ok(required)
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
 mod tests {
     use super::*;
     use crate::{
+        credential_store::fixtures::{TestCredential, assert_missing},
         ipc::HostServer,
         node_runtime::{NodeRuntimeLimits, verify_node_runtime},
         test_support::{Gate, ManualClock, Probe, Profile, WriteStep, scripted_opener},
@@ -272,18 +273,22 @@ mod tests {
         sync::atomic::{AtomicBool, AtomicU64},
         time::Duration,
     };
-    use windows_sys::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredDeleteW};
-
-    struct SampleCredential(WorkspaceCredentialReference);
-
-    impl Drop for SampleCredential {
-        fn drop(&mut self) {
-            let name = serial_workbench_ipc::serial_credentials::target_name(
-                &self.0.host_id,
-                &self.0.reference_id,
-            );
-            unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) };
-        }
+    async fn save_fixture(client: &HostClient, name: Id, hex: &str) -> TestCredential {
+        let attachment = client.attachment();
+        let request = RpcRequest::SaveLocalCredential(LocalCredentialSaveRequest {
+            request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
+            host_id: attachment.host_id.clone(),
+            instance_epoch: attachment.instance_epoch,
+            name,
+            hex: hex.into(),
+        });
+        let RpcReply::Success { result, .. } = client.request(request).await.unwrap() else {
+            panic!("Local Control could not save the sequence credential");
+        };
+        let RpcResult::CredentialSaved(saved) = *result else {
+            panic!("Expected a local credential reference");
+        };
+        TestCredential(saved.credential)
     }
 
     async fn submit(client: &HostClient, request: RpcRequest) -> HostResult<Operation> {
@@ -408,8 +413,18 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "Needs a verified native Node distribution in SWB_NODE_RUNTIME_TEST_ROOT"]
-    async fn windows_signed_credential_sequence_binds_all_slots_before_writing() {
+    #[ignore = "requires an isolated credential store and a verified native Node distribution"]
+    async fn native_system_credential_sequence_binds_all_slots_before_writing() {
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            std::env::var("SWB_TEST_ISOLATED_KEYCHAIN").as_deref(),
+            Ok("1")
+        );
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            std::env::var("SWB_TEST_ISOLATED_SECRET_SERVICE").as_deref(),
+            Ok("1")
+        );
         let root = std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap();
         let runtime = verify_node_runtime(
             Path::new(&root),
@@ -447,21 +462,46 @@ mod tests {
         )
         .await
         .unwrap();
-        let package = NodePackageId::try_from("swb.builtin.automation").unwrap();
+        // Invocation resolves against the shared catalog, including other startup packages.
+        let startup_packages: Vec<_> =
+            crate::node_packages::NodePackageInstaller::read_snapshot(&store)
+                .unwrap()
+                .packages
+                .into_iter()
+                .filter(|package| {
+                    package.enabled
+                        && package
+                            .manifest
+                            .activation
+                            .iter()
+                            .any(|id| id.as_str() == "startup")
+                })
+                .collect();
+        assert!(
+            startup_packages
+                .iter()
+                .any(|package| package.manifest.id.as_str() == "swb.builtin.automation"),
+            "Signed automation must be enabled for startup"
+        );
         let catalog = &host.inner.registry.runtime;
         let mut changes = catalog.subscribe();
-        tokio::time::timeout(Duration::from_secs(20), async {
+        tokio::time::timeout(Duration::from_secs(40), async {
             loop {
-                let status = catalog.status(&package).unwrap();
-                assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
-                if status.phase == NodePackageRuntimePhase::Active {
+                let mut ready = true;
+                for package in &startup_packages {
+                    let status = catalog.status(&package.manifest.id).unwrap();
+                    assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
+                    ready &= status.phase == NodePackageRuntimePhase::Active
+                        && status.archive_sha256.as_ref() == Some(&package.archive_sha256);
+                }
+                if ready {
                     break;
                 }
                 changes.changed().await.unwrap();
             }
         })
         .await
-        .unwrap();
+        .expect("Signed startup packages did not finish registering");
         let device = Target {
             host_id: identity.host_id.clone(),
             kind: ResourceKind::try_from("device").unwrap(),
@@ -611,15 +651,7 @@ mod tests {
 
         let name = new_id();
         let expected = [0x03, 0xA7, 0xDD, 0x35, 0xBE, 0x11, 0x84, 0xFE];
-        let saved = SampleCredential(
-            serial_workbench_ipc::serial_credentials::save_named(
-                profile.path(),
-                &identity.host_id,
-                name,
-                "03 A7 DD 35 BE 11 84 FE",
-            )
-            .unwrap(),
-        );
+        let saved = save_fixture(&operator_client, name, "03 A7 DD 35 BE 11 84 FE").await;
         let mut replacement = saved.0.clone();
         replacement.slot = id("login");
         let mut incomplete = confirm(replacement.clone());
@@ -1073,6 +1105,12 @@ mod tests {
         }
 
         drop(saved);
+        assert_missing(
+            replacement.host_id.clone(),
+            replacement.reference_id.clone(),
+        )
+        .await;
+        println!("credential_sequence credential_removed_before_retry=true");
         let replay = submit(&operator_client, confirmation).await.unwrap();
         assert_eq!(replay.operation_id, parent.operation_id);
         assert_eq!(
@@ -1084,15 +1122,12 @@ mod tests {
         );
         assert_eq!(probe.writes.lock().unwrap().len(), 7);
 
-        let saved_again = SampleCredential(
-            serial_workbench_ipc::serial_credentials::save_named(
-                profile.path(),
-                &identity.host_id,
-                replacement.reference_id.clone(),
-                "03 A7 DD 35 BE 11 84 FE",
-            )
-            .unwrap(),
-        );
+        let saved_again = save_fixture(
+            &operator_client,
+            replacement.reference_id.clone(),
+            "03 A7 DD 35 BE 11 84 FE",
+        )
+        .await;
         let session_call = |action: BuiltinAction, target: Target, params: serde_json::Value| {
             let mut next = call.clone();
             next.request_id =

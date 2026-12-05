@@ -1,14 +1,23 @@
-//! 当前 Windows 用户的串口凭据存储。业务授权与显式确认由调用入口检查。
+//! 当前用户的串口凭据存储。业务授权与显式确认由调用入口检查。
 use serial_workbench_core::{HostError, HostResult, Id, WorkspaceCredentialReference};
 use sha2::{Digest as _, Sha256};
-use std::{path::Path, ptr::NonNull, slice};
-use windows_sys::Win32::{
-    Foundation::{ERROR_NOT_FOUND, GetLastError},
-    Security::Credentials::{
-        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW, CredWriteW,
-    },
-};
-use zeroize::{Zeroize, Zeroizing};
+use std::path::Path;
+use zeroize::Zeroizing;
+
+#[cfg(target_os = "linux")]
+#[path = "serial_credentials/linux.rs"]
+mod platform;
+#[cfg(target_os = "macos")]
+#[path = "serial_credentials/macos.rs"]
+mod platform;
+#[cfg(windows)]
+#[path = "serial_credentials/windows.rs"]
+mod platform;
+
+#[cfg(target_os = "macos")]
+pub use platform::disable_keychain_interaction;
+#[cfg(windows)]
+pub use platform::target_name;
 
 pub const MAX_SEND_BYTES: usize = 256;
 
@@ -51,19 +60,7 @@ pub fn save_named(
         Err(error) => return Err(error),
     }
 
-    let mut target = target_name(host_id, &reference.reference_id);
-    let value = CREDENTIALW {
-        Type: CRED_TYPE_GENERIC,
-        TargetName: target.as_mut_ptr(),
-        CredentialBlobSize: bytes.len() as u32,
-        CredentialBlob: bytes.as_mut_ptr(),
-        Persist: CRED_PERSIST_LOCAL_MACHINE,
-        ..Default::default()
-    };
-    // WinCred 同步复制输入，缓冲区由调用者保有至返回。
-    if unsafe { CredWriteW(&value, 0) } == 0 {
-        return Err(unavailable());
-    }
+    platform::write_new(&storage_key(host_id, &reference.reference_id), &mut bytes)?;
     Ok(reference)
 }
 
@@ -92,26 +89,27 @@ fn decode_hex(hex: &str) -> HostResult<Zeroizing<Vec<u8>>> {
 }
 
 pub fn read(host_id: &Id, reference_id: &Id) -> HostResult<CredentialBytes> {
-    let target = target_name(host_id, reference_id);
-    let mut output = std::ptr::null_mut();
-    // 系统返回由 CredFree 释放的单一缓冲区，名称仅来自应用自己的命名空间。
-    if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut output) } == 0 {
-        let code = unsafe { GetLastError() };
-        return Err(if code == ERROR_NOT_FOUND {
-            HostError::new("NOT_FOUND", "The local credential is missing")
-        } else {
-            unavailable()
-        });
-    }
-    let credential = NativeCredential(NonNull::new(output).ok_or_else(unavailable)?);
-    let bytes = credential.bytes()?;
+    platform::read(&storage_key(host_id, reference_id))
+}
+
+/// Removes a synthetic item created by a native credential test.
+#[cfg(feature = "test-credential-store")]
+pub fn remove_test_credential(host_id: &Id, reference_id: &Id) -> HostResult<()> {
+    platform::remove_for_test(&storage_key(host_id, reference_id))
+}
+
+fn validate_length(bytes: &[u8]) -> HostResult<()> {
     if bytes.is_empty() || bytes.len() > MAX_SEND_BYTES {
         return Err(HostError::new(
             "LIMIT_EXCEEDED",
             "A serial credential must contain 1 to 256 bytes",
         ));
     }
-    Ok(CredentialBytes(Zeroizing::new(bytes.to_vec())))
+    Ok(())
+}
+
+fn missing() -> HostError {
+    HostError::new("NOT_FOUND", "The local credential is missing")
 }
 
 pub struct CredentialBytes(Zeroizing<Vec<u8>>);
@@ -128,36 +126,8 @@ impl std::fmt::Debug for CredentialBytes {
     }
 }
 
-struct NativeCredential(NonNull<CREDENTIALW>);
-
-impl NativeCredential {
-    fn bytes(&self) -> HostResult<&[u8]> {
-        // WinCred 在本对象释放前保有返回的 CREDENTIALW 和 CredentialBlob。
-        let value = unsafe { self.0.as_ref() };
-        if value.CredentialBlobSize == 0 {
-            return Ok(&[]);
-        }
-        let blob = NonNull::new(value.CredentialBlob).ok_or_else(unavailable)?;
-        Ok(unsafe { slice::from_raw_parts(blob.as_ptr(), value.CredentialBlobSize as usize) })
-    }
-}
-
-impl Drop for NativeCredential {
-    fn drop(&mut self) {
-        // CredentialBlob 和其结构处于同一可写系统缓冲区。
-        unsafe {
-            let value = self.0.as_ref();
-            if let Some(blob) = NonNull::new(value.CredentialBlob) {
-                slice::from_raw_parts_mut(blob.as_ptr(), value.CredentialBlobSize as usize)
-                    .zeroize();
-            }
-            CredFree(self.0.as_ptr().cast());
-        }
-    }
-}
-
-pub fn target_name(host: &Id, reference: &Id) -> Vec<u16> {
-    // Windows 的目标名比较不区分大小写，摘要保留 Id 的区分规则。
+fn storage_key(host: &Id, reference: &Id) -> String {
+    // 长度分隔保留 Host 与名称的边界，摘要保留 Id 的大小写区分。
     let mut digest = Sha256::new();
     digest.update((host.as_str().len() as u64).to_be_bytes());
     digest.update(host.as_str());
@@ -166,22 +136,12 @@ pub fn target_name(host: &Id, reference: &Id) -> Vec<u16> {
         "SerialWorkbench:serial-credential:v1:{:x}",
         digest.finalize()
     )
-    .encode_utf16()
-    .chain([0])
-    .collect()
 }
 
-fn unavailable() -> HostError {
-    HostError::new(
-        "CREDENTIAL_UNAVAILABLE",
-        "Windows Credential Manager is unavailable",
-    )
-}
-
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
-    use windows_sys::Win32::Security::Credentials::CredDeleteW;
+    use windows_sys::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredDeleteW};
 
     struct Cleanup(Vec<u16>);
     impl Drop for Cleanup {

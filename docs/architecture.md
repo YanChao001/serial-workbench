@@ -586,6 +586,10 @@ JS/TS 调试沿用已确认源码、签名任务和固定 Node。由 worker 的�
 
 Windows 优先用当前用户的应用专属通用凭据，按准确引用读取。macOS Keychain 与 Linux Secret Service 按同一引用契约实现。每个平台验收缺项、取消、目标或修订不符、撤权及同键重查。独立对端核对合成密钥实际到达，随后检查数据库、Raw、生成稿、录制及诊断均省略出站密钥正文。换机后由操作者在新 Host 重绑。 [Windows Credential Manager](https://learn.microsoft.com/windows/win32/api/wincred/nf-wincred-credreadw) · [macOS Keychain](<https://developer.apple.com/documentation/security/secitemcopymatching(_:_:)>) · [Linux Secret Service](https://specifications.freedesktop.org/secret-service/latest/ch03.html)
 
+Linux 通过当前桌面会话的 Secret Service 存取二进制凭据。专用属性包含 Host 与引用的组合摘要，读取要求唯一且已解锁的匹配项。保存使用默认集合和加密会话，同名异值保持冲突，读取时不请求解锁。缺少服务或集合锁定时获取失败，保持零设备写入。Linux 验收使用独立 D-Bus 会话及合成数据。 [Secret Service](https://specifications.freedesktop.org/secret-service/latest/)
+
+macOS 的文件型钥匙串给创建程序设置访问权限。工作台通过本机 Control 把保存请求交给当前独立 Host，由同一程序创建和读取专用通用密码项。保存核对窗口所属 Host 及实例代次，仅返回引用。Host 使用当前用户的默认钥匙串，沿用 WSS 身份已有的非交互策略，并保持重复保存的同值与冲突语义。验收使用独立用户钥匙串、真实本机 Control 和原生写入对端，核对普通连接、跨 Host 与旧代次的拒绝。 [Apple Keychain](https://developer.apple.com/documentation/security/keychain-services)
+
 签名序列通过 `credential.runSequenceConfirmed` 接收本机确认，先检查全部槽位和会话，再接纳父操作，缺少任一凭据时整条序列零写入。按槽排序的绑定摘要参与请求幂等判断，真实引用和瞬时发送体保留在 Host。每个槽的发送体由父任务持有，复用只限本次父操作。执行器通过已确认子回执的精确 TX 区间越过该写入对应的 `redacted` 缺口。遇到相邻但未归属本序列的缺口，沿用已有的源中断规则，保留已确认前缀。
 
 #### 按范围重放录制文件（AUTO-04）

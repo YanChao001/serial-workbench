@@ -74,6 +74,7 @@ impl RequestDiagnostic {
             RpcRequest::Invoke(call) => ("action.invoke", Some(&call.action_id)),
             RpcRequest::RunConfirmedScript(_) => ("script.runConfirmed", None),
             RpcRequest::SendConfirmedCredential(_) => ("credential.sendConfirmed", None),
+            RpcRequest::SaveLocalCredential(_) => ("credential.saveLocal", None),
             RpcRequest::RunConfirmedCredentialSequence(_) => {
                 ("credential.runSequenceConfirmed", None)
             }
@@ -577,6 +578,7 @@ fn request_id(request: &RpcRequest) -> RequestId {
         RpcRequest::Invoke(call) | RpcRequest::OperationCancel(call) => call.request_id.clone(),
         RpcRequest::RunConfirmedScript(params) => params.call.request_id.clone(),
         RpcRequest::SendConfirmedCredential(params) => params.call.request_id.clone(),
+        RpcRequest::SaveLocalCredential(params) => params.request_id.clone(),
         RpcRequest::RunConfirmedCredentialSequence(params) => params.call.request_id.clone(),
         RpcRequest::DebugScript(params) => params.request_id.clone(),
         RpcRequest::Query(q)

@@ -5,7 +5,7 @@ pub mod identity;
 #[cfg(windows)]
 pub mod install_switch;
 mod instance;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod serial_credentials;
 pub mod shutdown;
 pub mod startup_config;

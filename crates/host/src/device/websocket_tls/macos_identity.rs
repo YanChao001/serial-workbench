@@ -24,14 +24,14 @@ use security_framework_sys::{
         kSecAttrKeySizeInBits, kSecAttrKeyType, kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyTypeRSA,
     },
     key::{SecKeyIsAlgorithmSupported, kSecKeyOperationTypeSign},
-    keychain::SecKeychainSetUserInteractionAllowed,
 };
 use serial_workbench_core::{HostError, HostResult};
+use serial_workbench_ipc::serial_credentials::disable_keychain_interaction;
 use sha2::{Digest, Sha256};
 use std::{
     fmt,
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::SystemTime,
@@ -42,7 +42,7 @@ pub(super) fn client_identity(
     authorize: CheckAuthorization,
 ) -> HostResult<(CertifiedKey, Arc<AtomicBool>)> {
     authorize()?;
-    disable_keychain_interaction()?;
+    disable_keychain_interaction().map_err(|_| unavailable())?;
     let identities = ItemSearchOptions::new()
         .class(ItemClass::identity())
         .load_refs(true)
@@ -83,19 +83,6 @@ pub(super) fn client_identity(
         return Ok((CertifiedKey::new(chain, Arc::new(signing_key)), signed));
     }
     Err(unavailable())
-}
-
-fn disable_keychain_interaction() -> HostResult<()> {
-    // This process is the standalone Host. Keep the setting off for its lifetime
-    // so concurrent opens cannot restore it during another handshake.
-    static STATUS: OnceLock<i32> = OnceLock::new();
-    // SAFETY: The Security.framework API takes a Boolean and no references.
-    let status = *STATUS.get_or_init(|| unsafe { SecKeychainSetUserInteractionAllowed(0) });
-    if status == 0 {
-        Ok(())
-    } else {
-        Err(unavailable())
-    }
 }
 
 fn local_chain(certificate: &SecCertificate) -> HostResult<Vec<CertificateDer<'static>>> {

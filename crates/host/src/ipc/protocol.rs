@@ -205,6 +205,27 @@ pub(super) fn validate_request(
             }
             return params.call.target.validate();
         }
+        RpcRequest::SaveLocalCredential(params) => {
+            if !context.actor.is_user_control() || context.browser_stopped.is_some() {
+                return Err(HostError::new(
+                    "PERMISSION_DENIED",
+                    "Credential saving requires local user control",
+                ));
+            }
+            if &params.request_id != outer_id {
+                return Err(invalid());
+            }
+            if params.host_id != identity.host_id {
+                return Err(host_mismatch());
+            }
+            if params.instance_epoch != identity.instance_epoch {
+                return Err(HostError::new(
+                    "EPOCH_MISMATCH",
+                    "Host instance has changed",
+                ));
+            }
+            return Ok(());
+        }
         RpcRequest::RunConfirmedCredentialSequence(params) => {
             if !context.actor.is_user_control() || context.browser_stopped.is_some() {
                 return Err(HostError::new(

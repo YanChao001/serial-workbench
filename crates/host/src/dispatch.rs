@@ -3012,6 +3012,30 @@ impl RequestHandler for Host {
                         operation: host.send_confirmed_credential(&actor, params).await?,
                     }))
                 }
+                RpcRequest::SaveLocalCredential(params) => {
+                    if !actor.is_user_control() || context.browser_stopped.is_some() {
+                        return Err(HostError::new(
+                            "PERMISSION_DENIED",
+                            "Credential saving requires local user control",
+                        ));
+                    }
+                    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+                    {
+                        let store = host.inner.store.clone();
+                        let credential =
+                            blocking(move || crate::credential_store::save_local(&store, params))
+                                .await?;
+                        RpcResult::CredentialSaved(LocalCredentialSaved { credential })
+                    }
+                    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+                    {
+                        drop(params);
+                        return Err(HostError::new(
+                            "UNSUPPORTED_CAPABILITY",
+                            "The system credential provider is unavailable on this Host",
+                        ));
+                    }
+                }
                 RpcRequest::RunConfirmedCredentialSequence(params) => {
                     RpcResult::Operation(Box::new(OperationResult {
                         operation: host
@@ -3338,6 +3362,84 @@ mod tests {
         fn close(&mut self) -> BackendResult<()> {
             self.inner.close()
         }
+    }
+
+    #[tokio::test]
+    async fn actor_fifo_rotates_without_interleaving_requests() {
+        use crate::test_support as support;
+
+        let h = support::Harness::new().await;
+        let target = h.open("fair").await;
+        let actor_b = h.new_actor("actor-b");
+        let gate = Arc::new(support::Gate::default());
+        h.probe.steps.lock().unwrap().push_back(support::WriteStep {
+            accepted: 5,
+            unknown: false,
+            gate: Some(gate.clone()),
+            advance_ms: 0,
+        });
+        let first = h
+            .invoke(h.call(
+                &target,
+                "session.tx",
+                serde_json::json!({"bytesBase64":"AQIDBAU=","writeWaitMs":"100"}),
+            ))
+            .await;
+        gate.entered().await;
+        let a2 = h
+            .invoke(h.call(
+                &target,
+                "session.tx",
+                serde_json::json!({"bytesBase64":"Ag==","writeWaitMs":"100"}),
+            ))
+            .await;
+        // Durable admission can return before the executor puts the write in the scheduler queue.
+        support::until(|| h.host.inner.sessions.is_queued(&target, &a2.operation_id)).await;
+        let a3 = h
+            .invoke(h.call(
+                &target,
+                "session.tx",
+                serde_json::json!({"bytesBase64":"Aw==","writeWaitMs":"100"}),
+            ))
+            .await;
+        support::until(|| h.host.inner.sessions.is_queued(&target, &a3.operation_id)).await;
+        let b = h
+            .host
+            .invoke(
+                &actor_b,
+                h.call_as(
+                    &actor_b,
+                    &target,
+                    "session.tx",
+                    serde_json::json!({"bytesBase64":"CQ==","writeWaitMs":"100"}),
+                ),
+            )
+            .await
+            .unwrap();
+        support::until(|| h.host.inner.sessions.is_queued(&target, &b.operation_id)).await;
+        assert_eq!(h.write_count(), 1);
+        gate.release();
+
+        for operation in [&first, &a2, &a3] {
+            assert_eq!(
+                h.wait(&operation.operation_id).await.state,
+                OperationState::Succeeded
+            );
+        }
+        assert_eq!(
+            h.wait_as(&actor_b, &b.operation_id).await.state,
+            OperationState::Succeeded
+        );
+        let writes = h
+            .probe
+            .writes
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, bytes, _)| bytes.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(writes, [vec![1, 2, 3, 4, 5], vec![9], vec![2], vec![3]]);
+        h.host.shutdown().await.unwrap();
     }
 
     async fn wait_for_product_registration(

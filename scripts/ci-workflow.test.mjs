@@ -517,8 +517,8 @@ test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
   );
   assert.match(step("device-tls"), /ci-device-tls\.mjs "\$cargo_log"/);
   const tlsStep = rust
-    .split("- name: 验证已安装的系统 WSS 客户端身份\n")[1]
-    ?.split("\n      - name:")[0];
+    .split("\n      - name:")
+    .find((section) => section.includes("\n        id: device-tls\n"));
   assert.ok(tlsStep);
   assert.match(unitTests, /id: workspace-tests/);
   assert.doesNotMatch(unitTests, /continue-on-error/);
@@ -530,6 +530,23 @@ test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
   assert.match(
     rust,
     /name: device-tls-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}/,
+  );
+  const credentialSequence = step("credential-sequence");
+  assert.match(
+    credentialSequence,
+    /inputs\.device_tls_e2e && steps\.node-runtime\.outcome == 'success'/,
+  );
+  assert.match(
+    credentialSequence,
+    /export SWB_NODE_RUNTIME_BUILD_IMAGE="\$SWB_NODE_RUNTIME_TEST_ROOT\/runtime\/node-image\.json"/,
+  );
+  assert.match(
+    credentialSequence,
+    /dbus-run-session -- node scripts\/ci-device-tls\.mjs --credential-sequence/,
+  );
+  assert.match(
+    rust,
+    /credential-sequence-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}\n\s+path: artifacts\/credential-sequence\//,
   );
   const lanReplay = step("lan-replay-workbench");
   assert.doesNotMatch(lanReplay, /runner\.os/);
@@ -848,9 +865,19 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   );
   assert.match(runtime, /name: runtime-preflight-\$\{\{ matrix\.target \}\}/);
   assert.match(runtime, /fail-fast: false/);
+  assert.ok(
+    runtime.includes(
+      "cargo test --locked -p serial-workbench-host --lib dispatch::tests::actor_fifo_rotates_without_interleaving_requests -- --exact",
+    ),
+  );
+  assert.ok(
+    runtime.includes(
+      "grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/session-tx.log",
+    ),
+  );
   for (const [step, suite] of [
     ["验证原生 runtime 安装布局与故障", "all"],
-    ["定向验证 Host 管道和自动恢复", "host-ipc"],
+    ["定向验证 Host 管道、串口写入轮转和自动恢复", "host-ipc"],
     ["定向验证 macOS 进程签名", "macos-signature"],
     ["验证 Debian 实际离线安装与参考包", "linux-offline-installer"],
     ["验证 macOS DMG 实际离线安装与参考包", "macos-offline-installer"],
@@ -910,6 +937,10 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
   ]);
   for (const [target, suite, platform] of [
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
+    ["x86_64-unknown-linux-gnu", "credential-sequence", "ubuntu-22.04"],
+    ["x86_64-pc-windows-msvc", "credential-sequence", "windows-2022"],
+    ["aarch64-apple-darwin", "credential-sequence", "macos-15"],
+    ["x86_64-apple-darwin", "credential-sequence", "macos-15-intel"],
     ["x86_64-apple-darwin", "macos-signature", "macos-15-intel"],
     ["x86_64-pc-windows-msvc", "windows-nsis-stage", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-switch", "windows-2022"],
@@ -930,6 +961,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["unknown", "false", "all", /Unsupported runtime preflight target/],
     ["all", "false", "unknown", /Unsupported runtime preflight suite/],
     ["all", "false", "host-ipc", /needs one target/],
+    ["all", "false", "credential-sequence", /needs one target/],
     ["x86_64-pc-windows-msvc", "false", "macos-signature", /requires macOS/],
     [
       "x86_64-unknown-linux-gnu",

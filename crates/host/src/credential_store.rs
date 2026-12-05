@@ -1,5 +1,33 @@
-use serial_workbench_core::{HostError, HostResult, Id, WorkspaceCredentialReference};
+use crate::storage::Store;
+use serial_workbench_core::{
+    HostError, HostResult, Id, LocalCredentialSaveRequest, WorkspaceCredentialReference,
+};
 use serial_workbench_ipc::serial_credentials::{self, CredentialBytes};
+
+pub(crate) fn save_local(
+    store: &Store,
+    request: LocalCredentialSaveRequest,
+) -> HostResult<WorkspaceCredentialReference> {
+    let identity = store.identity()?;
+    if identity.host_id != request.host_id {
+        return Err(HostError::new(
+            "HOST_ID_MISMATCH",
+            "Choose the current local Host",
+        ));
+    }
+    if identity.instance_epoch != request.instance_epoch {
+        return Err(HostError::new(
+            "EPOCH_MISMATCH",
+            "Host instance has changed",
+        ));
+    }
+    serial_credentials::save_named(
+        store.profile(),
+        &identity.host_id,
+        request.name.clone(),
+        &request.hex,
+    )
+}
 
 pub(crate) fn read_send_credential(
     host_id: &Id,
@@ -15,6 +43,40 @@ pub(crate) fn read_send_credential(
 }
 
 #[cfg(test)]
+mod control_tests;
+
+#[cfg(test)]
+pub(crate) mod fixtures {
+    use super::*;
+
+    pub(crate) struct TestCredential(pub(crate) WorkspaceCredentialReference);
+
+    impl Drop for TestCredential {
+        fn drop(&mut self) {
+            // The Linux provider uses a blocking D-Bus client with its own runtime.
+            std::thread::scope(|scope| {
+                if let Ok(worker) = std::thread::Builder::new().spawn_scoped(scope, || {
+                    serial_credentials::remove_test_credential(
+                        &self.0.host_id,
+                        &self.0.reference_id,
+                    )
+                }) {
+                    let _ = worker.join();
+                }
+            });
+        }
+    }
+
+    pub(crate) async fn assert_missing(host_id: Id, reference_id: Id) {
+        let result =
+            tokio::task::spawn_blocking(move || serial_credentials::read(&host_id, &reference_id))
+                .await
+                .unwrap();
+        assert_eq!(result.unwrap_err().code, "NOT_FOUND");
+    }
+}
+
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use crate::test_support::{Harness, WriteStep};
@@ -52,163 +114,6 @@ mod tests {
 
     fn id(value: &str) -> Id {
         Id::try_from(value).unwrap()
-    }
-
-    #[tokio::test]
-    async fn windows_credential_send_accepts_only_the_local_control_rpc() {
-        use crate::{
-            Host,
-            ipc::HostServer,
-            test_support::{ManualClock, Probe, Profile, scripted_opener},
-        };
-        use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_credential};
-        use std::sync::{Arc, atomic::AtomicU64};
-
-        let profile = Profile::isolated("credential-control-rpc-");
-        let mut server = HostServer::bind(profile.path()).await.unwrap();
-        let store = server.store();
-        let auth = server.auth();
-        let host_id = server.identity().host_id.clone();
-        let native_token = read_user_control_credential(profile.path()).unwrap();
-        let operator_id = id("credential-control-rpc-user");
-        let client_id = id("credential-control-rpc-window");
-        let operator = auth
-            .authenticate_user_control(&operator_id, &native_token)
-            .unwrap();
-        let clock = Arc::new(ManualClock(AtomicU64::new(0)));
-        let probe = Arc::new(Probe::default());
-        let host = Host::with_runtime(
-            store.clone(),
-            auth.clone(),
-            clock.clone(),
-            scripted_opener(probe.clone(), clock),
-        )
-        .await
-        .unwrap();
-        let opened = host
-            .devices()
-            .open(
-                &Target {
-                    host_id: host_id.clone(),
-                    kind: ResourceKind::try_from("device").unwrap(),
-                    id: id("credential-rpc-port"),
-                    session_id: None,
-                    session_epoch: None,
-                },
-                OpenParams {
-                    configuration: SerialConfiguration::default(),
-                    binding: None,
-                    transport_params: None,
-                },
-            )
-            .await
-            .unwrap();
-        let target = Target {
-            host_id: host_id.clone(),
-            kind: ResourceKind::try_from("session").unwrap(),
-            id: opened.session_id.clone(),
-            session_id: Some(opened.session_id),
-            session_epoch: Some(opened.session_epoch),
-        };
-        let state = host.devices().session(&target).unwrap().snapshot().unwrap();
-        let (stop, stopping) = tokio::sync::oneshot::channel();
-        let _serve = tokio::spawn(async move {
-            server
-                .serve_until(Arc::new(host), async {
-                    let _ = stopping.await;
-                })
-                .await
-        });
-        let client = HostClient::connect(ConnectOptions::new(
-            profile.path().to_path_buf(),
-            client_id.clone(),
-            ClientKind::Desktop,
-        ))
-        .await
-        .unwrap();
-        let mut options = ConnectOptions::new(
-            profile.path().to_path_buf(),
-            operator_id,
-            ClientKind::Desktop,
-        );
-        options.user_control_credential = Some(native_token);
-        let control = HostClient::connect(options).await.unwrap();
-        auth.authorize(
-            &operator,
-            AuthorizeParams {
-                client_id: client_id.clone(),
-                permissions: vec!["device.modify".into(), "content.read".into()],
-                targets: vec![target.clone()],
-                expires_at: None,
-            },
-        )
-        .unwrap();
-        let attachment = client.attachment();
-        let name = id(&format!("rpc-fixture-{}", uuid::Uuid::new_v4()));
-        let _fixture = Fixture(target_name(&host_id, &name));
-        let sample = Zeroizing::new([0x00_u8, 0xff, 0xd3, 0x86]);
-        let reference =
-            serial_credentials::save_named(profile.path(), &host_id, name, "00 FF D3 86").unwrap();
-        let action = BuiltinAction::SessionTxCredential.spec();
-        let call = Call {
-            protocol_version: attachment.protocol_version,
-            host_id,
-            instance_epoch: attachment.instance_epoch,
-            actor_id: attachment.actor_id.clone(),
-            request_context: attachment.request_context.clone(),
-            request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).unwrap(),
-            action_id: action.action_id.clone(),
-            target,
-            params: serde_json::from_value(serde_json::json!({ "credentialRef": reference, "configurationRevision": state.configuration_revision, "writeWaitMs": "100" })).unwrap(),
-            reveal_target: action.reveal_target.clone(),
-            expected_revision: Some(state.revision),
-            lease_id: None,
-            execution_mode: Some(ExecutionMode::Independent),
-            workspace_startup: None,
-        };
-        let request = RpcRequest::SendConfirmedCredential(ConfirmedCredentialSend {
-            client_id,
-            call: Box::new(call.clone()),
-        });
-        for reply in [
-            client.request(request.clone()).await.unwrap(),
-            client.request(RpcRequest::Invoke(call)).await.unwrap(),
-        ] {
-            assert!(
-                matches!(reply, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED")
-            );
-        }
-        assert!(probe.writes.lock().unwrap().is_empty());
-        let RpcReply::Success { result, .. } = control.request(request).await.unwrap() else {
-            panic!("confirmed Control request was rejected");
-        };
-        let RpcResult::Operation(operation) = *result else {
-            panic!("expected a credential operation");
-        };
-        assert_eq!(operation.operation.actor_id, attachment.actor_id);
-        let terminal = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-            loop {
-                let (current, _) = store
-                    .retained_operation(&operation.operation.operation_id)
-                    .unwrap();
-                if current.state.is_terminal() {
-                    break current;
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
-        assert!(
-            matches!(terminal.result, Some(ActionResult::CredentialTx(receipt)) if receipt.outcome == TxOutcome::Accepted)
-        );
-        {
-            let writes = probe.writes.lock().unwrap();
-            assert_eq!(writes.len(), 1);
-            assert!(writes[0].1 == sample.as_slice());
-        }
-        stop.send(()).unwrap();
-        _serve.await.unwrap().unwrap();
     }
 
     #[tokio::test]

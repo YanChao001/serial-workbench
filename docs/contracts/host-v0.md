@@ -196,7 +196,9 @@ Windows 使用当前用户 SID 的显式 DACL、拒绝远程连接的 named pipe
 
 `authenticate` 使用普通客户端凭据，`authenticateUserControl` 使用独立的本地用户控制 capability；选择消息类型或声明 desktop/CLI kind 都不授予权限。Host pin、普通凭据和用户控制 capability 相互独立。用户控制 capability 只从明确的本地用户入口取得，不由普通 IPC 领取；内部启动通过专用继承 stdout pipe 传递四字节大端长度和 1—2048 字节 capability，常规启动不输出 capability。秘密不进入 argv、URL 或日志；Windows 用 current-user DPAPI，Unix 用当前用户私有文件保存。
 
-`credential.sendConfirmed` 仅接受本机用户控制的 Control 连接。参数含当前窗口业务身份的 `clientId` 与 `session.txCredential` 的 `call`。外层与内层请求 ID 一致。动作使用 `independent`，绑定会话代次、`expectedRevision` 和 `configurationRevision`。输入保存 `credentialRef` 和 `writeWaitMs`。Host 恢复原业务身份并复核设备授权，再在系统凭据库按引用读取。通用调用、配对浏览器与 LAN 连接拒绝该入口。Windows 支持本机宿主会话的凭据发送。终态 `credential_tx` 提供绝对 TX 区间和区间内的相对确认范围、未知范围及结果。Raw 仅以方向为 TX 的 `redacted` 缺口保留该区间。同键恢复沿用原操作 ID 和回执。
+`credential.saveLocal` 仅接受本机用户控制的 Control 连接。请求绑定 `hostId`、`instanceEpoch` 和外层 `requestId`，名称及二进制凭据沿用现有本机输入限制。Host 返回 `credential` 引用。同名同值重试返回同一引用，同名异值保持冲突。macOS 工作台通过此入口让独立 Host 创建后续由该程序读取的钥匙串项。保存入口拒绝普通 Control、Raw、配对浏览器和 LAN。
+
+`credential.sendConfirmed` 仅接受本机用户控制的 Control 连接。参数含当前窗口业务身份的 `clientId` 与 `session.txCredential` 的 `call`。外层与内层请求 ID 一致。动作使用 `independent`，绑定会话代次、`expectedRevision` 和 `configurationRevision`。输入保存 `credentialRef` 和 `writeWaitMs`。Host 恢复原业务身份并复核设备授权，再在系统凭据库按引用读取。通用调用、配对浏览器与 LAN 连接拒绝该入口。Windows、Linux 和 macOS 支持本机宿主会话的凭据发送。终态 `credential_tx` 提供绝对 TX 区间和区间内的相对确认范围、未知范围及结果。Raw 仅以方向为 TX 的 `redacted` 缺口保留该区间。同键恢复沿用原操作 ID 和回执。
 
 `credential.runSequenceConfirmed` 复用本机 Control 连接及原窗口业务身份。它接收 `clientId`、`configurationRevision`、`credentials` 和 `swb.builtin.automation.sequence` 的 `call`。每个版本 3 顶层凭据槽对应一个本机 `WorkspaceCredentialReference`。同一槽可多次执行，绑定提交一次。Host 复核相同代次和修订，并在接纳前解析全部凭据引用。首方签名执行器只收到序列、修订和绑定摘要。它在事务租约内请求 `session.txCredential` 子动作，凭据引用的 `slot` 与 `referenceId` 都使用便携槽名。真实发送体由父任务保有。同键重查取回原回执，改动绑定或修订触发请求冲突。
 

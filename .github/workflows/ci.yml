@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
       device_tls_e2e:
-        description: 完整检查时复验四目标的系统 WSS 身份与原生工作台（NET-08、SEC-05）
+        description: 完整检查时复验四目标的 WSS 原生工作台和系统凭据序列（NET-08、SEC-05）
         type: boolean
         default: false
       native_preflight:
@@ -27,7 +27,7 @@ on:
         default: false
         required: true
       runtime_preflight:
-        description: 定向验证固定运行时或离线安装，不作为里程碑验收
+        description: 定向验证固定运行时、系统凭据或离线安装，不作为里程碑验收
         type: boolean
         default: false
         required: true
@@ -49,6 +49,7 @@ on:
         options:
           - all
           - host-ipc
+          - credential-sequence
           - macos-signature
           - windows-nsis-stage
           - windows-nsis-switch
@@ -259,7 +260,7 @@ jobs:
             cargo test --locked --workspace --no-fail-fast
           fi
 
-      - name: 验证已安装的系统 WSS 客户端身份
+      - name: 验证系统 WSS 客户端身份和本机凭据
         # 单元测试失败仍可保留已编译的 WSS 证据，失败继续阻断门禁。
         if: ${{ !cancelled() && inputs.device_tls_e2e && (steps.workspace-tests.outcome == 'success' || steps.workspace-tests.outcome == 'failure') }}
         id: device-tls
@@ -273,7 +274,7 @@ jobs:
             node scripts/ci-device-tls.mjs "$cargo_log"
           fi
 
-      - name: 保留系统 WSS 身份收据
+      - name: 保留系统 WSS 身份和本机凭据收据
         if: always() && steps.device-tls.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -510,6 +511,32 @@ jobs:
             calendar_process_recovery::signed_calendar_does_not_replay_after_host_process_loss \
             -- --ignored --exact --test-threads=1 2>&1 | tee "$SWB_TEST_CALENDAR_CRASH_OUTPUT/test.log"
           test -s "$SWB_TEST_CALENDAR_CRASH_OUTPUT/receipt.json"
+
+      - name: 核对签名序列的系统凭据重绑（SEC-05）
+        id: credential-sequence
+        if: ${{ !cancelled() && inputs.device_tls_e2e && steps.node-runtime.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 10
+        env:
+          SWB_NODE_RUNTIME_TEST_ROOT: ${{ github.workspace }}/src-tauri/target/${{ matrix.target }}/release
+        run: |
+          unset SWB_NODE_RUNTIME_BUILD_IMAGE
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            export SWB_NODE_RUNTIME_BUILD_IMAGE="$SWB_NODE_RUNTIME_TEST_ROOT/runtime/node-image.json"
+          fi
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            dbus-run-session -- node scripts/ci-device-tls.mjs --credential-sequence
+          else
+            node scripts/ci-device-tls.mjs --credential-sequence
+          fi
+
+      - name: 保留签名凭据序列收据
+        if: always() && steps.credential-sequence.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: credential-sequence-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: artifacts/credential-sequence/
+          if-no-files-found: error
 
       - name: 核对独立 TCP 对端的收发与封存（LOG-01）
         id: mapped-capture

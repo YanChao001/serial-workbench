@@ -57,7 +57,7 @@ impl DesktopHostBridge {
                 "Choose the current local Host",
             ));
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             let profile = self.profile.clone();
             let saved = tokio::task::spawn_blocking(move || {
@@ -69,7 +69,31 @@ impl DesktopHostBridge {
                 .await?;
             Ok(saved)
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        {
+            let mut hex = hex;
+            let request = RpcRequest::SaveLocalCredential(LocalCredentialSaveRequest {
+                request_id: super::local_request_id()?,
+                host_id,
+                instance_epoch: attachment.instance_epoch,
+                name,
+                hex: std::mem::take(&mut *hex),
+            });
+            match self
+                .control_request_at_generation(window, generation, request)
+                .await?
+            {
+                RpcReply::Success { result, .. } => match *result {
+                    RpcResult::CredentialSaved(result) => Ok(result.credential),
+                    _ => Err(HostError::new(
+                        "INTERNAL",
+                        "Invalid credential save response",
+                    )),
+                },
+                RpcReply::Failure { error, .. } => Err(error),
+            }
+        }
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
             drop((name, hex));
             Err(HostError::new(
