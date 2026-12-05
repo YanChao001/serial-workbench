@@ -44,6 +44,23 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
   );
 });
 
+test("marketplace compiles its fixture without replacing receipted desktop components", () => {
+  const scenario = read("e2e/marketplace-desktop.mjs");
+  assert.match(
+    scenario,
+    /export function buildMarketplaceFixture\(\)[\s\S]+?readE2EBuildReceipt\(root, buildOptions\);[\s\S]+?const compilation = run\("cargo", \[[\s\S]+?join\(root, "src-tauri", "target"\),[\s\S]+?readE2EBuildReceipt\(root, buildOptions\);/,
+  );
+  const sourceCache = /key: swb-linux-runtime-sources-[^\n]+/;
+  assert.equal(
+    native.match(sourceCache)?.[0],
+    job("linux-node-backend").match(sourceCache)?.[0],
+  );
+  assert.match(
+    native,
+    /恢复已完整下载的 Ubuntu 固定源码\n\s+if: runner\.os == 'Linux'\n\s+uses: actions\/cache\/restore@/,
+  );
+});
+
 test("installed WSS identities reuse exactly the workspace Host library test", (t) => {
   const parent = resolve(root, ".cache", "ci-workflow");
   mkdirSync(parent, { recursive: true });

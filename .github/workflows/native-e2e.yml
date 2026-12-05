@@ -126,6 +126,17 @@ jobs:
         timeout-minutes: 12
         run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || inputs.recording_suite != '' && 'native-fixture' || 'native' }}
 
+      - name: 恢复已完整下载的 Ubuntu 固定源码
+        if: runner.os == 'Linux'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/node-runtime/sources/*/*.tar.xz
+            .cache/node-runtime/sources/*/*.tar.gz
+            .cache/node-runtime/sources/*/*.dsc
+            .cache/node-runtime/sources/*/*.deb
+          key: swb-linux-runtime-sources-${{ hashFiles('resources/runtime/node-release.json', 'resources/runtime/libatomic-jammy.json', 'resources/runtime/SHASUMS256.txt.asc', 'resources/runtime/ubuntu-jammy-InRelease.asc') }}
+
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
