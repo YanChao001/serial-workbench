@@ -42,6 +42,11 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
     /\(inputs\.marketplace \|\| inputs\.send_preprocess\) && steps\.desktop-build\.outcome == 'success'/,
   );
   assert.match(native, /node e2e\/marketplace-desktop\.mjs/);
+  const macPicker = read("e2e/macos-file-picker.swift");
+  assert.match(
+    macPicker,
+    /case "protocol-learning":\s+selection = \(\["Save", "Cancel"\], "STARTER_E2E_MARKETPLACE_DIR"\)/,
+  );
   assert.match(
     job("quality-gate"),
     /\(inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e\) && !inputs\.desktop_e2e/,
@@ -238,10 +243,17 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
     /echo "SWB_E2E_MACOS_NATIVE_PICKERS=1" >> "\$GITHUB_ENV"/,
   );
   const macPicker = read("e2e/macos-file-picker.swift");
-  assert.match(macPicker, /case "device-tls":\s+actions = \["Open", "Save"\]/);
   assert.match(
     macPicker,
-    /if phase == "device-tls" \{\s+guard env\["RUNNER_ENVIRONMENT"\] == "github-hosted",\s+let output = env\["STARTER_E2E_DEVICE_TLS_DIR"\]/,
+    /case "device-tls":\s+selection = \(\["Open", "Save"\], "STARTER_E2E_DEVICE_TLS_DIR"\)/,
+  );
+  assert.match(
+    macPicker,
+    /if let outputKey = selection\.hostedOutputKey \{\s+guard env\["RUNNER_ENVIRONMENT"\] == "github-hosted",\s+let output = env\[outputKey\], output\.hasPrefix\("\/"\)/,
+  );
+  assert.match(
+    macPicker,
+    /args\[1\] == "Cancel" \|\|\s+URL\(fileURLWithPath: args\[2\]\)\.standardizedFileURL\.deletingLastPathComponent\(\)\.path ==\s+URL\(fileURLWithPath: output\)\.standardizedFileURL\.path/,
   );
 });
 
