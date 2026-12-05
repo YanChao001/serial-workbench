@@ -9,6 +9,7 @@ const directoriesByPhase = {
   "session-crash": process.env.STARTER_E2E_SESSION_CRASH_DIR,
   "device-tls": process.env.STARTER_E2E_DEVICE_TLS_DIR,
   marketplace: process.env.STARTER_E2E_MARKETPLACE_DIR,
+  "send-preprocess": process.env.STARTER_E2E_MARKETPLACE_DIR,
   "offline-fixture": process.env.STARTER_E2E_OFFLINE_FIXTURE_DIR,
   "terminal-automated": process.env.STARTER_E2E_TERMINAL_DIR,
   firmware: process.env.STARTER_E2E_FIRMWARE_DIR,
@@ -43,6 +44,7 @@ if (
     "session-crash",
     "device-tls",
     "marketplace",
+    "send-preprocess",
     "browser-takeover",
     "wayland-global-send",
     "lan-owner",
@@ -89,6 +91,7 @@ export const config = {
       "replay-readonly",
       "device-tls",
       "marketplace",
+      "send-preprocess",
     ].includes(phase)
       ? 240000
       : 90000,

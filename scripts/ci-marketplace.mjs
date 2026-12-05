@@ -82,6 +82,8 @@ const checks = [
       "market_https_installs_preprocessing_and_delivers_authenticated_serial_bytes",
       "--skip",
       "marketplace_desktop_fixture",
+      "--skip",
+      "marketplace_send_preprocess_desktop_fixture",
     ],
     matches: [
       /^test market_https_checks_tls_redirect_encoding_and_streamed_limits \.\.\. ok$/m,

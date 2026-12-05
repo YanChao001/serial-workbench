@@ -142,7 +142,7 @@ fn output(reply: RpcReply) -> String {
         .to_owned()
 }
 
-fn signed_archive() -> (NodePackageManifest, Vec<u8>) {
+pub(super) fn signed_archive() -> (NodePackageManifest, Vec<u8>) {
     let manifest = serde_json::from_slice(include_bytes!(
         "../../../../../packages/plugin-sdk/examples/reference-send-preprocess/manifest.json"
     ))

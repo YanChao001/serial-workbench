@@ -110,7 +110,8 @@ try {
   const replayReadonly = phases.includes("replay-readonly");
   const sessionCrash = phases.includes("session-crash");
   const deviceTls = phases.includes("device-tls");
-  const marketplace = phases.includes("marketplace");
+  const marketplace =
+    phases.includes("marketplace") || phases.includes("send-preprocess");
   const marketplaceFixture = process.env.SWB_MARKETPLACE_FIXTURE_DIR;
   const recordingAcceptance =
     offlineFixture || recordedPeer || replayTransmit || replayReadonly;

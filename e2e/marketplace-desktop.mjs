@@ -13,6 +13,7 @@ import {
 import { dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { prepareSendPreprocessFixture } from "../scripts/send-preprocess-fixture.mjs";
 import { readE2EBuildReceipt, root } from "./build.mjs";
 import { spawnOwned, stopOwned, waitOwned } from "./process.mjs";
 
@@ -85,6 +86,12 @@ export function buildMarketplaceFixture() {
 }
 
 async function main() {
+  const args = process.argv.slice(2);
+  assert.ok(
+    args.length === 0 || (args.length === 1 && args[0] === "--send-preprocess"),
+  );
+  const preprocess = args.length === 1;
+  const scenario = preprocess ? "send-preprocess" : "marketplace";
   const { GITHUB_ACTIONS, GITHUB_SHA, RUNNER_ENVIRONMENT, RUNNER_TEMP } =
     process.env;
   assert.ok(
@@ -98,7 +105,10 @@ async function main() {
   const fixtureExecutable = buildMarketplaceFixture();
   const artifacts = join(root, "artifacts", "e2e");
   mkdirSync(artifacts, { recursive: true });
-  const output = mkdtempSync(join(artifacts, "marketplace-desktop-"));
+  const output = mkdtempSync(join(artifacts, `${scenario}-desktop-`));
+  const signed = preprocess
+    ? await prepareSendPreprocessFixture(output, { withStager: false })
+    : undefined;
   const temporaryBase = realpathSync(RUNNER_TEMP);
   const fixtureDir = mkdtempSync(join(temporaryBase, "swb-market-fixture-"));
   const controller = new AbortController();
@@ -111,14 +121,20 @@ async function main() {
     fixture = spawnOwned(
       fixtureExecutable,
       [
-        "install::marketplace_desktop_fixture",
+        preprocess
+          ? "install::marketplace_send_preprocess_desktop_fixture"
+          : "install::marketplace_desktop_fixture",
         "--ignored",
         "--exact",
         "--nocapture",
       ],
       {
         cwd: root,
-        env: { ...process.env, SWB_MARKETPLACE_FIXTURE_DIR: fixtureDir },
+        env: {
+          ...process.env,
+          SWB_MARKETPLACE_FIXTURE_DIR: fixtureDir,
+          ...(signed && { SWB_TEST_SEND_PREPROCESS_ARCHIVE: signed.archive }),
+        },
         logPath: join(output, "marketplace-fixture.log"),
       },
     );
@@ -137,7 +153,7 @@ async function main() {
     await withRootCertificate(join(fixtureDir, "ca.pem"), async (env) => {
       const suite = spawnOwned(
         process.execPath,
-        ["e2e/run.mjs", "--interactive", "--skip-build", "--marketplace"],
+        ["e2e/run.mjs", "--interactive", "--skip-build", `--${scenario}`],
         {
           cwd: root,
           logPath: join(output, "marketplace-suite.log"),
@@ -162,16 +178,27 @@ async function main() {
     const observations = JSON.parse(
       readFileSync(join(fixtureDir, "observed.json"), "utf8"),
     );
-    assert.deepEqual(observations, { archiveRequests: 2, upgraded: true });
+    assert.deepEqual(observations, {
+      archiveRequests: preprocess ? 1 : 2,
+      upgraded: !preprocess,
+    });
     const receipt = JSON.parse(
-      readFileSync(join(output, "marketplace-desktop-receipt.json"), "utf8"),
+      readFileSync(join(output, `${scenario}-desktop-receipt.json`), "utf8"),
     );
     assert.equal(receipt.candidate, GITHUB_SHA);
     assert.equal(receipt.unapprovedPublisherBlocked, true);
-    assert.deepEqual(
-      receipt.installed.map(({ version }) => version),
-      ["1.0.0", "1.1.0"],
-    );
+    if (signed) {
+      assert.equal(receipt.installed.archiveSha256, signed.archiveSha256);
+      assert.equal(receipt.invalidKeyTx, 0);
+      assert.equal(receipt.tx, 450);
+      assert.equal(receipt.rx, receipt.tx);
+      assert.equal(receipt.restoredHex, "0041FF");
+    } else {
+      assert.deepEqual(
+        receipt.installed.map(({ version }) => version),
+        ["1.0.0", "1.1.0"],
+      );
+    }
     writeFileSync(
       join(output, "signed-peer-receipt.json"),
       JSON.stringify(observations, null, 2) + "\n",

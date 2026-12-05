@@ -39,6 +39,9 @@ on:
       marketplace:
         type: boolean
         default: false
+      send_preprocess:
+        type: boolean
+        default: false
       x11_hidpi:
         type: boolean
         default: false
@@ -50,7 +53,7 @@ jobs:
   desktop-e2e:
     name: 原生桌面检查
     runs-on: ${{ inputs.platform }}
-    timeout-minutes: ${{ inputs.marketplace && 75 || 60 }}
+    timeout-minutes: ${{ (inputs.marketplace || inputs.send_preprocess) && 75 || 60 }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
       RECORDING_SUITE: ${{ inputs.recording_suite }}
@@ -308,22 +311,29 @@ jobs:
             node e2e/device-tls-desktop.mjs
           fi
 
-      - name: 隔离桌面搜索和签名安装升级（FUT-07）
-        if: ${{ !cancelled() && inputs.marketplace && steps.desktop-build.outcome == 'success' }}
+      - name: 隔离桌面签名安装与插件验收（FUT-07、IO-15）
+        if: ${{ !cancelled() && (inputs.marketplace || inputs.send_preprocess) && steps.desktop-build.outcome == 'success' }}
         shell: bash
-        timeout-minutes: 15
+        timeout-minutes: ${{ inputs.marketplace && inputs.send_preprocess && 25 || 15 }}
+        env:
+          SWB_DESKTOP_MARKETPLACE: ${{ inputs.marketplace }}
+          SWB_DESKTOP_SEND_PREPROCESS: ${{ inputs.send_preprocess }}
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             export SWB_TEST_OPENSSL="$(cygpath -am /usr/bin/openssl.exe)"
           elif [[ "$RUNNER_OS" == "macOS" ]]; then
             export SWB_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
           fi
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            export GDK_BACKEND=x11 LANG=C.UTF-8 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
-            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-marketplace-openbox.log 2>&1 & exec node e2e/marketplace-desktop.mjs'
-          else
-            node e2e/marketplace-desktop.mjs
-          fi
+          run_market_desktop() {
+            if [[ "$RUNNER_OS" == "Linux" ]]; then
+              export GDK_BACKEND=x11 LANG=C.UTF-8 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
+              dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-marketplace-openbox.log 2>&1 & exec node e2e/marketplace-desktop.mjs "$@"' sh "$@"
+            else
+              node e2e/marketplace-desktop.mjs "$@"
+            fi
+          }
+          if [[ "$SWB_DESKTOP_MARKETPLACE" == "true" ]]; then run_market_desktop; fi
+          if [[ "$SWB_DESKTOP_SEND_PREPROCESS" == "true" ]]; then run_market_desktop --send-preprocess; fi
 
       - name: 核对系统文件拖放收据
         if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only }}

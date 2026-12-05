@@ -239,6 +239,16 @@ impl Market {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "Serves the isolated marketplace desktop suite until its owner stops it"]
 async fn marketplace_desktop_fixture() {
+    serve_desktop_market(None).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Serves the isolated send preprocessing desktop suite until its owner stops it"]
+async fn marketplace_send_preprocess_desktop_fixture() {
+    serve_desktop_market(Some(preprocess::signed_archive())).await;
+}
+
+async fn serve_desktop_market(package: Option<(NodePackageManifest, Vec<u8>)>) {
     let directory = std::path::PathBuf::from(
         std::env::var_os("SWB_MARKETPLACE_FIXTURE_DIR")
             .expect("Missing isolated fixture directory"),
@@ -247,13 +257,22 @@ async fn marketplace_desktop_fixture() {
     assert!(std::fs::read_dir(&directory).unwrap().next().is_none());
     let (market, _, ca) = Market::start_with_ca().await;
     std::fs::write(directory.join("ca.pem"), ca).unwrap();
-    let first = market.publish(1, "1.0.0", false);
+    let allows_upgrade = package.is_none();
+    let (first, label) = match package {
+        Some((manifest, archive)) => (
+            market.publish_archive(1, &manifest, archive, false),
+            json!(manifest.display_name),
+        ),
+        None => (
+            market.publish(1, "1.0.0", false),
+            node_package::manifest()["displayName"].clone(),
+        ),
+    };
     let package_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
     let public_key_hex: String = package_key
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    let label = node_package::manifest()["displayName"].clone();
     let catalog_path = directory.join("ready.json");
     let ready = json!({
         "configuration": market.configuration(), "first": first, "label": label,
@@ -265,7 +284,7 @@ async fn marketplace_desktop_fixture() {
     timeout(Duration::from_secs(600), async {
         let mut upgraded = false;
         while !directory.join("stop").exists() {
-            if !upgraded && directory.join("upgrade").exists() {
+            if allows_upgrade && !upgraded && directory.join("upgrade").exists() {
                 let second = market.publish(2, "1.1.0", false);
                 let next = directory.join("next.tmp");
                 std::fs::write(&next, serde_json::to_vec(&second).unwrap()).unwrap();
