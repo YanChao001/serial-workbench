@@ -133,7 +133,21 @@ async function selectVirtual() {
   const choose = await $(".workbench-device-select");
   await choose.waitForEnabled();
   await choose.click();
-  await $("//*[@role='option'][normalize-space()='virtual:echo']").click();
+  const option = await $(
+    "//*[@role='option'][normalize-space()='virtual:echo']",
+  );
+  await option.waitForDisplayed();
+  await browser.execute((element) => element.focus(), option);
+  await browser.waitUntil(() => option.isFocused(), {
+    timeoutMsg: "The virtual:echo option did not receive keyboard focus",
+  });
+  await browser.keys(Key.Enter);
+  await browser.waitUntil(
+    async () =>
+      (await choose.getAttribute("aria-expanded")) === "false" &&
+      (await choose.getText()).trim() === "virtual:echo",
+    { timeoutMsg: "The workbench did not select virtual:echo" },
+  );
 }
 export async function openVirtual() {
   await selectVirtual();

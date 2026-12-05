@@ -9,7 +9,11 @@ import {
   virtualEchoRawProbe,
 } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
-import { protocolLearningNativeLocators } from "../protocol-learning-native-locators.ts";
+import {
+  editProtocolLearningDraft,
+  protocolLearningDraftFileName,
+  protocolLearningNativeLocators,
+} from "../protocol-learning-desktop-scenario.ts";
 import { hostQuery } from "../settings.mjs";
 import {
   approveMarketPublisher,
@@ -34,7 +38,6 @@ import { openTool, openVirtual, sendDraft } from "./workbench.mjs";
 const marketPackage = "swb.market.protocol-learning";
 const previousPackage = "swb.builtin.protocol-learning";
 const sampleBytes = Buffer.from("A5F1037EA5F1057EA5F1087E", "hex");
-const proposedName = "protocol-draft.json";
 
 describe("native protocol learning", () => {
   it("installs the signed market package and saves only the confirmed draft", async () => {
@@ -134,13 +137,7 @@ describe("native protocol learning", () => {
     await click($(protocolLearningNativeLocators.edit));
     const editor = $(protocolLearningNativeLocators.editor);
     await editor.waitForDisplayed();
-    const original = await editor.getValue();
-    const draft = original.replace("constant_0", "serial_header");
-    assert.notEqual(draft, original);
-    const decoded = JSON.parse(draft);
-    assert.equal(decoded.version, "1");
-    assert.equal(decoded.byteLength, 4);
-    assert.ok(decoded.fields.some(({ name }) => name === "serial_header"));
+    const draft = editProtocolLearningDraft(await editor.getValue());
     await editor.setValue(draft);
     assert.equal(await editor.getValue(), draft);
 
@@ -155,7 +152,7 @@ describe("native protocol learning", () => {
       saveButton,
       "Save",
       savedPath,
-      proposedName,
+      protocolLearningDraftFileName,
     );
     await $(protocolLearningNativeLocators.saved).waitForDisplayed();
     const bytes = readFileSync(savedPath);

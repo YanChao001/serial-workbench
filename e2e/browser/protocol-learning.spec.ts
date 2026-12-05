@@ -20,7 +20,11 @@ import {
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
-import { protocolLearningNativeLocators } from "../protocol-learning-native-locators";
+import {
+  editProtocolLearningDraft,
+  protocolLearningDraftFileName,
+  protocolLearningNativeLocators,
+} from "../protocol-learning-desktop-scenario";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
@@ -321,10 +325,7 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
           name: strings["workbench.learning.editor"],
         });
     await expect(editor).toBeFocused();
-    const changed = (await editor.inputValue()).replace(
-      "constant_0",
-      "serial_header",
-    );
+    const changed = editProtocolLearningDraft(await editor.inputValue());
     await editor.fill(changed);
     expect(
       await page.evaluate(
@@ -372,7 +373,7 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
     ).toBeVisible();
     expect(
       await page.evaluate(() => window.workbenchFixture.savedTextExports),
-    ).toEqual([{ name: "protocol-draft.json", content: changed }]);
+    ).toEqual([{ name: protocolLearningDraftFileName, content: changed }]);
     expect(
       await dialog.evaluate(
         (element) => element.scrollWidth - element.clientWidth,
