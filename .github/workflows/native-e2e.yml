@@ -36,6 +36,9 @@ on:
       device_tls_only:
         type: boolean
         default: false
+      marketplace:
+        type: boolean
+        default: false
       x11_hidpi:
         type: boolean
         default: false
@@ -47,7 +50,7 @@ jobs:
   desktop-e2e:
     name: 原生桌面检查
     runs-on: ${{ inputs.platform }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ inputs.marketplace && 75 || 60 }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
       RECORDING_SUITE: ${{ inputs.recording_suite }}
@@ -292,6 +295,23 @@ jobs:
             dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-wss-openbox.log 2>&1 & exec node e2e/device-tls-desktop.mjs'
           else
             node e2e/device-tls-desktop.mjs
+          fi
+
+      - name: 隔离桌面搜索和签名安装升级（FUT-07）
+        if: ${{ !cancelled() && inputs.marketplace && steps.desktop-build.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export SWB_TEST_OPENSSL="$(cygpath -am /usr/bin/openssl.exe)"
+          elif [[ "$RUNNER_OS" == "macOS" ]]; then
+            export SWB_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+          fi
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            export GDK_BACKEND=x11 LANG=C.UTF-8 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
+            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-marketplace-openbox.log 2>&1 & exec node e2e/marketplace-desktop.mjs'
+          else
+            node e2e/marketplace-desktop.mjs
           fi
 
       - name: 核对系统文件拖放收据

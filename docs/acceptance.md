@@ -321,6 +321,8 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 
 在 `main@106b806b` 的 Windows x64 环境复验时，签名归档升级偶发在移动暂存目录时收到系统拒绝访问。当前 FUT-07 修复对短暂占用做限时重试，每次恢复目录守卫并复核身份，重新检查取消和授权后才允许原子移动。用 `cargo test --locked -p serial-workbench-host --lib node_packages::install::tests::windows_publish -- --test-threads=1` 验证占用解除后完成发布、重试前撤权时保留暂存目录。修复后两项目录回归、两项隔离 HTTPS 和连续 15 轮市场目录套件通过。本机收据在 `.cache/fut07-baseline/` 的 `windows-installer-origin-8-106b806b.log`、`windows-fix-windowsPublish.log`、`windows-fix-https.log` 与 `windows-fix-catalog-stress.log`。
 
+里程碑的 `marketplace_e2e` 在四个隔离桌面用临时 HTTPS 目录和签名测试包。桌面检查评分和来源提示，显式认可发布者后安装首个版本，再搜索并升级第二个版本。宿主读回核对已验证来源、版本和归档摘要，独立回环对端核对两笔实际下载。收据为 `marketplace-desktop-receipt.json` 和 `signed-peer-receipt.json`，随原生桌面产物保留。公开发行端点与正式签发材料继续独立验收。
+
 ## 签名参考包
 
 桌面 Rust 用例先运行 `pnpm build` 准备 dist。真实窗口使用[同源原生构建](#原生桌面)。

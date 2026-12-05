@@ -1,4 +1,4 @@
-use super::{fixture_tls, node_package};
+use super::{fixture_tls_with_ca, node_package};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Duration as ChronoDuration, SecondsFormat, Utc};
 use ed25519_dalek::{Signer, SigningKey};
@@ -62,7 +62,12 @@ impl Drop for Market {
 
 impl Market {
     async fn start() -> (Self, rustls::ClientConfig) {
-        let (client, server) = fixture_tls();
+        let (market, client, _) = Self::start_with_ca().await;
+        (market, client)
+    }
+
+    async fn start_with_ca() -> (Self, rustls::ClientConfig, Vec<u8>) {
+        let (client, server, ca) = fixture_tls_with_ca();
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let origin = format!("https://{}", listener.local_addr().unwrap());
         let responses = Arc::<Responses>::default();
@@ -115,10 +120,11 @@ impl Market {
                 task,
             },
             client,
+            ca,
         )
     }
 
-    fn configure(&self, profile: &Path) {
+    fn configuration(&self) -> Value {
         let key: String = self
             .key
             .verifying_key()
@@ -126,14 +132,17 @@ impl Market {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        let document = json!({
+        json!({
             "formatVersion":"1", "catalogId":CATALOG, "catalogPublicKey":key,
             "catalogUrl":format!("{}/catalog.json", self.origin),
             "signatureUrl":format!("{}/catalog.sig", self.origin),
-        });
+        })
+    }
+
+    fn configure(&self, profile: &Path) {
         std::fs::write(
             profile.join("marketplace-v1.json"),
-            serde_json::to_vec(&document).unwrap(),
+            serde_json::to_vec(&self.configuration()).unwrap(),
         )
         .unwrap();
     }
@@ -169,6 +178,7 @@ impl Market {
             "schemaVersion":1, "catalogId":CATALOG, "sequence":sequence.to_string(),
             "publishedAt":published, "expiresAt":expires,
             "packages":[{"id":manifest.id,"name":manifest.display_name,"description":manifest.description,"license":manifest.license,"tags":[],
+                "rating":{"score":4.25,"count":12,"observedAt":published,"discussionUrl":"https://example.invalid/market-test-discussion"},
                 "releases":[{"version":manifest.version,"hostProtocolVersion":manifest.host_protocol_version,"runtimeRef":manifest.runtime_ref,"publishedAt":published,
                     "archive":{"url":format!("{}{}",self.origin,archive_path),"sha256":archive_sha256,"bytes":archive.len()},
                     "sourceApproval":{"source":SOURCE,"keyId":KEY_ID,"publicKey":package_key,"publicKeySha256":digest(&package_key)}
@@ -224,6 +234,55 @@ impl Market {
             .await
             .unwrap();
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Serves the isolated marketplace desktop suite until its owner stops it"]
+async fn marketplace_desktop_fixture() {
+    let directory = std::path::PathBuf::from(
+        std::env::var_os("SWB_MARKETPLACE_FIXTURE_DIR")
+            .expect("Missing isolated fixture directory"),
+    );
+    assert!(directory.is_absolute());
+    assert!(std::fs::read_dir(&directory).unwrap().next().is_none());
+    let (market, _, ca) = Market::start_with_ca().await;
+    std::fs::write(directory.join("ca.pem"), ca).unwrap();
+    let first = market.publish(1, "1.0.0", false);
+    let package_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+    let public_key_hex: String = package_key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let label = node_package::manifest()["displayName"].clone();
+    let catalog_path = directory.join("ready.json");
+    let ready = json!({
+        "configuration": market.configuration(), "first": first, "label": label,
+        "publisher": {"source":SOURCE,"keyId":KEY_ID,"publicKeyHex":public_key_hex}
+    });
+    let ready_path = directory.join("ready.tmp");
+    std::fs::write(&ready_path, serde_json::to_vec(&ready).unwrap()).unwrap();
+    std::fs::rename(ready_path, catalog_path).unwrap();
+    timeout(Duration::from_secs(600), async {
+        let mut upgraded = false;
+        while !directory.join("stop").exists() {
+            if !upgraded && directory.join("upgrade").exists() {
+                let second = market.publish(2, "1.1.0", false);
+                let next = directory.join("next.tmp");
+                std::fs::write(&next, serde_json::to_vec(&second).unwrap()).unwrap();
+                std::fs::rename(next, directory.join("next.json")).unwrap();
+                upgraded = true;
+            }
+            sleep(Duration::from_millis(30)).await;
+        }
+        std::fs::write(
+            directory.join("observed.json"),
+            serde_json::to_vec(&json!({"archiveRequests":market.downloads(),"upgraded":upgraded}))
+                .unwrap(),
+        )
+        .unwrap();
+    })
+    .await
+    .unwrap();
 }
 
 fn id(value: &str) -> Id {
