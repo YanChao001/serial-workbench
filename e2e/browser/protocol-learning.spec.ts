@@ -20,6 +20,7 @@ import {
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
+import { protocolLearningNativeLocators } from "../protocol-learning-native-locators";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
@@ -302,12 +303,23 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
     });
     await expect(evidence.getByText("A5F1", { exact: true })).toHaveCount(3);
     expect(analyses()).toBe(1);
-    await dialog
-      .getByRole("button", { name: strings["workbench.learning.edit"] })
-      .click();
-    const editor = dialog.getByRole("textbox", {
-      name: strings["workbench.learning.editor"],
-    });
+    const english = language === "en";
+    if (english) {
+      await expect(
+        page.locator(`xpath=${protocolLearningNativeLocators.evidence}`),
+      ).toHaveCount(3);
+    }
+    const edit = english
+      ? page.locator(`xpath=${protocolLearningNativeLocators.edit}`)
+      : dialog.getByRole("button", {
+          name: strings["workbench.learning.edit"],
+        });
+    await edit.click();
+    const editor = english
+      ? page.locator(`xpath=${protocolLearningNativeLocators.editor}`)
+      : dialog.getByRole("textbox", {
+          name: strings["workbench.learning.editor"],
+        });
     await expect(editor).toBeFocused();
     const changed = (await editor.inputValue()).replace(
       "constant_0",
@@ -319,11 +331,44 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
         () => window.workbenchFixture.savedTextExports.length,
       ),
     ).toBe(0);
-    await dialog
-      .getByRole("button", { name: strings["workbench.learning.save"] })
-      .click();
+    const save = english
+      ? page.locator(`xpath=${protocolLearningNativeLocators.save}`)
+      : dialog.getByRole("button", {
+          name: strings["workbench.learning.save"],
+        });
+    if (english) {
+      await page.evaluate(() => {
+        const native: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
+        if (
+          !native ||
+          typeof native !== "object" ||
+          !("invoke" in native) ||
+          typeof native.invoke !== "function"
+        )
+          throw new Error("Expected desktop bridge");
+        const invoke = native.invoke;
+        native.invoke = (command: string, ...args: unknown[]) => {
+          if (command === "save_text_export") {
+            native.invoke = invoke;
+            return Promise.resolve(null);
+          }
+          return Reflect.apply(invoke, native, [command, ...args]);
+        };
+      });
+      await save.click();
+      await expect(
+        page.locator(`xpath=${protocolLearningNativeLocators.cancelled}`),
+      ).toBeVisible();
+      await expect(editor).toHaveValue(changed);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.savedTextExports),
+      ).toEqual([]);
+    }
+    await save.click();
     await expect(
-      dialog.getByText(strings["workbench.learning.saved"]),
+      english
+        ? page.locator(`xpath=${protocolLearningNativeLocators.saved}`)
+        : dialog.getByText(strings["workbench.learning.saved"]),
     ).toBeVisible();
     expect(
       await page.evaluate(() => window.workbenchFixture.savedTextExports),

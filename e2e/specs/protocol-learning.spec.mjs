@@ -9,6 +9,7 @@ import {
   virtualEchoRawProbe,
 } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
+import { protocolLearningNativeLocators } from "../protocol-learning-native-locators.ts";
 import { hostQuery } from "../settings.mjs";
 import {
   approveMarketPublisher,
@@ -109,6 +110,7 @@ describe("native protocol learning", () => {
     const group = `${dialog}//fieldset[./legend[normalize-space()='Capture samples']]`;
     await browser.waitUntil(
       async () => (await $$(`${group}//input[@type='checkbox']`)).length === 3,
+      { timeoutMsg: "The framing panel did not offer all three samples" },
     );
     const samples = await $$(`${group}//input[@type='checkbox']`);
     for (const sample of samples) {
@@ -123,16 +125,14 @@ describe("native protocol learning", () => {
     ).waitForDisplayed();
     await browser.waitUntil(
       async () =>
-        (
-          await $$(
-            `${dialog}//section[./h4[normalize-space()='Evidence']]//code[normalize-space()='A5F1']`,
-          )
-        ).length === 3,
+        (await $$(protocolLearningNativeLocators.evidence)).length === 3,
+      {
+        timeoutMsg:
+          "The sample evidence did not show A5F1 for all three frames",
+      },
     );
-    await click(dialogButton("Edit this draft"));
-    const editor = $(
-      `${dialog}//label[text()[normalize-space()='Protocol draft JSON']]//textarea`,
-    );
+    await click($(protocolLearningNativeLocators.edit));
+    const editor = $(protocolLearningNativeLocators.editor);
     await editor.waitForDisplayed();
     const original = await editor.getValue();
     const draft = original.replace("constant_0", "serial_header");
@@ -142,12 +142,13 @@ describe("native protocol learning", () => {
     assert.equal(decoded.byteLength, 4);
     assert.ok(decoded.fields.some(({ name }) => name === "serial_header"));
     await editor.setValue(draft);
+    assert.equal(await editor.getValue(), draft);
 
     const savedPath = join(output, "learning-saved.json");
-    const saveButton = dialogButton("Save draft");
+    const saveButton = $(protocolLearningNativeLocators.save);
     assert.equal(existsSync(savedPath), false);
     const cancel = await selectNativeFile(saveButton, "Cancel", "");
-    await byText("*", "Draft save cancelled.", dialog).waitForDisplayed();
+    await $(protocolLearningNativeLocators.cancelled).waitForDisplayed();
     assert.equal(await editor.getValue(), draft);
     assert.equal(existsSync(savedPath), false);
     const save = await selectNativeFile(
@@ -156,7 +157,7 @@ describe("native protocol learning", () => {
       savedPath,
       proposedName,
     );
-    await byText("*", "Protocol draft saved.", dialog).waitForDisplayed();
+    await $(protocolLearningNativeLocators.saved).waitForDisplayed();
     const bytes = readFileSync(savedPath);
     assert.deepEqual(bytes, Buffer.from(draft, "utf8"));
     checkGlobalSendRaw(await read(), sampleBytes);
