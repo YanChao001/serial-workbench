@@ -183,10 +183,14 @@ jobs:
           export SWB_TEST_NODE_SDK_FIXTURE="$PWD/.cache/plugin-sdk/examples/native-parity.js"
           cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_ -- --ignored --test-threads=1 --nocapture
           if [[ "$RUNNER_OS" == "macOS" ]]; then cargo test --locked -p serial-workbench-host --lib native_macos_ -- --ignored --test-threads=1; fi
-      - name: 定向验证 Host 管道和自动恢复
+      - name: 定向验证 Host 管道、串口写入轮转和自动恢复
         if: inputs.suite == 'host-ipc'
         shell: bash
         run: |
+          mkdir -p artifacts/runtime-preflight
+          cargo test --locked -p serial-workbench-host --lib dispatch::tests::actor_fifo_rotates_without_interleaving_requests -- --exact \
+            | tee artifacts/runtime-preflight/session-tx.log
+          grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/session-tx.log
           cargo build --locked -p serial-workbench-cli -p serial-workbench-mcp
           suffix=""
           if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=".exe"; fi
@@ -237,6 +241,7 @@ jobs:
           name: runtime-preflight-${{ matrix.target }}
           path: |
             artifacts/runtime-preflight/**/suite.json
+            artifacts/runtime-preflight/session-tx.log
             artifacts/runtime-preflight/**/failure.json
             artifacts/runtime-preflight/**/receipt.json
             artifacts/runtime-preflight/**/command.stdout

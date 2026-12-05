@@ -865,9 +865,19 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   );
   assert.match(runtime, /name: runtime-preflight-\$\{\{ matrix\.target \}\}/);
   assert.match(runtime, /fail-fast: false/);
+  assert.ok(
+    runtime.includes(
+      "cargo test --locked -p serial-workbench-host --lib dispatch::tests::actor_fifo_rotates_without_interleaving_requests -- --exact",
+    ),
+  );
+  assert.ok(
+    runtime.includes(
+      "grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/session-tx.log",
+    ),
+  );
   for (const [step, suite] of [
     ["验证原生 runtime 安装布局与故障", "all"],
-    ["定向验证 Host 管道和自动恢复", "host-ipc"],
+    ["定向验证 Host 管道、串口写入轮转和自动恢复", "host-ipc"],
     ["定向验证 macOS 进程签名", "macos-signature"],
     ["验证 Debian 实际离线安装与参考包", "linux-offline-installer"],
     ["验证 macOS DMG 实际离线安装与参考包", "macos-offline-installer"],

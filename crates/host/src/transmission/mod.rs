@@ -821,6 +821,24 @@ impl TransmissionService {
             .or_insert_with(|| Arc::new(Runtime::default()))
             .clone())
     }
+    #[cfg(test)]
+    pub(crate) fn is_queued(&self, target: &Target, operation: &Id) -> bool {
+        let key = (
+            target.id.clone(),
+            target.session_epoch.expect("session epoch"),
+        );
+        let runtime = self.runtimes.lock().unwrap().get(&key).cloned();
+        runtime.is_some_and(|runtime| {
+            runtime
+                .queue
+                .lock()
+                .unwrap()
+                .entries
+                .iter()
+                .any(|entry| &entry.id == operation)
+        })
+    }
+
     fn now(&self) -> u64 {
         self.devices.inner.clock.mono_ns()
     }
