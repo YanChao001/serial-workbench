@@ -8,6 +8,8 @@ use tokio::{
 
 const PACKAGE: &str = "swb.builtin.protocol-learning";
 const ACTION: &str = "swb.builtin.protocol-learning.infer";
+const MARKET_PACKAGE: &str = "swb.market.protocol-learning";
+const MARKET_ACTION: &str = "swb.market.protocol-learning.infer";
 const CHUNKS: &[&[u8]] = &[
     &[0xa5, 0x10],
     &[1],
@@ -47,6 +49,94 @@ async fn paired_browser_learns_from_a_sealed_replay_with_the_signed_host() {
     }
 }
 
+async fn install_market_learning(host: &Fixture, archive: &Path) -> Digest {
+    let public_key = ed25519_dalek::SigningKey::from_bytes(&[7; 32])
+        .verifying_key()
+        .to_bytes();
+    let public_key_sha256 = format!("{:x}", sha2::Sha256::digest(public_key));
+    let source = "test-source";
+    let key_id = "test-key";
+    host.auth
+        .authorize(
+            &host.operator,
+            AuthorizeParams {
+                client_id: host.user.attachment().client_id.clone(),
+                permissions: vec!["plugins.manage".into()],
+                targets: vec![host.host()],
+                expires_at: None,
+            },
+        )
+        .unwrap();
+    let mutate = |action, parameters, revision, local| {
+        let client = if local { &host.control } else { &host.user };
+        let mut call = host.call(client, action, host.host(), parameters);
+        call.expected_revision = Some(revision);
+        async move {
+            let reply = client.request(RpcRequest::Invoke(call)).await.unwrap();
+            let RpcReply::Success { result, .. } = reply else {
+                panic!("{action} admission failed: {reply:?}");
+            };
+            let RpcResult::Operation(accepted) = *result else {
+                panic!("Expected {action} management admission");
+            };
+            let settled = host.wait(&accepted.operation, false).await;
+            assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
+            settled
+        }
+    };
+    mutate(
+        "node.sources.approveKey",
+        json!({"source":source,"keyId":key_id,"publicKey":public_key,"publicKeySha256":public_key_sha256}),
+        0.into(),
+        true,
+    ).await;
+    let registered = host
+        .action(
+            &host.control,
+            "file.register",
+            host.host(),
+            json!({"path":archive.to_str().unwrap(),"purpose":"read_file"}),
+        )
+        .await;
+    let Some(ActionResult::FileMetadata(metadata)) = registered.result else {
+        panic!("Expected registered signed market archive: {registered:?}");
+    };
+    let revision = serial_workbench_host::node_packages::NodePackageInstaller::new(
+        host.store.clone(),
+        host.dir.path(),
+    )
+    .unwrap()
+    .snapshot()
+    .unwrap()
+    .revision;
+    let installed = mutate(
+        "node.packages.install",
+        json!({"archiveRef":metadata.file_ref,"source":{"kind":"trusted","source":source,"keyId":key_id}}),
+        revision,
+        false,
+    ).await;
+    let Some(ActionResult::NodePackageInstalled(installed)) = installed.result else {
+        panic!("Expected market installation receipt");
+    };
+    assert_eq!(installed.package.id.as_str(), MARKET_PACKAGE);
+    let digest = installed.package.archive_sha256;
+    let identity = json!({"id":MARKET_PACKAGE,"archiveSha256":digest});
+    let trusted = mutate(
+        "node.packages.confirmExecutionTrust",
+        identity.clone(),
+        installed.revision,
+        true,
+    )
+    .await;
+    let Some(ActionResult::NodePackageChanged(trusted)) = trusted.result else {
+        panic!("Expected execution trust receipt");
+    };
+    let mut enabled = identity;
+    enabled["enabled"] = json!(true);
+    mutate("node.packages.setEnabled", enabled, trusted.revision, false).await;
+    digest
+}
+
 async fn check(host: &Fixture, output: &Path) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let assets = repository
@@ -64,18 +154,29 @@ async fn check(host: &Fixture, output: &Path) {
             },
         )
         .unwrap();
-    let descriptor: Value = serde_json::from_str(include_str!(
-        "../../resources/node-packages/protocol-learning.json"
-    ))
-    .unwrap();
-    let digest = Digest::try_from(descriptor["archiveSha256"].as_str().unwrap()).unwrap();
+    let (package_id, action, digest) = if let Some(market_archive) =
+        std::env::var_os("SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING")
+    {
+        (
+            MARKET_PACKAGE,
+            MARKET_ACTION,
+            install_market_learning(host, Path::new(&market_archive)).await,
+        )
+    } else {
+        let descriptor: Value = serde_json::from_str(include_str!(
+            "../../resources/node-packages/protocol-learning.json"
+        ))
+        .unwrap();
+        let digest = Digest::try_from(descriptor["archiveSha256"].as_str().unwrap()).unwrap();
+        (PACKAGE, ACTION, digest)
+    };
     timeout(WAIT, async {
         loop {
             let request = host.query(
                 &host.control,
                 "node.packages.runtime",
                 host.host(),
-                json!({"id":PACKAGE}),
+                json!({"id":package_id}),
             );
             let RpcResult::Query(QueryResult::NodePackageRuntime(runtime)) = success(
                 host.control
@@ -98,9 +199,9 @@ async fn check(host: &Fixture, output: &Path) {
         }
     })
     .await
-    .expect("Bundled protocol learning must register");
+    .expect("Selected protocol learning package must register");
 
-    let (capture, authority) = record_samples(host).await;
+    let (capture, authority) = record_samples(host, action).await;
     let replay = host
         .action(
             &host.user,
@@ -204,7 +305,7 @@ async fn check(host: &Fixture, output: &Path) {
     let mut events = BufReader::new(child.stdout.take().unwrap()).lines();
     let pairing = json!({"url":entry.url,"pairingCode":entry.pairing_code,
         "replayOperationId":replay.operation_id, "replaySessionId":session.session_id,
-        "replaySessionEpoch":session.session_epoch, "actionId":ACTION});
+        "replaySessionEpoch":session.session_epoch, "actionId":action});
     input
         .write_all(format!("{pairing}\n").as_bytes())
         .await
@@ -220,13 +321,13 @@ async fn check(host: &Fixture, output: &Path) {
         .store
         .get(&host.operator, &id(event["operationId"].as_str().unwrap()))
         .unwrap();
-    assert_eq!(learned.action_id.as_str(), ACTION);
+    assert_eq!(learned.action_id.as_str(), action);
     assert_eq!(learned.target, replay_target);
     assert_eq!(learned.state, OperationState::Succeeded);
     assert!(learned.dependencies.as_ref().is_some_and(|dependencies| {
         dependencies
             .iter()
-            .any(|dependency| dependency.id.as_str() == PACKAGE && dependency.digest == digest)
+            .any(|dependency| dependency.id.as_str() == package_id && dependency.digest == digest)
     }));
     let Some(ActionResult::Reference(reference)) = &learned.result else {
         panic!("Expected verified plugin result reference");
@@ -328,6 +429,7 @@ async fn check(host: &Fixture, output: &Path) {
     assert_eq!(browser["selectedSourceByte"], "01");
     std::fs::write(output.join("host-receipt.json"), serde_json::to_vec_pretty(&json!({
         "archiveSha256":digest,
+        "actionId":action,
         "browserOperationId":learned.operation_id,
         "replayOperationId":replay.operation_id,
         "resultSha256":file.fingerprint,
@@ -338,12 +440,12 @@ async fn check(host: &Fixture, output: &Path) {
         "downloadSha256":event["downloadSha256"],
     })).unwrap()).unwrap();
     eprintln!(
-        "paired_protocol_learning archive={digest} distinct=3 length_adjustment=2 evidence=01 source_revoked=true result_denied=true receipt_denied=true samples_ephemeral=true"
+        "paired_protocol_learning action={action} archive={digest} distinct=3 length_adjustment=2 evidence=01 source_revoked=true result_denied=true receipt_denied=true samples_ephemeral=true"
     );
     raw.close().await.unwrap();
 }
 
-async fn record_samples(host: &Fixture) -> (CaptureStatusResult, Target) {
+async fn record_samples(host: &Fixture, action: &str) -> (CaptureStatusResult, Target) {
     let session = host.open().await;
     let destination = host.register("protocol-learning.swbc").await;
     let (owner, live) = host.start(&host.user, &session, &destination).await;
@@ -404,12 +506,12 @@ async fn record_samples(host: &Fixture) -> (CaptureStatusResult, Target) {
     let capture = host.stop_capture(&owner, &live).await;
     assert_eq!(capture.summary.state, CaptureState::Complete);
     assert!(capture.summary.source_fingerprint.is_some());
-    check_live_source(host, &session).await;
+    check_live_source(host, &session, action).await;
     raw.close().await.unwrap();
     (capture, host.reference_target(&destination))
 }
 
-async fn check_live_source(host: &Fixture, session: &Target) {
+async fn check_live_source(host: &Fixture, session: &Target, action: &str) {
     let client = &host.user;
     let samples = [
         CHUNKS[0..2].concat(),
@@ -418,7 +520,7 @@ async fn check_live_source(host: &Fixture, session: &Target) {
     ];
     let mut call = host.call(
         client,
-        ACTION,
+        action,
         session.clone(),
         json!({"samples":samples.iter().map(|sample| STANDARD.encode(sample)).collect::<Vec<_>>() }),
     );

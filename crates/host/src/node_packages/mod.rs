@@ -55,7 +55,9 @@ pub(crate) const ZMODEM_ARM_RECEIVE: &str = "swb.builtin.file-protocol.zmodem-ar
 pub(crate) fn is_protocol_learning_action(action: &str) -> bool {
     matches!(
         action,
-        "swb.builtin.protocol-learning.infer" | "swb.reference.protocol-learning.infer"
+        "swb.market.protocol-learning.infer"
+            | "swb.builtin.protocol-learning.infer"
+            | "swb.reference.protocol-learning.infer"
     )
 }
 

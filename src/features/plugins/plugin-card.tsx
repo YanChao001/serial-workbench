@@ -17,19 +17,22 @@ import {
 } from "lucide-react";
 import type { Translate } from "@/i18n/translate";
 
+const protocolLearning = {
+  icon: ScanLineIcon,
+  label: "protocolLearning",
+} as const;
+
 const product = {
   "swb.builtin.automation": { icon: TimerIcon, label: "automation" },
   "swb.builtin.chart": { icon: ChartLineIcon, label: "chart" },
   "swb.builtin.file-protocol": { icon: FileUpIcon, label: "fileProtocol" },
-  "swb.builtin.protocol-learning": {
-    icon: ScanLineIcon,
-    label: "protocolLearning",
-  },
+  "swb.builtin.protocol-learning": protocolLearning,
   "swb.builtin.rfc2217": { icon: CableIcon, label: "rfc2217" },
   "swb.builtin.tcp": { icon: NetworkIcon, label: "tcp" },
   "swb.builtin.uart-waveform": { icon: ActivityIcon, label: "uart" },
   "swb.builtin.udp": { icon: RadioIcon, label: "udp" },
   "swb.builtin.websocket": { icon: WebhookIcon, label: "websocket" },
+  "swb.market.protocol-learning": protocolLearning,
   "swb.reference.fields": { icon: ListTreeIcon, label: "fields" },
   "swb.reference.framing": { icon: LayersIcon, label: "framing" },
   "swb.reference.modbus": { icon: GaugeIcon, label: "modbus" },

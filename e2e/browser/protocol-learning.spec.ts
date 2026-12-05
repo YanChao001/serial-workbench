@@ -14,6 +14,7 @@ import { validateNodePackageManifest } from "../../packages/contracts/src/genera
 import { inferProtocol } from "../../packages/plugin-sdk/examples/reference-protocol-learning/infer-protocol";
 import {
   builtinProtocolLearningAction,
+  marketProtocolLearningAction,
   protocolLearningAction,
 } from "../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import { en } from "../../src/i18n/en";
@@ -60,6 +61,10 @@ const learning = exampleManifest("reference-protocol-learning").contributes
 const builtinLearning = {
   ...learning,
   actionId: builtinProtocolLearningAction,
+};
+const marketLearning = {
+  ...learning,
+  actionId: marketProtocolLearningAction,
 };
 const samples = ["A5F1037E", "A5F1057E", "A5F1087E"].map((hex) =>
   Buffer.from(hex, "hex"),
@@ -198,14 +203,15 @@ async function runLearningInFixture(
   return () => analyses;
 }
 
-for (const { width, height, language, theme, strings, hasBuiltin } of [
+for (const { width, height, language, theme, strings, actions, actionId } of [
   {
     width: 420,
     height: 610,
     language: "zh",
     theme: "dark",
     strings: zhCN,
-    hasBuiltin: true,
+    actions: [learning, builtinLearning, marketLearning],
+    actionId: marketProtocolLearningAction,
   },
   {
     width: 1240,
@@ -213,7 +219,8 @@ for (const { width, height, language, theme, strings, hasBuiltin } of [
     language: "en",
     theme: "light",
     strings: en,
-    hasBuiltin: false,
+    actions: [learning, builtinLearning],
+    actionId: builtinProtocolLearningAction,
   },
 ] as const) {
   test(`learns from selected capture frames and saves the edited draft at ${width}px`, async ({
@@ -225,13 +232,9 @@ for (const { width, height, language, theme, strings, hasBuiltin } of [
       theme,
       sidebarCollapsed: true,
       framing: { action: framing, page: frameResult },
-      extraActions: hasBuiltin ? [learning, builtinLearning] : [learning],
+      extraActions: [...actions],
     });
-    const analyses = await runLearningInFixture(
-      page,
-      hasBuiltin ? builtinProtocolLearningAction : protocolLearningAction,
-      samples,
-    );
+    const analyses = await runLearningInFixture(page, actionId, samples);
 
     await page
       .getByRole("button", { name: /^(Open|打开).*Virtual serial/ })

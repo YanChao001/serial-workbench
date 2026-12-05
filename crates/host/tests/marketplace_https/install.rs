@@ -425,6 +425,117 @@ fn installation(client: &HostClient, params: &NodeMarketInstallParams, revision:
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "Requires the independently signed learning ZIP and OpenSSL 3"]
+async fn market_https_installs_signed_protocol_learning_by_catalog_digest() {
+    use serial_workbench_host::node_packages::{
+        NodePackageLimits, NodePackageSource, verify_node_package,
+    };
+    use std::sync::atomic::AtomicBool;
+
+    let archive = std::fs::read(
+        std::env::var_os("SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING")
+            .expect("Signed market protocol learning archive"),
+    )
+    .unwrap();
+    let public_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+    let source = id(SOURCE);
+    let key_id = id(KEY_ID);
+    let package = verify_node_package(
+        archive.clone(),
+        NodePackageSource::Trusted {
+            source: &source,
+            key_id: &key_id,
+            public_key: &public_key,
+        },
+        &NodePackageLimits::default(),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(
+        package.manifest().id.as_str(),
+        "swb.market.protocol-learning"
+    );
+
+    let (market, tls) = Market::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let profile = directory.path().canonicalize().unwrap();
+    market.configure(&profile);
+    let selection = market.publish_archive(1, package.manifest(), archive, false);
+    assert_eq!(&selection.archive_sha256, package.archive_sha256());
+    let mut server = HostServer::bind(&profile).await.unwrap();
+    let host = Host::new(server.store(), server.auth()).await.unwrap();
+    host.initialize_market_tls(tls).unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let serving = tokio::spawn(async move {
+        server
+            .serve_until(Arc::new(host), async {
+                let _ = stopped.await;
+            })
+            .await
+    });
+    let mut options =
+        ConnectOptions::new(profile.clone(), id("market-learning"), ClientKind::Desktop);
+    options.user_control_credential = Some(read_user_control_credential(&profile).unwrap());
+    let operator = HostClient::connect(options).await.unwrap();
+    let host_target = target(&operator, None);
+    let found = operator
+        .request(RpcRequest::Query(query(
+            &operator,
+            host_target.clone(),
+            SEARCH,
+            json!({"text":"Protocol Learning"}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = found else {
+        panic!("Market search failed: {found:?}")
+    };
+    let RpcResult::Query(QueryResult::NodeMarketSearch(page)) = *result else {
+        panic!("Missing market page")
+    };
+    let [listing] = page.packages.as_slice() else {
+        panic!("Expected exactly one listing")
+    };
+    assert_eq!(page.catalog_digest, selection.catalog_digest);
+    assert_eq!(listing.id, selection.package_id);
+    assert_eq!(listing.releases[0].archive_sha256, selection.archive_sha256);
+
+    let unauthorized = submit(&operator, installation(&operator, &selection, 0.into())).await;
+    assert_eq!(
+        finish(&operator, &unauthorized).await.state,
+        OperationState::Interrupted
+    );
+    assert_eq!(market.downloads(), 0);
+    let approved = submit(&operator, invoke(
+        &operator, host_target, "node.sources.approveKey",
+        json!({"source":SOURCE,"keyId":KEY_ID,"publicKey":public_key,"publicKeySha256":digest(&public_key)}),
+        Some(0.into()),
+    )).await;
+    assert_eq!(
+        finish(&operator, &approved).await.state,
+        OperationState::Succeeded
+    );
+    let accepted = submit(&operator, installation(&operator, &selection, 0.into())).await;
+    let installed = finish(&operator, &accepted).await;
+    assert_eq!(installed.state, OperationState::Succeeded, "{installed:?}");
+    let Some(ActionResult::NodePackageInstalled(installed)) = installed.result else {
+        panic!("Missing market installation receipt");
+    };
+    assert_eq!(installed.package.id, selection.package_id);
+    assert_eq!(installed.package.archive_sha256, selection.archive_sha256);
+    assert!(installed.package.source_verified);
+    assert!(!installed.package.enabled && !installed.package.execution_approved);
+    assert_eq!(market.downloads(), 1);
+    eprintln!(
+        "market_protocol_learning package_sha256={} downloads=1 unsigned_source_downloads=0",
+        selection.archive_sha256
+    );
+    drop(operator);
+    stop.send(()).unwrap();
+    serving.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "Requires OpenSSL 3 to issue an isolated market HTTPS certificate"]
 async fn market_https_installs_upgrades_and_stops_the_actual_download() {
     let (market, tls) = Market::start().await;
