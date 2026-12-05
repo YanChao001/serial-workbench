@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser, $ } from "@wdio/globals";
-import { Key } from "webdriverio";
 import { language, navigate, ready } from "../helpers.mjs";
 import { hostQuery } from "../settings.mjs";
 import {
@@ -23,7 +22,7 @@ async function search(label, version) {
   const input = $("input[type='search'][aria-label='Search plugins']");
   await input.waitForDisplayed();
   await input.setValue("terminal");
-  await input.keys(Key.Enter);
+  await click($("form[role='search'] button[type='submit']"));
   const card = $(
     `${market}//button[.//*[normalize-space()=${JSON.stringify(label)}] and .//*[normalize-space()=${JSON.stringify(version)}]]`,
   );
