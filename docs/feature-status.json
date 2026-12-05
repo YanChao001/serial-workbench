@@ -1186,15 +1186,16 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/95",
-          "https://github.com/YanChao001/serial-workbench/pull/126"
+          "https://github.com/YanChao001/serial-workbench/pull/126",
+          "https://github.com/YanChao001/serial-workbench/pull/218"
         ]
       },
       "hardware": {
-        "status": "not-started",
-        "evidence": []
+        "status": "in-progress",
+        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/218"]
       },
       "release": {
         "status": "not-started",
