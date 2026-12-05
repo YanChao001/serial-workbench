@@ -2725,7 +2725,7 @@ export const en = {
   "workbench.framing.scan": "Scan frames",
   "workbench.learning.title": "Protocol learning",
   "workbench.learning.unavailable":
-    "Enable the protocol learning package to analyze frames.",
+    "Install and enable Protocol Learning from the plugin market on this Host.",
   "workbench.learning.noFrames":
     "Scan a capture range to choose complete frames.",
   "workbench.learning.samples": "Capture samples",
