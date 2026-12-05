@@ -319,6 +319,8 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 
 在 `main@35a21f15` 上复验时，8 项发布整理、7 项市场 Host、3 项真实 HTTPS、10 项固定 Node 和 17 项无头 Chromium 通过。真实 HTTPS 核对兼容升级、旧目录选择拒绝、取消和撤权后的下载连接关闭。IO-15 的测试归档 SHA-256 为 `834bed7081d941430fd66e09d97320ff216313cc11836fed2ece96cabbe106d2`。收发各 450 字节，独立接收端校验认证标签并恢复 `00 41 FF`。无效公钥及仅有查询权时均为零 TX。浏览器复验评分出处、版本选择、取消及预览失败时零发送。同源 CLI 在隔离 profile 核对同键回执、缺少市场来源的失败终态、取消后的终态保持及调用方提供 URL 时的拒绝，Host 正常结束。从 `.cache/host-marketplace/main-sync-evidence-path.txt` 定位带二进制摘要的收据、日志和宽窄窗截图。 [交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
 
+在 `main@106b806b` 的 Windows x64 环境复验时，签名归档升级偶发在移动暂存目录时收到系统拒绝访问。当前 FUT-07 修复对短暂占用做限时重试，每次恢复目录守卫并复核身份，重新检查取消和授权后才允许原子移动。用 `cargo test --locked -p serial-workbench-host --lib node_packages::install::tests::windows_publish -- --test-threads=1` 验证占用解除后完成发布、重试前撤权时保留暂存目录。修复后两项目录回归、两项隔离 HTTPS 和连续 15 轮市场目录套件通过。本机收据在 `.cache/fut07-baseline/` 的 `windows-installer-origin-8-106b806b.log`、`windows-fix-windowsPublish.log`、`windows-fix-https.log` 与 `windows-fix-catalog-stress.log`。
+
 ## 签名参考包
 
 桌面 Rust 用例先运行 `pnpm build` 准备 dist。真实窗口使用[同源原生构建](#原生桌面)。
