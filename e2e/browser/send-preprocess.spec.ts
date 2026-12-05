@@ -327,9 +327,13 @@ test("the two market queries compose one preview and an encryption failure sends
   });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeEnabled();
   const sender = page.getByRole("region", { name: "Send", exact: true });
   const send = sender.getByRole("button", { name: "Send", exact: true });
   await sender.locator("textarea.workbench-draft").fill("A");
+  await expect(send).toBeEnabled();
   await sender.getByRole("button", { name: "Send preprocessing" }).click();
   const dialog = page.getByRole("dialog", { name: "Send preprocessing" });
   await dialog.getByRole("switch", { name: "Enable preprocessing" }).click();
