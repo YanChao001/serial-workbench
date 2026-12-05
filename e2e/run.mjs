@@ -44,6 +44,7 @@ let suiteHost;
 let suiteCli;
 let suiteEnv;
 let suiteHostBinary;
+let suiteHostMarketplaceCa;
 let suiteControl;
 let lanCaller;
 let lanCallerEnv;
@@ -72,7 +73,9 @@ async function hostCommand(
 async function startSuiteHost(retiredPid) {
   suiteHost = spawnOwned(suiteHostBinary, ["--profile", suiteEnv.SWB_PROFILE], {
     cwd: root,
-    env: suiteEnv,
+    env: suiteHostMarketplaceCa
+      ? { ...suiteEnv, SWB_MARKETPLACE_E2E_CA: suiteHostMarketplaceCa }
+      : suiteEnv,
     logPath: join(artifacts, `host-${hostRun}.log`),
   });
   owned.push(suiteHost);
@@ -417,6 +420,8 @@ try {
       JSON.stringify(configuration),
       { flag: "wx" },
     );
+    if (process.platform === "darwin")
+      suiteHostMarketplaceCa = join(marketplaceFixture, "ca.pem");
   }
   await startSuiteHost(retiredCrashPid);
   if (lan) {

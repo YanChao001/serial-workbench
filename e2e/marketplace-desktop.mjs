@@ -28,11 +28,11 @@ function run(command, args) {
 async function withRootCertificate(file, verify) {
   const certificate = new X509Certificate(readFileSync(file));
   assert.equal(certificate.ca, true);
-  const thumbprint = certificate.fingerprint.replaceAll(":", "");
   if (process.platform === "linux") {
     return verify({ ...process.env, SSL_CERT_FILE: file });
   }
   if (process.platform === "win32") {
+    const thumbprint = certificate.fingerprint.replaceAll(":", "");
     const der = join(dirname(file), "ca.cer");
     writeFileSync(der, certificate.raw, { flag: "wx" });
     try {
@@ -43,36 +43,8 @@ async function withRootCertificate(file, verify) {
     }
   }
   assert.equal(process.platform, "darwin");
-  const keychain = "/Library/Keychains/System.keychain";
-  try {
-    run("sudo", [
-      "-n",
-      "security",
-      "add-trusted-cert",
-      "-d",
-      "-r",
-      "trustRoot",
-      "-p",
-      "ssl",
-      "-k",
-      keychain,
-      file,
-    ]);
-    return await verify(process.env);
-  } finally {
-    try {
-      run("sudo", ["-n", "security", "remove-trusted-cert", "-d", file]);
-    } finally {
-      run("sudo", [
-        "-n",
-        "security",
-        "delete-certificate",
-        "-Z",
-        thumbprint,
-        keychain,
-      ]);
-    }
-  }
+  // macOS Host 在进程内向平台验证器提供回环根证书。
+  return verify(process.env);
 }
 
 export function buildMarketplaceFixture() {
@@ -168,6 +140,7 @@ async function main() {
         ["e2e/run.mjs", "--interactive", "--skip-build", "--marketplace"],
         {
           cwd: root,
+          logPath: join(output, "marketplace-suite.log"),
           env: {
             ...env,
             SWB_MARKETPLACE_FIXTURE_DIR: fixtureDir,
