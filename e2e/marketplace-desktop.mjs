@@ -13,7 +13,10 @@ import {
 import { dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { prepareSendPreprocessFixture } from "../scripts/send-preprocess-fixture.mjs";
+import {
+  prepareProtocolLearningFixture,
+  prepareSendPreprocessFixture,
+} from "../scripts/signed-market-fixture.mjs";
 import { readE2EBuildReceipt, root } from "./build.mjs";
 import { spawnOwned, stopOwned, waitOwned } from "./process.mjs";
 
@@ -87,11 +90,27 @@ export function buildMarketplaceFixture() {
 
 async function main() {
   const args = process.argv.slice(2);
+  const specialized = {
+    "--send-preprocess": {
+      scenario: "send-preprocess",
+      fixtureTest: "marketplace_send_preprocess_desktop_fixture",
+      archiveEnv: "SWB_TEST_SEND_PREPROCESS_ARCHIVE",
+      sign: (output) =>
+        prepareSendPreprocessFixture(output, { withStager: false }),
+    },
+    "--protocol-learning": {
+      scenario: "protocol-learning",
+      fixtureTest: "marketplace_protocol_learning_desktop_fixture",
+      archiveEnv: "SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING",
+      sign: prepareProtocolLearningFixture,
+    },
+  };
   assert.ok(
-    args.length === 0 || (args.length === 1 && args[0] === "--send-preprocess"),
+    args.length === 0 ||
+      (args.length === 1 && Object.hasOwn(specialized, args[0])),
   );
-  const preprocess = args.length === 1;
-  const scenario = preprocess ? "send-preprocess" : "marketplace";
+  const packageTest = args.length === 1 ? specialized[args[0]] : undefined;
+  const scenario = packageTest?.scenario ?? "marketplace";
   const { GITHUB_ACTIONS, GITHUB_SHA, RUNNER_ENVIRONMENT, RUNNER_TEMP } =
     process.env;
   assert.ok(
@@ -106,9 +125,7 @@ async function main() {
   const artifacts = join(root, "artifacts", "e2e");
   mkdirSync(artifacts, { recursive: true });
   const output = mkdtempSync(join(artifacts, `${scenario}-desktop-`));
-  const signed = preprocess
-    ? await prepareSendPreprocessFixture(output, { withStager: false })
-    : undefined;
+  const signed = await packageTest?.sign(output);
   const temporaryBase = realpathSync(RUNNER_TEMP);
   const fixtureDir = mkdtempSync(join(temporaryBase, "swb-market-fixture-"));
   const controller = new AbortController();
@@ -121,9 +138,7 @@ async function main() {
     fixture = spawnOwned(
       fixtureExecutable,
       [
-        preprocess
-          ? "install::marketplace_send_preprocess_desktop_fixture"
-          : "install::marketplace_desktop_fixture",
+        `install::${packageTest?.fixtureTest ?? "marketplace_desktop_fixture"}`,
         "--ignored",
         "--exact",
         "--nocapture",
@@ -133,7 +148,7 @@ async function main() {
         env: {
           ...process.env,
           SWB_MARKETPLACE_FIXTURE_DIR: fixtureDir,
-          ...(signed && { SWB_TEST_SEND_PREPROCESS_ARCHIVE: signed.archive }),
+          ...(signed && { [packageTest.archiveEnv]: signed.archive }),
         },
         logPath: join(output, "marketplace-fixture.log"),
       },
@@ -179,16 +194,22 @@ async function main() {
       readFileSync(join(fixtureDir, "observed.json"), "utf8"),
     );
     assert.deepEqual(observations, {
-      archiveRequests: preprocess ? 1 : 2,
-      upgraded: !preprocess,
+      archiveRequests: packageTest ? 1 : 2,
+      upgraded: !packageTest,
     });
     const receipt = JSON.parse(
       readFileSync(join(output, `${scenario}-desktop-receipt.json`), "utf8"),
     );
     assert.equal(receipt.candidate, GITHUB_SHA);
     assert.equal(receipt.unapprovedPublisherBlocked, true);
-    if (signed) {
+    if (signed)
       assert.equal(receipt.installed.archiveSha256, signed.archiveSha256);
+    if (scenario === "protocol-learning") {
+      assert.equal(receipt.cancelledWithoutWrite, true);
+      assert.equal(receipt.save.action, "Save");
+      assert.equal(receipt.save.returnedFocus, true);
+      assert.match(receipt.draftSha256, /^[a-f0-9]{64}$/);
+    } else if (scenario === "send-preprocess") {
       assert.equal(receipt.invalidKeyTx, 0);
       assert.equal(receipt.tx, 450);
       assert.equal(receipt.rx, receipt.tx);

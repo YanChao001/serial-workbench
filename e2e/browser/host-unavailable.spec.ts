@@ -1,4 +1,4 @@
-﻿/// <reference lib="dom" />
+/// <reference lib="dom" />
 import { defaults } from "./json-fixtures";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
@@ -603,8 +603,12 @@ test("an established Host losing its attachment preserves the current tab and dr
   });
   await expect(connectionFailure).toBeAttached();
   await page.keyboard.press("Alt+t");
+  await expect(
+    page.getByRole("region", { name: "Notifications alt+T" }).getByRole("list"),
+  ).toBeFocused();
   await expect(connectionFailure.getByRole("alert")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(connectionFailure).toHaveAttribute("data-expanded", "false");
   await expect(page.getByRole("tab", { selected: true })).toHaveAttribute(
     "id",
     tabId!,
@@ -655,11 +659,9 @@ test("an established Host losing its attachment preserves the current tab and dr
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
-  await expect(
-    page.getByRole("alert").filter({
-      hasText: "The local service could not connect. Please retry.",
-    }),
-  ).toHaveCount(0);
+  // 消息栈在指针悬停时暂停关闭，移开鼠标后验证自然消失。
+  await page.mouse.move(12, 12);
+  await expect(connectionFailure).toHaveCount(0);
   await storedConnectionFailure(page, {
     menu: "Workspace menu",
     logs: "Logs",

@@ -6,12 +6,31 @@ import { join, resolve } from "node:path";
 import { build } from "esbuild";
 
 const root = resolve(import.meta.dirname, "..");
-const signer = "sign_reference_send_preprocess";
 const stager = "stage_market_release";
 
-export async function prepareSendPreprocessFixture(output, { withStager }) {
+export function prepareSendPreprocessFixture(output, { withStager }) {
+  return signMarketFixture(output, {
+    withStager,
+    signer: "sign_reference_send_preprocess",
+    entry: "reference-send-preprocess/main.ts",
+    archiveName: "reference-send-preprocess.zip",
+  });
+}
+
+export function prepareProtocolLearningFixture(output) {
+  return signMarketFixture(output, {
+    signer: "sign_market_protocol_learning",
+    entry: "reference-protocol-learning/market.ts",
+    archiveName: "protocol-learning-market.zip",
+  });
+}
+
+async function signMarketFixture(
+  output,
+  { signer, entry, archiveName, withStager },
+) {
   const bundle = join(output, "main.mjs");
-  const archive = join(output, "reference-send-preprocess.zip");
+  const archive = join(output, archiveName);
   const seed = join(output, "test-signing.seed");
   const examples = join(root, "src-tauri", "target", "debug", "examples");
   const suffix = process.platform === "win32" ? ".exe" : "";
@@ -27,9 +46,7 @@ export async function prepareSendPreprocessFixture(output, { withStager }) {
 
   await build({
     absWorkingDir: root,
-    entryPoints: [
-      "packages/plugin-sdk/examples/reference-send-preprocess/main.ts",
-    ],
+    entryPoints: [`packages/plugin-sdk/examples/${entry}`],
     outfile: bundle,
     bundle: true,
     platform: "node",

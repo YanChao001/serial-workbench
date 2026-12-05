@@ -133,7 +133,22 @@ async function selectVirtual() {
   const choose = await $(".workbench-device-select");
   await choose.waitForEnabled();
   await choose.click();
-  await $("//*[@role='option'][normalize-space()='virtual:echo']").click();
+  const option = await $(
+    "//*[@role='option'][normalize-space()='virtual:echo']",
+  );
+  await option.waitForDisplayed();
+  await browser.execute((element) => element.focus(), option);
+  await browser.waitUntil(() => option.isFocused(), {
+    timeoutMsg: "The virtual:echo option did not receive keyboard focus",
+  });
+  await browser.keys(Key.Enter);
+  const value = choose.$("[data-slot='select-value']");
+  await browser.waitUntil(
+    async () =>
+      (await choose.getAttribute("aria-expanded")) === "false" &&
+      (await value.getText()).trim() === "virtual:echo",
+    { timeoutMsg: "The workbench did not select virtual:echo" },
+  );
 }
 export async function openVirtual() {
   await selectVirtual();
@@ -1180,11 +1195,32 @@ export function workbenchChecks() {
     await openVirtual();
     assert.equal(await draft.getValue(), "UNSENT AFTER RESTART");
     assert.equal((await streamPayloadState("UNSENT AFTER RESTART")).rows, 0);
-    await draft.setValue("M1B-NEW-HOST");
-    await clickEnabled("button[aria-label='Send']");
+    const read = await globalSendRawReader();
+    const payload = "M1B-NEW-HOST";
+    const bytes = Buffer.from(payload, "utf8");
+    await draft.setValue(payload);
+    assert.equal(await draft.getValue(), payload);
+    const send = await $("button[aria-label='Send']");
+    await send.waitForEnabled();
+    await browser.execute((button) => button.focus(), send);
+    await browser.waitUntil(() => send.isFocused(), {
+      timeoutMsg:
+        "The send button did not receive keyboard focus after restart",
+    });
+    await browser.keys(Key.Enter);
     await browser.waitUntil(
-      async () => (await streamPayloadState("M1B-NEW-HOST")).rows > 0,
+      async () => rawRxBytes(await read()).length >= bytes.length,
+      { timeoutMsg: "The restarted Host did not echo the new draft" },
     );
+    checkGlobalSendRaw(await read(), bytes);
+    await browser.waitUntil(
+      async () => {
+        const stream = await streamPayloadState(payload);
+        return stream.acceptedTxRows > 0 && stream.rxRows > 0;
+      },
+      { timeoutMsg: "The workbench did not display the new Host's TX and RX" },
+    );
+    assert.equal((await streamPayloadState("UNSENT AFTER RESTART")).rows, 0);
     await saveDrafts();
     await closeVirtualWithoutReaderFault();
   });

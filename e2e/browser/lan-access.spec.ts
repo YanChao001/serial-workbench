@@ -656,6 +656,15 @@ test("desktop capture starts on the shared Host, resumes tracking and opens the 
     return page.getByRole("dialog", { name: "Capture", exact: true });
   }
   await connect();
+  const device = page.locator(".workbench-device-select[data-lan]");
+  await device.click();
+  await page.getByRole("option", { name: "Shared UART", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(device).toHaveAttribute("aria-expanded", "false");
+  await expect(device.locator("[data-slot='select-value']")).toHaveText(
+    "Shared UART",
+  );
+  await expect(device).toContainText("LAN");
   await page
     .getByRole("button", { name: "Open Shared UART", exact: true })
     .click();

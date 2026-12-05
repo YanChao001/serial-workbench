@@ -182,6 +182,14 @@ for (const sample of [
             await frame();
             await frame();
           }
+          // 最后一次接收的渲染可能落在后续帧。继续采样，直到末批字节可见。
+          const finalAppendDeadline = performance.now() + 1000;
+          while (
+            frames.at(-1)?.bytesShown !== bytes &&
+            performance.now() < finalAppendDeadline
+          ) {
+            await frame();
+          }
           running = false;
           await frame();
           return frames;

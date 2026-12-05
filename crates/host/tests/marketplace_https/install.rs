@@ -248,6 +248,12 @@ async fn marketplace_send_preprocess_desktop_fixture() {
     serve_desktop_market(Some(preprocess::signed_archive())).await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Serves the isolated protocol learning desktop suite until its owner stops it"]
+async fn marketplace_protocol_learning_desktop_fixture() {
+    serve_desktop_market(Some(signed_protocol_learning())).await;
+}
+
 async fn serve_desktop_market(package: Option<(NodePackageManifest, Vec<u8>)>) {
     let directory = std::path::PathBuf::from(
         std::env::var_os("SWB_MARKETPLACE_FIXTURE_DIR")
@@ -424,9 +430,7 @@ fn installation(client: &HostClient, params: &NodeMarketInstallParams, revision:
     )
 }
 
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "Requires the independently signed learning ZIP and OpenSSL 3"]
-async fn market_https_installs_signed_protocol_learning_by_catalog_digest() {
+fn signed_protocol_learning() -> (NodePackageManifest, Vec<u8>) {
     use serial_workbench_host::node_packages::{
         NodePackageLimits, NodePackageSource, verify_node_package,
     };
@@ -441,7 +445,7 @@ async fn market_https_installs_signed_protocol_learning_by_catalog_digest() {
     let source = id(SOURCE);
     let key_id = id(KEY_ID);
     let package = verify_node_package(
-        archive.clone(),
+        archive,
         NodePackageSource::Trusted {
             source: &source,
             key_id: &key_id,
@@ -455,13 +459,21 @@ async fn market_https_installs_signed_protocol_learning_by_catalog_digest() {
         package.manifest().id.as_str(),
         "swb.market.protocol-learning"
     );
+    (package.manifest().clone(), package.archive_bytes().to_vec())
+}
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Requires the independently signed learning ZIP and OpenSSL 3"]
+async fn market_https_installs_signed_protocol_learning_by_catalog_digest() {
+    let (manifest, archive) = signed_protocol_learning();
+    let public_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+    let expected_archive_sha256 = digest(&archive);
     let (market, tls) = Market::start().await;
     let directory = tempfile::tempdir().unwrap();
     let profile = directory.path().canonicalize().unwrap();
     market.configure(&profile);
-    let selection = market.publish_archive(1, package.manifest(), archive, false);
-    assert_eq!(&selection.archive_sha256, package.archive_sha256());
+    let selection = market.publish_archive(1, &manifest, archive, false);
+    assert_eq!(selection.archive_sha256, expected_archive_sha256);
     let mut server = HostServer::bind(&profile).await.unwrap();
     let host = Host::new(server.store(), server.auth()).await.unwrap();
     host.initialize_market_tls(tls).unwrap();

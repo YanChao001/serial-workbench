@@ -376,31 +376,34 @@ struct MacFilePicker {
         }
         if args == ["--check"] { return ["accessibility": trusted, "eventPosting": post] }
         let phase = env["STARTER_E2E_PHASE"]
-        let actions: [String]
+        let selection: (actions: [String], hostedOutputKey: String?)
         switch phase {
         case "offline-fixture":
-            actions = ["Open", "OpenForSave", "Folder", "Save", "Replace", "Cancel"]
+            selection = (["Open", "OpenForSave", "Folder", "Save", "Replace", "Cancel"], nil)
         case "recorded-peer", "replay-transmit", "replay-readonly":
-            actions = ["Folder", "Cancel"]
+            selection = (["Folder", "Cancel"], nil)
         case "device-tls":
-            actions = ["Open", "Save"]
+            selection = (["Open", "Save"], "STARTER_E2E_DEVICE_TLS_DIR")
+        case "protocol-learning":
+            selection = (["Save", "Cancel"], "STARTER_E2E_MARKETPLACE_DIR")
         default:
-            actions = []
+            selection = ([], nil)
         }
         guard args.count == 3 || args.count == 4,
               let pid = pid_t(args[0]), pid > 0,
               String(pid) == env["STARTER_E2E_APP_PID"],
-              actions.contains(args[1]),
+              selection.actions.contains(args[1]),
               (args[1] == "Cancel" ? args[2].isEmpty : args[2].hasPrefix("/")),
               (["Save", "Replace"].contains(args[1])) == (args.count == 4) else {
             throw PickerError("Expected the suite phase, application PID, picker action and an absolute fixture path")
         }
-        if phase == "device-tls" {
+        if let outputKey = selection.hostedOutputKey {
             guard env["RUNNER_ENVIRONMENT"] == "github-hosted",
-                  let output = env["STARTER_E2E_DEVICE_TLS_DIR"], output.hasPrefix("/"),
-                  URL(fileURLWithPath: args[2]).standardizedFileURL.deletingLastPathComponent().path ==
+                  let output = env[outputKey], output.hasPrefix("/"),
+                  args[1] == "Cancel" ||
+                    URL(fileURLWithPath: args[2]).standardizedFileURL.deletingLastPathComponent().path ==
                     URL(fileURLWithPath: output).standardizedFileURL.path else {
-                throw PickerError("Native WSS picker paths must be inside the hosted suite output directory")
+                throw PickerError("Native picker paths must be inside the hosted suite output directory")
             }
         }
         var isDirectory: ObjCBool = false

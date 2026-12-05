@@ -110,12 +110,16 @@ try {
   const replayReadonly = phases.includes("replay-readonly");
   const sessionCrash = phases.includes("session-crash");
   const deviceTls = phases.includes("device-tls");
+  const protocolLearning = phases.includes("protocol-learning");
   const marketplace =
-    phases.includes("marketplace") || phases.includes("send-preprocess");
+    phases.includes("marketplace") ||
+    phases.includes("send-preprocess") ||
+    protocolLearning;
   const marketplaceFixture = process.env.SWB_MARKETPLACE_FIXTURE_DIR;
   const recordingAcceptance =
     offlineFixture || recordedPeer || replayTransmit || replayReadonly;
-  const nativePickerAcceptance = recordingAcceptance || deviceTls;
+  const nativePickerAcceptance =
+    recordingAcceptance || deviceTls || protocolLearning;
   if (deviceTls) {
     const output = process.env.SWB_E2E_DEVICE_TLS_OUTPUT;
     if (
@@ -208,7 +212,7 @@ try {
     throw new Error("Missing the compiled macOS picker helper from this run.");
   if (nativePickerAcceptance && !(nativePickers || gtkPickers || macPickers))
     throw new Error(
-      `${deviceTls ? "System WSS" : offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
+      `${deviceTls ? "System WSS" : protocolLearning ? "Protocol learning" : offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
     );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (
