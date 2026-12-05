@@ -264,6 +264,13 @@ for (const { width, height, language, theme, strings, hasBuiltin } of [
     await dialog
       .getByLabel(strings["workbench.framing.fixedLength"], { exact: true })
       .fill("4");
+    await dialog.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished),
+      ),
+    );
+    const dialogFrame = await dialog.boundingBox();
+    expect(dialogFrame).not.toBeNull();
     await dialog
       .getByRole("button", {
         name: strings["workbench.framing.scan"],
@@ -279,6 +286,7 @@ for (const { width, height, language, theme, strings, hasBuiltin } of [
     });
     const checks = group.getByRole("checkbox");
     await expect(checks).toHaveCount(3);
+    expect(await dialog.boundingBox()).toEqual(dialogFrame);
     for (const item of await checks.all()) await item.check();
     await group
       .getByRole("button", {

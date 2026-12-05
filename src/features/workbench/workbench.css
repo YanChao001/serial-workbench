@@ -1831,6 +1831,10 @@
   min-height: 0;
   gap: 1rem;
 }
+/* 分帧结果和延后加载的工具使用同一窗口内的滚动区。 */
+.workbench-dialog:has(.workbench-framing) {
+  --workbench-dialog-height: 36rem;
+}
 .workbench-framing fieldset {
   display: grid;
   gap: var(--workbench-dialog-spacing);
