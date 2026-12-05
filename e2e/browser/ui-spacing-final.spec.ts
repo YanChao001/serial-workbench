@@ -626,6 +626,17 @@ test("title and workbench menus share dimensions in a wide and compact window", 
   await expect(compact).toBeFocused();
 
   await page.setViewportSize({ width: 410, height: 258 });
+  // Select 会在 resize 时关闭，等浏览器处理完尺寸变化再打开列表。
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve) =>
+            requestAnimationFrame(() => resolve(window.innerHeight)),
+          ),
+      ),
+    )
+    .toBe(258);
   const encoding = page.getByRole("combobox", {
     name: en["workbench.receiveEncoding"],
     exact: true,
@@ -637,7 +648,12 @@ test("title and workbench menus share dimensions in a wide and compact window", 
   await expect
     .poll(() => viewport.evaluate((box) => box.scrollHeight > box.clientHeight))
     .toBe(true);
-  await page.keyboard.press("End");
+  const selectedEncoding = list.getByRole("option", {
+    name: "UTF-8",
+    exact: true,
+  });
+  await expect(selectedEncoding).toBeFocused();
+  await selectedEncoding.press("End");
   const finalEncoding = list.getByRole("option", {
     name: "UTF-16 BE",
     exact: true,
