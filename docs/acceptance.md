@@ -323,6 +323,21 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 
 里程碑的 `marketplace_e2e` 在四个隔离桌面用临时 HTTPS 目录和签名测试包。桌面检查评分和来源提示，显式认可发布者后安装首个版本，再搜索并升级第二个版本。宿主读回核对已验证来源、版本和归档摘要，独立回环对端核对两笔实际下载。收据为 `marketplace-desktop-receipt.json` 和 `signed-peer-receipt.json`，随原生桌面产物保留。公开发行端点与正式签发材料继续独立验收。
 
+#### 四目标软件验收
+
+候选 `80a3540c62f4d3d8d0c7b28d9c6dc2ab89e38c51` 的完整四目标 CI 通过。固定 Node 的独立签发、Host 市场目录、隔离 HTTPS 和发布整理在每个 Rust 目标分别通过 5、7、2 和 8 项。Windows 本机综合检查通过。 [交付 PR #216](https://github.com/YanChao001/serial-workbench/pull/216) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721)
+
+原生桌面核对评分时间与讨论出处、发布者认可、签名包 `1.0.0` 的首次安装及 `1.1.0` 的相容升级。每个平台均从独立对端观察到两次实际归档请求。用各运行器签发目录中的 SHA-256 核对安装回执，ZIP 的平台标记由各运行器的归档库写入。
+
+| 平台        | Host 收据                                                                                                                     | 原生桌面收据                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Windows x64 | [签发、目录、HTTPS 与发布整理](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924693303) | [搜索、签名安装与升级](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924507145) |
+| Linux x64   | [签发、目录、HTTPS 与发布整理](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924841474) | [搜索、签名安装与升级](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924326743) |
+| macOS arm64 | [签发、目录、HTTPS 与发布整理](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924676804) | [搜索、签名安装与升级](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924054538) |
+| macOS Intel | [签发、目录、HTTPS 与发布整理](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924279912) | [搜索、签名安装与升级](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721/artifacts/15924377143) |
+
+市场软件场景使用隔离 HTTPS、合成归档和测试签发材料，硬件验收不适用。正式发行需要公开目录身份、实际评分出处、正式签发和 HTTPS 端点。收到相应公开配置和签发归档后，按[整理市场发布候选](./development.md#整理市场发布候选)复核目录与归档的原始字节，再在正式端点复验搜索、安装和升级。
+
 ## 签名参考包
 
 桌面 Rust 用例先运行 `pnpm build` 准备 dist。真实窗口使用[同源原生构建](#原生桌面)。
