@@ -125,17 +125,166 @@ async fn verify_external_learning(
 
 #[tokio::test]
 #[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT"]
-async fn native_node_dynamic_protocol_learning_loads_bundled_action_from_empty_profile() {
+async fn native_node_dynamic_protocol_learning_does_not_provision_an_empty_profile() {
     let fixture = Fixture::connected_with_bundled_packages(vec![
         "metadata.read".into(),
         "content.read".into(),
+        "plugins.manage".into(),
     ])
     .await;
-    let descriptor: Value = serde_json::from_str(include_str!(
-        "../../resources/node-packages/protocol-learning.json"
-    ))
+    assert!(!has_builtin_action(&fixture).await);
+    let packages = learning_packages(&fixture).await;
+    assert!(!packages.packages.iter().any(|package| {
+        matches!(
+            package.id.as_str(),
+            "swb.builtin.protocol-learning" | MARKET_PACKAGE
+        )
+    }));
+    let _profile = fixture.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_dynamic_protocol_learning_restarts_an_existing_profile() {
+    use serial_workbench_host::ipc::HostServer;
+    use serial_workbench_host::node_packages::{
+        NodePackageInstaller, NodePackageLimits, NodePackageSource, verify_node_package,
+    };
+    use std::sync::atomic::AtomicBool;
+
+    let profile = support::Profile::isolated("protocol-learning-migrated-");
+    let source: NodeSourceApproveParams = serde_json::from_value(
+        serde_json::from_str::<Value>(include_str!(
+            "../../resources/node-packages/previous/protocol-learning-0.1.0.json"
+        ))
+        .unwrap()["sourceApproval"]
+            .clone(),
+    )
     .unwrap();
-    let digest = Digest::try_from(descriptor["archiveSha256"].as_str().unwrap()).unwrap();
+    let limits = NodePackageLimits::default();
+    let cancel = AtomicBool::new(false);
+    let archive = include_bytes!("../node_packages/retired-protocol-learning-0.1.0.zip").to_vec();
+    let package = verify_node_package(
+        archive,
+        NodePackageSource::Trusted {
+            source: &source.source,
+            key_id: &source.key_id,
+            public_key: &source.public_key,
+        },
+        &limits,
+        &cancel,
+    )
+    .unwrap();
+    let id = package.manifest().id.clone();
+    let digest = package.archive_sha256().clone();
+    {
+        let old_host = HostServer::bind(profile.path()).await.unwrap();
+        let store = old_host.store();
+        let installer = NodePackageInstaller::new(store.clone(), profile.path()).unwrap();
+        let installed = installer
+            .install(package, 0.into(), &limits, &cancel)
+            .unwrap();
+        let approved = installer
+            .confirm_execution_trust(&id, installed.revision, &digest)
+            .unwrap();
+        installer
+            .set_enabled(&id, true, approved.revision, &digest)
+            .unwrap();
+        store
+            .compare_and_swap_document(
+                &support::id("node-packages:bundled-protocol-learning"),
+                0.into(),
+                serde_json::from_value(json!({"formatVersion":"1"})).unwrap(),
+            )
+            .unwrap();
+    }
+    let restart = |profile| {
+        Fixture::connect_with_profile(
+            vec![
+                "metadata.read".into(),
+                "content.read".into(),
+                "plugins.manage".into(),
+            ],
+            Some(serial_workbench_host::device::DeviceService::virtual_opener()),
+            true,
+            profile,
+        )
+    };
+    let fixture = restart(profile).await;
+    assert!(has_builtin_action(&fixture).await);
+    let old_operation = verify_report(&fixture, BUILTIN_ACTION, id.as_str(), &digest).await;
+    let old_report = fixture.result(&fixture.client, &old_operation).await;
+    let revision = learning_packages(&fixture).await.revision.get();
+    let removed_action = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.setEnabled",
+            json!({"id":id,"archiveSha256":digest,"enabled":false}),
+            revision,
+        )
+        .await;
+    assert_eq!(
+        removed_action.state,
+        OperationState::Succeeded,
+        "{removed_action:?}"
+    );
+
+    let fixture = restart(fixture.finish().await).await;
+    assert!(!has_builtin_action(&fixture).await);
+    let packages = learning_packages(&fixture).await;
+    let retired = packages
+        .packages
+        .iter()
+        .find(|package| package.id == id)
+        .unwrap();
+    assert_eq!(retired.archive_sha256, digest);
+    assert!(!retired.enabled && retired.execution_approved && retired.source_verified);
+    let uninstalled = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.uninstall",
+            json!({"id":id,"archiveSha256":digest}),
+            packages.revision.get(),
+        )
+        .await;
+    assert_eq!(
+        uninstalled.state,
+        OperationState::Succeeded,
+        "{uninstalled:?}"
+    );
+
+    let fixture = restart(fixture.finish().await).await;
+    assert!(!has_builtin_action(&fixture).await);
+    assert!(
+        !learning_packages(&fixture)
+            .await
+            .packages
+            .iter()
+            .any(|package| package.id == id)
+    );
+    assert_eq!(
+        fixture.result(&fixture.client, &old_operation).await,
+        old_report
+    );
+    let _profile = fixture.finish().await;
+}
+
+async fn learning_packages(fixture: &Fixture) -> NodePackageListResult {
+    let QueryResult::NodePackages(installed) = fixture
+        .query(
+            &fixture.client,
+            &fixture.target,
+            "node.packages.list",
+            json!({"pageSize":"100"}),
+        )
+        .await
+    else {
+        panic!("Expected installed packages");
+    };
+    installed
+}
+
+async fn has_builtin_action(fixture: &Fixture) -> bool {
     let QueryResult::Catalog(page) = fixture
         .query(
             &fixture.client,
@@ -147,23 +296,17 @@ async fn native_node_dynamic_protocol_learning_loads_bundled_action_from_empty_p
     else {
         panic!("Expected the Host action catalog");
     };
-    assert!(
-        page.items
-            .iter()
-            .any(|item| item.action_id.as_str() == BUILTIN_ACTION),
-        "Bundled protocol learning action is missing from the catalog"
-    );
-    verify_report(
-        &fixture,
-        BUILTIN_ACTION,
-        "swb.builtin.protocol-learning",
-        &digest,
-    )
-    .await;
-    let _profile = fixture.finish().await;
+    page.items
+        .iter()
+        .any(|item| item.action_id.as_str() == BUILTIN_ACTION)
 }
 
-async fn verify_report(fixture: &Fixture, action: &str, package_id: &str, digest: &Digest) {
+async fn verify_report(
+    fixture: &Fixture,
+    action: &str,
+    package_id: &str,
+    digest: &Digest,
+) -> Operation {
     let samples: Vec<_> = (1..=6_u8)
         .map(|size| {
             let mut frame = vec![0xa5, size, 0x10 + (size % 2) * 0x10, 0x80 + size];
@@ -216,4 +359,5 @@ async fn verify_report(fixture: &Fixture, action: &str, package_id: &str, digest
     eprintln!(
         "protocol_learning action={action} archive={digest} distinct=6 length_adjustment=6 checksum_tail_offset=1 drafts=6",
     );
+    settled
 }

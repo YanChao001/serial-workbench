@@ -1,4 +1,4 @@
-//! 首方信任以 Host 内嵌的完整归档为范围。
+//! 首方信任固定到 Host 登记的完整归档。
 use super::{
     InstalledNodePackage, NodePackageLimits, NodePackageSource, VerifiedNodePackage, failure,
     verify_node_package,
@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serial_workbench_core::{
     Digest, HostResult, Id, NodePackageId, NodeSourceApproveParams, VerifiedNodePackageSource,
 };
+use sha2::{Digest as _, Sha256};
 use std::sync::{OnceLock, atomic::AtomicBool};
 
 const FRAMING_ARCHIVE: &[u8] = include_bytes!("../../resources/node-packages/framing.zip");
@@ -138,10 +139,8 @@ const UART_WAVEFORM_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/uart-waveform.zip");
 const UART_WAVEFORM_DESCRIPTOR: &str =
     include_str!("../../resources/node-packages/uart-waveform.json");
-const LEARNING_ARCHIVE: &[u8] =
-    include_bytes!("../../resources/node-packages/protocol-learning.zip");
-const LEARNING_DESCRIPTOR: &str =
-    include_str!("../../resources/node-packages/protocol-learning.json");
+const LEGACY_LEARNING_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/protocol-learning-0.1.0.json");
 const FILE_PROTOCOL_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/file-protocol.zip");
 const FILE_PROTOCOL_DESCRIPTOR: &str =
@@ -205,27 +204,10 @@ impl ProductPackage {
         &self.descriptor.id
     }
 
-    fn matches_source(&self, receipt: &VerifiedNodePackageSource) -> bool {
-        let approval = &self.descriptor.source_approval;
-        receipt.source == approval.source
-            && receipt.key_id == approval.key_id
-            && receipt.public_key_sha256 == approval.public_key_sha256
-    }
-
-    fn matches_installation(&self, package: &InstalledNodePackage) -> bool {
-        package.activation_authority.is_none()
-            && self.id() == &package.manifest.id
-            && self.descriptor.archive_sha256 == package.archive_sha256
-            && package
-                .verified_source
-                .as_ref()
-                .is_some_and(|source| self.matches_source(source))
-    }
-
     pub(super) fn replaces(&self, package: &InstalledNodePackage) -> bool {
         self.descriptor.archive_sha256 != package.archive_sha256
             && previous_packages().iter().any(|previous| {
-                self.marker == previous.marker && previous.matches_installation(package)
+                self.marker == previous.marker && previous.descriptor.matches_installation(package)
             })
     }
 
@@ -234,7 +216,27 @@ impl ProductPackage {
         limits: &NodePackageLimits,
         cancel: &AtomicBool,
     ) -> HostResult<VerifiedNodePackage> {
-        self.verify_bytes(self.archive.to_vec(), limits, cancel)
+        self.descriptor
+            .verify_bytes(self.archive.to_vec(), limits, cancel)
+    }
+}
+
+impl SignedDescriptor {
+    fn matches_source(&self, receipt: &VerifiedNodePackageSource) -> bool {
+        let approval = &self.source_approval;
+        receipt.source == approval.source
+            && receipt.key_id == approval.key_id
+            && receipt.public_key_sha256 == approval.public_key_sha256
+    }
+
+    fn matches_installation(&self, package: &InstalledNodePackage) -> bool {
+        package.activation_authority.is_none()
+            && self.id == package.manifest.id
+            && self.archive_sha256 == package.archive_sha256
+            && package
+                .verified_source
+                .as_ref()
+                .is_some_and(|source| self.matches_source(source))
     }
 
     fn verify_bytes(
@@ -243,7 +245,7 @@ impl ProductPackage {
         limits: &NodePackageLimits,
         cancel: &AtomicBool,
     ) -> HostResult<VerifiedNodePackage> {
-        let approval = &self.descriptor.source_approval;
+        let approval = &self.source_approval;
         let package = verify_node_package(
             bytes,
             NodePackageSource::Trusted {
@@ -254,8 +256,8 @@ impl ProductPackage {
             limits,
             cancel,
         )?;
-        if &package.manifest().id != self.id()
-            || package.archive_sha256() != &self.descriptor.archive_sha256
+        if package.manifest().id != self.id
+            || package.archive_sha256() != &self.archive_sha256
             || !package
                 .verified_source()
                 .is_some_and(|source| self.matches_source(source))
@@ -267,7 +269,7 @@ impl ProductPackage {
 }
 
 pub(super) fn packages() -> &'static [ProductPackage] {
-    static PACKAGES: OnceLock<[ProductPackage; 13]> = OnceLock::new();
+    static PACKAGES: OnceLock<[ProductPackage; 12]> = OnceLock::new();
     PACKAGES.get_or_init(|| {
         [
             ProductPackage::new(
@@ -292,11 +294,6 @@ pub(super) fn packages() -> &'static [ProductPackage] {
                 UART_WAVEFORM_DESCRIPTOR,
                 UART_WAVEFORM_ARCHIVE,
                 "node-packages:bundled-uart-waveform",
-            ),
-            ProductPackage::new(
-                LEARNING_DESCRIPTOR,
-                LEARNING_ARCHIVE,
-                "node-packages:bundled-protocol-learning",
             ),
             ProductPackage::new(
                 FILE_PROTOCOL_DESCRIPTOR,
@@ -544,6 +541,20 @@ fn trusted_packages() -> impl Iterator<Item = &'static ProductPackage> {
     packages().iter().chain(previous_packages())
 }
 
+fn legacy_learning_descriptor() -> &'static SignedDescriptor {
+    static DESCRIPTOR: OnceLock<SignedDescriptor> = OnceLock::new();
+    DESCRIPTOR.get_or_init(|| {
+        serde_json::from_str(LEGACY_LEARNING_DESCRIPTOR)
+            .expect("legacy protocol learning descriptor")
+    })
+}
+
+fn trusted_descriptors() -> impl Iterator<Item = &'static SignedDescriptor> {
+    trusted_packages()
+        .map(|package| &package.descriptor)
+        .chain(std::iter::once(legacy_learning_descriptor()))
+}
+
 pub(super) fn is_product_source(source: &Id) -> bool {
     source.as_str() == PRODUCT_SOURCE
 }
@@ -556,7 +567,7 @@ pub(super) fn require_external_source(source: &Id) -> HostResult<()> {
 }
 
 pub(super) fn require_current(receipt: &VerifiedNodePackageSource) -> HostResult<()> {
-    if !trusted_packages().any(|package| package.matches_source(receipt)) {
+    if !trusted_descriptors().any(|descriptor| descriptor.matches_source(receipt)) {
         return Err(failure("PERMISSION_DENIED", "productSourceKey"));
     }
     Ok(())
@@ -570,7 +581,7 @@ pub(super) fn has_retired_product_source(package: &InstalledNodePackage) -> bool
 }
 
 pub(super) fn has_product_origin(package: &InstalledNodePackage) -> bool {
-    trusted_packages().any(|bundle| bundle.matches_installation(package))
+    trusted_descriptors().any(|descriptor| descriptor.matches_installation(package))
 }
 
 pub(super) fn verify(
@@ -578,10 +589,15 @@ pub(super) fn verify(
     limits: &NodePackageLimits,
     cancel: &AtomicBool,
 ) -> HostResult<VerifiedNodePackage> {
-    let bundle = trusted_packages()
-        .find(|bundle| bundle.archive == bytes.as_slice())
-        .ok_or_else(|| failure("PERMISSION_DENIED", "productArchiveMismatch"))?;
-    bundle.verify_bytes(bytes, limits, cancel)
+    if let Some(bundle) = trusted_packages().find(|bundle| bundle.archive == bytes.as_slice()) {
+        return bundle.descriptor.verify_bytes(bytes, limits, cancel);
+    }
+    // 退出预置后只校验 profile 中已有的确切归档。
+    let descriptor = legacy_learning_descriptor();
+    if format!("{:x}", Sha256::digest(&bytes)) == descriptor.archive_sha256.as_str() {
+        return descriptor.verify_bytes(bytes, limits, cancel);
+    }
+    Err(failure("PERMISSION_DENIED", "productArchiveMismatch"))
 }
 
 #[cfg(test)]
@@ -778,6 +794,31 @@ mod tests {
         assert!(!replacement.enabled);
         assert_eq!(replacement.execution_trust, None);
         assert_eq!(replacement.activation_authority, None);
+    }
+
+    #[test]
+    fn authenticates_only_the_exact_retired_learning_archive() {
+        let limits = NodePackageLimits::default();
+        let cancel = AtomicBool::new(false);
+        let original =
+            include_bytes!("../../tests/node_packages/retired-protocol-learning-0.1.0.zip");
+        let descriptor = legacy_learning_descriptor();
+        let verified = verify(original.to_vec(), &limits, &cancel).unwrap();
+        assert_eq!(verified.archive_sha256(), &descriptor.archive_sha256);
+        let receipt = verified.verified_source().unwrap();
+        require_current(receipt).unwrap();
+        assert!(
+            packages()
+                .iter()
+                .all(|package| package.id() != &descriptor.id)
+        );
+
+        let mut modified = original.to_vec();
+        modified.push(0);
+        assert_eq!(
+            verify(modified, &limits, &cancel).err().unwrap().code,
+            "PERMISSION_DENIED"
+        );
     }
 
     #[test]

@@ -6,8 +6,6 @@ use tokio::{
     time::timeout,
 };
 
-const PACKAGE: &str = "swb.builtin.protocol-learning";
-const ACTION: &str = "swb.builtin.protocol-learning.infer";
 const MARKET_PACKAGE: &str = "swb.market.protocol-learning";
 const MARKET_ACTION: &str = "swb.market.protocol-learning.infer";
 const CHUNKS: &[&[u8]] = &[
@@ -154,22 +152,13 @@ async fn check(host: &Fixture, output: &Path) {
             },
         )
         .unwrap();
-    let (package_id, action, digest) = if let Some(market_archive) =
+    let archive = PathBuf::from(
         std::env::var_os("SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING")
-    {
-        (
-            MARKET_PACKAGE,
-            MARKET_ACTION,
-            install_market_learning(host, Path::new(&market_archive)).await,
-        )
-    } else {
-        let descriptor: Value = serde_json::from_str(include_str!(
-            "../../resources/node-packages/protocol-learning.json"
-        ))
-        .unwrap();
-        let digest = Digest::try_from(descriptor["archiveSha256"].as_str().unwrap()).unwrap();
-        (PACKAGE, ACTION, digest)
-    };
+            .expect("Signed market protocol learning archive"),
+    );
+    let digest = install_market_learning(host, &archive).await;
+    let package_id = MARKET_PACKAGE;
+    let action = MARKET_ACTION;
     timeout(WAIT, async {
         loop {
             let request = host.query(

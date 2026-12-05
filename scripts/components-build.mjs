@@ -18,7 +18,6 @@ import udp from "../crates/host/resources/node-packages/udp.json" with { type: "
 import websocket from "../crates/host/resources/node-packages/websocket.json" with { type: "json" };
 import protocolFields from "../crates/host/resources/node-packages/protocol-fields.json" with { type: "json" };
 import uartWaveform from "../crates/host/resources/node-packages/uart-waveform.json" with { type: "json" };
-import protocolLearning from "../crates/host/resources/node-packages/protocol-learning.json" with { type: "json" };
 import fileProtocol from "../crates/host/resources/node-packages/file-protocol.json" with { type: "json" };
 import hostCatalog from "../packages/contracts/src/generated/catalog.json" with { type: "json" };
 import { fileSha256 } from "./artifact-lib.mjs";
@@ -127,7 +126,6 @@ export function inspectComponents(plan, outputDir) {
         udp,
         websocket,
         uartWaveform,
-        protocolLearning,
         fileProtocol,
       ].map(({ id, version, archiveSha256 }) => ({
         id,

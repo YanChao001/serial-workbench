@@ -2478,7 +2478,8 @@ export const zhCN = {
   "workbench.framing.limit": "最大帧长度（字节）",
   "workbench.framing.scan": "扫描帧",
   "workbench.learning.title": "协议学习模式",
-  "workbench.learning.unavailable": "启用协议学习包后可分析采样帧。",
+  "workbench.learning.unavailable":
+    "在此 Host 的插件市场安装并启用串口协议学习，即可分析采样帧。",
   "workbench.learning.noFrames": "扫描抓包选区后可选择完整帧。",
   "workbench.learning.samples": "抓包样本",
   "workbench.learning.sampleRange": "帧 {index} · 字节 [{start}, {end})",

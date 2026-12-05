@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import Ajv from "ajv";
-import { buildSync } from "esbuild";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import { checksumBytes } from "../packages/plugin-sdk/src/wire-checksum.ts";
 import { compileProtocolFields } from "../packages/plugin-sdk/examples/reference-framing/protocol-fields.ts";
@@ -15,7 +13,6 @@ import {
   register,
 } from "../packages/plugin-sdk/examples/reference-protocol-learning/main.ts";
 import manifest from "../packages/plugin-sdk/examples/reference-protocol-learning/manifest.json" with { type: "json" };
-import { register as registerBuiltin } from "../packages/plugin-sdk/examples/reference-protocol-learning/builtin.ts";
 
 const signal = () => new AbortController().signal;
 
@@ -45,54 +42,29 @@ const frames = [
   wrappedFrame(15, 0x20, 2, 152),
 ];
 
-test("the embedded archive locks the rebuilt product entry and uses its own identity", () => {
+test("pins the old installation fixture without rebuilding a released archive", () => {
   const root = new URL("../", import.meta.url);
-  const base = "crates/host/resources/node-packages/protocol-learning";
-  const read = (suffix) => readFileSync(new URL(base + suffix, root));
-  const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
-  const descriptor = JSON.parse(read(".json"));
-  assert.equal(descriptor.id, "swb.builtin.protocol-learning");
-  assert.equal(descriptor.version, manifest.version);
-  assert.equal(descriptor.sourceApproval.source, "swb.product");
-  assert.equal(descriptor.archiveSha256, hash(read(".zip")));
-  const { outputFiles } = buildSync({
-    absWorkingDir: fileURLToPath(root),
-    entryPoints: [
-      "packages/plugin-sdk/examples/reference-protocol-learning/builtin.ts",
-    ],
-    bundle: true,
-    write: false,
-    platform: "node",
-    format: "esm",
-    target: "node26",
-    charset: "utf8",
-    legalComments: "none",
-  });
-  assert.equal(outputFiles.length, 1);
-  assert.equal(descriptor.compiledModuleSha256, hash(outputFiles[0].contents));
-  const handlers = new Map();
-  registerBuiltin({
-    actions: { register: (id, handler) => handlers.set(id, handler) },
-  });
-  assert.deepEqual(
-    [...handlers.keys()],
-    ["swb.builtin.protocol-learning.infer"],
-  );
-  assert.deepEqual(
-    handlers
-      .values()
-      .next()
-      .value(
-        {
-          params: {
-            samples: frames.map((bytes) =>
-              Buffer.from(bytes).toString("base64"),
-            ),
-          },
-        },
-        { signal: signal() },
+  const descriptor = JSON.parse(
+    readFileSync(
+      new URL(
+        "crates/host/resources/node-packages/previous/protocol-learning-0.1.0.json",
+        root,
       ),
-    inferProtocol(frames, signal()),
+      "utf8",
+    ),
+  );
+  const fixture = readFileSync(
+    new URL(
+      "crates/host/tests/node_packages/retired-protocol-learning-0.1.0.zip",
+      root,
+    ),
+  );
+  assert.equal(descriptor.id, "swb.builtin.protocol-learning");
+  assert.equal(descriptor.version, "0.1.0");
+  assert.equal(descriptor.sourceApproval.source, "swb.product");
+  assert.equal(
+    descriptor.archiveSha256,
+    createHash("sha256").update(fixture).digest("hex"),
   );
 });
 

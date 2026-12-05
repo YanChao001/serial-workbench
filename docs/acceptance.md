@@ -1604,7 +1604,9 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 pnpm test:ui e2e/browser/protocol-learning.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
 ```
 
-参考与首方编译入口分别是 `.cache/plugin-sdk/examples/reference-protocol-learning/main.mjs` 和同目录下的 `builtin.mjs`。签发器 `sign_reference_protocol_learning` 与 `sign_builtin_protocol_learning` 接受对应编译入口、32 字节种子文件、新 ZIP、来源 ID 和密钥 ID。首方使用 `swb.product` 及版本专用密钥 ID，归档 SHA-256 和编译入口 SHA-256 见[首方描述符](../crates/host/resources/node-packages/protocol-learning.json)。发行组件清单登记相同归档摘要。运行 Host 用例前准备 `SWB_NODE_RUNTIME_TEST_ROOT`。可将 `SWB_TEST_SIGNED_PROTOCOL_LEARNING` 指向测试来源签发的参考归档。
+参考编译入口是 `.cache/plugin-sdk/examples/reference-protocol-learning/main.mjs`。签发器 `sign_reference_protocol_learning` 接受编译入口、32 字节种子文件、新 ZIP、来源 ID 和密钥 ID。运行 Host 用例前准备 `SWB_NODE_RUNTIME_TEST_ROOT`。可将 `SWB_TEST_SIGNED_PROTOCOL_LEARNING` 指向测试来源签发的参考归档。
+
+产品组件清单和全新 profile 均不包含协议学习包。升级旧 profile 时，Host 按[旧首方签名记录](../crates/host/resources/node-packages/previous/protocol-learning-0.1.0.json)复核已安装归档。Windows x64 重启验收覆盖空 profile 不预置、原启用副本重新运行、停用后重启不登记动作、卸载后重启不重装，以及仍有当前权限的客户端读取旧报告。完整签名归档只保留为[迁移测试夹具](../crates/host/tests/node_packages/retired-protocol-learning-0.1.0.zip)。修改该归档的验证被拒绝。
 
 独立市场入口为同目录的 `market.mjs`。签发器 `sign_market_protocol_learning` 复用参考清单的输入、输出、权限及许可，使用独立市场包 ID 与动作 ID。参数与参考签发器相同。可把输出归档交给既有[目录候选整理](./development.md#宿主市场来源)。本地验收使用独立测试发布者，先核对未认可来源时零下载，再认可来源、按目录与归档摘要安装。首次安装需另行确认执行信任并启用。
 
@@ -1613,9 +1615,9 @@ cargo run --locked -p serial-workbench-host --example sign_market_protocol_learn
 cargo test --locked -p serial-workbench-host --features marketplace-e2e --test marketplace_https market_https_installs_signed_protocol_learning_by_catalog_digest -- --ignored --test-threads=1 --nocapture
 ```
 
-通过 `SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING` 将同一测试签名 ZIP 交给 HTTPS、Host 与真实配对回放专项。Windows 本机可通过 `SWB_TEST_OPENSSL` 指定 OpenSSL 3 的绝对路径。市场包的原生保存、其他适用平台、既有安装和新 profile 的预置迁移待验。公开目录分发按发行环境另行取证。
+通过 `SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING` 将同一测试签名 ZIP 交给 HTTPS、Host 与真实配对回放专项。Windows 本机可通过 `SWB_TEST_OPENSSL` 指定 OpenSSL 3 的绝对路径。市场包的原生保存和其他适用平台待验。公开目录分发按发行环境另行取证。
 
-Windows 固定 Node 的 17 项通过，覆盖两字节长度、枚举证据、回绕序号、尾部 CRC、有冲突的校验假设、去重、取消、草案编译、首方入口复建摘要和发行清单。另用打包入口执行 16 帧、每帧 4096 字节的边界语料。两项签名 Host 用例通过。首方从空配置等待动作目录发布，动作依赖摘要为 `977121871300f76a13ea53afbbaf2d051e18b56bd675158c2eade7ee49de433b`。参考包经来源验证、执行信任和启用，动作依赖摘要为 `6bfbf74da9a6d23eb0ed2bd7b289842b63f2f1538b48f63f1f20523246ea41bf`。两条路径均核对六个独立样本、长度调整量 6、距帧尾 1 字节的 SUM 位置及六份草案。 [签名 Host 用例](../crates/host/tests/client_parity/protocol_learning.rs)
+早期 Windows 固定 Node 的 17 项通过，覆盖两字节长度、枚举证据、回绕序号、尾部 CRC、有冲突的校验假设、去重、取消、草案编译、当时的首方入口复建摘要和发行清单。迁移后重新运行 17 项测试，核对退役归档摘要及当前产品组件清单。另用打包入口执行 16 帧、每帧 4096 字节的边界语料。早期两项签名 Host 用例通过。当时的首方包从空配置等待动作目录发布，动作依赖摘要为 `977121871300f76a13ea53afbbaf2d051e18b56bd675158c2eade7ee49de433b`。参考包经来源验证、执行信任和启用，动作依赖摘要为 `6bfbf74da9a6d23eb0ed2bd7b289842b63f2f1538b48f63f1f20523246ea41bf`。两条路径均核对六个独立样本、长度调整量 6、距帧尾 1 字节的 SUM 位置及六份草案。 [签名 Host 用例](../crates/host/tests/client_parity/protocol_learning.rs)
 
 48 项定向 Vitest 和 13 项无头 Chromium 通过。覆盖跨 RX 事件和超过 JavaScript 安全整数的源偏移、回执内容校验、换选区后的晚回执、取消保存后继续编辑、提交前拒权、回执读前权限变化及在途撤权。实时学习的 Chromium 场景覆盖 420 px 中文窄窗中市场动作优先、1240 px 英文宽窗中旧首方优先，以及草案保存和原文回指。参考动作仍由回放场景核对。
 
@@ -1628,7 +1630,7 @@ pnpm build:web
 cargo test --locked -p serial-workbench-host --test capture_api_host paired_browser_learns_from_a_sealed_replay_with_the_signed_host -- --ignored --test-threads=1 --nocapture
 ```
 
-Host 录制 Virtual Echo 的四条 RX 事件并封存，首帧跨前两条事件。配对 Chromium 从「活动」定位回放，读取归档并分析用户勾选的 3、4、5 字节帧。核对浏览器动作地址与样本、Host 操作所依赖的首方归档、已验证分析文件摘要、回指原文和编辑后的下载字节。撤销录制读取授权后检查归档内容和分析入口收回。用例输出 Host 与浏览器两份收据、字段定义及原文与证据截图。 [配对 Host 用例](../crates/host/tests/support/protocol_learning_browser.rs)
+Host 装入 `SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING` 指定的签名市场包，录制 Virtual Echo 的四条 RX 事件并封存，首帧跨前两条事件。配对 Chromium 从「活动」定位回放，读取归档并分析用户勾选的 3、4、5 字节帧。核对浏览器动作地址与样本、Host 操作所依赖的市场归档、已验证分析文件摘要、回指原文和编辑后的下载字节。撤销录制读取授权后检查归档内容和分析入口收回。用例输出 Host 与浏览器两份收据、字段定义及原文与证据截图。 [配对 Host 用例](../crates/host/tests/support/protocol_learning_browser.rs)
 
 独立市场包首轮在 Windows x64 通过。隔离 HTTPS 目录中，来源未认可时零下载，认可后唯一一次下载对应 ZIP SHA-256 `26c751aa2e92c8422ef430145195780136999e2d52293afa853778186b42f3d9`。同一 ZIP 在固定 Node 的 Host 中核对六个独立样本、长度调整量 6、校验位置及六份草案。在真实配对浏览器选取封存回放时，Host 回执记录市场动作和相同 ZIP 摘要。原文回指选中 `01`。撤销来源权限后，同请求重查、操作回执与文件读取按各自场景拒权，持久输入省略样本正文。Host 和浏览器的市场回放收据位于 `.cache/protocol-learning/market-first/paired-market-authorized/`。报告 SHA-256 为 `94a65d047d942fd71d0cb302cde5f0b32e0469b1729fe1b6a03b7dd43ac3ae07`，编辑后下载的草案 SHA-256 为 `504bab1c30e7f07df943e3e8a5ed2fbab6489fd5d5b607f649a7778826565363`。
 

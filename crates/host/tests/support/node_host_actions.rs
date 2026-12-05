@@ -259,6 +259,20 @@ impl Fixture {
         opener: Option<serial_workbench_host::device::TransportOpener>,
         provision_bundled: bool,
     ) -> Self {
+        let dir = support::Profile::isolated(if opener.is_some() {
+            "host-node-backend-public-"
+        } else {
+            "host-windows-bundled-transport-"
+        });
+        Self::connect_with_profile(permissions, opener, provision_bundled, dir).await
+    }
+
+    pub(crate) async fn connect_with_profile(
+        permissions: Vec<String>,
+        opener: Option<serial_workbench_host::device::TransportOpener>,
+        provision_bundled: bool,
+        dir: support::Profile,
+    ) -> Self {
         let runtime = tokio::task::spawn_blocking(|| {
             verify_node_runtime(
                 std::path::Path::new(&std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap()),
@@ -269,11 +283,6 @@ impl Fixture {
         })
         .await
         .unwrap();
-        let dir = support::Profile::isolated(if opener.is_some() {
-            "host-node-backend-public-"
-        } else {
-            "host-windows-bundled-transport-"
-        });
         let bundled = if provision_bundled {
             let server = HostServer::bind(dir.path()).await.unwrap();
             let store = server.store();
@@ -383,7 +392,7 @@ impl Fixture {
         );
         // 就绪探针只读，允许目录在首启注册过程中切换版本。
         tokio::time::timeout(Duration::from_secs(30), async {
-            for package in packages {
+            for package in packages.iter().filter(|package| package.enabled) {
                 let id = &package.manifest.id;
                 loop {
                     let query = self.query_call(
