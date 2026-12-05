@@ -602,6 +602,7 @@ try {
             chart ||
             firmware ||
             recordingAcceptance ||
+            fileTransfer ||
             marketplace ||
             browserTakeover ||
             lan ||

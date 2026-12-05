@@ -108,6 +108,10 @@ test("file transfer milestones run actual Host and native desktop checks on the 
     /assert\.equal\(receipt\.candidate, process\.env\.GITHUB_SHA\)/,
   );
   assert.match(
+    read("e2e/macos-file-picker.swift"),
+    /case "file-transfer":\s+selection = \(\["Open", "Save", "Cancel"\], "STARTER_E2E_FILE_TRANSFER_DIR"\)/,
+  );
+  assert.match(
     job("quality-gate"),
     /inputs\.file_transfer_e2e && !inputs\.desktop_e2e/,
   );
