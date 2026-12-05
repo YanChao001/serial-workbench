@@ -173,8 +173,8 @@ jobs:
     if: ${{ !cancelled() && !inputs.native_preflight && !inputs.runtime_preflight }}
     name: Rust 校验（${{ matrix.platform }}）
     runs-on: ${{ matrix.platform }}
-    # 冷缓存的 Intel WSS 候选在 90 分钟内通过运行时回归，后续恢复场景仍需余量。
-    timeout-minutes: ${{ matrix.platform == 'macos-15-intel' && (inputs.device_tls_e2e && 105 || 90) || 60 }}
+    # Intel 冷缓存的 WSS 与市场里程碑需留出原生运行时和收发恢复的完整验收时间。
+    timeout-minutes: ${{ matrix.platform == 'macos-15-intel' && ((inputs.device_tls_e2e || inputs.marketplace_e2e) && 105 || 90) || 60 }}
     env:
       # 无 GUI 的契约与功能检查不需要调试符号，减小链接与缓存开销。
       # 桌面 E2E 保留其调试信息，失败时仍可读取原生线程栈。

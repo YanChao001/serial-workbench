@@ -23,6 +23,10 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
   const rust = job("rust");
   assert.match(
     rust,
+    /timeout-minutes: \$\{\{ matrix\.platform == 'macos-15-intel' && \(\(inputs\.device_tls_e2e \|\| inputs\.marketplace_e2e\) && 105 \|\| 90\) \|\| 60 \}\}/,
+  );
+  assert.match(
+    rust,
     /if: inputs\.marketplace_e2e\n\s+id: marketplace[\s\S]+?SWB_MARKETPLACE_TARGET: \$\{\{ matrix\.target \}\}[\s\S]+?git submodule update --init -- marketplace[\s\S]+?node scripts\/ci-marketplace\.mjs/,
   );
   assert.match(
