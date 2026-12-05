@@ -19,6 +19,7 @@ export function parseE2EOptions(args) {
     "replay-transmit": ["replay-transmit"],
     "replay-readonly": ["replay-readonly"],
     "session-crash": ["session-crash"],
+    "file-transfer": ["file-transfer"],
     "device-tls": ["device-tls"],
     marketplace: ["marketplace"],
     "send-preprocess": ["send-preprocess"],
@@ -43,7 +44,7 @@ export function parseE2EOptions(args) {
     )
   )
     throw new Error(
-      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --replay-transmit | --replay-readonly | --session-crash | --device-tls | --marketplace | --send-preprocess | --protocol-learning | --lan].",
+      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --replay-transmit | --replay-readonly | --session-crash | --file-transfer | --device-tls | --marketplace | --send-preprocess | --protocol-learning | --lan].",
     );
   if (!args.includes("--interactive"))
     throw new Error(
@@ -62,6 +63,7 @@ export function parseE2EOptions(args) {
           mode === "replay-transmit" ||
           mode === "replay-readonly" ||
           mode === "session-crash" ||
+          mode === "file-transfer" ||
           mode === "device-tls" ||
           mode === "marketplace" ||
           mode === "send-preprocess" ||

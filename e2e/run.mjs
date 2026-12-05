@@ -109,6 +109,7 @@ try {
   const replayTransmit = phases.includes("replay-transmit");
   const replayReadonly = phases.includes("replay-readonly");
   const sessionCrash = phases.includes("session-crash");
+  const fileTransfer = phases.includes("file-transfer");
   const deviceTls = phases.includes("device-tls");
   const protocolLearning = phases.includes("protocol-learning");
   const marketplace =
@@ -119,7 +120,7 @@ try {
   const recordingAcceptance =
     offlineFixture || recordedPeer || replayTransmit || replayReadonly;
   const nativePickerAcceptance =
-    recordingAcceptance || deviceTls || protocolLearning;
+    recordingAcceptance || fileTransfer || deviceTls || protocolLearning;
   if (deviceTls) {
     const output = process.env.SWB_E2E_DEVICE_TLS_OUTPUT;
     if (
@@ -212,7 +213,7 @@ try {
     throw new Error("Missing the compiled macOS picker helper from this run.");
   if (nativePickerAcceptance && !(nativePickers || gtkPickers || macPickers))
     throw new Error(
-      `${deviceTls ? "System WSS" : protocolLearning ? "Protocol learning" : offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
+      `${deviceTls ? "System WSS" : protocolLearning ? "Protocol learning" : fileTransfer ? "File transfer" : offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
     );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (
@@ -299,7 +300,7 @@ try {
     prepareFirmwareFixtures(root, dataRoot, artifacts, receipt);
     suiteEnv.SWB_FIRMWARE_E2E = "1";
   }
-  if (recordingAcceptance)
+  if (recordingAcceptance || fileTransfer)
     artifacts = mkdtempSync(join(artifacts, `${phases[0]}-`));
   if (gtkPickers) {
     // Only this owned desktop has bookmarks for the two acceptance directories.
@@ -548,6 +549,7 @@ try {
     if (replayTransmit) env.STARTER_E2E_REPLAY_TRANSMIT_DIR = artifacts;
     if (replayReadonly) env.STARTER_E2E_REPLAY_READONLY_DIR = artifacts;
     if (sessionCrash) env.STARTER_E2E_SESSION_CRASH_DIR = artifacts;
+    if (fileTransfer) env.STARTER_E2E_FILE_TRANSFER_DIR = artifacts;
     if (deviceTls) env.STARTER_E2E_DEVICE_TLS_DIR = artifacts;
     if (marketplace) env.STARTER_E2E_MARKETPLACE_DIR = artifacts;
     if (browserTakeover || lan) {
