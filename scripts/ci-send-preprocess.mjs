@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { prepareSendPreprocessFixture } from "./send-preprocess-fixture.mjs";
+import { prepareSendPreprocessFixture } from "./signed-market-fixture.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const testName =

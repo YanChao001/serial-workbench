@@ -1615,7 +1615,9 @@ cargo run --locked -p serial-workbench-host --example sign_market_protocol_learn
 cargo test --locked -p serial-workbench-host --features marketplace-e2e --test marketplace_https market_https_installs_signed_protocol_learning_by_catalog_digest -- --ignored --test-threads=1 --nocapture
 ```
 
-通过 `SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING` 将同一测试签名 ZIP 交给 HTTPS、Host 与真实配对回放专项。Windows 本机可通过 `SWB_TEST_OPENSSL` 指定 OpenSSL 3 的绝对路径。市场包的原生保存和其他适用平台待验。公开目录分发按发行环境另行取证。
+通过 `SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING` 将同一测试签名 ZIP 交给 HTTPS、Host 与真实配对回放专项。Windows 本机可通过 `SWB_TEST_OPENSSL` 指定 OpenSSL 3 的绝对路径。市场包的原生保存和其他适用平台由市场里程碑验收。完整四目标 CI 使用 `desktop_e2e=true` 与 `marketplace_e2e=true`。公开目录分发按发行环境另行取证。
+
+隔离桌面从空 profile 查找市场包。认可发布者前安装入口禁用，认可后只下载一次，安装回执和启用运行时核对同一签名归档 SHA-256。Virtual Echo 依次回显 `A5 F1 03 7E`、`A5 F1 05 7E`、`A5 F1 08 7E` 三帧，工作台核对三个候选依据的固定头。草案字段改名后通过系统保存对话框取消，检查草案仍留在编辑器且目标文件未写入。再次保存后，目标文件按 UTF-8 逐字节匹配编辑器内容，三帧分析与保存期间没有新增 TX。原生收据登记候选、签名 ZIP 和草案摘要、系统对话框回焦及截图。四份 Host 收据覆盖空 profile、升级后停用和卸载、HTTPS 安装与签名推断。Windows 配套真实浏览器验证原文回指、草案及授权收回。
 
 早期 Windows 固定 Node 的 17 项通过，覆盖两字节长度、枚举证据、回绕序号、尾部 CRC、有冲突的校验假设、去重、取消、草案编译、当时的首方入口复建摘要和发行清单。迁移后重新运行 17 项测试，核对退役归档摘要及当前产品组件清单。另用打包入口执行 16 帧、每帧 4096 字节的边界语料。早期两项签名 Host 用例通过。当时的首方包从空配置等待动作目录发布，动作依赖摘要为 `977121871300f76a13ea53afbbaf2d051e18b56bd675158c2eade7ee49de433b`。参考包经来源验证、执行信任和启用，动作依赖摘要为 `6bfbf74da9a6d23eb0ed2bd7b289842b63f2f1538b48f63f1f20523246ea41bf`。两条路径均核对六个独立样本、长度调整量 6、距帧尾 1 字节的 SUM 位置及六份草案。 [签名 Host 用例](../crates/host/tests/client_parity/protocol_learning.rs)
 
