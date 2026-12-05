@@ -384,6 +384,8 @@ struct MacFilePicker {
             actions = ["Folder", "Cancel"]
         case "device-tls":
             actions = ["Open", "Save"]
+        case "protocol-learning":
+            actions = ["Save", "Cancel"]
         default:
             actions = []
         }
@@ -395,12 +397,16 @@ struct MacFilePicker {
               (["Save", "Replace"].contains(args[1])) == (args.count == 4) else {
             throw PickerError("Expected the suite phase, application PID, picker action and an absolute fixture path")
         }
-        if phase == "device-tls" {
+        if phase == "device-tls" || phase == "protocol-learning" {
+            let outputKey = phase == "device-tls"
+                ? "STARTER_E2E_DEVICE_TLS_DIR"
+                : "STARTER_E2E_MARKETPLACE_DIR"
             guard env["RUNNER_ENVIRONMENT"] == "github-hosted",
-                  let output = env["STARTER_E2E_DEVICE_TLS_DIR"], output.hasPrefix("/"),
-                  URL(fileURLWithPath: args[2]).standardizedFileURL.deletingLastPathComponent().path ==
+                  let output = env[outputKey], output.hasPrefix("/"),
+                  args[1] == "Cancel" ||
+                    URL(fileURLWithPath: args[2]).standardizedFileURL.deletingLastPathComponent().path ==
                     URL(fileURLWithPath: output).standardizedFileURL.path else {
-                throw PickerError("Native WSS picker paths must be inside the hosted suite output directory")
+                throw PickerError("Native picker paths must be inside the hosted suite output directory")
             }
         }
         var isDirectory: ObjCBool = false

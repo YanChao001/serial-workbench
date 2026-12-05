@@ -63,14 +63,14 @@ pub(crate) fn atomic_save(path: &Path, bytes: &[u8]) -> NativeResult<()> {
     Ok(())
 }
 
-/// 另存路径来自系统对话框；取消不写文件，写入使用同目录临时文件替换。
+/// 另存对话框归属发起窗口；取消不写文件，写入使用同目录临时文件替换。
 pub fn save_text_content(
-    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
     default_name: &str,
     content: &str,
     max_bytes: usize,
 ) -> NativeResult<Option<String>> {
-    save_text_content_with_picker(content, max_bytes, || pick_save_path(app, default_name))
+    save_text_content_with_picker(content, max_bytes, || pick_save_path(window, default_name))
 }
 
 pub(crate) fn save_text_content_with_picker(
@@ -86,14 +86,18 @@ pub(crate) fn save_text_content_with_picker(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-fn pick_save_path(app: &tauri::AppHandle, default_name: &str) -> NativeResult<Option<PathBuf>> {
+fn pick_save_path(
+    window: &tauri::WebviewWindow,
+    default_name: &str,
+) -> NativeResult<Option<PathBuf>> {
     bounded_text(default_name, 200, "File name")?;
     if default_name.contains(['/', '\\']) {
         return Err(invalid("Use a file name, not a path"));
     }
-    let Some(path) = app
+    let Some(path) = window
         .dialog()
         .file()
+        .set_parent(window)
         .set_file_name(default_name)
         .blocking_save_file()
     else {

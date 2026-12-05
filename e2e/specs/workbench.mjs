@@ -142,10 +142,11 @@ async function selectVirtual() {
     timeoutMsg: "The virtual:echo option did not receive keyboard focus",
   });
   await browser.keys(Key.Enter);
+  const value = choose.$("[data-slot='select-value']");
   await browser.waitUntil(
     async () =>
       (await choose.getAttribute("aria-expanded")) === "false" &&
-      (await choose.getText()).trim() === "virtual:echo",
+      (await value.getText()).trim() === "virtual:echo",
     { timeoutMsg: "The workbench did not select virtual:echo" },
   );
 }

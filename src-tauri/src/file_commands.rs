@@ -209,12 +209,12 @@ where
 #[tauri::command]
 #[specta::specta]
 pub async fn save_text_export(
-    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     name: String,
     content: String,
 ) -> NativeResult<Option<String>> {
     validate_export_name(&name)?;
-    blocking::run(move || file_access::save_text_content(&app, &name, &content, 8 * 1024 * 1024))
+    blocking::run(move || file_access::save_text_content(&window, &name, &content, 8 * 1024 * 1024))
         .await
 }
 
@@ -228,7 +228,6 @@ pub enum SampleProjectArtifact {
 #[tauri::command]
 #[specta::specta]
 pub async fn save_sample_project_artifact(
-    app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     artifact: SampleProjectArtifact,
 ) -> NativeResult<Option<String>> {
@@ -243,7 +242,7 @@ pub async fn save_sample_project_artifact(
             include_str!("../../resources/examples/workbench/SwbExample.ino"),
         ),
     };
-    blocking::run(move || file_access::save_text_content(&app, name, content, 64 * 1024)).await
+    blocking::run(move || file_access::save_text_content(&window, name, content, 64 * 1024)).await
 }
 
 pub(crate) fn validate_export_name(name: &str) -> NativeResult<()> {
