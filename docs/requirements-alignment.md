@@ -21,7 +21,7 @@
 
 ### 文档状态容易误读的条目
 
-- IO-18 已合入桌面文件拖放和配对浏览器相关路径。历史 Windows、macOS 和 Linux X11 的场景收据各自有效。历史 Linux X11 原生预检作业随后受主题及焦点场景阻塞，精确发行候选继续按专项核对。 [交付 PR #98](https://github.com/YanChao001/serial-workbench/pull/98) · [文件拖放专项](./acceptance.md#文件拖放发送io-18)
+- IO-18 已合入并通过四目标软件验收。四份隔离原生桌面收据核对真实系统文件拖放和命令槽，主线复验核对配对浏览器的实际交接。独立串口对端与正式发行候选继续按专项核对。 [交付 PR #98](https://github.com/YanChao001/serial-workbench/pull/98) · [文件拖放专项](./acceptance.md#文件拖放发送io-18)
 - IO-15 的通用处理和市场加密、压缩扩展已通过四目标软件验收。Windows COM5 短接回环验证实际收发及独立接收端恢复。独立物理串口对端和正式发行待验。 [发送前预处理](./acceptance.md#发送前预处理io-15) · [交付 PR #218](https://github.com/YanChao001/serial-workbench/pull/218)
 - UX-11 的程序目录数据模式仍未启动。UX-07 的通知与托盘、DISP-18 的结构化表格已有 Windows 软件切片，已进入验收。 [通知 PR #106](https://github.com/YanChao001/serial-workbench/pull/106) · [表格 PR #105](https://github.com/YanChao001/serial-workbench/pull/105)
 - AUTO-18 已有 Windows 受控交接证据。XFER-07 首版已合入，后续先验证同版宿主加载不同签名配方。DIAG-08 的离线 VCD／CSV 已有 Windows 验收，现场仪器采集按 FUT-09 单独验收。 [通用交接设计](./architecture.md#通用受控工具交接) · [离线 UART 专项](./acceptance.md#离线-uart-波形包diag-08)
@@ -126,7 +126,7 @@
 | `IO-15` 发送前预处理 | 通过 [#95](https://github.com/YanChao001/serial-workbench/pull/95) [#126](https://github.com/YanChao001/serial-workbench/pull/126) [#218](https://github.com/YanChao001/serial-workbench/pull/218) / 进行中 [#218](https://github.com/YanChao001/serial-workbench/pull/218) / 未启动 | 已有主要入口 | 通用处理、失败拦截和市场加密压缩扩展经四个 Host 与隔离原生桌面复验。COM5 实机回环已验，独立物理串口对端和正式发行待验。 | [send-preprocess.ts](../src/features/workbench/send-preprocess.ts) · [send-preprocess-settings.tsx](../src/features/workbench/send-preprocess-settings.tsx) |
 | `IO-16` 响应匹配与重试 | 通过 [#53](https://github.com/YanChao001/serial-workbench/pull/53) [#73](https://github.com/YanChao001/serial-workbench/pull/73) [#96](https://github.com/YanChao001/serial-workbench/pull/96) / 未启动 / 未启动 | 已有主要入口 | 通用匹配与重试和重连回执已入主线，软件通过已有专项收据。 | [session-transaction.ts](../packages/plugin-sdk/examples/reference-automation/session-transaction.ts) · [session-response.ts](../packages/plugin-sdk/examples/reference-automation/session-response.ts) · [command-sequence-tool.tsx](../src/features/workbench/command-sequence-tool.tsx) |
 | `IO-17` 多端口广播 | 通过 [#76](https://github.com/YanChao001/serial-workbench/pull/76) [#78](https://github.com/YanChao001/serial-workbench/pull/78) [#97](https://github.com/YanChao001/serial-workbench/pull/97) / 未启动 / 未启动 | 已有主要入口 | 逐目标回执、停止及 TX 仲裁在主线，软件通过已有配对证据。 | [broadcast-send.ts](../src/features/workbench/broadcast-send.ts) · [leases.rs](../crates/host/src/transmission/leases.rs) · [scheduler.rs](../crates/host/src/transmission/scheduler.rs) |
-| `IO-18` 拖拽发送 | 待补齐 [#75](https://github.com/YanChao001/serial-workbench/pull/75) [#78](https://github.com/YanChao001/serial-workbench/pull/78) / 未启动 / 未启动 | 已有主要入口 | 已合入桌面拖放与配对浏览器文件选择、HEX 预览及选区发送。Windows 本机及历史原生收据按实际覆盖使用。当前源的原生复验、实物和发行继续验收。 | [文件拖放专项](./acceptance.md#文件拖放发送io-18) · [PR #98](https://github.com/YanChao001/serial-workbench/pull/98) |
+| `IO-18` 拖拽发送 | 通过 [#75](https://github.com/YanChao001/serial-workbench/pull/75) [#78](https://github.com/YanChao001/serial-workbench/pull/78) [#98](https://github.com/YanChao001/serial-workbench/pull/98) / 未启动 / 未启动 | 软件通过 | 四个原生桌面和真实配对浏览器验证文件选择、HEX 预览、确认后发送及命令槽保存。独立串口对端与正式发行继续验收。 | [文件拖放专项](./acceptance.md#文件拖放发送io-18) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986) |
 
 ## 接收显示（DISP）
 
