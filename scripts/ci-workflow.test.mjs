@@ -290,7 +290,7 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
   );
   assert.match(
     preflight,
-    /session_crash: \$\{\{ inputs\.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs\.desktop_e2e && inputs\.device_tls_e2e \}\}/,
+    /session_crash: \$\{\{ inputs\.desktop_e2e && \(inputs\.native_preflight_target == 'x86_64-unknown-linux-gnu' \|\| \(inputs\.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs\.device_tls_e2e\)\) \}\}/,
   );
   assert.match(
     native,
