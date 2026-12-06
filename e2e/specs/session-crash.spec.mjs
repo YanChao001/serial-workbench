@@ -54,45 +54,73 @@ describe("Crash recovery on the real desktop", () => {
     const zh = locale.startsWith("zh");
     const recording = zh ? "录制" : "Recording";
     const tabName = `${recording} 1 · ${zh ? "只读" : "Read only"}`;
-    await click(byText("*[@role='tab']", tabName));
+    const recordingTab = byText("*[@role='tab']", tabName);
+    await recordingTab.waitForDisplayed();
+    if ((await recordingTab.getAttribute("aria-selected")) !== "true")
+      await click(recordingTab);
     const incomplete = zh ? "录制未完成" : "Recording incomplete";
-    await browser.waitUntil(
-      () =>
-        browser.execute(
-          ({ recording, incomplete }) => {
-            const visible = (element) =>
-              element.getClientRects().length > 0 &&
-              getComputedStyle(element).visibility === "visible";
-            const panel = document.querySelector(
-              `section[aria-label="${recording}"]`,
-            );
-            if (
-              !panel ||
-              !Array.from(panel.querySelectorAll("[role=status]")).some(
-                (status) =>
-                  status.textContent?.trim() === incomplete && visible(status),
-              )
-            )
-              return false;
-            const hex = Array.from(
-              panel.querySelectorAll("button[role=radio]"),
-            ).find(
-              (radio) =>
-                radio.textContent?.trim() === "HEX" &&
-                visible(radio) &&
-                !radio.disabled,
-            );
-            if (!hex) return false;
-            if (hex.getAttribute("aria-checked") !== "true") hex.click();
-            return true;
-          },
-          { recording, incomplete },
-        ),
-      {
+    const recordingName = JSON.stringify(recording);
+    const panelSelector = "section[aria-label=" + recordingName + "]";
+    const panelPath = "//section[@aria-label=" + recordingName + "]";
+    const hex = byText("button[@role='radio']", "HEX", panelPath);
+    try {
+      await browser.waitUntil(
+        async () =>
+          (await recordingTab.getAttribute("aria-selected")) === "true",
+        { timeoutMsg: "The interrupted recording tab was not selected" },
+      );
+      await byText("*[@role='status']", incomplete, panelPath).waitForDisplayed(
+        {
+          timeoutMsg:
+            "The recording did not reach the incomplete read-only state",
+        },
+      );
+      await hex.waitForEnabled({
         timeoutMsg:
-          "The incomplete read-only recording did not show its HEX control",
-      },
-    );
+          "The incomplete read-only recording did not enable its HEX control",
+      });
+    } catch (error) {
+      const ui = await browser.execute((selector) => {
+        const panel = document.querySelector(selector);
+        return {
+          language: document.documentElement.lang,
+          selectedTabs: Array.from(
+            document.querySelectorAll("[role=tab][aria-selected=true]"),
+            (tab) => tab.textContent?.trim(),
+          ),
+          panelPresent: Boolean(panel),
+          panelHeight: panel?.getBoundingClientRect().height,
+          statuses: Array.from(
+            panel?.querySelectorAll("[role=status], [role=alert]") ?? [],
+            (status) => status.textContent?.trim(),
+          ),
+        };
+      }, panelSelector);
+      const hostTail = await hostQuery(
+        "capture.tail",
+        "capture",
+        reference.id,
+        {
+          captureRef: reference,
+          maxRecords: "100",
+          maxBytes: "262144",
+        },
+      ).then(
+        (reply) => ({
+          kind: reply.kind,
+          state: reply.value?.state,
+          containerComplete: reply.value?.containerComplete,
+          recordCount: reply.value?.records?.length,
+        }),
+        (reason) => ({ error: String(reason) }),
+      );
+      writeFileSync(
+        join(artifacts, "crash-recording-ui-failure.json"),
+        JSON.stringify({ ui, hostTail }, null, 2) + "\n",
+      );
+      throw error;
+    }
+    if ((await hex.getAttribute("aria-checked")) !== "true") await click(hex);
     const expected = Buffer.from(seed.capture.rxBase64, "base64")
       .toString("hex")
       .toUpperCase();

@@ -235,21 +235,23 @@ async function exerciseDeviceFiles(peer) {
   const source = join(output, "device-source.bin");
   writeFileSync(source, upload, { flag: "wx" });
   const beforeSelection = peer.received();
-  const waitForPickerReady = () =>
+  const waitForPickerReady = (returningFocus = false) =>
     browser.waitUntil(
       async () =>
-        (await picker.isFocused()) &&
-        (await picker.getAttribute("aria-disabled")) !== "true",
+        (await picker.getAttribute("aria-disabled")) !== "true" &&
+        (!returningFocus || (await picker.isFocused())),
       {
-        timeoutMsg:
-          "The source picker did not regain focus and become available after closing",
+        timeoutMsg: returningFocus
+          ? "The source picker did not regain focus and become available after closing"
+          : "The source picker did not become available after reading the device file",
       },
     );
-  const cancel = await selectNativeFile(picker, "Cancel", "");
   await waitForPickerReady();
+  const cancel = await selectNativeFile(picker, "Cancel", "");
+  await waitForPickerReady(true);
   await control("Create device file").waitForEnabled({ reverse: true });
   const opened = await selectNativeFile(picker, "Open", source);
-  await waitForPickerReady();
+  await waitForPickerReady(true);
   await byText("*", "device-source.bin · 4 B", panel).waitForDisplayed();
   await confirmIdle(true);
   assert.equal(opened.owner, cancel.owner);
