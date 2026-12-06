@@ -12,6 +12,7 @@ const directoriesByPhase = {
   marketplace: process.env.STARTER_E2E_MARKETPLACE_DIR,
   "send-preprocess": process.env.STARTER_E2E_MARKETPLACE_DIR,
   "protocol-learning": process.env.STARTER_E2E_MARKETPLACE_DIR,
+  "device-files": process.env.STARTER_E2E_MARKETPLACE_DIR,
   "offline-fixture": process.env.STARTER_E2E_OFFLINE_FIXTURE_DIR,
   "terminal-automated": process.env.STARTER_E2E_TERMINAL_DIR,
   firmware: process.env.STARTER_E2E_FIRMWARE_DIR,
@@ -49,6 +50,7 @@ if (
     "marketplace",
     "send-preprocess",
     "protocol-learning",
+    "device-files",
     "browser-takeover",
     "wayland-global-send",
     "lan-owner",
@@ -98,6 +100,7 @@ export const config = {
       "marketplace",
       "send-preprocess",
       "protocol-learning",
+      "device-files",
     ].includes(phase)
       ? 240000
       : 90000,

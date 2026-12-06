@@ -112,15 +112,21 @@ try {
   const fileTransfer = phases.includes("file-transfer");
   const deviceTls = phases.includes("device-tls");
   const protocolLearning = phases.includes("protocol-learning");
+  const deviceFiles = phases.includes("device-files");
   const marketplace =
     phases.includes("marketplace") ||
     phases.includes("send-preprocess") ||
-    protocolLearning;
+    protocolLearning ||
+    deviceFiles;
   const marketplaceFixture = process.env.SWB_MARKETPLACE_FIXTURE_DIR;
   const recordingAcceptance =
     offlineFixture || recordedPeer || replayTransmit || replayReadonly;
   const nativePickerAcceptance =
-    recordingAcceptance || fileTransfer || deviceTls || protocolLearning;
+    recordingAcceptance ||
+    fileTransfer ||
+    deviceTls ||
+    protocolLearning ||
+    deviceFiles;
   if (deviceTls) {
     const output = process.env.SWB_E2E_DEVICE_TLS_OUTPUT;
     if (
@@ -213,7 +219,7 @@ try {
     throw new Error("Missing the compiled macOS picker helper from this run.");
   if (nativePickerAcceptance && !(nativePickers || gtkPickers || macPickers))
     throw new Error(
-      `${deviceTls ? "System WSS" : protocolLearning ? "Protocol learning" : fileTransfer ? "File transfer" : offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
+      `${deviceTls ? "System WSS" : protocolLearning ? "Protocol learning" : deviceFiles ? "Device files" : fileTransfer ? "File transfer" : offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
     );
   const picker = process.env.SWB_E2E_WINDOWS_PICKER_BIN;
   if (

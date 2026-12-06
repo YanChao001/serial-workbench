@@ -2012,6 +2012,8 @@ Windows 代码候选 `7b4ae8c9d4f2e088750188757ecdd93ef7462ee2` 采用隔离 Hos
 
 原生同键回归用 `cargo test --locked -p serial-workbench-host --lib native_node_h12_h13_child_tx_retries_and_ordering_preserve_actual_effect_counts -- --ignored --test-threads=1`。实际接纳回执丢失后同意图重取原操作，改变参数得到冲突。SDK 与 Host 的两条隔离父任务各取得三笔实际 TX，重放父动作没有新增写入。
 
+四目标里程碑使用 `device_files_e2e=true` 和 `desktop_e2e=true`。Host 专项先验证签名市场审批前后归档下载次数，再用同一归档执行文件操作并核对真实配对 Chromium 的操作 ID 和结果摘要。隔离原生桌面安装市场包并单独确认执行信任，从系统选择器取消或选定测试文件后复核归焦。独立 TCP 对端核对目录、二进制读取、实际上传字节、再次读回、逐路径确认删除及原文件保留。选源和删除确认期间对端保持零新增写入，系统选择器、Host 操作结果、摘要和对端记录保存在桌面 `device-files-desktop-receipt.json`。 [里程碑执行方式](./testing.md#持续集成)
+
 ### Windows esptool 单固件烧录（XFER-07）
 
 Windows 代码候选 `7c4adbecc11b202e4bb66263b31f3df06b11a912` 通过 4 项 esptool 定向测试、3 项独占端口交还回归、1 项本机 IPC 回归及 1,154 项生成契约测试。官方程序在 Host 管理的 Windows Job 内完成版本与帮助探测。模拟工具按实际进程输出和退出状态验证写入进度、校验、失败及取消。0.1.0 参考签名包的归档 SHA-256 为 `a0a6469470d211d06e399d89bb951a8732ea2fbc754921e8587e17b2f893f9a6`。本机收据和检查摘要见 `.cache/esptool/candidate-receipt.json`。工作台入口、真板及公开市场发行待验。 [交付 PR #144](https://github.com/YanChao001/serial-workbench/pull/144)

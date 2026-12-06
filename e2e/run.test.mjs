@@ -126,6 +126,11 @@ test("desktop runs require an explicit foreground choice, including reused build
     { skipBuild: true, withNodeRuntime: true, phases: ["protocol-learning"] },
   );
   assert.throws(() => parseE2EOptions(["--protocol-learning"]), /默认不启动/);
+  assert.deepEqual(
+    parseE2EOptions(["--interactive", "--skip-build", "--device-files"]),
+    { skipBuild: true, withNodeRuntime: true, phases: ["device-files"] },
+  );
+  assert.throws(() => parseE2EOptions(["--device-files"]), /默认不启动/);
   assert.throws(
     () => parseE2EOptions(["--interactive", "--device-tls", "--session-crash"]),
     /Usage/,
@@ -169,6 +174,7 @@ for (const args of [
   ["--replay-transmit"],
   ["--replay-readonly"],
   ["--file-transfer"],
+  ["--device-files"],
   ["--browser-takeover"],
   ["--wayland-global-send"],
   ["--lan"],

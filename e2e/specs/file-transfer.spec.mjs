@@ -19,32 +19,11 @@ import {
   selectNativeFile,
 } from "./native-file-picker.mjs";
 import { byText, click } from "./reference-plugin.mjs";
-import { openTool } from "./workbench.mjs";
+import { connectTcp, openTool, tcpProvider } from "./workbench.mjs";
 
 const output = process.env.STARTER_E2E_FILE_TRANSFER_DIR;
-const tcpProvider = "swb.builtin.tcp.transport";
 const dialog = "//*[@role='dialog']";
 const inside = (section, tag, label) => byText(tag, label, section);
-
-async function connectTcp(port) {
-  const picker = $(".workbench-device-select");
-  await click(picker);
-  await click(byText("*[@role='option']", tcpProvider));
-  await click($("button[aria-label='Open " + tcpProvider + "']"));
-  await byText(
-    "*[@data-slot='dialog-title']",
-    "TCP connection",
-    dialog,
-  ).waitForDisplayed();
-  const portField = $(
-    dialog + "//input[@id=//label[normalize-space()='Port']/@for]",
-  );
-  await portField.waitForDisplayed();
-  await portField.setValue(String(port));
-  await click(inside(dialog, "button", "Connect"));
-  await $(dialog).waitForDisplayed({ reverse: true });
-  await $("button[aria-label='Close session']").waitForEnabled();
-}
 
 async function panelFor(name) {
   const tab = inside(dialog, "*[@role='tab']", name);

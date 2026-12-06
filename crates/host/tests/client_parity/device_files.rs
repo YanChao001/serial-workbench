@@ -273,32 +273,35 @@ async fn exercise_browser(fixture: &Fixture, peer: &Peer, output: &Path) {
 
 async fn install(fixture: &Fixture) -> Digest {
     fixture.approve_test_source().await;
-    let compiled =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/device-files-paired/main.mjs");
-    let files = std::collections::BTreeMap::from([
-        (
-            "dist/main.mjs".into(),
-            std::fs::read(compiled).expect("Bundle the MicroPython reference"),
-        ),
-        (
-            "manifest.json".into(),
-            include_bytes!(
-                "../../../../packages/plugin-sdk/examples/reference-device-files/manifest.json"
-            )
-            .to_vec(),
-        ),
-        (
-            "LICENSE".into(),
-            include_bytes!("../../../../LICENSE").to_vec(),
-        ),
-        (
-            "NOTICE".into(),
-            include_bytes!("../../../../NOTICE").to_vec(),
-        ),
-    ]);
     let path = fixture.dir.path().join("signed-device-files.zip");
-    let bytes = archive(&with_metadata(files, true));
-    std::fs::write(&path, &bytes).unwrap();
+    if let Some(signed) = std::env::var_os("SWB_TEST_SIGNED_MARKET_DEVICE_FILES") {
+        std::fs::copy(signed, &path).expect("Copy the package selected by the milestone");
+    } else {
+        let compiled = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.cache/device-files-paired/main.mjs");
+        let files = std::collections::BTreeMap::from([
+            (
+                "dist/main.mjs".into(),
+                std::fs::read(compiled).expect("Bundle the MicroPython reference"),
+            ),
+            (
+                "manifest.json".into(),
+                include_bytes!(
+                    "../../../../packages/plugin-sdk/examples/reference-device-files/manifest.json"
+                )
+                .to_vec(),
+            ),
+            (
+                "LICENSE".into(),
+                include_bytes!("../../../../LICENSE").to_vec(),
+            ),
+            (
+                "NOTICE".into(),
+                include_bytes!("../../../../NOTICE").to_vec(),
+            ),
+        ]);
+        std::fs::write(&path, archive(&with_metadata(files, true))).unwrap();
+    }
     let installed = fixture
         .install_archive(
             &path,

@@ -23,7 +23,7 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
   const rust = job("rust");
   assert.match(
     rust,
-    /timeout-minutes: \$\{\{ matrix\.platform == 'macos-15-intel' && \(\(inputs\.device_tls_e2e \|\| inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e\) && 105 \|\| 90\) \|\| 60 \}\}/,
+    /timeout-minutes: \$\{\{ matrix\.platform == 'macos-15-intel' && \(\(inputs\.device_tls_e2e \|\| inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e \|\| inputs\.device_files_e2e\) && 105 \|\| 90\) \|\| 60 \}\}/,
   );
   assert.match(
     rust,
@@ -39,7 +39,7 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
   );
   assert.match(
     native,
-    /\(inputs\.marketplace \|\| inputs\.send_preprocess\) && steps\.desktop-build\.outcome == 'success'/,
+    /\(inputs\.marketplace \|\| inputs\.send_preprocess \|\| inputs\.device_files\) && steps\.desktop-build\.outcome == 'success'/,
   );
   assert.match(native, /node e2e\/marketplace-desktop\.mjs/);
   const macPicker = read("e2e/macos-file-picker.swift");
@@ -49,7 +49,7 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
   );
   assert.match(
     job("quality-gate"),
-    /\(inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e\) && !inputs\.desktop_e2e/,
+    /\(inputs\.marketplace_e2e \|\| inputs\.send_preprocess_e2e \|\| inputs\.device_files_e2e\) && !inputs\.desktop_e2e/,
   );
 });
 
@@ -69,6 +69,27 @@ test("send preprocessing milestone reuses the verified Host runtime on each Rust
     /send_preprocess: \$\{\{ inputs\.send_preprocess_e2e \}\}/,
   );
   assert.match(native, /run_market_desktop --send-preprocess/);
+});
+
+test("device-files milestone binds the four signed Host and native desktop runs", () => {
+  assert.match(ci, /^ {6}device_files_e2e:\n[\s\S]+?default: false/m);
+  assert.match(
+    job("rust"),
+    /if: inputs\.device_files_e2e && steps\.node-runtime\.outcome == 'success' && steps\.core-workbench-build\.outcome == 'success'\n\s+id: device-files-host[\s\S]+?SWB_DEVICE_FILES_TARGET: \$\{\{ matrix\.target \}\}[\s\S]+?node scripts\/ci-device-files\.mjs/,
+  );
+  assert.match(
+    job("desktop-e2e"),
+    /device_files: \$\{\{ inputs\.device_files_e2e \}\}/,
+  );
+  assert.match(native, /run_market_desktop --device-files/);
+  assert.match(
+    read("e2e/macos-file-picker.swift"),
+    /case "device-files":\s+selection = \(\["Open", "Cancel"\], "STARTER_E2E_MARKETPLACE_DIR"\)/,
+  );
+  assert.match(
+    job("rust"),
+    /name: device-files-host-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}/,
+  );
 });
 
 test("marketplace compiles its fixture without replacing receipted desktop components", () => {
@@ -216,7 +237,7 @@ test("both native matrices cover all four targets without scope or tree reuse", 
     if (name === "desktop-e2e") {
       assert.match(
         runner,
-        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace \|\| inputs\.file_transfer\) && 'native-fixture' \|\| 'native' \}\}/,
+        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace \|\| inputs\.file_transfer \|\| inputs\.device_files\) && 'native-fixture' \|\| 'native' \}\}/,
       );
     } else {
       assert.match(runner, /bash scripts\/ci-linux-deps\.sh rust/);
