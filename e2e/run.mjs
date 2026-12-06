@@ -189,7 +189,7 @@ try {
   const gtkPickers = process.env.SWB_E2E_GTK_NATIVE_PICKERS === "1";
   if (
     gtkPickers &&
-    (!nativePickerAcceptance ||
+    (!(nativePickerAcceptance || chart) ||
       process.platform !== "linux" ||
       process.env.GITHUB_ACTIONS !== "true" ||
       process.env.GDK_BACKEND !== "x11" ||
@@ -203,7 +203,7 @@ try {
   const macPickers = process.env.SWB_E2E_MACOS_NATIVE_PICKERS === "1";
   if (
     macPickers &&
-    (!nativePickerAcceptance ||
+    (!(nativePickerAcceptance || chart) ||
       process.platform !== "darwin" ||
       process.env.GITHUB_ACTIONS !== "true")
   ) {

@@ -10,7 +10,7 @@ on:
         default: true
         required: true
       desktop_chart:
-        description: 完整检查时在同一个 Windows 桌面作业补跑签名图表
+        description: 在完整检查的四个原生桌面作业中补跑签名图表和系统保存
         type: boolean
         default: false
       wayland_e2e:
@@ -1118,7 +1118,7 @@ jobs:
       platform: ${{ matrix.platform }}
       target: ${{ matrix.target }}
       native_file_dialogs: ${{ matrix.target == 'x86_64-pc-windows-msvc' }}
-      chart_with_desktop: ${{ inputs.desktop_chart && matrix.target == 'x86_64-pc-windows-msvc' }}
+      chart_with_desktop: ${{ inputs.desktop_chart }}
       session_crash: true
       device_tls: ${{ inputs.device_tls_e2e }}
       marketplace: ${{ inputs.marketplace_e2e }}
@@ -1164,6 +1164,11 @@ jobs:
         if: ${{ !inputs.native_preflight && inputs.file_transfer_e2e && !inputs.desktop_e2e }}
         run: |
           echo "The file transfer milestone requires desktop_e2e=true."
+          exit 1
+      - name: 确认图表导出里程碑包含原生桌面
+        if: ${{ !inputs.native_preflight && inputs.desktop_chart && !inputs.desktop_e2e }}
+        run: |
+          echo "The chart export milestone requires desktop_e2e=true."
           exit 1
       - name: 确认原生预检结果
         if: inputs.native_preflight

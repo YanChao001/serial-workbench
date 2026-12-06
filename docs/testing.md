@@ -107,6 +107,8 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 Kermit、ASCII 与传后校验里程碑设 `file_transfer_e2e=true` 和 `desktop_e2e=true`。从四个 `file-transfer-host-<target>-attempt-<attempt>` 和原生桌面产物核对候选、签名归档及独立对端记录。原生场景用系统选择器核对选源、取消和保存，再对照相同、不同和重传后的真实回读。固定运行时就绪后，先运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json` 编译市场参考包，再用 `SWB_FILE_TRANSFER_TARGET` 和 `SWB_NODE_RUNTIME_TEST_ROOT` 运行 `node scripts/ci-file-transfer.mjs`，无需启动真实桌面。 [XFER-02](./acceptance.md#kermit-短包单文件收发xfer-02) · [XFER-05](./acceptance.md#kermit-单次重传xfer-05)
 
+图表导出里程碑设 `desktop_e2e=true` 和 `desktop_chart=true`。四目标签名图表复用各自独立桌面的系统对话框，核对取消后无文件、焦点返回，以及 SVG、CSV 和 PNG 的实际文件字节。仅复验失败的原生目标时，设 `native_preflight=true`、对应的 `native_preflight_target` 和 `native_preflight_chart=true`。 [VIZ-13 专项](./acceptance.md#mdf4-专业导出viz-13)
+
 MicroPython 设备文件里程碑设 `device_files_e2e=true` 和 `desktop_e2e=true`。四目标保留 `device-files-host-<target>-attempt-<attempt>` 与原生桌面收据。Host 复用已构建的浏览器工作台、Chromium、固定 Node 和隔离 HTTPS 市场。原生场景使用系统选择器和独立 TCP 对端核对文件操作。仅复验失败的原生目标时，使用对应的 `native_preflight_target`，同时开启 `native_preflight` 与 `device_files_e2e`。 Ubuntu 预检同时复验同一配置的崩溃恢复时，另外设 `desktop_e2e=true`，保留 SESS-06 的原生只读录制收据。 [XFER-06 专项](./acceptance.md#micropython-设备文件真实配对xfer-06)
 
 原生预检设置 `native_preflight=true` 和 `desktop_e2e=true`。`native_preflight_target` 可选择单个目标，`macos` 一次复验两种 macOS 架构，`windows-and-macos` 同时复验 Windows。各目标复用原生 E2E 并分别保留日志和收据，完整候选继续按四目标验收。

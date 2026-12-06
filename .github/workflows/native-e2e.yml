@@ -76,7 +76,7 @@ jobs:
           esac
 
       - name: 构建 Windows 文件对话框与热键辅助程序
-        if: runner.os == 'Windows' && (inputs.native_file_dialogs || inputs.marketplace || inputs.file_transfer || inputs.device_files)
+        if: runner.os == 'Windows' && (inputs.native_file_dialogs || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop)
         shell: powershell
         timeout-minutes: 2
         run: |
@@ -118,7 +118,7 @@ jobs:
           echo "SWB_E2E_FILE_DRAG=$file_drag" >> "$GITHUB_ENV"
 
       - name: 编译 macOS 系统选择器助手并核对原生权限
-        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls || inputs.marketplace || inputs.file_transfer || inputs.device_files)
+        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop)
         shell: bash
         env:
           SWB_E2E_MACOS_NATIVE_PICKERS: "1"
@@ -133,7 +133,7 @@ jobs:
       - name: 安装 Linux 桌面依赖
         if: runner.os == 'Linux'
         timeout-minutes: 12
-        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.recording_suite != '' || inputs.marketplace || inputs.file_transfer || inputs.device_files) && 'native-fixture' || 'native' }}
+        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.recording_suite != '' || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop) && 'native-fixture' || 'native' }}
 
       - name: 恢复已完整下载的 Ubuntu 固定源码
         if: runner.os == 'Linux'
@@ -266,18 +266,28 @@ jobs:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
         run: pnpm test:e2e --interactive --skip-build --terminal-automated
 
-      - name: 签名图表实际窗口（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.firmware_only && inputs.recording_suite == '' && (inputs.chart_only || inputs.chart_with_desktop) && !inputs.device_tls_only
+      - name: 签名图表实际窗口与系统保存（VIZ-13）
+        if: ${{ !inputs.firmware_only && inputs.recording_suite == '' && (inputs.chart_only || inputs.chart_with_desktop) && !inputs.device_tls_only }}
+        shell: bash
         env:
-          SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ runner.os == 'Windows' && inputs.native_file_dialogs && '1' || '0' }}
-        run: pnpm test:e2e --interactive --skip-build --chart-automated
+          SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ runner.os == 'Windows' && '1' || '0' }}
+          SWB_E2E_MACOS_NATIVE_PICKERS: ${{ runner.os == 'macOS' && '1' || '0' }}
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            mkdir -p artifacts/e2e/crash
+            sudo sysctl -w "kernel.core_pattern=$GITHUB_WORKSPACE/artifacts/e2e/crash/core.%p"
+            ulimit -c unlimited
+            export SWB_E2E_GTK_NATIVE_PICKERS=1 GDK_BACKEND=x11 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge LANG=C.UTF-8 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
+            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-chart-openbox.log 2>&1 & exec pnpm test:e2e --interactive --skip-build --chart-automated'
+          else
+            pnpm test:e2e --interactive --skip-build --chart-automated
+          fi
 
       - name: 桌面 E2E（Linux）
-        if: runner.os == 'Linux' && !inputs.device_tls_only
+        if: runner.os == 'Linux' && !inputs.chart_only && !inputs.device_tls_only
         env:
           WEBKIT_DMABUF_RENDERER_FORCE_SHM: "1"
           SWB_E2E_X11_GLOBAL_SEND: "1"
-          CHART_ONLY: ${{ inputs.chart_only }}
           X11_HIDPI: ${{ inputs.x11_hidpi }}
         run: |
           mkdir -p artifacts/e2e/crash
@@ -286,8 +296,6 @@ jobs:
           if [[ -n "$RECORDING_SUITE" ]]; then
             export SWB_E2E_GTK_NATIVE_PICKERS=1 GDK_BACKEND=x11 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge LANG=C.UTF-8
             dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-openbox.log 2>&1 & exec pnpm test:e2e --interactive --skip-build --"$1"' sh "$RECORDING_SUITE"
-          elif [[ "$CHART_ONLY" == true ]]; then
-            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-openbox.log 2>&1 & pnpm test:e2e --interactive --skip-build --chart-automated'
           else
             export SWB_E2E_X11_GRAB_HELPER="$RUNNER_TEMP/serial-workbench-x11-grab"
             cc -std=c17 -Wall -Wextra -Werror e2e/x11-global-send-grab.c -lX11 -o "$SWB_E2E_X11_GRAB_HELPER"
