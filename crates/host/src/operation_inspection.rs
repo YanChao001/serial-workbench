@@ -104,15 +104,22 @@ impl Host {
                 source.as_ref().map(|source| &source.source),
                 include_input,
             ) {
-                if include_input
-                    || error.code != "PERMISSION_DENIED"
-                    || !allows_connection_sequence_tx_state(&auth, &store, &reader, &operation)?
-                {
+                if include_input || error.code != "PERMISSION_DENIED" {
+                    return Err(error);
+                }
+                if allows_connection_sequence_tx_state(&auth, &store, &reader, &operation)? {
+                    operation.error = None;
+                    operation.progress = None;
+                } else if !allows_file_protocol_receive_state(
+                    &auth,
+                    &files,
+                    &reader,
+                    &operation,
+                    params.as_ref(),
+                )? {
                     return Err(error);
                 }
                 operation.result = None;
-                operation.error = None;
-                operation.progress = None;
                 operation.reveal_target.result_ref = None;
             }
             let input = if include_input {
@@ -130,6 +137,38 @@ impl Host {
         })
         .await
     }
+}
+
+fn allows_file_protocol_receive_state(
+    auth: &AuthService,
+    files: &crate::files::FileService,
+    actor: &AuthenticatedActor,
+    operation: &Operation,
+    params: Option<&JsonObject>,
+) -> HostResult<bool> {
+    use crate::node_packages::{
+        KERMIT_RECEIVE, XMODEM_RECEIVE, ZMODEM_ARM_RECEIVE, ZMODEM_RECEIVE,
+    };
+
+    // The save picker grants modification. The output can be published before
+    // the peer settles, while the original caller still needs to observe the operation.
+    if operation.actor_id != *actor.id()
+        || operation.target.kind.as_str() != "session"
+        || !matches!(
+            operation.action_id.as_str(),
+            KERMIT_RECEIVE | XMODEM_RECEIVE | ZMODEM_ARM_RECEIVE | ZMODEM_RECEIVE
+        )
+        || !matches!(&operation.result, Some(ActionResult::Reference(value))
+            if value.result_ref.kind.as_str() == "file")
+    {
+        return Ok(false);
+    }
+    let snapshot = auth.snapshot(actor)?;
+    Ok(snapshot.require("metadata.read", &operation.target).is_ok()
+        && snapshot.require("content.read", &operation.target).is_ok()
+        && files
+            .require_protocol_result_sources(operation, params, actor)
+            .is_ok())
 }
 
 // The owner can identify a settled send in their signed connection task even

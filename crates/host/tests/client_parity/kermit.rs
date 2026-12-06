@@ -23,11 +23,7 @@ const SETTINGS: &[u8] = b"~% @-#&1  ";
 async fn native_node_builtin_kermit_confirms_peer_bytes_and_publishes_only_the_selected_target() {
     let peer = Peer::new();
     let fixture = Fixture::connected_with_bundled_packages_on(
-        vec![
-            "device.modify".into(),
-            "metadata.read".into(),
-            "content.read".into(),
-        ],
+        vec!["device.modify".into(), "metadata.read".into()],
         support::scripted_opener(peer.probe.clone(), Arc::new(support::ManualClock(0.into()))),
     )
     .await;
@@ -43,6 +39,23 @@ async fn native_node_builtin_kermit_confirms_peer_bytes_and_publishes_only_the_s
 async fn exercise(fixture: &Fixture, peer: &Peer) {
     let client = &fixture.client;
     let (operator, session, archive) = open_protocol_session(fixture).await;
+    let grant = fixture
+        .invoke(
+            &operator,
+            fixture.call(
+                &operator,
+                &fixture.target,
+                "auth.authorize",
+                json!({
+                    "clientId": client.attachment().client_id,
+                    "permissions": ["content.read"],
+                    "targets": [&session],
+                }),
+            ),
+        )
+        .await;
+    let grant = fixture.wait(&operator, &grant.operation_id).await;
+    assert_eq!(grant.state, OperationState::Succeeded, "{grant:?}");
     let raw = client.connect_raw().await.unwrap();
     let root = fixture.dir.path();
     let source_path = root.join("kermit-send.bin");
@@ -152,7 +165,7 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
     peer.send(packet(3, b'Z', b""));
     assert_eq!(peer.received(index + 5).await, packet(3, b'Y', b""));
     assert_eq!(std::fs::read(&path).unwrap(), DATA);
-    let saved = fixture
+    let waiting_for_peer = fixture
         .query(
             client,
             &fixture.target,
@@ -160,10 +173,10 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
             json!({"operationId":receive.operation_id}),
         )
         .await;
-    assert!(matches!(saved, QueryResult::Operation(value)
+    assert!(matches!(waiting_for_peer, QueryResult::Operation(value)
         if value.operation.state == OperationState::Running
-            && matches!(value.operation.result.as_ref(), Some(ActionResult::Reference(saved))
-                if saved.result_ref.kind.as_str() == "file")));
+            && value.operation.result.is_none()
+            && value.operation.reveal_target.result_ref.is_none()));
     peer.send(packet(4, b'B', b""));
     assert_eq!(peer.received(index + 6).await, packet(4, b'Y', b""));
     let received = fixture.wait(client, &receive.operation_id).await;
@@ -171,7 +184,26 @@ async fn exercise(fixture: &Fixture, peer: &Peer) {
     let result = fixture.result_on_raw(client, &raw, &received).await;
     assert_eq!(result["name"], "../untrusted.bin");
     assert_eq!(result["dataBytes"], "6");
-    assert!(result["fileId"].is_string());
+    let saved = ObjectRef {
+        kind: ResourceKind::try_from("file").unwrap(),
+        id: Id::try_from(result["fileId"].as_str().unwrap()).unwrap(),
+        host_id: session.host_id.clone(),
+        revision: Some(1.into()),
+    };
+    let denied = raw
+        .request(RpcRequest::Query(fixture.query_call(
+            client,
+            &Target {
+                kind: saved.kind.clone(),
+                id: saved.id.clone(),
+                ..fixture.target.clone()
+            },
+            "file.read",
+            json!({"fileRef":saved,"offset":"0","maxBytes":"6"}),
+        )))
+        .await
+        .unwrap();
+    assert!(matches!(denied, RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"));
     assert!(!root.join("untrusted.bin").exists());
     index += 7;
 
