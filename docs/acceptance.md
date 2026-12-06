@@ -2008,11 +2008,34 @@ Windows 代码候选 `7b4ae8c9d4f2e088750188757ecdd93ef7462ee2` 采用隔离 Hos
 
 每轮从浏览器选择隔离串流会话。目录起初包含原文件，读取偏移 0 得到 `00 04 FF 0A`。从实际文件选择器送入 `AB 00 FE 07` 后读回确认新建。在目录中逐字确认后删除新文件，再次列目录观察原文件仍在。记录六笔操作、六次执行分隔符和 32 个真实写入块。浏览器与独立获授权的 Host Raw 读端取得同一结果摘要，记录每笔目标会话代次及递增游标。受控设备对端模拟固件回复，物理板与介质按实机专项验收。
 
-此前实际配对回归观察到 Host 请求容量短时饱和。新包定向覆盖 `HOST_BUSY`、同一子动作意图、原读取游标、撤权和终止等待。现场硬件、隔离原生桌面、公开市场来源、其他适用平台与正式发行待验。
+此前实际配对回归观察到 Host 请求容量短时饱和。新包定向覆盖 `HOST_BUSY`、同一子动作意图、原读取游标、撤权和终止等待。现场硬件、公开市场来源与正式发行按下节继续验收。
 
 原生同键回归用 `cargo test --locked -p serial-workbench-host --lib native_node_h12_h13_child_tx_retries_and_ordering_preserve_actual_effect_counts -- --ignored --test-threads=1`。实际接纳回执丢失后同意图重取原操作，改变参数得到冲突。SDK 与 Host 的两条隔离父任务各取得三笔实际 TX，重放父动作没有新增写入。
 
 四目标里程碑使用 `device_files_e2e=true` 和 `desktop_e2e=true`。Host 专项先验证签名市场审批前后归档下载次数，再用同一归档执行文件操作并核对真实配对 Chromium 的操作 ID 和结果摘要。隔离原生桌面安装市场包并单独确认执行信任，从系统选择器取消或选定测试文件后复核归焦。独立 TCP 对端核对目录、二进制读取、实际上传字节、再次读回、逐路径确认删除及原文件保留。选源和删除确认期间对端保持零新增写入，系统选择器、Host 操作结果、摘要和对端记录保存在桌面 `device-files-desktop-receipt.json`。 [里程碑执行方式](./testing.md#持续集成)
+
+#### 设备文件系统四目标验收
+
+候选 `fec3000bb02c90c9689d56af40e70d5712899fea` 随 PR #230 合入 `main@b85584d2`。Windows x64、Ubuntu x64、macOS ARM64 和 macOS Intel 均获得配对的原生桌面与签名 Host 收据。 [交付 PR #230](https://github.com/YanChao001/serial-workbench/pull/230) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260) · [质量门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/job/146074118487)
+
+隔离原生桌面验收在四个目标从隔离 HTTPS 市场安装签名参考包 0.3.1，发布者批准前无归档下载，批准后一次下载，执行另行授权。系统选择器的取消和选取均还焦。选择和删除确认期间零新增 TX。八笔操作与独立 TCP 对端逐项对应，读取原文件 `00 04 FF 0A`、新建及重读 `AB 00 FE 07`、显式删除且保留原文件。签名 Host 与真实配对 Chromium 核对六笔操作、32 个设备写入块和相同结果摘要，各目标的桌面与 Host 使用同一归档。
+
+| 桌面目标    | 原生收据                                                                                              | 签名 Host 收据                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Windows x64 | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/artifacts/15984198034) | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/artifacts/15986440919) |
+| Ubuntu x64  | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/artifacts/15984383964) | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/artifacts/15985811854) |
+| macOS ARM64 | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/artifacts/15984902470) | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/artifacts/15985089211) |
+| macOS Intel | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/artifacts/15985042800) | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/artifacts/15986905125) |
+
+同一提交的 Linux 签名插件后台通过全部 108 项测试，验收收据保留了测试输出、运行时来源与归档摘要。 [签名后台测试收据](https://github.com/YanChao001/serial-workbench/actions/runs/47641886260/artifacts/15984780948)
+
+Ubuntu 同一候选的定向复验核对设备文件的八笔操作和 SESS-06 原生恢复。崩溃后六个原始接收字节 `00FF52580D0A` 可只读查看，未产生新的设备操作。 [Ubuntu 原生复验收据](https://github.com/YanChao001/serial-workbench/actions/runs/47641084310/artifacts/15983489425)
+
+ARM64 运行时定向复验确认首方插件首次启动与重启后的登记。验证等待传输注册表解除暂时忙碌后，再检查 TCP、RFC 2217、UDP 和 WebSocket。 [ARM64 运行时收据](https://github.com/YanChao001/serial-workbench/actions/runs/47631778950/artifacts/15980189546)
+
+本机 MicroPython v1.29.0 使用 FAT、LittleFS v1 和 v2 的内存块设备。三种挂载各通过 11 笔实际 Raw REPL 往返，包括目录分页、4 KiB 排他新建、同名保护、完整及分段读回、删除和缺失复查。Windows 测试构建用二进制管道接入官方解释器的命令收发并禁用本机历史文件。收据 SHA-256 为 `ed3b1f76e86c65a83c7f3835c8c4432a9d5651a2d9dc86c4c5f4d91817bf7054`。独立原版 VFS 探针确认卸载和重新挂载后原文件仍可读取。 [本机证据与摘要](https://github.com/YanChao001/serial-workbench/pull/230) · [MicroPython 源码](https://github.com/micropython/micropython/tree/0fd6c573ea815774668bbb16b8e197c8822368b2)
+
+独立测试签名下的生产发行整理预演核对原目录、签名和归档字节，拒绝回退、同序号替换和篡改归档。物理验收使用能提供实际 MicroPython REPL 的目标设备，分别核对适用的 FAT 与 LittleFS 固件、介质和真串口。公开市场分发与正式签名安装继续按正式来源验收。
 
 ### Windows esptool 单固件烧录（XFER-07）
 
