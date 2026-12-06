@@ -109,6 +109,8 @@ Kermit、ASCII 与传后校验里程碑设 `file_transfer_e2e=true` 和 `desktop
 
 图表导出里程碑设 `desktop_e2e=true` 和 `desktop_chart=true`。四目标签名图表复用各自独立桌面的系统对话框，核对取消后无文件、焦点返回，以及 SVG、CSV、PNG 和 MDF4 的实际文件字节。MDF4 场景使用封存回放的三个时间点，核对字段值、精确纳秒、事件号、字节范围和录制序号。仅复验失败的原生目标时，设 `native_preflight=true`、对应的 `native_preflight_target` 和 `native_preflight_chart=true`。 [VIZ-13 专项](./acceptance.md#mdf4-专业导出viz-13)
 
+完整图表里程碑用 MATLAB Vehicle Network Toolbox 读取本次 Ubuntu 原生系统保存文件和桌面与 MCP 的同源导出文件。读回检查依赖实际产物，并保留输入摘要、工具箱版本和实测读值。原生预检仅复验所选桌面目标。
+
 MicroPython 设备文件里程碑设 `device_files_e2e=true` 和 `desktop_e2e=true`。四目标保留 `device-files-host-<target>-attempt-<attempt>` 与原生桌面收据。Host 复用已构建的浏览器工作台、Chromium、固定 Node 和隔离 HTTPS 市场。原生场景使用系统选择器和独立 TCP 对端核对文件操作。仅复验失败的原生目标时，使用对应的 `native_preflight_target`，同时开启 `native_preflight` 与 `device_files_e2e`。 Ubuntu 预检同时复验同一配置的崩溃恢复时，另外设 `desktop_e2e=true`，保留 SESS-06 的原生只读录制收据。 [XFER-06 专项](./acceptance.md#micropython-设备文件真实配对xfer-06)
 
 原生预检设置 `native_preflight=true` 和 `desktop_e2e=true`。`native_preflight_target` 可选择单个目标，`macos` 一次复验两种 macOS 架构，`windows-and-macos` 同时复验 Windows。各目标复用原生 E2E 并分别保留日志和收据，完整候选继续按四目标验收。

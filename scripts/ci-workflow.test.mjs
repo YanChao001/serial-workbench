@@ -468,6 +468,22 @@ test("preflight shares the full native runner and retains successful source rece
     job("desktop-e2e"),
     /chart_with_desktop: \$\{\{ inputs\.desktop_chart \}\}/,
   );
+  const matlab = job("matlab-mdf4");
+  assert.match(
+    matlab,
+    /if: inputs\.desktop_chart && inputs\.desktop_e2e && !inputs\.native_preflight && !inputs\.runtime_preflight/,
+  );
+  assert.match(matlab, /needs: \[rust, desktop-e2e\]/);
+  assert.match(matlab, /name: desktop-e2e-x86_64-unknown-linux-gnu/);
+  assert.match(matlab, /name: node-runtime-x86_64-unknown-linux-gnu/);
+  assert.match(matlab, /receipt\.candidate, process\.env\.GITHUB_SHA/);
+  assert.match(matlab, /receipt\.resultSha256, nativeSha256/);
+  assert.match(matlab, /products: Vehicle_Network_Toolbox/);
+  assert.match(matlab, /verify_viz13_mdf4/);
+  assert.match(
+    job("quality-gate"),
+    /inputs\.desktop_chart && needs\.matlab-mdf4\.result != 'success'/,
+  );
   assert.match(
     job("quality-gate"),
     /确认图表导出里程碑包含原生桌面\n {8}if: \$\{\{ !inputs\.native_preflight && inputs\.desktop_chart && !inputs\.desktop_e2e \}\}/,
@@ -562,7 +578,7 @@ test("the gate always gathers every job, and all jobs have a time budget", () =>
   );
   assert.match(
     job("quality-gate"),
-    /needs:\s*\[\s*frontend,\s*browser-smoke,\s*rust,\s*linux-node-backend,\s*bindings,\s*desktop-e2e,\s*native-preflight,\s*macos-input-preflight,\s*wayland-global-send-preflight,?\s*\]/,
+    /needs:\s*\[\s*frontend,\s*browser-smoke,\s*rust,\s*linux-node-backend,\s*bindings,\s*desktop-e2e,\s*matlab-mdf4,\s*native-preflight,\s*macos-input-preflight,\s*wayland-global-send-preflight,?\s*\]/,
   );
   assert.match(
     job("quality-gate"),
