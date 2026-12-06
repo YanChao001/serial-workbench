@@ -315,7 +315,12 @@ try {
       { flag: "wx" },
     );
     if (mdf4Fixture) {
-      const recording = join(artifacts, "图表回放");
+      // AppKit can take longer to expose rows while the artifact directory grows.
+      const pickerDirectory = macPickers
+        ? join(artifacts, "mdf4-picker-inputs")
+        : artifacts;
+      if (macPickers) mkdirSync(pickerDirectory);
+      const recording = join(pickerDirectory, "图表回放");
       cpSync(chartRecording, recording, {
         recursive: true,
         force: false,
@@ -326,6 +331,13 @@ try {
         artifacts,
         "mdf4",
       );
+      if (macPickers) {
+        inputs.archive = prepareSignedReferenceEvidence(
+          mdf4Fixture,
+          pickerDirectory,
+          "mdf4",
+        ).archive;
+      }
       writeFileSync(
         join(artifacts, "mdf4-inputs.json"),
         JSON.stringify({ ...inputs, recording }, null, 2),
