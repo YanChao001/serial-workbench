@@ -3563,28 +3563,36 @@ mod tests {
                     })
                 })
             });
-            let transports_registered =
-                host.inner
-                    .node_packages
-                    .registered_transports()
-                    .map(|items| {
-                        let host_id = store.identity().unwrap().host_id;
-                        let devices: Vec<_> =
-                            items.iter().map(|item| item.descriptor(&host_id)).collect();
-                        [
-                            (&tcp, "swb.builtin.tcp.transport"),
-                            (&rfc2217, "swb.builtin.rfc2217.transport"),
-                            (&udp, "swb.builtin.udp.transport"),
-                            (&websocket, "swb.builtin.websocket.transport"),
-                        ]
-                        .into_iter()
-                        .all(|(package, contribution)| {
-                            devices.iter().any(|device| {
-                                device.system_name == contribution
-                                    && device.driver.as_deref() == Some(package.as_str())
-                            })
-                        })
-                    });
+            // Active status can be observed before registration releases the owner lock.
+            let transports = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                loop {
+                    match host.inner.node_packages.registered_transports() {
+                        Err(error) if error.code == "HOST_BUSY" && error.retryable => {
+                            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                        }
+                        result => break result,
+                    }
+                }
+            })
+            .await
+            .expect("bundled transport registrations became readable");
+            let transports_registered = transports.map(|items| {
+                let host_id = store.identity().unwrap().host_id;
+                let devices: Vec<_> = items.iter().map(|item| item.descriptor(&host_id)).collect();
+                [
+                    (&tcp, "swb.builtin.tcp.transport"),
+                    (&rfc2217, "swb.builtin.rfc2217.transport"),
+                    (&udp, "swb.builtin.udp.transport"),
+                    (&websocket, "swb.builtin.websocket.transport"),
+                ]
+                .into_iter()
+                .all(|(package, contribution)| {
+                    devices.iter().any(|device| {
+                        device.system_name == contribution
+                            && device.driver.as_deref() == Some(package.as_str())
+                    })
+                })
+            });
             let execution = if epoch == 1 && registered.as_ref().is_ok_and(|active| *active) {
                 Some(
                     tokio::spawn(check_bundled_field_actions(
