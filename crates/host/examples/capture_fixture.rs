@@ -253,15 +253,49 @@ fn write_readonly_replay(output: &std::path::Path) -> Result<()> {
     write_archive(output, source, entries, CaptureLimits::default())
 }
 
+fn write_chart_replay(output: &std::path::Path) -> Result<()> {
+    let frames = [
+        ([0, 3], 0, "2026-11-08T00:00:00.000000001Z"),
+        ([0, 10], 33_333_333, "2026-11-08T00:00:00.033333334Z"),
+        ([0, 255], 900_000_007, "2026-11-08T00:00:00.900000008Z"),
+    ];
+    let entries = frames
+        .into_iter()
+        .enumerate()
+        .map(|(index, (bytes, elapsed, wall))| {
+            let offset = 2 * index;
+            let mut entry = event(
+                (index + 1) as u64,
+                "rx",
+                json!({
+                    "bytesBase64": STANDARD.encode(bytes),
+                    "byteStart": offset.to_string(),
+                    "byteEnd": (offset + bytes.len()).to_string(),
+                }),
+            );
+            entry["value"]["time"]["sourceMonoNs"] =
+                json!((9_007_199_254_741_001_u64 + elapsed).to_string());
+            entry["value"]["time"]["receivedWallTime"] = json!(wall);
+            checked(serde_json::from_value(entry))
+        })
+        .collect::<Result<Vec<CaptureEntry>>>()?;
+    write_archive(output, source()?, entries, CaptureLimits::default())
+}
+
 fn run() -> Result<()> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if args.len() != 2
-        || !["--output", "--offline-fixture", "--readonly-replay"]
-            .iter()
-            .any(|mode| args[0] == *mode)
+        || ![
+            "--output",
+            "--offline-fixture",
+            "--readonly-replay",
+            "--chart-replay",
+        ]
+        .iter()
+        .any(|mode| args[0] == *mode)
     {
         return Err(
-            "Usage: capture_fixture (--output | --offline-fixture | --readonly-replay) <new-absolute-directory>".into(),
+            "Usage: capture_fixture (--output | --offline-fixture | --readonly-replay | --chart-replay) <new-absolute-directory>".into(),
         );
     }
     let output = PathBuf::from(&args[1]);
@@ -273,6 +307,9 @@ fn run() -> Result<()> {
     }
     if args[0] == "--readonly-replay" {
         return write_readonly_replay(&output);
+    }
+    if args[0] == "--chart-replay" {
+        return write_chart_replay(&output);
     }
     let source = source()?;
     let records = input_records()?;

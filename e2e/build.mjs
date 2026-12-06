@@ -34,6 +34,7 @@ const REFERENCE_TOOLS = [
   "sign_reference_terminal",
   "terminal_capture_check",
   "sign_reference_chart",
+  "sign_reference_mdf4",
 ];
 
 function referenceTools(firmwareFixture) {

@@ -164,6 +164,7 @@ test("E2E rejects changed source, missing or substituted adjacent components and
     "sign_reference_terminal",
     "terminal_capture_check",
     "sign_reference_chart",
+    "sign_reference_mdf4",
   ].map((name) => {
     const path = join(examples, name + ".exe");
     writeFileSync(path, name);
@@ -239,6 +240,8 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
       "terminal_capture_check",
       "--example",
       "sign_reference_chart",
+      "--example",
+      "sign_reference_mdf4",
     ],
   );
   for (const macTarget of ["aarch64-apple-darwin", "x86_64-apple-darwin"]) {

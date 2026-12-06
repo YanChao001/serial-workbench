@@ -1,4 +1,5 @@
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -251,6 +252,19 @@ try {
         "chart",
       )
     : null;
+  const nativeChart = chart && (nativePickers || gtkPickers || macPickers);
+  const chartRecording = process.env.SWB_E2E_CHART_RECORDING;
+  const mdf4Fixture = nativeChart
+    ? readSignedReferenceFixture(
+        process.env.SWB_TEST_SIGNED_MDF4_RECEIPT,
+        "mdf4",
+      )
+    : null;
+  if (
+    nativeChart &&
+    (!isAbsolute(chartRecording ?? "") || !existsSync(chartRecording))
+  )
+    throw new Error("Missing the sealed native chart recording.");
   if (!skipBuild)
     await buildE2E({ withNodeRuntime, firmwareFixture: firmware });
   const receipt = readE2EBuildReceipt(root, {
@@ -300,6 +314,24 @@ try {
       JSON.stringify(inputs, null, 2),
       { flag: "wx" },
     );
+    if (mdf4Fixture) {
+      const recording = join(artifacts, "图表回放");
+      cpSync(chartRecording, recording, {
+        recursive: true,
+        force: false,
+        errorOnExist: true,
+      });
+      const inputs = prepareSignedReferenceEvidence(
+        mdf4Fixture,
+        artifacts,
+        "mdf4",
+      );
+      writeFileSync(
+        join(artifacts, "mdf4-inputs.json"),
+        JSON.stringify({ ...inputs, recording }, null, 2),
+        { flag: "wx" },
+      );
+    }
   }
   if (firmware) {
     artifacts = mkdtempSync(join(artifacts, "signed-firmware-"));
@@ -544,7 +576,10 @@ try {
       env.STARTER_E2E_TERMINAL_DIR = artifacts;
       env.STARTER_E2E_TERMINAL_CLI = suiteCli;
     }
-    if (chart) env.STARTER_E2E_CHART_DIR = artifacts;
+    if (chart) {
+      env.STARTER_E2E_CHART_DIR = artifacts;
+      env.STARTER_E2E_CHART_NATIVE = nativeChart ? "1" : "0";
+    }
     if (firmware) env.STARTER_E2E_FIRMWARE_DIR = artifacts;
     if (offlineFixture) {
       env.STARTER_E2E_OFFLINE_FIXTURE_DIR = artifacts;

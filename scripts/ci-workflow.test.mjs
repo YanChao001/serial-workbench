@@ -461,6 +461,10 @@ test("preflight shares the full native runner and retains successful source rece
     /SWB_E2E_GTK_NATIVE_PICKERS=1[^\n]*\n[^\n]*xvfb-run[^\n]*--chart-automated/,
   );
   assert.match(
+    chart,
+    /capture_fixture -- --chart-replay "\$SWB_E2E_CHART_RECORDING"/,
+  );
+  assert.match(
     job("desktop-e2e"),
     /chart_with_desktop: \$\{\{ inputs\.desktop_chart \}\}/,
   );
@@ -470,7 +474,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /REFERENCES: .*inputs\.chart_with_desktop && 'terminal chart'/,
+    /REFERENCES: .*inputs\.chart_only && 'chart mdf4'.*inputs\.chart_with_desktop && 'terminal chart mdf4'/,
   );
   assert.match(
     job("quality-gate"),

@@ -177,7 +177,7 @@ jobs:
         if: ${{ !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only }}
         shell: bash
         env:
-          REFERENCES: ${{ inputs.chart_only && 'chart' || (inputs.chart_with_desktop && 'terminal chart' || 'terminal') }}
+          REFERENCES: ${{ inputs.chart_only && 'chart mdf4' || (inputs.chart_with_desktop && 'terminal chart mdf4' || 'terminal') }}
         run: |
           pnpm plugin-sdk:fixture
           seed="$(mktemp)"
@@ -273,6 +273,9 @@ jobs:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ runner.os == 'Windows' && '1' || '0' }}
           SWB_E2E_MACOS_NATIVE_PICKERS: ${{ runner.os == 'macOS' && '1' || '0' }}
         run: |
+          export SWB_E2E_CHART_RECORDING="$(node -p 'require("node:path").resolve("artifacts/e2e/chart-recording")')"
+          cargo run --locked --target "${{ inputs.target }}" --target-dir src-tauri/target/e2e \
+            -p serial-workbench-host --example capture_fixture -- --chart-replay "$SWB_E2E_CHART_RECORDING"
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             mkdir -p artifacts/e2e/crash
             sudo sysctl -w "kernel.core_pattern=$GITHUB_WORKSPACE/artifacts/e2e/crash/core.%p"

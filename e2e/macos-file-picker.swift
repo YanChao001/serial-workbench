@@ -391,7 +391,7 @@ struct MacFilePicker {
         case "file-transfer":
             selection = (["Open", "Save", "Cancel"], "STARTER_E2E_FILE_TRANSFER_DIR")
         case "chart-automated":
-            selection = (["Save", "Cancel"], "STARTER_E2E_CHART_DIR")
+            selection = (["Open", "Folder", "Save", "Cancel"], "STARTER_E2E_CHART_DIR")
         default:
             selection = ([], nil)
         }

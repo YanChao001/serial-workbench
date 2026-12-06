@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { browser } from "@wdio/globals";
 import { language, navigate, ready } from "../helpers.mjs";
 import { nativeValue } from "../settings.mjs";
+import { saveReplayMdf4 } from "./chart-mdf4.mjs";
 import {
   nativeFilePickerPlatform,
   selectNativeFile,
@@ -19,11 +20,7 @@ import {
 import { openVirtual, restartOwnedHost } from "./workbench.mjs";
 
 const directory = process.env.STARTER_E2E_CHART_DIR;
-const nativeSave = [
-  process.env.SWB_E2E_WINDOWS_NATIVE_PICKERS,
-  process.env.SWB_E2E_GTK_NATIVE_PICKERS,
-  process.env.SWB_E2E_MACOS_NATIVE_PICKERS,
-].includes("1");
+const nativeSave = process.env.STARTER_E2E_CHART_NATIVE === "1";
 const source = () =>
   readFileSync(join(directory, "chart-automated", "native.log"), "utf8");
 
@@ -75,7 +72,7 @@ describe("Signed chart on the real desktop", () => {
     await language("en");
     await navigate("/");
     await openVirtual();
-    await installPlugin(fixture);
+    await installPlugin(fixture, nativeSave ? selectNativeFile : click);
 
     const first = await openChart();
     await sendHex(Buffer.from("1.25\n").toString("hex"));
@@ -224,4 +221,9 @@ describe("Signed chart on the real desktop", () => {
       { flag: "wx" },
     );
   });
+
+  if (nativeSave) {
+    it("exports recorded fields to MDF4 through the system save dialog", () =>
+      saveReplayMdf4(directory));
+  }
 });
