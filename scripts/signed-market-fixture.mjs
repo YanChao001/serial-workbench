@@ -25,6 +25,14 @@ export function prepareProtocolLearningFixture(output) {
   });
 }
 
+export function prepareDeviceFilesFixture(output) {
+  return signMarketFixture(output, {
+    signer: "sign_reference_device_files",
+    entry: "reference-device-files/main.ts",
+    archiveName: "reference-device-files.zip",
+  });
+}
+
 async function signMarketFixture(
   output,
   { signer, entry, archiveName, withStager },

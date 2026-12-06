@@ -386,6 +386,8 @@ struct MacFilePicker {
             selection = (["Open", "Save"], "STARTER_E2E_DEVICE_TLS_DIR")
         case "protocol-learning":
             selection = (["Save", "Cancel"], "STARTER_E2E_MARKETPLACE_DIR")
+        case "device-files":
+            selection = (["Open", "Cancel"], "STARTER_E2E_MARKETPLACE_DIR")
         case "file-transfer":
             selection = (["Open", "Save", "Cancel"], "STARTER_E2E_FILE_TRANSFER_DIR")
         default:

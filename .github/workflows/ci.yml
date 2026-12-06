@@ -33,6 +33,10 @@ on:
         description: 完整检查时复验四目标的 Kermit、ASCII 和传后校验（XFER-02、XFER-05）
         type: boolean
         default: false
+      device_files_e2e:
+        description: 完整检查时复验四目标的签名市场安装和 MicroPython 设备文件（XFER-06）
+        type: boolean
+        default: false
       native_preflight:
         description: 仅执行所选目标的原生全场景预检，不作为里程碑验收
         type: boolean
@@ -182,7 +186,7 @@ jobs:
     name: Rust 校验（${{ matrix.platform }}）
     runs-on: ${{ matrix.platform }}
     # Intel 冷缓存的 WSS 与市场里程碑需留出原生运行时和收发恢复的完整验收时间。
-    timeout-minutes: ${{ matrix.platform == 'macos-15-intel' && ((inputs.device_tls_e2e || inputs.marketplace_e2e || inputs.send_preprocess_e2e) && 105 || 90) || 60 }}
+    timeout-minutes: ${{ matrix.platform == 'macos-15-intel' && ((inputs.device_tls_e2e || inputs.marketplace_e2e || inputs.send_preprocess_e2e || inputs.device_files_e2e) && 105 || 90) || 60 }}
     env:
       # 无 GUI 的契约与功能检查不需要调试符号，减小链接与缓存开销。
       # 桌面 E2E 保留其调试信息，失败时仍可读取原生线程栈。
@@ -605,6 +609,32 @@ jobs:
           path: artifacts/file-transfer/host-*/
           if-no-files-found: error
 
+      - name: 验证签名市场安装、独立设备对端和真实配对工作台（XFER-06）
+        if: inputs.device_files_e2e && steps.node-runtime.outcome == 'success' && steps.core-workbench-build.outcome == 'success'
+        id: device-files-host
+        shell: bash
+        timeout-minutes: 10
+        env:
+          SWB_DEVICE_FILES_TARGET: ${{ matrix.target }}
+          SWB_NODE_RUNTIME_TEST_ROOT: ${{ github.workspace }}/src-tauri/target/${{ matrix.target }}/release
+        run: |
+          unset SWB_NODE_RUNTIME_BUILD_IMAGE
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export SWB_TEST_OPENSSL="$(cygpath -am /usr/bin/openssl.exe)"
+          elif [[ "$RUNNER_OS" == "macOS" ]]; then
+            export SWB_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+            export SWB_NODE_RUNTIME_BUILD_IMAGE="$SWB_NODE_RUNTIME_TEST_ROOT/runtime/node-image.json"
+          fi
+          node scripts/ci-device-files.mjs
+
+      - name: 保留设备文件 Host、配对浏览器和签名收据
+        if: ${{ !cancelled() && (steps.device-files-host.outcome == 'success' || steps.device-files-host.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: device-files-host-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: artifacts/device-files/host-*/
+          if-no-files-found: error
+
       - name: 验证异常退出后的录制和任务恢复
         id: session-crash-process
         shell: bash
@@ -976,7 +1006,8 @@ jobs:
       x11_hidpi: ${{ inputs.native_preflight_target == 'file-drop' && matrix.target == 'x86_64-unknown-linux-gnu' }}
       device_tls: ${{ inputs.native_preflight_target == 'device-tls' || (inputs.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs.desktop_e2e && inputs.device_tls_e2e) }}
       device_tls_only: ${{ inputs.native_preflight_target == 'device-tls' }}
-      session_crash: ${{ inputs.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs.desktop_e2e && inputs.device_tls_e2e }}
+      device_files: ${{ inputs.device_files_e2e }}
+      session_crash: ${{ inputs.desktop_e2e && (inputs.native_preflight_target == 'x86_64-unknown-linux-gnu' || (inputs.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs.device_tls_e2e)) }}
 
   macos-input-preflight:
     if: inputs.native_preflight && !inputs.runtime_preflight && inputs.native_preflight_target == 'macos-input'
@@ -1093,6 +1124,7 @@ jobs:
       marketplace: ${{ inputs.marketplace_e2e }}
       send_preprocess: ${{ inputs.send_preprocess_e2e }}
       file_transfer: ${{ inputs.file_transfer_e2e }}
+      device_files: ${{ inputs.device_files_e2e }}
 
   quality-gate:
     name: ${{ inputs.native_preflight && '原生预检结果（非里程碑验收）' || '质量门禁' }}
@@ -1124,7 +1156,7 @@ jobs:
           CI_WAYLAND_E2E: ${{ inputs.wayland_e2e }}
         run: node scripts/ci-quality-gate.mjs
       - name: 确认插件里程碑包含原生桌面
-        if: ${{ !inputs.native_preflight && (inputs.marketplace_e2e || inputs.send_preprocess_e2e) && !inputs.desktop_e2e }}
+        if: ${{ !inputs.native_preflight && (inputs.marketplace_e2e || inputs.send_preprocess_e2e || inputs.device_files_e2e) && !inputs.desktop_e2e }}
         run: |
           echo "The selected plugin milestone requires desktop_e2e=true."
           exit 1
@@ -1158,11 +1190,13 @@ jobs:
           MARKETPLACE_E2E: ${{ inputs.marketplace_e2e }}
           SEND_PREPROCESS_E2E: ${{ inputs.send_preprocess_e2e }}
           FILE_TRANSFER_E2E: ${{ inputs.file_transfer_e2e }}
+          DEVICE_FILES_E2E: ${{ inputs.device_files_e2e }}
         run: |
           echo "Checked commit: $CHECKED_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Desktop E2E requested: $DESKTOP_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Host marketplace checks requested: $MARKETPLACE_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Send preprocessing Host and desktop checks requested: $SEND_PREPROCESS_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "File transfer Host and desktop checks requested: $FILE_TRANSFER_E2E" >> "$GITHUB_STEP_SUMMARY"
+          echo "Device files Host, paired browser and desktop checks requested: $DEVICE_FILES_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Targets: Windows x64 / Ubuntu 22.04 x64 / macOS 15 arm64 + x64 (deployment target 14.0)." >> "$GITHUB_STEP_SUMMARY"
           echo "Evidence: checks and unsigned no-bundle builds. Hardware, macOS 14 runtime, installers, signing and 72h soak require their own acceptance." >> "$GITHUB_STEP_SUMMARY"

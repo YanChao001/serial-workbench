@@ -254,6 +254,12 @@ async fn marketplace_protocol_learning_desktop_fixture() {
     serve_desktop_market(Some(signed_protocol_learning())).await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Serves the isolated device files desktop suite until its owner stops it"]
+async fn marketplace_device_files_desktop_fixture() {
+    serve_desktop_market(Some(signed_device_files())).await;
+}
+
 async fn serve_desktop_market(package: Option<(NodePackageManifest, Vec<u8>)>) {
     let directory = std::path::PathBuf::from(
         std::env::var_os("SWB_MARKETPLACE_FIXTURE_DIR")
@@ -431,16 +437,27 @@ fn installation(client: &HostClient, params: &NodeMarketInstallParams, revision:
 }
 
 fn signed_protocol_learning() -> (NodePackageManifest, Vec<u8>) {
+    signed_market_archive(
+        "SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING",
+        "swb.market.protocol-learning",
+    )
+}
+
+fn signed_device_files() -> (NodePackageManifest, Vec<u8>) {
+    signed_market_archive(
+        "SWB_TEST_SIGNED_MARKET_DEVICE_FILES",
+        "swb.reference.device-files",
+    )
+}
+
+fn signed_market_archive(env: &str, package_id: &str) -> (NodePackageManifest, Vec<u8>) {
     use serial_workbench_host::node_packages::{
         NodePackageLimits, NodePackageSource, verify_node_package,
     };
     use std::sync::atomic::AtomicBool;
 
-    let archive = std::fs::read(
-        std::env::var_os("SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING")
-            .expect("Signed market protocol learning archive"),
-    )
-    .unwrap();
+    let archive =
+        std::fs::read(std::env::var_os(env).unwrap_or_else(|| panic!("Missing {env}"))).unwrap();
     let public_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
     let source = id(SOURCE);
     let key_id = id(KEY_ID);
@@ -455,17 +472,34 @@ fn signed_protocol_learning() -> (NodePackageManifest, Vec<u8>) {
         &AtomicBool::new(false),
     )
     .unwrap();
-    assert_eq!(
-        package.manifest().id.as_str(),
-        "swb.market.protocol-learning"
-    );
+    assert_eq!(package.manifest().id.as_str(), package_id);
     (package.manifest().clone(), package.archive_bytes().to_vec())
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "Requires the independently signed learning ZIP and OpenSSL 3"]
 async fn market_https_installs_signed_protocol_learning_by_catalog_digest() {
-    let (manifest, archive) = signed_protocol_learning();
+    let archive =
+        check_signed_market_install(signed_protocol_learning(), "Protocol Learning").await;
+    eprintln!(
+        "market_protocol_learning package_sha256={archive} downloads=1 unsigned_source_downloads=0"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Requires the independently signed device files ZIP and OpenSSL 3"]
+async fn market_https_installs_signed_device_files_by_catalog_digest() {
+    let archive =
+        check_signed_market_install(signed_device_files(), "MicroPython Device Files").await;
+    eprintln!(
+        "market_device_files package_sha256={archive} downloads=1 unsigned_source_downloads=0"
+    );
+}
+
+async fn check_signed_market_install(
+    (manifest, archive): (NodePackageManifest, Vec<u8>),
+    search: &str,
+) -> Digest {
     let public_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
     let expected_archive_sha256 = digest(&archive);
     let (market, tls) = Market::start().await;
@@ -486,7 +520,7 @@ async fn market_https_installs_signed_protocol_learning_by_catalog_digest() {
             .await
     });
     let mut options =
-        ConnectOptions::new(profile.clone(), id("market-learning"), ClientKind::Desktop);
+        ConnectOptions::new(profile.clone(), id("market-reference"), ClientKind::Desktop);
     options.user_control_credential = Some(read_user_control_credential(&profile).unwrap());
     let operator = HostClient::connect(options).await.unwrap();
     let host_target = target(&operator, None);
@@ -495,7 +529,7 @@ async fn market_https_installs_signed_protocol_learning_by_catalog_digest() {
             &operator,
             host_target.clone(),
             SEARCH,
-            json!({"text":"Protocol Learning"}),
+            json!({"text":search}),
         )))
         .await
         .unwrap();
@@ -538,13 +572,10 @@ async fn market_https_installs_signed_protocol_learning_by_catalog_digest() {
     assert!(installed.package.source_verified);
     assert!(!installed.package.enabled && !installed.package.execution_approved);
     assert_eq!(market.downloads(), 1);
-    eprintln!(
-        "market_protocol_learning package_sha256={} downloads=1 unsigned_source_downloads=0",
-        selection.archive_sha256
-    );
     drop(operator);
     stop.send(()).unwrap();
     serving.await.unwrap().unwrap();
+    expected_archive_sha256
 }
 
 #[tokio::test(flavor = "multi_thread")]

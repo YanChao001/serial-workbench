@@ -45,6 +45,9 @@ on:
       file_transfer:
         type: boolean
         default: false
+      device_files:
+        type: boolean
+        default: false
       x11_hidpi:
         type: boolean
         default: false
@@ -56,7 +59,7 @@ jobs:
   desktop-e2e:
     name: 原生桌面检查
     runs-on: ${{ inputs.platform }}
-    timeout-minutes: ${{ (inputs.marketplace || inputs.send_preprocess) && 75 || 60 }}
+    timeout-minutes: ${{ (inputs.marketplace || inputs.send_preprocess || inputs.device_files) && 75 || 60 }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
       RECORDING_SUITE: ${{ inputs.recording_suite }}
@@ -73,7 +76,7 @@ jobs:
           esac
 
       - name: 构建 Windows 文件对话框与热键辅助程序
-        if: runner.os == 'Windows' && (inputs.native_file_dialogs || inputs.marketplace || inputs.file_transfer)
+        if: runner.os == 'Windows' && (inputs.native_file_dialogs || inputs.marketplace || inputs.file_transfer || inputs.device_files)
         shell: powershell
         timeout-minutes: 2
         run: |
@@ -115,7 +118,7 @@ jobs:
           echo "SWB_E2E_FILE_DRAG=$file_drag" >> "$GITHUB_ENV"
 
       - name: 编译 macOS 系统选择器助手并核对原生权限
-        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls || inputs.marketplace || inputs.file_transfer)
+        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls || inputs.marketplace || inputs.file_transfer || inputs.device_files)
         shell: bash
         env:
           SWB_E2E_MACOS_NATIVE_PICKERS: "1"
@@ -130,7 +133,7 @@ jobs:
       - name: 安装 Linux 桌面依赖
         if: runner.os == 'Linux'
         timeout-minutes: 12
-        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.recording_suite != '' || inputs.marketplace || inputs.file_transfer) && 'native-fixture' || 'native' }}
+        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.recording_suite != '' || inputs.marketplace || inputs.file_transfer || inputs.device_files) && 'native-fixture' || 'native' }}
 
       - name: 恢复已完整下载的 Ubuntu 固定源码
         if: runner.os == 'Linux'
@@ -314,13 +317,14 @@ jobs:
             node e2e/device-tls-desktop.mjs
           fi
 
-      - name: 隔离桌面签名安装与插件验收（FUT-07、IO-15、PROTO-12、FUT-05）
-        if: ${{ !cancelled() && (inputs.marketplace || inputs.send_preprocess) && steps.desktop-build.outcome == 'success' }}
+      - name: 隔离桌面签名安装与插件验收（FUT-07、IO-15、PROTO-12、FUT-05、XFER-06）
+        if: ${{ !cancelled() && (inputs.marketplace || inputs.send_preprocess || inputs.device_files) && steps.desktop-build.outcome == 'success' }}
         shell: bash
-        timeout-minutes: ${{ inputs.marketplace && inputs.send_preprocess && 35 || inputs.marketplace && 25 || 15 }}
+        timeout-minutes: ${{ inputs.device_files && 45 || inputs.marketplace && inputs.send_preprocess && 35 || inputs.marketplace && 25 || 15 }}
         env:
           SWB_DESKTOP_MARKETPLACE: ${{ inputs.marketplace }}
           SWB_DESKTOP_SEND_PREPROCESS: ${{ inputs.send_preprocess }}
+          SWB_DESKTOP_DEVICE_FILES: ${{ inputs.device_files }}
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             export SWB_TEST_OPENSSL="$(cygpath -am /usr/bin/openssl.exe)"
@@ -328,7 +332,7 @@ jobs:
             export SWB_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
           fi
           run_market_desktop() (
-            if [[ "${1:-}" == "--protocol-learning" ]]; then
+            if [[ "${1:-}" == "--protocol-learning" || "${1:-}" == "--device-files" ]]; then
               if [[ "$RUNNER_OS" == "Windows" ]]; then
                 export SWB_E2E_WINDOWS_NATIVE_PICKERS=1
               elif [[ "$RUNNER_OS" == "macOS" ]]; then
@@ -349,6 +353,7 @@ jobs:
             run_market_desktop --protocol-learning
           fi
           if [[ "$SWB_DESKTOP_SEND_PREPROCESS" == "true" ]]; then run_market_desktop --send-preprocess; fi
+          if [[ "$SWB_DESKTOP_DEVICE_FILES" == "true" ]]; then run_market_desktop --device-files; fi
 
       - name: 原生文件选择、文件传输和传后校验（XFER-02、XFER-05）
         if: ${{ !cancelled() && inputs.file_transfer && steps.desktop-build.outcome == 'success' }}

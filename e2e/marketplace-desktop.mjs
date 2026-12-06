@@ -14,6 +14,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import {
+  prepareDeviceFilesFixture,
   prepareProtocolLearningFixture,
   prepareSendPreprocessFixture,
 } from "../scripts/signed-market-fixture.mjs";
@@ -103,6 +104,12 @@ async function main() {
       fixtureTest: "marketplace_protocol_learning_desktop_fixture",
       archiveEnv: "SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING",
       sign: prepareProtocolLearningFixture,
+    },
+    "--device-files": {
+      scenario: "device-files",
+      fixtureTest: "marketplace_device_files_desktop_fixture",
+      archiveEnv: "SWB_TEST_SIGNED_MARKET_DEVICE_FILES",
+      sign: prepareDeviceFilesFixture,
     },
   };
   assert.ok(
@@ -209,6 +216,38 @@ async function main() {
       assert.equal(receipt.save.action, "Save");
       assert.equal(receipt.save.returnedFocus, true);
       assert.match(receipt.draftSha256, /^[a-f0-9]{64}$/);
+    } else if (scenario === "device-files") {
+      const actions = [
+        "list",
+        "read",
+        "create",
+        "list",
+        "read",
+        "list",
+        "delete",
+        "list",
+      ];
+      assert.deepEqual(
+        receipt.receipts.map(({ action }) => action),
+        actions,
+      );
+      assert.deepEqual(
+        receipt.commands.map(({ action }) => action),
+        actions,
+      );
+      assert.equal(receipt.picker.cancel.action, "Cancel");
+      assert.equal(receipt.picker.opened.action, "Open");
+      assert.equal(receipt.picker.cancel.returnedFocus, true);
+      assert.equal(receipt.picker.opened.returnedFocus, true);
+      assert.equal(receipt.selectionExtraTx, 0);
+      assert.equal(receipt.confirmationExtraTx, 0);
+      assert.equal(receipt.commands[2].contentHex, "ab00fe07");
+      assert.equal(receipt.commands[4].contentHex, "ab00fe07");
+      assert.equal(receipt.receipts[6].body.status, "deleted");
+      assert.deepEqual(
+        receipt.receipts.at(-1).body.entries,
+        receipt.receipts[0].body.entries,
+      );
     } else if (scenario === "send-preprocess") {
       assert.equal(receipt.invalidKeyTx, 0);
       assert.equal(receipt.tx, 450);

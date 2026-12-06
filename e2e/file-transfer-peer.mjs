@@ -86,6 +86,20 @@ export async function withFileTransferPeer(work) {
       arrivalAt: (position) =>
         arrivals.findLast(({ offset }) => offset <= position)?.milliseconds,
       read,
+      async readUntil(delimiter, limit) {
+        let end;
+        await waitFor(() => {
+          end = bytes.indexOf(delimiter, offset);
+          assert.ok(
+            end >= 0 ? end - offset <= limit : bytes.length - offset <= limit,
+            "The peer received more bytes than the bounded command allows",
+          );
+          return end >= 0;
+        });
+        const result = bytes.subarray(offset, end);
+        offset = end + 1;
+        return result;
+      },
       async expectPacket(sequence, kind, data = "") {
         const header = await read(2);
         assert.equal(header[0], 1);

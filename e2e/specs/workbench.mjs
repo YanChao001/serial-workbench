@@ -21,6 +21,7 @@ import {
   rawRxBytes,
 } from "../global-send.mjs";
 import { sessionScopes } from "../session-scopes.mjs";
+import { byText, click } from "./reference-plugin.mjs";
 import {
   hostQuery,
   nativeValue,
@@ -29,6 +30,28 @@ import {
 } from "../settings.mjs";
 
 const execute = promisify(execFile);
+
+export const tcpProvider = "swb.builtin.tcp.transport";
+
+export async function connectTcp(port) {
+  const dialog = "//*[@role='dialog']";
+  await click($(".workbench-device-select"));
+  await click(byText("*[@role='option']", tcpProvider));
+  await click($("button[aria-label='Open " + tcpProvider + "']"));
+  await byText(
+    "*[@data-slot='dialog-title']",
+    "TCP connection",
+    dialog,
+  ).waitForDisplayed();
+  const portField = $(
+    dialog + "//input[@id=//label[normalize-space()='Port']/@for]",
+  );
+  await portField.waitForDisplayed();
+  await portField.setValue(String(port));
+  await click(byText("button", "Connect", dialog));
+  await $(dialog).waitForDisplayed({ reverse: true });
+  await $("button[aria-label='Close session']").waitForEnabled();
+}
 
 export async function openWorkspaceMenuItem(name) {
   const selector = "button[aria-label='Workspace menu']";
