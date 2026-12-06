@@ -309,6 +309,12 @@ test("device binary read and range controls fit a narrow Chinese workbench", asy
   await dialog.screenshot({
     path: testInfo.outputPath("device-files-narrow-zh.png"),
   });
+  const idle = tool.getByRole("checkbox", { name: /空白的 MicroPython/u });
+  await expect(idle).toBeChecked();
+  await tool.getByRole("radio", { name: "目录", exact: true }).click();
+  await tool.getByRole("textbox", { name: "设备路径" }).fill("/flash");
+  await expect(idle).toBeChecked();
+  await expect(tool.getByRole("button", { name: "列目录" })).toBeEnabled();
 });
 
 for (const language of ["en", "zh"] as const) {
@@ -407,6 +413,11 @@ for (const language of ["en", "zh"] as const) {
       { exact: true },
     );
     await expect(feedback).toBeVisible();
+    await expect(
+      tool.getByRole("checkbox", {
+        name: chinese ? /空白的 MicroPython/u : /blank MicroPython/u,
+      }),
+    ).not.toBeChecked();
     expect(
       await feedback.evaluate((element) => {
         const box = element.getBoundingClientRect();

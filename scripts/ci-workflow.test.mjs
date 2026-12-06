@@ -81,6 +81,10 @@ test("device-files milestone binds the four signed Host and native desktop runs"
     job("desktop-e2e"),
     /device_files: \$\{\{ inputs\.device_files_e2e \}\}/,
   );
+  assert.match(
+    job("native-preflight"),
+    /device_files: \$\{\{ inputs\.device_files_e2e \}\}/,
+  );
   assert.match(native, /run_market_desktop --device-files/);
   assert.match(
     read("e2e/macos-file-picker.swift"),

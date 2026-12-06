@@ -185,17 +185,28 @@ async function exerciseDeviceFiles(peer) {
   const path = inputWithin(panel, "Device path");
   const idle = $(`${panel}//*[@role='checkbox']`);
   const { receipts, record } = await readDeviceFileOperations();
-  async function confirmIdle() {
-    if ((await idle.getAttribute("aria-checked")) !== "true") await click(idle);
+  async function confirmIdle(explicit = false) {
+    await idle.waitForEnabled();
+    if (explicit) {
+      assert.equal(await idle.getAttribute("aria-checked"), "false");
+      await click(idle);
+    }
+    await browser.waitUntil(
+      async () => (await idle.getAttribute("aria-checked")) === "true",
+      {
+        timeoutMsg:
+          "The idle confirmation was not ready for the next device file action",
+      },
+    );
   }
   async function submit(button, action, path, expected) {
     await click(button);
     await peer.exchange(action, path, expected);
     return record(action, path);
   }
-  async function list() {
+  async function list(explicitConfirmation = false) {
     await path.setValue("/flash");
-    await confirmIdle();
+    await confirmIdle(explicitConfirmation);
     return submit(control("List directory"), "list", "/flash");
   }
   async function read(name, file, contents, text) {
@@ -211,7 +222,7 @@ async function exerciseDeviceFiles(peer) {
   }
 
   assert.equal(peer.received(), 0);
-  const initial = await list();
+  const initial = await list(true);
   assert.deepEqual(
     initial.entries.map(({ name }) => name),
     ["wave.bin"],
@@ -230,7 +241,7 @@ async function exerciseDeviceFiles(peer) {
   const opened = await selectNativeFile(picker, "Open", source);
   await browser.waitUntil(() => picker.isFocused());
   await byText("*", "device-source.bin · 4 B", panel).waitForDisplayed();
-  await confirmIdle();
+  await confirmIdle(true);
   assert.equal(opened.owner, cancel.owner);
   assert.equal(opened.applicationPid, cancel.applicationPid);
   assert.equal(cancel.returnedFocus, true);
@@ -247,7 +258,7 @@ async function exerciseDeviceFiles(peer) {
   await byText("*", "Created and verified 4 B.", panel).waitForDisplayed();
 
   await mode("Directory");
-  const current = await list();
+  const current = await list(true);
   assert.deepEqual(
     current.entries.map(({ name }) => name),
     ["new.bin", "wave.bin"],
@@ -275,7 +286,7 @@ async function exerciseDeviceFiles(peer) {
     `Deleted ${newFile} and verified its absence.`,
     panel,
   ).waitForDisplayed();
-  assert.deepEqual((await list()).entries, initial.entries);
+  assert.deepEqual((await list(true)).entries, initial.entries);
   await control("wave.bin").waitForDisplayed();
   await control("new.bin").waitForDisplayed({ reverse: true });
   assert.deepEqual(
@@ -303,7 +314,21 @@ describe("native MicroPython device files", () => {
     await ready();
     await language("en");
     const installed = await installFromMarket();
-    const report = await withDeviceFilesPeer(exerciseDeviceFiles);
+    const report = await withDeviceFilesPeer(async (peer) => {
+      try {
+        return await exerciseDeviceFiles(peer);
+      } catch (error) {
+        await browser
+          .saveScreenshot(join(output, "device-files-before-peer-close.png"))
+          .catch((cause) => {
+            console.warn(
+              "Could not record the open device session on failure",
+              cause,
+            );
+          });
+        throw error;
+      }
+    });
     writeFileSync(
       join(output, "device-files-desktop-receipt.json"),
       JSON.stringify(
