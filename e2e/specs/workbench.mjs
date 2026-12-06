@@ -55,20 +55,28 @@ export async function connectTcp(port) {
 
 export async function openWorkspaceMenuItem(name) {
   const selector = "button[aria-label='Workspace menu']";
-  const trigger = $(selector);
-  await trigger.waitForEnabled();
-  // WebKit 的程序化点击不保证聚焦按钮。先定位键盘焦点，再走菜单的按键入口。
-  await browser.execute(
-    (selector) => document.querySelector(selector).focus(),
-    selector,
-  );
-  await browser.waitUntil(() => trigger.isFocused(), {
-    timeoutMsg: "The workspace menu trigger did not receive keyboard focus",
-  });
-  await browser.keys(Key.ArrowDown);
+  // 路由切换和弹窗回焦可能发生在首轮聚焦之后。每轮使用当前可见按钮。
   await browser.waitUntil(
-    async () => (await trigger.getAttribute("aria-expanded")) === "true",
-    { timeoutMsg: "The focused workspace menu did not open" },
+    async () => {
+      const state = await browser.execute((selector) => {
+        const trigger = [...document.querySelectorAll(selector)].find(
+          (button) =>
+            button instanceof HTMLButtonElement &&
+            !button.disabled &&
+            button.getAttribute("aria-disabled") !== "true" &&
+            button.getClientRects().length > 0 &&
+            getComputedStyle(button).visibility === "visible",
+        );
+        if (!trigger) return null;
+        if (trigger.getAttribute("aria-expanded") === "true") return "open";
+        trigger.focus({ preventScroll: true });
+        return document.activeElement === trigger ? "focused" : null;
+      }, selector);
+      if (state === "open") return true;
+      if (state === "focused") await browser.keys(Key.ArrowDown);
+      return false;
+    },
+    { timeoutMsg: "The workspace menu did not open from its keyboard trigger" },
   );
   const item = await $(
     "//*[@role='menuitem'][normalize-space()='" + name + "']",
