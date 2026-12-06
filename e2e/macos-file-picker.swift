@@ -212,7 +212,10 @@ private final class Picker {
         }
         try click(row, in: panel.element)
         _ = try waitFor("AppKit to select the entry " + name) {
-            self.isForeground && self.isSelected(row) ? true : nil
+            guard self.isForeground else { return nil as Bool? }
+            return walk(panel.element, includingPanels: false).contains {
+                fileEntryRoles.contains(role($0)) && labels($0).contains(name) && self.isSelected($0)
+            } ? true : nil
         }
     }
 
@@ -224,8 +227,8 @@ private final class Picker {
             let selected = elements(parent, "AXSelectedChildren") + elements(parent, "AXSelectedRows")
                 + elements(parent, "AXSelectedCells")
             if selected.contains(where: { CFEqual($0, item) }) { return true }
-            // Only a cell or row containing the named entry can establish its selection.
-            guard fileEntryRoles.contains(role(parent)) else { return false }
+            // The filename label can be wrapped in a group inside its selectable row.
+            guard fileEntryRoles.contains(role(parent)) || role(parent) == "AXGroup" else { return false }
             item = parent
         }
         return false
@@ -302,6 +305,8 @@ private final class Picker {
             input = "appkit-button"
         } else {
             let url = URL(fileURLWithPath: path)
+            // List view keeps the selected directory visible when the path has many ancestors.
+            if suggested == nil { try send(kVK_ANSI_2, flags: .maskCommand) }
             try go(to: url.deletingLastPathComponent().path)
             if suggested == nil {
                 try select(url.lastPathComponent, in: panel)
@@ -365,7 +370,9 @@ private final class Picker {
                     let parent = relatedElement(item, "AXParent")
                     let parentRole = parent.map(role) ?? "unknown"
                     let selected = isSelected(item)
-                    matchingEntries.append("\(role(item)) in \(parentRole), selected=\(selected)")
+                    let frame = bounds(item).map { NSStringFromRect($0) } ?? "unknown"
+                    let panelFrame = bounds(window).map { NSStringFromRect($0) } ?? "unknown"
+                    matchingEntries.append("\(role(item)) in \(parentRole), selected=\(selected), frame=\(frame), panel=\(panelFrame)")
                 }
             }
             let title = labels(window).joined(separator: "/")
