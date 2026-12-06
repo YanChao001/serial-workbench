@@ -192,12 +192,19 @@ private final class Picker {
             let matches = walk(panel.element, includingPanels: false).filter {
                 fileEntryRoles.contains(role($0)) && labels($0).contains(name)
             }
-            for item in matches {
-                if let rect = self.bounds(item), panelBounds.contains(CGPoint(x: rect.midX, y: rect.midY)) {
+            let positions = matches.compactMap { item -> (AXUIElement, CGPoint, CGRect?)? in
+                guard let rect = self.bounds(item) else { return nil }
+                return (item, CGPoint(x: rect.midX, y: rect.midY), self.listViewport(for: item, in: panelBounds))
+            }
+            for (item, point, viewport) in positions {
+                if (viewport ?? panelBounds).contains(point) {
                     return item
                 }
             }
-            // Column view may expose the right file in AX before scrolling it into this panel.
+            // AppKit can publish rows below the visible file list. Scroll that list before clicking.
+            for (_, point, viewport) in positions {
+                if let viewport, self.scroll(point, into: viewport) { return nil }
+            }
             for match in matches {
                 var item = match
                 for _ in 0..<6 {
@@ -217,6 +224,34 @@ private final class Picker {
                 fileEntryRoles.contains(role($0)) && labels($0).contains(name) && self.isSelected($0)
             } ? true : nil
         }
+    }
+
+    func listViewport(for entry: AXUIElement, in panel: CGRect) -> CGRect? {
+        var item = entry
+        for _ in 0..<10 {
+            guard let parent = relatedElement(item, "AXParent") else { return nil }
+            if role(parent) == "AXScrollArea", let frame = bounds(parent) {
+                let viewport = panel.intersection(frame)
+                if !viewport.isEmpty { return viewport }
+            }
+            if panelRoles.contains(role(parent)) { return nil }
+            item = parent
+        }
+        return nil
+    }
+
+    func scroll(_ point: CGPoint, into viewport: CGRect) -> Bool {
+        let lines: Int32
+        if point.y >= viewport.maxY { lines = -4 }
+        else if point.y < viewport.minY { lines = 4 }
+        else { return false }
+        guard isForeground, let event = CGEvent(scrollWheelEvent2Source: source, units: .line,
+                                                wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0) else {
+            return false
+        }
+        event.location = CGPoint(x: viewport.midX, y: viewport.midY)
+        event.post(tap: .cgSessionEventTap)
+        return true
     }
 
     func isSelected(_ entry: AXUIElement) -> Bool {
@@ -371,8 +406,11 @@ private final class Picker {
                     let parentRole = parent.map(role) ?? "unknown"
                     let selected = isSelected(item)
                     let frame = bounds(item).map { NSStringFromRect($0) } ?? "unknown"
-                    let panelFrame = bounds(window).map { NSStringFromRect($0) } ?? "unknown"
-                    matchingEntries.append("\(role(item)) in \(parentRole), selected=\(selected), frame=\(frame), panel=\(panelFrame)")
+                    let panelBounds = bounds(window)
+                    let panelFrame = panelBounds.map { NSStringFromRect($0) } ?? "unknown"
+                    let viewport = panelBounds.flatMap { listViewport(for: item, in: $0) }
+                        .map { NSStringFromRect($0) } ?? "unknown"
+                    matchingEntries.append("\(role(item)) in \(parentRole), selected=\(selected), frame=\(frame), panel=\(panelFrame), list=\(viewport)")
                 }
             }
             let title = labels(window).joined(separator: "/")
