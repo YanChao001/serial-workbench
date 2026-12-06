@@ -226,7 +226,10 @@ class Picker:
                 input_method, confirmation = "keyboard", "escape"
             else:
                 filename = Path(path).name
-                bookmark = "Fixture recordings" if action == "Folder" else "Fixture output"
+                chart = os.environ.get("STARTER_E2E_CHART_NATIVE") == "1"
+                bookmark = "Fixture recordings" if action == "Folder" and not chart else "Fixture output"
+                if chart and Path(path).parent.resolve() != Path(os.environ["STARTER_E2E_CHART_DIR"]).resolve():
+                    raise RuntimeError("The chart chooser target must be inside its fixture directory")
                 location = self.control(window, title, bookmark)
                 self.click(window, location)
                 if suggested is None:

@@ -92,7 +92,19 @@ export async function saveReplayMdf4(directory) {
     fixture.recording,
   );
   assert.equal(opened.returnedFocus, true);
+  const options = replayButton("Playback options");
+  const speed = $(
+    "//button[@role='combobox'][@id=//label[normalize-space()='Replay speed']/@for]",
+  );
+  await click(options);
+  await click(speed);
+  await click(byText("*[@role='option']", "Fastest"));
+  await browser.waitUntil(async () => (await speed.getText()) === "Fastest", {
+    timeoutMsg: "The replay did not adopt the unrestricted playback speed",
+  });
+  await click(options);
   await click(replayButton("Read replay"));
+  await byText("*[@role='status']", "End reached", replay).waitForDisplayed();
   await click(replayButton("Replay field chart"));
   const namedInput = (tag, label) =>
     $(

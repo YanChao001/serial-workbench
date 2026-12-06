@@ -185,13 +185,30 @@ private final class Picker {
     }
 
     func select(_ name: String, in panel: Panel) throws {
-        let row = try waitFor("the named file list entry " + name) {
-            guard self.isForeground else { return nil as AXUIElement? }
-            return walk(panel.element, includingPanels: false).first { item in
-                fileEntryRoles.contains(role(item))
-                    && labels(item).contains(name)
-                    && self.bounds(item) != nil
+        let row = try waitFor("the named file list entry " + name + " inside the visible panel") {
+            guard self.isForeground, let panelBounds = self.bounds(panel.element) else {
+                return nil as AXUIElement?
             }
+            let matches = walk(panel.element, includingPanels: false).filter {
+                fileEntryRoles.contains(role($0)) && labels($0).contains(name)
+            }
+            for item in matches {
+                if let rect = self.bounds(item), panelBounds.contains(CGPoint(x: rect.midX, y: rect.midY)) {
+                    return item
+                }
+            }
+            // Column view may expose the right file in AX before scrolling it into this panel.
+            for match in matches {
+                var item = match
+                for _ in 0..<6 {
+                    if AXUIElementPerformAction(item, "AXScrollToVisible" as CFString) == .success {
+                        return nil
+                    }
+                    guard let parent = relatedElement(item, "AXParent"), !CFEqual(parent, panel.element) else { break }
+                    item = parent
+                }
+            }
+            return nil
         }
         try click(row, in: panel.element)
         _ = try waitFor("AppKit to select the entry " + name) {
