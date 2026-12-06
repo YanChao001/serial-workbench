@@ -160,19 +160,26 @@ export async function saveReplayMdf4(directory) {
       elapsedNs: ["0", "33333333", "900000007"][index],
       frame: String(index + 1),
       eventStart: String(index + 1),
-      eventEnd: String(index + 1),
+      eventEnd: String(index + 2),
       byteStart: String(2 * index),
       byteEnd: String(2 * index + 2),
       firstRecord: String(index + 1),
       lastRecord: String(index + 1),
     })),
   );
-  const snapshot = await hostQuery("state.snapshot", "host", undefined, {
-    scopeId: "host.operations",
-  });
-  assert.equal(snapshot.kind, "snapshot");
-  const exports = snapshot.value.state.items.filter(
-    (item) => item.actionId === "swb.pro.mdf4.exportMdf4",
+  let exports = [];
+  await browser.waitUntil(
+    async () => {
+      const snapshot = await hostQuery("state.snapshot", "host", undefined, {
+        scopeId: "host.operations",
+      });
+      assert.equal(snapshot.kind, "snapshot");
+      exports = snapshot.value.state.items.filter(
+        (item) => item.actionId === "swb.pro.mdf4.exportMdf4",
+      );
+      return exports.length >= 2;
+    },
+    { timeout: 5000, timeoutMsg: "Missing completed MDF4 export receipts" },
   );
   assert.equal(exports.length, 2);
   for (const { operationId } of exports) {

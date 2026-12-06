@@ -1681,7 +1681,7 @@ pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "packet editor constructs"
 
 ### MDF4 专业导出（VIZ-13）
 
-专业动作 `swb.pro.mdf4.exportMdf4` 接收 `startTimeNs`（UTC 起点）、1 至 16 个 `channels` 和至多 256 个 `samples`。每个样本含 `elapsedNs` 及与通道顺序对应的 `values`。时间、浮点和整数均以十进制字符串提交，`null` 标记该通道缺值。输出为有序 MDF 4.10，保留秒主通道、精确纳秒列、单位和无效位。
+专业动作 `swb.pro.mdf4.exportMdf4` 接收 `startTimeNs`（UTC 起点）、1 至 16 个 `channels` 和至多 256 个 `samples`。每个样本含 `elapsedNs` 及与通道顺序对应的 `values`。时间、浮点和整数均以十进制字符串提交，`null` 标记该通道缺值。输出为有序 MDF 4.10，保留秒主通道、精确纳秒列、单位和无效位。帧的事件和字节范围沿用半开区间，首末录制序号均包含对应记录。
 
 签名包的原生无窗口用例还会封存虚拟串口录制，打开只读回放，在桌面桥接与实际 stdio MCP 上分别导出同一快照并比较字节。仅有实时会话授权时，MCP 回放导出被拒绝。撤回原录制的读取授权后，MCP 无法读取已生成的文件和操作回执。桌面在保存选择返回前撤回同一授权时不落盘。
 

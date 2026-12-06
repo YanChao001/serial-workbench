@@ -11,7 +11,8 @@ workbench = readMdf4(native, elapsed);
 assert(isequal(workbench.primary_voltage, [1.5; 5; 127.5]), "Wrong replay voltages");
 sequence = uint64([1; 2; 3]);
 assert(isequal(workbench.frame_index, sequence), "Wrong frame indices");
-assert(isequal(workbench.event_start, sequence) && isequal(workbench.event_end, sequence), "Wrong event sequences");
+assert(isequal(workbench.event_start, sequence) && ...
+    isequal(workbench.event_end, sequence + uint64(1)), "Wrong half-open event ranges");
 assert(isequal(workbench.byte_start, uint64([0; 2; 4])) && ...
     isequal(workbench.byte_end, uint64([2; 4; 6])), "Wrong byte ranges");
 assert(isequal(workbench.first_record, sequence) && ...
