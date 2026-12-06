@@ -1933,7 +1933,22 @@ Windows 代码候选 `15067e187bfb1b354cbfa86c68c465834cafeb40` 使用 0.8.0 首
 
 运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json`。用固定 Node 26.13.0 运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_market_readback -- --ignored --nocapture --test-threads=1`。隔离 Host 核对归档签名、独立执行信任和主动启用。参考包通过公开 SDK 调用首方子操作，核对相同调用者、会话代次、父操作与真实报告引用，独立流对端确认原范围 6 字节重传及重新回读。回执逆序拒绝，撤去回读文件的读取权限后拒绝接纳新的子操作及读取已结算报告。归档安装按当时包列表的 revision 执行，文件授权只覆盖测试归档和参与校验的已登记文件。
 
-公开目录启用该签名参考包时，以实际市场下载和执行信任重新取证。隔离原生工作台、其他适用平台、物理串口和正式发行分别验收。软件账本保留进行中。 [参考包 SDK 接线](../packages/plugin-sdk/examples/reference-transfer-verification/main.ts)
+公开目录启用该签名参考包时，以实际市场下载和执行信任重新取证。实机和正式发行按下节复验。 [参考包 SDK 接线](../packages/plugin-sdk/examples/reference-transfer-verification/main.ts)
+
+#### 传后校验四目标验收
+
+候选 `c44f87977c56a13f7f5f5388343d93bc1528bc81` 随 PR #228 合入 `main@77828006`。Windows x64、Ubuntu x64、macOS ARM64 和 macOS Intel 均取得成对的原生桌面和签名 Host 收据。 [交付 PR #228](https://github.com/YanChao001/serial-workbench/pull/228) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479) · [质量门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479/job/145943017940)
+
+系统文件选择器在每个目标完成七次选取、保存或取消操作，关闭后回到原控件。工作台真实保存匹配和不匹配回读，原文件和新回读副本的字节均为 `000a232680ff`，损坏副本为 `010a232680ff`。独立 TCP 对端核对匹配与重复旧回读零新增 TX、显式同名重传的六个原字节，以及最终确认前的忙状态。首方签名 Host 核对文件权限和源版本，独立签名市场参考包核对 SDK 调用身份、同范围重传和撤权后的报告查询。
+
+| 桌面目标    | 原生收据                                                                                              | 签名 Host 收据                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Windows x64 | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479/artifacts/15966289967) | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479/artifacts/15967878924) |
+| Ubuntu x64  | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479/artifacts/15966807609) | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479/artifacts/15967509060) |
+| macOS ARM64 | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479/artifacts/15966707691) | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479/artifacts/15968367930) |
+| macOS Intel | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479/artifacts/15968035187) | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47600095479/artifacts/15968289773) |
+
+同候选在 Windows 签名首方及市场 SDK 路径补验 MD5 `d4b2ac5b27771a10d45031a1d16b0fad` 和 CRC-32 `63b4f446`，比对期间零新增 TX。隔离 HTTPS 目录核对发布者批准前零归档下载、批准后一次下载且签名和校验值匹配。同候选的桌面文件资源 Rust 回归十四项全部通过，覆盖发布前拒读、授权范围和撤权。同一参考包用临时测试密钥通过生产发行整理器预演，保留归档、目录和签名的原字节，拒绝降序后接受后续版本。正式签发和公开 HTTPS 市场分发仍待验。实机使用支持 Kermit 和同名覆盖的独立串口对端，正式发行按同一场景从正式签名安装包复验。 [补充日志与摘要](https://github.com/YanChao001/serial-workbench/pull/228)
 
 ### MicroPython 设备文件读取（XFER-06）
 
