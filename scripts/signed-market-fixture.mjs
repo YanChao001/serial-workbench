@@ -33,6 +33,14 @@ export function prepareDeviceFilesFixture(output) {
   });
 }
 
+export function prepareCalibrationFixture(output) {
+  return signMarketFixture(output, {
+    signer: "sign_market_calibration",
+    entry: "reference-calibration/main.ts",
+    archiveName: "calibration-market.zip",
+  });
+}
+
 async function signMarketFixture(
   output,
   { signer, entry, archiveName, withStager },
