@@ -163,7 +163,7 @@ function NamedFileTransfer(
               aria-disabled={busy}
               onClick={(event) =>
                 task.chooseFile(
-                  "protocolTarget",
+                  isKermit ? "protocolReadbackTarget" : "protocolTarget",
                   event.currentTarget,
                   setTarget,
                 )

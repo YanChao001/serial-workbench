@@ -107,6 +107,24 @@ test("file transfer milestones run actual Host and native desktop checks on the 
     native,
     /assert\.equal\(receipt\.candidate, process\.env\.GITHUB_SHA\)/,
   );
+  assert.match(native, /assert\.equal\(readback\.staleRetryExtraTxBytes, 0\)/);
+  assert.match(
+    native,
+    /assert\.equal\(readback\.freshSha256, readback\.originalSha256\)/,
+  );
+  const hostTransfer = read("scripts/ci-file-transfer.mjs");
+  assert.match(
+    hostTransfer,
+    /native_node_builtin_readback_compares_and_retries_only_the_current_named_file/,
+  );
+  assert.match(
+    hostTransfer,
+    /native_node_market_readback_uses_signed_child_actions_for_the_original_caller/,
+  );
+  assert.match(
+    hostTransfer,
+    /assert\.equal\(marketReadback\.archive, ascii\.archive\)/,
+  );
   assert.match(
     read("e2e/macos-file-picker.swift"),
     /case "file-transfer":\s+selection = \(\["Open", "Save", "Cancel"\], "STARTER_E2E_FILE_TRANSFER_DIR"\)/,

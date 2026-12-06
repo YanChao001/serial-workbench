@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { $, browser } from "@wdio/globals";
+import { $, $$, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import {
@@ -141,6 +141,35 @@ async function checkAscii(peer) {
   };
 }
 
+async function receiveFromPeer(
+  peer,
+  path,
+  name,
+  bytes,
+  quoted,
+  duplicate = false,
+) {
+  const init = kermitPacket(0, "S", kermitInit);
+  await peer.write(init.subarray(0, 3));
+  await peer.write(init.subarray(3));
+  await peer.expectPacket(0, "Y", kermitInit);
+  await peer.write(kermitPacket(1, "F", name));
+  await peer.expectPacket(1, "Y");
+  const block = kermitPacket(2, "D", quoted);
+  await peer.write(block);
+  await peer.expectPacket(2, "Y");
+  if (duplicate) {
+    await peer.write(block);
+    await peer.expectPacket(2, "Y");
+  }
+  assert.equal(existsSync(path), false);
+  await peer.write(kermitPacket(3, "Z"));
+  await peer.expectPacket(3, "Y");
+  assert.deepEqual(readFileSync(path), bytes);
+  await peer.write(kermitPacket(4, "B"));
+  await peer.expectPacket(4, "Y");
+}
+
 async function checkKermit(peer) {
   const panel = await panelFor("Kermit");
   const start = inside(panel, "button", "Send with Kermit");
@@ -190,23 +219,14 @@ async function checkKermit(peer) {
   await click(startReceive);
   await inside(panel, "button", "Cancel").waitForEnabled();
   assert.equal(peer.received(), receiveStart, "Receive must wait for the peer");
-  const init = kermitPacket(0, "S", kermitInit);
-  await peer.write(init.subarray(0, 3));
-  await peer.write(init.subarray(3));
-  await peer.expectPacket(0, "Y", kermitInit);
-  await peer.write(kermitPacket(1, "F", "OTHER.BIN"));
-  await peer.expectPacket(1, "Y");
-  const block = kermitPacket(2, "D", kermitQuotedExample);
-  await peer.write(block);
-  await peer.expectPacket(2, "Y");
-  await peer.write(block);
-  await peer.expectPacket(2, "Y");
-  assert.equal(existsSync(target), false);
-  await peer.write(kermitPacket(3, "Z"));
-  await peer.expectPacket(3, "Y");
-  assert.deepEqual(readFileSync(target), kermitExample);
-  await peer.write(kermitPacket(4, "B"));
-  await peer.expectPacket(4, "Y");
+  await receiveFromPeer(
+    peer,
+    target,
+    "OTHER.BIN",
+    kermitExample,
+    kermitQuotedExample,
+    true,
+  );
   await status(panel, "Saved 6 B").waitForDisplayed();
   assert.equal(existsSync(join(output, "OTHER.BIN")), false);
   await browser.saveScreenshot(join(output, "kermit-receive.png"));
@@ -224,7 +244,175 @@ async function checkKermit(peer) {
   };
 }
 
-describe("native ASCII and Kermit file transfers", () => {
+async function chooseOperation(panel, label, excluded = []) {
+  const trigger = $(
+    panel +
+      "//*[@role='combobox' and @aria-labelledby=//span[normalize-space()=" +
+      JSON.stringify(label) +
+      "]/@id]",
+  );
+  await click(trigger);
+  const selected =
+    "//*[@role='listbox']//*[@role='option' and @title" +
+    excluded.map((id) => " and @title!=" + JSON.stringify(id)).join("") +
+    "]";
+  await $(selected).waitForDisplayed();
+  const options = await $$(selected);
+  assert.equal(options.length, 1, `Expected one new ${label} receipt`);
+  const option = options[0];
+  const id = await option.getAttribute("title");
+  assert.ok(id);
+  await click(option);
+  await $("//*[@role='listbox']").waitForDisplayed({ reverse: true });
+  return id;
+}
+
+async function getDeviceCopy(peer, fileName, bytes, quoted) {
+  const panel = await panelFor("Kermit");
+  await click(inside(panel, "*[@role='radio']", "Receive"));
+  const path = join(output, fileName);
+  const previous = peer.received();
+  const picker = await chooseFile(
+    inside(panel, "button", "Choose save location"),
+    "Save",
+    path,
+    "received.bin",
+  );
+  await inside(panel, "span", fileName).waitForDisplayed();
+  await click(inside(panel, "button", "Receive with Kermit"));
+  await inside(panel, "button", "Cancel").waitForEnabled();
+  assert.equal(
+    peer.received(),
+    previous,
+    "Preparing a device copy must not send bytes",
+  );
+  await receiveFromPeer(peer, path, "PORT.BIN", bytes, quoted);
+  await status(panel, "Saved 6 B").waitForDisplayed();
+  return { picker, sha256: fileSha256(path) };
+}
+
+async function expectReadbackDigests(panel, original, device) {
+  const digests = panel + "//dl//dd/code";
+  await $(digests).waitForDisplayed();
+  const values = await $$(digests);
+  assert.equal(values.length, 2);
+  assert.equal(await values[0].getText(), original);
+  assert.equal(await values[1].getText(), device);
+}
+
+async function checkReadback(peer, originalSha256) {
+  let panel = await panelFor("Verify");
+  const sendOperationId = await chooseOperation(panel, "Kermit send");
+  const matchedOperationId = await chooseOperation(panel, "Device readback");
+  const matchedText = "The readback matches the complete sent file.";
+  const mismatchText = "The readback differs from the complete sent file.";
+  const beforeMatch = peer.received();
+  await click(inside(panel, "button", "Verify readback"));
+  await status(panel, matchedText).waitForDisplayed();
+  await expectReadbackDigests(panel, originalSha256, originalSha256);
+  assert.equal(peer.received() - beforeMatch, 0);
+
+  const different = Buffer.from(kermitExample);
+  different[0] = 1;
+  const mismatch = await getDeviceCopy(
+    peer,
+    "mismatch.bin",
+    different,
+    Buffer.from("#A#J###&&#@&#?"),
+  );
+  panel = await panelFor("Verify");
+  assert.equal(await chooseOperation(panel, "Kermit send"), sendOperationId);
+  const mismatchOperationId = await chooseOperation(panel, "Device readback", [
+    matchedOperationId,
+  ]);
+  const beforeMismatch = peer.received();
+  await click(inside(panel, "button", "Verify readback"));
+  await status(panel, mismatchText).waitForDisplayed();
+  await expectReadbackDigests(panel, originalSha256, mismatch.sha256);
+  assert.notEqual(mismatch.sha256, originalSha256);
+  assert.equal(peer.received() - beforeMismatch, 0);
+
+  const retryToggle = $(
+    panel +
+      "//*[@role='checkbox' and @id=//label[normalize-space()='Retry once on mismatch']/@for]",
+  );
+  assert.equal(await retryToggle.getAttribute("aria-checked"), "false");
+  await click(retryToggle);
+  const retry = inside(panel, "button", "Verify and allow one retry");
+  await retry.waitForEnabled({ reverse: true });
+  await $(
+    panel +
+      "//input[@id=//label[normalize-space()='Exact peer file name']/@for]",
+  ).setValue("PORT.BIN");
+  await retry.waitForEnabled();
+  assert.equal(
+    peer.received() - beforeMismatch,
+    0,
+    "Editing the overwrite form must not write",
+  );
+  await click(retry);
+  for (const [sequence, kind, data] of [
+    [0, "S", kermitInit],
+    [1, "F", "PORT.BIN"],
+    [2, "D", kermitQuotedExample],
+    [3, "Z", ""],
+    [4, "B", ""],
+  ]) {
+    await peer.expectPacket(sequence, kind, data);
+    if (kind === "B") await retry.waitForEnabled({ reverse: true });
+    await peer.write(
+      kermitPacket(sequence, "Y", kind === "S" ? kermitInit : ""),
+    );
+  }
+  await status(
+    panel,
+    "The peer acknowledged the 6 B retry.",
+  ).waitForDisplayed();
+  const afterRetry = peer.received();
+  await click(retry);
+  await status(
+    panel,
+    "The readback is no longer the latest confirmed exchange.",
+  ).waitForDisplayed();
+  assert.equal(peer.received() - afterRetry, 0);
+
+  const fresh = await getDeviceCopy(
+    peer,
+    "fresh.bin",
+    kermitExample,
+    kermitQuotedExample,
+  );
+  panel = await panelFor("Verify");
+  assert.equal(await chooseOperation(panel, "Kermit send"), sendOperationId);
+  const freshOperationId = await chooseOperation(panel, "Device readback", [
+    matchedOperationId,
+    mismatchOperationId,
+  ]);
+  const beforeFresh = peer.received();
+  await click(inside(panel, "button", "Verify readback"));
+  await status(panel, matchedText).waitForDisplayed();
+  await expectReadbackDigests(panel, originalSha256, fresh.sha256);
+  assert.equal(fresh.sha256, originalSha256);
+  assert.equal(peer.received() - beforeFresh, 0);
+  await browser.saveScreenshot(join(output, "kermit-readback.png"));
+  return {
+    sendOperationId,
+    readbackOperationIds: [
+      matchedOperationId,
+      mismatchOperationId,
+      freshOperationId,
+    ],
+    originalSha256,
+    mismatchSha256: mismatch.sha256,
+    freshSha256: fresh.sha256,
+    retryHex: kermitExample.toString("hex"),
+    verifyExtraTxBytes: 0,
+    staleRetryExtraTxBytes: 0,
+    picker: { mismatch: mismatch.picker, fresh: fresh.picker },
+  };
+}
+
+describe("native ASCII and Kermit file transfers and readback", () => {
   it("uses the real file picker and exchanges files with an independent TCP peer", async () => {
     assert.ok(isAbsolute(output));
     const report = await withFileTransferPeer(async (peer) => {
@@ -236,6 +424,7 @@ describe("native ASCII and Kermit file transfers", () => {
       await openTool("File transfer");
       const ascii = await checkAscii(peer);
       const kermit = await checkKermit(peer);
+      const readback = await checkReadback(peer, kermit.sourceSha256);
       await browser.keys(Key.Escape);
       await $(dialog).waitForDisplayed({ reverse: true });
       await click($("button[aria-label='Close session']"));
@@ -254,7 +443,12 @@ describe("native ASCII and Kermit file transfers", () => {
       );
       assert.ok(fileProtocol?.sourceVerified);
       assert.match(fileProtocol.archiveSha256, /^[a-f0-9]{64}$/);
-      return { ascii, kermit, archiveSha256: fileProtocol.archiveSha256 };
+      return {
+        ascii,
+        kermit,
+        readback,
+        archiveSha256: fileProtocol.archiveSha256,
+      };
     });
     writeFileSync(
       join(output, "file-transfer-receipt.json"),
