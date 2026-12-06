@@ -456,6 +456,19 @@ test("preflight shares the full native runner and retains successful source rece
     /SWB_E2E_WINDOWS_NATIVE_PICKERS: .*runner\.os == 'Windows'/,
   );
   assert.match(chart, /SWB_E2E_MACOS_NATIVE_PICKERS: .*runner\.os == 'macOS'/);
+  const pickerInputs = read("e2e/run.mjs").match(
+    /macPickers\s*\? join\(artifacts, "([^"]+)"\)/,
+  )?.[1];
+  assert.equal(pickerInputs, "mdf4-picker-inputs");
+  const macPicker = read("e2e/macos-file-picker.swift");
+  assert.match(macPicker, /guard phase == "chart-automated" else/);
+  assert.ok(macPicker.includes(`let fixtures = "${pickerInputs}"`));
+  assert.match(macPicker, /action == "Open" && name == "reference-mdf4\.zip"/);
+  assert.match(macPicker, /action == "Folder" && name == "图表回放"/);
+  assert.match(
+    macPicker,
+    /target\.resolvingSymlinksInPath\(\)\.path == resolvedTarget\.path/,
+  );
   assert.match(
     chart,
     /SWB_E2E_GTK_NATIVE_PICKERS=1[^\n]*\n[^\n]*xvfb-run[^\n]*--chart-automated/,

@@ -425,6 +425,22 @@ private final class Picker {
 
 @main
 struct MacFilePicker {
+    private static func acceptsChartMdf4Input(_ path: String, action: String, output: String, phase: String?) -> Bool {
+        guard phase == "chart-automated" else { return false }
+        let directory = URL(fileURLWithPath: output).standardizedFileURL
+        let target = URL(fileURLWithPath: path).standardizedFileURL
+        let name = target.lastPathComponent
+        guard (action == "Open" && name == "reference-mdf4.zip") ||
+                (action == "Folder" && name == "图表回放") else { return false }
+        let fixtures = "mdf4-picker-inputs"
+        let expected = directory.appendingPathComponent(fixtures, isDirectory: true)
+        let resolvedTarget = directory.resolvingSymlinksInPath()
+            .appendingPathComponent(fixtures, isDirectory: true)
+            .appendingPathComponent(name)
+        return target.deletingLastPathComponent().path == expected.path &&
+            target.resolvingSymlinksInPath().path == resolvedTarget.path
+    }
+
     @MainActor
     static func run(_ args: [String]) throws -> [String: Any] {
         let env = ProcessInfo.processInfo.environment
@@ -470,7 +486,8 @@ struct MacFilePicker {
                   let output = env[outputKey], output.hasPrefix("/"),
                   args[1] == "Cancel" ||
                     URL(fileURLWithPath: args[2]).standardizedFileURL.deletingLastPathComponent().path ==
-                    URL(fileURLWithPath: output).standardizedFileURL.path else {
+                    URL(fileURLWithPath: output).standardizedFileURL.path ||
+                    acceptsChartMdf4Input(args[2], action: args[1], output: output, phase: phase) else {
                 throw PickerError("Native picker paths must be inside the hosted suite output directory")
             }
         }
