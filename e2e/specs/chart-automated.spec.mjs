@@ -5,17 +5,22 @@ import { join } from "node:path";
 import { browser } from "@wdio/globals";
 import { language, navigate, ready } from "../helpers.mjs";
 import { nativeValue } from "../settings.mjs";
+import { saveReplayMdf4 } from "./chart-mdf4.mjs";
+import {
+  nativeFilePickerPlatform,
+  selectNativeFile,
+} from "./native-file-picker.mjs";
 import {
   button,
   click,
   installPlugin,
-  selectWindowsFile,
   sendHex,
   showPluginDetails,
 } from "./reference-plugin.mjs";
 import { openVirtual, restartOwnedHost } from "./workbench.mjs";
 
 const directory = process.env.STARTER_E2E_CHART_DIR;
+const nativeSave = process.env.STARTER_E2E_CHART_NATIVE === "1";
 const source = () =>
   readFileSync(join(directory, "chart-automated", "native.log"), "utf8");
 
@@ -67,7 +72,7 @@ describe("Signed chart on the real desktop", () => {
     await language("en");
     await navigate("/");
     await openVirtual();
-    await installPlugin(fixture);
+    await installPlugin(fixture, nativeSave ? selectNativeFile : click);
 
     const first = await openChart();
     await sendHex(Buffer.from("1.25\n").toString("hex"));
@@ -83,12 +88,28 @@ describe("Signed chart on the real desktop", () => {
 
     await showPluginDetails("Serial Workbench Chart");
     const receipts = {};
+    if (nativeSave) {
+      const saveSvg = button("Save SVG…");
+      const cancelled = await selectNativeFile(saveSvg, "Cancel", "");
+      assert.equal(cancelled.returnedFocus, true);
+      await saveSvg.waitForEnabled();
+      for (const extension of ["svg", "csv", "png"])
+        assert.equal(
+          existsSync(join(directory, `exported-chart.${extension}`)),
+          false,
+        );
+      writeFileSync(
+        join(directory, "native-chart-cancel.json"),
+        JSON.stringify(cancelled, null, 2),
+        { flag: "wx" },
+      );
+    }
     for (const extension of ["svg", "csv", "png"]) {
       const save = button(`Save ${extension.toUpperCase()}…`);
       const filename = `exported-chart.${extension}`;
       const exportPath = join(directory, filename);
-      if (process.env.SWB_E2E_WINDOWS_NATIVE_PICKERS === "1") {
-        const picker = await selectWindowsFile(
+      if (nativeSave) {
+        const picker = await selectNativeFile(
           save,
           "Save",
           exportPath,
@@ -189,6 +210,7 @@ describe("Signed chart on the real desktop", () => {
           live,
           retained,
           restart,
+          nativeSavePlatform: nativeSave ? nativeFilePickerPlatform : null,
           exportReceipt: receipts.svg,
           csvExportReceipt: receipts.csv,
           pngExportReceipt: receipts.png,
@@ -199,4 +221,9 @@ describe("Signed chart on the real desktop", () => {
       { flag: "wx" },
     );
   });
+
+  if (nativeSave) {
+    it("exports recorded fields to MDF4 through the system save dialog", () =>
+      saveReplayMdf4(directory));
+  }
 });

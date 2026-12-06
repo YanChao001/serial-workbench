@@ -185,18 +185,73 @@ private final class Picker {
     }
 
     func select(_ name: String, in panel: Panel) throws {
-        let row = try waitFor("the named file list entry " + name) {
-            guard self.isForeground else { return nil as AXUIElement? }
-            return walk(panel.element, includingPanels: false).first { item in
-                fileEntryRoles.contains(role(item))
-                    && labels(item).contains(name)
-                    && self.bounds(item) != nil
+        let row = try waitFor("the named file list entry " + name + " inside the visible panel") {
+            guard self.isForeground, let panelBounds = self.bounds(panel.element) else {
+                return nil as AXUIElement?
             }
+            let matches = walk(panel.element, includingPanels: false).filter {
+                fileEntryRoles.contains(role($0)) && labels($0).contains(name)
+            }
+            let positions = matches.compactMap { item -> (AXUIElement, CGPoint, CGRect?)? in
+                guard let rect = self.bounds(item) else { return nil }
+                return (item, CGPoint(x: rect.midX, y: rect.midY), self.listViewport(for: item, in: panelBounds))
+            }
+            for (item, point, viewport) in positions {
+                if (viewport ?? panelBounds).contains(point) {
+                    return item
+                }
+            }
+            // AppKit can publish rows below the visible file list. Scroll that list before clicking.
+            for (_, point, viewport) in positions {
+                if let viewport, self.scroll(point, into: viewport) { return nil }
+            }
+            for match in matches {
+                var item = match
+                for _ in 0..<6 {
+                    if AXUIElementPerformAction(item, "AXScrollToVisible" as CFString) == .success {
+                        return nil
+                    }
+                    guard let parent = relatedElement(item, "AXParent"), !CFEqual(parent, panel.element) else { break }
+                    item = parent
+                }
+            }
+            return nil
         }
         try click(row, in: panel.element)
         _ = try waitFor("AppKit to select the entry " + name) {
-            self.isForeground && self.isSelected(row) ? true : nil
+            guard self.isForeground else { return nil as Bool? }
+            return walk(panel.element, includingPanels: false).contains {
+                fileEntryRoles.contains(role($0)) && labels($0).contains(name) && self.isSelected($0)
+            } ? true : nil
         }
+    }
+
+    func listViewport(for entry: AXUIElement, in panel: CGRect) -> CGRect? {
+        var item = entry
+        for _ in 0..<10 {
+            guard let parent = relatedElement(item, "AXParent") else { return nil }
+            if role(parent) == "AXScrollArea", let frame = bounds(parent) {
+                let viewport = panel.intersection(frame)
+                if !viewport.isEmpty { return viewport }
+            }
+            if panelRoles.contains(role(parent)) { return nil }
+            item = parent
+        }
+        return nil
+    }
+
+    func scroll(_ point: CGPoint, into viewport: CGRect) -> Bool {
+        let lines: Int32
+        if point.y >= viewport.maxY { lines = -4 }
+        else if point.y < viewport.minY { lines = 4 }
+        else { return false }
+        guard isForeground, let event = CGEvent(scrollWheelEvent2Source: source, units: .line,
+                                                wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0) else {
+            return false
+        }
+        event.location = CGPoint(x: viewport.midX, y: viewport.midY)
+        event.post(tap: .cgSessionEventTap)
+        return true
     }
 
     func isSelected(_ entry: AXUIElement) -> Bool {
@@ -207,8 +262,8 @@ private final class Picker {
             let selected = elements(parent, "AXSelectedChildren") + elements(parent, "AXSelectedRows")
                 + elements(parent, "AXSelectedCells")
             if selected.contains(where: { CFEqual($0, item) }) { return true }
-            // Only a cell or row containing the named entry can establish its selection.
-            guard fileEntryRoles.contains(role(parent)) else { return false }
+            // The filename label can be wrapped in a group inside its selectable row.
+            guard fileEntryRoles.contains(role(parent)) || role(parent) == "AXGroup" else { return false }
             item = parent
         }
         return false
@@ -285,6 +340,8 @@ private final class Picker {
             input = "appkit-button"
         } else {
             let url = URL(fileURLWithPath: path)
+            // List view keeps the selected directory visible when the path has many ancestors.
+            if suggested == nil { try send(kVK_ANSI_2, flags: .maskCommand) }
             try go(to: url.deletingLastPathComponent().path)
             if suggested == nil {
                 try select(url.lastPathComponent, in: panel)
@@ -348,7 +405,12 @@ private final class Picker {
                     let parent = relatedElement(item, "AXParent")
                     let parentRole = parent.map(role) ?? "unknown"
                     let selected = isSelected(item)
-                    matchingEntries.append("\(role(item)) in \(parentRole), selected=\(selected)")
+                    let frame = bounds(item).map { NSStringFromRect($0) } ?? "unknown"
+                    let panelBounds = bounds(window)
+                    let panelFrame = panelBounds.map { NSStringFromRect($0) } ?? "unknown"
+                    let viewport = panelBounds.flatMap { listViewport(for: item, in: $0) }
+                        .map { NSStringFromRect($0) } ?? "unknown"
+                    matchingEntries.append("\(role(item)) in \(parentRole), selected=\(selected), frame=\(frame), panel=\(panelFrame), list=\(viewport)")
                 }
             }
             let title = labels(window).joined(separator: "/")
@@ -363,6 +425,22 @@ private final class Picker {
 
 @main
 struct MacFilePicker {
+    private static func acceptsChartMdf4Input(_ path: String, action: String, output: String, phase: String?) -> Bool {
+        guard phase == "chart-automated" else { return false }
+        let directory = URL(fileURLWithPath: output).standardizedFileURL
+        let target = URL(fileURLWithPath: path).standardizedFileURL
+        let name = target.lastPathComponent
+        guard (action == "Open" && name == "reference-mdf4.zip") ||
+                (action == "Folder" && name == "图表回放") else { return false }
+        let fixtures = "mdf4-picker-inputs"
+        let expected = directory.appendingPathComponent(fixtures, isDirectory: true)
+        let resolvedTarget = directory.resolvingSymlinksInPath()
+            .appendingPathComponent(fixtures, isDirectory: true)
+            .appendingPathComponent(name)
+        return target.deletingLastPathComponent().path == expected.path &&
+            target.resolvingSymlinksInPath().path == resolvedTarget.path
+    }
+
     @MainActor
     static func run(_ args: [String]) throws -> [String: Any] {
         let env = ProcessInfo.processInfo.environment
@@ -390,6 +468,8 @@ struct MacFilePicker {
             selection = (["Open", "Cancel"], "STARTER_E2E_MARKETPLACE_DIR")
         case "file-transfer":
             selection = (["Open", "Save", "Cancel"], "STARTER_E2E_FILE_TRANSFER_DIR")
+        case "chart-automated":
+            selection = (["Open", "Folder", "Save", "Cancel"], "STARTER_E2E_CHART_DIR")
         default:
             selection = ([], nil)
         }
@@ -406,7 +486,8 @@ struct MacFilePicker {
                   let output = env[outputKey], output.hasPrefix("/"),
                   args[1] == "Cancel" ||
                     URL(fileURLWithPath: args[2]).standardizedFileURL.deletingLastPathComponent().path ==
-                    URL(fileURLWithPath: output).standardizedFileURL.path else {
+                    URL(fileURLWithPath: output).standardizedFileURL.path ||
+                    acceptsChartMdf4Input(args[2], action: args[1], output: output, phase: phase) else {
                 throw PickerError("Native picker paths must be inside the hosted suite output directory")
             }
         }

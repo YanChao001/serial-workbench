@@ -11,6 +11,14 @@ export async function nativeValue(command, args, onFailure) {
 }
 
 export async function hostQuery(actionId, kind, id, params = {}, observed) {
+  return queryOn("host_request", actionId, kind, id, params, observed);
+}
+
+export async function hostRawQuery(actionId, kind, id, params = {}) {
+  return queryOn("host_raw_request", actionId, kind, id, params);
+}
+
+async function queryOn(command, actionId, kind, id, params, observed) {
   const { attachment, generation } = await nativeValue(
     "host_attachment",
     {},
@@ -20,7 +28,7 @@ export async function hostQuery(actionId, kind, id, params = {}, observed) {
   observed?.({ phase: "attachment_observed", generation });
   const requestId = await browser.execute(() => crypto.randomUUID());
   const reply = await nativeValue(
-    "host_request",
+    command,
     {
       generation,
       request: {

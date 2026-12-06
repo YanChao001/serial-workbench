@@ -88,7 +88,11 @@ export async function showPluginDetails(name) {
   await heading.waitForDisplayed();
 }
 
-export async function installPlugin(fixture, selectFile = click) {
+export async function installPlugin(
+  fixture,
+  selectFile = click,
+  { opensView = true } = {},
+) {
   const field = (suffix) => $(`[role='dialog'] input[id$='-${suffix}']`);
   await navigate("/plugins");
   await click(button("Manage sources"));
@@ -107,7 +111,7 @@ export async function installPlugin(fixture, selectFile = click) {
     "*",
     `Signature verified · ${fixture.source}`,
   ).waitForDisplayed();
-  await trustAndEnablePlugin();
+  await trustAndEnablePlugin({ opensView });
   await closePluginDetails();
 }
 

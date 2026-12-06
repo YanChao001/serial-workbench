@@ -98,7 +98,7 @@ pub(crate) async fn host_save_chart_svg(
             let extension = artifact.extension();
             #[cfg(feature = "e2e")]
             if std::env::var("STARTER_E2E_PHASE").as_deref() == Ok("chart-automated")
-                && std::env::var("SWB_E2E_WINDOWS_NATIVE_PICKERS").as_deref() != Ok("1")
+                && std::env::var("STARTER_E2E_CHART_NATIVE").as_deref() != Ok("1")
                 && let Some(directory) = std::env::var_os("STARTER_E2E_CHART_DIR")
             {
                 return Ok(Some(

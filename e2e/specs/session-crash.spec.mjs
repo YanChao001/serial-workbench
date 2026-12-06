@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser, $ } from "@wdio/globals";
 import { ready } from "../helpers.mjs";
-import { hostQuery, nativeValue } from "../settings.mjs";
+import { hostQuery, hostRawQuery, nativeValue } from "../settings.mjs";
 import { readCrashObservations } from "../session-crash.mjs";
 import { byText, click } from "./reference-plugin.mjs";
 
@@ -96,7 +96,7 @@ describe("Crash recovery on the real desktop", () => {
           ),
         };
       }, panelSelector);
-      const hostTail = await hostQuery(
+      const hostTail = await hostRawQuery(
         "capture.tail",
         "capture",
         reference.id,

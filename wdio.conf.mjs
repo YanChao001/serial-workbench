@@ -91,6 +91,7 @@ export const config = {
     ui: "bdd",
     timeout: [
       "firmware",
+      "chart-automated",
       "offline-fixture",
       "recorded-peer",
       "replay-transmit",

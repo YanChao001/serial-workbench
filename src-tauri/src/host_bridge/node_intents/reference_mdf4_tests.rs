@@ -5,6 +5,7 @@ use tokio::time::timeout;
 const PACKAGE: &str = "swb.pro.mdf4";
 const ACTION: &str = "swb.pro.mdf4.exportMdf4";
 const MCP_TOOL: &str = "swb_swb_x2E_pro_x2E_mdf4_x2E_exportMdf4";
+const MCP_READ: &str = "swb_file_x2E_read";
 
 #[tokio::test]
 #[ignore = "requires a prepared runtime, a signed MDF4 package, and same-source MCP"]
@@ -131,11 +132,13 @@ async fn native_mdf4_saved_bytes_match_the_signed_mcp_export() {
         )
         .await
         .unwrap();
+        let mcp_client = identity.attachment().client_id.clone();
+        let mcp_actor = identity.attachment().actor_id.clone();
         identity.close().await.unwrap();
         let sdk = start_reference_mcp(profile).await;
         let reply = timeout(
             Duration::from_secs(10),
-            parity_clients::tool_reply(sdk.peer(), MCP_TOOL, &session, snapshot),
+            parity_clients::tool_reply(sdk.peer(), MCP_TOOL, &session, snapshot.clone()),
         )
         .await
         .expect("MCP MDF4 admission timed out")
@@ -153,7 +156,7 @@ async fn native_mdf4_saved_bytes_match_the_signed_mcp_export() {
             Duration::from_secs(10),
             parity_clients::tool_reply(
                 sdk.peer(),
-                "swb_file_x2E_read",
+                MCP_READ,
                 &target,
                 json!({"fileRef":output.result_ref,"offset":"0","maxBytes":"65536"}),
             ),
@@ -169,6 +172,170 @@ async fn native_mdf4_saved_bytes_match_the_signed_mcp_export() {
         assert_eq!(file.total_bytes.get(), saved.len() as u64);
         let mcp_bytes = STANDARD.decode(file.bytes_base64.as_str()).unwrap();
         assert_eq!(saved, mcp_bytes);
+
+        let capture_path = profile.join("mdf4-source.swbcap");
+        let (capture, live, capture_authority) =
+            start_reference_capture(&bridge, &desktop, &session, &capture_path).await;
+        tx(&bridge, business, &session, &[0, 3, 0, 10, 0, 255]).await;
+        wait_reference_rx_end(&bridge, business, &session, 6).await;
+        let stop = invoke(
+            &bridge,
+            business,
+            &resource_target(&live),
+            "capture.stop",
+            json!({"captureRef":live}),
+            ExecutionMode::Interactive,
+        )
+        .await;
+        wait(&bridge, business, stop).await;
+        let finalized = wait(&bridge, business, capture).await;
+        let Some(ActionResult::CaptureStatus(status)) = finalized.result else {
+            panic!("Missing sealed MDF4 source");
+        };
+        assert_eq!(status.summary.state, CaptureState::Complete);
+        let source = status.capture_ref;
+        let replay_request = invoke(
+            &bridge,
+            business,
+            &resource_target(&source),
+            "replay.open",
+            json!({"captureRef":source,"mode":"fastest"}),
+            ExecutionMode::Interactive,
+        )
+        .await;
+        let replay_open = wait(&bridge, business, replay_request).await;
+        let Some(ActionResult::Opened(replayed)) = replay_open.result else {
+            panic!("Missing replay session for MDF4");
+        };
+        let replay = Target {
+            id: replayed.session_id.clone(),
+            session_id: Some(replayed.session_id),
+            session_epoch: Some(replayed.session_epoch),
+            ..session
+        };
+        let accepted = invoke(
+            &bridge,
+            business,
+            &replay,
+            ACTION,
+            snapshot.clone(),
+            ExecutionMode::Independent,
+        )
+        .await;
+        let replay_result = wait(&bridge, business, accepted).await;
+        assert_mdf4_package(&replay_result, &digest);
+        assert_eq!(replay_result.target, replay);
+        let replay_path = profile.join("replay-chart.mf4");
+        assert!(
+            crate::file_commands::save_chart_artifact(
+                &bridge,
+                "main",
+                desktop.generation,
+                replay_result.operation_id.clone(),
+                |_| std::future::ready(Ok(Some(replay_path.clone()))),
+            )
+            .await
+            .unwrap()
+        );
+        assert_eq!(std::fs::read(replay_path).unwrap(), saved);
+
+        let call_tool = async |name: &str, target: &Target, payload| {
+            timeout(
+                Duration::from_secs(10),
+                parity_clients::tool_reply(sdk.peer(), name, target, payload),
+            )
+            .await
+            .expect("MCP replay request timed out")
+            .unwrap()
+        };
+        assert_mcp_mdf4_denied(call_tool(MCP_TOOL, &replay, snapshot.clone()).await);
+        invoke_control(
+            &bridge,
+            "main",
+            desktop.generation,
+            "auth.authorize",
+            json!({
+                "clientId": mcp_client,
+                "permissions": ["metadata.read", "content.read"],
+                "targets": [capture_authority],
+            }),
+        )
+        .await
+        .unwrap();
+        let mcp_replay: Operation = serde_json::from_value(parity_clients::structured(
+            call_tool(MCP_TOOL, &replay, snapshot).await,
+        ))
+        .unwrap();
+        let mcp_replay = wait(&bridge, business, mcp_replay).await;
+        assert_ne!(replay_result.operation_id, mcp_replay.operation_id);
+        assert_mdf4_package(&mcp_replay, &digest);
+        let Some(ActionResult::Reference(output)) = mcp_replay.result else {
+            panic!("Missing MCP replay export");
+        };
+        let target = resource_target(&output.result_ref);
+        let read_input = json!({"fileRef": output.result_ref, "offset":"0", "maxBytes":"65536"});
+        let replay_file: FileReadResult = serde_json::from_value(parity_clients::structured(
+            call_tool(MCP_READ, &target, read_input.clone()).await,
+        ))
+        .unwrap();
+        assert!(replay_file.at_end);
+        assert_eq!(replay_file.fingerprint, file.fingerprint);
+        assert_eq!(STANDARD.decode(replay_file.bytes_base64.as_str()).unwrap(), saved);
+        invoke_control(
+            &bridge,
+            "main",
+            desktop.generation,
+            "auth.revoke",
+            json!({
+                "actorId": mcp_actor,
+                "permissions": ["content.read"],
+                "targets": [capture_authority],
+            }),
+        )
+        .await
+        .unwrap();
+        assert_mcp_mdf4_denied(call_tool(MCP_READ, &target, read_input).await);
+        assert_mcp_mdf4_denied(
+            call_tool(
+                "swb_operation_x2E_get",
+                &resource_target(&ObjectRef {
+                    kind: ResourceKind::try_from("operation").unwrap(),
+                    id: mcp_replay.operation_id.clone(),
+                    host_id: business.host_id.clone(),
+                    revision: None,
+                }),
+                json!({"operationId": mcp_replay.operation_id}),
+            )
+            .await,
+        );
+
+        let revoked_path = profile.join("revoked-chart.mf4");
+        let revoked = crate::file_commands::save_chart_artifact(
+            &bridge,
+            "main",
+            desktop.generation,
+            replay_result.operation_id,
+            |_| async {
+                invoke_control(
+                    &bridge,
+                    "main",
+                    desktop.generation,
+                    "auth.revoke",
+                    json!({
+                        "actorId": business.actor_id,
+                        "permissions": ["content.read"],
+                        "targets": [capture_authority],
+                    }),
+                )
+                .await
+                .unwrap();
+                Ok(Some(revoked_path.clone()))
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(revoked.code, "PERMISSION_DENIED");
+        assert!(!revoked_path.exists());
         if let Some(output) = std::env::var_os("SWB_TEST_MDF4_RESULT") {
             std::fs::write(output, &saved).unwrap();
         }
@@ -177,13 +344,19 @@ async fn native_mdf4_saved_bytes_match_the_signed_mcp_export() {
             .unwrap()
             .unwrap();
         eprintln!(
-            "reference_mdf4 package={} unauthorized_denied=true cancelled_without_file=true distinct_operations=true byte_equal=true bytes={} sha256={}",
+            "reference_mdf4 package={} unauthorized_denied=true cancelled_without_file=true distinct_operations=true byte_equal=true replay_byte_equal=true replay_permission_revoked=true picker_revoke_without_file=true bytes={} sha256={}",
             digest.as_str(),
             saved.len(),
             file.fingerprint.as_str(),
         );
     })
     .await;
+}
+
+fn assert_mcp_mdf4_denied(reply: rmcp::model::CallToolResult) {
+    assert_eq!(reply.is_error, Some(true), "{reply:?}");
+    let error: HostError = serde_json::from_str(&reply.content[0].as_text().unwrap().text).unwrap();
+    assert_eq!(error.code, "PERMISSION_DENIED");
 }
 
 fn assert_mdf4_package(operation: &Operation, digest: &Digest) {

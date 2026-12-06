@@ -241,7 +241,7 @@ test("both native matrices cover all four targets without scope or tree reuse", 
     if (name === "desktop-e2e") {
       assert.match(
         runner,
-        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace \|\| inputs\.file_transfer \|\| inputs\.device_files\) && 'native-fixture' \|\| 'native' \}\}/,
+        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace \|\| inputs\.file_transfer \|\| inputs\.device_files \|\| inputs\.chart_only \|\| inputs\.chart_with_desktop\) && 'native-fixture' \|\| 'native' \}\}/,
       );
     } else {
       assert.match(runner, /bash scripts\/ci-linux-deps\.sh rust/);
@@ -298,7 +298,7 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
   );
   assert.match(
     native,
-    /桌面 E2E（Linux）\n {8}if: runner\.os == 'Linux' && !inputs\.device_tls_only/,
+    /桌面 E2E（Linux）\n {8}if: runner\.os == 'Linux' && !inputs\.chart_only && !inputs\.device_tls_only/,
   );
   const step = native
     .split("- name: 系统 WSS 证书导入、换证与原生诊断导出（NET-08）")[1]
@@ -446,17 +446,64 @@ test("preflight shares the full native runner and retains successful source rece
     preflight,
     /chart_only: \$\{\{ inputs\.native_preflight_chart && inputs\.native_preflight_target != 'linux-desktop' && inputs\.native_preflight_target != 'file-drop' \}\}/,
   );
+  const chart = native
+    .split("签名图表实际窗口与系统保存（VIZ-13）")[1]
+    ?.split(/\n {6}- name: /)[0];
+  assert.ok(chart);
+  assert.match(chart, /inputs\.chart_only \|\| inputs\.chart_with_desktop/);
   assert.match(
-    native,
-    /if: runner\.os != 'Linux' && !inputs\.firmware_only && inputs\.recording_suite == '' && \(inputs\.chart_only \|\| inputs\.chart_with_desktop\) && !inputs\.device_tls_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: .*inputs\.native_file_dialogs.*\n\s+run: pnpm test:e2e --interactive --skip-build --chart-automated/,
+    chart,
+    /SWB_E2E_WINDOWS_NATIVE_PICKERS: .*runner\.os == 'Windows'/,
+  );
+  assert.match(chart, /SWB_E2E_MACOS_NATIVE_PICKERS: .*runner\.os == 'macOS'/);
+  const pickerInputs = read("e2e/run.mjs").match(
+    /macPickers\s*\? join\(artifacts, "([^"]+)"\)/,
+  )?.[1];
+  assert.equal(pickerInputs, "mdf4-picker-inputs");
+  const macPicker = read("e2e/macos-file-picker.swift");
+  assert.match(macPicker, /guard phase == "chart-automated" else/);
+  assert.ok(macPicker.includes(`let fixtures = "${pickerInputs}"`));
+  assert.match(macPicker, /action == "Open" && name == "reference-mdf4\.zip"/);
+  assert.match(macPicker, /action == "Folder" && name == "图表回放"/);
+  assert.match(
+    macPicker,
+    /target\.resolvingSymlinksInPath\(\)\.path == resolvedTarget\.path/,
+  );
+  assert.match(
+    chart,
+    /SWB_E2E_GTK_NATIVE_PICKERS=1[^\n]*\n[^\n]*xvfb-run[^\n]*--chart-automated/,
+  );
+  assert.match(
+    chart,
+    /capture_fixture -- --chart-replay "\$SWB_E2E_CHART_RECORDING"/,
   );
   assert.match(
     job("desktop-e2e"),
-    /chart_with_desktop: \$\{\{ inputs\.desktop_chart && matrix\.target == 'x86_64-pc-windows-msvc' \}\}/,
+    /chart_with_desktop: \$\{\{ inputs\.desktop_chart \}\}/,
+  );
+  const matlab = job("matlab-mdf4");
+  assert.match(
+    matlab,
+    /if: inputs\.desktop_chart && inputs\.desktop_e2e && !inputs\.native_preflight && !inputs\.runtime_preflight/,
+  );
+  assert.match(matlab, /needs: \[rust, desktop-e2e\]/);
+  assert.match(matlab, /name: desktop-e2e-x86_64-unknown-linux-gnu/);
+  assert.match(matlab, /name: node-runtime-x86_64-unknown-linux-gnu/);
+  assert.match(matlab, /receipt\.candidate, process\.env\.GITHUB_SHA/);
+  assert.match(matlab, /receipt\.resultSha256, nativeSha256/);
+  assert.match(matlab, /products: Vehicle_Network_Toolbox/);
+  assert.match(matlab, /verify_viz13_mdf4/);
+  assert.match(
+    job("quality-gate"),
+    /inputs\.desktop_chart && needs\.matlab-mdf4\.result != 'success'/,
+  );
+  assert.match(
+    job("quality-gate"),
+    /确认图表导出里程碑包含原生桌面\n {8}if: \$\{\{ !inputs\.native_preflight && inputs\.desktop_chart && !inputs\.desktop_e2e \}\}/,
   );
   assert.match(
     native,
-    /REFERENCES: .*inputs\.chart_with_desktop && 'terminal chart'/,
+    /REFERENCES: .*inputs\.chart_only && 'chart mdf4'.*inputs\.chart_with_desktop && 'terminal chart mdf4'/,
   );
   assert.match(
     job("quality-gate"),
@@ -544,7 +591,7 @@ test("the gate always gathers every job, and all jobs have a time budget", () =>
   );
   assert.match(
     job("quality-gate"),
-    /needs:\s*\[\s*frontend,\s*browser-smoke,\s*rust,\s*linux-node-backend,\s*bindings,\s*desktop-e2e,\s*native-preflight,\s*macos-input-preflight,\s*wayland-global-send-preflight,?\s*\]/,
+    /needs:\s*\[\s*frontend,\s*browser-smoke,\s*rust,\s*linux-node-backend,\s*bindings,\s*desktop-e2e,\s*matlab-mdf4,\s*native-preflight,\s*macos-input-preflight,\s*wayland-global-send-preflight,?\s*\]/,
   );
   assert.match(
     job("quality-gate"),

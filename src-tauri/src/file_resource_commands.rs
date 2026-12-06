@@ -695,7 +695,8 @@ fn e2e_picker_path(role: FileResourceRole) -> HostResult<Option<PathBuf>> {
     let (directory, file) = match role {
         FileResourceRole::Media => ("STARTER_TEST_DATA_DIR", "e2e-background.png"),
         FileResourceRole::Source
-            if std::env::var("STARTER_E2E_PHASE").as_deref() == Ok("chart-automated") =>
+            if std::env::var("STARTER_E2E_PHASE").as_deref() == Ok("chart-automated")
+                && std::env::var("STARTER_E2E_CHART_NATIVE").as_deref() != Ok("1") =>
         {
             ("STARTER_E2E_CHART_DIR", "reference-chart.zip")
         }

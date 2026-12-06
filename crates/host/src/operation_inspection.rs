@@ -39,9 +39,7 @@ impl Host {
                     | "replay.peer.open"
                     | "replay.peer.submit"
                     | "transfer.file"
-            ) || (record.0.target.kind.as_str() == "session"
-                && crate::node_packages::is_protocol_learning_action(record.0.action_id.as_str()))
-            {
+            ) {
                 match store.operation_source(&record.0.operation_id) {
                     Ok(source) => Some(source),
                     Err(error)
@@ -62,7 +60,9 @@ impl Host {
                     Err(error) => return Err(error),
                 }
             } else {
-                None
+                store
+                    .plugin_operation_source(&record.0)?
+                    .map(crate::storage::OperationSource::from_target)
             };
             Ok((record.0, record.1, source, stamp))
         })
@@ -363,8 +363,7 @@ fn authorize_inspection(
                 }
             }
         }
-        _ if saved_source.is_some()
-            && crate::node_packages::is_protocol_learning_action(action) => {}
+        _ if saved_source.is_some() && operation.owner.kind == OwnerKind::Plugin => {}
         _ if replay => {}
         _ => {
             auth.require(actor, "metadata.read", &operation.target)?;

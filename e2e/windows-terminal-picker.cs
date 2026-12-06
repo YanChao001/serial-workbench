@@ -348,7 +348,7 @@ internal static class TerminalPickerWindow
                 WriteReceipt(new {
                     action, applicationPid = pid, dialog = dialog.ToInt64(), owner = owner.ToInt64(), path,
                     input = action == "Folder" ? "address-bar" : "keyboard",
-                    confirmation = action == "Folder" ? "select-folder" : (action == "Cancel" ? "escape" : "enter"),
+                    confirmation = action == "Folder" ? "select-folder" : (action == "Cancel" ? "escape" : (save ? "enter" : "open-button")),
                     returnedFocus, openedNext, replaceConfirmed,
                 });
                 return;
@@ -521,8 +521,18 @@ internal static class TerminalPickerWindow
         if (!HasFocus(dialog, edit) || GetDlgItem(dialog, ConfirmButtonId) != button || !IsWindowEnabled(button))
             throw new InvalidOperationException("The owned " + action + " dialog lost focus or its confirmation button became unavailable.");
         Console.Error.WriteLine("Verified " + action + " filename");
-        PressKey(0x0D);
-        Console.Error.WriteLine("Queued " + action + " confirmation");
+        if (save)
+        {
+            PressKey(0x0D);
+            Console.Error.WriteLine("Queued " + action + " confirmation");
+        }
+        else
+        {
+            // The filename autocomplete can consume Return. Activate this dialog's Open button directly.
+            if (GetWindow(dialog, OwnerWindow) != owner || !ClickDialogButton(dialog, pid, ConfirmButtonId))
+                throw new InvalidOperationException("The owned file dialog did not accept its Open button.");
+            Console.Error.WriteLine("Queued native Open button");
+        }
     }
 
     private static bool BelongsTo(IntPtr window, uint applicationPid)

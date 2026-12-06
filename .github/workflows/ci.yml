@@ -10,7 +10,7 @@ on:
         default: true
         required: true
       desktop_chart:
-        description: 完整检查时在同一个 Windows 桌面作业补跑签名图表
+        description: 完整检查时补跑四目标签名图表和系统保存，并由 MATLAB 读回 MDF4
         type: boolean
         default: false
       wayland_e2e:
@@ -1118,13 +1118,85 @@ jobs:
       platform: ${{ matrix.platform }}
       target: ${{ matrix.target }}
       native_file_dialogs: ${{ matrix.target == 'x86_64-pc-windows-msvc' }}
-      chart_with_desktop: ${{ inputs.desktop_chart && matrix.target == 'x86_64-pc-windows-msvc' }}
+      chart_with_desktop: ${{ inputs.desktop_chart }}
       session_crash: true
       device_tls: ${{ inputs.device_tls_e2e }}
       marketplace: ${{ inputs.marketplace_e2e }}
       send_preprocess: ${{ inputs.send_preprocess_e2e }}
       file_transfer: ${{ inputs.file_transfer_e2e }}
       device_files: ${{ inputs.device_files_e2e }}
+
+  matlab-mdf4:
+    name: MATLAB 读回图表文件（VIZ-13）
+    if: inputs.desktop_chart && inputs.desktop_e2e && !inputs.native_preflight && !inputs.runtime_preflight
+    needs: [rust, desktop-e2e]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: desktop-e2e-x86_64-unknown-linux-gnu
+          path: ${{ runner.temp }}/swb-chart-desktop
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: node-runtime-x86_64-unknown-linux-gnu
+          path: ${{ runner.temp }}/swb-chart-runtime
+      - name: 核对本次桌面与 MCP 的原始产物
+        shell: bash
+        run: |
+          shopt -s nullglob
+          receipts=("$RUNNER_TEMP/swb-chart-desktop"/signed-chart-*/native-chart-mdf4.json)
+          if [[ "${#receipts[@]}" != 1 ]]; then
+            echo "Expected one Ubuntu system-save MDF4 receipt"
+            exit 1
+          fi
+          native="${receipts[0]%/*}/导出回放.mf4"
+          parity="$RUNNER_TEMP/swb-chart-runtime/artifacts/reference-mdf4/native-roundtrip.mf4"
+          mkdir -p artifacts/matlab-mdf4
+          node --input-type=module - "${receipts[0]}" "$native" "$parity" <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { dirname, join } from 'node:path';
+          const [receiptPath, native, parity] = process.argv.slice(2);
+          const receipt = JSON.parse(readFileSync(receiptPath));
+          const sha256 = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+          const nativeSha256 = sha256(native);
+          const paritySha256 = sha256(parity);
+          assert.equal(receipt.candidate, process.env.GITHUB_SHA);
+          assert.equal(receipt.resultSha256, nativeSha256);
+          assert.equal(receipt.archiveSha256, sha256(join(dirname(native), 'reference-mdf4.zip')));
+          const parityLog = readFileSync(join(dirname(parity), 'native-roundtrip.log'), 'utf8');
+          assert.ok(parityLog.includes('replay_byte_equal=true') && parityLog.includes(`sha256=${paritySha256}`));
+          writeFileSync('artifacts/matlab-mdf4/inputs.json', JSON.stringify({
+            candidate: receipt.candidate, nativeSha256, paritySha256,
+          }, null, 2));
+          NODE
+          {
+            printf 'SWB_VIZ13_MATLAB_NATIVE=%s\n' "$native"
+            printf 'SWB_VIZ13_MATLAB_PARITY=%s\n' "$parity"
+            printf 'SWB_VIZ13_MATLAB_RECEIPT=%s\n' "$GITHUB_WORKSPACE/artifacts/matlab-mdf4/receipt.json"
+          } >> "$GITHUB_ENV"
+      - uses: matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17 # v3.2.0
+        with:
+          release: R2025b
+          products: Vehicle_Network_Toolbox
+      - uses: matlab-actions/run-command@3a38b0a384acc7d5809d8ba153596caa17e91ae8 # v3.4.0
+        with:
+          command: addpath('scripts'), verify_viz13_mdf4
+      - name: 保留 MATLAB 版本、读回值和原始文件摘要
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viz-13-matlab-mdf4
+          path: artifacts/matlab-mdf4
+          if-no-files-found: error
 
   quality-gate:
     name: ${{ inputs.native_preflight && '原生预检结果（非里程碑验收）' || '质量门禁' }}
@@ -1137,6 +1209,7 @@ jobs:
         linux-node-backend,
         bindings,
         desktop-e2e,
+        matlab-mdf4,
         native-preflight,
         macos-input-preflight,
         wayland-global-send-preflight,
@@ -1165,6 +1238,16 @@ jobs:
         run: |
           echo "The file transfer milestone requires desktop_e2e=true."
           exit 1
+      - name: 确认图表导出里程碑包含原生桌面
+        if: ${{ !inputs.native_preflight && inputs.desktop_chart && !inputs.desktop_e2e }}
+        run: |
+          echo "The chart export milestone requires desktop_e2e=true."
+          exit 1
+      - name: 确认图表文件已由 MATLAB 读回
+        if: ${{ !inputs.native_preflight && inputs.desktop_chart && needs.matlab-mdf4.result != 'success' }}
+        run: |
+          echo "The chart export milestone requires its MATLAB MDF4 receipt."
+          exit 1
       - name: 确认原生预检结果
         if: inputs.native_preflight
         env:
@@ -1187,6 +1270,7 @@ jobs:
         env:
           CHECKED_SHA: ${{ github.sha }}
           DESKTOP_E2E: ${{ inputs.desktop_e2e }}
+          DESKTOP_CHART: ${{ inputs.desktop_chart }}
           MARKETPLACE_E2E: ${{ inputs.marketplace_e2e }}
           SEND_PREPROCESS_E2E: ${{ inputs.send_preprocess_e2e }}
           FILE_TRANSFER_E2E: ${{ inputs.file_transfer_e2e }}
@@ -1194,6 +1278,7 @@ jobs:
         run: |
           echo "Checked commit: $CHECKED_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Desktop E2E requested: $DESKTOP_E2E" >> "$GITHUB_STEP_SUMMARY"
+          echo "Desktop chart and MATLAB checks requested: $DESKTOP_CHART" >> "$GITHUB_STEP_SUMMARY"
           echo "Host marketplace checks requested: $MARKETPLACE_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Send preprocessing Host and desktop checks requested: $SEND_PREPROCESS_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "File transfer Host and desktop checks requested: $FILE_TRANSFER_E2E" >> "$GITHUB_STEP_SUMMARY"

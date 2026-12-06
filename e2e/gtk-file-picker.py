@@ -107,11 +107,11 @@ class Picker:
                 if dialog.get_name() == title:
                     yield dialog
 
-    def control(self, window, title, name, role=None):
+    def control(self, window, title, name, role=None, *states):
         def find():
             for dialog in self.controls(window, title):
                 found = visible_named(dialog, name, role)
-                if found is not None:
+                if found is not None and with_state(found, *states):
                     return found
             return None
 
@@ -226,7 +226,10 @@ class Picker:
                 input_method, confirmation = "keyboard", "escape"
             else:
                 filename = Path(path).name
-                bookmark = "Fixture recordings" if action == "Folder" else "Fixture output"
+                chart = os.environ.get("STARTER_E2E_CHART_NATIVE") == "1"
+                bookmark = "Fixture recordings" if action == "Folder" and not chart else "Fixture output"
+                if chart and Path(path).parent.resolve() != Path(os.environ["STARTER_E2E_CHART_DIR"]).resolve():
+                    raise RuntimeError("The chart chooser target must be inside its fixture directory")
                 location = self.control(window, title, bookmark)
                 self.click(window, location)
                 if suggested is None:
@@ -234,7 +237,11 @@ class Picker:
                     accept = "Open"
                     input_method = "gtk-file-list"
                 else:
-                    self.control(window, title, "candidate.json", Atspi.Role.TABLE_CELL)
+                    # The save filter can hide files of other types in this folder.
+                    self.control(
+                        window, title, Path(path).parent.name,
+                        Atspi.Role.TOGGLE_BUTTON, Atspi.StateType.CHECKED,
+                    )
                     self.set_filename(window, title, suggested, filename)
                     accept = "Save"
                     input_method = "gtk-name-entry"
