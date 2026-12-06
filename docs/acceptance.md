@@ -1876,7 +1876,7 @@ Windows 代码候选 `3de64c10be95e0492b1222ed02fcdc2feda6a7ea` 的随包 0.5.0 
 
 运行 `node --test scripts/ascii-transfer.test.mjs scripts/xmodem.test.mjs scripts/ymodem.test.mjs scripts/zmodem-wire.test.mjs scripts/zmodem-arm.test.mjs`。用固定 Node 26.13.0 及本机运行时资源运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_builtin_ -- --ignored --nocapture --test-threads=1`。Windows 独立流对端收到确切的 `A\nB\nC\nD`，在配置 100 字节/秒和 500 毫秒行间等待后，首两次写入实测相隔 615 毫秒。带高位字节的文件在源偏移 3 返回错误，保留 Host 已接受的 3 字节。另一次在行间等待取消，保留 2 字节，核对无迟到写入且普通发送有回执。
 
-运行 `pnpm test:ui e2e/browser/ascii-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/zmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`，核对显式开始、宽窄窗、翻译、焦点和相邻模式。软件账本保留进行中，接续 Kermit、隔离原生文件选择器和其他适用平台。实机以独立串口接收端和相同样本留档，发行按正式安装包复验。
+运行 `pnpm test:ui e2e/browser/ascii-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/zmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`，核对显式开始、宽窄窗、翻译、焦点和相邻模式。当前四目标软件结果、COM5 回环与复验范围见[四目标验收和物理回环](#四目标验收和物理回环)。
 
 ### Kermit 短包单文件收发（XFER-02）
 
@@ -1891,6 +1891,23 @@ Windows 代码候选 `d5a301c513e114a62293e6fa42c512e14201f050` 的 0.6.0 签名
 文件传输里程碑使用 `desktop_e2e=true` 和 `file_transfer_e2e=true`。四个签名 Host 专项核对 ASCII 行尾、节流、取消和 Kermit 双向收发。隔离真实桌面从工作台连接独立 TCP 对端，走系统选择器选源和保存。确认选择或取消后焦点回到原按钮，选择文件和配置期间对端零收发。ASCII 对端逐字节匹配 CRLF 输出并独立计时，取消后保留已到达的首行。Kermit 核对原包重传、对端最终确认、重复包只落盘一次及目标名由本机保存选择确定。 [CI 运行方式](./testing.md#持续集成)
 
 Host 证据位于 `file-transfer-host-<target>-attempt-<attempt>`。原生收据位于 `desktop-e2e-<target>` 中的 `file-transfer-*/file-transfer-receipt.json`。分别核对精确候选、同一首方签名包、ASCII 对端未确认和 Kermit 最终确认。物理串口验收需要独立串口对端，正式发行使用已签名安装包。
+
+#### 四目标验收和物理回环
+
+四目标签名 Host 和原生桌面软件验收通过，已随 PR #226 合入 `main@accbb77a`。第二次尝试复用首轮的九项成功作业，前端与 Ubuntu 桌面及 Rust 定向复跑后通过最终门禁。 [完整 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708) · [最终质量门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708/job/145916837264)
+
+四项原生桌面收据对应候选 `a753528f2f577b9f710d1e25d3bd1488597fb25e` 和首方签名归档 SHA-256 `9f91be7f27ebd5df4979910a47f6b9cd81da9123bb69fa422c5e40d3c35e0c47`。各平台从系统选择器选源、取消和保存，五次选择均回到原控件。独立 TCP 对端核对 ASCII 的 `410d0a420d0a4343`，取消仅保留首行 `410d0a`。Kermit 最终确认通过，接收文件为 `000a232680ff`，发送样本和保存文件的 SHA-256 均为 `4ac8b16915da54d8018722633cc15567c9956fafd64582f3b476f8a80bcda425`。 [交付 PR #226](https://github.com/YanChao001/serial-workbench/pull/226)
+
+| 桌面目标    | ASCII 首两行间隔 | 原生收据                                                                                                  | 签名 Host 收据                                                                                             |
+| ----------- | ---------------: | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Windows x64 |           640 ms | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708/artifacts/15960884759)     | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708/artifacts/15962996388)      |
+| Ubuntu x64  |           442 ms | [原生复验](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708/artifacts/15964631563) | [Host 复验](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708/artifacts/15965675182) |
+| macOS ARM64 |           447 ms | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708/artifacts/15961377992)     | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708/artifacts/15963110657)      |
+| macOS Intel |           421 ms | [原生](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708/artifacts/15962106742)     | [Host](https://github.com/YanChao001/serial-workbench/actions/runs/47587804708/artifacts/15964070407)      |
+
+Windows 签名 Host 另与官方 E-Kermit 1.8 原协议引擎进程互通，4,097 字节双向文件均完成最终确认且摘要一致，对端发来的空文件也通过。向该旧版引擎发送空文件时，对端保存零字节并确认 EOF，随后退出。Host 六次发送相同结束包，返回 `KERMIT_RETRY_LIMIT` 的协议失败回执。正向互通和缺最终确认的收据摘要分别为 `036f24c4bf26eeef204a34e9a7e07b2cf2fa038eb7083226107237fe768b852b` 和 `fadeb2cde5e173dc2f0e358e2b02047c8a49d75c52f3bb6e06616ab049ca580a`。 [独立对端证据](https://github.com/YanChao001/serial-workbench/pull/226)
+
+Windows CH340 COM5 在 115200 8N1、无流控的物理短接回环中，ASCII 收发各 13 字节逐字节一致，行间隔 650 毫秒，取消后 5,150 毫秒无新增收发。Kermit 的 16 字节起始包实际回读一致，取消后 5,256 毫秒无新增收发，普通发送 `51` 回读成功，串口会话正常关闭。两份实机收据摘要分别为 `7aec946d30b9a9771fd385e2efe224a6d3bca8302c15ec508eb5b319eb3c63f9` 和 `4b4e2a353b2bf4c334718739c13240580e7bc09e735cc4ed84563b7b521ce003`。硬件验收继续使用独立物理串口对端复验两种模式，正式发行在独立环境安装正式签名包后复验。 [COM5 实机证据](https://github.com/YanChao001/serial-workbench/pull/226)
 
 ### 设备回读摘要比对（XFER-05）
 
