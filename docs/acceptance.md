@@ -1925,6 +1925,8 @@ Windows 代码候选 `57fbdf33ed1b0019f5391e188717e84b4e8a945c` 的 0.8.0 签名
 
 运行 `pnpm test:ui e2e/browser/transfer-readback.spec.ts --workers=1`，核对默认只读、显式启用、单段对端文件名、键盘开关、开始按钮、英文宽窗和中文深色窄窗。物理端复验要预先确认设备支持按同名覆盖并在重传前等待接收。可信 Node 按[市场 Node 传后校验专项](#市场-node-传后校验xfer-05)复验。
 
+四目标里程碑继续使用 `file_transfer_e2e=true` 和 `desktop_e2e=true`。原生工作台先完成 Kermit 发送和匹配回读，再选取同一会话中内容不同的后续回读。对照真实文件的 SHA-256，确认只读校验和修改同名覆盖设置时零写入。显式提交后，TCP 对端核对原文件名、6 个原字节和结束包，最终确认前原生控件仍忙。重复用旧回读提交时工作台提示接收新副本，对端零新增写入。最后另存新回读并再次验证摘要。系统选择器、三个回读操作 ID、摘要、重传字节和写入计数位于原生 `file-transfer-receipt.json` 的 `readback` 段。签名 Host 收据同时保留首方回读和市场参考包的独立记录。 [里程碑执行方式](./testing.md#持续集成)
+
 ### 市场 Node 传后校验（XFER-05）
 
 Windows 代码候选 `15067e187bfb1b354cbfa86c68c465834cafeb40` 使用 0.8.0 首方归档和独立发布身份签名的 0.1.0 参考包。测试参考归档 SHA-256 为 `c5c8156111a7cfc3449fe3a84106f67aa9a699a187c9dad1b9ba6f86933aef58`，公开 SDK 编译入口 SHA-256 为 `afcd157835164a2788e8a9a926419f23332f2bef6f3d49a8bde7413ab69a986e`。日志与候选校验见 `.cache/transfer-readback-sdk/candidate-receipt.json`。 [交付 PR #136](https://github.com/YanChao001/serial-workbench/pull/136)

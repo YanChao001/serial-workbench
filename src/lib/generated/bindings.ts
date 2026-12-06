@@ -2689,6 +2689,7 @@ export type FileResourceRole =
   | "media"
   | "captureTarget"
   | "protocolTarget"
+  | "protocolReadbackTarget"
   | "protocolDirectory"
   | "captureSource"
   | "capturePeerSource"

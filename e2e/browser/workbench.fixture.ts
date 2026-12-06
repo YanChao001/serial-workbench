@@ -2271,15 +2271,14 @@ export async function seedWorkbenchFixture(
                   length: "64",
                   mime: "application/octet-stream",
                 };
+              const protocolTarget =
+                args.role === "protocolTarget" ||
+                args.role === "protocolReadbackTarget";
               if (
-                (args.role === "captureTarget" ||
-                  args.role === "protocolTarget") &&
+                (args.role === "captureTarget" || protocolTarget) &&
                 captureTarget
               ) {
-                if (
-                  args.role === "protocolTarget" &&
-                  fixture.holdNextProtocolTarget
-                ) {
+                if (protocolTarget && fixture.holdNextProtocolTarget) {
                   fixture.holdNextProtocolTarget = false;
                   return new Promise<SelectedFileResource>((resolve) => {
                     fixture.releaseProtocolTarget = () => {

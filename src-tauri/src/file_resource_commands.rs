@@ -17,6 +17,7 @@ pub enum FileResourceRole {
     Media,
     CaptureTarget,
     ProtocolTarget,
+    ProtocolReadbackTarget,
     ProtocolDirectory,
     CaptureSource,
     CapturePeerSource,
@@ -31,6 +32,7 @@ impl FileResourceRole {
         match self {
             Self::CaptureTarget
             | Self::ProtocolTarget
+            | Self::ProtocolReadbackTarget
             | Self::ExportCsvTarget
             | Self::ExportJsonlTarget
             | Self::CommandArchiveTarget => FilePurpose::CaptureTarget,
@@ -544,11 +546,12 @@ where
     // The successful native picker is the explicit user-control gesture. Grant only
     // its newly registered Ref to this generation's authenticated business client.
     let business = bridge.attachment_at_generation(window, generation).await?;
-    let permissions = match role.purpose() {
-        FilePurpose::CaptureTarget => vec!["workspace.modify".into()],
-        FilePurpose::ProtocolDirectory => {
+    let permissions = match role {
+        // The fixed-file reader accepts only the published ReadFile child of this target.
+        FileResourceRole::ProtocolReadbackTarget | FileResourceRole::ProtocolDirectory => {
             vec!["workspace.modify".into(), "content.read".into()]
         }
+        role if role.purpose() == FilePurpose::CaptureTarget => vec!["workspace.modify".into()],
         _ => vec!["content.read".into()],
     };
     let authorization = AuthorizeParams {
@@ -632,7 +635,7 @@ pub async fn choose_file_resource(
                                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed),
                         ))
                         .blocking_save_file(),
-                    FileResourceRole::ProtocolTarget => {
+                    FileResourceRole::ProtocolTarget | FileResourceRole::ProtocolReadbackTarget => {
                         dialog.set_file_name("received.bin").blocking_save_file()
                     }
                     FileResourceRole::ExportCsvTarget => dialog
@@ -1150,11 +1153,14 @@ mod tests {
         .await;
         let unchanged_without_selection = auth.current_revision().unwrap() == before;
         let mut selected_permissions = Vec::new();
+        let mut unpublished_readback = None;
         let mut first = None;
         for role in [
             FileResourceRole::Source,
             FileResourceRole::Media,
             FileResourceRole::CaptureTarget,
+            FileResourceRole::ProtocolTarget,
+            FileResourceRole::ProtocolReadbackTarget,
             FileResourceRole::ExportCsvTarget,
             FileResourceRole::ExportJsonlTarget,
             FileResourceRole::CommandArchiveSource,
@@ -1162,6 +1168,8 @@ mod tests {
         ] {
             let chosen_path = match role {
                 FileResourceRole::CaptureTarget => directory.path().join("capture.swb"),
+                FileResourceRole::ProtocolTarget => directory.path().join("protocol.bin"),
+                FileResourceRole::ProtocolReadbackTarget => directory.path().join("readback.bin"),
                 FileResourceRole::ExportCsvTarget => directory.path().join("capture.csv"),
                 FileResourceRole::ExportJsonlTarget => directory.path().join("capture.jsonl"),
                 FileResourceRole::CommandArchiveTarget => {
@@ -1171,7 +1179,7 @@ mod tests {
             };
             let selected =
                 choose_with_picker(&bridge, "main", attachment.generation, role, || async {
-                    Ok(Some(chosen_path))
+                    Ok(Some(chosen_path.clone()))
                 })
                 .await
                 .unwrap()
@@ -1180,6 +1188,18 @@ mod tests {
             let read = auth.require(&actor, "content.read", &target).is_ok();
             let write = auth.require(&actor, "workspace.modify", &target).is_ok();
             selected_permissions.push((read, write));
+            if matches!(role, FileResourceRole::ProtocolReadbackTarget) {
+                std::fs::write(&chosen_path, b"external file, never published by the Host")
+                    .unwrap();
+                unpublished_readback = Some(query_resource(
+                    &bridge,
+                    "main",
+                    attachment.generation,
+                    &selected.reference,
+                    "file.read",
+                    serde_json::json!({"fileRef":selected.reference,"offset":"0","maxBytes":"64"}),
+                ).await);
+            }
             if first.is_none() {
                 first = Some(selected.reference);
             }
@@ -1241,11 +1261,14 @@ mod tests {
                 (true, false),
                 (false, true),
                 (false, true),
+                (true, true),
+                (false, true),
                 (false, true),
                 (true, false),
                 (false, true)
             ]
         );
+        assert!(unpublished_readback.unwrap().is_err());
         assert!(
             original_read.is_ok(),
             "selected Source must be readable by its business actor"

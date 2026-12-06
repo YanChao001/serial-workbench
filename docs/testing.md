@@ -105,7 +105,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 发送前预处理里程碑设 `send_preprocess_e2e=true` 和 `desktop_e2e=true`。从 `send-preprocess-host-<target>-attempt-<attempt>` 和 `desktop-e2e-<target>` 核对同一候选、签名包摘要、失败时零发送及预览字节与实际收发一致。原生详细收据位于 `send-preprocess-desktop-*`，并保留回环市场的一次归档请求。 [IO-15](./acceptance.md#发送前预处理io-15)
 
-Kermit 与 ASCII 里程碑设 `file_transfer_e2e=true` 和 `desktop_e2e=true`。从四个 `file-transfer-host-<target>-attempt-<attempt>` 和原生桌面产物核对候选、签名归档及独立对端记录。原生场景用系统选择器核对选源、取消和保存。固定运行时就绪后可用 `SWB_FILE_TRANSFER_TARGET` 和 `SWB_NODE_RUNTIME_TEST_ROOT` 运行 `node scripts/ci-file-transfer.mjs`，无需启动真实桌面。 [XFER-02](./acceptance.md#kermit-短包单文件收发xfer-02)
+Kermit、ASCII 与传后校验里程碑设 `file_transfer_e2e=true` 和 `desktop_e2e=true`。从四个 `file-transfer-host-<target>-attempt-<attempt>` 和原生桌面产物核对候选、签名归档及独立对端记录。原生场景用系统选择器核对选源、取消和保存，再对照相同、不同和重传后的真实回读。固定运行时就绪后，先运行 `pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json` 编译市场参考包，再用 `SWB_FILE_TRANSFER_TARGET` 和 `SWB_NODE_RUNTIME_TEST_ROOT` 运行 `node scripts/ci-file-transfer.mjs`，无需启动真实桌面。 [XFER-02](./acceptance.md#kermit-短包单文件收发xfer-02) · [XFER-05](./acceptance.md#kermit-单次重传xfer-05)
 
 原生预检设置 `native_preflight=true` 和 `desktop_e2e=true`。`native_preflight_target` 可选择单个目标，`macos` 一次复验两种 macOS 架构，`windows-and-macos` 同时复验 Windows。各目标复用原生 E2E 并分别保留日志和收据，完整候选继续按四目标验收。
 

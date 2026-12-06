@@ -30,7 +30,7 @@ on:
         type: boolean
         default: false
       file_transfer_e2e:
-        description: 完整检查时复验四目标的签名 Host 与原生桌面 Kermit 和 ASCII（XFER-02）
+        description: 完整检查时复验四目标的 Kermit、ASCII 和传后校验（XFER-02、XFER-05）
         type: boolean
         default: false
       native_preflight:
@@ -583,7 +583,7 @@ jobs:
             artifacts/send-preprocess/host-*/signed-reference.json
           if-no-files-found: warn
 
-      - name: 验证签名 Host 的 Kermit 与 ASCII（XFER-02）
+      - name: 验证签名 Host 的文件传输和传后校验（XFER-02、XFER-05）
         if: inputs.file_transfer_e2e && steps.node-runtime.outcome == 'success'
         id: file-transfer-host
         shell: bash
@@ -597,7 +597,7 @@ jobs:
           fi
           node scripts/ci-file-transfer.mjs
 
-      - name: 保留 Kermit 与 ASCII Host 收据
+      - name: 保留文件传输和传后校验 Host 收据
         if: ${{ !cancelled() && (steps.file-transfer-host.outcome == 'success' || steps.file-transfer-host.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -120,6 +120,11 @@ test("Kermit receives into the explicitly chosen target in a narrow window", asy
   await page.evaluate(() => window.workbenchFixture.releaseProtocolTarget?.());
   await expect(panel.getByText(target.name)).toBeVisible();
   await expect(pick).toBeFocused();
+  expect(
+    await page.evaluate(
+      () => window.workbenchFixture.filePickerCalls.at(-1)?.role,
+    ),
+  ).toBe("protocolReadbackTarget");
   await expect(start).toBeInViewport({ ratio: 1 });
   expect(
     await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
