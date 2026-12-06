@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { $ } from "@wdio/globals";
+import { $, browser } from "@wdio/globals";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import { navigate, ready } from "../helpers.mjs";
-import { hostQuery } from "../settings.mjs";
+import { hostQuery, nativeValue } from "../settings.mjs";
 import { selectNativeFile } from "./native-file-picker.mjs";
 import { byText, click, installPlugin } from "./reference-plugin.mjs";
 import { openWorkspaceMenuItem } from "./workbench.mjs";
@@ -66,6 +66,24 @@ export async function saveReplayMdf4(directory) {
     readFileSync(join(directory, "mdf4-inputs.json"), "utf8"),
   );
   await ready();
+  await navigate("/plugins");
+  const retry = byText("button", "Retry");
+  const manage = byText("button", "Manage sources");
+  await browser.waitUntil(
+    async () => (await retry.isDisplayed()) || (await manage.isDisplayed()),
+    {
+      timeoutMsg:
+        "The plugin page did not settle after the intentional Host restart",
+    },
+  );
+  if (await retry.isDisplayed()) await click(retry);
+  await manage.waitForDisplayed();
+  const { restart } = JSON.parse(
+    readFileSync(join(directory, "chart-window.json"), "utf8"),
+  );
+  const { attachment } = await nativeValue("host_attachment");
+  assert.equal(attachment.hostId, restart.hostId);
+  assert.equal(attachment.instanceEpoch, restart.instanceEpoch);
   await installPlugin(fixture, selectNativeFile, { opensView: false });
   await navigate("/");
   const opened = await selectNativeFile(
