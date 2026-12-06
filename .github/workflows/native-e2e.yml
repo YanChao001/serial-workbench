@@ -42,6 +42,9 @@ on:
       send_preprocess:
         type: boolean
         default: false
+      file_transfer:
+        type: boolean
+        default: false
       x11_hidpi:
         type: boolean
         default: false
@@ -70,7 +73,7 @@ jobs:
           esac
 
       - name: 构建 Windows 文件对话框与热键辅助程序
-        if: runner.os == 'Windows' && (inputs.native_file_dialogs || inputs.marketplace)
+        if: runner.os == 'Windows' && (inputs.native_file_dialogs || inputs.marketplace || inputs.file_transfer)
         shell: powershell
         timeout-minutes: 2
         run: |
@@ -112,7 +115,7 @@ jobs:
           echo "SWB_E2E_FILE_DRAG=$file_drag" >> "$GITHUB_ENV"
 
       - name: 编译 macOS 系统选择器助手并核对原生权限
-        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls || inputs.marketplace)
+        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls || inputs.marketplace || inputs.file_transfer)
         shell: bash
         env:
           SWB_E2E_MACOS_NATIVE_PICKERS: "1"
@@ -127,7 +130,7 @@ jobs:
       - name: 安装 Linux 桌面依赖
         if: runner.os == 'Linux'
         timeout-minutes: 12
-        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.recording_suite != '' || inputs.marketplace) && 'native-fixture' || 'native' }}
+        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.recording_suite != '' || inputs.marketplace || inputs.file_transfer) && 'native-fixture' || 'native' }}
 
       - name: 恢复已完整下载的 Ubuntu 固定源码
         if: runner.os == 'Linux'
@@ -347,6 +350,41 @@ jobs:
           fi
           if [[ "$SWB_DESKTOP_SEND_PREPROCESS" == "true" ]]; then run_market_desktop --send-preprocess; fi
 
+      - name: 原生文件选择与独立对端文件传输（XFER-02）
+        if: ${{ !cancelled() && inputs.file_transfer && steps.desktop-build.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export SWB_E2E_WINDOWS_NATIVE_PICKERS=1
+            pnpm test:e2e --interactive --skip-build --file-transfer
+          elif [[ "$RUNNER_OS" == "macOS" ]]; then
+            export SWB_E2E_MACOS_NATIVE_PICKERS=1 LC_ALL=en_US.UTF-8
+            pnpm test:e2e --interactive --skip-build --file-transfer
+          else
+            export SWB_E2E_GTK_NATIVE_PICKERS=1 GDK_BACKEND=x11 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge LANG=C.UTF-8 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
+            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-file-transfer-openbox.log 2>&1 & exec pnpm test:e2e --interactive --skip-build --file-transfer'
+          fi
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readdirSync, readFileSync } from "node:fs";
+          import { join } from "node:path";
+          const root = "artifacts/e2e";
+          const dirs = readdirSync(root).filter(name => name.startsWith("file-transfer-"));
+          assert.equal(dirs.length, 1);
+          const receipt = JSON.parse(readFileSync(join(root, dirs[0], "file-transfer-receipt.json")));
+          assert.equal(receipt.candidate, process.env.GITHUB_SHA);
+          assert.equal(receipt.ascii.sendHex, "410d0a420d0a4343");
+          assert.equal(receipt.ascii.cancelledPrefixHex, "410d0a");
+          assert.equal(receipt.ascii.peerConfirmed, false);
+          assert.equal(receipt.kermit.peerConfirmed, true);
+          assert.equal(receipt.kermit.receivedHex, "000a232680ff");
+          assert.equal(receipt.kermit.sourceSha256, receipt.kermit.savedSha256);
+          for (const picker of [...Object.values(receipt.ascii.picker), ...Object.values(receipt.kermit.picker)]) {
+            assert.equal(picker.returnedFocus, true);
+          }
+          NODE
+
       - name: 核对系统文件拖放收据
         if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only }}
         run: >-
@@ -433,7 +471,7 @@ jobs:
           binary="$(node --input-type=module -e 'import { readE2EBuild } from "./e2e/build.mjs"; process.stdout.write(readE2EBuild());')"
           shopt -s nullglob
           found=0
-          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log artifacts/e2e/replay-transmit-*/replay-transmit/native.log artifacts/e2e/replay-readonly-*/replay-readonly/native.log; do
+          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log artifacts/e2e/replay-transmit-*/replay-transmit/native.log artifacts/e2e/replay-readonly-*/replay-readonly/native.log artifacts/e2e/file-transfer-*/file-transfer/native.log; do
             pid="$(sed -n 's/.*owned-process-exit .* pid=\([0-9][0-9]*\)$/\1/p' "$native_log" | tail -n 1)"
             [[ "$pid" =~ ^[0-9]+$ ]] || continue
             core="artifacts/e2e/crash/core.$pid"

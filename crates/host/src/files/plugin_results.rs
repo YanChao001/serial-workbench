@@ -69,7 +69,7 @@ impl FileService {
         }
         Ok(Some(authority))
     }
-    fn require_protocol_result_sources(
+    pub(crate) fn require_protocol_result_sources(
         &self,
         operation: &Operation,
         params: Option<&JsonObject>,

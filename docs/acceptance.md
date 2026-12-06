@@ -1888,6 +1888,10 @@ Windows 代码候选 `d5a301c513e114a62293e6fa42c512e14201f050` 的 0.6.0 签名
 
 运行 `pnpm test:ui e2e/browser/kermit-transfer.spec.ts e2e/browser/ascii-transfer.spec.ts e2e/browser/xmodem-transfer.spec.ts e2e/browser/ymodem-transfer.spec.ts e2e/browser/zmodem-transfer.spec.ts e2e/browser/transfer-progress.spec.ts e2e/browser/hold-send.spec.ts --workers=1`。对照两方向、宽窄窗、名称校验、用户明确开始和选择器焦点。实际系统选择器、其他适用平台、物理串口和正式发行沿用同一范围分别复验。
 
+文件传输里程碑使用 `desktop_e2e=true` 和 `file_transfer_e2e=true`。四个签名 Host 专项核对 ASCII 行尾、节流、取消和 Kermit 双向收发。隔离真实桌面从工作台连接独立 TCP 对端，走系统选择器选源和保存。确认选择或取消后焦点回到原按钮，选择文件和配置期间对端零收发。ASCII 对端逐字节匹配 CRLF 输出并独立计时，取消后保留已到达的首行。Kermit 核对原包重传、对端最终确认、重复包只落盘一次及目标名由本机保存选择确定。 [CI 运行方式](./testing.md#持续集成)
+
+Host 证据位于 `file-transfer-host-<target>-attempt-<attempt>`。原生收据位于 `desktop-e2e-<target>` 中的 `file-transfer-*/file-transfer-receipt.json`。分别核对精确候选、同一首方签名包、ASCII 对端未确认和 Kermit 最终确认。物理串口验收需要独立串口对端，正式发行使用已签名安装包。
+
 ### 设备回读摘要比对（XFER-05）
 
 Windows 代码候选 `30d5f07fecd00774ec3220ad291d073e71a4c607` 的 0.7.0 签名归档 SHA-256 为 `83d5bc8ba540e3f4e6a62dbebddedecb25fd0eaec2ed493e12ef7f24205c4292`，可从源码重建的入口模块 SHA-256 为 `b6e5379144b47ae81e1060acf93b5c4ab949a6e487a8b802c2384090842d8e78`。41 项协议及摘要、7 项原生签名 Host、1 项独占租约、8 项签名包与升级、215 项定向 Vitest 和 16 项无头 Chromium 通过。日志、宽窄截图和候选校验见 `.cache/transfer-readback-verification/candidate-receipt.json`。 [交付 PR #134](https://github.com/YanChao001/serial-workbench/pull/134)

@@ -124,11 +124,7 @@ export function useFileProtocolTask(
     if (!operation || operation.operationId !== key) return;
     const current = operation;
     try {
-      const settled = await host.waitForOperation(current, signal);
-      const reference =
-        settled.result?.kind === "reference"
-          ? settled.result.value.resultRef
-          : undefined;
+      const settled = await host.waitForOperation(current, signal, "terminal");
       if (
         !sameSession(settled, target) ||
         settled.operationId !== key ||
@@ -139,6 +135,10 @@ export function useFileProtocolTask(
         previous && previous.operationId !== key ? previous : settled,
       );
       if (settled.state !== "succeeded") return;
+      const reference =
+        settled.result?.kind === "reference"
+          ? settled.result.value.resultRef
+          : undefined;
       if (
         reference?.kind !== "plugin_result" ||
         reference.id !== key ||

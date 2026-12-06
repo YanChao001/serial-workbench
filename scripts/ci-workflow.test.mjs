@@ -88,6 +88,35 @@ test("marketplace compiles its fixture without replacing receipted desktop compo
   );
 });
 
+test("file transfer milestones run actual Host and native desktop checks on the chosen candidate", () => {
+  assert.match(ci, /^ {6}file_transfer_e2e:\n[\s\S]+?default: false/m);
+  assert.match(
+    job("rust"),
+    /if: inputs\.file_transfer_e2e && steps\.node-runtime\.outcome == 'success'\n\s+id: file-transfer-host[\s\S]+?SWB_FILE_TRANSFER_TARGET: \$\{\{ matrix\.target \}\}[\s\S]+?node scripts\/ci-file-transfer\.mjs/,
+  );
+  assert.match(
+    job("desktop-e2e"),
+    /file_transfer: \$\{\{ inputs\.file_transfer_e2e \}\}/,
+  );
+  assert.match(
+    native,
+    /inputs\.file_transfer && steps\.desktop-build\.outcome == 'success'/,
+  );
+  assert.match(native, /dbus-run-session -- xvfb-run[\s\S]+?--file-transfer/);
+  assert.match(
+    native,
+    /assert\.equal\(receipt\.candidate, process\.env\.GITHUB_SHA\)/,
+  );
+  assert.match(
+    read("e2e/macos-file-picker.swift"),
+    /case "file-transfer":\s+selection = \(\["Open", "Save", "Cancel"\], "STARTER_E2E_FILE_TRANSFER_DIR"\)/,
+  );
+  assert.match(
+    job("quality-gate"),
+    /inputs\.file_transfer_e2e && !inputs\.desktop_e2e/,
+  );
+});
+
 test("installed WSS identities reuse exactly the workspace Host library test", (t) => {
   const parent = resolve(root, ".cache", "ci-workflow");
   mkdirSync(parent, { recursive: true });
@@ -169,7 +198,7 @@ test("both native matrices cover all four targets without scope or tree reuse", 
     if (name === "desktop-e2e") {
       assert.match(
         runner,
-        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace\) && 'native-fixture' \|\| 'native' \}\}/,
+        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace \|\| inputs\.file_transfer\) && 'native-fixture' \|\| 'native' \}\}/,
       );
     } else {
       assert.match(runner, /bash scripts\/ci-linux-deps\.sh rust/);

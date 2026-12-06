@@ -29,6 +29,10 @@ on:
         description: 完整检查时复验四目标的签名市场安装与发送前预处理（IO-15）
         type: boolean
         default: false
+      file_transfer_e2e:
+        description: 完整检查时复验四目标的签名 Host 与原生桌面 Kermit 和 ASCII（XFER-02）
+        type: boolean
+        default: false
       native_preflight:
         description: 仅执行所选目标的原生全场景预检，不作为里程碑验收
         type: boolean
@@ -579,6 +583,28 @@ jobs:
             artifacts/send-preprocess/host-*/signed-reference.json
           if-no-files-found: warn
 
+      - name: 验证签名 Host 的 Kermit 与 ASCII（XFER-02）
+        if: inputs.file_transfer_e2e && steps.node-runtime.outcome == 'success'
+        id: file-transfer-host
+        shell: bash
+        env:
+          SWB_FILE_TRANSFER_TARGET: ${{ matrix.target }}
+          SWB_NODE_RUNTIME_TEST_ROOT: ${{ github.workspace }}/src-tauri/target/${{ matrix.target }}/release
+        run: |
+          unset SWB_NODE_RUNTIME_BUILD_IMAGE
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            export SWB_NODE_RUNTIME_BUILD_IMAGE="$SWB_NODE_RUNTIME_TEST_ROOT/runtime/node-image.json"
+          fi
+          node scripts/ci-file-transfer.mjs
+
+      - name: 保留 Kermit 与 ASCII Host 收据
+        if: ${{ !cancelled() && (steps.file-transfer-host.outcome == 'success' || steps.file-transfer-host.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: file-transfer-host-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: artifacts/file-transfer/host-*/
+          if-no-files-found: error
+
       - name: 验证异常退出后的录制和任务恢复
         id: session-crash-process
         shell: bash
@@ -1066,6 +1092,7 @@ jobs:
       device_tls: ${{ inputs.device_tls_e2e }}
       marketplace: ${{ inputs.marketplace_e2e }}
       send_preprocess: ${{ inputs.send_preprocess_e2e }}
+      file_transfer: ${{ inputs.file_transfer_e2e }}
 
   quality-gate:
     name: ${{ inputs.native_preflight && '原生预检结果（非里程碑验收）' || '质量门禁' }}
@@ -1101,6 +1128,11 @@ jobs:
         run: |
           echo "The selected plugin milestone requires desktop_e2e=true."
           exit 1
+      - name: 确认文件传输里程碑包含原生桌面
+        if: ${{ !inputs.native_preflight && inputs.file_transfer_e2e && !inputs.desktop_e2e }}
+        run: |
+          echo "The file transfer milestone requires desktop_e2e=true."
+          exit 1
       - name: 确认原生预检结果
         if: inputs.native_preflight
         env:
@@ -1125,10 +1157,12 @@ jobs:
           DESKTOP_E2E: ${{ inputs.desktop_e2e }}
           MARKETPLACE_E2E: ${{ inputs.marketplace_e2e }}
           SEND_PREPROCESS_E2E: ${{ inputs.send_preprocess_e2e }}
+          FILE_TRANSFER_E2E: ${{ inputs.file_transfer_e2e }}
         run: |
           echo "Checked commit: $CHECKED_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Desktop E2E requested: $DESKTOP_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Host marketplace checks requested: $MARKETPLACE_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Send preprocessing Host and desktop checks requested: $SEND_PREPROCESS_E2E" >> "$GITHUB_STEP_SUMMARY"
+          echo "File transfer Host and desktop checks requested: $FILE_TRANSFER_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Targets: Windows x64 / Ubuntu 22.04 x64 / macOS 15 arm64 + x64 (deployment target 14.0)." >> "$GITHUB_STEP_SUMMARY"
           echo "Evidence: checks and unsigned no-bundle builds. Hardware, macOS 14 runtime, installers, signing and 72h soak require their own acceptance." >> "$GITHUB_STEP_SUMMARY"

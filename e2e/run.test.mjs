@@ -31,6 +31,7 @@ test("desktop runs require an explicit foreground choice, including reused build
     ["--replay-transmit"],
     ["--replay-readonly"],
     ["--session-crash"],
+    ["--file-transfer"],
     ["--browser-takeover"],
     ["--wayland-global-send"],
     ["--lan"],
@@ -102,6 +103,10 @@ test("desktop runs require an explicit foreground choice, including reused build
     { skipBuild: true, withNodeRuntime: true, phases: ["session-crash"] },
   );
   assert.deepEqual(
+    parseE2EOptions(["--interactive", "--skip-build", "--file-transfer"]),
+    { skipBuild: true, withNodeRuntime: true, phases: ["file-transfer"] },
+  );
+  assert.deepEqual(
     parseE2EOptions(["--interactive", "--skip-build", "--device-tls"]),
     { skipBuild: true, withNodeRuntime: true, phases: ["device-tls"] },
   );
@@ -163,6 +168,7 @@ for (const args of [
   ["--recorded-peer"],
   ["--replay-transmit"],
   ["--replay-readonly"],
+  ["--file-transfer"],
   ["--browser-takeover"],
   ["--wayland-global-send"],
   ["--lan"],
@@ -338,6 +344,35 @@ test("recorded peer acceptance requires an isolated picker before build or launc
   assert.match(
     result.stderr,
     /Recorded peer acceptance requires an isolated native picker/,
+  );
+  assert.equal(result.stdout, "");
+});
+
+test("file transfer acceptance requires an isolated picker before build or launch", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./run.mjs", import.meta.url)),
+      "--interactive",
+      "--file-transfer",
+    ],
+    {
+      env: {
+        ...process.env,
+        SWB_E2E_WINDOWS_NATIVE_PICKERS: "",
+        SWB_E2E_GTK_NATIVE_PICKERS: "",
+        SWB_E2E_MACOS_NATIVE_PICKERS: "",
+      },
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15000,
+    },
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.match(
+    result.stderr,
+    /File transfer acceptance requires an isolated native picker/,
   );
   assert.equal(result.stdout, "");
 });
