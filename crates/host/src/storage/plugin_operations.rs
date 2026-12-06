@@ -125,6 +125,31 @@ pub(crate) struct PluginAdmission {
 }
 
 impl Store {
+    pub(crate) fn plugin_operation_source(
+        &self,
+        operation: &Operation,
+    ) -> HostResult<Option<Target>> {
+        if operation.owner.kind != OwnerKind::Plugin
+            || operation.target.kind.as_str() != "session"
+            || !(crate::capture::replay::is_replay_session_id(&operation.target.id)
+                || crate::node_packages::is_protocol_learning_action(operation.action_id.as_str()))
+        {
+            return Ok(None);
+        }
+        self.operation_source_authority(&operation.operation_id)
+            .map(Some)
+            .map_err(|error| {
+                if error.code == "SOURCE_AUTHORITY_UNAVAILABLE" {
+                    HostError::new(
+                        "PERMISSION_DENIED",
+                        "Retained source authority is unavailable",
+                    )
+                } else {
+                    error
+                }
+            })
+    }
+
     pub(crate) fn record_protocol_file(
         &self,
         operation: &Id,

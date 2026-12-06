@@ -27,22 +27,10 @@ impl FileService {
         {
             return Err(denied());
         }
-        let authority =
-            if crate::node_packages::is_protocol_learning_action(operation.action_id.as_str())
-                && operation.target.kind.as_str() == "session"
-            {
-                self.store
-                    .operation_source_authority(&id)
-                    .map_err(|error| {
-                        if error.code == "SOURCE_AUTHORITY_UNAVAILABLE" {
-                            denied()
-                        } else {
-                            error
-                        }
-                    })?
-            } else {
-                operation.target
-            };
+        let authority = self
+            .store
+            .plugin_operation_source(&operation)?
+            .unwrap_or(operation.target);
         self.auth.require(actor, permission, &authority)?;
         if crate::node_packages::is_uart_waveform_action(operation.action_id.as_str())
             && authority.kind.as_str() == "file"

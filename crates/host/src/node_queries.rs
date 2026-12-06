@@ -1,6 +1,7 @@
 //! 公共动态查询复用原始Query与真实登记，名额随实际阻塞工作持有。
 use super::*;
 use crate::auth::AuthorizationSnapshot;
+use serial_workbench_core::NODE_FILE_RESULT_KEY;
 
 pub(super) struct QueryAuthority {
     host: Host,
@@ -33,6 +34,9 @@ impl QueryAuthority {
         Ok(authority)
     }
     pub(super) fn check(&self) -> HostResult<()> {
+        self.checked_source().map(|_| ())
+    }
+    pub(super) fn checked_source(&self) -> HostResult<Option<Target>> {
         if self.host.inner.jobs.lock().map_err(|_| busy())?.closing {
             return Err(HostError::new("HOST_CLOSING", "Host is closing"));
         }
@@ -50,13 +54,15 @@ impl QueryAuthority {
             cached.0.require("metadata.read", &self.target)?;
         }
         let permissions = &self.binding.spec().permissions;
-        let source = self.protocol_learning_source()?;
+        let source = self.source_target(&cached.0)?;
         for permission in permissions {
             cached
                 .0
                 .require(permission, source.as_ref().unwrap_or(&self.target))?;
         }
-        if self.target.kind.as_str() == "session" && source.is_none() {
+        if self.target.kind.as_str() == "session"
+            && source.as_ref().is_none_or(|source| source == &self.target)
+        {
             self.host.inner.devices.session(&self.target)?;
         }
         // 物理登记仍可存续至dispose；接纳与交付还必须属于当前公开的同一绑定。
@@ -64,26 +70,40 @@ impl QueryAuthority {
             .inner
             .registry
             .runtime
-            .validate_binding(&self.binding)
+            .validate_binding(&self.binding)?;
+        Ok(source)
     }
-    pub(super) fn protocol_learning_source(&self) -> HostResult<Option<Target>> {
-        if self.target.kind.as_str() != "session"
-            || !crate::node_packages::is_protocol_learning_action(
-                self.binding.spec().action_id.as_str(),
-            )
-        {
+    fn source_target(&self, authorization: &AuthorizationSnapshot) -> HostResult<Option<Target>> {
+        if self.target.kind.as_str() != "session" {
             return Ok(None);
         }
-        if self.host.inner.capture_api.owns_replay(&self.target.id) {
-            return self
-                .host
-                .inner
-                .capture_api
-                .replay_read_authority(&self.target, &self.actor)
-                .map(Some);
+        let spec = self.binding.spec();
+        let learning = crate::node_packages::is_protocol_learning_action(spec.action_id.as_str());
+        if !self.host.inner.capture_api.owns_replay(&self.target.id) {
+            return Ok(learning.then(|| self.target.clone()));
         }
-        self.host.inner.devices.session(&self.target)?;
-        Ok(Some(self.target.clone()))
+        let local_read_only_export = !authorization.is_lan_peer()
+            && self.actor.task().is_none()
+            && spec.kind == ActionKind::Action
+            && spec.output_schema.contains_key(NODE_FILE_RESULT_KEY)
+            && matches!(spec.permissions.as_slice(), [permission] if permission == "content.read")
+            && spec.state_scopes.is_empty()
+            && self.binding.host_api().iter().all(|scope| {
+                scope.permissions.iter().all(|permission| {
+                    matches!(permission.as_str(), "metadata.read" | "content.read")
+                })
+            });
+        if !learning && !local_read_only_export {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "Action cannot use a read-only replay session",
+            ));
+        }
+        self.host
+            .inner
+            .capture_api
+            .replay_read_authority(&self.target, &self.actor)
+            .map(Some)
     }
 }
 impl Host {

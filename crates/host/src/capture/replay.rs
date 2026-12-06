@@ -6,6 +6,12 @@ use super::{
 use serial_workbench_core::*;
 use std::path::{Path, PathBuf};
 
+const REPLAY_SESSION_PREFIX: &str = "replay-";
+
+pub(crate) fn is_replay_session_id(id: &Id) -> bool {
+    id.as_str().starts_with(REPLAY_SESSION_PREFIX)
+}
+
 #[path = "fixture.rs"]
 pub mod fixture;
 
@@ -940,7 +946,9 @@ impl ReplayService {
                 )
             }
         };
-        let id = Id::try_from(format!("replay-{suffix}{}", uuid::Uuid::new_v4()).as_str())?;
+        let id = Id::try_from(
+            format!("{REPLAY_SESSION_PREFIX}{suffix}{}", uuid::Uuid::new_v4()).as_str(),
+        )?;
         let snapshot = SessionSnapshot {
             reconnect: None,
             session_id: id.clone(),

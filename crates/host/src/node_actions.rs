@@ -689,6 +689,7 @@ impl Host {
                         let auth = &replay_host.inner.auth;
                         let stamp = if accept_call.workspace_startup.is_some()
                             || confirmed.is_some()
+                            || crate::capture::replay::is_replay_session_id(&accept_call.target.id)
                             || crate::node_packages::is_protocol_learning_action(
                                 accept_call.action_id.as_str(),
                             ) {
@@ -696,8 +697,7 @@ impl Host {
                         } else {
                             None
                         };
-                        check.check()?;
-                        let source = check.protocol_learning_source()?;
+                        let source = check.checked_source()?;
                         active.current()?;
                         let startup_revisions = if accept_call.workspace_startup.is_some() {
                             let revisions = replay_host
