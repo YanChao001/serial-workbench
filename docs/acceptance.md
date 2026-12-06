@@ -1687,7 +1687,15 @@ pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "packet editor constructs"
 
 签名包的原生无窗口用例还会封存虚拟串口录制，打开只读回放，在桌面桥接与实际 stdio MCP 上分别导出同一快照并比较字节。仅有实时会话授权时，MCP 回放导出被拒绝。撤回原录制的读取授权后，MCP 无法读取已生成的文件和操作回执。桌面在保存选择返回前撤回同一授权时不落盘。
 
-运行 `node --test scripts/mdf4-export.test.mjs` 核对格式标识、上下界、倒退时间和取消。可将 `asammdf==8.8.33` 安装到独立目录，将 `SWB_MDF4_READER_ROOT` 设为其绝对路径后复验。读取器检查三个不等间隔样本、UTF-8 单位、缺值过滤、超安全整数的定位及有符号 64 位边界。用 `pnpm plugin-sdk:fixture` 准备专业包入口，再用 `sign_reference_mdf4` 对编译后的 `.cache/plugin-sdk/examples/reference-mdf4/main.js` 签名。工作台在已启用专业包时显示「导出 MDF4」。运行 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 核对最近 32 帧的双轴、原始时间、录制序号、缺口、回放代次与保存取消。四目标 CI 和离线安装场景运行 `native_mdf4_saved_bytes_match_the_signed_mcp_export`。它用独立 profile 安装并启用签名包，拒绝无会话授权的调用，再从桌面和实际 stdio MCP 用同一快照发起两次操作。核对取消保存、已签名归档摘要和文件逐字节相等。运行后保留验收文件及 SHA-256 日志。真实系统保存对话框、MATLAB 读回与市场发行继续单独验收。 [ASAM MDF](https://www.asam.net/standards/detail/mdf/) · [asammdf](https://pypi.org/project/asammdf/8.8.33/)
+运行 `node --test scripts/mdf4-export.test.mjs` 核对格式标识、上下界、倒退时间和取消。可将 `asammdf==8.8.33` 安装到独立目录，将 `SWB_MDF4_READER_ROOT` 设为其绝对路径后复验。读取器检查三个不等间隔样本、UTF-8 单位、缺值过滤、超安全整数的定位及有符号 64 位边界。用 `pnpm plugin-sdk:fixture` 准备专业包入口，再用 `sign_reference_mdf4` 对编译后的 `.cache/plugin-sdk/examples/reference-mdf4/main.js` 签名。工作台在已启用专业包时显示「导出 MDF4」。运行 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 核对最近 32 帧的双轴、原始时间、录制序号、缺口、回放代次与保存取消。四目标 CI 和离线安装场景运行 `native_mdf4_saved_bytes_match_the_signed_mcp_export`。它用独立 profile 安装并启用签名包，拒绝无会话授权的调用，再从桌面和实际 stdio MCP 用同一快照发起两次操作。核对取消保存、已签名归档摘要和文件逐字节相等。运行后保留验收文件及 SHA-256 日志。 [ASAM MDF](https://www.asam.net/standards/detail/mdf/) · [asammdf](https://pypi.org/project/asammdf/8.8.33/)
+
+候选 `de931df5` 在四个隔离桌面完成系统保存和取消，核对焦点回到工作台。SVG、PNG 和 MDF4 各自逐字节一致。CSV 核对样本值、事件半开区间和原始字节位置。两种 macOS 架构的实际选择路径指向已验签的归档和未改动的回放副本。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16010718012) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16009728361) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16009908471) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16010004059)
+
+四个目标均用同一快照核对桌面与实际 stdio MCP 的四种格式输出，并复验撤回读取授权后文件无法读取。四个目标的回放 MDF4 逐字节一致。 [Windows Host/MCP](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16011544538) · [Ubuntu Host/MCP](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16014576618) · [macOS ARM64 Host/MCP](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16012000645) · [macOS Intel Host/MCP](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16011829411)
+
+MATLAB R2025b Update 7 与 Vehicle Network Toolbox 25.2 读回 Ubuntu 的系统保存文件和桌面与 MCP 使用同一快照导出的文件。收据记录两份原始文件的摘要，验收核对纳秒时间、无效样本、64 位数值和录制来源。 [质量门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/job/146286350267) · [MATLAB 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47703241426/artifacts/16015050654)
+
+图表导出使用固定的实时样本与封存录制核对精度，采集设备的专用验收归对应的接入与采集需求。正式发行需在发布方签发的公开 HTTPS 目录安装 MDF4，并用正式签名应用复验四格式导出和 MATLAB 读回。
 
 ### Modbus 报文模板（PROTO-04、PROTO-20）
 
