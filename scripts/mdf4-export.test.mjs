@@ -59,6 +59,18 @@ test("the MDF4 professional action follows its signed package manifest and bound
   assert.equal(output.subarray(0, 16).toString("ascii"), "MDF     4.10    ");
   assert.equal(output.readUInt16LE(28), 410);
   assert.equal(output.subarray(64, 68).toString("ascii"), "##HD");
+  const historyOffset = Number(output.readBigUInt64LE(64 + 24 + 8));
+  assert.equal(
+    output.toString("ascii", historyOffset, historyOffset + 4),
+    "##FH",
+  );
+  assert.equal(output.readBigUInt64LE(historyOffset + 16), 2n);
+  assert.equal(output.readBigUInt64LE(historyOffset + 24), 0n);
+  const metadataOffset = Number(output.readBigUInt64LE(historyOffset + 32));
+  assert.equal(
+    output.toString("ascii", metadataOffset, metadataOffset + 4),
+    "##MD",
+  );
   const maximal = Array.from({ length: 16 }, (_, i) => ({
     name: "long_channel_" + String(i).padEnd(51, "_"),
     unit: "温".repeat(32),
@@ -124,7 +136,7 @@ test("MDF4 rejects ambiguous times, names, unsafe integer coercion, and non-fini
 
 const reader = process.env.SWB_MDF4_READER_ROOT;
 test(
-  "independent asammdf reads channels, invalidation, exact integers, and times",
+  "independent asammdf reads file history, channels, invalidation, exact integers, and times",
   {
     skip: reader
       ? false
@@ -138,11 +150,21 @@ test(
       const script = `
 import math
 import sys
+from xml.etree import ElementTree
 sys.path.insert(0, sys.argv[1])
 from asammdf import MDF, __version__
 with MDF(sys.argv[2]) as measurement:
     assert measurement.version == "4.10"
     assert measurement.header.abs_time == 1700000012345678901
+    history, = measurement.file_history
+    assert history.abs_time == 1700000013245678908
+    assert (history.tz_offset, history.daylight_save_time, history.time_flags) == (0, 0, 2)
+    creator = ElementTree.fromstring(history.comment)
+    namespace = "{http://www.asam.net/mdf/v4}"
+    assert creator.tag == namespace + "FHcomment"
+    assert creator.findtext(namespace + "tool_id") == "Serial Workbench MDF4 Export"
+    assert creator.findtext(namespace + "tool_vendor") == "Serial Workbench"
+    assert creator.findtext(namespace + "tool_version") == sys.argv[3]
     voltage = measurement.get("voltage", ignore_invalidation_bits=True)
     assert voltage.unit == "V"
     assert voltage.samples.tolist() == [-1.25, 0.0, 3.5]
@@ -158,12 +180,16 @@ with MDF(sys.argv[2]) as measurement:
     assert temperature.invalidation_bits.tolist() == [False, True, False]
     print("asammdf " + __version__ + " read MDF 4.10 independently")
 `;
-      const result = spawnSync("python", ["-I", "-", reader, file], {
-        input: script,
-        encoding: "utf8",
-        windowsHide: true,
-        timeout: 30000,
-      });
+      const result = spawnSync(
+        "python",
+        ["-I", "-", reader, file, manifest.version],
+        {
+          input: script,
+          encoding: "utf8",
+          windowsHide: true,
+          timeout: 30000,
+        },
+      );
       assert.ifError(result.error);
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, /asammdf .* read MDF 4\.10 independently/);

@@ -1,3 +1,5 @@
+import manifest from "./manifest.json" with { type: "json" };
+
 // 有序 MDF 4.10，仅使用一个同步通道组及未压缩数据块。
 export type MeasurementChannel = {
   name: string;
@@ -16,6 +18,14 @@ type Measurement = {
 const commonHeaderSize = 24;
 const scalarSize = 8;
 const nanosPerSecond = 1_000_000_000;
+const knownUtcOffset = 2;
+
+const creatorMetadata = `<FHcomment xmlns="http://www.asam.net/mdf/v4">
+  <TX>Exported measurement snapshot</TX>
+  <tool_id>Serial Workbench MDF4 Export</tool_id>
+  <tool_vendor>Serial Workbench</tool_vendor>
+  <tool_version>${manifest.version}</tool_version>
+</FHcomment>`;
 
 type Block = {
   address: number;
@@ -50,19 +60,26 @@ export function encodeMdf4({ startTimeNs, channels, samples }: Measurement) {
     return result;
   }
 
-  function text(value: string) {
+  function text(value: string, id: "##TX" | "##MD" = "##TX") {
     const bytes = Buffer.from(value, "utf8");
-    const entry = block("##TX", 0, Math.ceil((bytes.length + 1) / 8) * 8);
+    const entry = block(id, 0, Math.ceil((bytes.length + 1) / 8) * 8);
     bytes.copy(entry.data);
     return entry;
   }
 
   const header = block("##HD", 6, 32);
+  const history = block("##FH", 2, 16);
   const dataGroup = block("##DG", 4, 8);
   const channelGroup = block("##CG", 6, 32);
   header.data.writeBigUInt64LE(startTimeNs, 0);
-  header.data[12] = 2; // 已知时区偏移为 0，头部存储 UTC。
+  header.data[12] = knownUtcOffset;
+  // 记录快照末尾的 UTC 时间，同一快照在各入口和平台产生相同字节。
+  const snapshotEnd = startTimeNs + samples[samples.length - 1]!.elapsedNs;
+  history.data.writeBigUInt64LE(snapshotEnd, 0);
+  history.data[12] = knownUtcOffset;
   link(header, 0, dataGroup);
+  link(header, 1, history);
+  link(history, 1, text(creatorMetadata, "##MD"));
   link(dataGroup, 1, channelGroup);
 
   const columns: MeasurementChannel[] = [

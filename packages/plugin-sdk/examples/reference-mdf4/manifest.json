@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.pro.mdf4",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "MDF4 Export",
   "description": "Export a bounded chart snapshot as sorted ASAM MDF 4.10 measurement data",
   "license": "Apache-2.0",
