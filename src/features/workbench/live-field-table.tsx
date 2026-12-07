@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { StreamItem, Target } from "@serial-workbench/contracts";
 import { parseHex } from "@serial-workbench/host-client";
+import type { HostConnection } from "@/lib/host-client";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import {
@@ -23,6 +24,7 @@ type Active = {
 
 export type LiveFieldInput = {
   subscription?: string;
+  connection?: HostConnection;
   anchor?: { frame: FramingFrame; framing: FixedFramingRules };
   items: readonly StreamItem[];
   target: Target;

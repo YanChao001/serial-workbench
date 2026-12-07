@@ -8,7 +8,7 @@ import { streamSourceKey } from "@/lib/stream-source";
 import { captureRecordItems } from "./capture-record-items";
 import type { FramingInspection } from "./framing-anomalies-model";
 import type { FramingFrame } from "./framing-model";
-import { createReplayFrameScan } from "./replay-frame-scan";
+import { createFixedReceiveScan } from "./fixed-receive-frame-scan";
 
 export function replayFieldSources(records: readonly CaptureRecord[]) {
   const sources = new Map<string, Extract<RawEvent, { kind: "rx" }>>();
@@ -47,7 +47,7 @@ export function replayFieldPage(
   }
   const frames: FramingFrame[] = [];
   const breaks = new Set<string>();
-  const scanner = createReplayFrameScan(
+  const scanner = createFixedReceiveScan(
     { sourceKey: key, anchor, width, frameLimit, byteLimit: 65_536 },
     ({ bytes, byteStart, eventStart, eventEnd, breakBefore }) => {
       if (breakBefore) breaks.add(String(byteStart));

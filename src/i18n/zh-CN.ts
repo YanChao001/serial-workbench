@@ -2951,6 +2951,23 @@ export const zhCN = {
   "workbench.busLoad.unavailable": "当前扫描需要来自同一单调时钟的留存事件。",
   "workbench.fieldChart.title": "字段曲线",
   "workbench.fieldChart.replayTitle": "回放字段曲线",
+  "workbench.fieldChart.liveTitle": "实时字段图表",
+  "workbench.fieldChart.liveChannels": "图表通道",
+  "workbench.fieldChart.liveStart": "开始采样",
+  "workbench.fieldChart.liveStop": "停止采样",
+  "workbench.fieldChart.livePause": "暂停跟随",
+  "workbench.fieldChart.liveResume": "恢复跟随",
+  "workbench.fieldChart.liveWaiting": "正在等待字段样本…",
+  "workbench.fieldChart.liveCount": "已保留 {retained} / 已采样 {total}",
+  "workbench.fieldChart.liveNotice.boundary": "已在来源边界停止采样。",
+  "workbench.fieldChart.liveNotice.source":
+    "采样来源已过期，请重新扫描当前帧。",
+  "workbench.fieldChart.liveNotice.error":
+    "实时采样已停止，请检查来源访问权限。",
+  "workbench.fieldChart.liveWindowStart": "首个可见点",
+  "workbench.fieldChart.livePlot": "{field} 实时曲线",
+  "workbench.fieldChart.liveOrigin":
+    "事件 [{first}, {after}) · 字节 [{start}, {end})",
   "workbench.fieldChart.archiveRange": "录制范围",
   "workbench.fieldChart.rangeCount": "帧数（最多 {max}）",
   "workbench.fieldChart.plotRange": "绘制录制范围",

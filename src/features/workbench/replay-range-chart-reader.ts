@@ -15,6 +15,7 @@ import type {
   ReplayChartWorkerRequest,
 } from "./replay-range-chart.worker";
 import type { ReplayChartInput } from "./replay-range-chart-model";
+import { requestChartWorker } from "./chart-worker-request";
 
 export type ReplayChartAccess = {
   archive: ArchivePage;
@@ -22,42 +23,6 @@ export type ReplayChartAccess = {
   read: ReplayReader;
   readRecord: ReplayRecordReader;
 };
-
-function requestWorker(
-  worker: Worker,
-  message: ReplayChartWorkerRequest,
-  signal: AbortSignal,
-): Promise<ReplayChartWorkerReply> {
-  signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    function clear() {
-      worker.removeEventListener("message", reply);
-      worker.removeEventListener("error", failure);
-      signal.removeEventListener("abort", abort);
-    }
-    function reply(event: MessageEvent<ReplayChartWorkerReply>) {
-      clear();
-      resolve(event.data);
-    }
-    function failure() {
-      clear();
-      reject(new Error("Replay chart worker failed"));
-    }
-    function abort() {
-      clear();
-      reject(signal.reason);
-    }
-    worker.addEventListener("message", reply);
-    worker.addEventListener("error", failure);
-    signal.addEventListener("abort", abort, { once: true });
-    try {
-      worker.postMessage(message);
-    } catch (error) {
-      clear();
-      reject(error);
-    }
-  });
-}
 
 export async function loadReplayChart(
   { archive, session, read, readRecord }: ReplayChartAccess,
@@ -73,6 +38,8 @@ export async function loadReplayChart(
     },
   );
 
+  const request = (message: ReplayChartWorkerRequest) =>
+    requestChartWorker<ReplayChartWorkerReply>(worker, message, signal);
   const terminate = () => worker.terminate();
   signal.addEventListener("abort", terminate, { once: true });
 
@@ -100,7 +67,7 @@ export async function loadReplayChart(
   }
 
   try {
-    const ready = await requestWorker(worker, { kind: "start", input }, signal);
+    const ready = await request({ kind: "start", input });
     if (ready.kind !== "ready")
       throw new Error("Invalid replay chart definition");
 
@@ -123,11 +90,7 @@ export async function loadReplayChart(
           throw new ContractValidationError("Replay chart record changed");
         records.push(record);
       }
-      const result = await requestWorker(
-        worker,
-        { kind: "page", records },
-        signal,
-      );
+      const result = await request({ kind: "page", records });
       if (result.kind !== "progress")
         throw new Error("Replay chart decoding failed");
       const now = performance.now();
@@ -139,7 +102,7 @@ export async function loadReplayChart(
       cursor = page.nextRecord;
     }
 
-    const result = await requestWorker(worker, { kind: "finish" }, signal);
+    const result = await request({ kind: "finish" });
     if (result.kind !== "result")
       throw new Error("Replay chart result is unavailable");
     await readPage(String(archive.total + 1n));

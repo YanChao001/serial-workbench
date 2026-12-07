@@ -3,7 +3,7 @@ import { streamSourceKey } from "@/lib/stream-source";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import { sliceRawBytes } from "./stream-model";
 
-type CompletedReplayFrame = {
+type CompletedReceiveFrame = {
   // 同步消费。扫描器会将同一帧缓冲用于下一帧。
   bytes: Uint8Array;
   byteStart: bigint;
@@ -18,14 +18,21 @@ type ScanOptions = {
   sourceKey: string;
   anchor: bigint;
   width: number;
-  frameLimit: number;
-  byteLimit: number;
+  frameLimit?: number;
+  byteLimit?: number;
   endByte?: bigint;
 };
 
-export function createReplayFrameScan(
-  { sourceKey, anchor, width, frameLimit, byteLimit, endByte }: ScanOptions,
-  onFrame: (frame: CompletedReplayFrame) => void,
+export function createFixedReceiveScan(
+  {
+    sourceKey,
+    anchor,
+    width,
+    frameLimit = Number.MAX_SAFE_INTEGER,
+    byteLimit = Number.MAX_SAFE_INTEGER,
+    endByte,
+  }: ScanOptions,
+  onFrame: (frame: CompletedReceiveFrame) => void,
 ) {
   const frame = new Uint8Array(width);
   const span = BigInt(width);

@@ -2483,4 +2483,12 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 
 Windows x64 无头 Chromium 产品夹具用 86 个数据归档页送入 1,000,000 个位置。Worker 接合跨页固定帧，保留 999,999 个有效点和一个缺口，核对首段与末段的 64 位原始字节位置。撤权后图表及缓存收回。用 `pnpm test:ui e2e/browser/replay-range-chart.spec.ts e2e/browser/replay-layout.spec.ts --grep 'recording range|replay chart traces|indexed replay displays' --workers=1` 复跑。单测包含旧读取代次、迟到页的取消与配置边界。
 
-Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑中追加了录制范围验收。先构建 `dist-web`，设置 `SWB_MILLION_ROWS_PILOT=512`、`SWB_REPLAY_RANGE_PILOT=1` 及新输出目录，再运行[百万行配对验收](#大缓冲渲染与百万行基准disp-15perf-06)的 Host 命令。读取、解析和首次绘图耗时约 1.42 秒。核对最后一帧的原始记录 512、字节区间 `[5621, 5632)` 及数值。真实配对收据位于 `.cache/replay-range-chart/paired-20261208-010945/browser-receipt.json`，SHA-256 为 `fac8706337ee90f1fd738bcc1bac345c8a5ee9b68edf48c3607a8132a6af18bc`。实时百万点滚动、持续绘制帧时与完整进程树 RSS 仍按 T06 继续验收。 [交付 PR #260](https://github.com/YanChao001/serial-workbench/pull/260)
+Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑中追加了录制范围验收。先构建 `dist-web`，设置 `SWB_MILLION_ROWS_PILOT=512`、`SWB_REPLAY_RANGE_PILOT=1` 及新输出目录，再运行[百万行配对验收](#大缓冲渲染与百万行基准disp-15perf-06)的 Host 命令。读取、解析和首次绘图耗时约 1.42 秒。核对最后一帧的原始记录 512、字节区间 `[5621, 5632)` 及数值。真实配对收据位于 `.cache/replay-range-chart/paired-20261208-010945/browser-receipt.json`，SHA-256 为 `fac8706337ee90f1fd738bcc1bac345c8a5ee9b68edf48c3607a8132a6af18bc`。持续绘制帧时与完整进程树 RSS 仍按 T06 继续验收。 [交付 PR #260](https://github.com/YanChao001/serial-workbench/pull/260)
+
+### 实时字段图表（VIZ-02）
+
+在串口工作台的分帧工具扫描无头尾标记、无空闲断帧条件的固定长度 RX 帧，填写等长字段定义，展开「实时字段图表」并开始采样。图表用已核对的起始帧定位授权 Raw 读页，最多选 4 个数值字段。Worker 为各通道保留最近 1,000,000 个位置，图表最多绘制连续 4,096 个位置。两通道列缓存占 41,000,000 字节，四通道占 57,000,000 字节，额外运行开销用 RSS 单独测量。暂停跟随期间继续采样，恢复后回到最新窗口。游标可读到原始事件和半开字节区间。已知接收缺口分段显示，撤权时清除缓存和图表。
+
+Windows x64 无头 Chromium 用 `pnpm test:ui e2e/browser/live-field-chart.spec.ts e2e/browser/replay-range-chart.spec.ts e2e/browser/framing-tool.spec.ts --grep 'live field chart rolls|recording range decodes|structured field table follows' --workers=1`。实时测试经 168 个夹具 Raw 数据页将 1,000,000 个固定帧送入真实 Worker 和浏览器图表，核对双通道、跨事件帧、滚动淘汰、暂停与恢复、精确来源和撤权清除。另用 `cargo test --locked -p serial-workbench-host --test stream_budget host_raw_read_credit_and_close_use_real_dispatch_and_writer -- --test-threads=1` 核对真实 Host 的 Raw 读页、预算与资源释放。
+
+Windows x64（Intel Core 7 250H，Chromium 156.0.8078.4）在 940 × 680 下记录首次采样至末帧来源显示期间的浏览器 `requestAnimationFrame` 间隔。共 103 个采样间隔，中位数 50.0 ms，P95 66.7 ms，最长 66.7 ms。原始计时见 `.cache/live-field-chart/browser-candidate/live-field-chart-live-fiel-50e62-r-an-independent-Raw-reader-chromium/live-chart-timing.json`，SHA-256 为 `750b152f8240577f1cfbc3819961ae8dc9ecade69bc2908e8798affca3ae7339`。同一无头场景在 550 × 560 下验证图表改为单列、无横向溢出并可通过键盘移动游标。真实 Host 组合负载下的帧时间、全进程 RSS、适用平台与发行仍需取证，当前帧间隔未达到 T06 的 60 FPS 目标。

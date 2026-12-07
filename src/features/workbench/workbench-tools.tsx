@@ -1470,6 +1470,11 @@ export function WorkbenchTools({
         }
         items={context.sourceItems ?? context.items}
         rawSourceKey={context.sourceItems ? context.rawSourceKey : undefined}
+        connection={
+          connection?.attachment.hostId === target.hostId
+            ? connection
+            : undefined
+        }
         invoke={invoke}
         waitForOperation={host.waitForOperation}
         readFile={host.readFile}
