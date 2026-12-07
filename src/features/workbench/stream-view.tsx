@@ -173,6 +173,28 @@ function atStreamEnd(element: HTMLElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 }
 
+function ReceiveText({ text }: { text: string }) {
+  const container = useRef<HTMLSpanElement>(null);
+  const node = useRef<Text | null>(null);
+  useLayoutEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    if (!node.current) {
+      node.current = element.ownerDocument.createTextNode(text);
+      element.append(node.current);
+      return;
+    }
+
+    const previous = node.current.data;
+    if (text === previous) return;
+    // 连续接收时保留已有文本节点与选区，只追加本次收到的正文。
+    if (text.startsWith(previous))
+      node.current.appendData(text.slice(previous.length));
+    else node.current.data = text;
+  }, [text]);
+  return <span ref={container} />;
+}
+
 const StreamRowMetadata = memo(function StreamRowMetadata({
   item,
   labels,
@@ -1603,7 +1625,13 @@ export function StreamView({
                       : undefined
                   }
                 >
-                  {mode === "hex" ? row.text : highlightText(row.text)}
+                  {mode === "hex" ? (
+                    row.text
+                  ) : row.kind === "rx" && !highlightEnabled ? (
+                    <ReceiveText text={row.text} />
+                  ) : (
+                    highlightText(row.text)
+                  )}
                 </span>
                 {mode !== "text" && (
                   <span
