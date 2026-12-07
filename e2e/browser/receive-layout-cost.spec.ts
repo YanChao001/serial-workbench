@@ -158,17 +158,18 @@ for (const [name, bytes] of [
       const { metrics: before } = await cdp.send("Performance.getMetrics");
       const result = await displayBurst(page, input, offset, expected);
       const { metrics: after } = await cdp.send("Performance.getMetrics");
-      const elapsed = (name: string) => {
+      const delta = (name: string) => {
         const start = before.find((entry) => entry.name === name)?.value;
         const end = after.find((entry) => entry.name === name)?.value;
         if (start === undefined || end === undefined)
           throw new Error(`Chromium did not return ${name}`);
-        return 1000 * (end - start);
+        return end - start;
       };
       return {
         ...result,
-        layoutMs: elapsed("LayoutDuration"),
-        styleMs: elapsed("RecalcStyleDuration"),
+        layoutCount: delta("LayoutCount"),
+        layoutMs: 1000 * delta("LayoutDuration"),
+        styleMs: 1000 * delta("RecalcStyleDuration"),
       };
     };
 

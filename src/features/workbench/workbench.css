@@ -352,6 +352,9 @@
   line-height: 1.65;
   font-variant-ligatures: none;
 }
+.workbench-stream-body {
+  position: relative;
+}
 .workbench-ansi-view {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
