@@ -2495,7 +2495,7 @@ Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑�
 
 用 `pnpm test:ui e2e/browser/live-field-chart.spec.ts e2e/browser/framing-tool.spec.ts e2e/browser/replay-layout.spec.ts --grep 'live field chart rolls|structured field table follows|scans only visible receive data|replay chart traces' --workers=1` 复跑。Windows x64 无头 Chromium 四项通过。实时图表的两个通道各采样 1,000,008 点，核对滚动留存、暂停、窄窗键盘游标与已淘汰来源。确认期间撤权会清除曲线、关闭独立读者并撤销待交接选区。恢复采样后所选字段值为 1 和 32,766，事件区间 `[3, 5)`、字节区间 `[4, 8)` 对应精确选中的 `00 01 7F FE`。分帧与回放同时复验字段表、压缩曲线、原始字节的双向定位、缺口和跨录制记录选区。另有 83 项定向 Vitest 通过，覆盖 64 位偏移、配置与时钟身份、缺口和留存。
 
-候选 `dd00671d` 在 Windows x64 通过真实 Host、签名 TCP 回环和配对 Chromium。按下节四通道 Host 用例运行，增加环境变量 `SWB_LIVE_CHART_VERIFY_SOURCE=1`。四通道各 1,032,768 点、506 个 RX 事件、8,262,144 个原始字节及完整录制均核对通过。最后一个采样点通过确认返回接收视图，选中事件 507 的 `[8262136, 8262144)`，HEX 为 `C2 3F 3D C0 4F B9 85 A1`。收据与选区截图保存在 `.cache/live-chart-benchmark/viz16-live-source-20261208-070836/`。Chromium 与 Host 收据的 SHA-256 分别为 `e2578f83aeff770877da0e4647e4cd5e8cc7d88ac7cf09d391802da95daa49f7` 和 `fda2e738a7b8d286c7fcc2a894853c04569b2d515acaa13ef34eab342d3a2967`。正式发行继续验收。
+候选 `dd00671d` 在 Windows x64 通过真实 Host、签名 TCP 回环和配对 Chromium。按下节四通道 Host 用例运行，增加环境变量 `SWB_LIVE_CHART_VERIFY_SOURCE=1`。四通道各 1,032,768 点、506 个 RX 事件、8,262,144 个原始字节及完整录制均核对通过。最后一个采样点通过确认返回接收视图，选中事件 507 的 `[8262136, 8262144)`，HEX 为 `C2 3F 3D C0 4F B9 85 A1`。收据与选区截图保存在 `.cache/live-chart-benchmark/viz16-live-source-20261208-070836/`。Chromium 与 Host 收据的 SHA-256 分别为 `e2578f83aeff770877da0e4647e4cd5e8cc7d88ac7cf09d391802da95daa49f7` 和 `fda2e738a7b8d286c7fcc2a894853c04569b2d515acaa13ef34eab342d3a2967`。正式发行继续验收。 [交付 PR #278](https://github.com/YanChao001/serial-workbench/pull/278)
 
 ### 实时字段图表（VIZ-02）
 

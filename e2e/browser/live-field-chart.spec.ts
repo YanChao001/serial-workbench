@@ -478,7 +478,9 @@ test("live field chart rolls two million-point channels under an independent Raw
   );
   await expect(chart.locator('svg[role="img"]')).toHaveCount(0);
   await expect(
-    chart.getByText(en["workbench.fieldChart.showReceiveBytes"], { exact: true }),
+    chart.getByText(en["workbench.fieldChart.showReceiveBytes"], {
+      exact: true,
+    }),
   ).toHaveCount(0);
   await expect
     .poll(() =>
