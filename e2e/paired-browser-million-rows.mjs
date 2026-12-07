@@ -298,6 +298,84 @@ try {
   reply("search-done", { searches });
   await receive("finish");
 
+  let replayRange;
+  if (process.env.SWB_REPLAY_RANGE_PILOT === "1") {
+    stage = "plot a fixed-frame range from the real Host archive";
+    const count = Math.min(512, fixture.records);
+    await seek.fill("1");
+    await seek.press("Enter");
+    await readRange({ first: 1 });
+    await panel
+      .getByRole("button", { name: "Replay field chart", exact: true })
+      .click();
+    const chart = page.getByRole("dialog", { name: "Replay field chart" });
+    await chart
+      .getByRole("textbox", { name: "First frame byte offset" })
+      .fill("0");
+    await chart
+      .getByRole("textbox", { name: "Frame length (bytes)" })
+      .fill(String(fixture.lineBytes));
+    await chart
+      .getByRole("button", { name: "Scan frames", exact: true })
+      .click();
+    await chart.getByRole("textbox", { name: "Field definition" }).fill(
+      JSON.stringify({
+        version: "1",
+        byteLength: fixture.lineBytes,
+        fields: [
+          {
+            id: "sample",
+            kind: "integer",
+            byteOffset: 6,
+            width: 4,
+            order: "big",
+          },
+        ],
+      }),
+    );
+    await chart.getByText("Field chart", { exact: true }).click();
+    await chart
+      .getByRole("button", { name: "Plot fields", exact: true })
+      .click();
+    await chart.getByText("Recording range", { exact: true }).click();
+    const plot = chart
+      .locator("details")
+      .filter({
+        has: page.getByRole("button", {
+          name: "Plot recording range",
+          exact: true,
+        }),
+      })
+      .last();
+    await plot
+      .getByRole("textbox", { name: /Frame count/ })
+      .fill(String(count));
+    const plotStart = performance.now();
+    await plot
+      .getByRole("button", { name: "Plot recording range", exact: true })
+      .click();
+    await expect(plot.getByRole("status")).toHaveText(
+      `${count} valid points / ${count} positions`,
+    );
+    const decodeMs = performance.now() - plotStart;
+    await plot.getByRole("slider", { name: "Frame cursor" }).press("End");
+    const start = (count - 1) * fixture.lineBytes;
+    const end = count * fixture.lineBytes;
+    const value = Buffer.from(lineText(count), "ascii")
+      .readUInt32BE(6)
+      .toLocaleString("en-US");
+    await expect(
+      plot.getByText(`Frame ${count} · sample · ${value}`, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      plot.getByText(`Record ${count} · Bytes [${start}, ${end})`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await plot.screenshot({ path: join(output, "replay-range-chart.png") });
+    replayRange = { count, decodeMs, lastRecord: count, start, end };
+  }
+
   clearInterval(sampler);
   await samplePending;
   if (sampleError) throw sampleError;
@@ -313,6 +391,7 @@ try {
         scroll,
         seeks,
         searches,
+        replayRange,
         rss,
       },
       null,

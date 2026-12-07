@@ -3,9 +3,7 @@ import type {
   CaptureRecord,
   ReplayArchiveRange,
   ReplayControlParams,
-  ReplayReadParams,
   ReplayReadResult,
-  ReplayRecord,
   ReplaySearchHit,
   TextEncoding,
   SessionSnapshot,
@@ -81,16 +79,17 @@ import { workbenchStatus } from "./stream-presentation";
 import { TxReceiptFacts } from "./tx-receipt-facts";
 import type { WorkbenchLabels } from "./labels";
 import type { StreamPresentationLabels } from "./stream-presentation";
+import type { ReplayChartAccess } from "./replay-range-chart-reader";
+import {
+  ARCHIVE_PAGE_RECORDS,
+  checkedArchivePage,
+  type ArchivePage,
+  type ReplayReader,
+  type ReplayRecordReader,
+} from "./replay-archive-page";
+export type { ReplayReader, ReplayRecordReader } from "./replay-archive-page";
 
 const ReplayFieldChart = lazy(() => import("./replay-field-chart"));
-export type ReplayReader = (
-  params: ReplayReadParams,
-  signal?: AbortSignal,
-) => Promise<ReplayReadResult>;
-export type ReplayRecordReader = (
-  record: Extract<ReplayRecord, { kind: "reference" }>,
-  signal?: AbortSignal,
-) => Promise<CaptureRecord>;
 export type ReplayController = (
   params: ReplayControlParams,
   signal?: AbortSignal,
@@ -136,52 +135,6 @@ function ReplayComparisonButton({
       <GitCompareArrows aria-hidden="true" />
     </WorkbenchIconButton>
   );
-}
-
-const ARCHIVE_PAGE_RECORDS = 100;
-
-type ArchivePage = {
-  result: ReplayReadResult;
-  first: bigint;
-  total: bigint;
-  request: number;
-};
-
-function checkedArchivePage(
-  range: ReplayArchiveRange,
-  result: ReplayReadResult,
-  request: number,
-): ArchivePage {
-  const total = parseU64(result.archiveTotalRecords);
-  const next = parseU64(result.nextRecord);
-  const pivot = parseU64(range.record);
-  const count = result.records.length;
-  const first = (next ?? 0n) - BigInt(count);
-  if (
-    total === undefined ||
-    next === undefined ||
-    pivot === undefined ||
-    first < 1n ||
-    next > total + 1n ||
-    count > ARCHIVE_PAGE_RECORDS ||
-    result.records.filter(({ kind }) => kind === "reference").length > 1 ||
-    result.playback ||
-    result.atEnd !== (next === total + 1n) ||
-    (range.kind === "from"
-      ? first !== pivot || (count === 0 && !result.atEnd)
-      : next !== pivot || (count === 0 && pivot !== 1n)) ||
-    result.records.some(
-      (entry, index) =>
-        parseU64(
-          entry.kind === "inline"
-            ? entry.record.recordOrdinal
-            : entry.recordOrdinal,
-        ) !==
-        first + BigInt(index),
-    )
-  )
-    throw new ContractValidationError("Replay archive page changed");
-  return { result, first, total, request };
 }
 
 export function ReplayPanel({
@@ -352,6 +305,28 @@ export function ReplayPanel({
   const sourceAllowed = !remoteAccess || canReadSource;
   const archiveAllowed = !!archiveAccess && canReadSource;
   const activeArchive = archiveAllowed ? archivePage : undefined;
+  const rangeAccess = useMemo<ReplayChartAccess | undefined>(
+    () =>
+      (activeArchive &&
+        !disabled && {
+          archive: activeArchive,
+          session: {
+            sessionId: session.sessionId,
+            sessionEpoch: session.sessionEpoch,
+          },
+          read,
+          readRecord,
+        }) ||
+      undefined,
+    [
+      activeArchive,
+      disabled,
+      session.sessionId,
+      session.sessionEpoch,
+      read,
+      readRecord,
+    ],
+  );
   const page = sourceAllowed
     ? (activeArchive?.result ?? (archivePage ? undefined : playbackPage))
     : undefined;
@@ -1090,6 +1065,7 @@ export function ReplayPanel({
             <ReplayFieldChart
               records={records}
               replaySession={session}
+              rangeAccess={rangeAccess}
               sourceSelection={linked?.selection}
               learning={learningForPage}
               onStageComparison={

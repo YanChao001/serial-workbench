@@ -1,0 +1,217 @@
+import { afterEach, expect, it, vi } from "vitest";
+import type {
+  CaptureRecord,
+  ReplayReadParams,
+  ReplayReadResult,
+} from "@serial-workbench/contracts";
+import { streamSourceKey } from "@/lib/stream-source";
+import {
+  loadReplayChart,
+  type ReplayChartAccess,
+} from "./replay-range-chart-reader";
+import {
+  createReplayChartScan,
+  type ReplayChartInput,
+} from "./replay-range-chart-model";
+import type {
+  ReplayChartWorkerReply,
+  ReplayChartWorkerRequest,
+} from "./replay-range-chart.worker";
+
+const origin = 9007199254740993n;
+const source = {
+  hostId: "host",
+  instanceEpoch: "3",
+  sessionId: "serial",
+  sessionEpoch: "5",
+};
+const input: ReplayChartInput = {
+  sourceKey: streamSourceKey(source),
+  anchor: String(origin),
+  width: 2,
+  count: 3,
+  format: "json",
+  field: "value",
+  definition: JSON.stringify({
+    version: "1",
+    byteLength: 2,
+    fields: [
+      { id: "value", kind: "integer", byteOffset: 0, width: 2, order: "big" },
+    ],
+  }),
+};
+
+function capture(
+  ordinal: number,
+  offset: number,
+  bytes: number[],
+  revision = "1",
+): CaptureRecord {
+  return {
+    recordOrdinal: String(ordinal),
+    entry: {
+      kind: "event",
+      value: {
+        ...source,
+        configurationRevision: revision,
+        eventSeq: String(ordinal),
+        time: {
+          clockId: "test-clock",
+          sourceMonoNs: String(ordinal),
+          receivedWallTime: "2026-12-01T00:00:00Z",
+          precision: {
+            source: "host_read",
+            resolutionNs: "1",
+            syncMethod: "none",
+          },
+        },
+        kind: "rx",
+        payload: {
+          byteStart: String(origin + BigInt(offset)),
+          byteEnd: String(origin + BigInt(offset + bytes.length)),
+          bytesBase64: Buffer.from(bytes).toString("base64"),
+        },
+      },
+    },
+  };
+}
+
+const started = capture(1, 0, [0, 7, 1]);
+const continued = capture(2, 3, [2, 0, 9]);
+
+function archivePage(record?: CaptureRecord): ReplayReadResult {
+  const next = record?.recordOrdinal === "1" ? "2" : "3";
+  return {
+    records: record ? [{ kind: "inline", record }] : [],
+    nextRecord: next,
+    atEnd: next === "3",
+    archiveTotalRecords: "2",
+    readerGeneration: "8",
+  };
+}
+
+class TestWorker extends EventTarget {
+  static current: TestWorker | undefined;
+  scan: ReturnType<typeof createReplayChartScan> | undefined;
+  terminated = false;
+
+  constructor() {
+    super();
+    TestWorker.current = this;
+  }
+
+  postMessage(message: ReplayChartWorkerRequest) {
+    let reply: ReplayChartWorkerReply;
+    if (message.kind === "start") {
+      this.scan = createReplayChartScan(message.input);
+      reply = { kind: "ready" };
+    } else if (message.kind === "page") {
+      reply = { kind: "progress", ...this.scan!.push(message.records) };
+    } else {
+      reply = { kind: "result", columns: this.scan!.result() };
+    }
+    queueMicrotask(() =>
+      this.dispatchEvent(new MessageEvent("message", { data: reply })),
+    );
+  }
+
+  terminate() {
+    this.terminated = true;
+  }
+}
+
+function access(read: ReplayChartAccess["read"]): ReplayChartAccess {
+  return {
+    session: { sessionId: "replay", sessionEpoch: "1" },
+    archive: { first: 1n, total: 2n, request: 1, result: archivePage(started) },
+    read,
+    readRecord: vi.fn(),
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  TestWorker.current = undefined;
+});
+
+it("retains the exact first and last source record of a frame spanning two pages", async () => {
+  vi.stubGlobal("Worker", TestWorker);
+  const read = vi.fn(async ({ archive }: ReplayReadParams) =>
+    archive?.record === "1"
+      ? archivePage(started)
+      : archive?.record === "2"
+        ? archivePage(continued)
+        : archivePage(),
+  );
+
+  const result = await loadReplayChart(
+    access(read),
+    input,
+    new AbortController().signal,
+    vi.fn(),
+  );
+
+  expect([...result.values]).toEqual([7, 258, 9]);
+  expect([...result.firstRecords]).toEqual([1n, 1n, 2n]);
+  expect([...result.lastRecords]).toEqual([1n, 2n, 2n]);
+  expect(result.length).toBe(3);
+  expect(result.valid).toBe(3);
+  expect(read.mock.calls.map(([params]) => params.archive?.record)).toEqual([
+    "1",
+    "2",
+    "3",
+  ]);
+  expect(TestWorker.current?.terminated).toBe(true);
+});
+
+it("aborting retires the worker before a slow archive read returns", async () => {
+  vi.stubGlobal("Worker", TestWorker);
+  let release!: (result: ReplayReadResult) => void;
+  const read = vi.fn(
+    () =>
+      new Promise<ReplayReadResult>((resolve) => {
+        release = resolve;
+      }),
+  );
+  const controller = new AbortController();
+  const loading = loadReplayChart(
+    access(read),
+    input,
+    controller.signal,
+    vi.fn(),
+  );
+  const rejection = expect(loading).rejects.toHaveProperty(
+    "name",
+    "AbortError",
+  );
+
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  controller.abort();
+  expect(TestWorker.current?.terminated).toBe(true);
+  release(archivePage(started));
+  await rejection;
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it("rejects an archive page from a different replay reader generation", async () => {
+  vi.stubGlobal("Worker", TestWorker);
+  const read = vi.fn(async () => ({
+    ...archivePage(started),
+    readerGeneration: "9",
+  }));
+  await expect(
+    loadReplayChart(access(read), input, new AbortController().signal, vi.fn()),
+  ).rejects.toThrow("Replay chart archive changed");
+  expect(TestWorker.current?.terminated).toBe(true);
+});
+
+it("discards a buffered partial frame when configuration changes across pages", () => {
+  const scan = createReplayChartScan(input);
+  scan.push([started]);
+  scan.push([capture(2, 3, [2, 0, 9], "2")]);
+  const result = scan.result();
+  expect(result.length).toBe(1);
+  expect(result.valid).toBe(1);
+  expect(result.boundary).toBe(true);
+  expect([...result.values]).toEqual([7, NaN, NaN]);
+});

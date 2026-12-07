@@ -11,6 +11,7 @@ import { useI18n } from "@/providers/i18n";
 import { streamSourceKey } from "@/lib/stream-source";
 import { maxLearningSamples } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import ProtocolFieldPreview from "./protocol-field-preview";
+import type { ReplayChartAccess } from "./replay-range-chart-reader";
 import type { FramingInspection } from "./framing-anomalies-model";
 import ProtocolLearningTool from "./protocol-learning-tool";
 import {
@@ -31,6 +32,7 @@ import {
 export default function ReplayFieldChart({
   records,
   replaySession,
+  rangeAccess,
   sourceSelection,
   learning,
   onRevealSource,
@@ -38,6 +40,7 @@ export default function ReplayFieldChart({
 }: {
   records: readonly CaptureRecord[];
   replaySession: Pick<SessionSnapshot, "sessionId" | "sessionEpoch">;
+  rangeAccess?: ReplayChartAccess;
   sourceSelection?: ChartSourceSelection;
   learning?: ProtocolLearningAccess;
   onRevealSource?: (source: ChartSourceSelection) => void;
@@ -293,6 +296,16 @@ export default function ReplayFieldChart({
           frames={outcome?.inspection.frames ?? []}
           inspection={outcome?.inspection}
           replaySession={replaySession}
+          replayRange={
+            rangeAccess && outcome && at !== undefined
+              ? {
+                  access: rangeAccess,
+                  sourceKey: key,
+                  anchor: String(at),
+                  width: length,
+                }
+              : undefined
+          }
           sourceSelection={sourceSelection}
           onRevealSource={onRevealSource}
           readOnly
