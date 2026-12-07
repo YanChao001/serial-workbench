@@ -2604,3 +2604,13 @@ Windows x64 无头 Chromium 156.0.8078.4 在同一 1240 × 760 视口比较 `209
 浏览器回归增加每批的 Chromium `LayoutCount`。Windows x64 对照 `2ebab97c` 与用相对位置补偿末行的候选 `10991d15`。直接用向上取整的位移在 1、1.25 和 1.5 倍缩放下出现 1 CSS px 跳动。改用最接近的整数后，四档缩放的分隔线、时间戳与末行距离均无漂移。三类正文的重排次数仍是首批 2 次、随后两批各 1 次。六轮固定帧交叉测量中，首批基线为 173.5–230.5 ms，候选为 177.8–204.2 ms。第二、三批的相邻对照均变慢，已撤回相对位置候选。逐次测量见 `.cache/receive-follow-layout-cross.json`，SHA-256 为 `88d1b5155d9495416af6e631b17856fdf05d03113bb94ba690b74a6553a458c5`。
 
 既有实时同屏 Chromium 轨迹中，正文长帧前紧邻的一次布局耗时 3.5 或 8.1 ms，随后在动画回调与绘制准备阶段之间进行的正文布局耗时 339.2 或 165.3 ms。另用同一固定帧的三批 16 KiB 数据在独立 Chromium 文本容器中做字符类别对照。只在诊断样本中替换非空白 C0 控制字符和 DEL，首批布局测时由 184.1–215.4 ms 降至 70.6–85.5 ms，第三批由 648.9–676.4 ms 降至 167.3–183.8 ms。字符替换同时改变了正文高度。该证据用于定位排版开销，产品保留原文和原生选区。复跑脚本为 `.cache/receive-follow-glyph-diagnostic.cjs`，三轮结果为 `.cache/receive-follow-glyph-diagnostic.jsonl`，SHA-256 分别为 `48585a1827593e9867bec8da22d338fbe1ec2c85393d54516e32035f7cbfba4e` 和 `78d823faaab06d2ca0896ca6e369348c640cf37c99d320d2ab3abd891046aa30`。 [PR #277](https://github.com/YanChao001/serial-workbench/pull/277)
+
+Windows x64 同源 Host 对 `76ca4a5e` 和仅由尺寸通知跟随的候选 `d92a7e57` 分别做一次 Chromium 采样。基线在 React 提交时的跟随回调累计约 1,444.5 ms 样本，最长布局 603 ms。候选最长布局为 264 ms，两轮四通道各 1,032,768 点、506 个 RX 事件和封存录制均通过。持续跟随回归观察到最多 119 CSS px 的漂移。末端滚动锚点的诊断把剩余滚动距离稳定为零，三档缩放仍有 0.625 CSS px 的分隔线漂移。这两种跟随方案均已撤回。两份布局轨迹位于 `.cache/live-chart-benchmark/t06-web-main-profile-20261208-071843/` 和 `.cache/live-chart-benchmark/t06-observed-follow-profile-20261208-072525/`，SHA-256 分别为 `1b46e62c1a674ebd25a110038af6a8a55df78f835a4cb71f8b66a9c1a7c0a062` 和 `83b31e852aa54ae8dd114fad2debc28463aecc932b697719f122ff7bd7d6ece3`。
+
+只在接收内容首次撑满视口前延后布局读取的候选 `e0170408` 通过四档稳定像素检查。Windows x64 两组反向运行的常规四通道对照中，基线到候选的动画回调 P95 分别为 33.4 → 33.3 ms 和 16.8 → 50.0 ms。候选已撤回。四轮常规运行及另一次诊断采样均通过四通道各 1,032,768 点、506 个事件、8,262,144 个字节及独立读回和封存。收据与摘要见 `.cache/t06-first-overflow-cross.json`，SHA-256 为 `ed62f94682d9c970af567e9d6932d19449b1937de70d4b91f080552016a0fb8b`。
+
+### 长记录翻页（DISP-15、PERF-06）
+
+以 `76ca4a5e` 和 `f2f8d41f` 查看同一条 524,299 字节 UTF-8 接收记录的第 9 页。Windows x64 无头 Chromium 三次由第 8 页翻到第 9 页，基线每次解开 699,088 个 Base64 字符，候选各解开 24 个。两版页码、绝对偏移和 `中LONG-TAIL` 一致。点击到正文写入 DOM 的样本分别为 1.8–3.9 ms 和 0.3–0.5 ms。复跑脚本为 `.cache/t06-record-page-probe.spec.ts`，两组 `record-page.json` 分别位于 `.cache/t06-record-page-probe-baseline/` 与 `.cache/t06-record-page-probe-candidate/` 的测试子目录，SHA-256 为 `cae6dafd0388ae78c575da90bc56facf51407bd12a0f4c5f953180345e9548` 和 `3ee186ade5af53e0e5330931df858a17e95708578a76ef341547ec38d20c6a31`。
+
+`stream-long-record.test.ts` 覆盖晚页的 4 字节回看、跨页边界与跨原始块续接、正文内 BOM、无效和未结束的 UTF-8，以及旧 UTF-16 的跨页代理对。Windows 通过 54 项定向 Vitest 和 10 项无头 Chromium 回归，涵盖查阅、恢复页码、HEX 原字节选择、只读回放和四档跟随像素对齐。持续接收首批长帧、60 FPS 与 T06 适用平台继续验收。

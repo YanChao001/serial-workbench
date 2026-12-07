@@ -493,7 +493,6 @@ export function StreamView({
   >(undefined);
   const content = useRef<HTMLDivElement>(null);
   const followInset = useRef(0);
-  const followOverflows = useRef(false);
   const scrollIntent = useRef<{
     top: number;
     direction: "up" | "down" | "drag";
@@ -1079,8 +1078,7 @@ export function StreamView({
     if (viewportHeight === 0) return;
     const scrollHeight = element.scrollHeight;
     const body = content.current;
-    followOverflows.current = scrollHeight > viewportHeight;
-    if (!followOverflows.current) {
+    if (scrollHeight <= viewportHeight) {
       if (body && followInset.current !== 0) {
         followInset.current = 0;
         body.style.paddingBlockStart = "";
@@ -1104,18 +1102,12 @@ export function StreamView({
   }, []);
   useLayoutEffect(() => {
     followingActive.current = following;
-    if (showAnsi) followOverflows.current = false;
-    // 首次撑满视口时等待排版。已经滚动的末行仍在提交时同步定位。
-    if (following && !showAnsi && followOverflows.current) followToEnd();
+    if (following && !showAnsi) followToEnd();
   }, [displayed, following, followToEnd, showAnsi, showMapped]);
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (showAnsi || !following || !viewport.current || !content.current) return;
     let frame: number | undefined;
     const observer = new ResizeObserver(() => {
-      if (!followOverflows.current) {
-        followToEnd();
-        return;
-      }
       frame ??= requestAnimationFrame(() => {
         frame = undefined;
         followToEnd();
