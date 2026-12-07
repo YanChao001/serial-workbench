@@ -452,23 +452,21 @@ BOSSA 按需签名参考包的首个配方覆盖 Arduino Due（ATSAM3X8E）的 P
 
 ### USB DFU 目标发现（AUTO-18／XFER-07）
 
-USB DFU 枚举独立于串口会话。Host 的 `usb.dfuTargets` 查询绑定本机控制身份、Host 代次、当前安装 revision、归档摘要和签名探测声明。调用从已启用且取得执行信任的包选择工具。Host 校验已安装文件并暂存到私有目录，复用 Windows 受监督进程。调用只执行固定的 `--list --device ,VID:PID`，在启动及发布结果前重新核对来源和授权。此阶段使用可独立运行的官方 dfu-util 0.11 Windows x64 工具。它沿用设备的现有驱动。 [dfu-util 发布](https://dfu-util.sourceforge.net/releases/) · [上游参数](https://dfu-util.sourceforge.net/dfu-util.1.html)
-
-与在宿主静态链接另一份 USB 库相比，签名工具枚举可让后续执行使用同一版本的选择器、驱动后端和枚举结果。Host 返回 DFU 模式的 VID/PID、USB 拓扑、设备地址、配置、接口、备用设置、设备版本和真实序列号。序列号缺失及工具无法打开目标时返回不可用标志。格式异常或同一拓扑位置出现互相矛盾的身份会拒绝整个结果。设备描述只用于显示和后续复核。
+USB DFU 枚举独立于串口会话。Host 复用已签名的 dfu-util 资源及现有设备驱动，使枚举和后续写入使用同一版本的选择器与驱动后端。设备描述供显示和后续身份复核。 [探测契约](./contracts/node-extension-v0.md#usb-dfu-探测与烧录) · [dfu-util 发布](https://dfu-util.sourceforge.net/releases/) · [上游参数](https://dfu-util.sourceforge.net/dfu-util.1.html)
 
 ### Windows USB DFU 烧录与独立读回（AUTO-18／XFER-07）
 
-`usb.dfuFlash` 是本机控制身份提交给 Host 的独立操作。市场包提供已签名的工具和内存几何，Host 提供文件固定引用、设备预约、进程和终态。参考配方覆盖 STM32 ROM DFU `0483:df11` 中描述符匹配的 1 MiB 内部 Flash 几何。Host 依次核对备用设置、起始地址、各段扇区数量、大小及读写擦权限。起始地址必须对齐扇区，确认覆盖范围包括末尾涉及的整个扇区。固件仅接纳固定 raw BIN。 [ST 参考手册](https://www.st.com/resource/en/reference_manual/rm0090-stm32f4xx-reference-manual-stmicroelectronics.pdf#page=76) · [DFU 烧录验收](./acceptance.md#windows-usb-dfu-烧录与独立读回auto-18xfer-07)
+市场包提供签名工具和内存几何，Host 管理设备预约和真实终态。参考配方覆盖 STM32 ROM DFU `0483:df11` 中描述符匹配的 1 MiB 内部 Flash 几何。提交、确认范围和回执见[烧录契约](./contracts/node-extension-v0.md#usb-dfu-探测与烧录)。 [ST 参考手册](https://www.st.com/resource/en/reference_manual/rm0090-stm32f4xx-reference-manual-stmicroelectronics.pdf#page=76) · [烧录验收](./acceptance.md#windows-usb-dfu-烧录与独立读回auto-18xfer-07)
 
 Windows 使用按 USB 完整拓扑路径命名的系统信号量，覆盖同设备的各备用设置和工作台 Host 实例。获得预约后复核目标，在写入、独立读回及最后交还阶段使用固定选择器。烧录启动后保留已经发生的写入与读回事实。来源撤销、取消及截止时间由 Host 监督；收到停止请求后继续观察 Job 退出，确认退出后才释放预约。工具退出未确认时，预约保留至 Host 进程结束，操作记为未知。第三方工具的接口竞争由 USB 驱动仲裁。
 
-读回使用独立进程和确认的地址及长度。只有读回长度及 SHA-256 一致时才记录已校验。最终复验独立记录设备仍在同一个 DFU 接口。工具沿用已安装的驱动，交还后设备保持 DFU 模式。退出 DFU、真实烧录和市场发行分别验收。
+独立进程读回确认范围，交还前复验设备仍在同一个 DFU 接口。交还后设备保持 DFU 模式。退出 DFU、真实烧录和市场发行分别验收。
 
 工作台通过本机控制桥列出当前允许的签名配方，再按用户选择扫描符合该配方的可写 DFU 接口。Host 共用执行前的几何匹配器筛选设备。安装 revision 随配方选择传入扫描与提交，显示的擦除范围由签名几何和固定文件长度得到，派发时仍由 Host 独立重算。烧录和回查走同一个 Host 目标及独立操作，串口模式沿用其会话目标。浏览器或 LAN 访问没有本机工具启动入口。 [USB DFU 界面草稿](./ui-design.md#usb-dfu-工作台)
 
 ### Windows OpenOCD 探针发现（AUTO-18／XFER-07）
 
-OpenOCD 作为按需安装的签名工具包。Windows x64 Host 可监督官方 0.12.0 的 32 位程序。Host 核对安装 revision、摘要、当前执行信任及来源，暂存可执行文件与固定名称的已签名 DLL。发现只执行版本检查，并用 Windows PnP 读取当前 USB 探针。读取设备实例、USB 唯一序列号、物理位置与已启动状态。无法证明唯一性或位置的设备不进入候选。保留 Windows 给出的标识，后续启动需重新核对实际 USB 描述符、调试接口可打开性与目标 Flash。探针发现不打开目标调试接口，不初始化、复位或写入芯片。 [官方 OpenOCD 发布](https://github.com/openocd-org/openocd/releases/tag/v0.12.0) · [Windows PnP 枚举](https://learn.microsoft.com/windows-hardware/drivers/install/enumerating-installed-devices)
+Windows x64 Host 监督按需安装的签名 OpenOCD 0.12.0 官方 32 位程序。探针发现阶段只运行工具版本检查和 Windows PnP 枚举，实际调试接口与芯片身份留给显式目标复核。发现时保留 Windows 给出的设备标识，供后续与实际 USB 描述符比对。 [探针契约](./contracts/node-extension-v0.md#openocd-探针发现) · [官方 OpenOCD 发布](https://github.com/openocd-org/openocd/releases/tag/v0.12.0) · [Windows PnP 枚举](https://learn.microsoft.com/windows-hardware/drivers/install/enumerating-installed-devices)
 
 ### Windows OpenOCD 芯片与 Flash 复核（AUTO-18／XFER-07）
 
@@ -478,13 +476,13 @@ OpenOCD 作为按需安装的签名工具包。Windows x64 Host 可监督官方 
 
 ### Windows OpenOCD 固定固件写入（AUTO-18／XFER-07）
 
-签名目标档案显式声明允许写入。操作绑定此前观测到的完整 IDCODE、UID、探针、固件文件引用和确认的擦除区间。Host 根据签名容量复算扇区，并在同一个工具连接里核对芯片、暂停后复核身份和保护位，随即执行指定扇区擦除和原始 BIN 写入。若把目标复核和擦除拆成两个连接，两次连接之间的换板会使先前的复核失效。工具使用固定配置，期间不执行解保护、全片擦除、复位或自动启动。
+Host 在同一个工具连接里核对芯片、暂停后复核身份和保护位，随即擦除指定扇区并写入原始 BIN。把复核和擦除拆为两次连接时，期间换板会使先前的复核失效。工具使用固定配置，期间不执行解保护、全片擦除、复位或自动启动。 [写入与读回契约](./contracts/node-extension-v0.md#openocd-写入与读回)
 
 工作台在本机控制连接查询当前可写的签名档案，使用 Host 快照 revision、来源状态和执行信任筛选。若从界面插件列表推算可写项，包状态与授权可能脱节。专用桌面命令绑定当前窗口和代次，分别提交探针发现、芯片复核与写入，回查和取消沿用固件任务的请求 ID 和动作范围。界面只按返回的扇区预览影响范围，Host 在写入前按当前设备重新校验。
 
 隔离原生验收复用 Windows 烧录套件的专用 Host 构建。仅在调试构建包含 `firmware-e2e`、显式启用验收且查询固定夹具档案时，提供固定模拟 PnP 记录，后续仍走同一设备筛选、签名校验、预留、工具监督和回执链路。真实窗口与系统文件选择器在隔离运行器执行。模拟读回和物理板卡收据分别记录。
 
-写入工具退出后，Host 继续持有探针预留，独立启动读回工具复核同一芯片并导出已写地址范围。Host 对实际读回字节数与 SHA-256 结算。操作回执记录是否启动写入工具、是否确认写入和读回以及设备归属。超时、取消、授权变化或退出不能确认时保留实际观察，设备状态需复核。验收覆盖签名写入资格、换板与保护位拒绝、扇区边界、独立进程读回不一致和实板行为。 [OpenOCD Flash 命令](https://openocd.org/doc-release/html/Flash-Commands.html) · [OpenOCD 0.12.0 STM32 驱动](https://github.com/openocd-org/openocd/blob/v0.12.0/src/flash/nor/stm32f2x.c)
+读回通过独立进程核对已写内容，探针预留覆盖整个复核过程。换板、保护位、扇区边界和读回故障见[专项验收](./acceptance.md#windows-openocd-固定固件写入auto-18xfer-07)。 [OpenOCD Flash 命令](https://openocd.org/doc-release/html/Flash-Commands.html) · [OpenOCD 0.12.0 STM32 驱动](https://github.com/openocd-org/openocd/blob/v0.12.0/src/flash/nor/stm32f2x.c)
 
 ### 通用受控工具交接
 
@@ -496,7 +494,7 @@ OpenOCD 作为按需安装的签名工具包。Windows x64 Host 可监督官方 
 
 替代做法是每个工具在 Host 内增加分支，适合验证单独的工具和设备流程。矩阵包含五种工具，内嵌配方会把工具升级、输出格式变化和兼容复验绑定到 Host 版本。通用接口以实际两种配方验收，后续只为新的设备资源增加通用能力。 [需求](./requirements.md#文件传输与固件烧录--9-条) · [正式包契约](./contracts/node-extension-v0.md#2-正式包与-manifest)
 
-首个实现使用签名清单内的单固件串口配方。配方声明平台工具 ID、版本探测、擦除约束、参数占位符和有界输出语法。Host 仅用批准会话的枚举地址、确认过的数字偏移和本次私有暂存文件填入占位符。调用方用安装 revision 和归档摘要固定批准的版本。控制请求只接受同一控制客户端通过受信入口直接登记的固定普通文件。普通文件读取仍沿用业务客户端独立授权。相比让插件回调任意拼接命令，这个方案允许 Host 在释放串口之前检查输入与配置，在取消或撤权后继续监督同一个进程树。旧 esptool 调用与结果保留兼容入口。
+首个实现使用签名清单内的单固件串口配方。由 Host 校验声明并构造命令，可在释放串口前检查输入与配置，并在取消或撤权后继续监督同一个进程树。普通业务文件读取沿用独立授权。配方字段、固定输入和旧 esptool 兼容入口见[外部工具契约](./contracts/node-extension-v0.md#外部工具与配方)。
 
 桌面查询绑定本机控制身份和当前会话代次。Host 只返回当前目标平台有工具、安装已启用、来源有效且获执行信任的配方摘要。参数布局、配置和工具路径留在 Host。也可从普通市场列表拼装菜单，但市场列表只反映安装状态，无法证明当前会话或来源授权。查询只观察状态，启动仍由原交接动作复核安装 revision、归档和文件。桌面桥接使用窄命令提交、回查和取消烧录，业务窗口和配对浏览器保持原授权。验收覆盖撤权或升级后旧列表失效、目标切换和进程终态独立可读。
 
@@ -542,7 +540,7 @@ SQLite 格式由按需安装的签名 Node 插件生成，复用固定 Node 的 
 
 录制读取绑定校验时的来源指纹和数据卷身份，依原始记录序号逐批消费。原始录制和脱敏录制各自保留来源、配置修订、时间、方向、字节区间、缺口、发送结算及可用的负载。原始字节使用 SQLite BLOB，64 位线上值以十进制文本保存。损坏或尚未完整的封存先走既有恢复流程，恢复副本的缺口在导出中保留。未就绪的暂存库不得发布。
 
-Host 保有源文件与目标引用并核对任务对应的授权。通用格式动作在输出 schema 以 `x-swb-capture-export` 声明扩展名。任务从私有通道读取由校验器给出的分块记录，只获得本次任务的配置目录暂存路径。发布前核对源指纹、目标身份、授权和完成状态，再把暂存结果分块复制到目标的同目录临时文件，以无覆盖方式原子发布。结果文件登记和操作证据在同一事务保存。取消、停用、撤权及失败释放暂存资源，Host 重启清理配置目录中已遗留的任务暂存库。同一请求沿用已有的操作回执。验收比较 SQLite 与 CSV、JSONL 的共有字段，并用独立 SQLite 读端核对 BLOB、完整 64 位值、多批次、恢复副本、撤权及拒绝覆盖。
+格式实现由插件负责，源文件验证、权限和最终发布由 Host 负责。通用声明、分块读取、回执与清理规则见[录制格式导出契约](./contracts/node-extension-v0.md#录制格式导出)。SQLite 与 CSV、JSONL 的字段对照、独立数据库读端及失败场景见[专项验收](./acceptance.md#结构化日志log-03)。
 
 ## 可信 Node 扩展
 

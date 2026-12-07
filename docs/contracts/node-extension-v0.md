@@ -1,20 +1,18 @@
-# Node 扩展合同 v0
+# Node 扩展契约
 
-可信 Node 插件的正式包、后台、Web UI 与授权契约。M3 主线已冻结 Host RPC 1.0，签名扩展清单继续使用 `0.1` 兼容值。各能力的主线交付及专项证据见[路线与进度](../plan.md)。运行时来源、目标与固定启动位置见[runtime 分发基线](./runtime-distribution.md)，作者接口见 [Node SDK](../../packages/plugin-sdk/README.md)。
+本文定义可信 Node 插件的正式包、后台、Web UI 与授权契约。运行时来源、目标与启动位置见[runtime 分发](./runtime-distribution.md)，作者接口见 [Node SDK](../../packages/plugin-sdk/README.md)，交付状态与证据见[路线与进度](../plan.md)。
 
 ## 1. 协议与类型来源
 
 所有 wire 字段使用 camelCase。外部 Host RPC 按 [Host 协议](./host-v0.md#附着版本与目录)精确协商 `"1.0"`。已签名扩展清单的 `hostProtocolVersion` 继续声明 SDK 兼容值 `"0.1"`，包验证使用独立类型。插件通过公开 SDK 使用宿主会话、动作与查询。所有 u64 计数、revision、epoch、seq、offset、duration 使用无符号十进制字符串，禁止经过 JavaScript number 中转。包版本、manifest schema、Host 协议与私有数据 schema 分别版本化。
 
-共享 Call、Query、身份、权限、目录、Snapshot、cursor、增量与 ObjectRef 由 [Host 合同](./host-v0.md) 维护，Operation、原始/派生流与资源结算由 [流与操作合同](./stream-and-operations-v0.md) 维护。Node SDK 与 Web UI 桥使用同一份生成类型与运行时校验。M1 Rust DTO 成为类型/schema 权威；M2 manifest 与动态贡献 DTO 一并纳入该生成链，禁止在 SDK 手写另一套 wire 协议。
-
-外部 actorId 不能自授权；revealTarget 必须定位到目录登记的位置，resultRef 使用 ObjectRef。partial 是领域结果，不是 Operation 状态。停止等待、发出取消请求与副作用已停止分别记录。
+通用信封与权限见 [Host 契约](./host-v0.md)，Operation 终态与数据流见[流与操作](./stream-and-operations-v0.md)。Node SDK 与 Web UI 桥共用 Rust DTO 生成的类型和运行时校验，包括 manifest 与动态贡献。
 
 ## 2. 正式包与 manifest
 
 正式包是不可变版本目录的离线 ZIP 归档，包含 `manifest.json`、构建后的后台 JS、可选 UI 的 HTML/CSS/JS、锁定依赖及许可、完整性清单和来源收据。安装只验证、解包、提交安装记录，不执行代码、npm install、install/postinstall 或任何依赖构建钩子。依赖由发布方预构建并打入包；目标机器无需 Node/npm 或联网补依赖。
 
-以下为 v0 manifest 字段。M2 加载器及打包器必须从同一 Rust DTO 导出 schema，并提供成功与拒绝 fixture；v0 拒绝未知字段、重复键、缺失引用、重复贡献 ID、绝对路径、父目录跳转、链接/重解析点及大小写冲突的包路径。
+当前 manifest schema 为 `0.1`。加载器和打包器使用同一 Rust DTO 生成的 schema，接受与拒绝用例见 [Node 包测试](../../crates/core/tests/node_packages.rs)。验证拒绝未知字段、重复键、缺失引用、重复贡献 ID、绝对路径、父目录跳转、链接、重解析点及大小写冲突的包路径。
 
 | 字段                         | 类型与约束                                                                                                                                                                          |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,7 +38,7 @@ Rust 来源为 [`node_package.rs`](../../crates/core/src/node_package.rs)。包 
 
 嵌套声明采用以下结构。除标为可选的字段外，列出的数组均必需，无条目时为空。可选字段省略时使用默认值。
 
-| 声明                                                           | v0 形状与绑定                                                                                                                                                                                                                                    |
+| 声明                                                           | 形状与绑定                                                                                                                                                                                                                                       |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `permissions`                                                  | `{hostApi:[{permissions:string[],targetKinds:ResourceKind[]}],executionPurposes:string[],externalTools:Id[]}`。目标 scope 不得为空，执行用途必须有非空声明；工具 ID 必须引用 `platformResources` 中的 `tool`。声明不授予执行信任或 API 权限。    |
 | `contributes.actions/queries/transports/parsers/configuration` | `ActionSpec[]`。actions、transports、parsers 的 `kind` 为 `action`，queries 为 `query`；configuration 可分别声明读与写。                                                                                                                         |
@@ -68,13 +66,13 @@ Windows 本机控制调用可用 `session.toolHandoff` 启动已签名、安装�
 
 可选的 `contributes.usbDfuProbes` 包含至多 16 个声明。每项使用带包 ID 前缀的 `id`、已授权的 `toolId` 及非零 `vendorId` 和 `productId`。工具须声明 dfu-util 0.11 资源和 `firmware-flash` 用途。一个工具使用 USB DFU 探测或串口烧录配方。Host 从已验签的清单读取参数，仅通过对应资源执行发现。
 
-`usb.dfuTargets` 接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。本机控制客户端对 Host 目标调用，取得经过版本和输出验证的 `targets` 与 `inaccessible`。包、来源或 Host 代次改变会使尚未返回的结果失效。DFU 查询提供只读发现结果。
+`usb.dfuTargets` 接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。Windows 本机控制客户端对 Host 目标调用。Host 使用已验签的 dfu-util 0.11 Windows x64 资源执行固定 `--list --device ,VID:PID` 探测，返回 `targets` 与 `inaccessible`。候选包含 VID/PID、USB 拓扑、地址、配置、接口、备用设置、设备版本和序列号。序列号缺失或无法打开目标时标记为不可用。拒绝格式异常或同一拓扑出现相互矛盾的身份。包、来源、权限或 Host 代次改变会使尚未返回的结果失效。
 
 签名探测声明可附带 `flash`。该对象指定 `configuration`、`interface`、`alternateSetting`、`memoryName`、`baseAddress` 和有序 `regions`。每段包含 `count` 和 `sectorSize`。Host 仅接受一个连续的 DfuSe 内存描述，描述符的区域几何、可读、可擦和可写权限均须匹配。
 
 本机工作台通过 `usb.dfuProfiles` 读取当前启用、有执行信任且签名来源有效的可写配方。结果带安装 revision、归档摘要、工具和探测 ID、内存几何、名称、版本、来源与许可。工作台用该选择调用 `usb.dfuWritableTargets`，Host 按执行前使用的几何规则筛选扫描结果。`usb.dfuTargets` 仍提供全部匹配 VID/PID 的可读探测结果。两项工作台查询沿用 Windows 的本机控制权限。
 
-`usb.dfuFlash` 使用同一探测选项、一次已确认的目标、扇区对齐的 `address`、实际 `confirmedByteLength`、独占上界 `confirmedEraseEnd`、最多 300 秒的 `timeoutMs` 和本机调用方登记的固定文件引用。确认范围为 `[address, confirmedEraseEnd)`。调用沿用 Host 独立操作的请求上下文、取消和终态。回执分别记录写入启动、实际退出码、读回摘要、校验和最后复验。接纳成功表示 Host 已保存请求，结果以终态回执为准。
+`usb.dfuFlash` 使用同一探测选项、一次已确认的目标、扇区对齐的 `address`、实际 `confirmedByteLength`、不含上界的 `confirmedEraseEnd`、最多 300 秒的 `timeoutMs` 和本机调用方登记的固定 raw BIN 引用。确认范围为 `[address, confirmedEraseEnd)`，含末尾涉及的完整扇区。调用沿用 Host 独立操作的请求上下文、取消和终态。回执分别记录写入启动、实际退出码、读回摘要、校验和最后复验。读回长度与 SHA-256 均一致时才记录校验通过。
 
 ### OpenOCD 探针发现
 
@@ -90,15 +88,21 @@ Windows 的签名探针可声明 `targetProfile`。首个受支持档案为 `{ "
 
 成功返回 `open_ocd_target`，包含当前 `installRevision`、`adapter`、原始 `deviceIdCode`、按寄存器地址顺序编码的 24 位十六进制字符 `siliconUid`、Flash 起始地址和字节长度。`sectors` 按地址排序，逐扇区提供 `address`、`byteLength` 和 `writeProtected`。UID 与扇区只能作为本次观察使用。型号、容量、读保护、输出不全与进程未确认退出使用对应的失败结果，后续烧录需要重新核对当前身份和范围。
 
+### OpenOCD 写入与读回
+
+`debug.openOcdProfiles` 从当前安装快照返回签名来源有效、有执行信任且明确允许写入的档案。`debug.openOcdFlash` 沿用 Windows 本机控制，并使用独立操作。提交固定固件引用以及已确认的目标、探针、IDCODE、UID 和擦除范围。Host 在取得探针预留后重新核对身份、保护位和扇区边界，并根据固定映像长度校验确认范围。 [参数与结果 DTO](../../crates/core/src/device.rs)
+
+写入工具退出后，Host 保留探针预留，在独立进程中复核同一芯片、读回已写区间并校验字节数和 SHA-256。回执区分启动写入、写入完成、读回结果和设备归属。超时、取消、授权变化或进程退出无法确认时保留已观察到的事实。 [设计取舍](../architecture.md#windows-openocd-固定固件写入auto-18xfer-07) · [专项验收](../acceptance.md#windows-openocd-固定固件写入auto-18xfer-07)
+
 ### 完整性与来源
 
-完整性清单覆盖 manifest、JS、依赖、UI、平台资源与许可的规范相对路径、字节长度及 SHA-256。目录不得包含未列出的可执行资源；验证后的文件在不可变版本目录使用，激活前复核安装记录与内容身份。解包到暂存目录，完成校验后以 revision 条件原子提交；失败保留已安装版本及诊断证据。
+完整性清单覆盖 manifest、JS、依赖、UI、平台资源与许可的规范相对路径、字节长度及 SHA-256。包中全部载荷都须列入清单。解包发布及激活前的复核见[安装事务](#安装事务与执行信任基础)及[已安装内容复核](#已安装内容复核)。
 
-`integrity.json` 使用 `{schemaVersion,id,version,source,keyId,files}`，schemaVersion 为 `"0.1"`；files 按路径字节序排列，每项 `{path,size,sha256}`，size 为 U64，包含 manifest 与全部载荷，不包含 integrity.json 和 signature.json 本身。签名覆盖 ASCII 前缀 `serial-workbench-node-package-v0\n` 与 integrity.json 原始 UTF-8 字节的拼接。`signature.json` 为 `{algorithm:"Ed25519",keyId,signatureBase64}`；密钥必须从安装来源已认可的信任记录取得，keyId 与完整性清单一致，不能由包自带公钥建立可信来源。未知算法、密钥、重复路径或摘要不符拒绝可信安装。归档摘要另记录在下载/安装收据中，包路径、字节预算与所有条目在解压前后分别核对。M2 提供签名、篡改、解压越界和离线金样。
+`integrity.json` 使用 `{schemaVersion,id,version,source,keyId,files}`，schemaVersion 为 `"0.1"`。files 按路径字节序排列，每项 `{path,size,sha256}`，size 为 U64，覆盖 manifest 和载荷，排除 integrity.json 和 signature.json。签名输入由 ASCII 前缀 `serial-workbench-node-package-v0\n` 拼接 integrity.json 原始 UTF-8 字节。`signature.json` 为 `{algorithm:"Ed25519",keyId,signatureBase64}`，其 keyId 须与清单一致，密钥取自安装来源已认可的信任记录。未知算法、密钥、重复路径或摘要不符时拒绝可信安装。归档摘要另记入下载或安装收据。解压前核对路径、预算及条目，解压后复核实际文件。
 
-无已认可签名的本地包可携带完整性清单而省略 signature.json，显示为本地未验证来源；首次启用由用户确认完整 Node 执行权限，不能伪装成原可信发布者的升级。下载索引签名不替代实际包摘要核对。M2 使用本地包与来源记录。市场目录的过期与撤销规则随 M5 分发协议另行版本化。
+本地未验证来源的包可携带完整性清单并省略 signature.json，首次启用须取得用户的 Node 执行信任。可信升级按[安装事务](#安装事务与执行信任基础)复核来源。市场包分别校验目录签名和归档签名及摘要，见[管理查询](#管理查询)与[来源管理](#来源管理)。
 
-Host 的只读验证实现位于 [`node_packages`](../../crates/host/src/node_packages/)，不写安装目录、不启动 Node。v0 打包采用单磁盘 ZIP32、Stored/Deflate 和 UTF-8 名称；既定预算内无需 ZIP64，未知压缩/加密/特殊条目拒绝。默认上限为归档 256 MiB、归档条目和隐式目录/文件节点各 10,000 个、单文件 64 MiB、展开总计 512 MiB、各主元数据 1 MiB（签名 8 KiB）、路径 1024 UTF-8 字节、单组件 255 字节及 30 秒；读入和哈希分块复核取消/期限，Host 接入时另持有并发容量直到任务真实退出。ZIP 库核对局部头、中央目录、重复名称和重叠，Host 额外核对原始类型属性、重解析标记、所有层级的大小写/Unicode 规范化别名及文件目录冲突。
+只读验证采用单磁盘 ZIP32、Stored/Deflate 和 UTF-8 名称，拒绝未知压缩、加密和特殊条目。默认上限为归档 256 MiB、归档条目和隐式目录或文件节点各 10,000 个、单文件 64 MiB、展开总计 512 MiB、各主元数据 1 MiB（签名 8 KiB）、路径 1024 UTF-8 字节、单组件 255 字节及 30 秒。读入和哈希分块复核取消与期限，Host 接入时持有并发容量直到任务真实退出。ZIP 库核对局部头、中央目录、重复名称和重叠，Host 额外核对原始类型属性、重解析标记、所有层级的大小写及 Unicode 规范化别名和文件目录冲突。 [验证实现](../../crates/host/src/node_packages/)
 
 验签使用来源记录提供的固定公钥及 Ed25519 strict verification，保留实际公钥 SHA-256、source/keyId 与归档摘要；签名针对原始 integrity 字节，不对解析后对象重排再签。Local 路径始终返回未验证来源，包自述或未知签名不会建立可信身份。验证结果持有不可变归档字节，后续安装消费同一内容；来源文件更换不改变已验证输入。只读验证不建立执行信任；管理入口仍须复核当前授权。
 
@@ -130,7 +134,7 @@ Windows 的证明对象持有拒绝写入/删除共享的文件句柄及目录�
 
 `node.packages.list` 是 Host 目标的只读分页查询，要求当前 `metadata.read`，回复为 `QueryResult` 的 `node_packages` 分支。[Rust 管理 DTO](../../crates/core/src/node_management.rs) 的输入为 `{pageSize?,after?,expectedRevision?,parserOnly?}`。pageSize 默认 20、范围 1—100。after 必须同时携带首张快照的 expectedRevision。返回同一次安装文档读取的 revision、packages 与可选 nextAfter。续页期间安装记录改变返回 `REVISION_CONFLICT`，客户端重新取首张快照。
 
-`node.market.search` 是 Host 目标的本机用户控制查询。输入为 `{text,after?,catalogDigest?}`，续页同时使用返回的 `nextAfter` 和 `catalogDigest`。每页最多 20 个插件。结果 `node_market_search` 包含当前兼容的正式版本，附签名目录中声明的来源标识、归档摘要与评分出处。续页时重新验证目录，摘要变化返回 `REVISION_CONFLICT`。目录和签名端点来自当前 Host profile。 [本机配置](../development.md#宿主市场来源)
+`node.market.search` 是 Host 目标的本机用户控制查询。输入为 `{text,after?,catalogDigest?}`，续页同时使用返回的 `nextAfter` 和 `catalogDigest`。每页最多 20 个插件。结果 `node_market_search` 包含当前兼容的正式版本，附签名目录中声明的来源标识、归档摘要与评分出处。目录和签名端点来自当前 Host profile。使用目录时核验签名、有效期和已保存的目录检查点，尚未生效或已过期返回 `INTEGRITY_FAILED`。续页时重新验证目录，摘要变化返回 `REVISION_CONFLICT`。 [目录实现](../../crates/host/src/marketplace.rs) · [本机配置](../development.md#宿主市场来源)
 
 `node.market.install` 是 Host 目标的本机用户控制操作。输入为 `{catalogDigest,packageId,version,archiveSha256}`，调用须提交安装列表的 `expectedRevision`，缺省执行模式为 `independent`。调用不携带下载 URL、文件路径或来源公钥。Host 从重新验证的目录解析位置，确认所选版本和本机已批准的归档签名来源，再下载并验包。成功终态沿用 `node_package_installed` 回执。撤权和取消按原管理操作结算，重复的原请求沿用已接纳操作。 [本机命令](../development.md#宿主市场来源)
 
@@ -221,11 +225,21 @@ Windows 的证明对象持有拒绝写入/删除共享的文件句柄及目录�
 
 dispose 必须可重复调用，覆盖部分 register 失败、停用、升级与 Host 退出。资源由创建它的后台任务/Host 生命周期拥有；不能把端口、解析器、文件传输或 operation 挂在页面组件的卸载回调上。任务记录执行 Host、发起者、插件版本、输入摘要和资源引用；后台拥有业务状态，Host 拥有授权、操作日志、状态投影与结果引用。客户端仅拥有草稿、焦点、选区和局部展示状态。
 
-语义未变化的透明代理保留原始 Call 的操作者、requestContext、requestId、目标 Host 与执行模式，并记录插件代理链。Host 已接纳的插件动作需要调用 session.tx 等新业务动作时，使用 [父任务与子动作](./host-v0.md#父任务与子动作) 的 ChildCall：执行上下文取得 Host 派发的 taskContext，按父作用域递增 childKey，Host 为每个新子动作分配独立 requestId/operationId，并记录 rootOperationId 与 admission 的 parentOperationId/childKey。不得把根 Call 身份复用于不同子动作，也不得在 unknown 后换键自动补发。SDK 串行确认接纳，已接纳业务可并行；相同子键重试返回同一结果身份。
+透明代理保留原始 Call 的请求身份并记录插件代理链。Host 已接纳的插件动作调用 session.tx 等新业务动作时，沿用[父任务与子动作](./host-v0.md#父任务与子动作)的接纳、去重、取消及结算规则。
 
-taskContext 只表示当前父任务与执行 owner 的关联。服务端在接纳和效果提交前复核调用者、插件与父任务 scope 的交集；插件完整执行信任不替代调用者的设备权限。动态贡献Action仅要求其声明的permissions，显式声明metadata.read时仍须检查；Query继续要求metadata.read与声明权限。内部按需登记不向业务caller索取额外能力。父任务当前性及目标范围独立递归检查，即使Action权限声明为空，也必须符合所有父层的Host/精确Target边界；内层Host不能扩大祖先资源范围，目标检查本身不授API权限。已接纳 independent 任务超过根请求的 24 小时窗口后可继续提交新子动作，父取消、撤权、停用或 owner/Host 重启会关闭接纳，并按父子结算规则保留实际结果。断开客户端不生成新身份或扩大 scope。
+动态贡献的 Action 检查声明的权限，Query 还要求 `metadata.read`。内部按需登记无需业务调用者额外授权。子动作即使未声明权限，也受所有祖先的 Host 和精确目标范围约束。实际效果沿用调用者、插件与父任务的授权交集，人工控制能力不委托给插件。
 
-Host持久派发后只向实际owner交付taskContext及父Operation身份；原Call/公开Operation不携带明文。handler可通过task.actions.invokeChild({actionId,target,params,expectedRevision?,leaseId?,revealTarget?})请求子动作，返回的是接纳Operation；Host分配独立requestId/operationId并固定根、mode和插件版本证据。Node私有桥保持异步有界回执，SDK串行确认子键，在快照/入队前检查8项及2MiB预算。Host按真实接纳工作是否入队标记确定的接纳前拒绝，SDK仅首次确定拒绝时释放未消耗键；已有未确认接纳继续只允许同键同参重试，不按错误码猜测是否执行。handler另可通过task.operations.get(selector)按operationId或(parentOperationId,childKey)读取Operation；复用原查询的当前资源/引用和结果权限，结果仍保留ActionResult的kind/value结构。两类私有请求共享8个在途名额；读取使用Host持有的实际job及原查询名额至完成，只读派生上下文不能用于动作接纳，原任务结束、owner/epoch或授权变化后拒绝晚交付。父处理器返回后关闭新接纳，已接纳子项继续执行，父等待真实终态；父取消传播到在途子孙，Unknown清理前原子归并父摘要。当前实现叠加原调用者、插件声明和父Host/精确资源范围，实际效果复用原授权链；不向插件委托人工控制。
+处理器调用 `task.actions.invokeChild({actionId,target,params,expectedRevision?,leaseId?,revealTarget?})` 获得接纳后的 Operation。SDK 在制作参数快照和入队前执行 8 项及 2 MiB 预算，串行确认子键。只有 Host 确认首次尝试在接纳前被拒绝时才释放未消耗的键，接纳未确认时只能同键同参重试。处理器通过 `task.operations.get(selector)` 按 operationId 或 `(parentOperationId,childKey)` 查结果，权限沿用原资源和引用，结果保留 ActionResult 的 kind/value。两类私有请求共用 8 个在途名额。读取持有实际工作与查询名额直到完成，任务结束或 owner、epoch、授权发生变化时拒绝晚交付。只读派生上下文无子动作接纳权。处理器返回后关闭新接纳，已接纳子项按 Host 契约结算。
+
+### 录制格式导出
+
+签名包通过 resource_host 动作声明格式。输入使用 `NodeCaptureExportParams` 的 `captureRef` 和 `targetRef`，目标为录制引用对应的 `capture` 或 `file`。输出 schema 使用 `type: "boolean"`、`const: true` 与 `x-swb-capture-export`，扩展名为 1 至 16 个 ASCII 小写字母或数字。动作声明 `content.read`，Host 分别核对源的读取权限和目标的 `workspace.modify` 权限。 [声明校验](../../crates/core/src/node_package.rs) · [导出 DTO](../../crates/core/src/capture.rs)
+
+源的验证结果必须为 `containerComplete: true`。报告为 `containerComplete: false` 时返回 `CAPTURE_INCOMPLETE`，先另存已验证前缀再导出。恢复副本按其实际记录与缺口导出。目标必须位于源录制目录外。 [容器验证与恢复](./capture-container-v0.md#完成与恢复)
+
+处理器以 `task.files.captureExport` 打开本任务的已验证录制快照和私有暂存输出。从序号 `"0"` 逐次读取，重试可以复用上一序号。`chunk` 承载 Base64 编码的逐行 `NodeCaptureExportRecord` 字节，单条记录可以跨块。收到 `end` 后完成写入、关闭暂存文件并返回 `true`。
+
+Host 发布前复核源指纹、目标身份、授权与任务状态，将暂存产物复制到目标同目录临时文件并以无覆盖语义发布。结果文件登记与操作证据在同一事务保存，调用方从终态取得结果引用。同一请求沿用原回执。取消、停用、撤权或失败后清理未发布的暂存资源，Host 重启时清理遗留暂存。 [导出实现](../../crates/host/src/capture/node_export.rs) · [SDK 示例](../../packages/plugin-sdk/README.md#录制格式导出) · [专项验收](../acceptance.md#结构化日志log-03)
 
 `context.workers.start` 在动作异步链内创建的worker归属该实际任务，保留既有包/全局计数与V8限额；注册、查询和独立后台链仍按包管理。任务取消只停止所属worker，实际exit后才释放资源和结算；handler早返回只暂存结果并关闭新worker及私有SDK准入，不能靠晚回调转成后台任务。已有worker自然完成后可成功；早返回后实际停止剩余工作则Cancelled，意外worker故障以NODE_WORKER_INTERRUPTED结算所属任务Interrupted，已完成子结果保留、子Unknown仍传播。worker全部退出后handler确认的有效领域结果保留成功，Rust继续校验输出schema。
 
@@ -299,7 +313,7 @@ Host动作的`task.progress.report({completed,unit,total?})`复用Operation进�
 
 设备读写、自由脚本执行、外部工具执行与插件管理分别授权。导入工作区、打开录制、生成脚本或加载示例只准备内容。执行脚本时记录实际代码内容摘要/版本、来源、运行 Host 和授权 scope；MCP 生成与执行是两个动作，MCP 请求不能自行建立执行授权。B 共享串口的权限不包含在 B 运行代码、安装插件或启动工具。
 
-同一可信来源/发布者密钥身份、相容协议/runtime 且授权范围未扩大的新版本可继承启用状态与原有信任；已拒绝 scope 不因升级变为允许。代码来源、签名身份或请求范围变化重新确认。仅改 manifest 中作者文本不能继承身份。
+升级是否继承执行信任和启用状态按[安装事务](#安装事务与执行信任基础)判定。既有 API scope 的拒绝不因升级变为允许。
 
 运行中撤销 API scope 会阻止新请求、清理未执行写入并结算在途结果；撤销 Node 执行信任会停用插件并终止其 worker/子进程。共享主 Node 中有未响应插件时，Rust 监督器可终止整个 Node 宿主，此影响在任务列表逐项可见。已产生的外部副作用按回执保留，不伪造回滚。
 
@@ -320,4 +334,4 @@ Host动作的`task.progress.report({completed,unit,total?})`复用Operation进�
 | 浏览器断线、GUI 关页、A Host 失联       | 分别验证视图释放、后台继续，以及 interactive 租约到期 / independent 已接纳任务继续，不能把关页当断开 Host。            |
 | 三平台离线安装与加载                    | 正式包完整，固定 runtime 通过校验，无下载或安装钩子，无 PATH 依赖。                                                    |
 
-三个签名参考包见 [SDK 示例](../../packages/plugin-sdk/README.md)。交付证据见[验证基线](../plan.md#验证基线)，v1 冻结条件见[M3 契约冻结](../acceptance.md#m3-契约冻结)。
+签名参考包见 [SDK 示例](../../packages/plugin-sdk/README.md)，验证结果见[签名运行时与 SDK](../acceptance.md#签名运行时与-sdk)。

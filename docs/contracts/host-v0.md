@@ -4,7 +4,7 @@
 
 ## Wire 基元与身份
 
-JSON 字段统一 camelCase。`U64` 是 `0|[1-9][0-9]*` 的十进制字符串，范围 `0` 至 `18446744073709551615`；禁止符号、小数、指数、前导零和 JSON number。所有计数、长度、offset、序号、revision、epoch、时间间隔和单调时间均使用 U64。接收端先按字符串校验再转整数；JavaScript 可用 BigInt 计算，再以字符串序列化。溢出返回 `COUNTER_EXHAUSTED`，不回绕。`Timestamp` 是 UTC RFC3339 字符串；仅用于展示/审计，不能代替单调时钟判定期限。
+JSON 字段统一 camelCase。DTO 声明为 `U64` 的计数、长度、偏移、序号、修订、代次及时间值，编码为 `0|[1-9][0-9]*` 的十进制字符串，范围 `0` 至 `18446744073709551615`。拒绝符号、小数、指数、前导零和 JSON number。接收端先校验字符串再转整数。JavaScript 可用 BigInt 计算，再以字符串序列化。计数器溢出返回 `COUNTER_EXHAUSTED`。`Timestamp` 是供展示和审计的 UTC RFC3339 字符串，期限使用单调时钟判定。
 
 Host 的期限时钟在系统休眠期间继续前进，同一实例的时钟句柄共享时钟域。异步等待最多每 20ms 复查单调期限，期间只读取时钟。启动无法初始化时钟返回 `CLOCK_UNAVAILABLE`；运行期失去可信计时则终止 Host，下一次启动按持久接纳、dispatch 和清线证据恢复。平台来源与换算见[时钟实现](../../crates/host/src/clock.rs)。
 
@@ -58,7 +58,7 @@ Host 的期限时钟在系统休眠期间继续前进，同一实例的时钟句
 
 读取文件或插件结果引用使用 `action.query` 调用 `file.read`，传 `fileRef,offset,maxBytes`，并按返回的 `nextOffset` 分块读取。持有可作为插件结果来源的相应权限时，目录公布通用的 `file.metadata` 或 `file.read` 动作定义。实际查询核对具体引用及原动作目标的当前授权。wire DTO 虽保留 `object.read`，当前内置目录没有这个业务 ID，不应作为客户端读文件入口。
 
-`limits` 必含 `maxRequestBytes,maxPageItems,maxBatchBytes,maxReaderQueueBytes,resultRetentionMs,maxLeaseTtlMs`（均 U64），在 attach 前也对握手限流限长；具体容量由 M1 实测配置并在 handshake 返回。maxLeaseTtlMs 不得超过 `"2147483647"`，时限单位、范围与计时器转换见 [发送回执](./stream-and-operations-v0.md#发送回执)。v0 `resultRetentionMs` 最小值为 `"604800000"`（终态后七天），在途 operation 不因保留期淘汰。超出接纳容量返回 `HOST_BUSY`/`LIMIT_EXCEEDED`，不能先执行再丢去重记录。
+`limits` 必含 `maxRequestBytes,maxPageItems,maxBatchBytes,maxReaderQueueBytes,resultRetentionMs,maxLeaseTtlMs`（均 U64）。握手在 attach 前也受限流和长度限制，具体业务容量以 attach 返回值为准。maxLeaseTtlMs 不得超过 `"2147483647"`，时限单位、范围与计时器转换见[发送回执](./stream-and-operations-v0.md#发送回执)。`resultRetentionMs` 最小值为 `"604800000"`（终态后七天），在途 operation 不因保留期淘汰。超出接纳容量返回 `HOST_BUSY` 或 `LIMIT_EXCEEDED`，在产生副作用前拒绝请求。
 
 目录项必含 `actionId,kind,inputSchema,outputSchema,targetKinds,executionLocation,permissions,stateScopes,eventTypes,cancellation,revealTarget`。`kind=query|action`；`executionLocation=resource_host|client`；`cancellation=none|cooperative`。各 schema 是 JSON Schema 对象，由生成契约/插件注册校验，不能用任意代码字符串替代领域动作。排序按 actionId 字节序；pageToken 是绑定 catalogVersion、actorId、授权版本和过滤条件的不透明字符串；翻页中注册或授权变化返回 `CATALOG_CHANGED`，重取第一页。未安装/停用或未授权的功能不出现在可调用清单中。已知 actionId 的直接调用仍重新校验。
 
@@ -118,9 +118,9 @@ RPC 外层为 `{ok:true,result}` 或 `{ok:false,error}`。`Error={code,message,r
 
 ## 去重与持久状态
 
-Call 的去重键为 `(executionHostId,actorId,requestContextDigest,requestId)`；记录同时绑定 actionId、Target、executionMode、expectedRevision、leaseId、存在时的 workspaceStartup 和规范化 params 的 Digest。规范化在 Rust schema 校验并补齐默认值后执行：对象键按 UTF-8 字节序，数组保持顺序，字符串按 JSON 转义且不做 Unicode 归一化，U64 保持十进制字符串；v0 参数内普通 JSON number 仅允许有限且精确的安全整数，其他数值用 schema 规定的十进制字符串。revealTarget、连接凭据、活动展示字段不进入摘要；语义不变的透明转发保留整个 Call 的请求身份，不把已接纳操作内部的新动作伪装为原请求。
+Call 的去重键为 `(executionHostId,actorId,requestContextDigest,requestId)`，同时绑定 actionId、Target、executionMode、expectedRevision、leaseId、可选的 workspaceStartup 和规范化 params 的 Digest。Rust schema 校验及补齐默认值后，对象键按 UTF-8 字节序排列，数组保持顺序，字符串按 JSON 转义且不做 Unicode 归一化。普通 JSON number 只接受安全整数，U64 和其他数值按 schema 使用十进制字符串。摘要排除 revealTarget、连接凭据和活动展示字段。透明转发保留整个 Call 的请求身份，已接纳任务内的新动作按[子动作](#父任务与子动作)独立接纳。
 
-Host 在 attach 签发带认证码的 requestContext，内部绑定 hostId、actorId、当前 instanceEpoch、随机上下文 ID、签发 keyId 和源端单调接纳截止点。v0 接纳窗口为 `"86400000"` ms（24 小时），requestContextAcceptUntil 是仅供展示的 Timestamp。请求上下文不授予权限；仍须当前传输认证。新任务可通过再次 attach 获取新上下文，重试旧任务必须携带旧上下文，不能重新标记为新任务。
+Host 在 attach 签发带认证码的 requestContext，内部绑定 hostId、actorId、当前 instanceEpoch、随机上下文 ID、签发 keyId 和源端单调接纳截止点。接纳窗口为 `"86400000"` ms（24 小时），requestContextAcceptUntil 是仅供展示的 Timestamp。Host 仍须核对当前传输认证和授权。新任务可通过再次 attach 获取新上下文，重试已提交的任务须沿用原上下文。
 
 1. 校验权限、epoch、schema 和容量后，持久写入 queued 接纳记录及唯一键；失败返回 STORAGE_UNAVAILABLE，副作用为零。
 2. 相同键与相同摘要返回同一 operationId，不再次排队；不同目标、参数、租约或执行模式返回 REQUEST_CONFLICT，原任务不变。
@@ -135,7 +135,9 @@ Host 在 attach 签发带认证码的 requestContext，内部绑定 hostId、act
 
 共享设置与工作区保存的最终验权、实例代次检查及同步CAS，与同一Host的auth.authorize/auth.revoke按共享提交锁排序。撤权先完成则保存拒绝且revision不变；保存先进入同步提交则完成后撤权才返回，已提交的成功回执保留。候选准备和投影发布不持该授权提交锁。
 
-对于 Windows WSS，`device.open` 的 `transportParams.clientCertificateSha256` 是当前用户个人证书库中客户端叶证书 DER 的 SHA-256，使用 64 位小写十六进制。本机 Control 通过 `auth.authorizeDeviceIdentity` 为已获设备权限的业务主体绑定一次打开，提交客户端、actor、设备、打开请求编号和 Rust 序列化 `OpenParams` 的 SHA-256 摘要。回执确认对应的请求编号。使用授权只驻留在当前 Host 内存，有效期 30 秒，精确匹配后消耗。打开接纳与签名继续复核权限及取消。已结算回执可查，Host 重启后需由本机 Control 新建打开请求及授权。
+WSS 系统客户端身份通过 `device.open` 的 `transportParams.clientCertificateSha256` 选择，值为叶证书 DER 的 SHA-256，使用 64 位小写十六进制。Windows 使用当前用户的个人证书库，macOS 使用当前用户文件型钥匙串搜索列表，Linux 使用已配置的 PKCS#11 令牌。握手签名由相应系统或令牌提供方完成。 [平台实现](../../crates/host/src/device/websocket_tls/system_wss.rs) · [专项验收](../acceptance.md#签名插件传输)
+
+三个平台共用本机 Control 的 `auth.authorizeDeviceIdentity`。它为已获设备权限的业务主体绑定一次打开，提交客户端、actor、设备、打开请求编号和 Rust 序列化 `OpenParams` 的 SHA-256 摘要。回执确认对应的请求编号。授权在当前 Host 内存中有效 30 秒，精确匹配后消耗。接纳打开与签名时均复核权限和取消。已结算回执可以查询。Host 重启后，再次打开需要本机 Control 提交新请求及授权。
 
 Host 在接纳新的首方 WebSocket 打开之前检查公开参数的结构。误填的私钥字段、无法解析的客户端指纹或专用 CA 引用返回 `INVALID_ARGUMENT`，按该请求编号查询返回未找到。正式请求仍在执行时核对授权、证书来源和对端。
 
@@ -230,7 +232,7 @@ HTTP 支持目录、状态快照、查询、调用、操作结果与取消。通
 
 `session.takeover` 使用本机用户控制权限和精确的串口会话代次。Host 撤销参数指定 actor 在目标上的 `device.modify`，复核仍在接纳过程中的请求，并等同一 actor、会话及代次已接纳的操作结算。已在设备执行的写入按其实际结果记录。如果控制状态无法确认，接管结算为 `unknown` 并保持写入隔离。恢复跟随只恢复观看，重新授权仍走独立的本机用户入口。
 
-本地 IPC 仅当前 OS 用户可访问。浏览器由 Host 同源提供页面/API，默认仅绑定 loopback，校验 Host header、Origin 与 WebSocket 握手身份；无 Origin 的非浏览器客户端走独立认证入口，不能借缺省 Origin 绕过浏览器检查。首次配对经本地可信用户入口确认，凭据不放 URL/日志；具体凭据存储与轮换在 M2 传输实现验收。
+本地 IPC 仅当前 OS 用户可访问。Host 同源提供浏览器页面和 API，默认绑定 loopback，并校验 Host header、Origin 与 WebSocket 握手身份。无 Origin 的非浏览器客户端使用独立认证入口。首次配对经本地可信用户入口确认，URL 和日志均禁止携带配对凭据。 [配对验收](../acceptance.md#配对浏览器)
 
 `browser.access` 由 Host 在本机用户控制连接上处理。桌面发送 `status`、`pair` 或 `revoke`。配对提交应用的资源目录及 `readOnly` 或 `operate` 权限，成功回执一次返回配对码。状态查询返回入口及当前权限。撤销确认表示浏览器监听和已附着的控制、Raw 连接都已退出，该身份的授权已退休。配对和撤销保留同一 Host 与串口会话。普通本机客户端、浏览器和 Raw 连接均拒绝该请求。
 
