@@ -799,6 +799,50 @@ it("decodes split UTF-8 only within an uninterrupted source epoch", () => {
   expect(screen.getByText("��")).toBeInTheDocument();
 });
 
+it("preserves split text after a folded record only while its source stays continuous", () => {
+  const length = 65_537;
+  const folded: StreamItem = {
+    kind: "source",
+    event: {
+      ...first.event!,
+      kind: "rx",
+      payload: {
+        bytesBase64: btoa("A".repeat(length - 1) + "\xE2"),
+        byteStart: "0",
+        byteEnd: String(length),
+      },
+    },
+  };
+  const suffix: StreamItem = {
+    kind: "source",
+    event: {
+      ...second.event!,
+      kind: "rx",
+      payload: {
+        bytesBase64: "gqw=",
+        byteStart: String(length),
+        byteEnd: String(length + 2),
+      },
+    },
+  };
+  const view = render(<StreamView items={[folded, suffix]} labels={labels} />);
+  expect(screen.getByText("€")).toBeInTheDocument();
+  expect(
+    screen.getByRole("log").querySelector(".workbench-long-record-page"),
+  ).toBeNull();
+
+  const afterGap: StreamItem = {
+    ...suffix,
+    event: {
+      ...suffix.event!,
+      sessionEpoch: "2",
+    },
+  };
+  view.rerender(<StreamView items={[folded, afterGap]} labels={labels} />);
+  expect(screen.queryByText("€")).not.toBeInTheDocument();
+  expect(screen.getByText("��")).toBeInTheDocument();
+});
+
 it("discards a frozen snapshot and decoder state when the replay reader generation changes", () => {
   const view = render(
     <StreamView key="reader-1" items={[first]} labels={labels} replay />,

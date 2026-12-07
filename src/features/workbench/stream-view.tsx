@@ -49,11 +49,7 @@ import { SettingsContext } from "@/providers/settings-context";
 import { NotificationDetails } from "@/components/notification-content";
 import { TextEncodingSelect } from "./text-encoding-select";
 import type { AnsiKeyboardTarget } from "./ansi-keyboard";
-import {
-  createTextDecoder,
-  ENCODING_NAMES,
-  receiveEncodingFor,
-} from "@/lib/text-encoding";
+import { ENCODING_NAMES, receiveEncodingFor } from "@/lib/text-encoding";
 import { detectTextEncoding } from "@/lib/encoding-detection";
 import { receiveEncodingSample } from "./encoding-sample";
 import type { CharacterRemapRules } from "./character-remap";
@@ -84,7 +80,6 @@ import {
 } from "@/components/ui/popover";
 import type { WorkbenchLabels } from "./labels";
 import {
-  decodeBytes,
   projectStreamItems,
   streamSourceKey,
   type StreamMatch,
@@ -126,6 +121,7 @@ import {
 } from "./stream-chart-selection";
 import {
   collectLongStreamRecords,
+  createStreamRowTextDecoder,
   visibleLongRecordPages,
 } from "./stream-long-record";
 import {
@@ -729,16 +725,16 @@ export function StreamView({
     }
   }, [longRecordReading, longRecords]);
   const rows = useMemo(() => {
-    let decoder = createTextDecoder(receiveCodec);
-    let txDecoder = createTextDecoder(sendCodec);
+    const receive = createStreamRowTextDecoder(receiveCodec);
+    const send = createStreamRowTextDecoder(sendCodec);
     let previousEnd: string | undefined;
     let previousSource: string | undefined;
     let previousTxEnd: string | undefined;
     let previousTxSource: string | undefined;
     const decoded = projected.map(({ item, itemIndex }, displayIndex) => {
       if (item.kind === "reader_gap") {
-        decoder = createTextDecoder(receiveCodec);
-        txDecoder = createTextDecoder(sendCodec);
+        receive.reset();
+        send.reset();
         previousEnd = undefined;
         previousTxEnd = undefined;
         return {
@@ -751,18 +747,15 @@ export function StreamView({
       const event = item.event;
       if (
         event.kind === "configuration_boundary" ||
-        event.kind === "lifecycle"
+        event.kind === "lifecycle" ||
+        event.kind === "gap"
       ) {
-        decoder = createTextDecoder(receiveCodec);
-        txDecoder = createTextDecoder(sendCodec);
+        receive.reset();
+        send.reset();
         previousEnd = undefined;
         previousTxEnd = undefined;
       }
       if (event.kind === "gap") {
-        decoder = createTextDecoder(receiveCodec);
-        txDecoder = createTextDecoder(sendCodec);
-        previousEnd = undefined;
-        previousTxEnd = undefined;
         const range = event.payload.missingByteRange;
         return {
           itemIndex,
@@ -777,19 +770,21 @@ export function StreamView({
           previousEnd !== event.payload.byteStart ||
           previousSource !== source
         )
-          decoder = createTextDecoder(receiveCodec);
+          receive.reset();
         previousEnd = event.payload.byteEnd;
         previousSource = source;
-        const bytes = decodeBytes(event.payload.bytesBase64);
         const longRecord = longRecords.get(itemIndex);
-        const text = decoder.decode(bytes, { stream: true });
+        const { text, bytes } = receive.present(
+          event.payload.bytesBase64,
+          longRecord !== undefined,
+        );
         return {
           itemIndex,
           displayIndex,
           kind: "rx",
           longRecord,
-          text: longRecord ? "" : text,
-          hex: longRecord || mode === "text" ? undefined : formatHex(bytes),
+          text,
+          hex: bytes && mode !== "text" ? formatHex(bytes) : undefined,
           hexSource: streamHexEventSource(event),
           hexLane:
             mode === "text"
@@ -815,19 +810,21 @@ export function StreamView({
           previousTxEnd !== event.payload.byteStart ||
           previousTxSource !== source
         )
-          txDecoder = createTextDecoder(sendCodec);
+          send.reset();
         previousTxEnd = event.payload.byteEnd;
         previousTxSource = source;
-        const bytes = decodeBytes(event.payload.bytesBase64);
         const longRecord = longRecords.get(itemIndex);
-        const text = txDecoder.decode(bytes, { stream: true });
+        const { text, bytes } = send.present(
+          event.payload.bytesBase64,
+          longRecord !== undefined,
+        );
         return {
           itemIndex,
           displayIndex,
           kind: "tx",
           longRecord,
-          text: longRecord ? "" : text,
-          hex: longRecord || mode === "text" ? undefined : formatHex(bytes),
+          text,
+          hex: bytes && mode !== "text" ? formatHex(bytes) : undefined,
           hexSource: JSON.stringify([source, event.eventSeq]),
           hexLane:
             mode === "text"
