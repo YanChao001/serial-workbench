@@ -6,7 +6,7 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import { chartReadingValue } from "./field-chart-model";
-import { createReplayFrameScan } from "./replay-frame-scan";
+import { createFixedReceiveScan } from "./fixed-receive-frame-scan";
 
 export const replayChartMaxFrames = 1_000_000;
 const replayChartMaxBytes = 64 * 1024 * 1024;
@@ -64,7 +64,7 @@ export function createReplayChartScan(input: ReplayChartInput) {
   const breaks = new Uint8Array(count);
   const span = BigInt(width);
   let valid = 0;
-  const scanner = createReplayFrameScan(
+  const scanner = createFixedReceiveScan(
     {
       sourceKey: input.sourceKey,
       anchor,

@@ -29,11 +29,10 @@ function join(prefix: Uint8Array, suffix: Uint8Array) {
   return result;
 }
 
-export function beginLiveFieldSource(
+export function verifyLiveFieldAnchor(
   items: readonly StreamItem[],
   target: Target,
   anchor: FramingFrame,
-  framing?: FixedFramingRules,
 ) {
   const first = parseU64(anchor.eventStart);
   const after = parseU64(anchor.eventEnd);
@@ -67,16 +66,27 @@ export function beginLiveFieldSource(
   const bytes = parseHex(anchor.hex);
   const width = bytes.length;
   const last = events.get(after - 1n);
-  if (
-    !width ||
-    width > maxFrameBytes ||
-    last?.kind !== "rx" ||
-    (framing && framing.width !== width)
-  )
-    return;
-  const anchorSource = retainedSource(anchor, bytes, events);
-  if (!anchorSource) return;
-  const { key, revision, clock } = anchorSource;
+  if (!width || width > maxFrameBytes || last?.kind !== "rx") return;
+  const source = retainedSource(anchor, bytes, events);
+  if (!source) return;
+  return { after, byteEnd, width, last, source };
+}
+
+export function beginLiveFieldSource(
+  items: readonly StreamItem[],
+  target: Target,
+  anchor: FramingFrame,
+  framing?: FixedFramingRules,
+) {
+  const verified = verifyLiveFieldAnchor(items, target, anchor);
+  if (!verified || (framing && framing.width !== verified.width)) return;
+  const {
+    after,
+    byteEnd,
+    width,
+    last,
+    source: { key, revision, clock },
+  } = verified;
 
   let sequence = after - 1n;
   let nextByte = byteEnd;

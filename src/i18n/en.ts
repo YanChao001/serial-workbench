@@ -3241,6 +3241,24 @@ export const en = {
     "This scan needs retained events from one monotonic clock.",
   "workbench.fieldChart.title": "Field chart",
   "workbench.fieldChart.replayTitle": "Replay field chart",
+  "workbench.fieldChart.liveTitle": "Live field chart",
+  "workbench.fieldChart.liveChannels": "Chart channels",
+  "workbench.fieldChart.liveStart": "Start sampling",
+  "workbench.fieldChart.liveStop": "Stop sampling",
+  "workbench.fieldChart.livePause": "Pause chart follow",
+  "workbench.fieldChart.liveResume": "Resume chart follow",
+  "workbench.fieldChart.liveWaiting": "Waiting for field samples…",
+  "workbench.fieldChart.liveCount": "{retained} retained / {total} sampled",
+  "workbench.fieldChart.liveNotice.boundary":
+    "Sampling stopped at a source boundary.",
+  "workbench.fieldChart.liveNotice.source":
+    "Sample source expired. Scan the current frames again.",
+  "workbench.fieldChart.liveNotice.error":
+    "Live sampling stopped. Check source access.",
+  "workbench.fieldChart.liveWindowStart": "First visible point",
+  "workbench.fieldChart.livePlot": "Live trace for {field}",
+  "workbench.fieldChart.liveOrigin":
+    "Events [{first}, {after}) · Bytes [{start}, {end})",
   "workbench.fieldChart.archiveRange": "Recording range",
   "workbench.fieldChart.rangeCount": "Frame count (up to {max})",
   "workbench.fieldChart.plotRange": "Plot recording range",

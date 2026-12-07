@@ -37,6 +37,7 @@ import {
 import { useToolAction } from "./transfer-capture-actions";
 import { ProtocolByteMap } from "./protocol-byte-map";
 import { LiveFieldTable, type LiveFieldInput } from "./live-field-table";
+import { LiveFieldChart } from "./live-field-chart";
 
 type FieldCodec = ReturnType<typeof compileProtocolFieldDocument>["codec"];
 type FieldEditor = {
@@ -487,6 +488,26 @@ export default function ProtocolFieldPreview({
           onRevealSource={onRevealSource}
         />
       )}
+      {liveFields?.subscription &&
+        liveFields.connection &&
+        liveFields.anchor &&
+        !liveFields.anchor.framing.header &&
+        !liveFields.anchor.framing.footer &&
+        liveFields.anchor.framing.idleMs === undefined && (
+          <LiveFieldChart
+            key={JSON.stringify([
+              definition,
+              format,
+              liveFields.subscription,
+              liveFields.anchor,
+              liveFields.connection.generation,
+            ])}
+            source={liveFields}
+            connection={liveFields.connection}
+            definition={definition}
+            format={format}
+          />
+        )}
       {construction ? (
         <form className="space-y-2" onSubmit={generate}>
           <fieldset className="space-y-2">

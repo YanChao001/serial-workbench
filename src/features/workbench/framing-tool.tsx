@@ -35,6 +35,7 @@ import { fixedFramingRules } from "./live-fixed-framing";
 import type { FramingInspection } from "./framing-anomalies-model";
 import { WorkbenchNotice } from "./workbench-notice";
 import type { ChartSourceSelection } from "./stream-chart-selection";
+import type { HostConnection } from "@/lib/host-client";
 import type { ProtocolLearningAccess } from "./protocol-learning-model";
 
 const ProtocolLearningTool = lazy(() => import("./protocol-learning-tool"));
@@ -50,6 +51,7 @@ const modes: readonly [FramingMode, MessageKey][] = [
 export function FramingTool({
   items,
   rawSourceKey,
+  connection,
   target,
   sourceName,
   invoke,
@@ -64,6 +66,7 @@ export function FramingTool({
 }: {
   items: readonly StreamItem[];
   rawSourceKey?: string;
+  connection?: HostConnection;
   target: Target;
   sourceName?: string;
   invoke: HostContextValue["invoke"];
@@ -414,6 +417,7 @@ export function FramingTool({
           items,
           target,
           subscription: rawSourceKey,
+          connection,
           anchor:
             liveAnchor && liveFraming
               ? { frame: liveAnchor, framing: liveFraming }
