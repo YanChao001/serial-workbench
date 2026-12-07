@@ -1,7 +1,6 @@
 import {
   ContractValidationError,
   parseReply,
-  parseWireFrame,
 } from "@serial-workbench/contracts";
 import type {
   Cursor,
@@ -377,13 +376,6 @@ export function createSessionReaders(
           request,
           (batch) => {
             if (!current()) return;
-            const frame = parseWireFrame({
-              requestId: request.requestId,
-              channel: "raw",
-              body: { type: "rawBatch", batch },
-            });
-            if (frame.body.type !== "rawBatch")
-              throw new ContractValidationError();
             if (
               identity.subscriptionId &&
               batch.subscriptionId !== identity.subscriptionId

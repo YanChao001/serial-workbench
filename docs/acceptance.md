@@ -2528,3 +2528,11 @@ Windows x64 对比 `bf4eb51a` 与普通整数采样优化。全定义为每字�
 Windows x64 同负载分段复测收到 489 个图表订阅批次，批次到达间隔中位数 13.5 ms、P95 52.3 ms。折线更新 P95 从读页方案的 206.2 ms 降到 103.6 ms，预览返回至计数写入 DOM 的 P95 为 59.6 ms。分段 Chromium 收据位于 `.cache/live-chart-benchmark/raw-subs-phase-20261208-023237/browser-receipt.json`，SHA-256 为 `539819f6ebeba4ec345c1d5f040c2c16a1b92aaab2e69bdc78167b0ab761719d`。首次订阅试跑曾观测到约 1.5 秒的折线更新间隔，收据位于 `.cache/live-chart-benchmark/raw-subscription-20261208-022357/browser-receipt.json`。后续两次复测未出现同等长停顿。
 
 关闭诊断后，折线更新 P95 为 86.0 ms，动画回调 P95 为 16.8 ms。保持每通道 1,032,768 个采样、506 个 RX 事件、8,262,144 原始字节和同一 SHA-256，两个游标区间及完整录制均通过。Host 与 Chromium 收据位于 `.cache/live-chart-benchmark/raw-subs-normal-20261208-023258/`，SHA-256 分别为 `107cb4c72c834aadd5354f83ea1f09e98ab36aad7d9413cfb324fe286b7158dd` 和 `631d3b06acf8b073828c56399df0a393c41164014bd6bfad1f1a57c575dfe9bb`。VIZ-02 继续优化预览和提交路径，并在适用平台核对 60 FPS 及发行。 [交付 PR #264](https://github.com/YanChao001/serial-workbench/pull/264)
+
+Raw 批次由 WebSocket 或原生 IPC 在进入工作台时校验一次。终端和图表继续核对订阅、会话和游标。终端跟随末行使用同一份滚动高度完成测量和定位，保留 CSS 亚像素补边及同步定位。
+
+Windows x64 同一四通道负载的两次主线程 CPU 取样中，Base64 格式校验自用采样时间从约 1.14 秒降到 0.49 秒。分段计时的折线更新 P95 从 131.4 ms 降到 96.9 ms，预览返回到计数提交的 P95 从 70.0 ms 降到 54.2 ms。两份带诊断的 Chromium 收据目录为 `.cache/live-chart-benchmark/viewport-profile-before-20261208-023807/` 和 `.cache/live-chart-benchmark/viewport-profile-after-20261208-024356/`，SHA-256 分别为 `6c606331bc798e784666218e74e731c496ca2112a0dfc32914f651ee9f3ec600` 和 `b9dc8f6058b70e1d88adff8be43d87a61cebe7b68d7bd946a1fe07e07a00ecd5`。
+
+同一候选关闭诊断后，折线更新 P95 为 78.4 ms，动画回调 P95 为 16.8 ms。四通道各 1,032,768 点、506 个 RX 事件、8,262,144 字节，以及封存录制、原始摘要和游标区间均通过。Host 与 Chromium 收据位于 `.cache/live-chart-benchmark/viewport-normal-after-20261208-024417/`，SHA-256 分别为 `74a052933b252c27976c04250fb2a60d666dd9b2942c727455b5d301f7360f20` 和 `fe03f2c0a5c7d4f6ae6b83bd34b72d42d7f91b3371c0afcbf737f6084629656b`。界面刷新仍待 60 FPS 验收。
+
+在 1×、1.25×、1.5×、2× 缩放下复验连续接收跟随，采样中的分隔线、时间戳和末行位置漂移均为 0 CSS px。接收历史、帧字段表、实时折线和录制区间图表的 27 项无头 Chromium 回归通过。 [交付 PR #265](https://github.com/YanChao001/serial-workbench/pull/265)

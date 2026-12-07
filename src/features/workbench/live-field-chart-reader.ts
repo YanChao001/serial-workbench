@@ -1,7 +1,6 @@
 import {
   ContractValidationError,
   parseReply,
-  parseWireFrame,
   type Cursor,
   type Query,
   type RawEvent,
@@ -216,12 +215,6 @@ export async function readLiveChart(
       subscribe,
       (batch) => {
         if (signal.aborted) return;
-        const frame = parseWireFrame({
-          requestId: subscribe.requestId,
-          channel: "raw",
-          body: { type: "rawBatch", batch },
-        });
-        if (frame.body.type !== "rawBatch") throw new ContractValidationError();
         if (
           (id !== undefined && id !== batch.subscriptionId) ||
           !sameScope(batch.cursor, received) ||

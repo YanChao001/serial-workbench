@@ -5,6 +5,7 @@ import * as contracts from "@serial-workbench/contracts";
 import type {
   AttachResult,
   Query,
+  StreamItem,
   WireFrame,
 } from "@serial-workbench/contracts";
 import {
@@ -371,6 +372,18 @@ describe("native Host transport", () => {
   });
 });
 
+const rawGap: StreamItem = {
+  kind: "reader_gap",
+  gap: {
+    hostId: "host",
+    instanceEpoch: "7",
+    sessionId: "session",
+    sessionEpoch: "1",
+    reason: "reader_overflow",
+    missingEventRange: { start: "1", end: "2" },
+  },
+};
+
 it("raw data and termination use independent acknowledgements and cleanup", async () => {
   const { port } = setup();
   let data:
@@ -402,9 +415,9 @@ it("raw data and termination use independent acknowledgements and cleanup", asyn
   };
   const batch = {
     subscriptionId: "raw-id",
-    cursor,
+    cursor: { ...cursor, position: "1" },
     previousCursor: cursor,
-    items: [],
+    items: [rawGap],
   };
   data?.(batch);
   const ended: WireFrame = {
@@ -475,36 +488,46 @@ it("acknowledges every discarded ordinal when abort follows an early buffered fr
   expect(port.ack).toHaveBeenLastCalledWith("8", "real-id", "data", "2");
 });
 
-it("rejects a raw batch whose subscription differs from the native returned ID", async () => {
-  const { port } = setup();
-  let data:
-    | ((value: import("@serial-workbench/contracts").RawBatch) => void)
-    | undefined;
-  vi.mocked(port.rawSubscribe).mockImplementation(async (_query, onBatch) => {
-    data = onBatch;
-    return "real-raw";
-  });
-  const transport = createNativeTransport(
-    { attachment, generation: "8" },
-    port,
-  );
-  const received = vi.fn();
-  const error = vi.fn();
-  await transport.openRawChannel(query, received, () => {}, undefined, error);
-  const cursor = {
-    hostId: "host",
-    instanceEpoch: "7",
-    scopeId: "opaque",
-    position: "0",
-  };
-  data?.({
+it.each([
+  {
+    reason: "mismatched subscription",
     subscriptionId: "different",
-    cursor,
-    previousCursor: cursor,
-    items: [],
-  });
-  expect(received).not.toHaveBeenCalled();
-  expect(error).toHaveBeenCalledOnce();
-  expect(port.rawUnsubscribe).toHaveBeenCalledWith("real-raw", "8");
-  expect(port.ack).toHaveBeenCalledWith("8", "real-raw", "data", "1");
-});
+    items: [rawGap],
+  },
+  { reason: "empty batch", subscriptionId: "real-raw", items: [] },
+])(
+  "rejects native raw data with a $reason",
+  async ({ subscriptionId, items }) => {
+    const { port } = setup();
+    let data:
+      | ((value: import("@serial-workbench/contracts").RawBatch) => void)
+      | undefined;
+    vi.mocked(port.rawSubscribe).mockImplementation(async (_query, onBatch) => {
+      data = onBatch;
+      return "real-raw";
+    });
+    const transport = createNativeTransport(
+      { attachment, generation: "8" },
+      port,
+    );
+    const received = vi.fn();
+    const error = vi.fn();
+    await transport.openRawChannel(query, received, () => {}, undefined, error);
+    const cursor = {
+      hostId: "host",
+      instanceEpoch: "7",
+      scopeId: "opaque",
+      position: "0",
+    };
+    data?.({
+      subscriptionId,
+      cursor: { ...cursor, position: "1" },
+      previousCursor: cursor,
+      items,
+    });
+    expect(received).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledOnce();
+    expect(port.rawUnsubscribe).toHaveBeenCalledWith("real-raw", "8");
+    expect(port.ack).toHaveBeenCalledWith("8", "real-raw", "data", "1");
+  },
+);

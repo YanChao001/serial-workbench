@@ -243,7 +243,13 @@ export function createNativeTransport(
         (value, id) => {
           if (value.subscriptionId !== id)
             throw new ContractValidationError("Raw subscription changed");
-          onBatch(value);
+          const { body } = parseWireFrame({
+            requestId: request.requestId,
+            channel: "raw",
+            body: { type: "rawBatch", batch: value },
+          });
+          if (body.type !== "rawBatch") throw new ContractValidationError();
+          onBatch(body.batch);
         },
         (value, id) => {
           const frame = parseWireFrame(value);

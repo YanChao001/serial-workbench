@@ -1040,15 +1040,17 @@ export function StreamView({
   }, [rawSearchOpen]);
   const followToEnd = useCallback(() => {
     const element = viewport.current;
-    if (!followingActive.current || !element || element.clientHeight === 0)
-      return;
+    if (!followingActive.current || !element) return;
+    const viewportHeight = element.clientHeight;
+    if (viewportHeight === 0) return;
+    const scrollHeight = element.scrollHeight;
     const body = content.current;
     if (body) {
       // scrollHeight 按 CSS 像素取整，不能改按设备像素舍入。
       // 在起始处补齐不足一像素的高度，稳定末行与时间戳的位置。
       const height = body.getBoundingClientRect().height - followInset.current;
       const inset =
-        element.scrollHeight > element.clientHeight
+        scrollHeight > viewportHeight
           ? Math.max(0, Math.ceil(height) - height)
           : 0;
       if (inset !== followInset.current) {
@@ -1056,7 +1058,8 @@ export function StreamView({
         body.style.paddingBlockStart = `${inset}px`;
       }
     }
-    element.scrollTop = element.scrollHeight;
+    // 新补齐量不足一个 CSS 像素，浏览器会将目标钳制到末尾。
+    element.scrollTop = scrollHeight + 1;
     if (scrollIntent.current) scrollIntent.current.top = element.scrollTop;
   }, []);
   useLayoutEffect(() => {
