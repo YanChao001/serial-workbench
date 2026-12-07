@@ -2522,3 +2522,9 @@ Windows x64 对比 `bf4eb51a` 与普通整数采样优化。全定义为每字�
 分段收据分别位于 `.cache/live-chart-benchmark/phases-before-20261208-020749/` 和 `.cache/live-chart-benchmark/phases-after-20261208-021128/`，两份 Chromium 收据 SHA-256 分别为 `876c3aab2bc8e0b5babe9eebe67f04759a8ad021dc5d8fb69484c91b5b812b71` 和 `fafa180f2b6482b63e78ae53e2fa77f61e5b6b368eb46a94ae31f513f4fca82d`。优化后有一次 Worker 预览往返达 783.3 ms。原始数据摘要与上一轮实测一致。
 
 关闭诊断后的复测中，折线更新间隔 P95 为 192.7 ms，浏览器动画回调 P95 为 33.3 ms。录制及来源定位通过，Host 与 Chromium 收据位于 `.cache/live-chart-benchmark/fast-integers-20261208-021226/`，SHA-256 分别为 `13a171fa61c90f1af70b767e5de77a6ec3d1b79522c4a3e64b27368bab121094` 和 `cfd4ada54c11756509c6afcd689dbe019fa63df897f0f1680ce62ce25299e65c`。折线仍待 60 FPS 验收，后续继续验证 Raw 持续交付与界面提交。 [交付 PR #263](https://github.com/YanChao001/serial-workbench/pull/263)
+
+实时字段图表先补页至已提交水位，再开启独立 Raw 订阅。Worker 消费后归还累计额度，订阅溢出时停止采样。暂停跟随与游标操作直接请求预览，空闲时无需周期发起 Raw 请求。无头夹具覆盖历史与订阅连续、重复确认同一游标以补额度、暂停中继续采样，以及只撤销图表读者。
+
+Windows x64 同负载分段复测收到 489 个图表订阅批次，批次到达间隔中位数 13.5 ms、P95 52.3 ms。折线更新 P95 从读页方案的 206.2 ms 降到 103.6 ms，预览返回至计数写入 DOM 的 P95 为 59.6 ms。分段 Chromium 收据位于 `.cache/live-chart-benchmark/raw-subs-phase-20261208-023237/browser-receipt.json`，SHA-256 为 `539819f6ebeba4ec345c1d5f040c2c16a1b92aaab2e69bdc78167b0ab761719d`。首次订阅试跑曾观测到约 1.5 秒的折线更新间隔，收据位于 `.cache/live-chart-benchmark/raw-subscription-20261208-022357/browser-receipt.json`。后续两次复测未出现同等长停顿。
+
+关闭诊断后，折线更新 P95 为 86.0 ms，动画回调 P95 为 16.8 ms。保持每通道 1,032,768 个采样、506 个 RX 事件、8,262,144 原始字节和同一 SHA-256，两个游标区间及完整录制均通过。Host 与 Chromium 收据位于 `.cache/live-chart-benchmark/raw-subs-normal-20261208-023258/`，SHA-256 分别为 `107cb4c72c834aadd5354f83ea1f09e98ab36aad7d9413cfb324fe286b7158dd` 和 `631d3b06acf8b073828c56399df0a393c41164014bd6bfad1f1a57c575dfe9bb`。VIZ-02 继续优化预览和提交路径，并在适用平台核对 60 FPS 及发行。

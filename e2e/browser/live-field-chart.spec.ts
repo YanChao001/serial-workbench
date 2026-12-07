@@ -112,58 +112,139 @@ test("live field chart rolls two million-point channels under an independent Raw
         ): Promise<unknown>;
       } = Reflect.get(window, "__TAURI_INTERNALS__");
       const original = tauri.invoke.bind(tauri);
-      const raw = { available: initialPages, denied: false, reads: 0 };
-      Reflect.set(window, "liveChartRaw", raw);
+      const host = window.workbenchFixture;
+      const stages: string[] = [];
+      Reflect.set(window, "liveChartStages", stages);
+      let chartId: string | undefined;
+      let sent = 2;
+      let waitingForCredit = false;
+      let available = initialPages;
+      let bytesSent = 0n;
+      let acknowledged = 4;
+      const wireBytesByCursor = new Map<number, bigint>();
+      const deliver = () => {
+        if (!chartId || waitingForCredit || sent >= available) return;
+        waitingForCredit = true;
+        const event = events[sent++]!;
+        const item = { kind: "source", event };
+        bytesSent += BigInt(
+          new TextEncoder().encode(JSON.stringify(item)).byteLength,
+        );
+        wireBytesByCursor.set(Number(event.eventSeq), bytesSent);
+        if (host.emitRaw([item], identity.sessionId, chartId) !== 1)
+          throw new Error("Chart Raw batch lost its reader");
+      };
+      Reflect.set(window, "liveChartRaw", {
+        release(count: number) {
+          available = count;
+          deliver();
+        },
+        revoke() {
+          if (!chartId) throw new Error("No live chart reader");
+          if (
+            host.endRaw(
+              {
+                code: "PERMISSION_DENIED",
+                message: "Fixture revoked content access",
+                retryable: false,
+              },
+              identity.sessionId,
+              chartId,
+            ) !== 1
+          )
+            throw new Error("Chart Raw revocation lost its reader");
+        },
+      });
       tauri.invoke = async (command, args = {}) => {
+        const query = args.request as Query | undefined;
+        if (
+          command === "host_raw_subscribe" &&
+          query?.params.overflowPolicy === "stop"
+        ) {
+          const after = query.params.after as { position?: string } | undefined;
+          stages.push("subscribe:" + after?.position);
+          if (
+            after?.position !== "4" ||
+            query.target.sessionId !== identity.sessionId
+          )
+            throw new Error(
+              "Chart did not subscribe after the verified history",
+            );
+          const result = await original(command, args);
+          if (typeof result !== "string")
+            throw new Error("Invalid chart reader identity");
+          chartId = result;
+          setTimeout(deliver);
+          return result;
+        }
         const request = args.request as
           { method?: string; params?: Query } | undefined;
         if (
           command !== "host_raw_request" ||
-          request?.method !== "action.query" ||
-          request.params?.actionId !== "stream.read"
+          request?.method !== "action.query"
         )
           return original(command, args);
-        const { target, params } = request.params;
-        const start = Number(params.startEventSeq) - 3;
-        if (
-          !Number.isSafeInteger(start) ||
-          start < 0 ||
-          start > raw.available ||
-          target.hostId !== identity.hostId ||
-          target.sessionId !== identity.sessionId ||
-          target.sessionEpoch !== identity.sessionEpoch ||
-          params.sessionId !== identity.sessionId ||
-          params.sessionEpoch !== identity.sessionEpoch ||
-          params.maxEvents !== "100" ||
-          Number(params.maxBytes) < 35000
-        )
-          throw new Error("Invalid live chart Raw page request");
 
-        if (raw.denied)
+        const action = request.params?.actionId;
+        if (action === "stream.cursor" && host.rawSubscriptions.length === 1)
+          host.automationCursorPosition = "4";
+        if (action === "stream.read") {
+          const page = request.params!;
+          stages.push("history:" + page.params.startEventSeq);
+          if (
+            page.params.startEventSeq !== "3" ||
+            page.target.hostId !== identity.hostId ||
+            page.params.sessionId !== identity.sessionId ||
+            page.params.sessionEpoch !== identity.sessionEpoch
+          )
+            throw new Error("Invalid chart history request");
           return {
-            ok: false,
-            error: {
-              code: "PERMISSION_DENIED",
-              message: "Fixture revoked content access",
-              retryable: false,
+            ok: true,
+            result: {
+              kind: "stream_read",
+              value: {
+                events: events.slice(0, 2),
+                nextEventSeq: "5",
+                hasMore: true,
+              },
             },
           };
-        raw.reads++;
-        const available = events.slice(
-          start,
-          Math.min(start + 1, raw.available),
-        );
-        return {
-          ok: true,
-          result: {
-            kind: "stream_read",
-            value: {
-              events: available,
-              nextEventSeq: String(start + available.length + 3),
-              hasMore: start + available.length < raw.available,
+        }
+        if (
+          action === "stream.credit" &&
+          chartId &&
+          request.params?.params.subscriptionId === chartId
+        ) {
+          const after = request.params.params.ackCursor as { position: string };
+          const position = Number(after.position);
+          const acknowledgedBytes = wireBytesByCursor.get(position);
+          const granted = request.params.params.grantedBytesTotal;
+          if (
+            position < acknowledged ||
+            acknowledgedBytes === undefined ||
+            typeof granted !== "string" ||
+            BigInt(granted) < bytesSent
+          )
+            throw new Error("Chart credit did not match the received cursor");
+          acknowledged = position;
+          if (position === sent + 2) {
+            waitingForCredit = false;
+            setTimeout(deliver);
+          }
+          return {
+            ok: true,
+            result: {
+              kind: "stream_credit",
+              value: {
+                ackCursor: after,
+                grantedBytesTotal: granted,
+                acknowledgedBytesTotal: String(acknowledgedBytes),
+                sentBytesTotal: String(bytesSent),
+              },
             },
-          },
-        };
+          };
+        }
+        return original(command, args);
       };
     },
     { events, initialPages, identity: { hostId, sessionId, sessionEpoch } },
@@ -257,6 +338,9 @@ test("live field chart rolls two million-point channels under an independent Raw
     .getByRole("button", { name: "Start sampling", exact: true })
     .click();
   const countText = chart.getByRole("status");
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, "liveChartStages")))
+    .toEqual(["history:3", "subscribe:4"]);
   await expect(countText).toHaveText("1,000,000 retained / 1,000,000 sampled", {
     timeout: 50_000,
   });
@@ -294,7 +378,7 @@ test("live field chart rolls two million-point channels under an independent Raw
         pointsPerChannel: count,
         packedPages: initialPages,
         scope:
-          "mock Raw stream.read, real Worker and Chromium animation callbacks",
+          "fixture Raw history and subscription, real Worker and Chromium animation callbacks",
         ...timing,
       },
       null,
@@ -306,7 +390,7 @@ test("live field chart rolls two million-point channels under an independent Raw
     .click();
 
   await page.evaluate((available) => {
-    Reflect.get(window, "liveChartRaw").available = available;
+    Reflect.get(window, "liveChartRaw").release(available);
   }, events.length);
   await expect(countText).toHaveText("1,000,000 retained / 1,000,008 sampled");
   await expect(chart.getByText(savedOrigin, { exact: true })).toBeVisible();
@@ -350,13 +434,15 @@ test("live field chart rolls two million-point channels under an independent Raw
   });
 
   await page.evaluate(() => {
-    Reflect.get(window, "liveChartRaw").denied = true;
+    Reflect.get(window, "liveChartRaw").revoke();
   });
   await expect(countText).toHaveText(
     "Live sampling stopped. Check source access.",
   );
   await expect(chart.getByRole("img")).toHaveCount(0);
-  expect(
-    await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
-  ).toBe(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
 });
