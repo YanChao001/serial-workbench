@@ -94,8 +94,9 @@ export function WorkspaceViewIconPicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
+        collisionPadding={8}
         aria-label={label}
-        className="workbench-workspace-icon-picker"
+        className="ui-choice-popover workbench-workspace-icon-picker"
       >
         <div
           role="group"

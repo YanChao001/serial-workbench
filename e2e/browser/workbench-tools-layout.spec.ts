@@ -581,6 +581,25 @@ for (const sample of [
         })
         .locator("svg"),
     ).toHaveCount(2);
+    const picker = dialog.getByRole("combobox", {
+      name: t("workbench.tools.chooseWorkspace"),
+      exact: true,
+    });
+    const pickerBounds = (await picker.boundingBox())!;
+    await picker.press("ArrowDown");
+    const directory = page.getByRole("listbox");
+    await expect(directory).toBeVisible();
+    await expect
+      .poll(async () => (await directory.boundingBox())!.width)
+      .toBeCloseTo(pickerBounds.width, 0);
+    expect((await directory.boundingBox())!.x).toBeCloseTo(pickerBounds.x, 0);
+    if (sample.width === 880)
+      await page.screenshot({
+        path: info.outputPath("workspace-directory.png"),
+      });
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeFocused();
+
     const geometry = await dialog.evaluate((element) => {
       const view = element
         .querySelector(".workbench-workspace-view-fields")!
@@ -770,7 +789,14 @@ for (const sample of [
       exact: true,
     });
     await expect(icon).toContainText("★");
+    const iconWidth = (await icon.boundingBox())!.width;
     await icon.click();
+    if (sample.width <= 640) {
+      const iconPicker = page.locator(".workbench-workspace-icon-picker");
+      await expect
+        .poll(async () => (await iconPicker.boundingBox())!.width)
+        .toBeCloseTo(iconWidth, 0);
+    }
     const custom = page.getByRole("textbox", {
       name: t("workbench.tools.customIcon"),
       exact: true,

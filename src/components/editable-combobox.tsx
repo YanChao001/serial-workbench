@@ -160,7 +160,7 @@ export function EditableCombobox({
         role="listbox"
         aria-label={optionsLabel}
         align="start"
-        className="editable-combobox-options"
+        className="ui-choice-popover editable-combobox-options"
         collisionPadding={8}
         onOpenAutoFocus={(event) => {
           event.preventDefault();

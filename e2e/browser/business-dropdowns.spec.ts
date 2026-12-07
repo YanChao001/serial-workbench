@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { defaults } from "./json-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -78,11 +79,14 @@ async function selectOption(
   await expect(control).toHaveCSS("font-size", "13px");
   await expect(control).toHaveAttribute("data-slot", "select-trigger");
   const frame = await dialog.boundingBox();
+  const triggerWidth = (await control.boundingBox())!.width;
   await control.click();
   const popup = page.getByRole("listbox");
   await expect(popup).toBeVisible();
   await expect(popup).toHaveAttribute("data-slot", "select-content");
-  await expect(popup).toHaveCSS("width", "216px");
+  await expect
+    .poll(async () => (await popup.boundingBox())!.width)
+    .toBeCloseTo(triggerWidth, 0);
   await expect(popup).toHaveCSS("padding", "4px");
   await expect(
     popup.getByRole("option", { name: option, exact: true }),
@@ -122,6 +126,57 @@ async function workbenchRectangles(page: Page) {
     }),
   );
 }
+
+test("the workspace directory widens for a long name and wraps it inside a narrow window", async ({
+  page,
+}, info) => {
+  const width = 420;
+  const longName = "设备采集波形串口校准工作区".repeat(8);
+  await page.setViewportSize({ width, height: 580 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+    workspace: { ...defaults.workspace, name: "串口调试" },
+    captureTails: {
+      results: {},
+      workspaces: { calibration: { ...defaults.workspace, name: longName } },
+    },
+  });
+  await page.goto("./#/");
+  const dialog = await openTool(page, zhCN["workbench.tools.workspace"]);
+  const picker = dialog.getByRole("combobox", {
+    name: zhCN["workbench.tools.chooseWorkspace"],
+    exact: true,
+  });
+  await expect(picker).toHaveText("串口调试");
+  await expect(picker).toHaveAttribute("aria-busy", "false");
+  const trigger = (await picker.boundingBox())!;
+  await picker.press("ArrowDown");
+  const popup = page.getByRole("listbox");
+  const longOption = popup.getByRole("option", { name: longName, exact: true });
+  await expect(longOption).toBeVisible();
+  await expect
+    .poll(async () => (await popup.boundingBox())!.width)
+    .toBeGreaterThan(trigger.width);
+  const bounds = (await popup.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(7.5);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 7.5);
+  const row = (await longOption.boundingBox())!;
+  expect(row.height).toBeGreaterThan(24);
+  expect(
+    await longOption.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await page.keyboard.press("End");
+  await expect(longOption).toBeFocused();
+  await page.screenshot({
+    path: info.outputPath("workspace-directory-long-name.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeFocused();
+});
 
 for (const sample of [
   { language: "en", theme: "light", width: 1120, height: 744 },
@@ -163,6 +218,7 @@ for (const sample of [
     await expect(
       dialog.locator('select:not([aria-hidden="true"]),datalist,input[list]'),
     ).toHaveCount(0);
+    const baudWidth = (await baud.boundingBox())!.width;
     await dialog
       .getByRole("button", {
         name: t("workbench.tools.baudPresets"),
@@ -175,7 +231,9 @@ for (const sample of [
     });
     await expect(presets).toBeVisible();
     await expect(presets).toHaveAttribute("data-slot", "popover-content");
-    await expect(presets).toHaveCSS("width", "216px");
+    await expect
+      .poll(async () => (await presets.boundingBox())!.width)
+      .toBeCloseTo(baudWidth, 0);
     await expect(presets).toHaveCSS("padding", "4px");
     await expect(presets.getByRole("option")).toHaveText([
       "1200",

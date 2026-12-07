@@ -641,9 +641,17 @@ test("title and workbench menus share dimensions in a wide and compact window", 
     name: en["workbench.receiveEncoding"],
     exact: true,
   });
+  const encodingWidth = (await encoding.boundingBox())!.width;
   await encoding.press("ArrowDown");
   const list = page.getByRole("listbox");
-  await expect(list).toHaveCSS("width", "216px");
+  // 编码候选说明比紧凑工具栏的触发框长，需要在视口内扩宽。
+  await expect(
+    list.getByText(en["workbench.encodingEvidencePending"]),
+  ).toBeVisible();
+  const listBounds = (await list.boundingBox())!;
+  expect(listBounds.width).toBeGreaterThan(encodingWidth);
+  expect(listBounds.x).toBeGreaterThanOrEqual(7.5);
+  expect(listBounds.x + listBounds.width).toBeLessThanOrEqual(402.5);
   const viewport = list.locator("[data-slot=select-viewport]");
   await expect
     .poll(() => viewport.evaluate((box) => box.scrollHeight > box.clientHeight))
