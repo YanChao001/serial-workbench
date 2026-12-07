@@ -59,6 +59,8 @@ pub(crate) struct DispatchedTask {
         Arc<dyn Fn(serial_workbench_core::DerivedPublishParams) -> TaskDerivedFuture + Send + Sync>,
     pub protocol_file:
         Arc<dyn Fn(serial_workbench_core::NodeProtocolFileRequest) -> TaskRawFuture + Send + Sync>,
+    pub capture_export:
+        Arc<dyn Fn(serial_workbench_core::NodeCaptureExportRequest) -> TaskRawFuture + Send + Sync>,
 }
 #[derive(Debug, Clone)]
 pub struct NodeBackendLimits {

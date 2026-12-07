@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::files::references::{ChangeStamp, change_stamp, file_identity};
+use crate::files::references::{ChangeStamp, PathGuard, change_stamp, file_identity};
 #[derive(Default)]
 struct RedactionBounds {
     event_position: u64,
@@ -90,6 +90,34 @@ pub(crate) enum CopyPhase {
 }
 pub fn verify_directory(path: &Path) -> HostResult<VerifiedCapture> {
     scan_directory(path, false, None)
+}
+
+pub(super) fn open_export_source(
+    source: &Path,
+    destination: &PathGuard,
+) -> HostResult<VerifiedCapture> {
+    let source_guard = PathGuard::new(source)?;
+    if destination.checked_path().exists() {
+        return Err(HostError::new(
+            "TARGET_EXISTS",
+            "Export target already exists",
+        ));
+    }
+    let mut scan = verify_directory(source)?;
+    if !scan.report.container_complete {
+        return Err(HostError::new(
+            "CAPTURE_INCOMPLETE",
+            "Recover the verified prefix before exporting",
+        ));
+    }
+    if source_guard.directory_identity()? == destination.parent_identity()? {
+        return Err(HostError::new(
+            "INVALID_ARGUMENT",
+            "Export target must be outside the source capture directory",
+        ));
+    }
+    scan.bind_files(source)?;
+    Ok(scan)
 }
 
 pub(super) fn index_replay_directory(

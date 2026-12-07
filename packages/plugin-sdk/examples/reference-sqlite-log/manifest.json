@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.market.sqlite-log",
+  "version": "0.1.0",
+  "displayName": "SQLite Log Export",
+  "description": "Export a verified recording as a SQLite database",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [
+      { "permissions": ["content.read"], "targetKinds": ["capture", "file"] }
+    ],
+    "executionPurposes": ["protocol"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.market.sqlite-log.export",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "captureRef": { "$ref": "#/$defs/file" },
+            "targetRef": { "$ref": "#/$defs/file" }
+          },
+          "required": ["captureRef", "targetRef"],
+          "additionalProperties": false,
+          "$defs": {
+            "file": {
+              "type": "object",
+              "properties": {
+                "hostId": { "type": "string" },
+                "kind": { "enum": ["file", "capture"] },
+                "id": { "type": "string" },
+                "revision": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              },
+              "required": ["hostId", "kind", "id"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "boolean",
+          "const": true,
+          "x-swb-capture-export": "sqlite"
+        },
+        "targetKinds": ["file", "capture"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": { "pageId": "workbench" }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}

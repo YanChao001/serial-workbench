@@ -1,4 +1,5 @@
 pub mod format;
+pub(crate) mod node_export;
 mod recorded_peer;
 pub mod recovery;
 pub(crate) mod redaction;

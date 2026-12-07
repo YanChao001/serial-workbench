@@ -474,7 +474,7 @@ async function exchangeData(message, task, params, lane, rawKind) {
           ? { kind: rawKind, params: parsed }
           : rawKind === "close_session_events"
             ? { kind: rawKind }
-            : rawKind === "file_protocol"
+            : rawKind === "file_protocol" || rawKind === "capture_export"
               ? { kind: rawKind, request: parsed }
               : parsed,
     }),
@@ -692,6 +692,9 @@ function taskFiles(message, task) {
   return Object.freeze({
     protocol(request) {
       return exchangeData(message, task, request, rawLane, "file_protocol");
+    },
+    captureExport(request) {
+      return exchangeData(message, task, request, rawLane, "capture_export");
     },
   });
 }
@@ -1790,6 +1793,17 @@ function dispatchData(message, lane) {
         process.exit(1);
       }
       pending.resolve(Object.freeze(result.value));
+      return;
+    }
+    if (pending.rawKind === "capture_export") {
+      const exported = result.value;
+      if (
+        result.kind !== "capture_export" ||
+        !exported ||
+        !["opened", "chunk", "end"].includes(exported.kind)
+      )
+        process.exit(1);
+      pending.resolve(Object.freeze(exported));
       return;
     }
     const validResult =

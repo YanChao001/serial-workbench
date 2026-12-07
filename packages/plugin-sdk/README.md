@@ -87,6 +87,10 @@ context.actions.register("example.terminal.forward", async (call, task) => {
 
 签名动作可以在 `outputSchema` 声明 `type: "string"`、`contentEncoding: "base64"` 和 `x-swb-file-result`。支持的媒体类型为 `image/svg+xml`、`image/png`、`text/csv` 及 `application/x-asam-mdf`。PNG 和 MDF4 需带对应格式的文件标识，CSV 采用 UTF-8，这三种格式解码后最多 64 KiB。处理器返回 Base64，Host 验证并将解码后的字节保存为结果文件。客户端通过引用终态的 `operation.result.value.resultRef` 和 `file.read` 获取同一份内容，读取仍需要来源权限。图表参考包的 `swb.reference.chart.exportSvg`、`swb.reference.chart.exportPng` 和 `swb.reference.chart.exportCsv` 均可在无窗口环境运行。
 
+录制格式动作在 `outputSchema` 使用 `type: "boolean"`、`const: true` 和 `x-swb-capture-export`，其值为小写字母或数字组成的文件扩展名。输入使用 `NodeCaptureExportParams` 的 `captureRef` 和 `targetRef`。动作以录制引用对应的 `capture` 或 `file` 为目标，声明 `content.read`，Host 另行核对选定发布位置的 `workspace.modify` 授权。配置输出声明时保留这两项引用，处理器通过 `task.files.captureExport` 获得本次任务的已验证快照与暂存库路径。
+
+先调用 `open`，再从序号 `0` 逐次调用 `read`。`chunk` 包含 Base64 编码的换行分隔记录字节，单条记录可以跨多个块，一个块也可以包含多条记录。记录类型为 `NodeCaptureExportRecord`。重试可复用上一个序号。收到 `end` 后完成写入并关闭暂存文件，再返回 `true` 交由 Host 发布。出错或取消时由 Host 清理任务暂存文件。调用方从操作终态读取结果引用。 [SQLite 录制格式实现](./examples/reference-sqlite-log/main.ts)
+
 动作处理器通过 `task.streams.read(params)` 分页读取 Host 留存的原始事件。参数和返回值分别沿用生成的 `StreamReadParams` 与 `StreamReadResult`。插件需声明会话上的 `content.read`，Host 同时校验当前调用者授权以及父任务的会话和代次范围。
 
 ```ts

@@ -2695,6 +2695,7 @@ export type FileResourceRole =
   | "capturePeerSource"
   | "exportCsvTarget"
   | "exportJsonlTarget"
+  | { exportCaptureTarget: string }
   | "commandArchiveSource"
   | "commandArchiveTarget";
 

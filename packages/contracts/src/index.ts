@@ -32,6 +32,7 @@ export type * from "./generated/types.ts";
 export {
   validateCursor,
   validateJsonValue,
+  validateNodeCaptureExportRecord,
   validateNodePackageId,
   validateNodePackageIntegrity,
   validateNodePackageInstallation,

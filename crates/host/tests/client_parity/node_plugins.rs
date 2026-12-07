@@ -15,6 +15,8 @@ mod protocol_learning;
 
 #[path = "reference_calibration.rs"]
 mod reference_calibration;
+#[path = "reference_sqlite_log.rs"]
+mod reference_sqlite_log;
 
 #[path = "uart_gold.rs"]
 mod uart_gold;

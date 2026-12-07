@@ -10,6 +10,7 @@
 | 市场目录、签名安装与升级                | [市场软件验收及正式发行条件](#fut-07-software-acceptance)                                                 |
 | 签名终端、图表和自动化                  | [终端](#终端参考包验收) · [图表](#图表参考包后台采样) · [自动化](#自动化参考包后台应答)                   |
 | 六个 Host 软件场景、T06 与录制校验      | [Host 软件验收](#host-软件验收) · [独立录制格式](#独立录制格式)                                           |
+| CSV、JSONL 与 SQLite 结构化日志         | [结构化日志](#结构化日志log-03)                                                                           |
 | v1 冻结、安装升级和实机发行             | [M3 契约冻结](#m3-契约冻结) · [安装与发行验收](#安装与发行验收)                                           |
 
 记录候选提交、平台、运行环境、执行的命令、实际测试数及对应证据。用例未触发、跳过，或要求的收据缺失时，对应场景仍待验。原生交互、真实配对、模拟设备、物理线路和发行实装分别按实际覆盖登记。
@@ -920,6 +921,18 @@ node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <�
 发生器在录制、读者及签名解析任务就绪后启动。验收核对发生器、快速 Raw 读者、解析器、回放的字节与 SHA-256，以及派生页的全部偏移范围、慢读者过期和恢复。逐秒校验派生留存和读页占用、峰值与限额；读页排空后确认读页占用归零，历史峰值与留存样本仍可观测。Node 运行在独立私有 Host，并由实际 CLI 停止该 Host，再确认 Node 进程退出。组合 RSS 采集 Host、验收客户端及实际 Node owner，辅助进程另行取证。原始包、派生样本、逐秒控制及队列遥测、录制和退出证据随报告留存。
 
 Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`，以独立 network namespace、原 runner UID/GID 执行同一六场景。前后核对命名空间、仅未启用 lo、无 IP/双栈路由及父环境不变，并从外部上传原始证据。失败不回退联网；本地单元测试只验证接线。
+
+### 结构化日志（LOG-03）
+
+在串口工作台的录制工具中打开「回放」，选择已封存的录制和导出位置。CSV、JSONL 随应用提供。安装并启用独立签名的 SQLite 录制导出插件后，同一格式菜单提供 SQLite。先选格式再选其对应的目标文件，切换格式时保留各自选过的位置。停用插件后先确认 SQLite 选项与目标消失，再导出 CSV 或 JSONL。 [录制工具检查](../src/features/workbench/capture-tools.test.tsx)
+
+软件验收使用当前候选的固定 Node。将包含 `runtime/` 的目录设为 `SWB_NODE_RUNTIME_TEST_ROOT`，将当前 Rust 目标三元组设为 `SWB_SQLITE_LOG_TARGET`。macOS 同时将 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`。运行 `node scripts/ci-sqlite-log.mjs`。测试通过本机 Host 安装、确认执行信任并启用独立签名包，导出超过 1 MiB 的数据库。以独立 SQLite 连接执行 `integrity_check`，核对首末记录、超过 JavaScript 安全整数范围的来源序号、150 KB BLOB 和录制指纹。重复请求应返回同一回执，另一次请求写入已有目标应报冲突且保留原文件。成功后私有暂存目录应为空。四个目标的 `sqlite-log-host-<target>-attempt-<n>` 收据带候选、运行时和包摘要。 [可复现实验](../scripts/ci-sqlite-log.mjs) · [数据批次回归](../scripts/sqlite-log-export.test.mjs)
+
+里程碑工作流使用 `sqlite_log_e2e` 开启上述定向验收。实机取证使用经允许的已知串口字节。保留发送和接收样本、原录制指纹、导出回执及独立 SQLite 查询结果，核对原始字节与录制坐标。市场分发和正式签名安装使用各自的发行候选。
+
+候选 `e3a424cd` 在 Windows x64、Ubuntu x64、macOS arm64 和 macOS Intel 通过软件验收。四份签名 Host 收据均记录 1,200 条、超过 1 MiB 的数据库、64 位源序号、幂等回执、拒绝覆盖及暂存清理。第二次尝试定向复跑 Ubuntu 原生崩溃恢复及 macOS Intel 的 Rust 作业，四目标原生桌面及最终质量门禁通过。 [最终门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16030123965) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16030945541) · [macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16030390070) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16035177467)
+
+Windows x64 候选 `e3a424cd` 在 COM5 短接回环（115200 8N1，无流控）持续收发 120.316 秒，每个方向 788,480 字节，封存 4,015 条记录。独立签名包将实录导出为 4,755,456 字节的 SQLite。独立只读连接通过 `integrity_check`，按录制顺序核对双向字节摘要、字节范围、首末事件、写入意图和终态回执。按同一请求重放得到原回执。封存副本按源文件 SHA-256 核实，导出指纹与该副本一致。SQLite 收据 SHA-256 为 `03b14a03eec81d126885c730256d62d9458c76c661679e65d1b98d33b8a08091`，本机原件在 `.cache/log03-com5-e3a424cd/`。 [实机证据索引](https://github.com/YanChao001/serial-workbench/pull/236)
 
 ### 原始字节日志（LOG-01）
 

@@ -41,6 +41,14 @@ export function prepareCalibrationFixture(output) {
   });
 }
 
+export function prepareSqliteLogFixture(output) {
+  return signMarketFixture(output, {
+    signer: "sign_market_sqlite_log",
+    entry: "reference-sqlite-log/main.ts",
+    archiveName: "sqlite-log-market.zip",
+  });
+}
+
 async function signMarketFixture(
   output,
   { signer, entry, archiveName, withStager },

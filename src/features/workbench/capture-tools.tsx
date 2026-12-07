@@ -2,19 +2,20 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { defaults } from "@serial-workbench/contracts";
 import type {
+  ActionSpec,
   CaptureMode,
   CaptureStorageLimits,
   CaptureStartParams,
   FileMetadata,
   CaptureVerifyParams,
   CaptureWriteMode,
+  NodeCaptureExportParams,
   Operation,
   OverflowPolicy,
   RecoverPrefixParams,
   ReplayMode,
   ReplayOpenParams,
   Target,
-  TextExportFormat,
   TextExportParams,
 } from "@serial-workbench/contracts";
 import type { FileResourceRole, SelectedFileResource } from "@/lib/tauri";
@@ -58,6 +59,7 @@ export type CaptureToolsLabels = Record<
   | "selectTarget"
   | "selectCsvTarget"
   | "selectJsonlTarget"
+  | "selectExportTarget"
   | "selectCapture"
   | "writeMode"
   | "createNew"
@@ -137,6 +139,12 @@ export type CaptureToolsProps = {
   onVerify?: Action<CaptureVerifyParams>;
   onRecover?: Action<RecoverPrefixParams>;
   onExport?: Action<TextExportParams>;
+  catalog?: readonly ActionSpec[];
+  onPluginExport?: (
+    actionId: string,
+    params: NodeCaptureExportParams,
+    signal?: AbortSignal,
+  ) => Promise<Operation>;
   onReplay?: Action<ReplayOpenParams>;
   onSaveDraft?: (
     draft: CaptureToolsDraft,
@@ -215,6 +223,8 @@ function CaptureToolsForm({
   onVerify,
   onRecover,
   onExport,
+  catalog,
+  onPluginExport,
   onReplay,
   onSaveDraft,
   watchActions,
@@ -231,9 +241,9 @@ function CaptureToolsForm({
   const rulesId = useId();
   const [target, setTarget] = useState<SelectedFileResource>();
   const [exportTargets, setExportTargets] = useState<
-    Partial<Record<TextExportFormat, SelectedFileResource>>
-  >({});
-  const [exportFormat, setExportFormat] = useState<TextExportFormat>("jsonl");
+    ReadonlyMap<string, SelectedFileResource>
+  >(() => new Map());
+  const [requestedFormat, setExportFormat] = useState("jsonl");
   const [metadataResult, setMetadataResult] = useState<{
     target: SelectedFileResource;
     read: typeof readMetadata;
@@ -398,9 +408,42 @@ function CaptureToolsForm({
         : undefined,
     [target, report, recoveryUsed],
   );
-  const exportTarget = exportTargets[exportFormat];
-  const selectExportTarget =
-    exportFormat === "csv" ? labels.selectCsvTarget : labels.selectJsonlTarget;
+  const pluginExportAvailable = Boolean(onPluginExport);
+  const exporters = useMemo(
+    () =>
+      pluginExportAvailable
+        ? (catalog ?? []).flatMap((spec) => {
+            const extension = spec.outputSchema["x-swb-capture-export"];
+            if (
+              spec.kind !== "action" ||
+              typeof extension !== "string" ||
+              !/^[a-z0-9]{1,16}$/.test(extension) ||
+              !spec.targetKinds.includes(source?.reference.kind ?? "file")
+            )
+              return [];
+            return [{ actionId: spec.actionId, extension }];
+          })
+        : [],
+    [catalog, pluginExportAvailable, source?.reference.kind],
+  );
+  const exporter = exporters.find(
+    ({ actionId }) => requestedFormat === `plugin:${actionId}`,
+  );
+  const exportFormat = exporter
+    ? requestedFormat
+    : requestedFormat === "csv"
+      ? "csv"
+      : "jsonl";
+  const exportActionId = exporter?.actionId ?? "capture.export";
+  const exportTarget = exportTargets.get(exportFormat);
+  const exportPicker = exporter
+    ? {
+        role: { exportCaptureTarget: exporter.extension },
+        label: labels.selectExportTarget,
+      }
+    : exportFormat === "csv"
+      ? { role: "exportCsvTarget" as const, label: labels.selectCsvTarget }
+      : { role: "exportJsonlTarget" as const, label: labels.selectJsonlTarget };
   const exportParams = useMemo<TextExportParams | undefined>(
     () =>
       source && exportTarget
@@ -452,7 +495,7 @@ function CaptureToolsForm({
       });
     if (exportParams)
       values.push({
-        actionId: "capture.export",
+        actionId: exportActionId,
         target: refTarget(exportParams.captureRef),
         params: exportParams,
       });
@@ -463,7 +506,14 @@ function CaptureToolsForm({
         params: replayParams,
       });
     return values;
-  }, [startParams, verifyParams, recoverParams, exportParams, replayParams]);
+  }, [
+    startParams,
+    verifyParams,
+    recoverParams,
+    exportParams,
+    exportActionId,
+    replayParams,
+  ]);
   const allowed = useToolActionAvailability(inputs, watchActions);
   const canAct = (actionId: string) =>
     !locked && allowed(inputs.find((input) => input.actionId === actionId));
@@ -611,7 +661,7 @@ function CaptureToolsForm({
               />
               <label>
                 <span>{labels.exportFormat}</span>
-                <OptionsSelect<TextExportFormat>
+                <OptionsSelect<string>
                   label={labels.exportFormat}
                   value={exportFormat}
                   disabled={locked}
@@ -619,6 +669,21 @@ function CaptureToolsForm({
                   options={[
                     { value: "jsonl", label: "JSONL" },
                     { value: "csv", label: "CSV" },
+                    ...exporters.map(({ actionId, extension }) => {
+                      const name =
+                        extension === "sqlite"
+                          ? "SQLite"
+                          : extension.toUpperCase();
+                      const duplicate = exporters.some(
+                        (other) =>
+                          other.actionId !== actionId &&
+                          other.extension === extension,
+                      );
+                      return {
+                        value: `plugin:${actionId}`,
+                        label: duplicate ? `${name} · ${actionId}` : name,
+                      };
+                    }),
                   ]}
                 />
               </label>
@@ -631,7 +696,7 @@ function CaptureToolsForm({
               />
               <CaptureFileField
                 label={labels.destinationFile}
-                actionLabel={selectExportTarget}
+                actionLabel={exportPicker.label}
                 file={exportTarget}
                 busy={action.busy}
                 onChoose={
@@ -639,16 +704,13 @@ function CaptureToolsForm({
                   (() =>
                     void action.run(async (signal) => {
                       const selected = await pickFile(
-                        exportFormat === "csv"
-                          ? "exportCsvTarget"
-                          : "exportJsonlTarget",
+                        exportPicker.role,
                         signal,
                       );
                       if (!signal.aborted && selected)
-                        setExportTargets((targets) => ({
-                          ...targets,
-                          [exportFormat]: selected,
-                        }));
+                        setExportTargets((targets) =>
+                          new Map(targets).set(exportFormat, selected),
+                        );
                     }))
                 }
               />
@@ -705,18 +767,21 @@ function CaptureToolsForm({
                   size="sm"
                   variant="outline"
                   disabled={
-                    !exportParams || !onExport || !canAct("capture.export")
+                    !exportParams ||
+                    !(exporter ? onPluginExport : onExport) ||
+                    !canAct(exportActionId)
                   }
                   onClick={() =>
                     void action.run(async (signal) => {
-                      if (
-                        !exportParams ||
-                        !onExport ||
-                        !canAct("capture.export")
-                      )
-                        return;
-                      const operation = await onExport(exportParams, signal);
-                      if (!signal.aborted) setResult(operation);
+                      if (!exportParams || !canAct(exportActionId)) return;
+                      const operation = exporter
+                        ? await onPluginExport?.(
+                            exporter.actionId,
+                            exportParams,
+                            signal,
+                          )
+                        : await onExport?.(exportParams, signal);
+                      if (!signal.aborted && operation) setResult(operation);
                     })
                   }
                 >

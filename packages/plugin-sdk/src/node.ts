@@ -1,6 +1,8 @@
 import type {
   Call,
   ChildCall,
+  NodeCaptureExportRequest,
+  NodeCaptureExportResult,
   NodeContributionSelection,
   NodePackagePath,
   NodeProtocolFileRequest,
@@ -25,6 +27,11 @@ export type {
   LeaseAcquireParams,
   LeaseReleaseParams,
   LeaseRenewParams,
+  NodeCaptureExportParams,
+  NodeCaptureExportRecord,
+  NodeCaptureExportRequest,
+  NodeCaptureExportResult,
+  NodeCaptureExportSource,
   NodeContributionSelection,
   NodePackagePath,
   NodeProtocolFileRequest,
@@ -77,6 +84,10 @@ export interface TaskOperations {
 export interface TaskFiles {
   /** 操作本次任务预先绑定的文件。仅对提供文件协议能力的受信贡献开放。 */
   protocol(request: NodeProtocolFileRequest): Promise<NodeProtocolFileResult>;
+  /** Opens the capture snapshot and reads bounded chunks for the current export action. */
+  captureExport(
+    request: NodeCaptureExportRequest,
+  ): Promise<NodeCaptureExportResult>;
 }
 
 type SessionEvent<Kind extends RawEvent["kind"]> = Extract<

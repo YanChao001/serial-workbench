@@ -109,6 +109,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 | `file_transfer_e2e=true`   | `file-transfer-host-*` 及原生桌面收据。 [文件协议](./acceptance.md#kermit-短包单文件收发xfer-02) · [传后校验](./acceptance.md#kermit-单次重传xfer-05)           |
 | `desktop_chart=true`       | 四目标系统保存收据，以及 MATLAB Vehicle Network Toolbox 对本轮 Ubuntu 桌面和 MCP 导出的读回结果。 [图表导出](./acceptance.md#mdf4-专业导出viz-13)               |
 | `device_files_e2e=true`    | `device-files-host-*` 及原生桌面收据。 [设备文件](./acceptance.md#micropython-设备文件真实配对xfer-06)                                                          |
+| `sqlite_log_e2e=true`      | 四目标 `sqlite-log-host-*` 收据。 [结构化日志](./acceptance.md#结构化日志log-03)                                                                                |
 | `device_tls_e2e=true`      | 系统身份 Host 收据和四目标原生 WSS 收据。 [系统身份](./acceptance.md#系统身份回环net-08sec-05)                                                                  |
 | `wayland_e2e=true`         | 附加 KDE Wayland GlobalShortcuts v1/v2 验收。 [桌面全局发送](./acceptance.md#桌面全局发送热键)                                                                  |
 
