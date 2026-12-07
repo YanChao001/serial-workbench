@@ -1,0 +1,276 @@
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { cpus, release } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { chromium, expect } from "@playwright/test";
+import { processMemory } from "./paired-browser-process-memory.mjs";
+
+const [output] = process.argv.slice(2);
+assert.ok(output, "Benchmark evidence directory is required");
+const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const messages = input[Symbol.asyncIterator]();
+const reply = (stage, fields = {}) =>
+  process.stdout.write(JSON.stringify({ stage, ...fields }) + "\n");
+const format = new Intl.NumberFormat("en-US");
+const viewport = { width: 1240, height: 760 };
+const fields = ["voltage", "current", "temperature", "position"];
+
+async function receive(kind) {
+  const next = await messages.next();
+  assert.ok(!next.done, "Host exited before " + kind);
+  const frame = JSON.parse(next.value);
+  assert.equal(frame.kind, kind);
+  return frame;
+}
+
+const fixture = await receive("pair");
+assert.match(fixture.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+assert.equal(fixture.width, 8);
+const browser = await chromium.launch({ headless: true });
+const rss = [];
+let sampler;
+let pending;
+let sampleError;
+let stage = "pair the production workbench";
+try {
+  const cdp = await browser.newBrowserCDPSession();
+  const started = performance.now();
+  const sample = () => {
+    if (pending) return;
+    pending = processMemory(cdp, started)
+      .then((value) => rss.push(value))
+      .catch((error) => {
+        sampleError ??= error;
+      })
+      .finally(() => {
+        pending = undefined;
+      });
+  };
+  sample();
+  sampler = setInterval(sample, 2000);
+
+  const page = await browser.newPage({ locale: "en-US", viewport });
+  page.setDefaultTimeout(15_000);
+  assert.ok((await page.goto(fixture.url))?.ok());
+  const pairing = page.getByLabel(/^(Pairing code|配对码)$/);
+  await pairing.fill(fixture.pairingCode);
+  await page.getByRole("button", { name: /^(Connect|连接)$/ }).click();
+  await expect(pairing).toHaveCount(0, { timeout: 25_000 });
+
+  stage = "attach to the opened TCP session";
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  const activity = page.getByRole("dialog", { name: "Activity" });
+  await activity
+    .getByRole("button", { name: "Locate " + fixture.operationId, exact: true })
+    .click({ timeout: 20_000 });
+  await expect(activity).toBeHidden();
+  const log = page.getByRole("log", { name: "Receive", exact: true });
+  await expect(log).toBeVisible();
+  reply("live-ready");
+  await expect(log.getByText("SWBtrace", { exact: true })).toBeVisible();
+
+  stage = "verify the source anchor through the signed framing action";
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Protocol framing" }).click();
+  const tool = page.getByRole("dialog", { name: "Protocol framing" });
+  await tool
+    .getByRole("textbox", { name: "Frame length (bytes)", exact: true })
+    .fill(String(fixture.width));
+  await tool.getByRole("button", { name: "Scan frames", exact: true }).click();
+  await expect(
+    tool.getByRole("region", { name: "Frame results" }),
+  ).toContainText("53 57 42 74 72 61 63 65");
+  await tool.getByRole("textbox", { name: "Field definition" }).fill(
+    JSON.stringify({
+      version: "1",
+      byteLength: fixture.width,
+      fields: fields.map((id, channel) => ({
+        id,
+        kind: "integer",
+        byteOffset: channel * 2,
+        width: 2,
+        order: "big",
+      })),
+    }),
+  );
+  await tool.getByText("Live field chart", { exact: true }).click();
+  const chart = tool
+    .locator("details")
+    .filter({
+      has: page.getByText("Live field chart", { exact: true }),
+    })
+    .last();
+  for (const name of fields) {
+    await chart.getByRole("checkbox", { name, exact: true }).check();
+  }
+  await chart
+    .getByRole("button", { name: "Start sampling", exact: true })
+    .click();
+  const status = chart.getByRole("status");
+  const expectCount = (points) =>
+    expect(status).toHaveText(
+      format.format(Math.min(fixture.capacity, points)) +
+        " retained / " +
+        format.format(points) +
+        " sampled",
+      { timeout: 38_000 },
+    );
+  await expectCount(1);
+  for (const field of fields) {
+    await expect(
+      chart.getByRole("img", { name: "Live trace for " + field }),
+    ).toBeVisible();
+  }
+
+  async function currentOrigin(points) {
+    const start = (points - 1) * fixture.width;
+    const end = points * fixture.width;
+    const match = new RegExp(
+      "^Events \\[(\\d+), (\\d+)\\) · Bytes \\[" + start + ", " + end + "\\)$",
+    );
+    const locate = chart.getByText(match);
+    await expect(locate).toBeVisible();
+    const [text, first, after] = (await locate.textContent()).match(match);
+    return { first, after, start: String(start), end: String(end), text };
+  }
+
+  stage = "measure the four plotted channels while the recorder is active";
+  const profiler =
+    process.env.SWB_LIVE_CHART_PROFILE === "1"
+      ? await page.context().newCDPSession(page)
+      : undefined;
+  if (profiler) {
+    await profiler.send("Profiler.enable");
+    await profiler.send("Profiler.start");
+  }
+  await chart.evaluate((element) => {
+    const started = performance.now();
+    const callbacks = [];
+    const countUpdates = [];
+    const pathUpdates = [];
+    let handle;
+    function mark(time) {
+      callbacks.push(time - started);
+      handle = requestAnimationFrame(mark);
+    }
+    const counts = new MutationObserver(() => {
+      countUpdates.push(performance.now() - started);
+    });
+    counts.observe(element.querySelector("[role=status]"), {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    const paths = new MutationObserver(() => {
+      pathUpdates.push(performance.now() - started);
+    });
+    paths.observe(element, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["d"],
+    });
+    handle = requestAnimationFrame(mark);
+    Object.defineProperty(window, "readLiveFieldChartTiming", {
+      configurable: true,
+      value: () => {
+        cancelAnimationFrame(handle);
+        counts.disconnect();
+        paths.disconnect();
+        return {
+          elapsedMs: performance.now() - started,
+          callbacks,
+          countUpdates,
+          pathUpdates,
+        };
+      },
+    });
+  });
+  reply("sampling");
+  await expectCount(fixture.points);
+  const initialOrigin = await currentOrigin(fixture.points);
+  const timing = await page.evaluate(() => window.readLiveFieldChartTiming());
+  assert.ok(timing.callbacks.length > 1 && timing.pathUpdates.length > 1);
+  assert.ok(timing.countUpdates.length > 1);
+  if (profiler) {
+    const { profile } = await profiler.send("Profiler.stop");
+    await writeFile(
+      join(output, "renderer.cpuprofile"),
+      JSON.stringify(profile),
+      {
+        flag: "wx",
+      },
+    );
+    await profiler.detach();
+  }
+  await chart.getByRole("button", { name: "Pause chart follow" }).click();
+  const { text: initialText, ...initialSource } = initialOrigin;
+  reply("paused", { origin: initialSource });
+
+  stage = "append more samples with the visible window held";
+  const total = fixture.points + fixture.tail;
+  await expectCount(total);
+  await expect(chart.getByText(initialText, { exact: true })).toBeVisible();
+  await chart.getByRole("button", { name: "Resume chart follow" }).click();
+  const { text: finalText, ...finalSource } = await currentOrigin(total);
+  const index = (total - 1) % 65536;
+  const values = [
+    index,
+    65535 - index,
+    (index * 7) % 65536,
+    (index * 31) % 65536,
+  ];
+  for (const [column, field] of fields.entries()) {
+    const caption = chart.locator("figcaption").filter({ hasText: field });
+    await expect(
+      caption.getByText(format.format(values[column]), { exact: true }),
+    ).toBeVisible();
+  }
+  reply("resumed", { origin: finalSource });
+  await chart.screenshot({ path: join(output, "live-chart.png") });
+
+  stage = "release sampling and write the benchmark receipt";
+  await receive("finish");
+  await chart.getByRole("button", { name: "Stop sampling" }).click();
+  await expect(chart.getByText(finalText, { exact: true })).toHaveCount(0);
+  await expect(chart.getByRole("img")).toHaveCount(0);
+  sample();
+  clearInterval(sampler);
+  await pending;
+  if (sampleError) throw sampleError;
+  assert.ok(rss.length > 1);
+  await writeFile(
+    join(output, "browser-receipt.json"),
+    JSON.stringify(
+      {
+        browser: browser.version(),
+        platform: process.platform,
+        arch: process.arch,
+        kernel: release(),
+        cpu: cpus()[0]?.model,
+        viewport,
+        fields,
+        retained: Math.min(fixture.capacity, total),
+        total,
+        values,
+        initialSource,
+        finalSource,
+        timing,
+        rss,
+      },
+      null,
+      2,
+    ) + "\n",
+    { flag: "wx" },
+  );
+  reply("closed");
+} catch (error) {
+  console.error("Live chart benchmark failed during " + stage);
+  throw error;
+} finally {
+  clearInterval(sampler);
+  input.close();
+  await browser.close();
+}

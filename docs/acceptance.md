@@ -2492,3 +2492,17 @@ Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑�
 Windows x64 无头 Chromium 用 `pnpm test:ui e2e/browser/live-field-chart.spec.ts e2e/browser/replay-range-chart.spec.ts e2e/browser/framing-tool.spec.ts --grep 'live field chart rolls|recording range decodes|structured field table follows' --workers=1`。实时测试经 168 个夹具 Raw 数据页将 1,000,000 个固定帧送入真实 Worker 和浏览器图表，核对双通道、跨事件帧、滚动淘汰、暂停与恢复、精确来源和撤权清除。另用 `cargo test --locked -p serial-workbench-host --test stream_budget host_raw_read_credit_and_close_use_real_dispatch_and_writer -- --test-threads=1` 核对真实 Host 的 Raw 读页、预算与资源释放。
 
 Windows x64（Intel Core 7 250H，Chromium 156.0.8078.4）在 940 × 680 下记录首次采样至末帧来源显示期间的浏览器 `requestAnimationFrame` 间隔。共 103 个采样间隔，中位数 50.0 ms，P95 66.7 ms，最长 66.7 ms。原始计时见 `.cache/live-field-chart/browser-candidate/live-field-chart-live-fiel-50e62-r-an-independent-Raw-reader-chromium/live-chart-timing.json`，SHA-256 为 `750b152f8240577f1cfbc3819961ae8dc9ecade69bc2908e8798affca3ae7339`。同一无头场景在 550 × 560 下验证图表改为单列、无横向溢出并可通过键盘移动游标。真实 Host 组合负载下的帧时间、全进程 RSS、适用平台与发行仍需取证，当前帧间隔未达到 T06 的 60 FPS 目标。 [交付 PR #261](https://github.com/YanChao001/serial-workbench/pull/261)
+
+配对专项使用独立 Host profile、已验证的固定 Node、随包签名 TCP 和分帧插件。先准备 [固定 Node](#签名运行时与-sdk)并运行 `pnpm build:web`，将 `SWB_LIVE_CHART_OUTPUT` 设为新的绝对证据目录，再运行下列命令。
+
+```sh
+cargo test --locked -p serial-workbench-host --test capture_api_host paired_live_field_chart_records_four_million_points_with_raw_provenance -- --ignored --nocapture --test-threads=1
+```
+
+独立 TCP 回环对端按每 16 毫秒至多 16 KiB 输入 8 字节固定帧。四通道同屏显示，目标为每通道 1,000,000 点，再追加 32,768 点验证暂停、恢复和滚动上限。可把 `SWB_LIVE_CHART_PILOT` 设为 32,768 到 999,999 的整数先验证链路。加设 `SWB_LIVE_CHART_PROFILE=1` 可另收集渲染进程 CPU profile，帧时间基线关闭该采样。录制期间采样 Host 与 Node 运行时资源、无头 Chromium 进程 RSS、实际图表路径更新和浏览器动画回调。独立 Raw 连接验证全部输入的 SHA-256、连续字节和两个游标的事件与字节区间。收据分别保留在 `host-receipt.json` 和 `browser-receipt.json`，另附同一运行的图表截图。
+
+Windows x64（Intel(R) Core(TM) 7 250H，Chromium 156.0.8078.4）在 `b83b4356` 基线完成 8,262,144 字节的 506 个真实 RX 事件。计时时段录制已写水位从 1 增至 490，最终封存验证 506 个事件。浏览器动画回调间隔中位数 16.7 ms、P95 83.4 ms。采样计数与实际折线更新同批发生，观察到的 45 个更新间隔 P95 为 475 ms。基线收据目录为 `.cache/live-chart-benchmark/full-20261208-015717/`，Host 与 Chromium 收据 SHA-256 分别为 `249992043e307f0cded3994bc3313862209da35bee1084642a09b95a9893f6eb` 和 `3ca4e64d028800c94bad6263d1fd50c50f228fa9e532b6622e943d6f0e7f5c5a`。
+
+CPU 采样将主要开销定位到工作台共享的 Base64 字节解码。改用连续写入预分配字节数组后，以同负载复测。动画回调间隔 P95 为 33.2 ms，折线更新间隔 P95 为 332.1 ms。采样期 Host 集成进程、固定 Node 进程和 Chromium 进程合计工作集的各自最大观测值分别为 91.7、61.9 和 768.4 MiB。原始 RX 摘要和两个游标区间与基线一致，末帧原始字节范围为 `[8262136, 8262144)`。复测收据目录为 `.cache/live-chart-benchmark/optimized-20261208-020133/`，Host 与 Chromium 收据 SHA-256 分别为 `4f7155df09620f5cc0dfd057972f15f7a197ae2c95b3423da966a8b09a118386` 和 `3ed84eb3b0f95032707df5a3ff4fee557d27740b3554ab5d8b9b358ad93f64d4`。
+
+同负载第二次复测的动画回调间隔 P95 为 16.8 ms，折线更新间隔 P95 为 272.8 ms，源摘要、录制完整性和游标区间一致。收据目录为 `.cache/live-chart-benchmark/confirmation-20261208-020234/`，Host 与 Chromium 收据 SHA-256 分别为 `2fbee2fcd8fd52bd99392dfa72f5a38cf53ce41789c6085bdb4cd6256dc35410` 和 `536831eda526fbd483b8dee39f992935de8f0a492521b158348e2ac11a4316ae`。两个优化样本的折线更新间隔仍高于 60 FPS 对应的 16.7 ms。待分段测量更新延迟，并在适用平台补齐真实绘制和发行验收。

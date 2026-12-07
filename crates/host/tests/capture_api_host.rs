@@ -15,6 +15,8 @@ use tokio::sync::oneshot;
 mod experiment_browser;
 #[path = "support/hold_send_browser.rs"]
 mod hold_send_browser;
+#[path = "support/live_chart_workload.rs"]
+mod live_chart_workload;
 #[path = "support/mapped_capture_browser.rs"]
 mod mapped_capture_browser;
 #[path = "support/million_row_workload.rs"]

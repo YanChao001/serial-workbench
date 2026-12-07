@@ -1,0 +1,347 @@
+use super::*;
+use crate::{
+    mapped_capture_browser::{bundled_tcp_device, host_with_bundled_runtime},
+    million_row_workload::{Browser, metrics},
+};
+use std::{
+    net::Ipv4Addr,
+    path::{Path, PathBuf},
+    time::Instant,
+};
+use tokio::{
+    io::AsyncWriteExt,
+    net::{TcpListener, TcpStream},
+    time::{sleep, timeout},
+};
+
+const WIDTH: usize = 8;
+const BYTES_PER_TICK: usize = 16 * 1024;
+const TICK: Duration = Duration::from_millis(16);
+const CAPACITY: usize = 1_000_000;
+const TAIL: usize = 32_768;
+const WAIT: Duration = Duration::from_secs(45);
+const SEED: &[u8; WIDTH] = b"SWBtrace";
+
+#[tokio::test]
+#[ignore = "Requires built web assets, Chromium and SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn paired_live_field_chart_records_four_million_points_with_raw_provenance() {
+    let output = PathBuf::from(
+        std::env::var_os("SWB_LIVE_CHART_OUTPUT").expect("New live chart evidence directory"),
+    );
+    assert!(output.is_absolute());
+    std::fs::create_dir_all(&output).unwrap();
+    let frames = std::env::var("SWB_LIVE_CHART_PILOT")
+        .map(|value| {
+            let parsed = value.parse::<usize>().unwrap();
+            assert!((32_768..CAPACITY).contains(&parsed));
+            parsed
+        })
+        .unwrap_or(CAPACITY);
+    let host = host_with_bundled_runtime().await;
+    use futures_util::FutureExt;
+    let result = std::panic::AssertUnwindSafe(run(&host, &output, frames))
+        .catch_unwind()
+        .await;
+    host.finish().await;
+    if let Err(failure) = result {
+        std::panic::resume_unwind(failure);
+    }
+}
+
+async fn run(host: &Fixture, output: &Path, frames: usize) {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let assets = repository
+        .join("dist-web")
+        .canonicalize()
+        .expect("Build dist-web");
+    let settings = serial_workbench_host::settings::SettingsService::new(host.store.clone());
+    let current = settings.read().unwrap();
+    settings
+        .save(
+            current.revision,
+            SharedSettings {
+                language: Language::En,
+                ..current.value
+            },
+        )
+        .unwrap();
+
+    let device = bundled_tcp_device(host).await;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let opened = host
+        .action(
+            &host.user,
+            "device.open",
+            host.target("device", device.device_id.as_str()),
+            json!({"configuration":SerialConfiguration::default(),
+                "transportParams":{"host":"127.0.0.1","port":port,"role":"client"}}),
+        )
+        .await;
+    let Some(ActionResult::Opened(session)) = &opened.result else {
+        panic!("Signed TCP receiver did not open: {:?}", opened.error)
+    };
+    let target = Target {
+        session_id: Some(session.session_id.clone()),
+        session_epoch: Some(session.session_epoch),
+        ..host.target("session", session.session_id.as_str())
+    };
+    let (mut peer, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
+    drop(listener);
+    peer.set_nodelay(true).unwrap();
+
+    let RpcResult::BrowserAccess(BrowserAccessResult {
+        browser_access: BrowserAccessState::Pairing { entry, .. },
+    }) = success(
+        host.control
+            .request(RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+                assets_dir: assets.to_str().unwrap().into(),
+                mode: BrowserAccessMode::Operate,
+            }))
+            .await
+            .unwrap(),
+    )
+    else {
+        panic!("Expected local browser pairing");
+    };
+    host.auth
+        .authorize(
+            &host.operator,
+            AuthorizeParams {
+                client_id: entry.client_id.clone(),
+                permissions: vec![
+                    "metadata.read".into(),
+                    "content.read".into(),
+                    "workspace.modify".into(),
+                ],
+                targets: vec![host.host()],
+                expires_at: None,
+            },
+        )
+        .unwrap();
+    let destination = host.register("live-chart.swbc").await;
+    let (recording, capture) = host.start(&host.user, &target, &destination).await;
+    let mut browser = Browser::start(&repository, "paired-browser-live-chart.mjs", output);
+    browser
+        .send(json!({
+            "kind":"pair", "url":entry.url, "pairingCode":entry.pairing_code,
+            "operationId":opened.operation_id, "points":frames, "tail":TAIL,
+            "width":WIDTH, "capacity":CAPACITY,
+        }))
+        .await;
+    browser.receive("live-ready", WAIT).await;
+    peer.write_all(SEED).await.unwrap();
+    browser.receive("sampling", WAIT).await;
+
+    let clock = Instant::now();
+    let before = metrics(host).await;
+    let initial_write = send_frames(&mut peer, 1, frames);
+    let initial_chart = browser.receive("paused", WAIT);
+    let (write_ms, paused, filling) = observe(host, &capture, clock, async {
+        let (write_ms, paused) = tokio::join!(initial_write, initial_chart);
+        (write_ms, paused)
+    })
+    .await;
+    let tail_write = send_frames(&mut peer, frames, frames + TAIL);
+    let tail_chart = browser.receive("resumed", WAIT);
+    let (tail_ms, resumed, rolling) = observe(host, &capture, clock, async {
+        let (tail_ms, resumed) = tokio::join!(tail_write, tail_chart);
+        (tail_ms, resumed)
+    })
+    .await;
+    let after = metrics(host).await;
+    if frames == CAPACITY {
+        let start = filling
+            .first()
+            .expect("Expected the first recording sample");
+        let end = filling.last().expect("Expected the last recording sample");
+        assert!(
+            written(end) > written(start),
+            "No recorded progress during chart sampling"
+        );
+    }
+
+    let (events, bytes_sha256, origins) = verify_raw(host, &target, frames).await;
+    assert_eq!(paused["origin"], origins[0]);
+    assert_eq!(resumed["origin"], origins[1]);
+    host.wait_written(&capture, events).await;
+    let sealed = host.stop_capture(&recording, &capture).await;
+    assert_eq!(sealed.summary.state, CaptureState::Complete);
+    assert!(sealed.summary.source_continuous && sealed.summary.container_complete);
+    assert!(sealed.summary.watermarks.verified.get() >= events);
+    browser.send(json!({"kind":"finish"})).await;
+    browser.receive("closed", WAIT).await;
+    assert!(
+        timeout(WAIT, browser.child.wait())
+            .await
+            .unwrap()
+            .unwrap()
+            .success()
+    );
+
+    let receipt = json!({
+        "platform":std::env::consts::OS, "architecture":std::env::consts::ARCH,
+        "transport":"signed TCP client with independent loopback peer",
+        "channels":4, "sampleBytes":WIDTH, "bytesPerTick":BYTES_PER_TICK, "tickMs":TICK.as_millis() as u64,
+        "initialFrames":frames, "additionalFrames":TAIL, "initialProducerMs":write_ms, "tailProducerMs":tail_ms,
+        "rawEvents":events, "rawBytes":(frames + TAIL) * WIDTH, "rawSha256":bytes_sha256, "origins":origins,
+        "recording":sealed, "metricsBefore":before, "metricsAfter":after,
+        "metricsWhileFilling":filling, "metricsWhileRolling":rolling,
+    });
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output.join("host-receipt.json"))
+        .and_then(|file| {
+            serde_json::to_writer_pretty(file, &receipt).map_err(std::io::Error::other)
+        })
+        .unwrap();
+    eprintln!(
+        "live chart: {} real Host frames across four channels recorded and verified",
+        frames + TAIL
+    );
+}
+
+fn frame(ordinal: usize) -> [u8; WIDTH] {
+    if ordinal == 0 {
+        return *SEED;
+    }
+    let sample = ordinal as u16;
+    let [a, b] = sample.to_be_bytes();
+    let [c, d] = (u16::MAX - sample).to_be_bytes();
+    let [e, f] = sample.wrapping_mul(7).to_be_bytes();
+    let [g, h] = sample.wrapping_mul(31).to_be_bytes();
+    [a, b, c, d, e, f, g, h]
+}
+
+async fn send_frames(peer: &mut TcpStream, first: usize, after: usize) -> u64 {
+    let started = Instant::now();
+    timeout(WAIT, async {
+        let frames_per_tick = BYTES_PER_TICK / WIDTH;
+        let mut payload = Vec::with_capacity(BYTES_PER_TICK);
+        for start in (first..after).step_by(frames_per_tick) {
+            let ready = Instant::now();
+            payload.clear();
+            for ordinal in start..(start + frames_per_tick).min(after) {
+                payload.extend_from_slice(&frame(ordinal));
+            }
+            peer.write_all(&payload).await.unwrap();
+            sleep(TICK.saturating_sub(ready.elapsed())).await;
+        }
+    })
+    .await
+    .expect("Loopback producer did not finish");
+    started.elapsed().as_millis() as u64
+}
+
+fn written(sample: &Value) -> u64 {
+    sample["recording"]["written"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+async fn observe(
+    host: &Fixture,
+    capture: &ObjectRef,
+    clock: Instant,
+    job: impl std::future::Future<Output = (u64, Value)>,
+) -> (u64, Value, Vec<Value>) {
+    tokio::pin!(job);
+    let mut samples = Vec::new();
+    let mut timer = tokio::time::interval(Duration::from_secs(1));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            (time, result) = &mut job => return (time, result, samples),
+            _ = timer.tick() => {
+                let snapshot = metrics(host).await;
+                let request = host.query(
+                    &host.user, "capture.status", host.reference_target(capture),
+                    json!({"captureRef":capture}),
+                );
+                let RpcResult::Query(QueryResult::CaptureStatus(current)) =
+                    success(host.user.request(RpcRequest::Query(request)).await.unwrap())
+                else {
+                    panic!("Expected live recording watermarks");
+                };
+                assert_eq!(current.summary.state, CaptureState::Recording);
+                samples.push(json!({
+                    "elapsedMs":clock.elapsed().as_millis() as u64,
+                    "snapshot":snapshot,
+                    "recording":current.summary.watermarks
+                }));
+            }
+        }
+    }
+}
+
+async fn verify_raw(host: &Fixture, target: &Target, frames: usize) -> (u64, String, [Value; 2]) {
+    let raw = host.user.connect_raw().await.unwrap();
+    let mut seq = 1;
+    let mut seen = 0;
+    let mut total = 0;
+    let mut digest = sha2::Sha256::new();
+    let mut positions = [
+        ((frames - 1) * WIDTH, None, None),
+        ((frames + TAIL - 1) * WIDTH, None, None),
+    ];
+    let expected = (frames + TAIL) * WIDTH;
+    while total < expected {
+        let request = host.query(
+            &host.user,
+            "stream.read",
+            target.clone(),
+            json!({"sessionId":target.session_id,"sessionEpoch":target.session_epoch,
+                "startEventSeq":seq.to_string(),"maxEvents":"100","maxBytes":"262144"}),
+        );
+        let RpcResult::Query(QueryResult::StreamRead(page)) =
+            success(raw.request(RpcRequest::Query(request)).await.unwrap())
+        else {
+            panic!("Expected a fresh Raw page");
+        };
+        assert!(!page.events.is_empty());
+        for event in page.events {
+            assert_eq!(event.event_seq.get(), seq);
+            seq += 1;
+            match event.payload {
+                RawPayload::Rx(rx) => {
+                    let bytes = STANDARD.decode(rx.bytes_base64.as_str()).unwrap();
+                    let start = total;
+                    assert_eq!(rx.byte_start.get(), start as u64);
+                    total += bytes.len();
+                    assert_eq!(rx.byte_end.get(), total as u64);
+                    for (offset, first, after) in &mut positions {
+                        if start <= *offset && *offset < total {
+                            *first = Some(seq - 1);
+                        }
+                        if start < *offset + WIDTH && *offset + WIDTH <= total {
+                            *after = Some(seq);
+                        }
+                    }
+                    digest.update(bytes);
+                    seen += 1;
+                }
+                RawPayload::Gap(gap) => panic!("Unexpected source gap: {gap:?}"),
+                _ => {}
+            }
+        }
+        assert_eq!(page.next_event_seq.get(), seq);
+    }
+    raw.close().await.unwrap();
+    assert_eq!(total, expected);
+    let digest = format!("{:x}", digest.finalize());
+    let mut expected_digest = sha2::Sha256::new();
+    for ordinal in 0..frames + TAIL {
+        expected_digest.update(frame(ordinal));
+    }
+    assert_eq!(digest, format!("{:x}", expected_digest.finalize()));
+    let origins = positions.map(|(offset, first, after)| {
+        json!({
+            "first":first.unwrap().to_string(), "after":after.unwrap().to_string(),
+            "start":offset.to_string(), "end":(offset + WIDTH).to_string(),
+        })
+    });
+    (seen, digest, origins)
+}
