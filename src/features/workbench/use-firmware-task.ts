@@ -61,11 +61,26 @@ export function useFirmwareTask(
   const observing =
     running(current) && !!(current?.operation || current?.observationError);
 
+  const settledRequest =
+    current?.operation && !active.has(current.operation.state)
+      ? requestId
+      : undefined;
+
   const change = useCallback((request: string, patch: Partial<FirmwareJob>) => {
-    setJob((value) =>
-      value?.requestId === request ? { ...value, ...patch } : value,
-    );
+    setJob((value) => {
+      if (value?.requestId !== request || !running(value)) return value;
+      const updated = { ...value, ...patch };
+      if (patch.operation && !active.has(patch.operation.state)) {
+        updated.cancelPending = false;
+        updated.observationError = undefined;
+      }
+      return updated;
+    });
   }, []);
+
+  useEffect(() => {
+    if (settledRequest) void refreshRef.current().catch(() => undefined);
+  }, [settledRequest]);
 
   useEffect(() => {
     if (!generation || !requestId || !target || !observing) return;
@@ -85,10 +100,7 @@ export function useFirmwareTask(
             operation,
             observationError: undefined,
           });
-          if (!active.has(operation.state)) {
-            void refreshRef.current().catch(() => undefined);
-            return;
-          }
+          if (!active.has(operation.state)) return;
         }
       } catch (error: unknown) {
         if (stopped) return;
@@ -136,8 +148,6 @@ export function useFirmwareTask(
           ? hostStartUsbDfu(generation, input.target, id, input.params)
           : hostStartFirmware(generation, input.target, id, input.params));
       change(id, { operation });
-      if (!active.has(operation.state))
-        void refreshRef.current().catch(() => undefined);
     } catch (error: unknown) {
       const code = nativeErrorCode(error) ?? "INTERNAL";
       try {
@@ -148,8 +158,6 @@ export function useFirmwareTask(
         );
         if (operation) {
           change(id, { operation });
-          if (!active.has(operation.state))
-            void refreshRef.current().catch(() => undefined);
           return;
         }
         change(
@@ -190,11 +198,14 @@ export function useFirmwareTask(
         requestId,
         true,
       );
-      if (!operation)
+      if (!operation) {
         change(requestId, {
           cancelPending: false,
           observationError: "NOT_FOUND",
         });
+      } else if (!active.has(operation.state)) {
+        change(requestId, { operation });
+      }
     } catch (error: unknown) {
       change(requestId, {
         cancelPending: false,

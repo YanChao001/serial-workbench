@@ -2254,6 +2254,8 @@ cargo test --locked -p serial-workbench-host --lib tool_handoff -- --test-thread
 
 Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的工具分别解析十六进制地址和百分比。原生工作台经过确认、校验通过、工具退出失败和 42% 时取消，工具分别核对 8 字节输入，三次交还后各收发一次。同源升级保留启用和信任，停用与撤销分别移除对应配方，两包最终卸载。同一 Host 实例完成全场景。收据记录未派发的暂时忙、两次卸载操作 ID、桌面和 Host 摘要及来源公钥指纹。 [原生专项产物](https://github.com/YanChao001/serial-workbench/actions/runs/46731795184/artifacts/15532784665) · [交付 PR #172](https://github.com/YanChao001/serial-workbench/pull/172)
 
+取消回执回归用 `pnpm exec vitest run src/features/workbench/use-firmware-task.test.tsx src/pages/overview.test.tsx`，共通过 64 项。用可控返回顺序核对两种情形：取消读取到已完成的回执时立即显示真实终态，轮询先收到终态时忽略晚到的取消异常。用 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts` 通过 7 项 Chromium 工作台验收，覆盖收据丢失恢复、取消等待和设备交还的界面反馈。本次使用模拟 Host 回执，实机和正式分发仍按各专项验收。
+
 ### 文件传输进度（XFER-04）
 
 在可写会话打开「文件传输选项」，选定文件和范围，降低发送速率以观察多次累计更新。文件发送和任务面板的进度条均以 Host 确认的已接纳字节为分子，以请求字节为分母。对照块回执和实际写入量，设备确认单独读取协议结果。观察速率和预计剩余时间在进度增长后出现，超过五秒无新增或任务结算后停止显示估算。
