@@ -2,7 +2,7 @@
 
 通过私密渠道报告 IPC/权限绕过、内容注入、更新验签、凭据和供应链问题，公开 issue 不提交漏洞细节或用户数据。
 
-仓库启用 GitHub 私密漏洞报告后，可从 Security → Report a vulnerability 提交。入口不可见时，请先通过已知私密渠道联系维护者，或请仓库管理员确认报告渠道，取得答复后再附复现细节。专用安全联系人和渠道需要在公开分发前落实。 [GitHub 私密报告入口](https://github.com/YanChao001/serial-workbench/security/advisories/new)
+截至 2026-12-07，本仓库的 GitHub 私密漏洞报告入口待启用。请先通过已知私密渠道联系维护者，或请仓库管理员确认可用渠道，取得答复后再附复现细节。启用后可在仓库的 Security → Report a vulnerability 提交。专用安全联系人和渠道需要在公开分发前落实。 [GitHub 私密报告说明](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately)
 
 报告包含受影响版本/提交、系统、复现步骤、预期与实际结果、影响范围及是否已公开。凭据泄露先私下通知并撤销或轮换；影响本应用的第三方依赖漏洞同时报告上游。
 

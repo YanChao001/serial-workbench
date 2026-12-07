@@ -11,7 +11,7 @@
 | 改动后跑什么、失败怎么查 | [测试指南](./testing.md)收录常用命令、运行边界和 CI 复验方法。                                                                  |
 | 签名包、升级和实机怎么验 | [专项验收](./acceptance.md)按场景提供命令、执行条件和证据要求。                                                                 |
 
-界面先查[全局预规划与需求落位](./ui-layout.md)，再看[宽窄草稿预览](./ui-wireframes.html)、[GUI 设计规范](./gui-design.md#先设计后编码)和[具体场景草稿](./ui-design.md)。常用入口另有[启动排障](./development.md#环境与启动)、[分发契约](./contracts/runtime-distribution.md)和[安装验收](./acceptance.md#安装与发行验收)。
+界面先查[全局预规划与需求落位](./ui-layout.md)，再看[GUI 设计规范](./gui-design.md#先设计后编码)和[具体场景草稿](./ui-design.md)。检出后用浏览器打开本地[交互草稿](./ui-wireframes.html)，可按场景切换窗口尺寸、主题和语言。常用入口另有[启动排障](./development.md#环境与启动)、[分发契约](./contracts/runtime-distribution.md)和[安装验收](./acceptance.md#安装与发行验收)。
 
 发版范围及平台决策见[首发规划](./plan.md#首发范围与平台决策)，恢复开发从[当前任务顺序](./plan.md#当前任务顺序)开始。插件先核对[宿主、随包和市场分工](./architecture.md#宿主随包和市场插件)。独立市场维护见[对应版本的市场文档](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/README.md)。
 

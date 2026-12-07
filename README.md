@@ -4,7 +4,7 @@
 
 [English](./README.en.md) · [工程文档](./docs/README.md) · [贡献](./CONTRIBUTING.md)
 
-常用能力由宿主与随包插件提供。设备、芯片和专业工具按需签名安装。查阅[插件分工](./docs/architecture.md#宿主随包和市场插件)和[首发规划](./docs/plan.md#首发范围与平台决策)。
+常用能力由宿主和随包插件提供。特定设备、芯片及专业工具可通过已签名的独立插件安装。公共市场与正式发行的开放状态见[首发规划](./docs/plan.md#首发范围与平台决策)。 [插件分工](./docs/architecture.md#宿主随包和市场插件)
 
 ## 从源码运行
 
@@ -17,7 +17,7 @@ pnpm run doctor
 pnpm app:dev
 ```
 
-`pnpm dev` 仅预览界面。实际设备使用 `pnpm app:dev`，浏览器走[桌面配对](./docs/development.md#浏览器访问)。缺少 `dist`、环境缺项或 Host 不匹配见[启动与排障](./docs/development.md#环境与启动)。
+`pnpm dev` 仅预览界面。实际设备使用 `pnpm app:dev`，浏览器走[桌面配对](./docs/development.md#浏览器访问)。依赖安装失败时，可先直接运行 `node scripts/doctor.mjs` 检查环境。 [启动与排障](./docs/development.md#环境与启动)
 
 维护独立市场目录时，在仓库根目录运行 `git submodule update --init -- marketplace`，再进入 `marketplace/`。 [市场维护入口](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/README.md)
 

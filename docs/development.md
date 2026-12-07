@@ -67,13 +67,13 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 {
   "formatVersion": "1",
   "catalogId": "swb.market.example",
-  "catalogPublicKey": "<64 位小写十六进制 Ed25519 公钥>",
+  "catalogPublicKey": "<32 字节 Ed25519 公钥编码为 64 个小写十六进制字符>",
   "catalogUrl": "https://plugins.example.org/catalog.json",
   "signatureUrl": "https://plugins.example.org/catalog.sig"
 }
 ```
 
-目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。文件只含公共信息。使用本机 CLI `market search --text "统计" --profile <实际绝对目录> --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。配置中的目录公钥用于验签索引。安装包的签名来源由插件管理单独认可。使用 `serial-workbench-cli --profile <实际绝对目录> market search --text "统计" --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
 
 安装时从检索结果取 `catalogDigest`、插件 `id`、版本 `version` 与该版本的 `archiveSha256`，以 `{catalogDigest,packageId,version,archiveSha256}` 写入参数 JSON。用 `node.packages.list` 的当前 `revision` 作为 `--expected-revision`，再运行 `market install --params-json <文件> --expected-revision <revision> --profile <实际绝对目录> --json`。发行来源需已在插件管理中认可。CLI 返回已接纳操作，使用 `operation get <操作 ID>` 查询终态，使用 `market cancel <操作 ID>` 请求停止下载或安装。首次安装后可按工作台原有流程分别确认执行信任并启用。需要跨 CLI 进程重试时，先用 `market context --out <新文件>` 保存本机控制上下文，重试沿用同一 `--request-id` 和 `--request-context-json <文件>`。 [市场 RPC](./contracts/node-extension-v0.md#2-正式包与-manifest)
 
@@ -361,6 +361,7 @@ Windows portable 包含程序、组件和许可证，需要 WebView2，数据写
 | Rust 长时间无输出                                   | CPU/磁盘、实际编译/链接进程与日志；保留缓存，顺序执行共享 target 的任务                                                                                                                             |
 | `Blocking waiting for file lock on build directory` | 另一 Cargo 正在使用同一 target；先核对任务归属并等待或停止自己的检查。显式 `--target` 仍共享根构建目录锁；无头检查可用独立 `--target-dir .cache/local-acceptance-target`，真实桌面验收优先放独立 CI |
 | Windows 无法覆盖 `serial-workbench-host.exe`        | 后台 Host 仍在运行；先核对该 profile 的在途工作，再用已构建 CLI 的 `--profile <实际绝对目录> host stop --json` 正常停止并等待 `stopped: true`，随后重试构建                                         |
+| Windows 的 `tar: Cannot connect to D:`              | 核对启动的是否为当前仓库的准备脚本，以及 `%SystemRoot%\System32\tar.exe` 是否可用。当前准备器直接调用系统 tar，避免使用 `PATH` 上的其他实现。 [固定 Node 资源](../resources/runtime/README.md)      |
 | EPERM / 归档失败                                    | 确认占用来自本轮程序或扫描，停止自己的相关进程再重试；保留失败证据                                                                                                                                  |
 | 图标或安装器仍旧                                    | 核对源 SVG、生成资源、实际 exe/快捷方式和系统图标缓存，重新构建                                                                                                                                     |
 | 保存/恢复失败                                       | 区分 Host CAS 与 ClientState，重读冲突，损坏/未来格式保留原件，不编辑版本号强行覆盖                                                                                                                 |
