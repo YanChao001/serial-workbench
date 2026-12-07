@@ -432,6 +432,21 @@ const second: StreamItem = {
     payload: { bytesBase64: "V29ybGQ=", byteStart: "5", byteEnd: "10" },
   },
 };
+it("retains the selected prefix of plain receive text while appending", () => {
+  const view = render(<StreamView items={[first]} labels={labels} />);
+  const content = screen.getByText("Hello");
+  const node = content.firstChild!;
+  const range = document.createRange();
+  range.setStart(node, 1);
+  range.setEnd(node, 4);
+
+  view.rerender(<StreamView items={[first, second]} labels={labels} />);
+
+  expect(content.firstChild).toBe(node);
+  expect(content).toHaveTextContent("HelloWorld");
+  expect(range.toString()).toBe("ell");
+});
+
 it.each(["configuration", "epoch", "offset"] as const)(
   "keeps receive text separated across a changed %s boundary",
   (boundary) => {
