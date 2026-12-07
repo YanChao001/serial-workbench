@@ -13,6 +13,31 @@ export const LONG_RECORD_PAGE_BYTES = 65_536;
 export type LongRecordMode = TerminalMode | "split";
 const INLINE_BYTES = BigInt(LONG_RECORD_PAGE_BYTES);
 
+/** 折叠正文按页读取，只有后续短记录才需要延续前文的解码状态。 */
+export function createStreamRowTextDecoder(encoding: TextEncoding) {
+  let decoder: ReturnType<typeof createTextDecoder> | undefined;
+  const deferred: string[] = [];
+  return {
+    reset() {
+      decoder = undefined;
+      deferred.length = 0;
+    },
+    present(bytesBase64: string, folded: boolean) {
+      if (folded) {
+        deferred.push(bytesBase64);
+        return { text: "", bytes: undefined };
+      }
+      decoder ??= createTextDecoder(encoding);
+      for (const encoded of deferred) {
+        decoder.decode(decodeBytes(encoded), { stream: true });
+      }
+      deferred.length = 0;
+      const bytes = decodeBytes(bytesBase64);
+      return { text: decoder.decode(bytes, { stream: true }), bytes };
+    },
+  };
+}
+
 type RawPart = {
   itemIndex: number;
   bytesBase64: string;
