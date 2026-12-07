@@ -9,7 +9,9 @@ import type {
   HostActionCheckInput,
   HostContextValue,
 } from "@/providers/host-context";
-import { Button } from "@/components/ui/button";
+import { ChevronDown } from "lucide-react";
+import { ToolbarStatus } from "@/components/toolbar-status";
+import { WorkbenchIconButton } from "./workbench-icon-button";
 import { nativeErrorCode } from "@/lib/native-error";
 import {
   Popover,
@@ -179,19 +181,105 @@ export function CaptureTailPanel({
       ? (errors[result.code] ??
         labels.operationText.failure(result.code || undefined))
       : undefined;
+  const toolbarStatus = value ? (
+    <ToolbarStatus>
+      {value.mode === "redacted" && <span>{labels.captureRedacted}</span>}
+      {!value.containerComplete && (
+        <span role="status" aria-label={labels.capturePartial}>
+          {labels.containerComplete}: {labels.captureNo}
+        </span>
+      )}
+      {value.containerComplete && value.state === "incomplete" ? (
+        <span role="status">{labels.captureStates.incomplete}</span>
+      ) : null}
+      {unknownTx && (
+        <span role="status" aria-label={labels.txUnknownBytes}>
+          TX · {labels.unknown}
+        </span>
+      )}
+      <Popover>
+        <PopoverTrigger asChild>
+          <WorkbenchIconButton
+            label={labels.captureTail + " · " + labels.expand}
+          >
+            <ChevronDown aria-hidden="true" />
+          </WorkbenchIconButton>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          aria-label={labels.captureTail}
+          className="desktop-toolbar-details"
+        >
+          <PopoverTitle>{labels.captureTail}</PopoverTitle>
+          <dl className="px-3 text-xs space-y-1">
+            <div>
+              <dt>{labels.captureFingerprint}</dt>
+              <dd className="break-all">{value.sourceFingerprint}</dd>
+            </div>
+            <div>
+              <dt>{labels.status}</dt>
+              <dd>{labels.captureStates[value.state]}</dd>
+            </div>
+            <div>
+              <dt>{labels.verified}</dt>
+              <dd>{value.verifiedPrefix}</dd>
+            </div>
+            {(["containerComplete", "sourceContinuous"] as const).map(
+              (field) => (
+                <div key={field}>
+                  <dt>{labels[field]}</dt>
+                  <dd>{value[field] ? labels.captureYes : labels.captureNo}</dd>
+                </div>
+              ),
+            )}
+          </dl>
+          <p className="px-3 text-xs">
+            {labels.captureFirstRecord}: {value.firstRecord}
+          </p>
+          <details className="px-3 text-xs">
+            <summary>{labels.captureSource}</summary>
+            <ul>
+              {captureRecordSources(records).map((source) => (
+                <li key={source}>{source}</li>
+              ))}
+            </ul>
+          </details>
+          {!value.containerComplete || value.state === "incomplete" ? (
+            <p role="status">{labels.capturePartial}</p>
+          ) : null}
+          {value.records.map((record) =>
+            record.kind === "reference" ? (
+              <p key={record.recordOrdinal} className="px-3 text-xs break-all">
+                {labels.captureLargeRecord} #{record.recordOrdinal} ·{" "}
+                {record.jsonBytes} {labels.bytes} · SHA-256 {record.jsonSha256}
+              </p>
+            ) : null,
+          )}
+          {records.map((record) =>
+            record.entry.kind === "tx_settlement" ? (
+              <p key={record.recordOrdinal}>
+                {labels.receipt}: {record.entry.value.receipt.operationId} ·{" "}
+                {record.entry.value.receipt.outcome} [
+                {record.entry.value.receipt.byteStart},{" "}
+                {record.entry.value.receipt.byteEnd})
+              </p>
+            ) : null,
+          )}
+        </PopoverContent>
+      </Popover>
+    </ToolbarStatus>
+  ) : null;
+  const contentStatus =
+    !ready || !read
+      ? labels.unavailable
+      : !authority
+        ? labels.captureDenied
+        : !result
+          ? labels.captureLoading
+          : (statusMessage ??
+            (value?.records.length === 0 ? labels.captureEmpty : undefined));
   return (
-    <section
-      aria-label={labels.captureTail}
-      className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden"
-    >
-      {!ready || !read ? (
-        <p role="status">{labels.unavailable}</p>
-      ) : !authority ? (
-        <p role="status">{labels.captureDenied}</p>
-      ) : !result ? (
-        <p role="status">{labels.captureLoading}</p>
-      ) : undefined}
-      {statusMessage && <p role="status">{statusMessage}</p>}
+    <section aria-label={labels.captureTail} className="workbench-capture-tail">
       <WorkbenchNotice
         noticeKey={`capture-tail:${key}:${result?.code ?? ""}`}
         eventKey={result?.eventKey}
@@ -208,105 +296,16 @@ export function CaptureTailPanel({
       >
         {failureMessage ? <span role="alert">{failureMessage}</span> : null}
       </WorkbenchNotice>
+      {(!value || value.mode === "redacted") && (
+        <div
+          className="workbench-toolbar workbench-receive-toolbar"
+          data-surface="transparent"
+        >
+          {toolbarStatus}
+        </div>
+      )}
       {value && (
         <>
-          <div className="flex shrink-0 items-center gap-2 text-sm">
-            <span className="text-muted-foreground">{labels.readOnly}</span>
-            {value.mode === "redacted" && <span>{labels.captureRedacted}</span>}
-            {!value.containerComplete && (
-              <span role="status" aria-label={labels.capturePartial}>
-                {labels.containerComplete}: {labels.captureNo}
-              </span>
-            )}
-            {value.containerComplete && value.state === "incomplete" ? (
-              <span role="status">{labels.captureStates.incomplete}</span>
-            ) : null}
-            {unknownTx && (
-              <span role="status" aria-label={labels.txUnknownBytes}>
-                TX · {labels.unknown}
-              </span>
-            )}
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="ml-auto"
-                  aria-label={`${labels.captureTail} · ${labels.expand}`}
-                >
-                  {labels.expand}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                aria-label={labels.captureTail}
-                className="max-h-[min(24rem,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-2rem)] overflow-auto"
-              >
-                <PopoverTitle>{labels.captureTail}</PopoverTitle>
-                <dl className="px-3 text-xs space-y-1">
-                  <div>
-                    <dt>{labels.captureFingerprint}</dt>
-                    <dd className="break-all">{value.sourceFingerprint}</dd>
-                  </div>
-                  <div>
-                    <dt>{labels.status}</dt>
-                    <dd>{labels.captureStates[value.state]}</dd>
-                  </div>
-                  <div>
-                    <dt>{labels.verified}</dt>
-                    <dd>{value.verifiedPrefix}</dd>
-                  </div>
-                  {(["containerComplete", "sourceContinuous"] as const).map(
-                    (field) => (
-                      <div key={field}>
-                        <dt>{labels[field]}</dt>
-                        <dd>
-                          {value[field] ? labels.captureYes : labels.captureNo}
-                        </dd>
-                      </div>
-                    ),
-                  )}
-                </dl>
-                <p className="px-3 text-xs">
-                  {labels.captureFirstRecord}: {value.firstRecord}
-                </p>
-                <details className="px-3 text-xs">
-                  <summary>{labels.captureSource}</summary>
-                  <ul>
-                    {captureRecordSources(records).map((source) => (
-                      <li key={source}>{source}</li>
-                    ))}
-                  </ul>
-                </details>
-                {!value.containerComplete || value.state === "incomplete" ? (
-                  <p role="status">{labels.capturePartial}</p>
-                ) : null}
-                {value.records.map((record) =>
-                  record.kind === "reference" ? (
-                    <p
-                      key={record.recordOrdinal}
-                      className="px-3 text-xs break-all"
-                    >
-                      {labels.captureLargeRecord} #{record.recordOrdinal} ·{" "}
-                      {record.jsonBytes} {labels.bytes} · SHA-256{" "}
-                      {record.jsonSha256}
-                    </p>
-                  ) : null,
-                )}
-                {records.map((record) =>
-                  record.entry.kind === "tx_settlement" ? (
-                    <p key={record.recordOrdinal}>
-                      {labels.receipt}: {record.entry.value.receipt.operationId}{" "}
-                      · {record.entry.value.receipt.outcome} [
-                      {record.entry.value.receipt.byteStart},{" "}
-                      {record.entry.value.receipt.byteEnd})
-                    </p>
-                  ) : null,
-                )}
-              </PopoverContent>
-            </Popover>
-          </div>
-          {!value.records.length && <p role="status">{labels.captureEmpty}</p>}
           {value.mode === "redacted" ? (
             <CaptureRedactedRecords
               key={key}
@@ -317,6 +316,7 @@ export function CaptureTailPanel({
             <StreamView
               key={key}
               items={captureRecordItems(records)}
+              toolbarStatus={toolbarStatus}
               labels={labels}
               mode={currentDisplay?.mode}
               onReceiveModeChange={changeMode}
@@ -328,6 +328,11 @@ export function CaptureTailPanel({
           )}
         </>
       )}
+      {contentStatus ? (
+        <div className="workbench-capture-empty">
+          <p role="status">{contentStatus}</p>
+        </div>
+      ) : null}
     </section>
   );
 }

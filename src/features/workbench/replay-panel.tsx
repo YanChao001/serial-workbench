@@ -36,6 +36,7 @@ import {
   Play,
   StepForward,
 } from "lucide-react";
+import { ToolbarStatus } from "@/components/toolbar-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -799,16 +800,14 @@ export function ReplayPanel({
             onJump={locateSearchHit}
           />
         )}
-        <span
-          role="status"
-          className="workbench-replay-status"
-          title={locatedLabel || status}
-        >
-          {locatedLabel
-            ? [status, locatedLabel].filter(Boolean).join(" · ")
-            : status}
-        </span>
-        {redacted && <span>{labels.captureRedacted}</span>}
+        <ToolbarStatus className="workbench-replay-status">
+          <span role="status" title={locatedLabel || status}>
+            {locatedLabel
+              ? [status, locatedLabel].filter(Boolean).join(" · ")
+              : status}
+          </span>
+          {redacted && <span>{labels.captureRedacted}</span>}
+        </ToolbarStatus>
         {playbackSupported && !activeArchive ? (
           <Popover>
             <PopoverTrigger asChild>

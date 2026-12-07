@@ -3,6 +3,7 @@ import type {
   BrowserAccessMode,
   BrowserAccessState,
 } from "@serial-workbench/contracts";
+import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
 import { SettingRow } from "@/components/setting-row";
 import { ExternalLink } from "@/components/external-link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -191,7 +192,12 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
             className="grid min-h-0 content-start gap-3 overflow-y-auto p-0.5"
             tabIndex={0}
           >
-            {error != null && (
+            <WorkbenchNotice noticeKey="browser-access-error" level="error">
+              {access && error != null ? (
+                <p role="alert">{nativeErrorText(error, t)}</p>
+              ) : null}
+            </WorkbenchNotice>
+            {!access && error != null && (
               <p
                 role="alert"
                 className="text-sm text-destructive wrap-anywhere"

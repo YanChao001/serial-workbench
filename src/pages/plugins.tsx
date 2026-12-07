@@ -1,6 +1,7 @@
 import {
   FolderOpenIcon,
   PlusIcon,
+  RotateCwIcon,
   SearchIcon,
   ShieldCheckIcon,
 } from "lucide-react";
@@ -15,7 +16,8 @@ import { HostRequestError } from "@serial-workbench/host-client";
 import { useLocation } from "react-router-dom";
 import { statisticsPackage } from "@/features/plugins/analysis-report";
 import type { NodePackageSourceKey } from "@serial-workbench/contracts";
-import { NativePage } from "@/components/native-page";
+import { NativePage, SurfaceState } from "@/components/native-page";
+import { ToolbarActionSlot } from "@/components/toolbar-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -84,7 +86,7 @@ export default function PluginsPage() {
           </Button>
         </div>
       ) : (
-        <p role="status">{t("common.loading")}</p>
+        <SurfaceState>{t("common.loading")}</SurfaceState>
       )}
     </NativePage>
   );
@@ -462,16 +464,20 @@ function PluginManager({ connection }: { connection: HostConnection }) {
             ) : null}
           </form>
           <div className="flex flex-wrap items-center gap-1.5">
-            {Boolean(error) && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={loading}
-                onClick={() => void reload()}
-              >
-                {t("common.retry")}
-              </Button>
-            )}
+            <ToolbarActionSlot>
+              {error ? (
+                <Button
+                  size="icon-sm"
+                  variant="outline"
+                  aria-label={t("common.retry")}
+                  title={t("common.retry")}
+                  disabled={loading}
+                  onClick={() => void reload()}
+                >
+                  <RotateCwIcon aria-hidden="true" />
+                </Button>
+              ) : null}
+            </ToolbarActionSlot>
             {!connection.browser && sources ? (
               <Button
                 ref={sourceButton}

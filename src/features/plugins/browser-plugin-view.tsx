@@ -19,6 +19,7 @@ import {
 } from "./browser-view-assets";
 import { readBrowserViewDerived } from "./browser-view-derived";
 import { readBrowserViewRaw } from "./browser-view-raw";
+import { SurfaceState } from "@/components/native-page";
 import { PluginError } from "./plugin-error";
 
 export type BrowserViewOpen = BrowserViewRequest & {
@@ -265,13 +266,7 @@ export function BrowserPluginView({
         </div>
         <PluginError error={error} message="plugins.viewError" />
         {!reading && !error ? (
-          <p
-            role="status"
-            data-surface="reading"
-            className="flex min-h-20 items-center rounded-md px-3 text-muted-foreground"
-          >
-            {t("common.loading")}
-          </p>
+          <SurfaceState>{t("common.loading")}</SurfaceState>
         ) : null}
         <div ref={setContainer} hidden={!reading || Boolean(error)} />
       </DialogContent>

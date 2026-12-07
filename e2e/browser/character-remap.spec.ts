@@ -316,6 +316,23 @@ test("applied receive rules follow live RX, honour freeze, and locate untouched 
     path: info.outputPath("mapped-receive-wide.png"),
   });
   await page.setViewportSize({ width: 410, height: 460 });
+  const display = terminal.getByRole("button", {
+    name: "Display options",
+    exact: true,
+  });
+  await expect(mapped).toBeInViewport({ ratio: 1 });
+  await expect(display).toBeInViewport({ ratio: 1 });
+  const mappedRect = await mapped.boundingBox();
+  const displayRect = await display.boundingBox();
+  if (!mappedRect || !displayRect)
+    throw new Error("Missing narrow toolbar positions");
+  expect(
+    Math.abs(
+      mappedRect.y +
+        mappedRect.height / 2 -
+        (displayRect.y + displayRect.height / 2),
+    ),
+  ).toBeLessThan(1);
   await expect(
     row.getByRole("button", { name: "Original bytes", exact: true }),
   ).toBeInViewport();

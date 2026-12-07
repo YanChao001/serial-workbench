@@ -1,9 +1,8 @@
 import { useEffect, useMemo } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { AppWindowIcon, ClipboardListIcon, DownloadIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useRegisterCommands } from "@/providers/commands";
-import { useSettings } from "@/providers/settings";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -20,9 +19,7 @@ import { useStartupUpdates } from "@/hooks/use-startup-updates";
 export function DesktopEffects() {
   useWorkspace();
   useStartupUpdates();
-  const { persistence, persistenceError } = useSettings();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const t = useLatestTranslator();
   useEffect(() => {
     const onError = (event: ErrorEvent) =>
@@ -85,18 +82,5 @@ export function DesktopEffects() {
     [navigate, t],
   );
   useRegisterCommands(actions);
-  const showFutureWarning =
-    persistence === "error" &&
-    persistenceError === "FUTURE_FORMAT" &&
-    pathname !== "/settings";
-  const persistenceFeedback = (
-    <SettingsPersistence compact showFutureWarning={showFutureWarning} />
-  );
-  return showFutureWarning ? (
-    <div className="fixed right-4 bottom-4 z-40 w-[min(32rem,calc(100%-2rem))] shadow-lg">
-      {persistenceFeedback}
-    </div>
-  ) : (
-    persistenceFeedback
-  );
+  return <SettingsPersistence compact />;
 }

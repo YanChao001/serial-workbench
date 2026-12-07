@@ -162,3 +162,60 @@
     border-style: dashed;
   }
 }
+
+/* 工具栏状态共享同一行高，超长内容通过就近详情读取。 */
+.desktop-toolbar-status {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
+  min-inline-size: 0;
+  gap: var(--app-space-1);
+  font-size: var(--text-xs);
+}
+
+.desktop-toolbar-status > :is(span, output) {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-toolbar-status > button {
+  flex: none;
+}
+
+.desktop-toolbar-action-slot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--app-toolbar-control-size);
+  block-size: var(--app-toolbar-control-size);
+}
+
+.desktop-toolbar-details {
+  inline-size: min(24rem, calc(100vw - 2rem));
+  max-block-size: min(24rem, var(--radix-popover-content-available-height));
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+/* 资源加载、空态和读取失败在正文区域共用固定的容器规则。 */
+.desktop-surface-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: calc(2 * var(--app-toolbar-row-height));
+  gap: var(--app-space-2);
+  padding: var(--app-space-2);
+  border: 1px solid var(--studio-edge);
+  border-radius: var(--radius);
+  font-size: var(--control-font-size);
+}
+
+.desktop-surface-state > p {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
