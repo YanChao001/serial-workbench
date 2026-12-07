@@ -24,6 +24,71 @@ async function receive(kind) {
   return frame;
 }
 
+function instrumentPhases() {
+  const wireSend = WebSocket.prototype.send;
+  const workerPost = Worker.prototype.postMessage;
+  const raw = [];
+  const pages = [];
+  const previews = [];
+  const workers = new WeakSet();
+  WebSocket.prototype.send = function (message) {
+    if (
+      typeof message === "string" &&
+      message.includes('"actionId":"stream.read"')
+    ) {
+      const { requestId } = JSON.parse(message);
+      const start = performance.now();
+      const receive = (event) => {
+        if (typeof event.data !== "string" || !event.data.includes(requestId))
+          return;
+        this.removeEventListener("message", receive, true);
+        raw.push({ start, end: performance.now(), length: event.data.length });
+      };
+      this.addEventListener("message", receive, true);
+    }
+    return wireSend.call(this, message);
+  };
+  Worker.prototype.postMessage = function (message, options) {
+    if (message?.kind === "start" && message.input?.fields) workers.add(this);
+    if (
+      workers.has(this) &&
+      (message.kind === "page" || message.kind === "preview")
+    ) {
+      const start = performance.now();
+      this.addEventListener(
+        "message",
+        (event) => {
+          const sample = {
+            start,
+            end: performance.now(),
+            total: event.data.total ?? event.data.value?.total,
+            events: message.events?.length,
+          };
+          (message.kind === "page" ? pages : previews).push(sample);
+        },
+        { once: true, capture: true },
+      );
+    }
+    return workerPost.call(this, message, options);
+  };
+  window.readLiveChartPhases = (begin) => {
+    WebSocket.prototype.send = wireSend;
+    Worker.prototype.postMessage = workerPost;
+    return Object.fromEntries(
+      Object.entries({ raw, pages, previews }).map(([key, series]) => [
+        key,
+        series
+          .filter(({ start }) => start >= begin)
+          .map(({ start, end, ...data }) => ({
+            start: start - begin,
+            end: end - begin,
+            ...data,
+          })),
+      ]),
+    );
+  };
+}
+
 const fixture = await receive("pair");
 assert.match(fixture.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.equal(fixture.width, 8);
@@ -106,6 +171,9 @@ try {
   for (const name of fields) {
     await chart.getByRole("checkbox", { name, exact: true }).check();
   }
+  if (process.env.SWB_LIVE_CHART_PHASES === "1") {
+    await page.evaluate(instrumentPhases);
+  }
   await chart
     .getByRole("button", { name: "Start sampling", exact: true })
     .click();
@@ -181,6 +249,7 @@ try {
         paths.disconnect();
         return {
           elapsedMs: performance.now() - started,
+          phases: window.readLiveChartPhases?.(started),
           callbacks,
           countUpdates,
           pathUpdates,

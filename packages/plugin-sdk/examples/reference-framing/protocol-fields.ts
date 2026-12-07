@@ -721,6 +721,31 @@ function encodeField(
   }
 }
 
+function plainIntegerReader(field: Field) {
+  if (
+    field.kind !== "integer" ||
+    field.scale !== decimalUnit ||
+    field.bias !== 0n ||
+    field.table ||
+    field.polynomial ||
+    field.bitLength > 48
+  )
+    return;
+  const { start, end } = field.bytes;
+  const stride = field.order === "little" ? -1 : 1;
+  const first = stride === 1 ? start : end - 1;
+  const after = first + (end - start) * stride;
+  const range = 2 ** field.bitLength;
+  const signedBoundary = field.signed ? range / 2 : range;
+  return (frame: Uint8Array) => {
+    let value = 0;
+    for (let index = first; index !== after; index += stride) {
+      value = value * 256 + frame[index]!;
+    }
+    return value >= signedBoundary ? value - range : value;
+  };
+}
+
 export function compileProtocolFields(definition: unknown) {
   const document = record(definition, "definition");
   only(document, ["version", "byteLength", "fields"], "definition");
@@ -752,6 +777,21 @@ export function compileProtocolFields(definition: unknown) {
   }
   return {
     byteLength,
+    // 只有整套帧定义可直接解码时才省略读数对象，其他定义仍做完整校验。
+    compileIntegerSampler(ids: readonly string[]) {
+      const readers = new Map(
+        fields.map((field) => [field.id, plainIntegerReader(field)] as const),
+      );
+      if (Array.from(readers.values()).some((read) => !read)) return;
+      const selected = ids.map((id) => readers.get(id));
+      if (selected.some((read) => !read)) return;
+      return (frame: Uint8Array, values: Float64Array) => {
+        checkFrame(frame);
+        for (let index = 0; index < selected.length; index++) {
+          values[index] = selected[index]!(frame);
+        }
+      };
+    },
     decode(frame: Uint8Array): FieldReading[] {
       checkFrame(frame);
       return fields.map((field) => decodeField(frame, field));
