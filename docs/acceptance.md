@@ -2592,3 +2592,7 @@ Windows x64 无头 Chromium 156.0.8078.4 在同一 1240 × 760 视口比较 `209
 同一 Host 以两种运行顺序各交叉测量两对。每轮核对四通道各 1,032,768 点、506 个 RX 事件、8,262,144 个原始字节、末帧来源及封存录制。按测试顺序配对，基线到候选的动画回调 P95 依次为 33.3 → 50.0、16.8 → 33.2、16.8 → 16.8、33.3 → 33.3 ms。最长间隔波动较大，逐轮数据、曲线更新间隔及 Chromium 收据摘要集中在 `.cache/receive-segment-cross-comparison.json`，汇总 SHA-256 为 `f302903d04fc5b6789d324e9482484b4942896aed482cc442cf9b8e7669ddeb4`。
 
 候选的 74 项定向 Vitest 与 11 项无头回归通过。四档缩放下分隔线、时间戳和末行剩余距离的漂移均为 0 CSS px。考虑同屏动画回调的回退，撤回正文分段改动，保留三批浏览器回归。接收长帧、60 FPS、适用平台与正式发行继续验收。 [PR #276](https://github.com/YanChao001/serial-workbench/pull/276)
+
+浏览器回归增加每批的 Chromium `LayoutCount`。Windows x64 对照 `2ebab97c` 与用相对位置补偿末行的候选 `10991d15`。直接用向上取整的位移在 1、1.25 和 1.5 倍缩放下出现 1 CSS px 跳动。改用最接近的整数后，四档缩放的分隔线、时间戳与末行距离均无漂移。三类正文的重排次数仍是首批 2 次、随后两批各 1 次。六轮固定帧交叉测量中，首批基线为 173.5–230.5 ms，候选为 177.8–204.2 ms。第二、三批的相邻对照均变慢，已撤回相对位置候选。逐次测量见 `.cache/receive-follow-layout-cross.json`，SHA-256 为 `88d1b5155d9495416af6e631b17856fdf05d03113bb94ba690b74a6553a458c5`。
+
+既有实时同屏 Chromium 轨迹中，正文长帧前紧邻的一次布局耗时 3.5 或 8.1 ms，随后在动画回调与绘制准备阶段之间进行的正文布局耗时 339.2 或 165.3 ms。另用同一固定帧的三批 16 KiB 数据在独立 Chromium 文本容器中做字符类别对照。只在诊断样本中替换非空白 C0 控制字符和 DEL，首批布局测时由 184.1–215.4 ms 降至 70.6–85.5 ms，第三批由 648.9–676.4 ms 降至 167.3–183.8 ms。字符替换同时改变了正文高度。该证据用于定位排版开销，产品保留原文和原生选区。复跑脚本为 `.cache/receive-follow-glyph-diagnostic.cjs`，三轮结果为 `.cache/receive-follow-glyph-diagnostic.jsonl`，SHA-256 分别为 `48585a1827593e9867bec8da22d338fbe1ec2c85393d54516e32035f7cbfba4e` 和 `78d823faaab06d2ca0896ca6e369348c640cf37c99d320d2ab3abd891046aa30`。 [PR #277](https://github.com/YanChao001/serial-workbench/pull/277)
