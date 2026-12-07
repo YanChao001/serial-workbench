@@ -6,7 +6,15 @@ import {
   ShieldCheckIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import type {
   NodeMarketInstallParams,
@@ -38,7 +46,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useNativeResource } from "@/hooks/use-native-resource";
-import { useHost } from "@/providers/host-context";
+import { useHost, type HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import {
   hostApplyNodeIntent,
@@ -69,7 +77,7 @@ import {
 } from "@/features/plugins/node-management";
 export default function PluginsPage() {
   const { t } = useI18n();
-  const { state, connection, refresh } = useHost();
+  const { state, connection, refresh, pickFile, waitForOperation } = useHost();
   return (
     <NativePage
       title={t("nav.plugins")}
@@ -77,7 +85,12 @@ export default function PluginsPage() {
       pairedBrowser={Boolean(connection?.browser)}
     >
       {state.status === "ready" && connection ? (
-        <PluginManager key={connection.generation} connection={connection} />
+        <PluginManager
+          key={connection.generation}
+          connection={connection}
+          pickFile={pickFile}
+          waitForOperation={waitForOperation}
+        />
       ) : state.status === "error" ? (
         <div className="flex items-center gap-2">
           <PluginNotice error={state.error} />
@@ -110,9 +123,15 @@ type MarketInstallation =
   | { phase: "stopping"; operation: Operation }
   | { phase: "installed"; name: string; version: string };
 
-function PluginManager({ connection }: { connection: HostConnection }) {
+const PluginManager = memo(function PluginManager({
+  connection,
+  pickFile,
+  waitForOperation,
+}: { connection: HostConnection } & Pick<
+  HostContextValue,
+  "pickFile" | "waitForOperation"
+>) {
   const { t, language } = useI18n();
-  const { pickFile, waitForOperation } = useHost();
   const lifetime = useRef<AbortController | null>(null);
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -162,18 +181,26 @@ function PluginManager({ connection }: { connection: HostConnection }) {
   );
   const installed = data?.installed;
   const installedQuery = market.text.trim().toLowerCase();
-  const matchingInstalled =
-    installed?.packages.flatMap((item) => {
-      const name = pluginName(item.id, item.displayName, t, language === "zh");
-      if (
-        installedQuery &&
-        ![name, item.displayName, item.id].some((candidate) =>
-          candidate?.toLowerCase().includes(installedQuery),
+  const matchingInstalled = useMemo(
+    () =>
+      installed?.packages.flatMap((item) => {
+        const name = pluginName(
+          item.id,
+          item.displayName,
+          t,
+          language === "zh",
+        );
+        if (
+          installedQuery &&
+          ![name, item.displayName, item.id].some((candidate) =>
+            candidate?.toLowerCase().includes(installedQuery),
+          )
         )
-      )
-        return [];
-      return [{ item, name }];
-    }) ?? [];
+          return [];
+        return [{ item, name }];
+      }) ?? [],
+    [installed?.packages, installedQuery, language, t],
+  );
   const sources = data?.sources;
   const activeItem = installed?.packages.find((item) => item.id === activeId);
   const approved = sources?.keys.filter(({ approved }) => approved) ?? [];
@@ -803,4 +830,4 @@ function PluginManager({ connection }: { connection: HostConnection }) {
       </Dialog>
     </div>
   );
-}
+});

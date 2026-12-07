@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { getHostClient } from "@/lib/host-client";
 import { createHostWorkspace } from "./host-controller";
@@ -125,12 +125,15 @@ export function HostProvider({
       workspace = undefined;
       previous?.dispose();
     };
-    const publish = (owner: typeof workspace) => {
+    const publish = (owner: typeof workspace, streamOnly = false) => {
       if (active && owner && workspace === owner) {
         const current = owner.getSnapshot();
         if (attachmentFailed(current.state.error)) {
           disposeWorkspace();
           failed(current.state.error);
+        } else if (streamOnly) {
+          // Frame presentation can yield to a click while Raw keeps receiving.
+          startTransition(() => setValue({ ...current, refresh }));
         } else setValue({ ...current, refresh });
       }
     };
@@ -174,7 +177,9 @@ export function HostProvider({
           removeClosedListener = () =>
             closed.removeEventListener("abort", lost);
         }
-        attachedWorkspace.subscribe(() => publish(attachedWorkspace));
+        attachedWorkspace.subscribe((streamOnly) =>
+          publish(attachedWorkspace, streamOnly),
+        );
         publish(attachedWorkspace);
         await attachedWorkspace.refresh();
       })();

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -99,6 +100,18 @@ function DesktopLanWorkbench({ children }: { children: ReactNode }) {
     }
     return connection;
   }, [route]);
+  const workbench = useMemo(
+    () => ({
+      route,
+      title: t("lanConnection.title"),
+      source: t("lanConnection.source"),
+      description:
+        route && t("lanConnection.sourceDetail", { address: route.address }),
+      open: (returnFocus: HTMLButtonElement | null) =>
+        setPrompt({ returnFocus }),
+    }),
+    [route, t],
+  );
   return (
     <HostProvider
       enabled={route !== undefined}
@@ -106,19 +119,7 @@ function DesktopLanWorkbench({ children }: { children: ReactNode }) {
       localWorkspace={local}
     >
       <PreserveLocalHost local={local}>
-        <LanWorkbenchContext
-          value={{
-            route,
-            title: t("lanConnection.title"),
-            source: t("lanConnection.source"),
-            description:
-              route &&
-              t("lanConnection.sourceDetail", { address: route.address }),
-            open: (returnFocus) => setPrompt({ returnFocus }),
-          }}
-        >
-          {children}
-        </LanWorkbenchContext>
+        <LanWorkbenchContext value={workbench}>{children}</LanWorkbenchContext>
       </PreserveLocalHost>
       {prompt ? (
         <UnsavedWorkScope scope={workbenchScope}>

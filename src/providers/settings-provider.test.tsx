@@ -8,6 +8,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useContext } from "react";
+import { HostContext } from "./host-context";
 import {
   defaults,
   type Operation,
@@ -587,6 +589,26 @@ afterEach(() => {
 });
 
 describe("isolated preview settings provider", () => {
+  it("keeps settings consumers stable when the Host only publishes stream data", () => {
+    const refresh = vi.fn(async () => {});
+    function Wrapper({ children }: { children: ReactNode }) {
+      const host = useContext(HostContext)!;
+      const snapshot = {
+        ...host,
+        refresh,
+        state: { ...host.state, streams: new Map() },
+      };
+      return (
+        <HostContext.Provider value={snapshot}>
+          <SettingsProvider>{children}</SettingsProvider>
+        </HostContext.Provider>
+      );
+    }
+    const { result, rerender } = renderHook(useSettings, { wrapper: Wrapper });
+    const previous = result.current;
+    rerender();
+    expect(result.current).toBe(previous);
+  });
   it("persists edits in the new separate shared/client envelope and restores them", async () => {
     const first = renderHook(useSettings, { wrapper });
     act(() =>
