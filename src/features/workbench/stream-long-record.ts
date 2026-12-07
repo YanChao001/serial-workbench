@@ -7,7 +7,7 @@ import type {
 import { formatHex } from "@serial-workbench/host-client";
 import type { HistoryStreamItem } from "@/lib/receive-history";
 import { createTextDecoder } from "@/lib/text-encoding";
-import { decodeBytes, streamSourceKey } from "./stream-model";
+import { decodeBytes, sliceRawBytes, streamSourceKey } from "./stream-model";
 
 export const LONG_RECORD_PAGE_BYTES = 65_536;
 export type LongRecordMode = TerminalMode | "split";
@@ -138,31 +138,39 @@ export function presentLongRecordPage(
   const lastOffset = offset + INLINE_BYTES;
   const end = lastOffset < record.end ? lastOffset : record.end;
   if (offset >= end) return { offset, end, text: "", hex: "" };
-  const decoder = mode === "hex" ? undefined : createTextDecoder(encoding);
+  // UTF-8 的跨页状态只依赖末尾一个字符。页内的 BOM 保留为正文。
+  const skipUtf8Prefix = encoding === "utf-8" && offset > record.offset;
+  const decoder =
+    mode === "hex"
+      ? undefined
+      : createTextDecoder(encoding, { ignoreBOM: skipUtf8Prefix });
+  const decodeFrom = !decoder
+    ? offset
+    : skipUtf8Prefix
+      ? offset - 4n
+      : record.offset;
   const bytes =
     mode === "text" ? undefined : new Uint8Array(Number(end - offset));
   const texts: string[] = [];
   for (const part of record.parts) {
     if (part.offset >= end) break;
-    if (!decoder && part.end <= offset) continue;
-    const data = decodeBytes(part.bytesBase64);
-    if (part.end <= offset) {
-      decoder?.decode(data, { stream: true });
-      continue;
-    }
-    const start = part.offset > offset ? part.offset : offset;
-    if (decoder && part.offset < start)
-      decoder.decode(data.subarray(0, Number(start - part.offset)), {
-        stream: true,
-      });
+    if (part.end <= decodeFrom) continue;
+    const start = part.offset > decodeFrom ? part.offset : decodeFrom;
     const stop = part.end < end ? part.end : end;
-    const slice = data.subarray(
-      Number(start - part.offset),
-      Number(stop - part.offset),
-    );
+    const from = Number(start - part.offset);
+    const to = Number(stop - part.offset);
+    const data =
+      sliceRawBytes(part.bytesBase64, part.end - part.offset, from, to) ??
+      decodeBytes(part.bytesBase64).subarray(from, to);
+    const displayStart = start > offset ? start : offset;
+    const prefixLength = Number(displayStart - start);
+    if (prefixLength > 0)
+      decoder?.decode(data.subarray(0, prefixLength), { stream: true });
+    if (stop <= offset) continue;
+    const slice = data.subarray(prefixLength);
     if (decoder)
       texts.push(decoder.decode(slice, { stream: stop !== record.end }));
-    bytes?.set(slice, Number(start - offset));
+    bytes?.set(slice, Number(displayStart - offset));
   }
   return {
     offset,

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { HistoryStreamItem } from "@/lib/receive-history";
 import { bytesToBase64 } from "@/lib/base64";
 import {
@@ -82,4 +82,58 @@ it("summarizes a declared full-width length without joining or allocating missin
     text: "",
     hex: "41",
   });
+});
+
+it("reads only the UTF-8 lookbehind for a late page, preserving an interior BOM and exact HEX", () => {
+  const prefix = new Uint8Array(LONG_RECORD_PAGE_BYTES * 8).fill(0x41);
+  prefix.set([0xef, 0xbb, 0xbf]);
+  prefix.set([0xf0, 0x9f, 0xa7], prefix.length - 3);
+  const tail = Uint8Array.of(0xaa, 0xef, 0xbb, 0xbf, 0xe2, 0x28, 0xa1, 0xf0);
+  const total = BigInt(prefix.length + tail.length);
+  const items = [
+    packet(prefix.subarray(0, prefix.length - 2), 0, total, "1"),
+    packet(prefix.subarray(prefix.length - 2), prefix.length - 2, total, "2"),
+    packet(tail, prefix.length, total, "3"),
+  ];
+  const record = collectLongStreamRecords(projectStreamItems(items), items).get(
+    0,
+  );
+  if (!record) throw new Error("Missing long message");
+  const decoder = new TextDecoder();
+  decoder.decode(prefix, { stream: true });
+  const expected = decoder.decode(tail);
+
+  const atob = vi.spyOn(globalThis, "atob");
+  try {
+    expect(presentLongRecordPage(record, 8, "split", "utf-8")).toEqual({
+      offset: address + BigInt(prefix.length),
+      end: address + total,
+      text: expected,
+      hex: "AA EF BB BF E2 28 A1 F0",
+    });
+    const decoded = atob.mock.calls.reduce(
+      (length, [encoded]) => length + encoded.length,
+      0,
+    );
+    expect(decoded).toBeLessThanOrEqual(24);
+  } finally {
+    atob.mockRestore();
+  }
+});
+
+it("keeps the decoder state of a legacy UTF-16 surrogate across pages", () => {
+  const prefix = new Uint8Array(LONG_RECORD_PAGE_BYTES);
+  prefix.set([0xff, 0xfe]);
+  prefix.set([0x3e, 0xd8], prefix.length - 2);
+  const tail = Uint8Array.of(0xea, 0xdd);
+  const total = BigInt(prefix.length + tail.length);
+  const items = [
+    packet(prefix, 0, total, "1"),
+    packet(tail, prefix.length, total, "2"),
+  ];
+  const record = collectLongStreamRecords(projectStreamItems(items), items).get(
+    0,
+  );
+  if (!record) throw new Error("Missing long message");
+  expect(presentLongRecordPage(record, 1, "text", "utf-16le").text).toBe("🧪");
 });

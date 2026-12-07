@@ -1102,12 +1102,23 @@ export function StreamView({
   }, []);
   useLayoutEffect(() => {
     followingActive.current = following;
+    if (following && !showAnsi) followToEnd();
+  }, [displayed, following, followToEnd, showAnsi, showMapped]);
+  useEffect(() => {
     if (showAnsi || !following || !viewport.current || !content.current) return;
-    // 先让浏览器排版正文，再在绘制前跟随末行。
-    const observer = new ResizeObserver(followToEnd);
+    let frame: number | undefined;
+    const observer = new ResizeObserver(() => {
+      frame ??= requestAnimationFrame(() => {
+        frame = undefined;
+        followToEnd();
+      });
+    });
     observer.observe(viewport.current);
     observer.observe(content.current);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
   }, [following, followToEnd, showAnsi]);
   const find = useCallback(
     async (direction = 1) => {
