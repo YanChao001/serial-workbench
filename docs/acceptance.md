@@ -2623,4 +2623,4 @@ Windows x64 用无头 Chromium 156.0.8078.4 和 `c64aab1d` 的界面资源，按
 
 独立 Raw 读回连续的 506 个 RX 事件和 8,262,144 个字节，SHA-256 为 `2cee420f2ea20a3c1ce1e240db9b0a3afbcddf20ed4cdad124684ebc8ceaf83e`。录制正常封存，来源连续、容器完整，写入、落盘与验证水位均为 506。本轮收据在 `.cache/live-chart-benchmark/disp11-freeze-acceptance-20261208-075239/`，`host-receipt.json` 和 `browser-receipt.json` 的 SHA-256 分别为 `91400ee0f7b4c0cb0947907bbf8c459ab5561e033e9eae4f8b95e845b8075c7a` 和 `49b9137ebbd771f10bfeffb5ea2e0ec4e8beca3f876bd3a4ea3baa1fccbd7b4b`。
 
-54 项定向 Vitest 和 4 项中英文无头 Chromium 回归通过，涵盖冻结、恢复、固定状态区及在冻结期间缩小显示缓存。四目标与正式发行的复验随 T06 里程碑。
+54 项定向 Vitest 和 4 项中英文无头 Chromium 回归通过，涵盖冻结、恢复、固定状态区及在冻结期间缩小显示缓存。四目标与正式发行的复验随 T06 里程碑。 [交付 PR #280](https://github.com/YanChao001/serial-workbench/pull/280)
