@@ -3349,6 +3349,7 @@ export const en = {
     "Set both sources from the field chart in read-only replay.",
   "workbench.comparison.clear": "Clear comparison",
   "workbench.fieldChart.statistics.valid": "Valid points",
+  "workbench.fieldChart.statistics.drawn": "Drawn points",
   "workbench.fieldChart.statistics.missing": "Missing points",
   "workbench.fieldChart.statistics.observedScope":
     "Counts frames recognized in the selected range. Capture gaps with an unknown frame count are excluded.",

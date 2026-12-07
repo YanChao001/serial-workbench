@@ -108,7 +108,7 @@ test("replay preserves terminal colors while keeping recorded links in the data 
 
 test("replay chart traces a compacted and filtered field to both original capture records", async ({
   page,
-}) => {
+}, info) => {
   const replaySession = { ...session("chart-replay"), readOnly: true };
   const manifest: unknown = JSON.parse(
     readFileSync(
@@ -334,8 +334,11 @@ test("replay chart traces a compacted and filtered field to both original captur
   const missing = chart.getByRole("definition").filter({ hasText: /1 \/ / });
   await expect(missing).toHaveText("1 / 47 (2.13%)");
   await chart.getByRole("checkbox", { name: "Compact curve" }).check();
-  expect(await drawn.locator("circle").count()).toBeLessThan(46);
+  await expect(drawn.locator("polyline")).toHaveCount(2);
+  await expect(drawn.locator("circle")).toHaveCount(33);
+  await expect(chart.getByText("32 / 46", { exact: true })).toBeVisible();
   await expect(missing).toHaveText("1 / 47 (2.13%)");
+  await chart.screenshot({ path: info.outputPath("replay-trace-lttb.png") });
   const csv = chart.getByRole("button", { name: "Export CSV", exact: true });
   const exported = () =>
     page.evaluate(() => window.workbenchFixture.savedTextExports.at(-1));

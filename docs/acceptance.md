@@ -2470,3 +2470,9 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 按[平台目标](./requirements.md#平台目标)在最低支持系统核验安装与运行。Windows 实测目标芯片、接线、流控、BREAK、拔插与休眠，并用两台物理机在 IPv4/IPv6 下互换 LAN 角色。macOS/Linux 做实现与虚拟设备验证。三平台各自用固定 release 和典型负载实际运行 72 小时，记录机器、完整进程树、吞吐、队列、CPU/RSS 和控制延迟。
 
 初始软件参考负载为单会话 11,520 B/s、四会话各 100 KiB/s、八会话各 1 MiB/s。每次正式验收前固定候选摘要、机器与系统、负载和持续时间，登记控制延迟分位数、RSS 与队列预算及允许的资源增长。3/6/12 Mbps 对每种速率单列适配器、对端、流控和缺失、重复、乱序的判定。百万点/60FPS 固定通道、可见区及采样方法，记录帧时间与降采样覆盖。满队列保留实际缺口或停止原因。登记的阈值随候选留证，复跑沿用同一负载与判定。
+
+### 字段折线降采样（VIZ-02）
+
+测试用 `pnpm exec vitest run src/features/workbench/field-chart-trace.test.ts src/features/workbench/field-chart-model.test.ts src/pages/overview.test.tsx` 核对 LTTB 点位、段边界、极大有限值和单通道百万点的选点数量。实际实时字段图表与回放入口用 `pnpm test:ui e2e/browser/replay-layout.spec.ts e2e/browser/framing-tool.spec.ts --grep 'replay chart traces|scans only visible receive data' --workers=1`。回放从 46 个有效点绘制 32 个，曲线仍分两段，统计保持 1 / 47 缺点。CSV 保留全部有效记录，游标能定位压缩曲线对应的原始帧及跨记录字节。
+
+本机 Windows x64、Intel Core 7 250H、Chromium 156.0.8078.4 环境，对预先构造的单通道 1,000,000 点连续快照选取 640 点。预热 10 次后测量 60 次，选点耗时中位数 3.9 ms，P95 为 4.3 ms，最长 4.6 ms。原始计时见 `.cache/field-trace-lttb/million-point-chromium.json`，SHA-256 为 `120e5781eeab9db8f8281c5f61778a80544f2ca7f3bc125acfe8e93da1c8abea`。测量区间为选点计算，持续收发、派生留存、全进程 RSS 和实际绘制帧时按 T06 继续验收。 [交付 PR #259](https://github.com/YanChao001/serial-workbench/pull/259)
