@@ -1080,8 +1080,8 @@ impl NodePackageManifest {
                         return Err(invalid_metadata());
                     }
                 }
-                if let Some(extension) = spec.output_schema.get(NODE_CAPTURE_EXPORT_KEY) {
-                    if spec.kind != ActionKind::Action
+                if let Some(extension) = spec.output_schema.get(NODE_CAPTURE_EXPORT_KEY)
+                    && (spec.kind != ActionKind::Action
                         || spec.execution_location != ExecutionLocation::ResourceHost
                         || !matches!(extension, SchemaValue::String(value)
                             if valid_capture_export_extension(value))
@@ -1095,10 +1095,9 @@ impl NodePackageManifest {
                         || spec
                             .target_kinds
                             .iter()
-                            .any(|kind| !matches!(kind.as_str(), "capture" | "file"))
-                    {
-                        return Err(invalid_metadata());
-                    }
+                            .any(|kind| !matches!(kind.as_str(), "capture" | "file")))
+                {
+                    return Err(invalid_metadata());
                 }
                 if expected_kind.is_some_and(|kind| spec.kind != kind)
                     || spec.target_kinds.is_empty()
