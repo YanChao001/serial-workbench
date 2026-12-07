@@ -173,27 +173,41 @@ function atStreamEnd(element: HTMLElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 }
 
-function ReceiveText({ text }: { text: string }) {
+const ReceiveText = memo(function ReceiveText({
+  text,
+  unwrapped,
+}: {
+  text: string;
+  unwrapped: boolean;
+}) {
   const container = useRef<HTMLSpanElement>(null);
-  const node = useRef<Text | null>(null);
+  // 首次正文随 React 插入。后续只更新同一个文本节点，避免重置已有选区。
+  const [initialText] = useState(text);
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
-    if (!node.current) {
-      node.current = element.ownerDocument.createTextNode(text);
-      element.append(node.current);
+    const node = element.firstChild;
+    if (!(node instanceof Text)) {
+      if (text) element.append(element.ownerDocument.createTextNode(text));
       return;
     }
 
-    const previous = node.current.data;
+    const previous = node.data;
     if (text === previous) return;
-    // 连续接收时保留已有文本节点与选区，只追加本次收到的正文。
-    if (text.startsWith(previous))
-      node.current.appendData(text.slice(previous.length));
-    else node.current.data = text;
+    if (text.startsWith(previous)) node.appendData(text.slice(previous.length));
+    else node.data = text;
   }, [text]);
-  return <span ref={container} />;
-}
+  return (
+    <span
+      ref={container}
+      className="workbench-payload"
+      data-unwrapped={unwrapped || undefined}
+      tabIndex={unwrapped ? 0 : undefined}
+    >
+      {initialText}
+    </span>
+  );
+});
 
 const StreamRowMetadata = memo(function StreamRowMetadata({
   item,
@@ -1497,6 +1511,7 @@ export function StreamView({
     const renderRow = (row: (typeof rows)[number], index: number) => {
       const key = rowKey(row);
       const time = times?.[row.displayIndex];
+      const unwrapped = mode !== "hex" && row.kind === "rx" && !wrapReceiveText;
       return (
         <div
           key={key}
@@ -1612,27 +1627,17 @@ export function StreamView({
               />
             ) : row.kind === "rx" || row.kind === "tx" ? (
               <>
-                <span
-                  className={mode === "hex" ? "sr-only" : "workbench-payload"}
-                  data-unwrapped={
-                    mode !== "hex" && row.kind === "rx" && !wrapReceiveText
-                      ? true
-                      : undefined
-                  }
-                  tabIndex={
-                    mode !== "hex" && row.kind === "rx" && !wrapReceiveText
-                      ? 0
-                      : undefined
-                  }
-                >
-                  {mode === "hex" ? (
-                    row.text
-                  ) : row.kind === "rx" && !highlightEnabled ? (
-                    <ReceiveText text={row.text} />
-                  ) : (
-                    highlightText(row.text)
-                  )}
-                </span>
+                {mode !== "hex" && row.kind === "rx" && !highlightEnabled ? (
+                  <ReceiveText text={row.text} unwrapped={unwrapped} />
+                ) : (
+                  <span
+                    className={mode === "hex" ? "sr-only" : "workbench-payload"}
+                    data-unwrapped={unwrapped || undefined}
+                    tabIndex={unwrapped ? 0 : undefined}
+                  >
+                    {mode === "hex" ? row.text : highlightText(row.text)}
+                  </span>
+                )}
                 {mode !== "text" && (
                   <span
                     className="workbench-payload"
