@@ -58,7 +58,7 @@ pnpm exec playwright install --only-shell chromium
 pnpm test:ui
 ```
 
-此入口构建生产 `dist-web/` 并运行 `e2e/browser/`，检查子路径资源、工作台/设置、键盘、无障碍、CSP 与运行时错误。视觉改动按 [GUI 验收与证据](./gui-design.md#验收与证据)对照宽窄草稿，核对中英、明暗、透明背景、减少动效、窄窗口和焦点，实际查看代表性生成截图。
+此入口构建生产 `dist-web/` 并运行 `e2e/browser/`，检查子路径资源、工作台、设置、键盘、无障碍、CSP 与运行时错误。视觉改动按 [GUI 验收与证据](./gui-design.md#验收与证据)在实际宽窄窗口核对受影响的布局、反馈和焦点，并查看代表性生成截图。
 
 ## 桌面边界
 
@@ -92,7 +92,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 ## 文档验证
 
 - 用 `git diff --check` 和 `pnpm exec prettier --check <文件>` 核对改动。全面复核时分别使用主库与市场仓库的 Git 跟踪文件清单。
-- 核对相对路径、标题和草稿的运行时深链接。跨子模块链接指向当前 gitlink 对应的独立仓库版本。命令的入口、参数、环境和运行目录对照脚本或配置。
+- 核对相对路径和标题锚点。跨子模块链接指向当前 gitlink 对应的独立仓库版本。命令的入口、参数、环境和运行目录对照脚本或配置。
 - 比对需求矩阵、账本、路线与专项验收，核对候选提交、实际执行的步骤和可查收据。报告区分当前状态、带日期的快照、历史证据及待验设计。变更产品范围或账本时运行 `pnpm planning:check` 及 `node --test scripts/check-feature-status.test.mjs`。
 - 修改包分发清单时运行 `node --test scripts/components-build.test.mjs`，核对清单和实际内嵌归档。
 
