@@ -1437,6 +1437,41 @@ test("the browser fills the viewport with the desktop and keeps narrow navigatio
   expect((await page.locator(".app-chrome").boundingBox())?.height).toBe(32);
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`window controls match the title bar icon color: ${theme}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1120, height: 744 });
+    await seedWorkbenchFixture(page, {
+      theme,
+      sharedSettings: { background: { kind: "preset", value: "plain" } },
+    });
+    await page.goto("./#/settings");
+    await expectRouteReady(page, "/settings");
+    await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
+
+    const chrome = page.locator(".app-title-bar");
+    const actionIcon = chrome
+      .getByRole("button", { name: en["commands.open"], exact: true })
+      .locator("svg");
+    const titleStroke = await actionIcon.evaluate(
+      (icon) => getComputedStyle(icon).stroke,
+    );
+    for (const key of [
+      "title.minimize",
+      "title.maximize",
+      "title.close",
+    ] as const) {
+      const icon = chrome
+        .getByRole("button", { name: en[key], exact: true })
+        .locator("svg");
+      await expect(icon).toBeVisible();
+      await expect(icon).toHaveCSS("stroke", titleStroke);
+    }
+    await chrome.screenshot({ path: info.outputPath("title-bar.png") });
+  });
+}
+
 for (const profile of [
   { width: 320, language: "en", theme: "light", native: false, messages: en },
   { width: 400, language: "zh", theme: "dark", native: true, messages: zhCN },
