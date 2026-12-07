@@ -178,6 +178,53 @@ test("the workspace directory widens for a long name and wraps it inside a narro
   await expect(picker).toBeFocused();
 });
 
+test("workspace baud presets align with the field in a wide wallpaper window", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1120, height: 740 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+    motion: "full",
+    workspace: { ...defaults.workspace, name: "WorkSpace" },
+  });
+  await page.goto("./#/");
+  const dialog = await openTool(page, zhCN["workbench.tools.workspace"]);
+  await dialog.getByRole("button", { name: "添加视图", exact: true }).click();
+  const addView = page.getByRole("dialog", { name: "添加视图", exact: true });
+  await addView
+    .getByRole("combobox", { name: "选择串口", exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Virtual serial", exact: true })
+    .click();
+  await addView.getByRole("button", { name: "添加视图", exact: true }).click();
+  const baud = dialog.getByRole("combobox", {
+    name: zhCN["workbench.tools.baudRate"],
+    exact: true,
+  });
+  await expect(baud).toHaveValue("9600");
+  const label = zhCN["workbench.tools.baudPresets"];
+  await dialog.getByRole("button", { name: label, exact: true }).click();
+  const presets = page.getByRole("listbox", { name: label, exact: true });
+  await expect(presets).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("workspace-baud-presets.png"),
+    animations: "disabled",
+  });
+  const field = (await baud.boundingBox())!;
+  const list = (await presets.boundingBox())!;
+  expect(list.x).toBeCloseTo(field.x, 0);
+  expect(list.x + list.width).toBeCloseTo(field.x + field.width, 0);
+
+  await presets.getByRole("option", { name: "115200", exact: true }).click();
+  await expect(presets).toBeHidden();
+  await expect(baud).toBeFocused();
+  await expect(baud).toHaveValue("115200");
+});
+
 for (const sample of [
   { language: "en", theme: "light", width: 1120, height: 744 },
   { language: "zh", theme: "dark", width: 880, height: 600 },
