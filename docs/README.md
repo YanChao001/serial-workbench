@@ -13,6 +13,6 @@
 
 界面先查[全局预规划与需求落位](./ui-layout.md)，再看[GUI 设计规范](./gui-design.md#先设计后编码)和[具体场景草稿](./ui-design.md)。检出后用浏览器打开本地[交互草稿](./ui-wireframes.html)，可按场景切换窗口尺寸、主题和语言。常用入口另有[启动排障](./development.md#环境与启动)、[分发契约](./contracts/runtime-distribution.md)和[安装验收](./acceptance.md#安装与发行验收)。
 
-发版范围及平台决策见[首发规划](./plan.md#首发范围与平台决策)，恢复开发从[当前任务顺序](./plan.md#当前任务顺序)开始。插件先核对[宿主、随包和市场分工](./architecture.md#宿主随包和市场插件)。独立市场维护见[对应版本的市场文档](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/README.md)。
+发版范围及平台决策见[首发规划](./plan.md#首发范围与平台决策)，恢复开发从[当前任务顺序](./plan.md#当前任务顺序)开始。插件先核对[宿主、随包和市场分工](./architecture.md#宿主随包和市场插件)。独立市场维护见[对应版本的市场文档](https://github.com/YanChao001/serial-workbench-plugins/blob/646f0253df5cc85f97759b7d16e8b2169e2b8bc6/docs/README.md)。
 
 文档归属见[维护约定](./conventions.md#文档)，历史证据查 Git、PR 和 CI。
