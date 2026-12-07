@@ -73,7 +73,7 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 }
 ```
 
-目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。配置中的目录公钥用于验签索引。安装包的签名来源由插件管理单独认可。使用 `serial-workbench-cli --profile <实际绝对目录> market search --text "统计" --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](https://github.com/YanChao001/serial-workbench-plugins/blob/646f0253df5cc85f97759b7d16e8b2169e2b8bc6/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。配置中的目录公钥用于验签索引。安装包的签名来源由插件管理单独认可。使用 `serial-workbench-cli --profile <实际绝对目录> market search --text "统计" --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](https://github.com/YanChao001/serial-workbench-plugins/blob/4b5f2e294b1f134f888185283ea0777a2152cd21/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
 
 安装时从检索结果取 `catalogDigest`、插件 `id`、版本 `version` 与该版本的 `archiveSha256`，以 `{catalogDigest,packageId,version,archiveSha256}` 写入参数 JSON。用 `node.packages.list` 的当前 `revision` 作为 `--expected-revision`，再运行 `market install --params-json <文件> --expected-revision <revision> --profile <实际绝对目录> --json`。发行来源需已在插件管理中认可。CLI 返回已接纳操作，使用 `operation get <操作 ID>` 查询终态，使用 `market cancel <操作 ID>` 请求停止下载或安装。首次安装后可按工作台原有流程分别确认执行信任并启用。需要跨 CLI 进程重试时，先用 `market context --out <新文件>` 保存本机控制上下文，重试沿用同一 `--request-id` 和 `--request-context-json <文件>`。 [市场 RPC](./contracts/node-extension-v0.md#2-正式包与-manifest)
 
@@ -89,7 +89,7 @@ cargo run --locked -p serial-workbench-host --example stage_market_release -- <�
 
 首次整理省略最后一个参数。更新时传入同一目录身份和公钥此前已发布的索引与签名。工具按签发时间验证前版，随后以其签名序号和摘要检查候选。较低序号或同序号换内容均拒绝。每个 ZIP 通过原始长度、摘要、包签名及清单 ID、版本、协议和运行时核验后，工具输出一个新候选目录。主命令返回候选路径和收据，目录内的 `receipt.json` 可供交付核对。
 
-把候选的 `public/` 对应到配置中的 HTTPS 基础目录，核对索引、签名和归档均直接返回原字节。在托管端将整份候选作为同一版本切换，之后按实际端点复验工作台检索、评分出处、安装及升级。外层的 `marketplace-v1.json` 和 `receipt.json` 用于分发与验收交接。 [独立目录签发](https://github.com/YanChao001/serial-workbench-plugins/blob/646f0253df5cc85f97759b7d16e8b2169e2b8bc6/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+把候选的 `public/` 对应到配置中的 HTTPS 基础目录，核对索引、签名和归档均直接返回原字节。在托管端将整份候选作为同一版本切换，之后按实际端点复验工作台检索、评分出处、安装及升级。外层的 `marketplace-v1.json` 和 `receipt.json` 用于分发与验收交接。 [独立目录签发](https://github.com/YanChao001/serial-workbench-plugins/blob/4b5f2e294b1f134f888185283ea0777a2152cd21/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
 
 ### 局域网共享
 

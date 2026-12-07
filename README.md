@@ -19,7 +19,7 @@ pnpm app:dev
 
 `pnpm dev` 仅预览界面。实际设备使用 `pnpm app:dev`，浏览器走[桌面配对](./docs/development.md#浏览器访问)。依赖安装失败时，可先直接运行 `node scripts/doctor.mjs` 检查环境。 [启动与排障](./docs/development.md#环境与启动)
 
-维护独立市场目录时，在仓库根目录运行 `git submodule update --init -- marketplace`，再进入 `marketplace/`。 [市场维护入口](https://github.com/YanChao001/serial-workbench-plugins/blob/646f0253df5cc85f97759b7d16e8b2169e2b8bc6/docs/README.md)
+维护独立市场目录时，在仓库根目录运行 `git submodule update --init -- marketplace`，再进入 `marketplace/`。 [市场维护入口](https://github.com/YanChao001/serial-workbench-plugins/blob/4b5f2e294b1f134f888185283ea0777a2152cd21/README.md#维护)
 
 用 `pnpm app:build` 构建安装包，Windows 便携包用 `pnpm app:portable`。产物与签名见[构建与发布](./docs/development.md#构建与发布)。
 

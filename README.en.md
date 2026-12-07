@@ -19,7 +19,7 @@ pnpm app:dev
 
 Use `pnpm dev` for a UI preview and `pnpm app:dev` for local devices. Set up [browser pairing](./docs/development.md#浏览器访问) in the desktop settings. If installation fails, run `node scripts/doctor.mjs` directly to check the environment. [Startup and troubleshooting](./docs/development.md#环境与启动)
 
-To maintain the standalone marketplace catalog, run `git submodule update --init -- marketplace` from the repository root, then enter `marketplace/`. [Marketplace maintenance](https://github.com/YanChao001/serial-workbench-plugins/blob/646f0253df5cc85f97759b7d16e8b2169e2b8bc6/docs/README.md)
+To maintain the standalone marketplace catalog, run `git submodule update --init -- marketplace` from the repository root, then enter `marketplace/`. [Marketplace maintenance](https://github.com/YanChao001/serial-workbench-plugins/blob/4b5f2e294b1f134f888185283ea0777a2152cd21/README.md#维护)
 
 Use `pnpm app:build` for installers and `pnpm app:portable` for the Windows portable package. See [build and release](./docs/development.md#构建与发布) for artifacts and signing.
 
