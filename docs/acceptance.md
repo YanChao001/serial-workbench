@@ -2260,7 +2260,7 @@ Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的�
 
 Windows x64 在宿主检出 `405e7855` 和市场快照 `4b5f2e29` 上，用实际参考归档验证 esptool 0.2.0、AVRDUDE 0.1.0、BOSSA 0.1.0、dfu-util 0.2.0 和 OpenOCD 0.3.0。按[市场候选整理](./development.md#整理市场发布候选)使用一次性目录签名。匹配协议和运行时的五个版本均可检索，其他运行时的版本被筛除。先后整理序号 1 和 2，逐字节核对签名目录和全部归档，确认低序号、同序号换内容及包签名来源不匹配均被拒绝，失败时无候选残留。
 
-本机收据位于 `.cache/firmware-market-offline-GNjihY/verification.json`，SHA-256 为 `aea910bee2bb95f7845e8c3f0295c513db02c65d8db195f272bae2f65c0130f9`，记录原包摘要、目录和整理器摘要。公开 HTTPS 安装、正式签发与板卡仍按适用专项验收。
+本机收据位于 `.cache/firmware-market-offline-GNjihY/verification.json`，SHA-256 为 `aea910bee2bb95f7845e8c3f0295c513db02c65d8db195f272bae2f65c0130f9`，记录原包摘要、目录和整理器摘要。公开 HTTPS 安装、正式签发与板卡仍按适用专项验收。 [验收 PR #258](https://github.com/YanChao001/serial-workbench/pull/258)
 
 ### 文件传输进度（XFER-04）
 
