@@ -72,7 +72,6 @@ import {
   FolderOpen,
   Save,
   Copy,
-  Plus,
   Minus,
   ChevronDown,
   Ellipsis,
@@ -679,7 +678,6 @@ function WorkspaceEditorDraft({
           size="sm"
           disabled={locked}
         >
-          <Plus aria-hidden="true" />
           {labels.addView ?? "Add view"}
         </Button>
       </PopoverTrigger>
