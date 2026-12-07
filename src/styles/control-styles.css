@@ -1694,6 +1694,9 @@
     outline-color: HighlightText;
   }
 }
+:where([data-slot="popover-content"]) {
+  inline-size: 18rem;
+}
 :where(
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"]

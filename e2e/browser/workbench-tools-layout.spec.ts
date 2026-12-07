@@ -791,12 +791,10 @@ for (const sample of [
     await expect(icon).toContainText("★");
     const iconWidth = (await icon.boundingBox())!.width;
     await icon.click();
-    if (sample.width <= 640) {
-      const iconPicker = page.locator(".workbench-workspace-icon-picker");
-      await expect
-        .poll(async () => (await iconPicker.boundingBox())!.width)
-        .toBeCloseTo(iconWidth, 0);
-    }
+    const iconPicker = page.locator(".workbench-workspace-icon-picker");
+    await expect
+      .poll(async () => (await iconPicker.boundingBox())!.width)
+      .toBeCloseTo(iconWidth, 0);
     const custom = page.getByRole("textbox", {
       name: t("workbench.tools.customIcon"),
       exact: true,

@@ -35,9 +35,15 @@ test("settings search opens over the page without moving settings or stealing in
     exact: true,
   });
   await search.fill("font");
-  await expect(
-    page.getByRole("dialog", { name: "Search settings", exact: true }),
-  ).toBeVisible();
+  const suggestions = page.getByRole("dialog", {
+    name: "Search settings",
+    exact: true,
+  });
+  await expect(suggestions).toBeVisible();
+  const width = (await search.boundingBox())!.width;
+  await expect
+    .poll(async () => (await suggestions.boundingBox())!.width)
+    .toBeCloseTo(width, 0);
   await expect(search).toBeFocused();
   expect(await layout()).toEqual(before);
   await search.press("Escape");
