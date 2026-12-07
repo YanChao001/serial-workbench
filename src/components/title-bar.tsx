@@ -362,7 +362,7 @@ export function TitleBar() {
                   data-window-control
                   data-variant="ghost"
                   onClick={() => void execute("minimize-window")}
-                  className="flex items-center justify-center text-muted-foreground transition-colors hover:bg-(--surface-state-hover) hover:text-foreground"
+                  className="flex items-center justify-center text-foreground transition-colors hover:bg-(--surface-state-hover)"
                 >
                   <MinusIcon className="size-4" />
                 </button>
@@ -382,7 +382,7 @@ export function TitleBar() {
                   data-window-control
                   data-variant="ghost"
                   onClick={() => void execute("toggle-maximize")}
-                  className="flex items-center justify-center text-muted-foreground transition-colors hover:bg-(--surface-state-hover) hover:text-foreground"
+                  className="flex items-center justify-center text-foreground transition-colors hover:bg-(--surface-state-hover)"
                 >
                   <Maximize2Icon className="size-3.5" />
                 </button>
@@ -400,7 +400,7 @@ export function TitleBar() {
                   data-window-control
                   data-variant="ghost"
                   onClick={() => void execute("close-window")}
-                  className="flex items-center justify-center text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
+                  className="flex items-center justify-center text-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
                 >
                   <XIcon className="size-4" />
                 </button>
