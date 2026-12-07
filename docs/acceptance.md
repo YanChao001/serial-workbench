@@ -1671,7 +1671,11 @@ pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "packet editor constructs"
 
 字段包 0.5.0 和首方自动化 0.1.11 由仓库的 Rust 签名器生成，并通过 Host 的 ZIP、清单、摘要及 Ed25519 校验。字段包 SHA-256 为 `21d2f632c4df218a46a7a4032766e1d9d4d154b654cef639338a830e55ce8f2e`，自动化包为 `6aaf151ed89918f307b15d50d7bdeb95c9d87844aa19c46d69c21cee18b5a444`。在 Windows 原生 Host 冷启动装载两份归档，以固定 Node 26.13.0 调用字段动作。从 `2 V` 构造 `E000`，解回码值 `-2`、物理值 `2 V`、位区间 `[4, 8)` 和版本 `probe-3`。`2000` 解回原码 `2` 并标记为未映射。
 
-字段包 0.4.0 和首方自动化 0.1.10 的原归档及清单与前次随包交付逐字节相同。在独立 profile 核对已启用、已停用及已卸载的状态，重复初始化确认快照幂等。归档和日志摘要见 `.cache/polynomial-calibration/candidate-receipt.json`。专用标定扩展、其他适用平台、独立设备、发行实装及版本回退待验。
+字段包 0.4.0 和首方自动化 0.1.10 的原归档及清单与前次随包交付逐字节相同。在独立 profile 核对已启用、已停用及已卸载的状态，重复初始化确认快照幂等。归档和日志摘要见 `.cache/polynomial-calibration/candidate-receipt.json`。
+
+专用标定由独立市场包 `swb.market.calibration` 提供。通过公开动作 `swb.market.calibration.interpolate` 提交二至六个测量点、版本 `revision` 及可选单位 `unit`。每点的 `raw` 和 `value` 使用十进制字符串。返回现有字段编辑器可读取的 `calibration`、原始点、预测值及残差。样例点 `(0,0)` 与 `(3,1)` 生成系数 `["0","0.333333333333333333"]`，原始码 3 的残差为 `-0.000000000000000001`。读回核对版本与原码；系数只应用于首末标定点之间。
+
+运行 `node --test scripts/market-calibration.test.mjs` 核对五次标定、精确 64 位码值、取整残差和取消。准备固定 Node 运行时后，设置 `SWB_CALIBRATION_TARGET` 为目标三元组，再运行 `node scripts/ci-calibration.mjs`。该脚本使用 OpenSSL 3 启动隔离 HTTPS 市场，用同一签名 ZIP 核对未认可来源时零下载、认可后仅下载一份、独立执行授权后实际调用，以及随包字段解码回归。四目标在市场里程碑集中运行，验收保留包摘要和日志。独立设备、正式签发、公开市场安装及版本回退按各自范围继续验收。 [市场发布整理](./development.md#整理市场发布候选)
 
 ### 字段图表 CSV（VIZ-13）
 

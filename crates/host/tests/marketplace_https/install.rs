@@ -496,6 +496,17 @@ async fn market_https_installs_signed_device_files_by_catalog_digest() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Requires the independently signed calibration ZIP and OpenSSL 3"]
+async fn market_https_installs_signed_calibration_by_catalog_digest() {
+    let package = signed_market_archive(
+        "SWB_TEST_SIGNED_MARKET_CALIBRATION",
+        "swb.market.calibration",
+    );
+    let archive = check_signed_market_install(package, "Field Calibration").await;
+    eprintln!("market_calibration package_sha256={archive} downloads=1 unapproved_downloads=0");
+}
+
 async fn check_signed_market_install(
     (manifest, archive): (NodePackageManifest, Vec<u8>),
     search: &str,
