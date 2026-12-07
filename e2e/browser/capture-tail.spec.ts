@@ -205,6 +205,10 @@ function panel(page: Page) {
   return page.getByRole("region", { name: "Recording", exact: true });
 }
 async function captureEvidence(page: Page, info: TestInfo, name: string) {
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-accent",
+    defaults.settings.accent,
+  );
   await page.screenshot({ path: info.outputPath(`${name}.png`) });
   const axe = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])

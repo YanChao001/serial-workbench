@@ -203,7 +203,6 @@ async function seedUpdateFixture(
         ...(defaults.settings as SharedSettings),
         language,
         theme,
-        accent: "violet" as const,
         motion: "reduced" as const,
         autoCheckUpdates: false,
       },
@@ -491,6 +490,10 @@ for (const theme of ["light", "dark"] as const) {
     await seedUpdateFixture(page, { body: longNotes, theme });
     await page.goto("./#/settings?section=updates");
     await expectNativeFixtureReady(page);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-accent",
+      defaults.settings.accent,
+    );
     await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
     const trigger = page
       .locator("#settings-updates")
