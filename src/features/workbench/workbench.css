@@ -1376,7 +1376,7 @@
 }
 .workbench-dialog:has(.workbench-workspace-picker) {
   --workbench-dialog-width: 45rem;
-  --workbench-dialog-height: 32rem;
+  --workbench-dialog-height: 29rem;
 }
 .workbench-dialog-body:has(.workbench-workspace-tool) {
   overflow: hidden;
