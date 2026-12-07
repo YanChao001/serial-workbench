@@ -308,6 +308,7 @@ export type HostContextValue = {
   loadWorkspace(
     workspaceId: string,
     signal?: AbortSignal,
+    options?: { select?: boolean },
   ): Promise<WorkspaceDocumentResult>;
   /** 持久工作区的有界名称目录，按调用方权限过滤。 */
   listWorkspaces(

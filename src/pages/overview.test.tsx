@@ -449,7 +449,7 @@ describe("Serial Workbench 首页", () => {
     ).toBeVisible();
     expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
   });
-  it("keeps workspace focus during a directory read and closes after reloading the same template", async () => {
+  it("keeps workspace focus during a directory read and offers no routine reload", async () => {
     const host = readyHost();
     host.connection = await attachment("1");
     const base = workspace("reload-current", "Current bench");
@@ -471,15 +471,12 @@ describe("Serial Workbench 首页", () => {
     expect(choice).toHaveAttribute("aria-busy", "true");
     await waitFor(() => expect(choice).toHaveFocus());
     await act(async () => directory.resolve({ workspaces: [] }));
-    fireEvent.click(
-      screen.getByRole("button", { name: en["workbench.tools.reload"] }),
-    );
-    await waitFor(() => expect(host.loadWorkspace).toHaveBeenCalledOnce());
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: en["workbench.tools.reload"] }),
-      ).toBeEnabled(),
-    );
+    expect(choice).toHaveFocus();
+    expect(choice).toHaveAttribute("aria-busy", "false");
+    expect(
+      screen.queryByRole("button", { name: en["workbench.tools.reload"] }),
+    ).not.toBeInTheDocument();
+    expect(host.loadWorkspace).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Workspace" }), {
       key: "Escape",
     });
@@ -524,9 +521,7 @@ describe("Serial Workbench 首页", () => {
     expect(host.saveWorkspace).not.toHaveBeenCalled();
     await clickEnabledButton("Workspace");
     const editor = screen.getByRole("dialog", { name: "Workspace" });
-    expect(
-      within(editor).getByRole("button", { name: "Save workspace" }),
-    ).toBeDisabled();
+    expect(within(editor).getByRole("button", { name: "Save" })).toBeDisabled();
     expect(base.document.value).toEqual(original);
     fireEvent.keyDown(editor, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -664,11 +659,14 @@ describe("Serial Workbench 首页", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "View name" }), {
       target: { value: "Original view" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Clone view" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "View actions" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy view" }));
     fireEvent.change(screen.getByRole("textbox", { name: "View name" }), {
       target: { value: "Clone view" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(saved.document.revision).toBe("2"));
     expect(applyDocumentIntent).toHaveBeenCalledWith(
       "9",
@@ -717,9 +715,8 @@ describe("Serial Workbench 首页", () => {
         </I18nContext>,
       );
       await clickEnabledButton("Workspace");
-      fireEvent.click(
-        screen.getByRole("button", { name: "Export configuration" }),
-      );
+      fireEvent.click(screen.getByRole("button", { name: "Files" }));
+      fireEvent.click(screen.getByRole("button", { name: "Export" }));
       await waitFor(() =>
         expect(saveTextExport).toHaveBeenCalledWith(
           "workspace-configuration.json",
@@ -751,8 +748,9 @@ describe("Serial Workbench 首页", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
       target: { value: "Unsaved local name" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
     const exportAction = screen.getByRole("button", {
-      name: "Export configuration",
+      name: "Export",
     });
     await waitFor(() => expect(exportAction).toBeEnabled());
     await act(async () => fireEvent.click(exportAction));
@@ -788,9 +786,8 @@ describe("Serial Workbench 首页", () => {
     );
     const view = render(content(host));
     await clickEnabledButton("Workspace");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Export configuration" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(saveTextExport).toHaveBeenCalledOnce());
     const signal = vi.mocked(host.exportWorkspace).mock.calls[0]![1];
     view.rerender(
@@ -1994,7 +1991,7 @@ describe("Serial Workbench 首页", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
       target: { value: "Submitted" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
       target: { value: "Newer draft" },
     });
@@ -3101,17 +3098,32 @@ it.each(["workspace", "attachment", "selection"])(
       host.connection = await attachment("2");
       view.rerender(content());
     } else {
-      host.loadWorkspace = vi.fn().mockResolvedValue(base);
+      const other = workspace("alternate-owner", "Alternate owner");
+      host.listWorkspaces = vi.fn().mockResolvedValue({
+        workspaces: [base, other].map(({ scope, document }) => ({
+          scope,
+          name: document.value.name,
+          revision: document.revision,
+        })),
+      });
+      host.loadWorkspace = vi
+        .fn()
+        .mockImplementation(async (id: string) =>
+          id === base.scope.target.id ? base : other,
+        );
       await clickEnabledButton("Workspace");
-      fireEvent.click(
-        screen.getByRole("button", { name: en["workbench.tools.reload"] }),
-      );
-      await waitFor(() => expect(host.loadWorkspace).toHaveBeenCalledOnce());
-      await waitFor(() =>
-        expect(
-          screen.getByRole("button", { name: en["workbench.tools.reload"] }),
-        ).toBeEnabled(),
-      );
+      for (const name of ["Alternate owner", "Capture owner"]) {
+        fireEvent.click(
+          screen.getByRole("combobox", { name: "Choose workspace" }),
+        );
+        fireEvent.click(await screen.findByRole("option", { name }));
+        await waitFor(() =>
+          expect(
+            screen.getByRole("textbox", { name: "Workspace name" }),
+          ).toHaveValue(name),
+        );
+      }
+      expect(host.loadWorkspace).toHaveBeenCalledTimes(2);
       fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),

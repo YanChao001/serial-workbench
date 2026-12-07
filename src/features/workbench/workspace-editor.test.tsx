@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "sonner";
@@ -35,9 +36,7 @@ function clickFileAction(name: string) {
     fireEvent.click(existing);
     return;
   }
-  fireEvent.click(
-    screen.getByRole("button", { name: "Files and experiments" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Files" }));
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
@@ -707,7 +706,18 @@ it("retains a conflicting draft until explicit reload and uses the reloaded revi
     "Unsent",
   );
   expect(onReload).not.toHaveBeenCalled();
-  clickFileAction(labels.reload);
+  fireEvent.click(screen.getByRole("button", { name: labels.reload }));
+  const confirmation = await screen.findByRole("dialog", {
+    name: labels.reload,
+  });
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("textbox", { name: "View name" })).toHaveValue(
+    "Unsent",
+  );
+  fireEvent.click(screen.getByRole("button", { name: labels.reload }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Discard and load" }),
+  );
   await waitFor(() =>
     expect(screen.getByRole("textbox", { name: "View name" })).toHaveValue(
       "Motor",
@@ -864,9 +874,7 @@ it("shows document import and export as unavailable when real document file call
   render(
     <WorkspaceEditor base={base()} selectedViewId="view" labels={labels} />,
   );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Files and experiments" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Files" }));
   expect(
     screen.getByRole("button", { name: "Import configuration" }),
   ).toBeDisabled();
@@ -1017,7 +1025,10 @@ it("preserves JSON, validated candidate and draft on CAS conflict and reviews ag
   expect(screen.getByLabelText("Workspace name")).toHaveValue("My draft");
   expect(screen.getByText("Imported")).toBeInTheDocument();
   expect(onReload).not.toHaveBeenCalled();
-  clickFileAction(labels.reload);
+  fireEvent.click(screen.getByRole("button", { name: labels.reload }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Discard and load" }),
+  );
   await screen.findByText("New saved version");
   expect(onSave).toHaveBeenCalledTimes(1);
   expect(configurationContent()).toHaveValue("original imported envelope");
@@ -1233,6 +1244,8 @@ it("does not overwrite edits made while an explicit reload is waiting", async ()
       base={original}
       labels={labels}
       onAcknowledged={onAcknowledged}
+      onSave={vi.fn().mockRejectedValue({ code: "REVISION_CONFLICT" })}
+      onPreviewImport={vi.fn()}
       onReload={() =>
         new Promise((resolve) => {
           finish = resolve;
@@ -1240,7 +1253,17 @@ it("does not overwrite edits made while an explicit reload is waiting", async ()
       }
     />,
   );
-  clickFileAction(labels.reload);
+  fireEvent.change(screen.getByLabelText("Workspace name"), {
+    target: { value: "Draft" },
+  });
+  clickFileAction(labels.import);
+  expect(
+    screen.queryByRole("button", { name: labels.reload }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: labels.cancelImport }));
+  fireEvent.click(screen.getByRole("button", { name: labels.save }));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: labels.reload }));
   fireEvent.change(screen.getByLabelText("Workspace name"), {
     target: { value: "New edit" },
   });
