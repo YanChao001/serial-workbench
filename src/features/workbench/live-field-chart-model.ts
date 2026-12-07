@@ -70,6 +70,20 @@ export function createLiveChart(input: LiveChartInput) {
     throw new Error("Invalid live chart source");
 
   const columns = fields.map(() => new Float64Array(liveChartCapacity));
+  const values = new Float64Array(fields.length);
+  const sample =
+    codec.compileIntegerSampler(fields) ??
+    ((bytes: Uint8Array, values: Float64Array) => {
+      try {
+        const readings = codec.decode(bytes);
+        for (const [index, field] of fields.entries()) {
+          values[index] = chartReadingValue(readings, field) ?? NaN;
+        }
+      } catch (error) {
+        if (!(error instanceof ProtocolFieldError)) throw error;
+        values.fill(NaN);
+      }
+    });
   const offsets = new BigUint64Array(liveChartCapacity);
   const firstEvents = new BigUint64Array(liveChartCapacity);
   const lastEvents = new BigUint64Array(liveChartCapacity);
@@ -85,15 +99,9 @@ export function createLiveChart(input: LiveChartInput) {
       firstEvents[slot] = BigInt(eventStart);
       lastEvents[slot] = eventEnd;
       breaks[slot] = Number(breakBefore);
-      let readings;
-      try {
-        readings = codec.decode(bytes);
-      } catch (error) {
-        if (!(error instanceof ProtocolFieldError)) throw error;
-      }
-      for (const [index, field] of fields.entries()) {
-        const value = readings && chartReadingValue(readings, field);
-        columns[index]![slot] = value ?? NaN;
+      sample(bytes, values);
+      for (let index = 0; index < columns.length; index++) {
+        columns[index]![slot] = values[index]!;
       }
       total++;
     },

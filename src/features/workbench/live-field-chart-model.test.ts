@@ -72,6 +72,76 @@ it("assembles split Raw frames and retains exact shared provenance across channe
   });
 });
 
+it("keeps selected field order, signed 48-bit values and unsigned 24-bit values", () => {
+  const chart = createLiveChart({
+    ...input,
+    width: 9,
+    fields: ["counter", "signed"],
+    definition: JSON.stringify({
+      version: "1",
+      byteLength: 9,
+      fields: [
+        {
+          id: "signed",
+          kind: "integer",
+          byteOffset: 0,
+          width: 6,
+          order: "little",
+          signed: true,
+        },
+        {
+          id: "counter",
+          kind: "integer",
+          byteOffset: 6,
+          width: 3,
+          order: "big",
+        },
+      ],
+    }),
+  });
+  chart.push([rx("7", 0, [0, 0, 0, 0, 0, 128, 255, 255, 255])]);
+  expect(chart.preview({ version: 0 }).sample?.values).toEqual([
+    2 ** 24 - 1,
+    -(2 ** 47),
+  ]);
+});
+
+it("retains calibration and suppresses readings for invalid checksums", () => {
+  const chart = createLiveChart({
+    ...input,
+    width: 2,
+    fields: ["scaled"],
+    definition: JSON.stringify({
+      version: "1",
+      byteLength: 2,
+      fields: [
+        {
+          id: "scaled",
+          kind: "integer",
+          byteOffset: 0,
+          width: 1,
+          order: "big",
+          scale: "0.5",
+        },
+        {
+          id: "check",
+          kind: "checksum",
+          byteOffset: 1,
+          algorithm: "sum",
+          coverageStart: 0,
+          coverageEnd: 1,
+          order: "big",
+        },
+      ],
+    }),
+  });
+  chart.push([rx("7", 0, [6, 6, 8, 7])]);
+  expect(chart.preview({ version: 0, cursor: 0 }).sample?.values).toEqual([3]);
+  expect(chart.preview({ version: 1, cursor: 1 }).sample?.values).toEqual([
+    NaN,
+  ]);
+});
+
 it("keeps trace corners and exact cursor values when a segment has collinear points", () => {
   const chart = createLiveChart(input);
   chart.push([rx("7", 0, [0, 1, 0, 2, 0, 2, 0, 2, 0, 3, 0, 2, 0, 2, 0, 2])]);

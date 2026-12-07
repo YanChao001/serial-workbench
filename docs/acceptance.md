@@ -2506,3 +2506,19 @@ Windows x64（Intel(R) Core(TM) 7 250H，Chromium 156.0.8078.4）在 `b83b4356` 
 CPU 采样将主要开销定位到工作台共享的 Base64 字节解码。改用连续写入预分配字节数组后，以同负载复测。动画回调间隔 P95 为 33.2 ms，折线更新间隔 P95 为 332.1 ms。采样期 Host 集成进程、固定 Node 进程和 Chromium 进程合计工作集的各自最大观测值分别为 91.7、61.9 和 768.4 MiB。原始 RX 摘要和两个游标区间与基线一致，末帧原始字节范围为 `[8262136, 8262144)`。复测收据目录为 `.cache/live-chart-benchmark/optimized-20261208-020133/`，Host 与 Chromium 收据 SHA-256 分别为 `4f7155df09620f5cc0dfd057972f15f7a197ae2c95b3423da966a8b09a118386` 和 `3ed84eb3b0f95032707df5a3ff4fee557d27740b3554ab5d8b9b358ad93f64d4`。
 
 同负载第二次复测的动画回调间隔 P95 为 16.8 ms，折线更新间隔 P95 为 272.8 ms，源摘要、录制完整性和游标区间一致。收据目录为 `.cache/live-chart-benchmark/confirmation-20261208-020234/`，Host 与 Chromium 收据 SHA-256 分别为 `2fbee2fcd8fd52bd99392dfa72f5a38cf53ce41789c6085bdb4cd6256dc35410` 和 `536831eda526fbd483b8dee39f992935de8f0a492521b158348e2ac11a4316ae`。两个优化样本的折线更新间隔仍高于 60 FPS 对应的 16.7 ms。待分段测量更新延迟，并在适用平台补齐真实绘制和发行验收。 [交付 PR #262](https://github.com/YanChao001/serial-workbench/pull/262)
+
+设置 `SWB_LIVE_CHART_PHASES=1` 可分段记录浏览器 Raw 请求、Worker 读页解码、预览及界面提交。Raw 阶段从发送请求计到收到 WebSocket 回复。Worker 阶段从发消息计到收到结果。界面提交取最近一次预览返回到采样计数写入 DOM 的间隔。记录只含时间、包长和计数。关闭诊断复验常态表现。
+
+Windows x64 对比 `bf4eb51a` 与普通整数采样优化。全定义为每字段最多 48 位、单位系数和零偏置的普通整数时，Worker 直接读取码值并写入数值列。复杂字段沿用完整解码。两次分段运行均核对四通道各 1,032,768 点、506 个收录的 RX 事件、8,262,144 字节和原始位置。
+
+| 阶段间隔 P95              |   优化前 |   优化后 |
+| ------------------------- | -------: | -------: |
+| Raw 请求至 WebSocket 回复 |   123 ms |  78.4 ms |
+| Worker 读页解码           | 212.3 ms |  42.6 ms |
+| Worker 预览               |  32.9 ms |  31.7 ms |
+| 预览返回至计数写入 DOM    |  97.5 ms |  71.4 ms |
+| 图表折线更新              | 335.4 ms | 206.2 ms |
+
+分段收据分别位于 `.cache/live-chart-benchmark/phases-before-20261208-020749/` 和 `.cache/live-chart-benchmark/phases-after-20261208-021128/`，两份 Chromium 收据 SHA-256 分别为 `876c3aab2bc8e0b5babe9eebe67f04759a8ad021dc5d8fb69484c91b5b812b71` 和 `fafa180f2b6482b63e78ae53e2fa77f61e5b6b368eb46a94ae31f513f4fca82d`。优化后有一次 Worker 预览往返达 783.3 ms。原始数据摘要与上一轮实测一致。
+
+关闭诊断后的复测中，折线更新间隔 P95 为 192.7 ms，浏览器动画回调 P95 为 33.3 ms。录制及来源定位通过，Host 与 Chromium 收据位于 `.cache/live-chart-benchmark/fast-integers-20261208-021226/`，SHA-256 分别为 `13a171fa61c90f1af70b767e5de77a6ec3d1b79522c4a3e64b27368bab121094` 和 `cfd4ada54c11756509c6afcd689dbe019fa63df897f0f1680ce62ce25299e65c`。折线仍待 60 FPS 验收，后续继续验证 Raw 持续交付与界面提交。
