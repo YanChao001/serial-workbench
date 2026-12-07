@@ -37,6 +37,12 @@ type Trace = {
   maximum: number | undefined;
 };
 
+export type LiveChartPreviewWork = {
+  scanMs: number;
+  sampleMs: number;
+  pathMs: number;
+};
+
 export type LiveChartPreview = {
   oldest: number;
   total: number;
@@ -127,7 +133,12 @@ export function createLiveChart(input: LiveChartInput) {
     return { total, stopped };
   }
 
-  function trace(channel: number, start: number, end: number): Trace {
+  function trace(
+    channel: number,
+    start: number,
+    end: number,
+    mark?: (phase: keyof LiveChartPreviewWork) => void,
+  ): Trace {
     const column = columns[channel]!;
     const segments: { index: number; value: number }[][] = [];
     let current: (typeof segments)[number] | undefined;
@@ -148,6 +159,7 @@ export function createLiveChart(input: LiveChartInput) {
       minimum = Math.min(minimum, value);
       maximum = Math.max(maximum, value);
     }
+    mark?.("scanMs");
     const id = fields[channel]!;
     if (!segments.length)
       return { id, path: "", minimum: undefined, maximum: undefined };
@@ -159,7 +171,9 @@ export function createLiveChart(input: LiveChartInput) {
       16 + ((index - start) * 608) / Math.max(end - start - 1, 1);
     const y = (value: number) =>
       range ? 88 - ((value / scale - min) * 80) / range : 48;
-    const path = sampleFieldTrace(segments, 640, scale)
+    const sampled = sampleFieldTrace(segments, 640, scale);
+    mark?.("sampleMs");
+    const path = sampled
       .map((segment) => {
         const coordinate = ({ index, value }: (typeof segment)[number]) =>
           `${x(index).toFixed(2)} ${y(value).toFixed(2)}`;
@@ -181,11 +195,23 @@ export function createLiveChart(input: LiveChartInput) {
         return segment.length === 1 ? `${line}h0.1` : line;
       })
       .join("");
+    mark?.("pathMs");
     return { id, path, minimum, maximum };
   }
 
   let plotted: { start: number; end: number; traces: Trace[] } | undefined;
-  function preview(view: LiveChartView): LiveChartPreview {
+  function preview(
+    view: LiveChartView,
+    work?: LiveChartPreviewWork,
+  ): LiveChartPreview {
+    let phaseStarted = work ? performance.now() : 0;
+    const mark =
+      work &&
+      ((phase: keyof LiveChartPreviewWork) => {
+        const now = performance.now();
+        work[phase] += now - phaseStarted;
+        phaseStarted = now;
+      });
     const oldest = Math.max(0, total - liveChartCapacity);
     const latest = Math.max(oldest, total - liveChartWindow);
     const start = Math.max(oldest, Math.min(latest, view.start ?? latest));
@@ -194,7 +220,7 @@ export function createLiveChart(input: LiveChartInput) {
       plotted = {
         start,
         end,
-        traces: fields.map((_, channel) => trace(channel, start, end)),
+        traces: fields.map((_, channel) => trace(channel, start, end, mark)),
       };
     const common = { oldest, total, start, end, traces: plotted.traces };
     if (start === end) return common;

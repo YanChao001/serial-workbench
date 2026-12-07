@@ -15,6 +15,7 @@ const reply = (stage, fields = {}) =>
 const format = new Intl.NumberFormat("en-US");
 const viewport = { width: 1240, height: 760 };
 const fields = ["voltage", "current", "temperature", "position"];
+const freezeTerminal = process.env.SWB_LIVE_CHART_FREEZE_TERMINAL === "1";
 
 async function receive(kind) {
   const next = await messages.next();
@@ -80,7 +81,10 @@ function instrumentPhases() {
     return wireSend.call(this, message);
   };
   Worker.prototype.postMessage = function (message, options) {
-    if (message?.kind === "start" && message.input?.fields) workers.add(this);
+    if (message?.kind === "start" && message.input?.fields) {
+      workers.add(this);
+      return workerPost.call(this, { ...message, measureWork: true }, options);
+    }
     if (
       workers.has(this) &&
       (message.kind === "page" || message.kind === "preview")
@@ -94,6 +98,7 @@ function instrumentPhases() {
             end: performance.now(),
             total: event.data.total ?? event.data.value?.total,
             events: message.events?.length,
+            work: event.data.work,
           };
           if (message.kind === "page") {
             pages.push(sample);
@@ -173,6 +178,12 @@ try {
   await expect(log).toBeVisible();
   reply("live-ready");
   await expect(log.getByText("SWBtrace", { exact: true })).toBeVisible();
+  if (freezeTerminal) {
+    await page.getByRole("button", { name: "Freeze", exact: true }).click();
+    await expect(
+      page.getByText("Display paused", { exact: true }),
+    ).toBeVisible();
+  }
 
   stage = "verify the source anchor through the signed framing action";
   await page
@@ -266,7 +277,15 @@ try {
     const countUpdates = [];
     const pathUpdates = [];
     const pathCommits = window.readLiveChartPhases ? [] : undefined;
+    const longFrames =
+      pathCommits &&
+      PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
+        ? []
+        : undefined;
     const status = element.querySelector("[role=status]");
+    const terminal = longFrames
+      ? element.ownerDocument.querySelector(".workbench-stream-log[role=log]")
+      : undefined;
     let handle;
     function mark(time) {
       callbacks.push(time - started);
@@ -297,6 +316,47 @@ try {
       attributes: true,
       attributeFilter: ["d"],
     });
+    function collectLongFrames(entries) {
+      for (const frame of entries) {
+        if (frame.startTime < started) continue;
+        longFrames.push({
+          start: frame.startTime - started,
+          duration: frame.duration,
+          blocking: frame.blockingDuration,
+          render: frame.renderStart ? frame.renderStart - started : undefined,
+          styleAndLayout: frame.styleAndLayoutStart
+            ? frame.styleAndLayoutStart - started
+            : undefined,
+          terminal: terminal
+            ? {
+                inlineCharacters: terminal.querySelector(
+                  ".workbench-stream-row:last-child .workbench-payload",
+                )?.textContent.length,
+                hasLongRecord: Boolean(
+                  terminal.querySelector(
+                    ".workbench-stream-row:last-child .workbench-long-record",
+                  ),
+                ),
+              }
+            : undefined,
+          scripts: frame.scripts.map((script) => ({
+            invoker: script.invoker,
+            duration: script.duration,
+            start: script.startTime - started,
+            forcedStyleAndLayout: script.forcedStyleAndLayoutDuration,
+            source: script.sourceURL,
+            position: script.sourceCharPosition,
+          })),
+        });
+      }
+    }
+    let frameObserver;
+    if (longFrames) {
+      frameObserver = new PerformanceObserver((list) =>
+        collectLongFrames(list.getEntries()),
+      );
+      frameObserver.observe({ type: "long-animation-frame" });
+    }
     handle = requestAnimationFrame(mark);
     Object.defineProperty(window, "readLiveFieldChartTiming", {
       configurable: true,
@@ -304,6 +364,10 @@ try {
         cancelAnimationFrame(handle);
         counts.disconnect();
         paths.disconnect();
+        if (frameObserver) {
+          collectLongFrames(frameObserver.takeRecords());
+          frameObserver.disconnect();
+        }
         return {
           elapsedMs: performance.now() - started,
           phases: window.readLiveChartPhases?.(started),
@@ -311,6 +375,7 @@ try {
           countUpdates,
           pathUpdates,
           pathCommits,
+          longFrames,
         };
       },
     });
@@ -327,6 +392,12 @@ try {
       "Expected chart Raw batches in the trace",
     );
     assert.ok(timing.pathCommits?.length > 1, "Expected sampled path commits");
+    assert.ok(
+      [...timing.phases.previews, ...timing.phases.pagePreviews].some(
+        (sample) => sample.work?.previewMs > 0,
+      ),
+      "Expected work timings from the chart Worker",
+    );
   }
   if (measureLayout) {
     const { metrics } = await diagnostics.send("Performance.getMetrics");
@@ -407,6 +478,7 @@ try {
         kernel: release(),
         cpu: cpus()[0]?.model,
         viewport,
+        terminalDisplay: freezeTerminal ? "frozen" : "live",
         fields,
         retained: Math.min(fixture.capacity, total),
         total,
