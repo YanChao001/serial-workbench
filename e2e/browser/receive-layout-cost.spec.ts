@@ -5,11 +5,11 @@ import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
-const burstSize = 16 * 1024;
+const largeBurstSize = 16 * 1024;
 const payloadSelector =
   '.workbench-stream-row[data-direction="rx"]:last-child .workbench-payload';
 
-function multilingualBytes() {
+function multilingualBytes(burstSize: number) {
   const bytes = Buffer.alloc(2 * burstSize, 32);
   const line = Buffer.from(
     "SWB 温度 23.5 °C | café e\u0301 | ضغط 10 | עברית | 🧪\n",
@@ -33,7 +33,7 @@ function multilingualBytes() {
 }
 
 function binaryBytes() {
-  const bytes = Buffer.alloc(2 * burstSize);
+  const bytes = Buffer.alloc(2 * largeBurstSize);
   bytes.write("SWBtrace");
   // 与四通道 Host 负载使用相同的固定帧值和字节序。
   for (let sample = 1; sample < bytes.length / 8; sample++) {
@@ -59,7 +59,7 @@ async function displayBurst(
   offset: number,
   expected: string,
 ) {
-  const sequence = 11 + offset / burstSize;
+  const sequence = 11 + offset / bytes.length;
   const item = {
     kind: "source",
     event: {
@@ -106,13 +106,15 @@ async function displayBurst(
 }
 
 for (const [name, bytes] of [
-  ["multilingual UTF-8", multilingualBytes()],
+  ["short multilingual UTF-8", multilingualBytes(1024)],
+  ["large multilingual UTF-8", multilingualBytes(largeBurstSize)],
   ["fixed-frame binary in Text mode", binaryBytes()],
 ] as const) {
   test(`receive layout for ${name} preserves the full payload and selection`, async ({
     browser,
     page,
   }, info) => {
+    const burstSize = bytes.length / 2;
     await page.setViewportSize({ width: 1240, height: 760 });
     await seedWorkbenchFixture(page, {
       language: "en",

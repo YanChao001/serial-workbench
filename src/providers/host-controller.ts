@@ -248,7 +248,7 @@ export function createHostWorkspace(
   };
   const readers = createSessionReaders(
     connection,
-    (sessionId, view) => {
+    (sessionId, view, smallReceive) => {
       const previous = state.streams.get(sessionId);
       const rawDataUpdate =
         previous?.error === null &&
@@ -257,14 +257,16 @@ export function createHostWorkspace(
       const streams = new Map(state.streams);
       if (view) streams.set(sessionId, view);
       else streams.delete(sessionId);
-      // 空闲后立即发布首批；密集输入按已有间隔合并最新快照。
+      // 空闲后的首个小块立即发布，大块和密集输入仍按原间隔合并。
       const now = performance.now();
       const receivingContinuously =
         rawDataUpdate && now - lastRawUpdateAt < rawNotificationIdleMs;
       if (rawDataUpdate) lastRawUpdateAt = now;
       change(
         { streams },
-        receivingContinuously ? rawNotificationDelayMs : undefined,
+        rawDataUpdate && (!smallReceive || receivingContinuously)
+          ? rawNotificationDelayMs
+          : undefined,
         rawDataUpdate,
       );
     },
