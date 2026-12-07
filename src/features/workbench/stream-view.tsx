@@ -1042,14 +1042,19 @@ export function StreamView({
     if (viewportHeight === 0) return;
     const scrollHeight = element.scrollHeight;
     const body = content.current;
+    if (scrollHeight <= viewportHeight) {
+      if (body && followInset.current !== 0) {
+        followInset.current = 0;
+        body.style.paddingBlockStart = "";
+      }
+      if (scrollIntent.current) scrollIntent.current.top = 0;
+      return;
+    }
     if (body) {
       // scrollHeight 按 CSS 像素取整，不能改按设备像素舍入。
       // 在起始处补齐不足一像素的高度，稳定末行与时间戳的位置。
       const height = body.getBoundingClientRect().height - followInset.current;
-      const inset =
-        scrollHeight > viewportHeight
-          ? Math.max(0, Math.ceil(height) - height)
-          : 0;
+      const inset = Math.max(0, Math.ceil(height) - height);
       if (inset !== followInset.current) {
         followInset.current = inset;
         body.style.paddingBlockStart = `${inset}px`;

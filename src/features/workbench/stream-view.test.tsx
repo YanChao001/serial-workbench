@@ -910,6 +910,28 @@ it("does not freeze when clicking receive text is followed by layout growth", ()
   ).not.toBeInTheDocument();
 });
 
+it("keeps following when an automatic clamp removes scrolling during a pointer gesture", () => {
+  const view = render(<StreamView items={[first, second]} labels={labels} />);
+  const log = screen.getByRole("log");
+  let height = 1000;
+  Object.defineProperties(log, {
+    scrollHeight: { get: () => height },
+    clientHeight: { value: 200 },
+    scrollTop: { value: 800, writable: true },
+  });
+
+  fireEvent.pointerDown(log, { pointerType: "mouse" });
+  height = 160;
+  log.scrollTop = 0;
+  view.rerender(<StreamView items={[first]} labels={labels} />);
+  fireEvent.scroll(log);
+
+  expect(log).toHaveAttribute("data-following", "true");
+  expect(
+    screen.queryByRole("button", { name: labels.returnToLatest }),
+  ).not.toBeInTheDocument();
+});
+
 it("keeps history review when layout changes reach the end without a downward user gesture", () => {
   const view = render(<StreamView items={[first]} labels={labels} />);
   const log = screen.getByRole("log");

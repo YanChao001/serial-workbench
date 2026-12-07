@@ -342,6 +342,8 @@
 }
 .workbench-stream-log {
   min-height: 0;
+  min-width: 0;
+  contain: size layout;
   overflow: auto;
   overflow-anchor: none;
   padding: 0.5rem 0.75rem;
