@@ -96,7 +96,8 @@ const terminalStates = new Set<Operation["state"]>([
   "interrupted",
   "unknown",
 ]);
-const rawNotificationIntervalMs = 32;
+const rawNotificationDelayMs = 32;
+const rawNotificationIdleMs = 100;
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.reject(abortError());
   return new Promise((resolve, reject) => {
@@ -215,7 +216,7 @@ export function createHostWorkspace(
   let commandLibrary: HostContextValue["commandLibrary"];
   let deferredNotification: ReturnType<typeof setTimeout> | undefined;
   let deferredStreamOnly = true;
-  let lastNotificationAt = -Infinity;
+  let lastRawUpdateAt = -Infinity;
   const actionObserver = createHostActionObserver(checkAction, lifetime.signal);
   const watchActions = actionObserver.watch;
   const invalidateActions = actionObserver.invalidate;
@@ -223,7 +224,6 @@ export function createHostWorkspace(
     clearTimeout(deferredNotification);
     deferredNotification = undefined;
     deferredStreamOnly = true;
-    lastNotificationAt = performance.now();
     if (!lifetime.signal.aborted)
       for (const listener of listeners) listener(streamOnly);
   };
@@ -258,13 +258,15 @@ export function createHostWorkspace(
       if (view) streams.set(sessionId, view);
       else streams.delete(sessionId);
       // 空闲后立即发布首批；密集输入按已有间隔合并最新快照。
-      const delay = rawDataUpdate
-        ? Math.max(
-            0,
-            lastNotificationAt + rawNotificationIntervalMs - performance.now(),
-          )
-        : undefined;
-      change({ streams }, delay, rawDataUpdate);
+      const now = performance.now();
+      const receivingContinuously =
+        rawDataUpdate && now - lastRawUpdateAt < rawNotificationIdleMs;
+      if (rawDataUpdate) lastRawUpdateAt = now;
+      change(
+        { streams },
+        receivingContinuously ? rawNotificationDelayMs : undefined,
+        rawDataUpdate,
+      );
     },
     (session) => pendingTrustedConnections.get(session.deviceId),
     updateSession,

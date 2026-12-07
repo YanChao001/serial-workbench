@@ -267,7 +267,18 @@ async fn observe(
                 else {
                     panic!("Expected live recording watermarks");
                 };
-                assert_eq!(current.summary.state, CaptureState::Recording);
+                if current.summary.state != CaptureState::Recording {
+                    let owner = current
+                        .owner_operation_id
+                        .as_ref()
+                        .and_then(|id| host.store.get(&host.operator, id).ok());
+                    panic!(
+                        "Expected an active recording, got {:?} at {:?}; owner error: {:?}",
+                        current.summary.state,
+                        current.summary.watermarks,
+                        owner.and_then(|op| op.error),
+                    );
+                }
                 samples.push(json!({
                     "elapsedMs":clock.elapsed().as_millis() as u64,
                     "snapshot":snapshot,

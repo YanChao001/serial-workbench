@@ -1311,7 +1311,7 @@ describe("Host raw reader owner", () => {
     const readyAt = performance.now();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     try {
-      await vi.advanceTimersByTimeAsync(Math.ceil(readyAt) + 32);
+      await vi.advanceTimersByTimeAsync(Math.ceil(readyAt) + 100);
       for (let index = 0; index < 100; index++)
         h.batch(0, String(index), String(index + 1));
       expect(
@@ -1322,11 +1322,17 @@ describe("Host raw reader owner", () => {
       expect(changed).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(1);
       expect(changed.mock.calls).toEqual([[true], [true]]);
+      await vi.advanceTimersByTimeAsync(8);
       h.batch(0, "100", "101");
       expect(
         h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
       ).toHaveLength(101);
       expect(changed).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(31);
+      expect(changed).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(changed.mock.calls).toEqual([[true], [true], [true]]);
+      h.batch(0, "101", "102");
       h.deliveries[0]!.lifecycle({
         requestId: h.deliveries[0]!.query.requestId,
         channel: "raw",
@@ -1340,13 +1346,13 @@ describe("Host raw reader owner", () => {
           },
         },
       });
-      expect(changed.mock.calls).toEqual([[true], [true], [false]]);
+      expect(changed.mock.calls).toEqual([[true], [true], [true], [false]]);
       expect(
         h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.error,
       ).toMatchObject({ code: "SOURCE_ENDED" });
       h.workspace.dispose();
       await vi.runAllTimersAsync();
-      expect(changed).toHaveBeenCalledTimes(3);
+      expect(changed).toHaveBeenCalledTimes(4);
     } finally {
       unsubscribe();
       stop();

@@ -146,10 +146,9 @@ for (const [name, bytes] of [
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Performance.enable");
     const measure = async (input: Buffer, offset: number, expected: string) => {
-      await page.evaluate(async () => {
-        for (let frame = 0; frame < 3; frame++)
-          await new Promise<number>(requestAnimationFrame);
-      });
+      await page.evaluate(
+        () => new Promise((resolve) => setTimeout(resolve, 120)),
+      );
       const { metrics: before } = await cdp.send("Performance.getMetrics");
       const result = await displayBurst(page, input, offset, expected);
       const { metrics: after } = await cdp.send("Performance.getMetrics");
