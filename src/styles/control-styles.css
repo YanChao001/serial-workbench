@@ -1807,6 +1807,24 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  :where(html:not([data-motion="reduced"]))
+    :where([data-slot="dialog-overlay"]) {
+    will-change: opacity, backdrop-filter;
+  }
+  :where(html:not([data-motion="reduced"]))
+    :where(
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"],
+      [data-slot="popover-content"],
+      [data-slot="dropdown-menu-content"],
+      [data-slot="dropdown-menu-sub-content"],
+      [data-slot="select-content"]
+    ) {
+    will-change: opacity, transform, backdrop-filter;
+  }
+}
+
 /* 开合只改变合成层，不过渡布局尺寸；关闭期间保留内容并停止命中。 */
 @keyframes app-dialog-in {
   from {

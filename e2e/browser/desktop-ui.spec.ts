@@ -2244,26 +2244,32 @@ test("both scrollbars use thin arrowless tracks and fade after the pointer leave
     }));
     expect(style).toEqual({ width: "8px", arrows: "none" });
   }
+  const scrollbarOpacity = () =>
+    navigation.evaluate((element) => {
+      const property = "--app-scrollbar-opacity";
+      return {
+        region: Number(getComputedStyle(element).getPropertyValue(property)),
+        thumb: Number(
+          getComputedStyle(
+            element,
+            "::-webkit-scrollbar-thumb",
+          ).getPropertyValue(property),
+        ),
+        contents: Number(
+          getComputedStyle(element.firstElementChild!).getPropertyValue(
+            property,
+          ),
+        ),
+      };
+    });
   await navigation.hover();
   await expect
-    .poll(() =>
-      navigation.evaluate((element) =>
-        Number(
-          getComputedStyle(element).getPropertyValue("--app-scrollbar-opacity"),
-        ),
-      ),
-    )
-    .toBe(0.2);
+    .poll(scrollbarOpacity)
+    .toEqual({ region: 0.2, thumb: 0.2, contents: 0.18 });
   await page.mouse.move(10, 10);
   await expect
-    .poll(() =>
-      navigation.evaluate((element) =>
-        Number(
-          getComputedStyle(element).getPropertyValue("--app-scrollbar-opacity"),
-        ),
-      ),
-    )
-    .toBe(0);
+    .poll(scrollbarOpacity)
+    .toEqual({ region: 0, thumb: 0, contents: 0.18 });
 });
 
 test("native gallery selection, rename and deletion keep window metadata separate from the selected Host reference", async ({
