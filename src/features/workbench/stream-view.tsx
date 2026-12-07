@@ -42,6 +42,7 @@ import { formatHex } from "@serial-workbench/host-client";
 import { toast } from "sonner";
 import { copyText } from "@/lib/clipboard";
 import { Button } from "@/components/ui/button";
+import { WindowReadingFrost } from "@/components/window-background";
 import { DEFAULT_ANSI_SCROLLBACK_LINES } from "@/lib/client-settings";
 import { SettingsContext } from "@/providers/settings-context";
 import { NotificationDetails } from "@/components/notification-content";
@@ -2286,6 +2287,7 @@ export function StreamView({
         </form>
       )}
       <div className="workbench-receive-frame app-reading-surface">
+        <WindowReadingFrost />
         {showAnsi && (
           <Suspense
             fallback={

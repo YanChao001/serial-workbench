@@ -36,7 +36,7 @@ vi.mock("@/providers/i18n", () => ({
 }));
 vi.mock("@/components/title-bar", () => ({ TitleBar: () => null }));
 vi.mock("@/components/window-background", () => ({
-  WindowBackground: () => null,
+  WindowBackground: ({ children }: React.PropsWithChildren) => children,
 }));
 vi.mock("@/components/app-sidebar", () => ({
   AppSidebar: ({ routes }: { routes: readonly AppRoute[] }) => (

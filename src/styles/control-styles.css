@@ -1810,7 +1810,7 @@
 @media (prefers-reduced-motion: no-preference) {
   :where(html:not([data-motion="reduced"]))
     :where([data-slot="dialog-overlay"]) {
-    will-change: opacity, backdrop-filter;
+    will-change: opacity;
   }
   :where(html:not([data-motion="reduced"]))
     :where(

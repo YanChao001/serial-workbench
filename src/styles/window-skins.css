@@ -36,6 +36,60 @@
   object-position: center;
   opacity: var(--skin-exposure);
 }
+
+/* 静态壁纸沿视口对齐，接收区只裁出对应的一块。模糊只处理壁纸，
+   弹层开合和终端滚动不需要再从整个窗口采样。 */
+.window-reading-frost {
+  display: none;
+}
+@supports (clip-path: inset(0)) and
+  ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :where(.app-shell:has(> [data-viewport-frost]))
+    .app-reading-surface:has(> .window-reading-frost) {
+    position: relative;
+    isolation: isolate;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :where(.app-shell:has(> [data-viewport-frost])) .window-reading-frost {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: block;
+    isolation: isolate;
+    clip-path: inset(0 round var(--radius));
+    pointer-events: none;
+  }
+  .window-reading-frost-scene {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    background: var(--background);
+    filter: blur(var(--surface-reading-blur));
+  }
+  .window-reading-frost-scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: color-mix(
+      in oklab,
+      var(--background) var(--skin-overlay-opacity),
+      transparent
+    );
+  }
+  .window-reading-frost::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--surface-reading);
+  }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .window-reading-frost {
+    display: none;
+  }
+}
 html:not([data-background="plain"]) {
   --muted-foreground: oklch(0.36 0 0);
 }
