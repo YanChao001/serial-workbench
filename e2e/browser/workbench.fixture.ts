@@ -124,8 +124,8 @@ export type WorkbenchFixture = {
   ) => number;
   lanSwitches: { generation: string | null; route: LanRoute | null }[];
   rawSubscriptions: string[];
-  emitRaw: (items: unknown[], sessionId?: string) => number;
-  endRaw: (error: HostError, sessionId?: string) => number;
+  emitRaw: (items: unknown[], sessionId?: string, readerId?: string) => number;
+  endRaw: (error: HostError, sessionId?: string, readerId?: string) => number;
   unexpectedCommands: string[];
   hostQueries: string[];
   pluginIntents: LocalNodeIntent[];
@@ -1362,7 +1362,7 @@ export async function seedWorkbenchFixture(
         }
         return delivered;
       },
-      emitRaw(items, sessionId) {
+      emitRaw(items, sessionId, readerId) {
         const bytes = items.reduce<bigint>(
           (total, item) =>
             total +
@@ -1372,6 +1372,7 @@ export async function seedWorkbenchFixture(
         let delivered = 0;
         for (const [subscriptionId, entry] of rawChannels) {
           if (sessionId && sessionId !== entry.sessionId) continue;
+          if (readerId && readerId !== subscriptionId) continue;
           delivered++;
           entry.sentBytes += bytes;
           const previousCursor = entry.cursor;
@@ -1394,10 +1395,11 @@ export async function seedWorkbenchFixture(
         }
         return delivered;
       },
-      endRaw(error, sessionId) {
+      endRaw(error, sessionId, readerId) {
         let delivered = 0;
         for (const [subscriptionId, entry] of [...rawChannels]) {
           if (sessionId && sessionId !== entry.sessionId) continue;
+          if (readerId && readerId !== subscriptionId) continue;
           const callback = callbacks.get(entry.lifecycle);
           if (!callback) continue;
           delivered++;

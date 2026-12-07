@@ -16,6 +16,7 @@ import { nativeErrorCode } from "./native-error";
 import { reportClientError } from "./report-error";
 import { waitForHost } from "./host-native-transport";
 import { parseU64 } from "./u64";
+import { createRawCredit } from "./host-raw-credit";
 import {
   DEFAULT_RECEIVE_IDLE_MS,
   ReceiveHistoryBuffer,
@@ -339,12 +340,6 @@ export function createSessionReaders(
         throw new ContractValidationError(
           "Raw cursor belongs to another attachment",
         );
-      const queue = BigInt(connection.attachment.limits.maxReaderQueueBytes);
-      const windowBytes = queue < 1048576n ? queue : 1048576n;
-      let grant = windowBytes;
-      let acknowledgedBytes = 0n;
-      const maxBatch = BigInt(connection.attachment.limits.maxBatchBytes);
-      const headroom = maxBatch < windowBytes ? maxBatch : windowBytes;
       let last = resumeCursor ?? cursor;
       if (
         last.hostId !== cursor.hostId ||
@@ -355,63 +350,26 @@ export function createSessionReaders(
       resumeCursor = last;
       authorized = true;
       const identity: { subscriptionId?: string } = {};
-      let pendingCredit: Cursor | undefined;
-      let creditInFlight = false;
-      const credit = async () => {
-        if (creditInFlight || !identity.subscriptionId) return;
-        creditInFlight = true;
-        try {
-          while (pendingCredit && current()) {
-            const ackCursor = pendingCredit;
-            pendingCredit = undefined;
-            grant = acknowledgedBytes + windowBytes;
-            const acknowledged = await rawQuery(
-              connection.buildQuery("stream.credit", target, {
-                subscriptionId: identity.subscriptionId,
-                ackCursor,
-                grantedBytesTotal: grant.toString(),
-              }),
-              controller.signal,
-            );
-            if (acknowledged.kind !== "stream_credit")
-              throw new RawReplyContractError("stream.credit");
-            const receipt = acknowledged.value;
-            const nextAcknowledged = BigInt(receipt.acknowledgedBytesTotal);
-            const sent = BigInt(receipt.sentBytesTotal);
-            if (
-              receipt.ackCursor.hostId !== ackCursor.hostId ||
-              receipt.ackCursor.instanceEpoch !== ackCursor.instanceEpoch ||
-              receipt.ackCursor.scopeId !== ackCursor.scopeId ||
-              receipt.ackCursor.position !== ackCursor.position ||
-              BigInt(receipt.grantedBytesTotal) !== grant ||
-              nextAcknowledged < acknowledgedBytes ||
-              nextAcknowledged > sent ||
-              sent > grant
-            )
-              throw new ContractValidationError(
-                "Raw credit acknowledgement changed",
-              );
-            acknowledgedBytes = nextAcknowledged;
-            // 下一次 ACK 携带上次 Host 会计确定的额度；只有不足一个最大批次时
-            // 才单独补额度，避免逐个小读块固定进行两次 IPC 往返。
-            if (
-              !pendingCredit &&
-              acknowledgedBytes + windowBytes > grant &&
-              grant - sent < headroom
-            )
-              pendingCredit = ackCursor;
-          }
-        } finally {
-          creditInFlight = false;
-        }
-      };
+      const credit = createRawCredit(
+        connection.attachment.limits,
+        async (params) => {
+          const receipt = await rawQuery(
+            connection.buildQuery("stream.credit", target, params),
+            controller.signal,
+          );
+          if (receipt.kind !== "stream_credit")
+            throw new RawReplyContractError("stream.credit");
+          return receipt.value;
+        },
+        current,
+      );
       const request = connection.buildQuery("stream.subscribe", target, {
         scopeId: cursor.scopeId,
         after: last,
         // queueBytes 同时承担当次 reader 的队列、待确认帧及编码内存，
         // 不能缩成 wire credit；碎片数据的内存开销远高于正文。
-        queueBytes: queue.toString(),
-        initialCreditBytes: windowBytes.toString(),
+        queueBytes: credit.queueBytes,
+        initialCreditBytes: credit.initialCreditBytes,
         overflowPolicy: "drop_with_gap",
       });
       const channel = await connection.transport
@@ -459,8 +417,8 @@ export function createSessionReaders(
               removed: { ...history.removed },
             };
             publish();
-            pendingCredit = batch.cursor;
-            void credit().catch(failRemoteRequest);
+            credit.consumed(batch.cursor);
+            void credit.flush(identity.subscriptionId).catch(failRemoteRequest);
           },
           (frame) => {
             if (!current()) return;
@@ -509,7 +467,7 @@ export function createSessionReaders(
         sourceSubscriptionId: channel.subscriptionId,
       };
       publish();
-      await credit();
+      await credit.flush(channel.subscriptionId);
       if (current()) recoveries = 0;
     })().catch(failRemoteRequest);
     return entry;

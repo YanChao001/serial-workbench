@@ -61,6 +61,7 @@ export function LiveFieldChart({
   const owner = useRef<AbortController | null>(null);
   const pendingPaint = useRef<number>(0);
   const view = useRef<LiveChartView>({ version: 0 });
+  const [viewChanges] = useState(() => new EventTarget());
   const number = useMemo(
     () => new Intl.NumberFormat(language, { maximumSignificantDigits: 8 }),
     [language],
@@ -84,6 +85,7 @@ export function LiveFieldChart({
   function show(start?: number, cursor?: number) {
     setFollowing(start === undefined);
     view.current = { start, cursor, version: view.current.version + 1 };
+    viewChanges.dispatchEvent(new Event("change"));
   }
 
   function stop() {
@@ -132,6 +134,7 @@ export function LiveFieldChart({
         },
         signal,
         () => view.current,
+        viewChanges,
         (next, version) => {
           if (pendingPaint.current)
             window.cancelAnimationFrame(pendingPaint.current);

@@ -28,10 +28,40 @@ function instrumentPhases() {
   const wireSend = WebSocket.prototype.send;
   const workerPost = Worker.prototype.postMessage;
   const raw = [];
+  const batches = [];
   const pages = [];
   const previews = [];
   const workers = new WeakSet();
+  let stopBatchTrace;
   WebSocket.prototype.send = function (message) {
+    if (
+      typeof message === "string" &&
+      message.includes('"actionId":"stream.subscribe"') &&
+      message.includes('"overflowPolicy":"stop"')
+    ) {
+      const { requestId } = JSON.parse(message);
+      let subscription;
+      const receive = (event) => {
+        if (typeof event.data !== "string") return;
+        if (!subscription && event.data.includes(requestId)) {
+          const result = JSON.parse(event.data).body?.reply?.result;
+          subscription =
+            result?.subscriptionId ?? result?.value?.subscriptionId;
+        }
+        if (
+          subscription &&
+          event.data.includes('"type":"rawBatch"') &&
+          event.data.includes(
+            '"subscriptionId":' + JSON.stringify(subscription),
+          )
+        ) {
+          const time = performance.now();
+          batches.push({ start: time, end: time, length: event.data.length });
+        }
+      };
+      this.addEventListener("message", receive, true);
+      stopBatchTrace = () => this.removeEventListener("message", receive, true);
+    }
     if (
       typeof message === "string" &&
       message.includes('"actionId":"stream.read"')
@@ -74,8 +104,9 @@ function instrumentPhases() {
   window.readLiveChartPhases = (begin) => {
     WebSocket.prototype.send = wireSend;
     Worker.prototype.postMessage = workerPost;
+    stopBatchTrace?.();
     return Object.fromEntries(
-      Object.entries({ raw, pages, previews }).map(([key, series]) => [
+      Object.entries({ raw, batches, pages, previews }).map(([key, series]) => [
         key,
         series
           .filter(({ start }) => start >= begin)
@@ -263,6 +294,12 @@ try {
   const timing = await page.evaluate(() => window.readLiveFieldChartTiming());
   assert.ok(timing.callbacks.length > 1 && timing.pathUpdates.length > 1);
   assert.ok(timing.countUpdates.length > 1);
+  if (process.env.SWB_LIVE_CHART_PHASES === "1") {
+    assert.ok(
+      timing.phases?.batches.length > 1,
+      "Expected chart Raw batches in the trace",
+    );
+  }
   if (profiler) {
     const { profile } = await profiler.send("Profiler.stop");
     await writeFile(
