@@ -96,6 +96,7 @@ const terminalStates = new Set<Operation["state"]>([
   "interrupted",
   "unknown",
 ]);
+const rawNotificationIntervalMs = 32;
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.reject(abortError());
   return new Promise((resolve, reject) => {
@@ -214,6 +215,7 @@ export function createHostWorkspace(
   let commandLibrary: HostContextValue["commandLibrary"];
   let deferredNotification: ReturnType<typeof setTimeout> | undefined;
   let deferredStreamOnly = true;
+  let lastNotificationAt = -Infinity;
   const actionObserver = createHostActionObserver(checkAction, lifetime.signal);
   const watchActions = actionObserver.watch;
   const invalidateActions = actionObserver.invalidate;
@@ -221,6 +223,7 @@ export function createHostWorkspace(
     clearTimeout(deferredNotification);
     deferredNotification = undefined;
     deferredStreamOnly = true;
+    lastNotificationAt = performance.now();
     if (!lifetime.signal.aborted)
       for (const listener of listeners) listener(streamOnly);
   };
@@ -235,13 +238,13 @@ export function createHostWorkspace(
       commandLibrary = commandLibraryForState();
     snapshot = undefined;
     // 快照即时推进；连续的小读块和后台历史详情共用一次界面通知。
-    if (notificationDelayMs !== undefined) {
+    if (notificationDelayMs !== undefined && notificationDelayMs > 0) {
       deferredStreamOnly &&= streamOnly;
       deferredNotification ??= setTimeout(
         () => notify(deferredStreamOnly),
         notificationDelayMs,
       );
-    } else notify();
+    } else notify(streamOnly && deferredStreamOnly);
   };
   const readers = createSessionReaders(
     connection,
@@ -254,8 +257,14 @@ export function createHostWorkspace(
       const streams = new Map(state.streams);
       if (view) streams.set(sessionId, view);
       else streams.delete(sessionId);
-      // 合并连续数据的界面刷新，给 Raw 批次处理和输入留出主线程时间。
-      change({ streams }, rawDataUpdate ? 32 : undefined, rawDataUpdate);
+      // 空闲后立即发布首批；密集输入按已有间隔合并最新快照。
+      const delay = rawDataUpdate
+        ? Math.max(
+            0,
+            lastNotificationAt + rawNotificationIntervalMs - performance.now(),
+          )
+        : undefined;
+      change({ streams }, delay, rawDataUpdate);
     },
     (session) => pendingTrustedConnections.get(session.deviceId),
     updateSession,

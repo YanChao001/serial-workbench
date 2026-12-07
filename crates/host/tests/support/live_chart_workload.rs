@@ -50,10 +50,11 @@ async fn paired_live_field_chart_records_four_million_points_with_raw_provenance
 
 async fn run(host: &Fixture, output: &Path, frames: usize) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let assets = repository
-        .join("dist-web")
+    let assets = std::env::var_os("SWB_LIVE_CHART_ASSETS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repository.join("dist-web"))
         .canonicalize()
-        .expect("Build dist-web");
+        .expect("Build the chart benchmark web assets");
     let settings = serial_workbench_host::settings::SettingsService::new(host.store.clone());
     let current = settings.read().unwrap();
     settings

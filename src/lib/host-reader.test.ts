@@ -1302,28 +1302,31 @@ describe("Host raw reader owner", () => {
       h.workspace.dispose();
     }
   });
-  it("coalesces fragmented receive notifications while preserving snapshots and immediate errors", async () => {
+  it("publishes the first Raw batch after idle and coalesces the rest without delaying errors", async () => {
     const h = await setupReader();
     const stop = h.workspace.watchSession(h.session.sessionId, () => {});
     await waitFor(() => expect(h.deliveries).toHaveLength(1));
     const changed = vi.fn();
     const unsubscribe = h.workspace.subscribe(changed);
-    vi.useFakeTimers();
+    const readyAt = performance.now();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     try {
+      await vi.advanceTimersByTimeAsync(Math.ceil(readyAt) + 32);
       for (let index = 0; index < 100; index++)
         h.batch(0, String(index), String(index + 1));
       expect(
         h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
       ).toHaveLength(100);
+      expect(changed.mock.calls).toEqual([[true]]);
       await vi.advanceTimersByTimeAsync(31);
-      expect(changed).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
       expect(changed).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(changed.mock.calls).toEqual([[true], [true]]);
       h.batch(0, "100", "101");
       expect(
         h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
       ).toHaveLength(101);
-      expect(changed).toHaveBeenCalledOnce();
+      expect(changed).toHaveBeenCalledTimes(2);
       h.deliveries[0]!.lifecycle({
         requestId: h.deliveries[0]!.query.requestId,
         channel: "raw",
@@ -1337,13 +1340,13 @@ describe("Host raw reader owner", () => {
           },
         },
       });
-      expect(changed).toHaveBeenCalledTimes(2);
+      expect(changed.mock.calls).toEqual([[true], [true], [false]]);
       expect(
         h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.error,
       ).toMatchObject({ code: "SOURCE_ENDED" });
       h.workspace.dispose();
       await vi.runAllTimersAsync();
-      expect(changed).toHaveBeenCalledTimes(2);
+      expect(changed).toHaveBeenCalledTimes(3);
     } finally {
       unsubscribe();
       stop();
