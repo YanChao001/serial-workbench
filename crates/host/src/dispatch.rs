@@ -294,6 +294,15 @@ impl Host {
             Arc::new(blocking(move || Registry::new(registry_store, registry_auth)).await?);
         let identity_store = store.clone();
         let identity = blocking(move || identity_store.identity()).await?;
+        let export_profile = store.profile().to_path_buf();
+        if let Err(error) =
+            blocking(move || crate::capture::node_export::recover_staging(&export_profile)).await
+        {
+            eprintln!(
+                "Capture export staging cleanup remains pending: {}",
+                error.code
+            );
+        }
         let streams = StreamHub::new(identity.clone(), auth.clone(), StreamLimits::default());
         let projections =
             ProjectionStore::new(identity.clone(), auth.clone(), ProjectionLimits::default());

@@ -1,27 +1,11 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type {
   CaptureEntry,
-  CaptureMode,
-  CaptureRecord,
+  NodeCaptureExportRecord,
+  NodeCaptureExportSource,
   RawEvent,
   TxReceipt,
 } from "@serial-workbench/contracts";
-
-export interface SqliteCaptureSource {
-  fingerprint: string;
-  format: string;
-  mode: CaptureMode;
-  sourceContinuous: boolean;
-  recordCount: string;
-}
-
-export interface SqliteCaptureRecord {
-  record: CaptureRecord;
-  volume: string;
-  offset: string;
-  length: string;
-  recorderMonoNs?: string;
-}
 
 const schema = `
   CREATE TABLE capture (
@@ -30,7 +14,8 @@ const schema = `
     source_format TEXT NOT NULL,
     mode TEXT NOT NULL CHECK (mode IN ('raw', 'redacted')),
     source_continuous INTEGER NOT NULL CHECK (source_continuous IN (0, 1)),
-    record_count INTEGER NOT NULL CHECK (record_count >= 0)
+    record_count INTEGER NOT NULL CHECK (record_count >= 0),
+    recovered_from TEXT
   ) STRICT;
 
   CREATE TABLE records (
@@ -231,12 +216,12 @@ function projectEntry(entry: CaptureEntry): EventColumns {
 export class SqliteLogWriter {
   private readonly database: DatabaseSync;
   private readonly insert: StatementSync;
-  private readonly source: SqliteCaptureSource;
+  private readonly source: NodeCaptureExportSource;
   private readonly recordCount: bigint;
   private written = 0n;
   private finished = false;
 
-  constructor(database: DatabaseSync, source: SqliteCaptureSource) {
+  constructor(database: DatabaseSync, source: NodeCaptureExportSource) {
     if (!/^(?:0|[1-9][0-9]{0,18})$/u.test(source.recordCount)) {
       throw new Error("Invalid capture record count");
     }
@@ -264,7 +249,7 @@ export class SqliteLogWriter {
     `);
   }
 
-  append(batch: readonly SqliteCaptureRecord[], signal: AbortSignal): void {
+  append(batch: readonly NodeCaptureExportRecord[], signal: AbortSignal): void {
     if (
       this.finished ||
       this.written + BigInt(batch.length) > this.recordCount
@@ -334,13 +319,14 @@ export class SqliteLogWriter {
     signal.throwIfAborted();
     this.transaction(() => {
       this.database
-        .prepare("INSERT INTO capture VALUES (1, ?, ?, ?, ?, ?)")
+        .prepare("INSERT INTO capture VALUES (1, ?, ?, ?, ?, ?, ?)")
         .run(
           this.source.fingerprint,
           this.source.format,
           this.source.mode,
           this.source.sourceContinuous ? 1 : 0,
           this.written,
+          this.source.recoveredFrom ?? null,
         );
       this.database.exec("PRAGMA user_version = 1");
       signal.throwIfAborted();

@@ -14,11 +14,22 @@ use std::{
 
 /// 签名动作声明此字段后，Host 将解码后的输出保存为结果文件。
 pub const NODE_FILE_RESULT_KEY: &str = "x-swb-file-result";
+/// 捕获导出动作声明扩展名后，可使用绑定到该任务的录制流和暂存文件。
+pub const NODE_CAPTURE_EXPORT_KEY: &str = "x-swb-capture-export";
 pub const NODE_CSV_RESULT_MAX_BYTES: usize = 64 * 1024;
 pub const NODE_PNG_RESULT_MAX_BYTES: usize = 64 * 1024;
 pub const NODE_MDF4_RESULT_MAX_BYTES: usize = 64 * 1024;
 pub const MDF4_SIGNATURE: &[u8; 8] = b"MDF     ";
 pub const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+
+/// Capture format declarations and native save hints use the same extension grammar.
+pub fn valid_capture_export_extension(extension: &str) -> bool {
+    !extension.is_empty()
+        && extension.len() <= 16
+        && extension
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+}
 
 fn invalid_metadata() -> HostError {
     HostError::new("INVALID_ARGUMENT", "Invalid Node package metadata")
@@ -1065,6 +1076,26 @@ impl NodePackageManifest {
                         || !matches!(format, SchemaValue::String(value) if matches!(value.as_str(), "image/svg+xml" | "text/csv" | "image/png" | "application/x-asam-mdf"))
                         || !has_schema_value("type", "string")
                         || !has_schema_value("contentEncoding", "base64")
+                    {
+                        return Err(invalid_metadata());
+                    }
+                }
+                if let Some(extension) = spec.output_schema.get(NODE_CAPTURE_EXPORT_KEY) {
+                    if spec.kind != ActionKind::Action
+                        || spec.execution_location != ExecutionLocation::ResourceHost
+                        || !matches!(extension, SchemaValue::String(value)
+                            if valid_capture_export_extension(value))
+                        || spec.output_schema.contains_key(NODE_FILE_RESULT_KEY)
+                        || !matches!(spec.output_schema.get("type"), Some(SchemaValue::String(value)) if value == "boolean")
+                        || !matches!(
+                            spec.output_schema.get("const"),
+                            Some(SchemaValue::Bool(true))
+                        )
+                        || !spec.permissions.iter().any(|value| value == "content.read")
+                        || spec
+                            .target_kinds
+                            .iter()
+                            .any(|kind| !matches!(kind.as_str(), "capture" | "file"))
                     {
                         return Err(invalid_metadata());
                     }

@@ -164,6 +164,11 @@ import type {
   MessageFragment,
   Motion,
   NetworkMode,
+  NodeCaptureExportParams,
+  NodeCaptureExportRecord,
+  NodeCaptureExportRequest,
+  NodeCaptureExportResult,
+  NodeCaptureExportSource,
   NodeExecutionTrust,
   NodeMarketInstallParams,
   NodeMarketPackage,
@@ -831,6 +836,21 @@ export declare function validateMotion(value: unknown): value is Motion;
 export declare function validateNetworkMode(
   value: unknown,
 ): value is NetworkMode;
+export declare function validateNodeCaptureExportParams(
+  value: unknown,
+): value is NodeCaptureExportParams;
+export declare function validateNodeCaptureExportRecord(
+  value: unknown,
+): value is NodeCaptureExportRecord;
+export declare function validateNodeCaptureExportRequest(
+  value: unknown,
+): value is NodeCaptureExportRequest;
+export declare function validateNodeCaptureExportResult(
+  value: unknown,
+): value is NodeCaptureExportResult;
+export declare function validateNodeCaptureExportSource(
+  value: unknown,
+): value is NodeCaptureExportSource;
 export declare function validateNodeExecutionTrust(
   value: unknown,
 ): value is NodeExecutionTrust;

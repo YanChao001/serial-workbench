@@ -313,6 +313,7 @@ export function workbenchToolLabels(t: Translate) {
     exportFormat: t("workbench.tools.exportFormat"),
     selectCsvTarget: t("workbench.tools.selectCsvTarget"),
     selectJsonlTarget: t("workbench.tools.selectJsonlTarget"),
+    selectExportTarget: t("workbench.tools.selectExportTarget"),
     originalTiming: t("workbench.tools.originalTiming"),
     fastest: t("workbench.tools.fastest"),
     replayMode: t("workbench.tools.replayMode"),

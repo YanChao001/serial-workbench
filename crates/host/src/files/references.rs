@@ -40,6 +40,13 @@ struct ProofLease {
     bytes: u64,
     used: Arc<AtomicU64>,
 }
+
+#[derive(Clone, Copy)]
+enum Publication<'a> {
+    File,
+    Batch(&'a Id),
+    CaptureExport(&'a Id),
+}
 impl Drop for ProofLease {
     fn drop(&mut self) {
         self.used.fetch_sub(self.bytes, Ordering::AcqRel);
@@ -1311,7 +1318,7 @@ impl FileService {
         destination: &'a PathGuard,
         actor: &AuthenticatedActor,
     ) -> HostResult<impl FnOnce() -> HostResult<ObjectRef> + 'a> {
-        self.prepare_publication(location, temporary, destination, actor, None)
+        self.prepare_publication(location, temporary, destination, actor, Publication::File)
     }
     pub(crate) fn prepare_batch_file_publication<'a>(
         &'a self,
@@ -1321,7 +1328,29 @@ impl FileService {
         actor: &AuthenticatedActor,
         operation: &'a Id,
     ) -> HostResult<impl FnOnce() -> HostResult<ObjectRef> + 'a> {
-        self.prepare_publication(location, temporary, destination, actor, Some(operation))
+        self.prepare_publication(
+            location,
+            temporary,
+            destination,
+            actor,
+            Publication::Batch(operation),
+        )
+    }
+    pub(crate) fn prepare_capture_export_publication<'a>(
+        &'a self,
+        location: &ObjectRef,
+        temporary: &'a PathGuard,
+        destination: &'a PathGuard,
+        actor: &AuthenticatedActor,
+        operation: &'a Id,
+    ) -> HostResult<impl FnOnce() -> HostResult<ObjectRef> + 'a> {
+        self.prepare_publication(
+            location,
+            temporary,
+            destination,
+            actor,
+            Publication::CaptureExport(operation),
+        )
     }
     fn prepare_publication<'a>(
         &'a self,
@@ -1329,10 +1358,10 @@ impl FileService {
         temporary: &'a PathGuard,
         destination: &'a PathGuard,
         actor: &AuthenticatedActor,
-        batch_operation: Option<&'a Id>,
+        publication: Publication<'a>,
     ) -> HostResult<impl FnOnce() -> HostResult<ObjectRef> + 'a> {
         let path = destination.checked_path();
-        let batch_directory = if batch_operation.is_some() {
+        let batch_directory = if matches!(publication, Publication::Batch(_)) {
             let guard = self.protocol_directory(location, actor)?;
             if path.parent() != Some(guard.checked_path())
                 || destination.parent_identity()? != guard.directory_identity()?
@@ -1383,14 +1412,19 @@ impl FileService {
             drop(current);
             temporary.rename_to(destination, false)?;
             let result = destination.sync_parent().and_then(|()| {
-                if let Some((operation, parent)) = batch_operation.zip(batch_directory.as_ref()) {
+                let operation = match publication {
+                    Publication::File => return self.save(&reference.id, 0.into(), &document),
+                    Publication::Batch(operation) | Publication::CaptureExport(operation) => {
+                        operation
+                    }
+                };
+                let value =
+                    serde_json::from_value(serde_json::to_value(&document).map_err(|_| invalid())?)
+                        .map_err(|_| invalid())?;
+                if let Some(parent) = batch_directory.as_ref() {
                     if directory_identity(parent.checked_path())? != parent.directory_identity()? {
                         return Err(changed());
                     }
-                    let value = serde_json::from_value(
-                        serde_json::to_value(&document).map_err(|_| invalid())?,
-                    )
-                    .map_err(|_| invalid())?;
                     self.store.record_protocol_file(
                         operation,
                         doc_key(&reference.id)?,
@@ -1399,7 +1433,12 @@ impl FileService {
                         document.length,
                     )
                 } else {
-                    self.save(&reference.id, 0.into(), &document)
+                    self.store.record_capture_export_file(
+                        operation,
+                        doc_key(&reference.id)?,
+                        value,
+                        reference.clone(),
+                    )
                 }
             });
             if result.is_err() {
@@ -2085,7 +2124,7 @@ impl PathGuard {
             Ok(file)
         }
     }
-    fn open_file(&self) -> HostResult<File> {
+    pub(crate) fn open_file(&self) -> HostResult<File> {
         #[cfg(unix)]
         {
             use std::os::fd::{AsRawFd, FromRawFd};

@@ -7,14 +7,15 @@ use super::sequence_credentials::{
 };
 use super::*;
 use crate::{
+    capture::node_export::NodeCaptureExport,
     node_backend::RegisteredHandler,
     node_packages::TRUSTED_SCRIPT_ACTION,
     storage::{PluginAdmission, PluginOperation},
     transmission::FileProtocolCheckpoint,
 };
 use serial_workbench_core::{
-    MDF4_SIGNATURE, NODE_CSV_RESULT_MAX_BYTES, NODE_FILE_RESULT_KEY, NODE_MDF4_RESULT_MAX_BYTES,
-    NODE_PNG_RESULT_MAX_BYTES, PNG_SIGNATURE, SchemaValue,
+    MDF4_SIGNATURE, NODE_CAPTURE_EXPORT_KEY, NODE_CSV_RESULT_MAX_BYTES, NODE_FILE_RESULT_KEY,
+    NODE_MDF4_RESULT_MAX_BYTES, NODE_PNG_RESULT_MAX_BYTES, PNG_SIGNATURE, SchemaValue,
 };
 
 pub(super) struct ActionAuthority {
@@ -40,6 +41,11 @@ struct ExtensionAuthority {
     file_protocol: Option<FileProtocolCheckpoint>,
     file_protocol_order: u64,
     protocol_file: Option<Arc<ProtocolFileAccess>>,
+    capture_export: Option<Arc<NodeCaptureExport>>,
+}
+enum ExtensionOutput {
+    Result { bytes: Vec<u8>, script_failed: bool },
+    CaptureExport(Arc<ActionAuthority>),
 }
 struct PreparedExtension {
     call: Call,
@@ -58,6 +64,10 @@ fn request_conflict() -> HostError {
 impl ActionAuthority {
     pub(super) fn protocol_file(&self) -> Option<Arc<ProtocolFileAccess>> {
         self.authority.protocol_file.clone()
+    }
+
+    pub(super) fn capture_export(&self) -> Option<Arc<NodeCaptureExport>> {
+        self.authority.capture_export.clone()
     }
 
     pub(super) fn file_protocol_order(&self) -> u64 {
@@ -80,6 +90,9 @@ impl ActionAuthority {
         self.authority.caller.check()?;
         if let Some(file) = &self.authority.protocol_file {
             file.check()?;
+        }
+        if let Some(export) = &self.authority.capture_export {
+            export.check()?;
         }
         if let Some(checkpoint) = &self.authority.file_protocol {
             checkpoint.check_task(&self.root)?;
@@ -232,6 +245,21 @@ impl Host {
                 |task| task.file_protocol_order,
             ),
             protocol_file: ProtocolFileAccess::prepare(self, actor, &call, &binding)?,
+            capture_export: binding
+                .spec()
+                .output_schema
+                .contains_key(NODE_CAPTURE_EXPORT_KEY)
+                .then(|| {
+                    NodeCaptureExport::bind(
+                        self.inner.files.clone(),
+                        self.inner.auth.clone(),
+                        actor,
+                        &call,
+                        crate::capture::node_export::staging_root(self.inner.store.profile()),
+                    )
+                })
+                .transpose()?
+                .map(Arc::new),
         };
         if crate::node_packages::is_uart_waveform_action(call.action_id.as_str()) {
             self.validate_uart_waveform_source(actor, &call)?;
@@ -831,6 +859,10 @@ impl Host {
                 authority,
             )?);
             authority.check()?;
+            let capture_export = authority.capture_export();
+            if let Some(export) = &capture_export {
+                export.prepare()?;
+            }
             if accepted.actor.mcp_client_id().is_none() {
                 host.activity_with_reveal(
                     &accepted.actor,
@@ -889,6 +921,15 @@ impl Host {
                         .map(|_| ())
                 }),
             )?;
+            if capture_export.is_some() {
+                if value.as_bool() != Some(true) {
+                    return Err(HostError::new(
+                        "NODE_OUTPUT_INVALID",
+                        "Capture exporter did not finish",
+                    ));
+                }
+                return Ok(ExtensionOutput::CaptureExport(authority));
+            }
             if let Some(format) = binding.spec().output_schema.get(NODE_FILE_RESULT_KEY) {
                 use base64::{Engine as _, engine::general_purpose::STANDARD};
                 return value
@@ -912,7 +953,10 @@ impl Host {
                         }
                         _ => true,
                     })
-                    .map(|bytes| (bytes, false))
+                    .map(|bytes| ExtensionOutput::Result {
+                        bytes,
+                        script_failed: false,
+                    })
                     .ok_or_else(|| {
                         HostError::new(
                             "NODE_OUTPUT_INVALID",
@@ -923,7 +967,10 @@ impl Host {
             let script_failed = script_action
                 && value.get("kind").and_then(serde_json::Value::as_str) == Some("failed");
             serde_json::to_vec(&value)
-                .map(|bytes| (bytes, script_failed))
+                .map(|bytes| ExtensionOutput::Result {
+                    bytes,
+                    script_failed,
+                })
                 .map_err(|_| HostError::new("NODE_OUTPUT_INVALID", "Cannot encode plugin result"))
         })
         .await;
@@ -933,8 +980,11 @@ impl Host {
         let child_outcome = self.wait_task_children(&operation_id).await;
         let store = self.inner.store.clone();
         let _ = blocking(move || {
-            let mut outcome = match output {
-                Ok((bytes, script_failed)) => {
+            let prepared = output.and_then(|output| match output {
+                ExtensionOutput::Result {
+                    bytes,
+                    script_failed,
+                } => Ok({
                     match store.record_plugin_result(&operation_id, &bytes) {
                         Ok(result) => Settlement {
                             state: if script_failed {
@@ -953,7 +1003,25 @@ impl Host {
                             error: Some(error),
                         },
                     }
+                }),
+                ExtensionOutput::CaptureExport(authority) => {
+                    if child_outcome {
+                        return Err(HostError::new(
+                            "CHILD_OUTCOME_UNKNOWN",
+                            "A child effect could not be confirmed",
+                        ));
+                    }
+                    let export = authority.capture_export().ok_or_else(invalid)?;
+                    let result_ref = export.publish(&operation_id, || authority.check())?;
+                    Ok(Settlement {
+                        state: OperationState::Succeeded,
+                        result: Some(ActionResult::Reference(ResultReference { result_ref })),
+                        error: None,
+                    })
                 }
+            });
+            let mut outcome = match prepared {
+                Ok(outcome) => outcome,
                 Err(error) => {
                     let state = store.operation_state(&operation_id)?;
                     if state.is_terminal() {

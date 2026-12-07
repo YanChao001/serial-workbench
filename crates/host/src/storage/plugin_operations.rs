@@ -165,6 +165,20 @@ impl Store {
         self.publish_operation_change();
         Ok(())
     }
+    pub(crate) fn record_capture_export_file(
+        &self,
+        operation: &Id,
+        document_key: Id,
+        document: JsonObject,
+        reference: ObjectRef,
+    ) -> HostResult<()> {
+        let operation = operation.clone();
+        self.request(move |database| {
+            database.record_capture_export_file(&operation, &document_key, &document, reference)
+        })?;
+        self.publish_operation_change();
+        Ok(())
+    }
     pub(crate) fn accept_plugin(
         &self,
         actor: &AuthenticatedActor,
@@ -244,6 +258,54 @@ impl Store {
     }
 }
 impl Database {
+    fn record_capture_export_file(
+        &mut self,
+        operation: &Id,
+        document_key: &Id,
+        document: &JsonObject,
+        reference: ObjectRef,
+    ) -> HostResult<()> {
+        let plugin = self.plugin_operation(operation)?;
+        if !plugin
+            .spec
+            .output_schema
+            .contains_key(NODE_CAPTURE_EXPORT_KEY)
+        {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "Operation cannot publish a capture export",
+            ));
+        }
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| unavailable())?;
+        let saved = operations::load(&transaction, operation)?;
+        if saved.state == OperationState::CancelRequested {
+            return Err(HostError::new(
+                "CANCELLED",
+                "Capture export was cancelled before publication",
+            ));
+        }
+        if saved.state != OperationState::Running
+            || saved.result.is_some()
+            || saved.execution_host_id != reference.host_id
+        {
+            return Err(HostError::new(
+                "OPERATION_NOT_RUNNING",
+                "Capture export cannot publish a second result",
+            ));
+        }
+        Self::write_document(&transaction, document_key, 0.into(), document)?;
+        operations::record_result_evidence_in(
+            &transaction,
+            operation,
+            ActionResult::Reference(ResultReference {
+                result_ref: reference,
+            }),
+        )?;
+        transaction.commit().map_err(|_| unavailable())
+    }
     fn record_protocol_file(
         &mut self,
         operation: &Id,

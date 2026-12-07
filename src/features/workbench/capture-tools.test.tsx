@@ -14,7 +14,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 import userEvent from "@testing-library/user-event";
-import { defaults } from "@serial-workbench/contracts";
+import { defaults, type ActionSpec } from "@serial-workbench/contracts";
 import { CaptureTools } from "./capture-tools";
 import type { RedactionPreview } from "./capture-redaction-fields";
 import { operation } from "./test-fixtures";
@@ -519,6 +519,84 @@ it("uses a separately picked CSV destination and keeps the JSONL destination", a
       expect.any(AbortSignal),
     ),
   );
+});
+it("uses the enabled SQLite formatter and drops its destination when that formatter disappears", async () => {
+  const actionId = "swb.market.sqlite-log.export";
+  const spec: ActionSpec = {
+    actionId,
+    kind: "action",
+    targetKinds: ["capture", "file"],
+    inputSchema: {},
+    outputSchema: {
+      "x-swb-capture-export": "sqlite",
+      type: "boolean",
+      const: true,
+    },
+    executionLocation: "resource_host",
+    permissions: ["content.read"],
+    stateScopes: [],
+    eventTypes: [],
+    cancellation: "cooperative",
+    revealTarget: { pageId: "workbench" },
+  };
+  const destination = {
+    ...selectedFile,
+    name: "capture.sqlite",
+    reference: { ...selectedFile.reference, id: "sqlite-target" },
+  };
+  const props = {
+    contextKey: "host:1",
+    labels: toolLabels,
+    sessionRefs: [],
+    watchActions: vi.fn(allowControlActions),
+    pickFile: vi
+      .fn()
+      .mockResolvedValueOnce(selectedFile)
+      .mockResolvedValueOnce(destination),
+    onExport: vi.fn(),
+    onPluginExport: vi.fn().mockResolvedValue(operation()),
+  };
+  const view = render(<CaptureTools {...props} catalog={[spec]} />);
+  await userEvent.setup().click(screen.getByRole("tab", { name: "Playback" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select capture source" }),
+  );
+  await screen.findByDisplayValue(selectedFile.name);
+  await selectOption("Export format", "SQLite");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select export destination" }),
+  );
+  await screen.findByDisplayValue(destination.name);
+  expect(props.pickFile).toHaveBeenLastCalledWith(
+    { exportCaptureTarget: "sqlite" },
+    expect.any(AbortSignal),
+  );
+  const params = {
+    captureRef: selectedFile.reference,
+    targetRef: destination.reference,
+  };
+  expect(props.watchActions).toHaveBeenLastCalledWith(
+    expect.arrayContaining([expect.objectContaining({ actionId, params })]),
+    expect.any(Function),
+  );
+  const exportButton = screen.getByRole("button", { name: "Export text as" });
+  await waitFor(() => expect(exportButton).toBeEnabled());
+  fireEvent.click(exportButton);
+  await waitFor(() =>
+    expect(props.onPluginExport).toHaveBeenCalledWith(
+      actionId,
+      params,
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(props.onExport).not.toHaveBeenCalled();
+
+  view.rerender(<CaptureTools {...props} catalog={[]} />);
+  expect(screen.queryByDisplayValue(destination.name)).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Select JSONL destination" }),
+  ).toBeInTheDocument();
+  expect(exportButton).toBeDisabled();
 });
 it("tracks the actual verification operation and retains its report when recovery fails", async () => {
   const selected = { ...operation("verify"), state: "running" as const };

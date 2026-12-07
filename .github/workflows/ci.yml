@@ -37,6 +37,10 @@ on:
         description: 完整检查时复验四目标的签名市场安装和 MicroPython 设备文件（XFER-06）
         type: boolean
         default: false
+      sqlite_log_e2e:
+        description: 完整检查时复验四目标的独立签名 SQLite 录制导出（LOG-03）
+        type: boolean
+        default: false
       native_preflight:
         description: 仅执行所选目标的原生全场景预检，不作为里程碑验收
         type: boolean
@@ -586,6 +590,35 @@ jobs:
             artifacts/calibration/host-*/receipt.json
             artifacts/calibration/host-*/signed-reference.json
             artifacts/calibration/host-*/calibration-market.zip
+          if-no-files-found: warn
+
+      - name: 验证独立签名 SQLite 录制导出（LOG-03）
+        if: inputs.sqlite_log_e2e && steps.node-runtime.outcome == 'success'
+        id: sqlite-log-host
+        shell: bash
+        env:
+          SWB_SQLITE_LOG_TARGET: ${{ matrix.target }}
+          SWB_NODE_RUNTIME_TEST_ROOT: ${{ github.workspace }}/src-tauri/target/${{ matrix.target }}/release
+        run: |
+          unset SWB_NODE_RUNTIME_BUILD_IMAGE
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export SWB_TEST_OPENSSL="$(cygpath -am /usr/bin/openssl.exe)"
+          elif [[ "$RUNNER_OS" == "macOS" ]]; then
+            export SWB_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+            export SWB_NODE_RUNTIME_BUILD_IMAGE="$SWB_NODE_RUNTIME_TEST_ROOT/runtime/node-image.json"
+          fi
+          node scripts/ci-sqlite-log.mjs
+
+      - name: 保留 SQLite 录制导出 Host 收据
+        if: ${{ !cancelled() && (steps.sqlite-log-host.outcome == 'success' || steps.sqlite-log-host.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sqlite-log-host-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: |
+            artifacts/sqlite-log/host-*/*.log
+            artifacts/sqlite-log/host-*/receipt.json
+            artifacts/sqlite-log/host-*/signed-reference.json
+            artifacts/sqlite-log/host-*/sqlite-log-market.zip
           if-no-files-found: warn
 
       - name: 验证签名安装与发送前预处理（IO-15）

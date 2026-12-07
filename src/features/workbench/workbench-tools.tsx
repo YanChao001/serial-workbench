@@ -1483,6 +1483,7 @@ export function WorkbenchTools({
         watchActions={watchActions}
         contextKey={String(attachmentKey)}
         labels={labels.captureTools}
+        catalog={catalog}
         sessionRefs={captureSessionRefs}
         disabled={!ready}
         operations={host.state.operations}
@@ -1524,6 +1525,9 @@ export function WorkbenchTools({
         }
         onExport={(params, signal) =>
           call("capture.export", refTarget(params.captureRef), params, signal)
+        }
+        onPluginExport={(actionId, params, signal) =>
+          call(actionId, refTarget(params.captureRef), params, signal)
         }
         onReplay={(params, signal) =>
           call("replay.open", refTarget(params.captureRef), params, signal)

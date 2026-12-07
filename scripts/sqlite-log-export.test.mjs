@@ -12,6 +12,7 @@ const source = {
   format: "0.4",
   mode: "raw",
   sourceContinuous: false,
+  recoveredFrom: "73".repeat(32),
 };
 const identity = {
   hostId: "loopback-host",
@@ -126,6 +127,7 @@ test("SQLite export keeps raw bytes, source positions, exact clocks and explicit
     assert.equal(metadata.fingerprint, source.fingerprint);
     assert.equal(metadata.record_count, 5);
     assert.equal(metadata.source_continuous, 0);
+    assert.equal(metadata.recovered_from, source.recoveredFrom);
     const rows = db
       .prepare(
         `

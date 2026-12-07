@@ -8,7 +8,7 @@ use std::{
 };
 use tauri::Manager;
 
-#[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize, specta::Type)]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum FileResourceRole {
     Source,
@@ -23,18 +23,20 @@ pub enum FileResourceRole {
     CapturePeerSource,
     ExportCsvTarget,
     ExportJsonlTarget,
+    ExportCaptureTarget(String),
     CommandArchiveSource,
     CommandArchiveTarget,
 }
 
 impl FileResourceRole {
-    fn purpose(self) -> FilePurpose {
+    fn purpose(&self) -> FilePurpose {
         match self {
             Self::CaptureTarget
             | Self::ProtocolTarget
             | Self::ProtocolReadbackTarget
             | Self::ExportCsvTarget
             | Self::ExportJsonlTarget
+            | Self::ExportCaptureTarget(_)
             | Self::CommandArchiveTarget => FilePurpose::CaptureTarget,
             Self::ProtocolDirectory => FilePurpose::ProtocolDirectory,
             Self::CaptureSource => FilePurpose::CaptureSource,
@@ -374,7 +376,7 @@ async fn register(
     window: &str,
     generation: U64,
     path: &Path,
-    role: FileResourceRole,
+    role: &FileResourceRole,
 ) -> HostResult<FileMetadata> {
     let params = RegisterFileParams {
         path: path.to_str().ok_or_else(invalid)?.into(),
@@ -507,6 +509,11 @@ where
     P: std::future::Future<Output = HostResult<Option<PathBuf>>>,
 {
     require_window(window)?;
+    if matches!(&role, FileResourceRole::ExportCaptureTarget(extension)
+        if !valid_capture_export_extension(extension))
+    {
+        return Err(invalid());
+    }
     bridge.attachment_at_generation(window, generation).await?;
     let Some(path) = picker().await? else {
         return Ok(None);
@@ -533,7 +540,7 @@ where
     } else {
         None
     };
-    let metadata = register(bridge, window, generation, &path, role).await?;
+    let metadata = register(bridge, window, generation, &path, &role).await?;
     if media.as_ref().is_some_and(|(_, length, digest)| {
         *length != metadata.length.get() || *digest != metadata.fingerprint
     }) {
@@ -600,7 +607,7 @@ pub async fn choose_file_resource(
         .clone();
     bridge.bind_window(&window)?;
     let label = window.label().to_owned();
-    choose_with_picker(&bridge, &label, generation, role, || async move {
+    choose_with_picker(&bridge, &label, generation, role.clone(), || async move {
         tauri::async_runtime::spawn_blocking(move || {
             use tauri_plugin_dialog::DialogExt;
             if matches!(role, FileResourceRole::Source) {
@@ -609,7 +616,7 @@ pub async fn choose_file_resource(
             select_path(window.label(), || {
                 // 测试构建只替换系统对话框，后续文件检查、登记和授权仍走正式链路。
                 #[cfg(feature = "e2e")]
-                if let Some(path) = e2e_picker_path(role)? {
+                if let Some(path) = e2e_picker_path(&role)? {
                     return Ok(Some(path));
                 }
                 let dialog = app.dialog().file().set_parent(&window);
@@ -646,6 +653,10 @@ pub async fn choose_file_resource(
                         .add_filter("JSONL", &["jsonl"])
                         .set_file_name("capture.jsonl")
                         .blocking_save_file(),
+                    FileResourceRole::ExportCaptureTarget(extension) => dialog
+                        .add_filter(extension.to_ascii_uppercase(), &[extension.as_str()])
+                        .set_file_name(format!("capture.{extension}"))
+                        .blocking_save_file(),
                     FileResourceRole::CommandArchiveSource => dialog
                         .add_filter("Command library archive", &["jsonl"])
                         .blocking_pick_file(),
@@ -676,7 +687,7 @@ pub(crate) fn pick_transfer_source(
     use tauri_plugin_dialog::DialogExt;
     select_path(window.label(), || {
         #[cfg(feature = "e2e")]
-        if let Some(path) = e2e_picker_path(FileResourceRole::Source)? {
+        if let Some(path) = e2e_picker_path(&FileResourceRole::Source)? {
             return Ok(Some(path));
         }
         app.dialog()
@@ -689,7 +700,7 @@ pub(crate) fn pick_transfer_source(
 }
 
 #[cfg(feature = "e2e")]
-fn e2e_picker_path(role: FileResourceRole) -> HostResult<Option<PathBuf>> {
+fn e2e_picker_path(role: &FileResourceRole) -> HostResult<Option<PathBuf>> {
     let native_terminal_picker = cfg!(target_os = "windows")
         && std::env::var("SWB_E2E_WINDOWS_NATIVE_PICKERS").as_deref() == Ok("1");
     let (directory, file) = match role {
@@ -1129,7 +1140,7 @@ mod tests {
             "main",
             attachment.generation,
             &path,
-            FileResourceRole::Source,
+            &FileResourceRole::Source,
         )
         .await
         .unwrap();
@@ -1164,15 +1175,20 @@ mod tests {
             FileResourceRole::ProtocolReadbackTarget,
             FileResourceRole::ExportCsvTarget,
             FileResourceRole::ExportJsonlTarget,
+            FileResourceRole::ExportCaptureTarget("sqlite".into()),
             FileResourceRole::CommandArchiveSource,
             FileResourceRole::CommandArchiveTarget,
         ] {
-            let chosen_path = match role {
+            let readback = matches!(role, FileResourceRole::ProtocolReadbackTarget);
+            let chosen_path = match &role {
                 FileResourceRole::CaptureTarget => directory.path().join("capture.swb"),
                 FileResourceRole::ProtocolTarget => directory.path().join("protocol.bin"),
                 FileResourceRole::ProtocolReadbackTarget => directory.path().join("readback.bin"),
                 FileResourceRole::ExportCsvTarget => directory.path().join("capture.csv"),
                 FileResourceRole::ExportJsonlTarget => directory.path().join("capture.jsonl"),
+                FileResourceRole::ExportCaptureTarget(extension) => {
+                    directory.path().join(format!("capture.{extension}"))
+                }
                 FileResourceRole::CommandArchiveTarget => {
                     directory.path().join("commands.swb-commands.jsonl")
                 }
@@ -1189,7 +1205,7 @@ mod tests {
             let read = auth.require(&actor, "content.read", &target).is_ok();
             let write = auth.require(&actor, "workspace.modify", &target).is_ok();
             selected_permissions.push((read, write));
-            if matches!(role, FileResourceRole::ProtocolReadbackTarget) {
+            if readback {
                 std::fs::write(&chosen_path, b"external file, never published by the Host")
                     .unwrap();
                 unpublished_readback = Some(query_resource(
@@ -1263,6 +1279,7 @@ mod tests {
                 (false, true),
                 (false, true),
                 (true, true),
+                (false, true),
                 (false, true),
                 (false, true),
                 (true, false),

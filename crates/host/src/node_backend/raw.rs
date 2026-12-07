@@ -31,6 +31,9 @@ pub(crate) enum SessionRawRequest {
     FileProtocol {
         request: serial_workbench_core::NodeProtocolFileRequest,
     },
+    CaptureExport {
+        request: serial_workbench_core::NodeCaptureExportRequest,
+    },
 }
 
 #[derive(Serialize)]
@@ -46,6 +49,9 @@ pub(crate) enum TaskRawResult {
     SessionEventsClosed,
     FileProtocol {
         value: serial_workbench_core::NodeProtocolFileResult,
+    },
+    CaptureExport {
+        value: serial_workbench_core::NodeCaptureExportResult,
     },
 }
 

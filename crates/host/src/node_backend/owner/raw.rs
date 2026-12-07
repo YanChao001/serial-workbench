@@ -102,6 +102,9 @@ impl Owner {
             TaskRawRequest::Session(SessionRawRequest::FileProtocol { request }) => {
                 (task.protocol_file)(request)
             }
+            TaskRawRequest::Session(SessionRawRequest::CaptureExport { request }) => {
+                (task.capture_export)(request)
+            }
             TaskRawRequest::Session(SessionRawRequest::CloseSessionEvents) => {
                 // 已退休的读工作可能仍占全部名额。所属任务仍可归还跟随读取器。
                 return (task.close_session_events)().map(Accepted::Closed);

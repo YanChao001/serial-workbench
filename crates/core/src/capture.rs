@@ -64,6 +64,66 @@ pub struct CaptureRecord {
     pub record_ordinal: U64,
     pub entry: CaptureEntry,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeCaptureExportParams {
+    pub capture_ref: ObjectRef,
+    pub target_ref: ObjectRef,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeCaptureExportSource {
+    pub fingerprint: Digest,
+    pub format: String,
+    pub mode: CaptureMode,
+    pub source_continuous: bool,
+    pub record_count: U64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Digest")]
+    #[specta(type = Digest, optional)]
+    pub recovered_from: Option<Digest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeCaptureExportRecord {
+    pub record: CaptureRecord,
+    pub volume: U64,
+    pub offset: U64,
+    pub length: U64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "U64")]
+    #[specta(type = U64, optional)]
+    pub recorder_mono_ns: Option<U64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum NodeCaptureExportRequest {
+    Open,
+    Read { sequence: U64 },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum NodeCaptureExportResult {
+    Opened {
+        source: NodeCaptureExportSource,
+        staging_path: String,
+    },
+    Chunk {
+        bytes_base64: Bytes,
+        record_end: bool,
+    },
+    End,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureState {

@@ -3623,6 +3623,99 @@ export type Motion = "full" | "reduced";
 
 export type NetworkMode = "system" | "direct";
 
+export type NodeCaptureExportParams =
+  NodeCaptureExportParams_Serialize | NodeCaptureExportParams_Deserialize;
+
+export type NodeCaptureExportParams_Deserialize = {
+  captureRef: ObjectRef_Deserialize;
+  targetRef: ObjectRef_Deserialize;
+};
+
+export type NodeCaptureExportParams_Serialize = {
+  captureRef: ObjectRef_Serialize;
+  targetRef: ObjectRef_Serialize;
+};
+
+export type NodeCaptureExportRecord =
+  NodeCaptureExportRecord_Serialize | NodeCaptureExportRecord_Deserialize;
+
+export type NodeCaptureExportRecord_Deserialize = {
+  record: CaptureRecord_Deserialize;
+  volume: U64;
+  offset: U64;
+  length: U64;
+  recorderMonoNs?: U64;
+};
+
+export type NodeCaptureExportRecord_Serialize = {
+  record: CaptureRecord_Serialize;
+  volume: U64;
+  offset: U64;
+  length: U64;
+  recorderMonoNs?: U64;
+};
+
+export type NodeCaptureExportRequest =
+  { kind: "open" } | { kind: "read"; sequence: U64 };
+
+export type NodeCaptureExportResult =
+  NodeCaptureExportResult_Serialize | NodeCaptureExportResult_Deserialize;
+
+export type NodeCaptureExportResult_Deserialize =
+  | ({
+      kind: "opened";
+      source: NodeCaptureExportSource_Deserialize;
+      stagingPath: string;
+    } & { bytesBase64?: never; recordEnd?: never })
+  | ({ kind: "chunk"; bytesBase64: Bytes; recordEnd: boolean } & {
+      source?: never;
+      stagingPath?: never;
+    })
+  | ({ kind: "end" } & {
+      bytesBase64?: never;
+      recordEnd?: never;
+      source?: never;
+      stagingPath?: never;
+    });
+
+export type NodeCaptureExportResult_Serialize =
+  | ({
+      kind: "opened";
+      source: NodeCaptureExportSource_Serialize;
+      stagingPath: string;
+    } & { bytesBase64?: never; recordEnd?: never })
+  | ({ kind: "chunk"; bytesBase64: Bytes; recordEnd: boolean } & {
+      source?: never;
+      stagingPath?: never;
+    })
+  | ({ kind: "end" } & {
+      bytesBase64?: never;
+      recordEnd?: never;
+      source?: never;
+      stagingPath?: never;
+    });
+
+export type NodeCaptureExportSource =
+  NodeCaptureExportSource_Serialize | NodeCaptureExportSource_Deserialize;
+
+export type NodeCaptureExportSource_Deserialize = {
+  fingerprint: Digest;
+  format: string;
+  mode: CaptureMode;
+  sourceContinuous: boolean;
+  recordCount: U64;
+  recoveredFrom?: Digest;
+};
+
+export type NodeCaptureExportSource_Serialize = {
+  fingerprint: Digest;
+  format: string;
+  mode: CaptureMode;
+  sourceContinuous: boolean;
+  recordCount: U64;
+  recoveredFrom?: Digest;
+};
+
 export type NodeContributionSelection = {
   actions: Id[];
   queries: Id[];

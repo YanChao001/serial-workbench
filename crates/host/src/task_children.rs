@@ -351,6 +351,8 @@ impl Host {
         let publisher = self.clone();
         let publish_scope = scope.clone();
         let protocol_file = scope.authority.protocol_file();
+        let capture_export = scope.authority.capture_export();
+        let export_authority = scope.authority.clone();
         let file_authority = scope.authority.clone();
         let file_operation = scope.operation.operation_id.clone();
         let file_root = scope.operation.root_operation_id.clone();
@@ -359,6 +361,26 @@ impl Host {
             operation: scope.operation.operation_id.clone(),
             runtime,
             debugger: scope.script_debugger.clone().map(ScriptDebugLease),
+            capture_export: Arc::new(move |request| {
+                let exporter = capture_export.clone();
+                let authority = export_authority.clone();
+                Box::pin(async move {
+                    let exporter = exporter.ok_or_else(|| {
+                        HostError::new("PERMISSION_DENIED", "Action has no bound capture export")
+                    })?;
+                    let check = authority.clone();
+                    let result = blocking(move || {
+                        authority.check()?;
+                        exporter.request(request)
+                    })
+                    .await;
+                    Ok(TaskRawPage::protected(
+                        result.map(|value| TaskRawResult::CaptureExport { value }),
+                        Arc::new(move || check.check()),
+                        None,
+                    ))
+                })
+            }),
             protocol_file: Arc::new(move |request| {
                 if let Some(file) = protocol_file.clone() {
                     file.request(

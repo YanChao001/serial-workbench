@@ -114,6 +114,7 @@ export const toolLabels = {
   exportFormat: "Export format",
   selectCsvTarget: "Select CSV destination",
   selectJsonlTarget: "Select JSONL destination",
+  selectExportTarget: "Select export destination",
   originalTiming: "Original timing",
   fastest: "Fastest",
   replayMode: "Replay timing",
