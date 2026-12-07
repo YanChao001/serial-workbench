@@ -999,9 +999,7 @@ async fn pump(
         }
         let batch = tokio::select! {biased;_ = stopped.changed()=>return Ok(()),batch=reader.next()=>batch?};
         let Some(batch) = batch else { return Ok(()) };
-        let encoded = serde_json::to_vec(batch.batch())
-            .map_err(|_| invalid())?
-            .len();
+        let encoded = batch.encoded_batch_len();
         let cost = encoded
             .checked_mul(4)
             .and_then(|v| v.checked_add(8192))

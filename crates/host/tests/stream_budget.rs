@@ -151,7 +151,7 @@ async fn small_raw_reader_can_deliver_exact_gap_after_zero_credit_backlog() {
     f.grant(&reader, after.clone(), queue_bytes).await.unwrap();
 
     let mut previous = after;
-    let mut grant = queue_bytes;
+    let mut delivered_bytes = 0;
     let mut lost_events = 0;
     let mut delivered_events = Vec::new();
     while previous.position.get() < event_count {
@@ -195,10 +195,13 @@ async fn small_raw_reader_can_deliver_exact_gap_after_zero_credit_backlog() {
             }
         }
         previous = batch.batch().cursor.clone();
-        grant += serde_json::to_vec(batch.batch()).unwrap().len() as u64;
+        delivered_bytes += serde_json::to_vec(batch.batch()).unwrap().len() as u64;
+        let grant = queue_bytes + delivered_bytes;
         reader.mark_sent(&batch).unwrap();
         drop(batch);
-        f.grant(&reader, previous.clone(), grant).await.unwrap();
+        let credit = f.grant(&reader, previous.clone(), grant).await.unwrap();
+        assert_eq!(credit.sent_bytes_total.get(), delivered_bytes);
+        assert_eq!(credit.acknowledged_bytes_total.get(), delivered_bytes);
     }
     assert!(lost_events > 0 && !delivered_events.is_empty());
     assert_eq!(lost_events + delivered_events.len() as u64, event_count);
