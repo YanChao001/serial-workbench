@@ -1574,19 +1574,15 @@
 }
 .workbench-workspace-icon-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.375rem;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, var(--control-height)), 1fr)
+  );
+  gap: var(--app-space-1);
 }
-.workbench-workspace-icon-options .ui-button {
-  height: auto;
-  min-height: 3.5rem;
-  padding: 0.5rem 0.125rem;
-  flex-direction: column;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  gap: 0.375rem;
-  font-size: 0.8125rem;
-  font-weight: 400;
+.workbench-workspace-icon-options .workbench-icon-button {
+  inline-size: 100%;
+  block-size: var(--control-height);
 }
 .workbench-workspace-icon-options [aria-pressed="true"] {
   background: var(--surface-state-selected);

@@ -1,12 +1,24 @@
 import { useState } from "react";
 import {
   Activity,
+  Binary,
+  Bluetooth,
+  Bug,
+  ChartLine,
   ChevronDown,
+  CircuitBoard,
   Cpu,
+  Database,
+  FileText,
+  Gauge,
+  Network,
   Plug,
   Radio,
   Terminal,
+  Timer,
+  Usb,
   Wrench,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +27,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { WorkbenchIconButton } from "./workbench-icon-button";
 
 const ICONS = [
   { value: "terminal", icon: Terminal },
@@ -23,6 +36,18 @@ const ICONS = [
   { value: "radio", icon: Radio },
   { value: "activity", icon: Activity },
   { value: "wrench", icon: Wrench },
+  { value: "icon:usb", icon: Usb },
+  { value: "icon:bluetooth", icon: Bluetooth },
+  { value: "icon:network", icon: Network },
+  { value: "icon:circuit-board", icon: CircuitBoard },
+  { value: "icon:binary", icon: Binary },
+  { value: "icon:chart-line", icon: ChartLine },
+  { value: "icon:gauge", icon: Gauge },
+  { value: "icon:timer", icon: Timer },
+  { value: "icon:bug", icon: Bug },
+  { value: "icon:file-text", icon: FileText },
+  { value: "icon:database", icon: Database },
+  { value: "icon:zap", icon: Zap },
 ] as const;
 
 export type WorkspaceViewIconLabels = Record<
@@ -104,9 +129,12 @@ export function WorkspaceViewIconPicker({
           className="workbench-workspace-icon-options"
         >
           {ICONS.map((item) => (
-            <Button
+            <WorkbenchIconButton
               key={item.value}
-              type="button"
+              label={
+                optionLabels?.[item.value] ??
+                (item.value === "terminal" ? defaultLabel : item.value)
+              }
               variant="outline"
               disabled={disabled}
               aria-pressed={value === item.value}
@@ -116,9 +144,7 @@ export function WorkspaceViewIconPicker({
               }}
             >
               <item.icon aria-hidden="true" className="size-4" />
-              {optionLabels?.[item.value] ??
-                (item.value === "terminal" ? defaultLabel : item.value)}
-            </Button>
+            </WorkbenchIconButton>
           ))}
         </div>
         <label className="grid min-w-0 gap-1.5 text-sm">
