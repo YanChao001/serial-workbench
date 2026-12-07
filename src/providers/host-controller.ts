@@ -172,7 +172,7 @@ export function createHostWorkspace(
   const userActions =
     connection.browser || connection.lanRoute ? null : nativeUserActions;
   const lifetime = new AbortController();
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(streamOnly: boolean) => void>();
   const pendingOpens = new Map<string, Promise<SessionSnapshot>>();
   const pendingTrustedConnections = new Map<string, Promise<SessionSnapshot>>();
   const replaySessionsLoading = new Set<string>();
@@ -210,27 +210,37 @@ export function createHostWorkspace(
   const shouldRestartOperations = (all: boolean) =>
     operationRefresh !== undefined && (!all || operationRefresh.all);
   let workspaceSelection = 0;
-  let snapshot: HostContextValue;
+  let snapshot: HostContextValue | undefined;
+  let commandLibrary: HostContextValue["commandLibrary"];
   let deferredNotification: ReturnType<typeof setTimeout> | undefined;
+  let deferredStreamOnly = true;
   const actionObserver = createHostActionObserver(checkAction, lifetime.signal);
   const watchActions = actionObserver.watch;
   const invalidateActions = actionObserver.invalidate;
-  const notify = () => {
+  const notify = (streamOnly = false) => {
     clearTimeout(deferredNotification);
     deferredNotification = undefined;
-    if (!lifetime.signal.aborted) for (const listener of listeners) listener();
+    deferredStreamOnly = true;
+    if (!lifetime.signal.aborted)
+      for (const listener of listeners) listener(streamOnly);
   };
-  const change = (patch: Partial<HostState>, notificationDelayMs?: number) => {
+  const change = (
+    patch: Partial<HostState>,
+    notificationDelayMs?: number,
+    streamOnly = false,
+  ) => {
     if (lifetime.signal.aborted) return;
     state = { ...state, ...patch };
-    const commandLibrary =
-      patch.catalog === undefined && patch.status === undefined
-        ? snapshot.commandLibrary
-        : commandLibraryForState();
-    snapshot = { ...actions, state, connection, commandLibrary };
+    if (patch.catalog !== undefined || patch.status !== undefined)
+      commandLibrary = commandLibraryForState();
+    snapshot = undefined;
     // 快照即时推进；连续的小读块和后台历史详情共用一次界面通知。
     if (notificationDelayMs !== undefined) {
-      deferredNotification ??= setTimeout(notify, notificationDelayMs);
+      deferredStreamOnly &&= streamOnly;
+      deferredNotification ??= setTimeout(
+        () => notify(deferredStreamOnly),
+        notificationDelayMs,
+      );
     } else notify();
   };
   const readers = createSessionReaders(
@@ -245,7 +255,7 @@ export function createHostWorkspace(
       if (view) streams.set(sessionId, view);
       else streams.delete(sessionId);
       // 合并连续数据的界面刷新，给 Raw 批次处理和输入留出主线程时间。
-      change({ streams }, rawDataUpdate ? 32 : undefined);
+      change({ streams }, rawDataUpdate ? 32 : undefined, rawDataUpdate);
     },
     (session) => pendingTrustedConnections.get(session.deviceId),
     updateSession,
@@ -2595,7 +2605,6 @@ export function createHostWorkspace(
     watchSession,
     setReceiveIdleMs: readers.setReceiveIdleMs,
   };
-  snapshot = { state, ...actions, connection };
   const catalogListener = connection
     .onCatalogChanged(() => {
       if (lifetime.signal.aborted) return;
@@ -2614,8 +2623,9 @@ export function createHostWorkspace(
     });
   return {
     ...actions,
-    getSnapshot: () => snapshot,
-    subscribe(listener: () => void) {
+    getSnapshot: () =>
+      (snapshot ??= { ...actions, state, connection, commandLibrary }),
+    subscribe(listener: (streamOnly: boolean) => void) {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);

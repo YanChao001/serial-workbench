@@ -192,7 +192,9 @@ export function applySettings(
         (window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false));
     root.classList.toggle("dark", dark);
     root.classList.toggle("light", !dark);
-    root.style.colorScheme = dark ? "dark" : "light";
+    const colorScheme = dark ? "dark" : "light";
+    if (root.style.colorScheme !== colorScheme)
+      root.style.colorScheme = colorScheme;
   }
   for (const [name, value] of Object.entries({
     accent: nodeAccent === undefined ? settings.accent : "custom",
@@ -208,14 +210,19 @@ export function applySettings(
     backgroundIntensity: settings.backgroundIntensity,
     motion: settings.motion,
     language: settings.language,
-  }))
-    root.dataset[name] = String(value);
+  })) {
+    const next = String(value);
+    if (root.dataset[name] !== next) root.dataset[name] = next;
+  }
   const customAccent = customAccentPalette(nodeAccent ?? settings.customAccent);
-  root.style.setProperty("--custom-accent-light", customAccent.light);
-  root.style.setProperty("--custom-accent-dark", customAccent.dark);
-  root.style.setProperty(
-    "--skin-exposure",
-    String(settings.backgroundIntensity / 100),
-  );
-  root.lang = getLocale(settings.language).documentLang;
+  for (const [name, value] of [
+    ["--custom-accent-light", customAccent.light],
+    ["--custom-accent-dark", customAccent.dark],
+    ["--skin-exposure", String(settings.backgroundIntensity / 100)],
+  ] as const) {
+    if (root.style.getPropertyValue(name) !== value)
+      root.style.setProperty(name, value);
+  }
+  const language = getLocale(settings.language).documentLang;
+  if (root.lang !== language) root.lang = language;
 }

@@ -58,6 +58,7 @@ export function SettingsProvider({
 }) {
   const host = useContext(HostContext);
   const connection = host?.connection;
+  const refreshHost = host?.refresh;
   const native = isTauri();
   const hostBacked = native || browserHostClientId() !== undefined;
   const media = useMemo(
@@ -400,7 +401,7 @@ export function SettingsProvider({
         if (native) sharedBackend.current?.markExplicitEdit();
         void sync.current.retry();
       } else
-        void host?.refresh().catch((error) => {
+        void refreshHost?.().catch((error) => {
           setPersistence("error");
           setPersistenceError(settingsErrorCode(error));
           setSharedErrorEventKey(undefined);
@@ -420,7 +421,7 @@ export function SettingsProvider({
       publish(next);
       savePreview(next);
     } else savePreview(current.current);
-  }, [host, hostBacked, native, publish, savePreview, retryConnections]);
+  }, [refreshHost, hostBacked, native, publish, savePreview, retryConnections]);
   const value = useMemo<SettingsContextValue>(
     () => ({
       settings,

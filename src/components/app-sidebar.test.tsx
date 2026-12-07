@@ -415,9 +415,16 @@ describe("persisted application sidebar", () => {
     expect(sidebar).toHaveAttribute("data-resizing", "true");
     const firstPreview = SIDEBAR_DEFAULT_WIDTH + 40;
     const savedWidth = SIDEBAR_DEFAULT_WIDTH + 60;
+    const nextFrame = () =>
+      act(async () => {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+      });
     fireEvent.pointerMove(separator, { pointerId: 2, clientX: firstPreview });
-    expect(sidebar).toHaveStyle({ width: firstPreview + "px" });
     fireEvent.pointerMove(separator, { pointerId: 2, clientX: savedWidth });
+    expect(sidebar).toHaveStyle({ width: SIDEBAR_DEFAULT_WIDTH + "px" });
+    await nextFrame();
     expect(sidebar).toHaveStyle({ width: savedWidth + "px" });
     expect(write).not.toHaveBeenCalled();
     expect(
@@ -441,8 +448,8 @@ describe("persisted application sidebar", () => {
       pointerId: 3,
       clientX: savedWidth + 60,
     });
-    expect(sidebar).toHaveStyle({ width: savedWidth + 60 + "px" });
     fireEvent.pointerCancel(separator, { pointerId: 3 });
+    await nextFrame();
     expect(sidebar).toHaveStyle({ width: savedWidth + "px" });
     expect(write).not.toHaveBeenCalled();
 
@@ -452,7 +459,6 @@ describe("persisted application sidebar", () => {
       clientX: savedWidth,
     });
     fireEvent.pointerMove(separator, { pointerId: 4, clientX: 900 });
-    expect(sidebar).toHaveStyle({ width: "360px" });
     fireEvent.lostPointerCapture(separator, { pointerId: 4 });
     expect(sidebar).toHaveAttribute("data-resizing", "false");
     await waitFor(() => expect(write).toHaveBeenCalledOnce());

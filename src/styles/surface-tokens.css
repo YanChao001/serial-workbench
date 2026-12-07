@@ -64,9 +64,11 @@
   --surface-popup-opacity: 100%;
   --surface-dialog-opacity: 100%;
   --surface-reading-opacity: 100%;
-  --surface-control-blur: 0px;
-  --surface-popup-blur: 0px;
-  --surface-reading-blur: 0px;
+  --surface-control-filter: none;
+  --surface-popup-filter: none;
+  --surface-reading-filter: none;
+  --surface-dialog-overlay-filter: none;
+  --surface-popup-will-change: opacity, transform;
   --glass-muted-foreground: var(--muted-foreground);
   --surface-link-foreground: var(--primary);
   /* 共享材质沿用主题原有细边框，增强仅用于焦点、错误和明确选中状态。 */
@@ -97,10 +99,6 @@
     in oklab,
     var(--background) var(--ui-dialog-overlay-opacity),
     transparent
-  );
-  --surface-dialog-overlay-blur: min(
-    var(--ui-dialog-overlay-blur),
-    var(--surface-popup-blur)
   );
   --surface-reading: color-mix(
     in oklab,
@@ -223,9 +221,22 @@
           var(--skin-exposure)
       )
     );
-    --surface-control-blur: calc(var(--ui-control-blur) * var(--skin-exposure));
-    --surface-popup-blur: calc(var(--ui-popup-blur) * var(--skin-exposure));
-    --surface-reading-blur: calc(var(--ui-reading-blur) * var(--skin-exposure));
+    --surface-control-filter: blur(
+      calc(var(--ui-control-blur) * var(--skin-exposure))
+    );
+    --surface-popup-filter: blur(
+      calc(var(--ui-popup-blur) * var(--skin-exposure))
+    );
+    --surface-reading-filter: blur(
+      calc(var(--ui-reading-blur) * var(--skin-exposure))
+    );
+    --surface-dialog-overlay-filter: blur(
+      min(
+        var(--ui-dialog-overlay-blur),
+        var(--ui-popup-blur) * var(--skin-exposure)
+      )
+    );
+    --surface-popup-will-change: opacity, transform, backdrop-filter;
     --glass-muted-foreground: color-mix(
       in oklab,
       var(--foreground) 80%,
@@ -247,9 +258,11 @@ html[data-background-intensity="0"] {
   --surface-popup-opacity: 100%;
   --surface-dialog-opacity: 100%;
   --surface-reading-opacity: 100%;
-  --surface-control-blur: 0px;
-  --surface-popup-blur: 0px;
-  --surface-reading-blur: 0px;
+  --surface-control-filter: none;
+  --surface-popup-filter: none;
+  --surface-reading-filter: none;
+  --surface-dialog-overlay-filter: none;
+  --surface-popup-will-change: opacity, transform;
   --glass-muted-foreground: var(--muted-foreground);
   --surface-link-foreground: var(--primary);
 }
@@ -271,9 +284,11 @@ html[data-background-intensity="0"] {
     --surface-popup-opacity: 100%;
     --surface-dialog-opacity: 100%;
     --surface-reading-opacity: 100%;
-    --surface-control-blur: 0px;
-    --surface-popup-blur: 0px;
-    --surface-reading-blur: 0px;
+    --surface-control-filter: none;
+    --surface-popup-filter: none;
+    --surface-reading-filter: none;
+    --surface-dialog-overlay-filter: none;
+    --surface-popup-will-change: opacity, transform;
     --glass-muted-foreground: var(--muted-foreground);
     --surface-link-foreground: var(--foreground);
   }

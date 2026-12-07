@@ -1142,8 +1142,10 @@ for (const theme of ["light", "dark"]) {
           ),
       );
       const field = await measure('input[type="search"]');
-      if (value === 0) expect(field).toEqual({ alpha: 1, blur: 0 });
-      else {
+      if (value === 0) {
+        expect(field).toEqual({ alpha: 1, blur: 0 });
+        await expect(search).toHaveCSS("backdrop-filter", "none");
+      } else {
         expect(field.alpha).toBeGreaterThan(0);
         expect(field.alpha).toBeLessThan(1);
         expect(field.blur).toBeGreaterThan(previousBlur);
@@ -1194,8 +1196,10 @@ for (const theme of ["light", "dark"]) {
         );
       });
       const popup = await measure('[data-slot="select-content"]');
-      if (value === 0) expect(popup).toEqual({ alpha: 1, blur: 0 });
-      else {
+      if (value === 0) {
+        expect(popup).toEqual({ alpha: 1, blur: 0 });
+        await expect(menu).toHaveCSS("backdrop-filter", "none");
+      } else {
         expect(popup.alpha).toBeGreaterThan(0);
         expect(popup.alpha).toBeLessThan(1);
         expect(popup.blur).toBeGreaterThanOrEqual(field.blur);

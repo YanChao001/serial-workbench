@@ -19,6 +19,8 @@ export function WallpaperThumbnail({
     let cancelled = false;
     let decoded = false;
     let previousSize = "";
+    let revision = 0;
+    let reader: FileReader | undefined;
 
     const draw = () => {
       if (cancelled || !decoded) return;
@@ -30,6 +32,8 @@ export function WallpaperThumbnail({
       const size = `${pixelWidth}:${pixelHeight}`;
       if (size === previousSize) return;
       previousSize = size;
+      const currentRevision = ++revision;
+      reader?.abort();
       const scale = Math.max(
         pixelWidth / image.naturalWidth,
         pixelHeight / image.naturalHeight,
@@ -58,9 +62,23 @@ export function WallpaperThumbnail({
         pixelWidth,
         pixelHeight,
       );
-      setPreview({ source: dataUrl, dataUrl: canvas.toDataURL("image/png") });
-      canvas.width = 0;
-      canvas.height = 0;
+      // PNG encoding and Base64 conversion run away from the resize callback.
+      canvas.toBlob((blob) => {
+        canvas.width = 0;
+        canvas.height = 0;
+        if (!blob || cancelled || revision !== currentRevision) return;
+        const result = new FileReader();
+        reader = result;
+        result.onload = () => {
+          if (
+            !cancelled &&
+            revision === currentRevision &&
+            typeof result.result === "string"
+          )
+            setPreview({ source: dataUrl, dataUrl: result.result });
+        };
+        result.readAsDataURL(blob);
+      }, "image/png");
     };
 
     const observer = new ResizeObserver(draw);
@@ -80,6 +98,7 @@ export function WallpaperThumbnail({
 
     return () => {
       cancelled = true;
+      reader?.abort();
       observer.disconnect();
       window.removeEventListener("resize", draw);
       image.src = "";

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -25,9 +26,13 @@ export function AppShell() {
   const { pathname } = useLocation();
   const contentLayout = matchRoute(pathname).contentLayout ?? "document";
   const { settings } = useSettings();
-  const [sidebarPreviewWidth, setSidebarPreviewWidth] = useState<number | null>(
-    null,
-  );
+  const shell = useRef<HTMLDivElement>(null);
+  const previewSidebarWidth = useCallback((width: number | null) => {
+    const style = shell.current?.style;
+    if (!style) return;
+    if (width === null) style.removeProperty("--app-sidebar-preview-width");
+    else style.setProperty("--app-sidebar-preview-width", `${width}px`);
+  }, []);
   const [workspaceSidebar, setWorkspaceSidebar] = useState<number>();
   const sidebar = useMemo(
     () => ({ width: workspaceSidebar, setWidth: setWorkspaceSidebar }),
@@ -51,6 +56,7 @@ export function AppShell() {
 
   return (
     <div
+      ref={shell}
       className={cn(
         "app-shell text-foreground",
         !isTauri() && "app-shell-browser",
@@ -60,7 +66,7 @@ export function AppShell() {
         {
           "--app-sidebar-width": settings.sidebarCollapsed
             ? "var(--app-sidebar-collapsed-width)"
-            : `${sidebarPreviewWidth ?? workspaceWidth ?? settings.sidebarWidth}px`,
+            : `var(--app-sidebar-preview-width, ${workspaceWidth ?? settings.sidebarWidth}px)`,
         } as CSSProperties
       }
     >
@@ -71,7 +77,7 @@ export function AppShell() {
         </div>
         <AppSidebar
           routes={routes}
-          onWidthPreview={setSidebarPreviewWidth}
+          onWidthPreview={previewSidebarWidth}
           workspaceWidth={workspaceWidth}
           onWorkspaceWidthChange={
             workspaceWidth === undefined ? undefined : setWorkspaceSidebar

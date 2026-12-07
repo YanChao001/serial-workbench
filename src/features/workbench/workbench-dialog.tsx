@@ -26,6 +26,19 @@ import {
   WorkbenchDialogExit,
 } from "./workbench-dialog-exit";
 
+function hasFocusBox(candidate: HTMLElement) {
+  if (typeof candidate.checkVisibility === "function")
+    return candidate.checkVisibility();
+  for (
+    let ancestor: HTMLElement | null = candidate;
+    ancestor;
+    ancestor = ancestor.parentElement
+  ) {
+    if (getComputedStyle(ancestor).display === "none") return false;
+  }
+  return true;
+}
+
 function focusToolContent(content: HTMLElement) {
   const candidates = content.querySelectorAll<HTMLElement>(
     ".workbench-dialog-body :is(button, input, select, textarea, a[href], [tabindex], [contenteditable])",
@@ -37,21 +50,10 @@ function focusToolContent(content: HTMLElement) {
         ":disabled, input[type=hidden], .workbench-icon-button",
       ) ||
       candidate.closest("[hidden], [inert]") ||
-      getComputedStyle(candidate).visibility !== "visible"
+      getComputedStyle(candidate).visibility !== "visible" ||
+      !hasFocusBox(candidate)
     )
       continue;
-    let hidden = false;
-    for (
-      let ancestor: HTMLElement | null = candidate;
-      ancestor;
-      ancestor = ancestor.parentElement
-    ) {
-      if (getComputedStyle(ancestor).display === "none") {
-        hidden = true;
-        break;
-      }
-    }
-    if (hidden) continue;
     candidate.focus({ preventScroll: true });
     if (document.activeElement === candidate) {
       if (candidate instanceof HTMLInputElement) candidate.select();

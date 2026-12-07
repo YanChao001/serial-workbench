@@ -129,8 +129,8 @@
   }
   .workbench-icon-button[data-variant="ghost"] {
     background-color: var(--ui-outline-background, var(--background));
-    -webkit-backdrop-filter: blur(var(--surface-control-blur));
-    backdrop-filter: blur(var(--surface-control-blur));
+    -webkit-backdrop-filter: var(--surface-control-filter, none);
+    backdrop-filter: var(--surface-control-filter, none);
   }
   .workbench-icon-button[data-variant="ghost"]:enabled:is(
       :hover,

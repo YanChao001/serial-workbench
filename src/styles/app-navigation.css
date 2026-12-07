@@ -376,7 +376,7 @@
 .app-shell-immersive .app-sidebar {
   --muted-foreground: var(--glass-muted-foreground);
   background: var(--surface-dialog);
-  backdrop-filter: blur(var(--surface-popup-blur));
+  backdrop-filter: var(--surface-popup-filter, none);
 }
 .app-shell-browser.app-shell-immersive .app-sidebar {
   display: flex;

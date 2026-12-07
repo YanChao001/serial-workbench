@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyIcon, DownloadIcon, RefreshCwIcon } from "lucide-react";
@@ -23,7 +23,10 @@ export function DiagnosticsContent() {
   const { data, error, loading, reload } =
     useNativeResource(getDiagnosticsReport);
   const [sharing, setSharing] = useState(false);
-  const preview = data ? JSON.stringify(data, null, 2) : undefined;
+  const preview = useMemo(
+    () => (data ? JSON.stringify(data, null, 2) : undefined),
+    [data],
+  );
   const running = useRef(false);
   const mounted = useRef(false);
 

@@ -1,5 +1,6 @@
 import {
   lazy,
+  memo,
   Suspense,
   useMemo,
   type ComponentProps,
@@ -33,8 +34,8 @@ type TokenKind =
   | "punctuation"
   | RustToken["kind"];
 type Token = { kind: TokenKind; text: string };
-const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/;
-const LITERAL = /^(true|false|null)\b/;
+const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+const LITERAL = /(true|false|null)\b/y;
 
 /** 仅对文本进行词法分析，不解析或插入诊断内容中的标记 */
 export function tokenizeJson(code: string): Token[] {
@@ -72,12 +73,14 @@ export function tokenizeJson(code: string): Token[] {
       add("punctuation", character);
       index++;
     } else if (character === "-" || /\d/.test(character)) {
-      const number = NUMBER.exec(code.slice(index))?.[0];
+      NUMBER.lastIndex = index;
+      const number = NUMBER.exec(code)?.[0];
       add(number ? "number" : "plain", number ?? character);
       index += number?.length ?? 1;
     } else {
+      LITERAL.lastIndex = index;
       const literal = "tfn".includes(character)
-        ? LITERAL.exec(code.slice(index))?.[0]
+        ? LITERAL.exec(code)?.[0]
         : undefined;
       if (literal) {
         add(literal === "null" ? "null" : "boolean", literal);
@@ -101,7 +104,7 @@ type CodeBlockProps = Omit<
 };
 
 /** 保留原始文本及其可选中性；新增语言时可扩展对应的词法分析器 */
-export function CodeBlock({
+export const CodeBlock = memo(function CodeBlock({
   code,
   language,
   className,
@@ -150,4 +153,4 @@ export function CodeBlock({
       </code>
     </pre>
   );
-}
+});

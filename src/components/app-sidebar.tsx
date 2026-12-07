@@ -40,6 +40,11 @@ export function AppSidebar({
     width: number;
     preview: number;
   } | null>(null);
+  const resizeFrame = useRef<number | null>(null);
+  const cancelResizeFrame = useCallback(() => {
+    if (resizeFrame.current !== null) cancelAnimationFrame(resizeFrame.current);
+    resizeFrame.current = null;
+  }, []);
   const [previewWidth, setPreviewWidth] = useState<number | null>(null);
   const [tooltip, setTooltip] = useState<string | null>(null);
   const tooltipIntent = useRef<string | null>(null);
@@ -64,15 +69,19 @@ export function AppSidebar({
     (node: HTMLDivElement | null) => {
       if (!node) {
         drag.current = null;
+        cancelResizeFrame();
         setPreviewWidth(null);
         onWidthPreview?.(null);
       }
     },
-    [onWidthPreview],
+    [cancelResizeFrame, onWidthPreview],
   );
   const collapsed = settings.sidebarCollapsed;
   const restingWidth = workspaceWidth ?? settings.sidebarWidth;
   const width = previewWidth ?? restingWidth;
+  useLayoutEffect(() => {
+    onWidthPreview?.(previewWidth);
+  }, [onWidthPreview, previewWidth]);
   // 折叠、切页和调宽先清空提示，新的悬停或聚焦再判断标签是否截断。
   useLayoutEffect(() => {
     tooltipIntent.current = null;
@@ -107,15 +116,14 @@ export function AppSidebar({
   const preview = (value: number) => {
     const next = boundedWidth(value);
     setPreviewWidth(next);
-    onWidthPreview?.(next);
     return next;
   };
   const finishResize = (commit: boolean) => {
     const state = drag.current;
     if (!state) return;
     drag.current = null;
+    cancelResizeFrame();
     setPreviewWidth(null);
-    onWidthPreview?.(null);
     if (commit) resize(state.preview);
   };
   const workspaceRoutes = routes.filter(
@@ -342,8 +350,16 @@ export function AppSidebar({
           }}
           onPointerMove={(event) => {
             const state = drag.current;
-            if (state?.id === event.pointerId)
-              state.preview = preview(state.width + event.clientX - state.x);
+            if (!state || state.id !== event.pointerId) return;
+            const next = boundedWidth(state.width + event.clientX - state.x);
+            if (next === state.preview) return;
+            state.preview = next;
+            // A high-rate mouse can report several positions for one paint.
+            if (resizeFrame.current === null)
+              resizeFrame.current = requestAnimationFrame(() => {
+                resizeFrame.current = null;
+                if (drag.current === state) preview(state.preview);
+              });
           }}
           onPointerUp={(event) => {
             if (drag.current?.id !== event.pointerId) return;

@@ -290,8 +290,8 @@
     --control-background,
     var(--popover, var(--background, Canvas))
   );
-  -webkit-backdrop-filter: blur(var(--surface-control-blur, 0px));
-  backdrop-filter: blur(var(--surface-control-blur, 0px));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 :where(select, .ui-select, [data-slot="select-trigger"]):enabled:hover {
   background: var(--control-select-hover-background, var(--muted, ButtonFace));
@@ -367,8 +367,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius, 0.625rem);
   background: var(--surface-popover, var(--popover, var(--background, Canvas)));
-  -webkit-backdrop-filter: blur(var(--surface-popup-blur, 0px));
-  backdrop-filter: blur(var(--surface-popup-blur, 0px));
+  -webkit-backdrop-filter: var(--surface-popup-filter, none);
+  backdrop-filter: var(--surface-popup-filter, none);
   color: var(--popover-foreground, var(--foreground, CanvasText));
   font: inherit;
   font-size: var(--control-input-font-size, 0.8125rem);
@@ -929,8 +929,8 @@
 :where([data-surface="control"], .app-control-surface) {
   background: var(--control-background);
   color: var(--foreground);
-  -webkit-backdrop-filter: blur(var(--surface-control-blur));
-  backdrop-filter: blur(var(--surface-control-blur));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 :where(
   [data-surface="popover"],
@@ -951,8 +951,8 @@
   border: 1px solid var(--surface-frame-border);
   border-radius: var(--radius, 0.625rem);
   box-shadow: 0 4px 12px #0002;
-  -webkit-backdrop-filter: blur(var(--surface-popup-blur));
-  backdrop-filter: blur(var(--surface-popup-blur));
+  -webkit-backdrop-filter: var(--surface-popup-filter, none);
+  backdrop-filter: var(--surface-popup-filter, none);
 }
 :where(
   dialog:not([data-surface]),
@@ -965,8 +965,8 @@
   color: var(--popover-foreground, var(--foreground));
   border: 1px solid var(--surface-frame-border);
   border-radius: var(--radius-xl, 0.75rem);
-  -webkit-backdrop-filter: blur(var(--surface-popup-blur));
-  backdrop-filter: blur(var(--surface-popup-blur));
+  -webkit-backdrop-filter: var(--surface-popup-filter, none);
+  backdrop-filter: var(--surface-popup-filter, none);
 }
 :where(
   [data-surface="reading"],
@@ -982,8 +982,8 @@
   --muted-foreground: var(--glass-muted-foreground);
   background: var(--surface-reading);
   color: var(--foreground);
-  -webkit-backdrop-filter: blur(var(--surface-reading-blur));
-  backdrop-filter: blur(var(--surface-reading-blur));
+  -webkit-backdrop-filter: var(--surface-reading-filter, none);
+  backdrop-filter: var(--surface-reading-filter, none);
 }
 :where([data-surface="solid"], .app-solid-surface) {
   background: var(--background);
@@ -1056,8 +1056,8 @@
 :where(summary:not([data-surface])) {
   background: var(--control-background);
   color: var(--foreground);
-  -webkit-backdrop-filter: blur(var(--surface-control-blur));
-  backdrop-filter: blur(var(--surface-control-blur));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 :where(fieldset) {
   min-width: 0;
@@ -1123,8 +1123,8 @@
   .ui-button-outline,
   .ui-button-secondary
 ) {
-  -webkit-backdrop-filter: blur(var(--surface-control-blur));
-  backdrop-filter: blur(var(--surface-control-blur));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 :where(:is([data-slot="select-trigger"], .ui-select)) {
   display: flex;
@@ -1152,8 +1152,8 @@
   color: var(--glass-muted-foreground);
   background: var(--control-background);
   border-radius: var(--radius);
-  -webkit-backdrop-filter: blur(var(--surface-control-blur));
-  backdrop-filter: blur(var(--surface-control-blur));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 :where([data-slot="tabs-trigger"], [role="tab"], .ui-toggle) {
   background: transparent;
@@ -1201,8 +1201,8 @@
 :where(.ui-toggle-outline) {
   border-color: var(--surface-control-border, var(--input));
   background: var(--control-background);
-  -webkit-backdrop-filter: blur(var(--surface-control-blur));
-  backdrop-filter: blur(var(--surface-control-blur));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 :where(.ui-toggle-size-sm) {
   height: var(--control-small-height, 1.5rem);
@@ -1247,8 +1247,8 @@
   border: 1px solid var(--surface-control-border, var(--input));
   background: var(--ui-check-background);
   color: var(--foreground);
-  -webkit-backdrop-filter: blur(var(--surface-control-blur));
-  backdrop-filter: blur(var(--surface-control-blur));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 :where(
   :is([data-slot="checkbox"], .ui-checkbox),
@@ -1386,8 +1386,8 @@
   border-color: var(--surface-control-border, var(--input));
   background: var(--control-background);
   color: var(--foreground);
-  -webkit-backdrop-filter: blur(var(--surface-control-blur));
-  backdrop-filter: blur(var(--surface-control-blur));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 :where([data-slot="badge"][data-variant="destructive"], .ui-badge-destructive) {
   background: var(--ui-destructive-background);
@@ -1440,8 +1440,8 @@
 :where([data-slot="dialog-overlay"]),
 :where(dialog)::backdrop {
   background: var(--surface-dialog-overlay);
-  -webkit-backdrop-filter: blur(var(--surface-dialog-overlay-blur));
-  backdrop-filter: blur(var(--surface-dialog-overlay-blur));
+  -webkit-backdrop-filter: var(--surface-dialog-overlay-filter, none);
+  backdrop-filter: var(--surface-dialog-overlay-filter, none);
 }
 :where([data-slot="dialog-footer"]:not([data-surface])) {
   background: transparent;
@@ -1449,8 +1449,8 @@
 :where([data-slot="avatar-fallback"], [data-slot="avatar-group-count"]) {
   background: var(--control-background);
   color: var(--foreground);
-  -webkit-backdrop-filter: blur(var(--surface-control-blur));
-  backdrop-filter: blur(var(--surface-control-blur));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 :where([data-slot="skeleton"]) {
   background: var(--surface-reading);
@@ -1620,8 +1620,8 @@
   overflow: hidden;
   border-radius: var(--radius);
   background: var(--control-background);
-  -webkit-backdrop-filter: blur(var(--surface-control-blur));
-  backdrop-filter: blur(var(--surface-control-blur));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
 }
 .ui-segmented-control::before {
   position: absolute;
@@ -1740,8 +1740,8 @@
 }
 :where(.cn-toast) {
   --muted-foreground: var(--glass-muted-foreground);
-  -webkit-backdrop-filter: blur(var(--surface-popup-blur));
-  backdrop-filter: blur(var(--surface-popup-blur));
+  -webkit-backdrop-filter: var(--surface-popup-filter, none);
+  backdrop-filter: var(--surface-popup-filter, none);
 }
 
 /* 语法含义与配色变量分离，宿主与扩展使用同一组类别。 */
@@ -1821,7 +1821,7 @@
       [data-slot="dropdown-menu-sub-content"],
       [data-slot="select-content"]
     ) {
-    will-change: opacity, transform, backdrop-filter;
+    will-change: var(--surface-popup-will-change);
   }
 }
 
