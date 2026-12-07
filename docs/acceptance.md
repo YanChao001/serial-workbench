@@ -2561,4 +2561,4 @@ Windows x64 的四通道分段采样中，Worker 生成完整预览的 P95 为 0
 
 关闭诊断的基线与最终候选，折线更新 P95 分别为 58.5 和 57.5 ms，动画回调 P95 均为 16.8 ms，最长动画回调间隔分别为 183.4 和 250.0 ms。四通道各 1,032,768 点、506 个 RX 事件、8,262,144 个原始字节、原始摘要、末帧来源与封存录制均通过。Chromium 收据目录为 `.cache/live-chart-benchmark/terminal-append-baseline-normal-20261208-040922/` 和 `.cache/live-chart-benchmark/terminal-append-normal-final-20261208-041823/`，SHA-256 分别为 `53dc975c1764b1452f389cd509a3921dd5e209429f3732710b111152c9607e55` 和 `64f3f162ba367b5671f1ed9250c5be8cd4e04f64951caaafcf4f73fd5ac6174a`。
 
-56 项 Vitest 与 13 项无头 Chromium 用例通过，涵盖追加期间的文本选区、四档缩放的末行对齐、历史、高亮和录制回放。四档缩放采样中的分隔线与时间戳漂移均为 0 CSS px。
+56 项 Vitest 与 13 项无头 Chromium 用例通过，涵盖追加期间的文本选区、四档缩放的末行对齐、历史、高亮和录制回放。四档缩放采样中的分隔线与时间戳漂移均为 0 CSS px。 [PR #271](https://github.com/YanChao001/serial-workbench/pull/271)
