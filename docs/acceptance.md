@@ -1820,6 +1820,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 `host-receipt.json` 保留输入尾条至可见、已写和已同步水位的观测样本，以及承载隔离 Host 的 Rust 集成进程 RSS、源流、读者和录制队列峰值。`browser-receipt.json` 保留滚动至目标可见及搜索至命中的耗时、采样的挂载行数和 Chromium 进程 RSS。两个 `*-readback.json` 保留独立读回的字节范围和摘要。观测延迟包含采样轮询和测试进程间转发。登记运行候选、平台、浏览器版本、样本数量和分位数。留存从 Host 的 Raw 历史游标和浏览器 Home／End 实际可见的记录核对。
 
+Windows 候选 `ad768963` 已通过完整百万条联合验收，历史整轮耗时约 5 小时 18 分钟。`22902d63` 的定向复验保留同一负载，运行目录为 `.cache/receive-wrap-million-20261208-044850/`，结果以最终 Host、Chromium 和独立读回收据登记。 [历史联合验收](https://github.com/YanChao001/serial-workbench/pull/113)
+
 ### 发送历史（IO-06）
 
 在工作台菜单打开「发送历史」，按端口、时间和会话搜索。固定一条留存记录，关闭桌面后重开同一窗口，或重载配对工作台的同一标签页，核对固定记录随窗口存档恢复。旧操作移出当前投影后按 ID 查询，验证撤权清除记录内容。选择多条并预览原请求字节，核对可写目标的端口、会话和代次。浏览记录、固定及预览期间 TX 接纳数应保持为零。重发按选取顺序，每条等待其新操作的完整写入回执。部分写入、未知终态、输入发生变化、撤销权限和停止等待均阻止后续项，已接纳的操作仍可在任务中核对。
@@ -2566,3 +2568,5 @@ Windows x64 的四通道分段采样中，Worker 生成完整预览的 P95 为 0
 Windows x64 以 `f1fe3365` 的界面资源复跑四通道负载。两次实时显示的最长单次 Chromium 布局耗时为 182.9 ms 和 339.2 ms，均在采样开始后 70 ms 内启动，最长动画回调间隔为 199.9 ms 和 350.0 ms。只隐藏内联接收正文的两轮对照，最长布局为 11.5 ms 和 12.8 ms，最长动画回调均为 33.4 ms。冻结终端显示的对照中，最长布局为 6.4 ms，最长动画回调间隔为 16.8 ms。各组合均通过四通道各 1,032,768 点、506 个 RX 事件、8,262,144 个原始字节、末帧来源和封存录制核对，原字节 SHA-256 为 `2cee420f2ea20a3c1ce1e240db9b0a3afbcddf20ed4cdad124684ebc8ceaf83e`。
 
 最近一对压缩轨迹位于 `.cache/live-chart-benchmark/terminal-render-verify-live-20261208-043258/` 和 `.cache/live-chart-benchmark/terminal-render-verify-hidden-20261208-043235/`，SHA-256 分别为 `943addae994dd77a8fad53840de685f3ce5190591784a28c28e045d0df2745dd` 和 `fa89f262da2437815e6c9665409b9b7c7fdd7590719a4f9852461f13581632f1`。关闭诊断的同候选复跑通过完整性检查，动画回调 P95 为 16.8 ms，最长间隔为 1,666.6 ms，折线更新 P95 为 59.9 ms。对应 Chromium 收据位于 `.cache/live-chart-benchmark/terminal-render-verify-normal-20261208-043321/`，SHA-256 为 `f0317eaa50c3b8e857c2b887c69645bf181308f61dd0ed0c308f7a34468e0066`。产品继续使用完整接收正文，60 FPS 待验。 [PR #272](https://github.com/YanChao001/serial-workbench/pull/272)
+
+在 Windows x64 的同一四通道负载上复验 `22902d63`，基线最长单次布局为 165.3 ms。将跟随补边从正文内移至外边距时为 186.0 ms，换行和字体策略候选为 208.3–649.5 ms，强制末行参加布局的两轮为 965.6 和 1,070.0 ms。各轮均核对原始字节及封存录制。独立 Chromium 样本按已有换行分块时，64 KiB 二进制转文本的布局仍约 700 ms，带离屏占位的尝试出现末行失位。此次候选均已撤回。基线、外边距和强制末行复测的时间线位于 `.cache/live-chart-benchmark/`，目录依次为 `terminal-wrap-control-20261208-043926`、`terminal-follow-margin-20261208-044233` 和 `terminal-wrap-last-visible-20261208-044042`，SHA-256 分别为 `d64cb859b62ea7a0daf83fba0d38f78f428e97d45321e6477318027dcc6e10a4`、`68a49d80d87f627ce27d6096ced4fabf174b3978236f4c481ec434b39f5d8f79` 和 `bb19b90c86b1308e30754c97939baa726a9aba90f5948bff2c7a5ecdb222f862`。
