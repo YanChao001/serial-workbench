@@ -1262,23 +1262,24 @@ test("attached read-only replay steps, changes speed and stops before its breakp
   await page.setViewportSize({ width: 420, height: 720 });
   const toolbar = page.locator(".workbench-replay-toolbar");
   const toolbarStatus = toolbar.getByRole("status");
+  const statusRow = toolbar.locator('[data-slot="toolbar-status"]');
+  const playbackOptions = toolbar.getByRole("button", {
+    name: "Playback options",
+  });
   await expect(toolbarStatus).toBeVisible();
-  expect(
-    await toolbarStatus.evaluate(
-      (element) => getComputedStyle(element).whiteSpace,
-    ),
-  ).toBe("normal");
+  await expect(toolbarStatus).toHaveCSS("white-space", "nowrap");
+  await expect(toolbarStatus).toHaveCSS("text-overflow", "ellipsis");
+  await expect(playbackOptions).toBeVisible();
   const toolbarRect = await toolbar.boundingBox();
-  const statusRect = await toolbarStatus.boundingBox();
+  const statusRect = await statusRow.boundingBox();
+  const playbackOptionsRect = await playbackOptions.boundingBox();
   expect(statusRect!.width).toBeCloseTo(toolbarRect!.width, 0);
+  expect(statusRect!.height).toBeCloseTo(playbackOptionsRect!.height, 0);
   await expect
     .poll(() =>
       toolbar.evaluate((element) => element.scrollWidth - element.clientWidth),
     )
     .toBeLessThanOrEqual(1);
-  await expect(
-    toolbar.getByRole("button", { name: "Playback options" }),
-  ).toBeVisible();
 });
 
 test("two recordings compare frame bytes, field values and elapsed time and honor access revocation", async ({

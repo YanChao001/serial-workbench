@@ -1,5 +1,6 @@
 import {
   lazy,
+  memo,
   Suspense,
   useEffect,
   useEffectEvent,
@@ -175,6 +176,57 @@ import {
 function atStreamEnd(element: HTMLElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 }
+
+const StreamRowMetadata = memo(function StreamRowMetadata({
+  item,
+  labels,
+  missingTime,
+  relativeTime,
+  direction,
+  byteStart,
+  byteEnd,
+}: {
+  item: HistoryStreamItem;
+  labels: WorkbenchLabels;
+  missingTime: string;
+  /** Undefined in wall-clock mode. Null means the selected delta is unavailable. */
+  relativeTime?: string | null;
+  direction?: "rx" | "tx";
+  byteStart?: string;
+  byteEnd?: string;
+}) {
+  const time =
+    item.kind === "source" ? (item.displayTime ?? item.event.time) : undefined;
+  const absolute = time?.sourceWallTime ?? time?.receivedWallTime;
+  const text =
+    relativeTime === undefined
+      ? absolute
+        ? compactStreamTime(absolute)
+        : missingTime
+      : relativeTime === null
+        ? missingTime
+        : `${relativeTime} ns`;
+  const bytes =
+    byteStart !== undefined && byteEnd !== undefined
+      ? (BigInt(byteEnd) - BigInt(byteStart)).toString()
+      : undefined;
+  return (
+    <div className="workbench-stream-meta">
+      <time
+        className="workbench-stream-time"
+        dateTime={absolute}
+        title={receivePacketTiming(item, labels)}
+      >
+        {text}
+      </time>
+      {direction && bytes !== undefined && (
+        <span title={`${bytes} B`}>
+          {direction === "rx" ? "↓" : "↑"} {formatByteSize(bytes)}
+        </span>
+      )}
+    </div>
+  );
+});
 
 const AnsiScreen = lazy(() => import("./ansi-screen"));
 
@@ -414,7 +466,6 @@ export function StreamView({
     direction: "up" | "down" | "drag";
   } | null>(null);
   const touchY = useRef<number | null>(null);
-  const rowRefs = useRef(new Map<number, HTMLDivElement>());
   const [longRecordReading] = useState(
     () => new Map<string, LongRecordReading>(),
   );
@@ -649,17 +700,20 @@ export function StreamView({
     searchRows?.key === searchKey && searchRows.source === displayed
       ? searchRows
       : undefined;
+  const relativeTimes = Boolean(presentationLabels) && timeMode !== "absolute";
   const times = useMemo(
     () =>
-      presentStreamTimes(
-        projected.map(({ itemIndex }) => {
-          const item = displayed[itemIndex]!;
-          return item.kind === "source" && item.displayTime
-            ? { ...item, event: { ...item.event, time: item.displayTime } }
-            : item;
-        }),
-      ),
-    [displayed, projected],
+      relativeTimes
+        ? presentStreamTimes(
+            projected.map(({ itemIndex }) => {
+              const item = displayed[itemIndex]!;
+              return item.kind === "source" && item.displayTime
+                ? { ...item, event: { ...item.event, time: item.displayTime } }
+                : item;
+            }),
+          )
+        : undefined,
+    [displayed, projected, relativeTimes],
   );
   const longRecords = useMemo(
     () => collectLongStreamRecords(projected, displayed),
@@ -1188,12 +1242,23 @@ export function StreamView({
     body: content,
     findRow: findVisibleRow,
   });
+  const rowIndexForItem = (itemIndex: number) =>
+    visibleRows.findIndex((row) => row.itemIndexes.includes(itemIndex));
+  const mountedRowAt = (index: number) =>
+    index < 0
+      ? null
+      : content.current?.querySelector<HTMLDivElement>(
+          `[data-stream-row-index="${index}"]`,
+        );
+  const mountedRowForItem = useEffectEvent((itemIndex: number) =>
+    mountedRowAt(rowIndexForItem(itemIndex)),
+  );
   const revealUnmounted = useEffectEvent((itemIndex: number) => {
-    if (!rowWindow.enabled || rowRefs.current.has(itemIndex)) return;
+    if (!rowWindow.enabled) return;
+    const index = rowIndexForItem(itemIndex);
+    if (index < 0 || mountedRowAt(index)) return;
     scrollIntent.current = null;
-    rowWindow.reveal(
-      visibleRows.findIndex((row) => row.itemIndexes.includes(itemIndex)),
-    );
+    rowWindow.reveal(index);
   });
   useLayoutEffect(() => {
     if (locatedItem === undefined || showAnsi) return;
@@ -1202,7 +1267,7 @@ export function StreamView({
     let attempts = 0;
     let previouslyVisible = false;
     const center = () => {
-      const row = rowRefs.current.get(locatedItem);
+      const row = mountedRowForItem(locatedItem);
       const log = viewport.current;
       if (!log) return;
       if (!row) {
@@ -1231,9 +1296,9 @@ export function StreamView({
       revealUnmounted(match.itemIndex);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        rowRefs.current
-          .get(match.itemIndex)
-          ?.scrollIntoView({ block: "nearest" });
+        mountedRowForItem(match.itemIndex)?.scrollIntoView({
+          block: "nearest",
+        });
       });
     };
     scrollToMatch();
@@ -1395,180 +1460,167 @@ export function StreamView({
     setSplit(true);
   }
 
+  const typography = terminalSettings?.typography;
+  const typographyStyle = useMemo(
+    () => terminalTypographyStyle(typography),
+    [typography],
+  );
   // 输入和权限续检不重建接收列表；只有源数据或显示偏好改变才重新呈现。
   const renderedRows = useMemo(() => {
-    const renderRow = (row: (typeof rows)[number], index: number) => (
-      <div
-        key={rowKey(row)}
-        data-stream-row-key={rowKey(row)}
-        data-stream-row-index={index}
-        ref={(element) => {
-          for (const itemIndex of row.itemIndexes) {
-            if (element) rowRefs.current.set(itemIndex, element);
-            else rowRefs.current.delete(itemIndex);
-          }
-        }}
-        tabIndex={-1}
-        data-offset={row.offset}
-        data-stream-context-item={row.itemIndex}
-        data-location-target={
-          (locatedItem !== undefined &&
-            row.itemIndexes.includes(locatedItem)) ||
-          undefined
-        }
-        data-direction={row.kind}
-        data-outcome={row.kind === "tx" ? row.receipt?.outcome : undefined}
-        data-continuation={row.continuation || undefined}
-        data-continues={row.continues || undefined}
-        className={`workbench-stream-row ${row.kind === "gap" ? "workbench-gap" : ""}`}
-        data-theme-snapshot-block=""
-      >
-        <span className="workbench-offset sr-only">
-          {labels.offset} {row.offset ?? "—"}
-        </span>
-        <span
-          className={`workbench-direction ${row.kind === "tx" ? "text-primary" : replay ? "text-muted-foreground" : "text-foreground"}`}
-        >
-          {replay && !fixedPage && presentationLabels
-            ? `${presentationLabels.replay} · `
-            : ""}
-          {row.kind === "rx" && !row.continuation && (
-            <Download aria-hidden="true" />
-          )}
-          {row.kind === "tx" && (
-            <TxStreamReceipt
-              receipt={row.receipt}
-              byteStart={row.offset!}
-              byteEnd={row.byteEnd!}
-              labels={labels}
-            />
-          )}
-          {row.kind === "rx" || row.kind === "tx" ? (
-            <span className="sr-only">
-              {row.kind === "rx" ? labels.terminal : labels.transmitSource}
-            </span>
-          ) : row.kind === "gap" ? (
-            <>
-              <TriangleAlert aria-hidden="true" />
-              <span className="sr-only">{labels.gap}</span>
-            </>
-          ) : (
-            <Info aria-hidden="true" />
-          )}
-        </span>
-        {presentationLabels && !row.continues && (
-          <div className="workbench-stream-meta">
-            <time
-              className="workbench-stream-time"
-              dateTime={times[row.displayIndex]!.absolute ?? undefined}
-              title={receivePacketTiming(
-                displayed[projected[row.displayIndex]!.itemIndex]!,
-                labels,
-              )}
-            >
-              {timeMode === "absolute"
-                ? times[row.displayIndex]!.absolute
-                  ? compactStreamTime(times[row.displayIndex]!.absolute!)
-                  : presentationLabels.missingTime
-                : (timeMode === "relative"
-                      ? times[row.displayIndex]!.relativeNs
-                      : times[row.displayIndex]!.intervalNs) === null
-                  ? presentationLabels.missingTime
-                  : (timeMode === "relative"
-                      ? times[row.displayIndex]!.relativeNs
-                      : times[row.displayIndex]!.intervalNs) + " ns"}
-            </time>
-            {(row.kind === "rx" || row.kind === "tx") &&
-              row.offset !== undefined &&
-              row.byteEnd !== undefined && (
-                <span
-                  title={`${BigInt(row.byteEnd) - BigInt(row.recordStart ?? row.offset)} B`}
-                >
-                  {row.kind === "rx" ? "↓" : "↑"}{" "}
-                  {formatByteSize(
-                    (
-                      BigInt(row.byteEnd) -
-                      BigInt(row.recordStart ?? row.offset)
-                    ).toString(),
-                  )}
-                </span>
-              )}
-          </div>
-        )}
-        {showRecordNumbers && (
-          <StreamRecordNumbers
-            row={locations?.get(row.itemIndex)}
-            labels={labels}
-            onCopy={copyLocation}
-          />
-        )}
+    const renderRow = (row: (typeof rows)[number], index: number) => {
+      const key = rowKey(row);
+      const time = times?.[row.displayIndex];
+      return (
         <div
-          className="workbench-stream-content"
-          data-mode={mode}
-          style={terminalTypographyStyle(terminalSettings?.typography)}
-          hidden={row.kind === "tx" && !showTransmitEcho}
+          key={key}
+          data-stream-row-key={key}
+          data-stream-row-index={index}
+          tabIndex={-1}
+          data-offset={row.offset}
+          data-stream-context-item={row.itemIndex}
+          data-location-target={
+            (locatedItem !== undefined &&
+              row.itemIndexes.includes(locatedItem)) ||
+            undefined
+          }
+          data-direction={row.kind}
+          data-outcome={row.kind === "tx" ? row.receipt?.outcome : undefined}
+          data-continuation={row.continuation || undefined}
+          data-continues={row.continues || undefined}
+          className={`workbench-stream-row ${row.kind === "gap" ? "workbench-gap" : ""}`}
+          data-theme-snapshot-block=""
         >
-          {row.longRecord ? (
-            <LongStreamRecordView
-              key={row.longRecord.key}
-              revealRequest={locateRequest}
-              initialOffset={
-                locatedItem !== undefined &&
-                row.itemIndexes.includes(locatedItem)
-                  ? locatedOffset
-                  : undefined
-              }
-              record={row.longRecord}
-              remembered={longRecordReading}
-              labels={labels}
-              mode={mode}
-              encoding={row.kind === "tx" ? sendCodec : receiveCodec}
-              hexFormat={hexFormat}
-              hexSource={row.hexSource}
-              highlight={
-                highlightEnabled
-                  ? { track: trackLongText, render: highlightText }
-                  : undefined
-              }
-              receipt={row.kind === "tx" ? row.receipt : undefined}
-            />
-          ) : row.kind === "rx" || row.kind === "tx" ? (
-            <>
-              <span
-                className={mode === "hex" ? "sr-only" : "workbench-payload"}
-                data-unwrapped={
-                  mode !== "hex" && row.kind === "rx" && !wrapReceiveText
-                    ? true
-                    : undefined
-                }
-                tabIndex={
-                  mode !== "hex" && row.kind === "rx" && !wrapReceiveText
-                    ? 0
-                    : undefined
-                }
-              >
-                {mode === "hex" ? row.text : highlightText(row.text)}
+          <span className="workbench-offset sr-only">
+            {labels.offset} {row.offset ?? "—"}
+          </span>
+          <span
+            className={`workbench-direction ${row.kind === "tx" ? "text-primary" : replay ? "text-muted-foreground" : "text-foreground"}`}
+          >
+            {replay && !fixedPage && presentationLabels
+              ? `${presentationLabels.replay} · `
+              : ""}
+            {row.kind === "rx" && !row.continuation && (
+              <Download aria-hidden="true" />
+            )}
+            {row.kind === "tx" && (
+              <TxStreamReceipt
+                receipt={row.receipt}
+                byteStart={row.offset!}
+                byteEnd={row.byteEnd!}
+                labels={labels}
+              />
+            )}
+            {row.kind === "rx" || row.kind === "tx" ? (
+              <span className="sr-only">
+                {row.kind === "rx" ? labels.terminal : labels.transmitSource}
               </span>
-              {mode !== "text" && (
-                <span
-                  className="workbench-payload"
-                  dir="ltr"
-                  data-hex-source={row.hexSource}
-                  data-hex-byte-start={row.offset}
-                  data-hex-byte-count={hexByteCount(row.hex ?? "")}
-                  data-hex-grouped={hexFormat.columns !== "0" || undefined}
-                  tabIndex={hexFormat.columns !== "0" ? 0 : undefined}
-                >
-                  {formatStreamHex(row.hex ?? "", row.offset!, hexFormat)}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="workbench-payload">{row.text}</span>
+            ) : row.kind === "gap" ? (
+              <>
+                <TriangleAlert aria-hidden="true" />
+                <span className="sr-only">{labels.gap}</span>
+              </>
+            ) : (
+              <Info aria-hidden="true" />
+            )}
+          </span>
+          {presentationLabels && !row.continues && (
+            <StreamRowMetadata
+              item={displayed[projected[row.displayIndex]!.itemIndex]!}
+              labels={labels}
+              missingTime={presentationLabels.missingTime}
+              relativeTime={
+                timeMode === "absolute"
+                  ? undefined
+                  : ((timeMode === "relative"
+                      ? time?.relativeNs
+                      : time?.intervalNs) ?? null)
+              }
+              direction={
+                row.kind === "rx" || row.kind === "tx" ? row.kind : undefined
+              }
+              byteStart={
+                row.offset === undefined
+                  ? undefined
+                  : (row.recordStart ?? row.offset)
+              }
+              byteEnd={row.byteEnd}
+            />
           )}
+          {showRecordNumbers && (
+            <StreamRecordNumbers
+              row={locations?.get(row.itemIndex)}
+              labels={labels}
+              onCopy={copyLocation}
+            />
+          )}
+          <div
+            className="workbench-stream-content"
+            data-mode={mode}
+            style={typographyStyle}
+            hidden={row.kind === "tx" && !showTransmitEcho}
+          >
+            {row.longRecord ? (
+              <LongStreamRecordView
+                key={row.longRecord.key}
+                revealRequest={locateRequest}
+                initialOffset={
+                  locatedItem !== undefined &&
+                  row.itemIndexes.includes(locatedItem)
+                    ? locatedOffset
+                    : undefined
+                }
+                record={row.longRecord}
+                remembered={longRecordReading}
+                labels={labels}
+                mode={mode}
+                encoding={row.kind === "tx" ? sendCodec : receiveCodec}
+                hexFormat={hexFormat}
+                hexSource={row.hexSource}
+                highlight={
+                  highlightEnabled
+                    ? { track: trackLongText, render: highlightText }
+                    : undefined
+                }
+                receipt={row.kind === "tx" ? row.receipt : undefined}
+              />
+            ) : row.kind === "rx" || row.kind === "tx" ? (
+              <>
+                <span
+                  className={mode === "hex" ? "sr-only" : "workbench-payload"}
+                  data-unwrapped={
+                    mode !== "hex" && row.kind === "rx" && !wrapReceiveText
+                      ? true
+                      : undefined
+                  }
+                  tabIndex={
+                    mode !== "hex" && row.kind === "rx" && !wrapReceiveText
+                      ? 0
+                      : undefined
+                  }
+                >
+                  {mode === "hex" ? row.text : highlightText(row.text)}
+                </span>
+                {mode !== "text" && (
+                  <span
+                    className="workbench-payload"
+                    dir="ltr"
+                    data-hex-source={row.hexSource}
+                    data-hex-byte-start={row.offset}
+                    data-hex-byte-count={hexByteCount(row.hex ?? "")}
+                    data-hex-grouped={hexFormat.columns !== "0" || undefined}
+                    tabIndex={hexFormat.columns !== "0" ? 0 : undefined}
+                  >
+                    {formatStreamHex(row.hex ?? "", row.offset!, hexFormat)}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="workbench-payload">{row.text}</span>
+            )}
+          </div>
         </div>
-      </div>
-    );
+      );
+    };
     return rowWindow.windows.flatMap(({ from, to, before }) => [
       ...(before > 0
         ? [
@@ -1604,7 +1656,7 @@ export function StreamView({
     projected,
     timeMode,
     mode,
-    terminalSettings,
+    typographyStyle,
     wrapReceiveText,
     showTransmitEcho,
     hexFormat,
@@ -2460,7 +2512,7 @@ export function StreamView({
               {mappedProjection ? (
                 <MappedReceiveView
                   projection={mappedProjection}
-                  style={terminalTypographyStyle(terminalSettings?.typography)}
+                  style={typographyStyle}
                   onReveal={revealMappedSource}
                 />
               ) : (
