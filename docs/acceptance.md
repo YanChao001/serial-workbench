@@ -2616,3 +2616,11 @@ Windows x64 同源 Host 对 `76ca4a5e` 和仅由尺寸通知跟随的候选 `d92
 以 `76ca4a5e` 和 `f2f8d41f` 查看同一条 524,299 字节 UTF-8 接收记录的第 9 页。Windows x64 无头 Chromium 三次由第 8 页翻到第 9 页，基线每次解开 699,088 个 Base64 字符，候选各解开 24 个。两版页码、绝对偏移和 `中LONG-TAIL` 一致。点击到正文写入 DOM 的样本分别为 1.8–3.9 ms 和 0.3–0.5 ms。复跑脚本为 `.cache/t06-record-page-probe.spec.ts`，两组 `record-page.json` 分别位于 `.cache/t06-record-page-probe-baseline/` 与 `.cache/t06-record-page-probe-candidate/` 的测试子目录，SHA-256 为 `cae6dafd0388ae78c575da90bc56facf51407bd12a0f4c5f953180345e9548` 和 `3ee186ade5af53e0e5330931df858a17e95708578a76ef341547ec38d20c6a31`。
 
 `stream-long-record.test.ts` 覆盖晚页的 4 字节回看、跨页边界与跨原始块续接、正文内 BOM、无效和未结束的 UTF-8，以及旧 UTF-16 的跨页代理对。Windows 通过 54 项定向 Vitest 和 10 项无头 Chromium 回归，涵盖查阅、恢复页码、HEX 原字节选择、只读回放和四档跟随像素对齐。持续接收首批长帧、60 FPS 与 T06 适用平台继续验收。
+
+### 接收视图冻结（DISP-11）
+
+Windows x64 用无头 Chromium 156.0.8078.4 和 `c64aab1d` 的界面资源，按[实时图表复跑步骤](#实时字段图表viz-02)设置 `SWB_LIVE_CHART_FREEZE_TERMINAL=1`，关闭源码跳转专项。真实 Host 通过签名 TCP 插件接收独立回环对端的数据，显示缓存为 1 MiB。冻结后只显示偏移 0 的 `SWBtrace` 及 8 B 计数。负载结束时仍保留这份快照，状态区提示待显示更新与缓存裁剪。恢复显示后，跳到缓存开头，首条 RX 记录的可访问字节偏移为 7,213,568，恰为 8,262,144 减去 1,048,576。缓存裁剪提示仍可见，读者或录制队列缺口提示未出现。
+
+独立 Raw 读回连续的 506 个 RX 事件和 8,262,144 个字节，SHA-256 为 `2cee420f2ea20a3c1ce1e240db9b0a3afbcddf20ed4cdad124684ebc8ceaf83e`。录制正常封存，来源连续、容器完整，写入、落盘与验证水位均为 506。本轮收据在 `.cache/live-chart-benchmark/disp11-freeze-acceptance-20261208-075239/`，`host-receipt.json` 和 `browser-receipt.json` 的 SHA-256 分别为 `91400ee0f7b4c0cb0947907bbf8c459ab5561e033e9eae4f8b95e845b8075c7a` 和 `49b9137ebbd771f10bfeffb5ea2e0ec4e8beca3f876bd3a4ea3baa1fccbd7b4b`。
+
+54 项定向 Vitest 和 4 项中英文无头 Chromium 回归通过，涵盖冻结、恢复、固定状态区及在冻结期间缩小显示缓存。四目标与正式发行的复验随 T06 里程碑。 [交付 PR #280](https://github.com/YanChao001/serial-workbench/pull/280)

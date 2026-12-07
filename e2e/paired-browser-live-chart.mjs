@@ -177,14 +177,32 @@ try {
     .click({ timeout: 20_000 });
   await expect(activity).toBeHidden();
   const log = page.getByRole("log", { name: "Receive", exact: true });
+  const terminalCacheBytes = 1024 * 1024;
+  const receiveRows = log.locator('.workbench-stream-row[data-direction="rx"]');
+  const seed = log.getByText("SWBtrace", { exact: true });
+  const displayPaused = page.getByText("Display paused", { exact: true });
+  const displayedRx = page.getByRole("group", {
+    name: "Displayed RX bytes",
+    exact: true,
+  });
   await expect(log).toBeVisible();
+  if (freezeTerminal) {
+    const options = page.getByRole("button", {
+      name: "Display options",
+      exact: true,
+    });
+    await options.click();
+    await expect(
+      page.getByRole("combobox", { name: "Cache limit" }),
+    ).toHaveText("1 MiB");
+    await options.click();
+  }
   reply("live-ready");
-  await expect(log.getByText("SWBtrace", { exact: true })).toBeVisible();
+  await expect(seed).toBeVisible();
   if (freezeTerminal) {
     await page.getByRole("button", { name: "Freeze", exact: true }).click();
-    await expect(
-      page.getByText("Display paused", { exact: true }),
-    ).toBeVisible();
+    await expect(displayPaused).toBeVisible();
+    await expect(displayedRx).toHaveText(fixture.width + " B");
   }
 
   stage = "verify the source anchor through the signed framing action";
@@ -537,6 +555,48 @@ try {
   }
   await expect(chart.getByText(finalText, { exact: true })).toHaveCount(0);
   await expect(chart.getByRole("img")).toHaveCount(0);
+  let terminalFreeze;
+  if (freezeTerminal && !verifySourceLink) {
+    stage = "verify the frozen terminal and resume at the retained RX boundary";
+    await tool.getByRole("button", { name: "Close view", exact: true }).click();
+    const discard = page.getByRole("button", {
+      name: "Discard and continue",
+      exact: true,
+    });
+    await expect(log.or(discard).first()).toBeVisible();
+    if (await discard.isVisible()) await discard.click();
+    await expect(displayPaused).toBeVisible();
+    await expect(receiveRows).toHaveCount(1);
+    await expect(receiveRows.first()).toHaveAttribute("data-offset", "0");
+    await expect(seed).toBeInViewport();
+    const frozenRx = fixture.width + " B";
+    await expect(displayedRx).toHaveText(frozenRx);
+    const pending = page.getByText(/^Pending updates: [1-9]/);
+    await expect(pending).toBeVisible();
+    const pendingUpdates = await pending.textContent();
+    const firstRetainedByte = Math.max(
+      0,
+      total * fixture.width - terminalCacheBytes,
+    );
+    const cacheTrimmed = page.getByText("Cache trimmed", { exact: true });
+    if (firstRetainedByte > 0) await expect(cacheTrimmed).toBeVisible();
+    await page.getByRole("button", { name: "Resume", exact: true }).click();
+    await expect(displayPaused).toHaveCount(0);
+    await expect(pending).toHaveCount(0);
+    await log.press("Control+Home");
+    const boundary = receiveRows.and(
+      log.locator('[data-offset="' + firstRetainedByte + '"]'),
+    );
+    await expect(boundary).toBeInViewport();
+    if (firstRetainedByte > 0) {
+      await expect(seed).toHaveCount(0);
+      await expect(cacheTrimmed).toBeVisible();
+    }
+    await expect(
+      page.getByText("Inspect reader or capture queue limits", { exact: true }),
+    ).toHaveCount(0);
+    terminalFreeze = { frozenRx, pendingUpdates, firstRetainedByte };
+  }
   sample();
   clearInterval(sampler);
   await pending;
@@ -553,6 +613,7 @@ try {
         cpu: cpus()[0]?.model,
         viewport,
         terminalDisplay: freezeTerminal ? "frozen" : "live",
+        terminalFreeze,
         inlineReceiveText: hideInlineReceiveText ? "hidden" : "visible",
         fields,
         retained: Math.min(fixture.capacity, total),
