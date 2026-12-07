@@ -76,6 +76,13 @@ for (const sample of [
         )
         .toBe(1);
       await page.evaluate(() => document.fonts.ready);
+      await expect
+        .poll(() =>
+          page
+            .getByRole("log")
+            .evaluate((log) => log.scrollHeight <= log.clientHeight),
+        )
+        .toBe(true);
       const source = workbenchStreamItems().find(
         (item) => item.kind === "source" && item.event.kind === "rx",
       );
@@ -144,6 +151,12 @@ for (const sample of [
               log.scrollHeight - log.scrollTop - log.clientHeight <= 1
             )
               break;
+          }
+          if (
+            log.scrollTop === 0 ||
+            log.scrollHeight - log.scrollTop - log.clientHeight > 1
+          ) {
+            throw new Error("Initial overflow did not follow the last row");
           }
           let running = true;
           const record = () => {

@@ -237,13 +237,20 @@ try {
   }
 
   stage = "measure the four plotted channels while the recorder is active";
-  const profiler =
-    process.env.SWB_LIVE_CHART_PROFILE === "1"
+  const profileCpu = process.env.SWB_LIVE_CHART_PROFILE === "1";
+  const measureLayout = process.env.SWB_LIVE_CHART_LAYOUT === "1";
+  const diagnostics =
+    profileCpu || measureLayout
       ? await page.context().newCDPSession(page)
       : undefined;
-  if (profiler) {
-    await profiler.send("Profiler.enable");
-    await profiler.send("Profiler.start");
+  let initialMetrics;
+  if (measureLayout) {
+    await diagnostics.send("Performance.enable");
+    initialMetrics = (await diagnostics.send("Performance.getMetrics")).metrics;
+  }
+  if (profileCpu) {
+    await diagnostics.send("Profiler.enable");
+    await diagnostics.send("Profiler.start");
   }
   await chart.evaluate((element) => {
     const started = performance.now();
@@ -300,8 +307,30 @@ try {
       "Expected chart Raw batches in the trace",
     );
   }
-  if (profiler) {
-    const { profile } = await profiler.send("Profiler.stop");
+  if (measureLayout) {
+    const { metrics } = await diagnostics.send("Performance.getMetrics");
+    const before = new Map(
+      initialMetrics.map(({ name, value }) => [name, value]),
+    );
+    const after = new Map(metrics.map(({ name, value }) => [name, value]));
+    timing.layout = Object.fromEntries(
+      [
+        "LayoutCount",
+        "LayoutDuration",
+        "RecalcStyleCount",
+        "RecalcStyleDuration",
+        "TaskDuration",
+      ].map((name) => {
+        assert.ok(
+          before.has(name) && after.has(name),
+          "Missing metric " + name,
+        );
+        return [name, after.get(name) - before.get(name)];
+      }),
+    );
+  }
+  if (profileCpu) {
+    const { profile } = await diagnostics.send("Profiler.stop");
     await writeFile(
       join(output, "renderer.cpuprofile"),
       JSON.stringify(profile),
@@ -309,8 +338,8 @@ try {
         flag: "wx",
       },
     );
-    await profiler.detach();
   }
+  await diagnostics?.detach();
   await chart.getByRole("button", { name: "Pause chart follow" }).click();
   const { text: initialText, ...initialSource } = initialOrigin;
   reply("paused", { origin: initialSource });
