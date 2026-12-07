@@ -216,12 +216,12 @@ export function WorkbenchTools({
     stateScopeKey(base?.scope),
   ]);
   const [experimentKey, setExperimentKey] = useState<string>();
-  const experimentButton = useRef<HTMLButtonElement>(null);
+  const workspaceFileActionsButton = useRef<HTMLButtonElement>(null);
   const returnFromExperiment = useRef(false);
   useEffect(() => {
     if (experimentKey === undefined && returnFromExperiment.current) {
       returnFromExperiment.current = false;
-      experimentButton.current?.focus();
+      workspaceFileActionsButton.current?.focus();
     }
   }, [experimentKey]);
   const materialized = useRef<string | undefined>(undefined);
@@ -611,17 +611,19 @@ export function WorkbenchTools({
           onCopySaved={() => {
             if (base) onChange(base.document.value);
           }}
+          startup={
+            base &&
+            !base.document.value.archived &&
+            context.startupConnections ? (
+              <WorkspaceStartup
+                key={JSON.stringify([documentKey, base.document.revision])}
+                base={base}
+                host={host}
+                connections={context.startupConnections}
+              />
+            ) : undefined
+          }
         />
-        {base &&
-          !base.document.value.archived &&
-          context.startupConnections && (
-            <WorkspaceStartup
-              key={JSON.stringify([documentKey, base.document.revision])}
-              base={base}
-              host={host}
-              connections={context.startupConnections}
-            />
-          )}
         {base && (
           <WorkspaceEditor
             key={documentKey}
@@ -702,7 +704,7 @@ export function WorkbenchTools({
               available && host.connection
                 ? {
                     label: t("workbench.experiment.title"),
-                    ref: experimentButton,
+                    ref: workspaceFileActionsButton,
                     open: () => {
                       void context.beforeReplace().then((allowed) => {
                         if (allowed) setExperimentKey(documentKey);

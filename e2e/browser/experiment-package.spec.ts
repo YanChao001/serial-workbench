@@ -142,9 +142,14 @@ for (const { width, height, columns, language, theme, dictionary } of [
       exact: true,
     });
     const entry = dialog.getByRole("button", {
-      name: dictionary["workbench.experiment.title"],
+      name: dictionary["workbench.tools.workspaceFileActions"],
     });
     await entry.click();
+    await page
+      .getByRole("button", {
+        name: dictionary["workbench.tools.manageExperimentPackages"],
+      })
+      .click();
     const tool = dialog.getByRole("region", {
       name: dictionary["workbench.experiment.title"],
     });

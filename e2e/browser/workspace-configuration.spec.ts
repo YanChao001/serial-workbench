@@ -180,7 +180,11 @@ test("exports a selected command and previews a configuration package before app
     },
   );
 
-  await workspace
+  const files = workspace.getByRole("button", {
+    name: "Files and experiments",
+  });
+  await files.click();
+  await page
     .getByRole("button", { name: "Export configuration package" })
     .click();
   await page.getByRole("button", { name: "Choose quick commands" }).click();
@@ -228,7 +232,13 @@ test("exports a selected command and previews a configuration package before app
   ]);
 
   await page.setViewportSize({ width: 1240, height: 800 });
-  await workspace.getByRole("button", { name: "Import configuration" }).click();
+  await expect(
+    page.getByRole("button", { name: "Export configuration package" }),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Import configuration" }).click();
+  await expect(
+    workspace.getByRole("button", { name: "Choose file" }),
+  ).toBeFocused();
   await workspace.locator('input[type="file"]').setInputFiles({
     name: "workspace.swb-config.json",
     mimeType: "application/json",

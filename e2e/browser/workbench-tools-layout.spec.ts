@@ -178,7 +178,8 @@ test("connected tabs can be edited and saved as a workspace directly without a s
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Controller");
   await editor.getByLabel("Baud rate", { exact: true }).fill("57600");
-  await editor
+  await editor.getByRole("button", { name: "Workspace actions" }).click();
+  await page
     .getByRole("button", { name: "Save workspace as", exact: true })
     .click();
   const copy = page.getByRole("dialog", {
@@ -213,7 +214,8 @@ test("connected tabs can be edited and saved as a workspace directly without a s
     page.getByRole("button", { name: "Send", exact: true }),
   ).toBeEnabled();
   await openTool(page, "Workspace");
-  await editor.getByRole("button", { name: "Clone view", exact: true }).click();
+  await editor.getByRole("button", { name: "View actions" }).click();
+  await page.getByRole("menuitem", { name: "Copy view", exact: true }).click();
   await editor
     .getByRole("button", { name: "Save workspace", exact: true })
     .click();
@@ -241,7 +243,8 @@ test("a new workspace can configure and distinguish serial views without connect
   await page.goto("./#/");
   await openTool(page, "工作区");
   const editor = page.getByRole("dialog", { name: "工作区", exact: true });
-  await editor.getByRole("button", { name: "新建工作区", exact: true }).click();
+  await editor.getByRole("button", { name: "工作区操作" }).click();
+  await page.getByRole("button", { name: "新建工作区", exact: true }).click();
   const create = page.getByRole("dialog", { name: "新建工作区", exact: true });
   await create
     .getByRole("textbox", { name: "工作区名称", exact: true })
@@ -250,17 +253,23 @@ test("a new workspace can configure and distinguish serial views without connect
   await expect(
     editor.getByRole("textbox", { name: "工作区名称", exact: true }),
   ).toHaveValue("设备方案");
-  await editor.getByRole("combobox", { name: "选择串口", exact: true }).click();
+  const addView = editor.getByRole("button", { name: "添加视图", exact: true });
+  await addView.click();
+  const addDialog = page.getByRole("dialog", { name: "添加视图", exact: true });
+  await addDialog
+    .getByRole("combobox", { name: "选择串口", exact: true })
+    .click();
   await page
     .getByRole("option", { name: "Virtual serial", exact: true })
     .click();
-  await editor
-    .getByRole("button", { name: "添加串口视图", exact: true })
+  await addDialog
+    .getByRole("button", { name: "添加视图", exact: true })
     .click();
   await expect(
     editor.getByRole("textbox", { name: "视图名称", exact: true }),
   ).toHaveValue("Virtual serial");
-  await editor.getByRole("button", { name: "克隆视图", exact: true }).click();
+  await editor.getByRole("button", { name: "视图操作" }).click();
+  await page.getByRole("menuitem", { name: "复制视图", exact: true }).click();
   await expect(
     editor.getByRole("textbox", { name: "视图名称", exact: true }),
   ).toHaveValue("Virtual serial (2)");
@@ -285,7 +294,8 @@ test("a new workspace can configure and distinguish serial views without connect
       encodingBox!.x + encodingBox!.width - inputBox!.x - inputBox!.width,
     ),
   ).toBeLessThan(2);
-  await editor.getByRole("button", { name: "移除视图", exact: true }).click();
+  await editor.getByRole("button", { name: "视图操作" }).click();
+  await page.getByRole("menuitem", { name: "移除视图", exact: true }).click();
   await expect(
     editor.getByRole("textbox", { name: "视图名称", exact: true }),
   ).toHaveValue("Virtual serial");
@@ -303,6 +313,15 @@ test("a new workspace can configure and distinguish serial views without connect
   await editor.screenshot({
     path: info.outputPath("configured-offline-workspace.png"),
   });
+  await editor.getByRole("button", { name: "视图操作" }).press("Enter");
+  await page
+    .getByRole("menuitem", { name: "移除视图", exact: true })
+    .press("Enter");
+  await expect(addView).toBeFocused();
+  await editor.getByRole("button", { name: "放弃改动", exact: true }).click();
+  await expect(editor.getByRole("textbox", { name: "视图名称" })).toHaveValue(
+    "Virtual serial",
+  );
 });
 
 test("workspace management creates independent copies and keeps its saved directory after refresh", async ({
@@ -317,7 +336,8 @@ test("workspace management creates independent copies and keeps its saved direct
   await dialog
     .getByRole("textbox", { name: "Workspace name", exact: true })
     .fill("Unsaved original edit");
-  await dialog
+  await dialog.getByRole("button", { name: "Workspace actions" }).click();
+  await page
     .getByRole("button", { name: "Save workspace as", exact: true })
     .click();
   const copy = page.getByRole("dialog", {
@@ -343,7 +363,8 @@ test("workspace management creates independent copies and keeps its saved direct
   await expect(
     dialog.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Original bench");
-  await dialog
+  await dialog.getByRole("button", { name: "Workspace actions" }).click();
+  await page
     .getByRole("button", { name: "New workspace", exact: true })
     .click();
   const create = page.getByRole("dialog", {
@@ -487,6 +508,7 @@ for (const sample of [
   { language: "en", theme: "light", width: 1400, height: 925 },
   { language: "zh", theme: "dark", width: 880, height: 600 },
   { language: "zh", theme: "dark", width: 640, height: 720 },
+  { language: "en", theme: "light", width: 420, height: 560 },
 ] as const) {
   test(`workspace view controls save visual choices and fit ${sample.width}px in ${sample.language}`, async ({
     page,
@@ -573,21 +595,23 @@ for (const sample of [
         view: view.toJSON(),
         configuration: configuration.toJSON(),
         scrollbarInset: element.getBoundingClientRect().right - scroll.right,
+        groupBorders: [
+          ...element.querySelectorAll(
+            ".workbench-workspace-columns > fieldset",
+          ),
+        ].map((group) => getComputedStyle(group).borderTopWidth),
         controlGaps: [
           ...new Set(
             [
               ...element.querySelectorAll(
                 '.workbench-workspace-editor [role="combobox"]',
               ),
-            ]
-              .filter(
-                (control) => !control.closest(".workbench-workspace-add-view"),
-              )
-              .map(
-                (control) =>
-                  control.closest(".workbench-workspace-format-controls") ??
-                  control,
-              ),
+            ].map(
+              (control) =>
+                control.closest(
+                  ".workbench-workspace-format-controls, .workbench-workspace-view-selector",
+                ) ?? control,
+            ),
           ),
         ].map((control) => {
           const row = control.closest(
@@ -611,15 +635,35 @@ for (const sample of [
           };
         }),
         actions: [
-          ...element.querySelectorAll(".workbench-workspace-actions > button"),
+          ...element.querySelectorAll(".workbench-workspace-actions button"),
         ].map((button) => button.getBoundingClientRect().height),
+        headers: [
+          ...element.querySelectorAll(".workbench-workspace-columns fieldset"),
+        ].map((group) => {
+          const legend = group.querySelector("legend")!.getBoundingClientRect();
+          const row = group
+            .querySelector(".workbench-workspace-row, .workbench-form-row")!
+            .getBoundingClientRect();
+          return {
+            inset: legend.left - row.left,
+            firstRowTop: row.top,
+            width: legend.width,
+            groupWidth: group.getBoundingClientRect().width,
+            gap: row.top - legend.bottom,
+          };
+        }),
       };
     });
-    if (sample.width >= 880)
+    if (sample.width >= 880) {
       expect(geometry.configuration.left).toBeGreaterThan(geometry.view.right);
-    else
+      expect(geometry.headers[0]!.firstRowTop).toBeCloseTo(
+        geometry.headers[1]!.firstRowTop,
+      );
+    } else {
       expect(geometry.configuration.top).toBeGreaterThan(geometry.view.bottom);
+    }
     expect(geometry.scrollbarInset).toBeLessThanOrEqual(8);
+    expect(geometry.groupBorders).toEqual(["1px", "1px"]);
     for (const gap of geometry.controlGaps)
       expect(Math.abs(gap)).toBeLessThanOrEqual(1);
     expect(geometry.formatGroups).toHaveLength(2);
@@ -628,9 +672,21 @@ for (const sample of [
       expect(group.gap).toBeGreaterThanOrEqual(0);
       expect(Math.abs(group.rightInset)).toBeLessThanOrEqual(1);
     }
+    expect(geometry.actions).toHaveLength(3);
     expect(
       Math.max(...geometry.actions) - Math.min(...geometry.actions),
     ).toBeLessThan(1);
+    for (const header of geometry.headers) {
+      expect(header.inset).toBeCloseTo(0);
+      expect(header.width).toBeLessThan(header.groupWidth / 2);
+      expect(header.gap).toBeGreaterThan(0);
+    }
+    await expect(
+      dialog.getByRole("textbox", {
+        name: t("workbench.tools.readWait"),
+        exact: true,
+      }),
+    ).toHaveAccessibleDescription("ms");
     await dialog.screenshot({ path: info.outputPath("workspace-edit.png") });
 
     await dialog
@@ -843,7 +899,27 @@ for (const sample of [
       expect(Math.abs(box!.height - workspaceAction!.height)).toBeLessThan(1);
     }
     await dialog.screenshot({ path: info.outputPath("workspace-general.png") });
-    await dialog
+    const startup = dialog.getByRole("button", {
+      name: t("workbench.startup.title"),
+      exact: true,
+    });
+    const nameBeforeStartup = await workspaceName.boundingBox();
+    await startup.press("Enter");
+    await expect(startup).toHaveAttribute("aria-expanded", "true");
+    expect(await dialog.boundingBox()).toEqual(workspaceFrame);
+    expect(await workspaceName.boundingBox()).toEqual(nameBeforeStartup);
+    await page.keyboard.press("Escape");
+    await expect(startup).toBeFocused();
+    const files = dialog.getByRole("button", {
+      name: t("workbench.tools.workspaceFileActions"),
+      exact: true,
+    });
+    await files.press("Enter");
+    const fileActions = page.getByRole("dialog", {
+      name: t("workbench.tools.workspaceFileActions"),
+      exact: true,
+    });
+    await fileActions
       .getByRole("button", { name: t("workbench.tools.import"), exact: true })
       .click();
     await expect(

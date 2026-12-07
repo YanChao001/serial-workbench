@@ -14,6 +14,13 @@ import type {
   WorkspaceView,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ColorPicker } from "@/components/color-picker";
 import { HelpTooltip } from "@/components/help-tooltip";
 import {
@@ -67,6 +74,9 @@ import {
   Copy,
   Plus,
   Minus,
+  ChevronDown,
+  Ellipsis,
+  Package,
 } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { TextEncodingSelect } from "./text-encoding-select";
@@ -139,8 +149,12 @@ export type WorkspaceEditorLabels = {
   customIcon?: string;
   customIconPlaceholder?: string;
   viewIcons?: WorkspaceViewIconLabels;
-  viewsHint?: string;
   configurationHint?: string;
+  viewActions?: string;
+  fileActions?: string;
+  experimentActions?: string;
+  noDevices?: string;
+  durationUnit?: string;
   addView?: string;
   removeView?: string;
   availableDevices?: string;
@@ -252,6 +266,11 @@ function WorkspaceEditorDraft({
 }: WorkspaceEditorProps) {
   const [original, setOriginal] = useState(base);
   const [addingDevice, setAddingDevice] = useState("");
+  const [addViewOpen, setAddViewOpen] = useState(false);
+  const addViewButton = useRef<HTMLButtonElement>(null);
+  const workspaceNameInput = useRef<HTMLInputElement>(null);
+  const removedLastView = useRef(false);
+  const [fileActionsOpen, setFileActionsOpen] = useState(false);
   const [local, setLocal] = useState(base.document.value);
   const [localSelection, setLocalSelection] = useState(
     selectedViewId ?? initialSelectedViewId ?? base.document.value.views[0]?.id,
@@ -268,6 +287,16 @@ function WorkspaceEditorDraft({
   const [importJson, setImportJson] = useState("");
   const [importFileName, setImportFileName] = useState<string>();
   const importFileControl = useRef<HTMLInputElement | null>(null);
+  const importBrowseButton = useRef<HTMLButtonElement>(null);
+  const localFileActionsButton = useRef<HTMLButtonElement>(null);
+  const fileActionsButton = experimentEntry?.ref ?? localFileActionsButton;
+  const returnToFileActions = useRef(false);
+  useEffect(() => {
+    if (!importOpen && returnToFileActions.current) {
+      returnToFileActions.current = false;
+      fileActionsButton.current?.focus();
+    }
+  }, [fileActionsButton, importOpen]);
   const [importCandidate, setCandidate] = useState<
     WorkspaceDocument | WorkspaceConfigurationInspection
   >();
@@ -634,6 +663,81 @@ function WorkspaceEditorDraft({
       </div>
     );
   };
+  const addViewAction = onAddDevice ? (
+    <Popover
+      open={addViewOpen}
+      onOpenChange={(open) => {
+        setAddViewOpen(open);
+        if (!open) setAddingDevice("");
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          ref={addViewButton}
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={locked}
+        >
+          <Plus aria-hidden="true" />
+          {labels.addView ?? "Add view"}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="workbench-detail-popover"
+        aria-label={labels.addView ?? "Add view"}
+      >
+        {devices.length ? (
+          <>
+            <label className="grid gap-1 text-sm">
+              {labels.availableDevices ?? "Choose a serial port"}
+              <Select
+                value={addingDevice}
+                onValueChange={setAddingDevice}
+                disabled={locked}
+              >
+                <SelectTrigger
+                  aria-label={labels.availableDevices ?? "Choose a serial port"}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {devices.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+            <Button
+              size="sm"
+              disabled={
+                locked || !devices.some((item) => item.value === addingDevice)
+              }
+              onClick={() => {
+                const added = onAddDevice(draft, addingDevice);
+                if (added) {
+                  change(added.document);
+                  setLocalSelection(added.viewId);
+                  onSelectView?.(added.viewId);
+                  setAddViewOpen(false);
+                  setAddingDevice("");
+                }
+              }}
+            >
+              {labels.addView ?? "Add view"}
+            </Button>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {labels.noDevices ?? "No serial ports found"}
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
+  ) : null;
   return (
     <section
       aria-label={labels.title}
@@ -650,6 +754,7 @@ function WorkspaceEditorDraft({
           <label className="grid gap-1 text-sm">
             {labels.workspaceName}
             <Input
+              ref={workspaceNameInput}
               value={draft.name}
               placeholder={labels.defaultWorkspaceName}
               onChange={(event) =>
@@ -662,41 +767,91 @@ function WorkspaceEditorDraft({
               className="workbench-workspace-view-fields"
               aria-labelledby={`${id}-views-label`}
             >
-              <legend>
-                <span id={`${id}-views-label`}>
-                  {labels.viewSettings ?? labels.views ?? labels.viewName}
-                </span>
-                {labels.viewsHint && (
-                  <HelpTooltip label={labels.details}>
-                    {labels.viewsHint}
-                  </HelpTooltip>
-                )}
+              <legend id={`${id}-views-label`} className="text-sm font-medium">
+                {labels.viewSettings ?? labels.views ?? labels.viewName}
               </legend>
-              {draft.views.length > 0 && (
-                <label className="grid gap-1 text-sm">
-                  {labels.views ?? labels.viewName}
-                  <Select
-                    value={view?.id ?? ""}
-                    onValueChange={(viewId) => {
-                      setLocalSelection(viewId);
-                      onSelectView?.(viewId);
-                    }}
-                    disabled={locked}
-                  >
-                    <SelectTrigger aria-label={labels.views ?? labels.viewName}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {viewChoices.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </label>
-              )}
-              {view ? (
+              <div className="workbench-workspace-row text-sm">
+                <span>
+                  {view ? (labels.views ?? labels.viewName) : labels.noView}
+                </span>
+                <div className="workbench-workspace-view-selector">
+                  {view && (
+                    <>
+                      <Select
+                        value={view?.id ?? ""}
+                        onValueChange={(viewId) => {
+                          setLocalSelection(viewId);
+                          onSelectView?.(viewId);
+                        }}
+                        disabled={locked}
+                      >
+                        <SelectTrigger
+                          aria-label={labels.views ?? labels.viewName}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {viewChoices.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <WorkbenchIconButton
+                            label={labels.viewActions ?? "View actions"}
+                            variant="outline"
+                            disabled={locked}
+                          >
+                            <Ellipsis aria-hidden="true" />
+                          </WorkbenchIconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          onCloseAutoFocus={(event) => {
+                            if (!removedLastView.current) return;
+                            removedLastView.current = false;
+                            event.preventDefault();
+                            (
+                              addViewButton.current ??
+                              workspaceNameInput.current
+                            )?.focus();
+                          }}
+                        >
+                          <DropdownMenuItem
+                            disabled={!binding}
+                            onSelect={clone}
+                          >
+                            <Copy aria-hidden="true" />
+                            {labels.clone}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => {
+                              removedLastView.current =
+                                draft.views.length === 1;
+                              change({
+                                ...draft,
+                                views: draft.views.filter(
+                                  (item) => item.id !== view.id,
+                                ),
+                              });
+                            }}
+                          >
+                            <Minus aria-hidden="true" />
+                            {labels.removeView ?? "Remove view"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </>
+                  )}
+                  {addViewAction}
+                </div>
+              </div>
+              {view && (
                 <>
                   <label className="grid gap-1 text-sm">
                     {labels.viewName}
@@ -815,80 +970,7 @@ function WorkspaceEditorDraft({
                     bindingChoices,
                     (bindingId) => editView({ bindingId }),
                   )}
-                  <div className="workbench-workspace-view-actions">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!binding || locked}
-                      onClick={clone}
-                    >
-                      <Copy aria-hidden="true" />
-                      {labels.clone}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={locked}
-                      onClick={() =>
-                        change({
-                          ...draft,
-                          views: draft.views.filter(
-                            (item) => item.id !== view.id,
-                          ),
-                        })
-                      }
-                    >
-                      <Minus aria-hidden="true" />
-                      {labels.removeView ?? "Remove view"}
-                    </Button>
-                  </div>
                 </>
-              ) : (
-                <p className="text-sm text-muted-foreground">{labels.noView}</p>
-              )}
-              {onAddDevice && (
-                <div className="workbench-workspace-add-view">
-                  <Select
-                    value={addingDevice}
-                    onValueChange={setAddingDevice}
-                    disabled={locked || devices.length === 0}
-                  >
-                    <SelectTrigger
-                      aria-label={
-                        labels.availableDevices ?? "Available serial ports"
-                      }
-                    >
-                      <SelectValue
-                        placeholder={
-                          labels.availableDevices ?? "Available serial ports"
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {devices.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={locked || !addingDevice}
-                    onClick={() => {
-                      const added = onAddDevice(draft, addingDevice);
-                      if (added) {
-                        change(added.document);
-                        setLocalSelection(added.viewId);
-                        onSelectView?.(added.viewId);
-                      }
-                    }}
-                  >
-                    <Plus aria-hidden="true" />
-                    {labels.addView ?? "Add serial view"}
-                  </Button>
-                </div>
               )}
             </fieldset>
             {binding && (
@@ -896,21 +978,24 @@ function WorkspaceEditorDraft({
                 className="workbench-workspace-configuration"
                 aria-labelledby={`${id}-configuration-label`}
               >
-                <legend>
-                  <span id={`${id}-configuration-label`}>
-                    {labels.configuration}
+                <legend className="text-sm font-medium">
+                  <span className="inline-flex items-center">
+                    <span id={`${id}-configuration-label`}>
+                      {labels.configuration}
+                    </span>
+                    {labels.configurationHint && (
+                      <HelpTooltip label={labels.details}>
+                        {labels.configurationHint}
+                      </HelpTooltip>
+                    )}
                   </span>
-                  {labels.configurationHint && (
-                    <HelpTooltip label={labels.details}>
-                      {labels.configurationHint}
-                    </HelpTooltip>
-                  )}
                 </legend>
                 <SerialConfigurationFields
                   id={id + "-binding"}
                   value={binding.configuration}
                   labels={labels.configurationLabels}
                   showReconnectBackoff={binding.reconnect.enabled}
+                  durationUnit={labels.durationUnit}
                   onChange={(value) => editConfiguration(value)}
                 />
               </fieldset>
@@ -934,6 +1019,7 @@ function WorkspaceEditorDraft({
                       : labels.emptyImportFile)}
                 </output>
                 <WorkbenchIconButton
+                  ref={importBrowseButton}
                   label={labels.chooseImportFile}
                   variant="outline"
                   disabled={disabled || (busy && !importPending.current)}
@@ -1142,81 +1228,131 @@ function WorkspaceEditorDraft({
               <Undo2 aria-hidden="true" />
               {labels.cancelImport}
             </Button>
-            <WorkbenchIconButton
-              label={labels.reload}
+            <Button
+              size="sm"
               variant="outline"
               disabled={locked || !onReload}
               onClick={() => void reload().catch(() => {})}
             >
               <RotateCw aria-hidden="true" />
-            </WorkbenchIconButton>
+              {labels.reload}
+            </Button>
           </>
         ) : (
           <>
-            <Button
-              size="sm"
-              className="workbench-workspace-save"
-              disabled={locked || !dirty || !onSave}
-              onClick={() => void save().catch(() => {})}
-            >
-              <Save aria-hidden="true" />
-              {labels.save}
-            </Button>
-            <WorkbenchIconButton
-              label={labels.reload}
-              variant="outline"
-              disabled={locked || !onReload}
-              onClick={() => void reload().catch(() => {})}
-            >
-              <RotateCw aria-hidden="true" />
-            </WorkbenchIconButton>
-            <WorkbenchIconButton
-              label={labels.discard}
-              variant="outline"
-              disabled={locked || !dirty}
-              onClick={discard}
-            >
-              <Undo2 aria-hidden="true" />
-            </WorkbenchIconButton>
-            <WorkbenchIconButton
-              label={labels.import}
-              variant="outline"
-              className="workbench-workspace-import-action"
-              tooltip={!onPreviewImport ? labels.importUnavailable : undefined}
-              disabled={locked || !onPreviewImport}
-              onClick={() => setImportOpen(true)}
-            >
-              <FileDown aria-hidden="true" />
-            </WorkbenchIconButton>
-            <WorkbenchIconButton
-              label={labels.export}
-              variant="outline"
-              disabled={locked || !onExport}
-              onClick={() => {
-                if (onExport)
-                  void request((signal) => onExport(original, signal)).catch(
-                    () => {},
-                  );
-              }}
-            >
-              <FileUp aria-hidden="true" />
-            </WorkbenchIconButton>
-            {configurationExport && (
-              <WorkspaceConfigurationExport base={original} disabled={locked} />
-            )}
-            {experimentEntry && (
+            <Popover open={fileActionsOpen} onOpenChange={setFileActionsOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  ref={fileActionsButton}
+                  size="sm"
+                  variant="outline"
+                  disabled={locked}
+                >
+                  {labels.fileActions ?? "Files and experiments"}
+                  <ChevronDown aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="workbench-detail-popover"
+                aria-label={labels.fileActions ?? "Files and experiments"}
+                onCloseAutoFocus={(event) => {
+                  if (importBrowseButton.current) {
+                    event.preventDefault();
+                    importBrowseButton.current.focus();
+                  }
+                }}
+              >
+                <div className="workbench-workspace-action-list">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={locked || !onReload}
+                    onClick={() => {
+                      setFileActionsOpen(false);
+                      void reload().catch(() => {});
+                    }}
+                  >
+                    <RotateCw aria-hidden="true" />
+                    {labels.reload}
+                  </Button>
+                  <hr />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={locked || !onPreviewImport}
+                    title={
+                      !onPreviewImport ? labels.importUnavailable : undefined
+                    }
+                    onClick={() => {
+                      returnToFileActions.current = true;
+                      setFileActionsOpen(false);
+                      setImportOpen(true);
+                    }}
+                  >
+                    <FileDown aria-hidden="true" />
+                    {labels.import}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={locked || !onExport}
+                    onClick={() => {
+                      setFileActionsOpen(false);
+                      if (onExport)
+                        void request((signal) =>
+                          onExport(original, signal),
+                        ).catch(() => {});
+                    }}
+                  >
+                    <FileUp aria-hidden="true" />
+                    {labels.export}
+                  </Button>
+                  {configurationExport && (
+                    <WorkspaceConfigurationExport
+                      base={original}
+                      disabled={locked}
+                    />
+                  )}
+                  {experimentEntry && (
+                    <>
+                      <hr />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={locked}
+                        onClick={() => {
+                          setFileActionsOpen(false);
+                          experimentEntry.open();
+                        }}
+                      >
+                        <Package aria-hidden="true" />
+                        {labels.experimentActions ?? experimentEntry.label}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+            <div className="workbench-workspace-draft-actions">
               <Button
-                ref={experimentEntry.ref}
-                className="workbench-experiment-entry"
                 size="sm"
                 variant="outline"
-                type="button"
-                disabled={locked}
-                onClick={experimentEntry.open}
+                disabled={locked || !dirty}
+                onClick={discard}
               >
-                {experimentEntry.label}
+                <Undo2 aria-hidden="true" />
+                {labels.discard}
               </Button>
-            )}
+              <Button
+                size="sm"
+                disabled={locked || !dirty || !onSave}
+                onClick={() => void save().catch(() => {})}
+              >
+                <Save aria-hidden="true" />
+                {labels.save}
+              </Button>
+            </div>
           </>
         )}
       </div>

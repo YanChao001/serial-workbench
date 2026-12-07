@@ -71,7 +71,14 @@ async function openExperiment(entry, viewport) {
   paired = true;
 
   const dialog = await openTool(page, workspaceTitle);
-  await dialog.getByRole("button", { name: experimentTitle }).click();
+  await dialog
+    .getByRole("button", { name: /^(Files and experiments|文件与实验)$/ })
+    .click();
+  await page
+    .getByRole("button", {
+      name: /^(Manage experiment packages|管理复现实验包)$/,
+    })
+    .click();
   const tool = dialog.getByRole("region", { name: experimentTitle });
   await expect(tool).toBeVisible();
   return { page, dialog, tool, requests };

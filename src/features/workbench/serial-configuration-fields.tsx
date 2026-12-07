@@ -34,6 +34,7 @@ export type SerialConfigurationFieldsProps = {
   id: string;
   disabled?: boolean;
   showReconnectBackoff?: boolean;
+  durationUnit?: string;
   writeWaitMode?: WriteWaitMode;
   onWriteWaitModeChange?: (value: WriteWaitMode) => void;
   writeWaitLabels?: { title: string; automatic: string; fixed: string };
@@ -46,6 +47,7 @@ export function SerialConfigurationFields({
   id,
   disabled = false,
   showReconnectBackoff = true,
+  durationUnit,
   writeWaitMode,
   onWriteWaitModeChange,
   writeWaitLabels,
@@ -174,14 +176,26 @@ export function SerialConfigurationFields({
                 </HelpTooltip>
               )}
             </div>
-            <Input
-              id={id + "-" + field}
-              inputMode="numeric"
-              value={value[field]}
-              disabled={disabled}
-              aria-invalid={!validDuration(value[field])}
-              onChange={(event) => update(field, event.target.value)}
-            />
+            <div
+              className={
+                durationUnit ? "workbench-duration-control" : undefined
+              }
+            >
+              <Input
+                id={id + "-" + field}
+                inputMode="numeric"
+                value={value[field]}
+                disabled={disabled}
+                aria-describedby={
+                  durationUnit ? id + "-" + field + "-unit" : undefined
+                }
+                aria-invalid={!validDuration(value[field])}
+                onChange={(event) => update(field, event.target.value)}
+              />
+              {durationUnit && (
+                <span id={id + "-" + field + "-unit"}>{durationUnit}</span>
+              )}
+            </div>
           </div>
         ))}
     </div>

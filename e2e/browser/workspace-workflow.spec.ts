@@ -176,7 +176,8 @@ async function switchWorkspace(page: Page, name: string) {
 async function createWorkspace(page: Page, name: string, copy = false) {
   const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
   const action = copy ? "Save workspace as" : "New workspace";
-  await editor.getByRole("button", { name: action, exact: true }).click();
+  await editor.getByRole("button", { name: "Workspace actions" }).click();
+  await page.getByRole("button", { name: action, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: action, exact: true });
   await dialog
     .getByRole("textbox", { name: "Workspace name", exact: true })
@@ -405,19 +406,26 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await page.goto("./#/");
   const editor = await openWorkspace(page);
   await createWorkspace(page, "Lab A");
-  await editor
+  const addView = editor.getByRole("button", { name: "Add view", exact: true });
+  await addView.press("Enter");
+  const addDialog = page.getByRole("dialog", { name: "Add view", exact: true });
+  await addDialog
     .getByRole("combobox", { name: "Choose a serial port", exact: true })
     .click();
   await page
     .getByRole("option", { name: "Virtual serial", exact: true })
     .click();
-  await editor
-    .getByRole("button", { name: "Add serial view", exact: true })
+  await addDialog
+    .getByRole("button", { name: "Add view", exact: true })
     .click();
+  await expect(addView).toBeFocused();
   await editor
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Controller");
-  await editor.getByRole("button", { name: "Clone view", exact: true }).click();
+  await editor.getByRole("button", { name: "View actions" }).press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Copy view", exact: true })
+    .press("Enter");
   await editor
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Sensor");
@@ -436,8 +444,9 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await createWorkspace(page, "Lab B", true);
   await editor.getByRole("combobox", { name: "Views", exact: true }).click();
   await page.getByRole("option", { name: "Sensor", exact: true }).click();
-  await editor
-    .getByRole("button", { name: "Remove view", exact: true })
+  await editor.getByRole("button", { name: "View actions" }).click();
+  await page
+    .getByRole("menuitem", { name: "Remove view", exact: true })
     .click();
   await saveWorkspace(page);
   await evidence(page, info, "lab-b-copy-with-one-view");
@@ -500,7 +509,8 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
 
   await openWorkspace(page);
   await switchWorkspace(page, "Lab B");
-  await editor
+  await editor.getByRole("button", { name: "Workspace actions" }).click();
+  await page
     .getByRole("button", { name: "Delete workspace", exact: true })
     .click();
   await page
@@ -535,7 +545,8 @@ test("deleting a workspace returns to an editable default after its asynchronous
   });
   await page.goto("./#/");
   const editor = await openWorkspace(page);
-  await editor
+  await editor.getByRole("button", { name: "Workspace actions" }).click();
+  await page
     .getByRole("button", { name: "New workspace", exact: true })
     .click();
   const create = page.getByRole("dialog", {
@@ -595,7 +606,8 @@ test("deleting a workspace returns to an editable default after its asynchronous
     );
   });
 
-  await editor
+  await editor.getByRole("button", { name: "Workspace actions" }).click();
+  await page
     .getByRole("button", { name: "Delete workspace", exact: true })
     .click();
   const confirmation = page.getByRole("dialog", {
@@ -1104,10 +1116,14 @@ test("reopens saved views and starts only the explicitly selected connection or 
   ).toBeVisible();
   const dialog = await openWorkspace(page);
   await dialog
-    .getByRole("button", { name: "Start workspace", exact: true })
+    .getByRole("button", { name: "Startup options", exact: true })
     .click();
+  const startup = page.getByRole("dialog", {
+    name: "Startup options",
+    exact: true,
+  });
   await expect(
-    dialog.getByText("Install the signed package", { exact: true }),
+    startup.getByText("Install the signed package", { exact: true }),
   ).toBeVisible();
   expect(
     await page.evaluate(() => window.workbenchFixture.connectCalls),
@@ -1115,17 +1131,17 @@ test("reopens saved views and starts only the explicitly selected connection or 
   expect(
     await page.evaluate(() => Reflect.get(window, "workspaceStartupLaunches")),
   ).toEqual([]);
-  await dialog
+  await startup
     .getByRole("button", {
       name: `Select script ${reference.actionId}`,
       exact: true,
     })
     .click();
-  const run = dialog.getByRole("button", { name: "Run script", exact: true });
+  const run = startup.getByRole("button", { name: "Run script", exact: true });
   await expect(run).toBeDisabled();
-  await dialog.getByRole("combobox", { name: "Run target" }).click();
+  await startup.getByRole("combobox", { name: "Run target" }).click();
   await page.getByRole("option", { name: "Current Host", exact: true }).click();
-  const params = dialog.getByRole("textbox", {
+  const params = startup.getByRole("textbox", {
     name: "Script parameters (JSON object)",
   });
   await params.fill("[]");
@@ -1134,7 +1150,7 @@ test("reopens saved views and starts only the explicitly selected connection or 
   await run.scrollIntoViewIfNeeded();
   await expect(run).toBeInViewport();
   await run.click();
-  const completed = dialog.getByText(new RegExp(receipt.operationId));
+  const completed = startup.getByText(new RegExp(receipt.operationId));
   await expect(completed).toContainText("Completed");
   await completed.scrollIntoViewIfNeeded();
   expect(
@@ -1160,7 +1176,7 @@ test("reopens saved views and starts only the explicitly selected connection or 
   ]);
   await evidence(page, info, "workspace-startup-script-narrow");
 
-  await dialog
+  await startup
     .getByRole("button", { name: "Connect COM5", exact: true })
     .click();
   await expect
@@ -1171,15 +1187,18 @@ test("reopens saved views and starts only the explicitly selected connection or 
         params: { configuration: connectedSession.configuration },
       },
     ]);
-  await expect(dialog.getByText("Connected", { exact: true })).toHaveCount(2);
+  await expect(startup.getByText("Connected", { exact: true })).toHaveCount(2);
   await expect(
-    dialog.getByRole("button", {
+    startup.getByRole("button", {
       name: "Connect Independent COM5 binding",
       exact: true,
     }),
   ).toBeEnabled();
   await expect(
-    dialog.getByRole("button", { name: "Connect Virtual serial", exact: true }),
+    startup.getByRole("button", {
+      name: "Connect Virtual serial",
+      exact: true,
+    }),
   ).toBeEnabled();
   expect(
     await page.evaluate(() => Reflect.get(window, "workspaceStartupLaunches")),
@@ -1259,10 +1278,14 @@ test("closing the startup panel leaves its late connection receipt with the Host
   await virtual.click();
   const dialog = await openWorkspace(page);
   await dialog
-    .getByRole("button", { name: "Start workspace", exact: true })
+    .getByRole("button", { name: "Startup options", exact: true })
     .click();
+  const startup = page.getByRole("dialog", {
+    name: "Startup options",
+    exact: true,
+  });
   await evidence(page, info, "workspace-startup-wide");
-  await dialog
+  await startup
     .getByRole("button", { name: "Connect COM5", exact: true })
     .click();
   await expect
