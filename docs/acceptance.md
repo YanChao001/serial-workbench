@@ -522,7 +522,7 @@ cargo test --locked -p serial-workbench --lib native_automation_uses_exact_respo
 
 武装后先发一个等长的不匹配帧，再把匹配请求分成两段注入。核对单次武装仅回复一次，保存匹配原始字节范围和应答写入回执。等待延时期间的手工发送可以完成，实际应答以同一事务租约完整发送。另在等待中取消、造成原始缺口或改变线路配置，核对零应答且无残留租约。新一次武装使用新游标。
 
-用产品固定 Node 运行 `node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs`，核对对齐、限值、取消和重新验权。运行 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1` 检查宽窄界面、定义错误和提交参数。隔离 Host 的签名包首启与重启测试使用独立虚拟对端，核对真实 RX/TX 及并发手工发送的顺序。物理串口和正式发行另行验收。 [宽窄草稿](./ui-design.md#自动应答草稿proto-14)
+用产品固定 Node 运行 `node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs`，核对对齐、限值、取消和重新验权。运行 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1` 检查宽窄界面、定义错误和提交参数。隔离 Host 的签名包首启与重启测试使用独立虚拟对端，核对真实 RX/TX 及并发手工发送的顺序。物理串口和正式发行另行验收。
 
 ### 规则触发（AUTO-07）
 
@@ -557,13 +557,13 @@ cargo test --locked -p serial-workbench --lib native_automation_uses_exact_respo
 
 运行 `cargo test --locked -p serial-workbench-host --lib node_packages::product::tests` 核对签名与受信前驱升级的启用、停用及卸载状态。运行 `cargo test --locked -p serial-workbench --lib adoption_requires_the_owners_successful_fresh_direct_open` 核对查看会话时使用同一窗口业务身份、首方签名依赖、直接新开子回执与原代次。
 
-实际接线验收时以可独立观察的对端确认 DTR/RTS 低高顺序、复位间隔和完整唤醒帧。将就绪串分成两次交付，再分场景断开、超时或停止，并核对收据保留的实际前缀。其他适用平台和正式签名安装依阶段安排复验。 [界面草稿](./ui-design.md#连接时序编排草稿conn-10)
+实际接线验收时以可独立观察的对端确认 DTR/RTS 低高顺序、复位间隔和完整唤醒帧。将就绪串分成两次交付，再分场景断开、超时或停止，并核对收据保留的实际前缀。其他适用平台和正式签名安装依阶段安排复验。
 
 ### 通知与托盘（UX-07）
 
 在桌面偏好启用关闭窗口后继续运行。打开一个接收会话，在「规则触发」用示例关键字或设置自己的 UTF-8 行匹配规则，选择通知动作并开启本次武装的托盘提醒。用独立对端或 Virtual Echo 建立对齐的 RX 行，先送入不匹配行，再从窗口关闭按钮隐藏到托盘并送入匹配行。核对规则的 Host 结果和原位置，确认通知内容是规则提示文字，系统显示一次通知并播放平台允许的铃声。从托盘恢复后核对原规则结果。重复前台命中、关闭提醒、任务取消、超时、重载、另一窗口观察同一规则和托盘不可用的场景，核对预期投递次数与操作状态。
 
-Windows、macOS 和 Linux 在独立桌面分开记录系统通知权限、启用、关闭、静音或勿扰时的实际投递与播放。Linux 记录桌面环境及通知服务。使用独立正式签名安装验证安装后的应用标识和系统通知入口。无头回归 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1` 核对发起窗口的提醒请求、状态文字、焦点及挂起时的 Host 终态。系统接收、实际可见性、权限和铃声用真实桌面取证。对端可统一使用 Virtual Echo，独立硬件验收不适用于本项。 [界面草稿](./ui-design.md#托盘规则提醒草稿ux-07)
+Windows、macOS 和 Linux 在独立桌面分开记录系统通知权限、启用、关闭、静音或勿扰时的实际投递与播放。Linux 记录桌面环境及通知服务。使用独立正式签名安装验证安装后的应用标识和系统通知入口。无头回归 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1` 核对发起窗口的提醒请求、状态文字、焦点及挂起时的 Host 终态。系统接收、实际可见性、权限和铃声用真实桌面取证。对端可统一使用 Virtual Echo，独立硬件验收不适用于本项。
 
 ### 示例工程（UX-09）
 
@@ -573,7 +573,7 @@ Windows、macOS 和 Linux 在独立桌面分开记录系统通知权限、启用
 
 Arduino 发送 `READ` 加 CRLF，核对 `3.250` 及 CRLF。Arduino 真板上传随包 `SwbExample.ino` 后复验同一请求。AT 发送 `AT+CREG?` 加 CRLF，在 AT 工具核对回显、注册应答及 `OK`，真模组的注册值按实际状态解释。Modbus 发送 HEX `01 03 00 00 00 02 C4 0B`，关闭额外行尾，在分帧工具选 Modbus RTU 核对模拟应答 `01 03 04 12 34 00 2A 3F 5A`、CRC 和两个寄存器。实物使用对应站号、线路和可读地址，记录原始字节及实际寄存器值。
 
-核对预览和保存阶段无连接请求或发送，打开连接后只发确认请求。`node --test scripts/sample-projects.test.mjs` 在随机环回端口运行独立进程，覆盖分段请求、精确应答、无效请求及断开重连。`pnpm test:ui e2e/browser/session-templates.spec.ts --workers=1` 核对宽窄布局、固定示例导出及下载内容，原生桌面核对系统保存对话框，正式离线安装复验三个入口和资源。 [界面草稿](./ui-design.md#示例工程草稿ux-09)
+核对预览和保存阶段无连接请求或发送，打开连接后只发确认请求。`node --test scripts/sample-projects.test.mjs` 在随机环回端口运行独立进程，覆盖分段请求、精确应答、无效请求及断开重连。`pnpm test:ui e2e/browser/session-templates.spec.ts --workers=1` 核对宽窄布局、固定示例导出及下载内容，原生桌面核对系统保存对话框，正式离线安装复验三个入口和资源。
 
 ### 日历定时任务（AUTO-08）
 
@@ -1033,7 +1033,7 @@ cargo test --locked -p serial-workbench-host --test capture_api_host physical_se
 
 Host 专项用 `cargo test --locked -p serial-workbench-host --lib recorded_peer` 和 `cargo test --locked -p serial-workbench-host --test capture_api_host recorded_peer -- --test-threads=1`。用 Virtual Echo 的已确认 TX 与实际 RX 封存录制。用普通 `operation.get` 重查匹配、失败位置和幂等回执，对照 `replay.peer.state` 的累计字节和录制序号。提交多轮后用旧进度回执的范围重新核对早先的响应。核对第二调用者、旧修订、源文件变化和撤权。源内容撤权后由原所有者关闭并查询清理回执。取消先于效果提交时保留原位置并释放预留名额。普通发送须被拒绝，原设备 Raw 游标保持原值。准备桌面 `dist` 后，用 `cargo test --locked -p serial-workbench --lib capture_source_selection_registers_real_directory_and_replay_observes_revocation` 核对桌面桥拒绝超限目录、撤销后不重新授权和合格录制的登记。工作台用 `pnpm test:ui e2e/browser/replay-layout.spec.ts e2e/browser/capture-tail.spec.ts --workers=1`，覆盖宽窄窗、错误输入保留、模拟动作目标、超限后清除响应和撤权后关闭。
 
-独立环境用已接线设备录制已知请求和响应，记录原始 TX/RX、来源序号和实际对端日志。断开真实设备后，从原生文件选取打开两种模式，重现同样的请求和响应。各适用平台保留原生工作台收据。正式签名安装包在独立环境复验同一封存录制的打开、交互、关闭和普通会话隔离。 [工作台草稿](./ui-design.md#录制交互模拟草稿log-09)
+独立环境用已接线设备录制已知请求和响应，记录原始 TX/RX、来源序号和实际对端日志。断开真实设备后，从原生文件选取打开两种模式，重现同样的请求和响应。各适用平台保留原生工作台收据。正式签名安装包在独立环境复验同一封存录制的打开、交互、关闭和普通会话隔离。
 
 软件定向预检选择 `native_preflight=true`、`desktop_e2e=false` 和 `native_preflight_target=recorded-peer`，一次运行四个桌面目标。用 Host 写入器封存「示例录制」，由真实系统目录选择器分别打开被动回放和模拟对端。核对被动读取三条记录、取消时保留回放、分段输入 `01` 后错误字节 `FF` 的定位及重试，再以 `02 03` 读回录制第 3 条的 `4F 4B 0A`。关闭模拟后核对已打开的 Virtual Echo 无新增 Raw 事件，并复算源目录内的文件摘要。产物 `native-recorded-peer.json` 的候选和架构与作业对应。独立物理对端和正式签名安装按前述场景取证。
 
@@ -1089,7 +1089,7 @@ macOS 候选 `0ddd1e80fc77e9f4d04261554ce5bbab1ed22a3b` 在两种架构各通过
 
 用 `cargo test --locked -p serial-workbench-host --lib replay_transmit` 核对已确认前缀、未知尾段、源范围剪裁、多源歧义和相互冲突的证据。用 `cargo test --locked -p serial-workbench-host --test capture_api_host replay_transmit -- --test-threads=1` 打开隔离 Host 的 Virtual Echo。独立 Raw 游标确认预览、变速后旧摘要、目标代次不匹配和源文件变化期间零写入。对一次显式任务核对实际 TX、幂等重查、分片范围与公开回执权限。以每秒 1 字节启动 24 字节回放，首笔接纳后停止。核对停止终态、已接纳前缀和再次查询的封存收据。用 `cargo test --locked -p serial-workbench-host --lib replay_source_changed_after_mailbox_submission_is_known_zero_write` 暂停设备 owner，在分片进入邮箱后暂停元数据复核，核对设备仍能响应队列状态。改变录制目录再继续，核对无后端写入、零未知字节，且目标会话仍可写。用 `cargo test --locked -p serial-workbench-host --test transfer_evidence_storage` 核对回放分片随原操作清理，运行中的回执仍可读。
 
-用 `pnpm test:ui e2e/browser/replay-transmit.spec.ts e2e/browser/replay-layout.spec.ts e2e/browser/capture-tail.spec.ts e2e/browser/broadcast-send.spec.ts --workers=1` 检查宽窄窗口、菜单按钮命中、范围和速率更新、源与目标权限变化、确认、关闭回放工具后在任务页查询和重开后恢复回执。独立环境进一步用接线设备和对应捕获样本核对实际方向、分段、限速、取消和换代，再按适用平台和正式安装候选取证。 [工作台草稿](./ui-design.md#发送式回放草稿log-14)
+用 `pnpm test:ui e2e/browser/replay-transmit.spec.ts e2e/browser/replay-layout.spec.ts e2e/browser/capture-tail.spec.ts e2e/browser/broadcast-send.spec.ts --workers=1` 检查宽窄窗口、菜单按钮命中、范围和速率更新、源与目标权限变化、确认、关闭回放工具后在任务页查询和重开后恢复回执。独立环境进一步用接线设备和对应捕获样本核对实际方向、分段、限速、取消和换代，再按适用平台和正式安装候选取证。
 
 独立桌面按 [持续集成](./testing.md#持续集成) 运行 `replay-transmit` 原生预检。使用系统目录选择器取消后再选择封存的「示例录制」，核对直接的实时目标、TX 字节 `01 02 03` 和原录制第 1 条。变更速率后应清除旧预览，重新预览后才可确认。用独立 Raw 查询取证确认前零事件、确认后一次 TX 和相同 RX，复算源目录摘要，并从任务列表和重新打开的工具取回同一终态。收据为 `native-replay-transmit.json`。
 
@@ -1116,7 +1116,7 @@ cargo test --locked -p serial-workbench-host --test capture_api_host physical_se
 
 Raw 断开时的收尾顺序用 `cargo test --locked -p serial-workbench-host --lib raw_disconnect_closes_output_before_releasing_connection_resources` 验证。使用本机 IPC，确认连接资源释放回调已观察到输出关闭，再允许旧连接资源回收。
 
-工作台入口用 `pnpm test:ui e2e/browser/replay-layout.spec.ts --workers=1` 验证。窄短窗中文深色与宽窗英文浅色核对 Raw 搜索请求、跨记录字节范围、控件高度、精确定位、暂停状态、输入与返回焦点。组件回归覆盖首批结果前停止、已编辑条件与原结果隔离、录制源变化后清除结果。运行 `cargo test --locked -p serial-workbench-host --lib capture:: -- --test-threads=1` 验证 1,024 条、原始负载 4 MiB 的多卷录制。修改侧车索引的末记录偏移后，常规验证报告不完整，回放仍从已验证的卷重建索引。搜索分 16 页命中，跳到最后一条原始记录。重建保留原索引，修改最后一条记录的摘要字节后回放拒绝打开。真实客户端用例 `raw_replay_search_pages_keep_connection_and_source_authority` 在移走侧车后从正常文件登记入口打开回放并验证 Raw 分页。常规 `capture_api_host` 套件在 Windows 通过 15 项，需 Chromium 的独立实验包交换由专项门禁执行。该软件场景已随 #81 通过四目标门禁。下方近 1 GiB 数据保留为单次历史专项结果。 [四目标验收](https://github.com/YanChao001/serial-workbench/actions/runs/45640702694) [录制内搜索草稿](./ui-design.md#录制内搜索草稿)
+工作台入口用 `pnpm test:ui e2e/browser/replay-layout.spec.ts --workers=1` 验证。窄短窗中文深色与宽窗英文浅色核对 Raw 搜索请求、跨记录字节范围、控件高度、精确定位、暂停状态、输入与返回焦点。组件回归覆盖首批结果前停止、已编辑条件与原结果隔离、录制源变化后清除结果。运行 `cargo test --locked -p serial-workbench-host --lib capture:: -- --test-threads=1` 验证 1,024 条、原始负载 4 MiB 的多卷录制。修改侧车索引的末记录偏移后，常规验证报告不完整，回放仍从已验证的卷重建索引。搜索分 16 页命中，跳到最后一条原始记录。重建保留原索引，修改最后一条记录的摘要字节后回放拒绝打开。真实客户端用例 `raw_replay_search_pages_keep_connection_and_source_authority` 在移走侧车后从正常文件登记入口打开回放并验证 Raw 分页。常规 `capture_api_host` 套件在 Windows 通过 15 项，需 Chromium 的独立实验包交换由专项门禁执行。该软件场景已随 #81 通过四目标门禁。下方近 1 GiB 数据保留为单次历史专项结果。 [四目标验收](https://github.com/YanChao001/serial-workbench/actions/runs/45640702694)
 
 接近默认 1 GiB 容量的专项使用 `SWB_TEST_LARGE_CAPTURE_DIR` 选择已有的临时父目录，保留至少 2 GiB 可用空间。用例在独立子目录生成和回收录制。
 
@@ -1145,7 +1145,7 @@ cargo test --locked -p serial-workbench-host --lib capture:: -- --test-threads=1
 
 本机分块用例覆盖从行内启动、换配置、非法 UTF-8、超长以及停止时残行，并检查两种格式互相拒绝。写盘专项还从状态、校验报告、尾部和回放核对脱敏模式。
 
-录制工具接入内容类型、规则编辑和 Host 样例预览。规则与样例留在本次工具窗内存，开始录制只提交规则。定向测试覆盖编辑样例后丢弃晚到结果、定位错误规则、使用共享「追加」入口和回放仅有缺口时保留脱敏视图。无头 Chromium 使用 Host 夹具，在 410×460 中文深色和 1240×760 英文浅色分别复跑两次，核对字段对齐、同规则提示、实际追加参数及录制确认回执。关闭工具窗时，未保存确认显示「录制设置」，处理后焦点回到原入口。代表性截图已核对。桌面和独立设备继续用同一候选的实际 Host 验收。 [宽窄草稿](./ui-design.md#脱敏录制草稿)
+录制工具接入内容类型、规则编辑和 Host 样例预览。规则与样例留在本次工具窗内存，开始录制只提交规则。定向测试覆盖编辑样例后丢弃晚到结果、定位错误规则、使用共享「追加」入口和回放仅有缺口时保留脱敏视图。无头 Chromium 使用 Host 夹具，在 410×460 中文深色和 1240×760 英文浅色分别复跑两次，核对字段对齐、同规则提示、实际追加参数及录制确认回执。关闭工具窗时，未保存确认显示「录制设置」，处理后焦点回到原入口。代表性截图已核对。桌面和独立设备继续用同一候选的实际 Host 验收。
 
 独立 Node 读盘的合成 0.3 夹具覆盖双卷、录制时钟、索引、规则摘要和略过记录。负例核对混入原始事件、脱敏结果内携带原始字段、额外文件及规则摘要不一致。0.1／0.2 的原始卷回归继续通过。真实 Host 交叉用例在录制前依据输入建立预期文字、方向、源代次、原始字节范围和规则。Host 停止并结算后，Node 直接扫描卷、清单和索引，验证规则摘要、逐帧与逐卷摘要、索引偏移、时钟顺序和两向变换结果。现场目录和结果随测试临时目录回收。Windows 本机通过，四目标 Rust 工作流已接入该用例。 [独立读盘脚本](../scripts/test-capture-container-independent.mjs)
 
@@ -1253,7 +1253,7 @@ node --test scripts/reference-transport.test.mjs scripts/components-build.test.m
 
 SDK、签名 Host 与工作台命令见[共用传输检查](#签名插件传输)。
 
-首方 `swb.builtin.udp` 0.1.0 随 Host 登记。从工作台选择「UDP 数据报」，按[连接草稿](./ui-design.md#udp-连接草稿)选择地址族、模式、目标地址与端口。单播的本机地址和端口可留空，由系统绑定。IPv4 广播使用明确输入的限域广播地址，或选择本机接口 IP 后输入该网段的定向广播地址。组播用通配地址在目标端口入组，可填写独立本机端口。IPv4 组播接口填写本机 IPv4 地址，IPv6 填写数字接口索引。链路本地 IPv6 单播地址附 `%索引`。
+首方 `swb.builtin.udp` 0.1.0 随 Host 登记。从工作台选择「UDP 数据报」，在连接表单选择地址族、模式、目标地址与端口。单播的本机地址和端口可留空，由系统绑定。IPv4 广播使用明确输入的限域广播地址，或选择本机接口 IP 后输入该网段的定向广播地址。组播用通配地址在目标端口入组，可填写独立本机端口。IPv4 组播接口填写本机 IPv4 地址，IPv6 填写数字接口索引。链路本地 IPv6 单播地址附 `%索引`。
 
 ```sh
 node --test scripts/udp-transport.test.mjs scripts/components-build.test.mjs
@@ -1268,7 +1268,7 @@ cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_
 
 SDK、签名 Host 与工作台命令见[共用传输检查](#签名插件传输)。
 
-工作台选「WebSocket 设备」打开[连接窗](./ui-design.md#websocket-设备连接草稿)。主动连接使用 `ws://` 或 `wss://` URL，侦听指定本机 IP、端口及握手路径。回环场景可以用独立浏览器作为对端，在连接窗填该页面的 HTTP 来源。每个侦听会话接纳一个对端。主机的配对页面继续通过原配对控制通道工作。发送类型可选二进制或 UTF-8 文本。
+工作台选「WebSocket 设备」打开连接窗。主动连接使用 `ws://` 或 `wss://` URL，侦听指定本机 IP、端口及握手路径。回环场景可以用独立浏览器作为对端，在连接窗填该页面的 HTTP 来源。每个侦听会话接纳一个对端。主机的配对页面继续通过原配对控制通道工作。发送类型可选二进制或 UTF-8 文本。
 
 ```sh
 node --test scripts/websocket-transport.test.mjs scripts/components-build.test.mjs
@@ -1412,7 +1412,7 @@ cargo run --locked -p serial-workbench-host --example sign_reference_rfc2217 -- 
 
 用独立本机对端验证七项串口设置、确认值不同、拒绝选项、取消、超时、Telnet 分段、控制通知隔离和流控暂停。签名 Host 场景请求 115200 波特率并由对端应答 9600，核对打开失败及实际断连。重新协商成功后核对线路上的八个 Telnet 字节和 Host Raw 中的七个原始字节，末尾验收撤权、重开和停用。
 
-首方 `swb.builtin.rfc2217` 0.1.1 随 Host 登记。工作台从设备下拉选择「RFC 2217 远程串口」，输入远端地址、端口与波特率。展开线路设置以修改串口格式、流控和控制线。使用 [宽窄草稿](./ui-design.md#rfc-2217-连接草稿) 核对输入高度、字段对齐、短窗滚动、错误全文和焦点。选用硬件流控时，RTS 由对端流控接管，表单保留切换前的手动选项。Host 使用同次已确认的波特率、数据位、校验位、停止位和流控构建会话，调用方设置的本地等待和退避时间继续生效。签名场景故意提交不同的会话线路参数，通过 `session.get` 核对实际协商值。主按钮显示协商等待，失败保留草稿供重试。
+首方 `swb.builtin.rfc2217` 0.1.1 随 Host 登记。工作台从设备下拉选择「RFC 2217 远程串口」，输入远端地址、端口与波特率。展开线路设置以修改串口格式、流控和控制线。在实际宽窄窗口核对输入高度、字段对齐、短窗滚动、错误全文和焦点。选用硬件流控时，RTS 由对端流控接管，表单保留切换前的手动选项。Host 使用同次已确认的波特率、数据位、校验位、停止位和流控构建会话，调用方设置的本地等待和退避时间继续生效。签名场景故意提交不同的会话线路参数，通过 `session.get` 核对实际协商值。主按钮显示协商等待，失败保留草稿供重试。
 
 ```sh
 cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_registers_on_first_start_and_restart -- --ignored --nocapture
@@ -1425,7 +1425,7 @@ node --test scripts/rfc2217.test.mjs scripts/reference-transport.test.mjs script
 
 再次使用签名参考包场景。独立对端回报不同波特率和完全静默时，分别核对 `different_value` 与 `timeout` 终态、确切值和实际断连，再建立新会话核对 Raw。窄窗复验错误全文、重复提示、重试和还原焦点。
 
-进入已打开连接的「控制线与回执」。在宽窗核对两组等高按钮同行，在窄窗核对 DTR 和 RTS 各自同排。等待时显示当前操作。若线路由硬件流控接管，保持该组禁用并显示原因。回执保留请求值、实际值和确认状态。 [会话控制草稿](./ui-design.md#rfc-2217-会话控制草稿)
+进入已打开连接的「控制线与回执」。在宽窗核对两组等高按钮同行，在窄窗核对 DTR 和 RTS 各自同排。等待时显示当前操作。若线路由硬件流控接管，保持该组禁用并显示原因。回执保留请求值、实际值和确认状态。
 
 独立对端复验 DTR 请求置位但回报复位，以及 RTS 确认置位。发送 Raw 字节后再回复 DTR，检查 Host 的回执前 Raw 已推进。无权限的命令不得上网，流控暂停期间超时的待提交命令可明确结算未发送。发出后静默则观察未知终态、实际断连和新一代会话。用 `cargo test --locked -p serial-workbench-host --lib known_predecessor_upgrades_and_preserves_the_profile_decision` 复验 0.1.0 的启用、停用和卸载意图能正确迁移。
 
@@ -1505,7 +1505,7 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 分别选择按时间、事件号和 RX 字节偏移。时间定位需要同一单调源时钟和对侧连续记录，落在容差内时显示实际差值。事件号定位只使用对侧同号记录，偏移定位检查对侧实际包含字节的半开区间。对侧缺失时留在原位置，显示无可定位记录。关闭联动时保留当前滚动位置。撤销某一会话的读取后，原字节和所选详情从该侧消失，另一侧仍可查看。
 
-用 `pnpm exec vitest run src/features/workbench/live-session-comparison-model.test.ts` 核对 64 位坐标、时钟与缺口，用 `pnpm test:ui e2e/browser/live-session-comparison.spec.ts --workers=1` 核对真实界面中的滚动、两侧位置、授权和焦点。实机使用两个不同数据源，分别注入长短不同的字节串及接收缺口，对照两侧 Host Raw 坐标和工具位置。 [宽窄草稿](./ui-design.md#双会话拆屏草稿disp-17)
+用 `pnpm exec vitest run src/features/workbench/live-session-comparison-model.test.ts` 核对 64 位坐标、时钟与缺口，用 `pnpm test:ui e2e/browser/live-session-comparison.spec.ts --workers=1` 核对真实界面中的滚动、两侧位置、授权和焦点。实机使用两个不同数据源，分别注入长短不同的字节串及接收缺口，对照两侧 Host Raw 坐标和工具位置。
 
 ### 帧字段定义与报文构造（PROTO-02、PROTO-05、PROTO-07、PROTO-19）
 
@@ -1523,7 +1523,7 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 在工作台的协议分帧范围验证固定帧起点，使用含数值、带单位字段、校验和标定的定义开始跟随。在已确认的帧头前放入噪声，拆分同一帧横跨两个 RX 事件，随后连续送入多帧。另用转义头尾、跨事件帧头和源静默验证拆帧。核对表格只显示最新完整帧，并能按原始绝对字节范围定位。制造坏校验、标定表外值、读者缺口和源配置变更。检查质量文字、无完整值时的状态以及来源失效后不沿用旧数据。切换会话、关闭重开或编辑定义后需要重新对准，历史和构造预览继续独立使用。
 
-在寄存器监视读取保持表，观察连续读回的值与质量。从第二行进入写入，检查确认前保持零发送、地址与线上的字一致，确认后显示真正匹配的设备应答。设备拒绝或超时按原状态显示，输入寄存器保持只读。宽窄窗核对表头、滚动和焦点。 [设计草稿](./ui-design.md#结构化表格草稿disp-18)
+在寄存器监视读取保持表，观察连续读回的值与质量。从第二行进入写入，检查确认前保持零发送、地址与线上的字一致，确认后显示真正匹配的设备应答。设备拒绝或超时按原状态显示，输入寄存器保持只读。宽窄窗核对表头、滚动和焦点。
 
 本地软件回归使用 `node --test scripts/reference-framing.test.mjs scripts/product-framing.test.mjs scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs` 对照参考分帧处理器和字段管线。`pnpm test:ui e2e/browser/framing-tool.spec.ts --workers=1` 核对 420 × 460 和 1240 × 760 窗口、绝对字节回查，以及模拟对端返回的匹配写回应答和设备异常。实物用 Modbus 对端核对选址、写回应答与独立读回。独立原生窗口及正式安装后复跑该场景和 T10 的带单位金样。 [验收方案与功能映射](./requirements.md#附件验收方案与功能映射)
 
@@ -1535,7 +1535,7 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 随包字段包 0.4.0 的 `swb.reference.fields.frameTemplate` 接收 `template` JSON 字符串。`mode` 为 `assemble` 时传 `values` 字符串映射，为 `decode` 时传 `bytesBase64`。用有读取权限的会话核对 `verified` 报告、精确帧字节及每段覆盖范围，损坏数据返回 `invalid` 及路径。没有相应权限时应拒绝执行。使用隔离原生 Host 的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 验证首启和重启。迁移可用 `known_predecessor_upgrades_and_preserves_the_profile_decision` 核对原启用、停用或卸载选择。
 
-定向脚本测试使用 `node --test scripts/frame-template.test.mjs scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs`。界面用 `pnpm test:ui e2e/browser/framing-tool.spec.ts`，在窄短窗和宽窗核对共享尺寸、对齐、结果表独立滚动、修改后清除过期预览，以及错误字段与原字节定位。 [宽窄草稿](./ui-design.md#帧模板草稿io-14)
+定向脚本测试使用 `node --test scripts/frame-template.test.mjs scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs`。界面用 `pnpm test:ui e2e/browser/framing-tool.spec.ts`，在窄短窗和宽窗核对共享尺寸、对齐、结果表独立滚动、修改后清除过期预览，以及错误字段与原字节定位。
 
 此项实机验收不适用。工作台预览和随包编解码动作均对显式提供的完整字节构造和反解。T07 中涉及实时来源与线路的场景按相应分帧和传输条目验收。正式签名包在独立环境断网安装后，核对随包字段包自动登记、重启可用及同一金样的构造和反解。 [验收方案与功能映射](./requirements.md#附件验收方案与功能映射)
 
@@ -1547,7 +1547,7 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 - JSON 封装使用 `{"kind":"json","field":"data","format":"text"}`，要求正文为有效 UTF-8。二进制正文选择 `"base64"`。以 UTF-8 输入 `A你`、行尾设为 CRLF、校验设为 Sum-8，确认 18 字节预览以 `0D 0A D6` 结尾。改成 `B你` 后原预览失效，重新生成后校验字节为 `D7`。
 - Node 扩展使用 `{"kind":"query","actionId":"example.transform","input":"payload","output":"result","params":{"mode":"sample"}}`。替换为当前 Host 目录中已安装、有执行信任且支持该会话的 SDK 查询。查询权限限于 `metadata.read` 和 `content.read`，由 Host 检查实际授权。输入和输出字段传递标准 Base64，`params` 可省略且不能占用输入字段。核对请求目标、解析结果和最终字节，拒权、无效 Base64、空结果、超限或换目标时预览失效。
 
-未生成预览、等待、失败或草稿过期时，核对发送不可用且 Host 收不到写入。生成成功后核对单次发送、按住连发及全局热键均取当前最终预览并继续沿用写入授权。关闭设置时丢弃等待中的晚结果。同一视图重连或会话换代后保留步骤和启用状态，重新生成前仍禁止发送。两个已打开的视图各自保留设置，切回启用的视图必须重新生成。运行 `pnpm exec vitest run src/features/workbench/send-preprocess.test.ts src/features/workbench/send-panel.test.tsx` 与 `pnpm test:ui e2e/browser/send-preprocess.spec.ts e2e/browser/hold-send.spec.ts e2e/browser/global-send.spec.ts`。 [宽窄草稿](./ui-design.md#发送前预处理草稿io-15)
+未生成预览、等待、失败或草稿过期时，核对发送不可用且 Host 收不到写入。生成成功后核对单次发送、按住连发及全局热键均取当前最终预览并继续沿用写入授权。关闭设置时丢弃等待中的晚结果。同一视图重连或会话换代后保留步骤和启用状态，重新生成前仍禁止发送。两个已打开的视图各自保留设置，切回启用的视图必须重新生成。运行 `pnpm exec vitest run src/features/workbench/send-preprocess.test.ts src/features/workbench/send-panel.test.tsx` 与 `pnpm test:ui e2e/browser/send-preprocess.spec.ts e2e/browser/hold-send.spec.ts e2e/browser/global-send.spec.ts`。
 
 M4 的签名 Host 检查使用固定 Node 和独立的 Virtual Echo 会话。按[签名运行时与 SDK](#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_send_preprocess_ -- --ignored --test-threads=1`。独立客户端先因缺少会话读取权限被拒，获准后查询将 `00 41 FF` 转换为 `FF 41 00`。继续核对查询授权不包含发送，另获写入授权后仅接纳 3 个转换字节，回执属于原会话和代次。 [签名用例](../crates/host/tests/client_parity/node_plugins.rs)
 
@@ -1801,11 +1801,11 @@ Modbus 主站和从站分别从 0.1.0 升到 0.1.1。通过 `pnpm plugin-sdk:fix
 
 ### 大缓冲渲染与百万行基准（DISP-15、PERF-06）
 
-先用 `pnpm test:ui e2e/browser/receive-history.spec.ts e2e/browser/receive-follow-geometry.spec.ts --workers=1` 验证已有留存缓冲。分批追加 600 条互相分开的 12 字节 RX，核对尾部在视口内并记录已挂载行数。上滚后追加第 601 条，核对继续接收和待看数。按事件 14 跳转到偏移 36，关闭定位后检查焦点，恢复后核对尾部偏移 7200。搜索屏外的 `packet-0011`，确认偏移 120 的匹配在 1240 × 760 与 420 × 530 的窗口可见。中英留存测试用键盘滚动检查 1500 条的两端，接着检查暂停、缩容与恢复。短报文历史视口反复切换宽窄窗口，检查同一记录的位置差在 1 像素以内。用 420 条 640 字节折行记录测量多段历史，再从窄窗拉宽，核对仍留存的中段原始偏移保持可见。第 193 条到达并滚动后，检查键盘焦点和 HEX 选区起止偏移。展开长记录到第 2 页，滚离并重新挂载后核对页码。 [宽窄草稿](./ui-design.md#大缓冲接收区草稿disp-15perf-06)
+先用 `pnpm test:ui e2e/browser/receive-history.spec.ts e2e/browser/receive-follow-geometry.spec.ts --workers=1` 验证已有留存缓冲。分批追加 600 条互相分开的 12 字节 RX，核对尾部在视口内并记录已挂载行数。上滚后追加第 601 条，核对继续接收和待看数。按事件 14 跳转到偏移 36，关闭定位后检查焦点，恢复后核对尾部偏移 7200。搜索屏外的 `packet-0011`，确认偏移 120 的匹配在 1240 × 760 与 420 × 530 的窗口可见。中英留存测试用键盘滚动检查 1500 条的两端，接着检查暂停、缩容与恢复。短报文历史视口反复切换宽窄窗口，检查同一记录的位置差在 1 像素以内。用 420 条 640 字节折行记录测量多段历史，再从窄窗拉宽，核对仍留存的中段原始偏移保持可见。第 193 条到达并滚动后，检查键盘焦点和 HEX 选区起止偏移。展开长记录到第 2 页，滚离并重新挂载后核对页码。
 
 录制容器的规模检查运行 `cargo test --locked -p serial-workbench-host --test capture_integrity native_indexed_recording_replays_the_millionth_record -- --ignored --nocapture`。用例写入 1,000,000 条连续合成 RX，经 Host 回放服务登记、打开并直接读尾页及反向页。核对尾条原始序号、字节范围与内容，以及浏览后序号仍为 1 的播放游标。记录卷数、位置索引字节数和各阶段耗时。日常定向测试覆盖检查点原地追加、断写前缀恢复、孤立新卷、旧格式和新卷未创建时的容量拒绝。 [0.4 格式](./contracts/capture-container-v0.md#原始卷和分卷索引-04)
 
-运行 `pnpm test:ui e2e/browser/replay-layout.spec.ts --grep "indexed replay" --workers=1`，在英文宽窗与中文窄窗用可控的已附着回放。选择「浏览归档」，按序号跳到最后 100 条，检查首条位置、滚动到尾条、禁用下一页、返回上一页、重叠页复位、翻页键焦点及撤权收回。页面仅保留当前归档页。用 raw Host 录制搜索用例核对命中序号、原字节范围、分页读回与源授权。用组件用例核对搜索命中大记录的引用读回、脱敏页复位、读取发现源已变化时的清理，以及退出浏览后继续从原播放位置操作。 [浏览草稿](./ui-design.md#归档浏览草稿disp-15perf-06)
+运行 `pnpm test:ui e2e/browser/replay-layout.spec.ts --grep "indexed replay" --workers=1`，在英文宽窗与中文窄窗用可控的已附着回放。选择「浏览归档」，按序号跳到最后 100 条，检查首条位置、滚动到尾条、禁用下一页、返回上一页、重叠页复位、翻页键焦点及撤权收回。页面仅保留当前归档页。用 raw Host 录制搜索用例核对命中序号、原字节范围、分页读回与源授权。用组件用例核对搜索命中大记录的引用读回、脱敏页复位、读取发现源已变化时的清理，以及退出浏览后继续从原播放位置操作。
 
 百万行基准由两个需求共享。隔离 profile 使用实际 Host RPC、设备读取线程和录制服务。确定性输入以 `SWB0000001\n` 开始，每条含 11 字节，收到当前批次的已写水位后放行下一批。配对 Chromium 经工作台活动定位到实时会话，抽样核对尾条已出现在视口中。
 
@@ -2012,7 +2012,7 @@ Windows 代码候选 `48f0857fb1f647906cf393dc68458f067bc19586` 使用固定 Nod
 
 ### 工作台新建设备文件（XFER-06）
 
-Windows 产品代码候选 `726d91ae9b86fae2e96dd6d51005d44faefd5dbd` 通过 130 项定向 Vitest、17 项无头 Chromium、类型检查、定向 lint 及桌面和 Web 前端构建。签名 Host 的设备操作另见[新建专项](#micropython-设备文件新建xfer-06)。截图及候选日志见 `.cache/device-file-create-workbench/candidate-receipt.json`。 [宽窄草稿](./ui-design.md#micropython-设备文件页草稿xfer-06) · [交付 PR #140](https://github.com/YanChao001/serial-workbench/pull/140)
+Windows 产品代码候选 `726d91ae9b86fae2e96dd6d51005d44faefd5dbd` 通过 130 项定向 Vitest、17 项无头 Chromium、类型检查、定向 lint 及桌面和 Web 前端构建。签名 Host 的设备操作另见[新建专项](#micropython-设备文件新建xfer-06)。截图及候选日志见 `.cache/device-file-create-workbench/candidate-receipt.json`。 [交付 PR #140](https://github.com/YanChao001/serial-workbench/pull/140)
 
 工作台回归 `pnpm exec vitest run src/features/workbench src/providers/host.test.tsx --maxWorkers=2` 共 928 项通过。帧结果和字段预览可能同时渲染 `AA`，该轮把帧游标测试的断言限定在帧结果区的字节行。
 
@@ -2030,7 +2030,7 @@ Windows 代码候选 `e259b87f7781cf148576484a95da15f17acc64dc` 使用固定 Nod
 
 ### 工作台删除设备文件（XFER-06）
 
-Windows 代码候选 `d635939760b805a1b80249d44e26601f0bc12a15` 通过 930 项工作台及 Host 组件回归、19 项无头 Chromium、类型检查、定向 lint 及桌面和 Web 前端构建。本机截图与日志见 `.cache/device-file-delete-workbench/candidate-receipt.json`，设备协议继续使用[签名 Host 删除专项](#micropython-设备文件删除xfer-06)。 [宽窄草稿](./ui-design.md#micropython-设备文件页草稿xfer-06) · [交付 PR #142](https://github.com/YanChao001/serial-workbench/pull/142)
+Windows 代码候选 `d635939760b805a1b80249d44e26601f0bc12a15` 通过 930 项工作台及 Host 组件回归、19 项无头 Chromium、类型检查、定向 lint 及桌面和 Web 前端构建。本机截图与日志见 `.cache/device-file-delete-workbench/candidate-receipt.json`，设备协议继续使用[签名 Host 删除专项](#micropython-设备文件删除xfer-06)。 [交付 PR #142](https://github.com/YanChao001/serial-workbench/pull/142)
 
 运行 `pnpm test:ui e2e/browser/device-files.spec.ts --workers=1`。在目录页确认普通文件行拥有删除入口，目录行可继续打开。英文浅色 1240×790 用键盘选中 `/flash/wave.bin`，核对确认层聚焦输入框，错误路径和未选中停写确认均禁止提交。Escape 后焦点回到原文件行，重新打开需要重新确认。中文深色 375×640 用长设备文件名复验换行、完整路径、确认按钮和底栏回执。独立确认后只提交该路径一次，宽窗显示已删除，窄窗显示原已缺失。组件另核对动作授权撤回、回执路径和回执不完整时保留的命令阶段。
 
@@ -2199,7 +2199,7 @@ pnpm exec playwright test e2e/browser/openocd.spec.ts e2e/browser/usb-dfu.spec.t
 cargo test --locked -p serial-workbench-host --lib transmission::openocd
 ```
 
-无头场景覆盖宽窗英文浅色及窄窗中文深色。65,537 字节跨非均匀扇区时，核对对齐及未保护起点、完整擦除边界、歧义探针、重扫后的晚读数、确认焦点、丢失受理回包及等待实际取消。Host 专项用签名包复验执行信任、启用状态、旧只读档案、撤权和本机控制。原生桌面回执与实板擦写是独立证据。 [界面草稿](./ui-design.md#openocd-工作台) · [固定固件写入验收](#windows-openocd-固定固件写入auto-18xfer-07)
+无头场景覆盖宽窗英文浅色及窄窗中文深色。65,537 字节跨非均匀扇区时，核对对齐及未保护起点、完整擦除边界、歧义探针、重扫后的晚读数、确认焦点、丢失受理回包及等待实际取消。Host 专项用签名包复验执行信任、启用状态、旧只读档案、撤权和本机控制。原生桌面回执与实板擦写是独立证据。 [固定固件写入验收](#windows-openocd-固定固件写入auto-18xfer-07)
 
 原生取证使用隔离 Windows CI 的 `windows-firmware` 目标。该流程编译专用验收 Host，生成临时签名 OpenOCD 包，运行真实桌面与系统文件选择器。固定探针由验收夹具提供，Host 走生产的配方筛选、身份复核、权限、设备预留、擦写、读回和取消路径。核对 `native-openocd-workbench.json` 的签名包与输入摘要、精确擦除范围、系统文件选择器焦点、不同写入和读回进程、取消后缺少读回，以及撤权后列表为空。截图与 JSON 随同一候选的原生测试产物保留。 [单目标预检](./testing.md#持续集成)
 
@@ -2241,7 +2241,7 @@ cargo test --locked -p serial-workbench-host --lib official_openocd_requires_sig
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)
 
-无头 Chromium 使用两种配方摘要模拟桌面命令，从实际文件传输菜单进入烧录页签。核对宽窗英文的范围确认与验证回执，窄窗中文的长文件名、取消和串口交还。核对未对齐的偏移禁用提交、确认层初始焦点为取消，以及关闭面板或丢失接纳回执后仍用原请求 ID 查询终态。测试截图位于 `artifacts/browser-firmware-recipes-final`。 [宽窄设计](./ui-design.md#固件烧录工作台宽窄草稿)
+无头 Chromium 使用两种配方摘要模拟桌面命令，从实际文件传输菜单进入烧录页签。核对宽窗英文的范围确认与验证回执，窄窗中文的长文件名、取消和串口交还。核对未对齐的偏移禁用提交、确认层初始焦点为取消，以及关闭面板或丢失接纳回执后仍用原请求 ID 查询终态。测试截图位于 `artifacts/browser-firmware-recipes-final`。
 
 ```sh
 pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/device-files.spec.ts --output=artifacts/browser-firmware-recipes-final
@@ -2368,7 +2368,7 @@ Host 分块交接运行 `cargo test --locked -p serial-workbench-host --lib --te
 
 ### 复现实验包（SESS-09）
 
-从「工作区配置」进入「复现实验包」。按[宽窄草稿](./ui-design.md#复现实验包草稿)核对导出证据选择、脱敏预览、文件保存、导入依赖检查和配置替换。
+从「工作区配置」进入「复现实验包」。在实际界面核对导出证据选择、脱敏预览、文件保存、导入依赖检查和配置替换。
 
 Host 软件验收应核对一致修订、篡改与未来版本、源访问受限、解析器已禁用、录制缺失或摘要不符、空工作区、仅只读检查和导入后设备重新绑定。注入命令正文、USB 序列号、路径及错误详情作为样本，核对它们没有进入导出的 JSON。工作台验收另核对宽窄布局、稳定错误、键盘操作、保存取消、修改冲突和跨 Host 提示。
 

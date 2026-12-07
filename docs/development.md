@@ -77,7 +77,7 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 
 安装时从检索结果取 `catalogDigest`、插件 `id`、版本 `version` 与该版本的 `archiveSha256`，以 `{catalogDigest,packageId,version,archiveSha256}` 写入参数 JSON。用 `node.packages.list` 的当前 `revision` 作为 `--expected-revision`，再运行 `market install --params-json <文件> --expected-revision <revision> --profile <实际绝对目录> --json`。发行来源需已在插件管理中认可。CLI 返回已接纳操作，使用 `operation get <操作 ID>` 查询终态，使用 `market cancel <操作 ID>` 请求停止下载或安装。首次安装后可按工作台原有流程分别确认执行信任并启用。需要跨 CLI 进程重试时，先用 `market context --out <新文件>` 保存本机控制上下文，重试沿用同一 `--request-id` 和 `--request-context-json <文件>`。 [市场 RPC](./contracts/node-extension-v0.md#2-正式包与-manifest)
 
-在本机工作台的「插件 → 插件市场」搜索并展开结果。已配置目录后可查看公开讨论、评分日期和兼容版本。选择版本后核对发布来源和公钥指纹。需要认可来源时，在「管理来源」使用从发布者取得的准确公钥。页面取消操作会等待 Host 确认安装终态，首次安装后的执行信任和启用仍在已安装包详情。 [桌面流程](./ui-design.md#插件市场草稿fut-07)
+在本机工作台的「插件 → 插件市场」搜索并展开结果。已配置目录后可查看公开讨论、评分日期和兼容版本。选择版本后核对发布来源和公钥指纹。需要认可来源时，在「管理来源」使用从发布者取得的准确公钥。页面取消操作会等待 Host 确认安装终态，首次安装后的执行信任和启用仍在已安装包详情。 [市场安装验收](./acceptance.md#宿主市场目录与归档fut-07)
 
 ### 整理市场发布候选
 
