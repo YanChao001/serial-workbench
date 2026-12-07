@@ -102,25 +102,36 @@ export async function readLiveChart(
   let lastTotal = 0;
   let lastView = -1;
   let lastPaint = -Infinity;
-  async function consume(events: RawEvent[]) {
-    const reply = await request({ kind: "page", events });
+  function needsPreview(selectedView: LiveChartView) {
+    return lastView !== selectedView.version || lastTotal !== total;
+  }
+  function publishPreview(
+    preview: LiveChartPreview,
+    selectedView: LiveChartView,
+  ) {
+    signal.throwIfAborted();
+    onPreview(preview, selectedView.version);
+    lastTotal = total;
+    lastView = selectedView.version;
+  }
+  async function consume(events: RawEvent[], selectedView?: LiveChartView) {
+    if (selectedView) lastPaint = performance.now();
+    const reply = await request({ kind: "page", events, view: selectedView });
+    signal.throwIfAborted();
     if (reply.kind !== "progress")
       throw new Error("Live chart decoding failed");
     total = reply.total;
     stopped = reply.stopped;
-  }
-  function needsPreview(selectedView: LiveChartView) {
-    return lastView !== selectedView.version || lastTotal !== total;
+    if (!selectedView) return;
+    if (!reply.preview) throw new Error("Live chart window is unavailable");
+    if (needsPreview(selectedView)) publishPreview(reply.preview, selectedView);
   }
   async function paint(selectedView: LiveChartView) {
     lastPaint = performance.now();
     const reply = await request({ kind: "preview", view: selectedView });
     if (reply.kind !== "preview")
       throw new Error("Live chart window is unavailable");
-    signal.throwIfAborted();
-    onPreview(reply.value, selectedView.version);
-    lastTotal = total;
-    lastView = selectedView.version;
+    publishPreview(reply.value, selectedView);
   }
 
   function verifyEvent(event: RawEvent, sequence: bigint) {
@@ -181,9 +192,14 @@ export async function readLiveChart(
         )
           throw new ContractValidationError("Live chart Raw page changed");
         for (const event of page.events) verifyEvent(event, nextEvent++);
-        await consume(page.events);
-        if (stopped || performance.now() - lastPaint >= frameInterval) {
-          await paint(view());
+        const due = performance.now() - lastPaint >= frameInterval;
+        await consume(page.events, due ? view() : undefined);
+        const current = view();
+        if (
+          needsPreview(current) &&
+          (stopped || performance.now() - lastPaint >= frameInterval)
+        ) {
+          await paint(current);
         }
       }
     }
@@ -269,21 +285,22 @@ export async function readLiveChart(
     for (;;) {
       signal.throwIfAborted();
       const selectedView = view();
-      const remaining = frameInterval - (performance.now() - lastPaint);
       const dirty = needsPreview(selectedView);
-      if (dirty && (stopped || remaining <= 0)) await paint(selectedView);
-      if (stopped) return;
+      if (stopped) {
+        if (dirty) await paint(selectedView);
+        return;
+      }
 
+      const remaining = frameInterval - (performance.now() - lastPaint);
       const batch = queue.shift();
       if (batch) {
-        await consume(batch.events);
+        await consume(batch.events, remaining <= 0 ? selectedView : undefined);
         if (!stopped) {
           credit.consumed(batch.cursor);
           void credit.flush(id).catch(fail);
         }
       } else if (dirty && remaining <= 0) {
-        // A view change may have arrived while the preview was being prepared.
-        continue;
+        await paint(selectedView);
       } else {
         await wait(dirty ? remaining : undefined);
       }

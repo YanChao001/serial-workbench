@@ -31,6 +31,7 @@ function instrumentPhases() {
   const batches = [];
   const pages = [];
   const previews = [];
+  const pagePreviews = [];
   const workers = new WeakSet();
   let stopBatchTrace;
   WebSocket.prototype.send = function (message) {
@@ -94,7 +95,12 @@ function instrumentPhases() {
             total: event.data.total ?? event.data.value?.total,
             events: message.events?.length,
           };
-          (message.kind === "page" ? pages : previews).push(sample);
+          if (message.kind === "page") {
+            pages.push(sample);
+            if (event.data.preview) pagePreviews.push(sample);
+          } else {
+            previews.push(sample);
+          }
         },
         { once: true, capture: true },
       );
@@ -106,16 +112,18 @@ function instrumentPhases() {
     Worker.prototype.postMessage = workerPost;
     stopBatchTrace?.();
     return Object.fromEntries(
-      Object.entries({ raw, batches, pages, previews }).map(([key, series]) => [
-        key,
-        series
-          .filter(({ start }) => start >= begin)
-          .map(({ start, end, ...data }) => ({
-            start: start - begin,
-            end: end - begin,
-            ...data,
-          })),
-      ]),
+      Object.entries({ raw, batches, pages, previews, pagePreviews }).map(
+        ([key, series]) => [
+          key,
+          series
+            .filter(({ start }) => start >= begin)
+            .map(({ start, end, ...data }) => ({
+              start: start - begin,
+              end: end - begin,
+              ...data,
+            })),
+        ],
+      ),
     );
   };
 }
