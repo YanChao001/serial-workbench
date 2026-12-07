@@ -1375,6 +1375,7 @@
   --workbench-dialog-height: 36rem;
 }
 .workbench-dialog:has(.workbench-workspace-picker) {
+  --workbench-dialog-width: 45rem;
   --workbench-dialog-height: 32rem;
 }
 .workbench-dialog-body:has(.workbench-workspace-tool) {
@@ -1404,7 +1405,7 @@
   max-inline-size: 100cqi;
 }
 .workbench-workspace-fields {
-  --workbench-field-columns: 7.25rem minmax(0, 1fr);
+  --workbench-field-columns: 6.75rem minmax(0, 1fr);
   --workbench-field-gap: var(--app-space-2);
   display: grid;
   min-width: 0;
@@ -1502,7 +1503,7 @@
   min-width: 0;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--app-space-2);
+  gap: var(--app-space-1);
 }
 .workbench-workspace-view-selector > .ui-button {
   flex-shrink: 0;

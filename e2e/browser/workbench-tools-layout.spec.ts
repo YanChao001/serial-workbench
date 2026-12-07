@@ -595,6 +595,12 @@ for (const sample of [
       return {
         view: view.toJSON(),
         configuration: configuration.toJSON(),
+        dialogWidth: frame.width,
+        viewSelectionWidth: element
+          .querySelector(
+            ".workbench-workspace-view-selector [role='combobox']",
+          )!
+          .getBoundingClientRect().width,
         scrollbarInset: frame.right - scroll.right,
         insets: [
           ".workbench-workspace-picker",
@@ -668,8 +674,11 @@ for (const sample of [
         }),
       };
     });
+    expect(geometry.dialogWidth).toBeLessThanOrEqual(720);
+    expect(geometry.viewSelectionWidth).toBeGreaterThanOrEqual(96);
     if (sample.width >= 880) {
       expect(geometry.configuration.left).toBeGreaterThan(geometry.view.right);
+      expect(geometry.configuration.width).toBeCloseTo(geometry.view.width, 0);
       expect(geometry.headers[0]!.firstRowTop).toBeCloseTo(
         geometry.headers[1]!.firstRowTop,
       );
