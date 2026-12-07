@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { saveTextExport } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
-import { sampleStatistics } from "../../../packages/plugin-sdk/examples/reference-chart/sample-statistics";
 import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
@@ -22,7 +21,6 @@ import {
   fieldChartSpans,
   isChartField,
   locateChartSelection,
-  sharesChartSegment,
   type FieldChartFrame,
 } from "./field-chart-model";
 import type { ChartSourceSelection } from "./stream-chart-selection";
@@ -30,8 +28,9 @@ import { fieldChartCsv, type FieldChartMode } from "./field-chart-csv";
 import { FieldChartMdf4 } from "./field-chart-mdf4-button";
 import { FieldChartXyCapture } from "./field-chart-xy-capture";
 import { FieldXyPlot } from "./field-xy-plot";
+import { collectFieldTrace, sampleFieldTrace } from "./field-chart-trace";
 
-type Point = { index: number; value: number };
+const emptyEntries: readonly FieldChartFrame[] = [];
 const statisticMetrics = [
   "minimum",
   "maximum",
@@ -49,29 +48,6 @@ type Plot = {
   error?: string;
   selectionUnavailable?: boolean;
 };
-
-function compactSegment(segment: Point[]) {
-  if (segment.length <= 32) return segment;
-  const size = Math.ceil((segment.length - 2) / 15);
-  const visible = [segment[0]!];
-  for (let start = 1; start < segment.length - 1; start += size) {
-    const bucket = segment.slice(
-      start,
-      Math.min(start + size, segment.length - 1),
-    );
-    let low = bucket[0]!;
-    let high = low;
-    for (const point of bucket) {
-      if (point.value < low.value) low = point;
-      if (point.value > high.value) high = point;
-    }
-    if (low.index > high.index) visible.push(high, low);
-    else if (low !== high) visible.push(low, high);
-    else visible.push(low);
-  }
-  visible.push(segment.at(-1)!);
-  return visible;
-}
 
 export function FieldChart({
   inspection,
@@ -121,7 +97,7 @@ export function FieldChart({
     plot.format === format
       ? plot
       : undefined;
-  const entries = current?.entries ?? [];
+  const entries = current?.entries ?? emptyEntries;
   const fields =
     entries.find((entry) => entry.readings)?.readings?.filter(isChartField) ??
     [];
@@ -182,37 +158,48 @@ export function FieldChart({
     }
   }
 
-  const segments: Point[][] = [];
-  const validValues: number[] = [];
-  let segment: Point[] | undefined;
-  if (channel) {
-    for (let index = start; index < entries.length; index++) {
-      const entry = entries[index]!;
-      const value = chartValue(entry, channel.id);
-      if (value === undefined) {
-        segment = undefined;
-        continue;
-      }
-      if (!segment || !sharesChartSegment(entries[index - 1]!, entry)) {
-        segment = [];
-        segments.push(segment);
-      }
-      segment.push({ index, value });
-      validValues.push(value);
-    }
-  }
-  const first = entries[start];
-  const last = entries.at(-1);
+  const traceField = paired ? undefined : channel?.id;
   const width = inspection.fixedFrameWidth;
-  const expectedCount =
-    width !== undefined && first && last
-      ? (BigInt(last.frame.byteStart) - BigInt(first.frame.byteStart)) /
-          BigInt(width) +
-        1n
-      : BigInt(entries.length - start);
-  const statistics = sampleStatistics(validValues, expectedCount);
+  const { segments, statistics } = useMemo(
+    () => collectFieldTrace(entries, start, traceField, width),
+    [entries, start, traceField, width],
+  );
   const minimum = statistics.metrics?.minimum ?? 0;
   const maximum = statistics.metrics?.maximum ?? 0;
+  const scale = Math.max(Math.abs(minimum), Math.abs(maximum)) || 1;
+  const end = entries.length;
+  const { x, y, traces, drawnCount } = useMemo(() => {
+    const x = (index: number) =>
+      16 + ((index - start) * 608) / Math.max(end - start - 1, 1);
+    const min = minimum / scale;
+    const max = maximum / scale;
+    const y = (value: number) =>
+      min === max ? 80 : 144 - ((value / scale - min) * 128) / (max - min);
+    const sampled = sampleFieldTrace(segments, compact ? 32 : 640, scale);
+    let drawnCount = 0;
+    const traces = sampled.map((segment) => {
+      drawnCount += segment.length;
+      const points = segment.map(({ index, value }) => ({
+        index,
+        x: x(index),
+        y: y(value),
+      }));
+      return (
+        <g key={points[0]!.index}>
+          <polyline
+            points={points.map(({ x, y }) => `${x},${y}`).join(" ")}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          />
+          {points.map(({ index, x, y }) => (
+            <circle key={index} cx={x} cy={y} r="3" fill="currentColor" />
+          ))}
+        </g>
+      );
+    });
+    return { x, y, traces, drawnCount };
+  }, [compact, end, maximum, minimum, scale, segments, start]);
   const number = new Intl.NumberFormat(language, {
     maximumSignificantDigits: 8,
   });
@@ -243,16 +230,6 @@ export function FieldChart({
     active && yReading && onRevealSource
       ? fieldChartSelection(active, yReading)
       : undefined;
-  const x = (index: number) =>
-    16 + ((index - start) * 608) / Math.max(entries.length - start - 1, 1);
-  const scale = Math.max(Math.abs(minimum), Math.abs(maximum), 1);
-  const y = (value: number) =>
-    minimum === maximum
-      ? 80
-      : 144 -
-        ((value / scale - minimum / scale) * 128) /
-          (maximum / scale - minimum / scale);
-
   function select(index: number, channelId = channel?.id) {
     const entry = entries[index];
     if (entry && channelId && !selectionLocked) onSelect(entry, channelId);
@@ -516,30 +493,7 @@ export function FieldChart({
                   strokeDasharray="3 4"
                   opacity="0.65"
                 />
-                {segments.map((points) => {
-                  const visible = compact ? compactSegment(points) : points;
-                  return (
-                    <g key={points[0]!.index}>
-                      <polyline
-                        points={visible
-                          .map(({ index, value }) => `${x(index)},${y(value)}`)
-                          .join(" ")}
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      />
-                      {visible.map(({ index, value }) => (
-                        <circle
-                          key={index}
-                          cx={x(index)}
-                          cy={y(value)}
-                          r="3"
-                          fill="currentColor"
-                        />
-                      ))}
-                    </g>
-                  );
-                })}
+                {traces}
                 {activeValue !== undefined ? (
                   <circle
                     cx={x(selected)}
@@ -630,6 +584,15 @@ export function FieldChart({
                       {number.format(statistics.validCount)}
                     </dd>
                   </div>
+                  {drawnCount < statistics.validCount && (
+                    <div>
+                      <dt>{t("workbench.fieldChart.statistics.drawn")}</dt>
+                      <dd className="font-medium">
+                        {number.format(drawnCount)} /{" "}
+                        {number.format(statistics.validCount)}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt>{t("workbench.fieldChart.statistics.missing")}</dt>
                     <dd className="font-medium">

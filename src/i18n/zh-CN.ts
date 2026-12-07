@@ -3048,6 +3048,7 @@ export const zhCN = {
     "请在只读回放的字段图表中分别设置基准和对照。",
   "workbench.comparison.clear": "清除对比",
   "workbench.fieldChart.statistics.valid": "有效点",
+  "workbench.fieldChart.statistics.drawn": "绘制点",
   "workbench.fieldChart.statistics.missing": "缺点",
   "workbench.fieldChart.statistics.observedScope":
     "按当前范围内已识别的帧计数。采集缺口中的未知帧数不计入。",
