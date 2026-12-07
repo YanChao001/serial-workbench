@@ -2489,6 +2489,14 @@ Windows x64 无头 Chromium 产品夹具用 86 个数据归档页送入 1,000,00
 
 Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑中追加了录制范围验收。先构建 `dist-web`，设置 `SWB_MILLION_ROWS_PILOT=512`、`SWB_REPLAY_RANGE_PILOT=1` 及新输出目录，再运行[百万行配对验收](#大缓冲渲染与百万行基准disp-15perf-06)的 Host 命令。读取、解析和首次绘图耗时约 1.42 秒。核对最后一帧的原始记录 512、字节区间 `[5621, 5632)` 及数值。真实配对收据位于 `.cache/replay-range-chart/paired-20261208-010945/browser-receipt.json`，SHA-256 为 `fac8706337ee90f1fd738bcc1bac345c8a5ee9b68edf48c3607a8132a6af18bc`。持续绘制帧时与完整进程树 RSS 仍按 T06 继续验收。 [交付 PR #260](https://github.com/YanChao001/serial-workbench/pull/260)
 
+### 字节字段图表联动（VIZ-16）
+
+在串口工作台扫描固定帧并填写字段定义，展开「实时字段图表」。暂停跟随可用键盘移动游标。选中图点后点「在接收视图中显示字节」，工作台在 HEX 视图中选中该帧对应的原始区间。跨接收块时核对两端事件。留存缺口会提示无法定位，撤权会清除图表。离开有改动的字段定义沿用未保存工作确认。
+
+用 `pnpm test:ui e2e/browser/live-field-chart.spec.ts e2e/browser/framing-tool.spec.ts e2e/browser/replay-layout.spec.ts --grep 'live field chart rolls|structured field table follows|scans only visible receive data|replay chart traces' --workers=1` 复跑。Windows x64 无头 Chromium 四项通过。实时图表的两个通道各采样 1,000,008 点，核对滚动留存、暂停、窄窗键盘游标与已淘汰来源。确认期间撤权会清除曲线、关闭独立读者并撤销待交接选区。恢复采样后所选字段值为 1 和 32,766，事件区间 `[3, 5)`、字节区间 `[4, 8)` 对应精确选中的 `00 01 7F FE`。分帧与回放同时复验字段表、压缩曲线、原始字节的双向定位、缺口和跨录制记录选区。另有 83 项定向 Vitest 通过，覆盖 64 位偏移、配置与时钟身份、缺口和留存。
+
+候选 `dd00671d` 在 Windows x64 通过真实 Host、签名 TCP 回环和配对 Chromium。按下节四通道 Host 用例运行，增加环境变量 `SWB_LIVE_CHART_VERIFY_SOURCE=1`。四通道各 1,032,768 点、506 个 RX 事件、8,262,144 个原始字节及完整录制均核对通过。最后一个采样点通过确认返回接收视图，选中事件 507 的 `[8262136, 8262144)`，HEX 为 `C2 3F 3D C0 4F B9 85 A1`。收据与选区截图保存在 `.cache/live-chart-benchmark/viz16-live-source-20261208-070836/`。Chromium 与 Host 收据的 SHA-256 分别为 `e2578f83aeff770877da0e4647e4cd5e8cc7d88ac7cf09d391802da95daa49f7` 和 `fda2e738a7b8d286c7fcc2a894853c04569b2d515acaa13ef34eab342d3a2967`。正式发行继续验收。
+
 ### 实时字段图表（VIZ-02）
 
 在串口工作台的分帧工具扫描无头尾标记、无空闲断帧条件的固定长度 RX 帧，填写等长字段定义，展开「实时字段图表」并开始采样。图表用已核对的起始帧定位授权 Raw 读页，最多选 4 个数值字段。Worker 为各通道保留最近 1,000,000 个位置，图表最多绘制连续 4,096 个位置。两通道列缓存占 41,000,000 字节，四通道占 57,000,000 字节，额外运行开销用 RSS 单独测量。暂停跟随期间继续采样，恢复后回到最新窗口。游标可读到原始事件和半开字节区间。已知接收缺口分段显示，撤权时清除缓存和图表。
