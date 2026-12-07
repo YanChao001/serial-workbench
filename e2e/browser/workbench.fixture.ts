@@ -594,7 +594,6 @@ export async function seedWorkbenchFixture(
         ...(defaults.settings as SharedSettings),
         language,
         theme,
-        accent: "violet" as const,
         background: { kind: "bundled" as const, id: "bundled:001" },
         backgroundIntensity,
         motion,
