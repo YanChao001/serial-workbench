@@ -22,7 +22,7 @@
 
 ### 待合入候选
 
-当前接续 LOG-03。工作台通过独立签名插件导出 SQLite，Windows 本机已核对 1,200 条录制的导出和独立读回。首轮候选 `cceb2f06` 的四目标原生桌面作业通过，四个 Rust 作业在同一处 Clippy 检查中止。当前任务先修复并复验 Rust 门禁，再核对四目标 SQLite 收据。软件验收为进行中，串口实录和正式发行按专项取证。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [待合入 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [首轮 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47738687095)
+LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)
 
 ### 首发范围与平台决策
 

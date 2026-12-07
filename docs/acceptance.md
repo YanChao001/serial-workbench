@@ -930,6 +930,10 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 里程碑工作流使用 `sqlite_log_e2e` 开启上述定向验收。实机取证使用经允许的已知串口字节。保留发送和接收样本、原录制指纹、导出回执及独立 SQLite 查询结果，核对原始字节与录制坐标。市场分发和正式签名安装使用各自的发行候选。
 
+候选 `e3a424cd` 在 Windows x64、Ubuntu x64、macOS arm64 和 macOS Intel 通过软件验收。四份签名 Host 收据均记录 1,200 条、超过 1 MiB 的数据库、64 位源序号、幂等回执、拒绝覆盖及暂存清理。第二次尝试定向复跑 Ubuntu 原生崩溃恢复及 macOS Intel 的 Rust 作业，四目标原生桌面及最终质量门禁通过。 [最终门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16030123965) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16030945541) · [macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16030390070) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16035177467)
+
+Windows x64 候选 `e3a424cd` 在 COM5 短接回环（115200 8N1，无流控）持续收发 120.316 秒，每个方向 788,480 字节，封存 4,015 条记录。独立签名包将实录导出为 4,755,456 字节的 SQLite。独立只读连接通过 `integrity_check`，按录制顺序核对双向字节摘要、字节范围、首末事件、写入意图和终态回执。按同一请求重放得到原回执。封存副本按源文件 SHA-256 核实，导出指纹与该副本一致。SQLite 收据 SHA-256 为 `03b14a03eec81d126885c730256d62d9458c76c661679e65d1b98d33b8a08091`，本机原件在 `.cache/log03-com5-e3a424cd/`。 [实机证据索引](https://github.com/YanChao001/serial-workbench/pull/236)
+
 ### 原始字节日志（LOG-01）
 
 运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上，将同一资源目录下 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`，供 Cargo 编译验收用例。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。
