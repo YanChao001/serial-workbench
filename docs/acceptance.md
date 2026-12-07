@@ -1822,7 +1822,7 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 Windows 候选 `ad768963` 已通过完整百万条联合验收，历史整轮耗时约 5 小时 18 分钟。`22902d63` 的定向复验保留同一负载，运行目录为 `.cache/receive-wrap-million-20261208-044850/`，结果以最终 Host、Chromium 和独立读回收据登记。 [历史联合验收](https://github.com/YanChao001/serial-workbench/pull/113)
 
-Windows x64 候选 `a3dd1bb2` 的录制预算与信用额度复用已计量的 RawBatch JSON 字节数，避免再次序列化和分配。30 项 Raw 读者预算用例和 23 项录制集成用例通过，包括实际 JSON 长度核对、慢读者缺口及录制撤权。无头配对的 1,024 条试跑在滚动及搜索期间另录制 448 条，均完整封存。独立读回核对原始区间 `[0,11264)` 和 `[11264,16192)`。该次短规模取证目录为 `.cache/capture-raw-byte-length-paired-20261208-051036/`，Host 和 Chromium 收据 SHA-256 分别为 `543ee9d6bb60cc4fd21e0e9567629b161beec77c34c8708c3cba6188a95c9ede` 和 `a65f4e8f818e481c5cdc9a58b75affc5013f2f806e079dbe371648607329136d`。
+Windows x64 候选 `a3dd1bb2` 的录制预算与信用额度复用已计量的 RawBatch JSON 字节数，避免再次序列化和分配。30 项 Raw 读者预算用例和 23 项录制集成用例通过，包括实际 JSON 长度核对、慢读者缺口及录制撤权。无头配对的 1,024 条试跑在滚动及搜索期间另录制 448 条，均完整封存。独立读回核对原始区间 `[0,11264)` 和 `[11264,16192)`。该次短规模取证目录为 `.cache/capture-raw-byte-length-paired-20261208-051036/`，Host 和 Chromium 收据 SHA-256 分别为 `543ee9d6bb60cc4fd21e0e9567629b161beec77c34c8708c3cba6188a95c9ede` 和 `a65f4e8f818e481c5cdc9a58b75affc5013f2f806e079dbe371648607329136d`。 [PR #274](https://github.com/YanChao001/serial-workbench/pull/274)
 
 ### 发送历史（IO-06）
 
