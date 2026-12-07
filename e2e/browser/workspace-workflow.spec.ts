@@ -175,8 +175,9 @@ async function switchWorkspace(page: Page, name: string) {
 
 async function createWorkspace(page: Page, name: string, copy = false) {
   const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
-  const action = copy ? "Save workspace as" : "New workspace";
-  await editor.getByRole("button", { name: "Workspace actions" }).click();
+  const action = copy ? "Save as" : "New workspace";
+  if (!copy)
+    await editor.getByRole("button", { name: "Workspace actions" }).click();
   await page.getByRole("button", { name: action, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: action, exact: true });
   await dialog
@@ -184,7 +185,7 @@ async function createWorkspace(page: Page, name: string, copy = false) {
     .fill(name);
   await dialog
     .getByRole("button", {
-      name: copy ? action : "Create workspace",
+      name: copy ? action : "Create",
       exact: true,
     })
     .click();
@@ -197,7 +198,7 @@ async function createWorkspace(page: Page, name: string, copy = false) {
 async function saveWorkspace(page: Page) {
   const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
   const save = editor.getByRole("button", {
-    name: "Save workspace",
+    name: "Save",
     exact: true,
   });
   await save.click();
@@ -301,7 +302,7 @@ test("workspace format edits replace the temporary toolbar choice and expose the
     .click();
   await page.getByRole("option", { name: "Text", exact: true }).click();
   const save = editor.getByRole("button", {
-    name: "Save workspace",
+    name: "Save",
     exact: true,
   });
   if (await save.isEnabled()) {
@@ -408,16 +409,13 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await createWorkspace(page, "Lab A");
   const addView = editor.getByRole("button", { name: "Add view", exact: true });
   await addView.press("Enter");
-  const addDialog = page.getByRole("dialog", { name: "Add view", exact: true });
-  await addDialog
-    .getByRole("combobox", { name: "Choose a serial port", exact: true })
-    .click();
-  await page
-    .getByRole("option", { name: "Virtual serial", exact: true })
-    .click();
-  await addDialog
-    .getByRole("button", { name: "Add view", exact: true })
-    .click();
+  const ports = page.getByRole("dialog", {
+    name: "Select serial port",
+    exact: true,
+  });
+  await ports
+    .getByRole("button", { name: "Virtual serial", exact: true })
+    .press("Enter");
   await expect(addView).toBeFocused();
   await editor
     .getByRole("textbox", { name: "View name", exact: true })
@@ -435,9 +433,7 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await editor
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Scratch edit to discard");
-  await editor
-    .getByRole("button", { name: "Discard changes", exact: true })
-    .click();
+  await editor.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(
     editor.getByRole("textbox", { name: "View name", exact: true }),
   ).toHaveValue("Sensor");
@@ -535,6 +531,78 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   );
 });
 
+test("workspace recovery keeps the draft until the latest version is explicitly loaded", async ({
+  page,
+}, info) => {
+  const original = { ...defaults.workspace, name: "Saved bench" };
+  await page.setViewportSize({ width: 1120, height: 744 });
+  await seedWorkbenchFixture(page, { language: "en", workspace: original });
+  await page.goto("./#/");
+  const editor = await openWorkspace(page);
+  const name = editor.getByRole("textbox", {
+    name: "Workspace name",
+    exact: true,
+  });
+  await expect(name).toHaveValue("Saved bench");
+  await name.fill("Local edit");
+  const files = editor.getByRole("button", { name: "Files", exact: true });
+  await files.click();
+  const fileMenu = page.getByRole("dialog", { name: "Files", exact: true });
+  await expect(fileMenu).toBeVisible();
+  await expect(
+    fileMenu.getByRole("button", { name: "Review latest version" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.evaluate(
+    async (value) => {
+      const internals: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
+      if (typeof internals !== "object" || internals === null)
+        throw new Error("Missing Native fixture");
+      const invoke: unknown = Reflect.get(internals, "invoke");
+      if (typeof invoke !== "function")
+        throw new Error("Missing Native invoke");
+      await Reflect.apply(invoke, internals, [
+        "host_apply_document_intent",
+        {
+          intent: {
+            kind: "workspaceSave",
+            workspaceId: "default",
+            expectedRevision: "1",
+            params: { value },
+          },
+        },
+      ]);
+    },
+    { ...original, name: "Other edit" },
+  );
+
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  const review = editor.getByRole("button", {
+    name: "Review latest version",
+    exact: true,
+  });
+  await expect(review).toBeEnabled();
+  await expect(name).toHaveValue("Local edit");
+  await review.click();
+  const confirm = page.getByRole("dialog", {
+    name: "Review latest version",
+    exact: true,
+  });
+  await expect(
+    confirm.getByText("Other edit · Revision 2", { exact: true }),
+  ).toBeVisible();
+  await evidence(page, info, "confirm-latest");
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(name).toHaveValue("Local edit");
+  await review.click();
+  await confirm
+    .getByRole("button", { name: "Discard and load", exact: true })
+    .click();
+  await expect(name).toHaveValue("Other edit");
+  await expect(review).toHaveCount(0);
+});
+
 test("deleting a workspace returns to an editable default after its asynchronous read completes", async ({
   page,
 }, info) => {
@@ -556,9 +624,7 @@ test("deleting a workspace returns to an editable default after its asynchronous
   await create
     .getByRole("textbox", { name: "Workspace name", exact: true })
     .fill("Bench to delete");
-  await create
-    .getByRole("button", { name: "Create workspace", exact: true })
-    .click();
+  await create.getByRole("button", { name: "Create", exact: true }).click();
   await expect(
     editor.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Bench to delete");
@@ -642,7 +708,7 @@ test("deleting a workspace returns to an editable default after its asynchronous
   await expect(name).toBeEditable();
   await name.fill("Default workspace edited after delete");
   await expect(
-    editor.getByRole("button", { name: "Save workspace", exact: true }),
+    editor.getByRole("button", { name: "Save", exact: true }),
   ).toBeEnabled();
   await evidence(page, info, "default-editable-after-delete");
 });
@@ -1116,10 +1182,10 @@ test("reopens saved views and starts only the explicitly selected connection or 
   ).toBeVisible();
   const dialog = await openWorkspace(page);
   await dialog
-    .getByRole("button", { name: "Startup options", exact: true })
+    .getByRole("button", { name: "Connect or run", exact: true })
     .click();
   const startup = page.getByRole("dialog", {
-    name: "Startup options",
+    name: "Connect or run",
     exact: true,
   });
   await expect(
@@ -1278,10 +1344,10 @@ test("closing the startup panel leaves its late connection receipt with the Host
   await virtual.click();
   const dialog = await openWorkspace(page);
   await dialog
-    .getByRole("button", { name: "Startup options", exact: true })
+    .getByRole("button", { name: "Connect or run", exact: true })
     .click();
   const startup = page.getByRole("dialog", {
-    name: "Startup options",
+    name: "Connect or run",
     exact: true,
   });
   await evidence(page, info, "workspace-startup-wide");

@@ -44,29 +44,62 @@ type GroupChoices = {
 export function WorkspaceConfigurationExport({
   base,
   disabled,
+  exportWorkspaceFile,
 }: {
   base: WorkspaceDocumentResult;
   disabled: boolean;
+  exportWorkspaceFile?: () => void;
 }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"choose" | "package">();
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={!!mode}
+      onOpenChange={(open) =>
+        setMode(open ? (exportWorkspaceFile ? "choose" : "package") : undefined)
+      }
+    >
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost" disabled={disabled}>
           <Package aria-hidden="true" />
-          {t("workbench.configuration.export")}
+          {t("workbench.tools.export")}
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-[min(26rem,calc(100vw-2rem))] overflow-hidden p-0"
+        aria-label={t("workbench.tools.export")}
+        className={
+          mode === "package"
+            ? "w-[min(26rem,calc(100vw-2rem))] overflow-hidden p-0"
+            : "workbench-detail-popover"
+        }
       >
-        {open && (
+        {mode === "choose" && (
+          <div className="workbench-workspace-action-list">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setMode(undefined);
+                exportWorkspaceFile?.();
+              }}
+            >
+              {t("workbench.tools.exportWorkspaceFile")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setMode("package")}
+            >
+              {t("workbench.configuration.export")}
+            </Button>
+          </div>
+        )}
+        {mode === "package" && (
           <ExportForm
             key={`${base.scope.scopeId}:${base.document.revision}`}
             base={base}
-            onSaved={() => setOpen(false)}
+            onSaved={() => setMode(undefined)}
           />
         )}
       </PopoverContent>
@@ -287,7 +320,12 @@ function ExportForm({
       className="flex max-h-[min(calc(100dvh-3rem),var(--radix-popover-content-available-height))] min-w-0 flex-col"
       aria-busy={action.busy}
     >
-      <h3 id={id} className="shrink-0 px-3 pt-3 text-sm font-medium">
+      <h3
+        id={id}
+        tabIndex={-1}
+        ref={(heading) => heading?.focus({ preventScroll: true })}
+        className="shrink-0 px-3 pt-3 text-sm font-medium"
+      >
         {t("workbench.configuration.export")}
       </h3>
       <div className="grid min-h-0 min-w-0 gap-3 overflow-y-auto p-3">

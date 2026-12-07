@@ -878,6 +878,9 @@
   max-height: min(20rem, var(--radix-popover-content-available-height));
   overflow: auto;
 }
+.workbench-detail-popover.ui-choice-popover {
+  width: max-content;
+}
 .workbench-send-receipt {
   font-size: 0.75rem;
   overflow-wrap: anywhere;
@@ -1497,6 +1500,12 @@
 }
 .workbench-workspace-columns > fieldset > legend > span {
   vertical-align: top;
+}
+.workbench-workspace-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
 }
 .workbench-workspace-view-selector {
   display: flex;

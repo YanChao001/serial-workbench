@@ -66,7 +66,7 @@ function fixture(
   const view = render(
     <I18nContext value={i18n}>
       <Toaster />
-      <WorkspacePicker {...props} />
+      <WorkspacePicker {...props} renderEditor={(saveAs) => saveAs(false)} />
     </I18nContext>,
   );
   return { ...props, view };
@@ -75,7 +75,7 @@ function openWorkspaceActions() {
   fireEvent.click(screen.getByRole("button", { name: "Workspace actions" }));
 }
 async function createForm(label: string, name: string) {
-  openWorkspaceActions();
+  if (label === "New workspace") openWorkspaceActions();
   fireEvent.click(screen.getByRole("button", { name: label }));
   const popover = await screen.findByRole("dialog", { name: label });
   fireEvent.change(
@@ -99,17 +99,10 @@ it("distinguishes workspaces with the same name without renaming their documents
       },
     ],
   });
-  openWorkspaceActions();
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Refresh workspace list" }),
-    ).toBeEnabled(),
-  );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Refresh workspace list" }),
-  );
+  const picker = screen.getByRole("combobox", { name: "Choose workspace" });
+  await waitFor(() => expect(picker).toHaveAttribute("aria-busy", "false"));
+  fireEvent.click(picker);
   await waitFor(() => expect(f.host.listWorkspaces).toHaveBeenCalledTimes(2));
-  fireEvent.click(screen.getByRole("combobox", { name: "Choose workspace" }));
   expect(
     await screen.findByRole("option", { name: "Original (1)" }),
   ).toBeVisible();
@@ -164,9 +157,7 @@ it("keeps the current workspace when deletion negotiation is cancelled or the ar
 it("creates a named empty document at revision zero and selects it only after saving", async () => {
   const f = fixture();
   const form = await createForm("New workspace", "  Bench A  ");
-  fireEvent.click(
-    within(form).getByRole("button", { name: "Create workspace" }),
-  );
+  fireEvent.click(within(form).getByRole("button", { name: "Create" }));
   await waitFor(() => expect(f.onLoaded).toHaveBeenCalledOnce());
   expect(f.host.saveWorkspace).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -189,10 +180,8 @@ it("saves unsaved editor changes as a separate copy without saving or discarding
   const f = fixture({
     value: { ...base.document.value, name: "Unsaved edit" },
   });
-  const form = await createForm("Save workspace as", "Copied bench");
-  fireEvent.click(
-    within(form).getByRole("button", { name: "Save workspace as" }),
-  );
+  const form = await createForm("Save as", "Copied bench");
+  fireEvent.click(within(form).getByRole("button", { name: "Save as" }));
   await waitFor(() => expect(f.onLoaded).toHaveBeenCalledOnce());
   expect(f.host.saveWorkspace).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -207,10 +196,8 @@ it("saves unsaved editor changes as a separate copy without saving or discarding
 it("keeps the original draft when creation fails and does not load a nonexistent workspace", async () => {
   const f = fixture();
   f.host.saveWorkspace.mockRejectedValue({ code: "STORAGE_UNAVAILABLE" });
-  const form = await createForm("Save workspace as", "Failed copy");
-  fireEvent.click(
-    within(form).getByRole("button", { name: "Save workspace as" }),
-  );
+  const form = await createForm("Save as", "Failed copy");
+  fireEvent.click(within(form).getByRole("button", { name: "Save as" }));
   await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
   expect(f.host.loadWorkspace).not.toHaveBeenCalled();
   expect(f.onCopySaved).not.toHaveBeenCalled();
@@ -228,9 +215,7 @@ it("allows the current editor to save during leave negotiation and honors cancel
   );
   const f = fixture({ beforeReplace });
   const form = await createForm("New workspace", "Other bench");
-  fireEvent.click(
-    within(form).getByRole("button", { name: "Create workspace" }),
-  );
+  fireEvent.click(within(form).getByRole("button", { name: "Create" }));
   await waitFor(() => expect(beforeReplace).toHaveBeenCalledOnce());
   expect(f.onBusyChange).not.toHaveBeenCalledWith(true);
   await act(async () => answer(false));
@@ -255,18 +240,14 @@ it("loads subsequent directory pages and refreshes without reading workspace doc
         },
       ],
     });
-  openWorkspaceActions();
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Refresh workspace list" }),
-    ).toBeEnabled(),
-  );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Refresh workspace list" }),
-  );
+  const picker = screen.getByRole("combobox", { name: "Choose workspace" });
+  await waitFor(() => expect(picker).toHaveAttribute("aria-busy", "false"));
+  fireEvent.click(picker);
+  await waitFor(() => expect(picker).toHaveAttribute("aria-busy", "false"));
+  fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
   openWorkspaceActions();
   fireEvent.click(
-    await screen.findByRole("button", { name: "Load more workspaces" }),
+    await screen.findByRole("button", { name: "More workspaces" }),
   );
   await waitFor(() =>
     expect(f.host.listWorkspaces).toHaveBeenCalledWith(

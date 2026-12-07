@@ -15,6 +15,14 @@ import type {
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -115,6 +123,11 @@ export type WorkspaceEditorLabels = {
   panelHeight: string;
   save: string;
   reload: string;
+  reloadDescription?: string;
+  latestSummary?: (name: string, revision: string) => string;
+  archived?: string;
+  confirmReload?: string;
+  cancel?: string;
   discard: string;
   clone: string;
   unavailable: string;
@@ -196,6 +209,7 @@ export type WorkspaceEditorProps = {
     signal?: AbortSignal,
   ) => Promise<void>;
   configurationExport?: boolean;
+  saveAs?: (disabled: boolean) => ReactNode;
   experimentEntry?: {
     label: string;
     ref: RefObject<HTMLButtonElement | null>;
@@ -261,10 +275,15 @@ function WorkspaceEditorDraft({
   onPreviewImport,
   onApplyConfiguration,
   configurationExport,
+  saveAs,
   experimentEntry,
 }: WorkspaceEditorProps) {
   const [original, setOriginal] = useState(base);
-  const [addingDevice, setAddingDevice] = useState("");
+  const [conflicted, setConflicted] = useState(false);
+  const [latestVersion, setLatestVersion] = useState<{
+    result: WorkspaceDocumentResult;
+    draft: WorkspaceDocument;
+  }>();
   const [addViewOpen, setAddViewOpen] = useState(false);
   const addViewButton = useRef<HTMLButtonElement>(null);
   const workspaceNameInput = useRef<HTMLInputElement>(null);
@@ -408,7 +427,13 @@ function WorkspaceEditorDraft({
       return result;
     } catch (reason) {
       if (!controller.signal.aborted) {
-        setError(nativeErrorCode(reason) ?? "OPERATION_FAILED");
+        const nativeCode = nativeErrorCode(reason);
+        const code =
+          nativeCode === "CONFLICT"
+            ? "REVISION_CONFLICT"
+            : (nativeCode ?? "OPERATION_FAILED");
+        setError(code);
+        if (code === "REVISION_CONFLICT") setConflicted(true);
         setEventKey(
           dedupeOperationFailure ? operationFailureEventKey(reason) : undefined,
         );
@@ -433,6 +458,7 @@ function WorkspaceEditorDraft({
       true,
     );
     setOriginal(result);
+    setConflicted(false);
     const unchanged = sameWorkspace(latest.current, snapshot);
     if (unchanged) change(result.document.value);
     setSaved(unchanged);
@@ -440,16 +466,26 @@ function WorkspaceEditorDraft({
     if (!unchanged && signal)
       throw new Error(labels.editedWhileSaving ?? "New changes need saving");
   }
-  async function reload() {
+  function applyLatest(result: WorkspaceDocumentResult) {
+    if (packagePreview) setCandidate(undefined);
+    setOriginal(result);
+    change(result.document.value);
+    setConflicted(false);
+    setLatestVersion(undefined);
+    onAcknowledged?.(result);
+  }
+  async function reviewLatest() {
     if (!onReload) return;
     const snapshot = latest.current;
     const result = await request(onReload);
-    if (packagePreview) setCandidate(undefined);
-    setOriginal(result);
-    if (sameWorkspace(latest.current, snapshot)) {
-      change(result.document.value);
-      onAcknowledged?.(result);
+    if (!sameWorkspace(latest.current, snapshot)) return;
+    if (result.document.value.archived) {
+      setError("WORKSPACE_DELETED");
+      setFailureIndex((value) => value + 1);
+      return;
     }
+    if (dirty) setLatestVersion({ result, draft: snapshot });
+    else applyLatest(result);
   }
   function invalidateImport() {
     importGeneration.current += 1;
@@ -540,6 +576,7 @@ function WorkspaceEditorDraft({
       },
     );
     setOriginal(result);
+    setConflicted(false);
     const unchanged = sameWorkspace(latest.current, snapshot);
     if (unchanged) change(result.document.value);
     const sourceUnchanged = generation === importGeneration.current;
@@ -663,13 +700,7 @@ function WorkspaceEditorDraft({
     );
   };
   const addViewAction = onAddDevice ? (
-    <Popover
-      open={addViewOpen}
-      onOpenChange={(open) => {
-        setAddViewOpen(open);
-        if (!open) setAddingDevice("");
-      }}
-    >
+    <Popover open={addViewOpen} onOpenChange={setAddViewOpen}>
       <PopoverTrigger asChild>
         <Button
           ref={addViewButton}
@@ -682,52 +713,34 @@ function WorkspaceEditorDraft({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align="end"
-        className="workbench-detail-popover"
-        aria-label={labels.addView ?? "Add view"}
+        align={view ? "end" : "start"}
+        className="workbench-detail-popover ui-choice-popover"
+        collisionPadding={8}
+        aria-label={labels.availableDevices ?? "Choose a serial port"}
       >
         {devices.length ? (
-          <>
-            <label className="grid gap-1 text-sm">
-              {labels.availableDevices ?? "Choose a serial port"}
-              <Select
-                value={addingDevice}
-                onValueChange={setAddingDevice}
+          <div className="workbench-workspace-action-list">
+            {devices.map((device) => (
+              <Button
+                key={device.value}
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="wrap-anywhere"
                 disabled={locked}
-              >
-                <SelectTrigger
-                  aria-label={labels.availableDevices ?? "Choose a serial port"}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {devices.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <Button
-              size="sm"
-              disabled={
-                locked || !devices.some((item) => item.value === addingDevice)
-              }
-              onClick={() => {
-                const added = onAddDevice(draft, addingDevice);
-                if (added) {
+                onClick={() => {
+                  const added = onAddDevice(draft, device.value);
+                  if (!added) return;
                   change(added.document);
                   setLocalSelection(added.viewId);
                   onSelectView?.(added.viewId);
                   setAddViewOpen(false);
-                  setAddingDevice("");
-                }
-              }}
-            >
-              {labels.addView ?? "Add view"}
-            </Button>
-          </>
+                }}
+              >
+                {device.label}
+              </Button>
+            ))}
+          </div>
         ) : (
           <p className="text-sm text-muted-foreground">
             {labels.noDevices ?? "No serial ports found"}
@@ -736,6 +749,34 @@ function WorkspaceEditorDraft({
       </PopoverContent>
     </Popover>
   ) : null;
+  const exportWorkspaceFile = onExport
+    ? () => {
+        setFileActionsOpen(false);
+        void request((signal) => onExport(original, signal)).catch(() => {});
+      }
+    : undefined;
+  const errorMessage =
+    error === "REVISION_CONFLICT"
+      ? labels.conflict
+      : error === "WORKSPACE_DELETED"
+        ? (labels.archived ?? labels.failure(error))
+        : error
+          ? labels.failure(error)
+          : "";
+  const reloadAction = conflicted &&
+    onReload &&
+    error !== "WORKSPACE_DELETED" && (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={locked}
+        onClick={() => void reviewLatest().catch(() => {})}
+      >
+        <RotateCw aria-hidden="true" />
+        {labels.reload}
+      </Button>
+    );
+
   return (
     <section
       aria-label={labels.title}
@@ -768,7 +809,13 @@ function WorkspaceEditorDraft({
               <legend id={`${id}-views-label`} className="text-sm font-medium">
                 {labels.viewSettings ?? labels.views ?? labels.viewName}
               </legend>
-              <div className="workbench-workspace-row text-sm">
+              <div
+                className={
+                  view
+                    ? "workbench-workspace-row text-sm"
+                    : "workbench-workspace-empty text-sm"
+                }
+              >
                 <span>
                   {view ? (labels.views ?? labels.viewName) : labels.noView}
                 </span>
@@ -962,11 +1009,23 @@ function WorkspaceEditorDraft({
                       }}
                     />,
                   )}
-                  {choice(
-                    labels.binding,
-                    view.bindingId,
-                    bindingChoices,
-                    (bindingId) => editView({ bindingId }),
+                  {bindingChoices.length > 1 ? (
+                    choice(
+                      labels.binding,
+                      view.bindingId,
+                      bindingChoices,
+                      (bindingId) => editView({ bindingId }),
+                    )
+                  ) : (
+                    <div className="workbench-workspace-row text-sm">
+                      <span>{labels.binding}</span>
+                      <span
+                        className="min-w-0 truncate"
+                        title={bindingChoices[0]?.label}
+                      >
+                        {bindingChoices[0]?.label}
+                      </span>
+                    </div>
                   )}
                 </>
               )}
@@ -1174,20 +1233,10 @@ function WorkspaceEditorDraft({
             module: "workspace",
             level: "error",
             code: error,
-            message: error
-              ? error === "REVISION_CONFLICT"
-                ? labels.conflict
-                : labels.failure(error)
-              : "",
+            message: errorMessage,
           }}
         >
-          {error ? (
-            <span role="alert">
-              {error === "REVISION_CONFLICT"
-                ? labels.conflict
-                : labels.failure(error)}
-            </span>
-          ) : null}
+          {error ? <span role="alert">{errorMessage}</span> : null}
         </WorkbenchNotice>
         {saved && (
           <p role="status" className="sr-only">
@@ -1226,15 +1275,7 @@ function WorkspaceEditorDraft({
               <Undo2 aria-hidden="true" />
               {labels.cancelImport}
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={locked || !onReload}
-              onClick={() => void reload().catch(() => {})}
-            >
-              <RotateCw aria-hidden="true" />
-              {labels.reload}
-            </Button>
+            {reloadAction}
           </>
         ) : (
           <>
@@ -1246,14 +1287,14 @@ function WorkspaceEditorDraft({
                   variant="outline"
                   disabled={locked}
                 >
-                  {labels.fileActions ?? "Files and experiments"}
+                  {labels.fileActions ?? "Files"}
                   <ChevronDown aria-hidden="true" />
                 </Button>
               </PopoverTrigger>
               <PopoverContent
                 align="start"
                 className="workbench-detail-popover"
-                aria-label={labels.fileActions ?? "Files and experiments"}
+                aria-label={labels.fileActions ?? "Files"}
                 onCloseAutoFocus={(event) => {
                   if (importBrowseButton.current) {
                     event.preventDefault();
@@ -1262,19 +1303,6 @@ function WorkspaceEditorDraft({
                 }}
               >
                 <div className="workbench-workspace-action-list">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={locked || !onReload}
-                    onClick={() => {
-                      setFileActionsOpen(false);
-                      void reload().catch(() => {});
-                    }}
-                  >
-                    <RotateCw aria-hidden="true" />
-                    {labels.reload}
-                  </Button>
-                  <hr />
                   <Button
                     size="sm"
                     variant="ghost"
@@ -1291,26 +1319,22 @@ function WorkspaceEditorDraft({
                     <FileDown aria-hidden="true" />
                     {labels.import}
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={locked || !onExport}
-                    onClick={() => {
-                      setFileActionsOpen(false);
-                      if (onExport)
-                        void request((signal) =>
-                          onExport(original, signal),
-                        ).catch(() => {});
-                    }}
-                  >
-                    <FileUp aria-hidden="true" />
-                    {labels.export}
-                  </Button>
-                  {configurationExport && (
+                  {configurationExport ? (
                     <WorkspaceConfigurationExport
                       base={original}
                       disabled={locked}
+                      exportWorkspaceFile={exportWorkspaceFile}
                     />
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={locked || !exportWorkspaceFile}
+                      onClick={exportWorkspaceFile}
+                    >
+                      <FileUp aria-hidden="true" />
+                      {labels.export}
+                    </Button>
                   )}
                   {experimentEntry && (
                     <>
@@ -1332,6 +1356,7 @@ function WorkspaceEditorDraft({
                 </div>
               </PopoverContent>
             </Popover>
+            {reloadAction}
             <div className="workbench-workspace-draft-actions">
               <Button
                 size="sm"
@@ -1342,6 +1367,7 @@ function WorkspaceEditorDraft({
                 <Undo2 aria-hidden="true" />
                 {labels.discard}
               </Button>
+              {saveAs?.(locked)}
               <Button
                 size="sm"
                 disabled={locked || !dirty || !onSave}
@@ -1354,6 +1380,50 @@ function WorkspaceEditorDraft({
           </>
         )}
       </div>
+      <Dialog
+        open={!!latestVersion}
+        onOpenChange={(open) => {
+          if (!open) setLatestVersion(undefined);
+        }}
+      >
+        <DialogContent showCloseButton={false}>
+          <DialogTitle>{labels.reload}</DialogTitle>
+          <DialogDescription>
+            {labels.reloadDescription ??
+              "Loading the latest version replaces your unsaved changes."}
+          </DialogDescription>
+          {latestVersion && labels.latestSummary && (
+            <p className="wrap-anywhere">
+              {labels.latestSummary(
+                latestVersion.result.document.value.name ||
+                  labels.defaultWorkspaceName,
+                latestVersion.result.document.revision,
+              )}
+            </p>
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button size="sm" variant="outline">
+                {labels.cancel ?? "Cancel"}
+              </Button>
+            </DialogClose>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => {
+                if (
+                  latestVersion &&
+                  sameWorkspace(latest.current, latestVersion.draft)
+                )
+                  applyLatest(latestVersion.result);
+                else setLatestVersion(undefined);
+              }}
+            >
+              {labels.confirmReload ?? "Discard and load"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

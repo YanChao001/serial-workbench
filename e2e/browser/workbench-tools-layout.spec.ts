@@ -178,20 +178,15 @@ test("connected tabs can be edited and saved as a workspace directly without a s
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Controller");
   await editor.getByLabel("Baud rate", { exact: true }).fill("57600");
-  await editor.getByRole("button", { name: "Workspace actions" }).click();
-  await page
-    .getByRole("button", { name: "Save workspace as", exact: true })
-    .click();
+  await editor.getByRole("button", { name: "Save as", exact: true }).click();
   const copy = page.getByRole("dialog", {
-    name: "Save workspace as",
+    name: "Save as",
     exact: true,
   });
   await copy
     .getByRole("textbox", { name: "Workspace name" })
     .fill("Daily bench");
-  await copy
-    .getByRole("button", { name: "Save workspace as", exact: true })
-    .click();
+  await copy.getByRole("button", { name: "Save as", exact: true }).click();
   await expect(
     editor.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Daily bench");
@@ -216,11 +211,9 @@ test("connected tabs can be edited and saved as a workspace directly without a s
   await openTool(page, "Workspace");
   await editor.getByRole("button", { name: "View actions" }).click();
   await page.getByRole("menuitem", { name: "Copy view", exact: true }).click();
-  await editor
-    .getByRole("button", { name: "Save workspace", exact: true })
-    .click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
-    editor.getByRole("button", { name: "Save workspace", exact: true }),
+    editor.getByRole("button", { name: "Save", exact: true }),
   ).toBeDisabled();
   await editor.press("Escape");
   await expect(editor).toBeHidden();
@@ -249,21 +242,15 @@ test("a new workspace can configure and distinguish serial views without connect
   await create
     .getByRole("textbox", { name: "工作区名称", exact: true })
     .fill("设备方案");
-  await create.getByRole("button", { name: "创建工作区", exact: true }).click();
+  await create.getByRole("button", { name: "创建", exact: true }).click();
   await expect(
     editor.getByRole("textbox", { name: "工作区名称", exact: true }),
   ).toHaveValue("设备方案");
   const addView = editor.getByRole("button", { name: "添加视图", exact: true });
   await addView.click();
-  const addDialog = page.getByRole("dialog", { name: "添加视图", exact: true });
-  await addDialog
-    .getByRole("combobox", { name: "选择串口", exact: true })
-    .click();
-  await page
-    .getByRole("option", { name: "Virtual serial", exact: true })
-    .click();
-  await addDialog
-    .getByRole("button", { name: "添加视图", exact: true })
+  const ports = page.getByRole("dialog", { name: "选择串口", exact: true });
+  await ports
+    .getByRole("button", { name: "Virtual serial", exact: true })
     .click();
   await expect(
     editor.getByRole("textbox", { name: "视图名称", exact: true }),
@@ -318,7 +305,7 @@ test("a new workspace can configure and distinguish serial views without connect
     .getByRole("menuitem", { name: "移除视图", exact: true })
     .press("Enter");
   await expect(addView).toBeFocused();
-  await editor.getByRole("button", { name: "放弃改动", exact: true }).click();
+  await editor.getByRole("button", { name: "放弃", exact: true }).click();
   await expect(editor.getByRole("textbox", { name: "视图名称" })).toHaveValue(
     "Virtual serial",
   );
@@ -336,21 +323,16 @@ test("workspace management creates independent copies and keeps its saved direct
   await dialog
     .getByRole("textbox", { name: "Workspace name", exact: true })
     .fill("Unsaved original edit");
-  await dialog.getByRole("button", { name: "Workspace actions" }).click();
-  await page
-    .getByRole("button", { name: "Save workspace as", exact: true })
-    .click();
+  await dialog.getByRole("button", { name: "Save as", exact: true }).click();
   const copy = page.getByRole("dialog", {
-    name: "Save workspace as",
+    name: "Save as",
     exact: true,
   });
   await copy
     .getByRole("textbox", { name: "Workspace name" })
     .fill("Copied bench");
   await copy.screenshot({ path: info.outputPath("workspace-save-as.png") });
-  await copy
-    .getByRole("button", { name: "Save workspace as", exact: true })
-    .click();
+  await copy.getByRole("button", { name: "Save as", exact: true }).click();
   await expect(
     dialog.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Copied bench");
@@ -374,9 +356,7 @@ test("workspace management creates independent copies and keeps its saved direct
   await create
     .getByRole("textbox", { name: "Workspace name" })
     .fill("Blank bench");
-  await create
-    .getByRole("button", { name: "Create workspace", exact: true })
-    .click();
+  await create.getByRole("button", { name: "Create", exact: true }).click();
   await expect(
     dialog.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Blank bench");
@@ -477,8 +457,8 @@ test("workspace selection restores its display modes and uses its connection pre
     dialog.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Bench B");
   await expect(
-    dialog.getByRole("combobox", { name: "Device binding", exact: true }),
-  ).toHaveText("Virtual serial · 57600");
+    dialog.getByText("Virtual serial · 57600", { exact: true }),
+  ).toBeVisible();
   await dialog.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(
@@ -581,6 +561,12 @@ for (const sample of [
         })
         .locator("svg"),
     ).toHaveCount(2);
+    await expect(
+      dialog.getByRole("combobox", {
+        name: t("workbench.tools.binding"),
+        exact: true,
+      }),
+    ).toHaveCount(0);
     const picker = dialog.getByRole("combobox", {
       name: t("workbench.tools.chooseWorkspace"),
       exact: true,
@@ -725,7 +711,7 @@ for (const sample of [
       expect(group.gap).toBeGreaterThanOrEqual(0);
       expect(Math.abs(group.rightInset)).toBeLessThanOrEqual(1);
     }
-    expect(geometry.actions).toHaveLength(3);
+    expect(geometry.actions).toHaveLength(4);
     expect(
       Math.max(...geometry.actions) - Math.min(...geometry.actions),
     ).toBeLessThan(1);
@@ -998,13 +984,8 @@ for (const sample of [
       name: t("workbench.startup.title"),
       exact: true,
     });
-    const nameBeforeStartup = await workspaceName.boundingBox();
-    await startup.press("Enter");
-    await expect(startup).toHaveAttribute("aria-expanded", "true");
+    await expect(startup).toHaveCount(0);
     expect(await dialog.boundingBox()).toEqual(workspaceFrame);
-    expect(await workspaceName.boundingBox()).toEqual(nameBeforeStartup);
-    await page.keyboard.press("Escape");
-    await expect(startup).toBeFocused();
     const files = dialog.getByRole("button", {
       name: t("workbench.tools.workspaceFileActions"),
       exact: true,

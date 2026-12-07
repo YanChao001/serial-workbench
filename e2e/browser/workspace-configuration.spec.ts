@@ -181,9 +181,13 @@ test("exports a selected command and previews a configuration package before app
   );
 
   const files = workspace.getByRole("button", {
-    name: "Files and experiments",
+    name: "Files",
   });
   await files.click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Workspace file", exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Export configuration package" })
     .click();
@@ -233,7 +237,7 @@ test("exports a selected command and previews a configuration package before app
 
   await page.setViewportSize({ width: 1240, height: 800 });
   await expect(
-    page.getByRole("button", { name: "Export configuration package" }),
+    page.getByRole("button", { name: "Export", exact: true }),
   ).toBeFocused();
   await page.getByRole("button", { name: "Import configuration" }).click();
   await expect(
@@ -257,7 +261,7 @@ test("exports a selected command and previews a configuration package before app
     path: info.outputPath("wide-configuration-preview.png"),
   });
 
-  await workspace.getByRole("button", { name: "Apply import" }).click();
+  await workspace.getByRole("button", { name: "Apply" }).click();
   await expect(
     workspace.getByRole("button", { name: "Preview import" }),
   ).toBeVisible();
@@ -268,7 +272,7 @@ test("exports a selected command and previews a configuration package before app
   await expect(
     workspace.getByText("Workspace revision 1 · Command library revision 8"),
   ).toBeVisible();
-  await workspace.getByRole("button", { name: "Apply import" }).click();
+  await workspace.getByRole("button", { name: "Apply" }).click();
   await expect(
     workspace.getByRole("textbox", { name: "Workspace name" }),
   ).toHaveValue("Imported bench");

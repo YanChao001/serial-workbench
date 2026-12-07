@@ -807,8 +807,9 @@ export function createHostWorkspace(
   async function loadWorkspace(
     workspaceId: string,
     signal?: AbortSignal,
-    options?: { deferProjections?: boolean },
+    options?: { deferProjections?: boolean; select?: boolean },
   ): Promise<WorkspaceDocumentResult> {
+    if (options?.select === false) return readWorkspace(workspaceId, signal);
     const selection = ++workspaceSelection;
     const result = await readWorkspace(workspaceId, signal);
     const selected =

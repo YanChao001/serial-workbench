@@ -55,10 +55,45 @@ type StartupProps = {
   connections: NonNullable<WorkbenchToolContext["startupConnections"]>;
 };
 
-export function WorkspaceStartup(props: StartupProps) {
+type StartupPlanState = { plan: WorkspaceStartupPlan } | { error: string };
+
+export function WorkspaceStartup({ base, host, connections }: StartupProps) {
   const { t } = useI18n();
   const id = useId();
   const [open, setOpen] = useState(false);
+  const [read, setRead] = useState<StartupPlanState>();
+  const [refresh, setRefresh] = useState(0);
+  const readPlan = host.readWorkspaceStartupPlan;
+  const usable = host.state.status === "ready";
+  useEffect(() => {
+    if (!readPlan || !usable) return;
+    const controller = new AbortController();
+    void readPlan(base, controller.signal).then(
+      (plan) => {
+        if (!controller.signal.aborted) setRead({ plan });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted)
+          setRead({ error: nativeErrorText(error, t) });
+      },
+    );
+    return () => controller.abort();
+  }, [base, readPlan, refresh, t, usable]);
+  const canConnect =
+    usable &&
+    !host.state.devicesStale &&
+    base.document.value.views.some((view) => {
+      const binding = base.document.value.bindings.find(
+        (entry) => entry.bindingId === view.bindingId,
+      );
+      return (
+        !connections.sessions.has(view.id) &&
+        resolveViewDevice(binding, host.state.devices, false, view.name)
+      );
+    });
+  const hasScriptEntries =
+    read && ("error" in read || read.plan.scripts.length > 0);
+  if (!open && !canConnect && !hasScriptEntries) return null;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -76,7 +111,19 @@ export function WorkspaceStartup(props: StartupProps) {
         aria-label={t("workbench.startup.title")}
         className="workbench-workspace-startup workbench-detail-popover @container/workspace-startup"
       >
-        {open && <StartupContents id={id} {...props} />}
+        {open && (
+          <StartupContents
+            id={id}
+            base={base}
+            host={host}
+            connections={connections}
+            read={read}
+            retry={() => {
+              setRead(undefined);
+              setRefresh((value) => value + 1);
+            }}
+          />
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -91,32 +138,18 @@ function StartupContents({
   host,
   base,
   connections,
-}: StartupProps & { id: string }) {
+  read,
+  retry,
+}: StartupProps & { id: string; read?: StartupPlanState; retry: () => void }) {
   const { t } = useI18n();
-  const [read, setRead] = useState<
-    { plan: WorkspaceStartupPlan } | { error: string }
-  >();
-  const [refresh, setRefresh] = useState(0);
   const [selectedScript, setSelectedScript] = useState<string>();
-  const readPlan = host.readWorkspaceStartupPlan;
-  useEffect(() => {
-    if (!readPlan) return;
-    const controller = new AbortController();
-    void readPlan(base, controller.signal).then(
-      (plan) => {
-        if (!controller.signal.aborted) setRead({ plan });
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted)
-          setRead({ error: nativeErrorText(error, t) });
-      },
-    );
-    return () => controller.abort();
-  }, [base, readPlan, refresh, t]);
   const bindings = new Map(
     base.document.value.bindings.map((binding) => [binding.bindingId, binding]),
   );
   const scripts = read && "plan" in read ? read.plan.scripts : [];
+  const showScripts =
+    host.readWorkspaceStartupPlan &&
+    (!read || "error" in read || scripts.length > 0);
   const matched = scripts.find(
     ({ reference, status }) =>
       status === "matched" && scriptKey(reference) === selectedScript,
@@ -197,7 +230,7 @@ function StartupContents({
           </ul>
         )}
       </section>
-      {readPlan && (
+      {showScripts && (
         <section
           className="grid min-w-0 gap-2"
           aria-labelledby={id + "-scripts"}
@@ -213,19 +246,11 @@ function StartupContents({
                 size="sm"
                 variant="outline"
                 className="justify-self-start"
-                onClick={() => {
-                  setRead(undefined);
-                  setRefresh((value) => value + 1);
-                }}
+                onClick={retry}
               >
                 {t("workbench.startup.retry")}
               </Button>
             </div>
-          )}
-          {read && "plan" in read && scripts.length === 0 && (
-            <p className="text-muted-foreground">
-              {t("workbench.startup.noScripts")}
-            </p>
           )}
           {scripts.length > 0 && (
             <ul className="grid gap-2">

@@ -193,14 +193,10 @@ test("workspace baud presets align with the field in a wide wallpaper window", a
   await page.goto("./#/");
   const dialog = await openTool(page, zhCN["workbench.tools.workspace"]);
   await dialog.getByRole("button", { name: "添加视图", exact: true }).click();
-  const addView = page.getByRole("dialog", { name: "添加视图", exact: true });
-  await addView
-    .getByRole("combobox", { name: "选择串口", exact: true })
+  const ports = page.getByRole("dialog", { name: "选择串口", exact: true });
+  await ports
+    .getByRole("button", { name: "Virtual serial", exact: true })
     .click();
-  await page
-    .getByRole("option", { name: "Virtual serial", exact: true })
-    .click();
-  await addView.getByRole("button", { name: "添加视图", exact: true }).click();
   const baud = dialog.getByRole("combobox", {
     name: zhCN["workbench.tools.baudRate"],
     exact: true,

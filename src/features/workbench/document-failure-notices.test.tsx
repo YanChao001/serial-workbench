@@ -102,6 +102,9 @@ it("shares a verified workspace-save failure with the permanent observer while l
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: editorLabels.save })),
   );
+  fireEvent.click(
+    screen.getByRole("button", { name: editorLabels.fileActions }),
+  );
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: editorLabels.export })),
   );

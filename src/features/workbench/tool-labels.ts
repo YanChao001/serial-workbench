@@ -210,6 +210,12 @@ export function workbenchToolLabels(t: Translate) {
     panelHeight: t("workbench.tools.panelHeight"),
     save: t("workbench.tools.save"),
     reload: t("workbench.tools.reload"),
+    reloadDescription: t("workbench.tools.reloadDescription"),
+    latestSummary: (name, revision) =>
+      t("workbench.tools.latestSummary", { name, revision }),
+    archived: t("workbench.tools.workspaceArchived"),
+    confirmReload: t("workbench.tools.confirmReload"),
+    cancel: t("common.cancel"),
     discard: t("workbench.tools.discard"),
     clone: t("workbench.tools.clone"),
     unavailable: t("workbench.tools.unavailable"),
