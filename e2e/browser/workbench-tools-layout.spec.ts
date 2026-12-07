@@ -804,16 +804,33 @@ for (const sample of [
     await page.keyboard.press("Escape");
     await expect(icon).toContainText("☆");
     await icon.click();
-    const chip = page.getByRole("button", {
-      name: t("workbench.tools.iconCpu"),
+    const options = iconPicker.getByRole("group", {
+      name: t("workbench.tools.icon"),
       exact: true,
     });
-    const iconSvg = await chip.locator("svg").innerHTML();
+    await expect(options.getByRole("button")).toHaveCount(18);
+    await expect(options).toHaveText("");
+    await expect(
+      options.getByRole("button", { name: t("workbench.tools.iconCpu") }),
+    ).toBeVisible();
+    const usb = options.getByRole("button", {
+      name: t("workbench.tools.iconUsb"),
+      exact: true,
+    });
+    const iconSvg = await usb.locator("svg").innerHTML();
     await page.screenshot({
       path: info.outputPath("workspace-icons.png"),
       animations: "disabled",
     });
-    await chip.click();
+    if (sample.width === 1400) {
+      await usb.hover();
+      await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(
+        t("workbench.tools.iconUsb"),
+      );
+    }
+    await usb.press("Enter");
+    await expect(iconPicker).toBeHidden();
+    await expect(icon).toBeFocused();
     await dialog
       .getByRole("button", { name: t("workbench.tools.save"), exact: true })
       .click();
@@ -823,7 +840,7 @@ for (const sample of [
           () => window.workbenchFixture.workspaceWrites.at(-1)?.views[0],
         ),
       )
-      .toMatchObject({ icon: "cpu", pinned: false, color: selectedColor });
+      .toMatchObject({ icon: "icon:usb", pinned: false, color: selectedColor });
     await dialog.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(
