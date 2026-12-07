@@ -284,30 +284,32 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(
     dialog.getByRole("region", { name: en["workbench.framing.results"] }),
   ).toContainText("00 00 7F FF");
-  await dialog.getByRole("textbox", { name: "Field definition" }).fill(
-    JSON.stringify({
-      version: "1",
-      byteLength: width,
-      fields: [
-        {
-          id: "voltage",
-          kind: "integer",
-          byteOffset: 0,
-          width: 2,
-          order: "big",
-          unit: "V",
-        },
-        {
-          id: "current",
-          kind: "integer",
-          byteOffset: 2,
-          width: 2,
-          order: "big",
-          unit: "mA",
-        },
-      ],
-    }),
-  );
+  const definition = JSON.stringify({
+    version: "1",
+    byteLength: width,
+    fields: [
+      {
+        id: "voltage",
+        kind: "integer",
+        byteOffset: 0,
+        width: 2,
+        order: "big",
+        unit: "V",
+      },
+      {
+        id: "current",
+        kind: "integer",
+        byteOffset: 2,
+        width: 2,
+        order: "big",
+        unit: "mA",
+      },
+    ],
+  });
+  const definitionInput = dialog.getByRole("textbox", {
+    name: "Field definition",
+  });
+  await definitionInput.fill(definition);
   await dialog.getByText("Live field chart", { exact: true }).click();
   const chart = dialog
     .locator("details")
@@ -433,16 +435,95 @@ test("live field chart rolls two million-point channels under an independent Raw
     path: info.outputPath("live-million-field-chart-narrow.png"),
   });
 
+  const reveal = chart.getByRole("button", {
+    name: en["workbench.fieldChart.showReceiveBytes"],
+  });
+  await reveal.click();
+  await expect(
+    page.getByText(en["workbench.fieldChart.receiveUnavailable"], {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(dialog).toBeVisible();
+
+  // 只补工作台读者的第二块，让曲线滚动窗口中的旧点有可定位的原字节。
+  expect(
+    await page.evaluate((event) => {
+      const host = window.workbenchFixture;
+      return host.emitRaw(
+        [{ kind: "source", event }],
+        event.sessionId,
+        host.rawSubscriptions[0],
+      );
+    }, events[1]!),
+  ).toBe(1);
+  const windowStart = chart.getByRole("spinbutton", {
+    name: en["workbench.fieldChart.liveWindowStart"],
+  });
+  await windowStart.fill(String(tail + 1));
+  await expect(cursor).toHaveAttribute("min", String(tail));
+  await cursor.press("Home");
+  await expect(cursor).toHaveValue(String(tail));
+  await reveal.click();
+  const discard = page.getByRole("button", {
+    name: "Discard and continue",
+    exact: true,
+  });
+  await expect(discard).toBeVisible();
   await page.evaluate(() => {
     Reflect.get(window, "liveChartRaw").revoke();
   });
-  await expect(countText).toHaveText(
+  await expect(chart.locator('[role="status"]')).toHaveText(
     "Live sampling stopped. Check source access.",
   );
-  await expect(chart.getByRole("img")).toHaveCount(0);
+  await expect(chart.locator('svg[role="img"]')).toHaveCount(0);
+  await expect(
+    chart.getByText(en["workbench.fieldChart.showReceiveBytes"], {
+      exact: true,
+    }),
+  ).toHaveCount(0);
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
     )
     .toBe(1);
+  await discard.click();
+  await expect(dialog).toBeVisible();
+  const selected = page.getByLabel(en["workbench.fieldChart.receiveBytes"]);
+  await expect(selected).toHaveCount(0);
+
+  // 第二次启动只从 Host 读回最初两块。选中第 2 帧，原字节跨两个接收事件。
+  await definitionInput.fill(definition);
+  await chart.getByText("Live field chart", { exact: true }).click();
+  await chart
+    .getByRole("button", { name: "Start sampling", exact: true })
+    .click();
+  await expect(cursor).toBeEnabled();
+  await chart
+    .getByRole("button", { name: "Pause chart follow", exact: true })
+    .click();
+  await windowStart.fill("1");
+  await expect(cursor).toHaveAttribute("min", "0");
+  await cursor.press("Home");
+  await expect(cursor).toHaveValue("0");
+  await cursor.press("ArrowRight");
+  await expect(cursor).toHaveValue("1");
+  await expect(
+    chart.getByText("Events [3, 5) · Bytes [4, 8)", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    chart.locator("figcaption", { hasText: "voltage" }).getByText("1", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    chart.locator("figcaption", { hasText: "current" }).getByText("32,766", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await reveal.click();
+  await discard.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(selected).toContainText("[4, 8)");
+  await expect(selected.locator("code")).toHaveText("00 01 7F FE");
 });

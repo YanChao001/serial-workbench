@@ -1,6 +1,10 @@
 import type { StreamItem, Target } from "@serial-workbench/contracts";
 import { expect, test } from "vitest";
-import { beginLiveFieldSource } from "./live-field-source";
+import { streamSourceKey } from "@/lib/stream-source";
+import {
+  beginLiveFieldSource,
+  selectRetainedLiveFrame,
+} from "./live-field-source";
 
 const target: Target = {
   hostId: "host",
@@ -55,6 +59,58 @@ const anchor = {
   eventStart: "10",
   eventEnd: "11",
 };
+
+test("a live chart frame resolves only within its retained source, revision and clock", () => {
+  const second = rx(11, 5, [2, 2]);
+  const source = {
+    key: streamSourceKey(start.event),
+    revision: start.event.configurationRevision,
+    clock: start.event.time.clockId,
+  };
+  const frame = {
+    eventStart: "10",
+    eventEnd: "12",
+    byteStart: byte(4),
+    byteEnd: byte(7),
+  };
+  const gap: StreamItem = {
+    kind: "reader_gap",
+    gap: {
+      hostId: target.hostId,
+      instanceEpoch: start.event.instanceEpoch,
+      sessionId: target.id,
+      sessionEpoch: "3",
+      reason: "reader_overflow",
+      missingEventRange: { start: "11", end: "12" },
+    },
+  };
+  const selection = selectRetainedLiveFrame([start, second], source, frame);
+  expect(selection).toMatchObject({
+    hex: "00 02 02",
+    range: {
+      start: { offset: origin + 4n },
+      end: { offset: origin + 7n },
+    },
+  });
+  expect(selectRetainedLiveFrame([second], source, frame)).toBeUndefined();
+  expect(
+    selectRetainedLiveFrame([start, gap, second], source, frame),
+  ).toBeUndefined();
+  expect(
+    selectRetainedLiveFrame(
+      [start, second],
+      { ...source, revision: "5" },
+      frame,
+    ),
+  ).toBeUndefined();
+  expect(
+    selectRetainedLiveFrame(
+      [start, second],
+      { ...source, clock: "other" },
+      frame,
+    ),
+  ).toBeUndefined();
+});
 
 test("live fields continue a verified anchor in the same RX event and across the next one", () => {
   const live = beginLiveFieldSource([start], target, anchor);

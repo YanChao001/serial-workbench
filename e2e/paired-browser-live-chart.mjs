@@ -17,6 +17,7 @@ const format = new Intl.NumberFormat("en-US");
 const viewport = { width: 1240, height: 760 };
 const fields = ["voltage", "current", "temperature", "position"];
 const freezeTerminal = process.env.SWB_LIVE_CHART_FREEZE_TERMINAL === "1";
+const verifySourceLink = process.env.SWB_LIVE_CHART_VERIFY_SOURCE === "1";
 
 async function receive(kind) {
   const next = await messages.next();
@@ -509,7 +510,31 @@ try {
 
   stage = "release sampling and write the benchmark receipt";
   await receive("finish");
-  await chart.getByRole("button", { name: "Stop sampling" }).click();
+  let revealedSource;
+  if (verifySourceLink) {
+    stage = "locate the selected live chart frame in receive history";
+    const bytes = Buffer.alloc(fixture.width);
+    values.forEach((value, column) => bytes.writeUInt16BE(value, column * 2));
+    const hex = [...bytes]
+      .map((byte) => byte.toString(16).toUpperCase().padStart(2, "0"))
+      .join(" ");
+    await chart
+      .getByRole("button", { name: "Show bytes in receive view" })
+      .click();
+    await page
+      .getByRole("button", { name: "Discard and continue", exact: true })
+      .click();
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    const selected = page.getByLabel("Selected source bytes", { exact: true });
+    await expect(selected).toContainText(
+      `[${finalSource.start}, ${finalSource.end})`,
+    );
+    await expect(selected.locator("code")).toHaveText(hex);
+    await page.screenshot({ path: join(output, "live-chart-source.png") });
+    revealedSource = { ...finalSource, hex };
+  } else {
+    await chart.getByRole("button", { name: "Stop sampling" }).click();
+  }
   await expect(chart.getByText(finalText, { exact: true })).toHaveCount(0);
   await expect(chart.getByRole("img")).toHaveCount(0);
   sample();
@@ -535,6 +560,7 @@ try {
         values,
         initialSource,
         finalSource,
+        revealedSource,
         timing,
         rss,
       },

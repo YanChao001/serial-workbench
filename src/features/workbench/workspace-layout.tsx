@@ -121,7 +121,10 @@ import {
 import { CONFIG_FIELDS } from "./serial-configuration";
 import { StreamView, type StreamViewProps } from "./stream-view";
 import type { StreamBookmark } from "./stream-location";
-import type { ChartSourceSelection } from "./stream-chart-selection";
+import type {
+  ChartSourceReveal,
+  ChartSourceSelection,
+} from "./stream-chart-selection";
 import { ansiPasteParams } from "./ansi-paste";
 import { receiveEncodingFor } from "@/lib/text-encoding";
 import { streamSourceKey } from "@/lib/stream-source";
@@ -392,7 +395,7 @@ export type WorkbenchToolContext = {
   openError?: WorkbenchFailure;
   onInspectBytes?: () => void;
   chartSelection?: ChartSourceSelection;
-  onRevealChartSource?: (source: ChartSourceSelection) => void;
+  onRevealChartSource?: ChartSourceReveal;
 };
 type WorkbenchActionFailure = Omit<WorkbenchFailure, "message"> & {
   rfc2217?: Rfc2217OpenDiagnostic;
@@ -2685,6 +2688,8 @@ export function WorkspaceLayout({
     session?.sessionEpoch,
     host.connection?.generation,
   ]);
+  const activeChartScope = useRef(chartScope);
+  activeChartScope.current = chartScope;
   const currentChartLink =
     chartLink?.scope === chartScope ? chartLink : undefined;
   const panelHeight = savedWorkspace?.layout.panelHeight;
@@ -3890,9 +3895,14 @@ export function WorkspaceLayout({
                       ])
                     : undefined,
                 chartSelection: currentChartLink?.selection,
-                onRevealChartSource: (source) =>
+                onRevealChartSource: (source, stillCurrent) =>
                   void beforeReplace().then((allowed) => {
-                    if (!allowed) return;
+                    if (
+                      !allowed ||
+                      activeChartScope.current !== chartScope ||
+                      stillCurrent?.() === false
+                    )
+                      return;
                     setChartLink({ scope: chartScope, reveal: source });
                     setDialog(null);
                   }),

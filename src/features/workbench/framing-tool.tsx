@@ -34,7 +34,10 @@ import { ProtocolFieldsTool } from "./protocol-fields-tool";
 import { fixedFramingRules } from "./live-fixed-framing";
 import type { FramingInspection } from "./framing-anomalies-model";
 import { WorkbenchNotice } from "./workbench-notice";
-import type { ChartSourceSelection } from "./stream-chart-selection";
+import type {
+  ChartSourceReveal,
+  ChartSourceSelection,
+} from "./stream-chart-selection";
 import type { HostConnection } from "@/lib/host-client";
 import type { ProtocolLearningAccess } from "./protocol-learning-model";
 
@@ -77,7 +80,7 @@ export function FramingTool({
   modbusSlave?: ModbusSlaveAccess;
   learningAccess?: ProtocolLearningAccess;
   sourceSelection?: ChartSourceSelection;
-  onRevealSource?: (source: ChartSourceSelection) => void;
+  onRevealSource?: ChartSourceReveal;
 }) {
   const { t } = useI18n();
   const id = useId();

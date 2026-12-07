@@ -17,6 +17,45 @@ import {
 const maxEvents = 1024;
 const maxFrameBytes = 4096;
 
+export type LiveFrameSource = { key: string; revision: string; clock: string };
+
+export function selectRetainedLiveFrame(
+  items: readonly StreamItem[],
+  source: LiveFrameSource,
+  frame: Pick<
+    FramingFrame,
+    "byteStart" | "byteEnd" | "eventStart" | "eventEnd"
+  >,
+): ChartSourceSelection | undefined {
+  const first = parseU64(frame.eventStart);
+  const after = parseU64(frame.eventEnd);
+  const start = parseU64(frame.byteStart);
+  const end = parseU64(frame.byteEnd);
+  if (
+    first === undefined ||
+    after === undefined ||
+    after <= first ||
+    start === undefined ||
+    end === undefined
+  )
+    return;
+  const range = {
+    start: {
+      source: JSON.stringify([source.key, String(first)]),
+      offset: start,
+      ascii: false,
+    },
+    end: {
+      source: JSON.stringify([source.key, String(after - 1n)]),
+      offset: end,
+      ascii: false,
+    },
+    backwards: false,
+  };
+  const retained = retainedChartSelection(items, range, source);
+  if (retained) return { range, hex: retained.hex };
+}
+
 type Snapshot =
   | { kind: "frame"; frame: FramingFrame; pending: number }
   | { kind: "source_changed" };
@@ -80,13 +119,8 @@ export function beginLiveFieldSource(
 ) {
   const verified = verifyLiveFieldAnchor(items, target, anchor);
   if (!verified || (framing && framing.width !== verified.width)) return;
-  const {
-    after,
-    byteEnd,
-    width,
-    last,
-    source: { key, revision, clock },
-  } = verified;
+  const { after, byteEnd, width, last, source } = verified;
+  const { key, revision, clock } = source;
 
   let sequence = after - 1n;
   let nextByte = byteEnd;
@@ -234,24 +268,8 @@ export function beginLiveFieldSource(
       displayed: FramingFrame,
     ): ChartSourceSelection | undefined {
       if (snapshot.kind === "source_changed") return;
-      const range = {
-        start: {
-          source: JSON.stringify([key, displayed.eventStart]),
-          offset: BigInt(displayed.byteStart),
-          ascii: false,
-        },
-        end: {
-          source: JSON.stringify([
-            key,
-            String(BigInt(displayed.eventEnd) - 1n),
-          ]),
-          offset: BigInt(displayed.byteEnd),
-          ascii: false,
-        },
-        backwards: false,
-      };
-      const retained = retainedChartSelection(received, range);
-      if (retained?.hex === displayed.hex) return { range, hex: displayed.hex };
+      const selection = selectRetainedLiveFrame(received, source, displayed);
+      if (selection?.hex === displayed.hex) return selection;
     },
     update(received: readonly StreamItem[]): Snapshot {
       if (snapshot.kind === "source_changed") return snapshot;

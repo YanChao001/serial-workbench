@@ -27,7 +27,10 @@ import { ReplayRangeChart } from "./replay-range-chart";
 import type { ReplayChartAccess } from "./replay-range-chart-reader";
 import { BusLoad } from "./bus-load";
 import { isChartField } from "./field-chart-model";
-import type { ChartSourceSelection } from "./stream-chart-selection";
+import type {
+  ChartSourceReveal,
+  ChartSourceSelection,
+} from "./stream-chart-selection";
 import { FramingAnomaliesTool } from "./framing-anomalies-tool";
 import {
   DefinitionFileError,
@@ -100,7 +103,7 @@ export default function ProtocolFieldPreview({
     width: number;
   };
   sourceSelection?: ChartSourceSelection;
-  onRevealSource?: (source: ChartSourceSelection) => void;
+  onRevealSource?: ChartSourceReveal;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -506,6 +509,7 @@ export default function ProtocolFieldPreview({
             connection={liveFields.connection}
             definition={definition}
             format={format}
+            onRevealSource={onRevealSource}
           />
         )}
       {construction ? (

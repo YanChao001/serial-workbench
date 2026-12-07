@@ -6,6 +6,10 @@ import type { StreamHexSelection } from "./stream-hex-selection";
 import { sliceRawBytes } from "./stream-model";
 
 export type ChartSourceSelection = { range: StreamHexSelection; hex: string };
+export type ChartSourceReveal = (
+  selection: ChartSourceSelection,
+  stillCurrent?: () => boolean,
+) => void;
 
 export function streamHexEventSource(event: RawEvent) {
   return JSON.stringify([streamSourceKey(event), event.eventSeq]);
@@ -93,6 +97,7 @@ function matchesRx(
 export function retainedChartSelection(
   items: readonly StreamItem[],
   range: StreamHexSelection,
+  expected?: { revision: string; clock: string },
 ) {
   const length = range.end.offset - range.start.offset;
   if (length < 1n || length > 4096n) return;
@@ -103,6 +108,8 @@ export function retainedChartSelection(
   const identity = streamSourceKey(head.event);
   const revision = head.event.configurationRevision;
   const clock = head.event.time.clockId;
+  if (expected && (expected.revision !== revision || expected.clock !== clock))
+    return;
   const bytes = new Uint8Array(Number(length));
   let offset = range.start.offset;
   let previous: bigint | undefined;

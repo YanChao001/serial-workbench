@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
 import { parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,7 +14,11 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import type { LiveFieldInput } from "./live-field-table";
-import { verifyLiveFieldAnchor } from "./live-field-source";
+import {
+  selectRetainedLiveFrame,
+  verifyLiveFieldAnchor,
+  type LiveFrameSource,
+} from "./live-field-source";
 import { isChartField } from "./field-chart-model";
 import {
   liveChartChannelLimit,
@@ -22,6 +27,7 @@ import {
   type LiveChartView,
 } from "./live-field-chart-model";
 import { readLiveChart } from "./live-field-chart-reader";
+import type { ChartSourceReveal } from "./stream-chart-selection";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 
 export function LiveFieldChart({
@@ -29,11 +35,13 @@ export function LiveFieldChart({
   connection,
   definition,
   format,
+  onRevealSource,
 }: {
   source: LiveFieldInput;
   connection: HostConnection;
   definition: string;
   format: FieldDefinitionFormat;
+  onRevealSource?: ChartSourceReveal;
 }) {
   const { t, language } = useI18n();
   const id = useId();
@@ -56,9 +64,16 @@ export function LiveFieldChart({
   );
   const [running, setRunning] = useState(false);
   const [following, setFollowing] = useState(true);
-  const [preview, setPreview] = useState<LiveChartPreview>();
+  const [snapshot, setSnapshot] = useState<{
+    preview: LiveChartPreview;
+    version: number;
+    source: LiveFrameSource;
+  }>();
   const [notice, setNotice] = useState<"boundary" | "source" | "error">();
-  const owner = useRef<AbortController | null>(null);
+  const owner = useRef<{
+    controller: AbortController;
+    ended: boolean;
+  } | null>(null);
   const view = useRef<LiveChartView>({ version: 0 });
   const [viewChanges] = useState(() => new EventTarget());
   const number = useMemo(
@@ -68,11 +83,12 @@ export function LiveFieldChart({
 
   useEffect(
     () => () => {
-      owner.current?.abort();
+      owner.current?.controller.abort();
     },
     [connection],
   );
 
+  const preview = snapshot?.preview;
   const frame = preview?.sample;
   const latest = preview
     ? Math.max(preview.oldest, preview.total - liveChartWindow)
@@ -86,11 +102,38 @@ export function LiveFieldChart({
   }
 
   function stop() {
-    owner.current?.abort();
+    const run = owner.current;
+    if (run) {
+      run.ended = true;
+      run.controller.abort();
+    }
     owner.current = null;
     setRunning(false);
-    setPreview(undefined);
+    setSnapshot(undefined);
     setNotice(undefined);
+  }
+
+  function revealFrame() {
+    const active = owner.current;
+    if (
+      !snapshot ||
+      !frame ||
+      !active ||
+      active.controller.signal.aborted ||
+      !onRevealSource
+    )
+      return;
+    // 确认放弃字段定义时会卸载曲线。选区交接仍受会话作用域、采样终态及游标约束。
+    const stillCurrent = () =>
+      !active.ended && view.current.version === snapshot.version;
+    if (!stillCurrent()) return;
+    const selection = selectRetainedLiveFrame(
+      source.items,
+      snapshot.source,
+      frame,
+    );
+    if (selection) onRevealSource(selection, stillCurrent);
+    else toast.info(t("workbench.fieldChart.receiveUnavailable"));
   }
 
   async function start() {
@@ -105,9 +148,10 @@ export function LiveFieldChart({
       return;
     }
     const controller = new AbortController();
-    owner.current = controller;
+    const run = { controller, ended: false };
+    owner.current = run;
     setNotice(undefined);
-    setPreview(undefined);
+    setSnapshot(undefined);
     show();
     setRunning(true);
 
@@ -133,19 +177,23 @@ export function LiveFieldChart({
         (next, version) => {
           // 读取器已限制预览频率，收到当前视图的结果后可立即提交 React。
           if (!signal.aborted && view.current.version === version)
-            setPreview(next);
+            setSnapshot({ preview: next, version, source: verified.source });
         },
       );
-      if (!signal.aborted) setNotice("boundary");
+      if (!signal.aborted) {
+        run.ended = true;
+        setNotice("boundary");
+      }
     } catch (error) {
       if (!signal.aborted) {
+        run.ended = true;
         const code = nativeErrorCode(error);
         if (code === "PERMISSION_DENIED" || code === "EPOCH_MISMATCH")
-          setPreview(undefined);
+          setSnapshot(undefined);
         setNotice(code === "CURSOR_EXPIRED" ? "source" : "error");
       }
     } finally {
-      if (owner.current === controller) {
+      if (owner.current === run) {
         owner.current = null;
         setRunning(false);
       }
@@ -363,14 +411,27 @@ export function LiveFieldChart({
               }
             />
           </label>
-          <span className="break-words text-muted-foreground tabular-nums">
-            {t("workbench.fieldChart.liveOrigin", {
-              first: frame.eventStart,
-              after: frame.eventEnd,
-              start: frame.byteStart,
-              end: frame.byteEnd,
-            })}
-          </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 wrap-anywhere text-muted-foreground tabular-nums">
+              {t("workbench.fieldChart.liveOrigin", {
+                first: frame.eventStart,
+                after: frame.eventEnd,
+                start: frame.byteStart,
+                end: frame.byteEnd,
+              })}
+            </span>
+            {onRevealSource && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!running}
+                onClick={revealFrame}
+              >
+                {t("workbench.fieldChart.showReceiveBytes")}
+              </Button>
+            )}
+          </div>
         </div>
       )}
     </details>

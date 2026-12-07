@@ -6,7 +6,10 @@ import type { FramingInspection } from "./framing-anomalies-model";
 import type { ModbusTransactionAccess } from "./modbus-transaction";
 import type { ModbusSlaveAccess } from "./modbus-server-tool";
 import type { ProtocolDefinitionFileAccess } from "./protocol-definition-file";
-import type { ChartSourceSelection } from "./stream-chart-selection";
+import type {
+  ChartSourceReveal,
+  ChartSourceSelection,
+} from "./stream-chart-selection";
 
 const ProtocolFieldPreview = lazy(() => import("./protocol-field-preview"));
 const FrameTemplateTool = lazy(() => import("./frame-template-tool"));
@@ -35,7 +38,7 @@ export function ProtocolFieldsTool({
   modbusTimeline?: ModbusTransactionAccess;
   modbusSlave?: ModbusSlaveAccess;
   sourceSelection?: ChartSourceSelection;
-  onRevealSource?: (source: ChartSourceSelection) => void;
+  onRevealSource?: ChartSourceReveal;
 }) {
   const { t } = useI18n();
   return (
