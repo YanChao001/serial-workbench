@@ -591,10 +591,24 @@ for (const sample of [
       const scroll = element
         .querySelector(".workbench-workspace-content")!
         .getBoundingClientRect();
+      const frame = element.getBoundingClientRect();
       return {
         view: view.toJSON(),
         configuration: configuration.toJSON(),
-        scrollbarInset: element.getBoundingClientRect().right - scroll.right,
+        scrollbarInset: frame.right - scroll.right,
+        insets: [
+          ".workbench-workspace-picker",
+          ".workbench-workspace-columns",
+          ".workbench-workspace-actions",
+        ].map((selector) => {
+          const region = element
+            .querySelector(selector)!
+            .getBoundingClientRect();
+          return {
+            left: region.left - frame.left,
+            right: frame.right - region.right,
+          };
+        }),
         groupBorders: [
           ...element.querySelectorAll(
             ".workbench-workspace-columns > fieldset",
@@ -663,6 +677,10 @@ for (const sample of [
       expect(geometry.configuration.top).toBeGreaterThan(geometry.view.bottom);
     }
     expect(geometry.scrollbarInset).toBeLessThanOrEqual(8);
+    const [toolbar, fields, footer] = geometry.insets;
+    expect(fields!.left).toBeCloseTo(fields!.right);
+    expect(fields).toEqual(toolbar);
+    expect(fields).toEqual(footer);
     expect(geometry.groupBorders).toEqual(["1px", "1px"]);
     for (const gap of geometry.controlGaps)
       expect(Math.abs(gap)).toBeLessThanOrEqual(1);
@@ -688,6 +706,26 @@ for (const sample of [
       }),
     ).toHaveAccessibleDescription("ms");
     await dialog.screenshot({ path: info.outputPath("workspace-edit.png") });
+    if (sample.width <= 640) {
+      const scrollport = dialog.locator(".workbench-workspace-content");
+      const columns = dialog.locator(".workbench-workspace-columns");
+      const footer = dialog.locator(".workbench-workspace-actions");
+      const columnsBefore = await columns.boundingBox();
+      const footerBefore = await footer.boundingBox();
+      await scrollport.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+      });
+      await expect
+        .poll(() => scrollport.evaluate((node) => node.scrollTop))
+        .toBeGreaterThan(0);
+      const columnsAfter = await columns.boundingBox();
+      expect(columnsAfter?.x).toBe(columnsBefore?.x);
+      expect(columnsAfter?.width).toBe(columnsBefore?.width);
+      expect(await footer.boundingBox()).toEqual(footerBefore);
+      await dialog.screenshot({
+        path: info.outputPath("workspace-scrolled.png"),
+      });
+    }
 
     await dialog
       .getByRole("button", {
