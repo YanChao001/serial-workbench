@@ -1,4 +1,4 @@
-use super::{format::*, verify::verify_directory};
+use super::{format::*, verify::open_export_source};
 use crate::files::references::{PathGuard, PendingFile};
 use base64::Engine as _;
 use serial_workbench_core::*;
@@ -44,28 +44,7 @@ fn export_bound<T>(
     mut observe: impl FnMut(super::verify::CopyPhase),
     publish: impl FnOnce(&PathGuard, &PathGuard) -> HostResult<T>,
 ) -> HostResult<T> {
-    let target = destination.checked_path();
-    let source_guard = PathGuard::new(source)?;
-    if target.exists() {
-        return Err(HostError::new(
-            "TARGET_EXISTS",
-            "Text export target already exists",
-        ));
-    }
-    let mut scan = verify_directory(source)?;
-    if !scan.report.container_complete {
-        return Err(HostError::new(
-            "CAPTURE_INCOMPLETE",
-            "Recover the verified prefix before exporting",
-        ));
-    }
-    if source_guard.directory_identity()? == destination.parent_identity()? {
-        return Err(HostError::new(
-            "INVALID_ARGUMENT",
-            "Text export target must be outside the source capture directory",
-        ));
-    }
-    scan.bind_files(source)?;
+    let mut scan = open_export_source(source, destination)?;
     let mut pending = PendingFile::new(destination, "text")?;
     let output = pending.file();
     if format == TextExportFormat::Csv {
