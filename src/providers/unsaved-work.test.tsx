@@ -78,6 +78,31 @@ describe("unsaved work lifecycle", () => {
     );
   });
   afterEach(cleanup);
+  it("updates the native work indicator only when a newly opened tool becomes dirty", async () => {
+    const work: UnsavedWork = {
+      id: "tool-draft",
+      label: "Tool draft",
+      dirty: false,
+      discard: () => {},
+    };
+    const tree = (value?: UnsavedWork) => (
+      <UnsavedWorkProvider>
+        {value && <Work work={value} />}
+      </UnsavedWorkProvider>
+    );
+    const view = render(tree());
+    const indicator = vi.mocked(native.setWindowWorkState);
+    await waitFor(() => expect(indicator).toHaveBeenCalledWith([]));
+    indicator.mockClear();
+
+    view.rerender(tree(work));
+    expect(indicator).not.toHaveBeenCalled();
+    view.rerender(tree({ ...work, dirty: true }));
+    await waitFor(() => expect(indicator).toHaveBeenCalledWith(["Tool draft"]));
+    view.rerender(tree(work));
+    await waitFor(() => expect(indicator).toHaveBeenLastCalledWith([]));
+  });
+
   it("keeps a hidden page's dirty work protected and applies discard to its retained state", async () => {
     const discarded = vi.fn();
     function RetainedPage() {

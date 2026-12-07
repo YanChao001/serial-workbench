@@ -528,7 +528,7 @@ html[data-motion="reduced"] .app-scroll-region {
 /* 原生滚动配合同一套无箭头细轨道；渐变只改变颜色，不改变布局宽度。 */
 @property --app-scrollbar-opacity {
   syntax: "<number>";
-  inherits: true;
+  inherits: false;
   initial-value: 0.18;
 }
 .app-scroll-region {
@@ -544,6 +544,8 @@ html[data-motion="reduced"] .app-scroll-region {
   height: 8px;
 }
 ::-webkit-scrollbar-thumb {
+  /* 只让滑块读取滚动容器的动画值，正文无需继承每一帧。 */
+  --app-scrollbar-opacity: inherit;
   border: 2px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;

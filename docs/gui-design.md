@@ -79,6 +79,8 @@
 
 布局用例里的窗口尺寸是测试输入，产品断点仍取自实际布局与共享设置。诊断用例的 410×460 与 1240×760 分别覆盖窄短窗和宽窗。标题栏和工作台另有各自的压力窗口。 [诊断窗口用例](../e2e/browser/diagnostics-layout.spec.ts) · [桌面界面用例](../e2e/browser/desktop-ui.spec.ts) · [工具窗用例](../e2e/browser/workbench-tool-layout.spec.ts)
 
+界面性能回归在原有外观和动效设置下分别检查打开与关闭。将滚动条等连续变化的样式限制在实际绘制它的区域，避免正文随每一帧重算样式。 [滚动样式](../src/index.css) · [共享弹层动效](../src/styles/control-styles.css)
+
 ## Git 历史索引
 
 界面早期反馈、提交审查和证据索引见[历史快照](https://github.com/YanChao001/serial-workbench/blob/5e1ed2807361178b220c3fa27052435dfa30c969/docs/gui-design.md#git-历史索引)。

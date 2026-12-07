@@ -101,8 +101,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
     const previous = items.current.get(work.id)?.work;
     items.current.set(work.id, { work, scope });
     if (
-      (!previous && work.dirty) ||
-      previous?.dirty !== work.dirty ||
+      (previous?.dirty ?? false) !== work.dirty ||
       (work.dirty &&
         (previous?.label !== work.label ||
           Boolean(previous?.save) !== Boolean(work.save)))
