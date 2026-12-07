@@ -7,6 +7,7 @@
 | 真实桌面、浏览器配对、双 Host 和接管    | [原生桌面](#原生桌面) · [配对浏览器与 LAN](#配对浏览器与-lan) · [真实配对工作台专项](#真实配对工作台专项) |
 | 本机 HTTP 控制、版本拒绝和重启恢复      | [本机 HTTP 控制](#本机-http-控制)                                                                         |
 | 固定 Node、签名包后台、Raw/派生流和 SDK | [签名运行时与 SDK](#签名运行时与-sdk)                                                                     |
+| 市场目录、签名安装与升级                | [市场软件验收及正式发行条件](#fut-07-software-acceptance)                                                 |
 | 签名终端、图表和自动化                  | [终端](#终端参考包验收) · [图表](#图表参考包后台采样) · [自动化](#自动化参考包后台应答)                   |
 | 六个 Host 软件场景、T06 与录制校验      | [Host 软件验收](#host-软件验收) · [独立录制格式](#独立录制格式)                                           |
 | v1 冻结、安装升级和实机发行             | [M3 契约冻结](#m3-契约冻结) · [安装与发行验收](#安装与发行验收)                                           |
@@ -301,7 +302,7 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 从仓库根运行 `cargo test --locked -p serial-workbench-host --test marketplace`。初始化 `marketplace/` 并将固定 Node 26.13.0 放到 `PATH` 后，用 `-- --include-ignored` 同时运行独立市场签发互通。测试使用隔离 Host 存储和临时目录，不需要公网服务。核对签名覆盖原始字节、目录身份与公钥、有效期、序号并发和重启后的回退拒绝。搜索核对兼容版本顺序、中文与全角检索、评分时间和公开讨论出处。
 
-下方 Windows 市场结果为历史候选证据，本机 `.cache/` 日志供原环境复查，集成候选的交付记录见 PR #126。 [交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
+下方 Windows 市场结果为早期候选证据，本机 `.cache/` 日志供原环境复查。当前软件状态查[四目标验收](#fut-07-software-acceptance)。 [早期交付 PR #126](https://github.com/YanChao001/serial-workbench/pull/126)
 
 Windows 的归档用例核对来源未获认可及已撤销时拒绝、归档字节变化及清单版本不符时拒绝、同源相容升级继承启用和执行信任、扩张用途后要求重新确认。独立市场使用固定 Node 的五项检查也通过。Host 初次归档集成日志在 `.cache/host-marketplace/windows-host-upgrade.log`。
 
@@ -324,6 +325,8 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 里程碑的 `marketplace_e2e` 在四个隔离桌面用临时 HTTPS 目录和签名测试包。桌面检查评分和来源提示，显式认可发布者后安装首个版本，再搜索并升级第二个版本。宿主读回核对已验证来源、版本和归档摘要，独立回环对端核对两笔实际下载。收据为 `marketplace-desktop-receipt.json` 和 `signed-peer-receipt.json`，随原生桌面产物保留。公开发行端点与正式签发材料继续独立验收。
 
 #### 四目标软件验收
+
+<a name="fut-07-software-acceptance"></a>
 
 候选 `80a3540c62f4d3d8d0c7b28d9c6dc2ab89e38c51` 的完整四目标 CI 通过。固定 Node 的独立签发、Host 市场目录、隔离 HTTPS 和发布整理在每个 Rust 目标分别通过 5、7、2 和 8 项。Windows 本机综合检查通过。 [交付 PR #216](https://github.com/YanChao001/serial-workbench/pull/216) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47499400721)
 
@@ -2413,7 +2416,7 @@ Windows T14 同卷套件切换的软件专项用 `cargo test --locked -p serial-
 
 NSIS 暂存预检在[手动 CI](../.github/workflows/ci.yml)选择 `runtime_preflight=true`、`runtime_preflight_target=x86_64-pc-windows-msvc` 和 `runtime_preflight_suite=windows-nsis-stage`。隔离 runner 编译候选 NSIS，用相同工具链运行 `pnpm test:installer --interactive`。暂存夹具调用生产初始化函数，检查空操作目录写入、已有文件保护和错误目录名拒绝。实际安装器用一次性密钥签名，验证工具在调用暂存入口前拒绝常规签名、版本不符与内容篡改。成功后核对签名安装器副本已收回、Host/CLI/MCP 与 Node 的固定摘要，以及安装相关注册表项的前后状态。`installer-layout.log` 保留全套件、安装器、桌面程序、卸载器和各组件的摘要。正式签名、持锁换入、回滚与两个版本的实际升级各自验证。
 
-候选 `efce804` 的隔离 Windows 收据覆盖 8.3 短名展开、重定向目录拒绝和真实安装器的组件摘要。 [Windows NSIS 暂存收据](https://github.com/YanChao001/serial-workbench/actions/runs/45162109634/artifacts/14812661628)
+候选 `efce804` 的隔离 Windows 收据覆盖 8.3 短名展开、重定向目录拒绝和真实安装器的组件摘要。原产物下载已失效，保留同一预检作业作为历史记录。 [Windows NSIS 暂存预检](https://github.com/YanChao001/serial-workbench/actions/runs/45162109634/job/137649951330)
 
 在同一预检入口选 `windows-nsis-switch` 可额外构建两个版本的实际 NSIS，以一次性密钥分别测量并签署完整套件摘要。普通暂存要求 v2 签名声明，安装器退出后重新计算摘要。仅有安装器和版本签名、有效签名声明了错误套件摘要的场景均须拒绝，且无换入收据。成功收据包含 `suiteVerified: true`。
 

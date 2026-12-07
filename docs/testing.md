@@ -22,7 +22,7 @@
 
 异步用例分别核对接纳、执行者实际收到信号和最终结算。用真实状态或回执放行下一步，超时用于诊断缺少的阶段。跨进程就绪文件须在内容写完后原子发布。授权变更尤其要等执行者实际收到取消，再验旧任务结果和资源回收。
 
-多个 Rust 目标共用夹具源码时，按实际调用方放置辅助代码。示例程序、集成测试和使用 `super::*` 的测试模块都受编译范围影响。新增父模块导入或调整这些编译入口时，先对受影响包跑 `cargo clippy --locked -p <包> --all-targets -- -D warnings`，复验原故障。完整矩阵按里程碑候选统一触发。
+Rust 候选提交前，对受影响的包运行 `cargo clippy --locked -p <包> --all-targets -- -D warnings`。共享契约、清单校验、父模块导入或夹具发生变化时，纳入直接调用方、示例和集成测试。里程碑候选再运行工作区范围的检查。
 
 共享文档默认值变更须同时核对 Core、生成 fixture 与 Host 文档集成测试；系统默认值和用户显式命名分别验证，不能只跑默认值所在包。
 
@@ -75,7 +75,7 @@ cargo test --locked -p serial-workbench --lib
 cargo fmt --all -- --check
 ```
 
-用户正在运行开发程序时，可为无头检查显式指定 `--target-dir .cache/local-acceptance-target`，例如 `cargo test --locked --target-dir .cache/local-acceptance-target -p serial-workbench --lib`。独立目录保留缓存；仅设置 `--target` 仍会争用默认根目录锁。
+日常先复用默认 target，并顺序执行 Cargo 与生成任务。确认有用户正在使用的程序占用默认产物、且当前检查需要重建该产物时，可为无头检查复用 `--target-dir .cache/local-acceptance-target`，例如 `cargo test --locked --target-dir .cache/local-acceptance-target -p serial-workbench --lib`。仅设置 `--target` 仍会争用默认根目录锁。 [占用排查与清理](./development.md#排障与清理)
 
 共享 target 的 Cargo 与生成顺序执行。跨工作树或恢复旧 mtime 后，核对受影响的本项目 crate 确实重编，并按产物路径与摘要确认实际运行版本。Windows 重建前确认占用产物的自有测试进程已退出。里程碑跑 `cargo test --locked --workspace` 和 `cargo clippy --locked --workspace --all-targets -- -D warnings`，生成入口见[开发指南](./development.md#契约与功能接线)。
 
@@ -91,13 +91,16 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 ## 文档验证
 
-用 `git diff --check` 核对变更，按改动文件运行 Prettier。文档全面复核按 Git 跟踪文件清单检查主库和独立市场仓库，核对相对文件路径、标题锚点、命令及声明的来源。区分当前状态、历史收据和接续设计，变更产品范围或账本时运行 `pnpm planning:check` 及 `node --test scripts/check-feature-status.test.mjs`。修改包分发清单时跑 `node --test scripts/components-build.test.mjs`，核对清单列出的包和实际内嵌归档。
+- 用 `git diff --check` 和 `pnpm exec prettier --check <文件>` 核对改动。全面复核时分别使用主库与市场仓库的 Git 跟踪文件清单。
+- 核对相对路径、标题和草稿的运行时深链接。跨子模块链接指向当前 gitlink 对应的独立仓库版本。命令的入口、参数、环境和运行目录对照脚本或配置。
+- 比对需求矩阵、账本、路线与专项验收，核对候选提交、实际执行的步骤和可查收据。报告区分当前状态、带日期的快照、历史证据及待验设计。变更产品范围或账本时运行 `pnpm planning:check` 及 `node --test scripts/check-feature-status.test.mjs`。
+- 修改包分发清单时运行 `node --test scripts/components-build.test.mjs`，核对清单和实际内嵌归档。
 
 ## 持续集成
 
 每次开发迭代先按改动做本机定向检查。各平台按需求的适用范围安排验证。逐个提交和普通 PR 使用已有证据与本机结果，集中到阶段或发行里程碑候选时才触发完整 GitHub CI。单目标预检用于确有需要的专项排查。仅改文档按[文档验证](#文档验证)检查。 [全平台路线](./plan.md#全平台开发与里程碑验收) · [桌面边界](#桌面边界) · [专项验收](./acceptance.md)
 
-[手动 CI](../.github/workflows/ci.yml)覆盖 Windows x64、Linux x64、macOS arm64/x64。里程碑候选本机相关检查通过后，在其分支手动触发，使用 `desktop_e2e=true`、`native_preflight=false`、`runtime_preflight=false`。核对候选 SHA、质量门禁、四个 Rust 和四个 Native 作业及产物。Ubuntu 正式场景须在隔离网络中运行。工作流另含前端、浏览器、IPC 和 Linux 插件检查。失败先读日志并定向复现。同一候选的 runner 或依赖故障恢复后，复跑受影响作业。
+[手动 CI](../.github/workflows/ci.yml)覆盖 Windows x64、Linux x64、macOS arm64/x64。里程碑候选本机相关检查通过后，在其分支手动触发，使用 `desktop_e2e=true`、`native_preflight=false`、`runtime_preflight=false`，并按专项开启对应输入。对照候选 SHA 核对质量门禁、四个 Rust 和四个 Native 作业，以及适用专项的步骤结果和产物。只有实际执行通过的步骤及对应收据可计入验收。Ubuntu 正式场景须在隔离网络中运行。工作流另含前端、浏览器、IPC 和 Linux 插件检查。失败先读日志并定向复现。同一候选的 runner 或依赖故障恢复后，复跑受影响作业。
 
 首发核心链路从各 Rust 目标的 `mapped-capture-<target>` 核对独立 TCP 对端、Raw 字节、封存回放与发送回执。从 `session-crash-workbench-<target>` 核对该目标的实际 Host 中断收据和无头工作台恢复结果。物理串口和隔离原生桌面按专项记录覆盖。 [LOG-01](./acceptance.md#原始字节日志log-01) · [SESS-06](./acceptance.md#会话崩溃恢复sess-06)
 

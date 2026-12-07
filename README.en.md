@@ -4,7 +4,7 @@ A cross-platform serial workbench. The Tauri desktop app, CLI and MCP share a Ru
 
 [中文](./README.md) · [Engineering docs](./docs/README.md) · [Contributing](./CONTRIBUTING.md)
 
-The Host and bundled plugins provide common workflows. Signed plugins for specific devices, chipsets, and professional tools are installed on demand. See [plugin responsibilities](./docs/architecture.md#宿主随包和市场插件) and [first-release planning](./docs/plan.md#首发范围与平台决策).
+The Host and bundled plugins provide common workflows. Separately signed plugins can add support for specific devices, chipsets, and professional tools. The [first-release plan](./docs/plan.md#首发范围与平台决策) tracks public marketplace and release availability. [Plugin responsibilities](./docs/architecture.md#宿主随包和市场插件)
 
 ## Run from source
 
@@ -17,9 +17,9 @@ pnpm run doctor
 pnpm app:dev
 ```
 
-Use `pnpm dev` for a UI preview and `pnpm app:dev` for local devices. Set up [browser pairing](./docs/development.md#浏览器访问) in the desktop settings. See [startup and troubleshooting](./docs/development.md#环境与启动) for missing `dist` assets, prerequisites or a Host mismatch.
+Use `pnpm dev` for a UI preview and `pnpm app:dev` for local devices. Set up [browser pairing](./docs/development.md#浏览器访问) in the desktop settings. If installation fails, run `node scripts/doctor.mjs` directly to check the environment. [Startup and troubleshooting](./docs/development.md#环境与启动)
 
-To maintain the standalone marketplace catalog, run `git submodule update --init -- marketplace` from the repository root, then enter `marketplace/`. [Marketplace maintenance](https://github.com/YanChao001/serial-workbench-plugins/blob/be163e44c330c5fd5cd8773efd88de0ab83e540d/docs/README.md)
+To maintain the standalone marketplace catalog, run `git submodule update --init -- marketplace` from the repository root, then enter `marketplace/`. [Marketplace maintenance](https://github.com/YanChao001/serial-workbench-plugins/blob/646f0253df5cc85f97759b7d16e8b2169e2b8bc6/docs/README.md)
 
 Use `pnpm app:build` for installers and `pnpm app:portable` for the Windows portable package. See [build and release](./docs/development.md#构建与发布) for artifacts and signing.
 
