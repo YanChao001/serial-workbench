@@ -9,12 +9,17 @@ import {
 
 export type LiveChartWorkerRequest =
   | { kind: "start"; input: LiveChartInput }
-  | { kind: "page"; events: RawEvent[] }
+  | { kind: "page"; events: RawEvent[]; view?: LiveChartView }
   | { kind: "preview"; view: LiveChartView };
 
 export type LiveChartWorkerReply =
   | { kind: "ready" }
-  | { kind: "progress"; total: number; stopped: boolean }
+  | {
+      kind: "progress";
+      total: number;
+      stopped: boolean;
+      preview?: LiveChartPreview;
+    }
   | { kind: "preview"; value: LiveChartPreview }
   | { kind: "error" };
 
@@ -31,6 +36,7 @@ scope.onmessage = ({ data }: MessageEvent<LiveChartWorkerRequest>) => {
       throw new Error("Live chart worker is not initialized");
     } else if (data.kind === "page") {
       reply = { kind: "progress", ...chart.push(data.events) };
+      if (data.view) reply.preview = chart.preview(data.view);
     } else {
       reply = { kind: "preview", value: chart.preview(data.view) };
     }
