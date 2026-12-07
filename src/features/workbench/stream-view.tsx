@@ -173,37 +173,6 @@ function atStreamEnd(element: HTMLElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 }
 
-const RECEIVE_TEXT_SEGMENT_LENGTH = 1024;
-
-function updateReceiveTextTail(
-  element: HTMLSpanElement,
-  node: Text,
-  text: string,
-) {
-  // 可以在现有节点的最后一个字符处分段，较早的选区与文本节点保持原位。
-  let end =
-    text.indexOf("\n", Math.max(node.length - 1, RECEIVE_TEXT_SEGMENT_LENGTH)) +
-    1;
-  const suffix = text.slice(node.length, end || undefined);
-  if (suffix) node.appendData(suffix);
-
-  if (!end) return;
-  const document = element.ownerDocument;
-  const segments = document.createDocumentFragment();
-  do {
-    const start = end;
-    end = text.indexOf("\n", start + RECEIVE_TEXT_SEGMENT_LENGTH) + 1;
-    const segment = document.createElement("span");
-    segment.className = "workbench-receive-text-segment";
-    segment.append(
-      document.createTextNode(text.slice(start, end || undefined)),
-    );
-    segments.append(segment);
-  } while (end);
-  element.dataset.segmentedText = "true";
-  element.append(segments);
-}
-
 const ReceiveText = memo(function ReceiveText({
   text,
   unwrapped,
@@ -212,26 +181,21 @@ const ReceiveText = memo(function ReceiveText({
   unwrapped: boolean;
 }) {
   const container = useRef<HTMLSpanElement>(null);
-  const rendered = useRef("");
-  // 首次正文随 React 插入，后续在已有换行处分段，保留完整正文和旧文本节点。
-  const [initialText] = useState(() => {
-    const firstBreak = text.indexOf("\n", RECEIVE_TEXT_SEGMENT_LENGTH);
-    return firstBreak < 0 ? text : text.slice(0, firstBreak + 1);
-  });
+  // 首次正文随 React 插入。后续只更新同一个文本节点，避免重置已有选区。
+  const [initialText] = useState(text);
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
-    const previous = rendered.current;
-    const last = element.lastChild;
-    const node = last instanceof Element ? last.firstChild : last;
-    if (text.startsWith(previous) && node instanceof Text) {
-      const tail = previous ? node.data + text.slice(previous.length) : text;
-      updateReceiveTextTail(element, node, tail);
-    } else {
-      element.replaceChildren(element.ownerDocument.createTextNode(text));
-      delete element.dataset.segmentedText;
+    const node = element.firstChild;
+    if (!(node instanceof Text)) {
+      if (text) element.append(element.ownerDocument.createTextNode(text));
+      return;
     }
-    rendered.current = text;
+
+    const previous = node.data;
+    if (text === previous) return;
+    if (text.startsWith(previous)) node.appendData(text.slice(previous.length));
+    else node.data = text;
   }, [text]);
   return (
     <span

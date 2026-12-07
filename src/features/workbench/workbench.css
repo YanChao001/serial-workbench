@@ -544,10 +544,6 @@
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.workbench-payload[data-segmented-text="true"],
-.workbench-receive-text-segment {
-  display: block;
-}
 .workbench-payload[data-unwrapped="true"],
 .workbench-payload[data-hex-grouped="true"] {
   display: block;
