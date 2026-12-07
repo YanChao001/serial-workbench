@@ -1,4 +1,4 @@
-# 流与操作 v0
+# 流与操作
 
 本文使用 [Host 1.0](./host-v0.md) 的 U64、Target、ObjectRef、Call、Query、Operation 与错误信封。所有新增字段遵守其编码规则；本文的范围/序号均是十进制字符串，区间统一左闭右开 `[start,end)`。
 
@@ -35,7 +35,7 @@ Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevi
 
 ## 操作结算
 
-Host 是 Operation 记录权威，owner 指定执行 handler 或受监督插件任务，取消由 owner 结算。客户端 AbortSignal、传输超时、关闭标签只停止调用者等待/订阅；调用 `operation.cancel` 才发出合作取消请求。插件停用必须停止接纳并结算其可归属任务，Rust 自持原始采集不随插件 UI 关闭。子动作使用 [父任务与子动作](./host-v0.md#父任务与子动作) 的 ChildCall 和 admission，父取消关闭新接纳并请求取消全部在途子项；父在已接纳子项全部终态后才结算，未知子效果传播为父 unknown。
+Host 持久记录 Operation，owner 指定执行 handler 或受监督插件任务，取消由 owner 结算。客户端 AbortSignal、传输超时和关闭标签只停止调用者等待或订阅。`operation.cancel` 发出合作取消请求。插件停用须停止接纳并结算其可归属任务，Rust 自持的原始采集可独立于插件 UI 继续运行。子动作及父结果的结算规则见 [Host 契约](./host-v0.md#父任务与子动作)。
 
 | state              | 含义                                           | 允许后继                                                  |
 | ------------------ | ---------------------------------------------- | --------------------------------------------------------- |
@@ -60,7 +60,7 @@ Host 重启核对持久接纳/dispatch/回执记录，把未完成任务标 inte
 
 Node 消息连接的入站类型为 `binary`、`text`、`datagram`。单条消息有共同的 ID 和总字节数，分片偏移从零开始。零字节消息有独立 Raw 事件，`byteStart` 与 `byteEnd` 相等，消息长度和偏移均为零。等待内没有消息时没有 Raw 事件。会话写入继续遵守现有最少一字节的规则，单次写入对应一个出站消息，回执按完整接纳、未接纳或未知结算。
 
-`RawEvent={hostId,instanceEpoch,sessionId,sessionEpoch,eventSeq,configurationRevision,kind,time,payload}`。eventSeq 在 sessionEpoch 内从 `"1"` 连续递增；kind 的全部 v0 值为 `rx|tx_intent|tx|gap|configuration_boundary|lifecycle|control`。configurationRevision 指该事件采集/提交时最近完成的配置尝试 revision；即使结果不确定也推进，并在 boundary 中标明 uncertain。Session.configuration 保留最后完整确认的值，不把该对象冒充为不确定期间的实际配置。
+`RawEvent={hostId,instanceEpoch,sessionId,sessionEpoch,eventSeq,configurationRevision,kind,time,payload}`。eventSeq 在 sessionEpoch 内从 `"1"` 连续递增。kind 由 [Rust RawPayload](../../crates/core/src/stream.rs#L178) 定义。configurationRevision 指事件采集或提交时最近完成的配置尝试 revision，即使结果不确定也推进，并在 boundary 中标明 uncertain。Session.configuration 保留最后完整确认的值。
 
 `time={clockId,sourceMonoNs,sourceWallTime?,receivedWallTime,precision}`；clockId 为源 Host 的 instanceEpoch 时钟域 Id，sourceMonoNs 为 U64，sourceWallTime/receivedWallTime 为 Timestamp。precision 含 `source: host_read|device|line_capture|sample_clock,resolutionNs: U64,syncMethod: string`；可选 `offsetEstimateNs` 为有符号十进制字符串、`offsetErrorNs,rttNs` 为 U64。源/接收墙钟仅用于展示，顺序由源 eventSeq 决定；A 转发 B 事件不替换其源时间，可在副本元数据追加本机接收时间。离线波形另带 `sampleClockId,sampleStart,sampleEnd,sampleRateHz`，sampleRateHz 为 schema 校验的正十进制字符串，不伪装成主机读块精度。
 
@@ -88,7 +88,7 @@ Host 最多留存 32 条派生流，每条最多 64 个样本和 1 MiB 计账内
 
 `stream.credit` 是订阅控制 Query，params=`subscriptionId,ackCursor,grantedBytesTotal`；ackCursor 是本 reader 已完整处理的最后一批游标，grantedBytesTotal 为自创建以来累计批准投递字节数（包括 initialCreditBytes），均不得回退。服务端仅在 writer 完成整帧写入后推进 `sentBytesTotal` 与可 ACK 的完整批边界，进入 IPC 队列不算已发送。服务端记录 `sentBytesTotal`（累计已投递 U64）与 `acknowledgedBytesTotal`（根据已确认批边界累计的 U64），只在本批字节数不超过 `grantedBytesTotal-sentBytesTotal` 时发送；结果返回 `ackCursor,grantedBytesTotal,sentBytesTotal,acknowledgedBytesTotal`。包含 reader_gap 的批按相同边界 ACK，确认代表客户端已处理缺口说明，不宣称收到了缺失原字节。相同 subscriptionId/cursor 的同批重投保持内容不变，不重复增加 sentBytesTotal；客户端只应用一次，并可重复发送相同累计确认，不让重投或确认重试加倍额度。始终要求 `grantedBytesTotal-acknowledgedBytesTotal<=queueBytes`，包含未确认的在途数据，不能靠不确认却不断补额度制造无界队列；ackCursor 必须是订阅初始 after 游标或已发送完整批的边界，且不得回退或超过已发送游标。初始 after 的已确认字节数为 `"0"`，允许 initialCreditBytes=0 时先据此授予首批额度；旧/超前或批中游标拒绝 INVALID_ARGUMENT。credit 仅控制当前订阅投递，不能替代原始流读取授权或暂停设备采集。余额耗尽时保持有界排队，达到队列上限按 overflowPolicy 排入 ReaderGap/停止/授权流控；订阅重建后信用与计数重新开始，旧 subscriptionId 的确认不影响新订阅。
 
-M1a Host 的源环预算为每会话 16 MiB、全 Host 128 MiB；reader 为每个最多 4 MiB、合计 128 MiB，最多 64 个，单批最多 256 KiB，RX 单条最多 16 KiB。内存预算包含载荷、元数据、待确认批、IPC 排队和编码暂存；共享字节在最后一个 Host 所有者释放时归还，重投共享同批内容。`stream.read` 的结果和暂存也使用同一 reader 总预算，预算随内部回包移交，写完、拒绝或断连时释放。内存预算与按 RawBatch 实际 JSON 字节计费的 credit 分开计算；队列连自身元数据也容纳不下时返回 LIMIT_EXCEEDED。
+Host 默认源环预算为每会话 16 MiB、全 Host 128 MiB。reader 为每个最多 4 MiB、合计 128 MiB，最多 64 个，单批最多 256 KiB，RX 单条最多 16 KiB。内存预算包含载荷、元数据、待确认批、IPC 排队和编码暂存。共享字节在最后一个 Host 所有者释放时归还，重投共享同批内容。`stream.read` 的结果和暂存也计入 reader 总预算，预算随内部回包移交，写完、拒绝或断连时释放。内存预算与按 RawBatch 实际 JSON 字节计费的 credit 分开计算。队列容纳不了所需元数据时返回 LIMIT_EXCEEDED。 [Host 默认预算](../../crates/host/src/stream/mod.rs)
 
 订阅保存创建时的授权代次和生命周期标记。撤权后再授权不能复活旧批，session epoch 改变后须重新取得游标并订阅；旧批尚未开始写入时丢弃，已开始写入时终止该物理连接，避免残帧与下一帧拼接。raw 连接依附自己的控制连接；只断 raw 不结束状态订阅，断控制连接会清理其 raw reader，同 actor 的其他连接独立。
 
@@ -143,20 +143,9 @@ purge 中 ranges 是带 direction 的字节区间，unknownExtent 为 boolean。
 
 ## 录制、验证与回放
 
-录制格式 `0.1` 至 `0.4` 的卷编码、完整性水位与恢复流程见 [Capture 容器](./capture-container-v0.md)。格式版本独立于协议版本，不迁移旧软件存档；遇到未来格式返回 `FUTURE_FORMAT` 并只读保留原件。
+格式版本独立于协议版本。卷编码、验证水位和恢复副本见 [Capture 容器](./capture-container-v0.md)。录制视图按源字节范围合并 TX 意图与回执。B 的源录制保留权威序号，A 的副本须记录自身的网络缺口。
 
-磁盘清单和索引的具体字段见容器契约。新建原始录制使用 `0.4`，脱敏录制使用 `0.3` 并保存变换摘要。streams 固定源 host/session/epoch/配置及时间精度；原始事件保留源序号、最终 TX 意图与实际回执、源 Gap、控制和生命周期事件。TX 意图和回执按 owner operationId 关联任务，块结算以真实源 host/session/sessionEpoch 与 byteStart/byteEnd 区分；同一文件发送 owner 的不同块合法，同源同块重复结算仍拒绝。完整性报告按块跟踪尚无最终回执的意图，并将 unsettledOperations 聚合为去重的 operationId；视图按源字节范围更新该任务的结果而不重复显示字节。捕获某 reader/转发副本时，ReaderGap 作为独立记录保存，只有捕获 recordOrdinal，不虚构源 eventSeq；完整性报告将其覆盖源范围计为不连续。B 的原始录制为来源权威，A 的副本必须标网络缺口，不能改造源序号制造完整性。
-
-磁盘清单记录分卷顺序、记录区间、长度、摘要及 `previousDigest` 卷链。校验回执中的 `volumeId` 用于标识卷结果。每个写盘记录分配独立 `recordOrdinal`，从 `"1"` 起；多源交错以捕获序号记录，源顺序仍由其 eventSeq 决定。watermarks 为 `{written,flushed,synced,verified}`，均表示所有分卷的连续、完整 recordOrdinal 前缀，初值 `"0"`，关系 `verified<=synced<=flushed<=written`。索引/manifest 的持久状态也须计入水位，不能仅看 payload 文件长度。
-
-| 水位       | 准确含义                                                                                      |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| `written`  | 完整记录已由写调用接受，仍可能在应用缓冲                                                      |
-| `flushed`  | 应用缓冲已排到文件/OS，未宣称介质持久                                                         |
-| `synced`   | 文件与必要元数据的持久化同步调用成功                                                          |
-| `verified` | 对已 synced 的字节独立重新打开/读取，校验结构、长度、序号、hash、卷关联与索引后确认的连续前缀 |
-
-capture state=`recording|finalizing|complete|incomplete|failed`。正常 stop 进入 finalizing，flush、sync 全部卷和索引，再独立验证；仅全部一致且无未声明缺口时 complete。预期内容中明确记录的设备 Gap 仍可成为结构完整 capture，但完整性报告必须区分 `containerComplete: true` 与 `sourceContinuous: false`。写盘失败/满盘立即停止该 capture 订阅并记 CAPTURE_IO_FAILED，已接受部分保留为 failed；Host 继续采集且其他 reader 不阻塞。异常退出/缺尾为 incomplete；不伪造同步/验证水位。
+录制状态为 `recording|finalizing|complete|incomplete|failed`。正常停止进入 finalizing，按[容器完成条件](./capture-container-v0.md#完成与恢复)结算。写盘失败或满盘只停止本次录制订阅，回报 `CAPTURE_IO_FAILED` 并保留已写部分。其他 reader 继续采集。异常退出或缺尾的录制报告为 incomplete。
 
 | 动作 ID           | params                                                                                                                   | 领域结果（非接纳回执）                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
@@ -171,8 +160,6 @@ capture state=`recording|finalizing|complete|incomplete|failed`。正常 stop �
 `lan.recording.start` 复用同一录制器、原始流、默认磁盘预算和封存回执。输入为 B 的明确共享会话及可选模式、脱敏规则。B 分配新位置，录制只订阅该会话，满额或溢出以停止结算。连接断开后仍可由相同发起者使用原请求上下文与 ID 查询。撤销授权在录制批次边界阻止后续写入。见 [LAN 契约](./host-v0.md#权限客户端与-lan)。
 
 Host 内部录制 reader 使用接纳后实际绑定的源会话读取规则和文件写入规则。追加与这两项规则无关的授权可以继续录制。绑定规则撤销、过期或被替换时结束录制，撤销后重授只允许发起新的录制。逐规则版本保留在当前 Host 的内存授权快照中。客户端 Raw 订阅仍按其自身的授权代次管理。
-
-volumeResults 项包含 volumeId、`status: verified|missing|corrupt` 和 verifiedPrefix。sourceFingerprint 覆盖被验证源文件的身份、长度及内容摘要；verify 后保存身份与摘要证据，另存时重新打开并核对相关卷。源变化 SOURCE_CHANGED；目标已有文件 TARGET_EXISTS；两种失败均不覆盖原件/既有目标。恢复仅复制跨卷连续验证前缀，遇缺卷/损坏停止，不跳过拼接；先写独占新临时目标并同步验证，再以不覆盖语义发布。失败保留可诊断临时证据，不把半成品标完整。
 
 回放通过 `replay.read`、`replay.control` 和 `replay.close` 操作独立 reader。一次 `replay.open` 分配一个游标，其他已获准读取同一回放会话的客户端沿用该游标。每次读取和控制继续核查当前原源授权。
 

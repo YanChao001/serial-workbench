@@ -8,7 +8,7 @@
 
 新建原始录制使用 0.4。历史 0.1 单源与 0.2 多源录制可验证、读取及同格式追加。录制时间从首批获准入队起计算，为非递减纳秒数。同一入队批次可以共享时间。追加保留原格式，含录制时钟的格式从上一段的末尾继续计时，跳过两次录制之间未采集的时间，并记录对应源事件缺口。恢复保留已校验记录的原格式和录制间隔。
 
-每条记录有从 1 开始的 `recordOrdinal` 和 `entry`。事件保留源 host/session/epoch、事件序号、配置、时钟与字节范围。TX 结算以 owner operationId、真实源 hostId/instanceEpoch/sessionId/sessionEpoch 和 byteStart/byteEnd 唯一关联一块 TX 意图；文件发送的多个块可属于同一 owner，同源同块的重复结算仍被拒绝。独立 `TxSettlement` 使用 `CaptureTxSettlement { hostId, instanceEpoch, receipt }`，来源须与 manifest.streams 中声明的 hostId、instanceEpoch、sessionId、sessionEpoch 一致，不从 sessionId 猜测 Host。accepted 与 unknown 区间原样保存，未结算块在报告中按 operationId 去重聚合。ReaderGap 独立于源事件序号。
+每条记录有从 1 开始的 `recordOrdinal` 和 `entry`。多源交错以录制序号记录，源内顺序仍由 eventSeq 决定。事件保留源 host/session/epoch、事件序号、配置、时钟与字节范围。TX 结算以 owner operationId、真实源 hostId/instanceEpoch/sessionId/sessionEpoch 和 byteStart/byteEnd 唯一关联一块 TX 意图。文件发送的多个块可属于同一 owner，同源同块的重复结算仍被拒绝。独立 `TxSettlement` 使用 `CaptureTxSettlement { hostId, instanceEpoch, receipt }`，来源须与 manifest.streams 中声明的 hostId、instanceEpoch、sessionId、sessionEpoch 一致。accepted 与 unknown 区间原样保存，未结算块在 `unsettledOperations` 按 operationId 去重聚合。ReaderGap 只使用录制序号，完整性报告将其覆盖范围计为源不连续。
 
 索引列出每条记录的卷号、文件偏移和编码长度；卷清单列出起止序号、长度、摘要和前卷摘要。路径不从容器元数据取值，读取器根据 ordinal 生成固定卷名。未知格式返回 FUTURE_FORMAT，原件保持不变。
 
@@ -22,9 +22,18 @@
 
 ## 完成与恢复
 
-`written/flushed/synced/verified` 均表示完整连续 recordOrdinal 前缀，满足 verified ≤ synced ≤ flushed ≤ written。正常停止先落盘卷、索引与 manifest，再重新打开并读取，核对记录/卷摘要、前卷链、索引偏移与源序号。只有索引与内容相符且读回通过时才标 complete。设备明确声明的 Gap 保留并使 sourceContinuous=false，不混淆容器完整性。
+`watermarks` 的四项均表示跨卷完整连续的 recordOrdinal 前缀，初值为 `"0"`，满足 verified ≤ synced ≤ flushed ≤ written。
 
-verify 在首个缺失/损坏记录停止，不跨越坏卷。恢复校验 verificationId 和指纹，另存已验证连续前缀，在发布前再次核对源身份和内容；新件为 incomplete，包含 recoveredFrom 与 verifiedPrefix。源变化返回 SOURCE_CHANGED，目标存在返回 TARGET_EXISTS，均不覆盖原件或既有目标。
+| 水位       | 含义                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------ |
+| `written`  | 完整记录已由写调用接受，可能仍在应用缓冲。                                           |
+| `flushed`  | 应用缓冲已排到文件或操作系统。                                                       |
+| `synced`   | 数据卷、索引与清单所需的持久化同步成功。                                             |
+| `verified` | 重新打开并读回已同步的记录，核对结构、长度、序号、摘要、卷链及索引后确认的连续前缀。 |
+
+正常停止按上述顺序推进水位，全部一致且没有未声明的缺口时标为 complete。显式记录的 Gap 可以与 `containerComplete: true` 并存，并使 `sourceContinuous: false`。
+
+verify 在首个缺失或损坏记录停止。报告的 `volumeResults` 使用 `volumeId`、`status: verified|missing|corrupt` 和 `verifiedPrefix`。源指纹覆盖被验证文件的身份、长度及内容摘要。恢复核对 verificationId 和源指纹，向独占临时目标写入已验证的连续前缀，同步验证后以无覆盖语义发布。发布前复核源身份与内容。恢复副本为 incomplete，包含 recoveredFrom 与 verifiedPrefix。源变化返回 SOURCE_CHANGED，目标存在返回 TARGET_EXISTS。失败保留原件、既有目标和可诊断的临时证据。
 
 默认 create_new。append 仅接受同格式/来源/配置且整个已有前缀验证通过的容器，从新卷继续。Host 根据每个源的已录末序号与新订阅位置记录 `capture_paused` ReaderGap，保留停止期间未录入的真实事件范围；无法确定旧源位置时，在修改原容器前拒绝追加。replace 要求 expectedFingerprint；候选同步验证后先归档旧目标，再以不覆盖方式发布候选。失败保留归档和候选证据。
 
@@ -41,6 +50,8 @@ verify 在首个缺失/损坏记录停止，不跨越坏卷。恢复校验 verif
 文本导出按源、方向和 epoch 增量解码 UTF-8。缺口与流结束处结算未完成字符，非法字节明确标记替换。JSONL 保留源 timestamp、方向、原始 byte offset、卷及记录偏移。跨记录文本通过 sourceSpans 逐段记录原始字节范围与记录位置。
 
 `capture.export` 省略 `format` 时生成 JSONL，显式格式接受 `jsonl` 或 `csv`。CSV 使用 UTF-8、固定列头、逗号分隔与 CRLF 换行，缺失字段留空。时间、方向和定位沿用 JSONL 的字段语义。`hostIdJson`、`sessionIdJson`、`textJson`、`sourceSpansJson`、`entryJson` 中的非空字段在读取 CSV 后再按 JSON 解码。外部来源的字符串通过 JSON 保留控制字符和前导符号，表格可按文本列导入。将记录号、代次、字节边界与偏移按文本导入可保留完整十进制精度。两种格式在源快照与输出摘要复核后提交，并在发布前重新核对本次操作取得的源读取与目标写入授权。撤权或目标冲突返回错误并清理未发布的临时输出。登记文件引用失败时按文件身份撤回本次输出，可在同一目标重试。目标父目录不能是源录制目录。
+
+SQLite 等签名插件格式使用独立的[录制格式导出契约](./node-extension-v0.md#录制格式导出)。
 
 回放回复中的 `records` 使用 `inline` 或 `reference` 项。普通记录在 `inline.record` 中原样提供；无法放入当前有界回复的记录返回 `reference`，包含 `recordRef`、`recordOrdinal`、`jsonBytes` 与公开记录 JSON 的 `jsonSha256`。含录制时钟的卷按对应 `CaptureRecord` 生成引用正文，卷内计时字段由 reader 消费。引用类型为 `capture_record`，固定 revision 为 1，并继承原源的读取授权，不自动增加 grant。
 
