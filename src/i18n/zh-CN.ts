@@ -1351,7 +1351,7 @@ export const zhCN = {
   "workbench.replayPeer.responses": "录制响应",
   "workbench.replayPeer.record": "RX · 录制序号 {ordinal}",
   "workbench.replayPeer.noResponse": "本次提交没有录制响应。",
-  "workbench.startup.title": "启动工作区",
+  "workbench.startup.title": "启动选项",
   "workbench.startup.connections": "会话连接",
   "workbench.startup.noViews": "此工作区没有已保存的会话视图。",
   "workbench.startup.connected": "已连接",
@@ -1462,7 +1462,14 @@ export const zhCN = {
   "workbench.tools.defaultIcon": "默认图标",
   "workbench.tools.viewSettings": "视图设置",
   "workbench.tools.newWorkspace": "新建工作区",
-  "workbench.tools.addSerialView": "添加串口视图",
+  "workbench.tools.addSerialView": "添加视图",
+  "workbench.tools.manageWorkspaces": "工作区操作",
+  "workbench.tools.viewActions": "视图操作",
+  "workbench.tools.workspaceFileActions": "文件与实验",
+  "workbench.tools.manageExperimentPackages": "管理复现实验包",
+  "workbench.tools.readWait": "读取等待",
+  "workbench.tools.writeWait": "写入等待",
+  "workbench.tools.reconnectBackoff": "重连间隔",
   "workbench.tools.removeView": "移除视图",
   "workbench.tools.availableSerialPorts": "选择串口",
   "workbench.tools.readWaitHint":
@@ -1481,8 +1488,6 @@ export const zhCN = {
   "workbench.tools.refreshWorkspaces": "刷新工作区列表",
   "workbench.tools.moreWorkspaces": "加载更多工作区",
   "workbench.tools.connectionPreset": "连接预设",
-  "workbench.tools.workspaceViewsHint":
-    "工作区用于恢复一组视图和连接预设。同一串口可有多个视图，各自使用显示格式和发送草稿，共用实际串口连接。",
   "workbench.tools.workspaceConfigurationHint":
     "用于下次打开串口。修改正在使用的连接参数，请使用工作台顶部的“连接参数”。",
   "workbench.tools.saveCurrentLayoutHint":
@@ -1514,7 +1519,7 @@ export const zhCN = {
     "从列表移除此工作区，串口连接和发送草稿保留。原存档会保留，其他窗口的旧保存不能恢复已删除的工作区。",
   "workbench.tools.reload": "重新读取工作区",
   "workbench.tools.discard": "放弃改动",
-  "workbench.tools.clone": "克隆视图",
+  "workbench.tools.clone": "复制视图",
   "workbench.tools.conflict": "工作区已更新，请重新读取后核对。",
   "workbench.tools.saved": "工作区已保存",
   "workbench.tools.import": "导入配置",

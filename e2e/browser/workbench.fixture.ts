@@ -4438,7 +4438,10 @@ export async function seedWorkbenchFixture(
                   },
                 };
               }
-              if (query.actionId === "workspace.read") {
+              if (
+                query.actionId === "workspace.read" ||
+                query.actionId === "workspace.startupPlan"
+              ) {
                 const document = workspaceDocuments.get(query.target.id);
                 if (!document)
                   throw {
@@ -4446,6 +4449,24 @@ export async function seedWorkbenchFixture(
                     message: "Unknown explicit workspace fixture",
                     retryable: false,
                   };
+                if (query.actionId === "workspace.startupPlan") {
+                  if (
+                    query.params.workspaceRevision !==
+                    document.document.revision
+                  )
+                    throw new Error("Unexpected workspace startup revision");
+                  return {
+                    ok: true,
+                    result: {
+                      kind: "workspace_startup_plan",
+                      value: {
+                        scope: document.scope,
+                        workspaceRevision: document.document.revision,
+                        scripts: [],
+                      },
+                    },
+                  };
+                }
                 return {
                   ok: true,
                   result: { kind: "workspace", value: document },

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   defaults,
   type WorkspaceDocument,
@@ -26,6 +26,7 @@ import {
   CopyPlus,
   FolderOpen,
   FolderPlus,
+  Ellipsis,
   RotateCw,
   FolderMinus,
 } from "lucide-react";
@@ -42,6 +43,7 @@ export function WorkspacePicker({
   onLoaded,
   onCopySaved,
   onBusyChange,
+  startup,
 }: {
   host: Pick<
     HostContextValue,
@@ -53,6 +55,7 @@ export function WorkspacePicker({
   onLoaded: (value: WorkspaceDocumentResult) => void;
   onCopySaved: () => void;
   onBusyChange: (busy: boolean) => void;
+  startup?: ReactNode;
 }) {
   const { t } = useI18n();
   const ready = host.state.status === "ready";
@@ -64,9 +67,16 @@ export function WorkspacePicker({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [failure, setFailure] = useState(0);
-  const [creation, setCreation] = useState<"new" | "copy" | null>(null);
+  const [panel, setPanel] = useState<
+    "actions" | "new" | "copy" | "remove" | null
+  >(null);
   const [name, setName] = useState("");
-  const [removing, setRemoving] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const cancelRemove = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (panel === "new" || panel === "copy") nameInput.current?.focus();
+    if (panel === "remove") cancelRemove.current?.focus();
+  }, [panel]);
   const currentBase = useRef(base);
   currentBase.current = base;
   const pending = useRef<AbortController | null>(null);
@@ -181,7 +191,7 @@ export function WorkspacePicker({
       setItems((items) =>
         items.filter((item) => item.scope.target.id !== selected),
       );
-      setRemoving(false);
+      setPanel(null);
       const fallback = await host.loadWorkspace("default", signal);
       signal.throwIfAborted();
       onLoaded(fallback);
@@ -189,7 +199,7 @@ export function WorkspacePicker({
     }, true);
   }
   function create() {
-    const copy = creation === "copy";
+    const copy = panel === "copy";
     const nextName = name.trim();
     if (!nextName || !base || (copy && !value)) return;
     const document = copy
@@ -216,7 +226,7 @@ export function WorkspacePicker({
           revision: saved.document.revision,
         },
       ]);
-      setCreation(null);
+      setPanel(null);
       // 目标加载会切换所有者并取消旧界面等待；副本提交后先结清原编辑草稿。
       if (copy) onCopySaved();
       const loaded = await host.loadWorkspace(id, signal);
@@ -224,9 +234,18 @@ export function WorkspacePicker({
       onLoaded(loaded);
     }, !copy);
   }
+  const panelLabel = t(
+    panel === "new"
+      ? "workbench.tools.newWorkspace"
+      : panel === "copy"
+        ? "workbench.tools.saveWorkspaceAs"
+        : panel === "remove"
+          ? "workbench.tools.removeWorkspace"
+          : "workbench.tools.manageWorkspaces",
+  );
   return (
     <>
-      <div className="workbench-toolbar workbench-workspace-picker">
+      <div className="workbench-workspace-picker">
         <Select
           value={base?.scope.target.id ?? ""}
           disabled={!ready || busy || (loading && !base)}
@@ -256,129 +275,163 @@ export function WorkspacePicker({
             ))}
           </SelectContent>
         </Select>
-        <Popover
-          open={creation !== null}
-          onOpenChange={(open) => {
-            if (!open && !busy) setCreation(null);
-          }}
-        >
-          <PopoverTrigger asChild>
-            <WorkbenchIconButton
-              label={t("workbench.tools.newWorkspace")}
-              disabled={!ready || busy || !base}
-              onClick={() => {
-                setCreation("new");
-                setName("");
-              }}
-            >
-              <FolderPlus aria-hidden="true" />
-            </WorkbenchIconButton>
-          </PopoverTrigger>
-          <WorkbenchIconButton
-            label={t("workbench.tools.saveWorkspaceAs")}
-            disabled={!ready || busy || !base}
-            onClick={() => {
-              setCreation("copy");
-              setName(
-                value?.name
-                  ? `${value.name} ${t("workbench.tools.workspaceCopySuffix")}`
-                  : "",
-              );
+        <div className="workbench-workspace-picker-actions">
+          {startup}
+          <Popover
+            open={panel !== null}
+            onOpenChange={(open) => {
+              if (open) setPanel("actions");
+              else if (!busy) setPanel(null);
             }}
           >
-            <CopyPlus aria-hidden="true" />
-          </WorkbenchIconButton>
-          <PopoverContent
-            className="workbench-detail-popover workbench-workspace-create"
-            aria-label={t(
-              creation === "copy"
-                ? "workbench.tools.saveWorkspaceAs"
-                : "workbench.tools.newWorkspace",
-            )}
-          >
-            <form
-              className="grid gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                create();
-              }}
+            <PopoverTrigger asChild>
+              <WorkbenchIconButton
+                label={t("workbench.tools.manageWorkspaces")}
+                variant="outline"
+                disabled={!ready || busy}
+              >
+                <Ellipsis aria-hidden="true" />
+              </WorkbenchIconButton>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              aria-label={panelLabel}
+              className="workbench-detail-popover"
             >
-              <p className="text-sm text-muted-foreground">
-                {t(
-                  creation === "copy"
-                    ? "workbench.tools.copyWorkspaceHint"
-                    : "workbench.tools.newWorkspaceHint",
-                )}
-              </p>
-              <label className="grid gap-1 text-sm">
-                {t("workbench.tools.workspaceName")}
-                <Input
-                  value={name}
-                  disabled={busy}
-                  maxLength={128}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </label>
-              <Button size="sm" type="submit" disabled={busy || !name.trim()}>
-                {t(
-                  creation === "copy"
-                    ? "workbench.tools.saveWorkspaceAs"
-                    : "workbench.tools.createWorkspace",
-                )}
-              </Button>
-            </form>
-          </PopoverContent>
-        </Popover>
-        <Popover open={removing} onOpenChange={setRemoving}>
-          <PopoverTrigger asChild>
-            <WorkbenchIconButton
-              label={t("workbench.tools.removeWorkspace")}
-              disabled={
-                !ready || busy || !base || base.scope.target.id === "default"
-              }
-            >
-              <FolderMinus aria-hidden="true" />
-            </WorkbenchIconButton>
-          </PopoverTrigger>
-          <PopoverContent
-            role="dialog"
-            aria-label={t("workbench.tools.removeWorkspace")}
-            className="workbench-detail-popover grid gap-3"
-          >
-            <p className="font-medium">
-              {t("workbench.tools.removeWorkspace")}:{" "}
-              {base?.document.value.name}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {t("workbench.tools.removeWorkspaceHelp")}
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setRemoving(false)}>
-                {t("common.cancel")}
-              </Button>
-              <Button variant="destructive" disabled={busy} onClick={remove}>
-                {t("workbench.tools.removeWorkspace")}
-              </Button>
-            </div>
-          </PopoverContent>
-        </Popover>
-        <WorkbenchIconButton
-          label={t("workbench.tools.refreshWorkspaces")}
-          disabled={!ready || busy || loading}
-          onClick={refresh}
-        >
-          <RotateCw aria-hidden="true" />
-        </WorkbenchIconButton>
-        {cursor && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={loading || busy}
-            onClick={() => setAfter(cursor)}
-          >
-            {t("workbench.tools.moreWorkspaces")}
-          </Button>
-        )}
+              {panel === "actions" && (
+                <div className="workbench-workspace-action-list">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!base}
+                    onClick={() => {
+                      setName("");
+                      setPanel("new");
+                    }}
+                  >
+                    <FolderPlus aria-hidden="true" />
+                    {t("workbench.tools.newWorkspace")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!base || !value}
+                    onClick={() => {
+                      setName(
+                        value?.name
+                          ? `${value.name} ${t("workbench.tools.workspaceCopySuffix")}`
+                          : "",
+                      );
+                      setPanel("copy");
+                    }}
+                  >
+                    <CopyPlus aria-hidden="true" />
+                    {t("workbench.tools.saveWorkspaceAs")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!base || base.scope.target.id === "default"}
+                    onClick={() => setPanel("remove")}
+                  >
+                    <FolderMinus aria-hidden="true" />
+                    {t("workbench.tools.removeWorkspace")}
+                  </Button>
+                  <hr />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={loading}
+                    onClick={() => {
+                      refresh();
+                      setPanel(null);
+                    }}
+                  >
+                    <RotateCw aria-hidden="true" />
+                    {t("workbench.tools.refreshWorkspaces")}
+                  </Button>
+                  {cursor && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={loading}
+                      onClick={() => {
+                        setAfter(cursor);
+                        setPanel(null);
+                      }}
+                    >
+                      {t("workbench.tools.moreWorkspaces")}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {(panel === "new" || panel === "copy") && (
+                <form
+                  className="grid gap-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    create();
+                  }}
+                >
+                  <p className="text-sm text-muted-foreground">
+                    {t(
+                      panel === "copy"
+                        ? "workbench.tools.copyWorkspaceHint"
+                        : "workbench.tools.newWorkspaceHint",
+                    )}
+                  </p>
+                  <label className="grid gap-1 text-sm">
+                    {t("workbench.tools.workspaceName")}
+                    <Input
+                      ref={nameInput}
+                      value={name}
+                      disabled={busy}
+                      maxLength={128}
+                      onChange={(event) => setName(event.target.value)}
+                    />
+                  </label>
+                  <Button
+                    size="sm"
+                    type="submit"
+                    disabled={busy || !name.trim()}
+                  >
+                    {t(
+                      panel === "copy"
+                        ? "workbench.tools.saveWorkspaceAs"
+                        : "workbench.tools.createWorkspace",
+                    )}
+                  </Button>
+                </form>
+              )}
+              {panel === "remove" && (
+                <>
+                  <p className="font-medium">
+                    {panelLabel}: {base?.document.value.name}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {t("workbench.tools.removeWorkspaceHelp")}
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      ref={cancelRemove}
+                      variant="outline"
+                      onClick={() => setPanel(null)}
+                    >
+                      {t("common.cancel")}
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      disabled={busy}
+                      onClick={remove}
+                    >
+                      {panelLabel}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </PopoverContent>
+          </Popover>
+        </div>
       </div>
       <WorkbenchNotice
         noticeKey={`workspace-picker:${failure}:${error}`}

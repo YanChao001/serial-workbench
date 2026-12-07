@@ -28,7 +28,6 @@ import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { useToolAction } from "./transfer-capture-actions";
 import { distinctWorkspaceLabels } from "./workspace-model";
-import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkspaceConfigurationSummary } from "./workspace-configuration-summary";
 
 type CommandChoices = {
@@ -54,13 +53,10 @@ export function WorkspaceConfigurationExport({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <WorkbenchIconButton
-          label={t("workbench.configuration.export")}
-          variant="outline"
-          disabled={disabled}
-        >
+        <Button size="sm" variant="ghost" disabled={disabled}>
           <Package aria-hidden="true" />
-        </WorkbenchIconButton>
+          {t("workbench.configuration.export")}
+        </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"

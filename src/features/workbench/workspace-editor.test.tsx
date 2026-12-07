@@ -29,6 +29,18 @@ afterEach(cleanup);
 beforeEach(() => {
   render(<Toaster />);
 });
+function clickFileAction(name: string) {
+  const existing = screen.queryByRole("button", { name });
+  if (existing) {
+    fireEvent.click(existing);
+    return;
+  }
+  fireEvent.click(
+    screen.getByRole("button", { name: "Files and experiments" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
 function configurationContent() {
   if (!screen.queryByRole("textbox", { name: "Configuration content" }))
     fireEvent.click(
@@ -74,7 +86,7 @@ it("rejects a configuration file beyond the attached request budget before readi
       onSave={save}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: labels.import }));
+  clickFileAction(labels.import);
   fireEvent.change(screen.getByLabelText("Configuration file"), {
     target: { files: [file] },
   });
@@ -112,7 +124,7 @@ it("registers entered configuration until explicit validation, application or di
       />
     </UnsavedWorkContext>,
   );
-  fireEvent.click(screen.getByRole("button", { name: labels.import }));
+  clickFileAction(labels.import);
   fireEvent.change(configurationContent(), {
     target: { value: "pending envelope" },
   });
@@ -543,7 +555,7 @@ it("preserves a custom Workspace name through language changes, import, save and
   expect(screen.getByLabelText("Workspace name")).toHaveValue("Workspace");
   view.rerender(content(chineseLabels));
   expect(screen.getByLabelText("工作区名称")).toHaveValue("Workspace");
-  fireEvent.click(screen.getByRole("button", { name: labels.import }));
+  clickFileAction(labels.import);
   fireEvent.change(configurationContent(), {
     target: { value: "validated Workspace envelope" },
   });
@@ -557,7 +569,7 @@ it("preserves a custom Workspace name through language changes, import, save and
     expect.any(AbortSignal),
   );
   expect(screen.getByLabelText("工作区名称")).toHaveValue("Workspace");
-  fireEvent.click(screen.getByRole("button", { name: labels.export }));
+  clickFileAction(labels.export);
   await waitFor(() =>
     expect(onExport).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -695,9 +707,7 @@ it("retains a conflicting draft until explicit reload and uses the reloaded revi
     "Unsent",
   );
   expect(onReload).not.toHaveBeenCalled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Reload saved configuration" }),
-  );
+  clickFileAction(labels.reload);
   await waitFor(() =>
     expect(screen.getByRole("textbox", { name: "View name" })).toHaveValue(
       "Motor",
@@ -738,7 +748,10 @@ it("clones complete view configuration into new identities through the controlle
     );
   }
   render(<Controlled />);
-  fireEvent.click(screen.getByRole("button", { name: "Clone view" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "View actions" }), {
+    key: "Enter",
+  });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Clone view" }));
   expect(latest.views).toHaveLength(2);
   expect(latest.views[1]).toEqual(
     expect.objectContaining({
@@ -851,6 +864,9 @@ it("shows document import and export as unavailable when real document file call
   render(
     <WorkspaceEditor base={base()} selectedViewId="view" labels={labels} />,
   );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Files and experiments" }),
+  );
   expect(
     screen.getByRole("button", { name: "Import configuration" }),
   ).toBeDisabled();
@@ -875,7 +891,7 @@ it("exports the saved workspace only after an explicit click through the control
   fireEvent.change(screen.getByRole("textbox", { name: "View name" }), {
     target: { value: "Draft stays local" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Export configuration" }));
+  clickFileAction("Export configuration");
   await waitFor(() =>
     expect(onExport).toHaveBeenCalledWith(original, expect.any(AbortSignal)),
   );
@@ -905,7 +921,7 @@ it("previews Host-validated JSON against the edited draft and only saves on expl
   fireEvent.change(screen.getByLabelText("Workspace name"), {
     target: { value: "Current draft" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Import configuration" }));
+  clickFileAction("Import configuration");
   fireEvent.change(configurationContent(), {
     target: { value: "raw envelope" },
   });
@@ -944,7 +960,7 @@ it("cancels a validated candidate without saving or changing the local draft", a
       })}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Import configuration" }));
+  clickFileAction("Import configuration");
   fireEvent.change(configurationContent(), {
     target: { value: "{}" },
   });
@@ -989,7 +1005,7 @@ it("preserves JSON, validated candidate and draft on CAS conflict and reviews ag
   fireEvent.change(screen.getByLabelText("Workspace name"), {
     target: { value: "My draft" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Import configuration" }));
+  clickFileAction("Import configuration");
   fireEvent.change(configurationContent(), {
     target: { value: "original imported envelope" },
   });
@@ -1001,9 +1017,7 @@ it("preserves JSON, validated candidate and draft on CAS conflict and reviews ag
   expect(screen.getByLabelText("Workspace name")).toHaveValue("My draft");
   expect(screen.getByText("Imported")).toBeInTheDocument();
   expect(onReload).not.toHaveBeenCalled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Reload saved configuration" }),
-  );
+  clickFileAction(labels.reload);
   await screen.findByText("New saved version");
   expect(onSave).toHaveBeenCalledTimes(1);
   expect(configurationContent()).toHaveValue("original imported envelope");
@@ -1038,7 +1052,7 @@ it("ignores a late preview after newer JSON and allows a new preview without wai
       onPreviewImport={onPreviewImport}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Import configuration" }));
+  clickFileAction("Import configuration");
   fireEvent.change(configurationContent(), {
     target: { value: "old" },
   });
@@ -1072,7 +1086,7 @@ it("reads a JSON file as text and requires the same explicit Host preview and ap
       onPreviewImport={onPreviewImport}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Import configuration" }));
+  clickFileAction("Import configuration");
   fireEvent.change(screen.getByLabelText("Configuration file"), {
     target: { files: [file] },
   });
@@ -1106,7 +1120,7 @@ it("keeps rejected future-format input and the current draft without offering ap
       }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Import configuration" }));
+  clickFileAction("Import configuration");
   fireEvent.change(configurationContent(), {
     target: { value: "future envelope" },
   });
@@ -1139,7 +1153,7 @@ it("aborts an import preview when the workspace target changes and ignores late 
       onPreviewImport={onPreviewImport}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Import configuration" }));
+  clickFileAction("Import configuration");
   fireEvent.change(configurationContent(), {
     target: { value: "old target" },
   });
@@ -1186,7 +1200,7 @@ it("keeps edits made during import apply while acknowledging the actual saved do
       }
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Import configuration" }));
+  clickFileAction("Import configuration");
   fireEvent.change(configurationContent(), {
     target: { value: "envelope" },
   });
@@ -1226,9 +1240,7 @@ it("does not overwrite edits made while an explicit reload is waiting", async ()
       }
     />,
   );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Reload saved configuration" }),
-  );
+  clickFileAction(labels.reload);
   fireEvent.change(screen.getByLabelText("Workspace name"), {
     target: { value: "New edit" },
   });
@@ -1311,7 +1323,7 @@ it("does not replace newer pasted JSON when an older file read completes", async
       onPreviewImport={async () => base().document.value}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Import configuration" }));
+  clickFileAction("Import configuration");
   fireEvent.change(screen.getByLabelText("Configuration file"), {
     target: { files: [file] },
   });

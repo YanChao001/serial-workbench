@@ -8,9 +8,14 @@ import type {
   WorkspaceStartupPlan,
   WorkspaceStartupScript,
 } from "@serial-workbench/contracts";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -55,24 +60,25 @@ export function WorkspaceStartup(props: StartupProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
-    <section className="@container/workspace-startup grid min-h-0 min-w-0 shrink-0 gap-2">
-      <Button
-        className="justify-start self-start justify-self-start"
-        size="sm"
-        variant="outline"
-        aria-controls={open ? id : undefined}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {open ? (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          className="workbench-workspace-startup-trigger"
+          size="sm"
+          variant="outline"
+        >
+          {t("workbench.startup.title")}
           <ChevronDown aria-hidden="true" />
-        ) : (
-          <ChevronRight aria-hidden="true" />
-        )}
-        {t("workbench.startup.title")}
-      </Button>
-      {open && <StartupContents id={id} {...props} />}
-    </section>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        aria-label={t("workbench.startup.title")}
+        className="workbench-workspace-startup workbench-detail-popover @container/workspace-startup"
+      >
+        {open && <StartupContents id={id} {...props} />}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -119,7 +125,7 @@ function StartupContents({
   return (
     <div
       id={id}
-      className="grid max-h-[min(40dvh,22rem)] min-w-0 items-start gap-4 overflow-y-auto rounded-md border p-3 text-sm @min-[34rem]/workspace-startup:grid-cols-2"
+      className="grid min-w-0 items-start gap-4 text-sm @min-[30rem]/workspace-startup:grid-cols-2"
     >
       <section
         className="grid min-w-0 gap-2"

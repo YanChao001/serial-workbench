@@ -71,7 +71,11 @@ function fixture(
   );
   return { ...props, view };
 }
+function openWorkspaceActions() {
+  fireEvent.click(screen.getByRole("button", { name: "Workspace actions" }));
+}
 async function createForm(label: string, name: string) {
+  openWorkspaceActions();
   fireEvent.click(screen.getByRole("button", { name: label }));
   const popover = await screen.findByRole("dialog", { name: label });
   fireEvent.change(
@@ -95,6 +99,7 @@ it("distinguishes workspaces with the same name without renaming their documents
       },
     ],
   });
+  openWorkspaceActions();
   await waitFor(() =>
     expect(
       screen.getByRole("button", { name: "Refresh workspace list" }),
@@ -113,6 +118,7 @@ it("distinguishes workspaces with the same name without renaming their documents
 });
 it("deletes only after leave negotiation, archives the current revision and selects the default workspace", async () => {
   const f = fixture();
+  openWorkspaceActions();
   fireEvent.click(screen.getByRole("button", { name: "Delete workspace" }));
   const confirmation = await screen.findByRole("dialog", {
     name: "Delete workspace",
@@ -143,6 +149,7 @@ it("deletes only after leave negotiation, archives the current revision and sele
 });
 it("keeps the current workspace when deletion negotiation is cancelled or the archive conflicts", async () => {
   const f = fixture({ beforeReplace: vi.fn().mockResolvedValue(false) });
+  openWorkspaceActions();
   fireEvent.click(screen.getByRole("button", { name: "Delete workspace" }));
   const confirmation = await screen.findByRole("dialog", {
     name: "Delete workspace",
@@ -248,6 +255,7 @@ it("loads subsequent directory pages and refreshes without reading workspace doc
         },
       ],
     });
+  openWorkspaceActions();
   await waitFor(() =>
     expect(
       screen.getByRole("button", { name: "Refresh workspace list" }),
@@ -256,6 +264,7 @@ it("loads subsequent directory pages and refreshes without reading workspace doc
   fireEvent.click(
     screen.getByRole("button", { name: "Refresh workspace list" }),
   );
+  openWorkspaceActions();
   fireEvent.click(
     await screen.findByRole("button", { name: "Load more workspaces" }),
   );

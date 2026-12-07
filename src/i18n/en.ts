@@ -1463,7 +1463,7 @@ export const en = {
   "workbench.replayPeer.record": "RX · record {ordinal}",
   "workbench.replayPeer.noResponse":
     "No recorded response for this submission.",
-  "workbench.startup.title": "Start workspace",
+  "workbench.startup.title": "Startup options",
   "workbench.startup.connections": "Session connections",
   "workbench.startup.noViews": "This workspace has no saved session views.",
   "workbench.startup.connected": "Connected",
@@ -1586,7 +1586,14 @@ export const en = {
   "workbench.tools.defaultIcon": "Default icon",
   "workbench.tools.viewSettings": "View settings",
   "workbench.tools.newWorkspace": "New workspace",
-  "workbench.tools.addSerialView": "Add serial view",
+  "workbench.tools.addSerialView": "Add view",
+  "workbench.tools.manageWorkspaces": "Workspace actions",
+  "workbench.tools.viewActions": "View actions",
+  "workbench.tools.workspaceFileActions": "Files and experiments",
+  "workbench.tools.manageExperimentPackages": "Manage experiment packages",
+  "workbench.tools.readWait": "Read wait",
+  "workbench.tools.writeWait": "Write wait",
+  "workbench.tools.reconnectBackoff": "Reconnect delay",
   "workbench.tools.removeView": "Remove view",
   "workbench.tools.availableSerialPorts": "Choose a serial port",
   "workbench.tools.readWaitHint":
@@ -1605,8 +1612,6 @@ export const en = {
   "workbench.tools.refreshWorkspaces": "Refresh workspace list",
   "workbench.tools.moreWorkspaces": "Load more workspaces",
   "workbench.tools.connectionPreset": "Connection preset",
-  "workbench.tools.workspaceViewsHint":
-    "A workspace restores a group of views and connection presets. Multiple views can share one serial connection, with their own display modes and send drafts.",
   "workbench.tools.workspaceConfigurationHint":
     "Used the next time this serial port is opened. To change an active connection, use Connection parameters in the workbench toolbar.",
   "workbench.tools.saveCurrentLayoutHint":
@@ -1638,7 +1643,7 @@ export const en = {
     "Remove this workspace from the list. Connections and send drafts stay available. The original archive is retained; older window saves cannot restore it.",
   "workbench.tools.reload": "Reload workspace",
   "workbench.tools.discard": "Discard changes",
-  "workbench.tools.clone": "Clone view",
+  "workbench.tools.clone": "Copy view",
   "workbench.tools.conflict":
     "Workspace changed. Reload to review the current revision.",
   "workbench.tools.saved": "Workspace saved",

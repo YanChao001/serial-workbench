@@ -38,7 +38,7 @@
 | 工作台／设备库 | 端口选择旁的设备管理入口 | 设备清单、最近／收藏、身份明细、重绑定 | 清单与详情顺序纵排，确认保留当前所选目标 | [对照](../src/features/workbench/device-library.tsx) |
 | 工作台／连接配置 | 连接栏的参数与连接配置 | 设备后端、基础参数、按类型展开的高级字段、实际读回 | 字段从共享标签列变为标签在上，反馈就近 | [对照](../src/features/workbench/serial-configuration-fields.tsx) |
 | 工作台／会话控制 | 当前会话工具 → 会话控制 | 控制线、读入状态、Break、排空、清空、动作回执 | 各组降为单列，实际状态保持靠近动作 | [对照](../src/features/workbench/session-controls.tsx) |
-| 工作台／工作区与视图布局 | 工作区菜单 → 编辑／布局 | 视图、会话模板、绑定、名称与颜色、导入预览、版本 | 结构导航收成选择器，次列移到当前视图后 | [对照](../src/features/workbench/workspace-editor.tsx) |
+| 工作台／工作区与视图布局 | 工作区菜单 → 编辑／布局 | 顶栏选择和管理工作区，启动选项用浮层。正文沿用设置页的嵌标题分组框编辑视图和连接预设，底部保留文件与实验、放弃改动和保存 | 窄窗把连接预设移到视图后，正文滚动，底部操作常显 | [对照](../src/features/workbench/workspace-editor.tsx) |
 | 工作台／原始流 | 中央接收区 → 文本／HEX | 方向时间、字节、查找过滤、选区、跟随、缺口 | 查找使用区内预留位，次动作进菜单，数据区独立滚动 | [对照](../src/features/workbench/stream-view.tsx) |
 | 工作台／终端 | 当前会话的终端视图 | 屏幕、键盘模式、回滚搜索、连接及安全提示 | 终端保留字号和可用列，模式动作收进同组菜单 | [对照](../src/features/workbench/ansi-screen.tsx) |
 | 工作台／会话对比 | 当前会话工具 → 双会话对比 | 左右目标、对齐方式、两份独立数据和差异 | A、B 顺序纵排，各自可聚焦滚动 | [双会话对比](../src/features/workbench/live-session-comparison.tsx) |
@@ -57,7 +57,7 @@
 | 工作台／测试套件与夹具 | 当前会话工具 → 测试用例与报告 | 用例、样本、输入行、断言、运行、报告与导出 | 用例选择与详情依序显示，长结果本区滚动 | [对照](../src/features/workbench/test-suite-tool.tsx) |
 | 工作台／录制 | 当前会话录制入口 → 录制工具 | 来源、文件、容量／分卷、脱敏、写入和验证水位 | 文件行降列，状态在操作下方，停止动作仍可达 | [录制工具](../src/features/workbench/capture-tools.tsx) |
 | 工作台／回放与证据导出 | 录制工具 → 打开回放／回放栏 | 录制来源、只读回放、索引、定位、导出与独立发送预览 | 搜索与定位进回放工具菜单，保持回放控制与退出 | [录制内搜索](../src/features/workbench/replay-search-tool.tsx) |
-| 工作台／复现实验与共享 | 工作区菜单 → 模板／复现实验包 | 配置与样本、版本依赖、差异和敏感正文预览、导入结果 | 清单、差异及确认按原顺序纵排 | [复现实验包工具](../src/features/workbench/experiment-package-tool.tsx) |
+| 工作台／复现实验与共享 | 工作区 → 文件与实验 → 管理复现实验包 | 配置与样本、版本依赖、差异和敏感正文预览、导入结果 | 清单、差异及确认按原顺序纵排 | [复现实验包工具](../src/features/workbench/experiment-package-tool.tsx) |
 | 工作台／任务与回执 | 任务面板／当前操作的详情 | 目标、接纳、进度、停止等待、终态、真实回执 | 主项先显示名称与状态，详情下一行伸展 | [对照](../src/features/workbench/operation-panel.tsx) |
 | 工作台／活动跟随与接管 | 活动面板与任务原入口 | 来源、跟随窗口、输入、过程与结果、暂停及接管 | 进度与控制置于选中活动，层叠详情逐层退出 | [对照](../src/features/workbench/activity-panel.tsx) |
 | 工作台／指标与缺口 | 会话状态栏 → 指标详情 | 字节、帧、队列、磁盘、时间源、读者与设备来源 | 常显指标保留少量关键项，分源详情按组折行 | [对照](../src/features/workbench/metrics-panel.tsx) |
