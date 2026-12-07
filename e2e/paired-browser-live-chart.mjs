@@ -257,6 +257,8 @@ try {
     const callbacks = [];
     const countUpdates = [];
     const pathUpdates = [];
+    const pathCommits = window.readLiveChartPhases ? [] : undefined;
+    const status = element.querySelector("[role=status]");
     let handle;
     function mark(time) {
       callbacks.push(time - started);
@@ -265,13 +267,22 @@ try {
     const counts = new MutationObserver(() => {
       countUpdates.push(performance.now() - started);
     });
-    counts.observe(element.querySelector("[role=status]"), {
+    counts.observe(status, {
       subtree: true,
       childList: true,
       characterData: true,
     });
     const paths = new MutationObserver(() => {
-      pathUpdates.push(performance.now() - started);
+      const time = performance.now() - started;
+      pathUpdates.push(time);
+      if (pathCommits) {
+        const sampled = status.textContent.match(/ \/ ([\d,]+) sampled$/);
+        if (sampled)
+          pathCommits.push({
+            time,
+            total: Number(sampled[1].replaceAll(",", "")),
+          });
+      }
     });
     paths.observe(element, {
       subtree: true,
@@ -291,6 +302,7 @@ try {
           callbacks,
           countUpdates,
           pathUpdates,
+          pathCommits,
         };
       },
     });
@@ -306,6 +318,7 @@ try {
       timing.phases?.batches.length > 1,
       "Expected chart Raw batches in the trace",
     );
+    assert.ok(timing.pathCommits?.length > 1, "Expected sampled path commits");
   }
   if (measureLayout) {
     const { metrics } = await diagnostics.send("Performance.getMetrics");

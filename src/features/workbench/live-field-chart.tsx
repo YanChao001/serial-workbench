@@ -59,7 +59,6 @@ export function LiveFieldChart({
   const [preview, setPreview] = useState<LiveChartPreview>();
   const [notice, setNotice] = useState<"boundary" | "source" | "error">();
   const owner = useRef<AbortController | null>(null);
-  const pendingPaint = useRef<number>(0);
   const view = useRef<LiveChartView>({ version: 0 });
   const [viewChanges] = useState(() => new EventTarget());
   const number = useMemo(
@@ -70,8 +69,6 @@ export function LiveFieldChart({
   useEffect(
     () => () => {
       owner.current?.abort();
-      if (pendingPaint.current)
-        window.cancelAnimationFrame(pendingPaint.current);
     },
     [connection],
   );
@@ -91,8 +88,6 @@ export function LiveFieldChart({
   function stop() {
     owner.current?.abort();
     owner.current = null;
-    if (pendingPaint.current) window.cancelAnimationFrame(pendingPaint.current);
-    pendingPaint.current = 0;
     setRunning(false);
     setPreview(undefined);
     setNotice(undefined);
@@ -136,25 +131,17 @@ export function LiveFieldChart({
         () => view.current,
         viewChanges,
         (next, version) => {
-          if (pendingPaint.current)
-            window.cancelAnimationFrame(pendingPaint.current);
-          pendingPaint.current = window.requestAnimationFrame(() => {
-            pendingPaint.current = 0;
-            if (!signal.aborted && view.current.version === version)
-              setPreview(next);
-          });
+          // 读取器已限制预览频率，收到当前视图的结果后可立即提交 React。
+          if (!signal.aborted && view.current.version === version)
+            setPreview(next);
         },
       );
       if (!signal.aborted) setNotice("boundary");
     } catch (error) {
       if (!signal.aborted) {
         const code = nativeErrorCode(error);
-        if (code === "PERMISSION_DENIED" || code === "EPOCH_MISMATCH") {
-          if (pendingPaint.current)
-            window.cancelAnimationFrame(pendingPaint.current);
-          pendingPaint.current = 0;
+        if (code === "PERMISSION_DENIED" || code === "EPOCH_MISMATCH")
           setPreview(undefined);
-        }
         setNotice(code === "CURSOR_EXPIRED" ? "source" : "error");
       }
     } finally {
