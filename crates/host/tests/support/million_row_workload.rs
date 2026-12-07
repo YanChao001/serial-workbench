@@ -56,15 +56,15 @@ impl Input {
     }
 }
 
-struct Browser {
-    child: Child,
+pub(super) struct Browser {
+    pub(super) child: Child,
     input: ChildStdin,
     output: tokio::io::Lines<BufReader<ChildStdout>>,
 }
 impl Browser {
-    fn start(repository: &Path, output: &Path) -> Self {
+    pub(super) fn start(repository: &Path, script: &str, output: &Path) -> Self {
         let mut child = tokio::process::Command::new("node")
-            .arg(repository.join("e2e/paired-browser-million-rows.mjs"))
+            .arg(repository.join("e2e").join(script))
             .arg(output)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -80,14 +80,14 @@ impl Browser {
         }
     }
 
-    async fn send(&mut self, value: Value) {
+    pub(super) async fn send(&mut self, value: Value) {
         self.input
             .write_all(format!("{value}\n").as_bytes())
             .await
             .unwrap();
     }
 
-    async fn receive(&mut self, expected: &str, limit: Duration) -> Value {
+    pub(super) async fn receive(&mut self, expected: &str, limit: Duration) -> Value {
         let line = timeout(limit, self.output.next_line())
             .await
             .unwrap_or_else(|_| panic!("Timed out waiting for browser {expected}"))
@@ -401,7 +401,7 @@ async fn source_retention(host: &Fixture, session: &Target) -> Value {
     json!({"firstEvent":event.event_seq,"firstRxByte":first_byte,"expiredThroughEvent":expired})
 }
 
-async fn metrics(host: &Fixture) -> HostMetrics {
+pub(super) async fn metrics(host: &Fixture) -> HostMetrics {
     let query = host.query(&host.control, "host.metrics", host.host(), json!({}));
     let RpcResult::Query(QueryResult::HostMetrics(metrics)) = success(
         host.control
@@ -517,7 +517,7 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64) {
         )
         .unwrap();
 
-    let mut browser = Browser::start(&repository, output);
+    let mut browser = Browser::start(&repository, "paired-browser-million-rows.mjs", output);
     browser
         .send(json!({
             "kind":"pair",

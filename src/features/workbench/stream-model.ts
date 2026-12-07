@@ -12,7 +12,12 @@ export type StreamMatch = {
 };
 
 export function decodeBytes(bytesBase64: string): Uint8Array {
-  return Uint8Array.from(atob(bytesBase64), (byte) => byte.charCodeAt(0));
+  const decoded = atob(bytesBase64);
+  const bytes = new Uint8Array(decoded.length);
+  for (let index = 0; index < decoded.length; index++) {
+    bytes[index] = decoded.charCodeAt(index);
+  }
+  return bytes;
 }
 
 export function sliceRawBytes(

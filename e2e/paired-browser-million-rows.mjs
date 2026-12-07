@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { promisify } from "node:util";
 import { chromium, expect } from "@playwright/test";
+import { processMemory } from "./paired-browser-process-memory.mjs";
 
 const [output] = process.argv.slice(2);
 assert.ok(output, "Benchmark evidence directory is required");
-const run = promisify(execFile);
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const messages = input[Symbol.asyncIterator]();
 const reply = (stage, fields = {}) =>
@@ -21,43 +19,6 @@ async function receive(kind) {
   const message = JSON.parse(next.value);
   if (kind) assert.equal(message.kind, kind);
   return message;
-}
-
-async function processMemory(cdp, start) {
-  const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
-  const ids = [...new Set(processInfo.map(({ id }) => id))];
-  assert.ok(
-    ids.length > 0 && ids.every((id) => Number.isSafeInteger(id) && id > 0),
-  );
-  const args =
-    process.platform === "win32"
-      ? [
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            `Get-Process -Id ${ids.join(",")} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.WorkingSet64)" }`,
-          ],
-        ]
-      : ["ps", ["-o", "pid=,rss=", "-p", ids.join(",")]];
-  const { stdout } = await run(...args, { windowsHide: true, timeout: 10_000 });
-  const scale = process.platform === "win32" ? 1 : 1024;
-  const processes = stdout
-    .trim()
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map((row) => {
-      const [pid, rss] = row.trim().split(/\s+/).map(Number);
-      assert.ok(ids.includes(pid) && Number.isSafeInteger(rss) && rss > 0);
-      return { pid, rssBytes: rss * scale };
-    });
-  assert.ok(processes.length > 0, "Expected Chromium process memory");
-  return {
-    elapsedMs: Math.round(performance.now() - start),
-    totalRssBytes: processes.reduce((sum, { rssBytes }) => sum + rssBytes, 0),
-    processes,
-  };
 }
 
 const fixture = await receive("pair");

@@ -32,7 +32,7 @@ async fn paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receip
     }
 }
 
-async fn host_with_bundled_runtime() -> Fixture {
+pub(super) async fn host_with_bundled_runtime() -> Fixture {
     let runtime_root = PathBuf::from(
         std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").expect("Verified fixed Node runtime"),
     );
@@ -49,7 +49,7 @@ async fn host_with_bundled_runtime() -> Fixture {
     Fixture::with_runtime(true, Some(runtime)).await
 }
 
-async fn bundled_tcp_device(host: &Fixture) -> DeviceDescriptor {
+pub(super) async fn bundled_tcp_device(host: &Fixture) -> DeviceDescriptor {
     timeout(Duration::from_secs(30), async {
         loop {
             let request = host.query(
