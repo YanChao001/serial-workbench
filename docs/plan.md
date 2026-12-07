@@ -50,7 +50,7 @@ Host RPC 1.0 已合入。M3 记录公开 SDK、签名参考包、配对图表、
 
 ### M0–M6 界面审查
 
-宽窄稿和共享控件规则从设计文档查找。#77 的主线合入、四目标验收与 Windows 签名图表窗口结果有独立记录。 [GUI 规范](./gui-design.md) · [交付 PR #77](https://github.com/YanChao001/serial-workbench/pull/77) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/45503989022)
+共享控件、宽窄布局和实测规则见 GUI 规范。#77 的主线合入、四目标验收与 Windows 签名图表窗口结果有独立记录。 [GUI 规范](./gui-design.md) · [交付 PR #77](https://github.com/YanChao001/serial-workbench/pull/77) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/45503989022)
 
 ### M4 已有实现与待验
 
