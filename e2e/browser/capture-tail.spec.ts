@@ -337,6 +337,53 @@ test("a real crash receipt restores the verified recording without reopening the
   await captureEvidence(page, info, "crash-recovered-recording");
 });
 
+async function fixedWorkbenchBounds(page: Page) {
+  return page.locator(".workbench").evaluate((surface) =>
+    [
+      ".workbench-connection",
+      ".workbench-receive-toolbar",
+      ".workbench-receive-frame",
+      ".workbench-compose-toolbar",
+    ].map((selector) => {
+      const element = surface.querySelector(selector);
+      if (!element) throw new Error("Missing layout element " + selector);
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
+}
+
+async function verifyRecordingDetailsStayOverlaid(page: Page) {
+  const trigger = panel(page).getByRole("button", {
+    name: "Recording · Expand",
+    exact: true,
+  });
+  await expect(trigger).toBeVisible();
+  await expect(
+    panel(page).locator(".workbench-receive-toolbar").getByRole("status", {
+      name: "Verified prefix of a partial recording",
+    }),
+  ).toHaveCount(1);
+  const receiveToolbarInset = await panel(page).evaluate((surface) => {
+    const toolbar = surface.querySelector(".workbench-receive-toolbar");
+    if (!toolbar) throw new Error("Missing receive toolbar");
+    return (
+      toolbar.getBoundingClientRect().top - surface.getBoundingClientRect().top
+    );
+  });
+  expect(receiveToolbarInset).toBe(0);
+  const before = await fixedWorkbenchBounds(page);
+  await trigger.focus();
+  await trigger.press("Enter");
+  const details = page.getByRole("dialog", { name: "Recording", exact: true });
+  await expect(details).toBeVisible();
+  expect(await fixedWorkbenchBounds(page)).toEqual(before);
+  await details.press("Escape");
+  await expect(details).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(await fixedWorkbenchBounds(page)).toEqual(before);
+}
+
 test("recording tail renders OSC 8 labels and colors as inert data in a narrow window", async ({
   page,
 }, info) => {
@@ -358,6 +405,7 @@ test("recording tail renders OSC 8 labels and colors as inert data in a narrow w
   await recording(page, 1).click();
   const view = panel(page);
   await expect(view.getByRole("log")).toContainText(label);
+  await verifyRecordingDetailsStayOverlaid(page);
   await view.getByRole("radio", { name: "HEX", exact: true }).click();
   await expect(view.getByRole("log")).toContainText(/1B 5D 38/i);
   await view
@@ -488,6 +536,7 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
   await recording(page, 1).click();
   await expect(panel(page)).toContainText("SAVED_A_BODY");
   await expectReadableBody("default-tail-1120");
+  await verifyRecordingDetailsStayOverlaid(page);
   const healthyInformationTrigger = panel(page).getByRole("button", {
     name: "Recording · Expand",
     exact: true,

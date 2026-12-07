@@ -23,6 +23,7 @@ import {
   Info,
   Pause,
   Play,
+  Replace,
   Search,
   Settings2,
   TriangleAlert,
@@ -36,6 +37,7 @@ import type {
   TerminalMode,
   TextEncoding,
 } from "@serial-workbench/contracts";
+import type { ReactNode } from "react";
 import { formatHex } from "@serial-workbench/host-client";
 import { toast } from "sonner";
 import { copyText } from "@/lib/clipboard";
@@ -204,6 +206,7 @@ export type StreamViewProps = {
   initialMode?: "text" | "hex";
   items: readonly HistoryStreamItem[];
   labels: WorkbenchLabels;
+  toolbarStatus?: ReactNode;
   error?: Error | null;
   trimmed?: boolean;
   onOpenCapture?: (trigger: HTMLButtonElement) => void;
@@ -234,6 +237,7 @@ export function StreamView({
   onHighlightRulesChange,
   items,
   labels,
+  toolbarStatus,
   error,
   trimmed,
   initialMode = "text",
@@ -1617,7 +1621,6 @@ export function StreamView({
     >
       <div
         className="workbench-toolbar workbench-receive-toolbar"
-        data-mapping-available={Boolean(mappedReceive) || undefined}
         data-surface="transparent"
       >
         <h2 className="sr-only">{labels.terminal}</h2>
@@ -1641,8 +1644,18 @@ export function StreamView({
             </ToggleGroupItem>
           ))}
           {mappedReceive && !error && (
-            <ToggleGroupItem value="mapped">
-              {mappedReceive.label}
+            <ToggleGroupItem
+              value="mapped"
+              aria-label={mappedReceive.label}
+              title={mappedReceive.label}
+            >
+              <span className="workbench-receive-mapping-label">
+                {mappedReceive.label}
+              </span>
+              <Replace
+                className="workbench-receive-mapping-icon"
+                aria-hidden="true"
+              />
             </ToggleGroupItem>
           )}
         </ToggleGroup>
@@ -1663,7 +1676,7 @@ export function StreamView({
             onEncodingChange?.(value);
           }}
         />
-        <span className="workbench-toolbar-spacer" />
+        {toolbarStatus ?? <span className="workbench-toolbar-spacer" />}
         <StreamLocationPopover
           labels={labels}
           showNumbers={showRecordNumbers}
@@ -2113,7 +2126,8 @@ export function StreamView({
       {visibleChartSelection ? (
         <output
           aria-label={labels.chartReceiveBytes}
-          className="workbench-toolbar flex flex-wrap gap-2 text-xs"
+          className="workbench-stream-chart-preview"
+          data-surface="popover"
         >
           <span>
             {labels.offset} [{String(visibleChartSelection.range.start.offset)},{" "}
@@ -2126,9 +2140,9 @@ export function StreamView({
       ) : chartRevealResult &&
         chartRevealResult.request === chartReveal &&
         chartRevealResult.unavailable ? (
-        <p role="status" className="text-muted-foreground text-xs">
-          {labels.chartReceiveUnavailable}
-        </p>
+        <WorkbenchNotice noticeKey="chart-receive-unavailable" level="info">
+          <span role="status">{labels.chartReceiveUnavailable}</span>
+        </WorkbenchNotice>
       ) : null}
       {rawSearchOpen && (
         <form

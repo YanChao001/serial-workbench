@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { HostRequestError } from "@serial-workbench/host-client";
 import type { Translate } from "@/i18n/translate";
 import { isRecord } from "@/lib/settings-model";
-import { CircleAlertIcon } from "lucide-react";
+import { SurfaceState } from "@/components/native-page";
 import type { MessageKey } from "@/i18n/zh-CN";
 import { useI18n } from "@/providers/i18n";
 
@@ -17,17 +17,7 @@ export function PluginError({
   const { t } = useI18n();
   if (!error) return null;
   return (
-    <p
-      role="alert"
-      data-surface="solid"
-      className="flex items-start gap-2 rounded-lg border border-destructive/30 px-3 py-2 text-sm"
-    >
-      <CircleAlertIcon
-        aria-hidden="true"
-        className="size-4 shrink-0 text-destructive"
-      />
-      {pluginErrorText(error, message, t)}
-    </p>
+    <SurfaceState failed>{pluginErrorText(error, message, t)}</SurfaceState>
   );
 }
 

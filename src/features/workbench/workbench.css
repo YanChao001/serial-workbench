@@ -254,15 +254,6 @@
   min-width: 3.5rem;
   height: var(--workbench-control-size);
 }
-.workbench-replay-status {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.75rem;
-}
 @container workbench-replay (max-width: 28rem) {
   .workbench-replay-toolbar {
     height: auto;
@@ -272,9 +263,8 @@
   .workbench-replay-status {
     flex: 1 1 100%;
     order: 1;
-    text-align: start;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    justify-content: flex-start;
+    block-size: var(--workbench-control-size);
   }
 }
 .workbench-replay-details section + section {
@@ -289,6 +279,9 @@
   height: var(--app-toolbar-row-height);
   padding: 0;
   flex-shrink: 0;
+}
+.workbench-receive-toolbar .workbench-receive-mapping-icon {
+  display: none;
 }
 .workbench-toolbar-spacer {
   flex: 1;
@@ -1739,14 +1732,17 @@
   }
 }
 @container serial-workbench (max-width:590px) {
-  .workbench-receive-toolbar[data-mapping-available] {
-    height: auto;
-    min-height: var(--app-toolbar-row-height);
-    flex-wrap: wrap;
-    padding-block: var(--workbench-block-inset);
+  .workbench-receive-toolbar {
+    column-gap: calc(var(--workbench-gap) / 2);
   }
-  .workbench-receive-toolbar[data-mapping-available] .workbench-toolbar-spacer {
+  .workbench-receive-toolbar .workbench-encoding-select {
+    min-width: 4.5rem;
+  }
+  .workbench-receive-mapping-label {
     display: none;
+  }
+  .workbench-receive-toolbar .workbench-receive-mapping-icon {
+    display: block;
   }
   .workbench-workspace-name {
     max-width: 10rem;
@@ -2435,4 +2431,41 @@
   .workbench-live-compare-log {
     height: clamp(5.5rem, 20dvh, 12rem);
   }
+}
+
+.workbench-capture-tail {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.workbench-capture-empty {
+  position: absolute;
+  inset: var(--app-toolbar-row-height) 0 0;
+  display: grid;
+  place-items: center;
+  padding: var(--app-space-2);
+  color: var(--muted-foreground);
+  text-align: center;
+  pointer-events: none;
+}
+
+.workbench-stream-chart-preview {
+  position: absolute;
+  z-index: 11;
+  inset-block-start: var(--app-toolbar-row-height);
+  inset-inline-end: 0;
+  display: grid;
+  gap: var(--app-space-1);
+  max-inline-size: min(32rem, 100%);
+  max-block-size: min(12rem, 40%);
+  overflow: auto;
+  padding: var(--app-space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--text-xs);
 }

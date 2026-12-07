@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { AlertCircleIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import { isTauri } from "@/lib/tauri";
@@ -45,6 +44,24 @@ export function NativePage({
     </div>
   );
 }
+/** 内容尚未就绪时，保留页内工具的位置，并在原内容区说明状态。 */
+export function SurfaceState({
+  children,
+  action,
+  failed = false,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+  failed?: boolean;
+}) {
+  return (
+    <div className="desktop-surface-state" data-surface="reading">
+      <p role={failed ? "alert" : "status"}>{children}</p>
+      {action}
+    </div>
+  );
+}
+
 export function ResourceError({
   error,
   retry,
@@ -55,23 +72,20 @@ export function ResourceError({
   const { t } = useI18n();
   if (!error) return null;
   return (
-    <div
-      role="alert"
-      data-surface="solid"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-3 text-sm"
+    <SurfaceState
+      failed
+      action={
+        <Button
+          className="shrink-0"
+          size="sm"
+          variant="outline"
+          onClick={retry}
+        >
+          {t("common.retry")}
+        </Button>
+      }
     >
-      <span className="flex min-w-0 flex-1 basis-48 items-start gap-2">
-        <AlertCircleIcon
-          aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-destructive"
-        />
-        <span className="min-w-0 wrap-anywhere">
-          {nativeErrorText(error, t)}
-        </span>
-      </span>
-      <Button className="shrink-0" size="sm" variant="outline" onClick={retry}>
-        {t("common.retry")}
-      </Button>
-    </div>
+      {nativeErrorText(error, t)}
+    </SurfaceState>
   );
 }

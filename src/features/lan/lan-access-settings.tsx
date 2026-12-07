@@ -7,6 +7,7 @@ import type {
   ObjectRef,
   Target,
 } from "@serial-workbench/contracts";
+import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
 import { SettingRow } from "@/components/setting-row";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -616,16 +617,14 @@ function LanAccessRow({
               </div>
             </>
           )}
-          {notice && (
-            <p role="status" className="text-sm">
-              {t(notice)}
-            </p>
-          )}
-          {error !== null && (
-            <p role="alert" className="text-sm text-destructive">
-              {nativeErrorText(error, t)}
-            </p>
-          )}
+          <WorkbenchNotice noticeKey={notice ?? "lan-access"} level="info">
+            {notice ? <p role="status">{t(notice)}</p> : null}
+          </WorkbenchNotice>
+          <WorkbenchNotice noticeKey="lan-access-error" level="error">
+            {access && error !== null ? (
+              <p role="alert">{nativeErrorText(error, t)}</p>
+            ) : null}
+          </WorkbenchNotice>
         </DialogContent>
       </Dialog>
     </SettingRow>
