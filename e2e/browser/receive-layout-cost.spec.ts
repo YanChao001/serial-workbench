@@ -6,11 +6,12 @@ import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 const largeBurstSize = 16 * 1024;
+const burstCount = 3;
 const payloadSelector =
   '.workbench-stream-row[data-direction="rx"]:last-child .workbench-payload';
 
 function multilingualBytes(burstSize: number) {
-  const bytes = Buffer.alloc(2 * burstSize, 32);
+  const bytes = Buffer.alloc(burstCount * burstSize, 32);
   const line = Buffer.from(
     "SWB 温度 23.5 °C | café e\u0301 | ضغط 10 | עברית | 🧪\n",
   );
@@ -33,7 +34,7 @@ function multilingualBytes(burstSize: number) {
 }
 
 function binaryBytes() {
-  const bytes = Buffer.alloc(2 * largeBurstSize);
+  const bytes = Buffer.alloc(burstCount * largeBurstSize);
   bytes.write("SWBtrace");
   // 与四通道 Host 负载使用相同的固定帧值和字节序。
   for (let sample = 1; sample < bytes.length / 8; sample++) {
@@ -114,7 +115,7 @@ for (const [name, bytes] of [
     browser,
     page,
   }, info) => {
-    const burstSize = bytes.length / 2;
+    const burstSize = bytes.length / burstCount;
     await page.setViewportSize({ width: 1240, height: 760 });
     await seedWorkbenchFixture(page, {
       language: "en",
@@ -141,10 +142,13 @@ for (const [name, bytes] of [
     await page.evaluate(() => document.fonts.ready);
 
     const firstBytes = bytes.subarray(0, burstSize);
-    const secondBytes = bytes.subarray(burstSize);
+    const secondBytes = bytes.subarray(burstSize, 2 * burstSize);
+    const thirdBytes = bytes.subarray(2 * burstSize);
     const decoder = new TextDecoder();
     const firstText = decoder.decode(firstBytes, { stream: true });
-    const allText = firstText + decoder.decode(secondBytes, { stream: true });
+    const secondText =
+      firstText + decoder.decode(secondBytes, { stream: true });
+    const allText = secondText + decoder.decode(thirdBytes, { stream: true });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Performance.enable");
     const measure = async (input: Buffer, offset: number, expected: string) => {
@@ -182,10 +186,22 @@ for (const [name, bytes] of [
       selection.removeAllRanges();
       selection.addRange(range);
     });
-    const append = await measure(secondBytes, burstSize, allText);
+    const append = await measure(secondBytes, burstSize, secondText);
+    const continueAppend = await measure(thirdBytes, 2 * burstSize, allText);
     expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
       allText.slice(0, 3),
     );
+    const selectedPayload = await page
+      .locator(payloadSelector)
+      .evaluate((element) => {
+        const selection = window.getSelection()!;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return selection.toString();
+      });
+    expect(selectedPayload).toBe(allText);
     const log = page.getByRole("log");
     await expect(log).toHaveAttribute("data-following", "true");
     await expect
@@ -196,6 +212,16 @@ for (const [name, bytes] of [
       )
       .toBeLessThanOrEqual(1);
     await cdp.detach();
+    const geometry = await page.locator(payloadSelector).evaluate((element) => {
+      const log = element.closest('[role="log"]')!;
+      return {
+        rowHeight: element
+          .closest(".workbench-stream-row")!
+          .getBoundingClientRect().height,
+        scrollHeight: log.scrollHeight,
+        scrollTop: log.scrollTop,
+      };
+    });
 
     const report = {
       name,
@@ -205,6 +231,8 @@ for (const [name, bytes] of [
       burstSize,
       first,
       append,
+      continueAppend,
+      geometry,
     };
     await writeFile(
       info.outputPath("receive-layout-cost.json"),
