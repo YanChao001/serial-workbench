@@ -1081,19 +1081,19 @@ export function StreamView({
     if (scrollHeight <= viewportHeight) {
       if (body && followInset.current !== 0) {
         followInset.current = 0;
-        body.style.insetBlockStart = "";
+        body.style.paddingBlockStart = "";
       }
       if (scrollIntent.current) scrollIntent.current.top = 0;
       return;
     }
     if (body) {
       // scrollHeight 按 CSS 像素取整，不能改按设备像素舍入。
-      // 正文的相对位置补齐不足一像素的差值，稳定末行与时间戳的位置。
-      const height = body.getBoundingClientRect().height;
-      const inset = Math.round(height) - height;
+      // 在起始处补齐不足一像素的高度，稳定末行与时间戳的位置。
+      const height = body.getBoundingClientRect().height - followInset.current;
+      const inset = Math.max(0, Math.ceil(height) - height);
       if (inset !== followInset.current) {
         followInset.current = inset;
-        body.style.insetBlockStart = inset ? `${inset}px` : "";
+        body.style.paddingBlockStart = `${inset}px`;
       }
     }
     // 新补齐量不足一个 CSS 像素，浏览器会将目标钳制到末尾。
@@ -2546,7 +2546,7 @@ export function StreamView({
                 scrollIntent.current = null;
             }}
           >
-            <div className="workbench-stream-body" ref={content}>
+            <div ref={content}>
               {mappedProjection ? (
                 <MappedReceiveView
                   projection={mappedProjection}
