@@ -2521,4 +2521,4 @@ Windows x64 对比 `bf4eb51a` 与普通整数采样优化。全定义为每字�
 
 分段收据分别位于 `.cache/live-chart-benchmark/phases-before-20261208-020749/` 和 `.cache/live-chart-benchmark/phases-after-20261208-021128/`，两份 Chromium 收据 SHA-256 分别为 `876c3aab2bc8e0b5babe9eebe67f04759a8ad021dc5d8fb69484c91b5b812b71` 和 `fafa180f2b6482b63e78ae53e2fa77f61e5b6b368eb46a94ae31f513f4fca82d`。优化后有一次 Worker 预览往返达 783.3 ms。原始数据摘要与上一轮实测一致。
 
-关闭诊断后的复测中，折线更新间隔 P95 为 192.7 ms，浏览器动画回调 P95 为 33.3 ms。录制及来源定位通过，Host 与 Chromium 收据位于 `.cache/live-chart-benchmark/fast-integers-20261208-021226/`，SHA-256 分别为 `13a171fa61c90f1af70b767e5de77a6ec3d1b79522c4a3e64b27368bab121094` 和 `cfd4ada54c11756509c6afcd689dbe019fa63df897f0f1680ce62ce25299e65c`。折线仍待 60 FPS 验收，后续继续验证 Raw 持续交付与界面提交。
+关闭诊断后的复测中，折线更新间隔 P95 为 192.7 ms，浏览器动画回调 P95 为 33.3 ms。录制及来源定位通过，Host 与 Chromium 收据位于 `.cache/live-chart-benchmark/fast-integers-20261208-021226/`，SHA-256 分别为 `13a171fa61c90f1af70b767e5de77a6ec3d1b79522c4a3e64b27368bab121094` 和 `cfd4ada54c11756509c6afcd689dbe019fa63df897f0f1680ce62ce25299e65c`。折线仍待 60 FPS 验收，后续继续验证 Raw 持续交付与界面提交。 [交付 PR #263](https://github.com/YanChao001/serial-workbench/pull/263)
