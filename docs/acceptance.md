@@ -1677,6 +1677,10 @@ pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "packet editor constructs"
 
 运行 `node --test scripts/market-calibration.test.mjs` 核对五次标定、精确 64 位码值、取整残差和取消。准备固定 Node 运行时后，设置 `SWB_CALIBRATION_TARGET` 为目标三元组，再运行 `node scripts/ci-calibration.mjs`。该脚本使用 OpenSSL 3 启动隔离 HTTPS 市场，用同一签名 ZIP 核对未认可来源时零下载、认可后仅下载一份、独立执行授权后实际调用，以及随包字段解码回归。四目标在市场里程碑集中运行，验收保留包摘要和日志。独立设备、正式签发、公开市场安装及版本回退按各自范围继续验收。 [市场发布整理](./development.md#整理市场发布候选)
 
+候选 `8896b072` 的四目标 HTTPS 市场安装、独立授权后的 Host 标定和随包多项式回归通过。四个平台的包内文件与 Ed25519 签名逐字节一致。Windows 和 Unix 归档的摘要差异只来自 ZIP 中央目录的创建平台字段。Linux CI 的原始归档在 Windows 重新完成 HTTPS 安装和 Host 标定。Windows 本机的 CLI 和 MCP 还通过公开目录发现动作，核对原始参考点、舍入残差及同一请求重试仍得到原操作和完整结果。 [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/attempts/1) · [Windows x64 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/artifacts/16018188770) · [Linux x64 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/artifacts/16017879285) · [macOS ARM64 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/artifacts/16018865122) · [macOS Intel 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/artifacts/16018607312)
+
+Windows COM5 的原生 Host 以 115200 8N1 单次发送 `03 01`。Raw 第 3 条收到同样的字节，发送终态接纳 `[0, 2)`，未知范围为空。用给定参考点生成版本 `loopback-reference-1` 后，现有字段解码保留原始码 259 和区间 `[0, 2)`，得到 `3.25 V` 并构造回原字节。会话已关闭。收据 SHA-256 为 `7d22b206e0eec3605a116308a9c8be5ddbdd92c12a87adc4760356495be467a0`。独立物理参考量与设备仍待验。 [交付 PR #234](https://github.com/YanChao001/serial-workbench/pull/234)
+
 ### 字段图表 CSV（VIZ-13）
 
 在实时分帧或回放字段图表绘制数值字段，点击「导出 CSV」。打开压缩曲线后核对 CSV 行数仍与当前范围的帧数一致。再选择「最近 32 帧」及 XY，核对 CSV 从原图表帧序号开始，包含同一帧的 X 和 Y、原始码值以及各自来源。已确认的采集缺口保留缺失帧数，校验失败和无法确认来源的帧标为无效。对跨收块样本检查事件和字节半开区间、录制序号及原始 HEX。取消系统保存对话框时界面不显示保存成功。
