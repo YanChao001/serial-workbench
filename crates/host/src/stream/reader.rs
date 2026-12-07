@@ -89,6 +89,10 @@ impl PreparedRawBatch {
             _ => unreachable!(),
         }
     }
+    /// 精确的 RawBatch JSON 字节数，供录制预算和读者额度共用。
+    pub(crate) fn encoded_batch_len(&self) -> usize {
+        self.bytes
+    }
     pub(crate) fn frame(&self) -> &WireFrame {
         &self.frame
     }
@@ -494,9 +498,10 @@ fn commit_sent(state: &mut ReaderState, batch: &Arc<PreparedRawBatch>) -> HostRe
     {
         return Err(invalid());
     }
-    state
-        .credit
-        .sent(batch.batch().cursor.clone(), batch.bytes as u64)?;
+    state.credit.sent(
+        batch.batch().cursor.clone(),
+        batch.encoded_batch_len() as u64,
+    )?;
     state.replay.push_back(batch.clone());
     state.pending = None;
     state.queued = false;
