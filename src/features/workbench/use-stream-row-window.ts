@@ -137,6 +137,7 @@ export function useStreamRowWindow({
   const [interaction, setInteraction] = useState<Interaction>({});
   const anchor = useRef<ViewportAnchor | undefined>(undefined);
   const scrollScope = useRef(scrollResetKey);
+  const syncObservedRows = useRef<(() => void) | undefined>(undefined);
   const indexOfRow = useEffectEvent(findRow);
   const measurementKey = JSON.stringify({ layoutKey, sourceKey, width });
   const offsets = useMemo(() => {
@@ -329,14 +330,18 @@ export function useStreamRowWindow({
     const log = viewport.current;
     const root = body.current;
     if (!enabled || !log || !root) return;
-    const observer = new ResizeObserver(() => {
+    const observed = new Map<Element, { index: number; height?: number }>();
+    let frame: number | undefined;
+    const measure = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
       const measured = new Map<number, RowMeasurement>();
-      for (const row of root.querySelectorAll<HTMLElement>(STREAM_ROW)) {
-        const index = Number(row.dataset.streamRowIndex);
+      for (const { index, height } of observed.values()) {
+        if (height === undefined) continue;
         const start = index - (index % ROWS_PER_BLOCK);
         const block = measured.get(start) ?? { rows: 0, height: 0 };
         block.rows++;
-        block.height += row.getBoundingClientRect().height;
+        block.height += height;
         measured.set(start, block);
       }
       setHeight(log.clientHeight);
@@ -359,10 +364,53 @@ export function useStreamRowWindow({
         }
         return changed ? { key: measurementKey, sizes } : current;
       });
+    };
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const row = observed.get(entry.target);
+        if (row)
+          row.height =
+            entry.borderBoxSize?.[0]?.blockSize ??
+            entry.target.getBoundingClientRect().height;
+      }
+      measure();
     });
     observer.observe(log);
-    for (const row of root.querySelectorAll(STREAM_ROW)) observer.observe(row);
-    return () => observer.disconnect();
+    syncObservedRows.current = () => {
+      const mounted = new Set<Element>(root.querySelectorAll(STREAM_ROW));
+      let changed = false;
+      let added = false;
+      for (const [node] of observed) {
+        if (mounted.has(node)) continue;
+        observer.unobserve(node);
+        observed.delete(node);
+        changed = true;
+      }
+      for (const node of mounted) {
+        const index = Number(node.getAttribute("data-stream-row-index"));
+        const row = observed.get(node);
+        if (!row) {
+          observed.set(node, { index });
+          observer.observe(node, { box: "border-box" });
+          added = true;
+        } else if (row.index !== index) {
+          row.index = index;
+          changed = true;
+        }
+      }
+      // Newly observed rows report an initial size. Index-only shifts and
+      // removals also need to reassemble the affected blocks.
+      if (changed && !added) frame ??= requestAnimationFrame(measure);
+    };
+    return () => {
+      syncObservedRows.current = undefined;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [body, enabled, measurementKey, viewport]);
+
+  useLayoutEffect(() => {
+    syncObservedRows.current?.();
   }, [body, enabled, measurementKey, render, viewport]);
 
   const reveal = useCallback(
