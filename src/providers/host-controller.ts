@@ -96,6 +96,8 @@ const terminalStates = new Set<Operation["state"]>([
   "interrupted",
   "unknown",
 ]);
+const rawNotificationDelayMs = 32;
+const rawNotificationIdleMs = 100;
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.reject(abortError());
   return new Promise((resolve, reject) => {
@@ -214,6 +216,7 @@ export function createHostWorkspace(
   let commandLibrary: HostContextValue["commandLibrary"];
   let deferredNotification: ReturnType<typeof setTimeout> | undefined;
   let deferredStreamOnly = true;
+  let lastRawUpdateAt = -Infinity;
   const actionObserver = createHostActionObserver(checkAction, lifetime.signal);
   const watchActions = actionObserver.watch;
   const invalidateActions = actionObserver.invalidate;
@@ -235,17 +238,17 @@ export function createHostWorkspace(
       commandLibrary = commandLibraryForState();
     snapshot = undefined;
     // 快照即时推进；连续的小读块和后台历史详情共用一次界面通知。
-    if (notificationDelayMs !== undefined) {
+    if (notificationDelayMs !== undefined && notificationDelayMs > 0) {
       deferredStreamOnly &&= streamOnly;
       deferredNotification ??= setTimeout(
         () => notify(deferredStreamOnly),
         notificationDelayMs,
       );
-    } else notify();
+    } else notify(streamOnly && deferredStreamOnly);
   };
   const readers = createSessionReaders(
     connection,
-    (sessionId, view) => {
+    (sessionId, view, smallReceive) => {
       const previous = state.streams.get(sessionId);
       const rawDataUpdate =
         previous?.error === null &&
@@ -254,8 +257,18 @@ export function createHostWorkspace(
       const streams = new Map(state.streams);
       if (view) streams.set(sessionId, view);
       else streams.delete(sessionId);
-      // 合并连续数据的界面刷新，给 Raw 批次处理和输入留出主线程时间。
-      change({ streams }, rawDataUpdate ? 32 : undefined, rawDataUpdate);
+      // 空闲后的首个小块立即发布，大块和密集输入仍按原间隔合并。
+      const now = performance.now();
+      const receivingContinuously =
+        rawDataUpdate && now - lastRawUpdateAt < rawNotificationIdleMs;
+      if (rawDataUpdate) lastRawUpdateAt = now;
+      change(
+        { streams },
+        rawDataUpdate && (!smallReceive || receivingContinuously)
+          ? rawNotificationDelayMs
+          : undefined,
+        rawDataUpdate,
+      );
     },
     (session) => pendingTrustedConnections.get(session.deviceId),
     updateSession,

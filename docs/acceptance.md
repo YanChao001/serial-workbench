@@ -2497,7 +2497,7 @@ Windows x64 无头 Chromium 用 `pnpm test:ui e2e/browser/live-field-chart.spec.
 
 Windows x64（Intel Core 7 250H，Chromium 156.0.8078.4）在 940 × 680 下记录首次采样至末帧来源显示期间的浏览器 `requestAnimationFrame` 间隔。共 103 个采样间隔，中位数 50.0 ms，P95 66.7 ms，最长 66.7 ms。原始计时见 `.cache/live-field-chart/browser-candidate/live-field-chart-live-fiel-50e62-r-an-independent-Raw-reader-chromium/live-chart-timing.json`，SHA-256 为 `750b152f8240577f1cfbc3819961ae8dc9ecade69bc2908e8798affca3ae7339`。同一无头场景在 550 × 560 下验证图表改为单列、无横向溢出并可通过键盘移动游标。真实 Host 组合负载下的帧时间、全进程 RSS、适用平台与发行仍需取证，当前帧间隔未达到 T06 的 60 FPS 目标。 [交付 PR #261](https://github.com/YanChao001/serial-workbench/pull/261)
 
-配对专项使用独立 Host profile、已验证的固定 Node、随包签名 TCP 和分帧插件。先准备 [固定 Node](#签名运行时与-sdk)并运行 `pnpm build:web`，将 `SWB_LIVE_CHART_OUTPUT` 设为新的绝对证据目录，再运行下列命令。
+配对专项使用独立 Host profile、已验证的固定 Node、随包签名 TCP 和分帧插件。先准备 [固定 Node](#签名运行时与-sdk)并运行 `pnpm build:web`，将 `SWB_LIVE_CHART_OUTPUT` 设为新的绝对证据目录，再运行下列命令。测试隔离构建时，可将 `SWB_LIVE_CHART_ASSETS` 指向另一个已构建的绝对目录。
 
 ```sh
 cargo test --locked -p serial-workbench-host --test capture_api_host paired_live_field_chart_records_four_million_points_with_raw_provenance -- --ignored --nocapture --test-threads=1
@@ -2572,3 +2572,13 @@ Windows x64 以 `f1fe3365` 的界面资源复跑四通道负载。两次实时�
 最近一对压缩轨迹位于 `.cache/live-chart-benchmark/terminal-render-verify-live-20261208-043258/` 和 `.cache/live-chart-benchmark/terminal-render-verify-hidden-20261208-043235/`，SHA-256 分别为 `943addae994dd77a8fad53840de685f3ce5190591784a28c28e045d0df2745dd` 和 `fa89f262da2437815e6c9665409b9b7c7fdd7590719a4f9852461f13581632f1`。关闭诊断的同候选复跑通过完整性检查，动画回调 P95 为 16.8 ms，最长间隔为 1,666.6 ms，折线更新 P95 为 59.9 ms。对应 Chromium 收据位于 `.cache/live-chart-benchmark/terminal-render-verify-normal-20261208-043321/`，SHA-256 为 `f0317eaa50c3b8e857c2b887c69645bf181308f61dd0ed0c308f7a34468e0066`。产品继续使用完整接收正文，60 FPS 待验。 [PR #272](https://github.com/YanChao001/serial-workbench/pull/272)
 
 在 Windows x64 的同一四通道负载上复验 `22902d63`，基线最长单次布局为 165.3 ms。将跟随补边从正文内移至外边距时为 186.0 ms，换行和字体策略候选为 208.3–649.5 ms，强制末行参加布局的两轮为 965.6 和 1,070.0 ms。各轮均核对原始字节及封存录制。独立 Chromium 样本按已有换行分块时，64 KiB 二进制转文本的布局仍约 700 ms，带离屏占位的尝试出现末行失位。此次候选均已撤回。基线、外边距和强制末行复测的时间线位于 `.cache/live-chart-benchmark/`，目录依次为 `terminal-wrap-control-20261208-043926`、`terminal-follow-margin-20261208-044233` 和 `terminal-wrap-last-visible-20261208-044042`，SHA-256 分别为 `d64cb859b62ea7a0daf83fba0d38f78f428e97d45321e6477318027dcc6e10a4`、`68a49d80d87f627ce27d6096ced4fabf174b3978236f4c481ec434b39f5d8f79` 和 `bb19b90c86b1308e30754c97939baa726a9aba90f5948bff2c7a5ecdb222f862`。
+
+浏览器夹具用 `pnpm test:ui e2e/browser/receive-layout-cost.spec.ts --workers=1 --repeat-each=3` 比较 1 KiB 多语言 UTF-8、16 KiB 多语言 UTF-8 和 16 KiB 四通道固定帧按文本显示。每组接收两批，检查完整正文、跨批 UTF-8 解码、选区和末行跟随。`receive-layout-cost.json` 分别记录观察到完整正文的时点、动画回调间隔，以及 Chromium 样式和布局累计用时。正文的观测时点取 DOM 内容一致的首个动画回调。
+
+Windows x64 无头 Chromium 156.0.8078.4 在 1240 × 760 视口比较 `828fadd6` 与 `93aaab82`。1 KiB 多语言首批正文的观测时间从 66.6 ms 降到 16.6–33.3 ms，追加批从 49.9–66.7 ms 降到 16.6–16.7 ms。候选中 16 KiB 多语言追加布局用时 11.7–12.6 ms，16 KiB 固定帧二进制按文本显示为 306.4–434.1 ms。两种大小与二进制对照均通过完整正文、选区和末行跟随检查。18 次记录及其 SHA-256 汇总在 `.cache/receive-short-comparison.json`，汇总摘要为 `471002bf602ead4e9553c97c6fe695e0f8f9a2638e3d1533b103974242fce239`。
+
+使用同一 Host 的四通道常规交叉测量，基线与最终候选两轮各保留 1,032,768 点／通道、506 个 RX 事件和 8,262,144 个原始字节，独立读回、末帧来源和封存录制通过。动画回调 P95 均为 16.8 ms，基线最长间隔为 333.3 ms，候选两轮均为 283.3 ms。折线更新 P95 分别为 82.9、73.2 和 75.4 ms。三份 Chromium 收据的目录位于 `.cache/live-chart-benchmark/`，依次为 `receive-short-baseline-cross-20261208-055221`、`receive-short-candidate-cross-20261208-055158` 和 `receive-short-candidate-cross-20261208-055246`，SHA-256 分别为 `0f9451eb4b55b2dfc78633b54aa122e18a953f8a08563b00b9c337732a7e2025`、`6263e2ad01e170fae657938f5a332f4859fa276079106a75e9110e9a97bf2adc` 和 `76e017d9ea272b506fdde90847eb8eacc9f757358ad46bd87df3f1519c08df5e`。
+
+两个更宽的即时通知候选在密集接收时出现约 33 ms 的动画回调 P95，均已撤回。早期候选还有一次录制在采样途中进入失败状态，当时未采到原因，后续交叉重跑完成了封存及原始字节核对。持续同屏的长帧、60 FPS、适用平台和发行继续验收。
+
+183 项定向 Vitest、候选的 9 项浏览器重复测量和 10 项无头回归通过。四档缩放下分隔线、时间戳和末行剩余距离在采样期间的漂移均为 0 CSS px。 [PR #275](https://github.com/YanChao001/serial-workbench/pull/275)

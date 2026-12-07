@@ -24,6 +24,7 @@ import {
   type ReceiveHistory,
   type ReceiveIdleMs,
 } from "./receive-history";
+const immediateReceiveBytes = 1024n;
 function failure(code: string, message: string) {
   return new HostRequestError({ code, message, retryable: false });
 }
@@ -46,7 +47,11 @@ type ReaderResume = {
 
 export function createSessionReaders(
   connection: HostConnection,
-  onUpdate: (sessionId: string, view: HostStreamView | undefined) => void,
+  onUpdate: (
+    sessionId: string,
+    view: HostStreamView | undefined,
+    smallReceive?: boolean,
+  ) => void,
   pendingAuthorization?: (
     session: SessionSnapshot,
   ) => Promise<unknown> | undefined,
@@ -169,9 +174,9 @@ export function createSessionReaders(
     let resumeCursor = resume?.cursor;
     let recoveries = resume?.recoveries ?? 0;
     let authorized = false;
-    const publish = () => {
+    const publish = (smallReceive = false) => {
       if (!owned()) return;
-      onUpdate(session.sessionId, view);
+      onUpdate(session.sessionId, view, smallReceive);
       for (const notify of notifications) notify();
     };
     const endSourceAccess = () => {
@@ -408,7 +413,17 @@ export function createSessionReaders(
               trimmed: history.trimmed,
               removed: { ...history.removed },
             };
-            publish();
+            const first = batch.items[0];
+            const received =
+              first?.kind === "source" && first.event.kind === "rx"
+                ? first.event.payload
+                : undefined;
+            publish(
+              batch.items.length === 1 &&
+                received !== undefined &&
+                BigInt(received.byteEnd) - BigInt(received.byteStart) <=
+                  immediateReceiveBytes,
+            );
             credit.consumed(batch.cursor);
             void credit.flush(identity.subscriptionId).catch(failRemoteRequest);
           },
