@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_BACKGROUNDS } from "@/lib/backgrounds";
 import type { BackgroundSelection } from "@serial-workbench/contracts";
 import type { MediaPort, ResolvedMedia } from "@/lib/media";
-import { PatternArtwork, WindowBackground } from "./window-background";
+import {
+  PatternArtwork,
+  WindowBackground,
+  WindowReadingFrost,
+} from "./window-background";
 
 const sources = import.meta.glob<string>("../../resources/skins/*.svg", {
   eager: true,
@@ -116,14 +120,21 @@ describe("窗口插画", () => {
         dispose,
       })),
     };
-    const { container, rerender } = render(<WindowBackground />);
+    const background = () => (
+      <WindowBackground>
+        <WindowReadingFrost />
+      </WindowBackground>
+    );
+    const { container, rerender } = render(background());
     await waitFor(() =>
       expect(
         container.querySelector("[data-custom-background]"),
       ).not.toBeNull(),
     );
     const image = container.querySelector("[data-custom-background]")!;
+    const frost = container.querySelector(".window-reading-frost img")!;
     expect(image).toHaveAttribute("src", "blob:authorized");
+    expect(frost).toHaveAttribute("src", "blob:authorized");
     expect(image).toHaveAttribute("alt", "");
     expect(image).toHaveStyle({ objectFit: "contain" });
     expect(screen.queryByRole("img")).toBeNull();
@@ -132,16 +143,16 @@ describe("窗口插画", () => {
       reference: { ...appearance.background.reference },
       fit: "cover",
     };
-    rerender(<WindowBackground />);
+    rerender(background());
     expect(appearance.media.resolve).toHaveBeenCalledOnce();
     expect(image).toHaveStyle({ objectFit: "cover" });
+    expect(frost).toHaveStyle({ objectFit: "cover" });
     appearance.background = { kind: "preset", value: "aurora" };
-    rerender(<WindowBackground />);
+    rerender(background());
     expect(container.querySelector("[data-custom-background]")).toBeNull();
-    expect(container.querySelector(".pattern-artwork")).toHaveAttribute(
-      "data-pattern",
-      "aurora",
-    );
+    expect(
+      container.querySelector(".window-reading-frost [data-pattern]"),
+    ).toHaveAttribute("data-pattern", "aurora");
     expect(
       (container.querySelector(".skin-scene") as HTMLElement).style.maskImage,
     ).toContain("cat-doodles.svg");

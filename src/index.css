@@ -596,6 +596,9 @@ html[data-motion="reduced"] .app-scroll-region {
   transition: inset-inline-start var(--app-sidebar-transition);
 }
 .app-main {
+  transition: inset-inline-start var(--app-sidebar-transition);
+}
+.app-main:where(.app-scroll-region) {
   transition:
     inset-inline-start var(--app-sidebar-transition),
     --app-scrollbar-opacity 280ms ease 450ms;

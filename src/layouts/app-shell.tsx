@@ -64,31 +64,35 @@ export function AppShell() {
         } as CSSProperties
       }
     >
-      <WindowBackground />
-      {fullscreen ? <ImmersiveNavigation /> : null}
-      <div ref={chrome} id="app-chrome" className="app-chrome">
-        <TitleBar />
-      </div>
-      <AppSidebar
-        routes={routes}
-        onWidthPreview={setSidebarPreviewWidth}
-        workspaceWidth={workspaceWidth}
-        onWorkspaceWidthChange={
-          workspaceWidth === undefined ? undefined : setWorkspaceSidebar
-        }
-      />
-      <main
-        ref={content}
-        data-content-layout={contentLayout}
-        className="app-main app-scroll-region outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        tabIndex={0}
-      >
-        <div className="app-page-content" data-content-layout={contentLayout}>
-          <WorkspaceSidebarContext.Provider value={sidebar}>
-            <CachedOutlet />
-          </WorkspaceSidebarContext.Provider>
+      <WindowBackground>
+        {fullscreen ? <ImmersiveNavigation /> : null}
+        <div ref={chrome} id="app-chrome" className="app-chrome">
+          <TitleBar />
         </div>
-      </main>
+        <AppSidebar
+          routes={routes}
+          onWidthPreview={setSidebarPreviewWidth}
+          workspaceWidth={workspaceWidth}
+          onWorkspaceWidthChange={
+            workspaceWidth === undefined ? undefined : setWorkspaceSidebar
+          }
+        />
+        <main
+          ref={content}
+          data-content-layout={contentLayout}
+          className={cn(
+            "app-main outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            contentLayout !== "workspace" && "app-scroll-region",
+          )}
+          tabIndex={0}
+        >
+          <div className="app-page-content" data-content-layout={contentLayout}>
+            <WorkspaceSidebarContext.Provider value={sidebar}>
+              <CachedOutlet />
+            </WorkspaceSidebarContext.Provider>
+          </div>
+        </main>
+      </WindowBackground>
     </div>
   );
 }

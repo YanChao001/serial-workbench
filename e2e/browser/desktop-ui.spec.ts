@@ -1051,20 +1051,52 @@ for (const theme of ["light", "dark"]) {
             }
             const draft = document.querySelector(".workbench-draft-frame");
             const receive = document.querySelector(".workbench-receive-frame");
-            if (draft && receive) {
+            if (draft && receive?.getClientRects().length) {
               const draftStyle = getComputedStyle(draft);
               const receiveStyle = getComputedStyle(receive);
+              const frost = receive.querySelector(
+                ".window-reading-frost-scene",
+              );
+              const receiveBlur = frost
+                ? getComputedStyle(frost).filter
+                : receiveStyle.backdropFilter;
               if (
                 draftStyle.backgroundColor !== receiveStyle.backgroundColor ||
-                draftStyle.backdropFilter !== receiveStyle.backdropFilter
+                draftStyle.backdropFilter !== receiveBlur ||
+                (frost && receiveStyle.backdropFilter !== "none")
               )
                 failures.push("send and receive surfaces differ");
+              if (frost) {
+                const { x, y, width, height } = frost.getBoundingClientRect();
+                if (
+                  x !== 0 ||
+                  y !== 0 ||
+                  width !== innerWidth ||
+                  height !== innerHeight
+                )
+                  failures.push(
+                    "receive wallpaper is misaligned with the window",
+                  );
+              }
             }
             return failures;
           }, exposure);
         await expect
           .poll(failures, { message: `${theme} ${route} exposure=${exposure}` })
           .toEqual([]);
+      }
+      if (route === "/") {
+        const receive = page.locator(".workbench-receive-frame");
+        const frost = receive.locator(".window-reading-frost");
+        await expect(frost).toBeVisible();
+        await page.locator("[data-window-background]").evaluate((layer) => {
+          layer.removeAttribute("data-viewport-frost");
+        });
+        await expect(frost).toBeHidden();
+        await expect(receive).toHaveCSS("backdrop-filter", "blur(20px)");
+        await page.locator("[data-window-background]").evaluate((layer) => {
+          layer.setAttribute("data-viewport-frost", "");
+        });
       }
     }
   });
