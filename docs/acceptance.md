@@ -2611,6 +2611,8 @@ Windows x64 同源 Host 对 `76ca4a5e` 和仅由尺寸通知跟随的候选 `d92
 
 ### 长记录翻页（DISP-15、PERF-06）
 
+交付与验证见 [PR #279](https://github.com/YanChao001/serial-workbench/pull/279)。
+
 以 `76ca4a5e` 和 `f2f8d41f` 查看同一条 524,299 字节 UTF-8 接收记录的第 9 页。Windows x64 无头 Chromium 三次由第 8 页翻到第 9 页，基线每次解开 699,088 个 Base64 字符，候选各解开 24 个。两版页码、绝对偏移和 `中LONG-TAIL` 一致。点击到正文写入 DOM 的样本分别为 1.8–3.9 ms 和 0.3–0.5 ms。复跑脚本为 `.cache/t06-record-page-probe.spec.ts`，两组 `record-page.json` 分别位于 `.cache/t06-record-page-probe-baseline/` 与 `.cache/t06-record-page-probe-candidate/` 的测试子目录，SHA-256 为 `cae6dafd0388ae78c575da90bc56facf51407bd12a0f4c5f953180345e9548` 和 `3ee186ade5af53e0e5330931df858a17e95708578a76ef341547ec38d20c6a31`。
 
 `stream-long-record.test.ts` 覆盖晚页的 4 字节回看、跨页边界与跨原始块续接、正文内 BOM、无效和未结束的 UTF-8，以及旧 UTF-16 的跨页代理对。Windows 通过 54 项定向 Vitest 和 10 项无头 Chromium 回归，涵盖查阅、恢复页码、HEX 原字节选择、只读回放和四档跟随像素对齐。持续接收首批长帧、60 FPS 与 T06 适用平台继续验收。
