@@ -2476,3 +2476,11 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 测试用 `pnpm exec vitest run src/features/workbench/field-chart-trace.test.ts src/features/workbench/field-chart-model.test.ts src/pages/overview.test.tsx` 核对 LTTB 点位、段边界、极大有限值和单通道百万点的选点数量。实际实时字段图表与回放入口用 `pnpm test:ui e2e/browser/replay-layout.spec.ts e2e/browser/framing-tool.spec.ts --grep 'replay chart traces|scans only visible receive data' --workers=1`。回放从 46 个有效点绘制 32 个，曲线仍分两段，统计保持 1 / 47 缺点。CSV 保留全部有效记录，游标能定位压缩曲线对应的原始帧及跨记录字节。
 
 本机 Windows x64、Intel Core 7 250H、Chromium 156.0.8078.4 环境，对预先构造的单通道 1,000,000 点连续快照选取 640 点。预热 10 次后测量 60 次，选点耗时中位数 3.9 ms，P95 为 4.3 ms，最长 4.6 ms。原始计时见 `.cache/field-trace-lttb/million-point-chromium.json`，SHA-256 为 `120e5781eeab9db8f8281c5f61778a80544f2ca7f3bc125acfe8e93da1c8abea`。测量区间为选点计算，持续收发、派生留存、全进程 RSS 和实际绘制帧时按 T06 继续验收。 [交付 PR #259](https://github.com/YanChao001/serial-workbench/pull/259)
+
+### 长录制字段图表（VIZ-02）
+
+在回放「浏览归档」，选定源和起始字节并扫描固定帧，填写字段定义后使用「绘制字段」。在「录制范围」选择帧数，从当前归档页向后读取，绘图区一次显示至多 4,096 个连续位置。游标显示该帧的原始记录序号和半开字节区间。每次最多请求 1,000,000 个固定位置且对应至多 64 MiB 的源字节范围，Worker 以每位置 25 字节的列缓冲保存数值、两端记录号和断点。归档读取代次、序号、内容权限和边界沿用回放权限。
+
+Windows x64 无头 Chromium 产品夹具用 86 个数据归档页送入 1,000,000 个位置。Worker 接合跨页固定帧，保留 999,999 个有效点和一个缺口，核对首段与末段的 64 位原始字节位置。撤权后图表及缓存收回。用 `pnpm test:ui e2e/browser/replay-range-chart.spec.ts e2e/browser/replay-layout.spec.ts --grep 'recording range|replay chart traces|indexed replay displays' --workers=1` 复跑。单测包含旧读取代次、迟到页的取消与配置边界。
+
+Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑中追加了录制范围验收。先构建 `dist-web`，设置 `SWB_MILLION_ROWS_PILOT=512`、`SWB_REPLAY_RANGE_PILOT=1` 及新输出目录，再运行[百万行配对验收](#大缓冲渲染与百万行基准disp-15perf-06)的 Host 命令。读取、解析和首次绘图耗时约 1.42 秒。核对最后一帧的原始记录 512、字节区间 `[5621, 5632)` 及数值。真实配对收据位于 `.cache/replay-range-chart/paired-20261208-010945/browser-receipt.json`，SHA-256 为 `fac8706337ee90f1fd738bcc1bac345c8a5ee9b68edf48c3607a8132a6af18bc`。实时百万点滚动、持续绘制帧时与完整进程树 RSS 仍按 T06 继续验收。

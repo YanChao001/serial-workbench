@@ -134,13 +134,16 @@ export function fieldChartFrames(
 }
 
 export function chartValue(entry: FieldChartFrame, field: string) {
-  if (
-    !entry.source ||
-    !entry.readings ||
-    entry.readings.some((reading) => reading.checksum?.valid === false)
-  )
-    return;
-  const reading = entry.readings.find(({ id }) => id === field);
+  if (entry.source && entry.readings)
+    return chartReadingValue(entry.readings, field);
+}
+
+export function chartReadingValue(
+  readings: readonly FieldReading[],
+  field: string,
+) {
+  if (readings.some((reading) => reading.checksum?.valid === false)) return;
+  const reading = readings.find(({ id }) => id === field);
   if (
     !reading ||
     !isChartField(reading) ||

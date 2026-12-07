@@ -23,6 +23,8 @@ import type { FramingFrame } from "./framing-model";
 import type { FramingInspection } from "./framing-anomalies-model";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { FieldChart } from "./field-chart";
+import { ReplayRangeChart } from "./replay-range-chart";
+import type { ReplayChartAccess } from "./replay-range-chart-reader";
 import { BusLoad } from "./bus-load";
 import { isChartField } from "./field-chart-model";
 import type { ChartSourceSelection } from "./stream-chart-selection";
@@ -80,6 +82,7 @@ export default function ProtocolFieldPreview({
   liveFields,
   readOnly = false,
   replaySession,
+  replayRange,
   sourceSelection,
   onRevealSource,
 }: {
@@ -89,6 +92,12 @@ export default function ProtocolFieldPreview({
   liveFields?: LiveFieldInput;
   readOnly?: boolean;
   replaySession?: Pick<SessionSnapshot, "sessionId" | "sessionEpoch">;
+  replayRange?: {
+    access: ReplayChartAccess;
+    sourceKey: string;
+    anchor: string;
+    width: number;
+  };
   sourceSelection?: ChartSourceSelection;
   onRevealSource?: (source: ChartSourceSelection) => void;
 }) {
@@ -635,6 +644,28 @@ export default function ProtocolFieldPreview({
           }}
         />
       ) : null}
+      {replayRange && chart && (
+        <ReplayRangeChart
+          key={JSON.stringify([
+            replayRange.access.archive.request,
+            replayRange.sourceKey,
+            replayRange.anchor,
+            replayRange.width,
+            definition,
+            format,
+            chart.field,
+          ])}
+          access={replayRange.access}
+          input={{
+            sourceKey: replayRange.sourceKey,
+            anchor: replayRange.anchor,
+            width: replayRange.width,
+            definition,
+            format,
+            field: chart.field,
+          }}
+        />
+      )}
       {readings ? (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-start text-xs">

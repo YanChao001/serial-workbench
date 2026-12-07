@@ -1,0 +1,214 @@
+import { expect, test } from "@playwright/test";
+import type {
+  ReplayReadResult,
+  ReplayRecord,
+} from "@serial-workbench/contracts";
+import { session } from "../../src/features/workbench/test-fixtures";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+
+test("recording range decodes a million paged frames and releases them on revocation", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 900, height: 660 });
+
+  const count = 1_000_000;
+  const gapIndex = 500_000;
+  const origin = 9007199254740993n;
+  const source = {
+    hostId: "workbench-gui-host",
+    instanceEpoch: "1",
+    sessionId: "original-port",
+    sessionEpoch: "1",
+  };
+  const replaySession = { ...session("range-replay"), readOnly: true };
+  const payload = Buffer.alloc(count * 2);
+  for (let index = 0; index < count; index++)
+    payload.writeUInt16BE(index % 65_536, index * 2);
+  const records: ReplayRecord[] = [];
+
+  function receive(from: number, to: number) {
+    const ordinal = String(records.length + 1);
+    records.push({
+      kind: "inline",
+      record: {
+        recordOrdinal: ordinal,
+        entry: {
+          kind: "event",
+          value: {
+            ...source,
+            eventSeq: ordinal,
+            configurationRevision: "1",
+            time: {
+              clockId: "fixture-clock",
+              sourceMonoNs: ordinal,
+              receivedWallTime: "2026-11-10T10:00:00Z",
+              precision: {
+                source: "host_read",
+                resolutionNs: "1",
+                syncMethod: "none",
+              },
+            },
+            kind: "rx",
+            payload: {
+              bytesBase64: payload.subarray(from, to).toString("base64"),
+              byteStart: String(origin + BigInt(from)),
+              byteEnd: String(origin + BigInt(to)),
+            },
+          },
+        },
+      },
+    });
+  }
+
+  receive(0, 3);
+  for (let start = 3; start < gapIndex * 2; start += 24_001) {
+    receive(start, Math.min(start + 24_001, gapIndex * 2));
+  }
+  const gapOrdinal = records.length + 1;
+  records.push({
+    kind: "inline",
+    record: {
+      recordOrdinal: String(gapOrdinal),
+      entry: {
+        kind: "reader_gap",
+        value: {
+          ...source,
+          reason: "capture_overflow",
+          missingEventRange: {
+            start: String(gapOrdinal),
+            end: String(gapOrdinal + 1),
+          },
+          missingByteRanges: [
+            {
+              direction: "rx",
+              start: String(origin + BigInt(gapIndex * 2)),
+              end: String(origin + BigInt(gapIndex * 2 + 2)),
+            },
+          ],
+        },
+      },
+    },
+  });
+  for (let start = gapIndex * 2 + 2; start < payload.length; start += 24_001) {
+    receive(start, Math.min(start + 24_001, payload.length));
+  }
+
+  const total = records.length;
+  const archivePages: Record<string, ReplayReadResult> = {};
+  for (let first = 1; first <= total + 1; first++) {
+    const batch = records.slice(first - 1, first);
+    const next = first + batch.length;
+    archivePages[`from:${first}`] = {
+      records: batch,
+      nextRecord: String(next),
+      archiveTotalRecords: String(total),
+      readerGeneration: "1",
+      atEnd: next === total + 1,
+    };
+  }
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    hostStart: "pending",
+    replay: {
+      session: replaySession,
+      files: {},
+      page: {
+        records: [],
+        readerGeneration: "1",
+        nextRecord: "1",
+        atEnd: true,
+      },
+      archivePages,
+    },
+  });
+  await page.goto("./#/");
+  await expect(page.locator(".workbench")).toBeVisible();
+  await page.evaluate(() => window.workbenchFixture.releaseHost());
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Locate fixture-attached-replay" })
+    .click();
+  const replay = page.getByRole("region", { name: "Replay", exact: true });
+  const browse = replay.getByRole("button", { name: "Browse archive" });
+  await browse.click();
+  await expect(replay.getByRole("status")).toHaveText(`1–1 / ${total}`);
+  await replay
+    .getByRole("button", { name: "Replay field chart", exact: true })
+    .click();
+
+  const dialog = page.getByRole("dialog", { name: "Replay field chart" });
+  await dialog
+    .getByRole("textbox", { name: "First frame byte offset" })
+    .fill(String(origin));
+  await dialog.getByRole("textbox", { name: "Frame length (bytes)" }).fill("2");
+  await dialog
+    .getByRole("button", { name: "Scan frames", exact: true })
+    .click();
+  await dialog.getByRole("textbox", { name: "Field definition" }).fill(
+    JSON.stringify({
+      version: "1",
+      byteLength: 2,
+      fields: [
+        {
+          id: "voltage",
+          kind: "integer",
+          byteOffset: 0,
+          width: 2,
+          order: "big",
+        },
+      ],
+    }),
+  );
+  await dialog.getByText("Field chart", { exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Plot fields", exact: true })
+    .click();
+  await dialog.getByText("Recording range", { exact: true }).click();
+  const range = dialog
+    .locator("details")
+    .filter({
+      has: page.getByRole("button", {
+        name: "Plot recording range",
+        exact: true,
+      }),
+    })
+    .last();
+  await range.getByRole("textbox", { name: /Frame count/ }).fill(String(count));
+
+  await range
+    .getByRole("button", { name: "Plot recording range", exact: true })
+    .click();
+  await expect(range.getByRole("status")).toHaveText(
+    "999,999 valid points / 1,000,000 positions",
+    { timeout: 50_000 },
+  );
+  const cursor = range.getByRole("slider", { name: "Frame cursor" });
+  await cursor.press("ArrowRight");
+  await expect(
+    range.getByText(`Record 1–2 · Bytes [${origin + 2n}, ${origin + 4n})`),
+  ).toBeVisible();
+
+  const plotWindow = range.getByRole("spinbutton", { name: "Plot window" });
+  await plotWindow.fill(String(Math.floor(gapIndex / 4096) + 1));
+  await expect(range.getByRole("img").locator("polyline")).toHaveCount(2);
+  await plotWindow.fill(String(Math.ceil(count / 4096)));
+  await cursor.press("End");
+  await expect(
+    range.getByText(
+      `Record ${total} · Bytes [${origin + BigInt(count * 2 - 2)}, ${origin + BigInt(count * 2)})`,
+    ),
+  ).toBeVisible();
+  await range.screenshot({
+    path: info.outputPath("million-recording-range.png"),
+  });
+
+  await page.evaluate(() =>
+    window.workbenchFixture.deniedReplayReads.push("range-replay"),
+  );
+  await expect(browse).toBeDisabled();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByText("999,999 valid points / 1,000,000 positions"),
+  ).toHaveCount(0);
+});

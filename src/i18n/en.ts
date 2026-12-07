@@ -3241,6 +3241,19 @@ export const en = {
     "This scan needs retained events from one monotonic clock.",
   "workbench.fieldChart.title": "Field chart",
   "workbench.fieldChart.replayTitle": "Replay field chart",
+  "workbench.fieldChart.archiveRange": "Recording range",
+  "workbench.fieldChart.rangeCount": "Frame count (up to {max})",
+  "workbench.fieldChart.plotRange": "Plot recording range",
+  "workbench.fieldChart.rangeLoading": "Reading recording · {count} positions",
+  "workbench.fieldChart.rangeResult":
+    "{valid} valid points / {count} positions",
+  "workbench.fieldChart.rangeError":
+    "Could not read the range. Check the source and field definition.",
+  "workbench.fieldChart.rangePrevious": "Previous plot window",
+  "workbench.fieldChart.rangeNext": "Next plot window",
+  "workbench.fieldChart.rangeWindow": "Plot window",
+  "workbench.fieldChart.rangeOrigin":
+    "Record {records} · Bytes [{start}, {end})",
   "workbench.fieldChart.replayOffset": "First frame byte offset",
   "workbench.fieldChart.replayAbsent":
     "The first frame byte is missing from the loaded records.",
