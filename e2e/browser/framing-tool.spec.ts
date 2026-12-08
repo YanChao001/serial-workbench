@@ -268,7 +268,7 @@ test("structured field table follows verified frames, reports quality and drops 
 
 test("Modbus registers watch confirmed values and write the selected register words", async ({
   page,
-}) => {
+}, info) => {
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -284,8 +284,9 @@ test("Modbus registers watch confirmed values and write the selected register wo
     (item) => item.actionId === "swb.reference.modbus.transaction",
   );
   if (!action) throw new Error("Missing Modbus catalog action");
-  function fixtureResult(id: string, pdu: object, exceptionCode?: number) {
-    const wire = encodeModbusFrame("rtu", "response", { unitId: 1, pdu });
+  function fixtureResult(id: string, pdu?: object, exceptionCode?: number) {
+    const wire =
+      pdu && encodeModbusFrame("rtu", "response", { unitId: 1, pdu });
     const fileRef = {
       hostId: "workbench-gui-host",
       kind: "plugin_result",
@@ -299,7 +300,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
       source: "host_read",
       resolutionNs: "1000000",
     });
-    const response = {
+    const response = wire && {
       bytesBase64: Buffer.from(wire).toString("base64"),
       source: {
         hostId: fileRef.hostId,
@@ -319,17 +320,22 @@ test("Modbus registers watch confirmed values and write the selected register wo
       },
       ...(exceptionCode !== undefined && { exceptionCode }),
     };
-    const outcome =
-      exceptionCode === undefined ? "matched" : "device_exception";
+    const outcome = !response
+      ? "response_timeout"
+      : exceptionCode === undefined
+        ? "matched"
+        : "device_exception";
     const attempt = {
       operationId: `${id}-tx`,
       outcome,
       ignoredFrames: 0,
-      response,
+      ...(response && { response }),
       trace: {
         tx: point("6", "100000000"),
-        rxFirst: point("7", "105000000"),
-        rxLast: point("7", "105000000"),
+        ...(response && {
+          rxFirst: point("7", "105000000"),
+          rxLast: point("7", "105000000"),
+        }),
       },
     };
     const body = Buffer.from(
@@ -422,6 +428,10 @@ test("Modbus registers watch confirmed values and write the selected register wo
   const firstRow = data.getByRole("row").filter({
     has: page.getByRole("rowheader", { name: "101", exact: true }),
   });
+  const secondRow = data.getByRole("row").filter({
+    has: page.getByRole("rowheader", { name: "103", exact: true }),
+  });
+  const secondValue = secondRow.getByRole("cell").first();
   await expect(firstRow).toContainText("305419896");
   await expect(firstRow).toContainText("5678 1234");
   await expect(firstRow).toContainText(en["workbench.fieldTable.confirmed"]);
@@ -476,11 +486,15 @@ test("Modbus registers watch confirmed values and write the selected register wo
   await expect(
     view.getByText("PDU address 102 · wire words (HEX)", { exact: false }),
   ).toBeVisible();
+  await expect(secondValue).toHaveText("1");
   await view.getByRole("button", { name: "Write value · FC16" }).click();
-  await expect(
-    view.getByText(en["workbench.registers.writeConfirmed"], { exact: false }),
-  ).toBeVisible();
-  await expect(data).toHaveCount(0);
+  const receipt = view.getByText(en["workbench.registers.writeConfirmed"], {
+    exact: false,
+  });
+  await expect(receipt).toContainText("RX [12, 20)");
+  await expect(secondValue).toHaveText("1");
+  await expect(secondRow).toContainText(en["workbench.fieldTable.previous"]);
+  await data.screenshot({ path: info.outputPath("registers-after-write.png") });
   const written = (await transactions()).at(-1)!;
   expect(written.params.retryLimit).toBe(0);
   expect(
@@ -495,10 +509,12 @@ test("Modbus registers watch confirmed values and write the selected register wo
     (result) => window.workbenchFixture.setFramingResult(result),
     fixtureResult("register-reread", {
       functionCode: 3,
-      values: [0x5678, 0x1234, 1, 0],
+      values: [0x5678, 0x1234, 0x5678, 0x1234],
     }),
   );
   await view.getByRole("button", { name: "Read once · FC03" }).click();
+  await expect(secondValue).toHaveText("305419896");
+  await expect(secondRow).toContainText(en["workbench.fieldTable.confirmed"]);
   await data
     .getByRole("button", { name: "Edit write 101", exact: true })
     .click();
@@ -513,9 +529,21 @@ test("Modbus registers watch confirmed values and write the selected register wo
   );
   await view.getByRole("button", { name: "Write value · FC16" }).click();
   await expect(view.getByRole("status")).toContainText(/Device exception.*3/);
-  await expect(
-    view.getByText(en["workbench.registers.writeConfirmed"], { exact: false }),
-  ).toHaveCount(0);
+  await expect(receipt).toHaveCount(0);
+  await expect(secondValue).toHaveText("305419896");
+  await expect(secondRow).toContainText(en["workbench.fieldTable.previous"]);
+
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    fixtureResult("register-timeout"),
+  );
+  await view.getByRole("button", { name: "Write value · FC16" }).click();
+  await expect(view.getByRole("status")).toHaveText(
+    en["workbench.timeline.outcome.response_timeout"],
+  );
+  await expect(receipt).toHaveCount(0);
+  await expect(secondValue).toHaveText("305419896");
+  await expect(secondRow).toContainText(en["workbench.fieldTable.previous"]);
 
   await page.evaluate(
     (result) => window.workbenchFixture.setFramingResult(result),

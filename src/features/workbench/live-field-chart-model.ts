@@ -5,7 +5,10 @@ import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
-import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
+import {
+  compileIntegerSampler,
+  ProtocolFieldError,
+} from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import { chartReadingValue } from "./field-chart-model";
 import { sampleFieldTrace } from "./field-chart-trace";
 import { createFixedReceiveScan } from "./fixed-receive-frame-scan";
@@ -62,7 +65,7 @@ export type LiveChartPreview = {
 export function createLiveChart(input: LiveChartInput) {
   const { width, fields } = input;
   const anchor = parseU64(input.anchor);
-  const { codec } = compileProtocolFieldDocument(
+  const { codec, definition } = compileProtocolFieldDocument(
     input.definition,
     input.format,
   );
@@ -78,7 +81,7 @@ export function createLiveChart(input: LiveChartInput) {
   const columns = fields.map(() => new Float64Array(liveChartCapacity));
   const values = new Float64Array(fields.length);
   const sample =
-    codec.compileIntegerSampler(fields) ??
+    compileIntegerSampler(definition, width, fields) ??
     ((bytes: Uint8Array, values: Float64Array) => {
       try {
         const readings = codec.decode(bytes);
