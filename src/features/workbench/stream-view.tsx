@@ -38,7 +38,7 @@ import type {
   TerminalMode,
   TextEncoding,
 } from "@serial-workbench/contracts";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { formatHex } from "@serial-workbench/host-client";
 import { toast } from "sonner";
 import { copyText } from "@/lib/clipboard";
@@ -131,6 +131,7 @@ import {
 import { readStreamCopySample } from "./stream-copy";
 import { useSelectionActivation } from "./stream-selection-activation";
 import { indexStreamSourceEvents } from "./stream-record-source";
+import { useTerminalHexFont } from "./terminal-hex-font";
 import { StreamNumberInspector } from "./stream-number-inspector";
 import { streamNumberSample, type StreamNumberSample } from "./stream-number";
 import { TxReceiptFacts } from "./tx-receipt-facts";
@@ -439,6 +440,10 @@ export function StreamView({
       localMode ??
       terminalSettings?.receiveMode ??
       initialMode);
+  const hexFont = useTerminalHexFont(
+    mode !== "text" && !showAnsi && !showMapped,
+    terminalSettings?.typography,
+  );
   const [timeMode, setTimeMode] = useState<
     "absolute" | "relative" | "interval"
   >("absolute");
@@ -1305,6 +1310,7 @@ export function StreamView({
       sendCodec,
       mode,
       hexFormat,
+      hexFont,
       showTransmitEcho,
       wrapReceiveText,
       showRecordNumbers,
@@ -2444,6 +2450,11 @@ export function StreamView({
             tabIndex={0}
             ref={viewport}
             className="workbench-stream-log app-scroll-region"
+            style={
+              hexFont
+                ? ({ "--workbench-hex-font": hexFont } as CSSProperties)
+                : undefined
+            }
             data-surface="transparent"
             data-following={following}
             data-fixed-page={fixedPage || undefined}
