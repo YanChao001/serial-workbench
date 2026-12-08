@@ -4063,6 +4063,7 @@ it("expires a hung early renewal at the original deadline and rejects its late a
   });
   const workspace = createHostWorkspace(connection);
   const observed: (boolean | null)[] = [];
+  const renewing: (true | undefined)[] = [];
   workspace.watchActions(
     [
       {
@@ -4071,7 +4072,10 @@ it("expires a hung early renewal at the original deadline and rejects its late a
         params: {},
       },
     ],
-    (values) => observed.push(values[0]?.result?.allowed ?? null),
+    (values) => {
+      observed.push(values[0]?.result?.allowed ?? null);
+      renewing.push(values[0]?.renewing);
+    },
   );
   try {
     await vi.advanceTimersByTimeAsync(0);
@@ -4085,6 +4089,7 @@ it("expires a hung early renewal at the original deadline and rejects its late a
     expect(observed.at(-1)).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
     expect(observed.at(-1)).toBeNull();
+    expect(renewing.at(-1)).toBe(true);
     const expired = observed.length;
     await vi.advanceTimersByTimeAsync(2000);
     expect(checks).toBe(2);
@@ -4092,6 +4097,7 @@ it("expires a hung early renewal at the original deadline and rejects its late a
     release();
     await vi.advanceTimersByTimeAsync(0);
     expect(observed.at(-1)).toBe(false);
+    expect(renewing.at(-1)).toBeUndefined();
     expect(observed.slice(expired)).not.toContain(true);
     expect(peak).toBe(1);
   } finally {

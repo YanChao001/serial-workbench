@@ -130,8 +130,39 @@ try {
     viewport: { width: 1240, height: 760 },
     reducedMotion: "no-preference",
   });
+  const replayWire = [];
+  const replayRequests = new Map();
+  const noteReplayWire = (event) => {
+    replayWire.push({ ms: Math.round(performance.now() - started), ...event });
+    if (replayWire.length > 80) replayWire.shift();
+  };
+  page.once("close", () => {
+    if (stage === "scroll and locate while Host records")
+      console.error("Replay wire:", JSON.stringify(replayWire));
+  });
   page.on("websocket", (socket) => {
+    let socketChannel;
+    socket.on("close", () => noteReplayWire({ closed: socketChannel }));
     socket.on("framesent", ({ payload }) => {
+      if (typeof payload === "string" && payload.includes('"replay.read"')) {
+        const { channel, requestId, body } = JSON.parse(payload);
+        const query = body.request?.params;
+        if (
+          query?.actionId === "replay.read" ||
+          (query?.actionId === "action.check" &&
+            query.params.actionId === "replay.read")
+        ) {
+          const request = query.actionId === "action.check" ? "check" : "read";
+          socketChannel = channel;
+          replayRequests.set(requestId, { request, began: performance.now() });
+          noteReplayWire({
+            request,
+            channel,
+            archive: query.params.archive?.kind,
+            record: query.params.archive?.record,
+          });
+        }
+      }
       if (
         !searchTiming ||
         typeof payload !== "string" ||
@@ -145,6 +176,32 @@ try {
       }
     });
     socket.on("framereceived", ({ payload }) => {
+      if (
+        typeof payload === "string" &&
+        (payload.includes('"control"') || payload.includes('"replay_read"'))
+      ) {
+        const { body, requestId, channel } = JSON.parse(payload);
+        socketChannel ??= channel;
+        const request = replayRequests.get(requestId);
+        if (request) {
+          replayRequests.delete(requestId);
+          noteReplayWire({
+            reply: request.request,
+            elapsed: Math.round(performance.now() - request.began),
+            allowed: body.reply?.result?.value?.allowed,
+            error: body.reply?.error?.code,
+          });
+        } else if (
+          body.type === "subscriptionEnded" ||
+          body.type === "catalogChanged"
+        ) {
+          noteReplayWire({
+            event: body.type,
+            channel,
+            error: body.error?.code,
+          });
+        }
+      }
       if (
         !searchTiming ||
         typeof payload !== "string" ||

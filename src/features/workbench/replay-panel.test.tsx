@@ -958,7 +958,7 @@ function searchPage(
   };
 }
 
-it("browses exact archive ordinals and locates search hits without moving playback", async () => {
+it("browses and restores exact archive ordinals without moving playback", async () => {
   const play: ReplayReadResult = {
     records: [],
     readerGeneration: "3",
@@ -1006,7 +1006,10 @@ it("browses exact archive ordinals and locates search hits without moving playba
       captureRx(recordOrdinal),
   );
   const read = vi.fn(
-    async (params: ReplayReadParams): Promise<ReplayReadResult> => {
+    async (
+      params: ReplayReadParams,
+      _signal?: AbortSignal,
+    ): Promise<ReplayReadResult> => {
       if (!params.archive) return play;
       const first =
         BigInt(params.archive.record) -
@@ -1050,7 +1053,21 @@ it("browses exact archive ordinals and locates search hits without moving playba
             true,
           ),
   );
-  const archiveAccess = { hostId: "host", watchActions: allowSearch };
+  let publishAccess = (_allowed?: boolean, _renewing?: boolean) => {};
+  const watchActions: HostContextValue["watchActions"] = (inputs, publish) => {
+    publishAccess = (allowed, renewing) =>
+      publish(
+        inputs.map((input) => ({
+          input,
+          result: allowed === undefined ? null : { ...input, allowed },
+          error: null,
+          ...(renewing ? { renewing: true as const } : {}),
+        })),
+      );
+    publishAccess(true);
+    return () => {};
+  };
+  const archiveAccess = { hostId: "host", watchActions };
   render(
     <ReplayPanel
       session={session()}
@@ -1092,6 +1109,58 @@ it("browses exact archive ordinals and locates search hits without moving playba
   });
   fireEvent.click(screen.getByRole("button", { name: labels.nextReplayPage }));
   expect(await screen.findByText("1000000–1000000 / 1000000")).toBeVisible();
+  const readsBeforeRecheck = read.mock.calls.length;
+  await act(async () => publishAccess(undefined, true));
+  expect(
+    screen.queryByText("1000000–1000000 / 1000000"),
+  ).not.toBeInTheDocument();
+  expect(toggle).toHaveAttribute("aria-disabled", "true");
+  await act(async () => publishAccess(true));
+  expect(await screen.findByText("1000000–1000000 / 1000000")).toBeVisible();
+  expect(read).toHaveBeenCalledTimes(readsBeforeRecheck);
+
+  await act(async () => publishAccess());
+  expect(
+    screen.queryByText("1000000–1000000 / 1000000"),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(labels.replayNextRecord + " 17"),
+  ).not.toBeInTheDocument();
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(toggle).toHaveAttribute("aria-disabled", "true");
+  expect(read).toHaveBeenCalledTimes(readsBeforeRecheck);
+
+  let finishRestore: ((page: ReplayReadResult) => void) | undefined;
+  read.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishRestore = resolve;
+      }),
+  );
+  await act(async () => publishAccess(true));
+  expect(read).toHaveBeenCalledTimes(readsBeforeRecheck + 1);
+  const restoreSignal = read.mock.lastCall?.[1];
+  await act(async () => publishAccess());
+  expect(restoreSignal?.aborted).toBe(false);
+  await act(async () =>
+    finishRestore?.({
+      readerGeneration: "3",
+      records: [{ kind: "inline", record: captureRx("1000000") }],
+      nextRecord: "1000001",
+      archiveTotalRecords: "1000000",
+      atEnd: true,
+    }),
+  );
+  expect(
+    screen.queryByText("1000000–1000000 / 1000000"),
+  ).not.toBeInTheDocument();
+  await act(async () => publishAccess(true));
+  expect(await screen.findByText("1000000–1000000 / 1000000")).toBeVisible();
+  expect(read).toHaveBeenCalledTimes(readsBeforeRecheck + 1);
+  expect(read.mock.lastCall?.[0].archive).toEqual({
+    kind: "from",
+    record: "1000000",
+  });
 
   fireEvent.click(screen.getByRole("button", { name: "Search recording" }));
   const dialog = screen.getByRole("dialog", { name: "Search recording" });

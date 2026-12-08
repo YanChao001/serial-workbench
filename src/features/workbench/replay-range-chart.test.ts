@@ -123,7 +123,13 @@ class TestWorker extends EventTarget {
 function access(read: ReplayChartAccess["read"]): ReplayChartAccess {
   return {
     session: { sessionId: "replay", sessionEpoch: "1" },
-    archive: { first: 1n, total: 2n, request: 1, result: archivePage(started) },
+    archive: {
+      first: 1n,
+      total: 2n,
+      request: 1,
+      range: { kind: "from", record: "1" },
+      result: archivePage(started),
+    },
     read,
     readRecord: vi.fn(),
   };

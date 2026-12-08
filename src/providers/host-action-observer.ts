@@ -16,6 +16,7 @@ type Entry = {
   pending: boolean;
   dueAt: number;
   expiresAt?: number;
+  renewing?: boolean;
   value?: HostActionAvailability;
 };
 
@@ -49,14 +50,19 @@ export function createHostActionObserver(
     for (const watcher of affected) {
       if (!watchers.has(watcher)) continue;
       watcher.listener(
-        watcher.entries.map((entry, index) => ({
-          input: watcher.inputs[index]!,
-          result:
-            entry.expiresAt !== undefined && now >= entry.expiresAt
-              ? null
-              : (entry.value?.result ?? null),
-          error: entry.value?.error ?? null,
-        })),
+        watcher.entries.map((entry, index) => {
+          const expired =
+            entry.expiresAt !== undefined && now >= entry.expiresAt;
+          const renewing =
+            entry.renewing ||
+            (expired && entry.value?.result?.allowed === true);
+          return {
+            input: watcher.inputs[index]!,
+            result: expired ? null : (entry.value?.result ?? null),
+            error: entry.value?.error ?? null,
+            ...(renewing ? { renewing: true as const } : {}),
+          };
+        }),
       );
     }
   }
@@ -68,6 +74,7 @@ export function createHostActionObserver(
     const changed = new Set<Watcher>();
     for (const [key, entry] of entries) {
       if (entry.expiresAt !== undefined && now >= entry.expiresAt) {
+        entry.renewing = entry.value?.result?.allowed === true;
         entry.value = undefined;
         entry.expiresAt = undefined;
         for (const watcher of entry.watchers) changed.add(watcher);
@@ -126,6 +133,7 @@ export function createHostActionObserver(
             const unchanged =
               entry.value?.error === null &&
               entry.value.result?.allowed === result.allowed;
+            entry.renewing = false;
             entry.expiresAt = startedAt + maxAgeMs;
             if (!unchanged) {
               entry.value = { input: entry.input, result, error: null };
@@ -135,6 +143,7 @@ export function createHostActionObserver(
         },
         (error) => {
           if (disposed || version !== entry.version) return;
+          entry.renewing = false;
           entry.expiresAt = undefined;
           entry.dueAt = performance.now() + refreshMs;
           entry.value = {
@@ -156,6 +165,7 @@ export function createHostActionObserver(
     const now = performance.now();
     for (const entry of entries.values()) {
       entry.version++;
+      entry.renewing = false;
       entry.value = undefined;
       entry.expiresAt = undefined;
       entry.dueAt = now;

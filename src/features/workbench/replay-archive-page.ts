@@ -25,6 +25,7 @@ export type ArchivePage = {
   first: bigint;
   total: bigint;
   request: number;
+  range: ReplayArchiveRange;
 };
 
 export function checkedArchivePage(
@@ -61,5 +62,5 @@ export function checkedArchivePage(
     )
   )
     throw new ContractValidationError("Replay archive page changed");
-  return { result, first, total, request };
+  return { result, first, total, request, range };
 }

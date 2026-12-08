@@ -106,6 +106,8 @@ export type HostActionAvailability = {
   input: HostActionCheckInput;
   result: ActionCheckResult | null;
   error: Error | null;
+  /** 本地允许结果已过期，等待同一输入的续检。此时 result 为空。 */
+  renewing?: true;
 };
 export type HostState = {
   status: "preview" | "connecting" | "ready" | "error";
