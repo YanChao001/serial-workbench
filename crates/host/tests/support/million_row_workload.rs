@@ -116,22 +116,50 @@ struct BenchmarkArchive {
 }
 
 async fn prepare_archive(host: &Fixture, records: u64) -> BenchmarkArchive {
-    let path = host.dir.path().join("million-archive.swbc");
-    let started = Instant::now();
-    eprintln!("preparing {records} archive records with the native capture writer");
-    let summary = tokio::task::spawn_blocking({
-        let path = path.clone();
-        move || {
-            let chunks = (1..=records).map(|line| {
-                let encoded = STANDARD.encode(format!("SWB{line:07}\n"));
-                (Bytes::try_from(encoded.as_str()).unwrap(), LINE_BYTES)
-            });
-            recording(&path, 0, chunks, Some(id("virtual:echo")))
-        }
-    })
-    .await
-    .unwrap();
-    let preparation_ms = started.elapsed().as_millis() as u64;
+    let shared = std::env::var_os("SWB_MILLION_ROWS_ARCHIVE_DIR").map(|path| {
+        std::fs::create_dir_all(&path).expect("Create shared benchmark archive directory");
+        std::fs::canonicalize(path).expect("Resolve shared benchmark archive directory")
+    });
+    let path = shared
+        .as_deref()
+        .unwrap_or_else(|| host.dir.path())
+        .join("million-archive.swbc");
+    let summary_path = shared.map(|path| path.join("capture-summary.json"));
+    let (summary, preparation_ms): (CaptureSummary, Option<u64>) =
+        match summary_path.as_deref().filter(|path| path.is_file()) {
+            Some(summary_path) => {
+                eprintln!("reusing prepared archive at {}", path.display());
+                let file =
+                    std::fs::File::open(summary_path).expect("Open prepared archive summary");
+                (
+                    serde_json::from_reader(file).expect("Read prepared archive summary"),
+                    None,
+                )
+            }
+            None => {
+                let started = Instant::now();
+                eprintln!("preparing {records} archive records with the native capture writer");
+                let summary = tokio::task::spawn_blocking({
+                    let path = path.clone();
+                    move || {
+                        let chunks = (1..=records).map(|line| {
+                            let encoded = STANDARD.encode(format!("SWB{line:07}\n"));
+                            (Bytes::try_from(encoded.as_str()).unwrap(), LINE_BYTES)
+                        });
+                        recording(&path, 0, chunks, Some(id("virtual:echo")))
+                    }
+                })
+                .await
+                .unwrap();
+                let preparation_ms = started.elapsed().as_millis() as u64;
+                if let Some(summary_path) = summary_path {
+                    let file = std::fs::File::create_new(summary_path)
+                        .expect("Create prepared archive summary");
+                    serde_json::to_writer(file, &summary).expect("Save prepared archive summary");
+                }
+                (summary, Some(preparation_ms))
+            }
+        };
     assert_eq!(summary.state, CaptureState::Complete);
     assert!(summary.container_complete && summary.source_continuous);
     assert_eq!(summary.watermarks.verified.get(), records);
@@ -159,7 +187,7 @@ async fn prepare_archive(host: &Fixture, records: u64) -> BenchmarkArchive {
             summary,
         },
         file_ref,
-        preparation_ms: Some(preparation_ms),
+        preparation_ms,
     }
 }
 impl Capture {
