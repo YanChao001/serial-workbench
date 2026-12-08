@@ -646,6 +646,10 @@ cargo test --locked -p serial-workbench --lib native_automation_uses_exact_respo
 
 实际接线验收时以可独立观察的对端确认 DTR/RTS 低高顺序、复位间隔和完整唤醒帧。将就绪串分成两次交付，再分场景断开、超时或停止，并核对收据保留的实际前缀。其他适用平台和正式签名安装依阶段安排复验。
 
+2026-12-09 Windows x64 候选 `e9de675c` 通过 105 项工作区组件回归和 17 项 Chromium 用例。420 px 下核对步骤下拉展开、焦点、输入全可见、底部主动作位置和单次运行。1,240 px 下核对结果、重新打开及返回原会话。同一 Host 源码通过 16 项 Node 脚本、10 项首方包签名回归及 1 项固定 Node 的真实 Host 时序。后者核对成功尾步、超时停步、已打开端口无新增写入、打开前取消无子操作，以及已确认唤醒后取消的终态归属。实际控制线电平、适用平台与正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/326)
+
+本机证据位于 `.cache/conn-10-sequence-20261209-0511/`。`host-baseline.log` 的 SHA-256 为 `37185eed334f8b4fb52fb882477faf5017bd5380ac2d0e01b436c367a9206555`，`host-package.log` 为 `2245880a7e0b5a95b91472fc7c6e8404ce59bb9097fc1bad9836b64e77fa6915`，`scripts-baseline.log` 为 `1d82de2d49b587a9942da587693650f537086112f37be62d3abdd2d97d9adb48`。`unit-candidate.log` 为 `8257fd8e70e691ab875c9e3416a816448f9df0fcd5aeb7e39f85930576818240`，`browser-candidate.log` 为 `770480212a96dcc2cdbf2d24dc5d576b55bbc1487460ccddad1eb3a94d541e5e`，使用的 `web-candidate/index.html` 为 `6c61762bb2334160f09f1c9d430d01ea7c91429a487b677ec8541dfe3905b176`。
+
 ### 通知与托盘（UX-07）
 
 在桌面偏好启用关闭窗口后继续运行。打开一个接收会话，在「规则触发」用示例关键字或设置自己的 UTF-8 行匹配规则，选择通知动作并开启本次武装的托盘提醒。用独立对端或 Virtual Echo 建立对齐的 RX 行，先送入不匹配行，再从窗口关闭按钮隐藏到托盘并送入匹配行。核对规则的 Host 结果和原位置，确认通知内容是规则提示文字，系统显示一次通知并播放平台允许的铃声。从托盘恢复后核对原规则结果。重复前台命中、关闭提醒、任务取消、超时、重载、另一窗口观察同一规则和托盘不可用的场景，核对预期投递次数与操作状态。

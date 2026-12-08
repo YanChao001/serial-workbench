@@ -54,6 +54,8 @@
 
 `CONN-08`／`CONN-09` 在连接栏原控制按钮位置提供故障入口，区分设备占用、访问拒绝、端口不可用和有依据的驱动故障。按需查看错误码并显式重试原端口。Windows 后端通过错误分类定向测试，浏览器复验中英文宽窄窗、设备所在系统的提示、回焦与单次重试。实际占用者查询、全新用户环境和发行继续验收。 [连接故障验收](./acceptance.md#连接故障与系统引导conn-08conn-09) · [交付 PR #325](https://github.com/YanChao001/serial-workbench/pull/325)
 
+`CONN-10` 的连接时序采用共享固定底栏。步骤独立滚动，添加时聚焦新步骤。就绪结果显示匹配字节数。Windows 真实签名 Host 和 Virtual Echo 已复验正常唤醒、就绪、超时停步、端口复用防护及两类取消。实际控制线电平、其他适用平台和发行继续验收。 [连接时序验收](./acceptance.md#连接时序编排conn-10) · [交付 PR #326](https://github.com/YanChao001/serial-workbench/pull/326)
+
 ### 已合入待发行验收
 
 LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)
