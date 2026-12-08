@@ -46,6 +46,14 @@ Windows、Linux 与 macOS 分别在同一 Host 连续拔插适配器。打开设
 
 软件验收运行 `cargo test --locked -p serial-workbench-host --test device_identity --test device_runtime_host` 和 `pnpm exec vitest run src/features/workbench/view-device.test.ts src/features/workbench/device-library.test.tsx`。旧位置或不同指纹须被 Host 拒绝并保留原工作区修订。使用 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts e2e/browser/workspace-workflow.spec.ts` 复验窄窗和宽窗对照。 [Host 侧验收](../crates/host/tests/device_runtime_host.rs) · [预选回归](../src/features/workbench/view-device.test.ts)
 
+2026-12-09 对照 `66a922ff` 与 `9f8e20d8` 的浏览器候选。原硬件已经改用 COM9，另一只设备占用 COM5 时，基线仍预选 COM5，候选随可靠序列号预选 COM9。分别在 420 px 中文窄窗和 1,240 px 英文宽窗选择候选，工具窗与保存按钮保持原位。本轮 186 项 Vitest 与 42 项 Chromium 通过。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/320)
+
+本机证据位于 `.cache/conn-03-rebind-20261209-0351/`。`browser-collision-baseline.log` 的 SHA-256 为 `f181df7db8f97311b8564e3b78eb4dab3cba86dde41867e05b78072eb39ddb2b`，`browser-candidate.log` 为 `0d102b2433f87433156ddd9f21924d77244bf7b9cf0ac48bbf5df82b6f32f14b`。`unit-final.log` 为 `8e7309d3e04cbf98188a57858632ffdb11b85f6149f977bcb19b79665a90ae75`，独立系统快照 `windows-identities.json` 为 `cfa4216a238acfece4577c2f1c81692ce82d0bd3b73adad87d98e70f3b3d0b9a`。
+
+Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无可用序列号，Host 的 VID/PID 和各自 USB 位置与系统结果一致。在隔离工作区确认由 COM5 改绑至 COM4，Host 提交一次，CLI 读回修订由 1 变为 2，串口参数和重连设置保持原值，打开端口请求为零。最终前端 `27f3d6b8` 确认成功后清理候选，补测同次修订的提前发布和内容不同的外部修订。188 项 Vitest、42 项 Chromium 和 45 项 Rust 测试通过。实际 USB 换插口、跨平台和正式发行待验。
+
+同目录的 `actual-ack-final/receipt.json` 与 `actual-regular-ready/receipt.json` 分别来自集成测试同轮 Host 和常规构建，两份收据字节相同，SHA-256 为 `c05be90057163d0bfaca2c2a598419a6b1b38bbbbe79237f739d7f64080a8de6`。`host-tests.log` 为 `5be1786ef84baa01c7be54d31a0b3c7669fd6279f2e617616d03485977f52955`，`unit-ack.log` 为 `3f1eccad8f22d7512966b69803b08fc1f1221059f41cdc0c94bf906f53dc57d1`，`browser-ack.log` 为 `de4d02d1e6bbfe9b8f6f2e9f5f25d1af95752e27f83494ec9c244456d9f37262`。实机 Web 入口 `web-ack/index.html` 为 `2fb35b92793e6fec1bba0acb07b2fd26e95f7d659aadceb1362a147452c92a26`，集成测试同轮 Host 为 `f5f54b0b9cd70df46ad045a2d736f1869bc125a97e3875dd9ab80fe8d00976f0`，常规 Host 为 `7c8429dea2ca5cbca5d34f2b116aa230b8c9ea13ab6d44f5f7ca02c00295eec6`。
+
 ## 原生桌面
 
 按[桌面边界](./testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。签名参考包、接管与双 Host 由本文各专项参数选择。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../e2e/run.mjs)
