@@ -1078,7 +1078,6 @@ function WorkspaceEditorDraft({
                 <WorkbenchIconButton
                   ref={importBrowseButton}
                   label={labels.chooseImportFile}
-                  variant="outline"
                   disabled={disabled || (busy && !importPending.current)}
                   onClick={() => importFileControl.current?.click()}
                 >

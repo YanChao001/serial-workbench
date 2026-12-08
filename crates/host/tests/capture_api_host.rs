@@ -884,6 +884,173 @@ async fn verify_redacted_recording(node: Option<&std::path::Path>) {
 }
 
 #[tokio::test]
+async fn append_keeps_old_volumes_rejects_changed_settings_and_records_paused_events() {
+    use serial_workbench_host::capture::{format::fingerprint, replay::ReplayReader};
+
+    let f = Fixture::new().await;
+    let session = f.open().await;
+    let name = "append-capture";
+    let path = f.dir.path().join(name);
+    let destination = f.register(name).await;
+    let (initial, live) = f.start(&f.user, &session, &destination).await;
+    let initial_bytes = b"before pause\n";
+    let sent = f
+        .action(
+            &f.user,
+            "session.tx",
+            session.clone(),
+            json!({"bytesBase64":STANDARD.encode(initial_bytes),"writeWaitMs":"1000"}),
+        )
+        .await;
+    assert_eq!(sent.state, OperationState::Succeeded, "{:?}", sent.error);
+    f.wait_written(&live, 3).await;
+    let original = f.stop_capture(&initial, &live).await;
+    let original_fingerprint = fingerprint(&path).unwrap();
+    let previous_volume = std::fs::read(path.join("volume-000001.swbr")).unwrap();
+    let previous_index = std::fs::read(path.join("index-000001.swbi")).unwrap();
+    let original_records = ReplayReader::open(&path, ReplayMode::Fastest)
+        .unwrap()
+        .read(32, 0)
+        .unwrap()
+        .records;
+
+    let destination = f.register(name).await;
+    let append = json!({
+        "sessionRefs":[session],"targetRef":destination,"overflowPolicy":"stop","writeMode":"append"
+    });
+    let initial_config = SerialConfiguration::default();
+    let different = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(19200)).unwrap(),
+        ..initial_config.clone()
+    };
+    async fn configure(
+        f: &Fixture,
+        session: &Target,
+        configuration: SerialConfiguration,
+        revision: U64,
+    ) -> ConfigReceipt {
+        let mut call = f.call(
+            &f.user,
+            "session.configure",
+            session.clone(),
+            json!({"requested":configuration}),
+        );
+        call.expected_revision = Some(revision);
+        let RpcResult::Operation(accepted) =
+            success(f.user.request(RpcRequest::Invoke(call)).await.unwrap())
+        else {
+            panic!("configuration operation");
+        };
+        let settled = f.wait(&accepted.operation, false).await;
+        assert_eq!(
+            settled.state,
+            OperationState::Succeeded,
+            "{:?}",
+            settled.error
+        );
+        let Some(ActionResult::Configuration(receipt)) = settled.result else {
+            panic!("configuration receipt");
+        };
+        receipt
+    }
+    let configured = configure(&f, &session, different, 1.into()).await;
+    let conflict = f
+        .rejected_action(
+            "capture.start",
+            f.reference_target(&destination),
+            append.clone(),
+        )
+        .await;
+    assert_eq!(conflict.code, "CONFIGURATION_CONFLICT");
+    assert_eq!(fingerprint(&path).unwrap(), original_fingerprint);
+    let restored = configure(&f, &session, initial_config, configured.revision).await;
+
+    let owner = f
+        .invoke(
+            &f.user,
+            "capture.start",
+            f.reference_target(&destination),
+            append,
+        )
+        .await;
+    let running = f.wait(&owner, true).await;
+    let Some(ActionResult::Reference(live)) = running.result else {
+        panic!("append did not start: {:?}", running.error);
+    };
+    let resumed_bytes = b"after pause\n";
+    let sent = f
+        .action(
+            &f.user,
+            "session.tx",
+            session,
+            json!({"bytesBase64":STANDARD.encode(resumed_bytes),"writeWaitMs":"1000"}),
+        )
+        .await;
+    assert_eq!(sent.state, OperationState::Succeeded, "{:?}", sent.error);
+    f.wait_written(&live.result_ref, original_records.len() as u64 + 4)
+        .await;
+    let resumed = f.stop_capture(&owner, &live.result_ref).await;
+    assert_eq!(resumed.capture_ref.id, original.capture_ref.id);
+    assert!(resumed.capture_ref.revision > original.capture_ref.revision);
+    assert!(!resumed.summary.source_continuous);
+    assert_eq!(
+        std::fs::read(path.join("volume-000001.swbr")).unwrap(),
+        previous_volume
+    );
+    assert_eq!(
+        std::fs::read(path.join("index-000001.swbi")).unwrap(),
+        previous_index
+    );
+    let obsolete = f
+        .rejected_action(
+            "capture.verify",
+            f.reference_target(&original.capture_ref),
+            json!({"captureRef":original.capture_ref}),
+        )
+        .await;
+    assert_eq!(obsolete.code, "REVISION_CONFLICT");
+    let verification = serial_workbench_host::capture::verify::verify_directory(&path).unwrap();
+    assert!(verification.report.container_complete);
+    let records = ReplayReader::open(&path, ReplayMode::Fastest)
+        .unwrap()
+        .read(32, 0)
+        .unwrap()
+        .records;
+    assert_eq!(
+        &records[..original_records.len()],
+        original_records.as_slice()
+    );
+    let ReplayRecord::Inline { record: boundary } = &records[original_records.len()] else {
+        panic!("inline append boundary");
+    };
+    let CaptureEntry::ReaderGap(gap) = &boundary.entry else {
+        panic!("expected reader gap at append boundary");
+    };
+    assert_eq!(gap.reason, ReaderGapReason::CapturePaused);
+    let missing = gap.missing_event_range.start..gap.missing_event_range.end;
+    assert!(missing.contains(&configured.boundary_event_seq));
+    assert!(missing.contains(&restored.boundary_event_seq));
+    let resumed_rx = records[original_records.len() + 1..]
+        .iter()
+        .filter_map(|entry| {
+            let ReplayRecord::Inline { record } = entry else {
+                return None;
+            };
+            let CaptureEntry::Event(event) = &record.entry else {
+                return None;
+            };
+            let RawPayload::Rx(rx) = &event.payload else {
+                return None;
+            };
+            Some(STANDARD.decode(rx.bytes_base64.as_str()).unwrap())
+        })
+        .flatten()
+        .collect::<Vec<_>>();
+    assert_eq!(resumed_rx, resumed_bytes);
+    f.finish().await;
+}
+
+#[tokio::test]
 async fn redacted_replacement_verifies_old_fingerprint_and_archives_exact_prior_capture() {
     let f = Fixture::new().await;
     let session = f.open().await;

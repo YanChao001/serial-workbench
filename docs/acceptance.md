@@ -949,6 +949,16 @@ Windows x64 候选 `e3a424cd` 在 COM5 短接回环（115200 8N1，无流控）�
 
 Windows x64 候选 `94785ceeabde28ce3b8aa0e0f82adcca29212d86` 通过桌面命名测试 4 项、Host 录制完整性与容量测试 36 项，以及工作台入口和桥接测试 33 项。Host 另有 1 项规模测试按默认配置跳过。两个 Rust 日志的 SHA-256 依次为 `e4e0e8a6a102a655a655cceb3a4bb94b94d7f71d0468293f5941894bf6edb5c7` 和 `f33998fc48948be6b3d35b3c47a04d238534f2b091ae54170299e985754a5d2f`。各平台真实保存对话框、物理串口长跑及发行按适用范围续验。 [交付 PR #290](https://github.com/YanChao001/serial-workbench/pull/290)
 
+### 追加与覆盖（LOG-05）
+
+在「录制」选择写入方式。新建由保存对话框选择路径，追加和覆盖由目录选择器选择既有录制。先完成一段录制，再改变同一会话的串口参数，确认追加拒绝且指纹仍一致。恢复原设置再追加，核对原卷和索引逐字节相同，同一录制发布新修订，旧修订被拒绝。通过只读回放核对暂停期间的配置事件被 `capture_paused` 缺口覆盖，新接收字节与已发送的样本一致。
+
+覆盖使用当前目标指纹并要求显式确认。尝试以过期指纹覆盖，确认拒绝且目标目录无变化。正确覆盖从单独候选开始，在校验接收内容后才发布新录制，原卷、索引、清单在历史目录逐字节保留。核对异常退出时的已验证前缀及同名路径冲突。 [Host 录制测试](../crates/host/tests/capture_api_host.rs) · [容器验证测试](../crates/host/tests/capture_integrity.rs)
+
+界面用中英文窄窗和宽窗检查录制、回放及 TXT 选项。标签和控件同行，控件的两侧边缘和高度一致。文件选择器的图标按钮贴右，长文件名可聚焦选中。文件传输、工作区和实验包导入复用文件行，在极窄窗口验证单列回退。 [工具窗布局测试](../e2e/browser/workbench-tool-layout.spec.ts)
+
+Windows x64 实现候选 `14b04a1b6276e0e7a0323af19d2da098c2a2d6bf` 通过 67 项 Host 录制、完整性、恢复和容量测试，另有 15 项按默认配置跳过。还通过 15 项桌面文件选择授权测试、55 项前端单测及 18 项无头 Chromium 定向测试。浏览器覆盖中英、浅深、窄窗和 320 px 时的单列回退。主截图在 `.cache/log05-browser-final-results/`，附加验证在 `.cache/log05-related-results/`。Host 与主浏览器日志的 SHA-256 分别为 `8a5418d545b94643955d476efd352e033cac9034e4e9183f2d39b1caa0b34716`、`22a996e2d574aaea2c3d4ab777dfe6679ec7b9a0a572e80bc81a7f5cfbb0580b`。各适用平台的真实系统对话框、物理串口和发行继续验收。 [交付 PR #291](https://github.com/YanChao001/serial-workbench/pull/291)
+
 ### 原始字节日志（LOG-01）
 
 运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上，将同一资源目录下 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`，供 Cargo 编译验收用例。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。

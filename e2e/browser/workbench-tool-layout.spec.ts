@@ -4,7 +4,7 @@ import { zhCN } from "../../src/i18n/zh-CN";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 for (const viewport of [
-  { width: 480, height: 540, columns: 1 },
+  { width: 480, height: 540, columns: 2 },
   { width: 1240, height: 760, columns: 2 },
 ]) {
   test(`transfer dialog shares field sizing and fits at ${viewport.width}px`, async ({
@@ -34,6 +34,19 @@ for (const viewport of [
     const countColumns = (row: Element) =>
       getComputedStyle(row).gridTemplateColumns.split(" ").length;
     expect(await firstRow.evaluate(countColumns)).toBe(columns);
+    const sourceControl = firstRow.locator(".workbench-file-selection");
+    const sourceButton = sourceControl.getByRole("button");
+    const [sourceBox, sourceButtonBox] = await Promise.all([
+      sourceControl.boundingBox(),
+      sourceButton.boundingBox(),
+    ]);
+    if (!sourceBox || !sourceButtonBox) throw new Error("Missing file field");
+    expect(
+      sourceBox.x + sourceBox.width - sourceButtonBox.x - sourceButtonBox.width,
+    ).toBeLessThanOrEqual(1.5);
+    await expect(sourceButton).toHaveAttribute("data-variant", "ghost");
+    await sourceButton.focus();
+    await dialog.screenshot({ path: testInfo.outputPath("transfer-file.png") });
 
     await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
     const advanced = dialog.getByRole("tabpanel");
@@ -61,6 +74,13 @@ for (const viewport of [
     await dialog.screenshot({
       path: testInfo.outputPath("transfer-dialog.png"),
     });
+    if (width === 480) {
+      await page.setViewportSize({ width: 320, height });
+      await expect.poll(() => field.evaluate(countColumns)).toBe(1);
+      await expect(
+        dialog.getByRole("button", { name: "Send file", exact: true }),
+      ).toBeVisible();
+    }
   });
 }
 
@@ -171,6 +191,86 @@ for (const { width, height, language, theme, t } of [
     ).toBe(true);
     await writeMode.focus();
     await dialog.screenshot({ path: info.outputPath("capture-file.png") });
+    const playbackTab = dialog.getByRole("tab", {
+      name: t["workbench.tools.playback"],
+      exact: true,
+    });
+    await playbackTab.click();
+    const playback = dialog.getByRole("tabpanel");
+    const format = playback.getByRole("combobox", {
+      name: t["workbench.tools.exportFormat"],
+      exact: true,
+    });
+    await format.press("ArrowDown");
+    await page
+      .getByRole("option", {
+        name: t["workbench.tools.textLogFormat"],
+        exact: true,
+      })
+      .click();
+    const fileControl = playback.locator(".workbench-file-selection").first();
+    const folder = fileControl.getByRole("button");
+    const label = playback.getByText(t["workbench.tools.playbackFile"], {
+      exact: true,
+    });
+    const fields = await Promise.all([
+      fileControl.boundingBox(),
+      format.boundingBox(),
+      playback
+        .getByRole("combobox", { name: t["workbench.tools.textLogEncoding"] })
+        .boundingBox(),
+      playback
+        .getByRole("combobox", { name: t["workbench.tools.textLogTimestamp"] })
+        .boundingBox(),
+      playback
+        .getByRole("combobox", { name: t["workbench.tools.textLogDirection"] })
+        .boundingBox(),
+    ]);
+    const [referenceBox, ...otherBoxes] = fields;
+    const [labelBox, folderBox, folderGlyph, arrowGlyph] = await Promise.all([
+      label.boundingBox(),
+      folder.boundingBox(),
+      folder.locator("svg").boundingBox(),
+      format.locator("svg").boundingBox(),
+    ]);
+    if (!referenceBox || !labelBox || !folderBox || !folderGlyph || !arrowGlyph)
+      throw new Error("Missing playback field bounds");
+    expect(labelBox.x + labelBox.width).toBeLessThan(referenceBox.x);
+    expect(
+      Math.abs(
+        labelBox.y +
+          labelBox.height / 2 -
+          (referenceBox.y + referenceBox.height / 2),
+      ),
+    ).toBeLessThan(2);
+    for (const box of otherBoxes) {
+      if (!box) throw new Error("Missing TXT option bounds");
+      expect(box.x).toBe(referenceBox.x);
+      expect(box.width).toBe(referenceBox.width);
+      expect(box.height).toBe(referenceBox.height);
+    }
+    expect(
+      referenceBox.x + referenceBox.width - folderBox.x - folderBox.width,
+    ).toBeLessThanOrEqual(1.5);
+    expect(
+      Math.abs(
+        folderGlyph.x +
+          folderGlyph.width / 2 -
+          arrowGlyph.x -
+          arrowGlyph.width / 2,
+      ),
+    ).toBeLessThanOrEqual(2);
+    await expect(folder).toHaveAttribute("data-variant", "ghost");
+    await format.focus();
+    await dialog.screenshot({
+      path: info.outputPath("capture-playback-txt.png"),
+    });
+    await dialog
+      .getByRole("tab", {
+        name: t["workbench.tools.recording"],
+        exact: true,
+      })
+      .click();
     const contentType = dialog.getByRole("combobox", {
       name: t["workbench.tools.captureContentType"],
     });
@@ -186,6 +286,15 @@ for (const { width, height, language, theme, t } of [
     await page
       .getByRole("option", { name: t["workbench.tools.append"], exact: true })
       .click();
+    await browse.click();
+    await expect(filename).toHaveValue(name);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => window.workbenchFixture.filePickerCalls.at(-1)?.role,
+        ),
+      )
+      .toBe("captureExistingTarget");
     const appendHint = dialog.getByText(
       t["workbench.tools.captureRedactedAppendHint"],
       { exact: true },

@@ -1112,19 +1112,6 @@
   border-top: 1px solid var(--border);
   padding-top: var(--workbench-dialog-spacing);
 }
-.workbench-file-selection {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--workbench-control-size);
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.workbench-file-selection output {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .workbench-form-row > span {
   font-size: 0.8125rem;
 }
@@ -1147,15 +1134,6 @@
   display: flex;
   align-items: center;
   overflow-wrap: anywhere;
-}
-.workbench-dialog .workbench-file-selection > output {
-  display: flex;
-  align-items: center;
-  padding: 0 0.5rem;
-  border: 1px solid var(--surface-control-border, var(--input, var(--border)));
-  border-radius: var(--radius);
-  min-height: var(--workbench-control-size);
-  height: var(--workbench-control-size);
 }
 .workbench-dialog {
   --workbench-dialog-gutter: var(--app-space-2);
@@ -1440,18 +1418,6 @@
   align-items: center;
   gap: 0.75rem;
 }
-.workbench-workspace-import-file .workbench-file-selection {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--workbench-control-size);
-  gap: 0.5rem;
-  min-width: 0;
-}
-.workbench-workspace-import-file output {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .workbench-workspace-fields > label,
 .workbench-workspace-view-fields > label,
 .workbench-workspace-row,
@@ -1702,16 +1668,9 @@
   align-items: center;
   gap: 0.5rem;
 }
-.workbench-experiment-picks > .ui-button,
-.workbench-experiment-file > .ui-button {
+.workbench-experiment-picks > .ui-button {
   min-height: var(--workbench-control-size);
   justify-self: start;
-}
-.workbench-experiment-file {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--workbench-control-size);
-  align-items: center;
-  gap: 0.5rem;
 }
 .workbench-device-information h3 {
   font-size: 0.875rem;
@@ -2048,9 +2007,13 @@
   min-height: var(--workbench-control-size);
 }
 .workbench-file-selection {
-  border: 1px solid var(--border);
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--app-space-1);
+  border: 1px solid var(--surface-control-border, var(--border));
   border-radius: var(--radius);
-  padding-inline: 0.65rem 0.2rem;
+  background: var(--control-background, var(--popover));
+  padding-inline: var(--app-space-2) 0;
   height: var(--workbench-control-size);
   min-height: var(--workbench-control-size);
   grid-template-columns: minmax(0, 1fr) calc(
@@ -2058,25 +2021,24 @@
     );
   align-items: center;
 }
-.workbench-file-selection > output {
+.workbench-dialog .workbench-file-selection > output {
   min-width: 0;
+  height: calc(var(--workbench-control-size) - 2px);
+  min-height: calc(var(--workbench-control-size) - 2px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: calc(var(--workbench-control-size) - 2px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted-foreground);
 }
 .workbench-file-selection > .workbench-icon-button {
-  flex-shrink: 0;
   width: calc(var(--workbench-control-size) - 2px);
   height: calc(var(--workbench-control-size) - 2px);
   min-height: calc(var(--workbench-control-size) - 2px);
-}
-.workbench-dialog .workbench-file-selection > output {
-  border: 0;
-  background: transparent;
-  padding-inline: 0;
-  height: calc(var(--workbench-control-size) - 2px);
-  min-height: calc(var(--workbench-control-size) - 2px);
+  padding-inline: 0 0.25rem;
 }
 .workbench-dialog .workbench-file-selection > input[readonly] {
   height: calc(var(--workbench-control-size) - 2px);
@@ -2179,6 +2141,16 @@
   .workbench-operation-heading > span:nth-child(2) {
     grid-column: 1 / -1;
   }
+  .workbench-dialog-body
+    :is(
+      .workbench-form-row,
+      .workbench-form-fields > label,
+      .workbench-configuration-fields > label
+    ) {
+    grid-template-columns: minmax(5.5rem, 30%) minmax(0, 1fr);
+  }
+}
+@container workbench-tool (max-width: 19rem) {
   .workbench-dialog-body
     :is(
       .workbench-form-row,

@@ -201,7 +201,6 @@ function CaptureFileField({
         />
         <WorkbenchIconButton
           label={actionLabel}
-          variant="outline"
           disabled={!onChoose}
           onClick={(event) => {
             // 选择期间字段组禁用。结束后只恢复失去的焦点，尊重用户主动移动。
@@ -561,11 +560,14 @@ function CaptureToolsForm({
   const allowed = useToolActionAvailability(inputs, watchActions);
   const canAct = (actionId: string) =>
     !locked && allowed(inputs.find((input) => input.actionId === actionId));
-  async function chooseTarget(signal: AbortSignal) {
+  async function chooseTarget(signal: AbortSignal, existing = false) {
     setConfirmed(false);
     setMetadataResult(undefined);
     setTarget(undefined);
-    const selected = await pickFile!("captureTarget", signal);
+    const selected = await pickFile!(
+      existing ? "captureExistingTarget" : "captureTarget",
+      signal,
+    );
     if (!signal.aborted && selected) {
       setTarget(selected);
     }
@@ -590,13 +592,6 @@ function CaptureToolsForm({
           <fieldset disabled={locked}>
             <legend className="sr-only">{labels.startCapture}</legend>
             <div className="workbench-form-fields">
-              <CaptureFileField
-                label={labels.targetFile}
-                actionLabel={labels.selectTarget}
-                file={target}
-                busy={action.busy}
-                onChoose={pickFile && (() => void action.run(chooseTarget))}
-              />
               {onRedactionPreview && (
                 <label>
                   <span>{labels.contentType}</span>
@@ -632,6 +627,19 @@ function CaptureToolsForm({
                   ]}
                 />
               </label>
+              <CaptureFileField
+                label={labels.targetFile}
+                actionLabel={labels.selectTarget}
+                file={target}
+                busy={action.busy}
+                onChoose={
+                  pickFile &&
+                  (() =>
+                    void action.run((signal) =>
+                      chooseTarget(signal, draft.writeMode !== "create_new"),
+                    ))
+                }
+              />
               {redactedAppend && (
                 <p className="text-muted-foreground">
                   {labels.redactedAppendHint}
