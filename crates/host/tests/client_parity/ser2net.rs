@@ -51,7 +51,8 @@ impl SerialPeer {
             0
         );
         Self {
-            master: AsyncFd::new(master).unwrap(),
+            // SAFETY: File owns this nonblocking descriptor and never replaces it.
+            master: unsafe { AsyncFd::register(master) }.unwrap(),
             slave,
             path: unsafe { CStr::from_ptr(path.as_ptr()) }
                 .to_str()
