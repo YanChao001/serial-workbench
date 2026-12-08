@@ -746,12 +746,13 @@ fn enumerate_ports(
         let topology_path = registry_property(set.0, &info, SPDRP_LOCATION_PATHS)
             .or_else(|| registry_property(set.0, &info, SPDRP_LOCATION_INFORMATION));
         let serial_number = usb_serial(info.DevInst);
-        let driver = device_property(set.0, &info, &DEVPKEY_Device_DriverVersion).map(|version| {
-            device_property(set.0, &info, &DEVPKEY_Device_DriverProvider).map_or_else(
-                || version.clone(),
-                |provider| format!("{provider} {version}"),
-            )
-        });
+        let driver = match (
+            device_property(set.0, &info, &DEVPKEY_Device_DriverProvider),
+            device_property(set.0, &info, &DEVPKEY_Device_DriverVersion),
+        ) {
+            (Some(provider), Some(version)) => Some(format!("{provider} {version}")),
+            (provider, version) => provider.or(version),
+        };
         let evidence = if serial_number.is_some() {
             IdentityEvidence::SerialNumber
         } else if topology_path.is_some() {

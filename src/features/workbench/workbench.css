@@ -1179,9 +1179,6 @@
   --workbench-dialog-width: 28rem;
   --workbench-dialog-height: 26rem;
 }
-.workbench-dialog[data-workbench-size="tall"] {
-  --workbench-dialog-height: 36rem;
-}
 .workbench-dialog[data-workbench-size="workspace"] {
   --workbench-dialog-width: 45rem;
   --workbench-dialog-height: 29rem;
@@ -1283,6 +1280,8 @@
   font-size: 0.8125rem;
 }
 .workbench-device-information {
+  display: grid;
+  gap: 0.375rem;
   padding-block: 0.75rem;
   border-bottom: 1px solid var(--border);
 }
@@ -1792,11 +1791,10 @@
 .workbench-device-information h3 {
   font-size: 0.875rem;
   font-weight: 500;
-  margin-bottom: 0.5rem;
 }
 .workbench-device-facts {
   display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
   gap: 0.375rem 0.75rem;
   font-size: 0.8125rem;
 }

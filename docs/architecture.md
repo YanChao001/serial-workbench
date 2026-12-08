@@ -920,7 +920,7 @@ CLI 的无头批次使用同一已认证 Host 客户端与操作目录。附着�
 
 桌面诊断包采用带格式版本和采集时间的 JSON。预览、复制和保存使用同一份已脱敏报告。它包含系统平台、桌面运行状态、同一已提交修订的语言和网络等运行偏好，以及有界的应用日志尾部。日志按完整起始行裁剪，遮蔽显式标记的凭据及用空白分组的 HEX。TLS 日志中的令牌 PIN、PFX 和私钥字段按原始或转义形式脱敏，公开证书 SHA-256 指纹可用于定位连接。日志路径无法安全读取时以 `null` 表示并保留其余报告。保存沿用原生文件对话框和原子写入。
 
-- Windows 使用 SetupAPI 枚举 present Ports，读取受控 PortName、说明、厂商、硬件标识、拓扑及驱动信息；Linux 读取 sysfs tty 与 USB 祖先属性；macOS 使用 IOKit IOSerialBSDClient 与 USB 注册表属性。
+- Windows 使用 SetupAPI 枚举 present Ports，读取受控 PortName、说明、厂商、硬件标识、拓扑及驱动信息。驱动提供商和版本独立读取并显示已有字段。Linux 读取 sysfs tty 与 USB 祖先属性，macOS 使用 IOKit IOSerialBSDClient 与 USB 注册表属性。
 - 序列号缺失不补默认值。Windows 不把任意实例 ID 的末段当序列号；目录还会检查候选唯一性和拓扑变化。
 - DTR/RTS、BREAK、purge、队列采样与 CTS/DSR/RI/CD 输入采样通过平台 API。输出调用成功表示驱动接受了请求；物理电平与对端收到 BREAK 需要硬件验证。
 - purge 无法对应逻辑流偏移时报告未知丢弃范围，不编造字节偏移。Windows 接收溢出会产生明确错误；Unix 的普通 tty 接口没有统一的溢出计数，持续无损能力需结合实际驱动验证。

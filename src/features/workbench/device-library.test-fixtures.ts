@@ -6,7 +6,7 @@ import { session } from "./test-fixtures";
 
 export const deviceLabels = {
   onlineDevices: "Online devices",
-  details: "Details",
+  deviceIdentity: "Device identity",
   offlineDevice: "Offline device",
   noDevices: "No online devices",
   loading: "Loading",
@@ -25,7 +25,6 @@ export const deviceLabels = {
   serialNumber: "Serial number",
   topologyPath: "Topology path",
   identityEvidence: "Identity evidence",
-  missingEvidence: "Not reported",
   recentConnections: "Recent connections",
   favorites: "Favorites",
   noRecent: "No recent connections",
@@ -47,6 +46,7 @@ export function device(id = "device-a"): DeviceDescriptor {
     deviceId: id,
     hostId: "host",
     systemName: id === "device-a" ? "COM9" : "COM2",
+    description: id === "device-a" ? "USB Serial (COM9)" : "USB Serial (COM2)",
     manufacturer: "ACME",
     driver: "driver-v1",
     fingerprint: {

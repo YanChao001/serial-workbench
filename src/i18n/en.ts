@@ -1399,7 +1399,7 @@ export const en = {
   "workbench.tools.serialNumber": "Serial number",
   "workbench.tools.topologyPath": "Topology path",
   "workbench.tools.identityEvidence": "Identity evidence",
-  "workbench.tools.missingEvidence": "Missing evidence",
+  "workbench.tools.deviceIdentity": "Device identity",
   "workbench.tools.recentConnections": "Recent connections",
   "workbench.tools.favorites": "Favorites",
   "workbench.tools.noRecent": "No recent connections",

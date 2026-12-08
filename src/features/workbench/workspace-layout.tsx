@@ -290,7 +290,6 @@ const workbenchDialogSizes: Partial<
   workspace: "workspace",
   parameters: "compact",
   controls: "compact",
-  devices: "tall",
   capture: "large",
   activity: "large",
   tasks: "large",
