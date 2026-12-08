@@ -4,6 +4,8 @@ export function captureProvenanceLabels(t: Translate) {
   return {
     title: t("workbench.captureSource"),
     record: t("workbench.captureProvenance.record"),
+    details: t("workbench.captureProvenance.details"),
+    load: t("workbench.captureProvenance.load"),
     device: t("workbench.captureProvenance.device"),
     host: t("workbench.captureProvenance.host"),
     session: t("workbench.captureProvenance.session"),

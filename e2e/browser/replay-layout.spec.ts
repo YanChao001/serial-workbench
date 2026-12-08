@@ -689,9 +689,7 @@ test("attached replay keeps fixed receive and send rectangles through large-reco
               bytesBase64: "QQ==",
               byteStart: String(index),
               byteEnd: String(index + 1),
-              acceptedRanges: [
-                { start: String(index), end: String(index + 1) },
-              ],
+              acceptedRanges: [{ start: "0", end: "1" }],
               unknownRanges: [],
               peerAcknowledged: false,
             },
@@ -749,16 +747,49 @@ test("attached replay keeps fixed receive and send rectangles through large-reco
   expect(await rectangles(page)).toEqual(baseline);
   await expect(panel).not.toContainText(/private-replay-operation|accepted/);
   await expect(
-    panel.getByRole("button", { name: "Read replay 0", exact: true }),
+    panel.getByRole("button", { name: "Load record", exact: true }),
   ).toHaveCount(0);
   await panel
-    .getByRole("button", { name: en["common.details"], exact: true })
+    .getByRole("button", {
+      name: en["workbench.captureProvenance.details"],
+      exact: true,
+    })
     .click();
   const details = page.getByRole("dialog", {
-    name: en["common.details"],
+    name: en["workbench.captureProvenance.details"],
     exact: true,
   });
   await expect(details).toBeVisible();
+  const size = () =>
+    details.evaluate(({ clientWidth, clientHeight }) => ({
+      width: clientWidth,
+      height: clientHeight,
+    }));
+  const detailsSize = await size();
+  const picker = details.getByRole("combobox", {
+    name: "Record",
+    exact: true,
+  });
+  await expect(picker).toBeVisible();
+  await expect(details.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    details.getByRole("button", { name: "Load record" }),
+  ).toHaveCount(1);
+  expect(await rectangles(page)).toEqual(baseline);
+  await details.screenshot({ path: info.outputPath("replay-details.png") });
+  const provenance = details.locator(".workbench-record-provenance");
+  await provenance.getByText("Recorded sources", { exact: true }).click();
+  await expect(provenance).toContainText("recorded-device-42");
+  await details
+    .getByRole("button", { name: "Load record", exact: true })
+    .click();
+  await expect(picker).toBeFocused();
+  await provenance
+    .getByText("Source clock · Sample clock", { exact: true })
+    .click();
+  await expect(provenance).toContainText("9007199254740993 ns");
+  await expect(provenance).toContainText("250 ns");
+  await expect(provenance).toContainText("logic-analyzer");
   const scroll = await details.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
     const result = {
@@ -771,35 +802,24 @@ test("attached replay keeps fixed receive and send rectangles through large-reco
   });
   expect(scroll.scrollHeight).toBeGreaterThan(scroll.height);
   expect(scroll.top).toBeGreaterThan(0);
-  expect(await rectangles(page)).toEqual(baseline);
-  await details.screenshot({ path: info.outputPath("replay-details.png") });
-  const provenance = details.locator(".workbench-record-provenance");
-  await provenance.getByText("Recorded sources", { exact: true }).click();
-  await expect(provenance).toContainText("recorded-device-42");
-  await expect(provenance).toContainText(
-    "Record body is available through the large-record details.",
-  );
-  await details
-    .getByRole("button", { name: "Read replay 0", exact: true })
-    .click();
-  await provenance
-    .getByText("Source clock · Sample clock", { exact: true })
-    .click();
-  await expect(provenance).toContainText("9007199254740993 ns");
-  await expect(provenance).toContainText("250 ns");
-  await expect(provenance).toContainText("logic-analyzer");
+  expect(await size()).toEqual(detailsSize);
   expect(await rectangles(page)).toEqual(baseline);
   await provenance.scrollIntoViewIfNeeded();
   await details.screenshot({
     path: info.outputPath("replay-source-clock.png"),
   });
-  await provenance
-    .getByRole("combobox", { name: "Record", exact: true })
-    .click();
+  await picker.click();
   await page.getByRole("option", { name: "#30", exact: true }).click();
-  await expect(provenance).toContainText("Transmit settlement");
+  await expect(details).toContainText("Transmit receipt");
+  await expect(details).toContainText("Bytes accepted by backend: [30, 31)");
+  await expect(details).not.toContainText(
+    "Bytes accepted by backend: [31, 32)",
+  );
+  await expect(details).not.toContainText("private-replay-operation");
   await expect(provenance.getByText("Unknown", { exact: true })).toBeVisible();
-  await expect(provenance.getByText("TX", { exact: true })).toBeVisible();
+  await expect(details.getByText("TX", { exact: true })).toBeVisible();
+  await expect(details.getByRole("textbox")).toHaveCount(0);
+  expect(await size()).toEqual(detailsSize);
   expect(await rectangles(page)).toEqual(baseline);
   const record = panel
     .getByRole("log", { name: "Receive", exact: true })
@@ -896,7 +916,7 @@ for (const {
 ]) {
   test(`indexed replay displays only the requested archive page at ${width}px (${language})`, async ({
     page,
-  }) => {
+  }, info) => {
     const hostId = "workbench-gui-host";
     const replaySession = {
       ...session("archive-replay"),
@@ -998,6 +1018,31 @@ for (const {
     await expect(
       receive.getByText("ARCHIVE-0000001", { exact: true }),
     ).toBeInViewport();
+    const words = language === "en" ? en : zhCN;
+    const fixedRects = await rectangles(page);
+    const detailsButton = panel.getByRole("button", {
+      name: words["workbench.captureProvenance.details"],
+      exact: true,
+    });
+    await detailsButton.click();
+    const details = page.getByRole("dialog", {
+      name: words["workbench.captureProvenance.details"],
+      exact: true,
+    });
+    await expect(
+      details.getByRole("combobox", {
+        name: words["workbench.captureProvenance.record"],
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(details).toBeInViewport({ ratio: 1 });
+    await expect(details.getByRole("textbox")).toHaveCount(0);
+    expect(await rectangles(page)).toEqual(fixedRects);
+    await details.screenshot({
+      path: info.outputPath("archive-record-details.png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(detailsButton).toBeFocused();
     const ordinal = panel.getByRole("textbox", { name: seek });
     await ordinal.fill("999901");
     await ordinal.press("Enter");
@@ -1048,7 +1093,6 @@ for (const {
       receive.getByText("ARCHIVE-0999901", { exact: true }),
     ).toBeInViewport();
 
-    const words = language === "en" ? en : zhCN;
     const locationTrigger = panel.getByRole("button", {
       name: words["workbench.streamLocation"],
       exact: true,

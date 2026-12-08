@@ -153,7 +153,7 @@ it("uses the archive mode for gap-only pages and displays transformed text with 
   ).toBeVisible();
 });
 
-it("keeps referenced records and exact TX settlement facts in an explicit detail panel", async () => {
+it("shows the selected replay record and its exact settlement without raw JSON", async () => {
   const read = vi.fn().mockResolvedValue({
     records: [
       {
@@ -213,23 +213,33 @@ it("keeps referenced records and exact TX settlement facts in an explicit detail
   fireEvent.click(screen.getByRole("button", { name: labels.readReplay }));
   await screen.findByText(labels.atEnd);
   expect(
-    screen.queryByRole("button", { name: "Read replay 42" }),
+    screen.queryByRole("button", { name: labels.captureProvenance.load }),
   ).not.toBeInTheDocument();
   expect(screen.queryByText(/private-operation-uuid/)).not.toBeInTheDocument();
   expect(screen.queryByText(/9007199254740999/)).not.toBeInTheDocument();
   fireEvent.click(
     screen.getByRole("button", {
-      name: labels.operationText.details,
+      name: labels.captureProvenance.details,
+    }),
+  );
+  const details = within(
+    screen.getByRole("dialog", {
+      name: labels.captureProvenance.details,
     }),
   );
   expect(
-    await screen.findByRole("button", { name: "Read replay 42" }),
+    details.getByRole("button", { name: labels.captureProvenance.load }),
   ).toBeVisible();
-  expect(screen.getByText(labels.accepted)).toBeVisible();
-  expect(screen.getByText(/Requested bytes.*9007199254740999/)).toBeVisible();
-  expect(
-    screen.getByRole("textbox", { name: labels.receipt }),
-  ).toHaveDisplayValue(/private-operation-uuid/);
+  expect(details.queryByText(/Requested bytes/)).not.toBeInTheDocument();
+  fireEvent.keyDown(
+    details.getByRole("combobox", { name: labels.captureProvenance.record }),
+    { key: "ArrowDown" },
+  );
+  fireEvent.click(await screen.findByRole("option", { name: "#43" }));
+  expect(details.getByText(labels.accepted)).toBeVisible();
+  expect(details.getByText(/Requested bytes.*9007199254740999/)).toBeVisible();
+  expect(details.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(details.queryByText(/private-operation-uuid/)).not.toBeInTheDocument();
 });
 
 it("routes replay failures to safe notifications and capture logs without adding an inline error", async () => {
@@ -423,14 +433,16 @@ it("reads only on request, renders checked referenced records, and seeks with th
   expect(readRecord).not.toHaveBeenCalled();
   fireEvent.click(
     screen.getByRole("button", {
-      name: labels.operationText.details,
+      name: labels.captureProvenance.details,
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Read replay 42" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: labels.captureProvenance.load }),
+  );
   await screen.findByText("HELLO");
   fireEvent.keyDown(
     screen.getByRole("button", {
-      name: labels.operationText.details,
+      name: labels.captureProvenance.details,
     }),
     { key: "Escape" },
   );

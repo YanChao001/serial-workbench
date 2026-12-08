@@ -991,13 +991,15 @@ Windows x64 实现候选 `9763e761d556fec079e85460b1f8887bec93fd25` 通过 65 �
 
 用 `cargo test --locked -p serial-workbench-host --lib capture::` 与 `cargo test --locked -p serial-workbench-host --test capture_api_host --test capture_integrity --test capture_storage_limits --test replay_readonly` 核对源身份、格式与权限。跨记录 UTF-8 样本包含主机读取、设备与采样时钟。对照源事件与 JSONL、CSV 中的序号、配置修订、字节范围和时钟，在缺口与断连处复核记录。续录保持历史格式与未知设备，已登记设备变化时拒绝写入。独立读盘按照清单检查设备登记和新卷格式。 [跨记录导出](../crates/host/src/capture/text_export_tests.rs) · [独立录制格式](#独立录制格式)
 
-用 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 在详情弹层读取跨多个分块的大记录，再展开采样时钟，核对 64 位单调时间、分辨率、同步方式和来源设备。整个过程比较收发区坐标。尾部查询使用同一来源详情，普通记录、缺口及结算的细节可以分别核对。 [界面回归](../e2e/browser/replay-layout.spec.ts)
+用 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 打开回放详情，选择记录并读取跨多个分块的正文。在「录制来源」展开采样时钟，核对 64 位单调时间、分辨率、同步方式和来源设备。再选一条发送回执，核对接纳范围和设备确认。过程中比较弹层尺寸及收发区坐标，并检查没有原始 JSON、校验值或操作 ID。尾部查询使用同一来源详情。 [界面回归](../e2e/browser/replay-layout.spec.ts)
 
 Windows 短接回环沿用[已授权端口步骤](#原始字节日志log-01)。设置 `SWB_TEST_LOG13_LOOPBACK_PORT` 为已授权端口，设置 `SWB_TEST_LOG13_OUTPUT` 为未创建的本机绝对路径。运行 `cargo test --locked -p serial-workbench-host --test capture_api_host serial_loopback_capture::windows_serial_loopback_preserves_capture_provenance -- --ignored --exact --test-threads=1`。逐事件对照实录、只读回放及 JSONL 的设备 ID、RX/TX、序号、配置修订、主机读取时钟和独立的录制时间。设备与采样时钟由软件夹具核对，实体设备提供相应时钟时按其能力继续验收。 [实机录制与对照](../crates/host/tests/support/serial_loopback_capture.rs)
 
 Windows x64 实现候选 `0013690129ff430ede6d900214b48fa234947895` 通过 38 项 Host 录制单测、71 项 Host 集成检查、20 项 Node 独立读盘、40 项组件测试和 31 项无头 Chromium 检查。独立 Node 验证了实际 Host 的 0.5 脱敏录制。生成契约与绑定、TypeScript 及修改文件的 ESLint 和格式检查通过。采样时钟截图 SHA-256 为 `88417a6fa4486e0f5dac951546deda7b4e959ef8277958a1b748f1bee4f08451`。 [交付 PR #298](https://github.com/YanChao001/serial-workbench/pull/298)
 
 已授权的 Windows COM5 以 115200 8N1、无流控通过双向各 4,096 字节的短样本验收。封存 20 条记录，实录、只读回放及 JSONL 的设备 ID、序号、配置修订、方向与 `host_read` 时钟一致。收据和 JSONL 的 SHA-256 分别为 `593ecd5dac4f1fad5a72855a4801087b4210ede5fabfaf8a78127d4ad190517b`、`ccb02b11a6f2b6cdf788458c22e39d545d4a19c1f7b0d4c0b80269f57226739a`。本机证据在 `.cache/log-13-provenance-com5-20261208-140804/`。同一端口的短脱敏录制、导出及独立读盘也通过。实机收据和独立读盘报告的 SHA-256 分别为 `611624ac2fcb5dc24b484a3d44554c505116ac65fbce7da6fa8fc5704d5e6288`、`5971bf2c7edbb85e52b62f90c5ff135e37ba85f4d2008ce997a0d434eb9dd0b7`。持续回环两次分别在第 70、141 段出现 RX 字节不一致，复跑日志 SHA-256 为 `65be1dd6593c89c58d1f5d1e9ffa74820ac7046d51fda4c8686058e9ac3f2187`，差异原因仍待查。设备与采样时钟的对应实机、持续回环以及四平台正式发行继续验收。
+
+记录详情复验使用 880 px 英文深色、1,240 px 英文和 420 px 中文窗口。打开详情即可选择记录。读取正文后焦点回到记录选择器，选中发送回执可读出接纳范围，切换或展开来源时弹层尺寸和收发区坐标保持一致。49 条同页其他记录的详细内容无需一起绘制。无头 Chromium 的 10 项回放测试、149 项定向单测及类型、样式检查通过。日志 `.cache/replay-record-details-20261209-0305/layout-final.log` 的 SHA-256 为 `615feff443b5a9602a701afe5abd5d7fe2b9f4148bfbddeb3a3d42c0fbc29712`，中文窄窗截图的 SHA-256 为 `57fcc41e9c7c4f844f7afb9f2358a42cd1c1dddfa36e770baeca8261eb4b4196`。
 
 ### 原始字节日志（LOG-01）
 
@@ -2041,6 +2043,10 @@ Windows 用同一 Host、4,096 条固定档案和两份 Web 包复验。候选�
 关闭附加诊断后，字符候选常速完成实际 Host 的百万条归档滚动、搜索和并行录制，独立读回 1,000,000 条归档与 2,048 条新增记录。298 次按键至目标可见的 P95 为 50.2 ms，并发窗口的 582 个帧间隔 P95 为 16.8 ms。第 999,991 条用 245 页命中原字节区间 `[10999890,10999900)`。159 项定向单测和类型检查通过。收据位于 `.cache/replay-receive-glyph-20261209-024745/candidate-million-1x/acceptance-summary.json`，SHA-256 为 `200682076585d601f0dbe0eeec21ffa03133f7b33bf43411ae9046e021b95e0c`。
 
 同一产物通过全部 10 项回放布局 Chromium 回归。英文 1,240 px 及中文 420 px 核对方向提示可见、装饰字符排除于无障碍树之外，并复验末行滚动、正文收回、许可恢复和实际定位。日志位于 `.cache/replay-receive-glyph-20261209-024745/layout-suite.log`，SHA-256 为 `4b16d27f8b54777d1b83afc8c18475235feaa2fb74c0f9dd1a04aa6b7614e785`。 [方向渲染 PR #315](https://github.com/YanChao001/serial-workbench/pull/315)
+
+按请求 ID 对齐上述四轮的 Host 处理记录和浏览器消息。11 条从发送到页面回调超过一秒的允许响应，在 Host 内耗时 4.8–23.6 ms，从 Host 处理结束到浏览器消息事件经过约 997–1,680 ms。等待期间轨迹多次记录长脚本任务、布局及绘制。浏览器事件时间接近页面回调，现有记录无法单独量出网络进程及渲染进程各自的排队时间。摘要位于 `.cache/replay-receive-glyph-20261209-024745/replay-check-timing-summary.json`，SHA-256 为 `9aeba5d8aaf6344efa14b2bea7f946ab0d632647abc318971de92dcd4a3a7a72`。
+
+随后固定回放面板的配置与对比回调，跳过由其他会话数据触发的重复渲染。四倍降速的两组交叉对照中，单次恢复布局中位数分别从 305.0 ms 变为 318.2 ms、从 319.6 ms 变为 294.6 ms。四轮仍在视口断言处失败，均独立读回原有 4,096 条记录。方案已撤回。摘要位于 `.cache/replay-stable-panel-20261209-030002/restore-layout-comparison.json`，SHA-256 为 `aa288fe6adc5a6c7f8611b1ee5bd55a611989c8d1deaedec8c6b46f922f0aa0b`。
 
 ### 发送历史（IO-06）
 
