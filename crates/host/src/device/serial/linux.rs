@@ -1,4 +1,11 @@
 use serial_workbench_core::*;
+use std::{
+    fs,
+    os::unix::fs::{FileTypeExt, MetadataExt},
+    path::{Path, PathBuf},
+};
+
+const TTY0TTY_DRIVER: &str = "tty0tty";
 
 fn encode_termios2(
     mut actual: libc::termios2,
@@ -141,9 +148,10 @@ fn decode_termios2(
 }
 
 pub(super) fn enumerate(host_id: &Id) -> HostResult<Vec<DeviceDescriptor>> {
-    let directory = std::fs::read_dir("/sys/class/tty")
+    let directory = fs::read_dir("/sys/class/tty")
         .map_err(|_| HostError::new("BACKEND_ENUMERATION", "System serial enumeration failed"))?;
     let mut devices = Vec::new();
+    let tty_drivers = fs::read_to_string("/proc/tty/drivers").unwrap_or_default();
     for entry in directory {
         let entry = entry.map_err(|_| {
             HostError::new(
@@ -151,19 +159,25 @@ pub(super) fn enumerate(host_id: &Id) -> HostResult<Vec<DeviceDescriptor>> {
                 "System serial enumeration changed during read",
             )
         })?;
-        let Ok(path) = entry.path().join("device").canonicalize() else {
-            continue;
-        };
-        let device_node = std::path::Path::new("/dev").join(entry.file_name());
+        let device_node = Path::new("/dev").join(entry.file_name());
         if !device_node.exists() {
             continue;
         }
+        let (path, tty0tty) = match entry.path().join("device").canonicalize() {
+            Ok(path) => (path, false),
+            Err(_) => {
+                let Some((path, _)) = tty0tty_endpoint(&device_node, &tty_drivers) else {
+                    continue;
+                };
+                (path, true)
+            }
+        };
         let mut vid = None;
         let mut pid = None;
         let mut serial_number = None;
         let mut manufacturer = None;
         let mut description = None;
-        let mut driver = None;
+        let mut driver = tty0tty.then(|| TTY0TTY_DRIVER.to_owned());
         for ancestor in path.ancestors().take(16) {
             if driver.is_none() {
                 driver = std::fs::read_link(ancestor.join("driver"))
@@ -205,7 +219,11 @@ pub(super) fn enumerate(host_id: &Id) -> HostResult<Vec<DeviceDescriptor>> {
                 topology_path: Some(path.to_string_lossy().into_owned()),
                 evidence,
             },
-            capabilities: super::serial_capabilities(),
+            capabilities: if tty0tty {
+                tty0tty_capabilities()
+            } else {
+                super::serial_capabilities()
+            },
         });
         if devices.len() > 4096 {
             return Err(HostError::new(
@@ -216,8 +234,74 @@ pub(super) fn enumerate(host_id: &Id) -> HostResult<Vec<DeviceDescriptor>> {
     }
     Ok(devices)
 }
-fn property(path: &std::path::Path, name: &str) -> Option<String> {
-    std::fs::read_to_string(path.join(name))
+fn tty0tty_endpoint(node: &Path, drivers: &str) -> Option<(PathBuf, libc::dev_t)> {
+    let name = node.file_name()?.to_str()?;
+    let index = name.strip_prefix("tnt")?;
+    if index.is_empty() || !index.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let path = Path::new("/sys/class/tty").join(name).canonicalize().ok()?;
+    if path != Path::new("/sys/devices/virtual/tty").join(name) {
+        return None;
+    }
+    let node = fs::symlink_metadata(node).ok()?;
+    if !node.file_type().is_char_device() {
+        return None;
+    }
+    let device = node.rdev();
+    let major = libc::major(device);
+    let minor = libc::minor(device);
+    let number = property(&path, "dev")?;
+    (number == format!("{major}:{minor}") && tty0tty_registered(drivers, major, minor))
+        .then_some((path, device))
+}
+
+fn tty0tty_registered(drivers: &str, major: u32, minor: u32) -> bool {
+    drivers.lines().any(|line| {
+        let mut column = line.split_ascii_whitespace();
+        let (Some(TTY0TTY_DRIVER), Some("/dev/tnt"), Some(device), Some(interval), Some("serial")) = (
+            column.next(), column.next(), column.next(), column.next(), column.next(),
+        ) else {
+            return false;
+        };
+        let (start, end) = interval.split_once('-').unwrap_or((interval, interval));
+        device.parse() == Ok(major)
+            && start.parse::<u32>().is_ok_and(|start| start <= minor)
+            && end.parse::<u32>().is_ok_and(|end| minor <= end)
+    })
+}
+
+pub(super) fn tty0tty_capabilities_at_open(
+    device: &DeviceDescriptor,
+    opened_device: libc::dev_t,
+) -> BackendResult<Option<TransportCapabilities>> {
+    if device.driver.as_deref() != Some(TTY0TTY_DRIVER) {
+        return Ok(None);
+    }
+    let node = Path::new(&device.system_name);
+    let drivers = fs::read_to_string("/proc/tty/drivers").unwrap_or_default();
+    let still_same = tty0tty_endpoint(node, &drivers).is_some_and(|(path, number)| {
+        number == opened_device && path.to_str() == device.fingerprint.topology_path.as_deref()
+    });
+    if !still_same {
+        return Err(HostError::new(
+            "BACKEND_DISCONNECTED",
+            "tty0tty endpoint changed before opening",
+        )
+        .into());
+    }
+    Ok(Some(tty0tty_capabilities()))
+}
+
+fn tty0tty_capabilities() -> TransportCapabilities {
+    TransportCapabilities {
+        finite_break: false,
+        ..super::serial_capabilities()
+    }
+}
+
+fn property(path: &Path, name: &str) -> Option<String> {
+    fs::read_to_string(path.join(name))
         .ok()
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
@@ -226,6 +310,23 @@ fn property(path: &std::path::Path, name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tty0tty_requires_the_registered_driver_node_class_and_range() {
+        let drivers = "serial /dev/ttyS 4 64-111 serial\ntty0tty /dev/tnt 240 0-7 serial\n";
+        assert!(tty0tty_registered(drivers, 240, 0));
+        assert!(tty0tty_registered(drivers, 240, 7));
+        assert!(!tty0tty_registered(drivers, 240, 8));
+        assert!(!tty0tty_registered(drivers, 4, 64));
+        for row in [
+            "dummy /dev/tnt 240 0-7 serial",
+            "tty0tty /dev/ttyS 240 0-7 serial",
+            "tty0tty /dev/tnt 240 0-7 console",
+            "tty0tty /dev/tnt 240 seven serial",
+        ] {
+            assert!(!tty0tty_registered(row, 240, 0), "{row}");
+        }
+        assert!(tty0tty_registered("tty0tty /dev/tnt 240 0 serial", 240, 0));
+    }
     #[test]
     fn readback_does_not_confirm_disabled_receive_or_carrier_gating() {
         let config = SerialConfiguration::default();

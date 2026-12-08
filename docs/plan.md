@@ -58,7 +58,7 @@
 
 ### 虚拟串口对
 
-`CONN-11` 的 Unix PTY 双端转发、本机 CLI 与设备库虚拟串口页复用原设备发现和连接授权。Linux x64 和 macOS 两种架构已验证独立进程收发、失败回收与真实 Host IPC。Windows 本机 IPC 已核对普通附着无权创建，以及不支持 Unix PTY 的实际终态。tty0tty、com0com、真实桌面操作与正式发行继续验收。 [虚拟串口对验收](./acceptance.md#虚拟串口对conn-11) · [交付 PR #327](https://github.com/YanChao001/serial-workbench/pull/327)
+`CONN-11` 的 Unix PTY 双端转发、本机 CLI 与设备库虚拟串口页复用原设备发现和连接授权。Linux x64 和 macOS 两种架构已验证独立进程收发、失败回收与真实 Host IPC。Windows 本机 IPC 已核对普通附着无权创建，以及不支持 Unix PTY 的实际终态。Linux 的 tty0tty 目录发现规则已通过原生软件检查。实际 tty0tty、com0com、真实桌面操作与正式发行继续验收。 [虚拟串口对验收](./acceptance.md#虚拟串口对conn-11) · [PTY 交付 PR #327](https://github.com/YanChao001/serial-workbench/pull/327) · [tty0tty 发现 PR #328](https://github.com/YanChao001/serial-workbench/pull/328)
 
 ### 已合入待发行验收
 
