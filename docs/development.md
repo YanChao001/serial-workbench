@@ -23,6 +23,8 @@ React Provider 的组件模块只导出组件，Context、工厂和 Hook 放在�
 
 Vite 只从工作台的 [index.html](../index.html) 发现前端依赖。独立插件页面、验收产物及编译目录使用各自入口。文件监听以当前检出为界排除编译产物和缓存，位于上级 `.cache` 的隔离检出也可热更新。HTML 收到后会立即提供中英启动状态，脚本挂载时由实际界面替换。排查桌面启动延迟时，用终端中的 Cargo/Vite 输出区分窗口出现前的构建耗时，再在应用日志比较 `window-created`、`window-reveal-fallback` 与 `frontend-ready`。 [依赖预构建](../scripts/vite-linked-packages.ts) · [桌面阶段记录](../src-tauri/src/desktop.rs)
 
+应用的 Tailwind 工具类从 `src/` 和根目录 `index.html` 生成。若新增位于这两处之外并使用应用样式的模板，在共享样式入口登记其来源。独立插件页面继续随插件加载自己的样式。 [样式入口](../src/index.css) · [Tailwind 源文件配置](https://tailwindcss.com/docs/detecting-classes-in-source-files#explicitly-registering-sources)
+
 若报 `resource path ../dist doesn't exist`，从根目录运行 `pnpm build`，确认 `dist/index.html` 后再运行 `pnpm app:dev`。
 
 开发入口 `pnpm app:dev` 验证并准备固定 Node，随同 Host 和 CLI 放入按内容识别的开发目录。已有独立 Host 持有旧版本时，先结束该配置的在途工作，再用 `pnpm host:stop` 正常停止并重启开发入口。已有源文件可用 `SWB_RUNTIME_OFFLINE=1` 复用缓存。 [准备与验签](../resources/runtime/README.md)
