@@ -664,9 +664,11 @@ cargo test --locked -p serial-workbench --lib native_automation_uses_exact_respo
 
 Linux 外部驱动发现的定向检查为 `cargo test --locked -p serial-workbench-host --lib tty0tty_requires_the_registered_driver_node_class_and_range`。在装有 tty0tty 的隔离 Linux 环境，使用普通 Host 用户刷新「在线设备」，核对 `/dev/tnt0` 与 `/dev/tnt1` 及驱动名称。未授权访问按系统权限拒绝，授权后用工作台和独立程序双向发送二进制帧，确认配置读回和 BREAK 入口。关闭会话后确认两端仍由系统驱动提供，再由环境维护者卸载驱动并验证刷新后的目录收回。 [tty0tty 的端点与权限](https://github.com/lcgamboa/tty0tty#module)
 
-2026-12-09，候选 `bec36c83` 的 Linux x64 运行器通过驱动表识别用例、四项原生 PTY 回归及一项真实 Host IPC。Linux x64 和 macOS arm64 严格 Clippy 通过。已安装 tty0tty 的端点收发、控制线和卸载回收继续实测。 [交付 PR #328](https://github.com/YanChao001/serial-workbench/pull/328) · [Linux 测试日志](https://github.com/YanChao001/serial-workbench/actions/runs/48170836616/job/147848228135)
+2026-12-09，候选 `bec36c83` 的 Linux x64 运行器通过驱动表识别用例、四项原生 PTY 回归及一项真实 Host IPC。Linux x64 和 macOS arm64 严格 Clippy 通过。 [交付 PR #328](https://github.com/YanChao001/serial-workbench/pull/328) · [Linux 测试日志](https://github.com/YanChao001/serial-workbench/actions/runs/48170836616/job/147848228135)
 
-`linux-tty0tty` 预检在一次性 Linux VM 对固定上游提交构建临时内核模块。验证加载前和卸载后端点均从公用串口目录消失，加载后记录系统端点、设备号及权限。普通用户先在无读写权限时打开现有端口，再以组读写权限接通。真实串口后端使用配置读回并验证两端身份，独立子进程直接打开对端，双向对照含零字节、换行及 `FF` 的不同报文。独立读回 DTR 到 DSR 和载波、RTS 到 CTS，检查关闭后双端可重开。脚本记录内核版本、源码提交与已加载模块摘要，退出时回收临时模块。 [预检入口](./testing.md#rust-与生成) · [上游源码快照](https://github.com/lcgamboa/tty0tty/tree/e2ab36ea251ab24f91925d3dfe7bf8798d29468c)
+`linux-tty0tty` 预检在一次性 Linux VM 对固定上游提交构建临时内核模块。加载前和卸载后，公用串口目录均未列出这对端口。加载后记录系统端点、设备号及权限。先验证普通用户在无读写权限时被系统拒绝，再赋予组读写权限完成连接。真实串口后端使用配置读回并验证两端身份，独立子进程直接打开对端，双向对照含零字节、换行及 `FF` 的不同报文。独立读回 DTR 到 DSR 和载波、RTS 到 CTS，检查关闭后双端可重开。脚本记录内核版本、源码提交与已加载模块摘要，退出时回收临时模块。 [预检入口](./testing.md#rust-与生成) · [上游源码快照](https://github.com/lcgamboa/tty0tty/tree/e2ab36ea251ab24f91925d3dfe7bf8798d29468c)
+
+2026-12-09，候选 `45a01774` 在 GitHub 托管的 Ubuntu 22.04 x64 和 `6.8.0-1073-azure` 内核上通过实际驱动专项。`/dev/tnt0`、`/dev/tnt1` 的设备号分别为 `237:0` 和 `237:1`。将首端设为 `000` 后，普通用户得到 `ACCESS_DENIED`。以 `root:runner` 和 `0660` 打开后，通过默认 `9600 8N1` 配置读回、双向字节、三组控制线状态与两端关闭后重开。模块卸载后，系统节点和原串口目录均未列出这对端口。`tty0tty-native.log` 的 SHA-256 为 `e9a600b66a6ad76d765af3778a95851aaa65f4d30f3b2790287db1597ce35f6b`。Windows com0com、真实桌面操作与发行继续按原范围验收。 [实际 Linux 运行](https://github.com/YanChao001/serial-workbench/actions/runs/48174636719/job/147861449490) · [交付 PR #331](https://github.com/YanChao001/serial-workbench/pull/331)
 
 ### 通知与托盘（UX-07）
 
