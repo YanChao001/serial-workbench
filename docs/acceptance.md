@@ -662,6 +662,8 @@ cargo test --locked -p serial-workbench --lib native_automation_uses_exact_respo
 
 本机证据位于 `.cache/conn-11-virtual-pair-20261209-0535/`。原生 Windows `windows-ipc-retry.log` 的 SHA-256 为 `1bf5c4b131840c886f3b645983054c09b6cb4feac9ca78851a7f3eee47fd4a1a`，最终中英 UI `gui-theme-copy-final.log` 为 `01711e5fcc9d9565b6ba6d1addb85ebe33b83f5d2d5b59788654ce970412d81c`，桌面 IPC `desktop-bindings-check.log` 为 `71fd1b626f7f671090c748cd6be78a5035432206c2e2157beb03d0f6431e4693`。
 
+Linux 外部驱动发现的定向检查为 `cargo test --locked -p serial-workbench-host --lib tty0tty_requires_the_registered_driver_node_class_and_range`。在装有 tty0tty 的隔离 Linux 环境，使用普通 Host 用户刷新「在线设备」，核对 `/dev/tnt0` 与 `/dev/tnt1` 及驱动名称。未授权访问按系统权限拒绝，授权后用工作台和独立程序双向发送二进制帧，确认配置读回和 BREAK 入口。关闭会话后确认两端仍由系统驱动提供，再由环境维护者卸载驱动并验证刷新后的目录收回。 [tty0tty 的端点与权限](https://github.com/lcgamboa/tty0tty#module)
+
 ### 通知与托盘（UX-07）
 
 在桌面偏好启用关闭窗口后继续运行。打开一个接收会话，在「规则触发」用示例关键字或设置自己的 UTF-8 行匹配规则，选择通知动作并开启本次武装的托盘提醒。用独立对端或 Virtual Echo 建立对齐的 RX 行，先送入不匹配行，再从窗口关闭按钮隐藏到托盘并送入匹配行。核对规则的 Host 结果和原位置，确认通知内容是规则提示文字，系统显示一次通知并播放平台允许的铃声。从托盘恢复后核对原规则结果。重复前台命中、关闭提醒、任务取消、超时、重载、另一窗口观察同一规则和托盘不可用的场景，核对预期投递次数与操作状态。

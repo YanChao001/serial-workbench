@@ -89,7 +89,7 @@ impl Drop for PortResource {
 struct UnixPort {
     port: Option<Arc<PortResource>>,
     configuration: SerialConfiguration,
-    managed_pty: bool,
+    capabilities: TransportCapabilities,
 }
 pub(super) fn open(
     device: &DeviceDescriptor,
@@ -112,19 +112,28 @@ pub(super) fn open(
     if unsafe { libc::fstat(fd, stat.as_mut_ptr()) } < 0 {
         return Err(last_error());
     }
-    if unsafe { stat.assume_init() }.st_mode & libc::S_IFMT != libc::S_IFCHR {
+    let stat = unsafe { stat.assume_init() };
+    if stat.st_mode & libc::S_IFMT != libc::S_IFCHR {
         return Err(super::unsupported(
             "Discovered locator is not a character device",
         ));
     }
+    let managed_pty = super::pty_pair::is_managed(device);
+    let capabilities = if managed_pty {
+        super::pty_capabilities()
+    } else {
+        super::serial_capabilities()
+    };
+    #[cfg(target_os = "linux")]
+    let capabilities =
+        super::linux::tty0tty_capabilities_at_open(device, stat.st_rdev)?.unwrap_or(capabilities);
     if unsafe { libc::ioctl(fd, libc::TIOCEXCL as _) } < 0 {
         return Err(last_error());
     }
-    let managed_pty = super::pty_pair::is_managed(device);
     let mut port = UnixPort {
         port: Some(Arc::new(PortResource::new(owned, claim, managed_pty))),
         configuration: config.clone(),
-        managed_pty,
+        capabilities,
     };
     let application = super::NativePort::configure(&mut port, config)?;
     super::require_applied(&application)?;
@@ -176,11 +185,7 @@ fn ready(fd: i32, event: i16, wait: Duration) -> BackendResult<bool> {
 }
 impl super::NativePort for UnixPort {
     fn capabilities(&self) -> TransportCapabilities {
-        if self.managed_pty {
-            super::pty_capabilities()
-        } else {
-            super::serial_capabilities()
-        }
+        self.capabilities.clone()
     }
     fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock> {
         let fd = self.fd()?;
@@ -510,7 +515,7 @@ mod tests {
             UnixPort {
                 port: Some(resource),
                 configuration: SerialConfiguration::default(),
-                managed_pty: false,
+                capabilities: super::super::serial_capabilities(),
             },
             claims,
         )

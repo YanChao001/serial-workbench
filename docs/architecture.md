@@ -947,4 +947,6 @@ Unix PTY 由 Host 分配两个真实从端，持有主端和初始化后的从�
 
 桌面工作台在本机附着的设备库提供「虚拟串口」页。桌面桥接按窗口和连接代次使用本机用户控制凭据，并复核 Host 的操作身份与结果。关闭此页会结束界面的等待，Host 已接纳的操作仍按原归属执行。设备库只显示端点和操作状态。普通设备列表与配对浏览器沿原设备读取和打开授权访问已公布的端点。
 
+Linux 的 tty0tty 端点没有实体串口使用的父级设备链接。系统目录通过 `tty0tty` 的已注册设备号、虚拟 TTY 的 sysfs 路径和 `/dev/tntN` 字符设备三项一致性识别端点。打开后用文件描述符的设备号再次核验，复用原串口权限、配置读回及目录身份。端点由系统驱动持有，保留可用控制线，隐藏驱动不会实际产生的 BREAK 能力。 [Linux TTY 驱动模型](https://docs.kernel.org/6.17/driver-api/tty/tty_driver.html) · [tty0tty 上游实现](https://github.com/lcgamboa/tty0tty/blob/master/module/tty0tty.c)
+
 实现依据：[Windows DCB](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-dcb)、[Windows COMMTIMEOUTS](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-commtimeouts)、[Windows CancelIoEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex)、[Linux termios](https://man7.org/linux/man-pages/man3/termios.3.html)、[Linux termios2](https://man7.org/linux/man-pages/man2/TCGETS2.2const.html)、[Apple 串口访问](https://developer.apple.com/library/archive/documentation/DeviceDrivers/Conceptual/WorkingWSerial/WWSerial_SerialDevs/SerialDevices.html)、[Darwin termios 声明](https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/sys/termios.h)、[IOSSIOSPEED 声明](https://raw.githubusercontent.com/apple-oss-distributions/IOSerialFamily/main/IOSerialFamily.kmodproj/ioss.h)。
