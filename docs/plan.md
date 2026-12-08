@@ -50,6 +50,10 @@
 
 `CONN-07` 补齐工作区重连配置、显式打开时的已保存绑定登记、连接栏停止和设备重绑入口。原生串口与 PTY 沿用 Host 的身份定位和关闭流程。Windows 的真实 Host IPC 通过受控串口目录确认显式打开和策略登记，组件与浏览器验证状态、停止和重绑路径。物理断线、跨平台、LAN 恢复和发行按专项继续验收。 [自动重连验收](./acceptance.md#自动重连conn-07) · [交付 PR #322](https://github.com/YanChao001/serial-workbench/pull/322)
 
+### 连接故障与系统引导
+
+`CONN-08`／`CONN-09` 在连接栏原控制按钮位置提供故障入口，区分设备占用、访问拒绝、端口不可用和有依据的驱动故障。按需查看错误码并显式重试原端口。Windows 后端通过错误分类定向测试，浏览器复验中英文宽窄窗、设备所在系统的提示、回焦与单次重试。实际占用者查询、全新用户环境和发行继续验收。 [连接故障验收](./acceptance.md#连接故障与系统引导conn-08conn-09) · [交付 PR #325](https://github.com/YanChao001/serial-workbench/pull/325)
+
 ### 已合入待发行验收
 
 LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)
