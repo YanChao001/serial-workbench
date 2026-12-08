@@ -297,9 +297,13 @@ try {
       const { body, requestId, channel } = JSON.parse(payload);
       if (trafficStarted !== undefined) {
         const detail = body.delta?.eventType ?? body.reply?.result?.kind;
-        const key = detail
-          ? `${channel}/${body.type}/${detail}`
-          : `${channel}/${body.type}`;
+        const latestActivity =
+          detail === "activity.changed"
+            ? body.delta?.payload?.items?.at(-1)?.actionId
+            : undefined;
+        const key = [channel, body.type, detail, latestActivity]
+          .filter(Boolean)
+          .join("/");
         const group = replayTraffic.get(key) ?? { frames: 0, bytes: 0 };
         group.frames++;
         group.bytes += Buffer.byteLength(payload);
