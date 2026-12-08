@@ -1507,6 +1507,10 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 用 `pnpm exec vitest run src/features/workbench/live-session-comparison-model.test.ts` 核对 64 位坐标、时钟与缺口，用 `pnpm test:ui e2e/browser/live-session-comparison.spec.ts --workers=1` 核对真实界面中的滚动、两侧位置、授权和焦点。实机使用两个不同数据源，分别注入长短不同的字节串及接收缺口，对照两侧 Host Raw 坐标和工具位置。
 
+Windows x64 无头 Chromium 用基线 `5fafacd9` 复现右侧读流撤权时，左侧从 1008 CSS px 跳回顶部。候选 `45486745` 在对话框打开期间向两侧分别追加 3 条 RX 记录，左、右滚动位置保持 1008、1904 CSS px。撤销右侧后，右侧字节及展开详情消失，左侧事件 19 仍在视口里，位置仍为 1008 CSS px，焦点保持。已复核宽窗并排、窄窗上下排列、三种定位规则、读流缺口时对侧留在原位和关闭后焦点恢复。整个流程复用两条 Raw 读流，无发送动作。
+
+9 项对比模型测试、6 项无头 Chromium 回归、生产界面构建、类型检查及限定 lint 通过。基线和候选日志分别为 `.cache/disp17-position-red.log` 和 `.cache/disp17-comparison-final.log`，SHA-256 分别为 `5898b10b2813ec75338ac9e5623f48accc2e2f21abeacc6a9ae39d3a56bf0c80` 和 `5d0a1bd5a66f4b78125555eb6695ef0000de232daeb6259b4bf64746614e2052`。候选的宽窄截图保存在 `.cache/disp17-comparison-final/`，滚动测量记录位于 `.cache/disp17-final-comparison-results.json` 的 `independent-positions` 附件。双数据源实机、原生 WebView 和其余适用平台待验。 [交付 PR #285](https://github.com/YanChao001/serial-workbench/pull/285)
+
 ### 帧字段定义与报文构造（PROTO-02、PROTO-05、PROTO-07、PROTO-19）
 
 在分帧结果选择一帧，然后选择 JSON 或 YAML，填写版本为字符串 `"1"` 的定义。`byteLength` 是整帧字节数。每个字段用 `id`、`kind`、`byteOffset` 和宽度或校验算法描述。字节偏移位于帧内，结果显示折算后的半开原始字节范围和实际 HEX。十进制比例 `scale` 与偏移 `bias` 使用字符串，枚举 `labels` 以原始整数为键，可选 `unit`。整数和位域使用指定端序与符号位。校验字段以 `coverageStart` 和 `coverageEnd` 选定计算区间。
