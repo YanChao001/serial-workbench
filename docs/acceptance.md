@@ -979,6 +979,14 @@ Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录
 
 Windows x64 实现候选 `412644ddf07781ccaef2e2b6afa889d4a41be15d` 通过 69 项 Host、41 项组件及 17 项无头 Chromium 检查。Host 按默认条件跳过 16 项，浏览器跳过 1 项需另行启用的回放图表用例。两套契约生成检查与 TypeScript 检查通过。Host、组件和浏览器日志 SHA-256 分别为 `90a64d9f202d6c27a8f789687bfb463e0f3c8d85527253ebd465e00c2e547b50`、`e3cedabc00b68e226f046117b7d9ea8a2ff86287e417229e78a9faed0f3e87b3` 和 `fc997b2ba7993403a699369cd9c1417083c55295cf79cf413b0ffa5f0a14bd2d`。实际文件系统耗尽和四平台发行继续验收。 [交付 PR #295](https://github.com/YanChao001/serial-workbench/pull/295)
 
+### 崩溃安全（LOG-12）
+
+用 `cargo test --locked -p serial-workbench-host --test capture_recovery --test capture_integrity --test capture_api_host` 检查跨卷半记录。第一、二卷完整，第三卷被截断，第四卷保持完好。只另存前两条并核对可读字节区间、恢复副本的未完成状态及原指纹。查询与提交均拒绝占用目标和源目录内的目标，拒绝时保留原件及已有目标。用 `cargo test --locked -p serial-workbench-host --lib capture::` 检查复制中的源变化以及发布前撤销源读取或目标写入。 [跨卷与冲突](../crates/host/tests/capture_integrity.rs) · [Host 入口](../crates/host/tests/capture_api_host.rs)
+
+Windows x64 实现候选 `9763e761d556fec079e85460b1f8887bec93fd25` 通过 65 项 Host 集成测试和 37 项 Host 单测。集成测试按默认配置跳过 16 项，Host 单测按录制模块筛选。恢复预览、独立选择和实际收据通过 41 项组件及 17 项无头 Chromium 检查。Host 集成、Host 单测、组件和无头回归日志的 SHA-256 分别为 `1722fc739afbbf5a1728857378d73f0bbe2500cd87d31b4feb991beb084cfa32`、`902a6432dc15e5b21c9329aea3d55f2b5bacb710190850696b86f7e000ed15c4`、`dd7ff72053388a2f7c96cb816a2a03888670086364fc38a17218f377ff3e735d` 和 `315b52d2e631007a4b2705690c5b9aa397416c980842742481f7bb80de70cc56`。 [交付 PR #296](https://github.com/YanChao001/serial-workbench/pull/296)
+
+同一候选的隔离 Windows Host 使用已授权的 COM5 短接回环，线路为 115200 8N1、无流控。实际终止进程后 Host 代次从 1 增至 2，旧任务为 unknown，零子任务、零重发。只读标签显示「录制未完成」，保留 3 条验证前缀以及双向各 6 字节 `00 FF 52 58 0D 0A`。另存后原清单、索引和卷逐文件一致。COM5 收据 SHA-256 为 `bb80e0a990fb5ed4765a508f9093a5f5221001eab6278a5f2ea359ced08389cc`，使用该收据的无头回归日志 SHA-256 为 `077ee550c75f714fe2ca6e5c99955888e337a6977fe1a36cae4fc60a658393ce`。整机断电与正式发行继续按里程碑验收。 [COM5 复验步骤](#windows-com5-实机恢复)
+
 ### 原始字节日志（LOG-01）
 
 运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上，将同一资源目录下 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`，供 Cargo 编译验收用例。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。
