@@ -261,6 +261,7 @@ export type HostContextValue = {
     signal?: AbortSignal,
     configuration?: SerialConfiguration,
     transportParams?: OpenParams["transportParams"],
+    binding?: OpenParams["binding"],
   ): Promise<SessionSnapshot>;
   readReplayRecord(
     reference: Extract<ReplayRecord, { kind: "reference" }>,
@@ -383,6 +384,7 @@ export type HostContextValue = {
     signal?: AbortSignal,
     configuration?: SerialConfiguration,
     transportParams?: OpenParams["transportParams"],
+    binding?: OpenParams["binding"],
   ): Promise<SessionSnapshot>;
   send(
     target: Target,

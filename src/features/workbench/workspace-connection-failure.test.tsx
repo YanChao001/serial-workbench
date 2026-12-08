@@ -16,7 +16,11 @@ import { createTranslator } from "@/i18n/translate";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 import { I18nContext } from "@/providers/i18n-context";
 import { OperationFailureNotices } from "./operation-failure-notices";
-import { WorkspaceLayout, type WorkbenchHost } from "./workspace-layout";
+import {
+  WorkspaceLayout,
+  type WorkbenchHost,
+  type WorkspaceLayoutProps,
+} from "./workspace-layout";
 import { actionCatalog, labels, operation, session } from "./test-fixtures";
 
 vi.mock("sonner", () => ({ toast: { custom: vi.fn(), dismiss: vi.fn() } }));
@@ -87,10 +91,7 @@ function Shell({
 }: {
   adapter: WorkbenchHost;
   showWorkbench?: boolean;
-  onCloseSession?: (
-    sessionId: string,
-    signal?: AbortSignal,
-  ) => Promise<unknown>;
+  onCloseSession?: WorkspaceLayoutProps["onCloseSession"];
 }) {
   return (
     <StrictMode>

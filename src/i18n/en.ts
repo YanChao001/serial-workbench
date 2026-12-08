@@ -3744,6 +3744,18 @@ export const en = {
   "workbench.guide.gapHelp":
     "A reader gap describes data this reader missed. A source gap was reported in the capture stream.",
   "workbench.guide.waitingReconnect": "Waiting to retry",
+  "workbench.reconnect.stop": "Stop reconnecting",
+  "workbench.reconnect.stopping": "Stopping reconnect",
+  "workbench.reconnect.reviewDevice": "Review device binding",
+  "workbench.reconnect.settings": "Auto reconnect",
+  "workbench.reconnect.enable": "Enable reconnect",
+  "workbench.reconnect.initialDelay": "First delay (ms)",
+  "workbench.reconnect.maxDelay": "Maximum delay (ms)",
+  "workbench.reconnect.maxAttempts": "Maximum attempts",
+  "workbench.reconnect.delayOrder":
+    "Maximum delay must be at least the first delay.",
+  "workbench.reconnect.savedHint":
+    "Applies when connecting with this saved configuration.",
   "workbench.guide.attemptingReconnect": "Reopening the port",
   "workbench.guide.rebindRequired": "Device identity needs confirmation",
   "workbench.guide.stoppedReconnect": "Automatic reconnect stopped",

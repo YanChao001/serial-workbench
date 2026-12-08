@@ -194,6 +194,85 @@ for (const mode of ["saved", "recent"] as const) {
   });
 }
 
+test("the reconnect settings stay in an overlay and the saved policy reaches an explicit open", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 440, height: 740 });
+  const device = {
+    deviceId: "device",
+    hostId: "workbench-gui-host",
+    systemName: "COM5",
+    fingerprint: { transport: "serial", evidence: "unreliable" },
+    capabilities: session().capabilities,
+  } satisfies DeviceDescriptor;
+  const workspace = preset("Reconnect bench");
+  workspace.bindings = workspace.bindings.map((binding) => ({
+    ...binding,
+    fingerprint: device.fingerprint,
+  }));
+  await seedWorkbenchFixture(page, { device, workspace });
+  await page.goto("./#/");
+  const editor = await openWorkspace(page);
+  const bounds = await editor.boundingBox();
+  await expect(editor.getByText("COM5", { exact: true })).toBeVisible();
+  await editor
+    .getByRole("button", { name: "Auto reconnect", exact: true })
+    .click();
+  const options = page.getByRole("dialog", { name: "Auto reconnect" });
+  const enabled = options.getByRole("switch", { name: "Enable reconnect" });
+  const initial = options.getByRole("textbox", { name: "First delay (ms)" });
+  const maximum = options.getByRole("textbox", { name: "Maximum delay (ms)" });
+  await expect(initial).toBeDisabled();
+  await enabled.click();
+  await initial.fill("350");
+  await maximum.fill("200");
+  await expect(maximum).toHaveAttribute("aria-invalid", "true");
+  await maximum.fill("2000");
+  await options.getByRole("textbox", { name: "Maximum attempts" }).fill("4");
+  await expect(maximum).toHaveAttribute("aria-invalid", "false");
+  expect(await editor.boundingBox()).toEqual(bounds);
+  await evidence(page, info, "reconnect-settings-narrow");
+  expect(
+    await page.evaluate(() => ({
+      updates: window.workbenchFixture.workspaceWrites,
+      opens: window.workbenchFixture.connectRequests,
+    })),
+  ).toEqual({ updates: [], opens: [] });
+  await page.keyboard.press("Escape");
+  await expect(options).toBeHidden();
+  const save = editor.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.workbenchFixture.workspaceWrites.at(-1)?.bindings[0],
+      ),
+    )
+    .toMatchObject({
+      bindingId: "shared-binding",
+      configuration: { reconnectBackoffMs: "350" },
+      reconnect: { enabled: true, maxDelayMs: "2000", maxAttempts: "4" },
+    });
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  await page.getByRole("button", { name: "Open COM5", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
+    .toEqual([
+      {
+        deviceId: "device",
+        params: {
+          configuration: {
+            ...session().configuration,
+            reconnectBackoffMs: "350",
+          },
+          binding: { workspaceId: "default", bindingId: "shared-binding" },
+        },
+      },
+    ]);
+});
+
 async function provideDeviceCatalog(
   page: Page,
   devices: readonly DeviceDescriptor[],

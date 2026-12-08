@@ -470,6 +470,63 @@ async fn rebind_compares_the_confirmed_port_and_fingerprint_before_saving() {
 }
 
 #[tokio::test]
+async fn bound_serial_open_registers_the_saved_reconnect_policy() {
+    let f = Fixture::new().await;
+    let QueryResult::Devices(directory) = f.read(&f.host(), "device.refresh").await else {
+        panic!("device directory")
+    };
+    let device = directory
+        .devices
+        .iter()
+        .find(|device| device.system_name == "COM42")
+        .unwrap();
+    let mut workspace = f.workspace();
+    let binding = &mut workspace.bindings[0];
+    binding.device_id = device.device_id.clone();
+    binding.fingerprint = device.fingerprint.clone();
+    binding.port_name = Some(device.system_name.clone());
+    binding.reconnect.enabled = true;
+    binding.configuration.reconnect_backoff_ms = DurationMs::try_from(U64::from(350)).unwrap();
+    let configuration = binding.configuration.clone();
+    WorkspaceService::new(f.store.clone(), id("bench"))
+        .save(0.into(), workspace)
+        .unwrap();
+    assert_eq!(f.provider.opens.load(Ordering::SeqCst), 0);
+
+    let opened = f
+        .invoke(
+            &f.target("device", device.device_id.as_str()),
+            "device.open",
+            json!({"configuration":configuration,"binding":{"workspaceId":"bench","bindingId":"binding"}}),
+            None,
+        )
+        .await;
+    assert_eq!(
+        opened.state,
+        OperationState::Succeeded,
+        "{:?}",
+        opened.error
+    );
+    let Some(ActionResult::Opened(opened)) = opened.result else {
+        panic!("open receipt")
+    };
+    let target = Target {
+        session_id: Some(opened.session_id.clone()),
+        session_epoch: Some(opened.session_epoch),
+        ..f.target("session", opened.session_id.as_str())
+    };
+    let QueryResult::Session(snapshot) = f.read(&target, "session.get").await else {
+        panic!("session snapshot")
+    };
+    assert_eq!(snapshot.configuration, configuration);
+    let status = snapshot.reconnect.expect("saved policy registered");
+    assert_eq!(status.state, ReconnectState::Idle);
+    assert_eq!(status.attempts, U64::from(0));
+    assert_eq!(f.provider.opens.load(Ordering::SeqCst), 1);
+    f.finish().await;
+}
+
+#[tokio::test]
 async fn bound_open_resolves_current_workspace_and_requires_its_read_permission() {
     let f = Fixture::new().await;
     let mut workspace = f.workspace();

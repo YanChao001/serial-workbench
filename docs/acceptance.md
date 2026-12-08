@@ -68,6 +68,18 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 `browser-baseline.log` 的 SHA-256 为 `afd6d3e566982f1b7fd8bc4acbee62e602a3c548f7249c5a064818157d399758`，`browser-delivery.log` 为 `7db81ee8135b7d696b5cb0ff50af79333d9e38db7f00f5dd0968bd60e87d451c`。
 
+## 自动重连（CONN-07）
+
+在已保存串口视图的连接配置中打开「自动重连」，设置首次间隔、最大间隔和最大重试次数。检查小窗浮层、键盘焦点及父窗口边界。核对工作区和设备请求，确保编辑只更新草稿。明确保存后，用匹配的端口和参数打开，Host 读回已登记的策略。临时修改参数后打开仍按当次选择。工作区导入和加载保持静态。
+
+在可控串口对端模拟断开。等待和尝试期间，连接栏用同一位置显示停止操作。停止只向当前会话代次提交一次，旧结果不得影响已恢复的新会话。分别检查最大重试次数、退避、重新打开后的显示缓冲、断线前的发送队列、授权撤销以及要求重绑的路径。在设备页确认新身份后检查视图指向新端口，需要用户显式连接。
+
+软件验收运行 `cargo test --locked -p serial-workbench-host --test device_identity --test device_runtime --test device_runtime_host`，从标准动作回执和目标快照核对原生设备目录中的绑定登记、代次、重连终态和 TX。无头浏览器使用受控串口目录检查配置浮层和实际提交参数。各适用系统用可控物理对端复验拔插，LAN 断网与恢复在双 Host 环境单独取证。 [Host 验收用例](../crates/host/tests/device_runtime_host.rs) · [工作区浏览器验收](../e2e/browser/workspace-workflow.spec.ts)
+
+2026-12-09 Windows x64 候选 `e5d0c97a` 通过 46 项 Rust、351 项 Vitest 与 43 项 Chromium 用例。真实 Host IPC 用原生目录的受控 COM42 验证显式打开仅执行一次，按已保存的配置登记重连，快照为待命、重试次数为 0。工作台验证 440 px 视口的独立浮层和已保存策略接线，组件另覆盖等待、正在重试、停止时的精确代次以及确认重绑后改用新端口。实机拔插、显示缓冲贯穿实机断线、双 Host LAN 和正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/322)
+
+本机证据位于 `.cache/conn-07-reconnect-20261209-0440/`。`host-reconnect.log` 的 SHA-256 为 `261d7e53374cc3ca376a1921ecac7b8a8b7ea06407db9a5a952fd6b86d64f7d3`，`units-delivery.log` 为 `720caf03eba44405a8e3abc77f873b1353692950010b14c0e56a1e5b90b6e341`，`browser-final.log` 为 `1fb38ec45442156b1e1ba47c8b1a08ec0d7192e67b83fe7097d7b77a389b6843`，使用的 `web-final/index.html` 为 `cdb2d1ee545ec504362c25ca19f65a28f3ed1a3854bf7eb7cd03a96cd96a48c6`。
+
 ## 原生桌面
 
 按[桌面边界](./testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。签名参考包、接管与双 Host 由本文各专项参数选择。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../e2e/run.mjs)

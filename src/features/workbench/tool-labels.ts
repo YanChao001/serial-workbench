@@ -7,6 +7,7 @@ import type { CaptureToolsLabels } from "./capture-tools";
 import { operationText } from "./operation-text";
 import { nativeErrorText } from "@/lib/native-error";
 import type { DiagnosticLabels } from "./diagnostic-panel";
+import { reconnectStatusLabels } from "./reconnect-status";
 import type { StreamPresentationLabels } from "./stream-presentation";
 export function workbenchToolLabels(t: Translate) {
   const parameters: SessionControlsLabels = {
@@ -135,6 +136,15 @@ export function workbenchToolLabels(t: Translate) {
   const workspace: WorkspaceEditorLabels = {
     chooseImportFile: t("workbench.tools.chooseConfigurationFile"),
     emptyImportFile: t("workbench.tools.noConfigurationFile"),
+    reconnect: {
+      title: t("workbench.reconnect.settings"),
+      enable: t("workbench.reconnect.enable"),
+      initialDelay: t("workbench.reconnect.initialDelay"),
+      maxDelay: t("workbench.reconnect.maxDelay"),
+      maxAttempts: t("workbench.reconnect.maxAttempts"),
+      delayOrder: t("workbench.reconnect.delayOrder"),
+      savedHint: t("workbench.reconnect.savedHint"),
+    },
     configurationLabels: {
       ...parameters,
       readWaitMs: t("workbench.tools.readWait"),
@@ -393,11 +403,7 @@ export function workbenchToolLabels(t: Translate) {
     sourceGapRecords: t("workbench.guide.sourceGapRecords"),
     noGap: t("workbench.guide.noGap"),
     gapHelp: t("workbench.guide.gapHelp"),
-    waitingReconnect: t("workbench.guide.waitingReconnect"),
-    attemptingReconnect: t("workbench.guide.attemptingReconnect"),
-    rebindRequired: t("workbench.guide.rebindRequired"),
-    stoppedReconnect: t("workbench.guide.stoppedReconnect"),
-    idleReconnect: t("workbench.guide.idleReconnect"),
+    reconnectStates: reconnectStatusLabels(t),
     reconnectStatus: t("workbench.guide.reconnectStatus"),
     attemptCount: t("workbench.guide.attemptCount"),
     noDisconnect: t("workbench.guide.noDisconnect"),

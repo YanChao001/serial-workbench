@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getPlatform, type Platform } from "@/lib/platform";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { WorkbenchFailure } from "./workbench-failure";
+import type { reconnectStatusLabels } from "./reconnect-status";
 
 type DiagnosticMode = "overview" | "open" | "encoding" | "loss" | "disconnect";
 
@@ -72,11 +73,6 @@ export type DiagnosticLabels = Record<
   | "sourceGapRecords"
   | "noGap"
   | "gapHelp"
-  | "waitingReconnect"
-  | "attemptingReconnect"
-  | "rebindRequired"
-  | "stoppedReconnect"
-  | "idleReconnect"
   | "reconnectStatus"
   | "attemptCount"
   | "noDisconnect"
@@ -97,7 +93,9 @@ export type DiagnosticLabels = Record<
       | "disconnected",
       string
     >
-  >;
+  > & {
+    reconnectStates: ReturnType<typeof reconnectStatusLabels>;
+  };
 export type DiagnosticPanelProps = {
   labels: DiagnosticLabels;
   items: readonly StreamItem[];
@@ -119,7 +117,9 @@ export type DiagnosticPanelProps = {
   onReconnect?: () => void;
 };
 
-function connectionCause(code: string | undefined): keyof DiagnosticLabels {
+function connectionCause(
+  code: string | undefined,
+): keyof Omit<DiagnosticLabels, "reconnectStates"> {
   switch (code) {
     case "ACCESS_DENIED":
     case "DEVICE_BUSY":
@@ -191,15 +191,6 @@ export function DiagnosticPanel({
     return detectTextEncoding(receiveEncodingSample(current));
   }, [mode, scopedItems, configurationRevision]);
   const reconnect = session?.reconnect;
-  const reconnectState =
-    reconnect &&
-    {
-      idle: labels.idleReconnect,
-      waiting: labels.waitingReconnect,
-      attempting: labels.attemptingReconnect,
-      requires_rebind: labels.rebindRequired,
-      stopped: labels.stoppedReconnect,
-    }[reconnect.state];
   const overview = mode === "overview";
   const focusedSession =
     mode === "open" && openTarget ? openTarget.session : session;
@@ -456,7 +447,7 @@ export function DiagnosticPanel({
             <dl className="workbench-diagnostic-facts">
               <div>
                 <dt>{labels.reconnectStatus}</dt>
-                <dd>{reconnectState}</dd>
+                <dd>{labels.reconnectStates[reconnect.state]}</dd>
               </div>
               <div>
                 <dt>{labels.attemptCount}</dt>
