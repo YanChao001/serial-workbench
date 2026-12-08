@@ -624,7 +624,7 @@ function CaptureToolsForm({
                   <p className="text-xs text-muted-foreground">
                     {labels.metadataSnapshot}
                   </p>
-                  <label className="flex items-center gap-2">
+                  <label className="workbench-inline-check">
                     <input
                       type="checkbox"
                       disabled={!metadata}

@@ -342,8 +342,8 @@ function OpenOcdConfirmedChip({
         </p>
       </div>
       <FirmwareFilePicker t={t} {...filePicker} />
-      <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-2">
-        <div className="grid gap-1">
+      <div className="workbench-form-fields">
+        <div className="workbench-form-row">
           <label htmlFor={id}>{t("workbench.firmware.dfuAddress")}</label>
           <Input
             id={id}
@@ -354,7 +354,7 @@ function OpenOcdConfirmedChip({
             aria-invalid={!!file && !range}
           />
         </div>
-        <div className="min-w-0">
+        <div className="workbench-form-row">
           <span className="text-muted-foreground">
             {t("workbench.firmware.range")}
           </span>

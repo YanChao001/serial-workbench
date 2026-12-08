@@ -361,14 +361,14 @@ function FirmwareForm({
 
   return (
     <div className="grid min-w-0 gap-3">
-      <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-2">
-        <div className="min-w-0">
+      <div className="workbench-form-fields">
+        <div className="workbench-form-row">
           <span className="text-muted-foreground">
             {t("workbench.firmware.device")}
           </span>
           <p className="wrap-anywhere">{deviceName}</p>
         </div>
-        <div className="grid min-w-0 gap-1">
+        <div className="workbench-form-row">
           <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
           <Select value={recipe.recipeId} onValueChange={setRecipeId}>
             <SelectTrigger id={id} className="w-full">
@@ -389,9 +389,9 @@ function FirmwareForm({
         {recipe.licenses.join(", ")}
       </p>
       <FirmwareFilePicker t={t} {...filePicker} />
-      <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-2">
+      <div className="workbench-form-fields">
         {recipe.acceptsOffset && (
-          <div className="grid gap-1">
+          <div className="workbench-form-row">
             <label htmlFor={id + "-offset"}>
               {t("workbench.firmware.offset")}
             </label>
@@ -405,7 +405,7 @@ function FirmwareForm({
             />
           </div>
         )}
-        <div>
+        <div className="workbench-form-row">
           <span className="text-muted-foreground">
             {t("workbench.firmware.range")}
           </span>

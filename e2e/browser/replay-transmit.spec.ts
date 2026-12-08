@@ -225,6 +225,32 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
   }
 
   await expectAlignedFields();
+  await tool.getByText("Recorded source range", { exact: true }).click();
+  const sourceBounds = await Promise.all(
+    [
+      "Source Host ID",
+      "Source session ID",
+      "Source session epoch",
+      "First source event",
+      "End event (exclusive)",
+    ].map((name) =>
+      tool.getByRole("textbox", { name, exact: true }).boundingBox(),
+    ),
+  );
+  const firstSource = sourceBounds[0];
+  if (!firstSource) throw new Error("Missing replay source range");
+  for (const field of sourceBounds) {
+    expect(field).toMatchObject({
+      x: firstSource.x,
+      width: firstSource.width,
+      height: firstSource.height,
+    });
+  }
+  const hostLabel = await tool
+    .getByText("Source Host ID", { exact: true })
+    .boundingBox();
+  expect(hostLabel?.x).toBeLessThan(firstSource.x);
+  await tool.getByText("Recorded source range", { exact: true }).click();
   await page.setViewportSize({ width: 320, height: 660 });
   await expect(picker.locator("..")).toHaveCSS(
     "grid-template-columns",

@@ -28,6 +28,7 @@ import {
 import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { chooseFileResource, type SelectedFileResource } from "@/lib/tauri";
+import { WorkbenchFileField } from "./workbench-file-field";
 
 type FirmwareProfile = {
   probe: { packageId: string; probeId: string; toolId: string };
@@ -212,17 +213,14 @@ export function FirmwareFilePicker({
   pick,
 }: ReturnType<typeof useFirmwareFile> & { t: Translate }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
+    <div className="workbench-form-fields">
+      <WorkbenchFileField
+        label={t("workbench.firmware.fileLabel")}
+        actionLabel={t("workbench.firmware.file")}
+        filename={file?.name}
         disabled={picking}
-        onClick={() => void pick()}
-      >
-        {t("workbench.firmware.file")}
-      </Button>
-      {file && <span className="min-w-0 wrap-anywhere">{file.name}</span>}
+        onChoose={() => void pick()}
+      />
       {pickError && (
         <p role="alert">
           {t("workbench.firmware.fileFailed")} <code>{pickError}</code>

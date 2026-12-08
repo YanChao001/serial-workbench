@@ -214,7 +214,7 @@ export default function ReplayTransmitTool({
   const body = useMemo(() => (bytes ? formatHex(bytes) : ""), [bytes]);
 
   return (
-    <div className="workbench-replay-transmit grid min-w-0 gap-4 @container/replay-transmit py-2">
+    <div className="workbench-replay-transmit grid min-w-0 gap-4 py-2">
       <div className="workbench-form-fields">
         <WorkbenchFileField
           label={t("workbench.replayTransmit.source")}
@@ -284,10 +284,10 @@ export default function ReplayTransmitTool({
         <summary className="cursor-pointer text-sm font-medium">
           {t("workbench.replayTransmit.range")}
         </summary>
-        <div className="mt-3 grid gap-2 @min-[34rem]/replay-transmit:grid-cols-2">
+        <div className="workbench-form-fields mt-3">
           {sourceFields.map((field) => (
-            <div className="grid gap-1" key={field}>
-              <label htmlFor={id + "-" + field} className="text-sm">
+            <div className="workbench-form-row" key={field}>
+              <label htmlFor={id + "-" + field}>
                 {t(`workbench.replayTransmit.${field}`)}
               </label>
               <Input

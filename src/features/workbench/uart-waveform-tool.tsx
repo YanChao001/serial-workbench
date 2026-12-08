@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import type { Target } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { useToolAction } from "./transfer-capture-actions";
 import { UartWaveformResult } from "./uart-waveform-result";
+import { WorkbenchFileField } from "./workbench-file-field";
 import {
   callWaveform,
   pickWaveform,
@@ -57,7 +58,6 @@ export function UartWaveformTool({
   const [applied, setApplied] = useState(initialDraft);
   const [page, setPage] = useState<WaveformPage>();
   const [stage, setStage] = useState<"choose" | "inspect" | "decode">();
-  const chooser = useRef<HTMLButtonElement>(null);
   const action = useToolAction((error) =>
     error instanceof WaveformInputError
       ? t(error.key)
@@ -66,14 +66,6 @@ export function UartWaveformTool({
   const dirty =
     sampleRateHz !== appliedRate ||
     JSON.stringify(draft) !== JSON.stringify(applied);
-  useEffect(() => {
-    if (
-      stage === "choose" &&
-      !action.busy &&
-      document.activeElement === document.body
-    )
-      chooser.current?.focus();
-  }, [stage, action.busy]);
   useUnsavedWork({
     id,
     label: t("workbench.uart.title"),
@@ -204,23 +196,16 @@ export function UartWaveformTool({
   return (
     <form className="min-w-0 space-y-4" onSubmit={decode}>
       <fieldset className="min-w-0 space-y-3" disabled={action.busy}>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            ref={chooser}
-            variant="outline"
-            size="sm"
-            type="button"
-            onClick={choose}
-          >
-            {t("workbench.uart.choose")}
-          </Button>
-          {capture && (
-            <span className="min-w-0 break-all text-sm">{capture.name}</span>
-          )}
-        </div>
+        <WorkbenchFileField
+          label={t("workbench.uart.captureFile")}
+          actionLabel={t("workbench.uart.choose")}
+          filename={capture?.name}
+          disabled={action.busy}
+          onChoose={choose}
+        />
         {capture?.format === "csv" && (
-          <label className={`${labelStyle} max-w-56`}>
-            {t("workbench.uart.sampleRate")}
+          <label className="workbench-form-row">
+            <span>{t("workbench.uart.sampleRate")}</span>
             <Input
               inputMode="numeric"
               value={sampleRateHz}

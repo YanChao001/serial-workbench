@@ -236,10 +236,26 @@ for (const scenario of ["wide", "narrow", "whole-flash"]) {
           .getByRole("option", { name: "Serial Flash Fixture 1.0.0" })
           .click();
       }
-      await panel
-        .getByRole("button", { name: label("选择固件", "Choose firmware") })
-        .click();
-      await expect(panel.getByText(file.name)).toBeVisible();
+      const choose = panel.getByRole("button", {
+        name: label("选择固件", "Choose firmware"),
+      });
+      await choose.click();
+      const filename = panel.getByRole("textbox", {
+        name: label("固件文件", "Firmware file"),
+      });
+      await expect(filename).toHaveValue(file.name);
+      await expect(choose).toBeFocused();
+      const [fileBox, recipeBox] = await Promise.all([
+        filename.locator("..").boundingBox(),
+        panel
+          .getByRole("combobox", { name: label("烧录配方", "Flashing recipe") })
+          .boundingBox(),
+      ]);
+      expect(fileBox).toMatchObject({
+        x: recipeBox?.x,
+        width: recipeBox?.width,
+        height: recipeBox?.height,
+      });
       const offset = panel.getByRole("textbox", {
         name: label("写入偏移", "Write offset"),
       });

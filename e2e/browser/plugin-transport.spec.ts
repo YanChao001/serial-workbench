@@ -598,8 +598,11 @@ test("the wide WebSocket listener sends only its validated role parameters", asy
   const [roleBox, localBox, portBox, buttonBox] = await Promise.all(
     [role, local, port, listen].map((control) => control.boundingBox()),
   );
-  expect(localBox!.y).toBe(portBox!.y);
+  expect(portBox!.y).toBeGreaterThanOrEqual(localBox!.y + localBox!.height);
+  expect(portBox!.x).toBe(roleBox!.x);
   expect(localBox!.x).toBe(roleBox!.x);
+  expect(portBox!.width).toBe(roleBox!.width);
+  expect(localBox!.width).toBe(roleBox!.width);
   expect(
     new Set([
       roleBox!.height,
@@ -709,11 +712,31 @@ test("the narrow Chinese WSS client rejects an insecure URL and retains its fing
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toEqual([]);
   await url.fill(secure);
-  const [roleBox, typeBox] = await Promise.all([
-    role.boundingBox(),
-    type.boundingBox(),
-  ]);
-  expect(roleBox!.x).toBe(typeBox!.x);
+  const ca = dialog.getByRole("textbox", {
+    name: "专用 CA 证书",
+    exact: true,
+  });
+  const [roleBox, typeBox, urlBox, fingerprintBox, caBox, folder, arrow] =
+    await Promise.all([
+      role.boundingBox(),
+      type.boundingBox(),
+      url.boundingBox(),
+      fingerprint.boundingBox(),
+      ca.locator("..").boundingBox(),
+      chooseCa.locator("svg").boundingBox(),
+      role.locator("svg").boundingBox(),
+    ]);
+  if (!roleBox || !folder || !arrow) throw new Error("Missing WSS controls");
+  for (const field of [typeBox, urlBox, fingerprintBox, caBox]) {
+    expect(field).toMatchObject({
+      x: roleBox.x,
+      width: roleBox.width,
+      height: roleBox.height,
+    });
+  }
+  expect(
+    Math.abs(folder.x + folder.width / 2 - arrow.x - arrow.width / 2),
+  ).toBeLessThanOrEqual(0.5);
   expect(typeBox!.y).toBeGreaterThanOrEqual(roleBox!.y + roleBox!.height);
   await connect.click();
   const feedback = dialog.getByRole("alert");

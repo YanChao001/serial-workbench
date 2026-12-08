@@ -86,6 +86,7 @@ for (const viewport of [
 
 for (const { width, height, language, theme, t } of [
   { width: 410, height: 460, language: "zh", theme: "dark", t: zhCN },
+  { width: 520, height: 560, language: "zh", theme: "light", t: zhCN },
   { width: 1240, height: 760, language: "en", theme: "light", t: en },
 ] as const) {
   test(`capture tools keep long filenames selectable and task details reachable at ${width}px`, async ({
@@ -210,22 +211,34 @@ for (const { width, height, language, theme, t } of [
       .click();
     const fileControl = playback.locator(".workbench-file-selection").first();
     const folder = fileControl.getByRole("button");
+    const fileText = fileControl.getByRole("textbox");
+    await expect(fileText).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(fileText).toHaveCSS("backdrop-filter", "none");
     const label = playback.getByText(t["workbench.tools.playbackFile"], {
       exact: true,
     });
-    const fields = await Promise.all([
-      fileControl.boundingBox(),
-      format.boundingBox(),
-      playback
-        .getByRole("combobox", { name: t["workbench.tools.textLogEncoding"] })
-        .boundingBox(),
-      playback
-        .getByRole("combobox", { name: t["workbench.tools.textLogTimestamp"] })
-        .boundingBox(),
-      playback
-        .getByRole("combobox", { name: t["workbench.tools.textLogDirection"] })
-        .boundingBox(),
-    ]);
+    const encoding = playback.getByRole("combobox", {
+      name: t["workbench.tools.textLogEncoding"],
+    });
+    const timestamp = playback.getByRole("combobox", {
+      name: t["workbench.tools.textLogTimestamp"],
+    });
+    const direction = playback.getByRole("combobox", {
+      name: t["workbench.tools.textLogDirection"],
+    });
+    for (const [select, optionName] of [
+      [encoding, "ISO-8859-1"],
+      [timestamp, t["workbench.tools.textLogSource"]],
+      [direction, "RX"],
+    ] as const) {
+      await select.press("ArrowDown");
+      await page.getByRole("option", { name: optionName, exact: true }).click();
+    }
+    const fields = await Promise.all(
+      [fileControl, format, encoding, timestamp, direction].map((locator) =>
+        locator.boundingBox(),
+      ),
+    );
     const [referenceBox, ...otherBoxes] = fields;
     const [labelBox, folderBox, folderGlyph, arrowGlyph] = await Promise.all([
       label.boundingBox(),
@@ -259,12 +272,32 @@ for (const { width, height, language, theme, t } of [
           arrowGlyph.x -
           arrowGlyph.width / 2,
       ),
-    ).toBeLessThanOrEqual(2);
+    ).toBeLessThanOrEqual(0.5);
     await expect(folder).toHaveAttribute("data-variant", "ghost");
     await format.focus();
     await dialog.screenshot({
       path: info.outputPath("capture-playback-txt.png"),
     });
+    if (width === 520) {
+      await page.setViewportSize({ width: 320, height });
+      for (const field of [
+        fileControl,
+        format,
+        encoding,
+        timestamp,
+        direction,
+      ]) {
+        await expect(field.locator("..")).toHaveCSS(
+          "grid-template-columns",
+          /^\d+(\.\d+)?px$/,
+        );
+      }
+      await expect(folder).toBeInViewport();
+      await dialog.screenshot({
+        path: info.outputPath("capture-playback-txt-320.png"),
+      });
+      await page.setViewportSize({ width, height });
+    }
     await dialog
       .getByRole("tab", {
         name: t["workbench.tools.recording"],
@@ -336,8 +369,8 @@ for (const { width, height, language, theme, t } of [
           (node) =>
             getComputedStyle(node).gridTemplateColumns.split(" ").length,
         ),
-    ).toBe(width === 410 ? 1 : 2);
-    if (width > 410) {
+    ).toBe(width === 1240 ? 2 : 1);
+    if (width === 1240) {
       const sample = dialog.locator(".workbench-redaction-sample textarea");
       const output = dialog.locator(".workbench-redaction-output");
       const [sampleBox, outputBox] = await Promise.all([

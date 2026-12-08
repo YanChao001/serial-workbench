@@ -61,8 +61,14 @@ for (const { language, width, height, strings } of [
     await choose.focus();
     await choose.press("Enter");
     await expect(
+      dialog.getByRole("textbox", {
+        name: strings["workbench.uart.captureFile"],
+      }),
+    ).toHaveValue("");
+    await expect(
       dialog.getByText(strings["workbench.uart.fileType"]),
     ).toBeVisible();
+    await expect(choose).toBeFocused();
     const picked = await page.evaluate(
       () => window.workbenchFixture.filePickerCalls,
     );
@@ -104,7 +110,9 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   });
   const { dialog } = await openWaveformTool(page);
   await dialog.getByRole("button", { name: "Choose capture" }).click();
-  await expect(dialog.getByText("overlapped.csv")).toBeVisible();
+  await expect(
+    dialog.getByRole("textbox", { name: "Capture file" }),
+  ).toHaveValue("overlapped.csv");
   const inspect = dialog.getByRole("button", { name: "Read channels" });
   await expect(inspect).toBeDisabled();
   await dialog
@@ -150,7 +158,9 @@ test("imports measured VCD and follows the exact continuation after 48 parity-ch
   });
   const { dialog } = await openWaveformTool(page);
   await dialog.getByRole("button", { name: "Choose capture" }).click();
-  await expect(dialog.getByText("hello-even.vcd")).toBeVisible();
+  await expect(
+    dialog.getByRole("textbox", { name: "Capture file" }),
+  ).toHaveValue("hello-even.vcd");
   await dialog.getByRole("button", { name: "Read channels" }).click();
   await dialog.getByRole("combobox", { name: "Parity", exact: true }).click();
   await page.getByRole("option", { name: "Even", exact: true }).click();

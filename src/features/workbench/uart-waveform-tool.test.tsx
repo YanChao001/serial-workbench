@@ -146,7 +146,8 @@ it("uses explicit CSV timing, preserves a cancelled selection, and displays exac
   const { access, capture } = fixture();
   const choose = screen.getByRole("button", { name: "Choose capture" });
   fireEvent.click(choose);
-  await screen.findByText("logic.csv");
+  const filename = screen.getByRole("textbox", { name: "Capture file" });
+  await waitFor(() => expect(filename).toHaveValue("logic.csv"));
   const inspect = screen.getByRole("button", { name: "Read channels" });
   expect(inspect).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Sample rate (Hz)"), {
@@ -158,7 +159,7 @@ it("uses explicit CSV timing, preserves a cancelled selection, and displays exac
   access.pickFile.mockResolvedValueOnce(null);
   fireEvent.click(choose);
   await waitFor(() => expect(decode).toBeEnabled());
-  expect(screen.getByText("logic.csv")).toBeInTheDocument();
+  expect(filename).toHaveValue("logic.csv");
   fireEvent.click(decode);
   await screen.findByRole("heading", { name: "Source tick timeline" });
   expect(access.invoke).toHaveBeenCalledWith(
@@ -185,7 +186,11 @@ it("uses explicit CSV timing, preserves a cancelled selection, and displays exac
 it("rejects a result from another Host before reading its file", async () => {
   const { access } = fixture();
   fireEvent.click(screen.getByRole("button", { name: "Choose capture" }));
-  await screen.findByText("logic.csv");
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Capture file" })).toHaveValue(
+      "logic.csv",
+    ),
+  );
   fireEvent.change(screen.getByLabelText("Sample rate (Hz)"), {
     target: { value: "1843200" },
   });

@@ -454,7 +454,7 @@ export function ExperimentPackageTool({
                   <p>{t("workbench.experiment.none")}</p>
                 )}
                 {document.bindings.map((binding, index) => (
-                  <label
+                  <div
                     className="workbench-experiment-firmware"
                     key={binding.bindingId}
                   >
@@ -463,20 +463,22 @@ export function ExperimentPackageTool({
                       {binding.portName && <span>{binding.portName} </span>}
                       <code>{formatSerialLine(binding.configuration)}</code>
                     </span>
-                    <span>{t("workbench.experiment.firmware")}</span>
-                    <Input
-                      disabled={locked}
-                      value={firmware[binding.bindingId] ?? ""}
-                      placeholder="v1.4.2"
-                      maxLength={64}
-                      onChange={(event) =>
-                        setFirmware({
-                          ...firmware,
-                          [binding.bindingId]: event.currentTarget.value,
-                        })
-                      }
-                    />
-                  </label>
+                    <label className="workbench-form-row">
+                      <span>{t("workbench.experiment.firmware")}</span>
+                      <Input
+                        disabled={locked}
+                        value={firmware[binding.bindingId] ?? ""}
+                        placeholder="v1.4.2"
+                        maxLength={64}
+                        onChange={(event) =>
+                          setFirmware({
+                            ...firmware,
+                            [binding.bindingId]: event.currentTarget.value,
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
                 ))}
                 {firmwareInvalid && (
                   <p role="alert">
