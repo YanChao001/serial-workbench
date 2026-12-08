@@ -3,6 +3,7 @@ import type { DeviceDescriptor } from "@serial-workbench/contracts";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 for (const { width, language, words } of [
@@ -72,6 +73,113 @@ for (const { width, language, words } of [
     await expect(panel).not.toContainText(device.driver);
     expect(await panel.boundingBox()).toEqual(rectangle);
     await panel.screenshot({ path: info.outputPath("device-summary.png") });
+  });
+}
+
+for (const { width, language, words } of [
+  { width: 420, language: "zh", words: zhCN },
+  { width: 1240, language: "en", words: en },
+] as const) {
+  test(`saved device comparison fits and keeps its confirmation anchored at ${width}px`, async ({
+    page,
+  }, info) => {
+    const stored = "PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(4)";
+    const replacement = "PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(3)#USB(2)";
+    const first: DeviceDescriptor = {
+      hostId: "workbench-gui-host",
+      deviceId: "ch340-first",
+      systemName: "COM5",
+      fingerprint: {
+        transport: "serial",
+        evidence: "topology",
+        vid: 0x1a86,
+        pid: 0x7523,
+        topologyPath: stored,
+      },
+      capabilities: session().capabilities,
+    };
+    const second = {
+      ...first,
+      deviceId: "ch340-second",
+      systemName: "COM4",
+      fingerprint: { ...first.fingerprint, topologyPath: replacement },
+    };
+    const saved = {
+      bindingId: "scope-a",
+      hostId: first.hostId,
+      deviceId: "old-instance",
+      portName: first.systemName,
+      fingerprint: first.fingerprint,
+      configuration: session().configuration,
+      reconnect: { enabled: false, maxDelayMs: "1000", maxAttempts: "3" },
+    };
+    await page.setViewportSize({ width, height: 640 });
+    await seedWorkbenchFixture(page, {
+      language,
+      device: first,
+      secondDevice: second,
+      workspace: {
+        ...defaults.workspace,
+        bindings: [
+          saved,
+          {
+            ...saved,
+            bindingId: "scope-b",
+            deviceId: second.deviceId,
+            portName: second.systemName,
+            fingerprint: second.fingerprint,
+          },
+        ],
+      },
+    });
+    await page.goto("./#/");
+    await expect(page.locator(".workbench")).toBeVisible();
+    const name = words["workbench.tools.devices"];
+    const open = page.getByRole("button", { name, exact: true });
+    if (await open.isVisible()) await open.click();
+    else {
+      await page
+        .getByRole("button", { name: words["workbench.tools.more"] })
+        .press("ArrowDown");
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    }
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    await dialog
+      .getByRole("tab", { name: words["workbench.tools.favorites"] })
+      .click();
+    const old = dialog.getByRole("region", {
+      name: words["workbench.tools.originalBinding"],
+    });
+    const next = dialog.getByRole("region", {
+      name: words["workbench.tools.replacementDevice"],
+    });
+    await expect(old.getByText(stored)).toBeVisible();
+    const confirm = dialog.getByRole("button", {
+      name: new RegExp(words["workbench.tools.rebind"]),
+    });
+    await expect(confirm).toBeDisabled();
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    const before = {
+      dialog: await dialog.boundingBox(),
+      confirm: await confirm.boundingBox(),
+    };
+    await next.getByRole("combobox").press("ArrowDown");
+    await page
+      .getByRole("option", { name: "COM4", exact: true })
+      .press("Enter");
+    await expect(next.getByText(replacement)).toBeVisible();
+    await expect(old.getByText(stored)).toBeVisible();
+    await expect(confirm).toBeEnabled();
+    expect(await dialog.boundingBox()).toEqual(before.dialog);
+    expect(await confirm.boundingBox()).toEqual(before.confirm);
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
+    await dialog.screenshot({
+      path: info.outputPath("compare-device-binding.png"),
+    });
   });
 }
 

@@ -264,6 +264,7 @@ import type {
   RawPayload,
   ReaderGap,
   ReaderGapReason,
+  RebindDeviceIdentity,
   RebindParams,
   RecentList,
   ReconnectState,
@@ -1104,6 +1105,9 @@ export declare function validateReaderGap(value: unknown): value is ReaderGap;
 export declare function validateReaderGapReason(
   value: unknown,
 ): value is ReaderGapReason;
+export declare function validateRebindDeviceIdentity(
+  value: unknown,
+): value is RebindDeviceIdentity;
 export declare function validateRebindParams(
   value: unknown,
 ): value is RebindParams;

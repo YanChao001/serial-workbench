@@ -4197,7 +4197,7 @@ export type LocalDocumentIntent_Deserialize =
       kind: "deviceRebind";
       workspaceId: Id;
       expectedRevision: U64;
-      params: RebindParams;
+      params: RebindParams_Deserialize;
     };
 
 export type LocalDocumentIntent_Serialize =
@@ -4240,7 +4240,7 @@ export type LocalDocumentIntent_Serialize =
       kind: "deviceRebind";
       workspaceId: Id;
       expectedRevision: U64;
-      params: RebindParams;
+      params: RebindParams_Serialize;
     };
 
 export type LocalNodeIntent =
@@ -5584,9 +5584,31 @@ export type ReaderGap_Serialize = {
   missingByteRanges?: DirectionalRange[];
 };
 
-export type RebindParams = {
+export type RebindDeviceIdentity =
+  RebindDeviceIdentity_Serialize | RebindDeviceIdentity_Deserialize;
+
+export type RebindDeviceIdentity_Deserialize = {
+  systemName: string;
+  fingerprint: DeviceFingerprint_Deserialize;
+};
+
+export type RebindDeviceIdentity_Serialize = {
+  systemName: string;
+  fingerprint: DeviceFingerprint_Serialize;
+};
+
+export type RebindParams = RebindParams_Serialize | RebindParams_Deserialize;
+
+export type RebindParams_Deserialize = {
   bindingId: Id;
   deviceId: Id;
+  expectedDevice?: RebindDeviceIdentity_Deserialize;
+};
+
+export type RebindParams_Serialize = {
+  bindingId: Id;
+  deviceId: Id;
+  expectedDevice?: RebindDeviceIdentity_Serialize;
 };
 
 export type ReceiveHistory = {

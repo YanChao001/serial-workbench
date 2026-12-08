@@ -225,7 +225,11 @@ it("keeps an observer-first device rebind failure in the workspace module when t
     expect.objectContaining({
       document: expect.objectContaining({ revision: "7" }),
     }),
-    { bindingId: "probe", deviceId: "device-a" },
+    {
+      bindingId: "probe",
+      deviceId: "device-a",
+      expectedDevice: { systemName: "COM9", fingerprint: device().fingerprint },
+    },
     expect.any(AbortSignal),
   );
   view.rerender(content([terminal]));

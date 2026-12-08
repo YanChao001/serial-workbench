@@ -27,6 +27,9 @@ export const deviceLabels = {
   identityEvidence: "Identity evidence",
   recentConnections: "Recent connections",
   favorites: "Favorites",
+  originalBinding: "Saved device",
+  replacementDevice: "New device",
+  rebindTargetChanged: "Device changed. Select it again.",
   noRecent: "No recent connections",
   noBindings: "No workspace bindings",
   addFavorite: "Add favorite",
@@ -35,7 +38,6 @@ export const deviceLabels = {
   chooseDevice: "Choose a device explicitly",
   binding: "Binding",
   configuration: "Requested configuration",
-  disconnected: "Disconnected",
   refreshRecent: "Refresh recent",
   unavailable: "Unavailable",
   rebindHelp:

@@ -64,7 +64,7 @@ it("uses the last confirmed source system name when no persistent port name exis
   expect(resolveViewDevice(saved, [current])).toBe(current);
 });
 
-it("prioritizes a persistent port name over a source name and old hardware fingerprint", () => {
+it("follows the saved serial identity when another device takes its named COM port", () => {
   const saved = {
     ...device("old-id"),
     systemName: "COM3",
@@ -74,7 +74,42 @@ it("prioritizes a persistent port name over a source name and old hardware finge
   const previousHardware = { ...device("old-hardware-id"), systemName: "COM3" };
   expect(
     resolveViewDevice(saved, [previousHardware, port], false, "COM3"),
-  ).toBe(port);
+  ).toBe(previousHardware);
+  expect(resolveViewDevice(saved, [port], false, "COM5")).toBeUndefined();
+});
+
+it("requires review when the same COM port reports a different USB location", () => {
+  const saved = {
+    ...binding("old-id", {
+      evidence: "topology",
+      serialNumber: undefined,
+      topologyPath: "usb/4",
+    }),
+    portName: "COM5",
+  };
+  const first = device("new-id", {
+    evidence: "topology",
+    serialNumber: undefined,
+    topologyPath: "usb/4",
+  });
+  const other = device("other-id", {
+    evidence: "topology",
+    serialNumber: undefined,
+    topologyPath: "usb/3/2",
+  });
+  expect(resolveViewDevice(saved, [first])).toBe(first);
+  expect(resolveViewDevice(saved, [other])).toBeUndefined();
+  expect(
+    resolveViewDevice(saved, [
+      {
+        ...other,
+        fingerprint: { ...other.fingerprint, topologyPath: undefined },
+      },
+    ]),
+  ).toBeUndefined();
+  expect(
+    resolveViewDevice(saved, [{ ...first, systemName: "COM9" }, other]),
+  ).toBeUndefined();
 });
 
 it("keeps a current exact device ID ahead of an older saved port position", () => {
@@ -159,8 +194,11 @@ it("does not resolve a port locator from stale, foreign or different-transport e
   ).toBeUndefined();
 });
 
-it("does not guess among duplicate port names even if an old fingerprint matches one", () => {
-  const saved = { ...binding("old-id"), portName: "COM5" };
+it("does not guess among duplicate port names with an unverified binding", () => {
+  const saved = {
+    ...binding("old-id", { evidence: "unreliable" }),
+    portName: "COM5",
+  };
   const first = device("first-id");
   const second = {
     ...device("second-id", { serialNumber: "other" }),
