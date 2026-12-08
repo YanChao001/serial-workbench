@@ -467,9 +467,15 @@
 .workbench-stream-row[data-continuation="true"] {
   padding-block-start: 0;
 }
-.workbench-direction svg {
+.workbench-direction svg,
+.workbench-direction-glyph {
   width: 0.875rem;
   height: 0.875rem;
+}
+.workbench-direction-glyph {
+  display: inline-grid;
+  place-items: center;
+  line-height: 1;
 }
 .workbench-stream-content {
   grid-column: 2;

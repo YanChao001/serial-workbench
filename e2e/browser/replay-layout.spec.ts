@@ -1011,6 +1011,12 @@ for (const {
     await expect(panel.getByRole("button", { name: next })).toBeDisabled();
     const mountedRows = receive.locator("[data-stream-row-index]");
     await expect(mountedRows).toHaveCount(100);
+    const receiveGlyph = mountedRows
+      .first()
+      .locator(".workbench-direction-glyph");
+    await expect(receiveGlyph).toHaveText("↓");
+    await expect(receiveGlyph).toBeVisible();
+    await expect(receiveGlyph).toHaveAttribute("aria-hidden", "true");
     await receive.press("End");
     const lastRecord = receive.getByText("ARCHIVE-1000000", { exact: true });
     await expect(lastRecord).toBeInViewport();
