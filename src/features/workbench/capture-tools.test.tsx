@@ -439,6 +439,70 @@ it("uses an explicitly picked destination for text export and sends selected rea
     ),
   );
 });
+it("exports a text log using the selected encoding, time, and direction", async () => {
+  const destination = {
+    ...selectedFile,
+    name: "capture.txt",
+    reference: { ...selectedFile.reference, id: "text-log-target" },
+  };
+  const pickFile = vi
+    .fn()
+    .mockResolvedValueOnce(selectedFile)
+    .mockResolvedValueOnce(destination);
+  const onExport = vi.fn().mockResolvedValue(operation());
+  const user = userEvent.setup();
+  render(
+    <CaptureTools
+      watchActions={allowControlActions}
+      contextKey="host:1"
+      labels={toolLabels}
+      sessionRefs={[]}
+      pickFile={pickFile}
+      onExport={onExport}
+    />,
+  );
+  await user.click(screen.getByRole("tab", { name: "Playback" }));
+  await user.click(
+    screen.getByRole("button", { name: toolLabels.selectCapture }),
+  );
+  await screen.findByDisplayValue("payload.bin");
+  await selectOption(toolLabels.exportFormat, toolLabels.textLogFormat);
+  await selectOption(toolLabels.textLogEncoding, "ISO-8859-1");
+  await selectOption(toolLabels.textLogTimestamp, toolLabels.textLogSource);
+  await selectOption(toolLabels.textLogDirection, "RX");
+  const exportButton = screen.getByRole("button", {
+    name: toolLabels.exportText,
+  });
+  expect(exportButton).toBeDisabled();
+  await user.click(
+    screen.getByRole("button", { name: toolLabels.selectTextTarget }),
+  );
+  expect(pickFile).toHaveBeenLastCalledWith(
+    { exportCaptureTarget: "txt" },
+    expect.any(AbortSignal),
+  );
+  await waitFor(() => expect(exportButton).toBeEnabled());
+  await user.click(exportButton);
+  expect(onExport).toHaveBeenCalledWith(
+    {
+      captureRef: selectedFile.reference,
+      targetRef: destination.reference,
+      format: "text",
+      textOptions: {
+        encoding: "iso-8859-1",
+        timestamp: "source",
+        direction: "rx",
+      },
+    },
+    expect.any(AbortSignal),
+  );
+  await selectOption(toolLabels.exportFormat, "JSONL");
+  expect(
+    screen.queryByRole("combobox", { name: toolLabels.textLogEncoding }),
+  ).toBeNull();
+  expect(exportButton).toBeDisabled();
+});
+
 it("uses a separately picked CSV destination and keeps the JSONL destination", async () => {
   const jsonl = {
     ...selectedFile,

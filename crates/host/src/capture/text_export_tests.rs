@@ -47,6 +47,141 @@ fn text(rows: &[Value]) -> String {
     rows.iter().filter_map(|row| row["text"].as_str()).collect()
 }
 
+fn plain_log(entries: Vec<CaptureEntry>, options: PlainTextExportOptions) -> String {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let capture = root.join("source");
+    let target = root.join("capture.txt");
+    let mut writer =
+        CaptureWriter::create(&capture, vec![source("s", 1)], CaptureLimits::default()).unwrap();
+    for entry in entries {
+        writer.push(entry, 0).unwrap();
+    }
+    writer.finish().unwrap();
+    export_at(
+        &capture,
+        &PathGuard::new(&target).unwrap(),
+        TextExportFormat::Text,
+        options,
+        |temporary, destination| temporary.rename_to(destination, false),
+    )
+    .unwrap();
+    std::fs::read_to_string(target).unwrap()
+}
+
+#[test]
+fn plain_log_keeps_grep_tokens_and_utf8_across_records_and_marks_invalid_bytes() {
+    let mut first = event("s", 1, 1, "rx", 0, b"REA");
+    let CaptureEntry::Event(first_event) = &mut first else {
+        unreachable!()
+    };
+    first_event.time.source_wall_time = Some(Timestamp::try_from("2026-11-06T23:59:59Z").unwrap());
+    let log = plain_log(
+        vec![
+            first,
+            event("s", 1, 2, "tx_intent", 0, b"out\n"),
+            event("s", 1, 3, "rx", 3, b"DY \xe4"),
+            event("s", 1, 4, "rx", 7, b"\xb8\xad\r"),
+            event("s", 1, 5, "rx", 10, b"\n"),
+            event("s", 1, 6, "rx", 11, b"\xff\\\x1b"),
+        ],
+        PlainTextExportOptions {
+            timestamp: PlainTextTimestamp::Source,
+            direction: Some(Direction::Rx),
+            ..Default::default()
+        },
+    );
+    let lines: Vec<_> = log.lines().collect();
+    assert_eq!(lines.len(), 3, "{log}");
+    assert!(lines[0].starts_with("# Serial Workbench text log v1 source="));
+    assert!(lines[1].starts_with("2026-11-06T23:59:59Z RX "));
+    assert!(lines[1].ends_with("records=1..5 bytes=[0, 11) time=source line | READY 中"));
+    assert!(
+        lines[2].ends_with(
+            r"records=6..6 bytes=[11, 14) time=received-fallback partial | \xFF\\\u{1B}"
+        )
+    );
+    assert!(!log.contains("TX") && !log.contains('\x1b'));
+}
+
+#[test]
+fn plain_log_splits_long_lines_without_cutting_a_utf8_character() {
+    let mut bytes = vec![b'A'; 8191];
+    bytes.extend_from_slice("😀B\n".as_bytes());
+    let log = plain_log(
+        vec![event("s", 1, 1, "tx_intent", 0, &bytes)],
+        PlainTextExportOptions::default(),
+    );
+    let lines: Vec<_> = log.lines().collect();
+    assert_eq!(lines.len(), 3);
+    let (first, first_body) = lines[1].split_once(" | ").unwrap();
+    assert!(first.contains("TX "));
+    assert!(first.ends_with("bytes=[0, 8195) time=received continued intent"));
+    assert_eq!(first_body, format!("{}😀", "A".repeat(8191)));
+    assert!(lines[2].ends_with("bytes=[8195, 8197) time=received line intent | B"));
+}
+
+#[test]
+fn plain_log_distinguishes_ascii_and_latin1_inputs() {
+    for (encoding, body) in [
+        (PlainTextEncoding::Ascii, r"\xE9"),
+        (PlainTextEncoding::Latin1, "é"),
+    ] {
+        let log = plain_log(
+            vec![event("s", 1, 1, "rx", 0, b"\xe9\n")],
+            PlainTextExportOptions {
+                encoding,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            log.lines().last().unwrap().split_once(" | ").unwrap().1,
+            body
+        );
+    }
+}
+
+#[test]
+fn plain_log_keeps_bytes_from_legacy_tx_receipts_without_repeating_intents() {
+    let receipt = |seq, offset: u64, content: &[u8], operation| {
+        let CaptureEntry::Event(mut event) = event("s", 1, seq, "rx", 0, content) else {
+            unreachable!()
+        };
+        let start = offset.into();
+        let end = (offset + content.len() as u64).into();
+        event.payload = RawPayload::Tx(Box::new(TxReceipt {
+            operation_id: Id::try_from(operation).unwrap(),
+            session_id: event.session_id.clone(),
+            session_epoch: event.session_epoch,
+            outcome: TxOutcome::Accepted,
+            bytes_base64: Bytes::try_from(
+                base64::engine::general_purpose::STANDARD
+                    .encode(content)
+                    .as_str(),
+            )
+            .unwrap(),
+            byte_start: start,
+            byte_end: end,
+            accepted_ranges: vec![ByteRange { start, end }],
+            unknown_ranges: vec![],
+            peer_acknowledged: False,
+            backend_error: None,
+        }));
+        CaptureEntry::Event(event)
+    };
+    let log = plain_log(
+        vec![
+            event("s", 1, 1, "tx_intent", 0, b"OUT\n"),
+            receipt(2, 0, b"OUT\n", "tx-owner"),
+            receipt(3, 4, b"OLD\n", "old-tx"),
+        ],
+        PlainTextExportOptions::default(),
+    );
+    assert_eq!(log.matches(" | OUT").count(), 1);
+    assert!(log.contains("bytes=[4, 8) time=received line receipt | OLD"));
+    assert!(log.contains("outcome=Accepted operation=old-tx"));
+}
+
 #[test]
 fn final_fix_utf8_all_multibyte_split_points_preserve_text_and_record_spans() {
     for value in ["¢", "中", "😀"] {

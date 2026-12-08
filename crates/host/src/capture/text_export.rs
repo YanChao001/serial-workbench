@@ -1,8 +1,11 @@
-use super::{format::*, verify::open_export_source};
+use super::{format::*, plain_text_log::PlainLog, verify::open_export_source};
 use crate::files::references::{PathGuard, PendingFile};
 use base64::Engine as _;
 use serial_workbench_core::*;
-use std::{io::Write, path::Path};
+use std::{
+    io::{BufWriter, Write},
+    path::Path,
+};
 
 #[cfg(test)]
 #[path = "text_export_tests.rs"]
@@ -22,6 +25,7 @@ fn export_text_observed(
         source,
         &PathGuard::new(target)?,
         format,
+        PlainTextExportOptions::default(),
         observe,
         |temporary, destination| {
             temporary.rename_to(destination, false)?;
@@ -33,20 +37,32 @@ pub(crate) fn export_at<T>(
     source: &Path,
     target: &PathGuard,
     format: TextExportFormat,
+    text_options: PlainTextExportOptions,
     publish: impl FnOnce(&PathGuard, &PathGuard) -> HostResult<T>,
 ) -> HostResult<T> {
-    export_bound(source, target, format, |_| {}, publish)
+    export_bound(source, target, format, text_options, |_| {}, publish)
 }
 fn export_bound<T>(
     source: &Path,
     destination: &PathGuard,
     format: TextExportFormat,
+    text_options: PlainTextExportOptions,
     mut observe: impl FnMut(super::verify::CopyPhase),
     publish: impl FnOnce(&PathGuard, &PathGuard) -> HostResult<T>,
 ) -> HostResult<T> {
     let mut scan = open_export_source(source, destination)?;
     let mut pending = PendingFile::new(destination, "text")?;
-    let output = pending.file();
+    let mut buffered = BufWriter::new(pending.file());
+    let output = &mut buffered;
+    let mut plain = if format == TextExportFormat::Text {
+        Some(PlainLog::start(
+            output,
+            text_options,
+            &scan.report.source_fingerprint,
+        )?)
+    } else {
+        None
+    };
     if format == TextExportFormat::Csv {
         let mut header = CSV_COLUMNS
             .iter()
@@ -61,6 +77,10 @@ fn export_bound<T>(
         observe(super::verify::CopyPhase::BeforeRecord);
         let record = scan.read_verified_record(position)?;
         observe(super::verify::CopyPhase::AfterRecord);
+        if let Some(log) = &mut plain {
+            log.push(output, &record)?;
+            continue;
+        }
         let location = &scan.index.records[position];
         let mut row = serde_json::json!({"recordOrdinal":record.record_ordinal,"volume":location.volume,"recordOffset":location.offset,"recordLength":location.length});
         let source = SourceIdentity::entry(&record.entry);
@@ -174,6 +194,11 @@ fn export_bound<T>(
             write_row(output, format, &tail)?;
         }
     }
+    if let Some(log) = plain {
+        log.finish(output)?;
+    }
+    output.flush().map_err(io_error)?;
+    drop(buffered);
     pending.publish(destination, |temporary, destination| {
         if fingerprint(source)? != scan.report.source_fingerprint {
             return Err(changed());
@@ -208,6 +233,7 @@ fn write_row(
     row: &serde_json::Value,
 ) -> HostResult<()> {
     match format {
+        TextExportFormat::Text => unreachable!("Plain logs are written from original records"),
         TextExportFormat::Jsonl => {
             serde_json::to_writer(&mut *output, row).map_err(|_| corrupt())?;
             output.write_all(b"\n").map_err(io_error)

@@ -9,12 +9,14 @@ import type {
   FileMetadata,
   CaptureVerifyParams,
   CaptureWriteMode,
+  Direction,
   NodeCaptureExportParams,
   Operation,
   OverflowPolicy,
   RecoverPrefixParams,
   ReplayMode,
   ReplayOpenParams,
+  PlainTextExportOptions,
   Target,
   TextExportParams,
 } from "@serial-workbench/contracts";
@@ -59,6 +61,7 @@ export type CaptureToolsLabels = Record<
   | "selectTarget"
   | "selectCsvTarget"
   | "selectJsonlTarget"
+  | "selectTextTarget"
   | "selectExportTarget"
   | "selectCapture"
   | "writeMode"
@@ -86,6 +89,13 @@ export type CaptureToolsLabels = Record<
   | "recoverPrefix"
   | "exportText"
   | "exportFormat"
+  | "textLogFormat"
+  | "textLogEncoding"
+  | "textLogTimestamp"
+  | "textLogReceived"
+  | "textLogSource"
+  | "textLogDirection"
+  | "textLogBoth"
   | "originalTiming"
   | "fastest"
   | "replayMode"
@@ -244,6 +254,13 @@ function CaptureToolsForm({
     ReadonlyMap<string, SelectedFileResource>
   >(() => new Map());
   const [requestedFormat, setExportFormat] = useState("jsonl");
+  const [textEncoding, setTextEncoding] =
+    useState<PlainTextExportOptions["encoding"]>("utf-8");
+  const [textTimestamp, setTextTimestamp] =
+    useState<PlainTextExportOptions["timestamp"]>("received");
+  const [textDirection, setTextDirection] = useState<Direction | "both">(
+    "both",
+  );
   const [metadataResult, setMetadataResult] = useState<{
     target: SelectedFileResource;
     read: typeof readMetadata;
@@ -431,8 +448,8 @@ function CaptureToolsForm({
   );
   const exportFormat = exporter
     ? requestedFormat
-    : requestedFormat === "csv"
-      ? "csv"
+    : requestedFormat === "csv" || requestedFormat === "text"
+      ? requestedFormat
       : "jsonl";
   const exportActionId = exporter?.actionId ?? "capture.export";
   const exportTarget = exportTargets.get(exportFormat);
@@ -443,7 +460,15 @@ function CaptureToolsForm({
       }
     : exportFormat === "csv"
       ? { role: "exportCsvTarget" as const, label: labels.selectCsvTarget }
-      : { role: "exportJsonlTarget" as const, label: labels.selectJsonlTarget };
+      : exportFormat === "text"
+        ? {
+            role: { exportCaptureTarget: "txt" },
+            label: labels.selectTextTarget,
+          }
+        : {
+            role: "exportJsonlTarget" as const,
+            label: labels.selectJsonlTarget,
+          };
   const exportParams = useMemo<TextExportParams | undefined>(
     () =>
       source && exportTarget
@@ -451,9 +476,28 @@ function CaptureToolsForm({
             captureRef: source.reference,
             targetRef: exportTarget.reference,
             ...(exportFormat === "csv" ? { format: exportFormat } : {}),
+            ...(exportFormat === "text"
+              ? {
+                  format: exportFormat,
+                  textOptions: {
+                    encoding: textEncoding,
+                    timestamp: textTimestamp,
+                    ...(textDirection !== "both" && {
+                      direction: textDirection,
+                    }),
+                  },
+                }
+              : {}),
           }
         : undefined,
-    [source, exportTarget, exportFormat],
+    [
+      source,
+      exportTarget,
+      exportFormat,
+      textEncoding,
+      textTimestamp,
+      textDirection,
+    ],
   );
   const verifyParams = useMemo(
     () => (source ? { captureRef: source.reference } : undefined),
@@ -669,6 +713,7 @@ function CaptureToolsForm({
                   options={[
                     { value: "jsonl", label: "JSONL" },
                     { value: "csv", label: "CSV" },
+                    { value: "text", label: labels.textLogFormat },
                     ...exporters.map(({ actionId, extension }) => {
                       const name =
                         extension === "sqlite"
@@ -687,6 +732,51 @@ function CaptureToolsForm({
                   ]}
                 />
               </label>
+              {exportFormat === "text" && (
+                <>
+                  <label>
+                    <span>{labels.textLogEncoding}</span>
+                    <OptionsSelect<PlainTextExportOptions["encoding"]>
+                      label={labels.textLogEncoding}
+                      value={textEncoding}
+                      disabled={locked}
+                      onValueChange={setTextEncoding}
+                      options={[
+                        { value: "utf-8", label: "UTF-8" },
+                        { value: "ascii", label: "ASCII" },
+                        { value: "iso-8859-1", label: "ISO-8859-1" },
+                      ]}
+                    />
+                  </label>
+                  <label>
+                    <span>{labels.textLogTimestamp}</span>
+                    <OptionsSelect<PlainTextExportOptions["timestamp"]>
+                      label={labels.textLogTimestamp}
+                      value={textTimestamp}
+                      disabled={locked}
+                      onValueChange={setTextTimestamp}
+                      options={[
+                        { value: "received", label: labels.textLogReceived },
+                        { value: "source", label: labels.textLogSource },
+                      ]}
+                    />
+                  </label>
+                  <label>
+                    <span>{labels.textLogDirection}</span>
+                    <OptionsSelect<Direction | "both">
+                      label={labels.textLogDirection}
+                      value={textDirection}
+                      disabled={locked}
+                      onValueChange={setTextDirection}
+                      options={[
+                        { value: "both", label: labels.textLogBoth },
+                        { value: "rx", label: "RX" },
+                        { value: "tx", label: "TX" },
+                      ]}
+                    />
+                  </label>
+                </>
+              )}
               <CaptureFileField
                 label={labels.recoveryDestinationFile}
                 actionLabel={labels.selectTarget}

@@ -752,6 +752,14 @@ pub struct TextExportParams {
     #[schemars(with = "TextExportFormat")]
     #[specta(type = TextExportFormat, optional)]
     pub format: Option<TextExportFormat>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "PlainTextExportOptions")]
+    #[specta(type = PlainTextExportOptions, optional)]
+    pub text_options: Option<PlainTextExportOptions>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -760,4 +768,39 @@ pub enum TextExportFormat {
     #[default]
     Jsonl,
     Csv,
+    Text,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlainTextExportOptions {
+    pub encoding: PlainTextEncoding,
+    pub timestamp: PlainTextTimestamp,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "Direction")]
+    #[specta(type = Direction, optional)]
+    pub direction: Option<Direction>,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlainTextEncoding {
+    #[default]
+    #[serde(rename = "utf-8")]
+    Utf8,
+    Ascii,
+    #[serde(rename = "iso-8859-1")]
+    Latin1,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PlainTextTimestamp {
+    #[default]
+    Received,
+    Source,
 }

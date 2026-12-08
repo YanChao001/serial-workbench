@@ -840,6 +840,20 @@ async fn verify_redacted_recording(node: Option<&std::path::Path>) {
     assert!(csv.contains("board 设 token=[hidden]"));
     assert!(!csv.contains("CARRY") && !csv.contains("-SECRET"));
 
+    let log_target = f.register("redacted-export.txt").await;
+    let text = f
+        .action(
+            &f.user,
+            "capture.export",
+            f.reference_target(&fixed),
+            json!({"captureRef":fixed,"targetRef":log_target,"format":"text"}),
+        )
+        .await;
+    assert_eq!(text.state, OperationState::Succeeded, "{:?}", text.error);
+    let log = std::fs::read_to_string(f.dir.path().join("redacted-export.txt")).unwrap();
+    assert!(log.contains("redacted | board 设 token=[hidden]"));
+    assert!(!log.contains("CARRY") && !log.contains("-SECRET"));
+
     let recovered_target = f.register("redacted-recovery").await;
     let recovered = f
         .action(
@@ -1150,6 +1164,48 @@ async fn trusted_capture_keeps_independent_owner_after_client_disconnect_and_rep
         page.fingerprint.as_str(),
         format!("{:x}", sha2::Sha256::digest(&published))
     );
+
+    let log_target = f.register("exported-text.txt").await;
+    let log = f
+        .action(
+            &f.user,
+            "capture.export",
+            f.reference_target(&fixed),
+            json!({
+                "captureRef":fixed,
+                "targetRef":log_target,
+                "format":"text",
+                "textOptions":{"encoding":"ascii","timestamp":"source","direction":"tx"}
+            }),
+        )
+        .await;
+    assert_eq!(log.state, OperationState::Succeeded, "{:?}", log.error);
+    let Some(ActionResult::Reference(log)) = log.result else {
+        panic!("text log reference");
+    };
+    let read_log = f.query(
+        &f.user,
+        "file.read",
+        f.reference_target(&log.result_ref),
+        json!({"fileRef":log.result_ref,"offset":"0","maxBytes":"65536"}),
+    );
+    let RpcResult::Query(QueryResult::FileRead(page)) =
+        success(raw.request(RpcRequest::Query(read_log)).await.unwrap())
+    else {
+        panic!("text log bytes")
+    };
+    assert!(page.at_end);
+    let log = String::from_utf8(STANDARD.decode(page.bytes_base64.as_str()).unwrap()).unwrap();
+    assert!(
+        log.lines().any(|line| {
+            line.contains(" TX ")
+                && line.contains("bytes=[0, 3)")
+                && line.contains("time=received-fallback partial intent")
+                && line.ends_with(r" | \u{1}\u{2}\u{3}")
+        }),
+        "{log}"
+    );
+    assert!(!log.lines().any(|line| line.contains(" RX ")), "{log}");
 
     let recovery_target = f.register("recovered-copy").await;
     let recovered=f.action(&f.user,"capture.recover",f.reference_target(&recovery_target),json!({"verificationId":verification.verification_id,"sourceFingerprint":verification.source_fingerprint,"targetRef":recovery_target})).await;
