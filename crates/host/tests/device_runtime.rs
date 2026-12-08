@@ -141,6 +141,62 @@ async fn directory_composes_serial_virtual_and_only_publishes_real_differences()
     h.host.shutdown().await.unwrap();
 }
 #[tokio::test]
+async fn periodic_discovery_publishes_unplug_failure_and_replug_without_a_refresh_request() {
+    let h = support::Harness::new().await;
+    let provider = provider(&h.host_id);
+    let (runtime, projections) = runtime(&h, provider.clone());
+    let ports = provider.devices.lock().unwrap().clone().unwrap();
+    runtime.refresh().await.unwrap();
+    let scope = id("host.devices");
+    let snapshot = projections.snapshot(&h.actor, &scope).await.unwrap();
+    let mut subscription = projections
+        .subscribe(&h.actor, &scope, &snapshot.cursor)
+        .await
+        .unwrap();
+    let mut cursor = snapshot.cursor;
+
+    for (devices, stale, has_port) in [
+        (Ok(Vec::new()), false, false),
+        (
+            Err(HostError::new("ENUMERATION_FAILED", "injected")),
+            true,
+            false,
+        ),
+        (Ok(ports), false, true),
+    ] {
+        *provider.devices.lock().unwrap() = devices;
+        let delta = tokio::time::timeout(Duration::from_secs(5), subscription.next())
+            .await
+            .expect("periodic discovery should publish without a manual refresh")
+            .unwrap()
+            .unwrap();
+        assert_eq!(delta.previous_cursor, cursor);
+        assert_eq!(delta.event_type, id("devices.changed"));
+        cursor = delta.cursor;
+        let directory: DeviceList =
+            serde_json::from_value(serde_json::to_value(delta.payload).unwrap()).unwrap();
+        assert_eq!(directory.stale, stale);
+        assert_eq!(directory.devices.len(), if has_port { 2 } else { 1 });
+        assert_eq!(
+            directory
+                .devices
+                .iter()
+                .any(|device| device.system_name == "COM42"),
+            has_port
+        );
+        assert!(
+            directory
+                .devices
+                .iter()
+                .any(|device| device.device_id == id("virtual:echo"))
+        );
+    }
+    assert!(provider.opens.lock().unwrap().is_empty());
+    runtime.stop();
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn opaque_id_resolves_trusted_locator_and_renumbering_preserves_identity() {
     let h = support::Harness::new().await;
     let p = provider(&h.host_id);

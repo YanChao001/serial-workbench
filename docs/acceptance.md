@@ -28,6 +28,16 @@
 
 Windows 原生枚举测试、39 项 Chromium 用例和 78 项组件用例通过。`browser-complete.log` 的 SHA-256 为 `1068afc6b998d0826d59e676ac1f86d974140a4e6c030911fba566fcc525d58c`，`unit-complete.log` 为 `2b85d53671510bc87e98992763352415bbe4b4006767342c56e499109d558fe2`。实机两只适配器均提供了驱动版本，缺失字段用组件与浏览器夹具复验。Linux、macOS 的实际设备字段及正式发行待验。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/318)
 
+## 串口热插拔（CONN-02）
+
+Windows、Linux 与 macOS 分别在同一 Host 连续拔插适配器。打开设备库，选中仍在线的另一端口。观察拔插前后的目录与工具窗，核对列表原地更新、选择和窗口边界保持稳定。当前使用中的端口拔出时，核对原会话报告断开。再次插入后按重连策略验证身份确认及会话恢复。记录每次从系统发现变更到界面显示的时间、失败重试和是否存在任何额外的端口打开。发起枚举、启用重连和物理拔插分别记录。
+
+软件回归复用 `cargo test --locked -p serial-workbench-host --test device_runtime --test device_runtime_host --test device_identity` 验证自动枚举投影，覆盖目录失败保留上次状态及恢复。`pnpm exec vitest run src/providers/host-controller.test.ts src/providers/host.test.tsx` 固定首次列表与订阅之间、显式枚举与增量之间的竞态。`pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts` 在已打开的设备库模拟目录失效、拔出、恢复与重插，核对相同工具窗边界、所选在线端口及无额外显式枚举和打开端口请求。 [控制器回归](../src/providers/host-controller.test.ts) · [浏览器用例](../e2e/browser/workbench-tool-layout.spec.ts)
+
+2026-12-09 Windows x64 验证候选 `1a075913`。基线的两个受控时序均复现旧端口残留。候选通过 44 项 Rust、127 项组件和 29 项 Chromium 用例。与本机回放同一封存录制的 LAN 用例缺少双 Host TLS 收据，按既有条件跳过。真实配对浏览器读取 COM4、COM5，三次目录读取由过期恢复到新鲜。目录稳定后观察 1.6 秒，无额外目录读取和串口打开。实机连续拔插、跨平台和正式发行待验。 [交付和验收记录](https://github.com/YanChao001/serial-workbench/pull/319)
+
+本机证据位于 `.cache/conn-02-directory-refresh-20261209-0340/`。`baseline.log` 的 SHA-256 为 `1821bd346b5b295f9e865f7817e1088e4dbbc6e2e6d09172d7c814ac43256a9e`，`host.log` 为 `96b8d251ed34f27f1a38e0a06c6eb7443ee09b9c4cbc1122effd1eb34ca0d41d`，`unit-final.log` 为 `0a6fa7448a4cae9bd808d646b2f8ff1ae1eca466b912f821fcc2b49fd991e24e`，`browser-final.log` 为 `dcda5737c83ac43226f579910b2be8ecc5f05fdf31ba9f121b3a24c446bdadc5`，`actual-paired/receipt.json` 为 `3a5f945bd3e7b54bc3732b5540fd451b210b93f15cc42de071f3a8637e1cc1aa`。
+
 ## 原生桌面
 
 按[桌面边界](./testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。签名参考包、接管与双 Host 由本文各专项参数选择。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../e2e/run.mjs)
