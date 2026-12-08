@@ -160,6 +160,8 @@ Host 在接纳新的首方 WebSocket 打开之前检查公开参数的结构。�
 
 `device.rebind` 可携带 `expectedDevice`。工作台提交操作者确认的 `systemName` 与 `fingerprint`，Host 在工作区写入前逐字段对照当前目录。证据变化返回 `REBIND_TARGET_CHANGED`，保留原绑定与文档修订。现有只提供 `bindingId` 与 `deviceId` 的调用继续按当前目录显式保存。
 
+`recent.list` 返回当前 Host 最近成功打开的线路参数。`RecentConnection.portName` 是可选的打开时系统端口名，设备离线后可继续显示。旧记录可省略该字段，显式 `null` 拒绝。界面匹配仍依据当前 Host、设备 ID 和设备证据，历史端口名本身不提供设备身份。
+
 ## 父任务与子动作
 
 Host 将已接纳 operation 派发给 owner 时，签发 taskContext，绑定执行 hostId、instanceEpoch、parentOperationId、rootOperationId、actorId、executionMode 和本次 owner 实例。凭据只交给该执行上下文，不能从公开 Operation 取回，也不能通过提交 parentOperationId 自行领取。它证明任务归属，权限仍取当前调用者授权、插件授权与父任务受控 scope 的交集；Host 在子动作接纳与实际副作用前分别复核。

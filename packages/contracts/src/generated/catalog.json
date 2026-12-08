@@ -27381,6 +27381,9 @@
               },
               "openedAt": {
                 "$ref": "#/definitions/Timestamp"
+              },
+              "portName": {
+                "type": "string"
               }
             },
             "required": [

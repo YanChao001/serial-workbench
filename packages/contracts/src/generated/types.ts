@@ -5954,6 +5954,7 @@ export type RecentConnection =
 
 export type RecentConnection_Deserialize = {
   deviceId: Id;
+  portName?: string;
   fingerprint: DeviceFingerprint_Deserialize;
   configuration: SerialConfiguration;
   openedAt: Timestamp;
@@ -5961,6 +5962,7 @@ export type RecentConnection_Deserialize = {
 
 export type RecentConnection_Serialize = {
   deviceId: Id;
+  portName?: string;
   fingerprint: DeviceFingerprint_Serialize;
   configuration: SerialConfiguration;
   openedAt: Timestamp;

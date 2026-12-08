@@ -378,6 +378,14 @@ pub struct DeviceBinding {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RecentConnection {
     pub device_id: Id,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "non_null_option"
+    )]
+    #[schemars(with = "String")]
+    #[specta(type = String, optional)]
+    pub port_name: Option<String>,
     pub fingerprint: DeviceFingerprint,
     pub configuration: SerialConfiguration,
     pub opened_at: crate::Timestamp,

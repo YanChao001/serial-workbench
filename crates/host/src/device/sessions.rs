@@ -3507,6 +3507,7 @@ impl DeviceService {
             let recent = super::RecentConnections::new(self.inner.store.clone());
             let entry = RecentConnection {
                 device_id: target.id.clone(),
+                port_name: Some(descriptor.system_name),
                 fingerprint: descriptor.fingerprint,
                 configuration: configuration.clone(),
                 opened_at: self.inner.clock.wall_time(),

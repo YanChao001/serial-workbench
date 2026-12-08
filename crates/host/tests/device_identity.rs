@@ -218,6 +218,7 @@ fn recent_connections_are_host_global_and_concurrent_writes_preserve_entries() {
     let make = |device: &str, serial: &str| RecentConnection {
         device_id: id(device),
         fingerprint: fingerprint(Some(serial), None),
+        port_name: (device == "a").then(|| "COM42".into()),
         configuration: SerialConfiguration::default(),
         opened_at: Timestamp::try_from("2026-11-08T00:00:00Z").unwrap(),
     };
@@ -234,6 +235,10 @@ fn recent_connections_are_host_global_and_concurrent_writes_preserve_entries() {
         .collect();
     ids.sort();
     assert_eq!(ids, vec![id("a"), id("b")]);
+    let a = list.entries.iter().find(|entry| entry.device_id == id("a"));
+    let b = list.entries.iter().find(|entry| entry.device_id == id("b"));
+    assert_eq!(a.unwrap().port_name.as_deref(), Some("COM42"));
+    assert_eq!(b.unwrap().port_name, None);
 }
 
 #[test]
@@ -317,6 +322,7 @@ fn recent_retains_only_newest_hundred_with_stable_ties() {
             .record(RecentConnection {
                 device_id: id(&format!("unit-{n:03}")),
                 fingerprint: fingerprint(Some("serial"), None),
+                port_name: None,
                 configuration: SerialConfiguration::default(),
                 opened_at: Timestamp::try_from("2026-11-08T00:00:00Z").unwrap(),
             })
@@ -343,6 +349,7 @@ fn recent_future_document_is_preserved_and_rejected() {
     let entry = RecentConnection {
         device_id: id("unit"),
         fingerprint: fingerprint(Some("serial"), None),
+        port_name: None,
         configuration: SerialConfiguration::default(),
         opened_at: Timestamp::try_from("2026-11-08T00:00:00Z").unwrap(),
     };
@@ -474,6 +481,7 @@ fn recent_unknown_fields_are_preserved_and_rejected() {
     let entry = RecentConnection {
         device_id: id("unit"),
         fingerprint: fingerprint(Some("serial"), None),
+        port_name: None,
         configuration: SerialConfiguration::default(),
         opened_at: Timestamp::try_from("2026-11-08T00:00:00Z").unwrap(),
     };

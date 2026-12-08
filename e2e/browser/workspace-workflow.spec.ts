@@ -66,6 +66,134 @@ function preset(name: string): WorkspaceDocument {
   };
 }
 
+for (const mode of ["saved", "recent"] as const) {
+  test(`connection picker restores ${mode} parameters and waits for an explicit open`, async ({
+    page,
+  }, info) => {
+    const saved = mode === "saved";
+    const port = {
+      deviceId: "device",
+      hostId: "workbench-gui-host",
+      systemName: "COM7",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+      capabilities: session().capabilities,
+    } satisfies DeviceDescriptor;
+    const workspace = preset("Bench");
+    const savedConfiguration = {
+      ...session().configuration,
+      baudRate: "19200",
+      dataBits: "7",
+      parity: "even",
+      flowControl: "xonXoff",
+      readWaitMs: "30",
+    } as const;
+    const recentConfiguration = {
+      ...session().configuration,
+      baudRate: "57600",
+      stopBits: "two",
+      parity: "odd",
+      writeWaitMs: "725",
+    } as const;
+    workspace.bindings = workspace.bindings.flatMap((binding) => [
+      { ...binding, fingerprint: port.fingerprint },
+      {
+        ...binding,
+        bindingId: "diagnostic-binding",
+        fingerprint: port.fingerprint,
+        configuration: savedConfiguration,
+      },
+    ]);
+    workspace.views = workspace.views.flatMap((view) => [
+      view,
+      {
+        ...view,
+        id: "diagnostic-view",
+        bindingId: "diagnostic-binding",
+        name: "Diagnostics",
+      },
+    ]);
+    workspace.favoriteBindingIds = ["diagnostic-binding"];
+    await page.setViewportSize({ width: saved ? 1050 : 420, height: 760 });
+    await seedWorkbenchFixture(page, {
+      device: port,
+      workspace,
+      language: saved ? "en" : "zh",
+      theme: saved ? "dark" : "light",
+      openedConfiguration: saved ? savedConfiguration : recentConfiguration,
+      recentConnections: {
+        revision: "1",
+        entries: [
+          {
+            deviceId: port.deviceId,
+            portName: "COM7",
+            fingerprint: port.fingerprint,
+            configuration: recentConfiguration,
+            openedAt: "2026-11-10T06:15:00Z",
+          },
+        ],
+      },
+    });
+    await page.goto("/");
+    const choose = page.getByRole("combobox", {
+      name: saved ? "Choose device" : "选择设备",
+    });
+    await expect(choose).toHaveText("COM7");
+    const bounds = await choose.boundingBox();
+    await choose.press("ArrowDown");
+    const menu = page.getByRole("listbox");
+    const savedOption = menu.getByRole("option", {
+      name: /Diagnostics.*COM7.*19200/,
+    });
+    const recentOption = menu.getByRole("option", { name: /COM7.*57600/ });
+    const plain = menu.getByRole("option", { name: "COM7", exact: true });
+    await expect(savedOption).toBeVisible();
+    await expect(recentOption).toBeVisible();
+    const options = await menu.getByRole("option").allTextContents();
+    expect(options).toEqual([
+      expect.stringContaining("19200"),
+      expect.stringContaining("57600"),
+      "COM7",
+    ]);
+    expect(
+      await page.locator(".workbench-device-select").boundingBox(),
+    ).toEqual(bounds);
+    const menuBounds = await menu.boundingBox();
+    expect(menuBounds!.x + menuBounds!.width).toBeLessThanOrEqual(
+      saved ? 1050 : 420,
+    );
+    await evidence(page, info, `connection-picker-${mode}`);
+    await (saved ? savedOption : recentOption).press("Enter");
+    await expect(choose).toHaveText("COM7");
+    await expect(menu).toBeHidden();
+    await choose.click();
+    await plain.click();
+    await choose.click();
+    await (saved ? savedOption : recentOption).click();
+    expect(
+      await page.evaluate(() => ({
+        opens: window.workbenchFixture.connectRequests,
+        writes: window.workbenchFixture.workspaceWrites,
+      })),
+    ).toEqual({ opens: [], writes: [] });
+    await page
+      .getByRole("button", {
+        name: saved ? "Open COM7" : "打开 COM7",
+        exact: true,
+      })
+      .click();
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
+      .toEqual([
+        {
+          deviceId: port.deviceId,
+          params: {
+            configuration: saved ? savedConfiguration : recentConfiguration,
+          },
+        },
+      ]);
+  });
+}
+
 async function provideDeviceCatalog(
   page: Page,
   devices: readonly DeviceDescriptor[],

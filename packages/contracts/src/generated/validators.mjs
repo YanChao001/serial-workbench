@@ -101239,7 +101239,8 @@ function validate1179(
         key0 === "configuration" ||
         key0 === "deviceId" ||
         key0 === "fingerprint" ||
-        key0 === "openedAt"
+        key0 === "openedAt" ||
+        key0 === "portName"
       )) {
         const err4 = {
           instancePath,
@@ -101320,8 +101321,25 @@ function validate1179(
         errors = vErrors.length;
       }
     }
+    if (data.portName !== void 0 && func0.call(data, "portName")) {
+      if (typeof data.portName !== "string") {
+        const err5 = {
+          instancePath: instancePath + "/portName",
+          schemaPath: "#/properties/portName/type",
+          keyword: "type",
+          params: { type: "string" },
+          message: "must be string",
+        };
+        if (vErrors === null) {
+          vErrors = [err5];
+        } else {
+          vErrors.push(err5);
+        }
+        errors++;
+      }
+    }
   } else {
-    const err5 = {
+    const err6 = {
       instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -101329,9 +101347,9 @@ function validate1179(
       message: "must be object",
     };
     if (vErrors === null) {
-      vErrors = [err5];
+      vErrors = [err6];
     } else {
-      vErrors.push(err5);
+      vErrors.push(err6);
     }
     errors++;
   }
