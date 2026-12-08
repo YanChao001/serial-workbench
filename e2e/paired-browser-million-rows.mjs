@@ -221,12 +221,29 @@ try {
   };
   let measuringReplayScroll = false;
   let replayWireReported = false;
+  const replayTraffic =
+    process.env.SWB_MILLION_ROWS_TRACE_REPLAY_TRAFFIC === "1"
+      ? new Map()
+      : undefined;
+  let trafficStarted;
   const reportReplayWire = () => {
     replayWireReported = true;
     console.error("Replay wire:", JSON.stringify(replayWire));
+    if (trafficStarted !== undefined) {
+      console.error(
+        "Replay traffic:",
+        JSON.stringify({
+          durationMs: performance.now() - trafficStarted,
+          groups: Object.fromEntries(replayTraffic),
+        }),
+      );
+    }
   };
   page.once("close", () => {
-    if (!replayWireReported && (traceReplay || measuringReplayScroll)) {
+    if (
+      !replayWireReported &&
+      (traceReplay || measuringReplayScroll || trafficStarted !== undefined)
+    ) {
       reportReplayWire();
     }
   });
@@ -270,11 +287,25 @@ try {
       }
     });
     socket.on("framereceived", ({ payload }) => {
-      if (
-        typeof payload === "string" &&
-        (payload.includes('"control"') || payload.includes('"replay_read"'))
-      ) {
-        const { body, requestId, channel } = JSON.parse(payload);
+      if (typeof payload !== "string") return;
+      const observeReplay =
+        payload.includes('"control"') || payload.includes('"replay_read"');
+      const observeSearch =
+        searchTiming && payload.includes('"kind":"replay_search"');
+      if (!observeReplay && !observeSearch && trafficStarted === undefined)
+        return;
+      const { body, requestId, channel } = JSON.parse(payload);
+      if (trafficStarted !== undefined) {
+        const detail = body.delta?.eventType ?? body.reply?.result?.kind;
+        const key = detail
+          ? `${channel}/${body.type}/${detail}`
+          : `${channel}/${body.type}`;
+        const group = replayTraffic.get(key) ?? { frames: 0, bytes: 0 };
+        group.frames++;
+        group.bytes += Buffer.byteLength(payload);
+        replayTraffic.set(key, group);
+      }
+      if (observeReplay) {
         socketChannel ??= channel;
         const request = replayRequests.get(requestId);
         if (request) {
@@ -304,13 +335,7 @@ try {
           });
         }
       }
-      if (
-        !searchTiming ||
-        typeof payload !== "string" ||
-        !payload.includes('"kind":"replay_search"')
-      )
-        return;
-      const { requestId, body } = JSON.parse(payload);
+      if (!observeSearch) return;
       const sent = searchTiming.pending.get(requestId);
       const replyPage = body.reply?.result?.value;
       if (sent === undefined || replyPage?.kind !== "page") return;
@@ -489,6 +514,7 @@ try {
   }
 
   stage = "scroll and locate while Host records";
+  if (replayTraffic) trafficStarted = performance.now();
   reply("scroll-start");
   assert.equal((await receive("continue")).stage, "scroll");
   const tailStart = fixture.records - 63;
@@ -546,7 +572,8 @@ try {
   const combinedScrollFrames = await readFrameProbe(page);
   const lastVisible = await scrollTo("Home", previous.first);
   if (finishReplayTrace) await saveReplayTrace();
-  if (traceReplay) reportReplayWire();
+  if (traceReplay || replayTraffic) reportReplayWire();
+  trafficStarted = undefined;
   measuringReplayScroll = false;
   await scrollDiagnostics?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await scrollDiagnostics?.detach();
