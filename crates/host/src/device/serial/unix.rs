@@ -9,6 +9,7 @@ use std::{
 
 fn os_error(errno: i32) -> BackendError {
     let code = match errno {
+        libc::ENOENT => "DEVICE_NOT_FOUND",
         libc::EIO | libc::ENODEV | libc::ENXIO | libc::EBADF => "BACKEND_DISCONNECTED",
         libc::EACCES | libc::EPERM => "ACCESS_DENIED",
         libc::EBUSY => "DEVICE_BUSY",

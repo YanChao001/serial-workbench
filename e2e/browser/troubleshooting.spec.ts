@@ -37,15 +37,22 @@ test("a failed open keeps its port and retries only after the operator asks", as
     .toEqual(["device"]);
 
   const dialog = await openGuide(page);
-  await inspect(page, "Cannot open port");
   await expect(
-    dialog.getByText("ACCESS_DENIED", { exact: true }),
-  ).toBeVisible();
+    dialog.getByRole("combobox", { name: en["workbench.guide.check"] }),
+  ).toHaveText(en["workbench.guide.connectionProblem"]);
   await expect(
-    dialog.getByRole("heading", { name: "Cannot connect · Virtual serial" }),
+    dialog.getByText("Virtual serial", { exact: true }),
   ).toBeVisible();
+  await expect(dialog.getByText("ACCESS_DENIED", { exact: true })).toHaveCount(
+    0,
+  );
   await expect(dialog.getByText("private fixture detail")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  await dialog
+    .getByRole("button", {
+      name: en["workbench.diagnostics.retryOpen"],
+      exact: true,
+    })
+    .click();
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.connectCalls))
     .toEqual(["device", "device"]);

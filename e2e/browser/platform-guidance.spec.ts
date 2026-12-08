@@ -9,6 +9,7 @@ import {
 } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -49,9 +50,13 @@ function texts(language: "en" | "zh") {
     tool: messages["workbench.tools.diagnostics"],
     chooseDevice: messages["workbench.tools.chooseDevice"],
     refresh: messages["workbench.refresh"],
-    details: messages["logs.details"],
+    details: messages["workbench.diagnostics.errorCode"],
+    failureAction: messages["workbench.diagnostics.openFailure"],
+    retryOpen: messages["workbench.diagnostics.retryOpen"],
     noIssues: messages["workbench.diagnostics.noIssues"],
     cause: messages["workbench.diagnostics.accessDenied"],
+    busy: messages["workbench.diagnostics.portBusy"],
+    driverBlocked: messages["workbench.diagnostics.driverBlocked"],
     guidance: {
       windows: [
         messages["workbench.tools.windowsRelease"],
@@ -217,10 +222,21 @@ for (const language of ["en", "zh"] as const) {
   }, info) => {
     const text = texts(language);
     const privateMessage = "EXPLICIT_FIXTURE_PRIVATE_CONNECTION_DETAIL";
-    await page.setViewportSize({ width: 880, height: 600 });
+    const port = "COM14";
+    await page.setViewportSize({
+      width: language === "en" ? 880 : 420,
+      height: 600,
+    });
     await seedWorkbenchFixture(page, {
       language,
       theme: language === "en" ? "light" : "dark",
+      device: {
+        deviceId: "device",
+        hostId: "workbench-gui-host",
+        systemName: port,
+        fingerprint: { transport: "serial", evidence: "unreliable" },
+        capabilities: session().capabilities,
+      },
       connectFailure: {
         code: "ACCESS_DENIED",
         message: privateMessage,
@@ -228,62 +244,79 @@ for (const language of ["en", "zh"] as const) {
       },
     });
     await page.goto("./#/");
-    await page.getByRole("button", { name: text.open, exact: true }).click();
+    const open = page.getByRole("button", {
+      name: text.open.replace("Virtual serial", port),
+      exact: true,
+    });
+    const before = await open.boundingBox();
+    await open.click();
     await expect
       .poll(() => page.evaluate(() => window.workbenchFixture.connectCalls))
       .toEqual(["device"]);
     const baseline = await deviceQueries(page);
-    const { menu, dialog } = await openDiagnostics(page, text);
+    const failureAction = page.getByRole("button", {
+      name: text.failureAction,
+      exact: true,
+    });
+    await expect(failureAction).toBeEnabled();
+    expect(await open.boundingBox()).toEqual(before);
+    await failureAction.focus();
+    await failureAction.press("Enter");
+    const dialog = page.getByRole("dialog", { name: text.tool, exact: true });
+    await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(text.cause);
-    await expect(dialog).toContainText(
-      language === "en"
-        ? "the current evidence does not identify the cause"
-        : "当前证据无法确定具体原因",
-    );
+    await expect(dialog).not.toContainText(text.busy);
+    await expect(dialog).not.toContainText(text.driverBlocked);
     await expect(dialog).not.toContainText(text.noIssues);
     await expect(dialog).not.toContainText(privateMessage);
+    await expect(dialog).not.toContainText("ACCESS_DENIED");
+    await expect(
+      page
+        .locator("[data-sonner-toast]")
+        .filter({
+          hasText:
+            language === "en"
+              ? en["nativeError.accessDenied"]
+              : zhCN["nativeError.accessDenied"],
+        }),
+    ).toHaveCount(0);
     await expect(dialog.locator("summary, a")).toHaveCount(0);
     await expect(
       dialog.getByRole("button", { name: text.refresh, exact: true }),
     ).toHaveCount(0);
-    const platform = await page.evaluate(() => {
-      const ua = navigator.userAgent;
-      return /Macintosh|Mac OS X/i.test(ua)
-        ? "macos"
-        : /Windows/i.test(ua)
-          ? "windows"
-          : /Linux/i.test(ua)
-            ? "linux"
-            : "web";
-    });
     await expect(dialog.locator("ol > li")).toHaveCount(
-      text.guidance[platform].length,
+      text.guidance.windows.length,
     );
     for (const [candidate, steps] of Object.entries(text.guidance))
       for (const step of steps)
-        if (candidate === platform) await expect(dialog).toContainText(step);
+        if (candidate === "windows") await expect(dialog).toContainText(step);
         else await expect(dialog).not.toContainText(step);
     const details = dialog.getByRole("button", {
       name: text.details,
       exact: true,
     });
     await details.focus();
+    const dialogBounds = await dialog.boundingBox();
     await details.press("Enter");
     const code = page.getByRole("textbox", { name: text.details, exact: true });
     await expect(code).toHaveValue("ACCESS_DENIED");
     await expect(code).toHaveAttribute("readonly", "");
+    expect(await dialog.boundingBox()).toEqual(dialogBounds);
     await code.press("Escape");
     await expect(code).toHaveCount(0);
     await expect(details).toBeFocused();
     await expect(dialog).toBeVisible();
     expect(await deviceQueries(page)).toEqual(baseline);
     await recordLayoutAndAccessibility(page, dialog, info);
+    await dialog
+      .getByRole("button", { name: text.retryOpen, exact: true })
+      .click();
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.connectCalls))
+      .toEqual(["device", "device"]);
     await dialog.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await expect(menu).toBeFocused();
-    expect(
-      await page.evaluate(() => window.workbenchFixture.connectCalls),
-    ).toEqual(["device"]);
+    await expect(failureAction).toBeFocused();
     await refreshFromDevicePicker(page, text.chooseDevice);
   });
 }
