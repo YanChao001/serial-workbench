@@ -720,15 +720,12 @@ export function StreamView({
     setFreeze(null);
     setReviewed(null);
   }, []);
-  const previousFixedPage = useRef(fixedPageKey);
-  useLayoutEffect(() => {
-    const wasFixed = previousFixedPage.current !== undefined;
-    previousFixedPage.current = fixedPageKey;
-    if (fixedPageKey === undefined && !wasFixed) return;
-    resume();
-    if (fixedPageKey !== undefined && viewport.current)
-      viewport.current.scrollTop = 0;
-  }, [fixedPageKey, resume]);
+  const fixedPageHasRows = fixedPage && items.length > 0;
+  const fixedPageScroll = useRef<{
+    key: number | undefined;
+    hasRows: boolean;
+    top: number;
+  }>({ key: undefined, hasRows: false, top: 0 });
   const projected = useMemo(() => projectStreamItems(displayed), [displayed]);
   const detectEncoding = encoding === null || encodingMenuOpen;
   const mappedSource = freeze?.source ?? rawItems;
@@ -1350,6 +1347,39 @@ export function StreamView({
     body: content,
     findRow: findVisibleRow,
   });
+  const restoreFixedPagePosition = useEffectEvent(
+    (log: HTMLDivElement, top: number) => {
+      log.scrollTop = top;
+      rowWindow.sync(log);
+    },
+  );
+  useLayoutEffect(() => {
+    const previous = fixedPageScroll.current;
+    const log = viewport.current;
+    if (previous.key !== fixedPageKey) {
+      fixedPageScroll.current = {
+        key: fixedPageKey,
+        hasRows: fixedPageHasRows,
+        top: 0,
+      };
+      resume();
+      if (fixedPageKey !== undefined && log) log.scrollTop = 0;
+      return;
+    }
+    const restore = fixedPageHasRows && !previous.hasRows;
+    previous.hasRows = fixedPageHasRows;
+    const body = content.current;
+    const top = previous.top;
+    if (!restore || !log || !body || top === 0) return;
+    // Wait for the authorized rows to set the scroll range before restoring it.
+    const observer = new ResizeObserver(() => {
+      observer.disconnect();
+      if (fixedPageScroll.current === previous && previous.hasRows)
+        restoreFixedPagePosition(log, top);
+    });
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [fixedPageHasRows, fixedPageKey, resume]);
   const rowIndexForItem = (itemIndex: number) =>
     visibleRows.findIndex((row) => row.itemIndexes.includes(itemIndex));
   const mountedRowAt = (index: number) =>
@@ -2578,6 +2608,8 @@ export function StreamView({
             }}
             onScroll={(event) => {
               const element = event.currentTarget;
+              if (fixedPageHasRows)
+                fixedPageScroll.current.top = element.scrollTop;
               rowWindow.sync(element);
               const upward =
                 scrollIntent.current !== null &&
