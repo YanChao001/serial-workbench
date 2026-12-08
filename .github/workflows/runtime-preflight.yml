@@ -256,6 +256,8 @@ jobs:
             artifacts/runtime-preflight/**/suite.json
             artifacts/runtime-preflight/session-tx.log
             artifacts/runtime-preflight/virtual-pair*.log
+            artifacts/runtime-preflight/tty0tty-discovery.log
+            artifacts/runtime-preflight/tty0tty-discovery.log
             artifacts/runtime-preflight/**/failure.json
             artifacts/runtime-preflight/**/receipt.json
             artifacts/runtime-preflight/**/command.stdout
