@@ -15,6 +15,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -73,7 +74,7 @@ import {
   ReplaySearchTool,
   type ReplaySearchOptions,
 } from "./replay-search-tool";
-import { useToolActionAvailability } from "./use-tool-action-availability";
+import { useToolActionObservation } from "./use-tool-action-availability";
 import type { ChartSourceSelection } from "./stream-chart-selection";
 import { WorkbenchNotice, operationFailureEventKey } from "./workbench-notice";
 import { workbenchStatus } from "./stream-presentation";
@@ -160,6 +161,10 @@ export function ReplayPanel({
 }: ReplayPanelProps) {
   const [playbackPage, setPage] = useState<ReplayReadResult>();
   const [archivePage, setArchivePage] = useState<ArchivePage>();
+  const [archiveRecovery, setArchiveRecovery] = useState<{
+    range: ReplayArchiveRange;
+    reading: boolean;
+  }>();
   const [searchLocation, setSearchLocation] = useState<{
     page: ReplayReadResult;
     hit: ReplaySearchHit;
@@ -186,6 +191,9 @@ export function ReplayPanel({
     controller: AbortController;
     scope: "archive" | "playback";
   } | null>(null);
+  const sourceAccess =
+    remoteAccess ?? archiveAccess ?? (playbackSupported ? search : undefined);
+  const sourceHostId = sourceAccess?.hostId ?? learning?.target.hostId;
   const closePageDetails = useCallback(() => {
     setExpanded({});
     setChartLink(undefined);
@@ -193,11 +201,16 @@ export function ReplayPanel({
     setDetailsOpen(false);
     setSearchLocation(undefined);
   }, []);
+  const hasRemoteAccess = remoteAccess !== undefined;
   const clearArchive = useCallback(
-    (includePlayback = false) => {
+    (reason: "archive" | "source" | "recheck" = "archive") => {
       if (
         pending.current &&
-        (pending.current.scope === "archive" || includePlayback)
+        (reason === "source" ||
+          (reason === "archive" && pending.current.scope === "archive") ||
+          (reason === "recheck" &&
+            hasRemoteAccess &&
+            pending.current.scope === "playback"))
       ) {
         pending.current.controller.abort();
         pending.current = null;
@@ -206,16 +219,17 @@ export function ReplayPanel({
       const focused = seekInput.current?.ownerDocument.activeElement;
       if (focused?.hasAttribute("data-archive-page-action"))
         (browseTrigger.current ?? seekInput.current)?.focus();
-      setPage(undefined);
+      if (reason !== "recheck" || hasRemoteAccess) setPage(undefined);
       setArchivePage(undefined);
       closePageDetails();
     },
-    [closePageDetails],
+    [closePageDetails, hasRemoteAccess],
   );
   useEffect(() => {
     setBusy(false);
     setPage(undefined);
     setArchivePage(undefined);
+    setArchiveRecovery(undefined);
     closePageDetails();
     setSeek("");
     setBreakpointDraft(undefined);
@@ -230,6 +244,7 @@ export function ReplayPanel({
     control,
     session.sessionId,
     session.sessionEpoch,
+    sourceHostId,
     closePageDetails,
   ]);
   async function act(
@@ -255,7 +270,7 @@ export function ReplayPanel({
           (scope === "archive" || remoteAccess) &&
           replaySourceUnavailable(code)
         )
-          clearArchive(Boolean(remoteAccess));
+          clearArchive(remoteAccess ? "source" : "archive");
         setError({
           code,
           eventKey:
@@ -272,9 +287,6 @@ export function ReplayPanel({
     sessionId: session.sessionId,
     sessionEpoch: session.sessionEpoch,
   };
-  const sourceAccess =
-    remoteAccess ?? archiveAccess ?? (playbackSupported ? search : undefined);
-  const sourceHostId = sourceAccess?.hostId ?? learning?.target.hostId;
   const sourceChecks = useMemo<HostActionCheckInput[]>(
     () =>
       sourceHostId && !disabled
@@ -299,10 +311,18 @@ export function ReplayPanel({
         : [],
     [sourceHostId, disabled, session.sessionId, session.sessionEpoch],
   );
-  const canReadSource = useToolActionAvailability(
+  const sourceCheck = useToolActionObservation(
     sourceChecks,
     sourceAccess?.watchActions ?? learning?.watchActions,
   )(sourceChecks[0]);
+  const canReadSource =
+    sourceCheck?.result?.allowed === true && sourceCheck.error === null;
+  const sourceCheckPending =
+    !disabled &&
+    !!archiveAccess &&
+    (!sourceCheck ||
+      (sourceCheck.result === null && sourceCheck.error === null));
+  const archiveRenewing = sourceCheckPending && sourceCheck?.renewing === true;
   const sourceAllowed = !remoteAccess || canReadSource;
   const archiveAllowed = !!archiveAccess && canReadSource;
   const activeArchive = archiveAllowed ? archivePage : undefined;
@@ -329,17 +349,62 @@ export function ReplayPanel({
     ],
   );
   const page = sourceAllowed
-    ? (activeArchive?.result ?? (archivePage ? undefined : playbackPage))
+    ? (activeArchive?.result ??
+      (archivePage || archiveRecovery ? undefined : playbackPage))
     : undefined;
   latestPage.current = page;
+  const restoreArchive = useEffectEvent((range: ReplayArchiveRange) => {
+    const reading = { range, reading: true };
+    setArchiveRecovery(reading);
+    void browsePage(range).then((completed) => {
+      if (!completed) {
+        setArchiveRecovery((current) =>
+          current === reading ? undefined : current,
+        );
+      }
+    });
+  });
   useEffect(() => {
-    if (!sourceAllowed) clearArchive(true);
-    else if (
-      !archiveAllowed &&
-      (archivePage || pending.current?.scope === "archive")
-    )
-      clearArchive();
-  }, [archiveAllowed, archivePage, sourceAllowed, clearArchive]);
+    if (archiveRenewing) return;
+    if (sourceCheckPending) {
+      if (archivePage && !archiveRecovery) {
+        setArchiveRecovery({ range: archivePage.range, reading: false });
+        clearArchive("recheck");
+      } else if (
+        !sourceAllowed &&
+        (playbackPage || pending.current?.scope === "playback")
+      ) {
+        clearArchive("recheck");
+      }
+      return;
+    }
+    if (!archiveAllowed) {
+      setArchiveRecovery(undefined);
+      if (
+        !sourceAllowed ||
+        archivePage ||
+        archiveRecovery ||
+        pending.current?.scope === "archive"
+      )
+        clearArchive(sourceAllowed ? "archive" : "source");
+      return;
+    }
+    if (archiveRecovery) {
+      if (archivePage) setArchiveRecovery(undefined);
+      else if (!archiveRecovery.reading && !busy)
+        restoreArchive(archiveRecovery.range);
+    }
+  }, [
+    archiveAllowed,
+    archiveRenewing,
+    archivePage,
+    archiveRecovery,
+    busy,
+    playbackPage,
+    sourceAllowed,
+    sourceCheckPending,
+    clearArchive,
+  ]);
 
   const records = useMemo(
     () =>
@@ -353,6 +418,8 @@ export function ReplayPanel({
     [expanded, page],
   );
   const archiveMode = !!activeArchive;
+  const archiveNavigation =
+    archivePage !== undefined || archiveRecovery !== undefined;
   const items = useMemo(
     () => captureRecordItems(records, archiveMode),
     [records, archiveMode],
@@ -411,7 +478,8 @@ export function ReplayPanel({
     !redacted && canReadSource && (playbackSupported || !!activeArchive);
   if (!searchAllowed && searchLocation) setSearchLocation(undefined);
   const playback = page?.playback;
-  const availableControls = !disabled && !busy && sourceAllowed;
+  const availableControls =
+    !disabled && !busy && sourceAllowed && !archiveRecovery;
   const canGoBack =
     availableControls && !!activeArchive && activeArchive.first > 1n;
   const canGoForward =
@@ -496,7 +564,7 @@ export function ReplayPanel({
     }, "archive");
 
   function handleSeek() {
-    if (!availableControls || !validSeek || (archivePage && !archiveMode))
+    if (!availableControls || !validSeek || (archiveNavigation && !archiveMode))
       return;
     const record = seekOrdinal.toString();
     if (activeArchive) void browsePage({ kind: "from", record });
@@ -641,8 +709,8 @@ export function ReplayPanel({
           <WorkbenchIconButton
             ref={browseTrigger}
             label={labels.browseReplay}
-            aria-pressed={archiveMode}
-            variant={archiveMode ? "secondary" : "ghost"}
+            aria-pressed={archiveNavigation}
+            variant={archiveNavigation ? "secondary" : "ghost"}
             aria-disabled={!archiveAllowed || !availableControls}
             onClick={() => {
               if (!archiveAllowed || !availableControls) return;
@@ -657,14 +725,14 @@ export function ReplayPanel({
             <List aria-hidden="true" />
           </WorkbenchIconButton>
         )}
-        {archivePage ? (
+        {archiveNavigation ? (
           <>
             <WorkbenchIconButton
               data-archive-page-action
               label={labels.previousReplayPage}
               aria-disabled={!canGoBack}
               onClick={() => {
-                if (canGoBack)
+                if (canGoBack && archivePage)
                   void browsePage({
                     kind: "before",
                     record: archivePage.first.toString(),
@@ -678,7 +746,7 @@ export function ReplayPanel({
               label={labels.nextReplayPage}
               aria-disabled={!canGoForward}
               onClick={() => {
-                if (canGoForward)
+                if (canGoForward && archivePage)
                   void browsePage({
                     kind: "from",
                     record: archivePage.result.nextRecord,
