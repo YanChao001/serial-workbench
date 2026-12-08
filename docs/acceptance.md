@@ -1916,6 +1916,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 设置 `SWB_MILLION_ROWS_RENDER_TRACE=1` 在滚动阶段保存 `replay-render-trace.json.gz`，包含 Chromium 的布局调用栈和主线程 CPU 采样。以 `swb-replay-scroll-start` 和 `swb-replay-scroll-end` 对齐同一渲染线程。断言失败时仍尝试保存追踪。正式帧时对照关闭此项。
 
+设置 `SWB_MILLION_ROWS_TRACE_REPLAY_TRAFFIC=1` 时，测试日志额外按通道、帧类型与活动动作汇总滚动期间的帧数和 UTF-8 字节数。`Replay traffic` 仅保留汇总，不记录帧正文。
+
 比较 Host 候选时，在预生成模式下为各轮指定相同的 `SWB_MILLION_ROWS_ARCHIVE_DIR` 和不同的收据目录。首次运行在该目录创建录制及生成摘要，之后用同一份录制注册只读回放。每轮重新打开核验归档、运行浏览器和 Raw 搜索、封存并行录制及独立读回。改变记录数时另选测试归档目录。
 
 设置 `SWB_MILLION_ROWS_PREPARE_ARCHIVE=1` 可单独复验百万条归档回放、搜索、滚动与并行实录。先用原生写入器封存 0.5 归档，再经实际 Host 登记并配对 Chromium。并行录制从独立的实时设备会话接收后续编号，字节偏移从零开始。两份录制都执行独立读回。收据用 `archiveMode` 标记数据来源，预生成耗时记入 `archivePreparationMs`。实时采集、留存和连续建档用默认流程验证。`SWB_MILLION_ROWS_ASSETS` 可指向同一候选已构建的界面资源目录。
@@ -1997,6 +1999,16 @@ Windows x64 候选 `ceb9fa04` 用同一份 4,096 条固定归档复验失败后�
 `4b58eaf9` 仅在完整校验器中按类型合并可识别的递归 JSON 分支，继续使用 Rust 安全整数范围并校验每一层数组和对象。Rust schema、契约向量及独立签名视图验证器字节一致。1,089 项 Rust 向量、245 个递归输入与相应的 245 个状态增量帧均与基线等价。1,224 项契约与 Host 读取回归通过。约 19 KB 的完整状态帧每轮校验 1,000 次，基线 330.1–356.6 ms，候选 157.9–163.3 ms。等价收据位于 `.cache/replay-compact-validator-20261209-013508/validator-equivalence.json`，SHA-256 为 `2483048207f69fceccc65ce1ecd9087f2d64f669a3391baad8f46f3d2dfa46e5`。
 
 Windows 用同一 Host、4,096 条固定档案和两份 Web 包复验。候选常速通过，滚动 P95 为 68.2 ms，独立读回 4,096 条原归档和 384 条并行录制。四倍降速按基线、候选、候选、基线顺序执行，四轮均未通过滚动可见性断言，均独立验证了 4,096 条已封存归档。最大动画回调间隔依次为 800.0、816.7、849.9、833.2 ms。单独同类 Chromium 剖面中，完整帧校验累计采样由 774.5 ms 降至 483.5 ms，对应窗口分别观测到 448 和 510 次 WebSocket 消息处理。两组诊断均与另一进程的百万条实录重叠。交叉收据与剖面分别保存为上述目录的 `browser-cross-over.json` 与 `profile-wire-validation-comparison.json`，SHA-256 为 `bcae1b6b663a676a54ba0e5124a8b3a06d6bf47a47cbf11d37aa71a2aec8d9c8` 和 `9b3c3acfb90478823ba5810f2acf8ee027858d3893e1dc028b0d73ddf365bb9e`。
+
+用同一 Web 包统计失败前的滚动流量。四倍降速的一轮收到 570 帧、5,450,022 字节，其中 118 份 `activity.changed` 占 4,975,935 字节。按最新活动归类的另一轮收到 182 份 `capture.status` 活动快照，占全窗口 10,871,728 字节中的 10,083,978 字节。Host 活动按全量投影发布，录制状态进度查询放大了更新。来源收据位于 `.cache/replay-activity-origin-20261209-014542/candidate-4x/frame-traffic.json`，SHA-256 为 `d5f7c3e26ea7a4a49bc6647c59990dffb0b56d5827059b8bd52c10950db2c22e`。
+
+`bddc0a6f` 将录制状态轮询纳入现有的后台观察排除列表。实际 Host 回归核对了实时水位、活动快照及游标、显式目录查询的活动更新和录制封存。回归收据位于 `.cache/replay-capture-status-quiet-20261209-014655/capture-status-regression.log`，SHA-256 为 `bf89601196319237d92137d85f3c26eca08e0a40c710c7cef7ea276ed4e493b5`。
+
+同一 Host 二进制的常规录制集成测试通过 25 项。另有 16 个需独立环境或输入的用例按默认配置忽略，其中固定归档复验另行运行。集成日志位于 `.cache/replay-capture-status-quiet-20261209-014655/capture-api-regression.log`，SHA-256 为 `9e20690e849902591ef723dd42626306a5723e9a8493cbd6c522850d2ad06bbb`。
+
+同一 Web 包和 4,096 条固定归档交叉复测。旧 Host 带 WebSocket 写入计时探针，四倍降速两轮失败，分别收到 176 份和 127 份录制轮询活动，约 9.60 MB 和 5.60 MB。新 Host 的常速及两轮降速均收到零份轮询活动，其他活动和实时 Raw 批次继续送达。常速完成全部流程并独立读回 4,096 条归档与 384 条新增记录。四倍降速一轮完成，独立读回 4,096 条归档与 896 条新增记录，按键至目标可见的 P95 为 1,264.1 ms。另一轮第 4,032 行一度进入 DOM，随后未在视口内完成断言，最后几次允许响应仍有 1,087 ms 和 1,439 ms 的尾部耗时。四倍降速仍待通过。交叉收据位于 `.cache/replay-capture-status-quiet-20261209-014655/browser-cross-over.json`，SHA-256 为 `d0cfe9587595d3c117c7c59274a76bc0cd13436b1e821228a57e2a4e197aec5f`。
+
+同一候选复用八卷、1,000,000 条封存归档。Windows 无头 Chromium 常速完成并行滚动、录制和深处搜索，按键至目标可见的 P95 为 57.8 ms，独立读回 1,000,000 条原始记录与 2,112 条新增记录。四倍降速在并行滚动时未能使第 500,099 行进入视口，失败后独立读回全部 1,000,000 条封存记录。两轮均收到零份录制轮询活动。独立实时建档与这两轮同时运行。汇总位于 `.cache/replay-capture-status-million-20261209-015217/browser-cross-over.json`，SHA-256 为 `4ccce05873b6795b1ce516e2f6c327297e218f789780bd242c0d98936c11ae93`。
 
 ### 发送历史（IO-06）
 
