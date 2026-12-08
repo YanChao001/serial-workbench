@@ -27,6 +27,7 @@ pub struct VerifiedCapture {
     pub(crate) settlements: HashSet<SettlementKey>,
     pub(crate) source_sequences: HashMap<SourceIdentity, u64>,
     pub(crate) record_digests: Vec<[u8; 32]>,
+    pub(super) search_directions: Vec<Option<Direction>>,
     pub(crate) mixed_source_clocks: bool,
     pub(crate) last_recorded_ns: Option<u64>,
     volume_identities: HashMap<u64, (String, u64)>,
@@ -77,11 +78,11 @@ impl VerifiedCapture {
             .volume_files
             .get_mut(&location.volume.get())
             .ok_or_else(changed)?;
-        let (record, observed, json) = read_record_from(file, location, self.format)?;
-        if self.record_digests.get(position) != Some(&record_digest(observed, &json)) {
+        let DecodedFrame { record, frame } = read_record_from(file, location, self.format)?;
+        if self.record_digests.get(position) != Some(&frame.digest) {
             return Err(changed());
         }
-        Ok((record, observed, json))
+        Ok((record, frame.observed, frame.json))
     }
 }
 /// Trusted synchronous observation points for deterministic copy fault injection.
@@ -179,6 +180,7 @@ fn scan_directory(
     let mut sequences: HashMap<SourceIdentity, u64> = HashMap::new();
     let mut redaction_bounds: HashMap<SourceIdentity, RedactionBounds> = HashMap::new();
     let mut record_digests = Vec::new();
+    let mut search_directions = Vec::new();
     let mut first_clock = None;
     let mut mixed_source_clocks = false;
     let mut last_recorded_ns = None;
@@ -254,14 +256,12 @@ fn scan_directory(
                 break;
             }
             let record_start = offset;
-            let decoded = decode_record(&mut reader, format);
-            let (record, observed, length, json) = match decoded {
-                Ok(r) => r,
-                Err(_) => {
-                    all = false;
-                    break;
-                }
+            let Ok(DecodedFrame { record, frame }) = decode_record(&mut reader, format) else {
+                all = false;
+                break;
             };
+            let observed = frame.observed;
+            let length = frame.length;
             if record.record_ordinal.get() != prefix + 1
                 || observed
                     .is_some_and(|value| last_recorded_ns.map_or(value != 0, |last| value < last))
@@ -372,8 +372,19 @@ fn scan_directory(
             if rebuild_index || indexed {
                 index.records.push(expected);
             }
+            if rebuild_index {
+                let direction = match &record.entry {
+                    CaptureEntry::Event(event) => match &event.payload {
+                        RawPayload::Rx(_) => Some(Direction::Rx),
+                        RawPayload::TxIntent(_) => Some(Direction::Tx),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                search_directions.push(direction);
+            }
             last_recorded_ns = observed;
-            record_digests.push(record_digest(observed, &json));
+            record_digests.push(frame.digest);
             prefix += 1;
             offset += length;
         }
@@ -483,16 +494,26 @@ fn scan_directory(
         settlements: settled,
         source_sequences: sequences,
         record_digests,
+        search_directions,
         mixed_source_clocks,
         last_recorded_ns,
         volume_identities,
         volume_files: HashMap::new(),
     })
 }
-fn decode_record(
-    file: &mut impl Read,
-    format: CaptureFormat,
-) -> HostResult<(CaptureRecord, Option<u64>, u64, Vec<u8>)> {
+pub(super) struct EncodedFrame {
+    pub(super) json: Vec<u8>,
+    pub(super) observed: Option<u64>,
+    pub(super) digest: [u8; 32],
+    length: u64,
+}
+
+pub(super) struct DecodedFrame {
+    pub(super) record: CaptureRecord,
+    pub(super) frame: EncodedFrame,
+}
+
+fn read_frame(file: &mut impl Read, format: CaptureFormat) -> HostResult<EncodedFrame> {
     let mut size = [0; 4];
     file.read_exact(&mut size).map_err(|_| corrupt())?;
     let len = u32::from_le_bytes(size) as usize;
@@ -506,22 +527,34 @@ fn decode_record(
     } else {
         None
     };
-    let mut bytes = vec![0; len];
-    file.read_exact(&mut bytes).map_err(|_| corrupt())?;
+    let mut json = vec![0; len];
+    file.read_exact(&mut json).map_err(|_| corrupt())?;
     let mut hash = [0; 32];
     file.read_exact(&mut hash).map_err(|_| corrupt())?;
-    if hash != record_digest(observed, &bytes) {
+    let digest = record_digest(observed, &json);
+    if hash != digest {
         return Err(corrupt());
     }
-    let record = serde_json::from_slice(&bytes).map_err(|_| corrupt())?;
     let time_length = if observed.is_some() { 8 } else { 0 };
-    Ok((record, observed, len as u64 + 36 + time_length, bytes))
+    Ok(EncodedFrame {
+        json,
+        observed,
+        digest,
+        length: len as u64 + 36 + time_length,
+    })
 }
-pub(crate) fn read_record_bytes(
+
+fn decode_record(file: &mut impl Read, format: CaptureFormat) -> HostResult<DecodedFrame> {
+    let frame = read_frame(file, format)?;
+    let record = serde_json::from_slice(&frame.json).map_err(|_| corrupt())?;
+    Ok(DecodedFrame { record, frame })
+}
+
+pub(super) fn read_record_bytes(
     path: &Path,
     location: &IndexEntry,
     format: CaptureFormat,
-) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
+) -> HostResult<DecodedFrame> {
     let mut file = open_read(&path.join(volume_name(location.volume.get())))?;
     read_record_from(&mut file, location, format)
 }
@@ -529,22 +562,16 @@ fn read_record_from(
     file: &mut File,
     location: &IndexEntry,
     format: CaptureFormat,
-) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
+) -> HostResult<DecodedFrame> {
     file.seek(SeekFrom::Start(location.offset.get()))
         .map_err(io_error)?;
-    read_indexed_frame(file, location, format)
-}
-
-fn read_indexed_frame(
-    file: &mut impl Read,
-    location: &IndexEntry,
-    format: CaptureFormat,
-) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
-    let (record, observed, len, json) = decode_record(file, format)?;
-    if record.record_ordinal != location.record_ordinal || len != location.length.get() {
+    let decoded = decode_record(file, format)?;
+    if decoded.record.record_ordinal != location.record_ordinal
+        || decoded.frame.length != location.length.get()
+    {
         return Err(corrupt());
     }
-    Ok((record, observed, json))
+    Ok(decoded)
 }
 
 /// Holds one volume handle at a time and verifies each touched path before publishing the page.
@@ -564,10 +591,7 @@ impl<'a> SearchVolumeReader<'a> {
         }
     }
 
-    pub(super) fn read(
-        &mut self,
-        location: &IndexEntry,
-    ) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
+    pub(super) fn read(&mut self, location: &IndexEntry) -> HostResult<EncodedFrame> {
         if self
             .current
             .as_ref()
@@ -589,9 +613,12 @@ impl<'a> SearchVolumeReader<'a> {
             file.seek(SeekFrom::Start(location.offset.get()))
                 .map_err(io_error)?;
         }
-        let result = read_indexed_frame(file, location, self.format)?;
-        *next = location.offset.get() + location.length.get();
-        Ok(result)
+        let frame = read_frame(file, self.format)?;
+        if frame.length != location.length.get() {
+            return Err(corrupt());
+        }
+        *next = location.offset.get() + frame.length;
+        Ok(frame)
     }
 
     pub(super) fn verify(self) -> HostResult<()> {

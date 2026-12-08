@@ -1,7 +1,9 @@
 use super::ReplayArchive;
 use crate::capture::{format::*, verify::SearchVolumeReader};
 use base64::Engine as _;
+use serde::Deserialize;
 use serial_workbench_core::*;
+use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Weak};
 
@@ -10,6 +12,44 @@ const MAX_PAGE_RECORDS: usize = 4096;
 const MAX_PAGE_DISK_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_PAGE_HITS: usize = 64;
 const MAX_STREAM_DIRECTIONS: usize = 32;
+
+// The verified index supplies the record kind after the frame digest matches. Typed data
+// records can then skip the adjacent enum tags and fields unrelated to byte matching.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchRecord<'a> {
+    record_ordinal: U64,
+    #[serde(borrow)]
+    entry: SearchEntry<'a>,
+}
+
+#[derive(Deserialize)]
+struct SearchEntry<'a> {
+    #[serde(borrow)]
+    value: SearchEvent<'a>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchEvent<'a> {
+    host_id: Id,
+    instance_epoch: U64,
+    session_id: Id,
+    session_epoch: U64,
+    configuration_revision: U64,
+    #[serde(borrow)]
+    payload: SearchBytes<'a>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchBytes<'a> {
+    #[serde(borrow)]
+    bytes_base64: Cow<'a, str>,
+    byte_start: U64,
+    byte_end: U64,
+    message: Option<MessageFragment>,
+}
 
 /// A cursor over one verified replay. It does not hold payloads or alter playback.
 #[derive(Clone)]
@@ -164,10 +204,14 @@ impl ReplayArchive {
                 break;
             }
             check()?;
-            let (record, observed, bytes) = volumes.read(location)?;
-            self.ensure_record_digest(pending.record, observed, &bytes)?;
+            let frame = volumes.read(location)?;
+            self.ensure_record_digest(pending.record, &frame.digest)?;
+            let direction = *self
+                .search_directions
+                .get(pending.record)
+                .ok_or_else(corrupt)?;
             disk_bytes += location.length.get();
-            pending.scan_record(&record, &mut hits)?;
+            pending.scan_record(&frame.json, location.record_ordinal, direction, &mut hits)?;
             if hits.len() == MAX_PAGE_HITS {
                 break;
             }
@@ -204,59 +248,31 @@ impl ReplaySearch {
 
     fn scan_record(
         &mut self,
-        record: &CaptureRecord,
+        json: &[u8],
+        ordinal: U64,
+        direction: Option<Direction>,
         hits: &mut Vec<ReplaySearchHit>,
     ) -> HostResult<()> {
-        let event = match &record.entry {
-            CaptureEntry::Event(event) => event,
-            CaptureEntry::Redacted(_) => return Err(corrupt()),
-            CaptureEntry::ReaderGap(_) => {
-                self.reset_source(SourceIdentity::entry(&record.entry), None);
-                self.advance_record();
-                return Ok(());
-            }
-            CaptureEntry::TxSettlement(_) => {
-                self.advance_record();
-                return Ok(());
-            }
-        };
-        let (direction, encoded, start, end, message) = match &event.payload {
-            RawPayload::Rx(rx) => (
-                Direction::Rx,
-                &rx.bytes_base64,
-                rx.byte_start,
-                rx.byte_end,
-                rx.message.as_ref(),
-            ),
-            RawPayload::TxIntent(tx) => (
-                Direction::Tx,
-                &tx.bytes_base64,
-                tx.byte_start,
-                tx.byte_end,
-                None,
-            ),
-            payload => {
-                match payload {
-                    RawPayload::Gap(gap) => self.reset_source(
-                        SourceIdentity::entry(&record.entry),
-                        gap.direction
-                            .or(gap.missing_byte_range.as_ref().map(|range| range.direction)),
-                    ),
-                    RawPayload::ConfigurationBoundary(_) | RawPayload::Lifecycle(_) => {
-                        self.reset_source(SourceIdentity::entry(&record.entry), None);
-                    }
-                    _ => {}
-                }
-                self.advance_record();
-                return Ok(());
-            }
+        let Some(direction) = direction else {
+            return self.scan_non_data_record(json, ordinal);
         };
         if self.direction.is_some_and(|wanted| wanted != direction) {
             self.advance_record();
             return Ok(());
         }
+        let record: SearchRecord<'_> = serde_json::from_slice(json).map_err(|_| corrupt())?;
+        if record.record_ordinal != ordinal {
+            return Err(corrupt());
+        }
+        let event = record.entry.value;
+        let SearchBytes {
+            bytes_base64,
+            byte_start: start,
+            byte_end: end,
+            message,
+        } = event.payload;
         let bytes = base64::engine::general_purpose::STANDARD
-            .decode(encoded.as_str())
+            .decode(bytes_base64.as_bytes())
             .map_err(|_| corrupt())?;
         if end.get().checked_sub(start.get()) != Some(bytes.len() as u64) {
             return Err(corrupt());
@@ -271,7 +287,7 @@ impl ReplaySearch {
                     return Err(corrupt());
                 }
                 Ok(MessageIdentity {
-                    id: fragment.message_id.clone(),
+                    id: fragment.message_id,
                     byte_origin: start.get().checked_sub(offset).ok_or_else(corrupt)?,
                     length: fragment.message_length,
                 })
@@ -279,7 +295,12 @@ impl ReplaySearch {
             .transpose()?;
         let limit = self.streams.len() == MAX_STREAM_DIRECTIONS;
         let key = (
-            SourceIdentity::entry(&record.entry),
+            SourceIdentity {
+                host_id: event.host_id,
+                instance_epoch: event.instance_epoch,
+                session_id: event.session_id,
+                session_epoch: event.session_epoch,
+            },
             direction == Direction::Tx,
         );
         let first_byte = start.get() + self.offset as u64;
@@ -304,7 +325,7 @@ impl ReplaySearch {
         }
         for &byte in bytes.get(self.offset..).ok_or_else(corrupt)? {
             self.offset += 1;
-            if let Some(hit) = state.push(&self.needle, byte, record.record_ordinal, direction) {
+            if let Some(hit) = state.push(&self.needle, byte, ordinal, direction) {
                 hits.push(hit);
                 if hits.len() == MAX_PAGE_HITS {
                     break;
@@ -314,6 +335,34 @@ impl ReplaySearch {
         if self.offset == bytes.len() {
             self.advance_record();
         }
+        Ok(())
+    }
+
+    fn scan_non_data_record(&mut self, json: &[u8], ordinal: U64) -> HostResult<()> {
+        let record: CaptureRecord = serde_json::from_slice(json).map_err(|_| corrupt())?;
+        if record.record_ordinal != ordinal {
+            return Err(corrupt());
+        }
+        match &record.entry {
+            CaptureEntry::Event(event) => match &event.payload {
+                RawPayload::Gap(gap) => self.reset_source(
+                    SourceIdentity::entry(&record.entry),
+                    gap.direction
+                        .or(gap.missing_byte_range.as_ref().map(|range| range.direction)),
+                ),
+                RawPayload::ConfigurationBoundary(_) | RawPayload::Lifecycle(_) => {
+                    self.reset_source(SourceIdentity::entry(&record.entry), None);
+                }
+                RawPayload::Rx(_) | RawPayload::TxIntent(_) => return Err(corrupt()),
+                _ => {}
+            },
+            CaptureEntry::ReaderGap(_) => {
+                self.reset_source(SourceIdentity::entry(&record.entry), None)
+            }
+            CaptureEntry::TxSettlement(_) => {}
+            CaptureEntry::Redacted(_) => return Err(corrupt()),
+        }
+        self.advance_record();
         Ok(())
     }
 }
