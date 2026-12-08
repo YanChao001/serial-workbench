@@ -176,6 +176,37 @@ function atStreamEnd(element: HTMLElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 }
 
+const RECEIVE_TEXT_NODE_MIN = 256;
+
+function appendReceiveText(element: HTMLSpanElement, suffix: string) {
+  const last = element.lastChild;
+  let start = 0;
+  if (
+    last instanceof Text &&
+    (last.length < RECEIVE_TEXT_NODE_MIN || !last.data.endsWith("\n"))
+  ) {
+    const lineEnd = suffix.indexOf(
+      "\n",
+      Math.max(0, RECEIVE_TEXT_NODE_MIN - last.length - 1),
+    );
+    start = lineEnd < 0 ? suffix.length : lineEnd + 1;
+    last.appendData(suffix.slice(0, start));
+  }
+  if (start === suffix.length) return;
+
+  // Adjacent text nodes keep CSS line breaking and the browser selection intact.
+  // Completed nodes stay untouched when the next batch extends the last line.
+  const document = element.ownerDocument;
+  const nodes = document.createDocumentFragment();
+  while (start < suffix.length) {
+    const lineEnd = suffix.indexOf("\n", start + RECEIVE_TEXT_NODE_MIN - 1);
+    const end = lineEnd < 0 ? suffix.length : lineEnd + 1;
+    nodes.append(document.createTextNode(suffix.slice(start, end)));
+    start = end;
+  }
+  element.append(nodes);
+}
+
 const ReceiveText = memo(function ReceiveText({
   text,
   unwrapped,
@@ -184,21 +215,19 @@ const ReceiveText = memo(function ReceiveText({
   unwrapped: boolean;
 }) {
   const container = useRef<HTMLSpanElement>(null);
-  // 首次正文随 React 插入。后续只更新同一个文本节点，避免重置已有选区。
-  const [initialText] = useState(text);
+  const rendered = useRef("");
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
-    const node = element.firstChild;
-    if (!(node instanceof Text)) {
-      if (text) element.append(element.ownerDocument.createTextNode(text));
-      return;
-    }
-
-    const previous = node.data;
+    const previous = rendered.current;
     if (text === previous) return;
-    if (text.startsWith(previous)) node.appendData(text.slice(previous.length));
-    else node.data = text;
+    if (text.startsWith(previous)) {
+      appendReceiveText(element, text.slice(previous.length));
+    } else {
+      element.replaceChildren();
+      appendReceiveText(element, text);
+    }
+    rendered.current = text;
   }, [text]);
   return (
     <span
@@ -206,9 +235,7 @@ const ReceiveText = memo(function ReceiveText({
       className="workbench-payload"
       data-unwrapped={unwrapped || undefined}
       tabIndex={unwrapped ? 0 : undefined}
-    >
-      {initialText}
-    </span>
+    />
   );
 });
 
