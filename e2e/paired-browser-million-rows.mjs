@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
 import { processMemory } from "./paired-browser-process-memory.mjs";
+import { startRenderingTrace } from "./paired-browser-rendering-trace.mjs";
 
 const [output] = process.argv.slice(2);
 assert.ok(output, "Benchmark evidence directory is required");
@@ -21,8 +22,8 @@ async function receive(kind) {
   return message;
 }
 
-async function startFrameProbe(page) {
-  await page.evaluate(() => {
+async function startFrameProbe(page, captureScriptSources = false) {
+  await page.evaluate((captureScriptSources) => {
     const started = performance.now();
     const callbacks = [];
     const longFrames = [];
@@ -42,6 +43,13 @@ async function startFrameProbe(page) {
             invoker: script.invoker,
             durationMs: script.duration,
             forcedStyleAndLayoutMs: script.forcedStyleAndLayoutDuration,
+            ...(captureScriptSources
+              ? {
+                  source: script.sourceURL?.split(/[?#]/, 1)[0],
+                  sourceFunction: script.sourceFunctionName,
+                  sourcePosition: script.sourceCharPosition,
+                }
+              : {}),
           })),
         });
       }
@@ -61,12 +69,13 @@ async function startFrameProbe(page) {
       }
       delete window.finishMillionRowFrameProbe;
       return {
+        startedAtUnixMs: performance.timeOrigin + started,
         elapsedMs: performance.now() - started,
         callbacks,
         longFrames: observer ? longFrames : null,
       };
     };
-  });
+  }, captureScriptSources);
 }
 
 async function readFrameProbe(page) {
@@ -89,14 +98,87 @@ async function readFrameProbe(page) {
   };
 }
 
+async function installReplayMessageProbe(page) {
+  await page.addInitScript(() => {
+    const messages = [];
+    window.millionRowReplayMessages = messages;
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener("message", (event) => {
+          if (
+            typeof event.data !== "string" ||
+            !event.data.includes('"action_check"') ||
+            !event.data.includes('"replay.read"')
+          )
+            return;
+          const receivedAtUnixMs = Date.now();
+          const { requestId, body } = JSON.parse(event.data);
+          const check = body.reply?.result;
+          if (
+            check?.kind !== "action_check" ||
+            check.value.actionId !== "replay.read"
+          )
+            return;
+          messages.push({
+            requestId,
+            receivedAtUnixMs,
+            eventAtUnixMs: performance.timeOrigin + event.timeStamp,
+          });
+          if (messages.length > 80) messages.shift();
+        });
+      }
+    };
+  });
+}
+
+async function reportReplayRenderer(page) {
+  try {
+    const evidence = await page.evaluate(() => {
+      const frames = window.finishMillionRowFrameProbe?.();
+      return {
+        messages: window.millionRowReplayMessages,
+        frames: frames && {
+          startedAtUnixMs: frames.startedAtUnixMs,
+          elapsedMs: frames.elapsedMs,
+          callbacks: frames.callbacks,
+          longFrames: frames.longFrames?.slice(-40),
+        },
+      };
+    });
+    console.error("Replay renderer:", JSON.stringify(evidence));
+  } catch (error) {
+    console.error("Could not record renderer timing:", error);
+  }
+}
+
 const fixture = await receive("pair");
 assert.match(fixture.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.ok(Number.isSafeInteger(fixture.records) && fixture.records >= 512);
 assert.ok(["live", "prepared"].includes(fixture.archiveMode));
 assert.equal(fixture.lineBytes, 11);
 const browser = await chromium.launch({ headless: true });
+const traceReplay = process.env.SWB_MILLION_ROWS_TRACE_REPLAY === "1";
 let stage = "pairing";
 let page;
+let replayRendererActive = false;
+let finishReplayTrace;
+async function saveReplayTrace() {
+  const finish = finishReplayTrace;
+  if (!finish) return;
+  finishReplayTrace = undefined;
+  try {
+    await page.evaluate(() => performance.mark("swb-replay-scroll-end"));
+  } finally {
+    await writeFile(
+      join(output, "replay-render-trace.json.gz"),
+      await finish(),
+      {
+        flag: "wx",
+      },
+    );
+  }
+}
 let sampler;
 let sampleError;
 let samplePending;
@@ -130,15 +212,40 @@ try {
     viewport: { width: 1240, height: 760 },
     reducedMotion: "no-preference",
   });
+  if (traceReplay) await installReplayMessageProbe(page);
   const replayWire = [];
   const replayRequests = new Map();
   const noteReplayWire = (event) => {
     replayWire.push({ ms: Math.round(performance.now() - started), ...event });
     if (replayWire.length > 80) replayWire.shift();
   };
+  let measuringReplayScroll = false;
+  let replayWireReported = false;
+  const replayTraffic =
+    process.env.SWB_MILLION_ROWS_TRACE_REPLAY_TRAFFIC === "1"
+      ? new Map()
+      : undefined;
+  let trafficStarted;
+  const reportReplayWire = () => {
+    replayWireReported = true;
+    console.error("Replay wire:", JSON.stringify(replayWire));
+    if (trafficStarted !== undefined) {
+      console.error(
+        "Replay traffic:",
+        JSON.stringify({
+          durationMs: performance.now() - trafficStarted,
+          groups: Object.fromEntries(replayTraffic),
+        }),
+      );
+    }
+  };
   page.once("close", () => {
-    if (stage === "scroll and locate while Host records")
-      console.error("Replay wire:", JSON.stringify(replayWire));
+    if (
+      !replayWireReported &&
+      (traceReplay || measuringReplayScroll || trafficStarted !== undefined)
+    ) {
+      reportReplayWire();
+    }
   });
   page.on("websocket", (socket) => {
     let socketChannel;
@@ -154,10 +261,14 @@ try {
         ) {
           const request = query.actionId === "action.check" ? "check" : "read";
           socketChannel = channel;
-          replayRequests.set(requestId, { request, began: performance.now() });
+          const began = performance.now();
+          const sentAtUnixMs =
+            traceReplay && request === "check" ? Date.now() : undefined;
+          replayRequests.set(requestId, { request, began, sentAtUnixMs });
           noteReplayWire({
             request,
             channel,
+            ...(traceReplay ? { requestId, sentAtUnixMs } : {}),
             archive: query.params.archive?.kind,
             record: query.params.archive?.record,
           });
@@ -176,18 +287,44 @@ try {
       }
     });
     socket.on("framereceived", ({ payload }) => {
-      if (
-        typeof payload === "string" &&
-        (payload.includes('"control"') || payload.includes('"replay_read"'))
-      ) {
-        const { body, requestId, channel } = JSON.parse(payload);
+      if (typeof payload !== "string") return;
+      const observeReplay =
+        payload.includes('"control"') || payload.includes('"replay_read"');
+      const observeSearch =
+        searchTiming && payload.includes('"kind":"replay_search"');
+      if (!observeReplay && !observeSearch && trafficStarted === undefined)
+        return;
+      const { body, requestId, channel } = JSON.parse(payload);
+      if (trafficStarted !== undefined) {
+        const detail = body.delta?.eventType ?? body.reply?.result?.kind;
+        const latestActivity =
+          detail === "activity.changed"
+            ? body.delta?.payload?.items?.at(-1)?.actionId
+            : undefined;
+        const key = [channel, body.type, detail, latestActivity]
+          .filter(Boolean)
+          .join("/");
+        const group = replayTraffic.get(key) ?? { frames: 0, bytes: 0 };
+        group.frames++;
+        group.bytes += Buffer.byteLength(payload);
+        replayTraffic.set(key, group);
+      }
+      if (observeReplay) {
         socketChannel ??= channel;
         const request = replayRequests.get(requestId);
         if (request) {
           replayRequests.delete(requestId);
+          const elapsed = Math.round(performance.now() - request.began);
           noteReplayWire({
             reply: request.request,
-            elapsed: Math.round(performance.now() - request.began),
+            ...(traceReplay ? { requestId } : {}),
+            ...(request.sentAtUnixMs !== undefined
+              ? {
+                  sentAtUnixMs: request.sentAtUnixMs,
+                  receivedAtUnixMs: Date.now(),
+                }
+              : {}),
+            elapsed,
             allowed: body.reply?.result?.value?.allowed,
             error: body.reply?.error?.code,
           });
@@ -202,13 +339,7 @@ try {
           });
         }
       }
-      if (
-        !searchTiming ||
-        typeof payload !== "string" ||
-        !payload.includes('"kind":"replay_search"')
-      )
-        return;
-      const { requestId, body } = JSON.parse(payload);
+      if (!observeSearch) return;
       const sent = searchTiming.pending.get(requestId);
       const replyPage = body.reply?.result?.value;
       if (sent === undefined || replyPage?.kind !== "page") return;
@@ -364,14 +495,30 @@ try {
     process.env.SWB_MILLION_ROWS_SCROLL_THROTTLE === "1" ? 4 : 1;
   const scrollDiagnostics =
     scrollCpuRate > 1 ? await page.context().newCDPSession(page) : undefined;
+  measuringReplayScroll = true;
   await scrollDiagnostics?.send("Emulation.setCPUThrottlingRate", {
     rate: scrollCpuRate,
   });
   await startFrameProbe(page);
   await new Promise((resolve) => setTimeout(resolve, 600));
   const idleFrames = await readFrameProbe(page);
+  if (traceReplay) {
+    await startFrameProbe(page, true);
+    replayRendererActive = true;
+  }
+  if (process.env.SWB_MILLION_ROWS_RENDER_TRACE === "1") {
+    finishReplayTrace = await startRenderingTrace(cdp, [
+      "devtools.timeline",
+      "blink.user_timing",
+      "disabled-by-default-devtools.timeline",
+      "disabled-by-default-devtools.timeline.stack",
+      "disabled-by-default-v8.cpu_profiler",
+    ]);
+    await page.evaluate(() => performance.mark("swb-replay-scroll-start"));
+  }
 
   stage = "scroll and locate while Host records";
+  if (replayTraffic) trafficStarted = performance.now();
   reply("scroll-start");
   assert.equal((await receive("continue")).stage, "scroll");
   const tailStart = fixture.records - 63;
@@ -409,6 +556,10 @@ try {
   await visible(previous.first);
   stage = "keep the view scrolling through a verified durable write";
   const firstVisible = await scrollTo("End", previous.last);
+  if (replayRendererActive) {
+    replayRendererActive = false;
+    await reportReplayRenderer(page);
+  }
   await startFrameProbe(page);
   reply("scroll-probe-ready", { firstVisible });
   let verified = false;
@@ -424,6 +575,10 @@ try {
   await proof;
   const combinedScrollFrames = await readFrameProbe(page);
   const lastVisible = await scrollTo("Home", previous.first);
+  if (finishReplayTrace) await saveReplayTrace();
+  if (traceReplay || replayTraffic) reportReplayWire();
+  trafficStarted = undefined;
+  measuringReplayScroll = false;
   await scrollDiagnostics?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await scrollDiagnostics?.detach();
   reply("scroll-done", {
@@ -583,6 +738,10 @@ try {
   reply("closed");
 } catch (error) {
   console.error(`Million-row browser failed during ${stage}`);
+  await saveReplayTrace().catch((error) => {
+    console.error("Could not save replay rendering trace:", error);
+  });
+  if (replayRendererActive) await reportReplayRenderer(page);
   if (page && stage !== "pairing") {
     const titles = await page
       .getByRole("dialog")

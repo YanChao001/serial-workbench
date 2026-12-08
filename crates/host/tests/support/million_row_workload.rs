@@ -1,14 +1,16 @@
 use super::*;
 use crate::replay_search_host::recording;
+use serial_workbench_host::ipc::{ConnectionContext, HandlerFuture};
 use std::{
     io::Write,
     path::{Path, PathBuf},
+    pin::Pin,
     process::Stdio,
     sync::{
         Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::Instant,
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -113,6 +115,40 @@ struct BenchmarkArchive {
     file_ref: ObjectRef,
     sealed: CaptureStatusResult,
     preparation_ms: Option<u64>,
+}
+
+struct CaptureReadback {
+    name: &'static str,
+    path: PathBuf,
+    first_line: u64,
+    last_line: u64,
+    first_byte: u64,
+}
+
+impl CaptureReadback {
+    async fn verify(self, output: &Path) {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let status = timeout(
+            PHASE_TIMEOUT,
+            tokio::process::Command::new("node")
+                .arg(repository.join("scripts/test-million-row-readback.mjs"))
+                .arg(self.path)
+                .arg(self.first_line.to_string())
+                .arg(self.last_line.to_string())
+                .arg(output.join(format!("{}-readback.json", self.name)))
+                .arg(self.first_byte.to_string())
+                .kill_on_drop(true)
+                .status(),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("Independent readback {} timed out", self.name))
+        .unwrap_or_else(|error| panic!("Independent readback {}: {error}", self.name));
+        assert!(
+            status.success(),
+            "Independent readback {}: {status}",
+            self.name
+        );
+    }
 }
 
 async fn prepare_archive(host: &Fixture, records: u64) -> BenchmarkArchive {
@@ -498,6 +534,57 @@ pub(super) async fn metrics(host: &Fixture) -> HostMetrics {
     metrics
 }
 
+struct ReplayCheckTiming(Host);
+
+impl RequestHandler for ReplayCheckTiming {
+    fn handle(&self, context: ConnectionContext, request: RpcRequest) -> HandlerFuture {
+        let request_id = match &request {
+            RpcRequest::Query(query)
+                if query.action_id.as_str() == "action.check"
+                    && matches!(query.params.get("actionId"), Some(JsonValue::String(action)) if action == "replay.read") =>
+            {
+                query.request_id.clone()
+            }
+            _ => return RequestHandler::handle(&self.0, context, request),
+        };
+        let wall_ms = || {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("Expected a system clock after the Unix epoch")
+                .as_millis() as u64
+        };
+        let started_at = wall_ms();
+        let started = Instant::now();
+        let reply = RequestHandler::handle(&self.0, context, request);
+        Box::pin(async move {
+            let result = reply.await;
+            let handler_us = started.elapsed().as_micros() as u64;
+            eprintln!(
+                "Replay Host: {}",
+                json!({
+                    "requestId": request_id,
+                    "handlerUs": handler_us,
+                    "startedAtUnixMs": started_at,
+                    "finishedAtUnixMs": wall_ms(),
+                }),
+            );
+            result
+        })
+    }
+
+    fn disconnected(&self, context: &ConnectionContext) {
+        RequestHandler::disconnected(&self.0, context);
+    }
+
+    fn stop_requested(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        RequestHandler::stop_requested(&self.0)
+    }
+
+    fn shutdown(&self) -> Pin<Box<dyn Future<Output = HostResult<()>> + Send>> {
+        RequestHandler::shutdown(&self.0)
+    }
+}
+
 #[tokio::test]
 #[ignore = "Requires built web assets, headless Chromium and SWB_MILLION_ROWS_OUTPUT"]
 async fn paired_browser_million_rows_search_scroll_and_record_together() {
@@ -527,18 +614,47 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
     });
     let opener = support::scripted_opener(probe, clock);
     let host_clock = Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap());
-    let host = Fixture::with_device(false, None, Some((opener, host_clock))).await;
+    let host = Fixture::with_device_handler(false, None, Some((opener, host_clock)), |host| {
+        if std::env::var("SWB_MILLION_ROWS_TRACE_REPLAY").as_deref() == Ok("1") {
+            Arc::new(ReplayCheckTiming(host))
+        } else {
+            Arc::new(host)
+        }
+    })
+    .await;
     use futures_util::FutureExt;
-    let check = std::panic::AssertUnwindSafe(run(&host, &input, &output, records, prepared))
-        .catch_unwind()
-        .await;
+    let mut readbacks = Vec::new();
+    let mut check = std::panic::AssertUnwindSafe(run(
+        &host,
+        &input,
+        &output,
+        records,
+        prepared,
+        &mut readbacks,
+    ))
+    .catch_unwind()
+    .await;
+    // The fixture removes the capture directory on shutdown, even after a replay failure.
+    for readback in readbacks {
+        let verification = std::panic::AssertUnwindSafe(readback.verify(&output))
+            .catch_unwind()
+            .await;
+        check = check.and(verification);
+    }
     host.finish().await;
     if let Err(failure) = check {
         std::panic::resume_unwind(failure);
     }
 }
 
-async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepared: bool) {
+async fn run(
+    host: &Fixture,
+    input: &Input,
+    output: &Path,
+    records: u64,
+    prepared: bool,
+    readbacks: &mut Vec<CaptureReadback>,
+) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let assets = std::env::var_os("SWB_MILLION_ROWS_ASSETS")
         .map(PathBuf::from)
@@ -686,6 +802,13 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepare
         }
     };
     let sealed = archive.sealed;
+    readbacks.push(CaptureReadback {
+        name: "archive",
+        path: archive.path,
+        first_line: 1,
+        last_line: records,
+        first_byte: 0,
+    });
     host.auth
         .authorize(
             &host.operator,
@@ -802,6 +925,13 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepare
     resource_samples.extend(samples);
     resource_samples.push(metrics(host).await);
     let concurrent_sealed = concurrent.stop(host, last).await;
+    readbacks.push(CaptureReadback {
+        name: "concurrent",
+        path: concurrent_path,
+        first_line: records + 1,
+        last_line: last,
+        first_byte: if prepared { 0 } else { records * LINE_BYTES },
+    });
     browser.send(json!({"kind":"finish"})).await;
     browser.receive("closed", QUERY_TIMEOUT).await;
     assert!(
@@ -839,32 +969,4 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepare
         .open(output.join("host-receipt.json"))
         .unwrap();
     writeln!(file, "{}", serde_json::to_string_pretty(&evidence).unwrap()).unwrap();
-
-    for (name, capture, first, last, byte_start) in [
-        ("archive", archive.path, 1, records, 0),
-        (
-            "concurrent",
-            concurrent_path,
-            records + 1,
-            last,
-            if prepared { 0 } else { records * LINE_BYTES },
-        ),
-    ] {
-        let status = timeout(
-            PHASE_TIMEOUT,
-            tokio::process::Command::new("node")
-                .arg(repository.join("scripts/test-million-row-readback.mjs"))
-                .arg(capture)
-                .arg(first.to_string())
-                .arg(last.to_string())
-                .arg(output.join(format!("{name}-readback.json")))
-                .arg(byte_start.to_string())
-                .kill_on_drop(true)
-                .status(),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        assert!(status.success(), "Independent readback {name}: {status}");
-    }
 }

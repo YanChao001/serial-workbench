@@ -292,6 +292,76 @@ test("the generator refuses fixture schema names absent from Rust schemas", asyn
   await assert.rejects(buildArtifacts(files), /Missing/);
 });
 
+test("compact JSON preserves recursive bounds in full validators and keeps view schemas canonical", async () => {
+  const files = exportedFiles();
+  const manifest = JSON.parse(files.get("schemas.json"));
+  const safeInteger = { type: "integer", minimum: -3, maximum: 3 };
+  const json = (reference) => ({
+    anyOf: [
+      { type: "null" },
+      { type: "boolean" },
+      { $ref: "#/definitions/SafeInteger" },
+      { type: "string" },
+      { type: "array", items: { $ref: reference } },
+      { type: "object", additionalProperties: { $ref: reference } },
+    ],
+  });
+  const wrapper = (integer) => ({
+    type: "object",
+    properties: { value: { $ref: "#/definitions/JsonValue" } },
+    required: ["value"],
+    definitions: {
+      SafeInteger: integer,
+      JsonValue: json("#/definitions/JsonValue"),
+    },
+  });
+  manifest.schemas.JsonValue = {
+    ...json("#"),
+    definitions: { SafeInteger: safeInteger },
+  };
+  manifest.schemas.RpcReply = wrapper(safeInteger);
+  manifest.schemas.RawBatch = wrapper(safeInteger);
+  files.set("schemas.json", JSON.stringify(manifest));
+  files.set(
+    "fixtures.json",
+    JSON.stringify({ schemaVersion: 1, valid: [], invalid: [] }),
+  );
+
+  const readValidators = (source) =>
+    import(
+      `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
+    );
+  const artifacts = await buildArtifacts(files);
+  const full = await readValidators(artifacts.get("validators.mjs"));
+  const view = await readValidators(artifacts.get("view-validators.mjs"));
+  assert.deepEqual(JSON.parse(artifacts.get("schemas.json")), manifest);
+  assert.doesNotMatch(artifacts.get("validators.mjs"), /schema in anyOf/);
+  assert.match(artifacts.get("view-validators.mjs"), /schema in anyOf/);
+
+  for (const [value, allowed] of [
+    [{ nested: [[-3, 3, null, false, "value"]] }, true],
+    [{ nested: [4] }, false],
+    [{ nested: [-4] }, false],
+    [{ nested: [1.5] }, false],
+    [{ nested: [undefined] }, false],
+  ]) {
+    assert.equal(full.validateJsonValue(value), allowed);
+    assert.equal(full.validateRpcReply({ value }), allowed);
+    assert.equal(view.validateRawBatch({ value }), allowed);
+  }
+
+  manifest.schemas.RpcReply = wrapper({ ...safeInteger, multipleOf: 2 });
+  files.set("schemas.json", JSON.stringify(manifest));
+  const changed = await buildArtifacts(files);
+  const constrained = await readValidators(changed.get("validators.mjs"));
+  assert.equal(constrained.validateRpcReply({ value: { nested: [2] } }), true);
+  assert.equal(constrained.validateRpcReply({ value: { nested: [3] } }), false);
+  assert.equal(
+    changed.get("view-validators.mjs"),
+    artifacts.get("view-validators.mjs"),
+  );
+});
+
 async function exportFixture(directory) {
   for (const [name, source] of exportedFiles()) {
     await writeFile(join(directory, name), source);

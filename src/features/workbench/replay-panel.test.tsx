@@ -1114,6 +1114,10 @@ it("browses and restores exact archive ordinals without moving playback", async 
   expect(
     screen.queryByText("1000000–1000000 / 1000000"),
   ).not.toBeInTheDocument();
+  const terminal = screen.getByRole("log", { name: labels.terminal });
+  expect(terminal).toHaveAttribute("data-fixed-page", "true");
+  expect(terminal).toHaveAttribute("data-following", "false");
+  expect(terminal.querySelector("[data-stream-row-index]")).toBeNull();
   expect(toggle).toHaveAttribute("aria-disabled", "true");
   await act(async () => publishAccess(true));
   expect(await screen.findByText("1000000–1000000 / 1000000")).toBeVisible();

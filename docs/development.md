@@ -275,7 +275,7 @@ Rust 包、共享 profile 和默认成员读取根 [Cargo.toml](../Cargo.toml)�
 2. `src/routes.tsx` 注册路由、布局、懒加载与导航；共用操作进入 `src/commands/`，同步深链和窗口路由白名单。
 3. 局部草稿由组件拥有，偏好复用 Provider/同步器；未保存工作登记 `useUnsavedWork`，文案补齐中英词典。
 4. 业务能力进入 Host 服务与目录，系统交互进入 Native 服务；命令处理边界适配，手写前端经 `src/lib/tauri.ts`。
-5. Host wire DTO 改变后依次运行 `pnpm contracts:generate`、`pnpm contracts:check`，提交 `packages/contracts/src/generated/`。Rust 同源导出类型、draft-07 schema、目录、默认值及正负 fixture，客户端校验未知输入。生成器在单一 Ajv root 中复用完全相同的定义以缩减浏览器代码，冲突及依赖保留原命名空间；出现独立 URI/anchor 时回退原编译方式。此优化不改变导出的 Rust schema 或校验规则。
+5. Host wire DTO 改变后依次运行 `pnpm contracts:generate`、`pnpm contracts:check`，提交 `packages/contracts/src/generated/`。Rust 同源导出类型、draft-07 schema、目录、默认值及正负 fixture，客户端校验未知输入。生成器在单一 Ajv root 中复用完全相同的定义以缩减浏览器代码，冲突及依赖保留原命名空间；出现独立 URI/anchor 时回退原编译方式。完整校验器还将可识别的 `JsonValue` 递归分支按类型合并，沿用 Rust 安全整数边界，未匹配的定义走原编译路径。Rust schema、接受规则及独立签名视图验证器保持原状。
 6. Native 命令/DTO 在 `src-tauri/src/bindings.rs` 注册，依次运行 `pnpm bindings:generate`、`pnpm bindings:check`，提交 `src/lib/generated/`。生成任务和共用 target 的 Cargo 检查顺序执行。
 7. 按[测试范围](./testing.md#日常验证范围)验证规则及真实入口接线；删除功能同步清理所属源码、依赖、权限、专属测试和文档。
 

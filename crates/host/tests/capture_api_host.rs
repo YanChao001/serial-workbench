@@ -5,7 +5,7 @@ use serial_workbench_core::*;
 use serial_workbench_host::{
     Host,
     auth::{AuthService, AuthenticatedActor},
-    ipc::HostServer,
+    ipc::{HostServer, RequestHandler},
     storage::Store,
 };
 use sha2::Digest as _;
@@ -74,6 +74,18 @@ impl Fixture {
             Arc<dyn Clock>,
         )>,
     ) -> Self {
+        Self::with_device_handler(bundled, runtime, device, |host| Arc::new(host)).await
+    }
+
+    async fn with_device_handler(
+        bundled: bool,
+        runtime: Option<serial_workbench_host::node_runtime::VerifiedNodeRuntime>,
+        device: Option<(
+            serial_workbench_host::device::TransportOpener,
+            Arc<dyn Clock>,
+        )>,
+        handler: impl FnOnce(Host) -> Arc<dyn RequestHandler>,
+    ) -> Self {
         let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         if runtime.is_some() {
             let provision = HostServer::bind(dir.path()).await.unwrap();
@@ -120,10 +132,11 @@ impl Fixture {
         } else {
             Host::new(store.clone(), auth.clone()).await.unwrap()
         };
+        let handler = handler(host);
         let (stop, done) = oneshot::channel();
         let running = tokio::spawn(async move {
             server
-                .serve_until(Arc::new(host), async {
+                .serve_until(handler, async {
                     let _ = done.await;
                 })
                 .await
@@ -408,6 +421,22 @@ impl Fixture {
         })
         .await
         .expect("capture did not reach the expected written watermark");
+    }
+    async fn activity_snapshot(&self) -> Snapshot {
+        let RpcResult::Snapshot(snapshot) = success(
+            self.user
+                .request(RpcRequest::StateSnapshot(self.query(
+                    &self.user,
+                    "state.snapshot",
+                    self.host(),
+                    json!({"scopeId":"host.activity"}),
+                )))
+                .await
+                .unwrap(),
+        ) else {
+            panic!("expected activity snapshot");
+        };
+        snapshot
     }
     async fn stop_capture(&self, owner: &Operation, live: &ObjectRef) -> CaptureStatusResult {
         let stop = self
@@ -1982,6 +2011,48 @@ async fn capture_start_requires_explicit_independent_mode() {
         );
     }
     assert!(!f.dir.path().join("explicit-independent").exists());
+    f.finish().await;
+}
+
+#[tokio::test]
+async fn capture_status_polling_preserves_the_activity_cursor() {
+    let f = Fixture::new().await;
+    let session = f.open().await;
+    let destination = f.register("capture-status-polling").await;
+    let (owner, live) = f.start(&f.user, &session, &destination).await;
+    let sent = f
+        .action(
+            &f.user,
+            "session.tx",
+            session,
+            json!({"bytesBase64":"AQID","writeWaitMs":"1000"}),
+        )
+        .await;
+    assert_eq!(sent.state, OperationState::Succeeded, "{:?}", sent.error);
+    f.wait_written(&live, 1).await;
+    let before = f.activity_snapshot().await;
+    for _ in 0..8 {
+        f.wait_written(&live, 1).await;
+    }
+    let after = f.activity_snapshot().await;
+    assert_eq!(after.cursor, before.cursor);
+    assert_eq!(after.state, before.state);
+
+    success(
+        f.user
+            .request(RpcRequest::Query(f.query(
+                &f.user,
+                "catalog.list",
+                f.host(),
+                json!({"pageSize":"1"}),
+            )))
+            .await
+            .unwrap(),
+    );
+    assert!(f.activity_snapshot().await.cursor.position > before.cursor.position);
+    let sealed = f.stop_capture(&owner, &live).await;
+    assert_eq!(sealed.summary.state, CaptureState::Complete);
+    assert!(sealed.summary.watermarks.verified.get() > 0);
     f.finish().await;
 }
 
