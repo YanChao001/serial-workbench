@@ -11,6 +11,7 @@ const PACKAGE: &str = "swb.builtin.tcp";
 const PROVIDER: &str = "swb.builtin.tcp.transport";
 const PEER_RX: &[u8] = b"rx=1\x082\r\nok\rnext\n!";
 const PEER_TX: &[u8] = b"ZB\r\nLINE";
+const FILTERED_RX: &[u8] = b"FILTER-RX";
 const WAIT: Duration = Duration::from_secs(15);
 
 #[tokio::test]
@@ -278,8 +279,9 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
             },
         )
         .unwrap();
-    let assets = repository
-        .join("dist-web")
+    let assets = std::env::var_os("SWB_TEST_MAPPED_CAPTURE_ASSETS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repository.join("dist-web"))
         .canonicalize()
         .expect("Build browser assets");
     let tcp = bundled_tcp_device(host).await;
@@ -401,6 +403,10 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
         .expect("Browser TX did not reach peer")
         .unwrap();
     assert_eq!(wire, PEER_TX);
+    timeout(WAIT, peer.write_all(FILTERED_RX))
+        .await
+        .unwrap()
+        .unwrap();
     let status = timeout(Duration::from_secs(50), browser.wait())
         .await
         .expect("Browser receipt check timed out")
@@ -438,7 +444,7 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
             _ => {}
         }
     }
-    assert_eq!(rx, PEER_RX);
+    assert_eq!(rx, [PEER_RX, FILTERED_RX].concat());
     let [tx_event] = tx_events.as_slice() else {
         panic!("Expected a single TX event");
     };
@@ -598,7 +604,8 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
         output.join("host-receipt.json"),
         serde_json::to_vec_pretty(&json!({
             "transport":"signed TCP, independent loopback peer",
-            "rawReceive":STANDARD.encode(PEER_RX),
+            "rawReceive":STANDARD.encode(rx),
+            "receiveDuringFilter":STANDARD.encode(FILTERED_RX),
             "peerAndRawTransmit":STANDARD.encode(wire),
             "txOutcome":emitted.outcome,
             "acceptedRanges":emitted.accepted_ranges,

@@ -2624,3 +2624,11 @@ Windows x64 用无头 Chromium 156.0.8078.4 和 `c64aab1d` 的界面资源，按
 独立 Raw 读回连续的 506 个 RX 事件和 8,262,144 个字节，SHA-256 为 `2cee420f2ea20a3c1ce1e240db9b0a3afbcddf20ed4cdad124684ebc8ceaf83e`。录制正常封存，来源连续、容器完整，写入、落盘与验证水位均为 506。本轮收据在 `.cache/live-chart-benchmark/disp11-freeze-acceptance-20261208-075239/`，`host-receipt.json` 和 `browser-receipt.json` 的 SHA-256 分别为 `91400ee0f7b4c0cb0947907bbf8c459ab5561e033e9eae4f8b95e845b8075c7a` 和 `49b9137ebbd771f10bfeffb5ea2e0ec4e8beca3f876bd3a4ea3baa1fccbd7b4b`。
 
 54 项定向 Vitest 和 4 项中英文无头 Chromium 回归通过，涵盖冻结、恢复、固定状态区及在冻结期间缩小显示缓存。四目标与正式发行的复验随 T06 里程碑。 [交付 PR #280](https://github.com/YanChao001/serial-workbench/pull/280)
+
+### 查找与过滤的录制一致性（DISP-12）
+
+复用[字符重映射的真实配对用例](#字符重映射line-10)，由签名 TCP 插件连接独立回环对端，并启动原始录制。无头 Chromium 在接收区启用正则并选定 RX 方向，核对仅显示匹配及隐藏匹配。两个过滤条件生效时，从 420 CSS px 宽窗发送 8 字节，对端校验后回送 9 字节 `FILTER-RX`。接收区确认有两条待显示更新，画面中 RX 和 TX 行均已隐藏。恢复显示后，核对 HEX 原始值，切回双向后恢复 TX 行。
+
+Windows x64 使用 `5c9b71b2` 对应的界面资源。独立 Raw 查询与完整封存后的回放逐事件一致，包含两次 RX 共 26 字节及一次已接纳 TX 共 8 字节。录制来源连续，验证前缀为 4 条，包含 TX 意图。收据位于 `.cache/disp12-record-filter-isolated-20261208-080714/`，`host-receipt.json` 和 `browser-receipt.json` 的 SHA-256 分别为 `88f4b352b65725df76d38172f67c6675992935c5db3d57e5518a11044e347e72` 和 `f76928298df563ee14b46142076a3dcc9c00b64944986f0459e3e3ed2e833c39`。
+
+为保留正在运行的百万行测试，使用与 `capture_api_host.rs` 字节相同的临时 Cargo 测试入口生成独立程序。复跑可通过 `SWB_TEST_MAPPED_CAPTURE_ASSETS` 指定已构建的界面资源绝对路径，默认用 `dist-web`。59 项定向 Vitest、2 项无头 Chromium 回归与 Host 全目标 Clippy 通过。浏览器回归另覆盖跨记录正则、TX 专用过滤、隐藏匹配、非法正则及原事件定位。其余平台按阶段候选集中复验。 [交付 PR #281](https://github.com/YanChao001/serial-workbench/pull/281)
