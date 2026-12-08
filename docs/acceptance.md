@@ -959,6 +959,14 @@ Windows x64 候选 `94785ceeabde28ce3b8aa0e0f82adcca29212d86` 通过桌面命名
 
 Windows x64 实现候选 `14b04a1b6276e0e7a0323af19d2da098c2a2d6bf` 通过 67 项 Host 录制、完整性、恢复和容量测试，另有 15 项按默认配置跳过。还通过 15 项桌面文件选择授权测试、55 项前端单测及 18 项无头 Chromium 定向测试。浏览器覆盖中英、浅深、窄窗和 320 px 时的单列回退。主截图在 `.cache/log05-browser-final-results/`，附加验证在 `.cache/log05-related-results/`。Host 与主浏览器日志的 SHA-256 分别为 `8a5418d545b94643955d476efd352e033cac9034e4e9183f2d39b1caa0b34716`、`22a996e2d574aaea2c3d4ab777dfe6679ec7b9a0a572e80bc81a7f5cfbb0580b`。各适用平台的真实系统对话框、物理串口和发行继续验收。 [交付 PR #291](https://github.com/YanChao001/serial-workbench/pull/291)
 
+### 异步写盘（LOG-06）
+
+用 `cargo test --locked -p serial-workbench-host --test capture_integrity --test capture_storage_limits --test capture_recovery --test capture_api_host` 验证录制线程和独立 Raw 读者。慢写入夹具阻塞数据卷，在队列溢出前后核对读者仍按序收到事件、录制队列受限并释放额度。容量、预留空间与注入的磁盘已满错误分别验证。部分写入保留失败卷，校验仅恢复完整的已提交前缀。
+
+在磁盘同步处阻塞并注入失败。检查状态查询可报告写入 2 条、刷新 2 条、同步 1 条、独立验证 0 条，持久任务进度仍为 1 条，另一个读者仍能收到新事件。放行后检查停止回执为写盘失败，独立扫描仍只验证第一条。Windows 另外复验清单的只读与共享句柄保护。录制状态面板显示四种水位。 [Host 录制完整性](../crates/host/tests/capture_integrity.rs) · [状态面板](../src/features/workbench/capture-status.test.tsx)
+
+物理串口复用 [Windows 串口持续收发与录制](#windows-串口持续收发与录制)，保存最终四种水位并与封存回放逐事件对照。故障注入与实际文件系统耗尽各自取证。
+
 ### 原始字节日志（LOG-01）
 
 运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上，将同一资源目录下 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`，供 Cargo 编译验收用例。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。

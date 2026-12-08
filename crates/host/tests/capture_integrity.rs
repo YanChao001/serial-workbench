@@ -1246,6 +1246,13 @@ impl CaptureGate {
         self.wake.notify_all();
     }
 }
+struct ReleaseCaptureGate(std::sync::Arc<CaptureGate>);
+impl Drop for ReleaseCaptureGate {
+    fn drop(&mut self) {
+        self.0.release();
+    }
+}
+
 struct FaultVolume {
     file: std::fs::File,
     fail_sync_when_armed: bool,
@@ -1255,7 +1262,8 @@ struct FaultVolume {
 }
 impl std::io::Write for FaultVolume {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if self.armed.load(std::sync::atomic::Ordering::SeqCst)
+        if !self.fail_sync_when_armed
+            && self.armed.load(std::sync::atomic::Ordering::SeqCst)
             && let Some(gate) = &self.gate
         {
             gate.hold();
@@ -1282,6 +1290,9 @@ impl std::io::Write for FaultVolume {
 impl serial_workbench_host::capture::writer::CaptureVolume for FaultVolume {
     fn sync_all(&mut self) -> std::io::Result<()> {
         if self.fail_sync_when_armed && self.armed.load(std::sync::atomic::Ordering::SeqCst) {
+            if let Some(gate) = &self.gate {
+                gate.hold();
+            }
             return Err(std::io::Error::other("injected final sync failure"));
         }
         self.file.sync_all()
@@ -1309,26 +1320,45 @@ fn fault_opener(
 fn actual_partial_volume_write_failure_preserves_the_uncommitted_tail() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().canonicalize().unwrap().join("partial-disk");
+    let committed = entry(1);
+    let json_bytes = serde_json::to_vec(&CaptureRecord {
+        record_ordinal: 1.into(),
+        entry: committed.clone(),
+    })
+    .unwrap()
+    .len();
+    let first_frame_end = 7 + 4 + 8 + json_bytes + 32;
     let opener = fault_opener(
-        Some(19),
+        Some(first_frame_end + 12),
         None,
         std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     );
     let mut writer =
         CaptureWriter::create_with_storage(&path, vec![source()], CaptureLimits::default(), opener)
             .unwrap();
-    let result = writer.push(entry(1), 0);
+    writer.push(committed, 1_000_000_000).unwrap();
+    let volume = path.join("volume-000001.swbr");
+    let before = fs::read(&volume).unwrap();
+    assert_eq!(before.len(), first_frame_end);
+    let result = writer.push(entry(2), 1_000_000_001);
     assert_eq!(result.unwrap_err().code, "CAPTURE_IO_FAILED");
     assert_eq!(writer.summary().state, CaptureState::Failed);
-    assert_eq!(writer.summary().watermarks.written, U64::from(0));
     assert_eq!(
-        fs::metadata(path.join("volume-000001.swbr")).unwrap().len(),
-        19
+        writer.summary().watermarks,
+        CaptureWatermarks {
+            written: 1.into(),
+            flushed: 1.into(),
+            synced: 1.into(),
+            verified: 0.into(),
+        }
     );
+    let after = fs::read(&volume).unwrap();
+    assert_eq!(after.len(), first_frame_end + 12);
+    assert_eq!(&after[..first_frame_end], before);
     drop(writer);
     let scan = verify_directory(&path).unwrap();
     assert!(!scan.report.container_complete);
-    assert_eq!(scan.report.verified_prefix, U64::from(0));
+    assert_eq!(scan.report.verified_prefix, U64::from(1));
 }
 struct FaultCapture {
     h: support::Harness,
@@ -1514,13 +1544,7 @@ async fn slow_capture_overflow_does_not_block_rx_or_the_fast_reader() {
         atomic::{AtomicBool, Ordering},
     };
     let gate = Arc::new(CaptureGate::default());
-    struct Release(Arc<CaptureGate>);
-    impl Drop for Release {
-        fn drop(&mut self) {
-            self.0.release();
-        }
-    }
-    let _release = Release(gate.clone());
+    let _release = ReleaseCaptureGate(gate.clone());
     let armed = Arc::new(AtomicBool::new(false));
     let mut f = FaultCapture::new(fault_opener(None, Some(gate.clone()), armed.clone())).await;
     armed.store(true, Ordering::SeqCst);
@@ -1944,27 +1968,101 @@ async fn capture_owner_and_fixed_result_survive_service_registry_recreation() {
 }
 
 #[tokio::test]
-async fn finalize_only_sync_failure_publishes_failed_status_and_preserves_evidence() {
+async fn pending_sync_exposes_flushed_progress_and_failure_preserves_the_durable_prefix() {
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     };
+    use std::time::Duration;
+
     let armed = Arc::new(AtomicBool::new(false));
     let flag = armed.clone();
+    let gate = Arc::new(CaptureGate::default());
+    let _release = ReleaseCaptureGate(gate.clone());
+    let sync_gate = gate.clone();
     let opener: serial_workbench_host::capture::writer::VolumeOpener = Arc::new(move |file| {
         Ok(Box::new(FaultVolume {
             file,
             remaining: None,
-            gate: None,
+            gate: Some(sync_gate.clone()),
             armed: flag.clone(),
             fail_sync_when_armed: true,
         }))
     });
-    let f = FaultCapture::new(opener).await;
+    let mut f = FaultCapture::new(opener).await;
     let path = f.h.dir.path().canonicalize().unwrap().join("io-fault");
+    f.h.clock.advance_ms(1000);
+    f.emit(1).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = f.service.status(&f.reference, &f.h.actor).await.unwrap();
+            if status.watermarks.synced.get() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .unwrap();
+    f.emit(2).await;
+    let pending = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = f.service.status(&f.reference, &f.h.actor).await.unwrap();
+            if status.watermarks.written.get() == 2 {
+                break status;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(pending.watermarks.flushed.get(), 1);
+    assert_eq!(pending.watermarks.synced.get(), 1);
     let before = std::fs::read(path.join("volume-000001.swbr")).unwrap();
     armed.store(true, Ordering::SeqCst);
-    let error = f.service.stop(&f.reference, &f.h.actor).await.unwrap_err();
+    let service = f.service.clone();
+    let reference = f.reference.clone();
+    let actor = f.h.actor.clone();
+    let stop = tokio::spawn(async move { service.stop(&reference, &actor).await });
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !gate.entered.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(!stop.is_finished());
+    let syncing = tokio::time::timeout(
+        Duration::from_secs(5),
+        f.service.status(&f.reference, &f.h.actor),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(syncing.state, CaptureState::Finalizing);
+    assert_eq!(
+        syncing.watermarks,
+        CaptureWatermarks {
+            written: 2.into(),
+            flushed: 2.into(),
+            synced: 1.into(),
+            verified: 0.into(),
+        }
+    );
+    let progress =
+        f.h.store
+            .get(&f.h.actor, &f.owner_operation_id)
+            .unwrap()
+            .progress
+            .unwrap();
+    assert_eq!(progress.completed.get(), 1);
+    f.emit(3).await;
+    gate.release();
+    let error = tokio::time::timeout(Duration::from_secs(5), stop)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap_err();
     let status = f.service.status(&f.reference, &f.h.actor).await.unwrap();
     let waited = f.service.wait(&f.reference).await.unwrap_err();
     assert_eq!(error.code, "CAPTURE_IO_FAILED");
@@ -1975,6 +2073,12 @@ async fn finalize_only_sync_failure_publishes_failed_status_and_preserves_eviden
     );
     assert!(!status.container_complete);
     assert_eq!(status.state, CaptureState::Failed);
+    assert_eq!(status.watermarks, syncing.watermarks);
+    assert_eq!(f.service.memory_usage().queued_bytes, 0);
+    let scan = verify_directory(&path).unwrap();
+    assert!(!scan.report.container_complete);
+    assert_eq!(scan.report.verified_prefix.get(), 1);
+    f.emit(4).await;
 }
 
 #[tokio::test]
