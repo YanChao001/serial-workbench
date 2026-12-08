@@ -2639,4 +2639,4 @@ Windows x64 使用 `5c9b71b2` 对应的界面资源。独立 Raw 查询与完整
 
 `bbdfedaf` 的界面资源可复现旧选区。选好字节后在复制按钮上按下鼠标，移出按钮释放并清除选区，再用 Enter 打开，旧版仍显示 5 字节供复制。候选 `861c9d6e` 的复制、数值查看、图表选区和显示选项共用激活处理。复核取消后的 Enter 或空格只读当前选区，正常点击仍能取得原选区，调整 HEX 排版不会恢复已清除的选区。写剪贴板返回失败时，保留当前格式与范围，重试得到相同字节。
 
-61 项定向 Vitest、5 项 Chromium 回归、类型和限定 lint 检查通过。复跑用 `e2e/browser/receive-history.spec.ts`、`receive-context.spec.ts` 和 `protocol-learning.spec.ts` 的选区场景。旧版失败日志为 `.cache/disp13-selection-stale-baseline.log`。修复后 `.cache/disp13-copy-verified/` 的用例子目录保存 `selection-copy.json`，SHA-256 为 `60304c675cf2413df30fbd293e9a2f13437cb5a0810146db68e83b07e70fcb53`。真实系统剪贴板和其他平台随阶段候选复验。
+61 项定向 Vitest、5 项 Chromium 回归、类型和限定 lint 检查通过。复跑用 `e2e/browser/receive-history.spec.ts`、`receive-context.spec.ts` 和 `protocol-learning.spec.ts` 的选区场景。旧版失败日志为 `.cache/disp13-selection-stale-baseline.log`。修复后 `.cache/disp13-copy-verified/` 的用例子目录保存 `selection-copy.json`，SHA-256 为 `60304c675cf2413df30fbd293e9a2f13437cb5a0810146db68e83b07e70fcb53`。真实系统剪贴板和其他平台随阶段候选复验。 [交付 PR #282](https://github.com/YanChao001/serial-workbench/pull/282)
