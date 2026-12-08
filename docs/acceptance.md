@@ -680,6 +680,8 @@ Linux 外部驱动发现的定向检查为 `cargo test --locked -p serial-workbe
 
 候选 `6742966c` 改用系统 PnPUtil。Windows 记录了开始添加 `cncport.inf`，直到 6 分钟步骤时限仍未返回驱动存储结果，未进入端口创建或收发。当前 Windows 验收需要一台能在现有系统策略下正常启动 com0com 的独立环境。真实桌面操作和正式发行继续取证。 [PnPUtil 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48183669269/job/147893097620)
 
+最终脚本候选 `a6b35673` 复现同一阻塞。命令等待 60 秒后退出，继续完成卸载，未发现残留的 com0com 设备，并上传了 `com0com-native.log`。该日志的 SHA-256 为 `243c4c84ab909adfb4698db3edd79da4eff2090f965419a3c2a32b5cbff72661`。 [最终复验作业](https://github.com/YanChao001/serial-workbench/actions/runs/48185380299/job/147899038201) · [日志产物](https://github.com/YanChao001/serial-workbench/actions/runs/48185380299/artifacts/16228383381)
+
 ### 通知与托盘（UX-07）
 
 在桌面偏好启用关闭窗口后继续运行。打开一个接收会话，在「规则触发」用示例关键字或设置自己的 UTF-8 行匹配规则，选择通知动作并开启本次武装的托盘提醒。用独立对端或 Virtual Echo 建立对齐的 RX 行，先送入不匹配行，再从窗口关闭按钮隐藏到托盘并送入匹配行。核对规则的 Host 结果和原位置，确认通知内容是规则提示文字，系统显示一次通知并播放平台允许的铃声。从托盘恢复后核对原规则结果。重复前台命中、关闭提醒、任务取消、超时、重载、另一窗口观察同一规则和托盘不可用的场景，核对预期投递次数与操作状态。
