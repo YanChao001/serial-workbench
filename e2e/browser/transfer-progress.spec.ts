@@ -93,7 +93,7 @@ test("a native drop previews one file at the source field and never submits unti
 }) => {
   const dialog = await openFileTransfer(page);
   const source = dialog.getByLabel("Source file", { exact: true });
-  await expect(source).toHaveText("Drop one file here");
+  await expect(source).toHaveAttribute("placeholder", "Drop one file here");
   const [x, y] = await source.evaluate((node) => {
     const rect = node.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
@@ -118,7 +118,9 @@ test("a native drop previews one file at the source field and never submits unti
     ({ x, y }) => window.workbenchFixture.dropTransferFile(x, y),
     { x, y },
   );
-  await expect(source).toHaveText("payload.bin");
+  await expect(source).toHaveValue("payload.bin");
+  await source.focus();
+  await expect(source).toBeFocused();
   const sample = dialog.getByLabel("Beginning of selected bytes");
   await expect(sample).toHaveText("0: 00 FE 23 FF 01 02 03 04 05 06");
   await page.setViewportSize({ width: 420, height: 540 });

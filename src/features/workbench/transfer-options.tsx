@@ -12,7 +12,6 @@ import type {
 import type { SelectedFileResource } from "@/lib/tauri";
 import type { LanTransferSource } from "@/lib/generated/bindings";
 import { Button } from "@/components/ui/button";
-import { FolderOpen } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -21,7 +20,7 @@ import { nativeErrorCode } from "@/lib/native-error";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import { decodeBytes } from "./stream-model";
 import { WorkbenchNotice } from "./workbench-notice";
-import { WorkbenchIconButton } from "./workbench-icon-button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import type { OperationText } from "./operation-text";
 import { OperationActions } from "./operation-actions";
 import {
@@ -483,69 +482,48 @@ function TransferOptionsForm({
             />
           )}
           <div className="workbench-form-fields">
-            <div className="workbench-form-row">
-              <span>{labels.source}</span>
-              <div
-                className={
-                  dragging
-                    ? "workbench-file-selection ring-1 ring-ring"
-                    : "workbench-file-selection"
-                }
-                ref={dropZone}
-              >
-                {isBrowser && sourceName ? (
-                  <Input
-                    aria-label={labels.source}
-                    title={sourceName}
-                    value={sourceName}
-                    readOnly
-                  />
-                ) : (
-                  <output
-                    aria-label={labels.source}
-                    title={sourceName}
-                    data-surface="control"
-                  >
-                    {sourceName ??
-                      (isBrowser || pickDroppedSource
-                        ? labels.dropSource
-                        : labels.selectSource)}
-                  </output>
-                )}
-                <WorkbenchIconButton
-                  label={labels.selectSource}
-                  disabled={
-                    isBrowser
-                      ? !canPickBrowser
-                      : locked ||
-                        (lanFileTransfer ? !allowed || !target : !pickSource)
-                  }
-                  onClick={() => {
-                    if (isBrowser) fileInput.current?.click();
-                    else if (lanFileTransfer && target)
-                      void action.run(async (signal) => {
-                        const selected = await lanFileTransfer.choose(
-                          target,
-                          signal,
-                        );
-                        if (selected && signal.aborted) {
-                          void lanFileTransfer
-                            .release(selected.ticket)
-                            .catch(() => {});
-                          return;
-                        }
-                        acceptSource(selected, signal);
-                      });
-                    else if (pickSource)
-                      void action.run(async (signal) => {
-                        acceptSource(await pickSource(signal), signal);
-                      });
-                  }}
-                >
-                  <FolderOpen aria-hidden="true" />
-                </WorkbenchIconButton>
-              </div>
-            </div>
+            <WorkbenchFileField
+              label={labels.source}
+              actionLabel={labels.selectSource}
+              filename={sourceName}
+              placeholder={
+                isBrowser || pickDroppedSource
+                  ? labels.dropSource
+                  : labels.selectSource
+              }
+              selectionRef={dropZone}
+              dragging={dragging}
+              disabled={
+                isBrowser
+                  ? !canPickBrowser
+                  : locked ||
+                    (lanFileTransfer ? !allowed || !target : !pickSource)
+              }
+              onChoose={() => {
+                if (isBrowser) fileInput.current?.click();
+                else if (lanFileTransfer && target)
+                  void action.run(async (signal) => {
+                    const selected = await lanFileTransfer.choose(
+                      target,
+                      signal,
+                    );
+                    if (selected && signal.aborted) {
+                      void lanFileTransfer
+                        .release(selected.ticket)
+                        .catch(() => {});
+                      return;
+                    }
+                    acceptSource(selected, signal);
+                  });
+                else if (pickSource)
+                  void action.run(async (signal) => {
+                    acceptSource(await pickSource(signal), signal);
+                  });
+              }}
+            />
+            <span className="sr-only" role="status">
+              {sourceName}
+            </span>
             <div className="workbench-form-row">
               <span>{labels.fileSize}</span>
               <output title={sourceLength} className="tabular-nums">

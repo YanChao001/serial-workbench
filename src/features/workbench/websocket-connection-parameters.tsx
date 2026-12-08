@@ -218,10 +218,8 @@ export function WebsocketConnectionParameters({
     const failed = attempted && invalid === name;
     const messageId = inputId + "-message";
     return (
-      <div className="grid min-w-0 gap-1.5">
-        <label className="text-sm" htmlFor={inputId}>
-          {label}
-        </label>
+      <div className="workbench-form-row min-w-0">
+        <label htmlFor={inputId}>{label}</label>
         <Input
           id={inputId}
           name={name}
@@ -243,12 +241,15 @@ export function WebsocketConnectionParameters({
           <p
             id={messageId}
             role="alert"
-            className="text-sm text-destructive wrap-anywhere"
+            className="workbench-form-hint text-sm text-destructive wrap-anywhere"
           >
             {validation}
           </p>
         ) : hint ? (
-          <p id={messageId} className="text-sm text-muted-foreground">
+          <p
+            id={messageId}
+            className="workbench-form-hint text-sm text-muted-foreground"
+          >
             {hint}
           </p>
         ) : null}
@@ -258,11 +259,9 @@ export function WebsocketConnectionParameters({
 
   return (
     <form className="grid min-w-0 gap-3" aria-busy={busy} onSubmit={submit}>
-      <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-2">
-        <div className="grid min-w-0 gap-1.5">
-          <label className="text-sm" htmlFor={id + "-role"}>
-            {t("tcpConnection.role")}
-          </label>
+      <div className="workbench-form-fields">
+        <div className="workbench-form-row">
+          <label htmlFor={id + "-role"}>{t("tcpConnection.role")}</label>
           <OptionsSelect<WebsocketRole>
             id={id + "-role"}
             className="w-full"
@@ -278,8 +277,8 @@ export function WebsocketConnectionParameters({
             }}
           />
         </div>
-        <div className="grid min-w-0 gap-1.5">
-          <label className="text-sm" htmlFor={id + "-send-type"}>
+        <div className="workbench-form-row">
+          <label htmlFor={id + "-send-type"}>
             {t("websocketConnection.sendType")}
           </label>
           <OptionsSelect<WebsocketSendType>
@@ -302,18 +301,16 @@ export function WebsocketConnectionParameters({
           <legend className="sr-only">
             {t("websocketConnection.listenerSettings")}
           </legend>
-          <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-[minmax(0,1fr)_9rem]">
-            {field(
-              "bindAddress",
-              t("tcpConnection.bindAddress"),
-              t("tcpConnection.invalidBindAddress"),
-            )}
-            {field(
-              "port",
-              t("tcpConnection.port"),
-              t("tcpConnection.invalidPort"),
-            )}
-          </div>
+          {field(
+            "bindAddress",
+            t("tcpConnection.bindAddress"),
+            t("tcpConnection.invalidBindAddress"),
+          )}
+          {field(
+            "port",
+            t("tcpConnection.port"),
+            t("tcpConnection.invalidPort"),
+          )}
           {field(
             "path",
             t("websocketConnection.path"),

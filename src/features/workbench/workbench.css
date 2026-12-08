@@ -1003,7 +1003,7 @@
 .workbench-operation-heading > span:nth-child(2) {
   color: var(--muted-foreground);
 }
-.workbench-form-fields > label,
+.workbench-form-fields > label:not(:where(.workbench-inline-check)),
 .workbench-form-row,
 .workbench-configuration-fields > label {
   display: grid;
@@ -1013,6 +1013,9 @@
   );
   align-items: center;
   gap: var(--workbench-field-gap, var(--app-space-2));
+}
+.workbench-form-hint {
+  grid-column: -2 / -1;
 }
 .workbench-tool-form,
 .workbench-tool-pages {
@@ -1112,11 +1115,13 @@
   border-top: 1px solid var(--border);
   padding-top: var(--workbench-dialog-spacing);
 }
-.workbench-form-row > :is(span, label) {
+.workbench-form-row > :is(span, label),
+.workbench-form-fields > label > span,
+.workbench-configuration-fields > label > span {
   font-size: 0.8125rem;
 }
-.workbench-form-fields :is(input, select),
-.workbench-configuration-fields :is(input, select) {
+:is(.workbench-form-fields, .workbench-configuration-fields)
+  :is(input:not([type="checkbox"], [type="radio"]), select) {
   width: 100%;
   min-width: 0;
 }
@@ -1995,38 +2000,30 @@
   min-height: var(--workbench-control-size);
 }
 .workbench-file-selection {
+  /* 共享下拉箭头和文件选择图标沿用一份内边距及 1rem 的图标盒。 */
+  --workbench-file-action-width: calc(2 * var(--app-space-2) + 1rem);
   display: grid;
   min-inline-size: 0;
   gap: var(--app-space-1);
   border: 1px solid var(--surface-control-border, var(--border));
   border-radius: var(--radius);
   background: var(--control-background, var(--popover));
+  -webkit-backdrop-filter: var(--surface-control-filter, none);
+  backdrop-filter: var(--surface-control-filter, none);
   padding-inline: var(--app-space-2) 0;
   height: var(--workbench-control-size);
   min-height: var(--workbench-control-size);
-  grid-template-columns: minmax(0, 1fr) calc(
-      var(--workbench-control-size) - 2px
-    );
+  grid-template-columns: minmax(0, 1fr) var(--workbench-file-action-width);
   align-items: center;
 }
-.workbench-dialog .workbench-file-selection > output {
-  min-width: 0;
+.workbench-file-selection:is([data-dragging], :has(> input:focus-visible)) {
+  border-color: var(--ui-focus-color);
+}
+.workbench-file-selection > .workbench-icon-button {
+  width: 100%;
   height: calc(var(--workbench-control-size) - 2px);
   min-height: calc(var(--workbench-control-size) - 2px);
   padding: 0;
-  border: 0;
-  background: transparent;
-  line-height: calc(var(--workbench-control-size) - 2px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted-foreground);
-}
-.workbench-file-selection > .workbench-icon-button {
-  width: calc(var(--workbench-control-size) - 2px);
-  height: calc(var(--workbench-control-size) - 2px);
-  min-height: calc(var(--workbench-control-size) - 2px);
-  padding-inline: 0 0.25rem;
 }
 .workbench-dialog .workbench-file-selection > input[readonly] {
   height: calc(var(--workbench-control-size) - 2px);
@@ -2034,6 +2031,8 @@
   padding-inline: 0;
   border: 0;
   background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   color: var(--foreground);
   text-overflow: ellipsis;
 }
@@ -2132,7 +2131,7 @@
   .workbench-dialog-body
     :is(
       .workbench-form-row,
-      .workbench-form-fields > label,
+      .workbench-form-fields > label:not(:where(.workbench-inline-check)),
       .workbench-configuration-fields > label
     ) {
     grid-template-columns: minmax(5.5rem, 30%) minmax(0, 1fr);
@@ -2142,7 +2141,7 @@
   .workbench-dialog-body
     :is(
       .workbench-form-row,
-      .workbench-form-fields > label,
+      .workbench-form-fields > label:not(:where(.workbench-inline-check)),
       .workbench-configuration-fields > label
     ) {
     grid-template-columns: minmax(0, 1fr);

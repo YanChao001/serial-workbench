@@ -12,6 +12,8 @@ export function WorkbenchFileField({
   ariaDisabled = false,
   onChoose,
   buttonRef,
+  selectionRef,
+  dragging = false,
 }: {
   label: string;
   actionLabel: string;
@@ -21,6 +23,8 @@ export function WorkbenchFileField({
   ariaDisabled?: boolean;
   onChoose?: (event: MouseEvent<HTMLButtonElement>) => void;
   buttonRef?: Ref<HTMLButtonElement>;
+  selectionRef?: Ref<HTMLDivElement>;
+  dragging?: boolean;
 }) {
   const id = useId();
   const opener = useRef<HTMLButtonElement>(null);
@@ -39,7 +43,11 @@ export function WorkbenchFileField({
   return (
     <div className="workbench-form-row">
       <label htmlFor={id}>{label}</label>
-      <div className="workbench-file-selection">
+      <div
+        className="workbench-file-selection"
+        ref={selectionRef}
+        data-dragging={dragging || undefined}
+      >
         <Input
           id={id}
           readOnly

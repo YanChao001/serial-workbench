@@ -1031,7 +1031,7 @@ for (const sample of [
           compositeHeight: element.getBoundingClientRect().height,
           fieldHeight: a.height,
           buttonHeight: b.height,
-          buttonWidth: b.width,
+          endInset: element.getBoundingClientRect().right - b.right,
           centerDifference: Math.abs(a.y + a.height / 2 - b.y - b.height / 2),
         };
       });
@@ -1041,9 +1041,7 @@ for (const sample of [
     expect(
       Math.abs(importPicker.compositeHeight - workspaceAction!.height),
     ).toBeLessThan(1);
-    expect(
-      Math.abs(importPicker.buttonWidth - importPicker.buttonHeight),
-    ).toBeLessThan(1);
+    expect(importPicker.endInset).toBeCloseTo(1, 1);
     expect(importPicker.centerDifference).toBeLessThan(1);
     await dialog.screenshot({ path: info.outputPath("workspace-import.png") });
     await dialog
@@ -1216,7 +1214,7 @@ for (const sample of [
                 fieldHeight: a.height,
                 buttonX: b.x,
                 buttonHeight: b.height,
-                buttonWidth: b.width,
+                endInset: picker.getBoundingClientRect().right - b.right,
                 centerDifference: Math.abs(
                   a.y + a.height / 2 - b.y - b.height / 2,
                 ),
@@ -1263,9 +1261,7 @@ for (const sample of [
             expect(
               Math.abs(picker.compositeHeight - layout.actionHeight),
             ).toBeLessThan(1);
-            expect(
-              Math.abs(picker.buttonWidth - picker.buttonHeight),
-            ).toBeLessThan(1);
+            expect(picker.endInset).toBeCloseTo(1, 1);
             expect(picker.centerDifference).toBeLessThan(1);
           }
         }

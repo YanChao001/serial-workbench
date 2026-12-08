@@ -1785,6 +1785,7 @@ export const en = {
   "workbench.firmware.device": "Target",
   "workbench.firmware.recipe": "Flashing recipe",
   "workbench.firmware.file": "Choose firmware",
+  "workbench.firmware.fileLabel": "Firmware file",
   "workbench.firmware.offset": "Write offset",
   "workbench.firmware.range": "Erase range",
   "workbench.firmware.loading": "Loading flashing recipes…",
@@ -2286,6 +2287,7 @@ export const en = {
   "workbench.uart.actionUnavailable":
     "Enable the UART waveform analysis package to read captures.",
   "workbench.uart.choose": "Choose capture",
+  "workbench.uart.captureFile": "Capture file",
   "workbench.uart.inputHint":
     "Choose a VCD or digital CSV capture, up to 384 KiB.",
   "workbench.uart.fileSize": "Choose a nonempty capture up to 384 KiB.",

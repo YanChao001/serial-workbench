@@ -281,8 +281,8 @@ function UsbDfuSelection({
       {target && (
         <>
           <FirmwareFilePicker t={t} {...filePicker} />
-          <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-2">
-            <div className="grid gap-1">
+          <div className="workbench-form-fields">
+            <div className="workbench-form-row">
               <label htmlFor={id + "-address"}>
                 {t("workbench.firmware.dfuAddress")}
               </label>
@@ -295,7 +295,7 @@ function UsbDfuSelection({
                 aria-invalid={!!file && !range}
               />
             </div>
-            <div>
+            <div className="workbench-form-row">
               <span className="text-muted-foreground">
                 {t("workbench.firmware.range")}
               </span>
