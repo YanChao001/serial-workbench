@@ -172,36 +172,14 @@ function LongRecordPage({
 
   return (
     <div className="workbench-long-record-page">
-      <div className="workbench-long-record-navigation">
-        <span role="status">
-          {labels.offset} [{content.offset.toString()}, {content.end.toString()}
-          ) · {page + 1}/{pageCount}
-        </span>
-        {pageCount > 1 && (
-          <>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="outline"
-              aria-label={labels.longRecordPrevious}
-              disabled={page === 0}
-              onClick={() => setRequested(page - 1)}
-            >
-              <ArrowLeft aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="outline"
-              aria-label={labels.longRecordNext}
-              disabled={page + 1 >= pageCount}
-              onClick={() => setRequested(page + 1)}
-            >
-              <ArrowRight aria-hidden="true" />
-            </Button>
-          </>
-        )}
-      </div>
+      <LongRecordNavigation
+        labels={labels}
+        offset={content.offset}
+        end={content.end}
+        page={page}
+        pageCount={pageCount}
+        onPageChange={setRequested}
+      />
       {mode !== "hex" && (
         <pre
           className="workbench-payload"
@@ -225,6 +203,58 @@ function LongRecordPage({
         >
           {hex}
         </pre>
+      )}
+    </div>
+  );
+}
+
+export function LongRecordNavigation({
+  labels,
+  offset,
+  end,
+  page,
+  pageCount,
+  onPageChange,
+}: {
+  labels: Pick<
+    WorkbenchLabels,
+    "offset" | "longRecordPrevious" | "longRecordNext"
+  >;
+  offset: bigint;
+  end: bigint;
+  page: number;
+  pageCount: number;
+  onPageChange: (page: number) => void;
+}) {
+  return (
+    <div className="workbench-long-record-navigation">
+      <span role="status">
+        {labels.offset} [{offset.toString()}, {end.toString()}) · {page + 1}/
+        {pageCount}
+      </span>
+      {pageCount > 1 && (
+        <>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="outline"
+            aria-label={labels.longRecordPrevious}
+            disabled={page === 0}
+            onClick={() => onPageChange(page - 1)}
+          >
+            <ArrowLeft aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="outline"
+            aria-label={labels.longRecordNext}
+            disabled={page + 1 >= pageCount}
+            onClick={() => onPageChange(page + 1)}
+          >
+            <ArrowRight aria-hidden="true" />
+          </Button>
+        </>
       )}
     </div>
   );

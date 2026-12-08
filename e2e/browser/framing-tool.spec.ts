@@ -266,6 +266,154 @@ test("structured field table follows verified frames, reports quality and drops 
     .toBe("AA 49 49");
 });
 
+test("long framing results keep a summary and render only the requested preview page", async ({
+  page,
+}, info) => {
+  const manifest: unknown = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../packages/plugin-sdk/examples/reference-framing/manifest.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  if (!validateNodePackageManifest(manifest))
+    throw new Error("Invalid framing manifest");
+  const action = manifest.contributes.parsers[0];
+  const sample = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (!action || sample?.kind !== "source")
+    throw new Error("Missing framing and RX fixtures");
+
+  const { hostId, sessionId, sessionEpoch, eventSeq } = sample.event;
+  const eventEnd = String(BigInt(eventSeq) + 1n);
+  const start = 9_007_199_254_741_100n;
+  const long = Buffer.concat([
+    Buffer.alloc(256, 0xa1),
+    Buffer.alloc(256, 0xb2),
+    Buffer.alloc(88, 0xc3),
+  ]);
+  const short = Buffer.from([0xde, 0xad]);
+  const raw = Buffer.concat([long, short, Buffer.from([0xe1, 0xe2])]);
+  const frame = (bytes: Buffer, offset: bigint) => ({
+    bytesBase64: bytes.toString("base64"),
+    source: {
+      hostId,
+      sessionId,
+      sessionEpoch,
+      direction: "rx",
+      byteStart: String(offset),
+      byteEnd: String(offset + BigInt(bytes.length)),
+      eventStart: eventSeq,
+      eventEnd,
+    },
+  });
+  const body = Buffer.from(
+    JSON.stringify({
+      frames: [frame(long, start), frame(short, start + BigInt(long.length))],
+      incompleteBytes: 2,
+    }),
+  );
+  await page.setViewportSize({ width: 420, height: 460 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    framing: {
+      action,
+      page: {
+        fileRef: {
+          hostId,
+          kind: "plugin_result",
+          id: "long-framing-preview",
+          revision: "1",
+        },
+        offset: "0",
+        nextOffset: String(body.length),
+        totalBytes: String(body.length),
+        bytesBase64: body.toString("base64"),
+        fingerprint: createHash("sha256").update(body).digest("hex"),
+        atEnd: true,
+      },
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const received = {
+    ...sample.event,
+    kind: "rx",
+    payload: {
+      bytesBase64: raw.toString("base64"),
+      byteStart: String(start),
+      byteEnd: String(start + BigInt(raw.length)),
+    },
+  };
+  await page.evaluate(
+    (event) => window.workbenchFixture.emitRaw([{ kind: "source", event }]),
+    received,
+  );
+  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
+  await page
+    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.tools.framing"],
+  });
+  await dialog
+    .getByRole("button", { name: en["workbench.framing.scan"] })
+    .click();
+  const results = dialog.getByRole("region", {
+    name: en["workbench.framing.results"],
+  });
+  await expect(results.getByText("Frames 2 · Unframed bytes 2")).toBeVisible();
+  await expect(results.getByText("DE AD", { exact: true })).toBeVisible();
+  await expect(results).not.toContainText("A1 A1");
+  const summary = results.getByText("Long record · 600 B", { exact: true });
+  await expect(summary).toBeVisible();
+  await summary.press("Enter");
+  const preview = results.locator("pre");
+  const next = results.getByRole("button", {
+    name: en["workbench.longRecordNext"],
+  });
+  const previous = results.getByRole("button", {
+    name: en["workbench.longRecordPrevious"],
+  });
+  await expect(preview).toHaveText("A1 ".repeat(255) + "A1");
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(preview).toHaveText("B2 ".repeat(255) + "B2");
+  await results.screenshot({
+    path: info.outputPath("framing-preview-narrow.png"),
+  });
+  await page.setViewportSize({ width: 1240, height: 760 });
+  await next.click();
+  await expect(preview).toHaveText("C3 ".repeat(87) + "C3");
+  await expect(
+    results.getByText(`Byte offset [${start + 512n}, ${start + 600n}) · 3/3`),
+  ).toBeVisible();
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(preview).toHaveText("B2 ".repeat(255) + "B2");
+  await summary.press("Enter");
+  await expect(preview).toHaveCount(0);
+  await expect(summary).toBeFocused();
+  await summary.press("Enter");
+  await expect(preview).toHaveText("B2 ".repeat(255) + "B2");
+  const scans = await page.evaluate(
+    (id) =>
+      window.workbenchFixture.invocations.filter(
+        (entry) => entry.actionId === id,
+      ).length,
+    action.actionId,
+  );
+  expect(scans).toBe(1);
+});
+
 test("Modbus registers watch confirmed values and write the selected register words", async ({
   page,
 }, info) => {

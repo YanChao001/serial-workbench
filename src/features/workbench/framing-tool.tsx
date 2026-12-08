@@ -23,6 +23,7 @@ import {
   receivedFramingRange,
   selectedFramingRange,
   type FramingDraft,
+  type FramingFrame,
   type FramingMode,
   type FramingPage,
 } from "./framing-model";
@@ -40,8 +41,62 @@ import type {
 } from "./stream-chart-selection";
 import type { HostConnection } from "@/lib/host-client";
 import type { ProtocolLearningAccess } from "./protocol-learning-model";
+import { LongRecordNavigation } from "./stream-long-record-view";
 
 const ProtocolLearningTool = lazy(() => import("./protocol-learning-tool"));
+
+const framingPreviewPageBytes = 256;
+
+function FoldedFramingFrame({
+  frame,
+  length,
+}: {
+  frame: FramingFrame;
+  length: number;
+}) {
+  const { t } = useI18n();
+  const [opened, setOpened] = useState(false);
+  const [page, setPage] = useState(0);
+  const from = page * framingPreviewPageBytes;
+  const to = Math.min(from + framingPreviewPageBytes, length);
+  const frameStart = BigInt(frame.byteStart);
+
+  return (
+    <details
+      className="workbench-long-record"
+      open={opened}
+      onToggle={(event) => setOpened(event.currentTarget.open)}
+    >
+      <summary>
+        {t("workbench.longRecord")} · {length} B
+      </summary>
+      {opened && (
+        <div className="workbench-long-record-page">
+          <LongRecordNavigation
+            labels={{
+              offset: t("workbench.offset"),
+              longRecordPrevious: t("workbench.longRecordPrevious"),
+              longRecordNext: t("workbench.longRecordNext"),
+            }}
+            offset={frameStart + BigInt(from)}
+            end={frameStart + BigInt(to)}
+            page={page}
+            pageCount={Math.ceil(length / framingPreviewPageBytes)}
+            onPageChange={setPage}
+          />
+          <pre
+            className="workbench-payload"
+            dir="ltr"
+            tabIndex={0}
+            aria-label={t("workbench.hex")}
+          >
+            <code>{frame.hex.slice(from * 3, to * 3 - 1)}</code>
+          </pre>
+        </div>
+      )}
+    </details>
+  );
+}
 
 const modes: readonly [FramingMode, MessageKey][] = [
   ["fixed", "workbench.framing.fixed"],
@@ -90,6 +145,7 @@ export function FramingTool({
   const [applied, setApplied] = useState(draft);
   const [learningOpened, setLearningOpened] = useState(false);
   const [result, setResult] = useState<{
+    operationId: string;
     params: Call["params"];
     sourceKey?: string;
     page: FramingPage;
@@ -165,6 +221,7 @@ export function FramingTool({
       signal.throwIfAborted();
       setApplied(snapshot);
       setResult((previous) => ({
+        operationId: completed.operationId,
         params: query,
         sourceKey: rawSourceKey,
         page,
@@ -369,13 +426,22 @@ export function FramingTool({
               bytes: result.page.incompleteBytes,
             })}
           </p>
-          <ol className="workbench-framing-results">
-            {result.page.frames.map((frame) => (
-              <li key={frame.eventStart + ":" + frame.byteStart}>
-                <code>{frame.hex}</code>
-                <span>{t("workbench.framing.range", { ...frame })}</span>
-              </li>
-            ))}
+          <ol className="workbench-framing-results" key={result.operationId}>
+            {result.page.frames.map((frame) => {
+              const length = Number(
+                BigInt(frame.byteEnd) - BigInt(frame.byteStart),
+              );
+              return (
+                <li key={frame.eventStart + ":" + frame.byteStart}>
+                  {length > framingPreviewPageBytes ? (
+                    <FoldedFramingFrame frame={frame} length={length} />
+                  ) : (
+                    <code>{frame.hex}</code>
+                  )}
+                  <span>{t("workbench.framing.range", { ...frame })}</span>
+                </li>
+              );
+            })}
           </ol>
           {result.page.nextCursor ? (
             <Button
