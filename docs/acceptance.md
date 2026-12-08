@@ -2632,3 +2632,11 @@ Windows x64 用无头 Chromium 156.0.8078.4 和 `c64aab1d` 的界面资源，按
 Windows x64 使用 `5c9b71b2` 对应的界面资源。独立 Raw 查询与完整封存后的回放逐事件一致，包含两次 RX 共 26 字节及一次已接纳 TX 共 8 字节。录制来源连续，验证前缀为 4 条，包含 TX 意图。收据位于 `.cache/disp12-record-filter-isolated-20261208-080714/`，`host-receipt.json` 和 `browser-receipt.json` 的 SHA-256 分别为 `88f4b352b65725df76d38172f67c6675992935c5db3d57e5518a11044e347e72` 和 `f76928298df563ee14b46142076a3dcc9c00b64944986f0459e3e3ed2e833c39`。
 
 为保留正在运行的百万行测试，使用与 `capture_api_host.rs` 字节相同的临时 Cargo 测试入口生成独立程序。复跑可通过 `SWB_TEST_MAPPED_CAPTURE_ASSETS` 指定已构建的界面资源绝对路径，默认用 `dist-web`。59 项定向 Vitest、2 项无头 Chromium 回归与 Host 全目标 Clippy 通过。浏览器回归另覆盖跨记录正则、TX 专用过滤、隐藏匹配、非法正则及原事件定位。其余平台按阶段候选集中复验。 [交付 PR #281](https://github.com/YanChao001/serial-workbench/pull/281)
+
+### 多格式复制（DISP-13）
+
+在 Windows x64 无头 Chromium 生产界面中，从相邻 RX 事件选择同一个 5 字节区间 `[9007199254741022, 9007199254741027)`，包含一个跨事件的 UTF-8 字符。核对夹具收到的剪贴板写入内容，包括普通文本、HEX、带时间戳文本、C 数组、Python bytes 和 Base64。普通文本分别按 UTF-8 和 Latin-1 解码。时间戳分别选来源时间和接收时间，来源时间缺失的事件回退到接收时间，字节偏移完整保留。
+
+`bbdfedaf` 的界面资源可复现旧选区。选好字节后在复制按钮上按下鼠标，移出按钮释放并清除选区，再用 Enter 打开，旧版仍显示 5 字节供复制。候选 `861c9d6e` 的复制、数值查看、图表选区和显示选项共用激活处理。复核取消后的 Enter 或空格只读当前选区，正常点击仍能取得原选区，调整 HEX 排版不会恢复已清除的选区。写剪贴板返回失败时，保留当前格式与范围，重试得到相同字节。
+
+61 项定向 Vitest、5 项 Chromium 回归、类型和限定 lint 检查通过。复跑用 `e2e/browser/receive-history.spec.ts`、`receive-context.spec.ts` 和 `protocol-learning.spec.ts` 的选区场景。旧版失败日志为 `.cache/disp13-selection-stale-baseline.log`。修复后 `.cache/disp13-copy-verified/` 的用例子目录保存 `selection-copy.json`，SHA-256 为 `60304c675cf2413df30fbd293e9a2f13437cb5a0810146db68e83b07e70fcb53`。真实系统剪贴板和其他平台随阶段候选复验。
