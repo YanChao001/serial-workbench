@@ -2021,8 +2021,13 @@
     );
   align-items: center;
 }
-.workbench-file-selection > output {
+.workbench-dialog .workbench-file-selection > output {
   min-width: 0;
+  height: calc(var(--workbench-control-size) - 2px);
+  min-height: calc(var(--workbench-control-size) - 2px);
+  padding: 0;
+  border: 0;
+  background: transparent;
   line-height: calc(var(--workbench-control-size) - 2px);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2033,6 +2038,7 @@
   width: calc(var(--workbench-control-size) - 2px);
   height: calc(var(--workbench-control-size) - 2px);
   min-height: calc(var(--workbench-control-size) - 2px);
+  padding-inline: 0 0.25rem;
 }
 .workbench-dialog .workbench-file-selection > input[readonly] {
   height: calc(var(--workbench-control-size) - 2px);

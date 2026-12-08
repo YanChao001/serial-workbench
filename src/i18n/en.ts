@@ -3746,7 +3746,7 @@ export const en = {
   "workbench.tools.recordingFile": "Recording file",
   "workbench.tools.playbackFile": "Playback file",
   "workbench.tools.destinationFile": "Save to",
-  "workbench.tools.recoveryDestinationFile": "Recovery destination",
+  "workbench.tools.recoveryDestinationFile": "Recover to",
   "workbench.tools.advanced": "Advanced",
   "nativeError.targetExists":
     "A file or folder already exists at that location. Choose a new location.",

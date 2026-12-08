@@ -3412,7 +3412,7 @@ export const zhCN = {
   "workbench.tools.recordingFile": "录制文件",
   "workbench.tools.playbackFile": "回放文件",
   "workbench.tools.destinationFile": "保存位置",
-  "workbench.tools.recoveryDestinationFile": "恢复文件保存位置",
+  "workbench.tools.recoveryDestinationFile": "恢复到",
   "workbench.tools.advanced": "高级",
   "nativeError.targetExists": "目标位置已有文件或目录，请选择新位置。",
   "commandLibrary.title": "命令库",

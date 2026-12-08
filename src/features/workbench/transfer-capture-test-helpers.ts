@@ -26,7 +26,7 @@ export const toolLabels = {
   targetFile: "Recording file",
   sourceFile: "Playback file",
   destinationFile: "Save to",
-  recoveryDestinationFile: "Recovery destination",
+  recoveryDestinationFile: "Recover to",
   basic: "General",
   advanced: "Advanced",
   fileSize: "File size",

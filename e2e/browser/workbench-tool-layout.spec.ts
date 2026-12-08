@@ -227,11 +227,13 @@ for (const { width, height, language, theme, t } of [
         .boundingBox(),
     ]);
     const [referenceBox, ...otherBoxes] = fields;
-    const [labelBox, folderBox] = await Promise.all([
+    const [labelBox, folderBox, folderGlyph, arrowGlyph] = await Promise.all([
       label.boundingBox(),
       folder.boundingBox(),
+      folder.locator("svg").boundingBox(),
+      format.locator("svg").boundingBox(),
     ]);
-    if (!referenceBox || !labelBox || !folderBox)
+    if (!referenceBox || !labelBox || !folderBox || !folderGlyph || !arrowGlyph)
       throw new Error("Missing playback field bounds");
     expect(labelBox.x + labelBox.width).toBeLessThan(referenceBox.x);
     expect(
@@ -250,6 +252,14 @@ for (const { width, height, language, theme, t } of [
     expect(
       referenceBox.x + referenceBox.width - folderBox.x - folderBox.width,
     ).toBeLessThanOrEqual(1.5);
+    expect(
+      Math.abs(
+        folderGlyph.x +
+          folderGlyph.width / 2 -
+          arrowGlyph.x -
+          arrowGlyph.width / 2,
+      ),
+    ).toBeLessThanOrEqual(2);
     await expect(folder).toHaveAttribute("data-variant", "ghost");
     await format.focus();
     await dialog.screenshot({
