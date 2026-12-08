@@ -145,7 +145,12 @@ async fn raw_replay_search_pages_keep_connection_and_source_authority() {
         .code,
         "PERMISSION_DENIED",
     );
-    let first = search_reply(&raw, command(&f.user, start.clone())).await;
+    let start_request = command(&f.user, start.clone());
+    let RpcRequest::Query(query) = &start_request else {
+        unreachable!("search query expected");
+    };
+    let start_request_id = query.request_id.clone();
+    let first = search_reply(&raw, start_request).await;
     let ReplaySearchResult::Page { page, result, .. } = &first else {
         panic!("expected first page");
     };
@@ -286,6 +291,34 @@ async fn raw_replay_search_pages_keep_connection_and_source_authority() {
         search_reply(&observer_raw, command(&f.observer, stop.clone())).await,
         ReplaySearchResult::Stopped { stopped: false, .. }
     ));
+    let search_activity = || async {
+        let RpcResult::Snapshot(snapshot) = success(
+            f.user
+                .request(RpcRequest::StateSnapshot(f.query(
+                    &f.user,
+                    "state.snapshot",
+                    f.host(),
+                    json!({"scopeId":"host.activity"}),
+                )))
+                .await
+                .unwrap(),
+        ) else {
+            panic!("expected activity snapshot");
+        };
+        let activity: ActivitySnapshot =
+            serde_json::from_value(serde_json::to_value(snapshot.state).unwrap()).unwrap();
+        activity
+            .items
+            .into_iter()
+            .filter(|item| item.action_id.as_str() == "replay.search")
+            .collect::<Vec<_>>()
+    };
+    let activity_before = search_activity().await;
+    assert!(
+        activity_before
+            .iter()
+            .any(|item| item.request_id == start_request_id)
+    );
     assert_eq!(
         failure(
             raw.request(command(
@@ -322,6 +355,7 @@ async fn raw_replay_search_pages_keep_connection_and_source_authority() {
         failure(raw.request(command(&f.user, next.clone())).await.unwrap()).code,
         "NOT_FOUND",
     );
+    assert_eq!(search_activity().await, activity_before);
 
     let read = RpcRequest::Query(f.query(
         &f.user,
