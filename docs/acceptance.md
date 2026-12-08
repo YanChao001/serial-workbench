@@ -971,6 +971,14 @@ Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录
 
 同一候选在已授权的 Windows CH340 COM5 短接回环以 115200 8N1 无流控持续 120.084 秒，双向各 774,144 字节，378 个发送回执，无未知区间。封存 3,889 条记录，四种水位均为 3,889。独立 Node 读回核对卷摘要、记录摘要、索引和收发字节。Host 与独立读回收据 SHA-256 分别为 `e99bc2b818dbc0f67c327a1887124d82306f34276119e49bf628854d2a772899`、`d36e813b6214103e5b5438be668be632142b3fc79ac999fc6773c983d2ee482b`，本机证据在 `.cache/log06-com5-retry-20261208-112913/`。首次回环出现接收字节与样本不一致，日志 SHA-256 为 `65473aeae50c933728d168784ef05fe6c3f6422e11a2bbaaf1c397059c97b0cf`，复跑通过，首次差异原因待查。故障注入覆盖慢盘与写满错误。真实文件系统耗尽、其余适用平台和发行继续验收。
 
+### 磁盘保护（LOG-11）
+
+用 `cargo test --locked -p serial-workbench-host --test capture_storage_limits` 核对录制的容量、预留、记录数及卷数。夹具读取目标盘的实际可用空间，并调整测试预警阈值验证空闲时先告警。分别触发三个硬限制，独立扫描已提交前缀并检查原件指纹，核对并行录制仍继续。跨卷用例比较保护前卷数与归档实际可读的记录数。 [Host 磁盘保护测试](../crates/host/tests/capture_storage_limits.rs)
+
+用 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/workbench-tool-layout.spec.ts e2e/browser/m1b-observability.spec.ts --workers=2` 核对记录工具和配对路径。关闭录制面板后接收一次低空间通知，收发区位置保持稳定。重开面板检查可用空间、预留和卷数，终态的具体停止原因另由组件测试核对。 [浏览器回归](../e2e/browser/lan-access.spec.ts) · [状态面板回归](../src/features/workbench/capture-status.test.tsx)
+
+Windows x64 实现候选 `412644ddf07781ccaef2e2b6afa889d4a41be15d` 通过 69 项 Host、41 项组件及 17 项无头 Chromium 检查。Host 按默认条件跳过 16 项，浏览器跳过 1 项需另行启用的回放图表用例。两套契约生成检查与 TypeScript 检查通过。Host、组件和浏览器日志 SHA-256 分别为 `90a64d9f202d6c27a8f789687bfb463e0f3c8d85527253ebd465e00c2e547b50`、`e3cedabc00b68e226f046117b7d9ea8a2ff86287e417229e78a9faed0f3e87b3` 和 `fc997b2ba7993403a699369cd9c1417083c55295cf79cf413b0ffa5f0a14bd2d`。实际文件系统耗尽和四平台发行继续验收。 [交付 PR #295](https://github.com/YanChao001/serial-workbench/pull/295)
+
 ### 原始字节日志（LOG-01）
 
 运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上，将同一资源目录下 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`，供 Cargo 编译验收用例。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。
