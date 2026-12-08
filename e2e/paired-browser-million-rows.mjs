@@ -444,11 +444,48 @@ try {
     expect(
       receiveLog.getByText(lineText(line), { exact: true }),
     ).toBeInViewport();
+  const traceScrollPosition =
+    process.env.SWB_MILLION_ROWS_TRACE_SCROLL_POSITION === "1";
+  async function reportScrollPosition(phase, key, line) {
+    const position = await receiveLog.evaluate((log) => {
+      const rows = log.querySelectorAll("[data-stream-row-index]");
+      const viewportTop = log.getBoundingClientRect().top + log.clientTop;
+      const viewportBottom = viewportTop + log.clientHeight;
+      const first = rows[0];
+      const last = rows[rows.length - 1];
+      return {
+        scrollTop: log.scrollTop,
+        scrollHeight: log.scrollHeight,
+        clientHeight: log.clientHeight,
+        mountedRows: rows.length,
+        firstIndex: first?.getAttribute("data-stream-row-index"),
+        lastIndex: last?.getAttribute("data-stream-row-index"),
+        firstInset: first && first.getBoundingClientRect().top - viewportTop,
+        lastInset: last && last.getBoundingClientRect().bottom - viewportBottom,
+      };
+    });
+    console.error(
+      "Replay scroll position:",
+      JSON.stringify({ phase, key, line, ...position }),
+    );
+  }
   async function scrollTo(key, line) {
+    if (traceScrollPosition) await reportScrollPosition("before", key, line);
     const before = performance.now();
     await receiveLog.press(key);
     const pressed = performance.now();
-    await visible(line);
+    if (traceScrollPosition) await reportScrollPosition("pressed", key, line);
+    try {
+      await visible(line);
+    } finally {
+      if (traceScrollPosition)
+        await reportScrollPosition("settled", key, line).catch((error) => {
+          console.error(
+            "Could not read settled replay scroll position:",
+            error,
+          );
+        });
+    }
     const sample = {
       key,
       line,
