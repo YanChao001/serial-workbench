@@ -200,22 +200,34 @@ impl AuthService {
         }
     }
     fn load(&self) -> HostResult<GrantSnapshot> {
+        self.load_using(|id, revision| {
+            self.store
+                .read_document_if_changed(id, revision)
+                .map(|document| ((), document))
+        })
+        .map(|(_, snapshot)| snapshot)
+    }
+    fn load_using<T>(
+        &self,
+        read: impl FnOnce(&Id, Option<U64>) -> HostResult<(T, DocumentRead)>,
+    ) -> HostResult<(T, GrantSnapshot)> {
         #[cfg(test)]
         self.document_reads
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut cached = self.cached.lock().map_err(|_| corrupt())?;
-        let document = match self.store.read_document_if_changed(
+        let (context, read) = read(
             &document_id(),
             cached.as_ref().map(|(revision, _)| *revision),
-        )? {
-            DocumentRead::Unchanged => return cached.clone().ok_or_else(corrupt),
+        )?;
+        let document = match read {
+            DocumentRead::Unchanged => return Ok((context, cached.clone().ok_or_else(corrupt)?)),
             DocumentRead::Missing => {
                 let empty = Arc::new(GrantDocument {
                     format_version: 1.into(),
                     clients: BTreeMap::new(),
                 });
                 *cached = Some((0.into(), empty.clone()));
-                return Ok((0.into(), empty));
+                return Ok((context, (0.into(), empty)));
             }
             DocumentRead::Changed(document) => document,
         };
@@ -236,7 +248,7 @@ impl AuthService {
         }
         let data = Arc::new(data);
         *cached = Some((document.revision, data.clone()));
-        Ok((document.revision, data))
+        Ok((context, (document.revision, data)))
     }
     fn save(&self, revision: U64, document: GrantDocument) -> HostResult<U64> {
         let mut cached = self.cached.lock().map_err(|_| corrupt())?;
@@ -457,13 +469,22 @@ impl AuthService {
         self.changes.subscribe()
     }
     pub(crate) fn snapshot(&self, actor: &AuthenticatedActor) -> HostResult<AuthorizationSnapshot> {
-        let identity = self.store.identity()?;
-        self.snapshot_with_identity(actor, identity)
+        // Control uses only identity. Task checks run before reading their grant document.
+        if actor.has_user_control_identity() || actor.task().is_some() {
+            let identity = self.store.identity()?;
+            return self.snapshot_with_identity(actor, identity, None);
+        }
+        let (identity, (_, document)) = self.load_using(|id, revision| {
+            self.store
+                .identity_and_read_document_if_changed(id, revision)
+        })?;
+        self.snapshot_with_identity(actor, identity, Some(document))
     }
     fn snapshot_with_identity(
         &self,
         actor: &AuthenticatedActor,
         identity: HostIdentity,
+        current_document: Option<Arc<GrantDocument>>,
     ) -> HostResult<AuthorizationSnapshot> {
         actor.check_task()?;
         let grants = if actor.has_user_control_identity() {
@@ -472,7 +493,10 @@ impl AuthService {
             }
             None
         } else {
-            let (_, document) = self.load()?;
+            let document = match current_document {
+                Some(document) => document,
+                None => self.load()?.1,
+            };
             let (grant_client_id, grant_actor_id) = actor.grant_owner();
             document
                 .clients
@@ -561,7 +585,7 @@ impl AuthService {
         target.validate()?;
         let identity = self.store.identity()?;
         verify_host(&identity, target)?;
-        self.snapshot_with_identity(actor, identity)?
+        self.snapshot_with_identity(actor, identity, None)?
             .require(permission, target)
     }
     /// 最终验权与有界同步提交共用授权变更锁；准备和异步工作须在锁外完成。
@@ -1654,6 +1678,8 @@ mod tests {
         };
         auth.authorize(&control, params.clone()).unwrap();
         let before = auth.document_reads();
+        auth.store.trace_requests(true);
+        let before_requests = auth.store.traced_request_count();
         let stamp = {
             let phase = auth.snapshot(&client).unwrap();
             let stamp = phase.capture_grants().unwrap();
@@ -1661,17 +1687,24 @@ mod tests {
             phase.validate_grants(&stamp).unwrap();
             assert!(phase.can_discover("content.read", &[]));
             assert_eq!(auth.document_reads() - before, 1);
+            assert_eq!(auth.store.traced_request_count() - before_requests, 1);
             stamp
         };
-        auth.revoke(
-            &control,
-            RevokeParams {
-                actor_id: client.id().clone(),
-                permissions: vec!["content.read".into()],
-                targets: vec![target.clone()],
-            },
-        )
-        .unwrap();
+        auth.store.trace_requests(false);
+        let other = AuthService::new(
+            auth.store.clone(),
+            ContextToken::try_from("independent-user-control-secret").unwrap(),
+        );
+        other
+            .revoke(
+                &control,
+                RevokeParams {
+                    actor_id: client.id().clone(),
+                    permissions: vec!["content.read".into()],
+                    targets: vec![target.clone()],
+                },
+            )
+            .unwrap();
         let revoked = auth.snapshot(&client).unwrap();
         assert!(revoked.validate_grants(&stamp).is_err());
         assert!(revoked.require("content.read", &target).is_err());
