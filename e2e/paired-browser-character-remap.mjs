@@ -111,9 +111,9 @@ try {
   await expect(
     terminal.getByRole("radio", { name: "HEX", exact: true }),
   ).toBeChecked();
-  await expect(terminal.getByRole("log")).toContainText(
-    "72 78 3D 31 08 32 0D 0A 6F 6B 0D 6E 65 78 74 0A 21",
-  );
+  const log = terminal.getByRole("log");
+  const originalRx = "72 78 3D 31 08 32 0D 0A 6F 6B 0D 6E 65 78 74 0A 21";
+  await expect(log).toContainText(originalRx);
 
   stage = "apply TX rules and send exactly once";
   await draft.fill("ab\nline");
@@ -144,9 +144,65 @@ try {
   await expect(send.getByText("Send mapping active")).toBeVisible();
   await expect(send.locator(".workbench-draft-bytes")).toHaveText("8 B");
   await send.screenshot({ path: join(output, "real-mapped-send.png") });
+  await page.setViewportSize({ width: 1240, height: 780 });
+
+  stage = "filter the terminal while recording stays open";
+  const filters = terminal.getByRole("button", {
+    name: "Record filters",
+    exact: true,
+  });
+  const filterPanel = page.getByRole("dialog", {
+    name: "Record filters",
+    exact: true,
+  });
+  async function setFilter(name, value) {
+    await filters.click();
+    const field = filterPanel.getByRole("combobox", { name, exact: true });
+    await field.click();
+    await page.getByRole("option", { name: value, exact: true }).click();
+    await field.press("Escape");
+    await expect(filterPanel).toBeHidden();
+  }
+  const query = "rx=(1|2)|FILTER-RX";
+  await terminal
+    .getByRole("button", { name: "Search bytes", exact: true })
+    .click();
+  await terminal
+    .getByRole("button", { name: "Regular expression", exact: true })
+    .click();
+  await terminal.getByRole("textbox", { name: "Search bytes" }).fill(query);
+  const results = terminal
+    .locator(".workbench-stream-search")
+    .getByRole("status");
+  await expect(results).toContainText("1/1");
+  await setFilter("Direction", "RX");
+  await setFilter("Match visibility", "Matching records only");
+  await expect(log).toContainText(originalRx);
+  await setFilter("Match visibility", "Hide matching records");
+  const receiveRows = log.locator('[data-direction="rx"]');
+  const transmitRows = log.locator('[data-direction="tx"]');
+  await expect(receiveRows).toHaveCount(0);
+
+  stage = "send and receive real bytes while the filters are active";
+  await page.setViewportSize({ width: 420, height: 610 });
   await send.getByRole("button", { name: "Send", exact: true }).click();
   await expect(draft).toHaveValue("ab\nline");
   await page.setViewportSize({ width: 1240, height: 780 });
+  await expect(
+    terminal.getByText("Pending updates: 2", { exact: true }),
+  ).toBeVisible();
+  await expect(receiveRows).toHaveCount(0);
+  await expect(transmitRows).toHaveCount(0);
+
+  stage = "restore the unfiltered view of the recorded traffic";
+  await terminal.getByRole("button", { name: "Resume", exact: true }).click();
+  const filteredRx = "46 49 4C 54 45 52 2D 52 58";
+  await expect(log).toContainText(originalRx);
+  await expect(log).toContainText(filteredRx);
+  await expect(transmitRows).toHaveCount(0);
+  await setFilter("Direction", "Both directions");
+  const wireTx = "5A 42 0D 0A 4C 49 4E 45";
+  await expect(transmitRows).toContainText(wireTx);
   const receipt = send.getByRole("button", { name: "Receipt", exact: true });
   await expect(receipt).toBeEnabled({ timeout: 15_000 });
   await receipt.click();
@@ -162,6 +218,13 @@ try {
         mappedReceive: "RX=2\nOK\nNEXT\n!",
         mappedTransmitBytes: 8,
         originalDraft: "ab\nline",
+        displayFilter: {
+          query,
+          onlyMatchVerified: true,
+          hiddenRxAndTxWhileRecording: true,
+          restoredRx: filteredRx,
+          restoredTx: wireTx,
+        },
       },
       null,
       2,
