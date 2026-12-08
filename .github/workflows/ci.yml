@@ -71,6 +71,7 @@ on:
           - host-ipc
           - linux-tty0tty
           - windows-com0com
+          - linux-ser2net
           - credential-sequence
           - macos-signature
           - windows-nsis-stage
