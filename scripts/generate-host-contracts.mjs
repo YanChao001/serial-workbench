@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { build } from "esbuild";
@@ -41,6 +42,68 @@ function parseArtifact(files, name) {
   if (typeof source !== "string")
     throw new Error(`Missing Rust artifact: ${name}`);
   return JSON.parse(source);
+}
+
+const draft07 = "http://json-schema.org/draft-07/schema#";
+
+function compactJsonValue(schema, safeInteger, selfReference) {
+  if (!schema || !safeInteger) return schema;
+  const { anyOf, ...metadata } = schema;
+  const { minimum, maximum } = safeInteger;
+  const self = { $ref: selfReference };
+  if (
+    Object.keys(metadata).some(
+      (key) =>
+        !["$schema", "title", "description", "definitions"].includes(key),
+    ) ||
+    (metadata.$schema !== undefined && metadata.$schema !== draft07) ||
+    !Number.isSafeInteger(minimum) ||
+    !Number.isSafeInteger(maximum) ||
+    minimum > maximum ||
+    !isDeepStrictEqual(safeInteger, { type: "integer", minimum, maximum }) ||
+    !isDeepStrictEqual(anyOf, [
+      { type: "null" },
+      { type: "boolean" },
+      { $ref: "#/definitions/SafeInteger" },
+      { type: "string" },
+      { type: "array", items: self },
+      { type: "object", additionalProperties: self },
+    ])
+  )
+    return schema;
+  // Draft-07 limits and recursive keywords apply only to their own JSON type.
+  return {
+    ...metadata,
+    type: ["null", "boolean", "integer", "string", "array", "object"],
+    minimum,
+    maximum,
+    items: self,
+    additionalProperties: self,
+  };
+}
+
+function fullValidationSchemas(schemas) {
+  return Object.fromEntries(
+    Object.entries(schemas).map(([name, schema]) => {
+      const definitions = schema.definitions;
+      if (!definitions || (schema.$schema && schema.$schema !== draft07))
+        return [name, schema];
+      if (name === "JsonValue")
+        return [name, compactJsonValue(schema, definitions.SafeInteger, "#")];
+      const original = definitions.JsonValue;
+      const compact = compactJsonValue(
+        original,
+        definitions.SafeInteger,
+        "#/definitions/JsonValue",
+      );
+      return [
+        name,
+        compact === original
+          ? schema
+          : { ...schema, definitions: { ...definitions, JsonValue: compact } },
+      ];
+    }),
+  );
 }
 
 function validatorCompiler(schemas) {
@@ -124,7 +187,7 @@ export async function buildArtifacts(files) {
     fixtures.schemaVersion !== 1
   )
     throw new Error("Unsupported Rust contract artifact version");
-  const full = validatorCompiler(schemas.schemas);
+  const full = validatorCompiler(fullValidationSchemas(schemas.schemas));
   const { ajv, names, entry } = full;
   if (!names.includes("RpcReply")) throw new Error("Missing RpcReply schema");
   for (const [group, expected] of [
