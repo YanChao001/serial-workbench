@@ -221,8 +221,12 @@ jobs:
         run: |
           mkdir -p artifacts/runtime-preflight
           bash scripts/ci-tty0tty.sh 2>&1 | tee artifacts/runtime-preflight/tty0tty-native.log
+      - name: 编译 Windows com0com 原生串口测试
+        if: inputs.suite == 'windows-com0com'
+        run: cargo test --locked -p serial-workbench-host --test com0com_native --no-run
       - name: 定向验证 Windows com0com 签名驱动和实际端口
         if: inputs.suite == 'windows-com0com'
+        timeout-minutes: 6
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path 'artifacts/runtime-preflight' | Out-Null

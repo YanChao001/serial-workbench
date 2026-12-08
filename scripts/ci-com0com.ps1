@@ -10,6 +10,16 @@ function Get-DriverDevices {
         Select-Object Name, PNPClass, PNPDeviceID, Service, ConfigManagerErrorCode
 }
 
+function Write-DriverDevices([object[]]$Devices) {
+    if ($Devices.Count -eq 0) {
+        Write-Host 'Present com0com PnP devices: none'
+        return
+    }
+    foreach ($device in $Devices) {
+        Write-Host "PnP: $($device.Name) | class=$($device.PNPClass) | instance=$($device.PNPDeviceID) | service=$($device.Service) | problem=$($device.ConfigManagerErrorCode)"
+    }
+}
+
 function Get-SystemComPorts {
     $key = Get-Item -LiteralPath 'HKLM:\HARDWARE\DEVICEMAP\SERIALCOMM' -ErrorAction SilentlyContinue
     if ($key) {
@@ -23,6 +33,7 @@ function Invoke-CheckedCargoTest([string]$Name) {
 }
 
 function Invoke-SetupCommand([string[]]$Arguments) {
+    Write-Host "setupc $($Arguments -join ' ')"
     $lines = & $setupc @Arguments
     $code = $LASTEXITCODE
     $lines | ForEach-Object { Write-Host $_ }
@@ -38,8 +49,6 @@ $os = Get-CimInstance -ClassName Win32_OperatingSystem
 Write-Host "Windows: $($os.Caption) $($os.Version)"
 try { Write-Host "Secure Boot: $(Confirm-SecureBootUEFI -ErrorAction Stop)" }
 catch { Write-Host "Secure Boot query: $($_.Exception.Message)" }
-cargo test --locked -p serial-workbench-host --test com0com_native --no-run
-if ($LASTEXITCODE -ne 0) { throw 'Could not compile the Windows native COM acceptance test' }
 
 $fixture = Join-Path $env:RUNNER_TEMP ('com0com-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $fixture | Out-Null
@@ -66,6 +75,7 @@ $env:CNC_INSTALL_CNCA0_CNCB0_PORTS = 'NO'
 $env:CNC_INSTALL_COMX_COMX_PORTS = 'NO'
 $installedSuccessfully = $false
 try {
+    Write-Host 'Starting silent com0com installation'
     $process = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$install") -WindowStyle Hidden -Wait -PassThru
     Write-Host "Installer exit: $($process.ExitCode)"
     if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $setupc)) { throw 'Driver installer did not finish successfully' }
@@ -73,7 +83,7 @@ try {
     try {
         Invoke-SetupCommand @('install', '0', 'PortName=COM#', 'PortName=COM#') | Out-Null
     } finally {
-        Get-DriverDevices | Format-Table -AutoSize | Out-Host
+        Write-DriverDevices @(Get-DriverDevices)
     }
     $pair = @{}
     $until = [DateTime]::UtcNow.AddSeconds(15)
@@ -90,7 +100,7 @@ try {
     } while ([DateTime]::UtcNow -lt $until)
 
     $devices = @(Get-DriverDevices)
-    $devices | Format-Table -AutoSize | Out-Host
+    Write-DriverDevices $devices
     if ($devices.Count -eq 0 -or @($devices | Where-Object ConfigManagerErrorCode -ne 0).Count -gt 0) {
         throw 'Windows did not start all com0com PnP devices under the runner policy'
     }
@@ -108,10 +118,11 @@ try {
     $installedSuccessfully = $true
 } finally {
     if (Test-Path -LiteralPath $uninstaller) {
+        Write-Host 'Starting silent com0com removal'
         $cleanup = Start-Process -FilePath $uninstaller -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
         Write-Host "Uninstaller exit: $($cleanup.ExitCode)"
         $remaining = @(Get-DriverDevices)
-        $remaining | Format-Table -AutoSize | Out-Host
+        Write-DriverDevices $remaining
         if ($cleanup.ExitCode -ne 0 -or $remaining.Count -gt 0) {
             if ($installedSuccessfully) { throw 'Windows driver cleanup incomplete' }
             Write-Warning 'Windows driver cleanup incomplete after the preceding failure'

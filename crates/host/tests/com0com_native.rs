@@ -152,7 +152,7 @@ async fn com0com_transfers_and_releases_standard_ports() {
             .unwrap();
     }
     println!(
-        "verified Windows COM configuration, native exclusion, full-duplex bytes and endpoint reopen"
+        "verified Windows COM configuration, native exclusion, bidirectional bytes and endpoint reopen"
     );
 }
 
