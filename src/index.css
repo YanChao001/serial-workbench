@@ -1,5 +1,5 @@
 @layer theme, base, starter-defaults, components, utilities;
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "tw-animate-css";
 @import "./styles/shadcn.css";
 @import "@fontsource-variable/geist";
@@ -7,6 +7,10 @@
 @import "./styles/window-skins.css";
 @import "./styles/surface-tokens.css";
 @import "./styles/control-styles.css" layer(starter-defaults);
+
+/* 应用界面与独立插件页面分别维护样式来源。 */
+@source "./";
+@source "../index.html";
 
 @custom-variant dark (&:is(.dark *));
 
