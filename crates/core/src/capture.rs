@@ -190,6 +190,45 @@ pub struct CaptureSummary {
     #[schemars(with = "Digest")]
     #[specta(type=Digest,optional)]
     pub source_fingerprint: Option<Digest>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "CaptureStorageStatus")]
+    #[specta(type=CaptureStorageStatus,optional)]
+    pub storage: Option<CaptureStorageStatus>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureStorageStop {
+    RecordLimit,
+    CapacityLimit,
+    DiskReserve,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CaptureStorageStatus {
+    pub volume_count: U64,
+    pub capacity_bytes: U64,
+    pub reserve_bytes: U64,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "U64")]
+    #[specta(type=U64,optional)]
+    pub available_bytes: Option<U64>,
+    pub low_space: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "CaptureStorageStop")]
+    #[specta(type=CaptureStorageStop,optional)]
+    pub stop_reason: Option<CaptureStorageStop>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

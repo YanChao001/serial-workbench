@@ -154,7 +154,11 @@ import { ActivityPanel } from "./activity-panel";
 import { WorkbenchLogPanel } from "./workbench-log-panel";
 import type { ReceiptReader } from "./transfer-receipts";
 import { type MetricsReader } from "./metrics-panel";
-import type { CaptureStatusReader, CaptureStopper } from "./capture-status";
+import {
+  CaptureStorageAlerts,
+  type CaptureStatusReader,
+  type CaptureStopper,
+} from "./capture-status";
 import { ReplayPanel, type ReplayPanelProps } from "./replay-panel";
 import { useReplayComparison } from "./use-replay-comparison";
 import type { StreamPresentationLabels } from "./stream-presentation";
@@ -2722,6 +2726,17 @@ export function WorkspaceLayout({
       aria-label={labels.title}
     >
       <h1 className="sr-only">{labels.title}</h1>
+      {!disabled && readCaptureStatus && dialog !== "capture" && (
+        <CaptureStorageAlerts
+          key={host.connection?.generation}
+          operations={
+            lanConnection ? remoteCapture.operations : state.operations
+          }
+          read={readCaptureStatus}
+          watchActions={watchAvailableActions}
+          labels={labels}
+        />
+      )}
       {comparison.open ? (
         <Suspense>
           <ReplayComparisonDialog

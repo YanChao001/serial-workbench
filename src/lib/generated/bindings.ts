@@ -1150,6 +1150,30 @@ export type CaptureStorageLimits = {
   reserveBytes: U64;
 };
 
+export type CaptureStorageStatus =
+  CaptureStorageStatus_Serialize | CaptureStorageStatus_Deserialize;
+
+export type CaptureStorageStatus_Deserialize = {
+  volumeCount: U64;
+  capacityBytes: U64;
+  reserveBytes: U64;
+  availableBytes?: U64;
+  lowSpace: boolean;
+  stopReason?: CaptureStorageStop;
+};
+
+export type CaptureStorageStatus_Serialize = {
+  volumeCount: U64;
+  capacityBytes: U64;
+  reserveBytes: U64;
+  availableBytes?: U64;
+  lowSpace: boolean;
+  stopReason?: CaptureStorageStop;
+};
+
+export type CaptureStorageStop =
+  "record_limit" | "capacity_limit" | "disk_reserve";
+
 export type CaptureSummary =
   CaptureSummary_Serialize | CaptureSummary_Deserialize;
 
@@ -1161,6 +1185,7 @@ export type CaptureSummary_Deserialize = {
   containerComplete: boolean;
   sourceContinuous: boolean;
   sourceFingerprint?: Digest;
+  storage?: CaptureStorageStatus_Deserialize;
 };
 
 export type CaptureSummary_Serialize = {
@@ -1171,6 +1196,7 @@ export type CaptureSummary_Serialize = {
   containerComplete: boolean;
   sourceContinuous: boolean;
   sourceFingerprint?: Digest;
+  storage?: CaptureStorageStatus_Serialize;
 };
 
 export type CaptureTailResult =

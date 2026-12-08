@@ -95,6 +95,8 @@ SQLite 等签名插件格式使用独立的[录制格式导出契约](./node-ext
 
 该查询不创建 Operation、Replay Session 或 verification lease，不修改录制原件。每个 Host 同时接纳一个尾部扫描，忙时返回 `HOST_BUSY`；等待者取消后，扫描仍持有名额至实际结束。扫描在阻塞工作线程执行，仍需遍历并哈希容器；有界的是尾部物化、回复及并发数。局部文件句柄随请求工作完成释放。查询前后与 IPC 发送前复核授权，Raw 写入期间沿现有撤权路径中断。
 
+`capture.status` 的活动写入摘要可携带 `storage`。其中 `volumeCount`、`capacityBytes`、`reserveBytes` 与实测 `availableBytes` 采用十进制字符串。第一次采样前省略 `availableBytes`。有预警时 `lowSpace` 为真，触及硬限制后 `stopReason` 为 `record_limit`、`capacity_limit` 或 `disk_reserve`。对应操作错误沿用 `CAPTURE_IO_FAILED`，详情保存同名 `stopReason`。卷数包括当前写入卷。状态是写入线程最近一次对目标文件系统的观察，归档扫描直接返回容器核验状态。保护拒绝的候选记录不进入已提交前缀。
+
 ## 引用、内容修订与队列预算
 
 创建位置使用 `kind=file` 的授权位置引用。`capture.start` 创建独立 `kind=capture` 引用，其 id 与 manifest.captureId 一致；位置引用不会作为录制结果返回。Host 私有登记保存客户端与 parentRef，每次动作都重新验证原授权；派生引用不会自动获得读取权限。动作涉及的源会话和目标位置分别按 content.read 与 workspace.modify 检查。

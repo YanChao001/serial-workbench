@@ -49,6 +49,14 @@ impl Default for CaptureLimits {
         }
     }
 }
+const STORAGE_SAMPLE_INTERVAL_NS: u64 = 1_000_000_000;
+
+struct StorageSample {
+    sampled_at: u64,
+    available_bytes: u64,
+    low_space: bool,
+}
+
 pub struct CaptureWriter {
     path: PathBuf,
     format: CaptureFormat,
@@ -72,6 +80,8 @@ pub struct CaptureWriter {
     checkpoint_bytes: u64,
     checkpoint_ns: u64,
     checkpoint_status: Option<watch::Sender<CaptureSummary>>,
+    storage_sample: Option<StorageSample>,
+    storage_stop: Option<CaptureStorageStop>,
     _guard: Option<crate::files::references::PathGuard>,
 }
 
@@ -178,6 +188,8 @@ impl CaptureWriter {
             checkpoint_bytes: 0,
             checkpoint_ns: 0,
             checkpoint_status: None,
+            storage_sample: None,
+            storage_stop: None,
             _guard: Some(guard),
         };
         writer.new_volume()?;
@@ -338,6 +350,8 @@ impl CaptureWriter {
             checkpoint_bytes: total,
             checkpoint_ns: 0,
             checkpoint_status: None,
+            storage_sample: None,
+            storage_stop: None,
             _guard: Some(guard),
         };
         if writer.format == CaptureFormat::Indexed {
@@ -360,7 +374,7 @@ impl CaptureWriter {
                 frame_bytes += size;
             }
             // A known capacity rejection must precede creating the new files.
-            writer.ensure_capacity(frame_bytes, gaps.len() as u64, volumes)?;
+            writer.ensure_capacity(frame_bytes, gaps.len() as u64, volumes, 0)?;
         }
         writer.new_volume()?;
         for gap in gaps {
@@ -499,7 +513,13 @@ impl CaptureWriter {
         Ok(size)
     }
 
-    fn ensure_capacity(&self, frame_bytes: u64, records: u64, volumes: u64) -> HostResult<()> {
+    fn ensure_capacity(
+        &mut self,
+        frame_bytes: u64,
+        records: u64,
+        volumes: u64,
+        now: u64,
+    ) -> HostResult<()> {
         let manifest = serde_json::to_vec(&self.manifest)
             .map_err(|_| corrupt())?
             .len() as u64
@@ -516,33 +536,52 @@ impl CaptureWriter {
             // The legacy checkpoint replaces the entire JSON sidecar.
             (self.index_bytes, self.index_bytes)
         };
-        if self
+        let reason = if self
             .manifest
             .watermarks
             .written
             .get()
             .saturating_add(records)
             > self.limits.max_records.min(self.format.max_records()) as u64
-            || self
-                .total
+        {
+            CaptureStorageStop::RecordLimit
+        } else if self
+            .total
+            .saturating_add(data)
+            .saturating_add(manifest)
+            .saturating_add(index_capacity)
+            > self.limits.capacity_bytes
+        {
+            CaptureStorageStop::CapacityLimit
+        } else {
+            let available_bytes = available_bytes(&self.path)?;
+            let required = self
+                .limits
+                .reserve_bytes
                 .saturating_add(data)
                 .saturating_add(manifest)
-                .saturating_add(index_capacity)
-                > self.limits.capacity_bytes
-            || available_bytes(&self.path)?
-                < self
-                    .limits
-                    .reserve_bytes
-                    .saturating_add(data)
-                    .saturating_add(manifest)
-                    .saturating_add(index_reserve)
-        {
-            return Err(HostError::new(
-                "CAPTURE_IO_FAILED",
-                "Capture capacity or disk reserve reached",
-            ));
-        }
-        Ok(())
+                .saturating_add(index_reserve);
+            let warning_margin = self.limits.volume_bytes.min(self.limits.capacity_bytes);
+            self.storage_sample = Some(StorageSample {
+                sampled_at: now,
+                available_bytes,
+                low_space: available_bytes < required.saturating_add(warning_margin),
+            });
+            if available_bytes >= required {
+                return Ok(());
+            }
+            CaptureStorageStop::DiskReserve
+        };
+        self.storage_stop = Some(reason);
+        let mut error = HostError::new(
+            "CAPTURE_IO_FAILED",
+            "Capture capacity or disk reserve reached",
+        );
+        error.details = Some(Box::new(JsonObject::from([(
+            "stopReason".into(),
+            serde_json::from_value(serde_json::json!(reason)).map_err(|_| corrupt())?,
+        )])));
+        Err(error)
     }
 
     fn push_inner(
@@ -584,7 +623,7 @@ impl CaptureWriter {
                 || self.volume_clock.is_some_and(|start| {
                     now.saturating_sub(start) >= self.limits.volume_duration_ns
                 }));
-        self.ensure_capacity(size, 1, u64::from(rotate))?;
+        self.ensure_capacity(size, 1, u64::from(rotate), now)?;
         if rotate {
             self.checkpoint()?;
             self.file.take();
@@ -634,6 +673,11 @@ impl CaptureWriter {
         Ok(())
     }
     pub(crate) fn flush_due(&mut self, now: u64) -> HostResult<()> {
+        if self.storage_sample.as_ref().is_none_or(|sample| {
+            now.saturating_sub(sample.sampled_at) >= STORAGE_SAMPLE_INTERVAL_NS
+        }) {
+            self.ensure_capacity(0, 0, 0, now)?;
+        }
         if self.manifest.watermarks.written > self.manifest.watermarks.synced
             && now.saturating_sub(self.checkpoint_ns) >= 1_000_000_000
         {
@@ -707,6 +751,17 @@ impl CaptureWriter {
             container_complete: self.manifest.state == CaptureState::Complete,
             source_continuous: self.manifest.source_continuous,
             source_fingerprint: self.last_verified.clone(),
+            storage: Some(CaptureStorageStatus {
+                volume_count: (self.manifest.volumes.len() as u64).into(),
+                capacity_bytes: self.limits.capacity_bytes.into(),
+                reserve_bytes: self.limits.reserve_bytes.into(),
+                available_bytes: self
+                    .storage_sample
+                    .as_ref()
+                    .map(|v| v.available_bytes.into()),
+                low_space: self.storage_sample.as_ref().is_some_and(|v| v.low_space),
+                stop_reason: self.storage_stop,
+            }),
         }
     }
     pub(crate) fn storage_path(&self) -> &Path {

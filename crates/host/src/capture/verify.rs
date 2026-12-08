@@ -461,6 +461,7 @@ fn scan_directory(
         container_complete: all,
         source_continuous: continuous,
         source_fingerprint: Some(report.source_fingerprint.clone()),
+        storage: None,
     };
     Ok(VerifiedCapture {
         report,

@@ -114,6 +114,9 @@ export type WorkbenchFixture = {
   lanCommands: LanAccessParams[];
   setLanRecordingAllowed: (allowed: boolean) => void;
   finishLanRecording: () => void;
+  setLanCaptureStorage: (
+    storage: CaptureStatusResult["summary"]["storage"],
+  ) => void;
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
   setSharedConnectionAvailable: (available: boolean) => number;
@@ -975,6 +978,7 @@ export async function seedWorkbenchFixture(
     let lanRecordingAllowed = false;
     let lanRecordingOperation: Operation | undefined;
     let lanStopRequested = false;
+    let lanCaptureStorage: CaptureStatusResult["summary"]["storage"];
     function lanRecordingStatus(complete: boolean): CaptureStatusResult {
       return {
         captureRef: {
@@ -989,6 +993,9 @@ export async function seedWorkbenchFixture(
           state: complete ? "complete" : "recording",
           containerComplete: complete,
           sourceContinuous: true,
+          ...(!complete && lanCaptureStorage
+            ? { storage: lanCaptureStorage }
+            : {}),
           watermarks: {
             written: "3",
             flushed: "3",
@@ -1603,6 +1610,9 @@ export async function seedWorkbenchFixture(
       },
       setLanRecordingAllowed(allowed) {
         lanRecordingAllowed = allowed;
+      },
+      setLanCaptureStorage(storage) {
+        lanCaptureStorage = storage;
       },
       finishLanRecording() {
         if (!lanRecordingOperation || !lanStopRequested)

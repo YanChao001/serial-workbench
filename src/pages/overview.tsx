@@ -383,6 +383,19 @@ export default function Overview({
       captureYes: t("workbench.captureYes"),
       captureNo: t("workbench.captureNo"),
       captureStatusDetails: t("workbench.captureStatusDetails"),
+      captureStorage: {
+        available: t("workbench.captureStorage.available"),
+        capacity: t("workbench.captureStorage.capacity"),
+        lowSpace: t("workbench.captureStorage.lowSpace"),
+        reserve: t("workbench.captureStorage.reserve"),
+        stopped: t("workbench.captureStorage.stopped"),
+        volumes: t("workbench.captureStorage.volumes"),
+        stopReasons: {
+          record_limit: t("workbench.captureStorage.reasonRecord"),
+          capacity_limit: t("workbench.captureStorage.reasonCapacity"),
+          disk_reserve: t("workbench.captureStorage.reasonReserve"),
+        },
+      },
       stopRequested: t("workbench.stopRequested"),
       retry: t("common.retry"),
       captureStates: {
