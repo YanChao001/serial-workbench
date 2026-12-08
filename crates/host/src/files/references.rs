@@ -876,6 +876,18 @@ impl FileService {
             None,
         )
     }
+    pub(crate) fn resolve_recovery_source_path(
+        &self,
+        reference: &ObjectRef,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<PathGuard> {
+        let (document, guard) =
+            self.resolve_document_path(reference, actor, "content.read", None)?;
+        if document.purpose != FilePurpose::CaptureSource {
+            return Err(invalid());
+        }
+        Ok(guard)
+    }
     pub(crate) fn resolve_replay_source(
         &self,
         reference: &ObjectRef,
@@ -2003,6 +2015,15 @@ impl PathGuard {
     }
     pub(crate) fn directory_identity(&self) -> HostResult<String> {
         file_identity(self.directory.as_ref().ok_or_else(changed)?)
+    }
+    pub(crate) fn is_within(&self, directory: &Self) -> HostResult<bool> {
+        let identity = directory.directory_identity()?;
+        for ancestor in std::iter::once(&self.parent).chain(&self._ancestors) {
+            if file_identity(ancestor)? == identity {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
     pub(crate) fn directory_stamp(&self) -> HostResult<ChangeStamp> {
         change_stamp(self.directory.as_ref().ok_or_else(changed)?)

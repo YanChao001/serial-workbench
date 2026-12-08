@@ -3,6 +3,7 @@ use super::{
     verify::verify_directory,
     writer::{CaptureLimits, CaptureWriter},
 };
+use crate::files::references::PathGuard;
 use serial_workbench_core::*;
 use std::path::Path;
 pub fn recover_directory(
@@ -20,34 +21,50 @@ fn recover_directory_observed(
     observe: impl FnMut(super::verify::CopyPhase),
 ) -> HostResult<CaptureSummary> {
     recover_bound(
-        source,
-        &crate::files::references::PathGuard::new(target)?,
+        &PathGuard::new(source)?,
+        &PathGuard::new(target)?,
         report,
         observe,
+        |temporary, destination| temporary.rename_to(destination, false),
     )
 }
-pub(crate) fn recover_at(
-    source: &Path,
-    target: &crate::files::references::PathGuard,
-    report: &VerificationReport,
-) -> HostResult<CaptureSummary> {
-    recover_bound(source, target, report, |_| {})
-}
-fn recover_bound(
-    source: &Path,
-    destination: &crate::files::references::PathGuard,
-    report: &VerificationReport,
-    mut observe: impl FnMut(super::verify::CopyPhase),
-) -> HostResult<CaptureSummary> {
-    let target = destination.checked_path();
-    let _source_guard = crate::files::references::PathGuard::new(source)?;
-    if target.exists() {
+
+pub(crate) fn check_destination(source: &PathGuard, destination: &PathGuard) -> HostResult<()> {
+    if destination.is_within(source)? {
         return Err(HostError::new(
-            "TARGET_EXISTS",
-            "Recovery target already exists",
+            "CAPTURE_RECOVERY_TARGET_IN_SOURCE",
+            "Choose a recovery location outside the source recording directory",
         ));
     }
-    if fingerprint(source)? != report.source_fingerprint {
+    match std::fs::symlink_metadata(destination.checked_path()) {
+        Ok(_) => Err(HostError::new(
+            "TARGET_EXISTS",
+            "Recovery target already exists",
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(io_error(error)),
+    }
+}
+
+pub(crate) fn recover_at(
+    source: &PathGuard,
+    target: &PathGuard,
+    report: &VerificationReport,
+    publish: impl FnOnce(&PathGuard, &PathGuard) -> HostResult<()>,
+) -> HostResult<CaptureSummary> {
+    recover_bound(source, target, report, |_| {}, publish)
+}
+fn recover_bound(
+    source: &PathGuard,
+    destination: &PathGuard,
+    report: &VerificationReport,
+    mut observe: impl FnMut(super::verify::CopyPhase),
+    publish: impl FnOnce(&PathGuard, &PathGuard) -> HostResult<()>,
+) -> HostResult<CaptureSummary> {
+    check_destination(source, destination)?;
+    let source_identity = source.directory_identity()?;
+    let source = source.checked_path();
+    if fingerprint(source).map_err(|_| changed())? != report.source_fingerprint {
         return Err(changed());
     }
     let mut scan = verify_directory(source)?;
@@ -82,10 +99,13 @@ fn recover_bound(
         writer.push(record.entry, now)?;
     }
     let summary = writer.finish_recovered()?;
-    if fingerprint(source)? != report.source_fingerprint {
+    if crate::files::references::directory_identity(source).map_err(|_| changed())?
+        != source_identity
+        || fingerprint(source).map_err(|_| changed())? != report.source_fingerprint
+    {
         return Err(changed());
     }
-    temporary.rename_to(destination, false)?;
+    publish(&temporary, destination)?;
     destination.sync_parent()?;
     Ok(summary)
 }

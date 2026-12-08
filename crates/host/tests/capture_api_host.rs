@@ -1520,6 +1520,51 @@ async fn trusted_capture_keeps_independent_owner_after_client_disconnect_and_rep
     );
     assert!(!log.lines().any(|line| line.contains(" RX ")), "{log}");
 
+    let original_path = f.dir.path().join("private-capture-location");
+    let original = serial_workbench_host::capture::format::fingerprint(&original_path).unwrap();
+    let occupied_path = f.dir.path().join("occupied-recovery");
+    std::fs::create_dir(&occupied_path).unwrap();
+    std::fs::write(occupied_path.join("original"), b"keep").unwrap();
+    for (name, expected) in [
+        ("occupied-recovery", "TARGET_EXISTS"),
+        (
+            "private-capture-location/recovered",
+            "CAPTURE_RECOVERY_TARGET_IN_SOURCE",
+        ),
+    ] {
+        let target = f.register(name).await;
+        let params = json!({
+            "verificationId": verification.verification_id,
+            "sourceFingerprint": verification.source_fingerprint,
+            "targetRef": target
+        });
+        let reply = f
+            .user
+            .request(RpcRequest::Query(f.query(
+                &f.user,
+                "action.check",
+                f.reference_target(&target),
+                json!({"actionId": "capture.recover", "params": params}),
+            )))
+            .await
+            .unwrap();
+        assert_eq!(failure(reply).code, expected);
+        assert_eq!(
+            f.rejected_action("capture.recover", f.reference_target(&target), params)
+                .await
+                .code,
+            expected,
+        );
+    }
+    assert_eq!(
+        std::fs::read(occupied_path.join("original")).unwrap(),
+        b"keep",
+    );
+    assert!(!original_path.join("recovered").exists());
+    assert_eq!(
+        serial_workbench_host::capture::format::fingerprint(&original_path).unwrap(),
+        original,
+    );
     let recovery_target = f.register("recovered-copy").await;
     let recovered=f.action(&f.user,"capture.recover",f.reference_target(&recovery_target),json!({"verificationId":verification.verification_id,"sourceFingerprint":verification.source_fingerprint,"targetRef":recovery_target})).await;
     assert_eq!(

@@ -161,12 +161,7 @@ impl CaptureApi {
                     .await?;
                 let captures = self.captures.clone();
                 let actor = actor.clone();
-                blocking(move || {
-                    captures
-                        .recovery_authorization_target(&params, &actor, "content.read")
-                        .map(|_| ())
-                })
-                .await
+                blocking(move || captures.check_recovery_destination(&params, &actor)).await
             }
             BuiltinAction::CaptureExport => {
                 let params: TextExportParams = decode(params)?;

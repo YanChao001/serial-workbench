@@ -42,7 +42,7 @@ import type {
   HostContextValue,
 } from "@/providers/host-context";
 
-import { useToolActionAvailability } from "./use-tool-action-availability";
+import { useToolActionObservation } from "./use-tool-action-availability";
 import {
   CaptureRedactionFields,
   emptyRedactionRules,
@@ -119,6 +119,10 @@ export type CaptureToolsLabels = Record<
   sourceFile: string;
   destinationFile: string;
   recoveryDestinationFile: string;
+  recoveryPreservesSource: string;
+  recoveryFailedVolume: string;
+  recoveryVolumeCorrupt: string;
+  recoveryVolumeMissing: string;
   redaction: CaptureRedactionLabels;
   operationText: OperationText;
 };
@@ -193,6 +197,7 @@ function CaptureToolsForm({
   }>();
   const rulesId = useId();
   const [target, setTarget] = useState<SelectedFileResource>();
+  const [recoveryTarget, setRecoveryTarget] = useState<SelectedFileResource>();
   const [exportTargets, setExportTargets] = useState<
     ReadonlyMap<string, SelectedFileResource>
   >(() => new Map());
@@ -359,14 +364,14 @@ function CaptureToolsForm({
   );
   const recoverParams = useMemo(
     () =>
-      target && report?.recoverable && !recoveryUsed
+      recoveryTarget && report?.recoverable && !recoveryUsed
         ? {
             verificationId: report.verificationId,
             sourceFingerprint: report.sourceFingerprint,
-            targetRef: target.reference,
+            targetRef: recoveryTarget.reference,
           }
         : undefined,
-    [target, report, recoveryUsed],
+    [recoveryTarget, report, recoveryUsed],
   );
   const pluginExportAvailable = Boolean(onPluginExport);
   const exporters = useMemo(
@@ -501,9 +506,21 @@ function CaptureToolsForm({
     exportActionId,
     replayParams,
   ]);
-  const allowed = useToolActionAvailability(inputs, watchActions);
-  const canAct = (actionId: string) =>
-    !locked && allowed(inputs.find((input) => input.actionId === actionId));
+  const observation = useToolActionObservation(inputs, watchActions);
+  const actionObservation = (actionId: string) =>
+    observation(inputs.find((input) => input.actionId === actionId));
+  const canAct = (actionId: string) => {
+    const value = actionObservation(actionId);
+    return !locked && value?.result?.allowed === true && value.error === null;
+  };
+  const recoveryError =
+    actionObservation("capture.recover")?.error ??
+    (currentResult?.actionId === "capture.recover"
+      ? currentResult.error
+      : undefined);
+  const firstFailedVolume = report?.volumeResults.find(
+    (volume) => volume.status === "corrupt" || volume.status === "missing",
+  );
   async function chooseTarget(signal: AbortSignal, existing = false) {
     setConfirmed(false);
     setMetadataResult(undefined);
@@ -732,9 +749,17 @@ function CaptureToolsForm({
               <WorkbenchFileField
                 label={labels.recoveryDestinationFile}
                 actionLabel={labels.selectTarget}
-                filename={target?.name}
+                filename={recoveryTarget?.name}
                 disabled={locked}
-                onChoose={pickFile && (() => void action.run(chooseTarget))}
+                onChoose={
+                  pickFile &&
+                  (() =>
+                    void action.run(async (signal) => {
+                      const selected = await pickFile("captureTarget", signal);
+                      if (!signal.aborted && selected)
+                        setRecoveryTarget(selected);
+                    }))
+                }
               />
               <WorkbenchFileField
                 label={labels.destinationFile}
@@ -856,6 +881,17 @@ function CaptureToolsForm({
                         {labels.operationText.records}
                       </dd>
                     </div>
+                    {firstFailedVolume && (
+                      <div>
+                        <dt>{labels.recoveryFailedVolume}</dt>
+                        <dd>
+                          {firstFailedVolume.volumeId} ·{" "}
+                          {firstFailedVolume.status === "missing"
+                            ? labels.recoveryVolumeMissing
+                            : labels.recoveryVolumeCorrupt}
+                        </dd>
+                      </div>
+                    )}
                     {(
                       [
                         "containerComplete",
@@ -875,6 +911,16 @@ function CaptureToolsForm({
                       <dd>{report.unsettledOperations.length}</dd>
                     </div>
                   </dl>
+                  {report.recoverable && (
+                    <p>{labels.recoveryPreservesSource}</p>
+                  )}
+                  {recoveryError && (
+                    <p role="status">
+                      {labels.operationText.failure(
+                        nativeErrorCode(recoveryError),
+                      )}
+                    </p>
+                  )}
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button size="sm" variant="outline">

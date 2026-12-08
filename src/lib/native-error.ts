@@ -90,6 +90,9 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   GROUP_NOT_EMPTY: "commandLibrary.groupNotEmpty",
   INVALID_COMMAND_ARCHIVE: "commandLibrary.invalidArchive",
   TARGET_EXISTS: "nativeError.targetExists",
+  CAPTURE_RECOVERY_TARGET_IN_SOURCE:
+    "nativeError.captureRecoveryTargetInSource",
+  SOURCE_CHANGED: "nativeError.sourceChanged",
   STORAGE_IO: "errors.IO",
   STORAGE_CORRUPT: "errors.IO",
   PLATFORM_UNAVAILABLE: "errors.UNSUPPORTED",
