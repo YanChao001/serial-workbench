@@ -32,8 +32,8 @@ function Invoke-CheckedCargoTest([string]$Name) {
     if ($LASTEXITCODE -ne 0) { throw "Native test failed: $Name" }
 }
 
-function Invoke-FixtureProcess([string]$File, [string[]]$Arguments) {
-    $process = Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory (Split-Path -Parent $File) -WindowStyle Hidden -PassThru
+function Invoke-FixtureProcess([string]$File, [string[]]$Arguments, [hashtable]$Output = @{}) {
+    $process = Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory (Split-Path -Parent $File) -WindowStyle Hidden -PassThru @Output
     try {
         if (!$process.WaitForExit(60000)) {
             if (!$process.HasExited) { Stop-Process -InputObject $process -ErrorAction SilentlyContinue }
@@ -107,8 +107,14 @@ try {
         $driverRegistrationStarted = $true
         Write-Host 'Staging the com0com INF packages with Windows PnPUtil'
         $pnputil = Join-Path $env:windir 'System32/pnputil.exe'
-        & $pnputil /add-driver (Join-Path $install '*.inf')
-        $code = $LASTEXITCODE
+        $stagingLog = Join-Path $fixture 'pnputil.log'
+        try {
+            $code = Invoke-FixtureProcess $pnputil @('/add-driver', ('"{0}"' -f (Join-Path $install '*.inf'))) @{
+                RedirectStandardOutput = $stagingLog
+            }
+        } finally {
+            if (Test-Path -LiteralPath $stagingLog) { Get-Content -LiteralPath $stagingLog | ForEach-Object { Write-Host $_ } }
+        }
         Write-Host "PnPUtil add-driver exit: $code"
         if ($code -ne 0) { throw 'Windows did not stage all com0com driver packages' }
         Invoke-SetupCommand @('--wait', '30', 'install', '0', 'PortName=COM#', 'PortName=COM#') | Out-Null

@@ -58,7 +58,9 @@
 
 ### 虚拟串口对
 
-`CONN-11` 的 Unix PTY 双端转发、本机 CLI 与设备库虚拟串口页复用原设备发现和连接授权。Linux x64 和 macOS 两种架构已验证独立进程收发、失败回收与真实 Host IPC。Windows 本机 IPC 已核对普通附着无权创建，以及不支持 Unix PTY 的实际终态。Linux 实际 tty0tty 驱动已验证目录、系统权限、双向字节、控制线和卸载回收。Windows com0com、原生桌面操作与正式发行继续验收。 [虚拟串口对验收](./acceptance.md#虚拟串口对conn-11) · [PTY 交付 PR #327](https://github.com/YanChao001/serial-workbench/pull/327) · [tty0tty 驱动验收 PR #331](https://github.com/YanChao001/serial-workbench/pull/331)
+`CONN-11` 的 Unix PTY 双端转发、本机 CLI 与设备库虚拟串口页复用原设备发现和连接授权。Linux x64 和 macOS 两种架构已验证独立进程收发、失败回收与真实 Host IPC。Windows 本机 IPC 已核对普通附着无权创建，以及不支持 Unix PTY 的实际终态。Linux 实际 tty0tty 驱动已验证目录、系统权限、双向字节、控制线和卸载回收。 [虚拟串口对验收](./acceptance.md#虚拟串口对conn-11) · [PTY 交付 PR #327](https://github.com/YanChao001/serial-workbench/pull/327) · [tty0tty 驱动验收 PR #331](https://github.com/YanChao001/serial-workbench/pull/331)
+
+Windows com0com 的原生测试已在 Windows Server 2022 x64 编译，安装器签名和文件部署已核验。上游工具及 PnPUtil 均未在托管作业时限内完成驱动注册。接续时在系统策略允许驱动正常启动的独立 Windows 环境，对实际 COM 对执行发现、收发与移除专项。原生桌面操作与正式发行继续验收。 [Windows 验收 PR #332](https://github.com/YanChao001/serial-workbench/pull/332) · [系统驱动作业](https://github.com/YanChao001/serial-workbench/actions/runs/48183669269/job/147893097620)
 
 ### 已合入待发行验收
 
