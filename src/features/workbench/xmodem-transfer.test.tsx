@@ -76,7 +76,9 @@ it("only starts a selected source after explicit confirmation and reads a fresh 
   expect(start).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Select source file" }));
   expect(host.pickFile).toHaveBeenCalledWith("source", expect.any(AbortSignal));
-  expect(screen.getByText(file.name)).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Source file" })).toHaveValue(
+    file.name,
+  );
   expect(readCursor).not.toHaveBeenCalled();
   expect(host.invoke).not.toHaveBeenCalled();
   await user.click(start);

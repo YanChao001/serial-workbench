@@ -86,9 +86,12 @@ it("rejects a configuration file beyond the attached request budget before readi
     />,
   );
   clickFileAction(labels.import);
-  fireEvent.change(screen.getByLabelText("Configuration file"), {
-    target: { files: [file] },
-  });
+  fireEvent.change(
+    screen.getByLabelText("Choose file", { selector: 'input[type="file"]' }),
+    {
+      target: { files: [file] },
+    },
+  );
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "MESSAGE_TOO_LARGE",
   );
@@ -1098,9 +1101,12 @@ it("reads a JSON file as text and requires the same explicit Host preview and ap
     />,
   );
   clickFileAction("Import configuration");
-  fireEvent.change(screen.getByLabelText("Configuration file"), {
-    target: { files: [file] },
-  });
+  fireEvent.change(
+    screen.getByLabelText("Choose file", { selector: 'input[type="file"]' }),
+    {
+      target: { files: [file] },
+    },
+  );
   await waitFor(() =>
     expect(configurationContent()).toHaveValue("file envelope"),
   );
@@ -1347,9 +1353,12 @@ it("does not replace newer pasted JSON when an older file read completes", async
     />,
   );
   clickFileAction("Import configuration");
-  fireEvent.change(screen.getByLabelText("Configuration file"), {
-    target: { files: [file] },
-  });
+  fireEvent.change(
+    screen.getByLabelText("Choose file", { selector: 'input[type="file"]' }),
+    {
+      target: { files: [file] },
+    },
+  );
   fireEvent.change(configurationContent(), {
     target: { value: "new pasted envelope" },
   });

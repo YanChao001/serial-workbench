@@ -1019,13 +1019,13 @@ for (const sample of [
     expect(await dialog.boundingBox()).toEqual(workspaceFrame);
     await expect(dialog).not.toContainText("JSON");
     const importPicker = await dialog
-      .locator(".workbench-workspace-import-file .workbench-file-selection")
+      .locator(".workbench-workspace-import .workbench-file-selection")
       .evaluate((element) => {
-        const output = element.querySelector("output");
+        const input = element.querySelector("input");
         const button = element.querySelector("button");
-        if (!output || !button)
+        if (!input || !button)
           throw new Error("Configuration picker incomplete");
-        const a = output.getBoundingClientRect();
+        const a = input.getBoundingClientRect();
         const b = button.getBoundingClientRect();
         return {
           compositeHeight: element.getBoundingClientRect().height,

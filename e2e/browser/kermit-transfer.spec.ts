@@ -58,7 +58,9 @@ test("Kermit starts with a selected file and a checked single peer name", async 
   await expect(start).toBeDisabled();
   const pick = panel.getByRole("button", { name: "Select source file" });
   await pick.press("Enter");
-  await expect(panel.getByText(source.name)).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Source file" })).toHaveValue(
+    source.name,
+  );
   await expect(pick).toBeFocused();
   const peerName = panel.getByRole("textbox", { name: "Name on peer" });
   await expect(peerName).toHaveAttribute("aria-invalid", "true");
@@ -118,7 +120,9 @@ test("Kermit receives into the explicitly chosen target in a narrow window", asy
   await expect(pick).toBeDisabled();
   await expect(pick).toBeFocused();
   await page.evaluate(() => window.workbenchFixture.releaseProtocolTarget?.());
-  await expect(panel.getByText(target.name)).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "保存位置" })).toHaveValue(
+    target.name,
+  );
   await expect(pick).toBeFocused();
   expect(
     await page.evaluate(

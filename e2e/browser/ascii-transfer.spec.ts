@@ -64,7 +64,9 @@ test("ASCII separates raw transfer, validates pace and uses an explicit send", a
   await expect(start).toBeDisabled();
   const pick = panel.getByRole("button", { name: "Select source file" });
   await pick.press("Enter");
-  await expect(panel.getByText(source.name)).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Source file" })).toHaveValue(
+    source.name,
+  );
   await expect(pick).toBeFocused();
   await expect(start).toBeEnabled();
   const rate = panel.getByRole("textbox", { name: "Bytes per second" });
@@ -118,7 +120,22 @@ test("ASCII settings and localized peer hint fit a narrow dark tool", async ({
   await dialog.getByRole("tab", { name: "ASCII" }).click();
   const panel = dialog.getByRole("tabpanel", { name: "ASCII" });
   await panel.getByRole("button", { name: "选择源文件" }).click();
-  await expect(panel.getByText(name)).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "源文件" })).toHaveValue(
+    name,
+  );
+  const form = panel.locator(".workbench-form-fields");
+  const fields = await form
+    .locator(
+      ".workbench-file-selection, [data-slot=select-trigger], input:not([readonly])",
+    )
+    .evaluateAll((elements) =>
+      elements.map((element) => {
+        const { x, width, height } = element.getBoundingClientRect();
+        return { x, width, height };
+      }),
+    );
+  const [sourceField, ...settingsFields] = fields;
+  expect(settingsFields).toEqual([sourceField, sourceField, sourceField]);
   await expect(panel.getByText(/此模式无对端确认/)).toBeInViewport({
     ratio: 1,
   });

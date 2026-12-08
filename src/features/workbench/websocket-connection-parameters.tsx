@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
@@ -359,47 +360,30 @@ export function WebsocketConnectionParameters({
               t(identityText.help),
             )}
           {pickCaCertificate && (secureUrl || certificate) && (
-            <div
-              role="group"
-              aria-labelledby={id + "-ca-label"}
-              className="grid min-w-0 gap-1.5"
-            >
-              <p id={id + "-ca-label"} className="text-sm">
-                {t("websocketConnection.caCertificate")}
-              </p>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="grid min-w-0 gap-1.5">
+              <WorkbenchFileField
+                label={t("websocketConnection.caCertificate")}
+                actionLabel={t("websocketConnection.chooseCaCertificate")}
+                filename={certificate?.name}
+                buttonRef={certificateButton}
+                disabled={busy}
+                onChoose={() => void chooseCertificate()}
+              />
+              {certificate && (
                 <Button
-                  ref={certificateButton}
-                  variant="outline"
+                  variant="ghost"
                   type="button"
+                  className="justify-self-end"
                   disabled={busy}
-                  onClick={() => void chooseCertificate()}
+                  onClick={() => {
+                    setCertificate(undefined);
+                    setCertificatePickFailed(false);
+                    certificateButton.current?.focus();
+                  }}
                 >
-                  {t("websocketConnection.chooseCaCertificate")}
+                  {t("websocketConnection.clearCaCertificate")}
                 </Button>
-                {certificate && (
-                  <>
-                    <span
-                      role="status"
-                      className="min-w-0 text-sm wrap-anywhere"
-                    >
-                      {certificate.name}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setCertificate(undefined);
-                        setCertificatePickFailed(false);
-                        certificateButton.current?.focus();
-                      }}
-                    >
-                      {t("websocketConnection.clearCaCertificate")}
-                    </Button>
-                  </>
-                )}
-              </div>
+              )}
               {attempted && !invalid && certificateNeedsWss ? (
                 <p role="alert" className="text-sm text-destructive">
                   {t("websocketConnection.caRequiresWss")}

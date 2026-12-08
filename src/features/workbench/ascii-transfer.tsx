@@ -7,6 +7,7 @@ import {
   type AsciiSendParams,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -66,23 +67,18 @@ export function AsciiTransfer(props: FileProtocolProps) {
   return (
     <div className="workbench-file-protocol grid min-w-0 gap-3">
       {disabled && <p role="status">{t("workbench.ascii.unavailable")}</p>}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="aria-disabled:opacity-50"
-          aria-disabled={busy}
-          onClick={(event) =>
+      <div className="workbench-form-fields">
+        <WorkbenchFileField
+          label={t("workbench.tools.source")}
+          actionLabel={t("workbench.tools.selectSource")}
+          filename={file?.name}
+          ariaDisabled={busy}
+          onChoose={(event) =>
             task.chooseFile("source", event.currentTarget, setFile)
           }
-        >
-          {t("workbench.tools.selectSource")}
-        </Button>
-        {file && <span className="min-w-0 break-all">{file.name}</span>}
-      </div>
-      {tooLarge && <p role="status">{t("workbench.ascii.tooLarge")}</p>}
-      <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
-        <div className="col-span-2 grid min-w-0 content-start gap-1 sm:col-span-1">
+        />
+        {tooLarge && <p role="status">{t("workbench.ascii.tooLarge")}</p>}
+        <div className="workbench-form-row">
           <label htmlFor={id + "-ending"}>{t("workbench.lineEnding")}</label>
           <Select
             value={lineEnding}
@@ -97,7 +93,7 @@ export function AsciiTransfer(props: FileProtocolProps) {
                 setLineEnding(value);
             }}
           >
-            <SelectTrigger id={id + "-ending"}>
+            <SelectTrigger id={id + "-ending"} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -109,47 +105,51 @@ export function AsciiTransfer(props: FileProtocolProps) {
             </SelectContent>
           </Select>
         </div>
-        <div className="grid min-w-0 content-start gap-1">
+        <div className="workbench-form-row">
           <label htmlFor={id + "-rate"}>
             {t("workbench.tools.bytesPerSecond")}
           </label>
-          <Input
-            id={id + "-rate"}
-            inputMode="numeric"
-            value={rate}
-            disabled={busy}
-            aria-invalid={invalidRate}
-            aria-describedby={invalidRate ? id + "-rate-error" : undefined}
-            onChange={(event) => setRate(event.target.value)}
-          />
-          {invalidRate && (
-            <p id={id + "-rate-error"}>
-              {t("workbench.ascii.invalidRate", {
-                max: ASCII_MAX_BYTES_PER_SECOND,
-              })}
-            </p>
-          )}
+          <div className="grid min-w-0 gap-1">
+            <Input
+              id={id + "-rate"}
+              inputMode="numeric"
+              value={rate}
+              disabled={busy}
+              aria-invalid={invalidRate}
+              aria-describedby={invalidRate ? id + "-rate-error" : undefined}
+              onChange={(event) => setRate(event.target.value)}
+            />
+            {invalidRate && (
+              <p id={id + "-rate-error"}>
+                {t("workbench.ascii.invalidRate", {
+                  max: ASCII_MAX_BYTES_PER_SECOND,
+                })}
+              </p>
+            )}
+          </div>
         </div>
-        <div className="grid min-w-0 content-start gap-1">
+        <div className="workbench-form-row">
           <label htmlFor={id + "-delay"}>
             {t("workbench.ascii.lineDelay")}
           </label>
-          <Input
-            id={id + "-delay"}
-            inputMode="numeric"
-            value={delay}
-            disabled={busy}
-            aria-invalid={invalidDelay}
-            aria-describedby={invalidDelay ? id + "-delay-error" : undefined}
-            onChange={(event) => setDelay(event.target.value)}
-          />
-          {invalidDelay && (
-            <p id={id + "-delay-error"}>
-              {t("workbench.ascii.invalidDelay", {
-                max: ASCII_MAX_LINE_DELAY_MS,
-              })}
-            </p>
-          )}
+          <div className="grid min-w-0 gap-1">
+            <Input
+              id={id + "-delay"}
+              inputMode="numeric"
+              value={delay}
+              disabled={busy}
+              aria-invalid={invalidDelay}
+              aria-describedby={invalidDelay ? id + "-delay-error" : undefined}
+              onChange={(event) => setDelay(event.target.value)}
+            />
+            {invalidDelay && (
+              <p id={id + "-delay-error"}>
+                {t("workbench.ascii.invalidDelay", {
+                  max: ASCII_MAX_LINE_DELAY_MS,
+                })}
+              </p>
+            )}
+          </div>
         </div>
       </div>
       <p className="text-muted-foreground">{t("workbench.ascii.hint")}</p>

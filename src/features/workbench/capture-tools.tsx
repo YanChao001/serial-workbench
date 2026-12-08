@@ -1,5 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { FolderOpen } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { defaults } from "@serial-workbench/contracts";
 import type {
   ActionSpec,
@@ -36,7 +35,7 @@ import type { OperationText } from "./operation-text";
 import { nativeErrorCode } from "@/lib/native-error";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import { WorkbenchNotice } from "./workbench-notice";
-import { WorkbenchIconButton } from "./workbench-icon-button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { useToolAction, useToolDraft } from "./transfer-capture-actions";
 import type {
   HostActionCheckInput,
@@ -161,61 +160,6 @@ export type CaptureToolsProps = {
     signal?: AbortSignal,
   ) => Promise<void>;
 };
-function CaptureFileField({
-  label,
-  actionLabel,
-  file,
-  busy,
-  onChoose,
-}: {
-  label: string;
-  actionLabel: string;
-  file: SelectedFileResource | undefined;
-  busy: boolean;
-  onChoose: (() => void) | undefined;
-}) {
-  const opener = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (busy) return;
-    const button = opener.current;
-    opener.current = null;
-    if (
-      button?.isConnected &&
-      !button.matches(":disabled") &&
-      document.activeElement === document.body
-    )
-      button.focus({ preventScroll: true });
-  }, [busy]);
-
-  return (
-    <div className="workbench-form-row">
-      <span>{label}</span>
-      <div className="workbench-file-selection">
-        <Input
-          aria-label={label}
-          readOnly
-          tabIndex={file ? undefined : -1}
-          title={file?.name}
-          value={file?.name ?? ""}
-          placeholder={actionLabel}
-        />
-        <WorkbenchIconButton
-          label={actionLabel}
-          disabled={!onChoose}
-          onClick={(event) => {
-            // 选择期间字段组禁用。结束后只恢复失去的焦点，尊重用户主动移动。
-            if (document.activeElement === event.currentTarget)
-              opener.current = event.currentTarget;
-            onChoose?.();
-          }}
-        >
-          <FolderOpen aria-hidden="true" />
-        </WorkbenchIconButton>
-      </div>
-    </div>
-  );
-}
-
 export function CaptureTools(props: CaptureToolsProps) {
   return <CaptureToolsForm key={props.contextKey} {...props} />;
 }
@@ -627,11 +571,11 @@ function CaptureToolsForm({
                   ]}
                 />
               </label>
-              <CaptureFileField
+              <WorkbenchFileField
                 label={labels.targetFile}
                 actionLabel={labels.selectTarget}
-                file={target}
-                busy={action.busy}
+                filename={target?.name}
+                disabled={locked}
                 onChoose={
                   pickFile &&
                   (() =>
@@ -692,11 +636,11 @@ function CaptureToolsForm({
           <fieldset disabled={locked}>
             <legend className="sr-only">{labels.recoveryPreview}</legend>
             <div className="workbench-form-fields">
-              <CaptureFileField
+              <WorkbenchFileField
                 label={labels.sourceFile}
                 actionLabel={labels.selectCapture}
-                file={source}
-                busy={action.busy}
+                filename={source?.name}
+                disabled={locked}
                 onChoose={
                   pickFile &&
                   (() =>
@@ -785,18 +729,18 @@ function CaptureToolsForm({
                   </label>
                 </>
               )}
-              <CaptureFileField
+              <WorkbenchFileField
                 label={labels.recoveryDestinationFile}
                 actionLabel={labels.selectTarget}
-                file={target}
-                busy={action.busy}
+                filename={target?.name}
+                disabled={locked}
                 onChoose={pickFile && (() => void action.run(chooseTarget))}
               />
-              <CaptureFileField
+              <WorkbenchFileField
                 label={labels.destinationFile}
                 actionLabel={exportPicker.label}
-                file={exportTarget}
-                busy={action.busy}
+                filename={exportTarget?.name}
+                disabled={locked}
                 onChoose={
                   pickFile &&
                   (() =>

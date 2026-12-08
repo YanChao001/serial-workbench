@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { XMODEM_FILE_MAX_BYTES } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -220,46 +221,33 @@ export function XmodemTransfer(props: FileProtocolProps) {
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <div className="grid gap-1">
-        <span>
-          {t(
-            sending ? "workbench.tools.source" : "workbench.xmodem.destination",
-          )}
-        </span>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {file && (
-            <span className="min-w-0 break-all" title={file.name}>
-              {file.name}
-            </span>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={(event) =>
-              task.chooseFile(
-                sending ? "source" : "protocolTarget",
-                event.currentTarget,
-                setFile,
-              )
-            }
-            className="aria-disabled:opacity-50"
-            aria-disabled={busy}
-          >
-            {t(
-              sending
-                ? "workbench.tools.selectSource"
-                : "workbench.xmodem.pickDestination",
-            )}
-          </Button>
-        </div>
-        {tooLarge && <p role="status">{t("workbench.xmodem.fileTooLarge")}</p>}
-      </div>
+      <WorkbenchFileField
+        label={t(
+          sending ? "workbench.tools.source" : "workbench.xmodem.destination",
+        )}
+        actionLabel={t(
+          sending
+            ? "workbench.tools.selectSource"
+            : "workbench.xmodem.pickDestination",
+        )}
+        filename={file?.name}
+        ariaDisabled={busy}
+        onChoose={(event) =>
+          task.chooseFile(
+            sending ? "source" : "protocolTarget",
+            event.currentTarget,
+            setFile,
+          )
+        }
+      />
+      {tooLarge && <p role="status">{t("workbench.xmodem.fileTooLarge")}</p>}
       {sending ? (
-        <div className="grid gap-1">
+        <div className="workbench-form-row">
           <span id={id + "-block"}>{t("workbench.xmodem.blockBytes")}</span>
           <ToggleGroup
             type="single"
             aria-labelledby={id + "-block"}
+            className="justify-self-start"
             value={blockBytes}
             disabled={busy}
             onValueChange={(value) => {
@@ -275,27 +263,29 @@ export function XmodemTransfer(props: FileProtocolProps) {
           </ToggleGroup>
         </div>
       ) : (
-        <div className="grid gap-1">
+        <div className="workbench-form-row">
           <label htmlFor={id + "-length"}>
             {t("workbench.xmodem.expectedBytes")}
           </label>
-          <Input
-            id={id + "-length"}
-            inputMode="numeric"
-            maxLength={8}
-            value={expected}
-            disabled={busy}
-            aria-invalid={invalidLength}
-            aria-describedby={id + "-hint"}
-            onChange={(event) => setExpected(event.target.value)}
-          />
-          <p id={id + "-hint"}>
-            {t(
-              invalidLength
-                ? "workbench.xmodem.invalidLength"
-                : "workbench.xmodem.padding",
-            )}
-          </p>
+          <div className="grid min-w-0 gap-1">
+            <Input
+              id={id + "-length"}
+              inputMode="numeric"
+              maxLength={8}
+              value={expected}
+              disabled={busy}
+              aria-invalid={invalidLength}
+              aria-describedby={id + "-hint"}
+              onChange={(event) => setExpected(event.target.value)}
+            />
+            <p id={id + "-hint"}>
+              {t(
+                invalidLength
+                  ? "workbench.xmodem.invalidLength"
+                  : "workbench.xmodem.padding",
+              )}
+            </p>
+          </div>
         </div>
       )}
       {work.error && <p role="alert">{work.error}</p>}

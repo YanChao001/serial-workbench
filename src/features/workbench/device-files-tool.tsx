@@ -6,6 +6,7 @@ import {
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -463,7 +464,7 @@ export function DeviceFilesTool(
           )}
         </ToggleGroup>
       </div>
-      <div className="grid min-w-0 gap-1">
+      <div className="workbench-form-row">
         <label htmlFor={`${field}-path`}>
           {t("workbench.deviceFiles.path")}
         </label>
@@ -471,7 +472,7 @@ export function DeviceFilesTool(
           <Input
             id={`${field}-path`}
             ref={pathField}
-            className="min-w-0"
+            className="min-w-0 flex-1"
             value={path}
             disabled={busy}
             aria-invalid={path.length > 0 && !validPath}
@@ -480,6 +481,7 @@ export function DeviceFilesTool(
           <Button
             type="button"
             variant="outline"
+            className="h-[var(--workbench-control-size)]"
             disabled={busy || !validDevicePath(path) || path === "/"}
             onClick={() =>
               choosePath(
@@ -543,23 +545,18 @@ export function DeviceFilesTool(
               }}
             />
           )}
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <p>{t("workbench.deviceFiles.source")}</p>
-            <Button
-              type="button"
-              variant="outline"
-              aria-disabled={busy || !canUse || undefined}
-              onClick={chooseSource}
-            >
-              {t("workbench.tools.selectSource")}
-            </Button>
-          </div>
-          {source && (
-            <p className="min-w-0 wrap-anywhere" role="status">
-              {source.name}
-              {sourceLength !== undefined &&
-                ` · ${formatByteSize(String(sourceLength))}`}
-            </p>
+          <WorkbenchFileField
+            label={t("workbench.deviceFiles.source")}
+            actionLabel={t("workbench.tools.selectSource")}
+            filename={source?.name}
+            ariaDisabled={busy || !canUse}
+            onChoose={chooseSource}
+          />
+          {sourceLength !== undefined && (
+            <div className="workbench-form-row">
+              <span>{t("workbench.tools.fileSize")}</span>
+              <output>{formatByteSize(String(sourceLength))}</output>
+            </div>
           )}
           <p className="text-muted-foreground">
             {t("workbench.deviceFiles.createHint")}

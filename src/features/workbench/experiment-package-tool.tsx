@@ -26,7 +26,7 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { FolderOpen } from "lucide-react";
 import { loadInstalledPlugins } from "../plugins/node-management";
-import { WorkbenchIconButton } from "./workbench-icon-button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { formatSerialLine } from "./serial-configuration";
 
 const exportAction = "workspace.experiment.export";
@@ -548,40 +548,26 @@ export function ExperimentPackageTool({
           )
         ) : (
           <div className="workbench-experiment-import">
-            <div className="workbench-form-row">
-              <span>{t("workbench.experiment.packageFile")}</span>
-              <div className="workbench-file-selection">
-                <Input
-                  aria-label={t("workbench.experiment.packageFile")}
-                  readOnly
-                  tabIndex={file ? undefined : -1}
-                  value={file?.name ?? ""}
-                  title={file?.name}
-                  placeholder={t("workbench.experiment.noFile")}
-                />
-                <WorkbenchIconButton
-                  label={t("workbench.experiment.chooseFile")}
-                  disabled={locked}
-                  onClick={() => fileControl.current?.click()}
-                >
-                  <FolderOpen aria-hidden="true" />
-                </WorkbenchIconButton>
-                <Input
-                  ref={fileControl}
-                  className="sr-only"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  type="file"
-                  accept=".json,application/json"
-                  disabled={locked}
-                  onChange={(event) => {
-                    const selected = event.currentTarget.files?.[0];
-                    event.currentTarget.value = "";
-                    if (selected) previewImport(selected);
-                  }}
-                />
-              </div>
-            </div>
+            <WorkbenchFileField
+              label={t("workbench.experiment.packageFile")}
+              actionLabel={t("workbench.experiment.chooseFile")}
+              filename={file?.name}
+              placeholder={t("workbench.experiment.noFile")}
+              disabled={locked}
+              onChoose={() => fileControl.current?.click()}
+            />
+            <input
+              ref={fileControl}
+              hidden
+              type="file"
+              accept=".json,application/json"
+              disabled={locked}
+              onChange={(event) => {
+                const selected = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (selected) previewImport(selected);
+              }}
+            />
             {importPreview && (
               <div tabIndex={-1} ref={previewRegion}>
                 <ExperimentPreview

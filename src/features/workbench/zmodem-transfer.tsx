@@ -4,6 +4,7 @@ import {
   XMODEM_FILE_MAX_BYTES,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { SelectedFileResource } from "@/lib/tauri";
@@ -106,32 +107,21 @@ function NamedFileTransfer(
         </ToggleGroup>
       </div>
       {sending ? (
-        <div
-          className={
-            isKermit
-              ? "grid min-w-0 items-start gap-2 sm:grid-cols-2"
-              : "contents"
-          }
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {source && <span className="min-w-0 break-all">{source.name}</span>}
-            <Button
-              type="button"
-              variant="outline"
-              className="aria-disabled:opacity-50"
-              aria-disabled={busy}
-              onClick={(event) =>
-                task.chooseFile("source", event.currentTarget, (file) => {
-                  setSource(file);
-                  setName(file.name);
-                })
-              }
-            >
-              {t("workbench.tools.selectSource")}
-            </Button>
-          </div>
+        <div className="workbench-form-fields">
+          <WorkbenchFileField
+            label={t("workbench.tools.source")}
+            actionLabel={t("workbench.tools.selectSource")}
+            filename={source?.name}
+            ariaDisabled={busy}
+            onChoose={(event) =>
+              task.chooseFile("source", event.currentTarget, (file) => {
+                setSource(file);
+                setName(file.name);
+              })
+            }
+          />
           {source && (
-            <label className="grid min-w-0 gap-1">
+            <label>
               <span>{t("workbench.ymodem.name")}</span>
               <Input
                 value={name}
@@ -144,63 +134,48 @@ function NamedFileTransfer(
             </label>
           )}
           {invalidName && (
-            <p
-              id={id + "-name-error"}
-              className={isKermit ? "sm:col-span-2" : undefined}
-            >
+            <p id={id + "-name-error"}>
               {t(`workbench.${protocol}.invalidName`, { max: maximumName })}
             </p>
           )}
         </div>
       ) : (
         <>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {target && <span className="min-w-0 break-all">{target.name}</span>}
-            <Button
-              type="button"
-              variant="outline"
-              className="aria-disabled:opacity-50"
-              aria-disabled={busy}
-              onClick={(event) =>
-                task.chooseFile(
-                  isKermit ? "protocolReadbackTarget" : "protocolTarget",
-                  event.currentTarget,
-                  setTarget,
-                )
-              }
-            >
-              {t("workbench.xmodem.pickDestination")}
-            </Button>
-          </div>
+          <WorkbenchFileField
+            label={t("workbench.xmodem.destination")}
+            actionLabel={t("workbench.xmodem.pickDestination")}
+            filename={target?.name}
+            ariaDisabled={busy}
+            onChoose={(event) =>
+              task.chooseFile(
+                isKermit ? "protocolReadbackTarget" : "protocolTarget",
+                event.currentTarget,
+                setTarget,
+              )
+            }
+          />
           {!isKermit && (
             <div className="grid min-w-0 gap-1">
-              <span>{t("workbench.zmodem.prefix")}</span>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {prefix && (
-                  <span className="min-w-0 break-all">{prefix.name}</span>
-                )}
+              <WorkbenchFileField
+                label={t("workbench.zmodem.prefix")}
+                actionLabel={t("workbench.zmodem.pickPrefix")}
+                filename={prefix?.name}
+                ariaDisabled={busy}
+                onChoose={(event) =>
+                  task.chooseFile("source", event.currentTarget, setPrefix)
+                }
+              />
+              {prefix && (
                 <Button
                   type="button"
                   variant="outline"
-                  className="aria-disabled:opacity-50"
-                  aria-disabled={busy}
-                  onClick={(event) =>
-                    task.chooseFile("source", event.currentTarget, setPrefix)
-                  }
+                  className="justify-self-end"
+                  disabled={busy}
+                  onClick={() => setPrefix(undefined)}
                 >
-                  {t("workbench.zmodem.pickPrefix")}
+                  {t("workbench.zmodem.removePrefix")}
                 </Button>
-                {prefix && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => setPrefix(undefined)}
-                  >
-                    {t("workbench.zmodem.removePrefix")}
-                  </Button>
-                )}
-              </div>
+              )}
               <p>{t("workbench.zmodem.prefixHint")}</p>
             </div>
           )}

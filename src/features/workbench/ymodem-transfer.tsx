@@ -5,6 +5,7 @@ import {
   YMODEM_BATCH_MAX_FILES,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { SelectedFileResource } from "@/lib/tauri";
@@ -194,26 +195,19 @@ export function YmodemTransfer(props: FileProtocolProps) {
         </>
       ) : (
         <>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {directory && (
-              <span className="min-w-0 break-all">{directory.name}</span>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={(event) =>
-                task.chooseFile(
-                  "protocolDirectory",
-                  event.currentTarget,
-                  setDirectory,
-                )
-              }
-              className="aria-disabled:opacity-50"
-              aria-disabled={busy}
-            >
-              {t("workbench.ymodem.pickDirectory")}
-            </Button>
-          </div>
+          <WorkbenchFileField
+            label={t("workbench.xmodem.destination")}
+            actionLabel={t("workbench.ymodem.pickDirectory")}
+            filename={directory?.name}
+            ariaDisabled={busy}
+            onChoose={(event) =>
+              task.chooseFile(
+                "protocolDirectory",
+                event.currentTarget,
+                setDirectory,
+              )
+            }
+          />
           <p>{t("workbench.ymodem.directoryRules")}</p>
         </>
       )}
