@@ -1,12 +1,14 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type {
   ByteRange,
   CaptureRecord,
   DirectionalRange,
   EventTime,
   ReplayRecord,
+  TxReceipt,
 } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
+import { Button } from "@/components/ui/button";
 import type { CaptureProvenanceLabels as Labels } from "./capture-provenance-labels";
 
 function interval({ start, end }: ByteRange) {
@@ -62,22 +64,27 @@ function SourceClock({ time, labels }: { time: EventTime; labels: Labels }) {
   );
 }
 
-function recordFacts(record: CaptureRecord, labels: Labels): Fact[] {
-  const { entry } = record;
+function sourceFacts({ entry }: CaptureRecord, labels: Labels): Fact[] {
   const row = entry.value;
   const session =
     entry.kind === "tx_settlement" ? entry.value.receipt : entry.value;
-  const rows: Fact[] = [
+  const facts: Fact[] = [
     [labels.host, row.hostId + " @ " + row.instanceEpoch],
     [labels.session, session.sessionId + " @ " + session.sessionEpoch],
   ];
+  if (entry.kind === "event")
+    facts.push(
+      [labels.sequence, entry.value.eventSeq],
+      [labels.configuration, entry.value.configurationRevision],
+    );
+  return facts;
+}
+
+function recordFacts({ entry }: CaptureRecord, labels: Labels): Fact[] {
+  const rows: Fact[] = [];
   switch (entry.kind) {
     case "event": {
       const event = entry.value;
-      rows.push(
-        [labels.sequence, event.eventSeq],
-        [labels.configuration, event.configurationRevision],
-      );
       switch (event.kind) {
         case "rx":
           rows.push(
@@ -200,12 +207,19 @@ export function CaptureProvenance({
   records,
   expanded,
   labels,
+  replay,
 }: {
   records: readonly ReplayRecord[];
   expanded?: Readonly<Record<string, CaptureRecord>>;
   labels: Labels;
+  replay?: {
+    busy: boolean;
+    read: (record: Extract<ReplayRecord, { kind: "reference" }>) => void;
+    receipt: (receipt: TxReceipt) => ReactNode;
+  };
 }) {
   const id = useId();
+  const recordPicker = useRef<HTMLButtonElement>(null);
   const [recordId, setRecordId] = useState<string>();
   const entry =
     records.find((record) => ordinal(record) === recordId) ?? records[0];
@@ -214,28 +228,66 @@ export function CaptureProvenance({
   const body =
     entry.kind === "inline" ? entry.record : expanded?.[entry.recordOrdinal];
   const rows: Fact[] = [[labels.device, entry.deviceId ?? labels.unknown]];
-  if (body) rows.push(...recordFacts(body, labels));
+  if (body) rows.push(...sourceFacts(body, labels));
+  const facts = body ? recordFacts(body, labels) : [];
+  const clock = body?.entry.kind === "event" && (
+    <SourceClock time={body.entry.value.time} labels={labels} />
+  );
+  const selector = (
+    <div className="workbench-form-row">
+      <label htmlFor={id}>{labels.record}</label>
+      <OptionsSelect
+        id={id}
+        triggerRef={recordPicker}
+        value={ordinal(entry)}
+        onValueChange={setRecordId}
+        options={records.map((record) => ({
+          value: ordinal(record),
+          label: "#" + ordinal(record),
+        }))}
+      />
+    </div>
+  );
 
+  if (replay)
+    return (
+      <div className="workbench-replay-record">
+        {selector}
+        {body ? (
+          <Facts rows={facts} />
+        ) : entry.kind === "reference" ? (
+          <div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={replay.busy}
+              onClick={() => {
+                recordPicker.current?.focus({ preventScroll: true });
+                replay.read(entry);
+              }}
+            >
+              {labels.load}
+            </Button>
+          </div>
+        ) : null}
+        {body?.entry.kind === "tx_settlement" &&
+          replay.receipt(body.entry.value.receipt)}
+        <details className="workbench-record-provenance">
+          <summary className="cursor-pointer">{labels.title}</summary>
+          <div className="workbench-record-provenance-body">
+            <Facts rows={rows} />
+            {clock}
+          </div>
+        </details>
+      </div>
+    );
   return (
     <details className="workbench-record-provenance">
       <summary className="cursor-pointer">{labels.title}</summary>
       <div className="workbench-record-provenance-body">
-        <div className="workbench-form-row">
-          <label htmlFor={id}>{labels.record}</label>
-          <OptionsSelect
-            id={id}
-            value={ordinal(entry)}
-            onValueChange={setRecordId}
-            options={records.map((record) => ({
-              value: ordinal(record),
-              label: "#" + ordinal(record),
-            }))}
-          />
-        </div>
-        <Facts rows={rows} />
-        {body?.entry.kind === "event" && (
-          <SourceClock time={body.entry.value.time} labels={labels} />
-        )}
+        {selector}
+        <Facts rows={[...rows, ...facts]} />
+        {clock}
         {!body && <p className="text-muted-foreground">{labels.unread}</p>}
       </div>
     </details>

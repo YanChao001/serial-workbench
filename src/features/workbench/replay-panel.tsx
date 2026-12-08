@@ -46,10 +46,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Popover,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -973,103 +973,54 @@ export function ReplayPanel({
         <Popover open={detailsOpen} onOpenChange={setDetailsOpen}>
           <PopoverTrigger asChild>
             <WorkbenchIconButton
-              label={labels.operationText.details}
+              label={labels.captureProvenance.details}
               disabled={!page && !error}
             >
               <Info aria-hidden="true" />
             </WorkbenchIconButton>
           </PopoverTrigger>
           <PopoverContent
-            aria-label={labels.operationText.details}
+            aria-label={labels.captureProvenance.details}
             align="end"
             className="workbench-detail-popover workbench-replay-details"
           >
+            <PopoverTitle>{labels.captureProvenance.details}</PopoverTitle>
             {error && <p>{labels.operationText.failure(error.code)}</p>}
-            {page && (
-              <CaptureProvenance
-                records={page.records}
-                expanded={expanded}
-                labels={labels.captureProvenance}
-              />
-            )}
-            {page?.records.map(
-              (record) =>
-                record.kind === "reference" && (
-                  <section key={record.recordOrdinal}>
-                    <h3>
-                      {labels.captureLargeRecord} {record.recordOrdinal}
-                    </h3>
-                    {!expanded[record.recordOrdinal] && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() =>
-                          void act(
-                            async (signal) => {
-                              const result = await readRecord(record, signal);
-                              if (!signal.aborted)
-                                setExpanded((current) => ({
-                                  ...current,
-                                  [record.recordOrdinal]: result,
-                                }));
-                            },
-                            archiveMode ? "archive" : "playback",
-                          )
-                        }
-                      >
-                        {labels.readReplay} {record.recordOrdinal}
-                      </Button>
-                    )}
-                    <Textarea
-                      readOnly
-                      aria-label={labels.captureLargeRecord}
-                      value={JSON.stringify(record, null, 2)}
-                      className="workbench-log-details"
-                    />
-                  </section>
-                ),
-            )}
-            {records.map(
-              (record) =>
-                record.entry.kind === "tx_settlement" && (
-                  <section key={record.recordOrdinal}>
-                    <h3>
-                      {labels.receipt} {record.recordOrdinal}
-                    </h3>
-                    <p>
-                      {workbenchStatus(
-                        record.entry.value.receipt.outcome,
-                        labels,
-                      )}
-                    </p>
-                    <TxReceiptFacts
-                      receipt={record.entry.value.receipt}
-                      labels={labels}
-                    />
-                    <Textarea
-                      readOnly
-                      aria-label={labels.receipt}
-                      className="workbench-log-details"
-                      value={JSON.stringify(
-                        {
-                          recordOrdinal: record.recordOrdinal,
-                          hostId: record.entry.value.hostId,
-                          instanceEpoch: record.entry.value.instanceEpoch,
-                          operationId: record.entry.value.receipt.operationId,
-                          sessionId: record.entry.value.receipt.sessionId,
-                          sessionEpoch: record.entry.value.receipt.sessionEpoch,
-                          outcome: record.entry.value.receipt.outcome,
-                          backendErrorCode:
-                            record.entry.value.receipt.backendError?.code,
+            {page &&
+              (page.records.length ? (
+                <CaptureProvenance
+                  records={page.records}
+                  expanded={expanded}
+                  labels={labels.captureProvenance}
+                  replay={{
+                    busy,
+                    read: (record) =>
+                      void act(
+                        async (signal) => {
+                          const result = await readRecord(record, signal);
+                          signal.throwIfAborted();
+                          if (result.recordOrdinal !== record.recordOrdinal)
+                            throw new ContractValidationError(
+                              "Replay record changed",
+                            );
+                          setExpanded((current) => ({
+                            ...current,
+                            [record.recordOrdinal]: result,
+                          }));
                         },
-                        null,
-                        2,
-                      )}
-                    />
-                  </section>
-                ),
-            )}
+                        archiveMode ? "archive" : "playback",
+                      ),
+                    receipt: (receipt) => (
+                      <div>
+                        <p>{workbenchStatus(receipt.outcome, labels)}</p>
+                        <TxReceiptFacts receipt={receipt} labels={labels} />
+                      </div>
+                    ),
+                  }}
+                />
+              ) : (
+                <p className="text-muted-foreground">{labels.captureEmpty}</p>
+              ))}
           </PopoverContent>
         </Popover>
       </div>
