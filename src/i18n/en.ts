@@ -2411,12 +2411,14 @@ export const en = {
   "connectionSequence.high": "High",
   "connectionSequence.delay": "Wait (ms)",
   "connectionSequence.hex": "HEX bytes",
-  "connectionSequence.timeout": "Ready timeout (ms)",
+  "connectionSequence.timeout": "Timeout (ms)",
   "connectionSequence.invalidStep":
     "Check the line, timing or HEX bytes for this step.",
   "connectionSequence.invalidPlan": "Check the wait and total duration.",
   "connectionSequence.run": "Open and run",
-  "connectionSequence.result": "Step receipts",
+  "connectionSequence.result": "Results",
+  "connectionSequence.finished": "Sequence ended",
+  "connectionSequence.matchedBytes": "Matched {count} B",
   "connectionSequence.childOperationState": "Child operation {state}",
   "connectionSequence.writeOutcomeRequiresSession":
     "Write outcome requires a session receipt.",
