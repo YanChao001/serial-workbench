@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   JsonValue,
   Operation,
@@ -8,7 +15,7 @@ import type {
   WorkspaceStartupPlan,
   WorkspaceStartupScript,
 } from "@serial-workbench/contracts";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import {
@@ -108,8 +115,10 @@ export function WorkspaceStartup({ base, host, connections }: StartupProps) {
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        sideOffset={6}
+        collisionPadding={8}
         aria-label={t("workbench.startup.title")}
-        className="workbench-workspace-startup workbench-detail-popover @container/workspace-startup"
+        className="workbench-workspace-startup workbench-detail-popover"
       >
         {open && (
           <StartupContents
@@ -131,6 +140,30 @@ export function WorkspaceStartup({ base, host, connections }: StartupProps) {
 
 function scriptKey(reference: WorkspaceScriptReference) {
   return `${reference.packageId}:${reference.actionId}`;
+}
+
+function StartupEntry({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2">
+      <div className="min-w-0 wrap-anywhere">
+        <p className="leading-tight font-medium">{title}</p>
+        {description && (
+          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
+            {description}
+          </p>
+        )}
+      </div>
+      {action}
+    </li>
+  );
 }
 
 function StartupContents({
@@ -156,15 +189,15 @@ function StartupContents({
   );
   const usable = host.state.status === "ready";
   return (
-    <div
-      id={id}
-      className="grid min-w-0 items-start gap-4 text-sm @min-[30rem]/workspace-startup:grid-cols-2"
-    >
+    <div id={id} className="grid min-w-0 gap-3 text-sm">
       <section
-        className="grid min-w-0 gap-2"
+        className="grid min-w-0 gap-1.5"
         aria-labelledby={id + "-connections"}
       >
-        <h3 id={id + "-connections"} className="font-medium">
+        <h3
+          id={id + "-connections"}
+          className="text-xs font-medium text-muted-foreground"
+        >
           {t("workbench.startup.connections")}
         </h3>
         {base.document.value.views.length === 0 && (
@@ -173,7 +206,7 @@ function StartupContents({
           </p>
         )}
         {base.document.value.views.length > 0 && (
-          <ul className="grid gap-2">
+          <ul className="divide-y divide-border rounded-md border border-border">
             {base.document.value.views.map((view) => {
               const binding = bindings.get(view.bindingId);
               const device = resolveViewDevice(
@@ -183,48 +216,60 @@ function StartupContents({
                 view.name,
               );
               const session = connections.sessions.get(view.id);
+              const name = view.name || view.id;
+              let description: string | undefined;
+              if (!session) {
+                if (device && binding && !host.state.devicesStale) {
+                  const rate = t("workbench.startup.lineRate", {
+                    rate: binding.configuration.baudRate,
+                  });
+                  description =
+                    device.systemName === name
+                      ? rate
+                      : device.systemName + " · " + rate;
+                } else {
+                  description = t("workbench.bindingUnmatched");
+                }
+              }
               return (
-                <li
+                <StartupEntry
                   key={view.id}
-                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b pb-2"
-                >
-                  <div className="min-w-0 wrap-anywhere">
-                    <p>{view.name || view.id}</p>
-                    <p className="text-muted-foreground">
-                      {session
-                        ? t("workbench.startup.connected")
-                        : device && binding && !host.state.devicesStale
-                          ? `${device.systemName} · ${binding.configuration.baudRate}`
-                          : t("workbench.bindingUnmatched")}
-                    </p>
-                  </div>
-                  {!session && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      aria-label={t("workbench.startup.connectView", {
-                        view: view.name || view.id,
-                      })}
-                      disabled={
-                        connections.busy ||
-                        !usable ||
-                        host.state.devicesStale ||
-                        !device ||
-                        !binding
-                      }
-                      onClick={() => {
-                        if (device && binding)
-                          connections.connect(
-                            view.id,
-                            device.deviceId,
-                            binding.configuration,
-                          );
-                      }}
-                    >
-                      {t("workbench.startup.connect")}
-                    </Button>
-                  )}
-                </li>
+                  title={name}
+                  description={description}
+                  action={
+                    session ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs font-medium">
+                        <Check aria-hidden="true" className="size-3 shrink-0" />
+                        {t("workbench.startup.connected")}
+                      </span>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={t("workbench.startup.connectView", {
+                          view: name,
+                        })}
+                        disabled={
+                          connections.busy ||
+                          !usable ||
+                          host.state.devicesStale ||
+                          !device ||
+                          !binding
+                        }
+                        onClick={() => {
+                          if (device && binding)
+                            connections.connect(
+                              view.id,
+                              device.deviceId,
+                              binding.configuration,
+                            );
+                        }}
+                      >
+                        {t("workbench.startup.connect")}
+                      </Button>
+                    )
+                  }
+                />
               );
             })}
           </ul>
@@ -232,10 +277,13 @@ function StartupContents({
       </section>
       {showScripts && (
         <section
-          className="grid min-w-0 gap-2"
+          className="grid min-w-0 gap-1.5"
           aria-labelledby={id + "-scripts"}
         >
-          <h3 id={id + "-scripts"} className="font-medium">
+          <h3
+            id={id + "-scripts"}
+            className="text-xs font-medium text-muted-foreground"
+          >
             {t("workbench.configuration.scripts")}
           </h3>
           {!read && <p role="status">{t("workbench.startup.loading")}</p>}
@@ -253,41 +301,35 @@ function StartupContents({
             </div>
           )}
           {scripts.length > 0 && (
-            <ul className="grid gap-2">
-              {scripts.map(({ reference, status }) => (
-                <li
-                  key={scriptKey(reference)}
-                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b pb-2"
-                >
-                  <div className="min-w-0 wrap-anywhere">
-                    <p>
-                      {reference.actionId} · {reference.version}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {t(`workbench.configuration.script.${status}`)}
-                    </p>
-                  </div>
-                  {status === "matched" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      aria-pressed={selectedScript === scriptKey(reference)}
-                      aria-label={t("workbench.startup.selectScript", {
-                        action: reference.actionId,
-                      })}
-                      onClick={() =>
-                        setSelectedScript(
-                          scriptKey(reference) === selectedScript
-                            ? undefined
-                            : scriptKey(reference),
-                        )
-                      }
-                    >
-                      {t("workbench.startup.select")}
-                    </Button>
-                  )}
-                </li>
-              ))}
+            <ul className="divide-y divide-border rounded-md border border-border">
+              {scripts.map(({ reference, status }) => {
+                const key = scriptKey(reference);
+                const selected = selectedScript === key;
+                return (
+                  <StartupEntry
+                    key={key}
+                    title={reference.actionId + " · " + reference.version}
+                    description={t(`workbench.configuration.script.${status}`)}
+                    action={
+                      status === "matched" && (
+                        <Button
+                          size="sm"
+                          variant={selected ? "secondary" : "outline"}
+                          aria-pressed={selected}
+                          aria-label={t("workbench.startup.selectScript", {
+                            action: reference.actionId,
+                          })}
+                          onClick={() =>
+                            setSelectedScript(selected ? undefined : key)
+                          }
+                        >
+                          {t("workbench.startup.select")}
+                        </Button>
+                      )
+                    }
+                  />
+                );
+              })}
             </ul>
           )}
           {matched && (

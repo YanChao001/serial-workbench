@@ -1346,8 +1346,9 @@
   rotate: 180deg;
 }
 .workbench-workspace-startup.workbench-detail-popover {
-  width: min(36rem, calc(100vw - 1rem));
-  max-height: var(--radix-popover-content-available-height);
+  width: min(23rem, calc(100vw - 1rem));
+  max-height: min(32rem, var(--radix-popover-content-available-height));
+  overscroll-behavior: contain;
 }
 .workbench-workspace-action-list {
   display: grid;

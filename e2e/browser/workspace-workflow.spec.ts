@@ -1021,6 +1021,68 @@ test("missing saved ports and ports on another Host stay explicitly unmatched wh
   ).toEqual([]);
 });
 
+test("a dark workspace keeps one serial connection compact and aligned", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1240, height: 820 });
+  const { workspace, devices } = restartedSerialWorkspace({
+    transport: "serial",
+    evidence: "unreliable",
+  });
+  workspace.views = workspace.views.slice(0, 1);
+  workspace.bindings = workspace.bindings.slice(0, 1);
+  const binding = workspace.bindings[0]!;
+  binding.configuration = { ...binding.configuration, baudRate: "9600" };
+
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    hostStart: "pending",
+    workspace,
+  });
+  await page.goto("./#/");
+  await provideDeviceCatalog(page, devices);
+  await page.getByRole("button", { name: "工作区", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "工作区", exact: true });
+  const trigger = editor.getByRole("button", {
+    name: "连接与运行",
+    exact: true,
+  });
+  await trigger.click();
+  const startup = page.getByRole("dialog", { name: "连接与运行", exact: true });
+  const connections = startup.getByRole("region", { name: "会话连接" });
+  const action = connections.getByRole("button", { name: "连接 COM5" });
+  await expect(action).toBeInViewport();
+  await expect(connections.getByRole("listitem")).toHaveCount(1);
+  await expect(connections.getByText("COM5", { exact: true })).toHaveCount(1);
+  await expect(
+    connections.getByText("9600 波特", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await startup.evaluate((element) => {
+      const rem = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      );
+      return element.getBoundingClientRect().width / rem;
+    }),
+  ).toBeLessThanOrEqual(23.1);
+  expect(
+    await action.evaluate((element) => {
+      const panel = element.closest('[data-slot="popover-content"]');
+      if (!panel) throw new Error("Missing workspace startup popover");
+      return (
+        panel.getBoundingClientRect().right -
+        element.getBoundingClientRect().right
+      );
+    }),
+  ).toBeLessThan(32);
+  await evidence(page, info, "workspace-startup-zh-dark-compact");
+  await page.keyboard.press("Escape");
+  await expect(startup).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(editor).toBeVisible();
+});
+
 test("reopens saved views and starts only the explicitly selected connection or script", async ({
   page,
 }, info) => {
@@ -1191,6 +1253,11 @@ test("reopens saved views and starts only the explicitly selected connection or 
   await expect(
     startup.getByText("Install the signed package", { exact: true }),
   ).toBeVisible();
+  expect(
+    await startup.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+  ).toBe(true);
   expect(
     await page.evaluate(() => window.workbenchFixture.connectCalls),
   ).toEqual([]);

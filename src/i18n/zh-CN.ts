@@ -1400,6 +1400,7 @@ export const zhCN = {
   "workbench.startup.connections": "会话连接",
   "workbench.startup.noViews": "此工作区没有已保存的会话视图。",
   "workbench.startup.connected": "已连接",
+  "workbench.startup.lineRate": "{rate} 波特",
   "workbench.startup.connect": "连接",
   "workbench.startup.connectView": "连接 {view}",
   "workbench.startup.loading": "正在检查已保存的脚本引用…",
