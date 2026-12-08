@@ -80,7 +80,15 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
                                 .decode_vec(rx.bytes_base64.as_str(), &mut received)
                                 .unwrap();
                             assert_eq!(rx.byte_end.get(), received.len() as u64);
-                            assert!(bytes.starts_with(&received[offset as usize..]));
+                            let received_chunk = &received[offset as usize..];
+                            assert!(
+                                bytes.starts_with(received_chunk),
+                                "COM loopback diverged at chunk {chunks}, RX byte {}, event {} (expected chunk {} bytes, received {} bytes)",
+                                offset as usize + bytes.iter().zip(received_chunk).take_while(|(a, b)| a == b).count(),
+                                event.event_seq,
+                                bytes.len(),
+                                received_chunk.len()
+                            );
                         }
                         RawPayload::TxIntent(intent) => {
                             assert!(!saw_intent, "Duplicate TX intent");
@@ -136,6 +144,7 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
     host.wait_written(&live, recorded_events.len() as u64).await;
     let capture = host.stop_capture(&owner, &live).await;
     assert_eq!(capture.summary.state, CaptureState::Complete);
+    let watermarks = capture.summary.watermarks;
     let fixed = capture.capture_ref;
     assert!(fixed.revision.is_some());
     let closed = host
@@ -163,6 +172,15 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
     assert!(report.unsettled_operations.is_empty());
     let (record_count, replayed_events) = read_replay(&host, &raw, &fixed).await;
     assert_eq!(report.verified_prefix.get(), record_count);
+    assert_eq!(
+        watermarks,
+        CaptureWatermarks {
+            written: record_count.into(),
+            flushed: record_count.into(),
+            synced: record_count.into(),
+            verified: record_count.into(),
+        },
+    );
     assert_eq!(replayed_events.len(), recorded_events.len());
     for (observed, replayed) in recorded_events.iter().zip(&replayed_events) {
         assert_eq!(
@@ -201,6 +219,7 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
         "firstByteEventSeq": recorded_events.first().unwrap().event_seq,
         "lastByteEventSeq": recorded_events.last().unwrap().event_seq,
         "verification": report,
+        "watermarks": watermarks,
         "archiveSha256": file_digests,
     });
     fs::write(

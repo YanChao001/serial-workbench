@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use tokio::sync::watch;
 /// Trusted Host injection boundary for volume I/O; business requests cannot supply it.
 pub trait CaptureVolume: Write + Send {
     fn sync_all(&mut self) -> std::io::Result<()>;
@@ -70,6 +71,7 @@ pub struct CaptureWriter {
     index_bytes: u64,
     checkpoint_bytes: u64,
     checkpoint_ns: u64,
+    checkpoint_status: Option<watch::Sender<CaptureSummary>>,
     _guard: Option<crate::files::references::PathGuard>,
 }
 
@@ -175,6 +177,7 @@ impl CaptureWriter {
             },
             checkpoint_bytes: 0,
             checkpoint_ns: 0,
+            checkpoint_status: None,
             _guard: Some(guard),
         };
         writer.new_volume()?;
@@ -334,6 +337,7 @@ impl CaptureWriter {
             index_bytes,
             checkpoint_bytes: total,
             checkpoint_ns: 0,
+            checkpoint_status: None,
             _guard: Some(guard),
         };
         if writer.format == CaptureFormat::Indexed {
@@ -638,9 +642,32 @@ impl CaptureWriter {
         }
         Ok(())
     }
+    pub(crate) fn report_checkpoint_status(&mut self, sender: watch::Sender<CaptureSummary>) {
+        self.checkpoint_status = Some(sender);
+    }
+
+    fn publish_checkpoint_status(&self) {
+        if self.manifest.state != CaptureState::Failed
+            && let Some(status) = &self.checkpoint_status
+        {
+            status.send_replace(self.summary());
+        }
+    }
+
     fn checkpoint(&mut self) -> HostResult<()> {
+        let pending_flush = self.file.is_some()
+            && self.manifest.watermarks.flushed < self.manifest.watermarks.written;
+        if pending_flush {
+            self.publish_checkpoint_status();
+        }
         if let Some(file) = &mut self.file {
             file.flush().map_err(io_error)?;
+        }
+        if pending_flush {
+            self.manifest.watermarks.flushed = self.manifest.watermarks.written;
+            self.publish_checkpoint_status();
+        }
+        if let Some(file) = &mut self.file {
             file.sync_all().map_err(io_error)?;
             let length = file.length().map_err(io_error)?;
             let hash =
@@ -658,7 +685,6 @@ impl CaptureWriter {
             write_json_at(&directory.child("index.json")?, &self.index)?;
         }
         let mut candidate = self.manifest.clone();
-        candidate.watermarks.flushed = candidate.watermarks.written;
         candidate.watermarks.synced = candidate.watermarks.written;
         write_json_at(
             &self
