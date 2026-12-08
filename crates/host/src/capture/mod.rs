@@ -1,5 +1,6 @@
 pub mod format;
 pub(crate) mod node_export;
+mod plain_text_log;
 mod recorded_peer;
 pub mod recovery;
 pub(crate) mod redaction;
@@ -929,6 +930,13 @@ impl CaptureService {
         actor: &AuthenticatedActor,
         before_commit: impl FnOnce() + Send + 'static,
     ) -> HostResult<ObjectRef> {
+        let format = params.format.unwrap_or_default();
+        if format != TextExportFormat::Text && params.text_options.is_some() {
+            return Err(HostError::new(
+                "INVALID_ARGUMENT",
+                "Text log options require the text export format",
+            ));
+        }
         let files = self.runtime.files.clone();
         let auth = self.runtime.auth.clone();
         let a = actor.clone();
@@ -946,7 +954,8 @@ impl CaptureService {
             text_export::export_at(
                 source.checked_path(),
                 &destination,
-                params.format.unwrap_or_default(),
+                format,
+                params.text_options.unwrap_or_default(),
                 |temporary, destination| {
                     let publish =
                         files.prepare_file_publication(&target, temporary, destination, &a)?;
@@ -1299,6 +1308,7 @@ mod tail_tests {
                         capture_ref: f.reference.clone(),
                         target_ref: target,
                         format: Some(format),
+                        text_options: None,
                     },
                     &f.actor,
                     move || {
@@ -1356,6 +1366,7 @@ mod tail_tests {
             capture_ref: f.reference.clone(),
             target_ref: target,
             format: Some(TextExportFormat::Csv),
+            text_options: None,
         };
         let original = format::fingerprint(&f.path).unwrap();
         assert_eq!(

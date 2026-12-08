@@ -49,7 +49,9 @@ verify 在首个缺失或损坏记录停止。报告的 `volumeResults` 使用 `
 
 文本导出按源、方向和 epoch 增量解码 UTF-8。缺口与流结束处结算未完成字符，非法字节明确标记替换。JSONL 保留源 timestamp、方向、原始 byte offset、卷及记录偏移。跨记录文本通过 sourceSpans 逐段记录原始字节范围与记录位置。
 
-`capture.export` 省略 `format` 时生成 JSONL，显式格式接受 `jsonl` 或 `csv`。CSV 使用 UTF-8、固定列头、逗号分隔与 CRLF 换行，缺失字段留空。时间、方向和定位沿用 JSONL 的字段语义。`hostIdJson`、`sessionIdJson`、`textJson`、`sourceSpansJson`、`entryJson` 中的非空字段在读取 CSV 后再按 JSON 解码。外部来源的字符串通过 JSON 保留控制字符和前导符号，表格可按文本列导入。将记录号、代次、字节边界与偏移按文本导入可保留完整十进制精度。两种格式在源快照与输出摘要复核后提交，并在发布前重新核对本次操作取得的源读取与目标写入授权。撤权或目标冲突返回错误并清理未发布的临时输出。登记文件引用失败时按文件身份撤回本次输出，可在同一目标重试。目标父目录不能是源录制目录。
+LOG-02 的纯文本格式沿用 `capture.export` 的已校验源与原子发布流程。连续的同源同方向收发块组装为逻辑行，保留所选时间基准、来源身份、录制序号及原字节范围。按记录逐行输出会拆开跨块的搜索词，整段无界拼接又会累积长时间连续数据，因此逻辑行有固定暂存上限，超长行明确标记续段。UTF-8、ASCII 和 ISO-8859-1 选择作用于原始记录。不可解码的字节按原值转义，脱敏录制沿用已处理文本。收发范围、缺口与结束处的残行纳入同一验收。
+
+`capture.export` 省略 `format` 时生成 JSONL，显式格式接受 `jsonl`、`csv` 或 `text`。`text` 生成 UTF-8 纯文本。可选 `textOptions` 选择 `encoding`（`utf-8`、`ascii`、`iso-8859-1`）、`timestamp`（`received` 或 `source`）及 `direction`（`rx` 或 `tx`）。缺省使用 UTF-8、接收时间和收发双向。源时间缺失时标明接收时间回退。`textOptions` 仅用于 `text`。CSV 使用 UTF-8、固定列头、逗号分隔与 CRLF 换行，缺失字段留空。时间、方向和定位沿用 JSONL 的字段语义。`hostIdJson`、`sessionIdJson`、`textJson`、`sourceSpansJson`、`entryJson` 中的非空字段在读取 CSV 后再按 JSON 解码。外部来源的字符串通过 JSON 保留控制字符和前导符号，表格可按文本列导入。将记录号、代次、字节边界与偏移按文本导入可保留完整十进制精度。三种格式在源快照与输出摘要复核后提交，并在发布前重新核对本次操作取得的源读取与目标写入授权。撤权或目标冲突返回错误并清理未发布的临时输出。登记文件引用失败时按文件身份撤回本次输出，可在同一目标重试。目标父目录不能是源录制目录。
 
 SQLite 等签名插件格式使用独立的[录制格式导出契约](./node-extension-v0.md#录制格式导出)。
 

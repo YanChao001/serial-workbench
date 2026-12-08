@@ -22982,6 +22982,10 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "definitions": {
+          "Direction": {
+            "enum": ["rx", "tx"],
+            "type": "string"
+          },
           "Id": {
             "pattern": "^[A-Za-z0-9._:-]{1,128}$",
             "type": "string"
@@ -23005,12 +23009,36 @@
             "required": ["hostId", "kind", "id"],
             "type": "object"
           },
+          "PlainTextEncoding": {
+            "enum": ["utf-8", "ascii", "iso-8859-1"],
+            "type": "string"
+          },
+          "PlainTextExportOptions": {
+            "additionalProperties": false,
+            "properties": {
+              "direction": {
+                "$ref": "#/definitions/Direction"
+              },
+              "encoding": {
+                "$ref": "#/definitions/PlainTextEncoding"
+              },
+              "timestamp": {
+                "$ref": "#/definitions/PlainTextTimestamp"
+              }
+            },
+            "required": ["encoding", "timestamp"],
+            "type": "object"
+          },
+          "PlainTextTimestamp": {
+            "enum": ["received", "source"],
+            "type": "string"
+          },
           "ResourceKind": {
             "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
             "type": "string"
           },
           "TextExportFormat": {
-            "enum": ["jsonl", "csv"],
+            "enum": ["jsonl", "csv", "text"],
             "type": "string"
           },
           "U64": {
@@ -23027,6 +23055,9 @@
           },
           "targetRef": {
             "$ref": "#/definitions/ObjectRef"
+          },
+          "textOptions": {
+            "$ref": "#/definitions/PlainTextExportOptions"
           }
         },
         "required": ["captureRef", "targetRef"],

@@ -5539,6 +5539,25 @@ export type PasteTransferParams_Serialize = {
   writeWaitMs: DurationMs;
 };
 
+export type PlainTextEncoding = "utf-8" | "ascii" | "iso-8859-1";
+
+export type PlainTextExportOptions =
+  PlainTextExportOptions_Serialize | PlainTextExportOptions_Deserialize;
+
+export type PlainTextExportOptions_Deserialize = {
+  encoding: PlainTextEncoding;
+  timestamp: PlainTextTimestamp;
+  direction?: Direction;
+};
+
+export type PlainTextExportOptions_Serialize = {
+  encoding: PlainTextEncoding;
+  timestamp: PlainTextTimestamp;
+  direction?: Direction;
+};
+
+export type PlainTextTimestamp = "received" | "source";
+
 export type PositiveU64 = U64;
 
 export type Progress = Progress_Serialize | Progress_Deserialize;
@@ -7091,7 +7110,7 @@ export type TextEncoding =
   | "utf-16le"
   | "utf-16be";
 
-export type TextExportFormat = "jsonl" | "csv";
+export type TextExportFormat = "jsonl" | "csv" | "text";
 
 export type TextExportParams =
   TextExportParams_Serialize | TextExportParams_Deserialize;
@@ -7100,12 +7119,14 @@ export type TextExportParams_Deserialize = {
   captureRef: ObjectRef_Deserialize;
   targetRef: ObjectRef_Deserialize;
   format?: TextExportFormat;
+  textOptions?: PlainTextExportOptions_Deserialize;
 };
 
 export type TextExportParams_Serialize = {
   captureRef: ObjectRef_Serialize;
   targetRef: ObjectRef_Serialize;
   format?: TextExportFormat;
+  textOptions?: PlainTextExportOptions_Serialize;
 };
 
 export type Theme = "light" | "dark" | "system";
