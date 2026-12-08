@@ -77,11 +77,11 @@ impl VerifiedCapture {
             .volume_files
             .get_mut(&location.volume.get())
             .ok_or_else(changed)?;
-        let DecodedFrame { record, frame } = read_record_from(file, location, self.format)?;
-        if self.record_digests.get(position) != Some(&frame.digest) {
+        let (record, observed, json) = read_record_from(file, location, self.format)?;
+        if self.record_digests.get(position) != Some(&record_digest(observed, &json)) {
             return Err(changed());
         }
-        Ok((record, frame.observed, frame.json))
+        Ok((record, observed, json))
     }
 }
 /// Trusted synchronous observation points for deterministic copy fault injection.
@@ -254,12 +254,14 @@ fn scan_directory(
                 break;
             }
             let record_start = offset;
-            let Ok(DecodedFrame { record, frame }) = decode_record(&mut reader, format) else {
-                all = false;
-                break;
+            let decoded = decode_record(&mut reader, format);
+            let (record, observed, length, json) = match decoded {
+                Ok(r) => r,
+                Err(_) => {
+                    all = false;
+                    break;
+                }
             };
-            let observed = frame.observed;
-            let length = frame.length;
             if record.record_ordinal.get() != prefix + 1
                 || observed
                     .is_some_and(|value| last_recorded_ns.map_or(value != 0, |last| value < last))
@@ -371,7 +373,7 @@ fn scan_directory(
                 index.records.push(expected);
             }
             last_recorded_ns = observed;
-            record_digests.push(frame.digest);
+            record_digests.push(record_digest(observed, &json));
             prefix += 1;
             offset += length;
         }
@@ -487,19 +489,10 @@ fn scan_directory(
         volume_files: HashMap::new(),
     })
 }
-pub(super) struct EncodedFrame {
-    pub(super) json: Vec<u8>,
-    pub(super) observed: Option<u64>,
-    pub(super) digest: [u8; 32],
-    length: u64,
-}
-
-pub(super) struct DecodedFrame {
-    pub(super) record: CaptureRecord,
-    pub(super) frame: EncodedFrame,
-}
-
-fn read_frame(file: &mut impl Read, format: CaptureFormat) -> HostResult<EncodedFrame> {
+fn decode_record(
+    file: &mut impl Read,
+    format: CaptureFormat,
+) -> HostResult<(CaptureRecord, Option<u64>, u64, Vec<u8>)> {
     let mut size = [0; 4];
     file.read_exact(&mut size).map_err(|_| corrupt())?;
     let len = u32::from_le_bytes(size) as usize;
@@ -513,34 +506,22 @@ fn read_frame(file: &mut impl Read, format: CaptureFormat) -> HostResult<Encoded
     } else {
         None
     };
-    let mut json = vec![0; len];
-    file.read_exact(&mut json).map_err(|_| corrupt())?;
+    let mut bytes = vec![0; len];
+    file.read_exact(&mut bytes).map_err(|_| corrupt())?;
     let mut hash = [0; 32];
     file.read_exact(&mut hash).map_err(|_| corrupt())?;
-    let digest = record_digest(observed, &json);
-    if hash != digest {
+    if hash != record_digest(observed, &bytes) {
         return Err(corrupt());
     }
+    let record = serde_json::from_slice(&bytes).map_err(|_| corrupt())?;
     let time_length = if observed.is_some() { 8 } else { 0 };
-    Ok(EncodedFrame {
-        json,
-        observed,
-        digest,
-        length: len as u64 + 36 + time_length,
-    })
+    Ok((record, observed, len as u64 + 36 + time_length, bytes))
 }
-
-fn decode_record(file: &mut impl Read, format: CaptureFormat) -> HostResult<DecodedFrame> {
-    let frame = read_frame(file, format)?;
-    let record = serde_json::from_slice(&frame.json).map_err(|_| corrupt())?;
-    Ok(DecodedFrame { record, frame })
-}
-
-pub(super) fn read_record_bytes(
+pub(crate) fn read_record_bytes(
     path: &Path,
     location: &IndexEntry,
     format: CaptureFormat,
-) -> HostResult<DecodedFrame> {
+) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
     let mut file = open_read(&path.join(volume_name(location.volume.get())))?;
     read_record_from(&mut file, location, format)
 }
@@ -548,16 +529,22 @@ fn read_record_from(
     file: &mut File,
     location: &IndexEntry,
     format: CaptureFormat,
-) -> HostResult<DecodedFrame> {
+) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
     file.seek(SeekFrom::Start(location.offset.get()))
         .map_err(io_error)?;
-    let decoded = decode_record(file, format)?;
-    if decoded.record.record_ordinal != location.record_ordinal
-        || decoded.frame.length != location.length.get()
-    {
+    read_indexed_frame(file, location, format)
+}
+
+fn read_indexed_frame(
+    file: &mut impl Read,
+    location: &IndexEntry,
+    format: CaptureFormat,
+) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
+    let (record, observed, len, json) = decode_record(file, format)?;
+    if record.record_ordinal != location.record_ordinal || len != location.length.get() {
         return Err(corrupt());
     }
-    Ok(decoded)
+    Ok((record, observed, json))
 }
 
 /// Holds one volume handle at a time and verifies each touched path before publishing the page.
@@ -577,7 +564,10 @@ impl<'a> SearchVolumeReader<'a> {
         }
     }
 
-    pub(super) fn read(&mut self, location: &IndexEntry) -> HostResult<EncodedFrame> {
+    pub(super) fn read(
+        &mut self,
+        location: &IndexEntry,
+    ) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
         if self
             .current
             .as_ref()
@@ -599,12 +589,9 @@ impl<'a> SearchVolumeReader<'a> {
             file.seek(SeekFrom::Start(location.offset.get()))
                 .map_err(io_error)?;
         }
-        let frame = read_frame(file, self.format)?;
-        if frame.length != location.length.get() {
-            return Err(corrupt());
-        }
-        *next = location.offset.get() + frame.length;
-        Ok(frame)
+        let result = read_indexed_frame(file, location, self.format)?;
+        *next = location.offset.get() + location.length.get();
+        Ok(result)
     }
 
     pub(super) fn verify(self) -> HostResult<()> {
