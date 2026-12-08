@@ -42,6 +42,8 @@
 
 `CONN-04` 在连接栏统一展示已保存预设、最近连接和普通端口。选择时恢复完整配置，显式打开才提交给 Host。设备页共用最近连接读取。Windows 真实 Host 重启后读回不同波特率的收藏和历史，虚拟回环按明确选择的历史参数重新打开。实际串口换口、剩余适用平台和发行按专项继续验收。 [收藏与最近连接验收](./acceptance.md#收藏与最近连接conn-04) · [交付 PR #321](https://github.com/YanChao001/serial-workbench/pull/321)
 
+`CONN-05` 的会话标签按当前会话显示连接角标，发送与关闭沿用各自会话代次。Windows 的真实 Host IPC 使用两路受控串口验证独立配置与关闭，工作台验证独立发送和宽窄窗状态。双实物串口、多个客户端的配置仲裁和发行按专项继续验收。 [多端口验收](./acceptance.md#多端口并行conn-05) · [交付 PR #323](https://github.com/YanChao001/serial-workbench/pull/323)
+
 ### 自动重连
 
 `CONN-07` 补齐工作区重连配置、显式打开时的已保存绑定登记、连接栏停止和设备重绑入口。原生串口与 PTY 沿用 Host 的身份定位和关闭流程。Windows 的真实 Host IPC 通过受控串口目录确认显式打开和策略登记，组件与浏览器验证状态、停止和重绑路径。物理断线、跨平台、LAN 恢复和发行按专项继续验收。 [自动重连验收](./acceptance.md#自动重连conn-07) · [交付 PR #322](https://github.com/YanChao001/serial-workbench/pull/322)

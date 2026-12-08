@@ -1067,6 +1067,7 @@ export const en = {
   "workbench.cancel": "Cancel",
   "workbench.status": "Status",
   "workbench.connected": "Connected",
+  "workbench.tabNotConnected": "Not connected",
   "workbench.closed": "Closed",
   "workbench.closing": "Closing",
   "workbench.ready": "Ready",

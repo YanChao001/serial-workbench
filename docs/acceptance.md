@@ -68,6 +68,16 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 `browser-baseline.log` 的 SHA-256 为 `afd6d3e566982f1b7fd8bc4acbee62e602a3c548f7249c5a064818157d399758`，`browser-delivery.log` 为 `7db81ee8135b7d696b5cb0ff50af79333d9e38db7f00f5dd0968bd60e87d451c`。
 
+## 多端口并行（CONN-05）
+
+在一个工作区保存两个串口视图和不同线路参数，依次显式连接。检查每个标签各自的状态和固定边界，切换查看并分别发送不同内容。按 Host 请求和回执核对会话 ID、代次和载荷。关闭一端时检查另一端仍连通，确认两路有效线路参数分别读回。观察某一路重新连接时的标签和选中状态。 [工作区浏览器验收](../e2e/browser/workspace-workflow.spec.ts) · [Host IPC 验收](../crates/host/tests/device_runtime_host.rs)
+
+在适用系统以两只可独立控制的串口对端重复收发、关闭和重新连接。附着两个客户端并对同一会话并发修改配置，核对统一修订仲裁，再通过独立读回确认实际线路参数。对端回执、跨平台和发行证据分别登记。
+
+2026-12-09 Windows x64 候选 `2f943499` 通过 24 项 Rust、171 项 Vitest 与 48 项 Chromium 用例。Host IPC 使用受控 COM42、COM43 同时打开 9,600 和 19,200 波特会话，分别读回实际配置。一次关闭后原会话进入关闭状态，另一会话仍打开且配置一致。浏览器在 1,240 px 和 440 px 下核对各端状态、独立发送和关闭请求的会话代次。组件覆盖一端重连时另一端维持连接及选择。双实物串口、多个客户端的配置仲裁和发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/323)
+
+本机证据位于 `.cache/conn-05-multiport-20261209-0450/`。`host-final.log` 的 SHA-256 为 `763588e726c7a3e66e1d243400ae09c6c0362f6d5834f3c9dea0c4b2f95e7ad3`，`unit.log` 为 `8ba8c1ff1d64ab9b61d151f54230be961c6ee61df5d48f5fc7765d25c570b048`，`browser-final.log` 为 `213fd1e98adb90e992232ce2c55762ee88714ae7f8672109e828b3fd3f8fd7e2`，使用的 `web/index.html` 为 `ef90829ba1c0506c0ffe0445d4c9d174bdd9b4cec1468c933ab79123214c2eee`。
+
 ## 自动重连（CONN-07）
 
 在已保存串口视图的连接配置中打开「自动重连」，设置首次间隔、最大间隔和最大重试次数。检查小窗浮层、键盘焦点及父窗口边界。核对工作区和设备请求，确保编辑只更新草稿。明确保存后，用匹配的端口和参数打开，Host 读回已登记的策略。临时修改参数后打开仍按当次选择。工作区导入和加载保持静态。

@@ -68,6 +68,7 @@ import { connectionPresets, type ConnectionPreset } from "./connection-presets";
 import { useRecentConnections } from "./use-recent-connections";
 import {
   reconnectPending,
+  reconnectStatusLabels,
   supportsAutomaticReconnect,
 } from "./reconnect-status";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
@@ -120,7 +121,11 @@ import {
   useCaptureOperations,
   type CaptureTracker,
 } from "./use-capture-operations";
-import { SessionTabs, type SessionTab } from "./session-tabs";
+import {
+  SessionTabs,
+  type SessionTab,
+  type SessionTabStatus,
+} from "./session-tabs";
 import {
   connectSessionTabs,
   enrichWorkspacePorts,
@@ -1333,7 +1338,8 @@ export function WorkspaceLayout({
                 current.deviceId,
               ])
             : undefined;
-          const source: TabNameSource = {
+          const source: TabNameSource & { session?: SessionSnapshot } = {
+            session: current,
             sessionKey,
             sourceKey:
               labelHost && sessionKey
@@ -1396,6 +1402,50 @@ export function WorkspaceLayout({
       state.replaySessionEpochs?.get(active.sessionId) === active.sessionEpoch
     )
       replayIds.add(active.sessionId);
+  }
+  const reconnectLabels = useMemo(() => reconnectStatusLabels(t), [t]);
+  function tabConnectionStatus(tab: SessionTab): SessionTabStatus | undefined {
+    if (tab.captureRef || (tab.sessionId && replayIds.has(tab.sessionId)))
+      return;
+    if (!tab.view && !tab.sessionId) return;
+    if (state.status !== "ready")
+      return { state: "disconnected", label: t("workbench.unavailable") };
+    const current = tabNameSources.get(tab)?.session;
+    if (current?.state === "open") {
+      const connected = t("workbench.connected");
+      return {
+        state: "connected",
+        label: current.readOnly
+          ? `${connected} · ${labels.readOnly}`
+          : connected,
+      };
+    }
+    if (current?.state === "opening" || current?.state === "closing")
+      return {
+        state: "pending",
+        label: t(
+          current.state === "opening"
+            ? "workbench.guide.sessionOpening"
+            : "workbench.guide.sessionClosing",
+        ),
+      };
+    if (
+      current?.state === "disconnected" &&
+      current.reconnect?.state &&
+      current.reconnect.state !== "idle"
+    )
+      return {
+        state: reconnectPending(current.reconnect) ? "pending" : "disconnected",
+        label: reconnectLabels[current.reconnect.state],
+      };
+    return {
+      state: "disconnected",
+      label: t(
+        current?.state === "disconnected"
+          ? "workbench.disconnected"
+          : "workbench.tabNotConnected",
+      ),
+    };
   }
   const isReplay = !!sessionId && replayIds.has(sessionId);
   const isReplayPeer = isReplay && sessionId?.startsWith("replay-peer-");
@@ -2991,6 +3041,7 @@ export function WorkspaceLayout({
             panelId={sessionPanelId}
             canDuplicate={!disabled && !isCapture && !isReplayPeer && !!session}
             labels={labels}
+            status={tabConnectionStatus}
             onClose={closeView}
             name={(tab) => {
               if (tab.captureRef)

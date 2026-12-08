@@ -23,10 +23,11 @@ fn id(value: &str) -> Id {
 struct Provider {
     host: Id,
     opens: AtomicUsize,
+    second_port: bool,
 }
 impl DeviceProvider for Provider {
     fn enumerate(&self) -> HostResult<Vec<DeviceDescriptor>> {
-        Ok(vec![DeviceDescriptor {
+        let primary = DeviceDescriptor {
             device_id: id("provider-id"),
             host_id: self.host.clone(),
             system_name: "COM42".into(),
@@ -42,7 +43,21 @@ impl DeviceProvider for Provider {
                 evidence: IdentityEvidence::SerialNumber,
             },
             capabilities: VirtualTransport::new(SerialConfiguration::default()).capabilities(),
-        }])
+        };
+        let mut devices = vec![primary.clone()];
+        if self.second_port {
+            devices.push(DeviceDescriptor {
+                device_id: id("second-provider-id"),
+                system_name: "COM43".into(),
+                fingerprint: DeviceFingerprint {
+                    serial_number: Some("runtime-host-second".into()),
+                    topology_path: Some("second-socket".into()),
+                    ..primary.fingerprint.clone()
+                },
+                ..primary
+            });
+        }
+        Ok(devices)
     }
     fn open(
         &self,
@@ -65,6 +80,9 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Self {
+        Self::with_second_port(false).await
+    }
+    async fn with_second_port(second_port: bool) -> Self {
         let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         let mut server = HostServer::bind(dir.path()).await.unwrap();
         let store = server.store();
@@ -82,6 +100,7 @@ impl Fixture {
         let provider = Arc::new(Provider {
             host: store.identity().unwrap().host_id,
             opens: AtomicUsize::new(0),
+            second_port,
         });
         let host = Host::with_device_provider(
             store.clone(),
@@ -466,6 +485,72 @@ async fn rebind_compares_the_confirmed_port_and_fingerprint_before_saving() {
         original.value.bindings[0].configuration
     );
     assert_eq!(f.provider.opens.load(Ordering::SeqCst), 0);
+    f.finish().await;
+}
+
+#[tokio::test]
+async fn simultaneous_serial_ports_keep_independent_configuration_and_close_targets() {
+    let f = Fixture::with_second_port(true).await;
+    let QueryResult::Devices(directory) = f.read(&f.host(), "device.refresh").await else {
+        panic!("device directory")
+    };
+    let mut connections = Vec::new();
+    for (name, baud) in [("COM42", 9_600), ("COM43", 19_200)] {
+        let device = directory
+            .devices
+            .iter()
+            .find(|device| device.system_name == name)
+            .unwrap();
+        let configuration = SerialConfiguration {
+            baud_rate: PositiveU64::try_from(U64::from(baud)).unwrap(),
+            ..SerialConfiguration::default()
+        };
+        let receipt = f
+            .invoke(
+                &f.target("device", device.device_id.as_str()),
+                "device.open",
+                json!({"configuration": configuration}),
+                None,
+            )
+            .await;
+        assert_eq!(
+            receipt.state,
+            OperationState::Succeeded,
+            "{:?}",
+            receipt.error
+        );
+        let Some(ActionResult::Opened(opened)) = receipt.result else {
+            panic!("open receipt")
+        };
+        let target = Target {
+            session_id: Some(opened.session_id.clone()),
+            session_epoch: Some(opened.session_epoch),
+            ..f.target("session", opened.session_id.as_str())
+        };
+        connections.push((target, configuration));
+    }
+    assert_ne!(connections[0].0.id, connections[1].0.id);
+    for (target, configuration) in &connections {
+        let QueryResult::Session(snapshot) = f.read(target, "session.get").await else {
+            panic!("session snapshot")
+        };
+        assert_eq!(&snapshot.configuration, configuration);
+        assert_eq!(snapshot.session_epoch, target.session_epoch.unwrap());
+    }
+    let close = f
+        .invoke(&connections[0].0, "session.close", json!({}), None)
+        .await;
+    assert_eq!(close.state, OperationState::Succeeded, "{:?}", close.error);
+    let QueryResult::Session(first) = f.read(&connections[0].0, "session.get").await else {
+        panic!("first session snapshot")
+    };
+    assert_eq!(first.state, SessionState::Closed);
+    let QueryResult::Session(second) = f.read(&connections[1].0, "session.get").await else {
+        panic!("second session snapshot")
+    };
+    assert_eq!(second.state, SessionState::Open);
+    assert_eq!(second.configuration, connections[1].1);
+    assert_eq!(f.provider.opens.load(Ordering::SeqCst), 2);
     f.finish().await;
 }
 
