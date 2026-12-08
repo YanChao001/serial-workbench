@@ -273,6 +273,119 @@ test("the reconnect settings stay in an overlay and the saved policy reaches an 
     ]);
 });
 
+test("serial tabs show their own live state and switching preserves the other port's send target", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1240, height: 800 });
+  const first = {
+    deviceId: "device",
+    hostId: "workbench-gui-host",
+    systemName: "COM5",
+    fingerprint: { transport: "serial", evidence: "unreliable" },
+    capabilities: session().capabilities,
+  } satisfies DeviceDescriptor;
+  const second = { ...first, deviceId: "peer-device", systemName: "COM14" };
+  const workspace = preset("Parallel bench");
+  workspace.bindings = workspace.bindings.flatMap((binding) => [
+    {
+      ...binding,
+      fingerprint: first.fingerprint,
+      configuration: { ...binding.configuration, baudRate: "9600" },
+    },
+    {
+      ...binding,
+      bindingId: "second-binding",
+      deviceId: second.deviceId,
+      fingerprint: second.fingerprint,
+      configuration: { ...binding.configuration, baudRate: "19200" },
+    },
+  ]);
+  workspace.views = workspace.views.flatMap((view) => [
+    { ...view, name: "COM5" },
+    { ...view, id: "second-view", bindingId: "second-binding", name: "COM14" },
+  ]);
+  await seedWorkbenchFixture(page, {
+    device: first,
+    secondDevice: second,
+    workspace,
+    manualSendReceipts: true,
+  });
+  await page.goto("./#/");
+  const firstTab = page.getByRole("tab", { name: "COM5", exact: true });
+  const secondTab = page.getByRole("tab", { name: "COM14", exact: true });
+  await expect(firstTab).toHaveAccessibleDescription("Not connected");
+  await expect(secondTab).toHaveAccessibleDescription("Not connected");
+  const firstBounds = await firstTab.boundingBox();
+  await page.getByRole("button", { name: "Open COM5", exact: true }).click();
+  await expect(firstTab).toHaveAccessibleDescription("Connected");
+  await expect(secondTab).toHaveAccessibleDescription("Not connected");
+  expect(await firstTab.boundingBox()).toEqual(firstBounds);
+  await secondTab.click();
+  await page.getByRole("button", { name: "Open COM14", exact: true }).click();
+  await expect(secondTab).toHaveAccessibleDescription("Connected");
+  await expect(firstTab).toHaveAccessibleDescription("Connected");
+  const parameters = await page.evaluate(
+    () => window.workbenchFixture.connectRequests,
+  );
+  expect(parameters).toEqual([
+    {
+      deviceId: "device",
+      params: {
+        configuration: { ...session().configuration, baudRate: "9600" },
+      },
+    },
+    {
+      deviceId: "peer-device",
+      params: {
+        configuration: { ...session().configuration, baudRate: "19200" },
+      },
+    },
+  ]);
+  await evidence(page, info, "parallel-ports-wide");
+
+  const send = page.getByRole("region", { name: "Send", exact: true });
+  const draft = send.getByRole("textbox", { name: "Send draft", exact: true });
+  const button = send.getByRole("button", { name: "Send", exact: true });
+  await draft.fill("B");
+  await button.click();
+  await firstTab.click();
+  await draft.fill("A");
+  await button.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter((item) => item.actionId === "session.tx")
+          .map(({ target, params }) => [
+            target.sessionId,
+            target.sessionEpoch,
+            params.bytesBase64,
+          ]),
+      ),
+    )
+    .toEqual([
+      ["second-session", session().sessionEpoch, "Qg=="],
+      ["session", session().sessionEpoch, "QQ=="],
+    ]);
+  await page.setViewportSize({ width: 440, height: 730 });
+  await expect(firstTab).toHaveAccessibleDescription("Connected");
+  await expect(secondTab).toHaveAccessibleDescription("Connected");
+  await evidence(page, info, "parallel-ports-narrow");
+  await page
+    .getByRole("button", { name: "Close session", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter((item) => item.actionId === "session.close")
+          .map(({ target }) => [target.sessionId, target.sessionEpoch]),
+      ),
+    )
+    .toEqual([["session", session().sessionEpoch]]);
+  await expect(secondTab).toHaveAccessibleDescription("Connected");
+});
+
 async function provideDeviceCatalog(
   page: Page,
   devices: readonly DeviceDescriptor[],

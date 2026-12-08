@@ -983,6 +983,7 @@ export const zhCN = {
   "workbench.cancel": "取消",
   "workbench.status": "状态",
   "workbench.connected": "已连接",
+  "workbench.tabNotConnected": "未连接",
   "workbench.closed": "已关闭",
   "workbench.closing": "正在关闭",
   "workbench.ready": "就绪",

@@ -138,6 +138,40 @@ it("device selection follows saved-view tabs after an explicit replacement choic
   expect(adapter.open).not.toHaveBeenCalled();
   expect(adapter.send).not.toHaveBeenCalled();
 });
+
+it("shows reconnect progress only on the tab whose live session disconnected", async () => {
+  const { adapter, document, secondSession } = deviceSelectionFixture();
+  const content = () => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialWorkspace={document}
+    />
+  );
+  const view = render(content());
+  const first = screen.getByRole("tab", { name: "COM5 primary" });
+  const second = screen.getByRole("tab", { name: "COM14 secondary" });
+  fireEvent.click(screen.getByRole("button", { name: "Open COM5" }));
+  await waitFor(() => expect(first).toHaveAccessibleDescription("Connected"));
+  fireEvent.click(second);
+  fireEvent.click(screen.getByRole("button", { name: "Open COM14" }));
+  await waitFor(() => expect(second).toHaveAccessibleDescription("Connected"));
+  adapter.state.sessions = [
+    {
+      ...session(),
+      state: "disconnected",
+      reconnect: { state: "waiting", attempts: "1" },
+    },
+    secondSession,
+  ];
+  view.rerender(content());
+  expect(first).toHaveAccessibleDescription("Waiting to retry");
+  expect(second).toHaveAccessibleDescription("Connected");
+  expect(second).toHaveAttribute("aria-selected", "true");
+  expect(adapter.open).toHaveBeenCalledTimes(2);
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+
 it("device selection ignores a vanished replacement choice and falls back to its current view", async () => {
   const { adapter, first, document } = deviceSelectionFixture();
   adapter.state.sessions = [];

@@ -22,6 +22,10 @@ export type SessionTab = {
   transientCapture?: true;
   recordingName?: string;
 };
+export type SessionTabStatus = {
+  state: "connected" | "pending" | "disconnected";
+  label: string;
+};
 export function SessionTabs({
   tabs,
   selected,
@@ -29,6 +33,7 @@ export function SessionTabs({
   canDuplicate,
   labels,
   name,
+  status,
   onSelect,
   onDuplicate,
   onClose,
@@ -40,6 +45,7 @@ export function SessionTabs({
   canDuplicate?: boolean;
   labels: WorkbenchLabels;
   name: (tab: SessionTab) => string;
+  status: (tab: SessionTab) => SessionTabStatus | undefined;
   onSelect: (id: string) => void;
   onDuplicate: () => void;
   onClose?: (id: string) => void;
@@ -77,63 +83,82 @@ export function SessionTabs({
         aria-label={labels.sessions}
         className="workbench-tablist"
       >
-        {tabs.map((tab, index) => (
-          <Button
-            variant={tab.id === selected ? "secondary" : "outline"}
-            size="sm"
-            key={tab.id}
-            role="tab"
-            aria-selected={tab.id === selected}
-            aria-controls={panelId}
-            tabIndex={tab.id === selected ? 0 : -1}
-            id={`${panelId}-tab-${index}`}
-            onClick={() => onSelect(tab.id)}
-            onKeyDown={(event) => {
-              if (event.key === "Delete" && onClose) {
-                event.preventDefault();
-                close(tab.id);
-                return;
+        {tabs.map((tab, index) => {
+          const label = names.get(tab.id);
+          const connection = status(tab);
+          return (
+            <Button
+              variant={tab.id === selected ? "secondary" : "outline"}
+              size="sm"
+              key={tab.id}
+              role="tab"
+              aria-selected={tab.id === selected}
+              aria-controls={panelId}
+              aria-description={connection?.label}
+              title={
+                connection && label ? `${label} · ${connection.label}` : label
               }
-              const next =
-                event.key === "ArrowRight"
-                  ? (index + 1) % tabs.length
-                  : event.key === "ArrowLeft"
-                    ? (index - 1 + tabs.length) % tabs.length
-                    : event.key === "Home"
-                      ? 0
-                      : event.key === "End"
-                        ? tabs.length - 1
-                        : undefined;
-              if (next === undefined) return;
-              event.preventDefault();
-              onSelect(tabs[next]!.id);
-              document.getElementById(`${panelId}-tab-${next}`)?.focus();
-            }}
-          >
-            {tab.view && (
-              <span
-                aria-hidden="true"
-                className="workbench-view-color"
-                style={{
-                  backgroundColor:
-                    tab.view.color.toUpperCase() === DEFAULT_CUSTOM_ACCENT
-                      ? "var(--primary)"
-                      : tab.view.color,
-                }}
-              />
-            )}
-            {tab.view?.icon ? (
-              <WorkspaceViewIcon value={tab.view.icon} />
-            ) : null}
-            {tab.view?.pinned && (
-              <>
-                <PinIcon aria-hidden="true" />
-                <span className="sr-only">{labels.pinned} </span>
-              </>
-            )}
-            {names.get(tab.id)}
-          </Button>
-        ))}
+              tabIndex={tab.id === selected ? 0 : -1}
+              id={`${panelId}-tab-${index}`}
+              onClick={() => onSelect(tab.id)}
+              onKeyDown={(event) => {
+                if (event.key === "Delete" && onClose) {
+                  event.preventDefault();
+                  close(tab.id);
+                  return;
+                }
+                const next =
+                  event.key === "ArrowRight"
+                    ? (index + 1) % tabs.length
+                    : event.key === "ArrowLeft"
+                      ? (index - 1 + tabs.length) % tabs.length
+                      : event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? tabs.length - 1
+                          : undefined;
+                if (next === undefined) return;
+                event.preventDefault();
+                onSelect(tabs[next]!.id);
+                document.getElementById(`${panelId}-tab-${next}`)?.focus();
+              }}
+            >
+              {tab.view && (
+                <span
+                  aria-hidden="true"
+                  className="workbench-view-color"
+                  style={{
+                    backgroundColor:
+                      tab.view.color.toUpperCase() === DEFAULT_CUSTOM_ACCENT
+                        ? "var(--primary)"
+                        : tab.view.color,
+                  }}
+                />
+              )}
+              {(tab.view?.icon || connection) && (
+                <span className="workbench-tab-icon">
+                  {tab.view?.icon && (
+                    <WorkspaceViewIcon value={tab.view.icon} />
+                  )}
+                  {connection && (
+                    <span
+                      aria-hidden="true"
+                      className="workbench-tab-status"
+                      data-session-state={connection.state}
+                    />
+                  )}
+                </span>
+              )}
+              {tab.view?.pinned && (
+                <>
+                  <PinIcon aria-hidden="true" />
+                  <span className="sr-only">{labels.pinned} </span>
+                </>
+              )}
+              {label}
+            </Button>
+          );
+        })}
       </div>
       <WorkbenchIconButton
         label={labels.duplicateView}
