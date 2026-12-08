@@ -152,7 +152,7 @@ async fn native_pair_management_requires_the_local_operator_and_returns_actual_t
         assert!(pair.active);
         assert_ne!(pair.endpoints[0], pair.endpoints[1]);
         assert_eq!(invoke(&operator, request).await, operation_id);
-        assert_eq!(list(&operator).await.pairs, [pair.clone()]);
+        assert_eq!(list(&operator).await.pairs, std::slice::from_ref(&pair));
         let release = invoke(
             &operator,
             call(

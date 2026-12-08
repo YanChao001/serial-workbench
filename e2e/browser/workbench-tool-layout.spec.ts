@@ -1,10 +1,154 @@
 import { expect, test } from "@playwright/test";
-import type { DeviceDescriptor } from "@serial-workbench/contracts";
+import type {
+  DeviceDescriptor,
+  Operation,
+  VirtualSerialPair,
+} from "@serial-workbench/contracts";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
-import { session } from "../../src/features/workbench/test-fixtures";
+import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+
+for (const { width, language, theme, words } of [
+  { width: 420, language: "zh", theme: "light", words: zhCN },
+  { width: 1240, language: "en", theme: "dark", words: en },
+] as const) {
+  test(`virtual serial ports keep the device dialog anchored at ${width}px`, async ({
+    page,
+  }, info) => {
+    const pair: VirtualSerialPair = {
+      pairId: "internal-test-pair",
+      endpoints: ["/dev/pts/14", "/dev/pts/15"],
+      active: true,
+    };
+    await page.setViewportSize({ width, height: 640 });
+    await seedWorkbenchFixture(page, { language, theme });
+    await page.goto("./#/");
+    const workbench = page.locator(".workbench");
+    await expect(workbench).toBeVisible();
+    await page.evaluate(
+      (serialized) => {
+        const { pair, receipt } = JSON.parse(serialized) as {
+          pair: VirtualSerialPair;
+          receipt: Operation;
+        };
+        const internals = Reflect.get(window, "__TAURI_INTERNALS__") as object;
+        const invoke: unknown = Reflect.get(internals, "invoke");
+        if (typeof invoke !== "function")
+          throw new Error("Missing Native invoke");
+        let active = false;
+        let busy = true;
+        Reflect.set(
+          internals,
+          "invoke",
+          async (command: string, args: Record<string, unknown> = {}) => {
+            if (command === "host_list_virtual_serial_pairs")
+              return { canCreatePty: true, pairs: active ? [pair] : [] };
+            if (command !== "host_change_virtual_serial_pair")
+              return Reflect.apply(invoke, internals, [command, args]);
+            const change = args.change;
+            if (
+              typeof change !== "object" ||
+              change === null ||
+              !("kind" in change)
+            )
+              throw new Error("Missing pair change");
+            if (change.kind === "create" && !active) {
+              active = true;
+            } else if (
+              change.kind === "release" &&
+              active &&
+              "pairId" in change &&
+              change.pairId === pair.pairId
+            ) {
+              if (busy) {
+                busy = false;
+                return {
+                  ...receipt,
+                  state: "failed",
+                  error: {
+                    code: "DEVICE_BUSY",
+                    message: pair.pairId,
+                    retryable: true,
+                  },
+                };
+              }
+              active = false;
+            } else {
+              throw new Error("Unexpected pair change");
+            }
+            return {
+              ...receipt,
+              result: {
+                kind: "virtual_serial_pair",
+                value: { ...pair, active },
+              },
+            };
+          },
+        );
+      },
+      JSON.stringify({ pair, receipt: operation() }),
+    );
+    const name = words["workbench.tools.devices"];
+    const open = workbench.getByRole("button", { name, exact: true });
+    if (await open.isVisible()) await open.click();
+    else {
+      await workbench
+        .getByRole("button", { name: words["workbench.tools.more"] })
+        .press("ArrowDown");
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    }
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    const initial = await dialog.boundingBox();
+    await dialog
+      .getByRole("tab", { name: words["virtualPairs.title"] })
+      .click();
+    await expect(dialog.getByText(words["virtualPairs.empty"])).toBeVisible();
+    const create = dialog.getByRole("button", {
+      name: words["virtualPairs.create"],
+    });
+    await create.click();
+    for (const endpoint of pair.endpoints)
+      await expect(dialog.getByText(endpoint, { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("status")).toHaveText(
+      words["virtualPairs.created"],
+    );
+    await expect(dialog).not.toContainText(pair.pairId);
+    expect(await dialog.boundingBox()).toEqual(initial);
+    await dialog
+      .getByRole("button", {
+        name: words["virtualPairs.copy"].replace("{port}", pair.endpoints[0]),
+      })
+      .click();
+    await expect(dialog.getByRole("status")).toHaveText(
+      words["virtualPairs.copied"],
+    );
+    expect(
+      await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
+    ).toEqual([pair.endpoints.join("\n")]);
+    const release = dialog.getByRole("button", {
+      name: words["virtualPairs.releaseNamed"].replace(
+        "{port}",
+        pair.endpoints[0],
+      ),
+    });
+    await release.click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      words["virtualPairs.portBusy"],
+    );
+    await expect(release).toBeEnabled();
+    expect(await dialog.boundingBox()).toEqual(initial);
+    await dialog.screenshot({
+      path: info.outputPath("virtual-ports-busy.png"),
+    });
+    await release.click();
+    await expect(dialog.getByText(words["virtualPairs.empty"])).toBeVisible();
+    await expect(create).toBeFocused();
+    expect(await dialog.boundingBox()).toEqual(initial);
+  });
+}
 
 for (const { width, language, words } of [
   { width: 420, language: "zh", words: zhCN },

@@ -654,7 +654,13 @@ cargo test --locked -p serial-workbench --lib native_automation_uses_exact_respo
 
 在独立 Linux 或 macOS Host 执行 `virtual-pair create`。核对两端真实系统路径、当前用户的 `0600` 模式和目录身份。用一端接工作台、另一端接独立程序双向发送含 `00`、`0A`、`FF` 的二进制帧。暂缓读取目标端触发背压后恢复，逐字节对照传输顺序。关闭工作台会话后重新打开同一端口。重新关闭后执行 `virtual-pair release <资源 ID>`，核对原路径被释放或已断开、目录去除原端点，随后创建的同名端口仍使用新资源身份。
 
-软件定向命令为 `cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests -- --test-threads=1` 和 `cargo test --locked -p serial-workbench-host --test virtual_serial_pairs -- --test-threads=1`。前者核对独立进程、二进制转发、从端占用、失败回收与身份，后者使用真实 Host IPC，核对本机权限、幂等请求、创建与释放终态。Windows 实测分别登记用户控制与平台能力返回，以及已安装 com0com 的实际设备。Linux tty0tty 记录驱动提供的实物端点、所属组、双向传输和释放后的驱动状态。 [PTY 自动化用例](../crates/host/src/device/serial/pty_pair_tests.rs) · [Host IPC 用例](../crates/host/tests/virtual_serial_pairs.rs)
+软件定向命令为 `cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests -- --test-threads=1` 和 `cargo test --locked -p serial-workbench-host --test virtual_serial_pairs -- --test-threads=1`。前者核对独立进程、二进制转发、从端占用、失败回收与身份，后者使用真实 Host IPC，核对本机权限、幂等请求、创建与释放终态。Windows 实测分别登记用户控制与平台能力返回，以及已安装 com0com 的实际设备。Linux tty0tty 记录驱动提供的系统端点、所属组、双向传输和释放后的驱动状态。 [PTY 自动化用例](../crates/host/src/device/serial/pty_pair_tests.rs) · [Host IPC 用例](../crates/host/tests/virtual_serial_pairs.rs)
+
+2026-12-09，Host 候选 `0324d534` 在 Linux x64 和 macOS arm64 各通过四项原生端点用例与一项真实 Host IPC。Windows x64 的真实 IPC 确认普通附着被拒，受控请求得到 Unix PTY 能力不可用的实际任务终态。Linux x64 和 macOS arm64 跨目标严格 Clippy 通过。macOS x64 原生任务继续运行。 [候选 PR #327](https://github.com/YanChao001/serial-workbench/pull/327) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/48166530248) · [macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/48166538923) · [macOS x64](https://github.com/YanChao001/serial-workbench/actions/runs/48166548478)
+
+在桌面工作台打开「设备 → 虚拟串口」，验证新建后两端的系统路径、复制、释放占用提示和成功后键盘焦点回到「创建串口对」。Windows 无头 Chromium 的 12 项设备及工具布局回归通过。补查 420 px 中文浅色与 1,240 px 英文深色，确认剪贴板收到两端路径，窗体位置和尺寸在切换、错误和释放时保持一致。桌面 IPC 绑定由 Windows 构建核对。适用目标真实 WebView、tty0tty、com0com 和正式发行仍按原生范围分别验收。 [界面回归用例](../e2e/browser/workbench-tool-layout.spec.ts)
+
+本机证据位于 `.cache/conn-11-virtual-pair-20261209-0535/`。原生 Windows `windows-ipc-retry.log` 的 SHA-256 为 `1bf5c4b131840c886f3b645983054c09b6cb4feac9ca78851a7f3eee47fd4a1a`，最终中英 UI `gui-theme-copy-final.log` 为 `01711e5fcc9d9565b6ba6d1addb85ebe33b83f5d2d5b59788654ce970412d81c`，桌面 IPC `desktop-bindings-check.log` 为 `71fd1b626f7f671090c748cd6be78a5035432206c2e2157beb03d0f6431e4693`。
 
 ### 通知与托盘（UX-07）
 

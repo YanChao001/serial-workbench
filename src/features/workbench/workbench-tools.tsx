@@ -39,6 +39,7 @@ import { Button } from "@/components/ui/button";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { SessionControls } from "./session-controls";
 import { DeviceLibrary } from "./device-library";
+import { VirtualSerialPairsPanel } from "./virtual-serial-pairs-panel";
 import { WorkspaceEditor } from "./workspace-editor";
 import { WorkspacePicker } from "./workspace-picker";
 import { WorkspaceStartup } from "./workspace-startup";
@@ -518,6 +519,22 @@ export function WorkbenchTools({
           recentLoading={recentLoading}
           recentError={recentError}
           onRetryRecent={retryRecent}
+          virtualPairs={
+            isTauri() &&
+            host.connection &&
+            !host.connection.browser &&
+            !host.connection.lanRoute
+              ? {
+                  label: t("virtualPairs.title"),
+                  content: (
+                    <VirtualSerialPairsPanel
+                      key={attachmentKey}
+                      generation={host.connection.generation}
+                    />
+                  ),
+                }
+              : undefined
+          }
         />
       </>
     );

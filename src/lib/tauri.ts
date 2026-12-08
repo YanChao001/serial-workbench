@@ -35,6 +35,7 @@ import type {
   UsbDfuProfileList,
   UsbDfuTargetsParams,
   UsbDfuTargetsResult,
+  VirtualSerialPairs,
   Target,
 } from "@serial-workbench/contracts";
 import type {
@@ -65,6 +66,7 @@ import type {
   MediaResolution,
   LocalDocumentIntent_Deserialize,
   LocalBrowserAccess,
+  LocalVirtualPairChange,
   LocalNodeIntent_Deserialize,
   LocalScriptIntent_Deserialize,
   LocalCredentialIntent_Deserialize,
@@ -77,6 +79,7 @@ import type {
 export type {
   TransferDrop,
   LocalBrowserAccess,
+  LocalVirtualPairChange,
   ClientPreferences,
   ClientStateSnapshot_Serialize as ClientStateSnapshot,
   ClientWindowState_Serialize as ClientWindowState,
@@ -110,6 +113,23 @@ export function hostBrowserAccess(
   intent: LocalBrowserAccess,
 ): Promise<BrowserAccessState> {
   return callHost((commands) => commands.hostBrowserAccess(generation, intent));
+}
+
+export function hostListVirtualSerialPairs(
+  generation: U64,
+): Promise<VirtualSerialPairs> {
+  return callHost((commands) =>
+    commands.hostListVirtualSerialPairs(generation),
+  );
+}
+
+export function hostChangeVirtualSerialPair(
+  generation: U64,
+  change: LocalVirtualPairChange,
+): Promise<Operation> {
+  return callHost((commands) =>
+    commands.hostChangeVirtualSerialPair(generation, change),
+  );
 }
 
 export function hostOpenNodeView(

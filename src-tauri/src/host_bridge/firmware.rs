@@ -1,5 +1,6 @@
 //! 本机控制连接上的烧录查询、提交和回查。
-use super::{DesktopHostBridge, local_request_id, reply_result};
+use super::local_control::{call, host_target, query};
+use super::{DesktopHostBridge, reply_result};
 use serial_workbench_core::*;
 
 fn session_target(attachment: &AttachResult, target: &Target) -> HostResult<()> {
@@ -19,16 +20,6 @@ fn session_target(attachment: &AttachResult, target: &Target) -> HostResult<()> 
     Ok(())
 }
 
-fn host_target(attachment: &AttachResult) -> HostResult<Target> {
-    Ok(Target {
-        host_id: attachment.host_id.clone(),
-        kind: ResourceKind::try_from("host")?,
-        id: attachment.host_id.clone(),
-        session_id: None,
-        session_epoch: None,
-    })
-}
-
 fn require_host_target(attachment: &AttachResult, target: &Target) -> HostResult<()> {
     if target != &host_target(attachment)? {
         return Err(invalid());
@@ -38,47 +29,6 @@ fn require_host_target(attachment: &AttachResult, target: &Target) -> HostResult
 
 fn invalid() -> HostError {
     HostError::new("INVALID_ARGUMENT", "Invalid local firmware request")
-}
-
-fn query(
-    attachment: &AttachResult,
-    target: Target,
-    action: BuiltinAction,
-    params: impl serde::Serialize,
-) -> HostResult<Query> {
-    let spec = action.spec();
-    Ok(Query {
-        protocol_version: attachment.protocol_version,
-        host_id: attachment.host_id.clone(),
-        instance_epoch: attachment.instance_epoch,
-        actor_id: attachment.actor_id.clone(),
-        request_id: local_request_id(),
-        action_id: spec.action_id.clone(),
-        target,
-        params: serde_json::to_value(params)
-            .and_then(serde_json::from_value)
-            .map_err(|_| invalid())?,
-        reveal_target: spec.reveal_target.clone(),
-    })
-}
-
-fn call(attachment: &AttachResult, query: Query, request_id: RequestId) -> Call {
-    Call {
-        protocol_version: query.protocol_version,
-        host_id: query.host_id,
-        instance_epoch: query.instance_epoch,
-        actor_id: query.actor_id,
-        request_id,
-        request_context: attachment.request_context.clone(),
-        action_id: query.action_id,
-        target: query.target,
-        params: query.params,
-        reveal_target: query.reveal_target,
-        expected_revision: None,
-        lease_id: None,
-        execution_mode: Some(ExecutionMode::Independent),
-        workspace_startup: None,
-    }
 }
 
 #[tauri::command]
