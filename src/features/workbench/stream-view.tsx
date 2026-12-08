@@ -177,6 +177,7 @@ function atStreamEnd(element: HTMLElement) {
 }
 
 const RECEIVE_TEXT_NODE_MIN = 256;
+const RECEIVE_DIRECTION_GLYPH = "↓";
 
 function appendReceiveText(element: HTMLSpanElement, suffix: string) {
   const last = element.lastChild;
@@ -283,7 +284,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
       </time>
       {direction && bytes !== undefined && (
         <span title={`${bytes} B`}>
-          {direction === "rx" ? "↓" : "↑"} {formatByteSize(bytes)}
+          {`${direction === "rx" ? RECEIVE_DIRECTION_GLYPH : "↑"} ${formatByteSize(bytes)}`}
         </span>
       )}
     </div>
@@ -1642,9 +1643,15 @@ export function StreamView({
             {replay && !fixedPage && presentationLabels
               ? `${presentationLabels.replay} · `
               : ""}
-            {row.kind === "rx" && !row.continuation && (
-              <Download aria-hidden="true" />
-            )}
+            {row.kind === "rx" &&
+              !row.continuation &&
+              (fixedPage ? (
+                <span className="workbench-direction-glyph" aria-hidden="true">
+                  {RECEIVE_DIRECTION_GLYPH}
+                </span>
+              ) : (
+                <Download aria-hidden="true" />
+              ))}
             {row.kind === "tx" && (
               <TxStreamReceipt
                 receipt={row.receipt}
