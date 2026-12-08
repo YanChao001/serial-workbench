@@ -11,6 +11,7 @@ use crate::{
 };
 
 use serde::Deserialize;
+use serial_workbench_ipc::identity::new_request_id;
 use std::sync::{OnceLock, atomic::AtomicBool};
 
 pub(super) const FILE_SEQUENCE_ACTION: &str = "swb.builtin.automation.sequence";
@@ -758,7 +759,7 @@ impl Host {
                         host_id: input.host_id,
                         instance_epoch: input.instance_epoch,
                         actor_id: input.actor_id,
-                        request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str())?,
+                        request_id: new_request_id(),
                         // 内部复用Call形状；子动作由taskContext接纳，不具备根请求凭据。
                         request_context: ContextToken::try_from("child")?,
                         action_id: input.action_id,
@@ -845,9 +846,7 @@ impl Host {
                                     host_id: host_id.clone(),
                                     instance_epoch: caller.instance_epoch,
                                     actor_id: actor.id().clone(),
-                                    request_id: RequestId::try_from(
-                                        uuid::Uuid::new_v4().to_string().as_str(),
-                                    )?,
+                                    request_id: new_request_id(),
                                     action_id: id("operation.get"),
                                     target: Target {
                                         host_id: host_id.clone(),

@@ -1,8 +1,8 @@
 //! 原生选择的文件只授权给当前 LAN 会话，票据使用后立即失效。
 
 use crate::{
-    file_resource_commands::{pick_transfer_source, query, reply},
-    host_bridge::DesktopHostBridge,
+    file_resource_commands::{pick_transfer_source, query},
+    host_bridge::{DesktopHostBridge, reply_result},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serial_workbench_core::*;
@@ -386,7 +386,7 @@ struct Handoff<'a> {
 
 impl Handoff<'_> {
     async fn request(&self, params: BrowserFileHandoffParams) -> HostResult<RpcResult> {
-        reply(
+        reply_result(
             self.bridge
                 .request_at_generation(
                     self.label,

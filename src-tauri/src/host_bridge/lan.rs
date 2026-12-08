@@ -401,7 +401,7 @@ mod tests {
                 let mut raw = query(&remote.attachment, "stream.read", serde_json::json!({
                     "sessionId": session.id, "sessionEpoch": session.session_epoch,
                     "startEventSeq":"1", "maxEvents":"100", "maxBytes":"262144",
-                }), crate::host_bridge::local_request_id().unwrap().as_str());
+                }), crate::host_bridge::local_request_id().as_str());
                 raw.target = session.clone();
                 let reply = bridge.raw_request_for_generation(
                     "main", remote.generation, RpcRequest::Query(raw)).await.unwrap();
@@ -514,7 +514,7 @@ mod tests {
                     &remote.attachment,
                     "operation.get",
                     serde_json::json!({"operationId": accepted.operation_id}),
-                    super::super::local_request_id().unwrap().as_str(),
+                    super::super::local_request_id().as_str(),
                 );
                 let reply = bridge
                     .request_for_generation("main", remote.generation, RpcRequest::Query(read))
@@ -565,7 +565,7 @@ mod tests {
             serde_json::json!({
                 "receiptsRef": reference, "startOrdinal": "0", "maxReceipts": "1", "maxBytes": "65536"
             }),
-            super::super::local_request_id().unwrap().as_str(),
+            super::super::local_request_id().as_str(),
         );
         read.target = Target {
             host_id: reference.host_id.clone(),
@@ -603,7 +603,7 @@ mod tests {
                         "sessionId": target.id, "sessionEpoch": target.session_epoch,
                         "startEventSeq": next, "maxEvents": "100", "maxBytes": "262144",
                     }),
-                    super::super::local_request_id().unwrap().as_str(),
+                    super::super::local_request_id().as_str(),
                 );
                 raw.target = target.clone();
                 let reply = bridge

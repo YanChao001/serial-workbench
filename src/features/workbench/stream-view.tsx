@@ -40,7 +40,7 @@ import type {
 } from "@serial-workbench/contracts";
 import type { CSSProperties, ReactNode } from "react";
 import { formatHex } from "@serial-workbench/host-client";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { copyText } from "@/lib/clipboard";
 import { Button } from "@/components/ui/button";
 import { WindowReadingFrost } from "@/components/window-background";
@@ -1115,7 +1115,7 @@ export function StreamView({
     const sourceOffset = BigInt(start);
     const itemIndex = rxItemAtOffset(displayed, event, sourceOffset, false);
     if (itemIndex < 0) {
-      toast.info(labels.selectionUnavailable);
+      notifyMessage("info", labels.selectionUnavailable);
       return;
     }
     selectOriginalMode("hex");
@@ -1128,8 +1128,8 @@ export function StreamView({
   const copyLocation = useCallback(
     (reference: string) => {
       void copyText(reference).then(
-        () => toast.success(labels.copyDone),
-        () => toast.error(labels.copyFailed),
+        () => notifyMessage("success", labels.copyDone),
+        () => notifyMessage("error", labels.copyFailed),
       );
     },
     [labels.copyDone, labels.copyFailed],
@@ -1553,19 +1553,19 @@ export function StreamView({
       anchor.reference,
     );
     if (current.kind !== "found") {
-      toast.info(labels.locationUnavailable);
+      notifyMessage("info", labels.locationUnavailable);
       return;
     }
     if (
       !currentBookmarks.some(({ reference }) => reference === anchor.reference)
     )
       changeBookmarks([...currentBookmarks.slice(-31), anchor]);
-    toast.success(labels.contextBookmarked);
+    notifyMessage("success", labels.contextBookmarked);
   }
 
   function splitAt(anchor: StreamBookmark) {
     if (locateRecord("reference", anchor.reference).kind !== "found") {
-      toast.info(labels.locationUnavailable);
+      notifyMessage("info", labels.locationUnavailable);
       return;
     }
     setShowAnsi(false);
@@ -1931,7 +1931,8 @@ export function StreamView({
               if (selection && retained?.hex === selection.hex)
                 onChartSelection(selection, event.currentTarget);
               else
-                toast.info(
+                notifyMessage(
+                  "info",
                   selection
                     ? labels.chartReceiveUnavailable
                     : labels.chartReceiveSelectionHint,

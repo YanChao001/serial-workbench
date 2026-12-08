@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { NativePage, ResourceError } from "@/components/native-page";
 import { HelpTooltip } from "@/components/help-tooltip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -59,7 +60,7 @@ export function RecoveryContent({
       if (isRecord(reason) && reason.code === "STORAGE_CORRUPT") {
         setRecoveryError(reason);
       }
-      if (!confirm) toast.error(nativeErrorText(reason, latest));
+      if (!confirm) notifyMessage("error", nativeErrorText(reason, latest));
     },
     [confirm, latest],
   );
@@ -67,7 +68,7 @@ export function RecoveryContent({
     if (!statusError) notifiedStatusError.current = null;
     else if (status && notifiedStatusError.current !== statusError) {
       notifiedStatusError.current = statusError;
-      toast.error(nativeErrorText(statusError, latest));
+      notifyMessage("error", nativeErrorText(statusError, latest));
     }
   }, [status, statusError, latest]);
   useEffect(() => {
@@ -155,7 +156,7 @@ export function RecoveryContent({
                       JSON.stringify(await getDiagnosticsReport(), null, 2),
                     );
                     if (mounted.current)
-                      toast.success(latest("recovery.copied"));
+                      notifyMessage("success", latest("recovery.copied"));
                   })
                 }
               >
@@ -248,13 +249,7 @@ export function RecoveryContent({
             </p>
           ) : null}
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setConfirm(false)}
-            >
-              {t("common.cancel")}
-            </Button>
+            <DialogCancel disabled={busy}>{t("common.cancel")}</DialogCancel>
             <Button
               variant="destructive"
               className="h-auto min-h-(--control-height) max-w-full py-1 whitespace-normal"

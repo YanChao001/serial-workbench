@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use serial_workbench_client::{HostClient, RawConnection};
 use serial_workbench_core::*;
+use serial_workbench_ipc::identity::new_request_id;
 use std::{
     collections::HashSet,
     sync::{
@@ -193,7 +194,7 @@ impl McpBridge {
                 host_id: attach.host_id.clone(),
                 instance_epoch: attach.instance_epoch,
                 actor_id: attach.actor_id.clone(),
-                request_id: input.request_id.unwrap_or_else(request_id),
+                request_id: input.request_id.unwrap_or_else(new_request_id),
                 request_context: connection.request_context.clone(),
                 action_id: spec.action_id.clone(),
                 target: input.target,
@@ -578,15 +579,12 @@ fn query(client: &HostClient, spec: &ActionSpec, input: ToolInput) -> Query {
         host_id: attach.host_id.clone(),
         instance_epoch: attach.instance_epoch,
         actor_id: attach.actor_id.clone(),
-        request_id: input.request_id.unwrap_or_else(request_id),
+        request_id: input.request_id.unwrap_or_else(new_request_id),
         action_id: spec.action_id.clone(),
         target: input.target,
         params: input.params,
         reveal_target: spec.reveal_target.clone(),
     }
-}
-fn request_id() -> RequestId {
-    RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).expect("UUID request Id")
 }
 fn invalid() -> HostError {
     HostError::new(

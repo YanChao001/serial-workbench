@@ -37,6 +37,7 @@ use crate::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serial_workbench_core::*;
+use serial_workbench_ipc::identity::new_request_id;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
@@ -1010,7 +1011,7 @@ impl Host {
             host_id: identity.host_id.clone(),
             instance_epoch: identity.instance_epoch,
             actor_id: actor.id().clone(),
-            request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str())?,
+            request_id: new_request_id(),
             action_id: params.action_id.clone(),
             target: target.clone(),
             params: params.params,

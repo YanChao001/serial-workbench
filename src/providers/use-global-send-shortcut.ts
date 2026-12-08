@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import type { ShortcutBinding } from "@/lib/generated/bindings";
 import { nativeErrorText } from "@/lib/native-error";
@@ -39,7 +39,7 @@ export function useGlobalSendShortcut(suspended: boolean) {
           current.registration === registration &&
           current.revision === revision
         )
-          toast.error(nativeErrorText(error, t));
+          notifyMessage("error", nativeErrorText(error, t));
       });
     }
   }, [t]);

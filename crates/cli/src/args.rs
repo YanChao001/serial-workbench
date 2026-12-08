@@ -1,4 +1,5 @@
 use serial_workbench_core::*;
+use serial_workbench_ipc::identity::new_request_id;
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -627,9 +628,6 @@ fn request_id(options: &mut BTreeMap<String, OsString>) -> HostResult<RequestId>
     text(options, "--request-id")?
         .map(|v| RequestId::try_from(v.as_str()))
         .unwrap_or_else(|| Ok(new_request_id()))
-}
-pub fn new_request_id() -> RequestId {
-    RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).expect("UUID request Id")
 }
 fn invalid(message: impl Into<String>) -> HostError {
     HostError::new("INVALID_ARGUMENT", message)

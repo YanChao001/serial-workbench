@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { readdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { $, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
-import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import {
   checkGlobalSendRaw,
   rawRxBytes,
   virtualEchoRawProbe,
 } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
+import { archiveDigests } from "../recording-evidence.mjs";
 import { hostQuery } from "../settings.mjs";
 import {
   nativeFilePickerPlatform,
@@ -25,13 +25,6 @@ const tool = dialog(title);
 const finalBytes = `${tool}//section[@aria-label='Final bytes']`;
 const receiptText = "Completed · Accepted 3 of 3 bytes · 0 unknown";
 const settlement = () => byText("p[@role='status']", receiptText, tool);
-const archiveDigests = (recording) =>
-  Object.fromEntries(
-    readdirSync(recording)
-      .sort()
-      .map((name) => [name, fileSha256(join(recording, name))]),
-  );
-
 async function closeDialog(scope) {
   await browser.keys(Key.Escape);
   await $(scope).waitForDisplayed({ reverse: true });

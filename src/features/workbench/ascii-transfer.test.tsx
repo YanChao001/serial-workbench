@@ -23,7 +23,8 @@ it("shows an ASCII transfer as stopped only after the Host settles cancellation"
     sessionEpoch: "19",
   };
   const admitted: Operation = {
-    ...operation(),
+    ...operation(undefined, target.id),
+    executionHostId: target.hostId,
     target,
     actionId: asciiSend,
     state: "running",

@@ -5,6 +5,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
+import { sameSessionIdentity } from "@/lib/host-target";
 import { bytesToBase64 } from "@/lib/base64";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64, U64_MAX } from "@/lib/u64";
@@ -133,9 +134,7 @@ export function selectedFramingRange(
       index > retained.last &&
       item.kind === "source" &&
       item.event.kind === "rx" &&
-      item.event.hostId === target.hostId &&
-      item.event.sessionId === target.sessionId &&
-      item.event.sessionEpoch === target.sessionEpoch,
+      sameSessionIdentity(item.event, target),
   );
   if (next >= 0) {
     const padded = receivedFramingRange(items.slice(0, next + 1), target);
@@ -160,9 +159,7 @@ export function framingSourceItems(
       seq !== undefined &&
       seq >= start &&
       seq < end &&
-      event.hostId === target.hostId &&
-      event.sessionId === target.sessionId &&
-      event.sessionEpoch === target.sessionEpoch
+      sameSessionIdentity(event, target)
     );
   });
 }

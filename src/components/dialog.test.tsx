@@ -1,9 +1,10 @@
-import { useState, type ComponentProps } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -19,24 +20,40 @@ function Example({
   trigger = false,
   modal = true,
   onCloseAutoFocus,
+  preferredFocus,
 }: {
   trigger?: boolean;
   modal?: boolean;
+  preferredFocus?: "enabled" | "disabled";
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
 }) {
   const [open, setOpen] = useState(false);
   const [showOpener, setShowOpener] = useState(true);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const other = useRef<HTMLButtonElement>(null);
+  const disabled = preferredFocus === "disabled";
   const opener = <button onClick={() => setOpen(true)}>Open editor</button>;
   return (
     <main tabIndex={0} aria-label="Workspace">
-      <button id="other-target">Other action</button>
+      <button id="other-target" ref={other} disabled={disabled}>
+        Other action
+      </button>
       <Dialog open={open} onOpenChange={setOpen} modal={modal}>
         {showOpener &&
           (trigger ? <DialogTrigger asChild>{opener}</DialogTrigger> : opener)}
-        <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+        <DialogContent
+          initialFocusRef={preferredFocus ? cancel : undefined}
+          returnFocusRef={preferredFocus ? other : undefined}
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
           <DialogTitle>Edit item</DialogTitle>
           <DialogDescription>Change the selected item.</DialogDescription>
           <input aria-label="Item name" />
+          {preferredFocus && (
+            <DialogCancel ref={cancel} disabled={disabled}>
+              Cancel
+            </DialogCancel>
+          )}
           <button
             onClick={() => {
               setShowOpener(false);
@@ -68,6 +85,32 @@ describe("dialog focus recovery", () => {
       }
     },
   );
+
+  it("focuses the requested cancel action and restores the requested destination", async () => {
+    const user = userEvent.setup();
+    render(<Example preferredFocus="enabled" />);
+    await user.click(screen.getByRole("button", { name: "Open editor" }));
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveFocus();
+    expect(cancel).toHaveAttribute("type", "button");
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Other action" }),
+      ).toHaveFocus(),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("uses ordinary focus handling when preferred destinations are disabled", async () => {
+    const user = userEvent.setup();
+    render(<Example preferredFocus="disabled" />);
+    const opener = screen.getByRole("button", { name: "Open editor" });
+    await user.click(opener);
+    expect(screen.getByRole("textbox", { name: "Item name" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
 
   it("returns to the workspace when the triggering item was removed", async () => {
     const user = userEvent.setup();

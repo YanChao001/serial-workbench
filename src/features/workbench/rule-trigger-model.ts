@@ -5,6 +5,7 @@ import {
 } from "@serial-workbench/contracts";
 import { validateSourceRange } from "../../../packages/contracts/src/generated/validators.mjs";
 import { formatHex } from "@serial-workbench/host-client";
+import { matchesSessionOperation } from "@/lib/host-target";
 import { readVerifiedFile } from "@/lib/host-reader";
 import {
   parseRuleRequestHex,
@@ -105,13 +106,8 @@ export function inspectRuleDefinition(definition: string) {
 export function sameRule(operation: Operation, target: Target) {
   return (
     ruleActionIds.some((action) => action === operation.actionId) &&
-    operation.executionHostId === target.hostId &&
     operation.executionMode === "independent" &&
-    operation.target.kind === "session" &&
-    operation.target.hostId === target.hostId &&
-    operation.target.id === target.id &&
-    operation.target.sessionId === target.sessionId &&
-    operation.target.sessionEpoch === target.sessionEpoch
+    matchesSessionOperation(operation, target)
   );
 }
 

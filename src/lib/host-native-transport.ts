@@ -10,7 +10,11 @@ import type {
   Target,
   WireFrame,
 } from "@serial-workbench/contracts";
-import { HostRequestError } from "@serial-workbench/host-client";
+import {
+  hostAbortError,
+  HostRequestError,
+  waitForHost,
+} from "@serial-workbench/host-client";
 import type { HostTransport } from "@serial-workbench/host-client";
 import type { DesktopAttachment } from "./generated/bindings";
 import * as native from "./tauri";
@@ -36,27 +40,6 @@ export const nativePort: HostNativePort = {
   ack: native.hostDeliveryAck,
   onCatalogChanged: native.onHostCatalogChanged,
 };
-export function abortError(): DOMException {
-  return new DOMException("Waiting was aborted", "AbortError");
-}
-export function waitForHost<T>(
-  pending: Promise<T>,
-  signal?: AbortSignal,
-): Promise<T> {
-  if (!signal) return pending;
-  if (signal.aborted) {
-    // A Native request already owns its work; still observe its late rejection.
-    void pending.catch(() => {});
-    return Promise.reject(abortError());
-  }
-  return new Promise((resolve, reject) => {
-    const abort = () => reject(abortError());
-    signal.addEventListener("abort", abort, { once: true });
-    pending
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener("abort", abort));
-  });
-}
 function failure(code: string, message: string) {
   return new HostRequestError({ code, message, retryable: false });
 }
@@ -79,7 +62,7 @@ export function createNativeTransport(
     signal?: AbortSignal,
     onError: (error: Error) => void = () => {},
   ): Promise<ChannelHandle> {
-    if (signal?.aborted || disposed) return Promise.reject(abortError());
+    if (signal?.aborted || disposed) return Promise.reject(hostAbortError());
     let id: string | undefined;
     let closed = false;
     let stopped = false;
@@ -176,7 +159,7 @@ export function createNativeTransport(
         buffered = [];
         acknowledge("data");
         acknowledge("lifecycle");
-        if (closed) throw abortError();
+        if (closed) throw hostAbortError();
         return { subscriptionId, unsubscribe: close };
       },
       (error) => {
@@ -201,7 +184,7 @@ export function createNativeTransport(
       for (const value of values) scopes.set(value.scopeId, value.target);
     },
     request(request: RpcRequest, signal?: AbortSignal) {
-      if (disposed || signal?.aborted) return Promise.reject(abortError());
+      if (disposed || signal?.aborted) return Promise.reject(hostAbortError());
       return waitForHost(port.request(request, desktop.generation), signal);
     },
     openChannel(
@@ -267,7 +250,7 @@ export function createNativeTransport(
       );
     },
     rawRequest(request: RpcRequest, signal?: AbortSignal) {
-      if (disposed || signal?.aborted) return Promise.reject(abortError());
+      if (disposed || signal?.aborted) return Promise.reject(hostAbortError());
       return waitForHost(port.rawRequest(request, desktop.generation), signal);
     },
     dispose() {

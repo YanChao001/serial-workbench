@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppWindowIcon, ClipboardListIcon, DownloadIcon } from "lucide-react";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { useRegisterCommands } from "@/providers/commands";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { copyText } from "@/lib/clipboard";
@@ -75,7 +75,7 @@ export function DesktopEffects() {
         available: isTauri,
         run: async () => {
           await copyText(JSON.stringify(await getDiagnosticsReport(), null, 2));
-          toast.success(t("diagnostics.copied"));
+          notifyMessage("success", t("diagnostics.copied"));
         },
       },
     ],

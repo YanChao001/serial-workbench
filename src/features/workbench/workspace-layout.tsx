@@ -32,6 +32,7 @@ import type {
   Target,
   TextEncoding,
 } from "@serial-workbench/contracts";
+import { isOperationActive } from "@/lib/operation-state";
 import type {
   HostActionAvailability,
   HostActionCheckInput,
@@ -64,10 +65,7 @@ import {
 } from "./workbench-dialog";
 import { WorkbenchConnection } from "./workbench-connection";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
-import {
-  isRunningRecording,
-  useLanRecordingOperations,
-} from "./use-lan-recording-operations";
+import { useLanRecordingOperations } from "./use-lan-recording-operations";
 import { supportsSessionTemplates } from "./session-templates";
 import type { ConnectionSequenceDevice } from "./connection-sequence-tool";
 import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
@@ -1738,11 +1736,7 @@ export function WorkspaceLayout({
       if (!replaySession) return;
       showObservedSession(replaySession, pendingReplay.recordingName);
       setDialog(null);
-    } else if (
-      operation.state === "queued" ||
-      operation.state === "running" ||
-      operation.state === "cancel_requested"
-    ) {
+    } else if (isOperationActive(operation.state)) {
       return;
     }
     if (operation.actionId === "replay.peer.open" && operation.error) {
@@ -3226,7 +3220,9 @@ export function WorkspaceLayout({
             }
             captureActive={
               lanConnection
-                ? remoteCapture.operations.some(isRunningRecording)
+                ? remoteCapture.operations.some((operation) =>
+                    isOperationActive(operation.state),
+                  )
                 : state.operations.some(
                     (value) =>
                       value.actionId === "capture.start" &&

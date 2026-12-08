@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 
 import { DownloadIcon, RotateCcwIcon, ExternalLinkIcon } from "lucide-react";
 import { ExternalLink } from "@/components/external-link";
@@ -11,6 +11,7 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -66,7 +67,7 @@ export function UpdateSettings() {
     else if (!engaged) return;
     else if (notifiedError.current !== error) {
       notifiedError.current = error;
-      toast.error(nativeErrorText(error, latest), {
+      notifyMessage("error", nativeErrorText(error, latest), {
         id: "updates-error",
       });
     }
@@ -126,7 +127,8 @@ export function UpdateSettings() {
     try {
       await installUpdate();
     } catch (reason) {
-      if (mounted.current) toast.error(nativeErrorText(reason, latest));
+      if (mounted.current)
+        notifyMessage("error", nativeErrorText(reason, latest));
     } finally {
       installingRef.current = false;
     }
@@ -141,7 +143,7 @@ export function UpdateSettings() {
     } catch (reason) {
       restartingRef.current = false;
       if (mounted.current) {
-        toast.error(nativeErrorText(reason, latest));
+        notifyMessage("error", nativeErrorText(reason, latest));
         setRestarting(false);
       }
     }
@@ -372,9 +374,7 @@ export function UpdateSettings() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmInstall(null)}>
-              {t("common.cancel")}
-            </Button>
+            <DialogCancel>{t("common.cancel")}</DialogCancel>
             <Button onClick={() => void install()}>
               {t("updates.install")}
             </Button>
@@ -390,13 +390,9 @@ export function UpdateSettings() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={restarting}
-              onClick={() => setConfirmRestart(false)}
-            >
+            <DialogCancel disabled={restarting}>
               {t("common.cancel")}
-            </Button>
+            </DialogCancel>
             <Button disabled={restarting} onClick={() => void restart()}>
               {t("updates.restart")}
             </Button>

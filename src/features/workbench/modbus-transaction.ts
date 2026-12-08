@@ -2,6 +2,7 @@ import {
   ContractValidationError,
   type Target,
 } from "@serial-workbench/contracts";
+import { matchesSessionOperation } from "@/lib/host-target";
 import { readVerifiedFile } from "@/lib/host-reader";
 import type { HostContextValue } from "@/providers/host-context";
 import type { ModbusUnitRouting } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-exchange";
@@ -52,11 +53,7 @@ export async function runModbusTransaction(
   if (
     completed.actionId !== modbusTimelineAction ||
     completed.operationId !== accepted.operationId ||
-    completed.target.hostId !== target.hostId ||
-    completed.target.kind !== "session" ||
-    completed.target.id !== target.id ||
-    completed.target.sessionId !== target.sessionId ||
-    completed.target.sessionEpoch !== target.sessionEpoch ||
+    !matchesSessionOperation(completed, target) ||
     ref?.hostId !== target.hostId ||
     ref.kind !== "plugin_result" ||
     ref.id !== completed.operationId

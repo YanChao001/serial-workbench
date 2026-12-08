@@ -8,7 +8,7 @@ import {
 import { ChevronRight } from "lucide-react";
 import type { Operation, TextEncoding } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/code-block";
 import {
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/context-menu";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -231,7 +232,7 @@ export function StreamContextMenu({
               )
                 return;
               if (!exact(context.bytes)) {
-                toast.info(labels.selectionUnavailable);
+                notifyMessage("info", labels.selectionUnavailable);
                 return;
               }
               openingPreview.current = true;
@@ -373,9 +374,7 @@ function SelectionSendDialog({
           </p>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {labels.closeView}
-          </Button>
+          <DialogCancel>{labels.closeView}</DialogCancel>
           <Button
             disabled={!available || busy || !!result || error !== undefined}
             onClick={() => void send()}

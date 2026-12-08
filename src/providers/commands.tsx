@@ -31,7 +31,7 @@ import {
   SunMoonIcon,
   XIcon,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { APP_CONFIG } from "@/config/app";
 import { commandAvailable, type AppCommand } from "@/commands/types";
 import { matchesShortcut, sameShortcut } from "@/commands/shortcuts";
@@ -344,7 +344,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         if (result) await result;
         return true;
       } catch (error) {
-        toast.error(nativeErrorText(error, t));
+        notifyMessage("error", nativeErrorText(error, t));
         return false;
       } finally {
         running.current.delete(id);

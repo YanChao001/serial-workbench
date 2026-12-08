@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatHex } from "@serial-workbench/host-client";
+import { matchesSessionOperation } from "@/lib/host-target";
+import { isOperationActive } from "@/lib/operation-state";
 import {
   BROWSER_FILE_LIMIT,
   type BrowserFileProgress,
@@ -24,7 +26,6 @@ import { WorkbenchFileField } from "./workbench-file-field";
 import type { OperationText } from "./operation-text";
 import { OperationActions } from "./operation-actions";
 import {
-  isTransferActive,
   TransferProgress,
   type TransferReadProgressReader,
 } from "./transfer-progress";
@@ -186,9 +187,7 @@ function TransferOptionsForm({
     operations?.filter(
       (value) =>
         value.actionId === "transfer.file" &&
-        value.target.hostId === target?.hostId &&
-        value.target.id === target?.id &&
-        value.target.sessionEpoch === target?.sessionEpoch,
+        matchesSessionOperation(value, target),
     ) ?? [];
   const current = submitted
     ? (candidates.find(
@@ -196,9 +195,9 @@ function TransferOptionsForm({
           value.operationId === submitted.operationId &&
           value.executionHostId === submitted.executionHostId,
       ) ?? submitted)
-    : (candidates.find((value) => isTransferActive(value.state)) ??
+    : (candidates.find((value) => isOperationActive(value.state)) ??
       (browserSource ? undefined : candidates[0]));
-  const active = !!current && isTransferActive(current.state);
+  const active = !!current && isOperationActive(current.state);
   useToolDraft(
     draft,
     labels.draft,
@@ -335,13 +334,7 @@ function TransferOptionsForm({
   );
   function showOperation(operation: Operation | null, signal: AbortSignal) {
     if (signal.aborted) return;
-    if (
-      operation &&
-      target &&
-      operation.target.id === target.id &&
-      operation.target.hostId === target.hostId &&
-      operation.target.sessionEpoch === target.sessionEpoch
-    ) {
+    if (operation && matchesSessionOperation(operation, target)) {
       setSubmitted(operation);
     }
   }

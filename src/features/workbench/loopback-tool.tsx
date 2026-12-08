@@ -4,6 +4,8 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import { matchesSessionOperation } from "@/lib/host-target";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -64,17 +66,8 @@ const frameOutcomes = ["compared", ...outcomes] as const;
 function matches(operation: Operation, target: Target) {
   return (
     operation.actionId === loopbackAction &&
-    operation.executionHostId === target.hostId &&
-    operation.target.hostId === target.hostId &&
-    operation.target.kind === "session" &&
-    operation.target.id === target.id &&
-    operation.target.sessionId === target.sessionId &&
-    operation.target.sessionEpoch === target.sessionEpoch
+    matchesSessionOperation(operation, target)
   );
-}
-
-function pending(operation: Operation) {
-  return ["queued", "running", "cancel_requested"].includes(operation.state);
 }
 
 const nonnegative = (value: unknown): value is number =>
@@ -220,7 +213,7 @@ export function LoopbackTool({
       undefined,
     );
   const operation = projected ?? submitted;
-  const active = operation && pending(operation);
+  const active = operation && isOperationActive(operation.state);
   const id = operation?.operationId;
   const settle = useEffectEvent(
     async (expectedId: string, signal: AbortSignal) => {

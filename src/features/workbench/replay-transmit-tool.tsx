@@ -1,13 +1,13 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type {
   OperationSummary,
-  OperationState,
   ReplayTransmitPreview,
   ReplayTransmitSelection,
   SourceRange,
   Target,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -59,12 +59,6 @@ function sourceRange(fields: typeof emptySource): SourceRange | undefined {
   )
     return;
   return { ...fields, direction: "tx" };
-}
-
-function active(state: OperationState | undefined): boolean {
-  return (
-    state === "queued" || state === "running" || state === "cancel_requested"
-  );
 }
 
 export default function ReplayTransmitTool({
@@ -199,7 +193,8 @@ export default function ReplayTransmitTool({
       : undefined;
   const operationState = operation?.state ?? summary?.state;
   const stopTarget = summary ?? detail;
-  const busy = prepare.busy || transmit.busy || active(operationState);
+  const busy =
+    prepare.busy || transmit.busy || isOperationActive(operationState);
   const visible =
     availability?.scope === plannedParams && availability?.canRead === true;
   const bytes = useMemo(
@@ -392,7 +387,7 @@ export default function ReplayTransmitTool({
         >
           {t("workbench.replayTransmit.send")}
         </Button>
-        {stopTarget && active(operationState) && (
+        {stopTarget && isOperationActive(operationState) && (
           <Button
             size="sm"
             variant="outline"

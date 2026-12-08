@@ -1,3 +1,4 @@
+import { isOperationTerminal } from "@/lib/operation-state";
 import { useCallback, useEffect, useRef } from "react";
 import type { ObjectRef, Operation } from "@serial-workbench/contracts";
 export type CaptureTracker = (
@@ -29,11 +30,7 @@ export function useCaptureOperations(
       if (ref?.kind === "capture" && ref.hostId === operation.executionHostId) {
         current.current.ids.delete(operation.operationId);
         receive.current(ref);
-      } else if (
-        operation.state !== "queued" &&
-        operation.state !== "running" &&
-        operation.state !== "cancel_requested"
-      ) {
+      } else if (isOperationTerminal(operation.state)) {
         current.current.ids.delete(operation.operationId);
       }
     }

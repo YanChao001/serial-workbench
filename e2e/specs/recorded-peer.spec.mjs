@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { $, browser } from "@wdio/globals";
-import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import { globalSendRawReader } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
+import { archiveDigests } from "../recording-evidence.mjs";
 import {
   nativeFilePickerPlatform,
   selectNativeFile,
@@ -15,13 +15,6 @@ import { openVirtual, openWorkspaceMenuItem, sendDraft } from "./workbench.mjs";
 const passive = "//section[@aria-label='Replay']";
 const peer =
   "//section[@aria-labelledby=//h2[normalize-space()='Recorded peer']/@id]";
-
-const archiveDigests = (recording) =>
-  Object.fromEntries(
-    readdirSync(recording)
-      .sort()
-      .map((name) => [name, fileSha256(join(recording, name))]),
-  );
 
 async function chooseRecording(menuItem, action, path = "") {
   const button = await openWorkspaceMenuItem(menuItem);

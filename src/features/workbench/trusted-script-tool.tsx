@@ -11,10 +11,13 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import { matchesSessionOperation } from "@/lib/host-target";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { OptionsSelect } from "@/components/options-select";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -57,23 +60,6 @@ type Confirmation = { scope: { key: string }; intent: LocalScriptIntent };
 type Result = { operationId: string; text: string };
 const initial: Draft = { source: "", language: "js", breakpoints: [] };
 const encoder = new TextEncoder();
-
-function pending(state: Operation["state"]) {
-  return (
-    state === "queued" || state === "running" || state === "cancel_requested"
-  );
-}
-
-function matches(operation: Operation, target: Target) {
-  return (
-    operation.executionHostId === target.hostId &&
-    operation.target.hostId === target.hostId &&
-    operation.target.kind === "session" &&
-    operation.target.id === target.id &&
-    operation.target.sessionId === target.sessionId &&
-    operation.target.sessionEpoch === target.sessionEpoch
-  );
-}
 
 async function readResult(
   operation: Operation,
@@ -186,20 +172,22 @@ export default function TrustedScriptTool({
       candidate.actorId === actorId &&
       (revealedOperationId
         ? candidate.operationId === revealedOperationId
-        : target && matches(candidate, target)),
+        : target && matchesSessionOperation(candidate, target)),
   );
   const operation =
     matching.find(
       (candidate) =>
-        candidate.operationId === operationId && pending(candidate.state),
+        candidate.operationId === operationId &&
+        isOperationActive(candidate.state),
     ) ??
     matching.reduce<Operation | undefined>((latest, candidate) => {
       if (!latest) return candidate;
-      const active = pending(candidate.state);
-      if (active !== pending(latest.state)) return active ? candidate : latest;
+      const active = isOperationActive(candidate.state);
+      if (active !== isOperationActive(latest.state))
+        return active ? candidate : latest;
       return candidate.acceptedAt >= latest.acceptedAt ? candidate : latest;
     }, undefined);
-  const active = operation && pending(operation.state);
+  const active = operation && isOperationActive(operation.state);
   const waitingId = active ? operation.operationId : undefined;
   const inspecting =
     active &&
@@ -409,7 +397,7 @@ export default function TrustedScriptTool({
         admitted.actionId !== trustedScriptAction ||
         admitted.actorId !== actorId ||
         admitted.requestId !== confirmation.intent.requestId ||
-        !matches(admitted, confirmation.intent.target)
+        !matchesSessionOperation(admitted, confirmation.intent.target)
       )
         throw new ContractValidationError(
           "Script admission belongs to another request",
@@ -652,10 +640,7 @@ export default function TrustedScriptTool({
       >
         <DialogContent
           showCloseButton={false}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            backButton.current?.focus();
-          }}
+          initialFocusRef={backButton}
           onCloseAutoFocus={(event) => {
             if (sourceField.current) {
               event.preventDefault();
@@ -695,13 +680,9 @@ export default function TrustedScriptTool({
             </code>
           </div>
           <DialogFooter>
-            <Button
-              ref={backButton}
-              variant="outline"
-              onClick={() => setPreview(undefined)}
-            >
+            <DialogCancel ref={backButton}>
               {t("trustedScript.back")}
-            </Button>
+            </DialogCancel>
             <Button onClick={() => void run()}>
               {t(
                 confirmation?.intent.debugBreakpoints

@@ -9,7 +9,9 @@ import {
 import { cn } from "@/lib/utils";
 import type { CodeLanguage } from "@/lib/code-language";
 import { reportClientError } from "@/lib/report-error";
-import { tokenizeRust, type RustToken } from "@/lib/rust-highlight";
+import { tokenizeRust } from "@/lib/rust-highlight";
+import { tokenizeJson } from "@/lib/json-highlight";
+import { CodeTokens } from "./code-tokens";
 
 function PlainCode({ code }: { code: string }) {
   return code;
@@ -23,77 +25,6 @@ const TypeScriptCode = lazy<ComponentType<{ code: string }>>(() =>
       return { default: PlainCode };
     }),
 );
-
-type TokenKind =
-  | "plain"
-  | "property"
-  | "string"
-  | "number"
-  | "boolean"
-  | "null"
-  | "punctuation"
-  | RustToken["kind"];
-type Token = { kind: TokenKind; text: string };
-const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
-const LITERAL = /(true|false|null)\b/y;
-
-/** 仅对文本进行词法分析，不解析或插入诊断内容中的标记 */
-export function tokenizeJson(code: string): Token[] {
-  const tokens: Token[] = [];
-  // 与其他语言保持相同的着色预算，尾部仍以可选中的原文呈现。
-  const limit = Math.min(code.length, 100_000);
-  const add = (kind: TokenKind, text: string) => {
-    const previous = tokens.at(-1);
-    if (kind === "plain" && previous?.kind === "plain") previous.text += text;
-    else tokens.push({ kind, text });
-  };
-  let index = 0;
-  while (index < limit) {
-    const character = code[index]!;
-    if (character === '"') {
-      const start = index++;
-      let closed = false;
-      while (index < code.length) {
-        if (code[index] === "\\") {
-          index += Math.min(2, code.length - index);
-          continue;
-        }
-        if (code[index++] === '"') {
-          closed = true;
-          break;
-        }
-      }
-      let next = index;
-      while (next < code.length && /\s/.test(code[next]!)) next++;
-      add(
-        closed ? (code[next] === ":" ? "property" : "string") : "plain",
-        code.slice(start, index),
-      );
-    } else if ("{}[],:".includes(character)) {
-      add("punctuation", character);
-      index++;
-    } else if (character === "-" || /\d/.test(character)) {
-      NUMBER.lastIndex = index;
-      const number = NUMBER.exec(code)?.[0];
-      add(number ? "number" : "plain", number ?? character);
-      index += number?.length ?? 1;
-    } else {
-      LITERAL.lastIndex = index;
-      const literal = "tfn".includes(character)
-        ? LITERAL.exec(code)?.[0]
-        : undefined;
-      if (literal) {
-        add(literal === "null" ? "null" : "boolean", literal);
-        index += literal.length;
-      } else {
-        add("plain", character);
-        index++;
-      }
-    }
-  }
-  if (index < code.length) add("plain", code.slice(index));
-  return tokens;
-}
 
 type CodeBlockProps = Omit<
   ComponentProps<"pre">,
@@ -136,19 +67,7 @@ export const CodeBlock = memo(function CodeBlock({
             <TypeScriptCode code={code} />
           </Suspense>
         ) : (
-          tokens.map((token, index) =>
-            token.kind === "plain" ? (
-              token.text
-            ) : (
-              <span
-                key={index}
-                className={`code-token code-token--${token.kind}`}
-                data-token={token.kind}
-              >
-                {token.text}
-              </span>
-            ),
-          )
+          <CodeTokens tokens={tokens} />
         )}
       </code>
     </pre>

@@ -7,7 +7,7 @@ use serial_workbench_client::{
     ConnectOptions, HostClient, RawConnection, adjacent_host_executable,
 };
 use serial_workbench_core::*;
-use serial_workbench_ipc::{profile_has_running_host, startup_config};
+use serial_workbench_ipc::{identity::new_request_id, profile_has_running_host, startup_config};
 use std::{
     collections::BTreeSet,
     path::PathBuf,
@@ -621,7 +621,7 @@ async fn request_cancel(client: Option<&HostClient>, report: &mut Report) {
         crate::id("operation.cancel"),
         operation_target(client, id.clone()),
         params,
-        args::InvokeOptions::new(args::new_request_id()),
+        args::InvokeOptions::new(new_request_id()),
     ));
     report.cancellation = match timeout(Duration::from_secs(2), client.request(request)).await {
         Ok(Ok(reply)) => Some(reply),

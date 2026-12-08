@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { $, browser } from "@wdio/globals";
-import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import { virtualEchoRawProbe } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
+import { archiveDigests } from "../recording-evidence.mjs";
 import { hostQuery, nativeValue } from "../settings.mjs";
 import {
   nativeFilePickerPlatform,
@@ -18,13 +18,6 @@ const replay = "//section[@aria-label='Replay']";
 const button = (name) =>
   $(`${replay}//button[@aria-label=${JSON.stringify(name)}]`);
 const status = (text) => byText("span[@role='status']", text, replay);
-const archiveDigests = (directory) =>
-  Object.fromEntries(
-    readdirSync(directory)
-      .sort()
-      .map((name) => [name, fileSha256(join(directory, name))]),
-  );
-
 async function readonlyProbe(liveSessionId) {
   const { attachment, generation } = await nativeValue("host_attachment");
   let operationId;

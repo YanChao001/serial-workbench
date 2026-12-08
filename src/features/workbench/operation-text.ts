@@ -32,6 +32,19 @@ export type OperationText = {
   transfer: TransferProgressLabels;
   failure: (code: string | undefined) => string;
 };
+export function operationStateText(t: Translate): OperationText["states"] {
+  return {
+    queued: t("workbench.operation.queued"),
+    running: t("workbench.operation.running"),
+    cancel_requested: t("workbench.operation.cancelRequested"),
+    succeeded: t("workbench.operation.succeeded"),
+    failed: t("workbench.operation.failed"),
+    cancelled: t("workbench.operation.cancelled"),
+    interrupted: t("workbench.operation.interrupted"),
+    unknown: t("workbench.operation.unknown"),
+  };
+}
+
 export function operationText(
   t: Translate,
   failure: OperationText["failure"],
@@ -111,16 +124,7 @@ export function operationText(
       "swb.builtin.automation.connect": t("connectionSequence.title"),
       "operation.cancel": t("workbench.cancel"),
     },
-    states: {
-      queued: t("workbench.operation.queued"),
-      running: t("workbench.operation.running"),
-      cancel_requested: t("workbench.operation.cancelRequested"),
-      succeeded: t("workbench.operation.succeeded"),
-      failed: t("workbench.operation.failed"),
-      cancelled: t("workbench.operation.cancelled"),
-      interrupted: t("workbench.operation.interrupted"),
-      unknown: t("workbench.operation.unknown"),
-    },
+    states: operationStateText(t),
     otherAction: t("workbench.tools.operation"),
     thisClient: t("workbench.operation.thisClient"),
     otherClient: t("workbench.operation.otherClient"),

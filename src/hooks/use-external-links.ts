@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { isTauri, openExternal } from "@/lib/tauri";
 
@@ -10,7 +10,7 @@ export function useOpenExternal(): (url: string) => void {
     (url: string) => {
       void openExternal(url).catch((error: unknown) => {
         console.error("打开外链失败", error);
-        toast.error(t("common.openFailed"));
+        notifyMessage("error", t("common.openFailed"));
       });
     },
     [t],

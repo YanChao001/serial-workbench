@@ -1,9 +1,10 @@
-use crate::connection::{disconnected, new_request_id};
+use crate::connection::disconnected;
 use serde::Serialize;
 use serial_workbench_core::*;
 use serial_workbench_ipc::{
     LocalStream,
     frame::{MAX_FRAME_BYTES, read_frame, write_frame},
+    identity::new_request_id,
 };
 use sha2::{Digest as _, Sha256};
 use std::{

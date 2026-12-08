@@ -1,6 +1,9 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { CodeBlock, tokenizeJson } from "./code-block";
+import { tokenizeJson } from "@/lib/json-highlight";
+import { tokenizeRust } from "@/lib/rust-highlight";
+import { tokenizeTypeScript } from "@/lib/typescript-highlight";
+import { CodeBlock } from "./code-block";
 import "./typescript-code";
 
 describe("safe JSON code display", () => {
@@ -72,6 +75,27 @@ describe("safe JSON code display", () => {
     expect(tokens.at(-1)?.text).toContain("末尾🐈");
     expect(tokens.length).toBeLessThan(110_000);
   });
+
+  it.each([
+    ["JSON", tokenizeJson, '["', '"]'],
+    ["Rust", tokenizeRust, "// ", ""],
+    ["TypeScript", tokenizeTypeScript, "// ", ""],
+  ] as const)(
+    "给 %s 单个超长词法单位应用统一的高亮上限",
+    (_, tokenize, start, end) => {
+      const code =
+        start.padEnd(99_999, "a") + "🐈" + "尾部".repeat(100_000) + end;
+      const tokens = tokenize(code);
+      expect(tokens.map((token) => token.text).join("")).toBe(code);
+      expect(tokens.at(-1)?.kind).toBe("plain");
+      expect(tokens.at(-1)?.text).toContain("🐈尾部");
+      expect(
+        tokens
+          .filter((token) => token.kind !== "plain")
+          .reduce((total, token) => total + token.text.length, 0),
+      ).toBeLessThan(100_000);
+    },
+  );
 
   it("Rust 高亮始终以 React 文本渲染，不将源码中的 HTML 转成元素", () => {
     const code = 'pub fn main() { println!(r#"<img src=x onerror=run()>"#); }';

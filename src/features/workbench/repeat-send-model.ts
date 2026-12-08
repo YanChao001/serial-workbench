@@ -4,6 +4,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { parseHex } from "@serial-workbench/host-client";
+import { matchesSessionOperation } from "@/lib/host-target";
 import { bytesToBase64 } from "@/lib/base64";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { isRecord } from "@/lib/settings-model";
@@ -208,20 +209,7 @@ export function sameRepeatSend(operation: Operation, target: Target) {
   return (
     (operation.actionId === builtinRepeatSendAction ||
       operation.actionId === repeatSendAction) &&
-    operation.executionHostId === target.hostId &&
-    operation.target.hostId === target.hostId &&
-    operation.target.kind === "session" &&
-    operation.target.id === target.id &&
-    operation.target.sessionId === target.sessionId &&
-    operation.target.sessionEpoch === target.sessionEpoch
-  );
-}
-
-export function repeatPending(operation: Operation) {
-  return (
-    operation.state === "queued" ||
-    operation.state === "running" ||
-    operation.state === "cancel_requested"
+    matchesSessionOperation(operation, target)
   );
 }
 

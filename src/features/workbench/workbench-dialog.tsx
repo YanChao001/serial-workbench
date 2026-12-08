@@ -158,12 +158,7 @@ export function WorkbenchDialog({
           event.preventDefault();
           focusToolContent(content.current);
         }}
-        onCloseAutoFocus={(event) => {
-          if (returnFocus.current?.isConnected) {
-            event.preventDefault();
-            returnFocus.current.focus({ preventScroll: true });
-          }
-        }}
+        returnFocusRef={returnFocus}
       >
         <DialogHeader>
           <DialogTitle>{shown.title}</DialogTitle>

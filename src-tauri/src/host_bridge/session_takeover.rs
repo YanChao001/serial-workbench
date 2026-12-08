@@ -80,7 +80,7 @@ fn takeover_call(attachment: AttachResult, target: Target, actor_id: Id) -> Host
         host_id: attachment.host_id,
         instance_epoch: attachment.instance_epoch,
         actor_id: attachment.actor_id,
-        request_id: local_request_id()?,
+        request_id: local_request_id(),
         request_context: attachment.request_context,
         action_id: spec.action_id.clone(),
         reveal_target: spec.reveal_target.clone(),
@@ -249,7 +249,7 @@ mod tests {
                     serde_json::json!({"operationId": accepted.operation_id}),
                     "b010515e-e27c-4ece-8690-b8b664ad3213",
                 );
-                read.request_id = local_request_id().unwrap();
+                read.request_id = local_request_id();
                 let reply = bridge
                     .request_for_generation("main", generation, RpcRequest::OperationGet(read))
                     .await

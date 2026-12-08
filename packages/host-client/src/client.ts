@@ -16,6 +16,7 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import { createProjection } from "./projection";
+import { hostAbortError, waitForHost } from "./wait";
 
 export type HostTransport = {
   getAttachment(): AttachResult;
@@ -61,32 +62,11 @@ export type HostClient = {
     signal?: AbortSignal,
   ): Promise<() => void>;
 };
-function abortError(): DOMException {
-  return new DOMException("Waiting was aborted", "AbortError");
-}
-async function waitFor<T>(
-  promise: Promise<T>,
-  signal?: AbortSignal,
-): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) {
-    // The request may have started and rejected while obtaining this promise.
-    void promise.catch(() => {});
-    throw abortError();
-  }
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(abortError());
-    signal.addEventListener("abort", abort, { once: true });
-    promise
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener("abort", abort));
-  });
-}
 export function createHostClient(transport: HostTransport): HostClient {
   async function send(request: RpcRequest, signal?: AbortSignal) {
-    if (signal?.aborted) throw abortError();
+    if (signal?.aborted) throw hostAbortError();
     const reply = parseReply(
-      await waitFor(transport.request(request, signal), signal),
+      await waitForHost(transport.request(request, signal), signal),
     );
     if (!reply.ok) throw new HostRequestError(reply.error);
     return reply.result;
@@ -124,7 +104,7 @@ export function createHostClient(transport: HostTransport): HostClient {
         unsubscribe?.();
         unsubscribe = undefined;
       };
-      if (signal?.aborted) throw abortError();
+      if (signal?.aborted) throw hostAbortError();
       signal?.addEventListener("abort", close, { once: true });
       async function start(recoveryAttempts = 0): Promise<void> {
         const thisGeneration = ++generation;
@@ -302,7 +282,7 @@ export function createHostClient(transport: HostTransport): HostClient {
         );
         let channel: Awaited<typeof pending>;
         try {
-          channel = await waitFor(pending, signal);
+          channel = await waitForHost(pending, signal);
         } catch (error) {
           if (
             !closed &&
@@ -332,7 +312,7 @@ export function createHostClient(transport: HostTransport): HostClient {
         close();
         throw error;
       }
-      if (closed) throw abortError();
+      if (closed) throw hostAbortError();
       return close;
     },
   };

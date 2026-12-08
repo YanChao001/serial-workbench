@@ -42,14 +42,6 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
     /name: calibration-host-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}[\s\S]+?artifacts\/calibration\/host-\*\/receipt\.json/,
   );
   assert.match(
-    rust,
-    /if: inputs\.marketplace_e2e && steps\.node-runtime\.outcome == 'success'\n\s+id: calibration-host[\s\S]+?SWB_CALIBRATION_TARGET: \$\{\{ matrix\.target \}\}[\s\S]+?node scripts\/ci-calibration\.mjs/,
-  );
-  assert.match(
-    rust,
-    /name: calibration-host-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}[\s\S]+?artifacts\/calibration\/host-\*\/receipt\.json/,
-  );
-  assert.match(
     job("desktop-e2e"),
     /marketplace: \$\{\{ inputs\.marketplace_e2e \}\}/,
   );

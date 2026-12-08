@@ -99,6 +99,23 @@ test("market calibration registers a read-only Host action and produces a usable
   );
 });
 
+test("calibration validates unit length in Unicode code points", () => {
+  const points = [
+    { raw: "0", value: "0" },
+    { raw: "1", value: "1" },
+  ];
+  const character = "\u{1f9ea}";
+  const unit = character.repeat(24);
+  const result = interpolate(points, { unit });
+  assert.equal(result.status, "generated");
+  assert.equal(result.unit, unit);
+  assert.deepEqual(interpolate(points, { unit: unit + character }), {
+    status: "invalid",
+    path: "unit",
+    reason: "invalid-unit",
+  });
+});
+
 test("interpolation supports all six points and preserves unsigned 64-bit calibration codes", () => {
   const points = [-2n, -1n, 0n, 1n, 2n, 3n].map((raw) => ({
     raw: raw.toString(),

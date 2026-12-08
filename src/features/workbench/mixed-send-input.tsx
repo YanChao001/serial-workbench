@@ -4,7 +4,7 @@ import type { TextEncoding } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogClose,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -143,9 +143,7 @@ export function MixedSendInput({
           </p>
         )}
         <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">{labels.cancel}</Button>
-          </DialogClose>
+          <DialogCancel>{labels.cancel}</DialogCancel>
           <Button
             disabled={disabled || !preview.hex || draftChanged}
             onClick={() => {

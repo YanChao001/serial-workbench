@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ObjectRef, Operation } from "@serial-workbench/contracts";
+import { isOperationActive } from "@/lib/operation-state";
 import { Progress } from "@/components/ui/progress";
 import { parseU64 } from "@/lib/u64";
 import { formatByteSize, formatElapsedTime } from "./metric-format";
@@ -14,12 +15,6 @@ export type TransferReadProgressReader = NonNullable<
 type Reading = { accepted: bigint; observedMs: number };
 const minimumSampleMs = 250;
 const expiryMs = 5000;
-
-export function isTransferActive(state: Operation["state"]) {
-  return (
-    state === "queued" || state === "running" || state === "cancel_requested"
-  );
-}
 
 function useObservedRate(accepted: bigint | undefined, running: boolean) {
   const previous = useRef<Reading | undefined>(undefined);
@@ -154,7 +149,7 @@ function TransferProgressView({
   const running = operation.state === "running";
   const sourceRead = useSourceRead(
     operation.actionId === "transfer.file" ? result?.receiptsRef : undefined,
-    isTransferActive(operation.state),
+    isOperationActive(operation.state),
     readProgress,
   );
   const rate = useObservedRate(valid ? accepted : undefined, running);

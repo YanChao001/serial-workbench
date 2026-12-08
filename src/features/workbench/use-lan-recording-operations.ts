@@ -3,15 +3,8 @@ import {
   ContractValidationError,
   type Operation,
 } from "@serial-workbench/contracts";
+import { isOperationActive } from "@/lib/operation-state";
 import type { HostConnection } from "@/lib/host-client";
-
-export function isRunningRecording(operation: Operation) {
-  return (
-    operation.state === "queued" ||
-    operation.state === "running" ||
-    operation.state === "cancel_requested"
-  );
-}
 
 const noOperations: readonly Operation[] = [];
 
@@ -57,7 +50,9 @@ export function useLanRecordingOperations(
           )
         )
           throw new ContractValidationError();
-        active = result.value.operations.some(isRunningRecording);
+        active = result.value.operations.some((operation) =>
+          isOperationActive(operation.state),
+        );
         if (!signal.aborted)
           setSnapshot({
             connection: host,

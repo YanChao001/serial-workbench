@@ -3,7 +3,7 @@ use serial_workbench_core::*;
 use serial_workbench_ipc::{
     self as local, DiscoveryRecord, LocalStream,
     frame::{MAX_FRAME_BYTES, read_frame, write_frame},
-    identity::{IdentityPin, random_token},
+    identity::{IdentityPin, new_request_id, random_token},
 };
 use std::{path::PathBuf, time::Duration};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -546,9 +546,7 @@ async fn receive(
     }
     Ok(frame.body)
 }
-pub(crate) fn new_request_id() -> RequestId {
-    RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).expect("UUID request Id")
-}
+/// Generates a UUID for a new RPC. Retries reuse the original request ID.
 pub(crate) fn invalid() -> HostError {
     HostError::new("INVALID_ARGUMENT", "Invalid Host response")
 }

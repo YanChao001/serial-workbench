@@ -5,6 +5,8 @@ import {
   type Operation,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { matchesSessionOperation } from "@/lib/host-target";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,11 +39,10 @@ import {
   type DeviceFilesReport,
   type DeviceFilesRequest,
 } from "./device-files-model";
-import { type FileProtocolProps, sameSession } from "./file-protocol-actions";
+import type { FileProtocolProps } from "./file-protocol-actions";
 import { formatByteSize } from "./metric-format";
 import { OperationActions } from "./operation-actions";
 import { useToolAction } from "./transfer-capture-actions";
-import { isTransferActive } from "./transfer-progress";
 import { useToolActionAvailability } from "./use-tool-action-availability";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 
@@ -92,15 +93,15 @@ export function DeviceFilesTool(
   const activeOperation = props.operations
     .filter(
       (entry) =>
-        sameSession(entry, target) &&
+        matchesSessionOperation(entry, target) &&
         Object.values(deviceFileActions).some(
           (action) => action === entry.actionId,
         ) &&
-        isTransferActive(entry.state),
+        isOperationActive(entry.state),
     )
     .at(-1);
   const operation = activeOperation ?? lastOperation;
-  const active = operation && isTransferActive(operation.state);
+  const active = operation && isOperationActive(operation.state);
   const busy = work.busy || active;
   const checks = useMemo<HostActionCheckInput[]>(() => {
     if (!target || disabled) return [];
@@ -294,7 +295,10 @@ export function DeviceFilesTool(
         signal,
       );
       signal.throwIfAborted();
-      if (!sameSession(accepted, target) || accepted.actionId !== actionId)
+      if (
+        !matchesSessionOperation(accepted, target) ||
+        accepted.actionId !== actionId
+      )
         throw new ContractValidationError(
           "Device file operation identity changed",
         );
@@ -302,7 +306,7 @@ export function DeviceFilesTool(
       const settled = await host.waitForOperation(accepted, signal);
       signal.throwIfAborted();
       if (
-        !sameSession(settled, target) ||
+        !matchesSessionOperation(settled, target) ||
         settled.operationId !== accepted.operationId ||
         settled.actionId !== actionId
       )

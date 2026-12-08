@@ -4,35 +4,38 @@ import { ESLint } from "eslint";
 
 const eslint = new ESLint();
 
-test("custom notifications cannot bypass the shared content container", async () => {
-  const source =
-    'import { toast } from "sonner";\nexport const notify = () => toast.custom(() => <div>Failure</div>);';
-  const [feature] = await eslint.lintText(source, {
-    filePath: "src/components/notification-probe.tsx",
-  });
-  assert.ok(
-    feature.messages.some(
-      (message) => message.ruleId === "no-restricted-properties",
-    ),
-  );
-  const [shared] = await eslint.lintText(source, {
-    filePath: "src/lib/notifications.tsx",
-  });
-  assert.ok(
-    shared.messages.every(
-      (message) => message.ruleId !== "no-restricted-properties",
-    ),
-  );
+test("feature modules use the application notification entry for text and custom notifications", async () => {
+  for (const source of [
+    'import { toast } from "sonner";\nexport const notify = () => toast.custom(() => <div>Failure</div>);',
+    'import { toast as directToast } from "sonner";\nexport const notify = () => directToast.error("Failure");',
+  ]) {
+    const [feature] = await eslint.lintText(source, {
+      filePath: "src/components/notification-probe.tsx",
+    });
+    assert.ok(
+      feature.messages.some(
+        (message) => message.ruleId === "no-restricted-imports",
+      ),
+    );
+    const [shared] = await eslint.lintText(source, {
+      filePath: "src/lib/notifications.tsx",
+    });
+    assert.ok(
+      shared.messages.every(
+        (message) => message.ruleId !== "no-restricted-imports",
+      ),
+    );
+  }
 });
 
 test("notification details use the shared floating panel instead of resizing the toast", async () => {
   for (const source of [
-    ...["WorkbenchNotice", "NotificationContent"].map(
+    ...["WorkbenchNotice", "ScopedNotice", "NotificationContent"].map(
       (component) =>
         `export const Probe = () => <${component}><div><details><summary>Details</summary>Failure</details></div></${component}>;`,
     ),
     "export const Probe = () => notifyCustom(() => <details><summary>Details</summary>Failure</details>);",
-    'import { toast } from "sonner";\nexport const Probe = () => toast.error("Failure", { description: <details><summary>Details</summary>Failure</details> });',
+    'export const Probe = () => notifyUpdating(<details><summary>Details</summary>Failure</details>, { id: "test" });',
   ]) {
     const [result] = await eslint.lintText(source, {
       filePath: "src/components/notification-probe.tsx",

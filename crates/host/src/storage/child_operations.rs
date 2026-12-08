@@ -9,6 +9,7 @@ use super::{
 use crate::auth::{AuthenticatedActor, HostIdentity, hash};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serial_workbench_core::*;
+use serial_workbench_ipc::identity::new_request_id;
 
 fn stopped() -> HostError {
     HostError::new("OPERATION_NOT_RUNNING", "Parent execution is not running")
@@ -318,7 +319,7 @@ impl Database {
             ));
         }
         let id = Id::try_from(uuid::Uuid::new_v4().to_string().as_str())?;
-        let request_id = RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str())?;
+        let request_id = new_request_id();
         let child = Operation {
             operation_id: id,
             execution_host_id: identity.host_id.clone(),

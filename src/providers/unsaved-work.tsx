@@ -14,6 +14,7 @@ import {
 } from "react";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -460,13 +461,9 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
             ) : null}
           </div>
           <DialogFooter className="sm:flex-wrap [&>button]:whitespace-normal">
-            <Button
-              variant="outline"
-              disabled={executing}
-              onClick={() => void answer("cancel")}
-            >
+            <DialogCancel disabled={executing}>
               {t("common.cancel")}
-            </Button>
+            </DialogCancel>
             <Button
               variant="secondary"
               disabled={busy || waiting}

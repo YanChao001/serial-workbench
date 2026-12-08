@@ -8,11 +8,11 @@ import type {
   NodePackageId,
   NodePackageSummary,
   ObjectRef,
-  OperationState,
   OperationSummary,
   SessionSnapshot,
   WorkspaceDocumentResult,
 } from "@serial-workbench/contracts";
+import { isOperationTerminal } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,19 +27,13 @@ import { useUnsavedWork } from "@/providers/unsaved-work";
 import { FolderOpen } from "lucide-react";
 import { loadInstalledPlugins } from "../plugins/node-management";
 import { WorkbenchFileField } from "./workbench-file-field";
+import { operationStateText } from "./operation-text";
 import { formatSerialLine } from "./serial-configuration";
 
 const exportAction = "workspace.experiment.export";
 const inspectAction = "workspace.experiment.inspect";
 const maxArchiveBytes = 192 * 1024;
 const maxSelection = 64;
-const terminalStates = new Set([
-  "succeeded",
-  "failed",
-  "cancelled",
-  "interrupted",
-  "unknown",
-]);
 const dependencyLabels = {
   matched: "workbench.experiment.matched",
   missing: "workbench.experiment.missing",
@@ -78,12 +72,6 @@ function recordingKey(reference: ObjectRef) {
   ]);
 }
 
-function operationLabel(state: OperationState) {
-  return state === "cancel_requested"
-    ? "workbench.operation.cancelRequested"
-    : (`workbench.operation.${state}` as const);
-}
-
 export function ExperimentPackageTool({
   base,
   connection,
@@ -97,6 +85,7 @@ export function ExperimentPackageTool({
   onBack,
 }: Props) {
   const { t } = useI18n();
+  const stateText = operationStateText(t);
   const [mode, setMode] = useState<"export" | "import">("export");
   const [packages, setPackages] = useState<NodePackageSummary[]>();
   const [packagesError, setPackagesError] = useState<string>();
@@ -254,7 +243,7 @@ export function ExperimentPackageTool({
           workspaceSessions.has(
             summary.target.sessionId ?? summary.revealTarget.sessionId ?? "",
           ))) &&
-      terminalStates.has(summary.state),
+      isOperationTerminal(summary.state),
   );
   const firmwareInvalid = Object.values(firmware).some(
     (version) => version !== "" && !/^[a-z0-9_.+-]{1,64}$/i.test(version),
@@ -561,8 +550,7 @@ export function ExperimentPackageTool({
                     value: item.operationId,
                     label: (
                       <>
-                        <code>{item.actionId}</code>{" "}
-                        {t(operationLabel(item.state))}
+                        <code>{item.actionId}</code> {stateText[item.state]}
                       </>
                     ),
                   }))}
@@ -759,6 +747,7 @@ function ExperimentPreview({
   recordings: ReadonlyMap<string, { name: string }>;
 }) {
   const { t } = useI18n();
+  const stateText = operationStateText(t);
   return (
     <div className="workbench-experiment-columns">
       <section>
@@ -835,7 +824,7 @@ function ExperimentPreview({
           ))}
           {value.runs.map((item, index) => (
             <li key={index}>
-              <code>{item.actionId}</code> {t(operationLabel(item.state))}{" "}
+              <code>{item.actionId}</code> {stateText[item.state]}{" "}
               <time dateTime={item.settledAt}>{item.settledAt}</time>
             </li>
           ))}

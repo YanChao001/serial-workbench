@@ -3,6 +3,12 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const nativeImportPattern = {
+  group: ["@tauri-apps/**"],
+  message:
+    "系统能力统一收敛在 src/lib/tauri.ts。页面、组件、hooks 请调用那里的函数，不要直接引入 Tauri API。",
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -77,25 +83,6 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/**/*.{ts,tsx}"],
-    ignores: [
-      "src/lib/notifications.tsx",
-      "src/**/*.test.{ts,tsx}",
-      "src/**/*.spec.{ts,tsx}",
-    ],
-    rules: {
-      "no-restricted-properties": [
-        "error",
-        {
-          object: "toast",
-          property: "custom",
-          message:
-            "自定义通知使用 lib/notifications 的 notifyCustom，统一尺寸与正文容器。",
-        },
-      ],
-    },
-  },
-  {
     // 架构约束：系统能力只能从 lib/tauri.ts 出去。
     // 将 architecture.md 中的模块边界要求落实为静态检查。
     files: ["src/**/*.{ts,tsx}", "packages/*/src/**/*.{ts,tsx}"],
@@ -112,13 +99,7 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
-          patterns: [
-            {
-              group: ["@tauri-apps/**"],
-              message:
-                "系统能力统一收敛在 src/lib/tauri.ts。页面、组件、hooks 请调用那里的函数，不要直接引入 Tauri API。",
-            },
-          ],
+          patterns: [nativeImportPattern],
         },
       ],
       // no-restricted-imports 只检查静态导入，动态 import() 需单独约束。
@@ -135,7 +116,7 @@ export default tseslint.config(
         },
         {
           selector:
-            ":matches(JSXElement[openingElement.name.name='WorkbenchNotice'], JSXElement[openingElement.name.name='NotificationContent'], CallExpression[callee.name='notifyCustom'], CallExpression[callee.object.name='toast']) JSXOpeningElement[name.name='details']",
+            ":matches(JSXElement[openingElement.name.name='WorkbenchNotice'], JSXElement[openingElement.name.name='ScopedNotice'], JSXElement[openingElement.name.name='NotificationContent'], CallExpression[callee.name='notifyCustom'], CallExpression[callee.name='notifyUpdating']) JSXOpeningElement[name.name='details']",
           message:
             "通知详情使用共享 NotificationDetails，避免原位展开改变通知尺寸。",
         },
@@ -143,6 +124,32 @@ export default tseslint.config(
           selector: String.raw`ImportExpression[source.value=/^@tauri-apps\//]`,
           message:
             "系统能力统一收敛在 src/lib/tauri.ts。页面、组件、hooks 请调用那里的函数，不要直接引入 Tauri API。",
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: [
+      "src/components/ui/sonner.tsx",
+      "src/lib/notifications.tsx",
+      "src/lib/tauri.ts",
+      "src/lib/generated/**",
+      "src/**/*.test.{ts,tsx}",
+      "src/**/*.spec.{ts,tsx}",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [nativeImportPattern],
+          paths: [
+            {
+              name: "sonner",
+              message:
+                "应用通知使用 lib/notifications 或共享 ScopedNotice，保持通知样式和生命周期一致。",
+            },
+          ],
         },
       ],
     },

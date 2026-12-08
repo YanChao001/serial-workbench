@@ -1,5 +1,4 @@
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   accessSync,
   closeSync,
@@ -24,6 +23,7 @@ import {
   resolve,
 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileSha256 } from "./artifact-lib.mjs";
 import { parseOptions, runScenarios } from "./test-host-scenarios.mjs";
 
 const helper = fileURLToPath(import.meta.url);
@@ -348,7 +348,7 @@ export async function runOffline(options) {
         throw new Error(`Not a built binary: ${path}`);
       return {
         path: realpathSync(path),
-        sha256: createHash("sha256").update(readFileSync(path)).digest("hex"),
+        sha256: fileSha256(path),
       };
     });
     const invocation = {

@@ -1,5 +1,5 @@
 //! Explicit local device selection; ordinary requests never grant permissions.
-use super::DesktopHostBridge;
+use super::{DesktopHostBridge, local_request_id, reply_result};
 use serial_workbench_core::*;
 use sha2::Digest as _;
 
@@ -9,22 +9,6 @@ use stage_trace::ConnectTrace;
 
 #[cfg(test)]
 mod stage_tests;
-
-fn request_id() -> HostResult<RequestId> {
-    let token = serial_workbench_ipc::identity::random_token();
-    let hash = format!("{:x}", sha2::Sha256::digest(token.as_str().as_bytes()));
-    RequestId::try_from(
-        format!(
-            "{}-{}-{}-{}-{}",
-            &hash[..8],
-            &hash[8..12],
-            &hash[12..16],
-            &hash[16..20],
-            &hash[20..32]
-        )
-        .as_str(),
-    )
-}
 
 fn query(
     attachment: &AttachResult,
@@ -37,7 +21,7 @@ fn query(
         host_id: attachment.host_id.clone(),
         instance_epoch: attachment.instance_epoch,
         actor_id: attachment.actor_id.clone(),
-        request_id: request_id()?,
+        request_id: local_request_id(),
         action_id: Id::try_from(action)?,
         target,
         params: serde_json::from_value(params)
@@ -50,13 +34,6 @@ fn query(
             result_ref: None,
         },
     })
-}
-
-fn unpack(reply: RpcReply) -> HostResult<RpcResult> {
-    match reply {
-        RpcReply::Success { result, .. } => Ok(*result),
-        RpcReply::Failure { error, .. } => Err(error),
-    }
 }
 
 fn checked_open_result(
@@ -247,7 +224,7 @@ impl DesktopHostBridge {
             workspace_startup: None,
         };
         trace.begin("open-acceptance");
-        let RpcResult::Operation(result) = unpack(
+        let RpcResult::Operation(result) = reply_result(
             self.request_at_generation(window, generation, RpcRequest::Invoke(call.clone()))
                 .await?,
         )?
@@ -287,7 +264,7 @@ impl DesktopHostBridge {
                 serde_json::json!({"operationId":original_operation_id,"requestContext":business.request_context}),
             )?;
             trace.poll();
-            let RpcResult::Operation(result) = unpack(
+            let RpcResult::Operation(result) = reply_result(
                 self.read_request_at_generation(window, generation, RpcRequest::OperationGet(q))
                     .await?,
             )?
@@ -316,7 +293,7 @@ impl DesktopHostBridge {
         trace.done();
         let q = query(&business, "session.get", session, serde_json::json!({}))?;
         trace.begin("session-get");
-        let snapshot = match unpack(
+        let snapshot = match reply_result(
             self.read_request_at_generation(window, generation, RpcRequest::Query(q))
                 .await?,
         )? {
@@ -441,7 +418,7 @@ mod tests {
     fn device_open_failure_identity_is_absent_for_rpc_pending_and_cancellation_errors() {
         let (call, operation) = fixture();
         let original = operation.error.clone().unwrap();
-        let rpc_error = unpack(RpcReply::Failure {
+        let rpc_error = reply_result(RpcReply::Failure {
             ok: False,
             error: original.clone(),
         })

@@ -10,6 +10,7 @@ import type {
   Target,
   WaitBoundaryParams,
 } from "@serial-workbench/contracts";
+import { isOperationActive } from "@/lib/operation-state";
 import type {
   HostActionAvailability,
   HostActionCheckInput,
@@ -236,9 +237,7 @@ function ControlsForm({
   );
   const busy =
     locallyBusy ||
-    sessionOperations.some((operation) =>
-      ["queued", "running", "cancel_requested"].includes(operation.state),
-    );
+    sessionOperations.some((operation) => isOperationActive(operation.state));
   const inputs = useMemo<readonly HostActionCheckInput[]>(() => {
     if (!actionTarget || disabled || session.state !== "open") return [];
     const actions: ControlAction[] = [];

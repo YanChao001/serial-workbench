@@ -6,6 +6,7 @@ import {
 } from "@serial-workbench/contracts";
 import { validateSourceRange } from "../../../packages/contracts/src/generated/validators.mjs";
 import { HostRequestError } from "@serial-workbench/host-client";
+import { matchesSessionOperation, sameTarget } from "@/lib/host-target";
 import type { HostConnection } from "@/lib/host-client";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { isRecord } from "@/lib/settings-model";
@@ -46,23 +47,11 @@ function includes<const T extends readonly string[]>(
   return values.some((known) => known === value);
 }
 
-function sameSession(left: Target, right: Target) {
-  return (
-    left.kind === "session" &&
-    right.kind === "session" &&
-    left.hostId === right.hostId &&
-    left.id === right.id &&
-    left.sessionId === right.sessionId &&
-    left.sessionEpoch === right.sessionEpoch
-  );
-}
-
 export function sameSequence(operation: Operation, target: Target) {
   return (
     (operation.actionId === builtinCommandSequenceAction ||
       operation.actionId === commandSequenceAction) &&
-    operation.executionHostId === target.hostId &&
-    sameSession(operation.target, target)
+    matchesSessionOperation(operation, target)
   );
 }
 
@@ -85,7 +74,8 @@ export async function readSequenceCursor(
   if (
     !("kind" in reply.result) ||
     reply.result.kind !== "stream_cursor" ||
-    !sameSession(reply.result.value.target, target) ||
+    target.kind !== "session" ||
+    !sameTarget(reply.result.value.target, target) ||
     connection.attachment.hostId !== target.hostId ||
     reply.result.value.cursor.hostId !== target.hostId ||
     reply.result.value.cursor.instanceEpoch !==

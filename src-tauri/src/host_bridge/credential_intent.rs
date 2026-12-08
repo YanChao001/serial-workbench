@@ -73,7 +73,7 @@ impl DesktopHostBridge {
         {
             let mut hex = hex;
             let request = RpcRequest::SaveLocalCredential(LocalCredentialSaveRequest {
-                request_id: super::local_request_id()?,
+                request_id: super::local_request_id(),
                 host_id,
                 instance_epoch: attachment.instance_epoch,
                 name,

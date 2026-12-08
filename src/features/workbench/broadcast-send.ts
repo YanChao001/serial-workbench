@@ -4,6 +4,8 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import { matchesSessionOperation } from "@/lib/host-target";
+import { isOperationActive } from "@/lib/operation-state";
 import { bytesToBase64 } from "@/lib/base64";
 import type { HostInvocation } from "@/providers/host-context";
 
@@ -47,17 +49,8 @@ function hasTarget(operation: Operation, target: Target) {
         receipt.sessionEpoch === target.sessionEpoch)) &&
     operation.actionId === "session.tx" &&
     operation.executionMode === "independent" &&
-    operation.executionHostId === target.hostId &&
-    operation.target.hostId === target.hostId &&
-    operation.target.kind === "session" &&
-    operation.target.id === target.id &&
-    operation.target.sessionId === target.sessionId &&
-    operation.target.sessionEpoch === target.sessionEpoch
+    matchesSessionOperation(operation, target)
   );
-}
-
-function pending(operation: Operation) {
-  return ["queued", "running", "cancel_requested"].includes(operation.state);
 }
 
 export function broadcastActive({ phase }: BroadcastRow) {
@@ -71,7 +64,7 @@ export function canStopBroadcast(row: BroadcastRow) {
     (row.phase === "checking" ||
       row.phase === "admitting" ||
       (row.operation != null &&
-        pending(row.operation) &&
+        isOperationActive(row.operation.state) &&
         row.operation.state !== "cancel_requested"))
   );
 }
@@ -119,7 +112,7 @@ export function startBroadcast(
       if (
         settled.operationId !== operation.operationId ||
         !hasTarget(settled, operation.target) ||
-        pending(settled)
+        isOperationActive(settled.state)
       )
         throw new ContractValidationError("Invalid broadcast settlement");
       update(index, {
@@ -163,7 +156,7 @@ export function startBroadcast(
       const accepted = await host.admit(call);
       if (!hasTarget(accepted, call.target))
         throw new ContractValidationError("Invalid broadcast admission");
-      if (pending(accepted)) {
+      if (isOperationActive(accepted.state)) {
         update(index, { operation: accepted });
         if (rows[index]?.stop === "queued") void cancel(index, accepted);
         await observe(index, accepted);

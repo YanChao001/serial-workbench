@@ -8,6 +8,8 @@ import {
   type TransferReadbackResult,
   type TransferReadbackRetryOutcome,
 } from "@serial-workbench/contracts";
+import { matchesSessionOperation } from "@/lib/host-target";
+import { isOperationActive } from "@/lib/operation-state";
 import type { Translate } from "@/i18n/translate";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -18,7 +20,6 @@ import type { HostContextValue } from "@/providers/host-context";
 import { formatByteSize } from "./metric-format";
 import type { OperationText } from "./operation-text";
 import { useToolAction } from "./transfer-capture-actions";
-import { isTransferActive } from "./transfer-progress";
 
 export const xmodemSend = "swb.builtin.file-protocol.xmodem-send";
 export const xmodemReceive = "swb.builtin.file-protocol.xmodem-receive";
@@ -59,15 +60,6 @@ export type FileProtocolProps = {
   cancel?: (operation: Operation, signal?: AbortSignal) => Promise<void>;
 };
 
-export function sameSession(operation: Operation, target: Target | undefined) {
-  return (
-    target !== undefined &&
-    operation.target.hostId === target.hostId &&
-    operation.target.sessionId === target.sessionId &&
-    operation.target.sessionEpoch === target.sessionEpoch
-  );
-}
-
 export function useFileProtocolTask(
   {
     t,
@@ -91,7 +83,9 @@ export function useFileProtocolTask(
   const work = useToolAction((error) =>
     operationText.failure(nativeErrorCode(error)),
   );
-  const session = operations.filter((entry) => sameSession(entry, target));
+  const session = operations.filter((entry) =>
+    matchesSessionOperation(entry, target),
+  );
   const recent = session.filter((entry) =>
     actions[kind].includes(entry.actionId),
   );
@@ -104,7 +98,7 @@ export function useFileProtocolTask(
       ? projected
       : submitted;
   const operationId = operation?.operationId;
-  const active = operation && isTransferActive(operation.state);
+  const active = operation && isOperationActive(operation.state);
   const waitingForPeer =
     operation?.actionId === zmodemArmReceive &&
     (operation.state === "queued" || operation.state === "running") &&
@@ -117,7 +111,7 @@ export function useFileProtocolTask(
       (entry) =>
         entry.operationId !== operationId &&
         protocolActions.includes(entry.actionId) &&
-        isTransferActive(entry.state),
+        isOperationActive(entry.state),
     );
 
   const observe = useEffectEvent(async (key: string, signal: AbortSignal) => {
@@ -126,7 +120,7 @@ export function useFileProtocolTask(
     try {
       const settled = await host.waitForOperation(current, signal, "terminal");
       if (
-        !sameSession(settled, target) ||
+        !matchesSessionOperation(settled, target) ||
         settled.operationId !== key ||
         signal.aborted
       )
@@ -303,7 +297,10 @@ export function useFileProtocolTask(
         signal,
       );
       signal.throwIfAborted();
-      if (sameSession(accepted, target) && accepted.actionId === actionId)
+      if (
+        matchesSessionOperation(accepted, target) &&
+        accepted.actionId === actionId
+      )
         setSubmitted(accepted);
     });
   }

@@ -23,7 +23,10 @@ import {
   type FileProtocolProps,
   useFileProtocolTask,
 } from "./file-protocol-actions";
-import { FileProtocolCancel, FileProtocolStatus } from "./xmodem-transfer";
+import {
+  FileProtocolCancel,
+  FileProtocolStatus,
+} from "./file-protocol-controls";
 
 export function AsciiTransfer(props: FileProtocolProps) {
   const { t, disabled } = props;

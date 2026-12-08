@@ -7,7 +7,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { isYmodemFileName } from "../../../packages/plugin-sdk/examples/reference-file-protocol/ymodem.ts";
 import { parseU64 } from "@/lib/u64";
@@ -17,15 +16,22 @@ import {
   ymodemReceive,
   ymodemSend,
 } from "./file-protocol-actions";
-import { FileProtocolCancel, FileProtocolStatus } from "./xmodem-transfer";
+import {
+  FileProtocolBlockSize,
+  FileProtocolCancel,
+  FileProtocolDirection,
+  FileProtocolStatus,
+  type ProtocolDirection,
+  type ProtocolBlockBytes,
+} from "./file-protocol-controls";
 
 type Source = { file: SelectedFileResource; name: string };
 
 export function YmodemTransfer(props: FileProtocolProps) {
   const { t, disabled } = props;
   const id = useId();
-  const [direction, setDirection] = useState<"send" | "receive">("send");
-  const [blockBytes, setBlockBytes] = useState<"128" | "1024">("1024");
+  const [direction, setDirection] = useState<ProtocolDirection>("send");
+  const [blockBytes, setBlockBytes] = useState<ProtocolBlockBytes>("1024");
   const [sources, setSources] = useState<Source[]>([]);
   const [directory, setDirectory] = useState<SelectedFileResource>();
   const task = useFileProtocolTask(props, "ymodem");
@@ -73,25 +79,12 @@ export function YmodemTransfer(props: FileProtocolProps) {
   return (
     <div className="workbench-file-protocol grid min-w-0 gap-2">
       {disabled && <p role="status">{t("workbench.ymodem.unavailable")}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <span id={id + "-direction"}>{t("workbench.xmodem.direction")}</span>
-        <ToggleGroup
-          type="single"
-          aria-labelledby={id + "-direction"}
-          value={direction}
-          disabled={busy}
-          onValueChange={(value) => {
-            if (value === "send" || value === "receive") setDirection(value);
-          }}
-        >
-          <ToggleGroupItem value="send">
-            {t("workbench.xmodem.send")}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="receive">
-            {t("workbench.xmodem.receive")}
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+      <FileProtocolDirection
+        t={t}
+        value={direction}
+        disabled={busy}
+        onChange={setDirection}
+      />
       {sending ? (
         <>
           {sources.length > 0 && (
@@ -173,25 +166,12 @@ export function YmodemTransfer(props: FileProtocolProps) {
               {t("workbench.ymodem.selected", { count: sources.length })}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span id={id + "-block"}>{t("workbench.xmodem.blockBytes")}</span>
-            <ToggleGroup
-              type="single"
-              aria-labelledby={id + "-block"}
-              value={blockBytes}
-              disabled={busy}
-              onValueChange={(value) => {
-                if (value === "128" || value === "1024") setBlockBytes(value);
-              }}
-            >
-              <ToggleGroupItem value="128">
-                {t("workbench.xmodem.block128")}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="1024">
-                {t("workbench.xmodem.block1024")}
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
+          <FileProtocolBlockSize
+            t={t}
+            value={blockBytes}
+            disabled={busy}
+            onChange={setBlockBytes}
+          />
         </>
       ) : (
         <>

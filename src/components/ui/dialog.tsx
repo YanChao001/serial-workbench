@@ -8,7 +8,7 @@ import { XIcon } from "lucide-react"
 
 const DialogModalContext = React.createContext(true)
 
-function focusDialogTarget(target: Element | null) {
+function focusDialogTarget(target: Element | null | undefined, preventScroll = true) {
   if (
     !(target instanceof HTMLElement) || target === document.body ||
     !target.isConnected || target.matches(":disabled") ||
@@ -16,7 +16,7 @@ function focusDialogTarget(target: Element | null) {
   ) return false
   // 正文仅承接自动恢复的兜底焦点，避免绘制覆盖整个内容区的焦点框。
   target.focus({
-    preventScroll: true,
+    preventScroll,
     focusVisible: target.tagName === "MAIN" ? false : undefined,
   })
   return document.activeElement === target
@@ -51,6 +51,17 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
+function DialogCancel(props: Omit<
+  React.ComponentProps<typeof Button>,
+  "asChild" | "type" | "variant"
+>) {
+  return (
+    <DialogClose asChild>
+      <Button type="button" variant="outline" {...props} />
+    </DialogClose>
+  )
+}
+
 function DialogOverlay({
   className,
   ...props
@@ -72,6 +83,8 @@ function DialogContent({
   children,
   showCloseButton = true,
   closeLabel,
+  initialFocusRef,
+  returnFocusRef,
   onOpenAutoFocus,
   onCloseAutoFocus,
   onInteractOutside,
@@ -79,6 +92,8 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   closeLabel?: string
+  initialFocusRef?: React.RefObject<HTMLElement | null>
+  returnFocusRef?: React.RefObject<HTMLElement | null>
 }) {
   const modal = React.useContext(DialogModalContext)
   const i18n = React.useContext(I18nContext)
@@ -106,6 +121,14 @@ function DialogContent({
             target = target.parentElement
           }
           onOpenAutoFocus?.(event)
+          const initial = initialFocusRef?.current
+          if (
+            !event.defaultPrevented &&
+            initial &&
+            event.target instanceof HTMLElement &&
+            event.target.contains(initial) &&
+            focusDialogTarget(initial, false)
+          ) event.preventDefault()
         }}
         onInteractOutside={(event) => {
           onInteractOutside?.(event)
@@ -117,11 +140,13 @@ function DialogContent({
           if (event.defaultPrevented || (!modal && interactedOutside.current)) return
           const current = document.activeElement
           if (
-            event.target instanceof HTMLElement &&
-            current instanceof HTMLElement &&
-            !event.target.contains(current) &&
-            !current.hasAttribute("data-radix-focus-guard") &&
-            focusDialogTarget(current)
+            focusDialogTarget(returnFocusRef?.current) || (
+              event.target instanceof HTMLElement &&
+              current instanceof HTMLElement &&
+              !event.target.contains(current) &&
+              !current.hasAttribute("data-radix-focus-guard") &&
+              focusDialogTarget(current)
+            )
           ) {
             event.preventDefault()
             returnFocus.current = []
@@ -192,9 +217,7 @@ function DialogFooter({
     >
       {children}
       {showCloseButton && (
-        <DialogPrimitive.Close asChild>
-          <Button variant="outline">{closeLabel ?? i18n?.t("common.close") ?? "Close"}</Button>
-        </DialogPrimitive.Close>
+        <DialogCancel>{closeLabel ?? i18n?.t("common.close") ?? "Close"}</DialogCancel>
       )}
     </div>
   )
@@ -234,6 +257,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DialogDescription,

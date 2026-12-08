@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -133,7 +133,7 @@ export function LiveFieldChart({
       frame,
     );
     if (selection) onRevealSource(selection, stillCurrent);
-    else toast.info(t("workbench.fieldChart.receiveUnavailable"));
+    else notifyMessage("info", t("workbench.fieldChart.receiveUnavailable"));
   }
 
   async function start() {

@@ -108,7 +108,10 @@ function interpolate(samples: readonly Sample[]) {
 function generate({ revision, unit, points }: Record<string, unknown>) {
   if (typeof revision !== "string" || !revisionPattern.test(revision))
     throw new InvalidCalibration("revision", "invalid-revision");
-  if (unit !== undefined && (typeof unit !== "string" || unit.length > 24))
+  if (
+    unit !== undefined &&
+    (typeof unit !== "string" || Array.from(unit).length > 24)
+  )
     throw new InvalidCalibration("unit", "invalid-unit");
   if (!Array.isArray(points) || points.length < 2 || points.length > 6)
     throw new InvalidCalibration("points", "invalid-point-count");

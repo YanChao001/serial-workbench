@@ -315,9 +315,6 @@ pub(super) async fn blocking<T: Send + 'static>(
 pub(super) fn new_id() -> Id {
     Id::try_from(uuid::Uuid::new_v4().to_string().as_str()).expect("UUID Id")
 }
-pub(super) fn new_request_id() -> RequestId {
-    RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).expect("UUID request Id")
-}
 pub(super) fn error_frame(
     request_id: RequestId,
     channel: IpcChannel,

@@ -3,12 +3,12 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 import {
   ContractValidationError,
   type OperationSummary,
-  type OperationState,
   type SerialConfiguration,
   type SessionSnapshot,
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
+import { isOperationActive } from "@/lib/operation-state";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,12 +104,6 @@ function draftPlan(draft: Draft, configuration: SerialConfiguration) {
         : undefined;
     return { row: step === undefined ? row : Number(step) };
   }
-}
-
-function running(state: OperationState | undefined) {
-  return (
-    state === "running" || state === "queued" || state === "cancel_requested"
-  );
 }
 
 export type ConnectionSequenceDevice = {
@@ -208,7 +202,7 @@ export default function ConnectionSequenceTool({
     detail && (!summary || BigInt(detail.revision) >= BigInt(summary.revision))
       ? detail
       : summary;
-  const busy = start.busy || running(current?.state);
+  const busy = start.busy || isOperationActive(current?.state);
   const completed =
     detail && current === detail && detail.state === "succeeded"
       ? detail
@@ -246,7 +240,7 @@ export default function ConnectionSequenceTool({
         item.deviceId === current.target.id,
     )?.systemName ??
       current.target.id);
-  const terminal = current !== undefined && !running(current.state);
+  const terminal = current !== undefined && !isOperationActive(current.state);
   const ownTask = current?.actorId === actorId;
   const receipts = terminal
     ? operations
@@ -568,7 +562,8 @@ export default function ConnectionSequenceTool({
             {t("connectionSequence.invalidPlan")}
           </p>
         )}
-      {(!historical || (current && running(current.state) && ownTask)) && (
+      {(!historical ||
+        (current && isOperationActive(current.state) && ownTask)) && (
         <div className="flex flex-wrap gap-2">
           {!historical && (
             <Button
@@ -618,7 +613,7 @@ export default function ConnectionSequenceTool({
               {t("connectionSequence.run")}
             </Button>
           )}
-          {current && running(current.state) && ownTask && (
+          {current && isOperationActive(current.state) && ownTask && (
             <Button
               size="sm"
               variant="outline"

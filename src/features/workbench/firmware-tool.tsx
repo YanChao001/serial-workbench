@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link } from "react-router-dom";
 import type {
   SerialToolRecipeList,
@@ -6,7 +6,6 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -19,13 +18,8 @@ import {
 import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { hostFirmwareRecipes } from "@/lib/tauri";
-import {
-  FirmwareConfirmation,
-  FirmwareFilePicker,
-  formatFlashAddress,
-  readFlashAddress,
-  useFirmwareFile,
-} from "./firmware-fields";
+import { readFlashAddress, useFirmwareFile } from "./firmware-fields";
+import { FirmwareReview } from "./firmware-review";
 import { UsbDfuForm } from "./usb-dfu-form";
 import { OpenOcdForm } from "./openocd-form";
 import type { FirmwareTask } from "./use-firmware-task";
@@ -253,17 +247,15 @@ function FirmwareForm({
   task: FirmwareTask;
 }) {
   const id = useId();
-  const reviewButton = useRef<HTMLButtonElement>(null);
   const [refresh, setRefresh] = useState(0);
   const [list, setList] = useState<SerialToolRecipeList>();
   const [listError, setListError] = useState<string>();
   const [recipeId, setRecipeId] = useState("");
   const [address, setAddress] = useState("0x0");
-  const [confirming, setConfirming] = useState(false);
   const { hostId, id: sessionId, sessionEpoch } = target;
 
   const filePicker = useFirmwareFile(generation, hostId);
-  const { file, picking } = filePicker;
+  const { file } = filePicker;
 
   useEffect(() => {
     let ignore = false;
@@ -290,17 +282,9 @@ function FirmwareForm({
     list?.recipes[0];
   const range =
     recipe && file ? firmwareRange(recipe, address, file.length) : undefined;
-  const rangeLabel = range
-    ? "[" +
-      formatFlashAddress(range.offset) +
-      ", " +
-      formatFlashAddress(range.end) +
-      ")"
-    : "—";
 
   function submit() {
     if (!list || !recipe || !range || !file) return;
-    setConfirming(false);
     void task.start({
       kind: "serial",
       target,
@@ -388,60 +372,25 @@ function FirmwareForm({
         {recipe.toolId} {recipe.toolVersion} · {recipe.source} ·{" "}
         {recipe.licenses.join(", ")}
       </p>
-      <FirmwareFilePicker t={t} {...filePicker} />
-      <div className="workbench-form-fields">
-        {recipe.acceptsOffset && (
-          <div className="workbench-form-row">
-            <label htmlFor={id + "-offset"}>
-              {t("workbench.firmware.offset")}
-            </label>
-            <Input
-              id={id + "-offset"}
-              value={address}
-              onChange={(event) => setAddress(event.currentTarget.value)}
-              autoComplete="off"
-              spellCheck={false}
-              aria-invalid={!!file && !range}
-            />
-          </div>
-        )}
-        <div className="workbench-form-row">
-          <span className="text-muted-foreground">
-            {t("workbench.firmware.range")}
-          </span>
-          <p>
-            <code>{rangeLabel}</code>
-          </p>
-        </div>
-      </div>
-      {file && !range && (
-        <p role="status">
-          {t("workbench.firmware.invalidRange", {
-            size: String(recipe.sectorSize),
-          })}
-        </p>
-      )}
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          ref={reviewButton}
-          disabled={!range || picking}
-          onClick={() => setConfirming(true)}
-        >
-          {t("workbench.firmware.review")}
-        </Button>
-      </div>
-      {confirming && file && range && (
-        <FirmwareConfirmation
-          t={t}
-          description={t("workbench.firmware.warning", { device: deviceName })}
-          fileLabel={file.name}
-          range={rangeLabel}
-          trigger={reviewButton}
-          close={() => setConfirming(false)}
-          start={submit}
-        />
-      )}
+      <FirmwareReview
+        t={t}
+        filePicker={filePicker}
+        address={
+          recipe.acceptsOffset
+            ? {
+                label: t("workbench.firmware.offset"),
+                value: address,
+                onChange: setAddress,
+              }
+            : undefined
+        }
+        range={range && { start: range.offset, end: range.end }}
+        invalidRange={t("workbench.firmware.invalidRange", {
+          size: String(recipe.sectorSize),
+        })}
+        description={t("workbench.firmware.warning", { device: deviceName })}
+        start={submit}
+      />
     </div>
   );
 }

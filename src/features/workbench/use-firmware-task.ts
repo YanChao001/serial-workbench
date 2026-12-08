@@ -6,6 +6,7 @@ import type {
   ToolHandoffParams,
   UsbDfuFlashParams,
 } from "@serial-workbench/contracts";
+import { isOperationActive } from "@/lib/operation-state";
 import { nativeErrorCode } from "@/lib/native-error";
 import {
   hostFirmwareOperation,
@@ -28,7 +29,6 @@ type FirmwareJob = {
   cancelPending?: boolean;
 };
 
-const active = new Set(["queued", "running", "cancel_requested"]);
 const refused = new Set([
   "INVALID_ARGUMENT",
   "REVISION_CONFLICT",
@@ -41,7 +41,9 @@ const refused = new Set([
 ]);
 function running(job: FirmwareJob | undefined) {
   return (
-    !!job && !job.error && (!job.operation || active.has(job.operation.state))
+    !!job &&
+    !job.error &&
+    (!job.operation || isOperationActive(job.operation.state))
   );
 }
 
@@ -62,7 +64,7 @@ export function useFirmwareTask(
     running(current) && !!(current?.operation || current?.observationError);
 
   const settledRequest =
-    current?.operation && !active.has(current.operation.state)
+    current?.operation && !isOperationActive(current.operation.state)
       ? requestId
       : undefined;
 
@@ -70,7 +72,7 @@ export function useFirmwareTask(
     setJob((value) => {
       if (value?.requestId !== request || !running(value)) return value;
       const updated = { ...value, ...patch };
-      if (patch.operation && !active.has(patch.operation.state)) {
+      if (patch.operation && !isOperationActive(patch.operation.state)) {
         updated.cancelPending = false;
         updated.observationError = undefined;
       }
@@ -100,7 +102,7 @@ export function useFirmwareTask(
             operation,
             observationError: undefined,
           });
-          if (!active.has(operation.state)) return;
+          if (!isOperationActive(operation.state)) return;
         }
       } catch (error: unknown) {
         if (stopped) return;
@@ -203,7 +205,7 @@ export function useFirmwareTask(
           cancelPending: false,
           observationError: "NOT_FOUND",
         });
-      } else if (!active.has(operation.state)) {
+      } else if (!isOperationActive(operation.state)) {
         change(requestId, { operation });
       }
     } catch (error: unknown) {

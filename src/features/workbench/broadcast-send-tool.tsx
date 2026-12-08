@@ -16,6 +16,7 @@ import {
   type BroadcastDestination,
   type BroadcastRow,
 } from "./broadcast-send";
+import { operationStateText } from "./operation-text";
 import { formatSerialLine } from "./serial-configuration";
 
 export type BroadcastMemory = Map<string, ReturnType<typeof startBroadcast>>;
@@ -43,6 +44,7 @@ export default function BroadcastSendTool({
   draftBytes?: Uint8Array;
 }) {
   const { t } = useI18n();
+  const stateText = operationStateText(t);
   const id = useId();
   const [hex, setHex] = useState("");
   const [selected, setSelected] = useState<readonly string[]>([]);
@@ -160,15 +162,11 @@ export default function BroadcastSendTool({
     if (row.phase === "done" && operation?.result?.kind === "tx") {
       const outcome = operation.result.value.outcome;
       return state === "cancelled" && outcome === "rejected"
-        ? t("workbench.operation.cancelled")
+        ? stateText.cancelled
         : t(`broadcastSend.tx.${outcome}`);
     }
     if (state && (row.phase === "waiting" || row.phase === "done"))
-      return t(
-        state === "cancel_requested"
-          ? "workbench.operation.cancelRequested"
-          : `workbench.operation.${state}`,
-      );
+      return stateText[state];
     return t(`broadcastSend.${row.phase}`);
   }
 

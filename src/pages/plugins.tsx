@@ -5,7 +5,7 @@ import {
   SearchIcon,
   ShieldCheckIcon,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import {
   memo,
   useCallback,
@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -270,7 +271,7 @@ const PluginManager = memo(function PluginManager({
         }
         if (intent.kind !== "marketInstall") {
           setActiveId(plugin.id);
-          toast.success(t("plugins.installedMessage", { name }));
+          notifyMessage("success", t("plugins.installedMessage", { name }));
         }
       }
       if (intent.kind === "approveSource")
@@ -308,7 +309,7 @@ const PluginManager = memo(function PluginManager({
           "preferred",
         );
       } else {
-        toast.error(message);
+        notifyMessage("error", message);
       }
     } finally {
       if (!signal.aborted && submitted) await reload();
@@ -571,12 +572,7 @@ const PluginManager = memo(function PluginManager({
                     </div>
                   ) : null}
                   <DialogFooter>
-                    <Button
-                      variant="outline"
-                      onClick={() => setInstallOpen(false)}
-                    >
-                      {t("common.cancel")}
-                    </Button>
+                    <DialogCancel>{t("common.cancel")}</DialogCancel>
                     <Button
                       disabled={blocked || sourceUnavailable}
                       onClick={install}
@@ -810,9 +806,7 @@ const PluginManager = memo(function PluginManager({
               </div>
             ) : null}
             <DialogFooter>
-              <Button variant="outline" onClick={() => setConfirmation(null)}>
-                {t("common.cancel")}
-              </Button>
+              <DialogCancel>{t("common.cancel")}</DialogCancel>
               <Button
                 variant={
                   confirmation.intent.kind === "uninstall"

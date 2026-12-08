@@ -6,6 +6,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { WorkbenchLabels } from "./labels";
@@ -15,7 +16,6 @@ import type {
 } from "@/providers/host-context";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { formatByteSize } from "./metric-format";
-import { isRunningRecording } from "./use-lan-recording-operations";
 import {
   notifyWorkbenchMessage,
   operationFailureEventKey,
@@ -240,7 +240,7 @@ export function CaptureStorageAlerts({
     if (
       (operation.actionId !== "capture.start" &&
         operation.actionId !== "lan.recording.start") ||
-      !isRunningRecording(operation)
+      !isOperationActive(operation.state)
     )
       return null;
     const result = operation.result;

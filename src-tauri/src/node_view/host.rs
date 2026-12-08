@@ -1,4 +1,4 @@
-use crate::host_bridge::DesktopHostBridge;
+use crate::host_bridge::{DesktopHostBridge, reply_result};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serial_workbench_client::{HostClient, RawConnection};
 use serial_workbench_core::*;
@@ -19,13 +19,6 @@ fn failure() -> HostError {
     HostError::new("PROTOCOL_ERROR", "Invalid plugin view response")
 }
 
-fn unpack(reply: RpcReply) -> HostResult<RpcResult> {
-    match reply {
-        RpcReply::Success { result, .. } => Ok(*result),
-        RpcReply::Failure { error, .. } => Err(error),
-    }
-}
-
 fn query(
     attachment: &AttachResult,
     target: Target,
@@ -37,7 +30,7 @@ fn query(
         host_id: attachment.host_id.clone(),
         instance_epoch: attachment.instance_epoch,
         actor_id: attachment.actor_id.clone(),
-        request_id: crate::host_bridge::local_request_id()?,
+        request_id: crate::host_bridge::local_request_id(),
         action_id: action.spec().action_id.clone(),
         target,
         params: serde_json::from_value(serde_json::to_value(params).map_err(|_| failure())?)
@@ -72,7 +65,7 @@ impl ViewHost {
                 path: None,
             },
         )?;
-        let RpcResult::Query(QueryResult::NodeViewAsset(entry)) = unpack(
+        let RpcResult::Query(QueryResult::NodeViewAsset(entry)) = reply_result(
             bridge
                 .request_at_generation(&window, generation, RpcRequest::Query(request))
                 .await?,
@@ -114,7 +107,7 @@ impl ViewHost {
                 path: Some(path.clone()),
             },
         )?;
-        let RpcResult::Query(QueryResult::NodeViewAsset(page)) = unpack(
+        let RpcResult::Query(QueryResult::NodeViewAsset(page)) = reply_result(
             self.bridge
                 .request_at_generation(&self.window, self.generation, RpcRequest::Query(request))
                 .await?,
@@ -160,7 +153,7 @@ impl ViewHost {
                 request_context: None,
             },
         )?;
-        let RpcResult::Operation(result) = unpack(
+        let RpcResult::Operation(result) = reply_result(
             self.bridge
                 .request_at_generation(
                     &self.window,
@@ -188,7 +181,7 @@ impl ViewHost {
             BuiltinAction::SessionGet,
             EmptyParams {},
         )?;
-        let RpcResult::Query(QueryResult::Session(snapshot)) = unpack(
+        let RpcResult::Query(QueryResult::Session(snapshot)) = reply_result(
             self.bridge
                 .request_at_generation(&self.window, self.generation, RpcRequest::Query(request))
                 .await?,
@@ -255,7 +248,7 @@ impl ViewHost {
             EmptyParams {},
         )?;
         let RpcResult::Query(QueryResult::StreamCursor(reference)) =
-            unpack(connection.request(RpcRequest::Query(request)).await?)?
+            reply_result(connection.request(RpcRequest::Query(request)).await?)?
         else {
             return Err(failure());
         };
@@ -285,7 +278,7 @@ impl ViewHost {
                     overflow_policy: OverflowPolicy::DropWithGap,
                 },
             )?;
-            let receipt = unpack(
+            let receipt = reply_result(
                 connection
                     .request(RpcRequest::StreamSubscribe(request))
                     .await?,
@@ -454,7 +447,7 @@ impl DerivedReader {
                     RpcRequest::Query(request),
                 )
                 .await?;
-            match unpack(reply) {
+            match reply_result(reply) {
                 Ok(RpcResult::Query(QueryResult::StreamDerivedRead(page))) => {
                     let count = page.samples.len() as u64;
                     if page.operation_id != host.operation.id
@@ -540,7 +533,7 @@ impl ViewReader {
                 granted_bytes_total: granted.into(),
             },
         )?;
-        let RpcResult::StreamCredit(result) = unpack(
+        let RpcResult::StreamCredit(result) = reply_result(
             self.connection
                 .request(RpcRequest::StreamCredit(request))
                 .await?,
@@ -689,7 +682,7 @@ fn initial_gap(
         missing_byte_ranges: None,
     };
     Ok(Some(WireFrame {
-        request_id: crate::host_bridge::local_request_id()?,
+        request_id: crate::host_bridge::local_request_id(),
         channel: IpcChannel::Raw,
         body: IpcMessage::RawBatch {
             batch: Box::new(RawBatch {

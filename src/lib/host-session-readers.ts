@@ -8,12 +8,11 @@ import type {
   SessionSnapshot,
   Target,
 } from "@serial-workbench/contracts";
-import { HostRequestError } from "@serial-workbench/host-client";
+import { HostRequestError, waitForHost } from "@serial-workbench/host-client";
 import type { HostConnection } from "./host-client";
 import type { HostStreamView } from "@/providers/host-context";
 import { nativeErrorCode } from "./native-error";
 import { reportClientError } from "./report-error";
-import { waitForHost } from "./host-native-transport";
 import { parseU64 } from "./u64";
 import { createRawCredit } from "./host-raw-credit";
 import {

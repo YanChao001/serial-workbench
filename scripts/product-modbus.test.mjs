@@ -1,47 +1,24 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { buildSync } from "esbuild";
-import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
+import {
+  assertEsbuildDigest,
+  readShippedPackage,
+} from "./test-fixtures/product-package.mjs";
 
 const root = new URL("../", import.meta.url);
 const examples = "packages/plugin-sdk/examples/";
-const resources = new URL("crates/host/resources/node-packages/", root);
-const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function shippedPackage(name) {
   const source = `${examples}reference-${name}/`;
-  const descriptor = JSON.parse(
-    readFileSync(new URL(name + ".json", resources), "utf8"),
+  const { manifest, descriptor } = readShippedPackage(
+    name,
+    source + "manifest.json",
   );
-  const manifestBytes = readFileSync(new URL(source + "manifest.json", root));
-  const manifest = JSON.parse(manifestBytes);
-  assert.ok(validateNodePackageManifest(manifest));
-  assert.equal(descriptor.id, manifest.id);
-  assert.equal(descriptor.version, manifest.version);
-  assert.equal(descriptor.sourceApproval.source, "swb.product");
-  assert.equal(descriptor.manifestSha256, sha256(manifestBytes));
-  assert.equal(
-    descriptor.archiveSha256,
-    sha256(readFileSync(new URL(name + ".zip", resources))),
-  );
-  const bundle = buildSync({
-    absWorkingDir: fileURLToPath(root),
-    entryPoints: [source + "main.ts"],
-    bundle: true,
-    platform: "node",
-    format: "esm",
-    target: "node26",
-    charset: "utf8",
-    legalComments: "none",
-    write: false,
-  });
-  assert.equal(bundle.outputFiles.length, 1);
-  assert.equal(
+  assertEsbuildDigest(
+    source + "main.ts",
+    { platform: "node", format: "esm", target: "node26" },
     descriptor.compiledModuleSha256,
-    sha256(bundle.outputFiles[0].contents),
   );
   return manifest;
 }

@@ -5,6 +5,7 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import { matchesSessionOperation } from "@/lib/host-target";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -214,11 +215,7 @@ export default function ModbusServerTool({
         if (
           completed.actionId !== modbusSlaveAction ||
           completed.operationId !== accepted.operationId ||
-          completed.target.hostId !== target.hostId ||
-          completed.target.kind !== target.kind ||
-          completed.target.id !== target.id ||
-          completed.target.sessionId !== target.sessionId ||
-          completed.target.sessionEpoch !== target.sessionEpoch ||
+          !matchesSessionOperation(completed, target) ||
           ref?.hostId !== target.hostId ||
           ref.kind !== "plugin_result" ||
           ref.id !== completed.operationId

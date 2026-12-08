@@ -1,5 +1,6 @@
 import type { RawEvent, StreamItem, Target } from "@serial-workbench/contracts";
 import { parseHex } from "@serial-workbench/host-client";
+import { sameSessionIdentity } from "@/lib/host-target";
 import { parseU64 } from "@/lib/u64";
 import {
   ProtocolFieldError,
@@ -128,9 +129,7 @@ export function inspectFraming(
         seq !== undefined &&
         seq >= firstSeq &&
         seq < endSeq &&
-        event.hostId === target.hostId &&
-        event.sessionId === target.sessionId &&
-        event.sessionEpoch === target.sessionEpoch
+        sameSessionIdentity(event, target)
       )
         events.set(seq, event);
     }

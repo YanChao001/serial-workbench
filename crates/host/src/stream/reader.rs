@@ -2,6 +2,7 @@ use super::credit::CreditBook;
 use super::ring::{Lease, SourcePayload, json_len};
 use super::*;
 use crate::auth::GrantStamp;
+use serial_workbench_ipc::identity::new_request_id;
 use std::{collections::LinkedList, sync::Weak};
 
 #[derive(Clone)]
@@ -599,7 +600,7 @@ impl StreamHub {
         let id = Id::try_from(uuid::Uuid::new_v4().to_string().as_str())?;
         let reader = Arc::new(ReaderInner {
             id: id.clone(),
-            request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str())?,
+            request_id: new_request_id(),
             source: source.clone(),
             actor: actor.clone(),
             auth: self.inner.auth.clone(),

@@ -5,6 +5,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,7 @@ import {
   type CalendarInput,
   type CalendarReport,
 } from "./calendar-tool-model";
-import { repeatPending, repeatSendFrameBytes } from "./repeat-send-model";
+import { repeatSendFrameBytes } from "./repeat-send-model";
 
 type Access = Pick<
   HostContextValue,
@@ -105,7 +106,11 @@ export function CalendarScheduleTool({
   const task = target
     ? operations.reduce<Operation | undefined>((latest, next) => {
         if (!sameCalendar(next, target)) return latest;
-        if (latest && repeatPending(latest) && !repeatPending(next))
+        if (
+          latest &&
+          isOperationActive(latest.state) &&
+          !isOperationActive(next.state)
+        )
           return latest;
         return next;
       }, undefined)
@@ -122,7 +127,7 @@ export function CalendarScheduleTool({
   const waiting = !!watched && !result;
   const active =
     projected &&
-    repeatPending(projected) &&
+    isOperationActive(projected.state) &&
     (!result || ("terminal" in result && !result.terminal))
       ? projected
       : undefined;
@@ -188,7 +193,7 @@ export function CalendarScheduleTool({
     cancel: NonNullable<Access["cancel"]>,
   ) {
     if (
-      !repeatPending(operation) ||
+      !isOperationActive(operation.state) ||
       requestedStop.current === operation.operationId
     )
       return;
