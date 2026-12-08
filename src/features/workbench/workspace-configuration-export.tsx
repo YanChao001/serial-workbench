@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type {
   CommandGroup,
   CommandSummary,
@@ -8,16 +8,9 @@ import type {
   WorkspaceScriptReference,
 } from "@serial-workbench/contracts";
 import { ContractValidationError } from "@serial-workbench/contracts";
-import { Package } from "lucide-react";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Popover,
-  PopoverActions,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import {
   loadInstalledPlugins,
   queryNode,
@@ -44,78 +37,10 @@ type GroupChoices = {
 
 export function WorkspaceConfigurationExport({
   base,
-  disabled,
-  exportWorkspaceFile,
+  onClose,
 }: {
   base: WorkspaceDocumentResult;
-  disabled: boolean;
-  exportWorkspaceFile?: () => void;
-}) {
-  const { t } = useI18n();
-  const [mode, setMode] = useState<"choose" | "package">();
-  return (
-    <Popover
-      open={!!mode}
-      onOpenChange={(open) =>
-        setMode(open ? (exportWorkspaceFile ? "choose" : "package") : undefined)
-      }
-    >
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost" disabled={disabled}>
-          <Package aria-hidden="true" />
-          {t("workbench.tools.export")}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        side={mode === "package" ? "top" : undefined}
-        aria-label={t("workbench.tools.export")}
-        layout={mode === "package" ? undefined : "actions"}
-        className={
-          mode === "package"
-            ? "w-[min(26rem,calc(100vw-2rem))] overflow-hidden p-0"
-            : undefined
-        }
-      >
-        {mode === "choose" && (
-          <PopoverActions>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setMode(undefined);
-                exportWorkspaceFile?.();
-              }}
-            >
-              {t("workbench.tools.exportWorkspaceFile")}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setMode("package")}
-            >
-              {t("workbench.configuration.export")}
-            </Button>
-          </PopoverActions>
-        )}
-        {mode === "package" && (
-          <ExportForm
-            key={`${base.scope.scopeId}:${base.document.revision}`}
-            base={base}
-            onSaved={() => setMode(undefined)}
-          />
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function ExportForm({
-  base,
-  onSaved,
-}: {
-  base: WorkspaceDocumentResult;
-  onSaved: () => void;
+  onClose: () => void;
 }) {
   const { t } = useI18n();
   const host = useHost();
@@ -126,6 +51,8 @@ function ExportForm({
       ? host.connection
       : undefined;
   const id = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus({ preventScroll: true }), []);
   const action = useToolAction((reason) =>
     nativeErrorCode(reason) === "REVISION_CONFLICT"
       ? t("workbench.configuration.exportConflict")
@@ -313,25 +240,27 @@ function ExportForm({
         t("workbench.configuration.fileName"),
         current.json,
       );
-      if (!signal.aborted && path) onSaved();
+      if (!signal.aborted && path) onClose();
     });
   }
 
   return (
     <section
       aria-labelledby={id}
-      className="flex max-h-[min(calc(100dvh-3rem),var(--radix-popover-content-available-height))] min-w-0 flex-col"
+      className="workbench-workspace-editor"
+      data-workspace-mode="export"
+      data-preview={current ? "true" : undefined}
       aria-busy={action.busy}
     >
       <h3
         id={id}
         tabIndex={-1}
-        ref={(heading) => heading?.focus({ preventScroll: true })}
-        className="shrink-0 px-3 pt-3 text-sm font-medium"
+        ref={title}
+        className="workbench-workspace-step-title"
       >
         {t("workbench.configuration.export")}
       </h3>
-      <div className="grid min-h-0 min-w-0 gap-3 overflow-y-auto p-3">
+      <div className="workbench-workspace-content workbench-workspace-export app-scroll-region">
         <fieldset disabled={action.busy} className="grid min-w-0 gap-2">
           <legend className="sr-only">
             {t("workbench.configuration.quickCommands")}
@@ -511,11 +440,19 @@ function ExportForm({
           />
         )}
       </div>
-      <div className="shrink-0 border-t p-3">
+      <div className="workbench-workspace-actions">
         <Button
           type="button"
           size="sm"
-          className="w-full"
+          variant="outline"
+          disabled={action.busy}
+          onClick={onClose}
+        >
+          {t("workbench.experiment.back")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
           disabled={action.busy}
           onClick={current ? save : preview}
         >

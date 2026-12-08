@@ -1322,9 +1322,10 @@
 }
 .workbench-workspace-picker {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 17.5rem) auto;
   align-items: center;
-  gap: var(--app-space-3);
+  justify-content: space-between;
+  gap: var(--app-space-2);
   flex-shrink: 0;
 }
 .workbench-workspace-picker-actions,
@@ -1362,6 +1363,33 @@
 .workbench-dialog:has(.workbench-workspace-picker) {
   --workbench-dialog-width: 45rem;
   --workbench-dialog-height: 29rem;
+}
+.workbench-dialog:has(
+  [data-workspace-mode="empty"],
+  [data-workspace-mode="import"],
+  [data-workspace-mode="export"]
+) {
+  --workbench-dialog-width: 34rem;
+  --workbench-dialog-height: auto;
+}
+.workbench-dialog:has(.workbench-experiment) {
+  --workbench-dialog-width: 48rem;
+  --workbench-dialog-height: auto;
+}
+.workbench-dialog:has(
+  [data-workspace-mode="experiment-import"]:not([data-preview])
+) {
+  --workbench-dialog-width: 34rem;
+}
+.workbench-dialog:has([data-workspace-mode][data-preview="true"]) {
+  --workbench-dialog-width: 44rem;
+}
+.workbench-workspace-tool:has(
+    [data-workspace-mode="import"],
+    [data-workspace-mode="export"]
+  )
+  > .workbench-workspace-picker {
+  display: none;
 }
 .workbench-dialog-body:has(.workbench-workspace-tool) {
   overflow: hidden;
@@ -1402,9 +1430,71 @@
 .workbench-workspace-fields[hidden] {
   display: none;
 }
-.workbench-workspace-import {
+.workbench-workspace-step-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.workbench-workspace-import,
+.workbench-workspace-export,
+.workbench-workspace-import-source {
   display: grid;
-  gap: 0.75rem;
+  min-width: 0;
+  gap: var(--app-space-2);
+}
+.workbench-workspace-import .workbench-form-row {
+  --workbench-field-columns: fit-content(40%) minmax(0, 1fr);
+}
+.workbench-workspace-disclosure.ui-button {
+  justify-self: start;
+  padding-inline: var(--app-space-1) var(--app-space-2);
+}
+.workbench-workspace-disclosure[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.workbench-workspace-json {
+  font-family: var(--font-mono);
+  max-block-size: min(16rem, 40dvh);
+  resize: vertical;
+}
+.workbench-workspace-export {
+  align-content: start;
+}
+.workbench-workspace-export > fieldset {
+  min-width: 0;
+  border-block-end: 1px solid var(--border);
+  padding-block-end: var(--app-space-2);
+}
+.workbench-workspace-export > fieldset > .ui-button:first-of-type {
+  justify-self: start;
+}
+.workbench-workspace-changes {
+  display: grid;
+  font-size: var(--text-sm);
+}
+.workbench-workspace-change {
+  display: grid;
+  gap: var(--app-space-1);
+  min-width: 0;
+  padding-block: var(--app-space-2);
+  border-block-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.workbench-workspace-change-details > summary {
+  cursor: pointer;
+  inline-size: fit-content;
+  color: var(--muted-foreground);
+}
+.workbench-workspace-change-details[open] > summary {
+  margin-block-end: var(--app-space-1);
+}
+.workbench-workspace-change-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-2);
 }
 .workbench-workspace-fields > label,
 .workbench-workspace-view-fields > label,
@@ -1425,6 +1515,9 @@
 }
 .workbench-workspace-fields > label {
   padding-inline: calc(var(--app-space-2) + 1px);
+}
+.workbench-workspace-fields > label > [data-slot="input"] {
+  max-inline-size: 28rem;
 }
 .workbench-workspace-view-fields,
 .workbench-workspace-configuration {
@@ -1598,10 +1691,12 @@
 .workbench-experiment .workbench-workspace-actions {
   flex-wrap: wrap;
 }
-.workbench-experiment .workbench-workspace-actions:first-child {
-  justify-content: flex-start;
-  padding: 0;
-  border: 0;
+.workbench-experiment-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-2);
 }
 .workbench-experiment .workbench-workspace-content {
   overflow-wrap: anywhere;
@@ -1620,12 +1715,12 @@
 }
 @container workspace-editor (min-width: 34rem) {
   .workbench-experiment-columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: var(--app-space-3);
   }
 }
 .workbench-experiment-columns > section,
-.workbench-experiment-import,
-.workbench-experiment-firmware {
+.workbench-experiment-import {
   display: grid;
   min-width: 0;
   align-content: start;
@@ -1642,7 +1737,43 @@
   display: grid;
   gap: 0.5rem;
 }
-.workbench-experiment .ui-input {
+.workbench-experiment-firmware {
+  --experiment-preset-columns: minmax(0, 1fr) minmax(6rem, 38%);
+  display: grid;
+  min-width: 0;
+  gap: 0;
+}
+.workbench-experiment-firmware-heading,
+.workbench-experiment-firmware li {
+  display: grid;
+  grid-template-columns: var(--experiment-preset-columns);
+  align-items: center;
+  gap: var(--app-space-2);
+  padding: var(--app-space-1) 0;
+}
+.workbench-experiment-firmware ul {
+  gap: 0;
+}
+.workbench-experiment-firmware li {
+  border-block-start: 1px solid var(--border);
+}
+.workbench-experiment-firmware-heading {
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.workbench-experiment-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--app-space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+.workbench-experiment-line > code,
+.workbench-experiment time {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+.workbench-experiment-firmware [data-slot="input"] {
   height: var(--workbench-control-size);
 }
 .workbench-experiment-picks {

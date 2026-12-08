@@ -1710,7 +1710,7 @@ export const en = {
   "workbench.tools.saved": "Workspace saved",
   "workbench.tools.import": "Import configuration",
   "workbench.tools.export": "Export",
-  "workbench.tools.exportWorkspaceFile": "Workspace file",
+  "workbench.tools.exportWorkspaceFile": "Export workspace file",
   "workbench.tools.apply": "Apply",
   "workbench.tools.cancelImport": "Cancel",
   "workbench.tools.changes": "Import preview",

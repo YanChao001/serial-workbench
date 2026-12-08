@@ -32,7 +32,16 @@ const localBinding: DeviceBinding = {
 const workspace: WorkspaceDocument = {
   ...defaults.workspace,
   name: "Modbus bench",
-  bindings: [localBinding],
+  bindings: [
+    localBinding,
+    ...Array.from({ length: 6 }, (_, index) => ({
+      ...localBinding,
+      bindingId: `preset-${index + 2}`,
+      deviceId: `device-${index + 2}`,
+      portName: undefined,
+      configuration: { ...localBinding.configuration, baudRate: "115200" },
+    })),
+  ],
   views: [
     {
       id: "live-view",
@@ -167,13 +176,28 @@ for (const { width, height, columns, language, theme, dictionary } of [
             getComputedStyle(node).gridTemplateColumns.split(" ").length,
         ),
     ).toBe(columns);
+    if (columns === 2) {
+      const groups = tool.locator(".workbench-experiment-columns > section");
+      const configuration = (await groups.first().boundingBox())!;
+      const evidence = (await groups.last().boundingBox())!;
+      expect(
+        evidence.x - configuration.x - configuration.width,
+      ).toBeGreaterThanOrEqual(8);
+    }
     await tool.getByRole("checkbox", { name: "swb.reference.framing" }).check();
     await tool.getByRole("checkbox", { name: "registered-capture" }).check();
-    await tool
-      .getByRole("textbox", {
-        name: new RegExp(dictionary["workbench.experiment.firmware"]),
-      })
-      .fill("v1.4.2");
+    const firmware = tool.getByRole("textbox", {
+      name: new RegExp(dictionary["workbench.experiment.firmware"]),
+    });
+    await expect(firmware).toHaveCount(7);
+    await firmware.first().fill("v1.4.2");
+    const first = (await firmware.first().boundingBox())!;
+    const second = (await firmware.nth(1).boundingBox())!;
+    expect(Math.abs(first.x - second.x)).toBeLessThan(1);
+    expect(second.y - first.y).toBeLessThan(52);
+    await dialog.screenshot({
+      path: info.outputPath("experiment-export-presets.png"),
+    });
     await tool
       .getByRole("button", { name: dictionary["workbench.experiment.preview"] })
       .click();
@@ -246,6 +270,9 @@ for (const { width, height, columns, language, theme, dictionary } of [
     await tool
       .getByRole("radio", { name: dictionary["workbench.experiment.import"] })
       .click();
+    await dialog.screenshot({
+      path: info.outputPath("experiment-import-empty.png"),
+    });
     const file = `Modbus-${"long-experiment-plan-".repeat(8)}.json`;
     await tool.locator('input[type="file"]').setInputFiles({
       name: file,

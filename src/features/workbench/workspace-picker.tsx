@@ -266,7 +266,12 @@ export function WorkspacePicker({
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <Button size="sm" type="submit" disabled={busy || !name.trim()}>
+      <Button
+        className="justify-self-end"
+        size="sm"
+        type="submit"
+        disabled={busy || !name.trim()}
+      >
         {t(
           panel === "copy"
             ? "workbench.tools.saveWorkspaceAs"

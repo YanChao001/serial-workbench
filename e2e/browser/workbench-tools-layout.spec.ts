@@ -955,6 +955,7 @@ for (const sample of [
       );
     });
     const workspaceFrame = await dialog.boundingBox();
+    expect(workspaceFrame!.height).toBeLessThan(270);
     const workspaceName = dialog.getByRole("textbox", {
       name: t("workbench.tools.workspaceName"),
       exact: true,
@@ -1026,7 +1027,9 @@ for (const sample of [
         exact: true,
       }),
     ).toHaveCount(0);
-    expect(await dialog.boundingBox()).toEqual(workspaceFrame);
+    expect((await dialog.boundingBox())!.height).toBeLessThan(
+      workspaceFrame!.height,
+    );
     await expect(dialog).not.toContainText("JSON");
     const importPicker = await dialog
       .locator(".workbench-workspace-import .workbench-file-selection")

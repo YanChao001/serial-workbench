@@ -1582,7 +1582,7 @@ export const zhCN = {
   "workbench.tools.saved": "工作区已保存",
   "workbench.tools.import": "导入配置",
   "workbench.tools.export": "导出",
-  "workbench.tools.exportWorkspaceFile": "工作区文件",
+  "workbench.tools.exportWorkspaceFile": "导出工作区文件",
   "workbench.tools.apply": "应用",
   "workbench.tools.cancelImport": "取消",
   "workbench.tools.changes": "导入预览",

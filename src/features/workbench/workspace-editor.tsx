@@ -77,11 +77,11 @@ import {
   Undo2,
   FileDown,
   FileUp,
-  Info,
   Save,
   Copy,
   Minus,
   ChevronDown,
+  ChevronRight,
   Ellipsis,
   Package,
 } from "lucide-react";
@@ -136,6 +136,8 @@ export type WorkspaceEditorLabels = {
   saved: string;
   import: string;
   export: string;
+  exportWorkspaceFile?: string;
+  exportConfiguration?: string;
   apply: string;
   cancelImport: string;
   changes: string;
@@ -290,6 +292,7 @@ function WorkspaceEditorDraft({
   const workspaceNameInput = useRef<HTMLInputElement>(null);
   const removedLastView = useRef(false);
   const [fileActionsOpen, setFileActionsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [local, setLocal] = useState(base.document.value);
   const [localSelection, setLocalSelection] = useState(
     selectedViewId ?? initialSelectedViewId ?? base.document.value.views[0]?.id,
@@ -303,6 +306,7 @@ function WorkspaceEditorDraft({
     hexToHsl(DEFAULT_CUSTOM_ACCENT),
   );
   const [importOpen, setImportOpen] = useState(false);
+  const [importContentOpen, setImportContentOpen] = useState(false);
   const [importJson, setImportJson] = useState("");
   const [importFileName, setImportFileName] = useState<string>();
   const importFileControl = useRef<HTMLInputElement | null>(null);
@@ -311,11 +315,11 @@ function WorkspaceEditorDraft({
   const fileActionsButton = experimentEntry?.ref ?? localFileActionsButton;
   const returnToFileActions = useRef(false);
   useEffect(() => {
-    if (!importOpen && returnToFileActions.current) {
+    if (!importOpen && !exportOpen && returnToFileActions.current) {
       returnToFileActions.current = false;
       fileActionsButton.current?.focus();
     }
-  }, [fileActionsButton, importOpen]);
+  }, [exportOpen, fileActionsButton, importOpen]);
   const [importCandidate, setCandidate] = useState<
     WorkspaceDocument | WorkspaceConfigurationInspection
   >();
@@ -386,6 +390,7 @@ function WorkspaceEditorDraft({
   const binding = draft.bindings.find(
     (item) => item.bindingId === view?.bindingId,
   );
+  const bindingLabel = binding?.portName ?? bindingChoices[0]?.label;
   const dirty = !sameWorkspace(draft, original.document.value);
   useEffect(
     () => () => {
@@ -503,6 +508,7 @@ function WorkspaceEditorDraft({
   }
   function cancelImport() {
     invalidateImport();
+    setImportContentOpen(false);
     setImportOpen(false);
     setImportJson("");
     setImportFileName(undefined);
@@ -584,6 +590,7 @@ function WorkspaceEditorDraft({
     setSaved(unchanged && sourceUnchanged);
     if (sourceUnchanged) {
       setCandidate(undefined);
+      setImportContentOpen(false);
       setImportOpen(false);
       setImportJson("");
       setImportFileName(undefined);
@@ -778,11 +785,23 @@ function WorkspaceEditorDraft({
       </Button>
     );
 
+  if (exportOpen) {
+    return (
+      <WorkspaceConfigurationExport
+        key={`${original.scope.scopeId}:${original.document.revision}`}
+        base={original}
+        onClose={() => setExportOpen(false)}
+      />
+    );
+  }
+
   return (
     <section
       aria-label={labels.title}
       aria-busy={busy}
       className="workbench-workspace-editor"
+      data-workspace-mode={importOpen ? "import" : view ? "edit" : "empty"}
+      data-preview={importOpen && candidate ? "true" : undefined}
     >
       <h2 className="sr-only">{labels.title}</h2>
       <div className="workbench-workspace-content app-scroll-region">
@@ -1020,11 +1039,8 @@ function WorkspaceEditorDraft({
                   ) : (
                     <div className="workbench-workspace-row text-sm">
                       <span>{labels.binding}</span>
-                      <span
-                        className="min-w-0 truncate"
-                        title={bindingChoices[0]?.label}
-                      >
-                        {bindingChoices[0]?.label}
+                      <span className="min-w-0 truncate" title={bindingLabel}>
+                        {bindingLabel}
                       </span>
                     </div>
                   )}
@@ -1065,6 +1081,7 @@ function WorkspaceEditorDraft({
             aria-label={labels.import}
             className="workbench-workspace-import"
           >
+            <h3 className="workbench-workspace-step-title">{labels.import}</h3>
             <WorkbenchFileField
               label={labels.importFile ?? "Configuration file"}
               actionLabel={labels.chooseImportFile}
@@ -1091,27 +1108,32 @@ function WorkspaceEditorDraft({
                 if (file) void readImportFile(file).catch(() => {});
               }}
             />
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button size="sm" variant="outline">
-                  {labels.importJson ?? "Configuration content"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                className="workbench-detail-popover"
-                aria-label={labels.importJson ?? "Configuration content"}
+            <div className="workbench-workspace-import-source">
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={importContentOpen}
+                aria-controls={`${id}-import-content`}
+                className="workbench-workspace-disclosure"
+                onClick={() => setImportContentOpen(!importContentOpen)}
               >
-                <label className="grid gap-1 text-sm">
-                  {labels.importJson ?? "Configuration content"}
-                  <Textarea
-                    value={importJson}
-                    disabled={disabled || (busy && !importPending.current)}
-                    rows={6}
-                    onChange={(event) => changeImportJson(event.target.value)}
-                  />
-                </label>
-              </PopoverContent>
-            </Popover>
+                <ChevronRight aria-hidden="true" />
+                {labels.importJson ?? "Configuration content"}
+              </Button>
+              <div id={`${id}-import-content`} hidden={!importContentOpen}>
+                <Textarea
+                  aria-label={labels.importJson ?? "Configuration content"}
+                  className="workbench-workspace-json"
+                  value={importJson}
+                  disabled={disabled || (busy && !importPending.current)}
+                  rows={5}
+                  placeholder={
+                    '{ "format": "serial-workbench-configuration", … }'
+                  }
+                  onChange={(event) => changeImportJson(event.target.value)}
+                />
+              </div>
+            </div>
             {candidate && (
               <div className="@container/configuration-preview min-w-0">
                 <div
@@ -1125,22 +1147,24 @@ function WorkspaceEditorDraft({
                     aria-label={labels.changes}
                     className="grid min-w-0 gap-2"
                   >
-                    <h3 className="text-sm font-medium">{labels.changes}</h3>
+                    <h4 className="text-sm font-medium">{labels.changes}</h4>
                     {importChanges.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
                         {labels.noChanges ?? "No changes"}
                       </p>
                     ) : (
-                      <ul className="grid max-h-64 gap-3 overflow-auto text-sm">
+                      <ul className="workbench-workspace-changes">
                         {importChanges.map((item) => (
                           <li
                             key={`${item.section}/${item.key}`}
-                            className="grid min-w-0 gap-1"
+                            className="workbench-workspace-change"
                           >
-                            <p>
-                              {sectionLabels[item.section]} · {changeName(item)}{" "}
-                              ·{" "}
-                              <span>
+                            <div className="workbench-workspace-change-heading">
+                              <p>
+                                {sectionLabels[item.section]} ·{" "}
+                                {changeName(item)}
+                              </p>
+                              <span className="text-xs text-muted-foreground">
                                 {labels[item.kind] ??
                                   {
                                     added: "Added",
@@ -1148,7 +1172,7 @@ function WorkspaceEditorDraft({
                                     changed: "Changed",
                                   }[item.kind]}
                               </span>
-                            </p>
+                            </div>
                             {item.section === "name" &&
                               item.kind !== "added" && (
                                 <div>
@@ -1175,31 +1199,23 @@ function WorkspaceEditorDraft({
                                   </p>
                                 </div>
                               )}
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <WorkbenchIconButton label={labels.details}>
-                                  <Info aria-hidden="true" />
-                                </WorkbenchIconButton>
-                              </PopoverTrigger>
-                              <PopoverContent
-                                className="workbench-detail-popover"
+                            <details className="workbench-workspace-change-details">
+                              <summary>{labels.details}</summary>
+                              <Textarea
+                                readOnly
                                 aria-label={labels.details}
-                              >
-                                <Textarea
-                                  readOnly
-                                  aria-label={labels.details}
-                                  rows={8}
-                                  value={JSON.stringify(
-                                    { before: item.before, after: item.after },
-                                    null,
-                                    2,
-                                  )}
-                                  onFocus={(event) =>
-                                    event.currentTarget.select()
-                                  }
-                                />
-                              </PopoverContent>
-                            </Popover>
+                                className="workbench-workspace-json"
+                                rows={5}
+                                value={JSON.stringify(
+                                  { before: item.before, after: item.after },
+                                  null,
+                                  2,
+                                )}
+                                onFocus={(event) =>
+                                  event.currentTarget.select()
+                                }
+                              />
+                            </details>
                           </li>
                         ))}
                       </ul>
@@ -1238,6 +1254,16 @@ function WorkspaceEditorDraft({
       <div className="workbench-workspace-actions">
         {importOpen ? (
           <>
+            {reloadAction}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled || (busy && !importPending.current)}
+              onClick={cancelImport}
+            >
+              <Undo2 aria-hidden="true" />
+              {labels.cancelImport}
+            </Button>
             <Button
               size="sm"
               disabled={
@@ -1257,16 +1283,6 @@ function WorkspaceEditorDraft({
                 ? labels.apply
                 : (labels.previewImport ?? "Preview import")}
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={disabled || (busy && !importPending.current)}
-              onClick={cancelImport}
-            >
-              <Undo2 aria-hidden="true" />
-              {labels.cancelImport}
-            </Button>
-            {reloadAction}
           </>
         ) : (
           <>
@@ -1310,13 +1326,7 @@ function WorkspaceEditorDraft({
                     <FileDown aria-hidden="true" />
                     {labels.import}
                   </Button>
-                  {configurationExport ? (
-                    <WorkspaceConfigurationExport
-                      base={original}
-                      disabled={locked}
-                      exportWorkspaceFile={exportWorkspaceFile}
-                    />
-                  ) : (
+                  {(!configurationExport || exportWorkspaceFile) && (
                     <Button
                       size="sm"
                       variant="ghost"
@@ -1324,7 +1334,25 @@ function WorkspaceEditorDraft({
                       onClick={exportWorkspaceFile}
                     >
                       <FileUp aria-hidden="true" />
-                      {labels.export}
+                      {configurationExport
+                        ? (labels.exportWorkspaceFile ?? labels.export)
+                        : labels.export}
+                    </Button>
+                  )}
+                  {configurationExport && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={locked}
+                      onClick={() => {
+                        returnToFileActions.current = true;
+                        setFileActionsOpen(false);
+                        setExportOpen(true);
+                      }}
+                    >
+                      <Package aria-hidden="true" />
+                      {labels.exportConfiguration ??
+                        "Export configuration package"}
                     </Button>
                   )}
                   {experimentEntry && (

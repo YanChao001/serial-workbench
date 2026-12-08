@@ -184,13 +184,20 @@ test("exports a selected command and previews a configuration package before app
     name: "Files",
   });
   await files.click();
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const fileMenu = page.getByRole("dialog", { name: "Files", exact: true });
   await expect(
-    page.getByRole("button", { name: "Workspace file", exact: true }),
+    fileMenu.getByRole("button", {
+      name: "Export workspace file",
+      exact: true,
+    }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Export configuration package" })
+  await fileMenu
+    .getByRole("button", { name: "Export configuration package", exact: true })
     .click();
+  await expect(fileMenu).toHaveCount(0);
+  await expect(
+    workspace.getByRole("heading", { name: "Export configuration package" }),
+  ).toBeFocused();
   await page.getByRole("button", { name: "Choose quick commands" }).click();
   await page.getByRole("combobox", { name: "Command group" }).click();
   await page.getByRole("option", { name: "Registers" }).click();
@@ -236,13 +243,30 @@ test("exports a selected command and previews a configuration package before app
   ]);
 
   await page.setViewportSize({ width: 1240, height: 800 });
-  await expect(
-    page.getByRole("button", { name: "Export", exact: true }),
-  ).toBeFocused();
+  await expect(files).toBeFocused();
+  await files.click();
   await page.getByRole("button", { name: "Import configuration" }).click();
   await expect(
-    workspace.getByRole("button", { name: "Choose file" }),
-  ).toBeFocused();
+    workspace.getByRole("combobox", { name: "Choose workspace" }),
+  ).toHaveCount(0);
+  expect((await workspace.boundingBox())!.height).toBeLessThan(220);
+  await page.screenshot({
+    path: info.outputPath("workspace-import-empty.png"),
+  });
+  await workspace
+    .getByRole("button", { name: "Configuration content" })
+    .click();
+  const content = workspace.getByRole("textbox", {
+    name: "Configuration content",
+  });
+  await expect(content).toBeVisible();
+  await content.fill('{"version": 1}');
+  await page.screenshot({
+    path: info.outputPath("workspace-import-inline.png"),
+  });
+  await workspace
+    .getByRole("button", { name: "Configuration content" })
+    .click();
   await workspace.locator('input[type="file"]').setInputFiles({
     name: "workspace.swb-config.json",
     mimeType: "application/json",

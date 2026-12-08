@@ -223,6 +223,8 @@ export function workbenchToolLabels(t: Translate) {
     saved: t("workbench.tools.saved"),
     import: t("workbench.tools.import"),
     export: t("workbench.tools.export"),
+    exportWorkspaceFile: t("workbench.tools.exportWorkspaceFile"),
+    exportConfiguration: t("workbench.configuration.export"),
     apply: t("workbench.tools.apply"),
     cancelImport: t("workbench.tools.cancelImport"),
     changes: t("workbench.tools.changes"),

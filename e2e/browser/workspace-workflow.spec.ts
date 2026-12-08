@@ -413,6 +413,7 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
     name: "Select serial port",
     exact: true,
   });
+  await evidence(page, info, "workspace-add-view-ports");
   await ports
     .getByRole("button", { name: "Virtual serial", exact: true })
     .press("Enter");
@@ -421,6 +422,7 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Controller");
   await editor.getByRole("button", { name: "View actions" }).press("Enter");
+  await evidence(page, info, "workspace-view-actions");
   await page
     .getByRole("menuitem", { name: "Copy view", exact: true })
     .press("Enter");
@@ -509,6 +511,7 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await page
     .getByRole("button", { name: "Delete workspace", exact: true })
     .click();
+  await evidence(page, info, "workspace-delete-confirmation");
   await page
     .getByRole("dialog", { name: "Delete workspace", exact: true })
     .getByRole("button", { name: "Delete workspace", exact: true })
