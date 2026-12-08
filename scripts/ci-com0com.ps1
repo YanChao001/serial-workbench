@@ -32,12 +32,32 @@ function Invoke-CheckedCargoTest([string]$Name) {
     if ($LASTEXITCODE -ne 0) { throw "Native test failed: $Name" }
 }
 
+function Invoke-FixtureProcess([string]$File, [string[]]$Arguments) {
+    $process = Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory (Split-Path -Parent $File) -WindowStyle Hidden -PassThru
+    try {
+        if (!$process.WaitForExit(60000)) {
+            if (!$process.HasExited) { Stop-Process -InputObject $process -ErrorAction SilentlyContinue }
+            throw "$(Split-Path -Leaf $File) did not exit within 60 seconds"
+        }
+        return $process.ExitCode
+    } finally {
+        $process.Dispose()
+    }
+}
+
 function Invoke-SetupCommand([string[]]$Arguments) {
     Write-Host "setupc $($Arguments -join ' ')"
-    $lines = & $setupc @Arguments
-    $code = $LASTEXITCODE
-    $lines | ForEach-Object { Write-Host $_ }
-    if ($code -ne 0) { throw "setupc $($Arguments[0]) returned $code" }
+    $output = Join-Path $fixture ('setupc-' + [guid]::NewGuid().ToString('N') + '.log')
+    $lines = @()
+    try {
+        $code = Invoke-FixtureProcess $setupc (@('--silent', '--output', ('"{0}"' -f $output)) + $Arguments)
+    } finally {
+        if (Test-Path -LiteralPath $output) {
+            $lines = @(Get-Content -LiteralPath $output)
+            $lines | ForEach-Object { Write-Host $_ }
+        }
+    }
+    if ($code -ne 0) { throw "setupc $($Arguments -join ' ') returned $code" }
     return $lines
 }
 
@@ -73,15 +93,20 @@ $uninstaller = Join-Path $install 'uninstall.exe'
 $env:CNC_INSTALL_START_MENU_SHORTCUTS = 'NO'
 $env:CNC_INSTALL_CNCA0_CNCB0_PORTS = 'NO'
 $env:CNC_INSTALL_COMX_COMX_PORTS = 'NO'
+$env:CNC_INSTALL_SKIP_SETUP_PREINSTALL = 'YES'
+$env:CNC_UNINSTALL_SKIP_SETUP_UNINSTALL = 'YES'
 $installedSuccessfully = $false
+$driverRegistrationStarted = $false
 try {
-    Write-Host 'Starting silent com0com installation'
-    $process = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$install") -WindowStyle Hidden -Wait -PassThru
-    Write-Host "Installer exit: $($process.ExitCode)"
-    if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $setupc)) { throw 'Driver installer did not finish successfully' }
+    Write-Host 'Deploying the signed installer files without registering devices'
+    $code = Invoke-FixtureProcess $installer @('/S', "/D=$install")
+    Write-Host "Installer exit: $code"
+    if ($code -ne 0 -or !(Test-Path -LiteralPath $setupc)) { throw 'The installer did not deploy the fixture files' }
     $baseline = @(Get-SystemComPorts)
     try {
-        Invoke-SetupCommand @('install', '0', 'PortName=COM#', 'PortName=COM#') | Out-Null
+        $driverRegistrationStarted = $true
+        Invoke-SetupCommand @('preinstall') | Out-Null
+        Invoke-SetupCommand @('--wait', '30', 'install', '0', 'PortName=COM#', 'PortName=COM#') | Out-Null
     } finally {
         Write-DriverDevices @(Get-DriverDevices)
     }
@@ -111,19 +136,34 @@ try {
     $env:SWB_COM0COM_PORT = $pair.A
     $env:SWB_COM0COM_PEER = $pair.B
     Invoke-CheckedCargoTest 'com0com_transfers_and_releases_standard_ports'
-    Invoke-SetupCommand @('remove', '0') | Out-Null
+    Invoke-SetupCommand @('--wait', '30', 'remove', '0') | Out-Null
     $present = @(Get-SystemComPorts)
     if ($present -contains $pair.A -or $present -contains $pair.B) { throw 'Removed COM names are still present' }
     Invoke-CheckedCargoTest 'removed_com0com_pair_is_absent'
     $installedSuccessfully = $true
 } finally {
-    if (Test-Path -LiteralPath $uninstaller) {
-        Write-Host 'Starting silent com0com removal'
-        $cleanup = Start-Process -FilePath $uninstaller -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
-        Write-Host "Uninstaller exit: $($cleanup.ExitCode)"
+    try {
+        if ($driverRegistrationStarted) { Invoke-SetupCommand @('uninstall') | Out-Null }
+    } catch {
+        if ($installedSuccessfully) { throw }
+        Write-Warning "Driver cleanup after the preceding failure: $_"
+    } finally {
+        if (Test-Path -LiteralPath $uninstaller) {
+            Write-Host 'Removing the installer files'
+            try {
+                $cleanupExe = Join-Path $fixture 'remove.exe'
+                Copy-Item -LiteralPath $uninstaller -Destination $cleanupExe
+                $cleanup = Invoke-FixtureProcess $cleanupExe @('/S', "_?=$install")
+                Write-Host "Uninstaller exit: $cleanup"
+                if ($cleanup -ne 0 -or (Test-Path -LiteralPath $setupc)) { throw 'The installer files could not be removed' }
+            } catch {
+                if ($installedSuccessfully) { throw }
+                Write-Warning "File cleanup after the preceding failure: $_"
+            }
+        }
         $remaining = @(Get-DriverDevices)
         Write-DriverDevices $remaining
-        if ($cleanup.ExitCode -ne 0 -or $remaining.Count -gt 0) {
+        if ($remaining.Count -gt 0) {
             if ($installedSuccessfully) { throw 'Windows driver cleanup incomplete' }
             Write-Warning 'Windows driver cleanup incomplete after the preceding failure'
         }
