@@ -804,6 +804,26 @@ mod tests {
         assert!(first.ends_with(".swb"));
     }
 
+    #[test]
+    fn capture_name_uses_the_current_utc_date_across_midnight() {
+        let hint = CaptureNameHint {
+            device_name: "/dev/ttyUSB0".into(),
+            baud_rate: PositiveU64::try_from(U64::from(115200)).unwrap(),
+        };
+        let midnight: std::time::SystemTime =
+            chrono::DateTime::parse_from_rfc3339("2026-12-08T00:00:00Z")
+                .unwrap()
+                .into();
+        let before = midnight - std::time::Duration::from_nanos(1);
+        let first = capture_name(Some(&hint), before, 1);
+        let repeated = capture_name(Some(&hint), before, 2);
+        let next_day = capture_name(Some(&hint), midnight, 3);
+        assert!(first.starts_with("20261207T235959Z_dev_ttyUSB0_115200_"));
+        assert!(repeated.starts_with("20261207T235959Z_dev_ttyUSB0_115200_"));
+        assert!(next_day.starts_with("20261208T000000Z_dev_ttyUSB0_115200_"));
+        assert_ne!(first, repeated);
+    }
+
     async fn open_selected_capture(
         bridge: &crate::host_bridge::DesktopHostBridge,
         generation: U64,

@@ -11,6 +11,7 @@
 | 签名终端、图表和自动化                  | [终端](#终端参考包验收) · [图表](#图表参考包后台采样) · [自动化](#自动化参考包后台应答)                   |
 | 六个 Host 软件场景、T06 与录制校验      | [Host 软件验收](#host-软件验收) · [独立录制格式](#独立录制格式)                                           |
 | TXT、CSV、JSONL 与 SQLite 日志          | [文本日志](#文本日志log-02) · [结构化日志](#结构化日志log-03)                                             |
+| 录制默认名称和分卷                      | [自动命名与分卷](#自动命名与分卷log-04)                                                                   |
 | v1 冻结、安装升级和实机发行             | [M3 契约冻结](#m3-契约冻结) · [安装与发行验收](#安装与发行验收)                                           |
 
 记录候选提交、平台、运行环境、执行的命令、实际测试数及对应证据。用例未触发、跳过，或要求的收据缺失时，对应场景仍待验。原生交互、真实配对、模拟设备、物理线路和发行实装分别按实际覆盖登记。
@@ -939,6 +940,12 @@ Windows x64 实现候选 `547f31de0220d1707d32000ee52ad45e44e3c893` 通过 `carg
 候选 `e3a424cd` 在 Windows x64、Ubuntu x64、macOS arm64 和 macOS Intel 通过软件验收。四份签名 Host 收据均记录 1,200 条、超过 1 MiB 的数据库、64 位源序号、幂等回执、拒绝覆盖及暂存清理。第二次尝试定向复跑 Ubuntu 原生崩溃恢复及 macOS Intel 的 Rust 作业，四目标原生桌面及最终质量门禁通过。 [最终门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16030123965) · [Ubuntu x64](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16030945541) · [macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16030390070) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/artifacts/16035177467)
 
 Windows x64 候选 `e3a424cd` 在 COM5 短接回环（115200 8N1，无流控）持续收发 120.316 秒，每个方向 788,480 字节，封存 4,015 条记录。独立签名包将实录导出为 4,755,456 字节的 SQLite。独立只读连接通过 `integrity_check`，按录制顺序核对双向字节摘要、字节范围、首末事件、写入意图和终态回执。按同一请求重放得到原回执。封存副本按源文件 SHA-256 核实，导出指纹与该副本一致。SQLite 收据 SHA-256 为 `03b14a03eec81d126885c730256d62d9458c76c661679e65d1b98d33b8a08091`，本机原件在 `.cache/log03-com5-e3a424cd/`。 [实机证据索引](https://github.com/YanChao001/serial-workbench/pull/236)
+
+### 自动命名与分卷（LOG-04）
+
+从串口工作台的录制入口打开保存对话框，核对建议名称包含打开会话的端口、实时波特率、UTC 时间及短标识。同秒打开两次时建议名称不同。选用已存在的录制目录时，新建拒绝写入，原录制指纹保持一致。按默认阈值，待写记录会使当前卷超过 64 MiB，或距该卷首条记录已满 60 分钟时，Host 将完整记录写入下一卷。
+
+运行 `cargo test --locked -p serial-workbench --lib file_resource_commands::tests::capture_name` 校验文件名和实际日期边界。运行 `cargo test --locked -p serial-workbench-host --test capture_integrity --test capture_storage_limits`，用短阈值分别触发时间和大小分卷。独立校验卷及索引，逐条比对记录序号、原始字节范围与回放正文。样例使用 UTC 午夜前后的接收时间并模拟系统时钟回拨，核对换卷继续按单调录制时间。用同名路径重复新建并核对原件指纹。 [录制容器格式](./contracts/capture-container-v0.md)
 
 ### 原始字节日志（LOG-01）
 

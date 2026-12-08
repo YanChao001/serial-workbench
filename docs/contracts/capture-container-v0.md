@@ -6,7 +6,7 @@
 
 容器是一个目录，包含 `manifest.json`、位置索引和从 `volume-000001.swbr` 开始的连续卷。0.1–0.3 使用标注相同格式版本的 `index.json`。0.4 使用下述分卷索引。0.1 卷以七字节 ASCII `SWBR01\n` 起始。随后每条记录依次为小端 u32 JSON 长度、该长度的 UTF-8 `CaptureRecord` JSON、32 字节 JSON 内容的 SHA-256。0.2 卷以 `SWBR02\n` 起始，每条记录在长度和同一份 JSON 之间加入 8 字节小端 u64 录制时间，记录摘要覆盖录制时间字段及 JSON。两种格式的单条 JSON 上限为 1 MiB。记录完整写在同一卷内。默认卷大小 64 MiB，卷最长 60 分钟，先达到者触发下一条记录换卷。
 
-新建原始录制使用 0.4。历史 0.1 单源与 0.2 多源录制可验证、读取及同格式追加。录制时间从首批获准入队起计算，为非递减纳秒数。同一入队批次可以共享时间。追加保留原格式，含录制时钟的格式从上一段的末尾继续计时，跳过两次录制之间未采集的时间，并记录对应源事件缺口。恢复保留已校验记录的原格式和录制间隔。
+新建原始录制使用 0.4。历史 0.1 单源与 0.2 多源录制可验证、读取及同格式追加。录制时间从首批获准入队起计算，为非递减纳秒数。同一入队批次可以共享时间。0.2 及更新格式按录制时钟计算每卷经过的时间，跨日和系统时间回拨不会单独触发换卷。追加保留原格式，含录制时钟的格式从上一段的末尾继续计时，跳过两次录制之间未采集的时间，并记录对应源事件缺口。恢复保留已校验记录的原格式和录制间隔。
 
 每条记录有从 1 开始的 `recordOrdinal` 和 `entry`。多源交错以录制序号记录，源内顺序仍由 eventSeq 决定。事件保留源 host/session/epoch、事件序号、配置、时钟与字节范围。TX 结算以 owner operationId、真实源 hostId/instanceEpoch/sessionId/sessionEpoch 和 byteStart/byteEnd 唯一关联一块 TX 意图。文件发送的多个块可属于同一 owner，同源同块的重复结算仍被拒绝。独立 `TxSettlement` 使用 `CaptureTxSettlement { hostId, instanceEpoch, receipt }`，来源须与 manifest.streams 中声明的 hostId、instanceEpoch、sessionId、sessionEpoch 一致。accepted 与 unknown 区间原样保存，未结算块在 `unsettledOperations` 按 operationId 去重聚合。ReaderGap 只使用录制序号，完整性报告将其覆盖范围计为源不连续。
 
