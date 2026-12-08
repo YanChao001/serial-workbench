@@ -93,6 +93,92 @@ fn indexed_checkpoints_extend_the_same_file_and_recover_only_the_manifest_prefix
 }
 
 #[test]
+fn torn_record_in_later_volume_recovers_only_the_cross_volume_prefix_outside_source() {
+    use serial_workbench_host::capture::{
+        format::{Manifest, fingerprint, read_json, volume_name},
+        recovery::recover_directory,
+        text_export::export_text,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let capture = root.join("source");
+    let mut writer = CaptureWriter::create(
+        &capture,
+        vec![source()],
+        CaptureLimits {
+            volume_duration_ns: 1,
+            ..CaptureLimits::default()
+        },
+    )
+    .unwrap();
+    for ordinal in 1..=4 {
+        writer.push(entry(ordinal), ordinal).unwrap();
+    }
+    writer.finish().unwrap();
+
+    let torn = capture.join(volume_name(3));
+    let file = fs::OpenOptions::new().write(true).open(&torn).unwrap();
+    file.set_len(file.metadata().unwrap().len() - 8).unwrap();
+    file.sync_all().unwrap();
+    drop(file);
+    let separate_subdirectory = capture.join(".notes");
+    fs::create_dir(&separate_subdirectory).unwrap();
+    let before = fingerprint(&capture).unwrap();
+    let report = verify_directory(&capture).unwrap().report;
+    assert_eq!(report.verified_prefix, U64::from(2));
+    assert!(!report.container_complete);
+    assert!(report.recoverable);
+    let failed_volume = report
+        .volume_results
+        .iter()
+        .find(|volume| volume.status != CaptureVolumeStatus::Verified)
+        .unwrap();
+    assert_eq!(failed_volume.volume_id.as_str(), "volume-000003");
+    assert_eq!(failed_volume.status, CaptureVolumeStatus::Corrupt);
+
+    for nested in [capture.join("copy"), separate_subdirectory.join("copy")] {
+        assert_eq!(
+            recover_directory(&capture, &nested, &report)
+                .unwrap_err()
+                .code,
+            "CAPTURE_RECOVERY_TARGET_IN_SOURCE",
+        );
+        assert!(!nested.exists());
+    }
+    assert_eq!(fs::read_dir(&separate_subdirectory).unwrap().count(), 0);
+    assert!(fs::read_dir(&capture).unwrap().all(|item| {
+        !item
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".recovery-pending-")
+    }));
+
+    let destination = root.join("recovered");
+    let result = recover_directory(&capture, &destination, &report).unwrap();
+    assert_eq!(result.state, CaptureState::Incomplete);
+    assert_eq!(result.watermarks.verified, U64::from(2));
+    let recovered = verify_directory(&destination).unwrap();
+    assert!(recovered.report.container_complete);
+    let manifest: Manifest = read_json(&destination.join("manifest.json")).unwrap();
+    assert_eq!(manifest.recovered_from, Some(before.clone()));
+    let exported = root.join("recovered.jsonl");
+    export_text(&destination, &exported).unwrap();
+    let rows = fs::read_to_string(exported).unwrap();
+    let rows: Vec<serde_json::Value> = rows
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 2);
+    for (index, row) in rows.iter().enumerate() {
+        assert_eq!(row["recordOrdinal"], (index + 1).to_string());
+        assert_eq!(row["byteStart"], (index * 3).to_string());
+        assert_eq!(row["byteEnd"], ((index + 1) * 3).to_string());
+    }
+    assert_eq!(fingerprint(&capture).unwrap(), before);
+}
+
+#[test]
 fn indexed_orphan_volume_reports_a_verified_prefix_and_can_resume_on_recovered_copy() {
     use serial_workbench_host::capture::{format::fingerprint, recovery::recover_directory};
 

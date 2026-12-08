@@ -774,6 +774,26 @@ test("capture limits send exact MiB bytes and replacement fingerprint remains re
   await expect(start.getByLabel("Target revision", { exact: true })).toHaveText(
     "3",
   );
+  await dialog
+    .getByRole("tab", { name: en["workbench.tools.playback"] })
+    .click();
+  const playback = dialog.getByRole("tabpanel");
+  const recoveryDestination = playback.getByRole("textbox", {
+    name: en["workbench.tools.recoveryDestinationFile"],
+  });
+  await expect(recoveryDestination).toHaveValue("");
+  await playback
+    .getByRole("button", {
+      name: en["workbench.tools.selectTarget"],
+      exact: true,
+    })
+    .click();
+  await expect(recoveryDestination).toHaveValue("explicit-ui-fixture.swb");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.filePickerCalls.at(-1)?.role),
+    )
+    .toBe("captureTarget");
   await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
   await capacity.fill("2.5");
   await expect(capacity).toHaveAttribute("aria-invalid", "true");

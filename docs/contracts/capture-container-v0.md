@@ -35,7 +35,7 @@
 
 活动录制的状态可在检查点期间显示新写入及新刷新的前缀。持久进度仅在卷、索引和清单都已另行同步后推进。同步失败时，状态保留已实际刷新的水位，恢复和独立验证仍以已经提交的清单为准。写盘等待留在捕获写入线程，其他原始读者沿用各自的队列和额度。
 
-verify 在首个缺失或损坏记录停止。报告的 `volumeResults` 使用 `volumeId`、`status: verified|missing|corrupt` 和 `verifiedPrefix`。源指纹覆盖被验证文件的身份、长度及内容摘要。恢复核对 verificationId 和源指纹，向独占临时目标写入已验证的连续前缀，同步验证后以无覆盖语义发布。发布前复核源身份与内容。恢复副本为 incomplete，包含 recoveredFrom 与 verifiedPrefix。源变化返回 SOURCE_CHANGED，目标存在返回 TARGET_EXISTS。失败保留原件、既有目标和可诊断的临时证据。
+verify 在首个缺失或损坏记录停止。报告的 `volumeResults` 使用 `volumeId`、`status: verified|missing|corrupt` 和 `verifiedPrefix`。源指纹覆盖被验证文件的身份、长度及内容摘要。恢复核对 verificationId 和源指纹，向独占临时目标写入已验证的连续前缀，同步验证后以无覆盖语义发布。发布前复核源身份、内容和当前授权。恢复副本为 incomplete，包含 recoveredFrom 与 verifiedPrefix。源变化返回 SOURCE_CHANGED，目标存在返回 TARGET_EXISTS。目标位于原录制目录内时返回 CAPTURE_RECOVERY_TARGET_IN_SOURCE，检查先于任何临时写入。action.check 仅预览已授权路径的目标冲突和嵌套关系，不读取整份录制或消费验证租约。失败保留原件、既有目标和可诊断的临时证据。
 
 默认 create_new。append 仅接受同格式/来源/配置且整个已有前缀验证通过的容器，从新卷继续。Host 根据每个源的已录末序号与新订阅位置记录 `capture_paused` ReaderGap，保留停止期间未录入的真实事件范围；无法确定旧源位置时，在修改原容器前拒绝追加。replace 要求 expectedFingerprint；候选同步验证后先归档旧目标，再以不覆盖方式发布候选。失败保留归档和候选证据。
 

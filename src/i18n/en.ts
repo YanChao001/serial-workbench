@@ -2064,6 +2064,14 @@ export const en = {
   "workbench.tools.startCapture": "Start capture",
   "workbench.tools.verify": "Verify capture",
   "workbench.tools.recoveryPreview": "Recovery preview",
+  "workbench.tools.recoveryPreservesSource":
+    "Save a separate copy. The source stays read-only.",
+  "workbench.tools.recoveryFailedVolume": "First affected volume",
+  "workbench.tools.recoveryVolumeCorrupt": "Damaged",
+  "workbench.tools.recoveryVolumeMissing": "Missing",
+  "nativeError.captureRecoveryTargetInSource":
+    "Choose a location outside the source recording directory.",
+  "nativeError.sourceChanged": "The source changed. Open it again and retry.",
   "workbench.tools.recoverPrefix": "Recover verified prefix",
   "workbench.tools.exportText": "Export recording",
   "workbench.tools.exportFormat": "Export format",

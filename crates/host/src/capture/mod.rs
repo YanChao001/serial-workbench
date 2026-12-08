@@ -850,27 +850,52 @@ impl CaptureService {
         if !matches!(permission, "metadata.read" | "content.read") {
             return Err(invalid());
         }
-        let source = {
-            let cache = self.verifications.lock().map_err(|_| busy())?;
-            let lease = cache
-                .iter()
-                .find(|lease| lease.report.verification_id == params.verification_id)
-                .ok_or_else(|| HostError::new("NOT_FOUND", "Verification lease was not found"))?;
-            if lease.actor_id != *actor.id()
-                || lease.report.source_fingerprint != params.source_fingerprint
-            {
-                return Err(format::changed());
-            }
-            lease.reference.clone()
-        };
+        let source = self.recovery_source(params, actor)?;
         self.runtime
             .files
             .authorization_target(&source, actor, permission)
+    }
+    fn recovery_source(
+        &self,
+        params: &RecoverPrefixParams,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<ObjectRef> {
+        let cache = self.verifications.lock().map_err(|_| busy())?;
+        let lease = cache
+            .iter()
+            .find(|lease| lease.report.verification_id == params.verification_id)
+            .ok_or_else(|| HostError::new("NOT_FOUND", "Verification lease was not found"))?;
+        if lease.actor_id != *actor.id()
+            || lease.report.source_fingerprint != params.source_fingerprint
+        {
+            return Err(format::changed());
+        }
+        Ok(lease.reference.clone())
+    }
+    pub(crate) fn check_recovery_destination(
+        &self,
+        params: &RecoverPrefixParams,
+        actor: &AuthenticatedActor,
+    ) -> HostResult<()> {
+        let source = self.recovery_source(params, actor)?;
+        let files = &self.runtime.files;
+        let source = files.resolve_recovery_source_path(&source, actor)?;
+        let destination = files.resolve(&params.target_ref, actor, true)?;
+        recovery::check_destination(&source, &destination)
     }
     pub async fn recover_prefix(
         &self,
         params: RecoverPrefixParams,
         actor: &AuthenticatedActor,
+    ) -> HostResult<ObjectRef> {
+        self.recover_prefix_before_commit(params, actor, || {})
+            .await
+    }
+    async fn recover_prefix_before_commit(
+        &self,
+        params: RecoverPrefixParams,
+        actor: &AuthenticatedActor,
+        before_commit: impl FnOnce() + Send + 'static,
     ) -> HostResult<ObjectRef> {
         let (source, report, source_scan) = {
             let mut cache = self.verifications.lock().map_err(|_| busy())?;
@@ -888,13 +913,32 @@ impl CaptureService {
             (lease.reference, lease.report, lease._scan)
         };
         let files = self.runtime.files.clone();
+        let auth = self.runtime.auth.clone();
         let a = actor.clone();
         let target = params.target_ref.clone();
         let recovered = blocking(move || {
             let _source_scan = source_scan;
-            let source = files.resolve(&source, &a, false)?;
+            let source_path = files.resolve(&source, &a, false)?;
             let destination = files.resolve(&target, &a, true)?;
-            let summary = recovery::recover_at(source.checked_path(), &destination, &report)?;
+            let source_authority = files.authorization_target(&source, &a, "content.read")?;
+            let target_authority = files.authorization_target(&target, &a, "workspace.modify")?;
+            let grants = auth.snapshot(&a)?.capture_bound_grants(&[
+                ("content.read", &source_authority),
+                ("workspace.modify", &target_authority),
+            ])?;
+            let summary = recovery::recover_at(
+                &source_path,
+                &destination,
+                &report,
+                |temporary, destination| {
+                    before_commit();
+                    auth.commit_grant_stamp(&grants, || {
+                        files.require_reference(&source, &a, "content.read")?;
+                        files.require_reference(&target, &a, "workspace.modify")?;
+                        temporary.rename_to(destination, false)
+                    })
+                },
+            )?;
             let reference = files.begin_capture(
                 &target,
                 destination.checked_path(),
@@ -1267,6 +1311,69 @@ mod tail_tests {
                     .get("items"),
                 Some(&JsonValue::Array(vec![]))
             );
+        }
+    }
+    #[tokio::test]
+    async fn capture_recovery_revocation_at_publish_keeps_original_and_target_intact() {
+        for permission in ["content.read", "workspace.modify"] {
+            let f = Fixture::new();
+            let root = f.path.parent().unwrap();
+            let destination = root.join("recovered");
+            let files = &f.service.runtime.files;
+            let target = files
+                .register(
+                    RegisterFileParams {
+                        path: destination.to_str().unwrap().into(),
+                        purpose: FilePurpose::CaptureTarget,
+                    },
+                    &f.operator,
+                )
+                .unwrap();
+            let report = f.service.verify(&f.reference, &f.actor).await.unwrap();
+            let scope = files
+                .authorization_target(
+                    if permission == "content.read" {
+                        &f.reference
+                    } else {
+                        &target
+                    },
+                    &f.actor,
+                    permission,
+                )
+                .unwrap();
+            let auth = f.service.runtime.auth.clone();
+            let actor_id = f.actor.id().clone();
+            let operator = f.operator.clone();
+            let error = f
+                .service
+                .recover_prefix_before_commit(
+                    RecoverPrefixParams {
+                        verification_id: report.verification_id,
+                        source_fingerprint: report.source_fingerprint.clone(),
+                        target_ref: target,
+                    },
+                    &f.actor,
+                    move || {
+                        auth.revoke(
+                            &operator,
+                            RevokeParams {
+                                actor_id,
+                                permissions: vec![permission.into()],
+                                targets: vec![scope],
+                            },
+                        )
+                        .unwrap();
+                    },
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "PERMISSION_DENIED");
+            assert!(!destination.exists());
+            assert_eq!(
+                format::fingerprint(&f.path).unwrap(),
+                report.source_fingerprint
+            );
+            assert!(f.service.verifications.lock().unwrap().is_empty());
         }
     }
     #[tokio::test]

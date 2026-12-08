@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   HostActionAvailability,
   HostActionCheckInput,
@@ -6,7 +6,7 @@ import type {
 } from "@/providers/host-context";
 
 /** 仅观察当前输入；提交时仍由 Host 重新授权。 */
-export function useToolActionAvailability(
+export function useToolActionObservation(
   inputs: readonly HostActionCheckInput[],
   watchActions: HostContextValue["watchActions"] | undefined,
 ) {
@@ -27,13 +27,22 @@ export function useToolActionAvailability(
     };
   }, [inputs, watchActions]);
   return (input: HostActionCheckInput | undefined) =>
-    !!input &&
+    input &&
     observation?.inputs === inputs &&
-    observation.watchActions === watchActions &&
-    observation.values.some(
-      (value) =>
-        JSON.stringify(value.input) === JSON.stringify(input) &&
-        value.result?.allowed === true &&
-        value.error === null,
-    );
+    observation.watchActions === watchActions
+      ? observation.values.find(
+          (value) => JSON.stringify(value.input) === JSON.stringify(input),
+        )
+      : undefined;
+}
+
+export function useToolActionAvailability(
+  inputs: readonly HostActionCheckInput[],
+  watchActions: HostContextValue["watchActions"] | undefined,
+) {
+  const observation = useToolActionObservation(inputs, watchActions);
+  return (input: HostActionCheckInput | undefined) => {
+    const value = observation(input);
+    return value?.result?.allowed === true && value.error === null;
+  };
 }

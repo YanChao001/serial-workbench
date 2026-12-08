@@ -1897,6 +1897,14 @@ export const zhCN = {
   "workbench.tools.startCapture": "开始录制",
   "workbench.tools.verify": "校验录制",
   "workbench.tools.recoveryPreview": "恢复预览",
+  "workbench.tools.recoveryPreservesSource":
+    "将已校验记录另存为副本。原录制保持只读。",
+  "workbench.tools.recoveryFailedVolume": "首个异常卷",
+  "workbench.tools.recoveryVolumeCorrupt": "损坏",
+  "workbench.tools.recoveryVolumeMissing": "缺失",
+  "nativeError.captureRecoveryTargetInSource":
+    "请在原录制目录之外选择恢复位置。",
+  "nativeError.sourceChanged": "源内容已变化，请重新打开后重试。",
   "workbench.tools.recoverPrefix": "恢复已校验前缀",
   "workbench.tools.exportText": "导出录制",
   "workbench.tools.exportFormat": "导出格式",

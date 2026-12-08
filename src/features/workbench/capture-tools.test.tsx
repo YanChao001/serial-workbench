@@ -360,6 +360,8 @@ it("shows actual corrupt and discontinuous evidence then recovers only the verif
   await screen.findByLabelText("Container complete");
   expect(screen.getByLabelText("Container complete")).toHaveTextContent("No");
   expect(screen.getByLabelText("Source continuous")).toHaveTextContent("No");
+  expect(screen.getByText("volume · Damaged")).toBeVisible();
+  expect(screen.getByText(toolLabels.recoveryPreservesSource)).toBeVisible();
   fireEvent.click(
     screen.getByRole("button", { name: "Select capture target" }),
   );
@@ -995,6 +997,25 @@ it("observes a complete recovery token and selected destination without starting
       targetRef: targetFile.reference,
     },
   });
+  act(() =>
+    first.listener(
+      first.inputs.map((input) => ({
+        input,
+        result: null,
+        error:
+          input.actionId === "capture.recover"
+            ? Object.assign(new Error("Target already exists"), {
+                code: "TARGET_EXISTS",
+              })
+            : null,
+      })),
+    ),
+  );
+  expect(recoverButton()).toBeDisabled();
+  expect(
+    screen.getByText(toolLabels.operationText.failure("TARGET_EXISTS")),
+  ).toBeVisible();
+  expect(screen.getByText("volume · Damaged")).toBeVisible();
   act(() =>
     observer.publish(first, (input) => input.actionId === "capture.recover"),
   );
