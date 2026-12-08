@@ -2162,6 +2162,16 @@ impl Host {
             }
             action if action.is_document_action() => crate::documents::normalize(action, &call)?,
             BuiltinAction::HostShutdown => normalize::<EmptyParams>(&call.params)?,
+            BuiltinAction::VirtualSerialPairCreate | BuiltinAction::VirtualSerialPairRelease => {
+                if call.lease_id.is_some() || call.expected_revision.is_some() {
+                    return Err(invalid());
+                }
+                if action == BuiltinAction::VirtualSerialPairCreate {
+                    normalize::<EmptyParams>(&call.params)?
+                } else {
+                    normalize::<VirtualSerialPairRelease>(&call.params)?
+                }
+            }
             BuiltinAction::FileRegister => normalize::<RegisterFileParams>(&call.params)?,
             BuiltinAction::UsbDfuFlash | BuiltinAction::OpenOcdFlash => {
                 if call.lease_id.is_some()
