@@ -1,6 +1,8 @@
-﻿import type {
+import type {
   CaptureStatusResult,
+  CaptureStorageStatus,
   ObjectRef,
+  Operation,
 } from "@serial-workbench/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Info, RotateCw } from "lucide-react";
@@ -18,7 +20,13 @@ import type {
   HostContextValue,
 } from "@/providers/host-context";
 import { WorkbenchIconButton } from "./workbench-icon-button";
-import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
+import { formatByteSize } from "./metric-format";
+import { isRunningRecording } from "./use-lan-recording-operations";
+import {
+  notifyWorkbenchMessage,
+  operationFailureEventKey,
+  WorkbenchNotice,
+} from "./workbench-notice";
 import { useToolActionAvailability } from "./use-tool-action-availability";
 
 function captureKey(reference: ObjectRef): string {
@@ -90,6 +98,7 @@ function CaptureFailureNotice({
   );
 }
 type LiveCaptureStatusProps = {
+  noticeOnly?: boolean;
   reference: ObjectRef;
   read: CaptureStatusReader;
   onStop?: CaptureStopper;
@@ -161,7 +170,7 @@ function LiveCaptureStatusView({
       read={read}
       fresh
     />
-  ) : (
+  ) : props.noticeOnly ? null : (
     <div aria-busy={canRead && !failure} className="workbench-toolbar">
       <WorkbenchIconButton
         label={props.labels.retry}
@@ -179,7 +188,101 @@ function LiveCaptureStatusView({
     </div>
   );
 }
+function CaptureStorageValues({
+  storage,
+  labels,
+}: {
+  storage: CaptureStorageStatus;
+  labels: WorkbenchLabels["captureStorage"];
+}) {
+  return (
+    <>
+      <div>
+        <dt>{labels.volumes}</dt>
+        <dd>{new Intl.NumberFormat().format(BigInt(storage.volumeCount))}</dd>
+      </div>
+      <div>
+        <dt>{labels.capacity}</dt>
+        <dd title={storage.capacityBytes}>
+          {formatByteSize(storage.capacityBytes)}
+        </dd>
+      </div>
+      <div>
+        <dt>{labels.reserve}</dt>
+        <dd title={storage.reserveBytes}>
+          {formatByteSize(storage.reserveBytes)}
+        </dd>
+      </div>
+      {storage.availableBytes !== undefined && (
+        <div>
+          <dt>{labels.available}</dt>
+          <dd title={storage.availableBytes}>
+            {formatByteSize(storage.availableBytes)}
+          </dd>
+        </div>
+      )}
+      {storage.stopReason && (
+        <div>
+          <dt>{labels.stopped}</dt>
+          <dd>{labels.stopReasons[storage.stopReason]}</dd>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function CaptureStorageAlerts({
+  operations,
+  read,
+  watchActions,
+  labels,
+}: {
+  operations: readonly Operation[];
+  read: CaptureStatusReader;
+  watchActions: HostContextValue["watchActions"];
+  labels: WorkbenchLabels;
+}) {
+  return operations.map((operation) => {
+    if (
+      (operation.actionId !== "capture.start" &&
+        operation.actionId !== "lan.recording.start") ||
+      !isRunningRecording(operation)
+    )
+      return null;
+    const result = operation.result;
+    if (result?.kind === "capture_status")
+      return (
+        <CaptureStatus
+          key={operation.operationId}
+          value={result.value}
+          read={read}
+          watchActions={watchActions}
+          labels={labels}
+          disabled={false}
+          noticeOnly
+        />
+      );
+    if (
+      result?.kind !== "reference" ||
+      result.value.resultRef.kind !== "capture"
+    )
+      return null;
+    return (
+      <LiveCaptureStatus
+        key={operation.operationId}
+        reference={result.value.resultRef}
+        read={read}
+        watchActions={watchActions}
+        labels={labels}
+        disabled={false}
+        noticeOnly
+      />
+    );
+  });
+}
+
 type CaptureStatusProps = {
+  noticeOnly?: boolean;
   value: CaptureStatusResult;
   read?: CaptureStatusReader;
   onStop?: CaptureStopper;
@@ -205,6 +308,7 @@ function CaptureStatusView({
   labels,
   watchActions,
   fresh = false,
+  noticeOnly = false,
   open,
 }: CaptureStatusProps & { fresh?: boolean }) {
   const [snapshot, setSnapshot] = useState({ value, status: value });
@@ -238,6 +342,17 @@ function CaptureStatusView({
   const summary = status.summary;
   const active =
     summary.state === "recording" || summary.state === "finalizing";
+  const storage = !disabled && allowed(inputs[0]) ? summary.storage : undefined;
+  const lowSpace = active && storage?.lowSpace === true;
+  const warning = labels.captureStorage.lowSpace;
+  useEffect(() => {
+    if (lowSpace)
+      notifyWorkbenchMessage(
+        `capture-storage:${captureKey(reference)}`,
+        warning,
+        "warning",
+      );
+  }, [lowSpace, reference, warning]);
   useEffect(() => {
     if (!canRead || !read || (!active && observed.current) || readFailure)
       return;
@@ -324,6 +439,7 @@ function CaptureStatusView({
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+  if (noticeOnly) return null;
   return (
     <section aria-label={labels.capture} className="grid gap-2">
       <div className="workbench-operation-heading">
@@ -348,6 +464,7 @@ function CaptureStatusView({
           </PopoverContent>
         </Popover>
       </div>
+      {lowSpace && <p role="status">{warning}</p>}
       <dl className="workbench-capture-values">
         {(["written", "flushed", "synced", "verified"] as const).map((key) => (
           <div key={key}>
@@ -358,6 +475,12 @@ function CaptureStatusView({
             </dd>
           </div>
         ))}
+        {storage && (
+          <CaptureStorageValues
+            storage={storage}
+            labels={labels.captureStorage}
+          />
+        )}
         <div>
           <dt>{labels.containerComplete}</dt>
           <dd>

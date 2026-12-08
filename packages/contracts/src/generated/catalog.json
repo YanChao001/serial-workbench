@@ -21059,6 +21059,40 @@
             ],
             "type": "string"
           },
+          "CaptureStorageStatus": {
+            "additionalProperties": false,
+            "properties": {
+              "availableBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "capacityBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "lowSpace": {
+                "type": "boolean"
+              },
+              "reserveBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "stopReason": {
+                "$ref": "#/definitions/CaptureStorageStop"
+              },
+              "volumeCount": {
+                "$ref": "#/definitions/U64"
+              }
+            },
+            "required": [
+              "volumeCount",
+              "capacityBytes",
+              "reserveBytes",
+              "lowSpace"
+            ],
+            "type": "object"
+          },
+          "CaptureStorageStop": {
+            "enum": ["record_limit", "capacity_limit", "disk_reserve"],
+            "type": "string"
+          },
           "CaptureSummary": {
             "additionalProperties": false,
             "properties": {
@@ -21079,6 +21113,9 @@
               },
               "state": {
                 "$ref": "#/definitions/CaptureState"
+              },
+              "storage": {
+                "$ref": "#/definitions/CaptureStorageStatus"
               },
               "watermarks": {
                 "$ref": "#/definitions/CaptureWatermarks"
@@ -21236,6 +21273,40 @@
             ],
             "type": "string"
           },
+          "CaptureStorageStatus": {
+            "additionalProperties": false,
+            "properties": {
+              "availableBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "capacityBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "lowSpace": {
+                "type": "boolean"
+              },
+              "reserveBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "stopReason": {
+                "$ref": "#/definitions/CaptureStorageStop"
+              },
+              "volumeCount": {
+                "$ref": "#/definitions/U64"
+              }
+            },
+            "required": [
+              "volumeCount",
+              "capacityBytes",
+              "reserveBytes",
+              "lowSpace"
+            ],
+            "type": "object"
+          },
+          "CaptureStorageStop": {
+            "enum": ["record_limit", "capacity_limit", "disk_reserve"],
+            "type": "string"
+          },
           "CaptureSummary": {
             "additionalProperties": false,
             "properties": {
@@ -21256,6 +21327,9 @@
               },
               "state": {
                 "$ref": "#/definitions/CaptureState"
+              },
+              "storage": {
+                "$ref": "#/definitions/CaptureStorageStatus"
               },
               "watermarks": {
                 "$ref": "#/definitions/CaptureWatermarks"
@@ -21417,6 +21491,40 @@
             ],
             "type": "string"
           },
+          "CaptureStorageStatus": {
+            "additionalProperties": false,
+            "properties": {
+              "availableBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "capacityBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "lowSpace": {
+                "type": "boolean"
+              },
+              "reserveBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "stopReason": {
+                "$ref": "#/definitions/CaptureStorageStop"
+              },
+              "volumeCount": {
+                "$ref": "#/definitions/U64"
+              }
+            },
+            "required": [
+              "volumeCount",
+              "capacityBytes",
+              "reserveBytes",
+              "lowSpace"
+            ],
+            "type": "object"
+          },
+          "CaptureStorageStop": {
+            "enum": ["record_limit", "capacity_limit", "disk_reserve"],
+            "type": "string"
+          },
           "CaptureSummary": {
             "additionalProperties": false,
             "properties": {
@@ -21437,6 +21545,9 @@
               },
               "state": {
                 "$ref": "#/definitions/CaptureState"
+              },
+              "storage": {
+                "$ref": "#/definitions/CaptureStorageStatus"
               },
               "watermarks": {
                 "$ref": "#/definitions/CaptureWatermarks"
@@ -21598,6 +21709,40 @@
             ],
             "type": "string"
           },
+          "CaptureStorageStatus": {
+            "additionalProperties": false,
+            "properties": {
+              "availableBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "capacityBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "lowSpace": {
+                "type": "boolean"
+              },
+              "reserveBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "stopReason": {
+                "$ref": "#/definitions/CaptureStorageStop"
+              },
+              "volumeCount": {
+                "$ref": "#/definitions/U64"
+              }
+            },
+            "required": [
+              "volumeCount",
+              "capacityBytes",
+              "reserveBytes",
+              "lowSpace"
+            ],
+            "type": "object"
+          },
+          "CaptureStorageStop": {
+            "enum": ["record_limit", "capacity_limit", "disk_reserve"],
+            "type": "string"
+          },
           "CaptureSummary": {
             "additionalProperties": false,
             "properties": {
@@ -21618,6 +21763,9 @@
               },
               "state": {
                 "$ref": "#/definitions/CaptureState"
+              },
+              "storage": {
+                "$ref": "#/definitions/CaptureStorageStatus"
               },
               "watermarks": {
                 "$ref": "#/definitions/CaptureWatermarks"
@@ -30580,6 +30728,40 @@
             "required": ["captureRef", "summary"],
             "type": "object"
           },
+          "CaptureStorageStatus": {
+            "additionalProperties": false,
+            "properties": {
+              "availableBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "capacityBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "lowSpace": {
+                "type": "boolean"
+              },
+              "reserveBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "stopReason": {
+                "$ref": "#/definitions/CaptureStorageStop"
+              },
+              "volumeCount": {
+                "$ref": "#/definitions/U64"
+              }
+            },
+            "required": [
+              "volumeCount",
+              "capacityBytes",
+              "reserveBytes",
+              "lowSpace"
+            ],
+            "type": "object"
+          },
+          "CaptureStorageStop": {
+            "enum": ["record_limit", "capacity_limit", "disk_reserve"],
+            "type": "string"
+          },
           "CaptureSummary": {
             "additionalProperties": false,
             "properties": {
@@ -30600,6 +30782,9 @@
               },
               "state": {
                 "$ref": "#/definitions/CaptureState"
+              },
+              "storage": {
+                "$ref": "#/definitions/CaptureStorageStatus"
               },
               "watermarks": {
                 "$ref": "#/definitions/CaptureWatermarks"
@@ -40017,6 +40202,40 @@
             "required": ["captureRef", "summary"],
             "type": "object"
           },
+          "CaptureStorageStatus": {
+            "additionalProperties": false,
+            "properties": {
+              "availableBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "capacityBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "lowSpace": {
+                "type": "boolean"
+              },
+              "reserveBytes": {
+                "$ref": "#/definitions/U64"
+              },
+              "stopReason": {
+                "$ref": "#/definitions/CaptureStorageStop"
+              },
+              "volumeCount": {
+                "$ref": "#/definitions/U64"
+              }
+            },
+            "required": [
+              "volumeCount",
+              "capacityBytes",
+              "reserveBytes",
+              "lowSpace"
+            ],
+            "type": "object"
+          },
+          "CaptureStorageStop": {
+            "enum": ["record_limit", "capacity_limit", "disk_reserve"],
+            "type": "string"
+          },
           "CaptureSummary": {
             "additionalProperties": false,
             "properties": {
@@ -40037,6 +40256,9 @@
               },
               "state": {
                 "$ref": "#/definitions/CaptureState"
+              },
+              "storage": {
+                "$ref": "#/definitions/CaptureStorageStatus"
               },
               "watermarks": {
                 "$ref": "#/definitions/CaptureWatermarks"

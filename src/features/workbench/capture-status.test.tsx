@@ -13,14 +13,18 @@ import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import type { CaptureStatusResult } from "@serial-workbench/contracts";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
-import { CaptureStatus, LiveCaptureStatus } from "./capture-status";
+import {
+  CaptureStatus,
+  CaptureStorageAlerts,
+  LiveCaptureStatus,
+} from "./capture-status";
 import { operationFailureKey, WorkbenchNotice } from "./workbench-notice";
 import type {
   HostActionAvailability,
   HostActionCheckInput,
   HostContextValue,
 } from "@/providers/host-context";
-import { labels } from "./test-fixtures";
+import { labels, operation } from "./test-fixtures";
 
 vi.mock("sonner", () => ({ toast: { custom: vi.fn(), dismiss: vi.fn() } }));
 afterEach(() => {
@@ -113,6 +117,75 @@ it("shows readable distinct watermarks and waits for the actual final recording 
     ownerOperationId: "owner",
     summary: { captureId: "capture", watermarks: { verified: "170" } },
   });
+});
+
+it("warns once outside the status panel and displays the actual protection stop when opened", async () => {
+  useClock();
+  const captureRef = { ...status.captureRef, id: "low-storage" };
+  const recording: CaptureStatusResult = {
+    ...status,
+    captureRef,
+    summary: {
+      ...status.summary,
+      storage: {
+        volumeCount: "2",
+        capacityBytes: "10000000",
+        reserveBytes: "1000",
+        availableBytes: "4200",
+        lowSpace: true,
+      },
+    },
+  };
+  const read = vi.fn().mockResolvedValue(recording);
+  const ongoing = {
+    ...operation("capture-storage"),
+    actionId: "capture.start",
+    state: "running" as const,
+    result: { kind: "reference" as const, value: { resultRef: captureRef } },
+  };
+  const view = render(
+    <CaptureStorageAlerts
+      operations={[ongoing]}
+      read={read}
+      watchActions={allowControlActions}
+      labels={labels}
+    />,
+  );
+  await tick(0);
+  expect(view.container).toBeEmptyDOMElement();
+  expect(read).toHaveBeenCalledWith(captureRef, expect.any(AbortSignal));
+  expect(toast.custom).toHaveBeenCalledOnce();
+  await tick(3000);
+  expect(toast.custom).toHaveBeenCalledOnce();
+
+  read.mockResolvedValue({
+    ...recording,
+    summary: {
+      ...recording.summary,
+      state: "failed",
+      storage: { ...recording.summary.storage, stopReason: "disk_reserve" },
+    },
+  });
+  view.rerender(
+    <CaptureStatus
+      value={recording}
+      read={read}
+      watchActions={allowControlActions}
+      labels={labels}
+      disabled={false}
+    />,
+  );
+  expect(screen.getByText(labels.captureStorage.lowSpace)).toBeInTheDocument();
+  expect(screen.getByText("10.00 MB")).toBeInTheDocument();
+  expect(screen.getByText("4.20 KB")).toBeInTheDocument();
+  await tick(1000);
+  expect(
+    screen.queryByText(labels.captureStorage.lowSpace),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText(labels.captureStorage.stopReasons.disk_reserve),
+  ).toBeInTheDocument();
+  expect(toast.custom).toHaveBeenCalledOnce();
 });
 
 it("observes status and stop independently and rejects an old reference's permission callback", async () => {

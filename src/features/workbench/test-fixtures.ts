@@ -42,6 +42,19 @@ export const labels: WorkbenchLabels = {
   captureYes: "Yes",
   captureNo: "No",
   captureStatusDetails: "Recording details",
+  captureStorage: {
+    available: en["workbench.captureStorage.available"],
+    capacity: en["workbench.captureStorage.capacity"],
+    lowSpace: en["workbench.captureStorage.lowSpace"],
+    reserve: en["workbench.captureStorage.reserve"],
+    stopped: en["workbench.captureStorage.stopped"],
+    volumes: en["workbench.captureStorage.volumes"],
+    stopReasons: {
+      record_limit: en["workbench.captureStorage.reasonRecord"],
+      capacity_limit: en["workbench.captureStorage.reasonCapacity"],
+      disk_reserve: en["workbench.captureStorage.reasonReserve"],
+    },
+  },
   stopRequested: "Waiting for recording to stop",
   retry: "Retry",
   captureStates: {

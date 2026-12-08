@@ -3,12 +3,22 @@ import type { SendPreprocessError } from "./send-preprocess";
 import type {
   CaptureRedactionOmission,
   CaptureState,
+  CaptureStorageStop,
 } from "@serial-workbench/contracts";
 /** Supplied by the application dictionary; components never choose a locale. */
 export type WorkbenchLabels = {
   replayComparison?: (count: number) => string;
   replayArchiveRange: (first: string, last: string, total: string) => string;
   captureRedactionOmitted: Record<CaptureRedactionOmission, string>;
+  captureStorage: {
+    available: string;
+    capacity: string;
+    lowSpace: string;
+    reserve: string;
+    stopped: string;
+    volumes: string;
+    stopReasons: Record<CaptureStorageStop, string>;
+  };
   preprocess: {
     title: string;
     enabled: string;

@@ -183,14 +183,24 @@ impl Fixture {
         .unwrap()
     }
 
-    async fn failed(&self, reference: &ObjectRef, path: &std::path::Path, prefix: u64) {
+    async fn failed(
+        &self,
+        reference: &ObjectRef,
+        path: &std::path::Path,
+        prefix: u64,
+        reason: CaptureStorageStop,
+    ) {
         let error = tokio::time::timeout(Duration::from_secs(5), self.service.wait(reference))
             .await
             .unwrap()
             .unwrap_err();
         assert_eq!(error.code, "CAPTURE_IO_FAILED");
-        assert!(error.message.contains("capacity or disk reserve"));
+        assert_eq!(
+            serde_json::to_value(error.details.as_ref().unwrap()).unwrap()["stopReason"],
+            serde_json::json!(reason),
+        );
         let summary = self.service.status(reference, &self.h.actor).await.unwrap();
+        assert_eq!(summary.storage.as_ref().unwrap().stop_reason, Some(reason));
         assert_eq!(summary.state, CaptureState::Failed);
         assert_eq!(summary.watermarks.written, U64::from(prefix));
         assert!(summary.watermarks.verified <= summary.watermarks.synced);
@@ -203,6 +213,7 @@ impl Fixture {
         assert_eq!(scan.report.verified_prefix, U64::from(prefix));
         assert!(scan.report.recoverable);
         assert_eq!(scan.summary.state, CaptureState::Failed);
+        assert!(scan.summary.storage.is_none());
         assert_eq!(fingerprint(path).unwrap(), before);
         let bytes = fs::read(path.join("volume-000001.swbr")).unwrap();
         assert!(bytes.starts_with(b"SWBR04\n"));
@@ -251,7 +262,8 @@ async fn public_capacity_limits_are_per_capture_and_omission_preserves_service_d
         CaptureState::Failed,
         "public capacity must stop only the small capture after its verified first record"
     );
-    f.failed(&small, &path, 1).await;
+    f.failed(&small, &path, 1, CaptureStorageStop::CapacityLimit)
+        .await;
     for reference in [&large, &default] {
         assert_eq!(
             f.observed(reference, 2).await.state,
@@ -281,13 +293,72 @@ async fn public_reserve_stops_before_first_record_and_does_not_contaminate_other
         CaptureState::Failed,
         "public disk reserve must stop before writing the first record"
     );
-    f.failed(&reserved, &path, 0).await;
+    f.failed(&reserved, &path, 0, CaptureStorageStop::DiskReserve)
+        .await;
     assert_eq!(
         f.observed(&unreserved, 1).await.state,
         CaptureState::Recording
     );
     let complete = f.service.stop(&unreserved, &f.h.actor).await.unwrap();
     assert_eq!(complete.watermarks.verified, U64::from(1));
+    f.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn idle_capture_reports_available_space_and_warns_before_any_write() {
+    // A large trusted warning margin observes actual free space without consuming it.
+    let f = Fixture::new(CaptureLimits {
+        capacity_bytes: u64::MAX,
+        volume_bytes: u64::MAX,
+        reserve_bytes: 0,
+        ..CaptureLimits::default()
+    })
+    .await;
+    let (capture, _) = f.start("warning", None).await;
+    let storage = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let summary = f.service.status(&capture, &f.h.actor).await.unwrap();
+            assert_eq!(summary.state, CaptureState::Recording);
+            assert_eq!(summary.watermarks.written, U64::from(0));
+            let storage = summary.storage.unwrap();
+            if storage.available_bytes.is_some() {
+                break storage;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(storage.low_space);
+    assert_eq!(storage.reserve_bytes, U64::from(0));
+    assert_eq!(storage.volume_count, U64::from(1));
+    assert_eq!(storage.stop_reason, None);
+    assert_eq!(
+        f.service.stop(&capture, &f.h.actor).await.unwrap().state,
+        CaptureState::Complete,
+    );
+    f.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn rollover_reports_the_open_volume_and_record_limit_preserves_both_volumes() {
+    let f = Fixture::new(CaptureLimits {
+        volume_bytes: 25_000,
+        reserve_bytes: 0,
+        max_records: 2,
+        ..CaptureLimits::default()
+    })
+    .await;
+    let (capture, path) = f.start("rollover", None).await;
+    f.emit(1);
+    let first = f.observed(&capture, 1).await.storage.unwrap();
+    assert_eq!(first.volume_count, U64::from(1));
+    f.emit(2);
+    let second = f.observed(&capture, 2).await.storage.unwrap();
+    assert_eq!(second.volume_count, U64::from(2));
+    f.emit(3);
+    f.failed(&capture, &path, 2, CaptureStorageStop::RecordLimit)
+        .await;
     f.service.shutdown().await.unwrap();
 }
 
@@ -311,7 +382,8 @@ async fn omitted_limits_keep_trusted_injection_while_public_override_changes_onl
         "explicit public capacity must override the trusted capacity for this writer"
     );
     assert_eq!(f.observed(&trusted, 2).await.state, CaptureState::Failed);
-    f.failed(&trusted, &path, 1).await;
+    f.failed(&trusted, &path, 1, CaptureStorageStop::CapacityLimit)
+        .await;
     let complete = f.service.stop(&overridden, &f.h.actor).await.unwrap();
     assert_eq!(complete.watermarks.verified, U64::from(2));
     f.service.shutdown().await.unwrap();
