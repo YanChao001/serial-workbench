@@ -707,6 +707,22 @@ test("folds long receive messages until requested and shows only one bounded pag
 
   await summary.click();
   await expect(detail.locator("pre")).toHaveCount(0);
+  await terminal.getByRole("button", { name: "Record location" }).click();
+  const location = page.getByRole("dialog", { name: "Record location" });
+  await choose(page, "Locate by", "Event");
+  await location
+    .getByRole("textbox", { name: "Event", exact: true })
+    .fill(events[1]!.event.eventSeq);
+  await location.getByRole("button", { name: "Jump", exact: true }).click();
+  await expect(location.getByRole("status")).toContainText(
+    "Event " + events[1]!.event.eventSeq,
+  );
+  await page.keyboard.press("Escape");
+  await expect(detail.getByRole("status")).toContainText("2/2");
+  await expect(detail.getByRole("status")).toContainText(
+    String(offset + 65536n),
+  );
+  await expect(hex).toContainText("B8 AD 4C 4F 4E 47");
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),

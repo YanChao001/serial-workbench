@@ -44,7 +44,7 @@ it("keeps the selection and format available to retry a failed clipboard write",
   await user.click(screen.getByRole("button", { name: labels.copySelection }));
   const format = screen.getByRole("combobox", { name: labels.copyFormat });
   await user.click(format);
-  await user.click(screen.getByRole("option", { name: "HEX", exact: true }));
+  await user.click(screen.getByRole("option", { name: "HEX" }));
   const copy = screen.getByRole("button", { name: labels.copyButton });
   await user.click(copy);
   expect(screen.getByRole("status")).toHaveTextContent(labels.copyFailed);

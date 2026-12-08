@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import type { HistoryStreamItem } from "@/lib/receive-history";
+import {
+  ReceiveHistoryBuffer,
+  type HistoryStreamItem,
+} from "@/lib/receive-history";
+import { indexStreamSourceEvents } from "./stream-record-source";
 import { projectStreamItems } from "./stream-model";
 import {
   findStreamLocation,
@@ -106,6 +110,80 @@ it("copies an exact event reference and rejects duplicate event numbers across s
   ).toEqual({ kind: "invalid" });
   expect(findStreamLocation(numbers, "event", "18446744073709551616")).toEqual({
     kind: "invalid",
+  });
+});
+
+it("uses original event ranges for compacted receive records and keeps packet lookup after source metadata ages out", () => {
+  const history = new ReceiveHistoryBuffer(undefined, { preserveSource: true });
+  history.append([rx("7", aboveSafe), rx("8", aboveSafe + 1n)]);
+  const displayed = history.items();
+  expect(displayed).toHaveLength(1);
+  const rows = [{ itemIndex: 0, itemIndexes: [0] }];
+  const projected = projectStreamItems(displayed);
+  const index = (retainSources: boolean) =>
+    numberStreamRows(
+      rows,
+      projected,
+      displayed,
+      indexStreamSourceEvents(retainSources ? history.sourceItems() : []),
+    );
+  const retained = index(true);
+  expect(findStreamLocation(retained, "event", "7")).toMatchObject({
+    kind: "found",
+    row: { line: 1, packets: [1] },
+    event: { locator: expect.arrayContaining(["7", aboveSafe.toString()]) },
+  });
+  const second = retained.get(0)?.events[1];
+  if (!second) throw new Error("Missing second physical event");
+  expect(second.locator.slice(-2)).toEqual(["8", (aboveSafe + 1n).toString()]);
+  const reference = streamLocationReference(second.locator);
+  expect(findStreamLocation(retained, "reference", reference)).toMatchObject({
+    kind: "found",
+    event: second,
+  });
+  const expired = index(false);
+  expect(findStreamLocation(expired, "reference", reference)).toEqual({
+    kind: "unavailable",
+  });
+  expect(findStreamLocation(expired, "packet", "1")).toMatchObject({
+    kind: "found",
+    row: { line: 1 },
+    event: undefined,
+  });
+});
+
+it("retains the reference copied before a live transmit receipt replaces its intent", () => {
+  const history = new ReceiveHistoryBuffer(undefined, { preserveSource: true });
+  const rows = [{ itemIndex: 0, itemIndexes: [0] }];
+  const locate = () => {
+    const displayed = history.items();
+    return numberStreamRows(
+      rows,
+      projectStreamItems(displayed),
+      displayed,
+      indexStreamSourceEvents(history.sourceItems()),
+    );
+  };
+  history.append([txItem("tx_intent")]);
+  const intent = locate().get(0)?.events[0];
+  if (!intent) throw new Error("Missing live intent");
+  history.append([txItem("tx")]);
+  const settled = locate();
+  expect(history.items()).toHaveLength(1);
+  expect(
+    findStreamLocation(
+      settled,
+      "reference",
+      streamLocationReference(intent.locator),
+    ),
+  ).toMatchObject({
+    kind: "found",
+    row: { line: 1, packets: [1] },
+    event: intent,
+  });
+  expect(findStreamLocation(settled, "event", "2")).toMatchObject({
+    kind: "found",
+    row: { line: 1, packets: [1] },
   });
 });
 
