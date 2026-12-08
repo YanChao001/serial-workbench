@@ -2519,8 +2519,9 @@ export function StreamView({
                 event.preventDefault();
                 element.scrollTop =
                   event.key === "Home" ? 0 : element.scrollHeight;
-                rowWindow.sync(element);
+                if (rowWindow.enabled) rowWindow.sync(element);
               }
+              if (fixedPage) return;
               if (
                 ["ArrowUp", "PageUp", "Home"].includes(event.key) ||
                 (event.key === " " && event.shiftKey)
@@ -2579,6 +2580,7 @@ export function StreamView({
             onScroll={(event) => {
               const element = event.currentTarget;
               rowWindow.sync(element);
+              if (fixedPage) return;
               const upward =
                 scrollIntent.current !== null &&
                 scrollIntent.current.direction !== "down" &&
