@@ -1076,6 +1076,11 @@ impl Host {
         }
         let action = self.validate(actor, &query, ActionKind::Query).await?;
         if observe
+            && (action != BuiltinAction::ReplaySearch
+                || matches!(
+                    decode::<ReplaySearchParams>(&query.params)?.command,
+                    ReplaySearchCommand::Start { .. }
+                ))
             && !matches!(
                 action,
                 BuiltinAction::ActionCheck
@@ -1112,7 +1117,7 @@ impl Host {
             )
         {
             // 传输、投影和任务轮询不再观测自身；否则一次更新会放大为整份活动历史。
-            // 显式查询仍保留活动，但序列化/投影提交不能阻塞异步 I/O 调度线程。
+            // 发起回放搜索记为一次活动，续页与停止沿用同一次搜索。
             let host = self.clone();
             let observer = actor.clone();
             let observed = query.clone();
