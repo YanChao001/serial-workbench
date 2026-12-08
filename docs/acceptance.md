@@ -2729,7 +2729,7 @@ Windows x64 无头 Chromium 156.0.8078.4 用同一首批 16 KiB 固定帧做独�
 
 在 1240 × 760 工作台连续输入三批共 48 KiB 固定帧，并从发送区执行按键和鼠标点击。两版事件、原生选区和末行位置通过，最终截图 SHA-256 均为 `2019e219640e41c96d07a9525e9a41f7edc1ddf7a78c9ec29914a522621cf918`。反向复测三组的首段下一动画回调由基线 716.6–933.1 ms 提前到 149.9–183.2 ms，完整正文的下一回调则由 716.6–933.1 ms 延至 1,716.5–1,816.5 ms。按键操作往返在基线为 20.7–923.3 ms，在候选为 25.5–165.6 ms。点击操作往返分别为 5.4–24.8 和 6.6–78.7 ms。
 
-同一真实 Host 四通道按基线、候选、候选、基线交叉运行。动画回调 P95 均为 16.8 ms，最长间隔依次为 1,149.9、66.6、50.0 和 183.4 ms。四轮均完成四通道各 1,032,768 点、506 个事件、8,262,144 字节、末帧来源、独立读回及封存录制。候选的整批追赶延迟增加，已撤回产品改动。实验补丁和用例保留为 `.cache/receive-staged-candidate.patch` 和 `.cache/receive-staged-interaction.spec.ts`，全部对照与收据摘要汇总于 `.cache/receive-staged-comparison.json`，SHA-256 为 `c1a8375a34fd9bd8321482d1b496442ebbf091f49d2bf012f81f0558fb67e8a1`。接收正文长帧及完整 T06 继续验收。
+同一真实 Host 四通道按基线、候选、候选、基线交叉运行。动画回调 P95 均为 16.8 ms，最长间隔依次为 1,149.9、66.6、50.0 和 183.4 ms。四轮均完成四通道各 1,032,768 点、506 个事件、8,262,144 字节、末帧来源、独立读回及封存录制。候选的整批追赶延迟增加，已撤回产品改动。实验补丁和用例保留为 `.cache/receive-staged-candidate.patch` 和 `.cache/receive-staged-interaction.spec.ts`，全部对照与收据摘要汇总于 `.cache/receive-staged-comparison.json`，SHA-256 为 `c1a8375a34fd9bd8321482d1b496442ebbf091f49d2bf012f81f0558fb67e8a1`。接收正文长帧及完整 T06 继续验收。 [交付 PR #301](https://github.com/YanChao001/serial-workbench/pull/301)
 
 ### 长记录翻页（DISP-15、PERF-06）
 
