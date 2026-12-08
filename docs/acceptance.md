@@ -2648,3 +2648,11 @@ Windows x64 无头 Chromium 使用 `a72db32e` 的界面资源复现旧行为。�
 发送意图及最终回执共用同一显示行和包号。最终回执到达后，仍能使用之前复制的发送意图标识定位。按方向过滤后跳转至留存事件，恢复未过滤记录，清屏或来源元数据淘汰后提示原事件不可用。可查阅的留存行和包仍可按各自编号定位。
 
 宽窗英文与窄窗中文的只读归档夹具都验证了从已加载页面跳转、复制并粘贴完整定位号。原会话代次与事件号独立于回放会话和归档序号。66 项定向 Vitest、7 项无头 Chromium 回归、生产界面构建、类型及限定 lint 检查通过。旧版和候选日志分别为 `.cache/disp14-number-red-verified.log` 和 `.cache/disp14-location-browser.log`，SHA-256 为 `7e22b67fa36eec4819071661f9fe2d535bbf9fc14e6ef92b2c49691cf3e3c91a` 和 `bb17d0acdc3f9b6b2f1d7fe882f0d35e206ab9e07a83b241671810e9be3f36b0`。其余适用平台随阶段候选复验。 [交付 PR #283](https://github.com/YanChao001/serial-workbench/pull/283)
+
+### 终端字体与 HEX 对齐（DISP-16、TERM-14）
+
+Windows x64 无头 Chromium 从终端排版设置录入 20 px、175% 行高和比例字体。基线 `ddf4b506` 的两行对应列最大横向偏差为 26.15625 CSS px。初始 Canvas 判定把比例字体误判为等宽，候选 `3ac5da81` 改用实际浏览器文本布局校验可打印 ASCII 的字宽。回退场景和 1.5 倍显示缩放下的 24 px Courier New 场景，地址后的第一组 HEX、第二组 HEX 及 ASCII 栏偏差均为 0 CSS px，实测行距分别为 35 与 30 CSS px。行号、包号和事件号可见。实际鼠标跨行拖选后，两组均从同一字节偏移复制得到 `11 FF`。
+
+设置回归核对中英文入口、保存值和发送区实际字体。ANSI 的连字开启和关闭均通过单元格选择及复制。154 项定向 Vitest、14 项无头 Chromium 回归、生产界面构建、类型及限定 lint 通过。持续接收在 1、1.25、1.5、2 倍显示缩放下的分隔线、时间戳和末行位置漂移为 0 CSS px。
+
+正反对照日志在 `.cache/disp16-hex-baseline.log` 与 `.cache/disp16-hex-final-verified.log`。最终用例目录同时保存列坐标、复制结果及 `hex-typography.png`。比例字体回退和 Courier New 的 `hex-typography.json` SHA-256 分别为 `f37f2b299e4eb4d4f196357b0239d749cf46a97c94b5e436fe40bcdc5f2b6115` 和 `da77c10bf579d936caf664ada7546873de4485a493a1d97a48d977b59434ec2a`。其余平台与原生 WebView 字体渲染随阶段候选复验。
