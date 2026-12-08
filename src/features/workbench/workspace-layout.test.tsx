@@ -1457,9 +1457,7 @@ it.each(["9600", "19200"])(
       />,
     );
     expect(adapter.open).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open Virtual serial" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Open COM5" }));
     await waitFor(() => expect(adapter.open).toHaveBeenCalledOnce());
     if (baudRate === "9600")
       expect(adapter.open).toHaveBeenCalledWith(
@@ -1564,7 +1562,7 @@ it("targets the chosen serial device for controls while another session view sta
       )}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Open COM5" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
   const user = userEvent.setup();
   const controls = screen.getByRole("button", {
     name: "Control lines and receipts",
