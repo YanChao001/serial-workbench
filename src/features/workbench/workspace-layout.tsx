@@ -64,6 +64,8 @@ import {
   type WorkbenchDialogSize,
 } from "./workbench-dialog";
 import { WorkbenchConnection } from "./workbench-connection";
+import { connectionPresets, type ConnectionPreset } from "./connection-presets";
+import { useRecentConnections } from "./use-recent-connections";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
 import { useLanRecordingOperations } from "./use-lan-recording-operations";
 import { supportsSessionTemplates } from "./session-templates";
@@ -251,6 +253,7 @@ export type WorkbenchHost = Pick<
   trustedConnect?: HostContextValue["open"];
   invoke?: HostContextValue["invoke"];
   pickFile?: HostContextValue["pickFile"];
+  recentConnections?: HostContextValue["recentConnections"];
 };
 export type WorkbenchTool =
   | "workspace"
@@ -361,6 +364,7 @@ type StartupConnection = {
 
 export type WorkbenchToolContext = {
   trackCapture: CaptureTracker;
+  recentConnections: ReturnType<typeof useRecentConnections>;
   selectedViewId?: string;
   session?: SessionSnapshot;
   configuration: SerialConfiguration;
@@ -836,30 +840,50 @@ export function WorkspaceLayout({
     Record<string, WriteWaitMode>
   >({});
   const [deviceSelection, setDeviceChoice] = useState<{
-    workspace: string | undefined;
-    view: string | undefined;
+    owner: string;
     deviceId: string;
+    preset?: ConnectionPreset;
   }>();
+  const choiceScope = JSON.stringify([
+    nativeOwnershipKey,
+    workspaceKey,
+    selected,
+  ]);
+  const scopedChoice =
+    deviceSelection?.owner === choiceScope ? deviceSelection : undefined;
   const deviceChoice =
-    deviceSelection &&
-    deviceSelection.workspace === workspaceKey &&
-    deviceSelection?.view === selected &&
-    state.devices.some(
-      (device) => device.deviceId === deviceSelection?.deviceId,
-    )
-      ? deviceSelection.deviceId
+    scopedChoice &&
+    state.devices.some((device) => device.deviceId === scopedChoice.deviceId)
+      ? scopedChoice.deviceId
       : "";
   useEffect(() => {
     setDeviceChoice((choice) =>
       choice &&
-      (choice.workspace !== workspaceKey ||
-        choice.view !== selected ||
-        !state.devices.some((device) => device.deviceId === choice.deviceId))
+      (choice.owner !== choiceScope ||
+        (!choice.preset &&
+          !state.devices.some((device) => device.deviceId === choice.deviceId)))
         ? undefined
         : choice,
     );
-  }, [selected, workspaceKey, state.devices]);
+  }, [choiceScope, state.devices]);
   const [dialog, setDialog] = useState<WorkbenchPanel | null>(null);
+  const [deviceListOpen, setDeviceListOpen] = useState(false);
+  const recentConnections = useRecentConnections(
+    host,
+    nativeOwnershipKey,
+    deviceListOpen || dialog === "devices",
+  );
+  const hostId = host.connection?.attachment.hostId;
+  const presets = useMemo(
+    () =>
+      connectionPresets(
+        savedWorkspace,
+        recentConnections.value,
+        state.devices,
+        hostId,
+      ),
+    [savedWorkspace, recentConnections.value, state.devices, hostId],
+  );
   const [revealedOperationId, setRevealedOperationId] = useState<string>();
   const suiteSessions = useContext(TestSuiteSessionsContext);
   const [suiteDraft, setSuiteDraft] = useState<TestSuiteWorkspace["draft"]>({
@@ -1806,7 +1830,7 @@ export function WorkspaceLayout({
         mode,
       );
   }
-  function bindingForDevice(id: string) {
+  function bindingForDevice(id: string, choice = deviceChoice) {
     const device = state.devices.find((value) => value.deviceId === id);
     const matchedView = resolveViewDevice(
       selectedBinding,
@@ -1820,7 +1844,7 @@ export function WorkspaceLayout({
           binding.deviceId === id && binding.hostId === device?.hostId,
       ) ?? [];
     return (
-      ((deviceChoice === id || matchedView?.deviceId === id) &&
+      ((choice === id || matchedView?.deviceId === id) &&
       (session?.state !== "open" || session.deviceId === id)
         ? selectedBinding
         : undefined) ??
@@ -1830,19 +1854,24 @@ export function WorkspaceLayout({
       bindings[0]
     );
   }
-  function configurationDraftKeyFor(id: string) {
-    const binding = bindingForDevice(id);
+  function configurationDraftKeyFor(id: string, preset = presetFor(id)) {
+    const binding = bindingForDevice(id, preset ? id : deviceChoice);
     return JSON.stringify([
       workspaceKey,
       configurationKeyFor(id),
       binding?.bindingId,
       binding && CONFIG_FIELDS.map((field) => binding.configuration[field]),
+      ...(preset ? [preset.key] : []),
     ]);
+  }
+  function presetFor(id: string) {
+    return deviceChoice === id ? scopedChoice?.preset : undefined;
   }
   function requestedConfiguration(id: string): SerialConfiguration {
     const binding = bindingForDevice(id);
     return (
       connectionConfigurations[configurationDraftKeyFor(id)] ??
+      presetFor(id)?.configuration ??
       binding?.configuration ??
       connectionDefaults?.[configurationKeyFor(id)] ??
       state.sessions.find((value) => value.deviceId === id)?.configuration ??
@@ -2058,13 +2087,14 @@ export function WorkspaceLayout({
     state.devicesStale,
     selectedTab?.view?.name,
   );
-  const deviceId =
-    deviceChoice ||
-    state.devices.find((device) => device.deviceId === session?.deviceId)
-      ?.deviceId ||
-    (viewDevice
-      ? (boundDevice?.deviceId ?? "")
-      : (state.devices[0]?.deviceId ?? ""));
+  const deviceId = scopedChoice?.preset
+    ? deviceChoice
+    : deviceChoice ||
+      state.devices.find((device) => device.deviceId === session?.deviceId)
+        ?.deviceId ||
+      (viewDevice
+        ? (boundDevice?.deviceId ?? "")
+        : (state.devices[0]?.deviceId ?? ""));
   const device = state.devices.find((value) => value.deviceId === deviceId);
   const closeFeedbackScope = JSON.stringify([
     nativeOwnershipKey,
@@ -2814,11 +2844,26 @@ export function WorkspaceLayout({
         }
         devices={state.devices}
         deviceId={deviceId}
+        deviceListOpen={deviceListOpen}
+        onDeviceListOpenChange={setDeviceListOpen}
+        presets={presets}
+        activePreset={presetFor(deviceId)?.key}
+        presetUnavailable={(preset) =>
+          state.devicesStale ||
+          state.sessions.some(
+            (session) =>
+              session.deviceId === preset.device.deviceId &&
+              session.state === "open",
+          )
+        }
         unmatchedDeviceName={
-          !deviceId && viewDevice
-            ? (selectedTab?.source?.device.systemName ??
-              selectedTab?.view?.name ??
-              labels.devices)
+          !deviceId
+            ? (scopedChoice?.preset?.device.systemName ??
+              (viewDevice
+                ? (selectedTab?.source?.device.systemName ??
+                  selectedTab?.view?.name ??
+                  labels.devices)
+                : undefined))
             : undefined
         }
         device={device}
@@ -2939,13 +2984,22 @@ export function WorkspaceLayout({
         canReplayTransmit={!disabled && canReplayTransmit}
         canConnectionSequence={canConnectionSequence}
         toolsAvailable={draftsReady && !!renderTool}
-        onDeviceChange={(id) => {
+        onDeviceChange={(id, preset) => {
           focusRevision.current++;
           setFollowing(false);
+          if (preset) {
+            const key = configurationDraftKeyFor(id, preset);
+            setConnectionConfigurations((current) => {
+              if (!(key in current)) return current;
+              const next = { ...current };
+              delete next[key];
+              return next;
+            });
+          }
           setDeviceChoice({
-            workspace: workspaceKey,
-            view: selected,
+            owner: choiceScope,
             deviceId: id,
+            preset,
           });
         }}
         onTool={showDialog}
@@ -3705,6 +3759,7 @@ export function WorkspaceLayout({
               ].includes(dialog) &&
               renderTool?.(dialog as WorkbenchTool, {
                 trackCapture,
+                recentConnections,
                 selectedViewId: isCapture ? undefined : selectedTab?.id,
                 session: isCapture
                   ? undefined

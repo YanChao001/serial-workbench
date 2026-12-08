@@ -54,6 +54,20 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 同目录的 `actual-ack-final/receipt.json` 与 `actual-regular-ready/receipt.json` 分别来自集成测试同轮 Host 和常规构建，两份收据字节相同，SHA-256 为 `c05be90057163d0bfaca2c2a598419a6b1b38bbbbe79237f739d7f64080a8de6`。`host-tests.log` 为 `5be1786ef84baa01c7be54d31a0b3c7669fd6279f2e617616d03485977f52955`，`unit-ack.log` 为 `3f1eccad8f22d7512966b69803b08fc1f1221059f41cdc0c94bf906f53dc57d1`，`browser-ack.log` 为 `de4d02d1e6bbfe9b8f6f2e9f5f25d1af95752e27f83494ec9c244456d9f37262`。实机 Web 入口 `web-ack/index.html` 为 `2fb35b92793e6fec1bba0acb07b2fd26e95f7d659aadceb1362a147452c92a26`，集成测试同轮 Host 为 `f5f54b0b9cd70df46ad045a2d736f1869bc125a97e3875dd9ab80fe8d00976f0`，常规 Host 为 `7c8429dea2ca5cbca5d34f2b116aa230b8c9ea13ab6d44f5f7ca02c00295eec6`。
 
+## 收藏与最近连接（CONN-04）
+
+通过连接栏展开端口，核对当前工作区的「已保存」及当前 Host 的「最近连接」排在普通端口前。同端口用两个不同参数预设，分别选择保存项、最近项和普通端口。比较宽窗、窄窗中触发器和选择器边界。选择预设仅更新当前端口和参数，工作区修订及打开请求保持原样。显式打开后对照完整线路配置。刷新页面或重启 Host 后复读工作区收藏和最近连接。
+
+在另一只适配器占用同名端口、目录失效、设备移除、会话已打开和 Host 切换的条件下重复选择。历史只有端口名时不用于匹配另一只设备。失效收藏通过「设备 → 已保存」核对身份后重绑定。旧历史缺少端口名仍可读取。 [Host 保存测试](../crates/host/tests/device_identity.rs) · [浏览器验收](../e2e/browser/workspace-workflow.spec.ts)
+
+2026-12-09 Windows x64 的 45 项 Rust 和 331 项组件测试通过。隔离真实 Host 使用虚拟回环完成打开、保存收藏、进程停止和重新配对。1,240 px 窗口保存 19,200 波特的收藏，重启后在 420 px 窗口同时显示该收藏及 9,600 波特的历史。选择历史后，显式打开按原参数提交一次，预选期间没有打开请求，工作区修订保持为 2。实际串口换口、剩余适用平台和正式发行待验。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/321)
+
+界面候选 `501a67c6` 的 42 项 Chromium 用例通过。1,050 px 英文暗色和 420 px 中文浅色中，端口选择器和工具栏保持原位置，收藏项和最近项各自恢复所有线路配置。扩展回归在主线复现模板两组参数错行和插件草稿断言未跟上 Native 窗口标记的问题。候选恢复宽窗参数并排对照和窄窗纵向阅读，同时验证插件打开前后 Native 草稿标记由有到无。
+
+本机证据位于 `.cache/conn-04-presets-20261209-0417/`。`host-tests.log` 的 SHA-256 为 `2b915571c6396fcb6254c038950a296f15ca549f82ea6287838a637bc2e80f9b`，`unit.log` 为 `10af97207bcf5422397da8bf5c7acd529b45ec249e7423ebb1161855263c4ebb`，`preset-model-final.log` 为 `3a74a09d6840eb85b85c135b02cd2d2a72a77ee15e32816b35cd3498f00ba48d`。`actual-distinct-params/receipt.json` 为 `8e8a3f337e41cd688b2d5979977513e8538cb50d77b5846a4d0234dce2aec17d`，其 Web 入口 `web-delivery/index.html` 为 `069136406f3f5f8f5db18b58b75a7b93cba12ff2243c6a8567b13b66cf9b798e`。
+
+`browser-baseline.log` 的 SHA-256 为 `afd6d3e566982f1b7fd8bc4acbee62e602a3c548f7249c5a064818157d399758`，`browser-delivery.log` 为 `7db81ee8135b7d696b5cb0ff50af79333d9e38db7f00f5dd0968bd60e87d451c`。
+
 ## 原生桌面
 
 按[桌面边界](./testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。签名参考包、接管与双 Host 由本文各专项参数选择。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../e2e/run.mjs)

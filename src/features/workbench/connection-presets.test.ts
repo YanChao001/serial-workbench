@@ -1,0 +1,76 @@
+import { expect, test } from "vitest";
+import { defaults, type DeviceDescriptor } from "@serial-workbench/contracts";
+import { connectionPresets, resolveRecentDevice } from "./connection-presets";
+import { session } from "./test-fixtures";
+
+const port = {
+  deviceId: "current",
+  hostId: "local",
+  systemName: "COM7",
+  capabilities: session().capabilities,
+  fingerprint: {
+    transport: "serial",
+    evidence: "topology",
+    vid: 6790,
+    pid: 29987,
+    topologyPath: "usb-root/2",
+  },
+} satisfies DeviceDescriptor;
+const entry = {
+  deviceId: "previous",
+  portName: port.systemName,
+  fingerprint: port.fingerprint,
+  configuration: defaults.serialConfiguration,
+  openedAt: "2026-11-10T06:15:00Z",
+};
+
+test("a recent connection survives a directory rebuild using the original location, without using a same-named replacement", () => {
+  expect(resolveRecentDevice(entry, "local", [port])).toEqual(port);
+  expect(
+    resolveRecentDevice(
+      {
+        ...entry,
+        fingerprint: { transport: "serial", evidence: "unreliable" },
+      },
+      "local",
+      [port],
+    ),
+  ).toBeUndefined();
+  expect(
+    resolveRecentDevice(entry, "local", [
+      {
+        ...port,
+        fingerprint: { ...port.fingerprint, topologyPath: "usb-root/3" },
+      },
+    ]),
+  ).toBeUndefined();
+  expect(resolveRecentDevice(entry, "remote", [port])).toBeUndefined();
+  expect(
+    resolveRecentDevice({ ...entry, deviceId: port.deviceId }, "local", [
+      {
+        ...port,
+        fingerprint: { transport: "virtual", evidence: "unreliable" },
+      },
+    ]),
+  ).toBeUndefined();
+});
+
+test("the latest historical configuration wins when two records resolve to the same current port", () => {
+  const latest = { ...entry, deviceId: port.deviceId, portName: undefined };
+  const older = {
+    ...entry,
+    configuration: { ...entry.configuration, baudRate: "57600" },
+  };
+  const presets = connectionPresets(
+    undefined,
+    { revision: "1", entries: [latest, older] },
+    [port],
+    "local",
+  );
+  expect(presets.history).toEqual([
+    expect.objectContaining({
+      device: port,
+      configuration: latest.configuration,
+    }),
+  ]);
+});

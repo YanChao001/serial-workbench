@@ -28471,6 +28471,9 @@
             },
             "openedAt": {
               "$ref": "#/definitions/Timestamp"
+            },
+            "portName": {
+              "type": "string"
             }
           },
           "required": ["deviceId", "fingerprint", "configuration", "openedAt"],
@@ -57813,6 +57816,9 @@
             },
             "openedAt": {
               "$ref": "#/definitions/Timestamp"
+            },
+            "portName": {
+              "type": "string"
             }
           },
           "required": ["deviceId", "fingerprint", "configuration", "openedAt"],
@@ -63114,6 +63120,9 @@
             },
             "openedAt": {
               "$ref": "#/definitions/Timestamp"
+            },
+            "portName": {
+              "type": "string"
             }
           },
           "required": ["deviceId", "fingerprint", "configuration", "openedAt"],
@@ -73600,6 +73609,9 @@
             },
             "openedAt": {
               "$ref": "#/definitions/Timestamp"
+            },
+            "portName": {
+              "type": "string"
             }
           },
           "required": ["deviceId", "fingerprint", "configuration", "openedAt"],
@@ -85194,6 +85206,9 @@
             },
             "openedAt": {
               "$ref": "#/definitions/Timestamp"
+            },
+            "portName": {
+              "type": "string"
             }
           },
           "required": ["deviceId", "fingerprint", "configuration", "openedAt"],
@@ -103712,6 +103727,9 @@
             },
             "openedAt": {
               "$ref": "#/definitions/Timestamp"
+            },
+            "portName": {
+              "type": "string"
             }
           },
           "required": ["deviceId", "fingerprint", "configuration", "openedAt"],

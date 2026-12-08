@@ -18,7 +18,6 @@ import {
 import type {
   CaptureRedactionPreviewParams,
   Operation,
-  RecentList,
   WorkspaceDocument,
   WorkspaceDocumentResult,
   Target,
@@ -31,7 +30,7 @@ import { useI18n } from "@/providers/i18n";
 import { isWorkspaceConfiguration } from "./workspace-import";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { isRecord } from "@/lib/settings-model";
-import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
+import { nativeErrorText } from "@/lib/native-error";
 import { stateScopeKey } from "@/lib/host-scope";
 import { SerialConfigurationFields } from "./serial-configuration-fields";
 import { validSerialConfiguration } from "./serial-configuration";
@@ -165,12 +164,13 @@ export function WorkbenchTools({
     automatic: t("workbench.tools.writeWaitAutomatic"),
     fixed: t("workbench.tools.writeWaitFixed"),
   };
-  const [recent, setRecent] = useState<RecentList>();
-  const recentReader = useRef(host.recentConnections);
-  recentReader.current = host.recentConnections;
-  const [recentLoading, setRecentLoading] = useState(false);
-  const [recentError, setRecentError] = useState<string>();
-  const [recentReload, setRecentReload] = useState(0);
+  const {
+    value: recent,
+    loading: recentLoading,
+    error: recentError,
+    attempt: recentReload,
+    retry: retryRecent,
+  } = context.recentConnections;
   const [busy, setBusy] = useState(false);
   const [sequenceDraft, setSequenceDraft] = useState<CommandSequenceDraft>({
     definition:
@@ -254,30 +254,6 @@ export function WorkbenchTools({
     if (!sameWorkspace(current, draft ?? base.document.value))
       onChange(current);
   }, [tool, base, documentKey, context, draft, onChange]);
-  useEffect(() => {
-    setRecent(undefined);
-  }, [attachmentKey]);
-  useEffect(() => {
-    if (tool !== "devices" || !ready) return;
-    const controller = new AbortController();
-    setRecentLoading(true);
-    setRecentError(undefined);
-    void recentReader
-      .current(controller.signal)
-      .then(
-        (value) => {
-          if (!controller.signal.aborted) setRecent(value);
-        },
-        (reason) => {
-          if (!controller.signal.aborted)
-            setRecentError(nativeErrorCode(reason) ?? "HOST_UNAVAILABLE");
-        },
-      )
-      .finally(() => {
-        if (!controller.signal.aborted) setRecentLoading(false);
-      });
-    return () => controller.abort();
-  }, [attachmentKey, tool, ready, recentReload]);
   const requireAllowed = async (
     input: HostInvocation,
     signal?: AbortSignal,
@@ -527,6 +503,8 @@ export function WorkbenchTools({
         </WorkbenchNotice>
         <DeviceLibrary
           devices={host.state.devices}
+          hostId={host.connection?.attachment.hostId}
+          devicesStale={host.state.devicesStale}
           workspace={base}
           recent={recent}
           labels={labels.devices}
@@ -538,7 +516,7 @@ export function WorkbenchTools({
           onAcknowledged={onAcknowledged}
           recentLoading={recentLoading}
           recentError={recentError}
-          onRetryRecent={() => setRecentReload((value) => value + 1)}
+          onRetryRecent={retryRecent}
         />
       </>
     );

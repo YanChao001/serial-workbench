@@ -10,6 +10,7 @@ import type {
   LanAccessResult,
   LanRoute,
   QueryResult,
+  RecentList,
   RpcRequest,
   SharedSettings,
   WorkspaceDocument,
@@ -322,6 +323,7 @@ export async function seedWorkbenchFixture(
     openedConfiguration,
     openedCapabilities,
     connectionDefaults,
+    recentConnections,
     device,
     secondDevice,
     watchDeviceDirectory = false,
@@ -381,6 +383,7 @@ export async function seedWorkbenchFixture(
     openedConfiguration?: SessionSnapshot["configuration"];
     openedCapabilities?: SessionSnapshot["capabilities"];
     connectionDefaults?: ClientWindowState["connectionDefaults"];
+    recentConnections?: RecentList;
     device?: DeviceDescriptor;
     secondDevice?: DeviceDescriptor;
     watchDeviceDirectory?: boolean;
@@ -674,12 +677,12 @@ export async function seedWorkbenchFixture(
           device ?? fixtureDevice,
           ...(secondDevice ? [secondDevice] : []),
         ],
-        stale: false,
+        stale: false as boolean,
       },
     },
     "recent.list": {
       kind: "recent",
-      value: {
+      value: recentConnections ?? {
         revision: "1",
         entries: [
           {

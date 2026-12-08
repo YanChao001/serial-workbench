@@ -29,6 +29,8 @@ import { WorkbenchIconButton } from "./workbench-icon-button";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { nativeErrorCode } from "@/lib/native-error";
 import { sameJsonValue } from "./workspace-model";
+import { resolveRecentDevice } from "./connection-presets";
+import { formatSerialLine } from "./serial-configuration";
 
 export type DeviceLibraryLabels = Record<
   | "deviceLibrary"
@@ -75,6 +77,8 @@ export type DeviceLibraryProps = {
   devices: readonly DeviceDescriptor[];
   workspace?: WorkspaceDocumentResult;
   recent?: RecentList;
+  hostId?: string;
+  devicesStale?: boolean;
   labels: DeviceLibraryLabels;
   disabled?: boolean;
   onSaveFavorites?: (
@@ -110,6 +114,8 @@ function LibraryContent({
   devices,
   workspace,
   recent,
+  hostId,
+  devicesStale,
   labels,
   disabled = false,
   onSaveFavorites,
@@ -419,9 +425,12 @@ function LibraryContent({
                   <li key={`${entry.deviceId}:${entry.openedAt}:${index}`}>
                     <div className="workbench-toolbar">
                       <span>
-                        {devices.find(
-                          (device) => device.deviceId === entry.deviceId,
-                        )?.systemName ?? `${labels.offlineDevice} ${index + 1}`}
+                        {(hostId && !devicesStale
+                          ? resolveRecentDevice(entry, hostId, devices)
+                              ?.systemName
+                          : undefined) ??
+                          entry.portName ??
+                          `${labels.offlineDevice} ${index + 1}`}
                       </span>
                       <span className="workbench-toolbar-spacer" />
                       <DeviceIdentity
@@ -438,22 +447,7 @@ function LibraryContent({
                       })}
                     </time>
                     <p aria-label={labels.configuration} className="text-xs">
-                      {entry.configuration.baudRate} /{" "}
-                      {entry.configuration.dataBits}
-                      {
-                        {
-                          none: "N",
-                          even: "E",
-                          odd: "O",
-                          mark: "M",
-                          space: "S",
-                        }[entry.configuration.parity]
-                      }
-                      {
-                        { one: "1", onePointFive: "1.5", two: "2" }[
-                          entry.configuration.stopBits
-                        ]
-                      }
+                      {formatSerialLine(entry.configuration)}
                     </p>
                   </li>
                 ))}

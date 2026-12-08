@@ -2345,6 +2345,29 @@
   flex: 1;
   min-width: 0;
 }
+.workbench-port-menu {
+  inline-size: min(17rem, var(--listbox-max-width));
+}
+.workbench-preset-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.workbench-preset-option > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workbench-preset-option > span:last-child {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
 .workbench-stream-search .workbench-choice {
   display: flex;
   flex-direction: row;

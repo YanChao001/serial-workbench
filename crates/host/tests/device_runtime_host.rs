@@ -294,6 +294,7 @@ async fn host_directory_refresh_publishes_real_provider_snapshot_and_open_record
     };
     assert_eq!(recent.entries.len(), 1);
     assert_eq!(recent.entries[0].device_id, target.id);
+    assert_eq!(recent.entries[0].port_name.as_deref(), Some("COM42"));
     let query = f.query(
         &f.host(),
         "state.snapshot",

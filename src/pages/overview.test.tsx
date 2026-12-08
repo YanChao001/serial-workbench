@@ -2690,6 +2690,13 @@ it("keeps the same capture observation when its active session parent renders ag
     target,
     configuration: current.configuration,
     configurationKey: "session:1",
+    recentConnections: {
+      value: undefined,
+      error: undefined,
+      loading: false,
+      attempt: 0,
+      retry: vi.fn(),
+    },
     writeWaitMode: "automatic" as const,
     onWriteWaitModeChange: vi.fn(),
     onConfigurationChange: vi.fn(),

@@ -53,7 +53,10 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -65,6 +68,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { WorkbenchLabels } from "./labels";
 import { formatSerialLine } from "./serial-configuration";
+import type { ConnectionPreset, connectionPresets } from "./connection-presets";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
 export function WorkbenchConnection({
   recovery,
@@ -74,6 +78,11 @@ export function WorkbenchConnection({
   workspaceName,
   devices,
   deviceId,
+  deviceListOpen,
+  onDeviceListOpenChange,
+  presets,
+  activePreset,
+  presetUnavailable,
   unmatchedDeviceName,
   device,
   session,
@@ -114,6 +123,11 @@ export function WorkbenchConnection({
   workspaceName: string;
   devices: readonly DeviceDescriptor[];
   deviceId: string;
+  deviceListOpen: boolean;
+  onDeviceListOpenChange: (open: boolean) => void;
+  presets: ReturnType<typeof connectionPresets>;
+  activePreset?: string;
+  presetUnavailable: (preset: ConnectionPreset) => boolean;
   unmatchedDeviceName?: string;
   device?: DeviceDescriptor;
   session?: SessionSnapshot;
@@ -134,7 +148,7 @@ export function WorkbenchConnection({
   canReplayTransmit?: boolean;
   canConnectionSequence?: boolean;
   toolsAvailable: boolean;
-  onDeviceChange: (id: string) => void;
+  onDeviceChange: (id: string, preset?: ConnectionPreset) => void;
   onTool: (
     tool: WorkbenchTool | "tasks" | "metrics" | "logs" | "sendHistory",
     returnPoint?: HTMLElement | null,
@@ -168,7 +182,10 @@ export function WorkbenchConnection({
       ? t("rfc2217Connection.title")
       : device?.systemName;
   }
-  const [deviceListOpen, setDeviceListOpen] = useState(false);
+  const groups = [
+    { label: t("workbench.tools.favorites"), entries: presets.favorites },
+    { label: t("workbench.tools.recentConnections"), entries: presets.history },
+  ];
   const header = useRef<HTMLElement | null>(null);
   const primaryTools = useRef<HTMLDivElement | null>(null);
   const [commonOverflow, setCommonOverflow] = useState(true);
@@ -187,8 +204,8 @@ export function WorkbenchConnection({
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    if (disabled) setDeviceListOpen(false);
-  }, [disabled]);
+    if (disabled) onDeviceListOpenChange(false);
+  }, [disabled, onDeviceListOpenChange]);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const menuOpensDialog = useRef(false);
   function selectToolFromMenu(tool: Parameters<typeof onTool>[0]) {
@@ -238,10 +255,20 @@ export function WorkbenchConnection({
         <>
           <Select
             open={deviceListOpen && !disabled}
-            value={deviceId || (unmatchedDeviceName ? unmatchedSelection : "")}
-            onValueChange={onDeviceChange}
+            value={
+              activePreset ??
+              (deviceId || (unmatchedDeviceName ? unmatchedSelection : ""))
+            }
+            onValueChange={(value) => {
+              const preset = groups
+                .flatMap((group) => group.entries)
+                .find((item) => item.key === value);
+              if (!preset) onDeviceChange(value);
+              else if (!presetUnavailable(preset))
+                onDeviceChange(preset.device.deviceId, preset);
+            }}
             onOpenChange={(open) => {
-              setDeviceListOpen(open);
+              onDeviceListOpenChange(open);
               if (open) onRefresh();
             }}
             disabled={disabled}
@@ -274,6 +301,7 @@ export function WorkbenchConnection({
             </SelectTrigger>
             <SelectContent
               position="popper"
+              className="workbench-port-menu"
               onCloseAutoFocus={(event) => {
                 if (disabled && onUnavailableFocus) {
                   event.preventDefault();
@@ -281,6 +309,40 @@ export function WorkbenchConnection({
                 }
               }}
             >
+              {groups.map(
+                ({ label, entries }) =>
+                  entries.length > 0 && (
+                    <SelectGroup key={label}>
+                      <SelectLabel>{label}</SelectLabel>
+                      {entries.map((preset) => {
+                        const port = deviceName(preset.device);
+                        const name =
+                          preset.name && preset.name !== port
+                            ? `${preset.name} · ${port}`
+                            : port;
+                        return (
+                          <SelectItem
+                            className="workbench-port-option"
+                            key={preset.key}
+                            value={preset.key}
+                            disabled={presetUnavailable(preset)}
+                          >
+                            <span
+                              className="workbench-preset-option"
+                              title={name}
+                            >
+                              <span>{name}</span>
+                              <span>
+                                {formatSerialLine(preset.configuration)}
+                              </span>
+                            </span>
+                          </SelectItem>
+                        );
+                      })}
+                      <SelectSeparator />
+                    </SelectGroup>
+                  ),
+              )}
               {unmatchedDeviceName && (
                 <SelectItem value={unmatchedSelection} disabled>
                   {unmatchedDeviceName} · {labels.bindingUnmatched}

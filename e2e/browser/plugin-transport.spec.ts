@@ -89,16 +89,12 @@ test("successful plugin connection clears its parameter draft from window work",
   await dialog
     .getByRole("textbox", { name: device.systemName })
     .fill('{"port": 43210}');
-  const workNames = () =>
-    page.evaluate(() => window.workbenchFixture.windowWorkNames);
-  await expect
-    .poll(workNames)
-    .toContain(en["workbench.pluginTransportParameters"]);
+  const hasWindowWork = () =>
+    page.evaluate(() => window.workbenchFixture.windowWorkNames.length > 0);
+  await expect.poll(hasWindowWork).toBe(true);
   await dialog.getByRole("button", { name: en["workbench.open"] }).click();
   await expect(dialog).toBeHidden();
-  await expect
-    .poll(workNames)
-    .not.toContain(en["workbench.pluginTransportParameters"]);
+  await expect.poll(hasWindowWork).toBe(false);
 });
 
 const builtinTcp = {
