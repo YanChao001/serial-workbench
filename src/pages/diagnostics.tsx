@@ -1,7 +1,19 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { CopyIcon, DownloadIcon, RefreshCwIcon } from "lucide-react";
+import {
+  CopyIcon,
+  DownloadIcon,
+  FileTextIcon,
+  RefreshCwIcon,
+} from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { NativePage, ResourceError } from "@/components/native-page";
 
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -66,7 +78,7 @@ export function DiagnosticsContent() {
     }
   }
   return (
-    <>
+    <Dialog>
       <section
         id="diagnostics-recovery"
         ref={recovery}
@@ -113,20 +125,30 @@ export function DiagnosticsContent() {
               <DownloadIcon />
               {t("diagnostics.save")}
             </Button>
-            {data && (
+            <DialogTrigger asChild>
               <Button
                 size="sm"
-                className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal"
                 variant="outline"
-                aria-disabled={loading || sharing}
-                onClick={() => {
-                  if (!loading && !running.current) void reload();
-                }}
+                disabled={!preview}
               >
-                <RefreshCwIcon />
-                {t("diagnostics.refresh")}
+                <FileTextIcon />
+                {t("diagnostics.details")}
               </Button>
-            )}
+            </DialogTrigger>
+            <Button
+              size="sm"
+              className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              variant="outline"
+              disabled={!data}
+              aria-disabled={loading || sharing}
+              onClick={() => {
+                if (!loading && !running.current) void reload();
+              }}
+            >
+              <RefreshCwIcon />
+              {t("diagnostics.refresh")}
+            </Button>
           </div>
         </CardHeader>
         <CardContent className="grid min-w-0 gap-3">
@@ -148,24 +170,26 @@ export function DiagnosticsContent() {
               <p>{nativeErrorText(error, t)}</p>
             </div>
           ) : null}
-          {preview && (
-            <details className="min-w-0">
-              <summary className="min-h-8 cursor-pointer rounded-sm py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                {t("diagnostics.details")}
-              </summary>
-              <CodeBlock
-                data-testid="diagnostics-report"
-                role="region"
-                aria-label={t("diagnostics.details")}
-                className="mt-2 max-h-[min(24rem,45dvh)] min-w-0 whitespace-pre-wrap wrap-anywhere"
-                code={preview}
-                language="json"
-              />
-            </details>
-          )}
         </CardContent>
       </Card>
-    </>
+      {preview && (
+        <DialogContent
+          className="app-scroll-dialog sm:max-w-3xl"
+          aria-describedby={undefined}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("diagnostics.details")}</DialogTitle>
+          </DialogHeader>
+          <CodeBlock
+            data-testid="diagnostics-report"
+            className="app-scroll-dialog-body whitespace-pre-wrap wrap-anywhere"
+            aria-label={t("diagnostics.details")}
+            code={preview}
+            language="json"
+          />
+        </DialogContent>
+      )}
+    </Dialog>
   );
 }
 

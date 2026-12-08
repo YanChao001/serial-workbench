@@ -657,7 +657,7 @@ for (const theme of ["light", "dark"] as const)
     await scan(page, '[role="dialog"]', info);
   });
 
-test("capture limits send exact MiB bytes and replacement fingerprint remains read-only", async ({
+test("capture limits send exact MiB bytes and replacement requires confirmation", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 880, height: 600 });
@@ -765,15 +765,12 @@ test("capture limits send exact MiB bytes and replacement fingerprint remains re
       generation: "1",
       captureNameHint: null,
     });
-  const fingerprint = start.getByRole("textbox", {
-    name: "Expected SHA-256 fingerprint",
-    exact: true,
-  });
-  await expect(fingerprint).toHaveValue("c".repeat(64));
-  await expect(fingerprint).not.toBeEditable();
-  await expect(start.getByLabel("Target revision", { exact: true })).toHaveText(
-    "3",
-  );
+  await expect(
+    start.getByRole("checkbox", {
+      name: en["workbench.tools.confirmReplacement"],
+    }),
+  ).toBeEnabled();
+  await expect(start.getByText("c".repeat(64), { exact: true })).toHaveCount(0);
   await dialog
     .getByRole("tab", { name: en["workbench.tools.playback"] })
     .click();
@@ -811,15 +808,13 @@ test("capture limits send exact MiB bytes and replacement fingerprint remains re
     ),
   ).toEqual([]);
   await dialog.getByRole("tab", { name: "Recording", exact: true }).click();
-  await expect(fingerprint).toHaveValue("c".repeat(64));
-  await expect(fingerprint).not.toBeEditable();
   await start
     .getByRole("checkbox", { name: "Confirm replacement", exact: true })
     .check();
   await expect(begin).toBeEnabled();
   await start.scrollIntoViewIfNeeded();
   await page.screenshot({
-    path: info.outputPath("capture-mib-fingerprint.png"),
+    path: info.outputPath("capture-mib-replacement.png"),
   });
   await scan(page, '[role="dialog"]', info);
   await begin.click();

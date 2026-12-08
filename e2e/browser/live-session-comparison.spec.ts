@@ -124,6 +124,7 @@ test("live comparison links two authorized scroll positions and keeps the other 
   expect(
     await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
   ).toBe(2);
+  const dialogBounds = await dialog.boundingBox();
   const boundsLeft = await left.boundingBox();
   const boundsRight = await right.boundingBox();
   expect(boundsRight!.x).toBeGreaterThan(boundsLeft!.x + boundsLeft!.width);
@@ -154,6 +155,7 @@ test("live comparison links two authorized scroll positions and keeps the other 
   await expect(
     dialog.locator(".workbench-live-compare-status"),
   ).toBeInViewport();
+  expect(await dialog.boundingBox()).toEqual(dialogBounds);
   await dialog.screenshot({
     path: info.outputPath("live-session-comparison-wide.png"),
   });
@@ -175,6 +177,7 @@ test("live comparison links two authorized scroll positions and keeps the other 
     }),
   ).toBeVisible();
   expect(await right.evaluate((el) => el.scrollTop)).toBe(rightPosition);
+  expect(await dialog.boundingBox()).toEqual(dialogBounds);
 
   const link = dialog.getByRole("button", { name: "Link scrolling" });
   await link.click();

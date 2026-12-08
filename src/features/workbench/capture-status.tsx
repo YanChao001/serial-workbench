@@ -5,14 +5,8 @@ import type {
   Operation,
 } from "@serial-workbench/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Info, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { WorkbenchLabels } from "./labels";
 import type {
@@ -447,22 +441,6 @@ function CaptureStatusView({
           {labels.captureStates[summary.state]}
         </span>
         {summary.mode === "redacted" && <span>{labels.captureRedacted}</span>}
-        <Popover>
-          <PopoverTrigger asChild>
-            <WorkbenchIconButton label={labels.captureStatusDetails}>
-              <Info aria-hidden="true" />
-            </WorkbenchIconButton>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="workbench-detail-popover">
-            <Textarea
-              aria-label={labels.captureStatusDetails}
-              value={JSON.stringify(status, null, 2)}
-              readOnly
-              onFocus={(event) => event.currentTarget.select()}
-              className="workbench-log-details"
-            />
-          </PopoverContent>
-        </Popover>
       </div>
       {lowSpace && <p role="status">{warning}</p>}
       <dl className="workbench-capture-values">

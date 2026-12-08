@@ -24,7 +24,10 @@ import { CaptureRedactedRecords } from "./capture-redacted-records";
 import { captureRecordItems } from "./capture-record-items";
 import { CaptureProvenance } from "./capture-provenance";
 import type { WorkbenchLabels } from "./labels";
-import type { StreamPresentationLabels } from "./stream-presentation";
+import {
+  type StreamPresentationLabels,
+  workbenchStatus,
+} from "./stream-presentation";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 export type CaptureTailReader = HostContextValue["readCaptureTail"];
 type TailPermission = { key: string; allowed: boolean };
@@ -209,11 +212,7 @@ export function CaptureTailPanel({
           className="desktop-toolbar-details"
         >
           <PopoverTitle>{labels.captureTail}</PopoverTitle>
-          <dl className="px-3 text-xs space-y-1">
-            <div>
-              <dt>{labels.captureFingerprint}</dt>
-              <dd className="break-all">{value.sourceFingerprint}</dd>
-            </div>
+          <dl className="workbench-capture-values px-3 text-xs">
             <div>
               <dt>{labels.status}</dt>
               <dd>{labels.captureStates[value.state]}</dd>
@@ -245,15 +244,15 @@ export function CaptureTailPanel({
             record.kind === "reference" ? (
               <p key={record.recordOrdinal} className="px-3 text-xs break-all">
                 {labels.captureLargeRecord} #{record.recordOrdinal} ·{" "}
-                {record.jsonBytes} {labels.bytes} · SHA-256 {record.jsonSha256}
+                {record.jsonBytes} {labels.bytes}
               </p>
             ) : null,
           )}
           {records.map((record) =>
             record.entry.kind === "tx_settlement" ? (
               <p key={record.recordOrdinal}>
-                {labels.receipt}: {record.entry.value.receipt.operationId} ·{" "}
-                {record.entry.value.receipt.outcome} [
+                {labels.receipt}:{" "}
+                {workbenchStatus(record.entry.value.receipt.outcome, labels)} [
                 {record.entry.value.receipt.byteStart},{" "}
                 {record.entry.value.receipt.byteEnd})
               </p>

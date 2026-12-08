@@ -224,3 +224,17 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+
+/* 工具详情用固定外框，长内容留在内部滚动区。 */
+[data-slot="dialog-content"].app-scroll-dialog {
+  height: min(34rem, calc(100dvh - 1rem));
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+.app-scroll-dialog-body {
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}

@@ -1,3 +1,8 @@
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { toast } from "sonner";
 import { useId, useState, type ReactNode } from "react";
 import type {
@@ -106,7 +111,7 @@ export function PluginMarket({
         }}
       >
         {page && selected ? (
-          <DialogContent className="sm:max-w-xl">
+          <DialogContent className="app-scroll-dialog sm:max-w-xl">
             <DialogHeader>
               <DialogTitle className="wrap-anywhere pe-8">
                 {selected.name}
@@ -115,26 +120,28 @@ export function PluginMarket({
                 {selected.description}
               </DialogDescription>
             </DialogHeader>
-            <MarketPackageDetails
-              key={page.catalogDigest + ":" + selected.id}
-              item={selected}
-              installed={installedById.get(selected.id)}
-              sourceKeys={sourceKeys}
-              blocked={blocked || !installed || loading}
-              install={(release) =>
-                install({
-                  catalogDigest: page.catalogDigest,
-                  packageId: selected.id,
-                  version: release.version,
-                  archiveSha256: release.archiveSha256,
-                })
-              }
-              manageSources={() => {
-                setOpenId(undefined);
-                manageSources();
-              }}
-            />
-            {activity}
+            <div className="app-scroll-dialog-body @container/market space-y-3 px-0.5">
+              <MarketPackageDetails
+                key={page.catalogDigest + ":" + selected.id}
+                item={selected}
+                installed={installedById.get(selected.id)}
+                sourceKeys={sourceKeys}
+                blocked={blocked || !installed || loading}
+                install={(release) =>
+                  install({
+                    catalogDigest: page.catalogDigest,
+                    packageId: selected.id,
+                    version: release.version,
+                    archiveSha256: release.archiveSha256,
+                  })
+                }
+                manageSources={() => {
+                  setOpenId(undefined);
+                  manageSources();
+                }}
+              />
+              {activity}
+            </div>
           </DialogContent>
         ) : null}
       </Dialog>
@@ -252,17 +259,35 @@ function MarketPackageDetails({
               })}
             </Button>
           </div>
-          <p className="wrap-anywhere text-xs text-muted-foreground">
-            {t("plugins.market.source", {
-              source: release.source.source,
-              key: release.source.keyId,
-            })}
-          </p>
-          <p className="wrap-anywhere text-xs text-muted-foreground">
-            {t("plugins.market.fingerprint", {
-              digest: release.source.publicKeySha256,
-            })}
-          </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span className="wrap-anywhere">
+              {t("plugins.market.publisher", { source: release.source.source })}
+            </span>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button size="xs" variant="ghost">
+                  {t("plugins.market.verifyPublisher")}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                aria-label={t("plugins.market.verifyPublisher")}
+                className="text-xs wrap-anywhere"
+              >
+                <p>
+                  {t("plugins.market.source", {
+                    source: release.source.source,
+                    key: release.source.keyId,
+                  })}
+                </p>
+                <p className="select-all">
+                  {t("plugins.market.fingerprint", {
+                    digest: release.source.publicKeySha256,
+                  })}
+                </p>
+              </PopoverContent>
+            </Popover>
+          </div>
           {alreadyInstalled ? (
             <p className="text-sm">{t("plugins.market.installedArchive")}</p>
           ) : null}

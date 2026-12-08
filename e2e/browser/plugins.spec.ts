@@ -198,6 +198,22 @@ test("market searches, cites ratings, binds pagination and installs the selected
   await card.click();
   const terminal = page.getByRole("dialog", { name: "Serial Terminal Market" });
   await expect(terminal.getByText("4.25 / 5 (12)")).toBeVisible();
+  const terminalBox = await terminal.boundingBox();
+  await expect(
+    terminal.getByText(publicKeySha256, { exact: false }),
+  ).toHaveCount(0);
+  const verifyPublisher = terminal.getByRole("button", {
+    name: "Verify publisher",
+  });
+  await verifyPublisher.click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Verify publisher" })
+      .getByText(publicKeySha256, { exact: false }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(verifyPublisher).toBeFocused();
+  expect(await terminal.boundingBox()).toEqual(terminalBox);
   await expect(terminal.locator("time")).toHaveAttribute(
     "datetime",
     "2026-11-24T00:00:00Z",

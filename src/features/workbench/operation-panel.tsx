@@ -56,7 +56,11 @@ export function OperationPanel({
                 {operationName(operation.actionId, text)}
               </span>
               <span>{text.states[operation.state]}</span>
-              <OperationDetails operation={operation} label={text.details} />
+              <OperationDetails
+                operation={operation}
+                label={text.details}
+                text={text}
+              />
             </div>
             {isTransfer(operation.actionId) ? (
               <TransferProgress

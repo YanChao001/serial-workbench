@@ -2,7 +2,6 @@ import type {
   Operation,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
-import { Textarea } from "@/components/ui/textarea";
 import { CONFIG_FIELDS } from "./serial-configuration";
 import { OperationDetails } from "./operation-details";
 import { operationName } from "./operation-text";
@@ -64,135 +63,156 @@ export function SessionControlReceipts({
       className="space-y-3"
       aria-live="polite"
     >
-      {operations.map((operation) => (
-        <article
-          key={operation.operationId}
-          className="space-y-2 border-t pt-2"
-        >
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1">
-              {operationName(operation.actionId, labels.operationText)}
-            </span>
-            <span>{labels.operationText.states[operation.state]}</span>
-            <OperationDetails operation={operation} label={labels.details}>
-              <p className="text-xs">{labels.waitOutcome}</p>
-              {operation.result && (
-                <Textarea
-                  aria-label={
-                    operation.result.kind === "configuration"
-                      ? labels.readback
-                      : operation.result.kind === "break"
-                        ? labels.breakReceipt
-                        : operation.result.kind === "control"
-                          ? labels.controlReceipt
-                          : labels.receipt
-                  }
-                  value={JSON.stringify(operation.result.value, null, 2)}
-                  readOnly
-                  className="workbench-log-details"
-                />
-              )}
-            </OperationDetails>
-          </div>
-          {operation.error && <p>{labels.failure(operation.error.code)}</p>}
-          {operation.result?.kind === "configuration" && (
-            <table
-              aria-label={labels.configurationReceipt}
-              className="w-full text-xs"
-            >
-              <thead>
-                <tr>
-                  <th>{labels.field}</th>
-                  <th>{labels.requested}</th>
-                  <th>{labels.status}</th>
-                  <th>{labels.actual}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {CONFIG_FIELDS.map((field) => {
-                  const receipt = operation.result;
-                  if (receipt?.kind !== "configuration") return null;
-                  const actual = receipt.value.fields.find(
-                    (value) => value.field === field,
-                  );
-                  return (
-                    <tr key={field}>
-                      <th scope="row" className="py-1 text-start">
-                        {labels[field]}
-                      </th>
-                      <td>
-                        {configurationValue(
-                          field,
-                          receipt.value.requested[field],
-                          labels,
-                        )}
-                      </td>
-                      <td>
-                        {actual?.status === "applied"
-                          ? labels.applied
-                          : actual?.status === "rejected"
-                            ? labels.rejected
-                            : labels.unknown}
-                      </td>
-                      <td>
-                        {configurationValue(field, actual?.actual, labels)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-          {operation.result?.kind === "break" && (
-            <dl
-              aria-label={labels.breakReceipt}
-              className="grid grid-cols-2 gap-2 text-xs"
-            >
-              <div>
-                <dt>{labels.on}</dt>
-                <dd>
-                  {controlStatus(operation.result.value.assert.status, labels)}
-                </dd>
-              </div>
-              <div>
-                <dt>{labels.off}</dt>
-                <dd>
-                  {controlStatus(operation.result.value.clear.status, labels)}
-                </dd>
-              </div>
-            </dl>
-          )}
-          {operation.result?.kind === "control" && (
-            <p aria-label={labels.controlReceipt} className="text-xs">
-              {operation.result.value.line.toUpperCase()} · {labels.requested}:{" "}
-              {operation.result.value.requested ? labels.on : labels.off} ·{" "}
-              {labels.actual}:{" "}
-              {operation.result.value.actual === undefined
-                ? labels.unknown
-                : operation.result.value.actual
-                  ? labels.on
-                  : labels.off}{" "}
-              · {controlStatus(operation.result.value.status, labels)}
-            </p>
-          )}
-          {operation.result?.kind === "drained" && (
-            <p className="text-xs">
-              {controlStatus(operation.result.value.status, labels)}
-            </p>
-          )}
-          {operation.result?.kind === "purged" && (
-            <p className="text-xs">
-              {labels[operation.result.value.direction]} ·{" "}
-              {labels[operation.result.value.scope]} ·{" "}
-              {operation.result.value.outcome === "completed"
-                ? labels.confirmed
-                : operation.result.value.outcome === "partial"
-                  ? labels.partial
-                  : labels.unknown}
-            </p>
-          )}
-        </article>
-      ))}
+      {operations.map((operation) => {
+        const configuration =
+          operation.result?.kind === "configuration"
+            ? operation.result.value
+            : undefined;
+        const readback = configuration
+          ? CONFIG_FIELDS.flatMap((field) => {
+              const value = configurationValue(
+                field,
+                configuration.readback[field],
+                labels,
+              );
+              return value === labels.unknown ? [] : [{ field, value }];
+            })
+          : [];
+        return (
+          <article
+            key={operation.operationId}
+            className="space-y-2 border-t pt-2"
+          >
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1">
+                {operationName(operation.actionId, labels.operationText)}
+              </span>
+              <span>{labels.operationText.states[operation.state]}</span>
+              <OperationDetails
+                operation={operation}
+                label={labels.details}
+                text={labels.operationText}
+              >
+                <p className="text-xs">{labels.waitOutcome}</p>
+                {readback.length > 0 && (
+                  <section
+                    aria-label={labels.readback}
+                    className="grid gap-1 border-t pt-2"
+                  >
+                    <h3 className="text-xs font-medium">{labels.readback}</h3>
+                    <dl className="workbench-capture-values">
+                      {readback.map(({ field, value }) => (
+                        <div key={field}>
+                          <dt>{labels[field]}</dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                )}
+              </OperationDetails>
+            </div>
+            {operation.error && <p>{labels.failure(operation.error.code)}</p>}
+            {configuration && (
+              <table
+                aria-label={labels.configurationReceipt}
+                className="w-full text-xs"
+              >
+                <thead>
+                  <tr>
+                    <th>{labels.field}</th>
+                    <th>{labels.requested}</th>
+                    <th>{labels.status}</th>
+                    <th>{labels.actual}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {CONFIG_FIELDS.map((field) => {
+                    const actual = configuration.fields.find(
+                      (value) => value.field === field,
+                    );
+                    return (
+                      <tr key={field}>
+                        <th scope="row" className="py-1 text-start">
+                          {labels[field]}
+                        </th>
+                        <td>
+                          {configurationValue(
+                            field,
+                            configuration.requested[field],
+                            labels,
+                          )}
+                        </td>
+                        <td>
+                          {actual?.status === "applied"
+                            ? labels.applied
+                            : actual?.status === "rejected"
+                              ? labels.rejected
+                              : labels.unknown}
+                        </td>
+                        <td>
+                          {configurationValue(field, actual?.actual, labels)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            {operation.result?.kind === "break" && (
+              <dl
+                aria-label={labels.breakReceipt}
+                className="grid grid-cols-2 gap-2 text-xs"
+              >
+                <div>
+                  <dt>{labels.on}</dt>
+                  <dd>
+                    {controlStatus(
+                      operation.result.value.assert.status,
+                      labels,
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{labels.off}</dt>
+                  <dd>
+                    {controlStatus(operation.result.value.clear.status, labels)}
+                  </dd>
+                </div>
+              </dl>
+            )}
+            {operation.result?.kind === "control" && (
+              <p aria-label={labels.controlReceipt} className="text-xs">
+                {operation.result.value.line.toUpperCase()} · {labels.requested}
+                : {operation.result.value.requested ? labels.on : labels.off} ·{" "}
+                {labels.actual}:{" "}
+                {operation.result.value.actual === undefined
+                  ? labels.unknown
+                  : operation.result.value.actual
+                    ? labels.on
+                    : labels.off}{" "}
+                · {controlStatus(operation.result.value.status, labels)}
+              </p>
+            )}
+            {operation.result?.kind === "drained" && (
+              <p className="text-xs">
+                {controlStatus(operation.result.value.status, labels)}
+              </p>
+            )}
+            {operation.result?.kind === "purged" && (
+              <p className="text-xs">
+                {labels[operation.result.value.direction]} ·{" "}
+                {labels[operation.result.value.scope]} ·{" "}
+                {operation.result.value.outcome === "completed"
+                  ? labels.confirmed
+                  : operation.result.value.outcome === "partial"
+                    ? labels.partial
+                    : labels.unknown}
+              </p>
+            )}
+          </article>
+        );
+      })}
     </section>
   );
 }

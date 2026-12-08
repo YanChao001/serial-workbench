@@ -22,6 +22,10 @@ export type OperationText = {
   thisClient: string;
   otherClient: string;
   details: string;
+  detailFields: Record<
+    "status" | "progress" | "accepted" | "started" | "finished",
+    string
+  >;
   background: string;
   records: string;
   frames: string;
@@ -121,6 +125,13 @@ export function operationText(
     thisClient: t("workbench.operation.thisClient"),
     otherClient: t("workbench.operation.otherClient"),
     details: t("common.details"),
+    detailFields: {
+      status: t("workbench.operation.status"),
+      progress: t("workbench.operation.progress"),
+      accepted: t("workbench.operation.acceptedAt"),
+      started: t("workbench.operation.startedAt"),
+      finished: t("workbench.operation.finishedAt"),
+    },
     background: t("workbench.operation.background"),
     records: t("workbench.operation.records"),
     frames: t("workbench.operation.frames"),

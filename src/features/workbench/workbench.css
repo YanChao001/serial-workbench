@@ -1134,12 +1134,6 @@
   width: 100%;
   min-width: 0;
 }
-.workbench-dialog:has(.workbench-configuration-fields) {
-  --workbench-dialog-width: 28rem;
-}
-.workbench-dialog:has(.workbench-tool-form, .workbench-replay-transmit) {
-  --workbench-dialog-width: 38rem;
-}
 .workbench-tool-form .workbench-form-row > output {
   padding: 0;
   background: transparent;
@@ -1153,15 +1147,40 @@
   --workbench-dialog-gutter: var(--app-space-2);
   --workbench-dialog-spacing: var(--app-space-2);
   width: min(
-    var(--workbench-dialog-width, 48rem),
+    var(--workbench-dialog-width, 38rem),
     calc(100vw - 2 * var(--workbench-dialog-gutter))
   );
   max-width: none;
-  height: var(--workbench-dialog-height, auto);
+  height: var(--workbench-dialog-height, 28rem);
   max-height: calc(100dvh - 2 * var(--workbench-dialog-gutter));
   grid-template-rows: auto minmax(0, 1fr);
   gap: 0;
   overflow: hidden;
+}
+.workbench-operation-details {
+  inline-size: min(20rem, calc(100vw - 1rem));
+}
+.workbench-operation-details .workbench-capture-values {
+  margin: 0;
+}
+.workbench-dialog[data-workbench-size="compact"] {
+  --workbench-dialog-width: 28rem;
+  --workbench-dialog-height: 26rem;
+}
+.workbench-dialog[data-workbench-size="tall"] {
+  --workbench-dialog-height: 36rem;
+}
+.workbench-dialog[data-workbench-size="workspace"] {
+  --workbench-dialog-width: 45rem;
+  --workbench-dialog-height: 29rem;
+}
+.workbench-dialog[data-workbench-size="large"] {
+  --workbench-dialog-width: 48rem;
+  --workbench-dialog-height: 36rem;
+}
+.workbench-dialog[data-workbench-size="comparison"] {
+  --workbench-dialog-width: 60rem;
+  --workbench-dialog-height: 44rem;
 }
 .workbench-dialog [data-slot="dialog-header"] {
   min-inline-size: 0;
@@ -1259,10 +1278,6 @@
   height: 100%;
   min-height: 0;
 }
-.workbench-dialog:has(.workbench-device-library) {
-  --workbench-dialog-width: 38rem;
-  --workbench-dialog-height: 36rem;
-}
 .workbench-device-browser {
   display: grid;
   grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr);
@@ -1355,10 +1370,6 @@
   flex: 1;
   min-width: 0;
   text-align: start;
-}
-.workbench-dialog:has(.workbench-workspace-tool) {
-  --workbench-dialog-width: 45rem;
-  --workbench-dialog-height: 29rem;
 }
 .workbench-workspace-tool:has(
     [data-workspace-mode="import"],
@@ -1935,10 +1946,6 @@
 }
 
 /* 工具窗共用紧凑的字段组、动作栏和稳定的数值空间。 */
-.workbench-dialog:has(.workbench-tool-form .workbench-tool-pages),
-.workbench-dialog:has(.workbench-tool-form-fixed) {
-  --workbench-dialog-height: 28rem;
-}
 .workbench-dialog-body .workbench-tool-form:has(.workbench-tool-pages) {
   height: 100%;
 }
@@ -1984,9 +1991,6 @@
   gap: 1rem;
 }
 /* 分帧结果和延后加载的工具使用同一窗口内的滚动区。 */
-.workbench-dialog:has(.workbench-framing) {
-  --workbench-dialog-height: 36rem;
-}
 .workbench-framing fieldset {
   display: grid;
   gap: var(--workbench-dialog-spacing);
@@ -2467,12 +2471,6 @@
   }
 }
 
-.workbench-dialog:has(.workbench-live-compare) {
-  --workbench-dialog-width: 60rem;
-}
-.workbench-dialog:has(.workbench-live-compare-log) {
-  --workbench-dialog-height: 44rem;
-}
 .workbench-live-compare {
   display: grid;
   gap: 0.5rem;

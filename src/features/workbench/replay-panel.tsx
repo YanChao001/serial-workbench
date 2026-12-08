@@ -1057,6 +1057,7 @@ export function ReplayPanel({
       )}
       <WorkbenchDialog
         open={chartOpen && !redacted}
+        size="large"
         scopeKey={JSON.stringify([
           session.sessionId,
           session.sessionEpoch,

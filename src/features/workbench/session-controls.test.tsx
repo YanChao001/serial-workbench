@@ -567,11 +567,10 @@ it("keeps a historical failed receipt readable without making it a current fault
   fireEvent.click(
     within(receipts).getByRole("button", { name: controlLabels.details }),
   );
-  expect(
-    screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: controlLabels.details,
-    }).value,
-  ).toContain(result.operationId);
+  const details = screen.getByRole("dialog", { name: controlLabels.details });
+  expect(details).toHaveTextContent(controlLabels.operationText.states.failed);
+  expect(details).not.toHaveTextContent(result.operationId);
+  expect(details).not.toHaveTextContent("private device path");
 });
 
 it("clears the current request fault after a successful retry while preserving the failed receipt across tool reopening", async () => {
@@ -690,9 +689,16 @@ it("shows requested configuration separately from unknown actual fields and real
       { name: controlLabels.details },
     ),
   );
-  expect(screen.getByLabelText("Driver readback")).toHaveValue(
-    JSON.stringify(result.result.value, null, 2),
+  const detail = screen.getByRole("dialog", { name: controlLabels.details });
+  expect(detail).toHaveTextContent(
+    controlLabels.operationText.states.succeeded,
   );
+  expect(detail).not.toHaveTextContent(result.operationId);
+  const readback = within(detail).getByRole("region", {
+    name: "Driver readback",
+  });
+  expect(readback).toHaveTextContent("57600");
+  expect(readback).not.toHaveTextContent("115200");
 });
 
 it("uses real typed control, finite BREAK, purge, drain and boundary actions", async () => {
