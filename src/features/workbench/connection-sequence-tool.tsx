@@ -7,7 +7,7 @@ import {
   type SessionSnapshot,
   type Target,
 } from "@serial-workbench/contracts";
-import { formatHex, parseHex } from "@serial-workbench/host-client";
+import { parseHex } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -132,6 +132,7 @@ export default function ConnectionSequenceTool({
   const { t } = useI18n();
   const id = useId();
   const key = useRef(0);
+  const focusStep = useRef<number | undefined>(undefined);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [confirmedDraft, setConfirmedDraft] = useState<Draft>(emptyDraft);
   const [acceptedId, setAcceptedId] = useState<string>();
@@ -151,6 +152,11 @@ export default function ConnectionSequenceTool({
     () => draftPlan(draft, configuration),
     [draft, configuration],
   );
+  useEffect(() => {
+    if (focusStep.current === undefined) return;
+    document.getElementById(`${id}-${focusStep.current}-kind`)?.focus();
+    focusStep.current = undefined;
+  }, [draft.steps, id]);
   const definition = input.definition;
   const hostId = device?.hostId;
   const deviceId = device?.deviceId;
@@ -234,12 +240,11 @@ export default function ConnectionSequenceTool({
   const historical = revealedOperationId !== undefined;
   const resultDevice =
     current &&
-    (host.state.devices.find(
+    host.state.devices.find(
       (item) =>
         item.hostId === current.target.hostId &&
         item.deviceId === current.target.id,
-    )?.systemName ??
-      current.target.id);
+    )?.systemName;
   const terminal = current !== undefined && !isOperationActive(current.state);
   const ownTask = current?.actorId === actorId;
   const receipts = terminal
@@ -308,33 +313,39 @@ export default function ConnectionSequenceTool({
   }
 
   return (
-    <div className="grid min-w-0 gap-4 py-2 @container/connection-sequence">
+    <section className="workbench-tool-form workbench-tool-form-fixed workbench-connection-sequence text-sm">
       {!historical && (
-        <div className="grid items-start gap-4 @min-[42rem]/connection-sequence:grid-cols-[15rem_minmax(0,1fr)]">
-          <section
-            className="grid gap-3"
-            aria-label={t("connectionSequence.device")}
-          >
-            <div className="grid gap-1">
-              <strong className="text-sm">
-                {device?.systemName ?? t("connectionSequence.chooseDevice")}
-              </strong>
-              <code className="text-sm text-muted-foreground">
+        <div
+          className="workbench-sequence-setup"
+          role="group"
+          aria-label={t("connectionSequence.device")}
+        >
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <strong className="wrap-anywhere">
+              {device?.systemName ?? t("connectionSequence.chooseDevice")}
+            </strong>
+            {device && (
+              <span className="text-muted-foreground tabular-nums">
                 {formatSerialLine(configuration)}
-              </code>
-            </div>
-            <label className="grid gap-1.5 text-sm">
-              {t("connectionSequence.beforeOpen")}
-              <Input
-                value={draft.beforeOpenMs}
-                inputMode="numeric"
-                disabled={busy}
-                onChange={(event) =>
-                  setDraft({ ...draft, beforeOpenMs: event.target.value })
-                }
-              />
-            </label>
-          </section>
+              </span>
+            )}
+          </div>
+          <label className="flex items-center gap-2">
+            {t("connectionSequence.beforeOpen")}
+            <Input
+              className="w-20 tabular-nums"
+              value={draft.beforeOpenMs}
+              inputMode="numeric"
+              disabled={busy}
+              onChange={(event) =>
+                setDraft({ ...draft, beforeOpenMs: event.target.value })
+              }
+            />
+          </label>
+        </div>
+      )}
+      <div className="workbench-tool-page grid flex-1 content-start">
+        {!historical && (
           <section
             className="grid min-w-0 gap-2"
             aria-label={t("connectionSequence.afterOpen")}
@@ -346,7 +357,7 @@ export default function ConnectionSequenceTool({
               {draft.steps.map((step, index) => (
                 <li
                   key={step.key}
-                  className="grid min-w-0 gap-2 rounded border p-2"
+                  className="grid min-w-0 gap-2 rounded-md border p-2"
                 >
                   <div className="flex min-w-0 flex-wrap items-end gap-1">
                     <div className="mr-auto min-w-32 flex-1">
@@ -407,7 +418,10 @@ export default function ConnectionSequenceTool({
                       <X aria-hidden="true" />
                     </Button>
                   </div>
-                  <div className="grid min-w-0 gap-2 @min-[34rem]/connection-sequence:grid-cols-2">
+                  <div
+                    className="workbench-sequence-step-fields"
+                    data-step-kind={step.kind}
+                  >
                     {step.kind === "line" && (
                       <>
                         <div>
@@ -485,20 +499,6 @@ export default function ConnectionSequenceTool({
                             replaceStep({ ...step, hex: event.target.value })
                           }
                         />
-                        {(() => {
-                          const candidate = definition?.steps[index];
-                          return candidate?.kind === "send" ||
-                            candidate?.kind === "ready" ? (
-                            <code className="break-all text-muted-foreground">
-                              {formatHex(
-                                Uint8Array.from(
-                                  atob(candidate.bytesBase64),
-                                  (byte) => byte.charCodeAt(0),
-                                ),
-                              )}
-                            </code>
-                          ) : null;
-                        })()}
                       </label>
                     )}
                     {step.kind === "ready" && (
@@ -526,194 +526,212 @@ export default function ConnectionSequenceTool({
                 </li>
               ))}
             </ol>
+          </section>
+        )}
+        {!historical &&
+          device &&
+          !canOpen &&
+          !busy &&
+          current?.state !== "succeeded" && (
+            <p className="text-sm text-muted-foreground">
+              {t("connectionSequence.closedDevice")}
+            </p>
+          )}
+        {!historical &&
+          !definition &&
+          input.row === undefined &&
+          draft !== emptyDraft && (
+            <p className="text-sm text-destructive">
+              {t("connectionSequence.invalidPlan")}
+            </p>
+          )}
+        {(shown?.result || receipts.length > 0) && (
+          <section
+            className="grid gap-2 text-sm"
+            aria-label={t("connectionSequence.result")}
+          >
+            <h3 className="font-medium">{t("connectionSequence.result")}</h3>
+            <ol className="grid gap-1">
+              {shown?.result
+                ? shown.result.steps.map((step, index) => (
+                    <li key={index}>
+                      {t(`connectionSequence.kind.${step.kind}`)} ·{" "}
+                      {t(`connectionSequence.state.${step.state}`)}
+                      {step.source?.byteStart !== undefined &&
+                        step.source.byteEnd !== undefined &&
+                        ` · ${t("connectionSequence.matchedBytes", {
+                          count: (
+                            BigInt(step.source.byteEnd) -
+                            BigInt(step.source.byteStart)
+                          ).toString(),
+                        })}`}
+                    </li>
+                  ))
+                : receipts.map(({ item, kind }) => (
+                    <li key={item.operationId}>
+                      {t(`connectionSequence.kind.${kind}`)} ·{" "}
+                      {t("connectionSequence.childOperationState", {
+                        state: operationText(t, () => "").states[item.state],
+                      })}
+                      {kind === "send" && (
+                        <span className="block text-muted-foreground">
+                          {item.result?.kind === "tx"
+                            ? t(`broadcastSend.tx.${item.result.value.outcome}`)
+                            : t(
+                                "connectionSequence.writeOutcomeRequiresSession",
+                              )}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+            </ol>
+          </section>
+        )}
+      </div>
+      <div className="workbench-tool-footer workbench-sequence-actions">
+        {current && (
+          <p role="status" className="workbench-sequence-message">
+            {historical && resultDevice && `${resultDevice} · `}
+            {shown?.result
+              ? t(`connectionSequence.outcome.${shown.result.outcome}`)
+              : current.state === "succeeded"
+                ? t(
+                    completed && !shown
+                      ? "common.loading"
+                      : "connectionSequence.finished",
+                  )
+                : operationText(t, () => "").states[current.state]}
+            {!terminal &&
+              current.progress &&
+              ` · ${current.progress.completed} / ${current.progress.total ?? "?"}`}
+          </p>
+        )}
+        {(inspect.error ?? cancel.error ?? start.error ?? shown?.error) && (
+          <p
+            role="alert"
+            className="workbench-sequence-message text-destructive"
+          >
+            {inspect.error ?? cancel.error ?? start.error ?? shown?.error}
+          </p>
+        )}
+        {!historical && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="me-auto"
+            disabled={
+              busy || draft.steps.length >= connectionSequenceMaximumSteps
+            }
+            onClick={() => {
+              const next = newStep(++key.current, "line");
+              focusStep.current = next.key;
+              setDraft((current) => ({
+                ...current,
+                steps: [...current.steps, next],
+              }));
+            }}
+          >
+            {t("connectionSequence.add")}
+          </Button>
+        )}
+        {session &&
+          inspectSession &&
+          (!connectionSequenceIntent ||
+            (ownTask && openedOperationId && operationId)) && (
             <Button
               variant="outline"
               size="sm"
-              className="w-fit"
-              disabled={
-                busy || draft.steps.length >= connectionSequenceMaximumSteps
-              }
+              disabled={inspect.busy}
               onClick={() =>
-                setDraft({
-                  ...draft,
-                  steps: [...draft.steps, newStep(++key.current, "line")],
+                void inspect.run(async (signal) => {
+                  if (!(await beforeInspect())) return;
+                  signal.throwIfAborted();
+                  if (!connectionSequenceIntent) {
+                    inspectSession(session);
+                    return;
+                  }
+                  if (!operationId || !openedOperationId) return;
+                  const response = await connectionSequenceIntent(
+                    { kind: "adopt", operationId, openedOperationId },
+                    signal,
+                  );
+                  signal.throwIfAborted();
+                  if (
+                    response.kind !== "session" ||
+                    response.value.sessionId !== session.sessionId ||
+                    response.value.sessionEpoch !== session.sessionEpoch
+                  )
+                    throw new ContractValidationError();
+                  inspectSession(session, response.value);
                 })
               }
             >
-              {t("connectionSequence.add")}
+              {t("connectionSequence.inspect")}
             </Button>
-          </section>
-        </div>
-      )}
-      {!historical &&
-        device &&
-        !canOpen &&
-        !busy &&
-        current?.state !== "succeeded" && (
-          <p className="text-sm text-muted-foreground">
-            {t("connectionSequence.closedDevice")}
-          </p>
+          )}
+        {current && isOperationActive(current.state) && ownTask && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={cancel.busy || current.state === "cancel_requested"}
+            onClick={() =>
+              void cancel.run((signal) =>
+                requestOperationCancel(host, current, signal),
+              )
+            }
+          >
+            {t("workbench.cancel")}
+          </Button>
         )}
-      {!historical &&
-        !definition &&
-        input.row === undefined &&
-        draft !== emptyDraft && (
-          <p className="text-sm text-destructive">
-            {t("connectionSequence.invalidPlan")}
-          </p>
-        )}
-      {(!historical ||
-        (current && isOperationActive(current.state) && ownTask)) && (
-        <div className="flex flex-wrap gap-2">
-          {!historical && (
-            <Button
-              size="sm"
-              disabled={
-                !check ||
-                busy ||
-                (!connectionSequenceIntent &&
-                  (permission?.input !== check || !permission.allowed))
-              }
-              onClick={() => {
-                if (!check || !definition || !deviceId) return;
-                void start.run(async (signal) => {
-                  const operation = connectionSequenceIntent
-                    ? await connectionSequenceIntent(
-                        {
-                          kind: "start",
-                          deviceId,
-                          configuration,
-                          definition: rpcJsonObject(definition),
-                        },
-                        signal,
-                      ).then((result) => {
-                        if (result.kind !== "accepted")
-                          throw new ContractValidationError();
-                        return result.value;
-                      })
-                    : await host.invoke(
-                        { ...check, executionMode: "independent" },
-                        signal,
-                      );
-                  signal.throwIfAborted();
-                  if (
-                    operation.actionId !== check.actionId ||
-                    operation.executionMode !== "independent" ||
-                    operation.target.kind !== "device" ||
-                    operation.target.hostId !== check.target.hostId ||
-                    operation.target.id !== check.target.id
-                  )
-                    throw new ContractValidationError();
-                  setAcceptedId(operation.operationId);
-                  setConfirmedDraft(draft);
-                  await host.waitForOperation(operation, signal);
-                });
-              }}
-            >
-              {t("connectionSequence.run")}
-            </Button>
-          )}
-          {current && isOperationActive(current.state) && ownTask && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={cancel.busy || current.state === "cancel_requested"}
-              onClick={() =>
-                void cancel.run((signal) =>
-                  requestOperationCancel(host, current, signal),
-                )
-              }
-            >
-              {t("workbench.cancel")}
-            </Button>
-          )}
-        </div>
-      )}
-      {current && (
-        <p role="status" className="text-sm">
-          {resultDevice && `${resultDevice} · `}
-          {operationText(t, () => "").states[current.state]}
-          {current.progress &&
-            ` · ${current.progress.completed} / ${current.progress.total ?? "?"}`}
-        </p>
-      )}
-      {(shown?.result || receipts.length > 0) && (
-        <section
-          className="grid gap-2 text-sm"
-          aria-label={t("connectionSequence.result")}
-        >
-          {shown?.result && (
-            <p>{t(`connectionSequence.outcome.${shown.result.outcome}`)}</p>
-          )}
-          <ol className="grid gap-1">
-            {shown?.result
-              ? shown.result.steps.map((step, index) => (
-                  <li key={index}>
-                    {t(`connectionSequence.kind.${step.kind}`)} ·{" "}
-                    {t(`connectionSequence.state.${step.state}`)}
-                    {step.source &&
-                      ` · RX [${step.source.byteStart}, ${step.source.byteEnd})`}
-                  </li>
-                ))
-              : receipts.map(({ item, kind }) => (
-                  <li key={item.operationId}>
-                    {t(`connectionSequence.kind.${kind}`)} ·{" "}
-                    {t("connectionSequence.childOperationState", {
-                      state: operationText(t, () => "").states[item.state],
-                    })}
-                    {kind === "send" && (
-                      <span className="block text-muted-foreground">
-                        {item.result?.kind === "tx"
-                          ? t(`broadcastSend.tx.${item.result.value.outcome}`)
-                          : t("connectionSequence.writeOutcomeRequiresSession")}
-                      </span>
-                    )}
-                  </li>
-                ))}
-          </ol>
-          {session &&
-            inspectSession &&
-            (!connectionSequenceIntent ||
-              (ownTask && openedOperationId && operationId)) && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-fit"
-                disabled={inspect.busy}
-                onClick={() =>
-                  void inspect.run(async (signal) => {
-                    if (!(await beforeInspect())) return;
-                    signal.throwIfAborted();
-                    if (!connectionSequenceIntent) {
-                      inspectSession(session);
-                      return;
-                    }
-                    if (!operationId || !openedOperationId) return;
-                    const response = await connectionSequenceIntent(
-                      { kind: "adopt", operationId, openedOperationId },
+        {!historical && (
+          <Button
+            size="sm"
+            disabled={
+              !check ||
+              busy ||
+              (!connectionSequenceIntent &&
+                (permission?.input !== check || !permission.allowed))
+            }
+            onClick={() => {
+              if (!check || !definition || !deviceId) return;
+              void start.run(async (signal) => {
+                const operation = connectionSequenceIntent
+                  ? await connectionSequenceIntent(
+                      {
+                        kind: "start",
+                        deviceId,
+                        configuration,
+                        definition: rpcJsonObject(definition),
+                      },
+                      signal,
+                    ).then((result) => {
+                      if (result.kind !== "accepted")
+                        throw new ContractValidationError();
+                      return result.value;
+                    })
+                  : await host.invoke(
+                      { ...check, executionMode: "independent" },
                       signal,
                     );
-                    signal.throwIfAborted();
-                    if (
-                      response.kind !== "session" ||
-                      response.value.sessionId !== session.sessionId ||
-                      response.value.sessionEpoch !== session.sessionEpoch
-                    )
-                      throw new ContractValidationError();
-                    inspectSession(session, response.value);
-                  })
-                }
-              >
-                {t("connectionSequence.inspect")}
-              </Button>
-            )}
-        </section>
-      )}
-      {(inspect.error ?? cancel.error ?? start.error ?? shown?.error) && (
-        <p role="alert" className="text-sm text-destructive">
-          {inspect.error ?? cancel.error ?? start.error ?? shown?.error}
-        </p>
-      )}
-    </div>
+                signal.throwIfAborted();
+                if (
+                  operation.actionId !== check.actionId ||
+                  operation.executionMode !== "independent" ||
+                  operation.target.kind !== "device" ||
+                  operation.target.hostId !== check.target.hostId ||
+                  operation.target.id !== check.target.id
+                )
+                  throw new ContractValidationError();
+                setAcceptedId(operation.operationId);
+                setConfirmedDraft(draft);
+                await host.waitForOperation(operation, signal);
+              });
+            }}
+          >
+            {t("connectionSequence.run")}
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }

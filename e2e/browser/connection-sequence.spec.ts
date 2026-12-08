@@ -63,11 +63,22 @@ test("connection parameters can preview, confirm and reopen one ordered startup 
   const add = tool.getByRole("button", { name: "Add step" });
   await expect(tool.getByText("Virtual serial", { exact: true })).toBeVisible();
   await expect(start).toBeDisabled();
+  await expect(start).toBeInViewport();
+  const dialogBounds = await tool.boundingBox();
+  const runBounds = await start.boundingBox();
   await tool
     .getByRole("textbox", { name: "Wait before opening (ms)" })
     .fill("100");
   await add.click();
-  await tool.getByRole("combobox", { name: "Step 1", exact: true }).click();
+  const firstStep = tool.getByRole("combobox", { name: "Step 1", exact: true });
+  await expect(firstStep).toBeFocused();
+  await firstStep.click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  const frame = page.locator('[data-slot="dialog-content"]');
+  expect(await frame.boundingBox()).toEqual(dialogBounds);
+  expect(
+    await frame.getByText("Open and run", { exact: true }).boundingBox(),
+  ).toEqual(runBounds);
   await page
     .getByRole("option", { name: "Send wake bytes", exact: true })
     .click();
@@ -75,16 +86,20 @@ test("connection parameters can preview, confirm and reopen one ordered startup 
   await wake.fill("A!");
   await expect(start).toBeDisabled();
   await wake.fill("a5");
-  await expect(tool.getByText("A5", { exact: true })).toBeVisible();
+  await expect(wake).toHaveValue("a5");
 
   await add.click();
   await tool.getByRole("combobox", { name: "Step 2", exact: true }).click();
   await page
     .getByRole("option", { name: "Wait for ready bytes", exact: true })
     .click();
-  await tool.getByRole("textbox", { name: "HEX bytes" }).last().fill("4f 4b");
-  await expect(tool.getByText("4F 4B", { exact: true })).toBeVisible();
+  const ready = tool.getByRole("textbox", { name: "HEX bytes" }).last();
+  await ready.fill("4f 4b");
   await expect(start).toBeEnabled();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await expect(ready).toBeInViewport({ ratio: 1 });
+  expect(await tool.boundingBox()).toEqual(dialogBounds);
+  expect(await start.boundingBox()).toEqual(runBounds);
 
   const invocations = () =>
     page.evaluate(
@@ -99,16 +114,17 @@ test("connection parameters can preview, confirm and reopen one ordered startup 
     path: info.outputPath("connection-sequence-narrow.png"),
   });
   await page.setViewportSize({ width: 1240, height: 800 });
+  await expect(start).toBeInViewport();
   await page.screenshot({
     path: info.outputPath("connection-sequence-wide.png"),
   });
 
   await start.click();
-  const receipts = tool.getByRole("region", { name: "Step receipts" });
-  await expect(
-    receipts.getByText("Connection sequence completed."),
-  ).toBeVisible();
-  await expect(receipts.getByText(/RX \[0, 2\)/)).toBeVisible();
+  const receipts = tool.getByRole("region", { name: "Results" });
+  const status = tool.getByRole("status");
+  await expect(status).toHaveText("Connection sequence completed.");
+  await expect(status).toBeInViewport();
+  await expect(receipts.getByText(/Matched 2 B/)).toBeVisible();
   expect(await invocations()).toEqual([
     expect.objectContaining({
       actionId: builtinConnectionSequenceAction,
@@ -135,9 +151,7 @@ test("connection parameters can preview, confirm and reopen one ordered startup 
   await page
     .getByRole("menuitem", { name: "Connection sequence", exact: true })
     .click();
-  await expect(
-    receipts.getByText("Connection sequence completed."),
-  ).toBeVisible();
+  await expect(status).toHaveText("Connection sequence completed.");
   expect(await invocations()).toHaveLength(1);
   await tool.getByRole("button", { name: "Show session", exact: true }).click();
   await expect(tool).toBeHidden();

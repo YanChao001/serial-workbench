@@ -638,13 +638,17 @@ cargo test --locked -p serial-workbench --lib native_automation_uses_exact_respo
 
 ### 连接时序编排（CONN-10）
 
-在未连接串口的参数窗打开「连接时序」。核对设备与配置，编辑打开前等待和打开后的线路、延时、发送、就绪步骤。用错误的 HEX 和被硬件流控占用的线路检查确认不可用。重排步骤与改变时间后核对同一序列，显式点击「连接并运行」。观察共享任务的接纳、执行、停止及真实终态。关闭并重开查看原回执，从成功结果定位同一会话代次。
+在未连接串口的参数窗打开「连接时序」。核对设备与配置，编辑连接前等待和连接后的线路、延时、发送、就绪步骤。用错误的 HEX 和被硬件流控占用的线路检查确认不可用。添加步骤后焦点进入该步骤。展开类型下拉时检查窗口与「连接并运行」的位置，步骤增多时只滚动内容。重排步骤与改变时间后核对同一序列，再显式运行。观察底部状态、停止和实际结果。就绪步骤显示匹配字节数，原始区间按 Host 回执核对。关闭并重开查看原结果，通过「查看会话」定位同一代次。
 
 用 `node --test scripts/connection-sequence.test.mjs scripts/reference-repeat-send.test.mjs scripts/product-automation.test.mjs` 核对输入、匹配、取消与签名包。将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向验证过的固定 Node 运行时根目录，运行 `cargo test --locked -p serial-workbench-host --lib native_node_connection_sequence_owns_fresh_session_and_stops_before_tail -- --ignored --nocapture --test-threads=1`。Windows 本机隔离 Host 使用实际首方签名包和 Virtual Echo，核对就绪原始范围、超时后尾步跳过、已打开端口无新增写入、会话换代和打开前取消零子操作。唤醒后取消时核对只留下已接纳的唤醒字节。发起者只能查看已结算 TX 子操作的状态，读取写入结果、输入和 Raw 仍需要会话权限。
 
 运行 `cargo test --locked -p serial-workbench-host --lib node_packages::product::tests` 核对签名与受信前驱升级的启用、停用及卸载状态。运行 `cargo test --locked -p serial-workbench --lib adoption_requires_the_owners_successful_fresh_direct_open` 核对查看会话时使用同一窗口业务身份、首方签名依赖、直接新开子回执与原代次。
 
 实际接线验收时以可独立观察的对端确认 DTR/RTS 低高顺序、复位间隔和完整唤醒帧。将就绪串分成两次交付，再分场景断开、超时或停止，并核对收据保留的实际前缀。其他适用平台和正式签名安装依阶段安排复验。
+
+2026-12-09 Windows x64 候选 `e9de675c` 通过 105 项工作区组件回归和 17 项 Chromium 用例。420 px 下核对步骤下拉展开、焦点、输入全可见、底部主动作位置和单次运行。1,240 px 下核对结果、重新打开及返回原会话。同一 Host 源码通过 16 项 Node 脚本、10 项首方包签名回归及 1 项固定 Node 的真实 Host 时序。后者核对成功尾步、超时停步、已打开端口无新增写入、打开前取消无子操作，以及已确认唤醒后取消的终态归属。实际控制线电平、适用平台与正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/326)
+
+本机证据位于 `.cache/conn-10-sequence-20261209-0511/`。`host-baseline.log` 的 SHA-256 为 `37185eed334f8b4fb52fb882477faf5017bd5380ac2d0e01b436c367a9206555`，`host-package.log` 为 `2245880a7e0b5a95b91472fc7c6e8404ce59bb9097fc1bad9836b64e77fa6915`，`scripts-baseline.log` 为 `1d82de2d49b587a9942da587693650f537086112f37be62d3abdd2d97d9adb48`。`unit-candidate.log` 为 `8257fd8e70e691ab875c9e3416a816448f9df0fcd5aeb7e39f85930576818240`，`browser-candidate.log` 为 `770480212a96dcc2cdbf2d24dc5d576b55bbc1487460ccddad1eb3a94d541e5e`，使用的 `web-candidate/index.html` 为 `6c61762bb2334160f09f1c9d430d01ea7c91429a487b677ec8541dfe3905b176`。
 
 ### 通知与托盘（UX-07）
 
