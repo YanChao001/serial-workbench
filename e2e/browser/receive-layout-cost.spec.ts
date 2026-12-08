@@ -85,15 +85,33 @@ async function displayBurst(
       let previous = await nextFrame();
       const started = previous;
       const frameIntervals = [];
+      const initial = payload() ?? "";
+      let firstPayloadObservedMs: number | undefined;
+      let firstPayloadNextFrameMs: number | undefined;
       if (window.workbenchFixture.emitRaw([item]) !== 1)
         throw new Error("Expected one live Raw subscriber");
       while (true) {
         const now = await nextFrame();
         frameIntervals.push(now - previous);
-        if (payload() === expected) {
+        if (firstPayloadObservedMs !== undefined)
+          firstPayloadNextFrameMs ??= now - started;
+        const shown = payload() ?? "";
+        if (shown.length > initial.length) {
+          firstPayloadObservedMs ??= now - started;
+          if (!expected.startsWith(shown))
+            throw new Error("The visible receive payload is not a prefix");
+        }
+        if (shown === expected) {
           // 再采一帧，把正文提交后的布局和绘制包含在测量内。
-          frameIntervals.push((await nextFrame()) - now);
-          return { frameIntervals, payloadObservedMs: now - started };
+          const after = await nextFrame();
+          frameIntervals.push(after - now);
+          return {
+            frameIntervals,
+            firstPayloadObservedMs,
+            firstPayloadNextFrameMs: firstPayloadNextFrameMs ?? after - started,
+            payloadObservedMs: now - started,
+            fullPayloadNextFrameMs: after - started,
+          };
         }
         if (now - started > 10_000)
           throw new Error(
