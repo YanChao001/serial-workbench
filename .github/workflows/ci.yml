@@ -69,6 +69,7 @@ on:
         options:
           - all
           - host-ipc
+          - linux-tty0tty
           - credential-sequence
           - macos-signature
           - windows-nsis-stage
