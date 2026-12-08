@@ -12,6 +12,7 @@ pub const MAGIC: &[u8; 7] = b"SWBR01\n";
 pub const TIMED_MAGIC: &[u8; 7] = b"SWBR02\n";
 const REDACTED_MAGIC: &[u8; 7] = b"SWBR03\n";
 const INDEXED_MAGIC: &[u8; 7] = b"SWBR04\n";
+const PROVENANCE_MAGIC: &[u8; 7] = b"SWBR05\n";
 pub const MAX_RECORD: usize = 1024 * 1024;
 pub(super) const MAX_CAPTURE_RECORDS: usize = 1_100_000;
 pub(crate) const REPLAY_PEER_SOURCE_BYTES: u64 = 8 * 1024 * 1024;
@@ -23,20 +24,51 @@ pub(crate) enum CaptureFormat {
     RecorderClock,
     Redacted,
     Indexed,
+    Provenance(CaptureMode),
 }
 
 impl CaptureFormat {
-    pub(crate) fn from_version(version: Option<&str>) -> HostResult<Self> {
-        match version {
+    pub(crate) fn from_manifest(value: &serde_json::Value) -> HostResult<Self> {
+        match value
+            .get("formatVersion")
+            .and_then(|version| version.as_str())
+        {
             Some("0.1") => Ok(Self::Legacy),
             Some("0.2") => Ok(Self::RecorderClock),
             Some("0.3") => Ok(Self::Redacted),
             Some("0.4") => Ok(Self::Indexed),
+            Some("0.5") => match value.get("mode").and_then(|mode| mode.as_str()) {
+                Some("raw") => Ok(Self::Provenance(CaptureMode::Raw)),
+                Some("redacted") => Ok(Self::Provenance(CaptureMode::Redacted)),
+                _ => Err(corrupt()),
+            },
             _ => Err(HostError::new(
                 "FUTURE_FORMAT",
                 "Capture format is unsupported",
             )),
         }
+    }
+
+    pub(super) fn for_new(mode: CaptureMode, sources: &[CaptureSource]) -> Self {
+        if sources.iter().any(|source| source.device_id.is_some()) {
+            return Self::Provenance(mode);
+        }
+        match mode {
+            CaptureMode::Raw => Self::Indexed,
+            CaptureMode::Redacted => Self::Redacted,
+        }
+    }
+
+    pub(super) fn accepts_sources(self, sources: &[CaptureSource]) -> bool {
+        let requires_device = matches!(self, Self::Provenance(_));
+        (!requires_device || !sources.is_empty())
+            && sources
+                .iter()
+                .all(|source| source.device_id.is_some() == requires_device)
+    }
+
+    pub(super) fn uses_volume_index(self) -> bool {
+        matches!(self, Self::Indexed | Self::Provenance(CaptureMode::Raw))
     }
 
     pub(crate) fn version(self) -> &'static str {
@@ -45,6 +77,7 @@ impl CaptureFormat {
             Self::RecorderClock => "0.2",
             Self::Redacted => "0.3",
             Self::Indexed => "0.4",
+            Self::Provenance(_) => "0.5",
         }
     }
 
@@ -54,11 +87,12 @@ impl CaptureFormat {
             Self::RecorderClock => TIMED_MAGIC,
             Self::Redacted => REDACTED_MAGIC,
             Self::Indexed => INDEXED_MAGIC,
+            Self::Provenance(_) => PROVENANCE_MAGIC,
         }
     }
 
     pub(super) fn max_records(self) -> usize {
-        if self == Self::Indexed {
+        if self.uses_volume_index() {
             MAX_CAPTURE_RECORDS
         } else {
             100_000
@@ -70,17 +104,18 @@ impl CaptureFormat {
     }
 
     pub(crate) fn mode(self) -> CaptureMode {
-        if self == Self::Redacted {
-            CaptureMode::Redacted
-        } else {
-            CaptureMode::Raw
+        match self {
+            Self::Redacted => CaptureMode::Redacted,
+            Self::Provenance(mode) => mode,
+            Self::Legacy | Self::RecorderClock | Self::Indexed => CaptureMode::Raw,
         }
     }
 
     pub(crate) fn validate_entry(self, entry: &CaptureEntry) -> HostResult<()> {
+        let redacted = self.mode() == CaptureMode::Redacted;
         match entry {
             CaptureEntry::ReaderGap(_) => Ok(()),
-            CaptureEntry::Redacted(record) if self == Self::Redacted => {
+            CaptureEntry::Redacted(record) if redacted => {
                 if record.event_start.get() == 0
                     || record.event_end <= record.event_start
                     || record
@@ -98,9 +133,7 @@ impl CaptureFormat {
                 }
                 Ok(())
             }
-            CaptureEntry::Event(_) | CaptureEntry::TxSettlement(_) if self != Self::Redacted => {
-                Ok(())
-            }
+            CaptureEntry::Event(_) | CaptureEntry::TxSettlement(_) if !redacted => Ok(()),
             _ => Err(corrupt()),
         }
     }
@@ -128,6 +161,12 @@ pub(crate) fn record_digest(observed: Option<u64>, json: &[u8]) -> [u8; 32] {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CaptureSource {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_device_id"
+    )]
+    pub device_id: Option<Id>,
     pub host_id: Id,
     pub instance_epoch: U64,
     pub session_id: Id,
@@ -136,12 +175,29 @@ pub struct CaptureSource {
     pub configuration: SerialConfiguration,
     pub time_precision: TimePrecision,
 }
+fn read_device_id<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<Id>, D::Error> {
+    Id::deserialize(input).map(Some)
+}
+
+impl CaptureSource {
+    pub(super) fn matches_append(&self, current: &Self) -> bool {
+        if self.device_id.is_some() {
+            return self == current;
+        }
+        *self
+            == Self {
+                device_id: None,
+                ..current.clone()
+            }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SourceIdentity {
-    host_id: Id,
-    instance_epoch: U64,
-    session_id: Id,
-    session_epoch: U64,
+    pub(super) host_id: Id,
+    pub(super) instance_epoch: U64,
+    pub(super) session_id: Id,
+    pub(super) session_epoch: U64,
 }
 impl SourceIdentity {
     pub(crate) fn source(source: &CaptureSource) -> Self {
@@ -186,13 +242,22 @@ impl SourceIdentity {
             session_epoch: epoch,
         }
     }
+    fn matches(&self, source: &CaptureSource) -> bool {
+        source.host_id == self.host_id
+            && source.instance_epoch == self.instance_epoch
+            && source.session_id == self.session_id
+            && source.session_epoch == self.session_epoch
+    }
+
     pub(crate) fn declared(&self, sources: &[CaptureSource]) -> bool {
-        sources.iter().any(|source| {
-            source.host_id == self.host_id
-                && source.instance_epoch == self.instance_epoch
-                && source.session_id == self.session_id
-                && source.session_epoch == self.session_epoch
-        })
+        sources.iter().any(|source| self.matches(source))
+    }
+
+    pub(super) fn device_id<'a>(&self, sources: &'a [CaptureSource]) -> Option<&'a Id> {
+        sources
+            .iter()
+            .find(|source| self.matches(source))
+            .and_then(|source| source.device_id.as_ref())
     }
 }
 pub(crate) fn validate_entry_source(

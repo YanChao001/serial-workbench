@@ -329,7 +329,7 @@ impl CaptureProbe {
         let mut saved_rx = Vec::new();
         let mut saved_events = Vec::new();
         for item in tail.records {
-            let ReplayRecord::Inline { record } = item else {
+            let ReplayRecord::Inline { record, .. } = item else {
                 panic!("Small probe unexpectedly produced a large referenced record: {item:?}");
             };
             match record.entry {

@@ -22492,6 +22492,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "kind": {
                     "const": "inline",
                     "type": "string"
@@ -22506,6 +22509,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "jsonBytes": {
                     "$ref": "#/definitions/U64"
                   },
@@ -25155,6 +25161,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "kind": {
                     "const": "inline",
                     "type": "string"
@@ -25169,6 +25178,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "jsonBytes": {
                     "$ref": "#/definitions/U64"
                   },
@@ -26402,6 +26414,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "kind": {
                     "const": "inline",
                     "type": "string"
@@ -26416,6 +26431,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "jsonBytes": {
                     "$ref": "#/definitions/U64"
                   },
@@ -33115,6 +33133,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "kind": {
                     "const": "inline",
                     "type": "string"
@@ -33129,6 +33150,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "jsonBytes": {
                     "$ref": "#/definitions/U64"
                   },
@@ -42589,6 +42613,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "kind": {
                     "const": "inline",
                     "type": "string"
@@ -42603,6 +42630,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "deviceId": {
+                    "$ref": "#/definitions/Id"
+                  },
                   "jsonBytes": {
                     "$ref": "#/definitions/U64"
                   },

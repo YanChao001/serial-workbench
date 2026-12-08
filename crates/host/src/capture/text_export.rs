@@ -59,6 +59,7 @@ fn export_bound<T>(
             output,
             text_options,
             &scan.report.source_fingerprint,
+            &scan.manifest.streams,
         )?)
     } else {
         None
@@ -75,19 +76,36 @@ fn export_bound<T>(
     let mut decoders: Vec<(SourceIdentity, Direction, TextDecoder)> = Vec::new();
     for position in 0..scan.index.records.len() {
         observe(super::verify::CopyPhase::BeforeRecord);
-        let record = scan.read_verified_record(position)?;
+        let (record, recorder_mono_ns, _) = scan.read_verified_stored(position)?;
+        let recorder_mono_ns = recorder_mono_ns.map(U64::from);
         observe(super::verify::CopyPhase::AfterRecord);
         if let Some(log) = &mut plain {
             log.push(output, &record)?;
             continue;
         }
         let location = &scan.index.records[position];
-        let mut row = serde_json::json!({"recordOrdinal":record.record_ordinal,"volume":location.volume,"recordOffset":location.offset,"recordLength":location.length});
         let source = SourceIdentity::entry(&record.entry);
+        let mut row = serde_json::json!({
+            "recordOrdinal": record.record_ordinal,
+            "volume": location.volume,
+            "recordOffset": location.offset,
+            "recordLength": location.length,
+            "hostId": source.host_id,
+            "instanceEpoch": source.instance_epoch,
+            "sessionId": source.session_id,
+            "sessionEpoch": source.session_epoch,
+        });
+        if let Some(device) = source.device_id(&scan.manifest.streams) {
+            row["deviceId"] = serde_json::json!(device);
+        }
+        if let Some(time) = recorder_mono_ns {
+            row["recorderMonoNs"] = serde_json::json!(time);
+        }
         let boundary = match &record.entry {
             CaptureEntry::ReaderGap(_) => Some(None),
             CaptureEntry::Event(event) => match &event.payload {
                 RawPayload::Gap(gap) => Some(gap.direction),
+                RawPayload::ConfigurationBoundary(_) => Some(None),
                 RawPayload::Lifecycle(state) if matches!(state.get("state"), Some(JsonValue::String(state)) if state == "closed" || state == "disconnected") => {
                     Some(None)
                 }
@@ -107,8 +125,10 @@ fn export_bound<T>(
         }
         match &record.entry {
             CaptureEntry::Event(event) => {
-                row["timestamp"] =
-                    serde_json::to_value(&event.time.received_wall_time).map_err(|_| corrupt())?;
+                row["timestamp"] = serde_json::json!(event.time.received_wall_time);
+                row["eventSeq"] = serde_json::json!(event.event_seq);
+                row["configurationRevision"] = serde_json::json!(event.configuration_revision);
+                row["eventTime"] = serde_json::json!(event.time);
                 let payload = match &event.payload {
                     RawPayload::Rx(rx) => {
                         Some((Direction::Rx, &rx.bytes_base64, rx.byte_start, rx.byte_end))
@@ -125,16 +145,6 @@ fn export_bound<T>(
                     if end.get().checked_sub(start.get()) != Some(bytes.len() as u64) {
                         return Err(corrupt());
                     }
-                    row["hostId"] = serde_json::to_value(&event.host_id).map_err(|_| corrupt())?;
-                    row["instanceEpoch"] =
-                        serde_json::to_value(event.instance_epoch).map_err(|_| corrupt())?;
-                    row["sessionId"] =
-                        serde_json::to_value(&event.session_id).map_err(|_| corrupt())?;
-                    row["sessionEpoch"] =
-                        serde_json::to_value(event.session_epoch).map_err(|_| corrupt())?;
-                    row["direction"] = serde_json::to_value(direction).map_err(|_| corrupt())?;
-                    row["byteStart"] = serde_json::to_value(start).map_err(|_| corrupt())?;
-                    row["byteEnd"] = serde_json::to_value(end).map_err(|_| corrupt())?;
                     let index = decoders
                         .iter()
                         .position(|(key, stream_direction, _)| {
@@ -145,7 +155,10 @@ fn export_bound<T>(
                             decoders.len() - 1
                         });
                     let decoder = &mut decoders[index].2;
-                    if decoder.byte_end.is_some_and(|previous| previous != start)
+                    if (decoder.byte_end.is_some_and(|previous| previous != start)
+                        || decoder
+                            .configuration_revision
+                            .is_some_and(|revision| revision != event.configuration_revision))
                         && let Some(tail) = decoder.flush()
                     {
                         write_row(output, format, &tail)?;
@@ -156,36 +169,59 @@ fn export_bound<T>(
                         record_offset: location.offset,
                         record_length: location.length,
                         timestamp: event.time.received_wall_time.clone(),
+                        event_seq: event.event_seq,
+                        configuration_revision: event.configuration_revision,
+                        event_time: event.time.clone(),
+                        recorder_mono_ns,
                         byte_start: start,
                         byte_end: end,
                     };
+                    add_byte_range(&mut row, direction, start, end);
                     row = decoder.push(row, bytes, span);
                 } else {
+                    match &event.payload {
+                        RawPayload::Tx(receipt) => add_byte_range(
+                            &mut row,
+                            Direction::Tx,
+                            receipt.byte_start,
+                            receipt.byte_end,
+                        ),
+                        RawPayload::Gap(gap) => {
+                            if let Some(range) = &gap.missing_byte_range {
+                                add_byte_range(&mut row, range.direction, range.start, range.end);
+                            } else if let Some(direction) = gap.direction {
+                                row["direction"] = serde_json::json!(direction);
+                            }
+                        }
+                        _ => {}
+                    }
                     row["entry"] = serde_json::to_value(&record.entry).map_err(|_| corrupt())?;
                 }
             }
             CaptureEntry::Redacted(redacted) => {
                 row["timestamp"] =
                     serde_json::to_value(&redacted.timestamp).map_err(|_| corrupt())?;
-                row["hostId"] = serde_json::to_value(&redacted.host_id).map_err(|_| corrupt())?;
-                row["instanceEpoch"] =
-                    serde_json::to_value(redacted.instance_epoch).map_err(|_| corrupt())?;
-                row["sessionId"] =
-                    serde_json::to_value(&redacted.session_id).map_err(|_| corrupt())?;
-                row["sessionEpoch"] =
-                    serde_json::to_value(redacted.session_epoch).map_err(|_| corrupt())?;
                 if let Some(range) = &redacted.byte_range {
-                    row["direction"] =
-                        serde_json::to_value(range.direction).map_err(|_| corrupt())?;
-                    row["byteStart"] = serde_json::to_value(range.start).map_err(|_| corrupt())?;
-                    row["byteEnd"] = serde_json::to_value(range.end).map_err(|_| corrupt())?;
+                    add_byte_range(&mut row, range.direction, range.start, range.end);
                 }
                 if let CaptureRedactedResult::Text { text, .. } = &redacted.result {
                     row["text"] = serde_json::to_value(text).map_err(|_| corrupt())?;
                 }
                 row["entry"] = serde_json::to_value(&record.entry).map_err(|_| corrupt())?;
             }
-            _ => row["entry"] = serde_json::to_value(&record.entry).map_err(|_| corrupt())?,
+            CaptureEntry::TxSettlement(settlement) => {
+                let receipt = &settlement.receipt;
+                add_byte_range(
+                    &mut row,
+                    Direction::Tx,
+                    receipt.byte_start,
+                    receipt.byte_end,
+                );
+                row["entry"] = serde_json::to_value(&record.entry).map_err(|_| corrupt())?;
+            }
+            CaptureEntry::ReaderGap(_) => {
+                row["entry"] = serde_json::to_value(&record.entry).map_err(|_| corrupt())?;
+            }
         };
         write_row(output, format, &row)?;
     }
@@ -207,6 +243,12 @@ fn export_bound<T>(
     })
 }
 
+fn add_byte_range(row: &mut serde_json::Value, direction: Direction, start: U64, end: U64) {
+    row["direction"] = serde_json::json!(direction);
+    row["byteStart"] = serde_json::json!(start);
+    row["byteEnd"] = serde_json::json!(end);
+}
+
 // 结构字段与外部来源文字使用 JSON，避免表格将设备内容解释为公式。
 const CSV_COLUMNS: &[(&str, &str, bool)] = &[
     ("recordOrdinal", "recordOrdinal", false),
@@ -225,6 +267,11 @@ const CSV_COLUMNS: &[(&str, &str, bool)] = &[
     ("hadReplacement", "hadReplacement", false),
     ("sourceSpansJson", "sourceSpans", true),
     ("entryJson", "entry", true),
+    ("deviceIdJson", "deviceId", true),
+    ("eventSeq", "eventSeq", false),
+    ("configurationRevision", "configurationRevision", false),
+    ("eventTimeJson", "eventTime", true),
+    ("recorderMonoNs", "recorderMonoNs", false),
 ];
 
 fn write_row(
@@ -274,6 +321,11 @@ struct TextSpan {
     record_offset: U64,
     record_length: U64,
     timestamp: Timestamp,
+    event_seq: U64,
+    configuration_revision: U64,
+    event_time: EventTime,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recorder_mono_ns: Option<U64>,
     byte_start: U64,
     byte_end: U64,
 }
@@ -284,6 +336,7 @@ struct TextDecoder {
     spans: Vec<TextSpan>,
     row: Option<serde_json::Value>,
     byte_end: Option<U64>,
+    configuration_revision: Option<U64>,
 }
 impl TextDecoder {
     fn push(
@@ -295,6 +348,7 @@ impl TextDecoder {
         let mut input = std::mem::take(&mut self.pending);
         input.extend_from_slice(&bytes);
         self.byte_end = Some(span.byte_end);
+        self.configuration_revision = Some(span.configuration_revision);
         self.spans.push(span);
         let mut consumed = 0;
         let mut text = String::new();
@@ -342,6 +396,7 @@ impl TextDecoder {
     }
     fn flush(&mut self) -> Option<serde_json::Value> {
         self.byte_end = None;
+        self.configuration_revision = None;
         if self.pending.is_empty() {
             return None;
         }
@@ -384,6 +439,7 @@ mod tests {
         let source = d.path().canonicalize().unwrap().join("source");
         let target = d.path().canonicalize().unwrap().join("target");
         let source_meta = CaptureSource {
+            device_id: None,
             host_id: Id::try_from("h").unwrap(),
             instance_epoch: 1.into(),
             session_id: Id::try_from("s").unwrap(),

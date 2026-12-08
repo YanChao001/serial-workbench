@@ -421,6 +421,7 @@ impl FileService {
             record_ordinal: ordinal,
             json_bytes: (json.len() as u64).into(),
             json_sha256: fingerprint,
+            device_id: None,
         })
     }
     pub fn new(store: Store, auth: AuthService, identity: HostIdentity) -> Self {
@@ -1467,11 +1468,7 @@ fn manifest_id(path: &Path) -> HostResult<Id> {
 fn manifest_id_with_budget(path: &Path, budget: Option<u64>) -> HostResult<Id> {
     let value: serde_json::Value =
         crate::capture::format::read_json_with_budget(&path.join("manifest.json"), budget)?;
-    crate::capture::format::CaptureFormat::from_version(
-        value
-            .get("formatVersion")
-            .and_then(|version| version.as_str()),
-    )?;
+    crate::capture::format::CaptureFormat::from_manifest(&value)?;
     Id::try_from(
         value
             .get("captureId")

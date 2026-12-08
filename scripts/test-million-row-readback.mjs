@@ -18,7 +18,7 @@ function read(name) {
 }
 
 const manifest = JSON.parse(read("manifest.json"));
-assert.equal(manifest.formatVersion, "0.4");
+assert.ok(["0.4", "0.5"].includes(manifest.formatVersion));
 assert.equal(manifest.mode, "raw");
 assert.equal(manifest.state, "complete");
 assert.equal(manifest.streams.length, 1);
@@ -43,7 +43,10 @@ for (const [i, meta] of manifest.volumes.entries()) {
   names.push(name, indexName);
   const bytes = read(name);
   const index = read(indexName);
-  assert.equal(bytes.subarray(0, 7).toString(), "SWBR04\n");
+  assert.equal(
+    bytes.subarray(0, 7).toString(),
+    manifest.formatVersion === "0.5" ? "SWBR05\n" : "SWBR04\n",
+  );
   assert.equal(index.subarray(0, 7).toString(), "SWBI01\n");
   assert.equal(meta.length, String(bytes.length));
   const count = Number(meta.recordEnd) - ordinal;

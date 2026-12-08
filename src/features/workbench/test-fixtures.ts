@@ -6,6 +6,7 @@ import type {
 } from "@serial-workbench/contracts";
 import type { WorkbenchLabels } from "./labels";
 import { operationText } from "./operation-text";
+import { captureProvenanceLabels } from "./capture-provenance-labels";
 import { createTranslator } from "../../i18n/translate";
 import { en } from "../../i18n/en";
 
@@ -16,7 +17,7 @@ export const labels: WorkbenchLabels = {
       : en["errors.INTERNAL"],
   ),
   logs: "Logs",
-  captureSource: "Recorded sources",
+  captureProvenance: captureProvenanceLabels(createTranslator(en)),
   captureFirstRecord: "First displayed record",
   captureTail: "Recording",
   captureRedacted: "Redacted text",

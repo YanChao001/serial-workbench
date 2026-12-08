@@ -270,6 +270,7 @@ impl CaptureService {
                 snapshot.configuration_revision,
             );
             sources.push(format::CaptureSource {
+                device_id: Some(snapshot.device_id.clone()),
                 host_id: target.host_id.clone(),
                 instance_epoch: self.runtime.identity.instance_epoch,
                 session_id: target.id.clone(),
@@ -282,18 +283,15 @@ impl CaptureService {
             });
             let cursor = self.runtime.streams.current_cursor(target)?;
             append_positions.push(cursor.position);
-            if self
-                .runtime
-                .devices
-                .snapshot(target)
-                .await?
-                .configuration_revision
-                != snapshot.configuration_revision
+            let current = self.runtime.devices.snapshot(target).await?;
+            if current.configuration_revision != snapshot.configuration_revision
+                || current.session_epoch != snapshot.session_epoch
+                || current.device_id != snapshot.device_id
             {
                 close_readers(&subscriptions);
                 return Err(HostError::new(
                     "CONFIGURATION_CONFLICT",
-                    "Session configuration changed during capture start",
+                    "Session source or configuration changed during capture start",
                 ));
             }
             match self
@@ -342,18 +340,10 @@ impl CaptureService {
         let writer = blocking(move || {
             files.require_reference(&location, &creator, "workspace.modify")?;
             match mode {
-                CaptureWriteMode::CreateNew => (match redaction_digest {
-                    Some(digest) => CaptureWriter::create_at_format(
-                        guard,
-                        sources,
-                        limits,
-                        opener,
-                        format::CaptureFormat::Redacted,
-                        Some(digest),
-                    ),
-                    None => CaptureWriter::create_at(guard, sources, limits, opener),
-                })
-                .map(|writer| (writer, None)),
+                CaptureWriteMode::CreateNew => {
+                    CaptureWriter::create_new_at(guard, sources, limits, opener, redaction_digest)
+                        .map(|writer| (writer, None))
+                }
                 CaptureWriteMode::Append => CaptureWriter::append_at_positions(
                     guard,
                     sources,
@@ -811,9 +801,20 @@ impl CaptureService {
                 let ordinal = record.record_ordinal;
                 let previous_first = result.first_record;
                 result.first_record = ordinal;
-                result.records.insert(0, ReplayRecord::Inline { record });
+                let device_id = format::SourceIdentity::entry(&record.entry)
+                    .device_id(&scan.manifest.streams)
+                    .cloned();
+                result.records.insert(
+                    0,
+                    ReplayRecord::Inline {
+                        record,
+                        device_id: device_id.clone(),
+                    },
+                );
                 if !fits(&result)? {
-                    result.records[0] = files.publish_record(&reference, &actor, ordinal, &json)?;
+                    result.records[0] = files
+                        .publish_record(&reference, &actor, ordinal, &json)?
+                        .with_device_id(device_id);
                     if !fits(&result)? {
                         result.records.remove(0);
                         result.first_record = previous_first;

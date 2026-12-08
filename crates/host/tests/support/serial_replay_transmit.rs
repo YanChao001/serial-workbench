@@ -64,7 +64,7 @@ fn known_selection(archive: &Path, source: &Target) -> (ReplayTransmitSpan, Vec<
     let mut first_intent = None;
     let mut first_receipt = None;
     for item in &head.records {
-        let ReplayRecord::Inline { record } = item else {
+        let ReplayRecord::Inline { record, .. } = item else {
             panic!("Expected inline loopback events");
         };
         let CaptureEntry::Event(event) = &record.entry else {
@@ -135,7 +135,7 @@ async fn exercise(
     recorded: &ReplayTransmitSpan,
     bytes: &[u8],
 ) -> Value {
-    let (session, configuration) = open_loopback(host, port).await;
+    let (session, configuration, _) = open_loopback(host, port).await;
     let raw = host.user.connect_raw().await.unwrap();
     let before = cursor(host, &raw, &session).await;
     let imported = host

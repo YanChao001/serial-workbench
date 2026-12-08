@@ -55,6 +55,7 @@ impl VerifiedCapture {
         self.volume_files = files;
         Ok(())
     }
+    #[cfg(test)]
     pub(crate) fn read_verified_record(&mut self, position: usize) -> HostResult<CaptureRecord> {
         self.read_verified_stored(position)
             .map(|(record, _, _)| record)
@@ -135,14 +136,24 @@ fn scan_directory(
     let before = fingerprint_with_budget(path, interactive_budget)?;
     let value: serde_json::Value =
         read_json_with_budget(&path.join("manifest.json"), interactive_budget)?;
-    let format = CaptureFormat::from_version(value.get("formatVersion").and_then(|v| v.as_str()))?;
+    let format = CaptureFormat::from_manifest(&value)?;
     let manifest: Manifest = serde_json::from_value(value).map_err(|_| corrupt())?;
+    let redacted = format.mode() == CaptureMode::Redacted;
     if manifest.mode != format.mode()
-        || (format == CaptureFormat::Redacted) != manifest.redaction_digest.is_some()
+        || redacted != manifest.redaction_digest.is_some()
+        || !format.accepts_sources(&manifest.streams)
+        || matches!(format, CaptureFormat::Provenance(_))
+            && manifest
+                .streams
+                .iter()
+                .map(SourceIdentity::source)
+                .collect::<HashSet<_>>()
+                .len()
+                != manifest.streams.len()
     {
         return Err(corrupt());
     }
-    let indexed = format == CaptureFormat::Indexed;
+    let indexed = format.uses_volume_index();
     let stored_index = if rebuild_index || indexed {
         None
     } else {
@@ -342,7 +353,7 @@ fn scan_directory(
                     }
                     pending.remove(&key);
                 }
-                CaptureEntry::ReaderGap(gap) if format == CaptureFormat::Redacted => {
+                CaptureEntry::ReaderGap(gap) if redacted => {
                     if gap.missing_event_range.end <= gap.missing_event_range.start {
                         all = false;
                         break;
@@ -407,7 +418,7 @@ fn scan_directory(
         all = false
     }
     if let Some(positions) = &manifest.redaction_resume {
-        all &= format == CaptureFormat::Redacted
+        all &= redacted
             && manifest.state == CaptureState::Complete
             && positions.len() == manifest.streams.len()
             && manifest

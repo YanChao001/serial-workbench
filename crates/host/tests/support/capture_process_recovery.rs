@@ -237,7 +237,7 @@ pub(super) async fn restore(
     let mut tx = Vec::new();
     let mut observed = Vec::new();
     for row in &tail.records {
-        let ReplayRecord::Inline { record } = row else {
+        let ReplayRecord::Inline { record, .. } = row else {
             panic!("Expected an inline recovery record");
         };
         let CaptureEntry::Event(event) = &record.entry else {

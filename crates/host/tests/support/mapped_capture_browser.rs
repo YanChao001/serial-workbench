@@ -570,7 +570,7 @@ async fn check(host: &Fixture, repository: &std::path::Path, output: &std::path:
         .records
         .into_iter()
         .map(|row| {
-            let ReplayRecord::Inline { record } = row else {
+            let ReplayRecord::Inline { record, .. } = row else {
                 panic!("Small record must be inline");
             };
             record.entry

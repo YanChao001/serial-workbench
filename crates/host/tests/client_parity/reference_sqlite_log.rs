@@ -224,6 +224,7 @@ fn create_source(path: &Path) {
         rtt_ns: None,
     };
     let source = CaptureSource {
+        device_id: None,
         host_id: id("device-host"),
         instance_epoch: 2.into(),
         session_id: id("capture-session"),

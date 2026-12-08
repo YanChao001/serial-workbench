@@ -216,9 +216,9 @@ impl Fixture {
         assert!(scan.summary.storage.is_none());
         assert_eq!(fingerprint(path).unwrap(), before);
         let bytes = fs::read(path.join("volume-000001.swbr")).unwrap();
-        assert!(bytes.starts_with(b"SWBR04\n"));
+        assert!(bytes.starts_with(b"SWBR05\n"));
         if prefix > 0 {
-            let offset = b"SWBR04\n".len();
+            let offset = b"SWBR05\n".len();
             let size = u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize;
             let record: CaptureRecord =
                 serde_json::from_slice(&bytes[offset + 12..offset + 12 + size]).unwrap();

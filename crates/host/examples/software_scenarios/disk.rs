@@ -16,6 +16,7 @@ use std::{fs::File, io::Write, path::PathBuf, sync::Arc, time::Duration};
 
 fn source() -> CaptureSource {
     CaptureSource {
+        device_id: None,
         host_id: id("disk-harness-host"),
         instance_epoch: 1.into(),
         session_id: id("disk-harness-session"),

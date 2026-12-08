@@ -59,6 +59,7 @@ import type {
   ReplayComparisonSample,
 } from "./session-comparison-model";
 import { captureRecordItems } from "./capture-record-items";
+import { CaptureProvenance } from "./capture-provenance";
 import type {
   ProtocolLearningAccess,
   ReplayProtocolLearningAccess,
@@ -916,6 +917,13 @@ export function ReplayPanel({
             className="workbench-detail-popover workbench-replay-details"
           >
             {error && <p>{labels.operationText.failure(error.code)}</p>}
+            {page && (
+              <CaptureProvenance
+                records={page.records}
+                expanded={expanded}
+                labels={labels.captureProvenance}
+              />
+            )}
             {page?.records.map(
               (record) =>
                 record.kind === "reference" && (

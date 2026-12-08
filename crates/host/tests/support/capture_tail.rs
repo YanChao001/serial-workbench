@@ -416,6 +416,7 @@ async fn redacted_large_record_reference_serves_only_transformed_bytes_until_rev
             record_ordinal,
             json_bytes,
             json_sha256,
+            ..
         },
     ] = tail.records.as_slice()
     else {

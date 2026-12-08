@@ -749,8 +749,17 @@ pub enum ReplaySearchResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ReplayRecord {
+    #[serde(rename_all = "camelCase")]
     Inline {
         record: CaptureRecord,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::identity::non_null_option"
+        )]
+        #[schemars(with = "Id")]
+        #[specta(type = Id, optional)]
+        device_id: Option<Id>,
     },
     #[serde(rename_all = "camelCase")]
     Reference {
@@ -758,7 +767,26 @@ pub enum ReplayRecord {
         record_ordinal: U64,
         json_bytes: U64,
         json_sha256: Digest,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::identity::non_null_option"
+        )]
+        #[schemars(with = "Id")]
+        #[specta(type = Id, optional)]
+        device_id: Option<Id>,
     },
+}
+
+impl ReplayRecord {
+    pub fn with_device_id(mut self, device: Option<Id>) -> Self {
+        match &mut self {
+            Self::Inline { device_id, .. } | Self::Reference { device_id, .. } => {
+                *device_id = device;
+            }
+        }
+        self
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

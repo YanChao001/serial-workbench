@@ -21,10 +21,8 @@ import {
 } from "@/components/ui/popover";
 import { StreamView } from "./stream-view";
 import { CaptureRedactedRecords } from "./capture-redacted-records";
-import {
-  captureRecordItems,
-  captureRecordSources,
-} from "./capture-record-items";
+import { captureRecordItems } from "./capture-record-items";
+import { CaptureProvenance } from "./capture-provenance";
 import type { WorkbenchLabels } from "./labels";
 import type { StreamPresentationLabels } from "./stream-presentation";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
@@ -236,14 +234,10 @@ export function CaptureTailPanel({
           <p className="px-3 text-xs">
             {labels.captureFirstRecord}: {value.firstRecord}
           </p>
-          <details className="px-3 text-xs">
-            <summary>{labels.captureSource}</summary>
-            <ul>
-              {captureRecordSources(records).map((source) => (
-                <li key={source}>{source}</li>
-              ))}
-            </ul>
-          </details>
+          <CaptureProvenance
+            records={value.records}
+            labels={labels.captureProvenance}
+          />
           {!value.containerComplete || value.state === "incomplete" ? (
             <p role="status">{labels.capturePartial}</p>
           ) : null}

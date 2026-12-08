@@ -1,4 +1,5 @@
 import type { OperationText } from "./operation-text";
+import type { captureProvenanceLabels } from "./capture-provenance-labels";
 import type { SendPreprocessError } from "./send-preprocess";
 import type {
   CaptureRedactionOmission,
@@ -7,6 +8,7 @@ import type {
 } from "@serial-workbench/contracts";
 /** Supplied by the application dictionary; components never choose a locale. */
 export type WorkbenchLabels = {
+  captureProvenance: ReturnType<typeof captureProvenanceLabels>;
   replayComparison?: (count: number) => string;
   replayArchiveRange: (first: string, last: string, total: string) => string;
   captureRedactionOmitted: Record<CaptureRedactionOmission, string>;
@@ -32,7 +34,6 @@ export type WorkbenchLabels = {
     errors: Record<SendPreprocessError["reason"], string>;
   };
 } & Record<
-  | "captureSource"
   | "captureFirstRecord"
   | "captureTail"
   | "captureRedacted"

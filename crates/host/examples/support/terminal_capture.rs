@@ -29,7 +29,7 @@ pub fn check(path: &Path, expected: &[u8]) -> Result<CheckedCapture, Box<dyn Err
     let mut bytes = Vec::new();
     let mut previous_end = None;
     for record in page.records {
-        let ReplayRecord::Inline { record } = record else {
+        let ReplayRecord::Inline { record, .. } = record else {
             return Err("Expected inline recording records".into());
         };
         if let CaptureEntry::Event(event) = record.entry

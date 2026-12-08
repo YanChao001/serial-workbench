@@ -558,25 +558,27 @@ async fn physical_redaction_keeps_only_transformed_capture_and_export() {
     std::fs::create_dir(&evidence).expect("Evidence directory must not exist yet");
     let node = redaction_reader_node();
     let f = Fixture::new().await;
-    let (session, configuration) = serial_loopback_capture::open_loopback(&f, &port).await;
+    let (session, configuration, device_id) =
+        serial_loopback_capture::open_loopback(&f, &port).await;
     std::fs::write(
         evidence.join("transport.json"),
         serde_json::to_vec_pretty(&json!({ "port": port, "configuration": configuration }))
             .unwrap(),
     )
     .unwrap();
-    verify_redacted_recording(f, session, Some(&node), Some(&evidence)).await;
+    verify_redacted_recording(f, session, device_id.as_str(), Some(&node), Some(&evidence)).await;
 }
 
 async fn verify_virtual_redaction(node: Option<&std::path::Path>) {
     let f = Fixture::new().await;
     let session = f.open().await;
-    verify_redacted_recording(f, session, node, None).await;
+    verify_redacted_recording(f, session, "virtual:echo", node, None).await;
 }
 
 async fn verify_redacted_recording(
     f: Fixture,
     session: Target,
+    device_id: &str,
     node: Option<&std::path::Path>,
     evidence: Option<&std::path::Path>,
 ) {
@@ -624,6 +626,7 @@ async fn verify_redacted_recording(
             "streams":[{
                 "hostId":attachment.host_id, "instanceEpoch":attachment.instance_epoch,
                 "sessionId":session.session_id, "sessionEpoch":session.session_epoch,
+                "deviceId":device_id,
             }],
             "rules":rules,
             "records":records,
@@ -673,7 +676,8 @@ async fn verify_redacted_recording(
     let directory = f.dir.path().join("capture");
     let manifest: Value =
         serde_json::from_slice(&std::fs::read(directory.join("manifest.json")).unwrap()).unwrap();
-    assert_eq!(manifest["formatVersion"], "0.3");
+    assert_eq!(manifest["formatVersion"], "0.5");
+    assert_eq!(manifest["streams"][0]["deviceId"], device_id);
     assert_eq!(manifest["mode"], "redacted");
     assert_eq!(manifest["redactionDigest"].as_str().unwrap().len(), 64);
     assert_eq!(manifest["redactionResume"].as_array().unwrap().len(), 1);
@@ -857,7 +861,7 @@ async fn verify_redacted_recording(
     assert_eq!(page.mode, CaptureMode::Redacted);
     let mut directions = Vec::new();
     for record in tail.records {
-        let ReplayRecord::Inline { record } = record else {
+        let ReplayRecord::Inline { record, .. } = record else {
             panic!("bounded record expected");
         };
         let CaptureEntry::Redacted(record) = record.entry else {
@@ -1166,7 +1170,10 @@ async fn append_keeps_old_volumes_rejects_changed_settings_and_records_paused_ev
         &records[..original_records.len()],
         original_records.as_slice()
     );
-    let ReplayRecord::Inline { record: boundary } = &records[original_records.len()] else {
+    let ReplayRecord::Inline {
+        record: boundary, ..
+    } = &records[original_records.len()]
+    else {
         panic!("inline append boundary");
     };
     let CaptureEntry::ReaderGap(gap) = &boundary.entry else {
@@ -1179,7 +1186,7 @@ async fn append_keeps_old_volumes_rejects_changed_settings_and_records_paused_ev
     let resumed_rx = records[original_records.len() + 1..]
         .iter()
         .filter_map(|entry| {
-            let ReplayRecord::Inline { record } = entry else {
+            let ReplayRecord::Inline { record, .. } = entry else {
                 return None;
             };
             let CaptureEntry::Event(event) = &record.entry else {
@@ -1309,7 +1316,7 @@ async fn redacted_replacement_verifies_old_fingerprint_and_archives_exact_prior_
     let mut text_directions = Vec::new();
     let mut boundaries = 0;
     for record in tail.records {
-        let ReplayRecord::Inline { record } = record else {
+        let ReplayRecord::Inline { record, .. } = record else {
             panic!("inline replacement record expected");
         };
         let CaptureEntry::Redacted(record) = record.entry else {
@@ -1914,7 +1921,7 @@ async fn recording_survives_granting_read_access_to_its_destination() {
         panic!("Expected completed capture tail");
     };
     assert!(tail.records.iter().any(|record| {
-        let ReplayRecord::Inline { record } = record else {
+        let ReplayRecord::Inline { record, .. } = record else {
             return false;
         };
         matches!(&record.entry, CaptureEntry::Event(event)
