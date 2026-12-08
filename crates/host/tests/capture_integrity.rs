@@ -374,6 +374,124 @@ fn records_rotate_whole_and_corruption_stops_prefix() {
     assert_eq!(scan.report.verified_prefix, U64::from(1));
     assert!(!scan.report.container_complete);
 }
+
+#[test]
+fn size_and_recording_time_rotate_without_losing_records_across_midnight() {
+    use serial_workbench_host::capture::{
+        format::{Manifest, read_json},
+        replay::ReplayReader,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let received_times = [
+        "2026-12-07T23:59:59.999999999Z",
+        "2026-12-08T00:00:00Z",
+        "2026-12-08T00:00:00.000000001Z",
+        "2026-12-07T23:59:58Z",
+        "2026-12-08T00:00:00.000000002Z",
+    ];
+    let records: Vec<_> = received_times
+        .iter()
+        .enumerate()
+        .map(|(index, wall_time)| {
+            let ordinal = index as u64 + 1;
+            let CaptureEntry::Event(mut event) = entry(ordinal) else {
+                unreachable!("RX fixture");
+            };
+            event.time.received_wall_time = Timestamp::try_from(*wall_time).unwrap();
+            CaptureRecord {
+                record_ordinal: ordinal.into(),
+                entry: CaptureEntry::Event(event),
+            }
+        })
+        .collect();
+    let largest_record = records
+        .iter()
+        .map(|record| serde_json::to_vec(record).unwrap().len() as u64 + 4 + 8 + 32)
+        .max()
+        .unwrap();
+    let cases = [
+        (
+            "size",
+            CaptureLimits {
+                volume_bytes: 7 + largest_record * 2,
+                ..CaptureLimits::default()
+            },
+        ),
+        (
+            "time",
+            CaptureLimits {
+                volume_duration_ns: 10,
+                ..CaptureLimits::default()
+            },
+        ),
+    ];
+    for (reason, limits) in cases {
+        let path = root.join(format!("{reason}.swb"));
+        let mut writer = CaptureWriter::create(&path, vec![source()], limits).unwrap();
+        for (record, time) in records.iter().zip([10, 19, 20, 29, 30]) {
+            writer.push(record.entry.clone(), time).unwrap();
+        }
+        writer.finish().unwrap();
+        let scan = verify_directory(&path).unwrap();
+        assert!(scan.report.container_complete, "{reason}");
+        assert!(scan.summary.source_continuous, "{reason}");
+        assert_eq!(scan.report.verified_prefix.get(), 5, "{reason}");
+        let manifest: Manifest = read_json(&path.join("manifest.json")).unwrap();
+        let ranges: Vec<_> = manifest
+            .volumes
+            .iter()
+            .map(|volume| {
+                (
+                    volume.ordinal.get(),
+                    volume.record_start.get(),
+                    volume.record_end.get(),
+                )
+            })
+            .collect();
+        assert_eq!(ranges, [(1, 1, 3), (2, 3, 5), (3, 5, 6)], "{reason}");
+
+        let mut reader = ReplayReader::open(&path, ReplayMode::Fastest).unwrap();
+        for expected in records.chunks(2) {
+            let result = reader.read(2, 0).unwrap();
+            let expected: Vec<_> = expected
+                .iter()
+                .cloned()
+                .map(|record| ReplayRecord::Inline { record })
+                .collect();
+            assert_eq!(result.records, expected, "{reason}");
+        }
+        reader.seek(2.into(), 0).unwrap();
+        let overlapping = reader.read(4, 0).unwrap();
+        assert_eq!(
+            overlapping.records,
+            records[1..]
+                .iter()
+                .cloned()
+                .map(|record| ReplayRecord::Inline { record })
+                .collect::<Vec<_>>(),
+            "{reason}"
+        );
+    }
+}
+
+#[test]
+fn a_duplicate_recording_name_cannot_replace_an_existing_capture() {
+    use serial_workbench_host::capture::format::fingerprint;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap().join("capture.swb");
+    let mut writer =
+        CaptureWriter::create(&path, vec![source()], CaptureLimits::default()).unwrap();
+    writer.push(entry(1), 1).unwrap();
+    writer.finish().unwrap();
+    let original = fingerprint(&path).unwrap();
+    let retry = CaptureWriter::create(&path, vec![source()], CaptureLimits::default());
+    assert!(matches!(retry, Err(error) if error.code == "TARGET_EXISTS"));
+    assert_eq!(fingerprint(&path).unwrap(), original);
+}
+
 #[cfg(windows)]
 #[test]
 fn stop_verifies_complete_capture_while_a_shared_manifest_reader_remains_open() {
