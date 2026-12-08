@@ -4,9 +4,9 @@
 
 ## 目录与记录
 
-容器是一个目录，包含 `manifest.json`、位置索引和从 `volume-000001.swbr` 开始的连续卷。0.1–0.3 使用标注相同格式版本的 `index.json`。0.4 使用下述分卷索引。0.1 卷以七字节 ASCII `SWBR01\n` 起始。随后每条记录依次为小端 u32 JSON 长度、该长度的 UTF-8 `CaptureRecord` JSON、32 字节 JSON 内容的 SHA-256。0.2 卷以 `SWBR02\n` 起始，每条记录在长度和同一份 JSON 之间加入 8 字节小端 u64 录制时间，记录摘要覆盖录制时间字段及 JSON。两种格式的单条 JSON 上限为 1 MiB。记录完整写在同一卷内。默认卷大小 64 MiB，卷最长 60 分钟，先达到者触发下一条记录换卷。
+容器是一个目录，包含 `manifest.json`、位置索引和从 `volume-000001.swbr` 开始的连续卷。0.1–0.3 与 0.5 脱敏录制使用标注相同格式版本的 `index.json`。0.4 与 0.5 原始录制使用下述分卷索引。0.1 卷以七字节 ASCII `SWBR01\n` 起始。随后每条记录依次为小端 u32 JSON 长度、该长度的 UTF-8 `CaptureRecord` JSON、32 字节 JSON 内容的 SHA-256。0.2 卷以 `SWBR02\n` 起始，每条记录在长度和同一份 JSON 之间加入 8 字节小端 u64 录制时间，记录摘要覆盖录制时间字段及 JSON。两种格式的单条 JSON 上限为 1 MiB。记录完整写在同一卷内。默认卷大小 64 MiB，卷最长 60 分钟，先达到者触发下一条记录换卷。
 
-新建录制使用 0.5。历史 0.1–0.4 录制仍按原格式验证、读取及续录。录制时间从首批获准入队起计算，为非递减纳秒数。同一入队批次可以共享时间。0.2 及更新格式按录制时钟计算每卷经过的时间，跨日和系统时间回拨不会单独触发换卷。追加保留原格式，含录制时钟的格式从上一段的末尾继续计时，跳过两次录制之间未采集的时间，并记录对应源事件缺口。恢复保留已校验记录的原格式和录制间隔。
+记录设备来源的新建录制使用 0.5。来源没有设备 ID 时，原始录制使用 0.4，脱敏录制使用 0.3。已有录制仍按原格式验证、读取及续录。录制时间从首批获准入队起计算，为非递减纳秒数。同一入队批次可以共享时间。0.2 及更新格式按录制时钟计算每卷经过的时间，跨日和系统时间回拨不会单独触发换卷。追加保留原格式，含录制时钟的格式从上一段的末尾继续计时，跳过两次录制之间未采集的时间，并记录对应源事件缺口。恢复保留已校验记录的原格式和录制间隔。
 
 每条记录有从 1 开始的 `recordOrdinal` 和 `entry`。多源交错以录制序号记录，源内顺序仍由 eventSeq 决定。事件保留源 host/session/epoch、事件序号、配置、时钟与字节范围。TX 结算以 owner operationId、真实源 hostId/instanceEpoch/sessionId/sessionEpoch 和 byteStart/byteEnd 唯一关联一块 TX 意图。文件发送的多个块可属于同一 owner，同源同块的重复结算仍被拒绝。独立 `TxSettlement` 使用 `CaptureTxSettlement { hostId, instanceEpoch, receipt }`，来源须与 manifest.streams 中声明的 hostId、instanceEpoch、sessionId、sessionEpoch 一致。accepted 与 unknown 区间原样保存，未结算块在 `unsettledOperations` 按 operationId 去重聚合。ReaderGap 只使用录制序号，完整性报告将其覆盖范围计为源不连续。
 
@@ -53,7 +53,7 @@ verify 在首个缺失或损坏记录停止。报告的 `volumeResults` 使用 `
 
 文件登记仅接受可信用户选择或 CLI 显式登记，保存客户端登记与写入归属；读取按原授权 Target 当前的 metadata.read 或 content.read 权限判断，同作用域已授权的其他客户端可以读取，不自动获得 grant。业务动作使用 ObjectRef，固定文件必须携带 revision，正在录制的资源可省略 revision。metadata 不返回真实路径或文件正文。
 
-回放读取独立文件 reader，不创建设备 Transport。`replay.open` 默认使用 `fastest`。`original_timing` 从 100% 开始，可在 25% 至 400% 间调整。可比的原始事件使用源时钟，0.2 和 0.4 的多时钟事件使用录制入队间隔，脱敏格式 0.3 始终使用录制时钟。0.1 的多时钟录制仍支持最快和单步，原时序返回 `REPLAY_CLOCK_UNAVAILABLE`。切换倍率保留当前播放进度，暂停时冻结进度。跳转增加 readerGeneration 并重置时序基点，保留速率和断点设置。
+回放读取独立文件 reader，不创建设备 Transport。`replay.open` 默认使用 `fastest`。`original_timing` 从 100% 开始，可在 25% 至 400% 间调整。可比的原始事件使用源时钟。0.2、0.4 和 0.5 的多时钟原始录制使用录制入队间隔。0.3 和 0.5 的脱敏录制始终使用录制时钟。0.1 的多时钟录制仍支持最快和单步，原时序返回 `REPLAY_CLOCK_UNAVAILABLE`。切换倍率保留当前播放进度，暂停时冻结进度。跳转增加 readerGeneration 并重置时序基点，保留速率和断点设置。
 
 回放从逐条核验的卷记录构建本次会话的内存索引，沿用对应容器的记录上限，前端按页获取命中。已登记的固定内容、发布状态、卷链、卷摘要和记录摘要仍须校验。位置索引缺失、偏移错误或内容损坏时，有完整证据的卷仍能按原位置搜索与跳转。原目录保持只读，`capture.verify`、追加、恢复和导出继续检查原有索引。
 
