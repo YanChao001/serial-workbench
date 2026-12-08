@@ -1171,6 +1171,64 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
   });
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
+
+  const largeStart = offset + 7n;
+  const finalPageBytes = Buffer.from('<&>"');
+  const large = Buffer.concat([Buffer.alloc(1024, 0x5a), finalPageBytes]);
+  const largeEnd = largeStart + BigInt(large.length);
+  const finalStart = largeEnd - BigInt(finalPageBytes.length);
+  await page.evaluate(
+    (event) => window.workbenchFixture.emitRaw([{ kind: "source", event }]),
+    {
+      ...source.event,
+      eventSeq: String(BigInt(source.event.eventSeq) + 2n),
+      time: { ...source.event.time, sourceMonoNs: "5000000000" },
+      payload: {
+        byteStart: String(largeStart),
+        byteEnd: String(largeEnd),
+        bytesBase64: large.toString("base64"),
+      },
+    },
+  );
+  const longHex = log.locator(`[data-hex-byte-start="${largeStart}"]`);
+  await expect(longHex).toHaveCount(1);
+  await longHex.evaluate((element) => {
+    const text = element.firstChild;
+    if (!(text instanceof Text)) throw new Error("Missing selectable HEX text");
+    document.getSelection()?.setBaseAndExtent(text, 0, text, text.length);
+  });
+  await trigger.click();
+  await expect(panel).toContainText(`RX · ${large.length} B`);
+  await choose(page, "Selection format", "SVG");
+  await choose(page, "Image page", "2/2");
+  await expect(
+    panel.getByText(`2/2 · [${finalStart}, ${largeEnd})`),
+  ).toBeVisible();
+  await expect(panel.locator("pre")).toHaveText('3C 26 3E 22\n|<&>"|');
+  await save.click();
+  await expect(panel.getByRole("status")).toHaveText("Selection saved");
+  const lastPageSvg = await saved();
+  expect(lastPageSvg?.name).toBe(`serial-selection-rx-${largeStart}-p2.svg`);
+  expect(lastPageSvg?.content).toContain('width="860" height="100"');
+  expect(lastPageSvg?.content).toContain(`[${largeStart}, ${largeEnd})`);
+  expect(lastPageSvg?.content).toContain(`2/2 · [${finalStart}, ${largeEnd})`);
+  expect(lastPageSvg?.content).toContain("|&lt;&amp;&gt;&quot;|");
+  expect(lastPageSvg?.content).not.toContain("5A 5A");
+
+  await choose(page, "Selection format", "HTML");
+  await expect(panel.getByRole("combobox", { name: "Image page" })).toHaveCount(
+    0,
+  );
+  await save.click();
+  await expect(panel.getByRole("status")).toHaveText("Selection saved");
+  const fullHtml = await saved();
+  expect(fullHtml?.name).toBe(`serial-selection-rx-${largeStart}.html`);
+  expect(fullHtml?.content).toContain(`1/2 · [${largeStart}, ${finalStart})`);
+  expect(fullHtml?.content).toContain(`2/2 · [${finalStart}, ${largeEnd})`);
+  expect(fullHtml?.content).toContain("5A 5A");
+  expect(fullHtml?.content).toContain("|&lt;&amp;&gt;&quot;|");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
