@@ -259,6 +259,21 @@ jobs:
               -- --ignored --exact --test-threads=1 --nocapture
           } 2>&1 | tee artifacts/runtime-preflight/ser2net.log
           grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/ser2net.log
+      - name: 复验共用签名传输夹具及 Host 严格 Clippy
+        if: inputs.suite == 'linux-ser2net'
+        shell: bash
+        run: |
+          pnpm plugin-sdk:fixture
+          cargo test --locked -p serial-workbench-host --test client_parity \
+            node_transport::native_node_dynamic_transport_rfc2217_requires_confirmed_serial_settings \
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee artifacts/runtime-preflight/ser2net-reference.log
+          grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/ser2net-reference.log
+          cargo test --locked -p serial-workbench-host --test client_parity \
+            node_transport::native_node_dynamic_transport_opens_bundled_ \
+            -- --ignored --test-threads=1 --nocapture 2>&1 | tee artifacts/runtime-preflight/ser2net-shared.log
+          grep -F 'test result: ok. 2 passed; 0 failed' artifacts/runtime-preflight/ser2net-shared.log
+          cargo clippy --locked -p serial-workbench-host --all-targets -- -D warnings \
+            2>&1 | tee artifacts/runtime-preflight/ser2net-clippy.log
       - name: 定向验证 macOS 进程签名
         if: inputs.suite == 'macos-signature'
         shell: bash
@@ -304,7 +319,7 @@ jobs:
             artifacts/runtime-preflight/virtual-pair*.log
             artifacts/runtime-preflight/tty0tty-*.log
             artifacts/runtime-preflight/com0com-native.log
-            artifacts/runtime-preflight/ser2net.log
+            artifacts/runtime-preflight/ser2net*.log
             artifacts/runtime-preflight/**/failure.json
             artifacts/runtime-preflight/**/receipt.json
             artifacts/runtime-preflight/**/command.stdout

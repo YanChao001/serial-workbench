@@ -62,6 +62,10 @@
 
 Windows com0com 的原生测试已在 Windows Server 2022 x64 编译，安装器签名和文件部署已核验。上游工具及 PnPUtil 均未在托管作业时限内完成驱动注册。接续时在系统策略允许驱动正常启动的独立 Windows 环境，对实际 COM 对执行发现、收发与移除专项。原生桌面操作与正式发行继续验收。 [Windows 验收 PR #332](https://github.com/YanChao001/serial-workbench/pull/332) · [系统驱动作业](https://github.com/YanChao001/serial-workbench/actions/runs/48183669269/job/147893097620)
 
+### 远程串口
+
+`CONN-12`／`NET-06` 使用随包签名 RFC 2217 提供方在 Linux x64 和独立 ser2net 4.3.4 互通。实际内核端点验证了波特率读回、二进制双向传输和关闭后重连。既有 TCP 与 WebSocket 证据按各自专项复核，物理串口服务器、跨机网络和正式发行继续验收。 [RFC 2217 验收](./acceptance.md#rfc-2217net-06) · [交付 PR #333](https://github.com/YanChao001/serial-workbench/pull/333)
+
 ### 已合入待发行验收
 
 LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)
