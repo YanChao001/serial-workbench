@@ -5,10 +5,16 @@ import { zhCN } from "../../src/i18n/zh-CN";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
-function records(sessionId: string, long: boolean): StreamItem[] {
+function records(
+  sessionId: string,
+  long: boolean,
+  startIndex = 0,
+  count = 76,
+): StreamItem[] {
   const source = { hostId, instanceEpoch: "1", sessionId, sessionEpoch: "1" };
   const size = long ? 4 : 2;
-  return Array.from({ length: 76 }, (_, index) => {
+  return Array.from({ length: count }, (_, relative) => {
+    const index = startIndex + relative;
     if (!long && index === 40)
       return {
         kind: "reader_gap",
@@ -187,8 +193,38 @@ test("live comparison links two authorized scroll positions and keeps the other 
     path: info.outputPath("live-session-comparison-narrow.png"),
   });
 
+  await scrollTo(left, 19);
+  const leftPosition = await left.evaluate((el) => el.scrollTop);
+  expect(leftPosition).toBeGreaterThan(0);
+  await expect(left.locator('[data-source-event="19"]')).toBeInViewport();
   await right.locator('[data-source-event="35"] button').click();
   await expect(dialog.locator("pre")).toHaveText("4F 4B");
+  const positions = await Promise.all(
+    [left, right].map((log) =>
+      log.evaluate((el) => ({ top: el.scrollTop, height: el.scrollHeight })),
+    ),
+  );
+  expect(
+    await page.evaluate(
+      ([leftItems, rightItems]) => [
+        window.workbenchFixture.emitRaw(leftItems, "second-session"),
+        window.workbenchFixture.emitRaw(rightItems, "session"),
+      ],
+      [
+        records("second-session", true, 76, 3),
+        records("session", false, 76, 3),
+      ] as [unknown[], unknown[]],
+    ),
+  ).toEqual([1, 1]);
+  for (const [index, log] of [left, right].entries()) {
+    const previous = positions[index]!;
+    await expect
+      .poll(() => log.evaluate((el) => el.scrollHeight))
+      .toBe(previous.height + 3 * 56);
+    expect(await log.evaluate((el) => el.scrollTop)).toBe(previous.top);
+  }
+  await expect(dialog.locator("pre")).toHaveText("4F 4B");
+  await left.focus();
   const ended = await page.evaluate(() => {
     window.workbenchFixture.deniedRawSessions.push("session");
     return window.workbenchFixture.endRaw(
@@ -208,7 +244,17 @@ test("live comparison links two authorized scroll positions and keeps the other 
   ).toBeVisible();
   await expect(right.getByText("4F 4B").first()).toHaveCount(0);
   await expect(dialog.locator("pre")).toHaveCount(0);
-  await expect(left.locator('[data-source-event="1"]')).toBeVisible();
+  const leftAfterRevocation = await left.evaluate((el) => el.scrollTop);
+  expect(leftAfterRevocation).toBe(leftPosition);
+  await expect(left.locator('[data-source-event="19"]')).toBeInViewport();
+  await expect(left).toBeFocused();
+  await info.attach("independent-positions", {
+    body: JSON.stringify({
+      positionsBeforeAppend: positions,
+      leftAfterRevocation,
+    }),
+    contentType: "application/json",
+  });
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

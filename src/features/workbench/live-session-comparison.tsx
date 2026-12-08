@@ -87,18 +87,19 @@ export default function LiveSessionComparison({
     );
     const view = session && state.streams.get(session.sessionId);
     const subscriptionId = view?.error ? undefined : view?.sourceSubscriptionId;
+    const source =
+      attachment && session
+        ? {
+            hostId: attachment.hostId,
+            instanceEpoch: attachment.instanceEpoch,
+            sessionId: session.sessionId,
+            sessionEpoch: session.sessionEpoch,
+          }
+        : undefined;
     return {
       side,
-      subscriptionId,
-      source:
-        attachment && session
-          ? {
-              hostId: attachment.hostId,
-              instanceEpoch: attachment.instanceEpoch,
-              sessionId: session.sessionId,
-              sessionEpoch: session.sessionEpoch,
-            }
-          : undefined,
+      identity: JSON.stringify([source, subscriptionId]),
+      source,
       items: subscriptionId ? (view?.sourceItems ?? emptyStream) : emptyStream,
       unavailable: !subscriptionId,
       trimmed: Boolean(subscriptionId && view?.trimmed),
@@ -152,9 +153,6 @@ export default function LiveSessionComparison({
         </p>
       )}
       <LinkedPanes
-        key={JSON.stringify(
-          sources.map(({ source, subscriptionId }) => [source, subscriptionId]),
-        )}
         policy={policy}
         panes={sources.map((pane) => {
           const side = pane.side;
@@ -192,6 +190,7 @@ export default function LiveSessionComparison({
 
 type PaneSource = {
   side: Side;
+  identity: string;
   source?: ComparisonSource;
   items: readonly StreamItem[];
   trimmed: boolean;
@@ -226,6 +225,20 @@ function LinkedPanes({
     key: string;
     offset: number;
   }>();
+  const identities = { left: left.identity, right: right.identity };
+  const [previousIdentities, setPreviousIdentities] = useState(identities);
+  if (
+    previousIdentities.left !== identities.left ||
+    previousIdentities.right !== identities.right
+  ) {
+    setPreviousIdentities(identities);
+    setAlignment(undefined);
+    if (
+      details &&
+      previousIdentities[details.side] !== identities[details.side]
+    )
+      setDetails(undefined);
+  }
   const selected =
     details && rowsBySide[details.side].find((row) => row.key === details.key);
   const inspected = selected?.kind === "rx" ? selected : undefined;
@@ -277,7 +290,7 @@ function LinkedPanes({
       <div className="workbench-live-compare-panes">
         {panes.map((pane) => (
           <ComparisonPane
-            key={pane.side}
+            key={`${pane.side}:${pane.identity}`}
             pane={pane}
             rows={rowsBySide[pane.side]}
             alignment={
