@@ -73,7 +73,10 @@ function registry() {
   };
   return { work, value };
 }
-function choose(deviceId = "device-a") {
+function choose(
+  deviceId = "device-a",
+  name = deviceId === "device-a" ? "COM9 · serial-42" : "COM2 · serial-42",
+) {
   const tab = screen.getByRole("tab", { name: "Favorites" });
   if (tab.getAttribute("aria-selected") !== "true")
     fireEvent.keyDown(tab, { key: "Enter" });
@@ -83,10 +86,16 @@ function choose(deviceId = "device-a") {
   select.focus();
   fireEvent.keyDown(select, { key: "ArrowDown" });
   const option = screen.getByRole("option", {
-    name: deviceId === "device-a" ? "COM9 · serial-42" : "COM2 · serial-42",
+    name,
   });
   option.focus();
   fireEvent.keyDown(option, { key: "Enter" });
+}
+
+function savedDevice() {
+  return within(
+    screen.getByRole("region", { name: deviceLabels.originalBinding }),
+  );
 }
 
 it("retains an unsubmitted rebind through CAS conflicts until the document is acknowledged", async () => {
@@ -123,7 +132,7 @@ it("retains an unsubmitted rebind through CAS conflicts until the document is ac
   expect([...work.values()].some((item) => item.dirty)).toBe(true);
   expect(onAcknowledged).not.toHaveBeenCalled();
   await act(async () => result.resolve(deviceRebound()));
-  expect(screen.getByText("Binding 1 · COM9")).toBeVisible();
+  expect(savedDevice().getByText("COM9")).toBeVisible();
   expect(
     screen.getByLabelText("Choose a device explicitly Binding 1"),
   ).toHaveTextContent("Choose a device explicitly");
@@ -181,12 +190,89 @@ it("never guesses an ambiguous candidate and only submits the explicitly confirm
   choose("device-b");
   expect(onRebindDevice).not.toHaveBeenCalled();
   fireEvent.click(action);
-  await screen.findByText("Binding 1 · COM2");
+  await savedDevice().findByText("COM2");
   expect(onRebindDevice).toHaveBeenCalledWith(
     base.workspace,
-    { bindingId: "probe", deviceId: "device-b" },
+    {
+      bindingId: "probe",
+      deviceId: "device-b",
+      expectedDevice: {
+        systemName: "COM2",
+        fingerprint: device("device-b").fingerprint,
+      },
+    },
     expect.any(AbortSignal),
   );
+});
+
+it("compares USB locations and requires a fresh choice when the selected device moves", () => {
+  const base = props();
+  const original = workspace();
+  const saved = original.document.value.bindings[0]!;
+  saved.portName = "COM5";
+  saved.fingerprint = {
+    transport: "serial",
+    evidence: "topology",
+    vid: 0x1a86,
+    pid: 0x7523,
+    topologyPath: "usb/4",
+  };
+  const candidate = {
+    ...device(),
+    fingerprint: { ...saved.fingerprint, topologyPath: "usb/3/2" },
+  };
+  const plugin = {
+    ...device("plugin"),
+    systemName: "External plugin",
+    fingerprint: { ...saved.fingerprint, transport: "plugin" as const },
+  };
+  const onRebindDevice = vi.fn();
+  const view = renderFavorites(
+    <DeviceLibrary
+      {...base}
+      workspace={original}
+      devices={[candidate, plugin]}
+      onRebindDevice={onRebindDevice}
+    />,
+  );
+  expect(savedDevice().getByText("COM5")).toBeVisible();
+  expect(savedDevice().getByText("usb/4")).toBeVisible();
+  const newDevice = within(
+    screen.getByRole("region", { name: deviceLabels.replacementDevice }),
+  );
+  const select = newDevice.getByRole("combobox");
+  select.focus();
+  fireEvent.keyDown(select, { key: "ArrowDown" });
+  expect(screen.queryByRole("option", { name: "External plugin" })).toBeNull();
+  const option = screen.getByRole("option", { name: "COM9" });
+  option.focus();
+  fireEvent.keyDown(option, { key: "Enter" });
+  expect(newDevice.getByText("usb/3/2")).toBeVisible();
+  const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+  expect(action).toBeEnabled();
+
+  view.rerender(
+    <DeviceLibrary
+      {...base}
+      workspace={original}
+      devices={[
+        {
+          ...candidate,
+          fingerprint: { ...candidate.fingerprint, topologyPath: "usb/3/1" },
+        },
+      ]}
+      onRebindDevice={onRebindDevice}
+    />,
+  );
+  expect(action).toBeDisabled();
+  expect(newDevice.getByRole("status")).toHaveTextContent(
+    deviceLabels.rebindTargetChanged,
+  );
+  expect(newDevice.queryByText("usb/3/1")).toBeNull();
+  choose("device-a", "COM9");
+  expect(action).toBeEnabled();
+  expect(newDevice.getByText("usb/3/1")).toBeVisible();
+  expect(onRebindDevice).not.toHaveBeenCalled();
 });
 
 it("keeps Host history separate and uses readable device and parameter summaries", () => {
@@ -215,9 +301,7 @@ it("keeps Host history separate and uses readable device and parameter summaries
       onRebindDevice={onRebindDevice}
     />,
   );
-  expect(
-    screen.getByText("Binding 1 · Offline device · Disconnected"),
-  ).toBeVisible();
+  expect(savedDevice().getByText("Offline device")).toBeVisible();
   fireEvent.keyDown(screen.getByRole("tab", { name: "Recent connections" }), {
     key: "Enter",
   });
@@ -347,7 +431,7 @@ it("preserves a newer rebind selection while acknowledging the submitted documen
     screen.getByLabelText("Choose a device explicitly Binding 1"),
   ).toHaveTextContent("COM2");
   fireEvent.click(screen.getByRole("button", { name: "Rebind Binding 1" }));
-  await screen.findByText("Binding 1 · COM2");
+  await savedDevice().findByText("COM2");
   expect(onRebindDevice.mock.calls[1]?.[0].document.revision).toBe("8");
 });
 
@@ -435,9 +519,7 @@ it.each(["host", "workspace", "unmount"] as const)(
       expect(
         screen.getByLabelText("Choose a device explicitly Binding 1"),
       ).toHaveTextContent("COM2");
-      expect(
-        screen.getByText("Binding 1 · Offline device · Disconnected"),
-      ).toBeVisible();
+      expect(savedDevice().getByText("Offline device")).toBeVisible();
     }
   },
 );

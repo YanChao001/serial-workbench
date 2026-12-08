@@ -19,52 +19,58 @@ export function resolveViewDevice(
   );
   if (exact || stale) return exact;
 
-  const portName = saved.portName ?? saved.systemName;
-  const matchingPort = (name: string) =>
-    devices.filter(
-      (device) =>
-        device.hostId === saved.hostId &&
-        device.fingerprint.transport === saved.fingerprint.transport &&
-        portNameKey(device.systemName) === portNameKey(name),
-    );
-  if (portName !== undefined) {
-    const ports = matchingPort(portName);
-    // 端口位置只决定新连接的可见目标，不证明还是旧硬件；重名不猜测。
-    if (ports.length > 0) return ports.length === 1 ? ports[0] : undefined;
-  }
-
-  // 与 Host IdentityMatcher::Exact 保持相同证据边界，未知字段的候选也参与歧义判断。
   const fingerprint = saved.fingerprint;
   const serial = nonempty(fingerprint.serialNumber);
-  const plausible = devices.filter((device) => {
-    const found = device.fingerprint;
-    return (
+  if (fingerprint.evidence === "serialNumber" && serial !== undefined) {
+    // 有明确身份的视图跟随硬件。原端口即使出现其他设备，也不代替已保存的板子。
+    const plausible = devices.filter((device) => {
+      const found = device.fingerprint;
+      return (
+        device.hostId === saved.hostId &&
+        found.transport === fingerprint.transport &&
+        compatible(fingerprint.vid, found.vid) &&
+        compatible(fingerprint.pid, found.pid) &&
+        compatible(serial, nonempty(found.serialNumber))
+      );
+    });
+    const [candidate] = plausible;
+    if (plausible.length === 1 && candidate) {
+      const found = candidate.fingerprint;
+      if (
+        found.evidence === "serialNumber" &&
+        serial === nonempty(found.serialNumber) &&
+        (fingerprint.vid === undefined || fingerprint.vid === found.vid) &&
+        (fingerprint.pid === undefined || fingerprint.pid === found.pid) &&
+        nonempty(fingerprint.topologyPath) === nonempty(found.topologyPath)
+      )
+        return candidate;
+    }
+    return undefined;
+  }
+
+  // 旧文档缺少端口字段时才使用视图名。这个回退只提供位置提示，重名保持未匹配。
+  const portName = saved.portName ?? saved.systemName ?? legacyPortName;
+  if (portName === undefined) return;
+  const name = portNameKey(portName);
+  const ports = devices.filter(
+    (device) =>
       device.hostId === saved.hostId &&
-      found.transport === fingerprint.transport &&
-      compatible(fingerprint.vid, found.vid) &&
-      compatible(fingerprint.pid, found.pid) &&
-      compatible(serial, nonempty(found.serialNumber))
-    );
-  });
-  if (plausible.length === 1) {
-    const candidate = plausible[0]!;
-    const found = candidate.fingerprint;
-    if (
-      fingerprint.evidence === "serialNumber" &&
-      found.evidence === "serialNumber" &&
-      serial !== undefined &&
-      serial === nonempty(found.serialNumber) &&
-      (fingerprint.vid === undefined || fingerprint.vid === found.vid) &&
-      (fingerprint.pid === undefined || fingerprint.pid === found.pid) &&
-      nonempty(fingerprint.topologyPath) === nonempty(found.topologyPath)
-    )
-      return candidate;
-  }
-  // 仅旧文档缺少端口字段时，才把用户可见的旧名称用作选择提示。
-  if (portName === undefined && legacyPortName !== undefined) {
-    const ports = matchingPort(legacyPortName);
-    if (ports.length === 1) return ports[0];
-  }
+      device.fingerprint.transport === fingerprint.transport &&
+      portNameKey(device.systemName) === name,
+  );
+  const [candidate] = ports;
+  if (ports.length !== 1 || !candidate) return;
+  const topology = nonempty(fingerprint.topologyPath);
+  const found = candidate.fingerprint;
+  if (
+    fingerprint.evidence === "topology" &&
+    topology !== undefined &&
+    (topology !== nonempty(found.topologyPath) ||
+      !compatible(fingerprint.vid, found.vid) ||
+      !compatible(fingerprint.pid, found.pid))
+  )
+    return;
+  return candidate;
 }
 
 function portNameKey(name: string): string {

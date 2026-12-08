@@ -15,7 +15,7 @@ export function sameWorkspace(
 ): boolean {
   return sameJsonValue(left, right);
 }
-function sameJsonValue(left: unknown, right: unknown): boolean {
+export function sameJsonValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (!left || !right || typeof left !== "object" || typeof right !== "object")
     return false;

@@ -1050,6 +1050,7 @@ mod tests {
                 params: RebindParams {
                     binding_id,
                     device_id: Id::try_from("virtual:echo").unwrap(),
+                    expected_device: None,
                 },
             })
             .await;

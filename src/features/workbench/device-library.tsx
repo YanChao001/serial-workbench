@@ -28,6 +28,7 @@ import { Info } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { nativeErrorCode } from "@/lib/native-error";
+import { sameJsonValue } from "./workspace-model";
 
 export type DeviceLibraryLabels = Record<
   | "deviceLibrary"
@@ -49,14 +50,15 @@ export type DeviceLibraryLabels = Record<
   | "chooseDevice"
   | "binding"
   | "configuration"
-  | "disconnected"
   | "refreshRecent"
   | "unavailable"
   | "rebindHelp",
   string
 > & {
   editedWhileSaving?: string;
-  favoritesHelp?: string;
+  originalBinding: string;
+  replacementDevice: string;
+  rebindTargetChanged: string;
   onlineDevices: string;
   deviceIdentity: string;
   offlineDevice: string;
@@ -96,6 +98,10 @@ export function DeviceLibrary(props: DeviceLibraryProps) {
   );
 }
 
+type RebindSelection = RebindParams & {
+  expectedDevice: NonNullable<RebindParams["expectedDevice"]>;
+};
+
 function LibraryContent({
   devices,
   workspace,
@@ -114,7 +120,8 @@ function LibraryContent({
     devices.find(
       (device) => `${device.hostId}:${device.deviceId}` === activeDevice,
     ) ?? devices[0];
-  const [selection, setSelection] = useState<RebindParams>();
+  const [activeBinding, setActiveBinding] = useState<string>();
+  const [selection, setSelection] = useState<RebindSelection>();
   const latestSelection = useRef(selection);
   latestSelection.current = selection;
   const [confirmed, setConfirmed] = useState(workspace);
@@ -143,11 +150,39 @@ function LibraryContent({
     }
   }, [incomingRevision, workspace]);
   const document = confirmed?.document.value;
-  const rebindDevices = devices.filter(
-    (device) => device.hostId === confirmed?.scope.target.hostId,
+  const bindings = document?.bindings ?? [];
+  const binding =
+    bindings.find((item) => item.bindingId === activeBinding) ?? bindings[0];
+  const bindingName = (id: string) =>
+    document?.views.find((view) => view.bindingId === id)?.name ??
+    `${labels.binding} ${bindings.findIndex((item) => item.bindingId === id) + 1}`;
+  const currentBindingDevice = devices.find(
+    (device) =>
+      binding &&
+      device.deviceId === binding.deviceId &&
+      device.hostId === binding.hostId,
   );
+  const rebindDevices = devices.filter(
+    (device) =>
+      device.hostId === confirmed?.scope.target.hostId &&
+      device.fingerprint.transport !== "plugin",
+  );
+  const currentSelection =
+    selection?.bindingId === binding?.bindingId ? selection : undefined;
+  const confirmedCandidate =
+    currentSelection && availableCandidate(currentSelection);
+  const favorite =
+    binding && document?.favoriteBindingIds.includes(binding.bindingId);
   const blocked = disabled || !confirmed;
-  function changeSelection(next: RebindParams | undefined) {
+  function availableCandidate(snapshot: RebindSelection) {
+    return rebindDevices.find(
+      (device) =>
+        device.deviceId === snapshot.deviceId &&
+        device.systemName === snapshot.expectedDevice.systemName &&
+        sameJsonValue(device.fingerprint, snapshot.expectedDevice.fingerprint),
+    );
+  }
+  function changeSelection(next: RebindSelection | undefined) {
     latestSelection.current = next;
     setSelection(next);
   }
@@ -214,14 +249,23 @@ function LibraryContent({
       !document?.bindings.some(
         (binding) => binding.bindingId === selection.bindingId,
       ) ||
-      !rebindDevices.some((device) => device.deviceId === selection.deviceId)
+      !availableCandidate(selection)
     )
       throw new Error(labels.chooseDevice);
     const snapshot = selection;
-    await mutate(
-      (base, requestSignal) => onRebindDevice(base, snapshot, requestSignal),
-      signal,
-    );
+    try {
+      await mutate(
+        (base, requestSignal) => onRebindDevice(base, snapshot, requestSignal),
+        signal,
+      );
+    } catch (reason) {
+      if (
+        nativeErrorCode(reason) === "REBIND_TARGET_CHANGED" &&
+        latestSelection.current === snapshot
+      )
+        changeSelection(undefined);
+      throw reason;
+    }
     if (latestSelection.current === snapshot) changeSelection(undefined);
     else if (signal)
       throw new Error(labels.editedWhileSaving ?? "New changes need saving");
@@ -365,129 +409,162 @@ function LibraryContent({
             )}
           </fieldset>
         </TabsContent>
-        <TabsContent value="favorites" className="workbench-tool-page">
-          {labels.favoritesHelp && (
-            <p className="text-sm text-muted-foreground">
-              {labels.favoritesHelp}
-            </p>
-          )}
-          <fieldset disabled={blocked}>
-            <legend className="sr-only">{labels.favorites}</legend>
-            {!document?.bindings.length ? (
-              <p className="text-xs text-muted-foreground">
-                {labels.noBindings}
-              </p>
-            ) : (
-              <ul className="space-y-3">
-                {document.bindings.map((binding, index) => {
-                  const bindingName =
-                    document.views.find(
-                      (view) => view.bindingId === binding.bindingId,
-                    )?.name ?? `${labels.binding} ${index + 1}`;
-                  const favorite = document.favoriteBindingIds.includes(
-                    binding.bindingId,
-                  );
-                  const available = devices.some(
-                    (device) =>
-                      device.deviceId === binding.deviceId &&
-                      device.hostId === binding.hostId,
-                  );
-                  return (
-                    <li key={binding.bindingId} className="space-y-2">
-                      <p>
-                        {bindingName} ·{" "}
-                        {devices.find(
-                          (device) =>
-                            device.deviceId === binding.deviceId &&
-                            device.hostId === binding.hostId,
-                        )?.systemName ?? labels.offlineDevice}
-                        {!available && ` · ${labels.disconnected}`}
-                      </p>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`${favorite ? labels.removeFavorite : labels.addFavorite} ${bindingName}`}
-                        disabled={busy || !onSaveFavorites}
-                        onClick={() =>
-                          run(() =>
-                            saveFavorites({
-                              bindingIds: favorite
-                                ? document.favoriteBindingIds.filter(
-                                    (id) => id !== binding.bindingId,
-                                  )
-                                : [
-                                    ...document.favoriteBindingIds,
-                                    binding.bindingId,
-                                  ],
-                            }),
-                          )
+        <TabsContent value="favorites" className="workbench-device-saved">
+          {binding && document ? (
+            <fieldset className="workbench-device-binding" disabled={blocked}>
+              <legend className="sr-only">{labels.binding}</legend>
+              <div className="workbench-toolbar">
+                {bindings.length > 1 ? (
+                  <Select
+                    value={binding.bindingId}
+                    onValueChange={setActiveBinding}
+                    disabled={blocked}
+                  >
+                    <SelectTrigger
+                      className="workbench-binding-picker"
+                      aria-label={labels.binding}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {bindings.map(({ bindingId }) => (
+                        <SelectItem key={bindingId} value={bindingId}>
+                          {bindingName(bindingId)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <h3
+                    className="min-w-0 truncate font-medium"
+                    title={bindingName(binding.bindingId)}
+                  >
+                    {bindingName(binding.bindingId)}
+                  </h3>
+                )}
+                <span className="workbench-toolbar-spacer" />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`${favorite ? labels.removeFavorite : labels.addFavorite} ${bindingName(binding.bindingId)}`}
+                  disabled={busy || !onSaveFavorites}
+                  onClick={() => {
+                    const { favoriteBindingIds } = document;
+                    const { bindingId } = binding;
+                    run(() =>
+                      saveFavorites({
+                        bindingIds: favorite
+                          ? favoriteBindingIds.filter((id) => id !== bindingId)
+                          : [...favoriteBindingIds, bindingId],
+                      }),
+                    );
+                  }}
+                >
+                  {favorite ? labels.removeFavorite : labels.addFavorite}
+                </Button>
+              </div>
+              <div className="workbench-device-comparison app-scroll-region">
+                <section aria-label={labels.originalBinding}>
+                  <h4>{labels.originalBinding}</h4>
+                  <p className="workbench-device-bound-port">
+                    <span
+                      title={
+                        currentBindingDevice?.systemName ?? binding.portName
+                      }
+                    >
+                      {currentBindingDevice?.systemName ??
+                        binding.portName ??
+                        labels.offlineDevice}
+                    </span>
+                    {binding.portName && !currentBindingDevice && (
+                      <span className="text-xs font-normal text-muted-foreground">
+                        {labels.offlineDevice}
+                      </span>
+                    )}
+                  </p>
+                  <DeviceFacts
+                    rows={identityRows(binding.fingerprint, labels)}
+                  />
+                </section>
+                <section aria-label={labels.replacementDevice}>
+                  <h4>{labels.replacementDevice}</h4>
+                  <Select
+                    disabled={
+                      blocked || !onRebindDevice || !rebindDevices.length
+                    }
+                    value={confirmedCandidate?.deviceId ?? ""}
+                    onValueChange={(id) => {
+                      const device = rebindDevices.find(
+                        (candidate) => candidate.deviceId === id,
+                      );
+                      if (!device) return;
+                      changeSelection({
+                        bindingId: binding.bindingId,
+                        deviceId: device.deviceId,
+                        expectedDevice: {
+                          systemName: device.systemName,
+                          fingerprint: device.fingerprint,
+                        },
+                      });
+                    }}
+                  >
+                    <SelectTrigger
+                      className="w-full min-w-0"
+                      aria-label={`${labels.chooseDevice} ${bindingName(binding.bindingId)}`}
+                    >
+                      <SelectValue
+                        placeholder={
+                          rebindDevices.length
+                            ? labels.chooseDevice
+                            : labels.noDevices
                         }
-                      >
-                        {favorite ? labels.removeFavorite : labels.addFavorite}
-                      </Button>
-                      <label className="workbench-form-row">
-                        <span>{labels.chooseDevice}</span>
-                        <Select
-                          disabled={blocked || !onRebindDevice}
-                          value={
-                            selection?.bindingId === binding.bindingId
-                              ? selection.deviceId
-                              : ""
-                          }
-                          onValueChange={(value) =>
-                            changeSelection(
-                              value
-                                ? {
-                                    bindingId: binding.bindingId,
-                                    deviceId: value,
-                                  }
-                                : undefined,
-                            )
-                          }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {rebindDevices.map((device) => (
+                        <SelectItem
+                          key={device.deviceId}
+                          value={device.deviceId}
                         >
-                          <SelectTrigger
-                            aria-label={`${labels.chooseDevice} ${bindingName}`}
-                          >
-                            <SelectValue placeholder={labels.chooseDevice} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {rebindDevices.map((device) => (
-                              <SelectItem
-                                key={device.deviceId}
-                                value={device.deviceId}
-                              >
-                                {device.systemName}
-                                {device.fingerprint.serialNumber
-                                  ? ` · ${device.fingerprint.serialNumber}`
-                                  : ""}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </label>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-label={`${labels.rebind} ${bindingName}`}
-                        disabled={
-                          busy ||
-                          !onRebindDevice ||
-                          selection?.bindingId !== binding.bindingId ||
-                          !rebindDevices.some(
-                            (device) => device.deviceId === selection.deviceId,
-                          )
-                        }
-                        onClick={() => run(() => rebind())}
-                      >
-                        {labels.rebind}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <p className="sr-only">{labels.rebindHelp}</p>
-          </fieldset>
+                          {device.systemName}
+                          {device.fingerprint.serialNumber
+                            ? ` · ${device.fingerprint.serialNumber}`
+                            : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {confirmedCandidate ? (
+                    <DeviceFacts
+                      rows={identityRows(
+                        confirmedCandidate.fingerprint,
+                        labels,
+                      )}
+                    />
+                  ) : currentSelection ? (
+                    <p role="status" className="text-xs text-muted-foreground">
+                      {labels.rebindTargetChanged}
+                    </p>
+                  ) : null}
+                </section>
+              </div>
+              <div className="workbench-device-binding-footer">
+                <p className="text-xs text-muted-foreground">
+                  {labels.rebindHelp}
+                </p>
+                <Button
+                  size="sm"
+                  aria-label={`${labels.rebind} ${bindingName(binding.bindingId)}`}
+                  disabled={busy || !onRebindDevice || !confirmedCandidate}
+                  onClick={() => run(() => rebind())}
+                >
+                  {labels.rebind}
+                </Button>
+              </div>
+            </fieldset>
+          ) : (
+            <p className="text-xs text-muted-foreground">{labels.noBindings}</p>
+          )}
         </TabsContent>
       </Tabs>
     </section>
@@ -556,11 +633,6 @@ function DeviceIdentity({
   labels: DeviceLibraryLabels;
 }) {
   if (fingerprint.transport === "virtual") return null;
-  const evidence = {
-    serialNumber: labels.serialIdentity,
-    topology: labels.topologyIdentity,
-    unreliable: labels.unknownIdentity,
-  }[fingerprint.evidence];
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -574,16 +646,29 @@ function DeviceIdentity({
         align="end"
       >
         <PopoverTitle>{labels.deviceIdentity}</PopoverTitle>
-        <DeviceFacts
-          rows={[
-            [labels.identityEvidence, evidence],
-            [labels.serialNumber, fingerprint.serialNumber],
-            [labels.usbVid, fingerprint.vid?.toString(16).padStart(4, "0")],
-            [labels.usbPid, fingerprint.pid?.toString(16).padStart(4, "0")],
-            [labels.topologyPath, fingerprint.topologyPath],
-          ]}
-        />
+        <DeviceFacts rows={identityRows(fingerprint, labels)} />
       </PopoverContent>
     </Popover>
   );
+}
+
+function identityRows(
+  fingerprint: DeviceFingerprint,
+  labels: DeviceLibraryLabels,
+) {
+  const evidence =
+    fingerprint.transport === "virtual"
+      ? labels.virtualDevice
+      : {
+          serialNumber: labels.serialIdentity,
+          topology: labels.topologyIdentity,
+          unreliable: labels.unknownIdentity,
+        }[fingerprint.evidence];
+  return [
+    [labels.identityEvidence, evidence],
+    [labels.serialNumber, fingerprint.serialNumber],
+    [labels.usbVid, fingerprint.vid?.toString(16).padStart(4, "0")],
+    [labels.usbPid, fingerprint.pid?.toString(16).padStart(4, "0")],
+    [labels.topologyPath, fingerprint.topologyPath],
+  ] as const;
 }

@@ -2046,6 +2046,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         TextExportParams,
         RecentList,
         RebindParams,
+        RebindDeviceIdentity,
         FavoritesSaveParams,
         HostMetricsParams,
         MemoryBudget,

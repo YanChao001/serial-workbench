@@ -38,6 +38,8 @@
 
 `CONN-02` 的客户端接续覆盖首次订阅快照及枚举期间收到的设备变化，待本轮读完再按当前授权补读，避免设备库停在旧目录。软件回归验证了模拟拔出、目录恢复和重插时保持设备库原位。Windows 真实配对验证缓存目录自动恢复。真实 USB 连续拔插、平台差异和正式发行按各自条件验收。 [串口热插拔验收](./acceptance.md#串口热插拔conn-02) · [交付 PR #319](https://github.com/YanChao001/serial-workbench/pull/319)
 
+`CONN-03`／`CONN-18` 将可靠指纹优先用于设备预选。「已保存」并排呈现原绑定和候选，Host 用操作者确认的事实及文档修订核对保存。实机身份和变更情形见专项。 [设备身份与重绑定验收](./acceptance.md#设备身份与重绑定conn-03conn-18)
+
 ### 已合入待发行验收
 
 LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)

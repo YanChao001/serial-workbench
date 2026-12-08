@@ -1333,11 +1333,64 @@
 .workbench-device-library [role="tabpanel"]:not([hidden]) {
   flex: 1;
 }
-.workbench-device-library .workbench-form-row {
+.workbench-device-saved {
+  min-height: 0;
+  overflow: hidden;
+}
+.workbench-device-binding {
   display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  gap: 0.75rem;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--app-space-2);
+  min-width: 0;
+  height: 100%;
+}
+.workbench-binding-picker {
+  width: min(16rem, 65%);
+  min-width: 0;
+}
+.workbench-device-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--app-space-3);
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding-block: var(--app-space-2);
+  border-block: 1px solid var(--border);
+}
+.workbench-device-comparison section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+.workbench-dialog .workbench-device-comparison > section + section {
+  margin-top: 0;
+}
+.workbench-device-comparison h4 {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.workbench-device-bound-port {
+  display: flex;
+  min-height: var(--workbench-control-size);
+  gap: var(--app-space-2);
   align-items: center;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.workbench-device-comparison .workbench-device-facts {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.workbench-device-binding-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+.workbench-device-binding-footer .ui-button {
+  flex-shrink: 0;
 }
 .workbench-workspace-tool {
   height: 100%;

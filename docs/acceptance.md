@@ -38,6 +38,14 @@ Windows、Linux 与 macOS 分别在同一 Host 连续拔插适配器。打开设
 
 本机证据位于 `.cache/conn-02-directory-refresh-20261209-0340/`。`baseline.log` 的 SHA-256 为 `1821bd346b5b295f9e865f7817e1088e4dbbc6e2e6d09172d7c814ac43256a9e`，`host.log` 为 `96b8d251ed34f27f1a38e0a06c6eb7443ee09b9c4cbc1122effd1eb34ca0d41d`，`unit-final.log` 为 `0a6fa7448a4cae9bd808d646b2f8ff1ae1eca466b912f821fcc2b49fd991e24e`，`browser-final.log` 为 `dcda5737c83ac43226f579910b2be8ecc5f05fdf31ba9f121b3a24c446bdadc5`，`actual-paired/receipt.json` 为 `3a5f945bd3e7b54bc3732b5540fd451b210b93f15cc42de071f3a8637e1cc1aa`。
 
+## 设备身份与重绑定（CONN-03／CONN-18）
+
+在工作区保存两只同型号设备中的一只，打开「设备 → 已保存」。切换绑定只切换正在查看的原设备。选另一只后对照 USB 位置、序列号及实际可用的身份字段，核对窗口和保存按钮位置固定。目录中候选的证据变更后，检查保存恢复为禁用并提示重新选择。保存前后检查工作区修订与串口打开请求，确认仅明确保存才更新绑定，并在下一次显式连接使用它。
+
+在目标系统对照操作系统的设备位置及 USB 标识。用同型号设备进行无序列号、重复序列号和换插口检查。有唯一序列号的设备沿用原位置证据并更换系统端口号，再让不同硬件占用旧端口。视图跟随可验证的原设备或保持未匹配。只按端口名保存的旧配置继续按同 Host 的位置预选。记录目录代次、身份依据与原会话状态，并确认外部 Host 的同名设备不参与。物理拔插与跨平台另取实机证据。
+
+软件验收运行 `cargo test --locked -p serial-workbench-host --test device_identity --test device_runtime_host` 和 `pnpm exec vitest run src/features/workbench/view-device.test.ts src/features/workbench/device-library.test.tsx`。旧位置或不同指纹须被 Host 拒绝并保留原工作区修订。使用 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts e2e/browser/workspace-workflow.spec.ts` 复验窄窗和宽窗对照。 [Host 侧验收](../crates/host/tests/device_runtime_host.rs) · [预选回归](../src/features/workbench/view-device.test.ts)
+
 ## 原生桌面
 
 按[桌面边界](./testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。签名参考包、接管与双 Host 由本文各专项参数选择。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../e2e/run.mjs)

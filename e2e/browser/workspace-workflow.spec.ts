@@ -755,7 +755,7 @@ test("a narrow light workspace shows the second view and its independent text en
   await evidence(page, info, "workspace-zh-light-narrow-second-view");
 });
 
-test("a saved serial identity follows the selected view after Host device ids change without opening a port", async ({
+test("a saved serial identity follows the original hardware when a replacement takes its COM port", async ({
   page,
 }, info) => {
   const { workspace, devices } = restartedSerialWorkspace({
@@ -765,6 +765,18 @@ test("a saved serial identity follows the selected view after Host device ids ch
     vid: 0x1a86,
     pid: 0x7523,
     topologyPath: "usb/1/5",
+  });
+  workspace.bindings[0]!.portName = "COM5";
+  const original = devices[1]!;
+  devices[1] = {
+    ...original,
+    deviceId: "current-host-com9",
+    systemName: "COM9",
+  };
+  devices.push({
+    ...original,
+    deviceId: "replacement-com5",
+    fingerprint: { ...original.fingerprint, serialNumber: "DIFFERENT-BOARD" },
   });
   await seedWorkbenchFixture(page, {
     language: "en",
@@ -784,9 +796,9 @@ test("a saved serial identity follows the selected view after Host device ids ch
     exact: true,
   });
   await expect(serialView).toHaveAttribute("aria-selected", "true");
-  await expect(choose).toHaveText("COM5");
+  await expect(choose).toHaveText("COM9");
   await expect(
-    page.getByRole("button", { name: "Open COM5", exact: true }),
+    page.getByRole("button", { name: "Open COM9", exact: true }),
   ).toBeEnabled();
 
   await choose.click();
@@ -797,11 +809,11 @@ test("a saved serial identity follows the selected view after Host device ids ch
   await virtualView.click();
   await expect(choose).toHaveText("Virtual serial");
   await serialView.click();
-  await expect(choose).toHaveText("COM5");
+  await expect(choose).toHaveText("COM9");
   await virtualView.click();
   await expect(choose).toHaveText("Virtual serial");
   await serialView.click();
-  await expect(choose).toHaveText("COM5");
+  await expect(choose).toHaveText("COM9");
   await choose.click();
   await expect(
     page.getByRole("option", { name: "COM5", exact: true }),

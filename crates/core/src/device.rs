@@ -449,6 +449,21 @@ pub struct ReconnectStatus {
 pub struct RebindParams {
     pub binding_id: Id,
     pub device_id: Id,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "non_null_option"
+    )]
+    #[schemars(with = "RebindDeviceIdentity")]
+    #[specta(type = RebindDeviceIdentity, optional)]
+    pub expected_device: Option<RebindDeviceIdentity>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RebindDeviceIdentity {
+    pub system_name: String,
+    pub fingerprint: DeviceFingerprint,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]

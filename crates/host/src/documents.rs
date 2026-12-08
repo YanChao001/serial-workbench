@@ -457,6 +457,15 @@ impl DocumentService {
                     {
                         return Err(invalid());
                     }
+                    if params.expected_device.as_ref().is_some_and(|expected| {
+                        expected.system_name != descriptor.system_name
+                            || expected.fingerprint != descriptor.fingerprint
+                    }) {
+                        return Err(HostError::new(
+                            "REBIND_TARGET_CHANGED",
+                            "The confirmed device no longer matches the directory",
+                        ));
+                    }
                     let binding = value
                         .bindings
                         .iter_mut()

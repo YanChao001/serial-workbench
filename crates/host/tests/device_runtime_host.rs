@@ -404,6 +404,71 @@ async fn host_favorites_and_rebind_share_document_cas_and_preserve_binding_prefe
 }
 
 #[tokio::test]
+async fn rebind_compares_the_confirmed_port_and_fingerprint_before_saving() {
+    let f = Fixture::new().await;
+    let workspace = f.workspace();
+    let service = WorkspaceService::new(f.store.clone(), id("bench"));
+    let original = service.save(0.into(), workspace).unwrap();
+    let QueryResult::Devices(directory) = f.read(&f.host(), "device.refresh").await else {
+        panic!("devices")
+    };
+    let selected = directory
+        .devices
+        .iter()
+        .find(|device| device.system_name == "COM42")
+        .unwrap();
+    let mut moved = selected.fingerprint.clone();
+    moved.topology_path = Some("another-usb-socket".into());
+    let target = f.target("workspace", "bench");
+    for (system_name, fingerprint) in [
+        ("COM43", &selected.fingerprint),
+        (selected.system_name.as_str(), &moved),
+    ] {
+        let changed = f
+            .invoke(
+                &target,
+                "device.rebind",
+                json!({"bindingId":"binding", "deviceId":selected.device_id, "expectedDevice":{
+                    "systemName":system_name, "fingerprint":fingerprint
+                }}),
+                Some(1.into()),
+            )
+            .await;
+        assert_eq!(changed.state, OperationState::Failed);
+        assert_eq!(changed.error.unwrap().code, "REBIND_TARGET_CHANGED");
+        assert_eq!(service.read().unwrap(), original);
+    }
+    let confirmed = f
+        .invoke(
+            &target,
+            "device.rebind",
+            json!({"bindingId":"binding", "deviceId":selected.device_id, "expectedDevice":{
+                "systemName":selected.system_name, "fingerprint":selected.fingerprint
+            }}),
+            Some(1.into()),
+        )
+        .await;
+    assert_eq!(
+        confirmed.state,
+        OperationState::Succeeded,
+        "{:?}",
+        confirmed.error
+    );
+    let saved = service.read().unwrap();
+    assert_eq!(saved.revision, U64::from(2));
+    let binding = &saved.value.bindings[0];
+    assert_eq!(binding.device_id, selected.device_id);
+    assert_eq!(binding.port_name.as_deref(), Some("COM42"));
+    assert_eq!(binding.fingerprint, selected.fingerprint);
+    assert_eq!(
+        binding.configuration,
+        original.value.bindings[0].configuration
+    );
+    assert_eq!(f.provider.opens.load(Ordering::SeqCst), 0);
+    f.finish().await;
+}
+
+#[tokio::test]
 async fn bound_open_resolves_current_workspace_and_requires_its_read_permission() {
     let f = Fixture::new().await;
     let mut workspace = f.workspace();

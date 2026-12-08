@@ -62901,13 +62901,117 @@
       "title": "ReaderGapReason",
       "type": "string"
     },
+    "RebindDeviceIdentity": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "DeviceFingerprint": {
+          "additionalProperties": false,
+          "properties": {
+            "evidence": {
+              "$ref": "#/definitions/IdentityEvidence"
+            },
+            "pid": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "topologyPath": {
+              "type": "string"
+            },
+            "transport": {
+              "$ref": "#/definitions/DeviceTransportKind"
+            },
+            "vid": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["transport", "evidence"],
+          "type": "object"
+        },
+        "DeviceTransportKind": {
+          "enum": ["serial", "pty", "virtual", "plugin", "replay"],
+          "type": "string"
+        },
+        "IdentityEvidence": {
+          "enum": ["serialNumber", "topology", "unreliable"],
+          "type": "string"
+        }
+      },
+      "properties": {
+        "fingerprint": {
+          "$ref": "#/definitions/DeviceFingerprint"
+        },
+        "systemName": {
+          "type": "string"
+        }
+      },
+      "required": ["systemName", "fingerprint"],
+      "title": "RebindDeviceIdentity",
+      "type": "object"
+    },
     "RebindParams": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "DeviceFingerprint": {
+          "additionalProperties": false,
+          "properties": {
+            "evidence": {
+              "$ref": "#/definitions/IdentityEvidence"
+            },
+            "pid": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "serialNumber": {
+              "type": "string"
+            },
+            "topologyPath": {
+              "type": "string"
+            },
+            "transport": {
+              "$ref": "#/definitions/DeviceTransportKind"
+            },
+            "vid": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": ["transport", "evidence"],
+          "type": "object"
+        },
+        "DeviceTransportKind": {
+          "enum": ["serial", "pty", "virtual", "plugin", "replay"],
+          "type": "string"
+        },
         "Id": {
           "pattern": "^[A-Za-z0-9._:-]{1,128}$",
           "type": "string"
+        },
+        "IdentityEvidence": {
+          "enum": ["serialNumber", "topology", "unreliable"],
+          "type": "string"
+        },
+        "RebindDeviceIdentity": {
+          "additionalProperties": false,
+          "properties": {
+            "fingerprint": {
+              "$ref": "#/definitions/DeviceFingerprint"
+            },
+            "systemName": {
+              "type": "string"
+            }
+          },
+          "required": ["systemName", "fingerprint"],
+          "type": "object"
         }
       },
       "properties": {
@@ -62916,6 +63020,9 @@
         },
         "deviceId": {
           "$ref": "#/definitions/Id"
+        },
+        "expectedDevice": {
+          "$ref": "#/definitions/RebindDeviceIdentity"
         }
       },
       "required": ["bindingId", "deviceId"],

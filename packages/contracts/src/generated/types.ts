@@ -5922,9 +5922,31 @@ export type ReaderGap_Serialize = {
   missingByteRanges?: DirectionalRange[];
 };
 
-export type RebindParams = {
+export type RebindDeviceIdentity =
+  RebindDeviceIdentity_Serialize | RebindDeviceIdentity_Deserialize;
+
+export type RebindDeviceIdentity_Deserialize = {
+  systemName: string;
+  fingerprint: DeviceFingerprint_Deserialize;
+};
+
+export type RebindDeviceIdentity_Serialize = {
+  systemName: string;
+  fingerprint: DeviceFingerprint_Serialize;
+};
+
+export type RebindParams = RebindParams_Serialize | RebindParams_Deserialize;
+
+export type RebindParams_Deserialize = {
   bindingId: Id;
   deviceId: Id;
+  expectedDevice?: RebindDeviceIdentity_Deserialize;
+};
+
+export type RebindParams_Serialize = {
+  bindingId: Id;
+  deviceId: Id;
+  expectedDevice?: RebindDeviceIdentity_Serialize;
 };
 
 export type RecentConnection =
