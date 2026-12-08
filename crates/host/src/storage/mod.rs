@@ -210,6 +210,13 @@ impl Store {
             .store(enabled, std::sync::atomic::Ordering::SeqCst);
     }
 
+    #[cfg(test)]
+    pub(crate) fn traced_request_count(&self) -> u64 {
+        self.request_diagnostics
+            .sequence
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     pub fn begin_instance(&self) -> HostResult<HostIdentity> {
         self.request(Database::begin_instance)
     }
@@ -444,27 +451,19 @@ impl Store {
         known_revision: Option<U64>,
     ) -> HostResult<DocumentRead> {
         let id = id.clone();
+        self.request(move |database| database.read_document_if_changed(&id, known_revision))
+    }
+
+    pub(crate) fn identity_and_read_document_if_changed(
+        &self,
+        id: &Id,
+        known_revision: Option<U64>,
+    ) -> HostResult<(HostIdentity, DocumentRead)> {
+        let id = id.clone();
         self.request(move |database| {
-            use rusqlite::OptionalExtension;
-            let revision: Option<String> = database
-                .connection
-                .query_row(
-                    "SELECT revision FROM documents WHERE id=?1",
-                    [id.as_str()],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(|_| unavailable())?;
-            match revision {
-                None => Ok(DocumentRead::Missing),
-                Some(revision) if Some(db::counter(&revision)?) == known_revision => {
-                    Ok(DocumentRead::Unchanged)
-                }
-                Some(_) => database
-                    .read_document(&id)?
-                    .map(DocumentRead::Changed)
-                    .ok_or_else(unavailable),
-            }
+            let identity = database.identity()?;
+            let document = database.read_document_if_changed(&id, known_revision)?;
+            Ok((identity, document))
         })
     }
     pub fn compare_and_swap_document(

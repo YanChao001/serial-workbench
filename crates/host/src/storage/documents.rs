@@ -3,6 +3,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serial_workbench_core::{HostError, HostResult, Id, JsonObject, SchemaObject, U64};
 
 use super::{
+    DocumentRead,
     db::{Database, counter},
     unavailable,
 };
@@ -14,6 +15,32 @@ pub struct StoredDocument<T = JsonObject> {
 }
 
 impl Database {
+    pub(super) fn read_document_if_changed(
+        &self,
+        id: &Id,
+        known_revision: Option<U64>,
+    ) -> HostResult<DocumentRead> {
+        let revision: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT revision FROM documents WHERE id=?1",
+                [id.as_str()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|_| unavailable())?;
+        match revision {
+            None => Ok(DocumentRead::Missing),
+            Some(revision) if Some(counter(&revision)?) == known_revision => {
+                Ok(DocumentRead::Unchanged)
+            }
+            Some(_) => self
+                .read_document(id)?
+                .map(DocumentRead::Changed)
+                .ok_or_else(unavailable),
+        }
+    }
+
     pub fn read_document(&self, id: &Id) -> HostResult<Option<StoredDocument>> {
         self.read_document_as(id)
     }
