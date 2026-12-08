@@ -552,6 +552,8 @@
   overflow-wrap: normal;
 }
 .workbench-payload[data-hex-source] {
+  font-family: var(--workbench-hex-font, var(--font-mono, monospace));
+  font-kerning: none;
   font-variant-ligatures: none;
 }
 .workbench-long-record summary {
