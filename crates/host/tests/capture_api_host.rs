@@ -474,8 +474,12 @@ impl Fixture {
             .unwrap();
     }
     async fn finish(self) {
+        drop(self.finish_retaining_profile().await);
+    }
+    async fn finish_retaining_profile(self) -> tempfile::TempDir {
         self.stop.send(()).unwrap();
         self.running.await.unwrap().unwrap();
+        self.dir
     }
 }
 fn success(reply: RpcReply) -> RpcResult {

@@ -59,6 +59,23 @@ impl Input {
     }
 }
 
+fn scripted_device(
+    input: &Arc<Input>,
+) -> (
+    serial_workbench_host::device::TransportOpener,
+    Arc<dyn Clock>,
+) {
+    let reader = input.clone();
+    let probe = Arc::new(support::Probe {
+        read_source: Some(Box::new(move |limit, wait| reader.read(limit, wait))),
+        ..support::Probe::default()
+    });
+    let clock = Arc::new(support::ManualClock(AtomicU64::new(0)));
+    let opener = support::scripted_opener(probe, clock);
+    let host_clock = Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap());
+    (opener, host_clock)
+}
+
 pub(super) struct Browser {
     pub(super) child: Child,
     input: ChildStdin,
@@ -115,6 +132,12 @@ struct BenchmarkArchive {
     file_ref: ObjectRef,
     sealed: CaptureStatusResult,
     preparation_ms: Option<u64>,
+}
+
+#[derive(Default)]
+struct BenchmarkReadbacks {
+    sealed: Vec<CaptureReadback>,
+    live_archive: Option<Capture>,
 }
 
 struct CaptureReadback {
@@ -264,7 +287,7 @@ impl Capture {
         status
     }
 
-    async fn stop(self, host: &Fixture, last_line: u64) -> CaptureStatusResult {
+    async fn stop(&self, host: &Fixture, last_line: u64) -> CaptureStatusResult {
         let stop = host
             .invoke(
                 &host.user,
@@ -288,6 +311,47 @@ impl Capture {
         assert_eq!(status.summary.watermarks.verified.get(), expected);
         status
     }
+
+    fn shutdown_readback(
+        self,
+        store: &Store,
+        actor: &AuthenticatedActor,
+    ) -> Option<CaptureReadback> {
+        let operation = match store.get(actor, &self.owner.operation_id) {
+            Ok(operation) => operation,
+            Err(error) => {
+                eprintln!("Live capture shutdown receipt unavailable: {}", error.code);
+                return None;
+            }
+        };
+        let Some(ActionResult::CaptureStatus(status)) = operation.result else {
+            eprintln!(
+                "Live capture has no sealed shutdown receipt: {:?}",
+                operation.state
+            );
+            return None;
+        };
+        let count = status.summary.watermarks.verified.get();
+        if operation.state != OperationState::Succeeded
+            || status.summary.state != CaptureState::Complete
+            || !status.summary.container_complete
+            || !status.summary.source_continuous
+            || count == 0
+        {
+            eprintln!(
+                "Live capture shutdown did not seal a continuous nonempty archive: {:?}, {count} records",
+                status.summary.state
+            );
+            return None;
+        }
+        Some(CaptureReadback {
+            name: "aborted-live-archive",
+            path: self.path,
+            first_line: self.first_line,
+            last_line: self.first_line + count - 1,
+            first_byte: 0,
+        })
+    }
 }
 
 struct BurstTiming {
@@ -303,12 +367,39 @@ async fn write_burst(
     last_line: u64,
     observe_sync: bool,
 ) -> BurstTiming {
-    let expected = last_line - capture.first_line + 1;
+    wait_for_burst(
+        input,
+        capture.first_line,
+        last_line,
+        observe_sync,
+        QUERY_TIMEOUT,
+        async || capture.status(host).await.summary.watermarks,
+    )
+    .await
+    .unwrap_or_else(|diagnostic| panic!("Timed out waiting for capture burst: {diagnostic}"))
+}
+
+async fn wait_for_burst(
+    input: &Input,
+    first_line: u64,
+    last_line: u64,
+    observe_sync: bool,
+    limit: Duration,
+    mut status: impl AsyncFnMut() -> CaptureWatermarks,
+) -> Result<BurstTiming, Value> {
+    let expected = last_line - first_line + 1;
+    let mut outstanding = None;
+    let mut latest = None;
+    let mut responses = 0;
     input.released.store(last_line, Ordering::Release);
-    timeout(QUERY_TIMEOUT, async {
+    timeout(limit, async {
         let mut written = None;
         loop {
-            let watermarks = capture.status(host).await.summary.watermarks;
+            outstanding = Some(Instant::now());
+            let watermarks = status().await;
+            outstanding = None;
+            responses += 1;
+            let (watermarks, _) = latest.insert((watermarks, Instant::now()));
             if watermarks.written.get() >= expected {
                 assert_eq!(watermarks.written.get(), expected);
                 let (ordinal, emitted) = input.last_emitted.lock().unwrap().unwrap();
@@ -327,7 +418,96 @@ async fn write_burst(
         }
     })
     .await
-    .expect("Expected live written and sampled durable watermarks")
+    .map_err(|_| {
+        let now = Instant::now();
+        json!({
+            "firstLine": first_line,
+            "requestedThrough": last_line,
+            "producedThrough": input.produced.load(Ordering::Acquire),
+            "expectedRecords": expected,
+            "waitForSync": observe_sync,
+            "timeoutMs": limit.as_millis(),
+            "completedStatusResponses": responses,
+            "outstandingStatusMs": outstanding.map(|started| now.duration_since(started).as_millis()),
+            "latestStatusAgeMs": latest.as_ref().map(|(_, received)| now.duration_since(*received).as_millis()),
+            "lastWatermarks": latest.map(|(watermarks, _)| watermarks),
+        })
+    })
+}
+
+#[tokio::test]
+async fn burst_timeout_reports_the_pending_reply_and_last_watermarks() {
+    let input = Input::default();
+    let mut status_requests = 0;
+    let result = wait_for_burst(&input, 1, 4, true, Duration::from_millis(150), async || {
+        status_requests += 1;
+        if status_requests > 1 {
+            return std::future::pending().await;
+        }
+        for _ in 0..4 {
+            input.read(4096, Duration::ZERO).unwrap();
+        }
+        CaptureWatermarks {
+            written: 4.into(),
+            flushed: 3.into(),
+            synced: 2.into(),
+            verified: 1.into(),
+        }
+    })
+    .await;
+    let Err(report) = result else {
+        panic!("The unfinished status reply must time out");
+    };
+    assert_eq!(report["requestedThrough"], 4);
+    assert_eq!(report["producedThrough"], 4);
+    assert_eq!(report["expectedRecords"], 4);
+    assert_eq!(report["waitForSync"], true);
+    assert_eq!(report["completedStatusResponses"], 1);
+    assert!(report["outstandingStatusMs"].is_number());
+    assert!(report["latestStatusAgeMs"].is_number());
+    assert_eq!(
+        report["lastWatermarks"],
+        json!({"written":"4","flushed":"3","synced":"2","verified":"1"})
+    );
+}
+
+#[tokio::test]
+async fn burst_timeout_distinguishes_slow_production_from_a_pending_reply() {
+    let input = Input::default();
+    let result = wait_for_burst(&input, 1, 4, false, Duration::from_millis(75), async || {
+        CaptureWatermarks::default()
+    })
+    .await;
+    let Err(report) = result else {
+        panic!("The unmet write watermark must time out");
+    };
+    assert!(report["completedStatusResponses"].as_u64().unwrap() > 0);
+    assert_eq!(report["producedThrough"], 0);
+    assert_eq!(report["requestedThrough"], 4);
+    assert_eq!(report["waitForSync"], false);
+    assert_eq!(report["outstandingStatusMs"], Value::Null);
+    assert_eq!(report["lastWatermarks"]["written"], "0");
+}
+
+#[tokio::test]
+async fn live_archive_shutdown_retains_the_sealed_prefix_for_independent_readback() {
+    let input = Arc::new(Input::default());
+    let host = Fixture::with_device(false, None, Some(scripted_device(&input))).await;
+    let session = host.open().await;
+    let capture = Capture::start(&host, &session, "aborted-live-archive.swbc", 1).await;
+    write_burst(&host, &capture, &input, 16, false).await;
+
+    let store = host.store.clone();
+    let actor = host.operator.clone();
+    let profile = host.finish_retaining_profile().await;
+    let prefix = capture.shutdown_readback(&store, &actor).unwrap();
+    drop(store);
+    assert_eq!(prefix.first_line, 1);
+    assert_eq!(prefix.last_line, 16);
+    assert_eq!(prefix.first_byte, 0);
+    assert!(prefix.path.starts_with(profile.path()));
+    assert!(prefix.path.join("manifest.json").is_file());
+    assert!(prefix.path.join("volume-000001.swbr").is_file());
 }
 
 struct RawSearchMeasurement {
@@ -600,21 +780,13 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
         })
         .unwrap_or(FULL_ARCHIVE);
     let prepared = std::env::var("SWB_MILLION_ROWS_PREPARE_ARCHIVE").as_deref() == Ok("1");
-    let clock = Arc::new(support::ManualClock(AtomicU64::new(0)));
     let starting_line = if prepared { records } else { 0 };
     let input = Arc::new(Input {
         produced: AtomicU64::new(starting_line),
         released: AtomicU64::new(starting_line),
         ..Input::default()
     });
-    let producer = input.clone();
-    let probe = Arc::new(support::Probe {
-        read_source: Some(Box::new(move |limit, wait| producer.read(limit, wait))),
-        ..support::Probe::default()
-    });
-    let opener = support::scripted_opener(probe, clock);
-    let host_clock = Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap());
-    let host = Fixture::with_device_handler(false, None, Some((opener, host_clock)), |host| {
+    let host = Fixture::with_device_handler(false, None, Some(scripted_device(&input)), |host| {
         if std::env::var("SWB_MILLION_ROWS_TRACE_REPLAY").as_deref() == Ok("1") {
             Arc::new(ReplayCheckTiming(host))
         } else {
@@ -623,7 +795,7 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
     })
     .await;
     use futures_util::FutureExt;
-    let mut readbacks = Vec::new();
+    let mut readbacks = BenchmarkReadbacks::default();
     let mut check = std::panic::AssertUnwindSafe(run(
         &host,
         &input,
@@ -634,14 +806,28 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
     ))
     .catch_unwind()
     .await;
-    // The fixture removes the capture directory on shutdown, even after a replay failure.
-    for readback in readbacks {
+    for readback in readbacks.sealed {
         let verification = std::panic::AssertUnwindSafe(readback.verify(&output))
             .catch_unwind()
             .await;
         check = check.and(verification);
     }
-    host.finish().await;
+    if let Some(live) = readbacks.live_archive {
+        let store = host.store.clone();
+        let actor = host.operator.clone();
+        let profile = host.finish_retaining_profile().await;
+        let readback = live.shutdown_readback(&store, &actor);
+        drop(store);
+        if let Some(readback) = readback {
+            let verification = std::panic::AssertUnwindSafe(readback.verify(&output))
+                .catch_unwind()
+                .await;
+            check = check.and(verification);
+        }
+        drop(profile);
+    } else {
+        host.finish().await;
+    }
     if let Err(failure) = check {
         std::panic::resume_unwind(failure);
     }
@@ -653,7 +839,7 @@ async fn run(
     output: &Path,
     records: u64,
     prepared: bool,
-    readbacks: &mut Vec<CaptureReadback>,
+    readbacks: &mut BenchmarkReadbacks,
 ) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let assets = std::env::var_os("SWB_MILLION_ROWS_ASSETS")
@@ -753,7 +939,9 @@ async fn run(
     let archive = if let Some(archive) = prepared_archive {
         archive
     } else {
-        let archive = Capture::start(host, &session_target, "million-archive.swbc", 1).await;
+        let archive = readbacks
+            .live_archive
+            .insert(Capture::start(host, &session_target, "million-archive.swbc", 1).await);
         let path = archive.path.clone();
         eprintln!("live capture started; archive target has {records} lines");
         let live_started = Instant::now();
@@ -774,7 +962,7 @@ async fn run(
                     Instant::now()
                 };
                 let (timing, visible) =
-                    tokio::join!(write_burst(host, &archive, input, last, true), view);
+                    tokio::join!(write_burst(host, archive, input, last, true), view);
                 written.push(timing.written_us);
                 durable.push(timing.synced_us.unwrap());
                 live_display.push(visible.duration_since(timing.emitted).as_micros() as u64);
@@ -783,7 +971,7 @@ async fn run(
                 next_sample = last + (records / 20).max(1);
             } else {
                 written.push(
-                    write_burst(host, &archive, input, last, false)
+                    write_burst(host, archive, input, last, false)
                         .await
                         .written_us,
                 );
@@ -794,15 +982,17 @@ async fn run(
         live_retention = Some(browser.receive("retention", QUERY_TIMEOUT).await);
         raw_retention = Some(source_retention(host, &session_target).await);
         let file_ref = archive.destination.clone();
-        BenchmarkArchive {
+        let archive = BenchmarkArchive {
             path,
             file_ref,
             sealed: archive.stop(host, records).await,
             preparation_ms: None,
-        }
+        };
+        readbacks.live_archive = None;
+        archive
     };
     let sealed = archive.sealed;
-    readbacks.push(CaptureReadback {
+    readbacks.sealed.push(CaptureReadback {
         name: "archive",
         path: archive.path,
         first_line: 1,
@@ -925,7 +1115,7 @@ async fn run(
     resource_samples.extend(samples);
     resource_samples.push(metrics(host).await);
     let concurrent_sealed = concurrent.stop(host, last).await;
-    readbacks.push(CaptureReadback {
+    readbacks.sealed.push(CaptureReadback {
         name: "concurrent",
         path: concurrent_path,
         first_line: records + 1,
