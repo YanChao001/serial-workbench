@@ -2615,6 +2615,8 @@ CPU 采样将主要开销定位到工作台共享的 Base64 字节解码。改�
 
 设置 `SWB_LIVE_CHART_PHASES=1` 可分段记录浏览器 Raw 请求、Worker 读页解码、预览及界面提交。Raw 阶段从发送请求计到收到 WebSocket 回复。Worker 阶段从发消息计到收到结果。界面提交取最近一次预览返回到采样计数写入 DOM 的间隔。记录只含时间、包长和计数。关闭诊断复验常态表现。
 
+`SWB_LIVE_CHART_RENDER_TRACE=1` 在 `browser-receipt.json` 中附上 `timing.renderingTrace`。按同一渲染主线程上的采样起止标记，记录布局和字形整形的次数及累计毫秒，并列出超过 60 Hz 单帧预算的布局及其字形整形时间。原始 Chromium 时间线仍保留在 `render-trace.json.gz`。
+
 Windows x64 对比 `bf4eb51a` 与普通整数采样优化。全定义为每字段最多 48 位、单位系数和零偏置的普通整数时，Worker 直接读取码值并写入数值列。复杂字段沿用完整解码。两次分段运行均核对四通道各 1,032,768 点、506 个收录的 RX 事件、8,262,144 字节和原始位置。
 
 | 阶段间隔 P95              |   优化前 |   优化后 |
@@ -2712,6 +2714,14 @@ Windows x64 无头 Chromium 156.0.8078.4 在 1240 × 760 比较 `5fb29936` 和 `
 真实 Host 的签名 TCP 回环采用基线、候选、候选、基线顺序交叉运行。每轮保留四通道各 1,032,768 点、506 个 RX 事件和完整的 8,262,144 字节，校验独立 Raw 读回、末帧来源和封存录制。动画回调 P95 依次为 16.8、16.7、16.8、16.8 ms，最长间隔为 516.7、216.7、250.0、200.0 ms。折线更新 P95 为 59.7、52.5、55.7、52.8 ms。逐次结果和收据摘要在 `.cache/receive-text-nodes-comparison.json`，SHA-256 为 `8a903120c4a08a8feab6d3c4dc5f38fdfd4656db65d65a2c6a11cbe068aae344`。
 
 49 项定向 Vitest、30 项无头接收历史、原始字节选区及尺寸回归和 9 次候选布局测量通过。四档缩放下分隔线、时间戳和末行距离漂移均为 0 CSS px。首批控制字符排版的长帧、T06 60 FPS、适用平台和正式发行继续验收。 [交付 PR #299](https://github.com/YanChao001/serial-workbench/pull/299)
+
+#### 首批字形整形和同屏长帧
+
+Windows x64 无头 Chromium 156.0.8078.4 用同一首批 16 KiB 固定帧做独立控件对照。正常换行时单次布局 158.4 ms，其中 `InlineNode::ShapeTextIncludingFirstLine` 为 154.3 ms。关闭换行后分别为 154.0 和 151.2 ms。字形整形含字体回退，现有轨迹无法单独量出字体检索时间。五种显式调整回退字体的候选均改变了接收区截图。复查脚本为 `.cache/receive-first-layout-probe.cjs`，留存正常换行原始轨迹 `receive-first-wrapped-trace.json.gz`，SHA-256 为 `bf10ec5dcaee7df5d199d2865dd44c6451ea4d0670843c2623a00760dde4a1d9`。 [Chromium 内联排版](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/blink/renderer/core/layout/inline/README.md)
+
+界面 `49afd7db` 在同一真实 Host 的四通道负载中以正常显示、隐藏内联正文、隐藏内联正文、正常显示的顺序交叉运行。四轮均完成每通道 1,032,768 点、506 个事件、8,262,144 字节、独立读回和录制封存。两次正常显示累计整形分别为 339.5 和 529.7 ms，最长布局中整形分别占 309.3／313.3 和 303.2／307.4 ms。两轮隐藏正文的诊断累计整形降到 29.7 和 32.2 ms，动画回调最长间隔从正常显示的 333.2、316.6 ms 降到两轮各 33.4 ms。逐次结果与收据摘要在 `.cache/receive-shaping-cross-comparison.json`，SHA-256 为 `a80a92e66875aa6fc31f666454e011f22b8301a31b9e09159b63ea3c91883867`。
+
+独立控件按自然换行分批，用 9 ms 帧内目标动态调整批量。三轮首段可见时间为 16.7–33.3 ms，整批完成为 216.7–233.3 ms，同组一次排版对照为 166.6–183.2 ms。两组截图、末端位置和原生选区一致。分批仍有约 33 ms 帧间隔，产品保留当前渲染路径。后续需在实际工作台同时核对完整正文的呈现延迟、键鼠响应、缓存追赶和跟随位置，再复验 T06。分批逐次结果 `.cache/receive-first-adaptive-yield.jsonl` 的 SHA-256 为 `319fb8ec83231ce4fae824cabd40d6b761e4729a3d3f82c3d00046b7ced8fd61`。
 
 ### 长记录翻页（DISP-15、PERF-06）
 
