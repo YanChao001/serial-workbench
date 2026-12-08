@@ -32,14 +32,22 @@ let page;
 let sampler;
 let sampleError;
 let samplePending;
+let searchTiming;
 const rss = [];
 try {
   const cdp = await browser.newBrowserCDPSession();
   const started = performance.now();
   const sample = () => {
     if (samplePending) return;
+    const sampleStarted = performance.now();
     samplePending = processMemory(cdp, started)
-      .then((value) => rss.push(value))
+      .then((value) =>
+        rss.push({
+          ...value,
+          startedMs: sampleStarted - started,
+          durationMs: performance.now() - sampleStarted,
+        }),
+      )
       .catch((error) => {
         sampleError ??= error;
       })
@@ -53,6 +61,40 @@ try {
     locale: "en-US",
     viewport: { width: 1240, height: 760 },
     reducedMotion: "reduce",
+  });
+  page.on("websocket", (socket) => {
+    socket.on("framesent", ({ payload }) => {
+      if (
+        !searchTiming ||
+        typeof payload !== "string" ||
+        !payload.includes('"actionId":"replay.search"')
+      )
+        return;
+      const { channel, requestId, body } = JSON.parse(payload);
+      const command = body.request?.params?.params?.command;
+      if (channel === "raw" && ["start", "next"].includes(command?.kind)) {
+        searchTiming.pending.set(requestId, performance.now());
+      }
+    });
+    socket.on("framereceived", ({ payload }) => {
+      if (
+        !searchTiming ||
+        typeof payload !== "string" ||
+        !payload.includes('"kind":"replay_search"')
+      )
+        return;
+      const { requestId, body } = JSON.parse(payload);
+      const sent = searchTiming.pending.get(requestId);
+      const replyPage = body.reply?.result?.value;
+      if (sent === undefined || replyPage?.kind !== "page") return;
+      searchTiming.pending.delete(requestId);
+      searchTiming.pages.push({
+        page: Number(replyPage.page),
+        scannedRecords: Number(replyPage.result.scannedRecords),
+        sentMs: sent - searchTiming.started,
+        receivedMs: performance.now() - searchTiming.started,
+      });
+    });
   });
   page.setDefaultTimeout(20_000);
   assert.ok((await page.goto(fixture.url))?.ok());
@@ -149,8 +191,15 @@ try {
   async function scrollTo(key, line) {
     const before = performance.now();
     await receiveLog.press(key);
+    const pressed = performance.now();
     await visible(line);
-    const sample = { key, line, latencyMs: performance.now() - before };
+    const sample = {
+      key,
+      line,
+      startedMs: before - started,
+      keyPressMs: pressed - before,
+      latencyMs: performance.now() - before,
+    };
     scroll.push(sample);
     return sample;
   }
@@ -244,10 +293,17 @@ try {
     const query = lineText(line);
     await dialog.getByRole("textbox", { name: "Search content" }).fill(query);
     const before = performance.now();
+    searchTiming = { started: before, pending: new Map(), pages: [] };
     await dialog.getByRole("button", { name: "Start search" }).click();
     const jump = dialog.getByRole("button", { name: "Go to record" });
     await expect(jump).toBeVisible({ timeout: 28 * 60_000 });
     const searchMs = performance.now() - before;
+    const pages = searchTiming.pages;
+    assert.equal(searchTiming.pending.size, 0, "Pending replay search pages");
+    assert.ok(pages.length, "No Raw replay search page was observed");
+    assert.ok(pages.every(({ page }, index) => page === index + 1));
+    assert.ok(pages.at(-1).scannedRecords >= line);
+    searchTiming = undefined;
     const start = (line - 1) * fixture.lineBytes;
     const end = start + query.length;
     await expect(
@@ -259,7 +315,7 @@ try {
     await expect(dialog).toBeHidden();
     await expect(status).toContainText(`Located record ${line}`);
     await visible(line);
-    searches.push({ line, start, end, latencyMs: searchMs });
+    searches.push({ line, start, end, latencyMs: searchMs, pages });
   }
   reply("search-done", { searches });
   await receive("finish");
