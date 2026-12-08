@@ -5,7 +5,7 @@ import type { OperationSummary } from "@serial-workbench/contracts";
 import { ActivityPanel } from "./activity-panel";
 import { labels, operation } from "./test-fixtures";
 afterEach(cleanup);
-it("shows human activity summaries and keeps technical identities in explicit details", async () => {
+it("shows readable activity details without exposing technical identities", async () => {
   const source = operation("ai");
   const summary: OperationSummary = {
     operationId: source.operationId,
@@ -43,9 +43,16 @@ it("shows human activity summaries and keeps technical identities in explicit de
   await userEvent
     .setup()
     .click(screen.getByRole("button", { name: labels.operationText.details }));
-  expect(
-    screen.getByRole("textbox", { name: labels.operationText.details }),
-  ).toHaveProperty("value", expect.stringContaining('"actorId": "mcp-agent"'));
+  const details = screen.getByRole("dialog", {
+    name: labels.operationText.details,
+  });
+  expect(details).toHaveTextContent(labels.operationText.states.failed);
+  expect(details.querySelector("time")).toHaveAttribute(
+    "datetime",
+    source.acceptedAt,
+  );
+  expect(details).not.toHaveTextContent("mcp-agent");
+  expect(details).not.toHaveTextContent("PERMISSION_DENIED");
   await userEvent.setup().keyboard("{Escape}");
   fireEvent.click(screen.getByRole("button", { name: "Locate ai" }));
   expect(locate).toHaveBeenCalledWith(summary);
