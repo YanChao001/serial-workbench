@@ -180,8 +180,8 @@ it("saves unsaved editor changes as a separate copy without saving or discarding
   const f = fixture({
     value: { ...base.document.value, name: "Unsaved edit" },
   });
-  const form = await createForm("Save as", "Copied bench");
-  fireEvent.click(within(form).getByRole("button", { name: "Save as" }));
+  const form = await createForm("Save copy", "Copied bench");
+  fireEvent.click(within(form).getByRole("button", { name: "Save copy" }));
   await waitFor(() => expect(f.onLoaded).toHaveBeenCalledOnce());
   expect(f.host.saveWorkspace).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -196,8 +196,8 @@ it("saves unsaved editor changes as a separate copy without saving or discarding
 it("keeps the original draft when creation fails and does not load a nonexistent workspace", async () => {
   const f = fixture();
   f.host.saveWorkspace.mockRejectedValue({ code: "STORAGE_UNAVAILABLE" });
-  const form = await createForm("Save as", "Failed copy");
-  fireEvent.click(within(form).getByRole("button", { name: "Save as" }));
+  const form = await createForm("Save copy", "Failed copy");
+  fireEvent.click(within(form).getByRole("button", { name: "Save copy" }));
   await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
   expect(f.host.loadWorkspace).not.toHaveBeenCalled();
   expect(f.onCopySaved).not.toHaveBeenCalled();

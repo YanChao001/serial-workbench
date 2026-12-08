@@ -153,6 +153,13 @@ for (const { width, height, columns, language, theme, dictionary } of [
     const entry = dialog.getByRole("button", {
       name: dictionary["workbench.tools.workspaceFileActions"],
     });
+    const bounds = async () => ({
+      frame: await dialog.boundingBox(),
+      footer: await dialog
+        .locator(".workbench-workspace-actions")
+        .boundingBox(),
+    });
+    const stable = await bounds();
     await entry.click();
     await page
       .getByRole("button", {
@@ -168,6 +175,7 @@ for (const { width, height, columns, language, theme, dictionary } of [
       }),
     ).toBeFocused();
     await expect(tool.locator(".workbench-experiment-columns")).toBeVisible();
+    expect(await bounds()).toEqual(stable);
     expect(
       await tool
         .locator(".workbench-experiment-columns")
@@ -204,8 +212,15 @@ for (const { width, height, columns, language, theme, dictionary } of [
     await expect(
       tool.getByText(dictionary["workbench.experiment.redactions"]),
     ).toBeVisible();
+    expect(await bounds()).toEqual(stable);
     await expect(tool).not.toContainText("COM71");
     await expect(tool).not.toContainText("private-serial");
+    await expect(tool.getByText("a".repeat(64), { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(tool.getByText("b".repeat(64), { exact: true })).toHaveCount(
+      0,
+    );
     if (columns === 1) {
       await test.step("recording revocation invalidates the current preview without reconnecting", async () => {
         const save = tool.getByRole("button", {
@@ -273,6 +288,7 @@ for (const { width, height, columns, language, theme, dictionary } of [
     await dialog.screenshot({
       path: info.outputPath("experiment-import-empty.png"),
     });
+    expect(await bounds()).toEqual(stable);
     const file = `Modbus-${"long-experiment-plan-".repeat(8)}.json`;
     await tool.locator('input[type="file"]').setInputFiles({
       name: file,
@@ -318,6 +334,7 @@ for (const { width, height, columns, language, theme, dictionary } of [
         )
         .isVisible(),
     ).toBe(false);
+    expect(await bounds()).toEqual(stable);
     await dialog.screenshot({
       path: info.outputPath("experiment-preview.png"),
     });

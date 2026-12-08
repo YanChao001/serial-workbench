@@ -42,6 +42,7 @@ import {
 } from "./workspace-view-icon";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Select,
   SelectContent,
@@ -81,7 +82,7 @@ import {
   Copy,
   Minus,
   ChevronDown,
-  ChevronRight,
+  ChevronLeft,
   Ellipsis,
   Package,
 } from "lucide-react";
@@ -96,7 +97,6 @@ export type WorkspaceEditorLabels = {
   details: string;
   chooseImportFile: string;
   emptyImportFile: string;
-  enteredImportContent: string;
   failure: (code: string) => string;
   title: string;
   workspaceName: string;
@@ -144,6 +144,11 @@ export type WorkspaceEditorLabels = {
   noView: string;
   importUnavailable: string;
   importJson?: string;
+  importFromFile?: string;
+  pasteJson?: string;
+  changeImportSource?: string;
+  importSource?: string;
+  currentView?: string;
   importFile?: string;
   previewImport?: string;
   added?: string;
@@ -306,7 +311,9 @@ function WorkspaceEditorDraft({
     hexToHsl(DEFAULT_CUSTOM_ACCENT),
   );
   const [importOpen, setImportOpen] = useState(false);
-  const [importContentOpen, setImportContentOpen] = useState(false);
+  const [importSource, setImportSource] = useState<"file" | "paste">("file");
+  const importBody = useRef<HTMLDivElement>(null);
+  const importTitle = useRef<HTMLHeadingElement>(null);
   const [importJson, setImportJson] = useState("");
   const [importFileName, setImportFileName] = useState<string>();
   const importFileControl = useRef<HTMLInputElement | null>(null);
@@ -335,6 +342,10 @@ function WorkspaceEditorDraft({
         }
       : importCandidate;
   const canApplyImport = packagePreview ? onApplyConfiguration : onSave;
+  useEffect(() => {
+    if (importOpen && importBody.current) importBody.current.scrollTop = 0;
+    if (importCandidate) importTitle.current?.focus({ preventScroll: true });
+  }, [importOpen, importCandidate]);
   const importGeneration = useRef(0);
   const importPending = useRef(false);
   const pending = useRef<AbortController | null>(null);
@@ -508,7 +519,7 @@ function WorkspaceEditorDraft({
   }
   function cancelImport() {
     invalidateImport();
-    setImportContentOpen(false);
+    setImportSource("file");
     setImportOpen(false);
     setImportJson("");
     setImportFileName(undefined);
@@ -546,6 +557,7 @@ function WorkspaceEditorDraft({
     invalidateImport();
     setImportJson("");
     setImportFileName(file.name);
+    setImportSource("file");
     const generation = importGeneration.current;
     importPending.current = true;
     try {
@@ -590,7 +602,7 @@ function WorkspaceEditorDraft({
     setSaved(unchanged && sourceUnchanged);
     if (sourceUnchanged) {
       setCandidate(undefined);
-      setImportContentOpen(false);
+      setImportSource("file");
       setImportOpen(false);
       setImportJson("");
       setImportFileName(undefined);
@@ -602,6 +614,14 @@ function WorkspaceEditorDraft({
   const importChanges = candidate ? diffWorkspaceImport(draft, candidate) : [];
   function changeName(item: (typeof importChanges)[number]) {
     if (item.key === "$order") return labels.order ?? "Order";
+    if (item.section === "layout") {
+      if (item.key === "sidebarWidth") return labels.sidebarWidth;
+      if (item.key === "panelHeight") return labels.panelHeight;
+    }
+    if (item.section === "bindings" || item.section === "favoriteBindingIds") {
+      const views = item.kind === "removed" ? draft.views : candidate?.views;
+      return views?.find((view) => view.bindingId === item.key)?.name ?? "";
+    }
     for (const value of [item.after, item.before])
       if (
         typeof value === "object" &&
@@ -800,11 +820,40 @@ function WorkspaceEditorDraft({
       aria-label={labels.title}
       aria-busy={busy}
       className="workbench-workspace-editor"
-      data-workspace-mode={importOpen ? "import" : view ? "edit" : "empty"}
-      data-preview={importOpen && candidate ? "true" : undefined}
+      data-workspace-mode={importOpen ? "import" : undefined}
     >
       <h2 className="sr-only">{labels.title}</h2>
-      <div className="workbench-workspace-content app-scroll-region">
+      {importOpen && (
+        <header className="workbench-workspace-step-bar">
+          <h3
+            className="workbench-workspace-step-title"
+            ref={importTitle}
+            tabIndex={-1}
+          >
+            {labels.import}
+          </h3>
+          {candidate && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={locked}
+              onClick={() => {
+                invalidateImport();
+                importTitle.current?.focus({ preventScroll: true });
+              }}
+            >
+              {labels.changeImportSource ?? "Change source"}
+            </Button>
+          )}
+        </header>
+      )}
+      <div
+        ref={importBody}
+        className="workbench-workspace-content app-scroll-region"
+      >
+        {reloadAction && (
+          <div className="workbench-workspace-reload">{reloadAction}</div>
+        )}
         <fieldset
           disabled={disabled}
           hidden={importOpen}
@@ -837,7 +886,9 @@ function WorkspaceEditorDraft({
                 }
               >
                 <span>
-                  {view ? (labels.views ?? labels.viewName) : labels.noView}
+                  {view
+                    ? (labels.currentView ?? labels.views ?? labels.viewName)
+                    : labels.noView}
                 </span>
                 <div className="workbench-workspace-view-selector">
                   {view && (
@@ -1081,59 +1132,65 @@ function WorkspaceEditorDraft({
             aria-label={labels.import}
             className="workbench-workspace-import"
           >
-            <h3 className="workbench-workspace-step-title">{labels.import}</h3>
-            <WorkbenchFileField
-              label={labels.importFile ?? "Configuration file"}
-              actionLabel={labels.chooseImportFile}
-              filename={importFileName}
-              placeholder={
-                importJson
-                  ? labels.enteredImportContent
-                  : labels.emptyImportFile
-              }
-              buttonRef={importBrowseButton}
-              disabled={disabled || (busy && !importPending.current)}
-              onChoose={() => importFileControl.current?.click()}
-            />
-            <input
-              ref={importFileControl}
-              hidden
-              aria-label={labels.chooseImportFile}
-              type="file"
-              accept=".json,application/json"
-              disabled={disabled || (busy && !importPending.current)}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) void readImportFile(file).catch(() => {});
-              }}
-            />
-            <div className="workbench-workspace-import-source">
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-expanded={importContentOpen}
-                aria-controls={`${id}-import-content`}
-                className="workbench-workspace-disclosure"
-                onClick={() => setImportContentOpen(!importContentOpen)}
-              >
-                <ChevronRight aria-hidden="true" />
-                {labels.importJson ?? "Configuration content"}
-              </Button>
-              <div id={`${id}-import-content`} hidden={!importContentOpen}>
-                <Textarea
-                  aria-label={labels.importJson ?? "Configuration content"}
-                  className="workbench-workspace-json"
-                  value={importJson}
+            {!candidate && (
+              <>
+                <ToggleGroup
+                  type="single"
+                  value={importSource}
+                  aria-label={labels.importSource ?? "Import source"}
                   disabled={disabled || (busy && !importPending.current)}
-                  rows={5}
-                  placeholder={
-                    '{ "format": "serial-workbench-configuration", … }'
-                  }
-                  onChange={(event) => changeImportJson(event.target.value)}
+                  onValueChange={(value) => {
+                    if (
+                      value !== importSource &&
+                      (value === "file" || value === "paste")
+                    ) {
+                      invalidateImport();
+                      setImportSource(value);
+                    }
+                  }}
+                >
+                  <ToggleGroupItem value="file">
+                    {labels.importFromFile ?? "File"}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="paste">
+                    {labels.pasteJson ?? "Paste JSON"}
+                  </ToggleGroupItem>
+                </ToggleGroup>
+                {importSource === "file" ? (
+                  <WorkbenchFileField
+                    label={labels.importFile ?? "Configuration file"}
+                    actionLabel={labels.chooseImportFile}
+                    filename={importFileName}
+                    placeholder={labels.emptyImportFile}
+                    buttonRef={importBrowseButton}
+                    disabled={disabled || (busy && !importPending.current)}
+                    onChoose={() => importFileControl.current?.click()}
+                  />
+                ) : (
+                  <Textarea
+                    aria-label={labels.importJson ?? "Configuration content"}
+                    className="workbench-workspace-json"
+                    value={importJson}
+                    disabled={disabled || (busy && !importPending.current)}
+                    rows={7}
+                    onChange={(event) => changeImportJson(event.target.value)}
+                  />
+                )}
+                <input
+                  ref={importFileControl}
+                  hidden
+                  aria-label={labels.chooseImportFile}
+                  type="file"
+                  accept=".json,application/json"
+                  disabled={disabled || (busy && !importPending.current)}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void readImportFile(file).catch(() => {});
+                  }}
                 />
-              </div>
-            </div>
+              </>
+            )}
             {candidate && (
               <div className="@container/configuration-preview min-w-0">
                 <div
@@ -1161,8 +1218,9 @@ function WorkspaceEditorDraft({
                           >
                             <div className="workbench-workspace-change-heading">
                               <p>
-                                {sectionLabels[item.section]} ·{" "}
-                                {changeName(item)}
+                                {[sectionLabels[item.section], changeName(item)]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               </p>
                               <span className="text-xs text-muted-foreground">
                                 {labels[item.kind] ??
@@ -1199,23 +1257,6 @@ function WorkspaceEditorDraft({
                                   </p>
                                 </div>
                               )}
-                            <details className="workbench-workspace-change-details">
-                              <summary>{labels.details}</summary>
-                              <Textarea
-                                readOnly
-                                aria-label={labels.details}
-                                className="workbench-workspace-json"
-                                rows={5}
-                                value={JSON.stringify(
-                                  { before: item.before, after: item.after },
-                                  null,
-                                  2,
-                                )}
-                                onFocus={(event) =>
-                                  event.currentTarget.select()
-                                }
-                              />
-                            </details>
                           </li>
                         ))}
                       </ul>
@@ -1251,38 +1292,40 @@ function WorkspaceEditorDraft({
           </p>
         )}
       </div>
-      <div className="workbench-workspace-actions">
+      <footer className="workbench-workspace-actions">
         {importOpen ? (
           <>
-            {reloadAction}
             <Button
               size="sm"
               variant="outline"
               disabled={disabled || (busy && !importPending.current)}
               onClick={cancelImport}
             >
-              <Undo2 aria-hidden="true" />
+              <ChevronLeft aria-hidden="true" />
               {labels.cancelImport}
             </Button>
-            <Button
-              size="sm"
-              disabled={
-                locked ||
-                !importJson.trim() ||
-                !onPreviewImport ||
-                (!!candidate && !canApplyImport)
-              }
-              onClick={() =>
-                void (candidate ? applyImport() : previewImport()).catch(
-                  () => {},
-                )
-              }
-            >
-              <FileDown aria-hidden="true" />
-              {candidate
-                ? labels.apply
-                : (labels.previewImport ?? "Preview import")}
-            </Button>
+            <div className="workbench-workspace-draft-actions">
+              <Button
+                size="sm"
+                disabled={
+                  locked ||
+                  !importJson.trim() ||
+                  !onPreviewImport ||
+                  (!candidate && importSource === "file" && !importFileName) ||
+                  (!!candidate && !canApplyImport)
+                }
+                onClick={() =>
+                  void (candidate ? applyImport() : previewImport()).catch(
+                    () => {},
+                  )
+                }
+              >
+                <FileDown aria-hidden="true" />
+                {candidate
+                  ? labels.apply
+                  : (labels.previewImport ?? "Preview import")}
+              </Button>
+            </div>
           </>
         ) : (
           <>
@@ -1375,7 +1418,6 @@ function WorkspaceEditorDraft({
                 </PopoverActions>
               </PopoverContent>
             </Popover>
-            {reloadAction}
             <div className="workbench-workspace-draft-actions">
               <Button
                 size="sm"
@@ -1398,7 +1440,7 @@ function WorkspaceEditorDraft({
             </div>
           </>
         )}
-      </div>
+      </footer>
       <Dialog
         open={!!latestVersion}
         onOpenChange={(open) => {

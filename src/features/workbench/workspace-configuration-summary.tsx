@@ -17,9 +17,6 @@ export function WorkspaceConfigurationSummary({
   const id = useId();
   const { workspace, groups, commands, scripts, credentialRefs } =
     preview.configuration;
-  const bindings = new Map(
-    workspace.bindings.map((binding) => [binding.bindingId, binding]),
-  );
   const workspaceName =
     (mode === "import" ? targetName : workspace.name) ||
     t("workbench.configuration.unnamedWorkspace");
@@ -36,45 +33,17 @@ export function WorkspaceConfigurationSummary({
           { name: workspaceName },
         )}
       </p>
-      <p className="text-muted-foreground">
-        {t("workbench.configuration.workspaceRevision", {
-          revision: preview.workspaceRevision,
-        })}
-        {preview.commandRevision != null && (
-          <>
-            {" "}
-            ·{" "}
-            {t("workbench.configuration.commandRevision", {
-              revision: preview.commandRevision,
-            })}
-          </>
-        )}
-      </p>
-      {mode === "export" && (
-        <>
-          <p>
-            {t("workbench.configuration.layout", {
-              sidebar: workspace.layout.sidebarWidth,
-              panel: workspace.layout.panelHeight,
-            })}
-          </p>
-          {workspace.views.length > 0 && (
-            <ul className="grid max-h-32 gap-1 overflow-auto">
-              {workspace.views.map((view) => (
-                <li key={view.id} className="min-w-0 wrap-anywhere">
-                  {t("workbench.configuration.viewSummary", {
-                    name: view.name,
-                    baud:
-                      bindings.get(view.bindingId)?.configuration.baudRate ??
-                      "—",
-                    receive: view.receiveMode,
-                    send: view.sendMode,
-                  })}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+      {mode === "export" && workspace.views.length > 0 && (
+        <div className="grid min-w-0 gap-1">
+          <h4 className="font-medium">{t("workbench.tools.views")}</h4>
+          <ul className="grid max-h-32 gap-1 overflow-auto">
+            {workspace.views.map((view) => (
+              <li key={view.id} className="min-w-0 wrap-anywhere">
+                {view.name}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {groups.length > 0 && (
         <div className="grid min-w-0 gap-1">

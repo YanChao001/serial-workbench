@@ -178,15 +178,15 @@ test("connected tabs can be edited and saved as a workspace directly without a s
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Controller");
   await editor.getByLabel("Baud rate", { exact: true }).fill("57600");
-  await editor.getByRole("button", { name: "Save as", exact: true }).click();
+  await editor.getByRole("button", { name: "Save copy", exact: true }).click();
   const copy = page.getByRole("dialog", {
-    name: "Save as",
+    name: "Save copy",
     exact: true,
   });
   await copy
     .getByRole("textbox", { name: "Workspace name" })
     .fill("Daily bench");
-  await copy.getByRole("button", { name: "Save as", exact: true }).click();
+  await copy.getByRole("button", { name: "Save copy", exact: true }).click();
   await expect(
     editor.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Daily bench");
@@ -305,7 +305,7 @@ test("a new workspace can configure and distinguish serial views without connect
     .getByRole("menuitem", { name: "移除视图", exact: true })
     .press("Enter");
   await expect(addView).toBeFocused();
-  await editor.getByRole("button", { name: "放弃", exact: true }).click();
+  await editor.getByRole("button", { name: "还原", exact: true }).click();
   await expect(editor.getByRole("textbox", { name: "视图名称" })).toHaveValue(
     "Virtual serial",
   );
@@ -323,16 +323,16 @@ test("workspace management creates independent copies and keeps its saved direct
   await dialog
     .getByRole("textbox", { name: "Workspace name", exact: true })
     .fill("Unsaved original edit");
-  await dialog.getByRole("button", { name: "Save as", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save copy", exact: true }).click();
   const copy = page.getByRole("dialog", {
-    name: "Save as",
+    name: "Save copy",
     exact: true,
   });
   await copy
     .getByRole("textbox", { name: "Workspace name" })
     .fill("Copied bench");
   await copy.screenshot({ path: info.outputPath("workspace-save-as.png") });
-  await copy.getByRole("button", { name: "Save as", exact: true }).click();
+  await copy.getByRole("button", { name: "Save copy", exact: true }).click();
   await expect(
     dialog.getByRole("textbox", { name: "Workspace name", exact: true }),
   ).toHaveValue("Copied bench");
@@ -571,10 +571,21 @@ for (const sample of [
       name: t("workbench.tools.chooseWorkspace"),
       exact: true,
     });
+    const layout = page
+      .locator(".workbench-dialog")
+      .filter({ has: page.locator(".workbench-workspace-tool") });
+    const frame = async () => ({
+      dialog: await layout.boundingBox(),
+      footer: await layout
+        .locator(".workbench-workspace-actions")
+        .boundingBox(),
+    });
+    const baseFrame = await frame();
     const pickerBounds = (await picker.boundingBox())!;
     await picker.press("ArrowDown");
     const directory = page.getByRole("listbox");
     await expect(directory).toBeVisible();
+    expect(await frame()).toEqual(baseFrame);
     const rootFontSize = await page
       .locator("html")
       .evaluate((element) =>
@@ -766,6 +777,7 @@ for (const sample of [
       exact: true,
     });
     await hue.press("ArrowRight");
+    expect(await frame()).toEqual(baseFrame);
     const selectedColor = await dialog
       .getByRole("textbox", { name: t("workbench.tools.color"), exact: true })
       .inputValue();
@@ -785,6 +797,7 @@ for (const sample of [
     await icon.click();
     const iconPicker = page.locator(".workbench-workspace-icon-picker");
     await expect(iconPicker).toBeInViewport();
+    expect(await frame()).toEqual(baseFrame);
     const iconBounds = (await iconPicker.boundingBox())!;
     expect(iconBounds.width).toBeCloseTo(16 * rootFontSize, 0);
     expect(iconBounds.x).toBeGreaterThanOrEqual(7.5);
@@ -955,7 +968,6 @@ for (const sample of [
       );
     });
     const workspaceFrame = await dialog.boundingBox();
-    expect(workspaceFrame!.height).toBeLessThan(270);
     const workspaceName = dialog.getByRole("textbox", {
       name: t("workbench.tools.workspaceName"),
       exact: true,
@@ -1027,10 +1039,10 @@ for (const sample of [
         exact: true,
       }),
     ).toHaveCount(0);
-    expect((await dialog.boundingBox())!.height).toBeLessThan(
-      workspaceFrame!.height,
-    );
-    await expect(dialog).not.toContainText("JSON");
+    expect(await dialog.boundingBox()).toEqual(workspaceFrame);
+    await expect(
+      dialog.getByRole("radio", { name: t("workbench.tools.pasteJson") }),
+    ).toBeVisible();
     const importPicker = await dialog
       .locator(".workbench-workspace-import .workbench-file-selection")
       .evaluate((element) => {

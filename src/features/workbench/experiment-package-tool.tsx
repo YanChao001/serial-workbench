@@ -411,13 +411,9 @@ export function ExperimentPackageTool({
   return (
     <section
       className="workbench-workspace-editor workbench-experiment"
-      data-workspace-mode={
-        mode === "import" ? "experiment-import" : "experiment-export"
-      }
-      data-preview={mode === "import" && importPreview ? "true" : undefined}
       aria-label={t("workbench.experiment.title")}
     >
-      <div className="workbench-experiment-header">
+      <div className="workbench-workspace-step-bar">
         <h2 className="workbench-workspace-step-title">
           {t("workbench.experiment.title")}
         </h2>
@@ -448,15 +444,15 @@ export function ExperimentPackageTool({
           <span className="font-medium text-foreground">
             {document.name || t("workbench.experiment.unnamed")}
           </span>
-          <span>
-            {t("workbench.experiment.revision")}{" "}
-            <code>{base.document.revision}</code>
-          </span>
         </p>
         {mode === "export" ? (
           exportPreview && exportCurrent ? (
             <div tabIndex={-1} ref={previewRegion}>
-              <ExperimentPreview value={exportPreview.value} />
+              <ExperimentPreview
+                value={exportPreview.value}
+                packages={packages}
+                recordings={references}
+              />
             </div>
           ) : (
             <div className="workbench-experiment-columns">
@@ -604,6 +600,8 @@ export function ExperimentPackageTool({
                 <ExperimentPreview
                   value={importPreview.result.experiment}
                   inspection={importPreview.result}
+                  packages={packages}
+                  recordings={references}
                 />
               </div>
             )}
@@ -629,7 +627,7 @@ export function ExperimentPackageTool({
           <p role="status">{t("workbench.experiment.revisionChanged")}</p>
         )}
       </div>
-      <div className="workbench-workspace-actions">
+      <footer className="workbench-workspace-actions">
         <Button
           size="sm"
           type="button"
@@ -639,60 +637,62 @@ export function ExperimentPackageTool({
         >
           {t("workbench.experiment.back")}
         </Button>
-        {mode === "export" &&
-          (exportPreview && exportCurrent ? (
-            <>
+        <div className="workbench-workspace-draft-actions">
+          {mode === "export" &&
+            (exportPreview && exportCurrent ? (
+              <>
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                  disabled={locked}
+                  onClick={() => setExportPreview(undefined)}
+                >
+                  {t("workbench.experiment.editSelection")}
+                </Button>
+                <Button
+                  size="sm"
+                  type="button"
+                  disabled={locked}
+                  onClick={saveExport}
+                >
+                  {t("workbench.experiment.save")}
+                </Button>
+              </>
+            ) : (
               <Button
                 size="sm"
                 type="button"
-                variant="outline"
-                disabled={locked}
-                onClick={() => setExportPreview(undefined)}
+                disabled={locked || firmwareInvalid}
+                onClick={previewExport}
               >
-                {t("workbench.experiment.editSelection")}
+                {t("workbench.experiment.preview")}
               </Button>
+            ))}
+          {mode === "import" &&
+            (importCurrent ? (
               <Button
                 size="sm"
                 type="button"
-                disabled={locked}
-                onClick={saveExport}
+                disabled={locked || !canSave}
+                onClick={confirmImport}
               >
-                {t("workbench.experiment.save")}
+                {t("workbench.experiment.confirmImport")}
               </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              type="button"
-              disabled={locked || firmwareInvalid}
-              onClick={previewExport}
-            >
-              {t("workbench.experiment.preview")}
-            </Button>
-          ))}
-        {mode === "import" &&
-          (importCurrent ? (
-            <Button
-              size="sm"
-              type="button"
-              disabled={locked || !canSave}
-              onClick={confirmImport}
-            >
-              {t("workbench.experiment.confirmImport")}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              type="button"
-              disabled={locked || !file}
-              onClick={() => {
-                if (file) previewImport(file);
-              }}
-            >
-              {t("workbench.experiment.inspect")}
-            </Button>
-          ))}
-      </div>
+            ) : (
+              <Button
+                size="sm"
+                type="button"
+                disabled={locked || !file}
+                onClick={() => {
+                  if (file) previewImport(file);
+                }}
+              >
+                {t("workbench.experiment.inspect")}
+              </Button>
+            ))}
+        </div>
+      </footer>
     </section>
   );
 }
@@ -750,9 +750,13 @@ function EvidenceOptions<T extends string>({
 function ExperimentPreview({
   value,
   inspection,
+  packages,
+  recordings,
 }: {
   value: ExperimentPackage;
   inspection?: ExperimentInspection;
+  packages?: readonly NodePackageSummary[];
+  recordings: ReadonlyMap<string, { name: string }>;
 }) {
   const { t } = useI18n();
   return (
@@ -800,34 +804,33 @@ function ExperimentPreview({
         <ul>
           {value.parsers.map((item, index) => (
             <li key={item.id}>
-              <code>
-                {item.id} {item.version}
-              </code>
+              <span>
+                {packages?.find((entry) => entry.id === item.id)?.displayName ??
+                  item.id}{" "}
+                {item.version}
+              </span>
               {inspection && (
                 <span>
                   {" "}
                   {t(dependencyLabels[inspection.parserStatus[index]!])}
                 </span>
               )}
-              <details>
-                <summary>{t("workbench.experiment.digest")}</summary>
-                <code>{item.archiveSha256}</code>
-              </details>
             </li>
           ))}
           {value.recordings.map((item, index) => (
             <li key={recordingKey(item.reference)}>
-              <code>{item.reference.id}</code>
+              <span>
+                {recordings.get(recordingKey(item.reference))?.name ??
+                  t("workbench.experiment.recordingNumber", {
+                    number: index + 1,
+                  })}
+              </span>
               {inspection && (
                 <span>
                   {" "}
                   {t(dependencyLabels[inspection.recordingStatus[index]!])}
                 </span>
               )}
-              <details>
-                <summary>{t("workbench.experiment.digest")}</summary>
-                <code>{item.fingerprint}</code>
-              </details>
             </li>
           ))}
           {value.runs.map((item, index) => (

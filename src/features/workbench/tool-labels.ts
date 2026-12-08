@@ -135,7 +135,6 @@ export function workbenchToolLabels(t: Translate) {
   const workspace: WorkspaceEditorLabels = {
     chooseImportFile: t("workbench.tools.chooseConfigurationFile"),
     emptyImportFile: t("workbench.tools.noConfigurationFile"),
-    enteredImportContent: t("workbench.tools.enteredConfiguration"),
     configurationLabels: {
       ...parameters,
       readWaitMs: t("workbench.tools.readWait"),
@@ -230,6 +229,11 @@ export function workbenchToolLabels(t: Translate) {
     changes: t("workbench.tools.changes"),
     noView: t("workbench.tools.noView"),
     importUnavailable: t("workbench.tools.importUnavailable"),
+    currentView: t("workbench.tools.currentView"),
+    importSource: t("workbench.tools.importSource"),
+    importFromFile: t("workbench.tools.importFromFile"),
+    pasteJson: t("workbench.tools.pasteJson"),
+    changeImportSource: t("workbench.tools.changeImportSource"),
     importJson: t("workbench.tools.importJson"),
     importFile: t("workbench.tools.importFile"),
     previewImport: t("workbench.tools.previewImport"),

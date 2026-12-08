@@ -52,7 +52,6 @@ export function WorkspaceConfigurationExport({
       : undefined;
   const id = useId();
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
   const action = useToolAction((reason) =>
     nativeErrorCode(reason) === "REVISION_CONFLICT"
       ? t("workbench.configuration.exportConflict")
@@ -209,6 +208,7 @@ export function WorkspaceConfigurationExport({
     preview: WorkspaceConfigurationInspection;
   }>();
   const current = prepared?.selection === selection ? prepared : undefined;
+  useEffect(() => title.current?.focus({ preventScroll: true }), [current]);
 
   function preview() {
     void action.run(async (signal) => {
@@ -249,19 +249,37 @@ export function WorkspaceConfigurationExport({
       aria-labelledby={id}
       className="workbench-workspace-editor"
       data-workspace-mode="export"
-      data-preview={current ? "true" : undefined}
       aria-busy={action.busy}
     >
-      <h3
-        id={id}
-        tabIndex={-1}
-        ref={title}
-        className="workbench-workspace-step-title"
+      <header className="workbench-workspace-step-bar">
+        <h3
+          id={id}
+          tabIndex={-1}
+          ref={title}
+          className="workbench-workspace-step-title"
+        >
+          {t("workbench.configuration.export")}
+        </h3>
+        {current && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={action.busy}
+            onClick={() => setPrepared(undefined)}
+          >
+            {t("workbench.experiment.editSelection")}
+          </Button>
+        )}
+      </header>
+      <div
+        key={current ? "preview" : "options"}
+        className="workbench-workspace-content workbench-workspace-export app-scroll-region"
       >
-        {t("workbench.configuration.export")}
-      </h3>
-      <div className="workbench-workspace-content workbench-workspace-export app-scroll-region">
-        <fieldset disabled={action.busy} className="grid min-w-0 gap-2">
+        <fieldset
+          hidden={!!current}
+          disabled={action.busy}
+          className="grid min-w-0 gap-2"
+        >
           <legend className="sr-only">
             {t("workbench.configuration.quickCommands")}
           </legend>
@@ -356,7 +374,11 @@ export function WorkspaceConfigurationExport({
             </p>
           )}
         </fieldset>
-        <fieldset disabled={action.busy} className="grid min-w-0 gap-2">
+        <fieldset
+          hidden={!!current}
+          disabled={action.busy}
+          className="grid min-w-0 gap-2"
+        >
           <legend className="sr-only">
             {t("workbench.configuration.scripts")}
           </legend>
@@ -440,7 +462,7 @@ export function WorkspaceConfigurationExport({
           />
         )}
       </div>
-      <div className="workbench-workspace-actions">
+      <footer className="workbench-workspace-actions">
         <Button
           type="button"
           size="sm"
@@ -462,7 +484,7 @@ export function WorkspaceConfigurationExport({
               : "workbench.configuration.previewPackage",
           )}
         </Button>
-      </div>
+      </footer>
     </section>
   );
 }

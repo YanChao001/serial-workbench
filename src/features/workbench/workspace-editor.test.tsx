@@ -42,9 +42,7 @@ function clickFileAction(name: string) {
 
 function configurationContent() {
   if (!screen.queryByRole("textbox", { name: "Configuration content" }))
-    fireEvent.click(
-      screen.getByRole("button", { name: "Configuration content" }),
-    );
+    fireEvent.click(screen.getByRole("radio", { name: "Paste JSON" }));
   return screen.getByRole("textbox", { name: "Configuration content" });
 }
 
@@ -150,7 +148,6 @@ const labels: WorkspaceEditorLabels = {
   details: "Details",
   chooseImportFile: "Choose file",
   emptyImportFile: "No file selected",
-  enteredImportContent: "Entered configuration",
   failure: (code) => `Failed: ${code}`,
   title: "Workspace configuration",
   workspaceName: "Workspace name",
@@ -1024,7 +1021,7 @@ it("preserves JSON, validated candidate and draft on CAS conflict and reviews ag
   await screen.findByRole("region", { name: "Import changes" });
   fireEvent.click(screen.getByRole("button", { name: "Apply import" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(labels.conflict);
-  expect(configurationContent()).toHaveValue("original imported envelope");
+  expect(screen.getByRole("region", { name: "Import changes" })).toBeVisible();
   expect(screen.getByLabelText("Workspace name")).toHaveValue("My draft");
   expect(screen.getByText("Imported")).toBeInTheDocument();
   expect(onReload).not.toHaveBeenCalled();
@@ -1034,7 +1031,10 @@ it("preserves JSON, validated candidate and draft on CAS conflict and reviews ag
   );
   await screen.findByText("New saved version");
   expect(onSave).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Change source" }));
   expect(configurationContent()).toHaveValue("original imported envelope");
+  fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+  await screen.findByRole("region", { name: "Import changes" });
   fireEvent.click(screen.getByRole("button", { name: "Apply import" }));
   await screen.findByRole("status");
   expect(onSave).toHaveBeenLastCalledWith(
@@ -1046,7 +1046,7 @@ it("preserves JSON, validated candidate and draft on CAS conflict and reviews ag
   );
 });
 
-it("ignores a late preview after newer JSON and allows a new preview without waiting for the old Host call", async () => {
+it("ignores a late preview after changing the import source and allows a new preview without waiting for the old Host call", async () => {
   const original = base();
   let finish!: (value: WorkspaceDocument) => void;
   let signal: AbortSignal | undefined;
@@ -1071,6 +1071,11 @@ it("ignores a late preview after newer JSON and allows a new preview without wai
     target: { value: "old" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+  fireEvent.click(screen.getByRole("radio", { name: /^File$/ }));
+  expect(signal?.aborted).toBe(true);
+  expect(screen.getByRole("button", { name: "Preview import" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("radio", { name: "Paste JSON" }));
+  expect(configurationContent()).toHaveValue("old");
   fireEvent.change(configurationContent(), {
     target: { value: "new" },
   });
@@ -1078,7 +1083,7 @@ it("ignores a late preview after newer JSON and allows a new preview without wai
   fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
   await screen.findByText("Newest");
   await act(async () => finish({ ...original.document.value, name: "Stale" }));
-  expect(screen.queryByText('"Stale"')).not.toBeInTheDocument();
+  expect(screen.queryByText("Stale", { exact: true })).not.toBeInTheDocument();
   expect(screen.getByText("Newest")).toBeInTheDocument();
 });
 
@@ -1107,12 +1112,14 @@ it("reads a JSON file as text and requires the same explicit Host preview and ap
       target: { files: [file] },
     },
   );
-  await waitFor(() =>
-    expect(configurationContent()).toHaveValue("file envelope"),
-  );
+  const preview = screen.getByRole("button", { name: "Preview import" });
+  await waitFor(() => expect(preview).toBeEnabled());
+  expect(
+    screen.getByRole("textbox", { name: "Configuration file" }),
+  ).toHaveValue("workspace.json");
   expect(onPreviewImport).not.toHaveBeenCalled();
   expect(onSave).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+  fireEvent.click(preview);
   await screen.findByText("From file");
   expect(onPreviewImport).toHaveBeenCalledWith(
     "file envelope",

@@ -175,7 +175,7 @@ async function switchWorkspace(page: Page, name: string) {
 
 async function createWorkspace(page: Page, name: string, copy = false) {
   const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
-  const action = copy ? "Save as" : "New workspace";
+  const action = copy ? "Save copy" : "New workspace";
   if (!copy)
     await editor.getByRole("button", { name: "Workspace actions" }).click();
   await page.getByRole("button", { name: action, exact: true }).click();
@@ -292,13 +292,13 @@ test("workspace format edits replace the temporary toolbar choice and expose the
   expect
     .soft(
       await editor
-        .getByRole("combobox", { name: "Receive mode", exact: true })
+        .getByRole("combobox", { name: "Receive format", exact: true })
         .textContent(),
       "The workspace editor must reflect the format currently shown in the workbench",
     )
     .toBe("HEX");
   await editor
-    .getByRole("combobox", { name: "Receive mode", exact: true })
+    .getByRole("combobox", { name: "Receive format", exact: true })
     .click();
   await page.getByRole("option", { name: "Text", exact: true }).click();
   const save = editor.getByRole("button", {
@@ -435,7 +435,7 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await editor
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Scratch edit to discard");
-  await editor.getByRole("button", { name: "Discard", exact: true }).click();
+  await editor.getByRole("button", { name: "Revert", exact: true }).click();
   await expect(
     editor.getByRole("textbox", { name: "View name", exact: true }),
   ).toHaveValue("Sensor");
@@ -1048,12 +1048,23 @@ test("a dark workspace keeps its connection and action menus compact", async ({
   await page.getByRole("button", { name: "工作区", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "工作区", exact: true });
   const trigger = editor.getByRole("button", {
-    name: "连接与运行",
+    name: "连接与脚本",
     exact: true,
   });
+  const picker = editor.getByRole("combobox", { name: "选择工作区" });
+  const pickerBounds = (await picker.boundingBox())!;
+  const runBounds = (await trigger.boundingBox())!;
+  expect(runBounds.x - pickerBounds.x - pickerBounds.width).toBeLessThanOrEqual(
+    12,
+  );
+  const frame = await editor.boundingBox();
+  const footer = await editor
+    .locator(".workbench-workspace-actions")
+    .boundingBox();
   await trigger.click();
-  const startup = page.getByRole("dialog", { name: "连接与运行", exact: true });
-  const connections = startup.getByRole("region", { name: "会话连接" });
+  const startup = page.getByRole("dialog", { name: "连接与脚本", exact: true });
+  expect(await editor.boundingBox()).toEqual(frame);
+  const connections = startup.getByRole("region", { name: "连接" });
   const action = connections.getByRole("button", { name: "连接 COM5" });
   await expect(action).toBeInViewport();
   await expect(connections.getByRole("listitem")).toHaveCount(1);
@@ -1101,6 +1112,10 @@ test("a dark workspace keeps its connection and action menus compact", async ({
         return element.getBoundingClientRect().width / rem;
       }),
     ).toBeLessThan(14);
+    expect(await editor.boundingBox()).toEqual(frame);
+    expect(
+      await editor.locator(".workbench-workspace-actions").boundingBox(),
+    ).toEqual(footer);
     await evidence(page, info, screenshot);
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
@@ -1280,10 +1295,10 @@ test("reopens saved views and starts only the explicitly selected connection or 
   ).toBeVisible();
   const dialog = await openWorkspace(page);
   await dialog
-    .getByRole("button", { name: "Connect or run", exact: true })
+    .getByRole("button", { name: "Connections & scripts", exact: true })
     .click();
   const startup = page.getByRole("dialog", {
-    name: "Connect or run",
+    name: "Connections & scripts",
     exact: true,
   });
   await expect(
@@ -1453,10 +1468,10 @@ test("closing the startup panel leaves its late connection receipt with the Host
   await virtual.click();
   const dialog = await openWorkspace(page);
   await dialog
-    .getByRole("button", { name: "Connect or run", exact: true })
+    .getByRole("button", { name: "Connections & scripts", exact: true })
     .click();
   const startup = page.getByRole("dialog", {
-    name: "Connect or run",
+    name: "Connections & scripts",
     exact: true,
   });
   await evidence(page, info, "workspace-startup-wide");
