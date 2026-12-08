@@ -125,7 +125,7 @@ export default function SessionTemplateTool({
           {t(`sessionTemplate.help.${selected}`)}
         </p>
       </div>
-      <dl className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-2">
+      <dl className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-2">
         {lineDetails(t("sessionTemplate.templateLine"), template.line)}
         {session &&
           lineDetails(t("sessionTemplate.currentLine"), session.configuration)}
