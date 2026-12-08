@@ -292,19 +292,7 @@ async fn raw_replay_search_pages_keep_connection_and_source_authority() {
         ReplaySearchResult::Stopped { stopped: false, .. }
     ));
     let search_activity = || async {
-        let RpcResult::Snapshot(snapshot) = success(
-            f.user
-                .request(RpcRequest::StateSnapshot(f.query(
-                    &f.user,
-                    "state.snapshot",
-                    f.host(),
-                    json!({"scopeId":"host.activity"}),
-                )))
-                .await
-                .unwrap(),
-        ) else {
-            panic!("expected activity snapshot");
-        };
+        let snapshot = f.activity_snapshot().await;
         let activity: ActivitySnapshot =
             serde_json::from_value(serde_json::to_value(snapshot.state).unwrap()).unwrap();
         activity

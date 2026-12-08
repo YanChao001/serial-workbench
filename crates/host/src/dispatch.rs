@@ -1095,6 +1095,7 @@ impl Host {
                     | BuiltinAction::SessionInputs
                     | BuiltinAction::HostMetrics
                     | BuiltinAction::OperationGet
+                    | BuiltinAction::CaptureStatus
                     | BuiltinAction::NodeViewAssetRead
                     | BuiltinAction::NodeThemesList
                     | BuiltinAction::SerialToolRecipes

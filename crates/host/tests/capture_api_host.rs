@@ -422,6 +422,22 @@ impl Fixture {
         .await
         .expect("capture did not reach the expected written watermark");
     }
+    async fn activity_snapshot(&self) -> Snapshot {
+        let RpcResult::Snapshot(snapshot) = success(
+            self.user
+                .request(RpcRequest::StateSnapshot(self.query(
+                    &self.user,
+                    "state.snapshot",
+                    self.host(),
+                    json!({"scopeId":"host.activity"}),
+                )))
+                .await
+                .unwrap(),
+        ) else {
+            panic!("expected activity snapshot");
+        };
+        snapshot
+    }
     async fn stop_capture(&self, owner: &Operation, live: &ObjectRef) -> CaptureStatusResult {
         let stop = self
             .action(
@@ -1995,6 +2011,48 @@ async fn capture_start_requires_explicit_independent_mode() {
         );
     }
     assert!(!f.dir.path().join("explicit-independent").exists());
+    f.finish().await;
+}
+
+#[tokio::test]
+async fn capture_status_polling_preserves_the_activity_cursor() {
+    let f = Fixture::new().await;
+    let session = f.open().await;
+    let destination = f.register("capture-status-polling").await;
+    let (owner, live) = f.start(&f.user, &session, &destination).await;
+    let sent = f
+        .action(
+            &f.user,
+            "session.tx",
+            session,
+            json!({"bytesBase64":"AQID","writeWaitMs":"1000"}),
+        )
+        .await;
+    assert_eq!(sent.state, OperationState::Succeeded, "{:?}", sent.error);
+    f.wait_written(&live, 1).await;
+    let before = f.activity_snapshot().await;
+    for _ in 0..8 {
+        f.wait_written(&live, 1).await;
+    }
+    let after = f.activity_snapshot().await;
+    assert_eq!(after.cursor, before.cursor);
+    assert_eq!(after.state, before.state);
+
+    success(
+        f.user
+            .request(RpcRequest::Query(f.query(
+                &f.user,
+                "catalog.list",
+                f.host(),
+                json!({"pageSize":"1"}),
+            )))
+            .await
+            .unwrap(),
+    );
+    assert!(f.activity_snapshot().await.cursor.position > before.cursor.position);
+    let sealed = f.stop_capture(&owner, &live).await;
+    assert_eq!(sealed.summary.state, CaptureState::Complete);
+    assert!(sealed.summary.watermarks.verified.get() > 0);
     f.finish().await;
 }
 
