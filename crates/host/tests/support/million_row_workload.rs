@@ -698,6 +698,7 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepare
         )
         .unwrap();
     eprintln!("archive sealed; opening replay");
+    let replay_open_started = Instant::now();
     let accepted = host
         .invoke(
             &host.user,
@@ -714,6 +715,7 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepare
     let Some(ActionResult::Opened(replayed)) = &replay.result else {
         panic!("Expected sealed replay: {:?}", replay.error);
     };
+    let replay_open_ms = replay_open_started.elapsed().as_millis() as u64;
     let mut replay_target = host.target("session", replayed.session_id.as_str());
     replay_target.session_id = Some(replayed.session_id.clone());
     replay_target.session_epoch = Some(replayed.session_epoch);
@@ -814,6 +816,7 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepare
         "archiveRecords": records,
         "archiveMode": if prepared { "prepared" } else { "live" },
         "archivePreparationMs": archive.preparation_ms,
+        "replayOpenMs": replay_open_ms,
         "concurrentRecords": last - records,
         "source": session_target,
         "sealed": sealed,

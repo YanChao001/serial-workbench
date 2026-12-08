@@ -35,6 +35,7 @@ struct ReplayArchive {
     format: CaptureFormat,
     index: CaptureIndex,
     record_digests: Vec<[u8; 32]>,
+    search_directions: Vec<Option<Direction>>,
     sources: Vec<CaptureSource>,
     directory_identity: String,
     peer_eligible: bool,
@@ -158,6 +159,7 @@ impl ReplayReader {
                 format: scan.format,
                 index: scan.index,
                 record_digests: scan.record_digests,
+                search_directions: scan.search_directions,
                 directory_identity: crate::files::references::directory_identity(path)?,
                 peer_eligible: scan.manifest.state == CaptureState::Complete
                     && scan.manifest.recovered_from.is_none()
@@ -501,18 +503,13 @@ impl ReplayArchive {
         position: usize,
     ) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
         let location = self.index.records.get(position).ok_or_else(changed)?;
-        let (record, observed, json) = read_record_bytes(&self.path, location, self.format)?;
-        self.ensure_record_digest(position, observed, &json)?;
-        Ok((record, observed, json))
+        let decoded = read_record_bytes(&self.path, location, self.format)?;
+        self.ensure_record_digest(position, &decoded.frame.digest)?;
+        Ok((decoded.record, decoded.frame.observed, decoded.frame.json))
     }
 
-    fn ensure_record_digest(
-        &self,
-        position: usize,
-        observed: Option<u64>,
-        json: &[u8],
-    ) -> HostResult<()> {
-        if self.record_digests.get(position) != Some(&record_digest(observed, json)) {
+    fn ensure_record_digest(&self, position: usize, digest: &[u8; 32]) -> HostResult<()> {
+        if self.record_digests.get(position) != Some(digest) {
             return Err(changed());
         }
         Ok(())
