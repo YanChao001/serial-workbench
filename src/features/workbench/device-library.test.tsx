@@ -435,6 +435,45 @@ it("preserves a newer rebind selection while acknowledging the submitted documen
   expect(onRebindDevice.mock.calls[1]?.[0].document.revision).toBe("8");
 });
 
+it.each(["matching", "different"] as const)(
+  "handles a %s workspace revision arriving before the rebind receipt",
+  async (kind) => {
+    const result = pendingResult();
+    const onAcknowledged = vi.fn();
+    const onRebindDevice = vi.fn().mockReturnValue(result.promise);
+    const base = props();
+    const content = (workspace: WorkspaceDocumentResult | undefined) => (
+      <DeviceLibrary
+        {...base}
+        workspace={workspace}
+        onRebindDevice={onRebindDevice}
+        onAcknowledged={onAcknowledged}
+      />
+    );
+    const view = renderFavorites(content(base.workspace));
+    choose();
+    const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+    fireEvent.click(action);
+    const signal: AbortSignal = onRebindDevice.mock.calls[0]![2];
+    const applied = deviceRebound();
+    applied.document.value.bindings[0]!.fingerprint = device().fingerprint;
+    applied.document.value.bindings[0]!.portName = "COM9";
+    const incoming = kind === "matching" ? applied : deviceRebound("device-b");
+    view.rerender(content(incoming));
+    expect(signal.aborted).toBe(kind === "different");
+    await act(async () => result.resolve(applied));
+    if (kind === "matching") {
+      expect(onAcknowledged).toHaveBeenCalledExactlyOnceWith(applied);
+      expect(action).toBeDisabled();
+      expect(savedDevice().getByText("COM9")).toBeVisible();
+    } else {
+      expect(onAcknowledged).not.toHaveBeenCalled();
+      expect(action).toBeEnabled();
+      expect(savedDevice().getByText("COM2")).toBeVisible();
+    }
+  },
+);
+
 it("saves pending rebind through leave negotiation and refuses to discard a newer selection", async () => {
   const { work, value } = registry();
   const result = pendingResult();

@@ -101,6 +101,10 @@ export function DeviceLibrary(props: DeviceLibraryProps) {
 type RebindSelection = RebindParams & {
   expectedDevice: NonNullable<RebindParams["expectedDevice"]>;
 };
+type ExpectedWorkspaceReceipt = {
+  revision: string;
+  matches: (workspace: WorkspaceDocumentResult) => boolean;
+};
 
 function LibraryContent({
   devices,
@@ -132,6 +136,9 @@ function LibraryContent({
   const [eventKey, setEventKey] = useState<string>();
   const [failureIndex, setFailureIndex] = useState(0);
   const pending = useRef<AbortController | null>(null);
+  const expectedReceipt = useRef<ExpectedWorkspaceReceipt | undefined>(
+    undefined,
+  );
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -143,7 +150,15 @@ function LibraryContent({
   useEffect(() => {
     if (previousRevision.current !== incomingRevision) {
       previousRevision.current = incomingRevision;
-      pending.current?.abort();
+      const receipt = expectedReceipt.current;
+      // Host 可先发布工作区变更，再把同一次提交的结果交给本地等待者。
+      if (
+        !workspace ||
+        !receipt ||
+        receipt.revision !== incomingRevision ||
+        !receipt.matches(workspace)
+      )
+        pending.current?.abort();
       setConfirmed(workspace);
       setError(undefined);
       setEventKey(undefined);
@@ -228,19 +243,44 @@ function LibraryContent({
       base: WorkspaceDocumentResult,
       signal: AbortSignal,
     ) => Promise<WorkspaceDocumentResult>,
+    matches: ExpectedWorkspaceReceipt["matches"],
     signal?: AbortSignal,
   ) {
     if (blocked || !confirmed) throw new Error(labels.unavailable);
-    const result = await act(
-      (requestSignal) => action(confirmed, requestSignal),
-      signal,
-    );
-    setConfirmed(result);
-    onAcknowledged?.(result);
+    const receipt = {
+      revision: String(BigInt(confirmed.document.revision) + 1n),
+      matches,
+    };
+    try {
+      const result = await act((requestSignal) => {
+        expectedReceipt.current = receipt;
+        return action(confirmed, requestSignal);
+      }, signal);
+      const latest = previousRevision.current;
+      if (
+        !mounted.current ||
+        signal?.aborted ||
+        (latest !== undefined &&
+          BigInt(latest) > BigInt(result.document.revision))
+      )
+        throw new DOMException("Workspace changed", "AbortError");
+      setConfirmed(result);
+      onAcknowledged?.(result);
+    } finally {
+      if (expectedReceipt.current === receipt)
+        expectedReceipt.current = undefined;
+    }
   }
   async function saveFavorites(params: FavoritesSaveParams) {
     if (!onSaveFavorites) throw new Error(labels.unavailable);
-    await mutate((base, signal) => onSaveFavorites(base, params, signal));
+    await mutate(
+      (base, signal) => onSaveFavorites(base, params, signal),
+      (saved) =>
+        sameJsonValue(
+          saved.document.value.favoriteBindingIds,
+          params.bindingIds,
+        ),
+    );
   }
   async function rebind(signal?: AbortSignal) {
     if (
@@ -256,6 +296,18 @@ function LibraryContent({
     try {
       await mutate(
         (base, requestSignal) => onRebindDevice(base, snapshot, requestSignal),
+        (saved) =>
+          saved.document.value.bindings.some(
+            (binding) =>
+              binding.bindingId === snapshot.bindingId &&
+              binding.hostId === saved.scope.target.hostId &&
+              binding.deviceId === snapshot.deviceId &&
+              binding.portName === snapshot.expectedDevice.systemName &&
+              sameJsonValue(
+                binding.fingerprint,
+                snapshot.expectedDevice.fingerprint,
+              ),
+          ),
         signal,
       );
     } catch (reason) {
