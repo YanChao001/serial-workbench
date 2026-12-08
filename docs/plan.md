@@ -40,6 +40,8 @@
 
 `CONN-03`／`CONN-18` 将可靠指纹优先用于设备预选。「已保存」并排呈现原绑定和候选，Host 用操作者确认的事实及文档修订核对保存。Windows 双 CH340 已对照独立 USB 位置并复验从 COM5 改绑到 COM4、一次确认及持久化读回。真实换插口、剩余适用平台和正式发行继续验收。 [设备身份与重绑定验收](./acceptance.md#设备身份与重绑定conn-03conn-18) · [交付 PR #320](https://github.com/YanChao001/serial-workbench/pull/320)
 
+`CONN-04` 在连接栏统一展示已保存预设、最近连接和普通端口。选择时恢复完整配置，显式打开才提交给 Host。设备页共用最近连接读取。Windows 真实 Host 重启后读回不同波特率的收藏和历史，虚拟回环按明确选择的历史参数重新打开。实际串口换口、剩余适用平台和发行按专项继续验收。 [收藏与最近连接验收](./acceptance.md#收藏与最近连接conn-04) · [交付 PR #321](https://github.com/YanChao001/serial-workbench/pull/321)
+
 ### 已合入待发行验收
 
 LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)
