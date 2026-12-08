@@ -257,3 +257,22 @@ it("loads subsequent directory pages and refreshes without reading workspace doc
   );
   expect(f.host.loadWorkspace).not.toHaveBeenCalled();
 });
+
+it("clears a directory error after a successful retry", async () => {
+  const f = fixture();
+  f.host.listWorkspaces.mockRejectedValueOnce({ code: "HOST_UNAVAILABLE" });
+  const picker = screen.getByRole("combobox", { name: "Choose workspace" });
+  await waitFor(() => expect(picker).toHaveAttribute("aria-busy", "false"));
+  fireEvent.click(picker);
+  expect(await screen.findByRole("alert")).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+
+  openWorkspaceActions();
+  fireEvent.click(screen.getByRole("button", { name: "Retry workspace list" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(f.host.listWorkspaces).toHaveBeenCalledTimes(3);
+  openWorkspaceActions();
+  expect(
+    screen.queryByRole("button", { name: "Retry workspace list" }),
+  ).toBeNull();
+});

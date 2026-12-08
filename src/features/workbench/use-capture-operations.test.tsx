@@ -47,7 +47,11 @@ it("waits for an owned running operation reference and ignores other clients' op
     },
   );
   await act(async () => {
-    await view.result.current(async () => ({ ...captured, result: undefined }));
+    await view.result.current(async () => ({
+      ...captured,
+      state: "running",
+      result: undefined,
+    }));
   });
   expect(publish).not.toHaveBeenCalled();
   view.rerender({ operations: [captured] });
@@ -125,4 +129,14 @@ it("uses the owned projected reference if projection arrives before the start re
     await pending;
   });
   expect(publish).toHaveBeenCalledWith(ref);
+});
+
+it("uses a newer capture receipt even when the older projection arrived first", async () => {
+  const publish = vi.fn();
+  const queued = { ...captured, state: "queued" as const, result: undefined };
+  const view = renderHook(() => useCaptureOperations("A", [queued], publish));
+  await act(async () => {
+    await view.result.current(async () => ({ ...captured, revision: "2" }));
+  });
+  expect(publish).toHaveBeenCalledExactlyOnceWith(ref);
 });

@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useMemo,
@@ -1239,7 +1240,9 @@ export function WorkspaceLayout({
           : { ...current, tabs: [...current.tabs, tab] };
       }),
   );
-  const selectedTab = tabs.find((tab) => tab.id === selected);
+  const sessionPanelId = useId();
+  const selectedTabIndex = tabs.findIndex((tab) => tab.id === selected);
+  const selectedTab = tabs[selectedTabIndex];
   const selectedBinding = initialWorkspace?.bindings.find(
     (binding) => binding.bindingId === selectedTab?.view?.bindingId,
   );
@@ -2838,6 +2841,7 @@ export function WorkspaceLayout({
             onEmptyFocus={focusConnection}
             tabs={tabs}
             selected={selected}
+            panelId={sessionPanelId}
             canDuplicate={!disabled && !isCapture && !isReplayPeer && !!session}
             labels={labels}
             onClose={closeView}
@@ -3034,7 +3038,15 @@ export function WorkspaceLayout({
         {failure && <p role="alert">{failure.message}</p>}
       </WorkbenchNotice>
 
-      <div className="workbench-editor" data-surface="transparent">
+      <div
+        className="workbench-editor"
+        data-surface="transparent"
+        id={sessionPanelId}
+        role={selectedTab ? "tabpanel" : undefined}
+        aria-labelledby={
+          selectedTab ? `${sessionPanelId}-tab-${selectedTabIndex}` : undefined
+        }
+      >
         {selectedTab?.captureRef ? (
           <CaptureTailPanel
             key={captureScope + selectedTab.id}

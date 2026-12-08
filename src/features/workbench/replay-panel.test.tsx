@@ -817,7 +817,10 @@ it("checks replay authority before submitting samples and discards a late learni
   fireEvent.click(screen.getByRole("button", { name: labels.readReplay }));
   const trigger = screen.getByRole("button", { name: labels.replayFieldChart });
   await waitFor(() => expect(trigger).toBeEnabled());
-  fireEvent.click(trigger);
+  await act(async () => {
+    fireEvent.click(trigger);
+    await import("./replay-field-chart");
+  });
   const dialog = within(
     screen.getByRole("dialog", { name: labels.replayFieldChart }),
   );

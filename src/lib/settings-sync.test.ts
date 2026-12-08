@@ -120,6 +120,53 @@ describe("Host shared settings synchronization", () => {
     expect(env.latest().settings.language).toBe("en");
     env.sync.stop();
   });
+
+  it.each([true, false])(
+    "waits for the actual save before reconnecting a failed subscription (save during startup: %s)",
+    async (duringStartup) => {
+      const host = store();
+      const hold = deferred<void>();
+      const failures: ((error: unknown) => void)[] = [];
+      const save = vi
+        .fn(host.backend.save)
+        .mockImplementationOnce(async (value, revision) => {
+          await hold.promise;
+          return host.backend.save(value, revision);
+        });
+      const env = setup({
+        ...host.backend,
+        save,
+        subscribe: async (_snapshot, failed) => {
+          failures.push(failed!);
+          return () => {};
+        },
+      });
+      if (duringStartup) env.sync.update({ font: "mono" });
+      const started = env.sync.start();
+      if (!duringStartup) {
+        await started;
+        env.sync.update({ font: "mono" });
+      }
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+      failures[0]!({ code: "CHANNEL_FAILED" });
+      expect(env.latest().status).toBe("error");
+      const retried = env.sync.retry();
+      env.sync.update({ language: "en" });
+      expect(failures).toHaveLength(1);
+      expect(host.writes).toHaveLength(0);
+      hold.resolve();
+      await Promise.all([started, retried]);
+      expect(failures).toHaveLength(2);
+      expect(host.writes).toHaveLength(2);
+      expect(env.latest()).toMatchObject({
+        revision: "5",
+        status: "saved",
+        settings: { font: "mono", language: "en" },
+      });
+      env.sync.stop();
+    },
+  );
+
   it("retains the losing client's unsubmitted patch until explicit retry", async () => {
     const host = store();
     const first = setup(host.backend);

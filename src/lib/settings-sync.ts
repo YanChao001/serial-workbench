@@ -40,7 +40,7 @@ export class SettingsSync<T extends object = SharedSettings> {
   private inFlight: Partial<T> = {};
   private revision: U64 | undefined;
   private stopped = false;
-  private saving = false;
+  private saving: Promise<void> | undefined;
   private loading = false;
   private error: string | null = null;
   private errorEventKey: string | undefined;
@@ -190,8 +190,10 @@ export class SettingsSync<T extends object = SharedSettings> {
     });
   }
   async retry() {
-    if (this.stopped || this.saving) return;
-    await this.initialize();
+    if (this.stopped) return;
+    // 订阅可能在保存过程中失效。等原写入结算再读取用于重试的版本。
+    if (this.saving) await (this.initialization ?? this.saving);
+    if (!this.stopped) await this.initialize();
   }
   replace(value: T): Promise<void> {
     if (this.stopped) return Promise.reject({ code: "STORAGE_UNAVAILABLE" });
@@ -211,7 +213,10 @@ export class SettingsSync<T extends object = SharedSettings> {
       this.revision === undefined
     )
       return;
-    this.saving = true;
+    let finish!: () => void;
+    this.saving = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     this.errorEventKey = undefined;
     try {
       while (!this.stopped && !this.error && Object.keys(this.pending).length) {
@@ -233,7 +238,8 @@ export class SettingsSync<T extends object = SharedSettings> {
         }
       }
     } finally {
-      this.saving = false;
+      this.saving = undefined;
+      finish();
       this.emit();
     }
   }

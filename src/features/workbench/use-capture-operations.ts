@@ -29,6 +29,12 @@ export function useCaptureOperations(
       if (ref?.kind === "capture" && ref.hostId === operation.executionHostId) {
         current.current.ids.delete(operation.operationId);
         receive.current(ref);
+      } else if (
+        operation.state !== "queued" &&
+        operation.state !== "running" &&
+        operation.state !== "cancel_requested"
+      ) {
+        current.current.ids.delete(operation.operationId);
       }
     }
   }, []);
@@ -55,12 +61,19 @@ export function useCaptureOperations(
       if (current.current.scope !== scope) return undefined;
       const owner = current.current;
       const operation = await start(signal);
-      if (operation && !signal?.aborted && owner === current.current) {
+      if (
+        operation?.actionId === "capture.start" &&
+        !signal?.aborted &&
+        owner === current.current
+      ) {
         owner.ids.add(operation.operationId);
+        const projected = latest.current.find(
+          (value) => value.operationId === operation.operationId,
+        );
         publish(
-          latest.current.find(
-            (value) => value.operationId === operation.operationId,
-          ) ?? operation,
+          projected && BigInt(projected.revision) >= BigInt(operation.revision)
+            ? projected
+            : operation,
         );
       }
       return operation;

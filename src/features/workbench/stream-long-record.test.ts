@@ -121,19 +121,71 @@ it("reads only the UTF-8 lookbehind for a late page, preserving an interior BOM 
   }
 });
 
-it("keeps the decoder state of a legacy UTF-16 surrogate across pages", () => {
-  const prefix = new Uint8Array(LONG_RECORD_PAGE_BYTES);
-  prefix.set([0xff, 0xfe]);
-  prefix.set([0x3e, 0xd8], prefix.length - 2);
-  const tail = Uint8Array.of(0xea, 0xdd);
-  const total = BigInt(prefix.length + tail.length);
-  const items = [
-    packet(prefix, 0, total, "1"),
-    packet(tail, prefix.length, total, "2"),
-  ];
-  const record = collectLongStreamRecords(projectStreamItems(items), items).get(
-    0,
-  );
-  if (!record) throw new Error("Missing long message");
-  expect(presentLongRecordPage(record, 1, "text", "utf-16le").text).toBe("🧪");
-});
+it.each(["utf-16le", "utf-16be"] as const)(
+  "continues a %s surrogate across pages without rescanning the prefix",
+  (encoding) => {
+    const littleEndian = encoding === "utf-16le";
+    const prefix = new Uint8Array(LONG_RECORD_PAGE_BYTES * 3);
+    const view = new DataView(prefix.buffer);
+    view.setUint16(0, 0xfeff, littleEndian);
+    view.setUint16(prefix.length - 2, 0xd83e, littleEndian);
+    const tail = new Uint8Array(4);
+    const tailView = new DataView(tail.buffer);
+    tailView.setUint16(0, 0xddea, littleEndian);
+    tailView.setUint16(2, 0xfeff, littleEndian);
+    const total = BigInt(prefix.length + tail.length);
+    const items = [
+      packet(prefix, 0, total, "1"),
+      packet(tail, prefix.length, total, "2"),
+    ];
+    const record = collectLongStreamRecords(
+      projectStreamItems(items),
+      items,
+    ).get(0);
+    if (!record) throw new Error("Missing long message");
+    const atob = vi.spyOn(globalThis, "atob");
+    try {
+      expect(presentLongRecordPage(record, 3, "text", encoding).text).toBe(
+        "🧪\uFEFF",
+      );
+      expect(
+        atob.mock.calls.reduce(
+          (length, [encoded]) => length + encoded.length,
+          0,
+        ),
+      ).toBeLessThanOrEqual(12);
+    } finally {
+      atob.mockRestore();
+    }
+  },
+);
+
+it.each([
+  ["ascii", "A\uFFFD"],
+  ["latin1", "A\u00E9"],
+] as const)(
+  "reads %s from a late page without decoding preceding bytes",
+  (encoding, expected) => {
+    const prefix = new Uint8Array(LONG_RECORD_PAGE_BYTES * 2);
+    const tail = Uint8Array.of(0x41, 0xe9);
+    const total = BigInt(prefix.length + tail.length);
+    const items = [
+      packet(prefix, 0, total, "1"),
+      packet(tail, prefix.length, total, "2"),
+    ];
+    const record = collectLongStreamRecords(
+      projectStreamItems(items),
+      items,
+    ).get(0);
+    if (!record) throw new Error("Missing long message");
+    const atob = vi.spyOn(globalThis, "atob");
+    try {
+      expect(presentLongRecordPage(record, 2, "text", encoding).text).toBe(
+        expected,
+      );
+      expect(atob.mock.calls).toEqual([["Qek="]]);
+    } finally {
+      atob.mockRestore();
+    }
+  },
+);

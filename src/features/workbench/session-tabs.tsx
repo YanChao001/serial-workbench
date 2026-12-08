@@ -1,5 +1,5 @@
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef } from "react";
 import type {
   DeviceDescriptor,
   ObjectRef,
@@ -25,6 +25,7 @@ export type SessionTab = {
 export function SessionTabs({
   tabs,
   selected,
+  panelId,
   canDuplicate,
   labels,
   name,
@@ -35,6 +36,7 @@ export function SessionTabs({
 }: {
   tabs: readonly SessionTab[];
   selected?: string;
+  panelId: string;
   canDuplicate?: boolean;
   labels: WorkbenchLabels;
   name: (tab: SessionTab) => string;
@@ -43,7 +45,6 @@ export function SessionTabs({
   onClose?: (id: string) => void;
   onEmptyFocus?: () => void;
 }) {
-  const id = useId();
   const names = new Map(
     distinctWorkspaceLabels(
       tabs.map((tab) => ({ value: tab.id, label: name(tab) })),
@@ -55,10 +56,10 @@ export function SessionTabs({
     if (pendingFocus.current === null) return;
     const index = tabs.findIndex((tab) => tab.id === pendingFocus.current);
     pendingFocus.current = null;
-    if (index >= 0) document.getElementById(id + "-" + index)?.focus();
+    if (index >= 0) document.getElementById(`${panelId}-tab-${index}`)?.focus();
     else if (tablist.current) tablist.current.focus();
     else onEmptyFocus?.();
-  }, [tabs, id, onEmptyFocus]);
+  }, [tabs, panelId, onEmptyFocus]);
   function close(tabId: string) {
     const index = tabs.findIndex((tab) => tab.id === tabId);
     const remaining = tabs.filter((tab) => tab.id !== tabId);
@@ -83,8 +84,9 @@ export function SessionTabs({
             key={tab.id}
             role="tab"
             aria-selected={tab.id === selected}
+            aria-controls={panelId}
             tabIndex={tab.id === selected ? 0 : -1}
-            id={`${id}-${index}`}
+            id={`${panelId}-tab-${index}`}
             onClick={() => onSelect(tab.id)}
             onKeyDown={(event) => {
               if (event.key === "Delete" && onClose) {
@@ -105,7 +107,7 @@ export function SessionTabs({
               if (next === undefined) return;
               event.preventDefault();
               onSelect(tabs[next]!.id);
-              document.getElementById(`${id}-${next}`)?.focus();
+              document.getElementById(`${panelId}-tab-${next}`)?.focus();
             }}
           >
             {tab.view && (

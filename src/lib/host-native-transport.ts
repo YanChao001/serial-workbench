@@ -104,6 +104,8 @@ export function createNativeTransport(
       }
     };
     const report = (error: unknown) => {
+      // 确认和释放可晚于订阅退役，旧回调此时已无权处理错误。
+      if (closed) return;
       close();
       onError(error instanceof Error ? error : new Error(String(error)));
     };

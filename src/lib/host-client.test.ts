@@ -469,6 +469,54 @@ it("coalesces consumption acknowledgements while one acknowledgement is pending"
   transport.dispose();
 });
 
+it.each(["ack", "rawUnsubscribe"] as const)(
+  "does not deliver a late %s error to a retired raw channel owner",
+  async (method) => {
+    const { port } = setup();
+    let deliver: (
+      value: import("@serial-workbench/contracts").RawBatch,
+    ) => void = () => {};
+    vi.mocked(port.rawSubscribe).mockImplementation(async (_query, onBatch) => {
+      deliver = onBatch;
+      return "raw-id";
+    });
+    let reject: (error: Error) => void = () => {};
+    vi.mocked(port[method]).mockImplementationOnce(
+      () => new Promise<void>((_resolve, fail) => (reject = fail)),
+    );
+    const transport = createNativeTransport(
+      { attachment, generation: "8" },
+      port,
+    );
+    const onError = vi.fn();
+    const channel = await transport.openRawChannel(
+      query,
+      () => {},
+      () => {},
+      undefined,
+      onError,
+    );
+    const cursor = {
+      hostId: attachment.hostId,
+      instanceEpoch: attachment.instanceEpoch,
+      scopeId: "raw-scope",
+      position: "0",
+    };
+    deliver({
+      subscriptionId: "raw-id",
+      previousCursor: cursor,
+      cursor: { ...cursor, position: "1" },
+      items: [rawGap],
+    });
+    channel.unsubscribe();
+    expect(port[method]).toHaveBeenCalledOnce();
+    reject(new Error("the subscription has retired"));
+    await tick();
+    expect(onError).not.toHaveBeenCalled();
+    transport.dispose();
+  },
+);
+
 it("acknowledges every discarded ordinal when abort follows an early buffered frame", async () => {
   const { port, deliver, finish } = setup();
   const transport = createNativeTransport(
