@@ -48,9 +48,10 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'credential-sequence', 'macos-signature', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'host-ipc', 'linux-tty0tty', 'credential-sequence', 'macos-signature', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
           if (suite !== 'all' && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
+          if (suite === 'linux-tty0tty' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The tty0tty suite requires Linux x64');
           if (suite.startsWith('windows-nsis-') && requested !== 'x86_64-pc-windows-msvc') throw new Error('The NSIS suite requires Windows x64');
           if (suite === 'linux-offline-installer' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The offline Debian installer suite requires Linux x64');
           if (suite === 'macos-offline-installer' && !requested.endsWith('-apple-darwin')) throw new Error('The offline disk image suite requires macOS');
@@ -102,7 +103,7 @@ jobs:
           if ! command -v gpgv >/dev/null 2>&1; then brew install gnupg; fi
           gpgv --version
       - name: 验签并准备固定原生运行时
-        if: ${{ !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
+        if: ${{ inputs.suite != 'linux-tty0tty' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
         run: node scripts/ci-prepare-node-runtime.mjs
       - name: 编译未签名的 NSIS 并在隔离 runner 验证暂存夹具
         if: inputs.suite == 'windows-nsis-stage' || inputs.suite == 'windows-nsis-switch'
@@ -213,6 +214,12 @@ jobs:
             native_node_task_derived_lane_preserves_raw_control_and_capture \
             native_node_task_raw_lane_bounds_reads_preserves_control_and_capture \
             restart_automatically_registers_without_replaying_tasks
+      - name: 定向验证 Linux 原生 tty0tty 双端及驱动回收
+        if: inputs.suite == 'linux-tty0tty'
+        shell: bash
+        run: |
+          mkdir -p artifacts/runtime-preflight
+          bash scripts/ci-tty0tty.sh 2>&1 | tee artifacts/runtime-preflight/tty0tty-native.log
       - name: 定向验证 macOS 进程签名
         if: inputs.suite == 'macos-signature'
         shell: bash
@@ -256,8 +263,7 @@ jobs:
             artifacts/runtime-preflight/**/suite.json
             artifacts/runtime-preflight/session-tx.log
             artifacts/runtime-preflight/virtual-pair*.log
-            artifacts/runtime-preflight/tty0tty-discovery.log
-            artifacts/runtime-preflight/tty0tty-discovery.log
+            artifacts/runtime-preflight/tty0tty-*.log
             artifacts/runtime-preflight/**/failure.json
             artifacts/runtime-preflight/**/receipt.json
             artifacts/runtime-preflight/**/command.stdout
