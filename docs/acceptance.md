@@ -16,6 +16,18 @@
 
 记录候选提交、平台、运行环境、执行的命令、实际测试数及对应证据。用例未触发、跳过，或要求的收据缺失时，对应场景仍待验。原生交互、真实配对、模拟设备、物理线路和发行实装分别按实际覆盖登记。
 
+## 端口枚举与友好名（CONN-01）
+
+在目标系统运行 `cargo test --locked -p serial-workbench-host --test serial_backend`。用两只同型号适配器核对 Host 只读枚举，并在配对的工作台分别选中两个端口，比较端口名、友好名称、制造商和驱动。Windows 以 `Win32_PnPEntity` 的端口名称、制造商及按设备实例连接的 `Win32_PnPSignedDriver` 提供商与版本作为独立来源。Linux 以 tty 对应的 sysfs 和 USB 祖先取值，macOS 读取 IOKit 注册表。
+
+在窄窗打开「设备身份」，核对可读的 USB 标识、序列号、拓扑与身份依据。按 Esc 返回详情按钮，再切换设备，核对两只设备各自的字段。用缺少制造商、驱动或 USB 字段的夹具复验摘要仍可用。最近连接使用同一身份浮层。枚举和查看期间从 Host 请求记录核对实际打开端口次数为零。 [端口发现](../crates/host/src/device/serial/mod.rs) · [设备库测试](../src/features/workbench/device-library.test.tsx)
+
+2026-12-09 在 Windows x64 比对两只同型号 CH340。Windows 分别识别为 COM4 和 COM5，制造商为 `wch.cn`，驱动为 `wch.cn 4.0.2026.2`。真实 Host 的配对浏览器读取到两条不同设备 ID，名称、制造商和驱动逐字段匹配 CIM。基线已返回友好名称，设备库缺少该行且身份入口为原始 JSON。候选在 420 px 和 1,240 px 窗口显示正确的设备摘要与字段式身份详情，切换和展开期间工具窗保持 448 px 高，Esc 返回触发按钮。两轮打开串口请求均为零。
+
+本机证据位于 `.cache/conn-01-port-metadata-20261208-192654Z/`。Windows 独立字段快照 `windows-ports.json` 的 SHA-256 为 `d5fcb95678d08d4c8aab7e7c75c440cbe14e759623305ca2deb0a4e6f8e898c6`。候选 420 px 和 1,240 px 收据的 SHA-256 分别为 `b4154750c83cb1b02a9bdbeb6e73e83728b98f05e6f04d9ed6519ac21024b5ab` 和 `80ec5c7f27e9000ff954ef68e1eeb8d78fb7bbf31b75be35723686f39285216d`。
+
+Windows 原生枚举测试、39 项 Chromium 用例和 78 项组件用例通过。`browser-complete.log` 的 SHA-256 为 `1068afc6b998d0826d59e676ac1f86d974140a4e6c030911fba566fcc525d58c`，`unit-complete.log` 为 `2b85d53671510bc87e98992763352415bbe4b4006767342c56e499109d558fe2`。实机两只适配器均提供了驱动版本，缺失字段用组件与浏览器夹具复验。Linux、macOS 的实际设备字段及正式发行待验。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/318)
+
 ## 原生桌面
 
 按[桌面边界](./testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。签名参考包、接管与双 Host 由本文各专项参数选择。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../e2e/run.mjs)

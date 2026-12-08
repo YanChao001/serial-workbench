@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type {
   DeviceDescriptor,
+  DeviceFingerprint,
   FavoritesSaveParams,
   RecentList,
   RebindParams,
@@ -20,9 +21,9 @@ import {
 import {
   Popover,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
 import { Info } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
@@ -38,7 +39,6 @@ export type DeviceLibraryLabels = Record<
   | "serialNumber"
   | "topologyPath"
   | "identityEvidence"
-  | "missingEvidence"
   | "recentConnections"
   | "favorites"
   | "noRecent"
@@ -58,7 +58,7 @@ export type DeviceLibraryLabels = Record<
   editedWhileSaving?: string;
   favoritesHelp?: string;
   onlineDevices: string;
-  details: string;
+  deviceIdentity: string;
   offlineDevice: string;
   noDevices: string;
   loading: string;
@@ -280,7 +280,9 @@ function LibraryContent({
                   setActiveDevice(`${device.hostId}:${device.deviceId}`)
                 }
               >
-                {device.systemName}
+                <span className="min-w-0 truncate" title={device.systemName}>
+                  {device.systemName}
+                </span>
               </Button>
             ))}
           </div>
@@ -288,58 +290,13 @@ function LibraryContent({
             className="workbench-device-detail app-scroll-region"
             aria-label={labels.deviceInformation}
           >
-            {(selectedDevice ? [selectedDevice] : []).map((device) => (
-              <section
-                key={`${device.hostId}:${device.deviceId}`}
-                className="workbench-device-information"
-              >
-                <div className="workbench-toolbar">
-                  <h3>{device.systemName}</h3>
-                  <span className="workbench-toolbar-spacer" />
-                  <DeviceDetails device={device} labels={labels} />
-                </div>
-                {device.fingerprint.transport === "virtual" ? (
-                  <p className="text-muted-foreground">
-                    {labels.virtualDevice}
-                  </p>
-                ) : (
-                  <dl className="workbench-device-facts">
-                    {(
-                      [
-                        [labels.manufacturer, device.manufacturer],
-                        [labels.driver, device.driver],
-                        [
-                          labels.usbVid,
-                          device.fingerprint.vid?.toString(16).padStart(4, "0"),
-                        ],
-                        [
-                          labels.usbPid,
-                          device.fingerprint.pid?.toString(16).padStart(4, "0"),
-                        ],
-                        [labels.serialNumber, device.fingerprint.serialNumber],
-                        [
-                          labels.identityEvidence,
-                          device.fingerprint.evidence === "serialNumber"
-                            ? labels.serialIdentity
-                            : device.fingerprint.evidence === "topology"
-                              ? labels.topologyIdentity
-                              : labels.unknownIdentity,
-                        ],
-                      ] as const
-                    )
-                      .filter(([, value]) => value !== undefined)
-                      .map(([label, value]) => (
-                        <div key={label} className="contents">
-                          <dt className="text-muted-foreground">{label}</dt>
-                          <dd className="break-all">
-                            {value ?? labels.missingEvidence}
-                          </dd>
-                        </div>
-                      ))}
-                  </dl>
-                )}
-              </section>
-            ))}
+            {selectedDevice && (
+              <DeviceSummary
+                key={`${selectedDevice.hostId}:${selectedDevice.deviceId}`}
+                device={selectedDevice}
+                labels={labels}
+              />
+            )}
           </div>
         </TabsContent>
         <TabsContent value="recent" className="workbench-tool-page">
@@ -371,7 +328,10 @@ function LibraryContent({
                         )?.systemName ?? `${labels.offlineDevice} ${index + 1}`}
                       </span>
                       <span className="workbench-toolbar-spacer" />
-                      <DeviceDetails device={entry} labels={labels} />
+                      <DeviceIdentity
+                        fingerprint={entry.fingerprint}
+                        labels={labels}
+                      />
                     </div>
                     <time
                       dateTime={entry.openedAt}
@@ -534,33 +494,94 @@ function LibraryContent({
   );
 }
 
-function DeviceDetails({
+function DeviceSummary({
   device,
   labels,
 }: {
-  device: Pick<DeviceDescriptor, "deviceId" | "fingerprint">;
+  device: DeviceDescriptor;
   labels: DeviceLibraryLabels;
 }) {
+  const virtual = device.fingerprint.transport === "virtual";
+  const description = device.description?.trim();
+  const summary =
+    description && description !== device.systemName
+      ? description
+      : virtual
+        ? labels.virtualDevice
+        : undefined;
+  return (
+    <section className="workbench-device-information">
+      <div className="workbench-toolbar">
+        <h3 className="min-w-0 wrap-anywhere">{device.systemName}</h3>
+        <span className="workbench-toolbar-spacer" />
+        <DeviceIdentity fingerprint={device.fingerprint} labels={labels} />
+      </div>
+      {summary && (
+        <p className="text-muted-foreground wrap-anywhere">{summary}</p>
+      )}
+      <DeviceFacts
+        rows={[
+          [labels.manufacturer, device.manufacturer],
+          [labels.driver, device.driver],
+        ]}
+      />
+    </section>
+  );
+}
+
+function DeviceFacts({
+  rows,
+}: {
+  rows: readonly (readonly [string, string | undefined])[];
+}) {
+  const values = rows.filter(([, value]) => value?.trim());
+  if (!values.length) return null;
+  return (
+    <dl className="workbench-device-facts">
+      {values.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground wrap-anywhere">{label}</dt>
+          <dd className="min-w-0 wrap-anywhere">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function DeviceIdentity({
+  fingerprint,
+  labels,
+}: {
+  fingerprint: DeviceFingerprint;
+  labels: DeviceLibraryLabels;
+}) {
+  if (fingerprint.transport === "virtual") return null;
+  const evidence = {
+    serialNumber: labels.serialIdentity,
+    topology: labels.topologyIdentity,
+    unreliable: labels.unknownIdentity,
+  }[fingerprint.evidence];
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <WorkbenchIconButton label={labels.details}>
+        <WorkbenchIconButton label={labels.deviceIdentity}>
           <Info aria-hidden="true" />
         </WorkbenchIconButton>
       </PopoverTrigger>
       <PopoverContent
-        className="workbench-detail-popover"
-        aria-label={labels.details}
+        className="workbench-detail-popover max-w-xs"
+        aria-label={labels.deviceIdentity}
+        align="end"
       >
-        <Textarea
-          readOnly
-          aria-label={labels.details}
-          value={JSON.stringify(
-            { deviceId: device.deviceId, fingerprint: device.fingerprint },
-            null,
-            2,
-          )}
-          onFocus={(event) => event.currentTarget.select()}
+        <PopoverTitle>{labels.deviceIdentity}</PopoverTitle>
+        <DeviceFacts
+          rows={[
+            [labels.identityEvidence, evidence],
+            [labels.serialNumber, fingerprint.serialNumber],
+            [labels.usbVid, fingerprint.vid?.toString(16).padStart(4, "0")],
+            [labels.usbPid, fingerprint.pid?.toString(16).padStart(4, "0")],
+            [labels.topologyPath, fingerprint.topologyPath],
+          ]}
         />
       </PopoverContent>
     </Popover>

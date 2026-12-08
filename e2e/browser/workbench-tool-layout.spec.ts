@@ -1,7 +1,78 @@
 import { expect, test } from "@playwright/test";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
+import { session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+
+for (const { width, language, words } of [
+  { width: 420, language: "zh", words: zhCN },
+  { width: 1240, language: "en", words: en },
+] as const) {
+  test(`port metadata keeps device and identity details usable at ${width}px`, async ({
+    page,
+  }, info) => {
+    const topologyPath = "USB/" + "port-with-a-long-path/".repeat(8);
+    const device = {
+      deviceId: "serial-north",
+      hostId: "workbench-gui-host",
+      systemName: "COM4",
+      description: "USB Serial Adapter (COM4)",
+      manufacturer: "Vendor example",
+      driver: "Driver example 1.2",
+      fingerprint: { transport: "serial", evidence: "topology", topologyPath },
+      capabilities: session().capabilities,
+    } as const;
+    await page.setViewportSize({ width, height: 760 });
+    await seedWorkbenchFixture(page, {
+      language,
+      device,
+      secondDevice: {
+        ...device,
+        deviceId: "serial-south",
+        systemName: "COM5",
+        description: "USB Serial Adapter (COM5)",
+        manufacturer: undefined,
+        driver: undefined,
+        fingerprint: { transport: "serial", evidence: "unreliable" },
+      },
+    });
+    await page.goto("./#/");
+    const workbench = page.locator(".workbench");
+    await expect(workbench).toBeVisible();
+    const name = words["workbench.tools.devices"];
+    const open = workbench.getByRole("button", { name, exact: true });
+    if (await open.isVisible()) await open.click();
+    else {
+      await workbench
+        .getByRole("button", { name: words["workbench.tools.more"] })
+        .press("ArrowDown");
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    }
+    const panel = page.getByRole("dialog", { name, exact: true });
+    await expect(panel).toBeInViewport({ ratio: 1 });
+    const rectangle = await panel.boundingBox();
+    expect(rectangle?.height).toBeLessThanOrEqual(448);
+    await expect(panel).toContainText(device.description);
+    await expect(panel).toContainText(device.manufacturer);
+    await expect(panel).toContainText(device.driver);
+    const identityName = words["workbench.tools.deviceIdentity"];
+    const identity = panel.getByRole("button", { name: identityName });
+    await identity.click();
+    const details = page.getByRole("dialog", { name: identityName });
+    await expect(details).toContainText(topologyPath);
+    await expect(details).toBeInViewport({ ratio: 1 });
+    await expect(details.getByRole("textbox")).toHaveCount(0);
+    expect(await panel.boundingBox()).toEqual(rectangle);
+    await page.keyboard.press("Escape");
+    await expect(identity).toBeFocused();
+    await panel.getByRole("button", { name: "COM5", exact: true }).click();
+    await expect(panel).toContainText("USB Serial Adapter (COM5)");
+    await expect(panel).not.toContainText(device.manufacturer);
+    await expect(panel).not.toContainText(device.driver);
+    expect(await panel.boundingBox()).toEqual(rectangle);
+    await panel.screenshot({ path: info.outputPath("device-summary.png") });
+  });
+}
 
 for (const viewport of [
   { width: 480, height: 540, columns: 2 },

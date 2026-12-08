@@ -32,6 +32,10 @@
 
 四倍 CPU 降速仍会出现长帧和目标行不可见。时间线显示，反复恢复百行正文后紧跟 335–465 ms 的布局。缩小窗口与改用普通文本渲染的实验均已撤回。固定归档接收行复用字符箭头后，两轮的单次恢复布局中位数降至 317.0 ms、306.5 ms。慢响应在 Host 内耗时 4.8–23.6 ms，结束后到浏览器消息事件约有 997–1,680 ms 的间隔。跳过其他会话数据引起的面板渲染在交叉对照中未能稳定改善恢复布局，方案已撤回。独立实时建档继续运行，封存与读回待验。 [滚动诊断 PR #313](https://github.com/YanChao001/serial-workbench/pull/313) · [方向渲染 PR #315](https://github.com/YanChao001/serial-workbench/pull/315) · [专项验收](./acceptance.md#百万条归档与并行录制复验)
 
+### 端口枚举与友好名
+
+`CONN-01` 在 Windows 的真实配对环境核对了两只同型号 CH340。设备库直接展示所选端口的友好名称、厂商和驱动，在线与最近连接共用精简的「设备身份」浮层。Linux、macOS 的实际字段及正式发行继续验收。浏览器初始化期间观察到个别缓存目录返回 `stale=true`，宽窗后续收到当前列表，主动刷新与 USB 拔插按 `CONN-02` 继续核对。 [端口枚举验收](./acceptance.md#端口枚举与友好名conn-01)
+
 ### 已合入待发行验收
 
 LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)

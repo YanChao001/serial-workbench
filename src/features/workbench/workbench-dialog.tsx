@@ -66,7 +66,7 @@ function focusToolContent(content: HTMLElement) {
 }
 
 export type WorkbenchDialogSize =
-  "compact" | "standard" | "tall" | "workspace" | "large" | "comparison";
+  "compact" | "standard" | "workspace" | "large" | "comparison";
 
 /** Tool dismissal uses the same registered work and negotiation as leaving the page. */
 export function WorkbenchDialog({

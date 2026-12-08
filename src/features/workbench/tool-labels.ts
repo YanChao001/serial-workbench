@@ -96,7 +96,7 @@ export function workbenchToolLabels(t: Translate) {
   };
   const devices: DeviceLibraryLabels = {
     onlineDevices: t("workbench.tools.onlineDevices"),
-    details: t("common.details"),
+    deviceIdentity: t("workbench.tools.deviceIdentity"),
     offlineDevice: t("workbench.tools.offlineDevice"),
     noDevices: t("workbench.noDevices"),
     loading: t("common.loading"),
@@ -115,7 +115,6 @@ export function workbenchToolLabels(t: Translate) {
     serialNumber: t("workbench.tools.serialNumber"),
     topologyPath: t("workbench.tools.topologyPath"),
     identityEvidence: t("workbench.tools.identityEvidence"),
-    missingEvidence: t("workbench.tools.missingEvidence"),
     recentConnections: t("workbench.tools.recentConnections"),
     favorites: t("workbench.tools.favorites"),
     favoritesHelp: t("workbench.tools.favoritesHelp"),

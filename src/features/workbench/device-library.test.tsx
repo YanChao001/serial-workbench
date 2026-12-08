@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -130,14 +131,14 @@ it("retains an unsubmitted rebind through CAS conflicts until the document is ac
   expect(onAcknowledged).toHaveBeenCalledWith(deviceRebound());
 });
 
-it("uses a selectable device list and shows only relevant reported facts", () => {
+it("shows the selected port's friendly name and reported metadata, with readable identity details", () => {
   render(
     <DeviceLibrary
       devices={[
         device(),
         {
           ...device("device-b"),
-          manufacturer: undefined,
+          manufacturer: " ",
           driver: undefined,
           fingerprint: { transport: "serial", evidence: "unreliable" },
         },
@@ -145,12 +146,29 @@ it("uses a selectable device list and shows only relevant reported facts", () =>
       labels={deviceLabels}
     />,
   );
+  expect(screen.getByRole("heading", { name: "COM9" })).toBeVisible();
+  expect(screen.getByText("USB Serial (COM9)")).toBeVisible();
+  expect(screen.getByText("ACME")).toBeVisible();
   expect(screen.getByText("driver-v1")).toBeVisible();
-  expect(screen.getByText("serial-42")).toBeVisible();
-  expect(screen.queryByText("Not reported")).toBeNull();
+  const identity = () =>
+    screen.getByRole("button", { name: deviceLabels.deviceIdentity });
+  fireEvent.click(identity());
+  const detail = within(
+    screen.getByRole("dialog", { name: deviceLabels.deviceIdentity }),
+  );
+  expect(detail.getByText("serial-42")).toBeVisible();
+  expect(detail.getByText("usb/1/2")).toBeVisible();
+  expect(detail.queryByRole("textbox")).not.toBeInTheDocument();
+  fireEvent.keyDown(document, { key: "Escape" });
   fireEvent.click(screen.getByRole("button", { name: "COM2" }));
-  expect(screen.getByText("Cannot uniquely identify")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "COM2" })).toBeVisible();
+  expect(screen.getByText("USB Serial (COM2)")).toBeVisible();
+  expect(screen.queryByText("USB Serial (COM9)")).toBeNull();
+  expect(screen.queryByText("Manufacturer")).toBeNull();
+  expect(screen.queryByText("Driver")).toBeNull();
   expect(screen.queryByText("driver-v1")).toBeNull();
+  fireEvent.click(identity());
+  expect(screen.getByText("Cannot uniquely identify")).toBeVisible();
 });
 
 it("never guesses an ambiguous candidate and only submits the explicitly confirmed rebind", async () => {
@@ -208,6 +226,15 @@ it("keeps Host history separate and uses readable device and parameter summaries
   expect(screen.getByLabelText("Requested configuration")).toHaveTextContent(
     "115200 / 8N1",
   );
+  fireEvent.click(
+    screen.getByRole("button", { name: deviceLabels.deviceIdentity }),
+  );
+  const identity = within(
+    screen.getByRole("dialog", { name: deviceLabels.deviceIdentity }),
+  );
+  expect(identity.getByText("USB port location")).toBeVisible();
+  expect(identity.getByText("old-usb-path")).toBeVisible();
+  expect(identity.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Refresh recent" })).toBeNull();
   expect(onSaveFavorites).not.toHaveBeenCalled();
   expect(onRebindDevice).not.toHaveBeenCalled();

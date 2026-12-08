@@ -1294,7 +1294,7 @@ export const zhCN = {
   "workbench.tools.serialNumber": "序列号",
   "workbench.tools.topologyPath": "拓扑路径",
   "workbench.tools.identityEvidence": "身份依据",
-  "workbench.tools.missingEvidence": "缺失依据",
+  "workbench.tools.deviceIdentity": "设备身份",
   "workbench.tools.recentConnections": "最近连接",
   "workbench.tools.favorites": "连接收藏",
   "workbench.tools.noRecent": "暂无最近连接",
