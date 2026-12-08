@@ -259,7 +259,7 @@ pub(super) fn open(
         )
     };
     if handle == INVALID_HANDLE_VALUE {
-        return Err(last_error());
+        return Err(open_error(unsafe { GetLastError() }));
     }
     let mut port = WindowsPort {
         port: Some(Arc::new(PortResource::new(
@@ -1086,9 +1086,31 @@ fn os_error(code: u32) -> BackendError {
     super::native_error(stable, u64::from(code))
 }
 
+fn open_error(code: u32) -> BackendError {
+    if code == ERROR_DRIVER_BLOCKED {
+        return super::native_error("SERIAL_DRIVER_BLOCKED", u64::from(code));
+    }
+    os_error(code)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serial_open_keeps_sharing_denial_and_blocked_driver_distinct() {
+        for (os_code, stable_code) in [
+            (ERROR_SHARING_VIOLATION, "DEVICE_BUSY"),
+            (ERROR_ACCESS_DENIED, "ACCESS_DENIED"),
+            (ERROR_DEVICE_NOT_CONNECTED, "BACKEND_DISCONNECTED"),
+            (ERROR_DRIVER_BLOCKED, "SERIAL_DRIVER_BLOCKED"),
+        ] {
+            let error = open_error(os_code);
+            assert_eq!(error.error.code, stable_code);
+            let details = serde_json::to_value(&error.error.details).unwrap();
+            assert_eq!(details["osCode"], os_code.to_string());
+        }
+    }
 
     #[test]
     fn receive_burst_collects_fragments_and_retains_a_completed_prefix_before_failure() {

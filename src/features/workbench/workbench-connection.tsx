@@ -103,6 +103,7 @@ export function WorkbenchConnection({
   devicesStale,
   canClose,
   canControl,
+  openFailed,
   canRestoreAccess,
   canSave,
   canReplay,
@@ -153,6 +154,7 @@ export function WorkbenchConnection({
   devicesStale: boolean;
   canClose: boolean;
   canControl: boolean;
+  openFailed: boolean;
   canRestoreAccess: boolean;
   canSave: boolean;
   canReplay: boolean;
@@ -499,11 +501,24 @@ export function WorkbenchConnection({
             </WorkbenchIconButton>
           )}
           <WorkbenchIconButton
-            label={toolLabels?.controls ?? labels.receipt}
-            disabled={!toolsAvailable || !canControl}
-            onClick={(event) => onTool("controls", event.currentTarget)}
+            label={
+              openFailed
+                ? t("workbench.diagnostics.openFailure")
+                : (toolLabels?.controls ?? labels.receipt)
+            }
+            disabled={!toolsAvailable || (!openFailed && !canControl)}
+            onClick={(event) =>
+              onTool(
+                openFailed ? "diagnostics" : "controls",
+                event.currentTarget,
+              )
+            }
           >
-            <Cable aria-hidden="true" />
+            {openFailed ? (
+              <Stethoscope aria-hidden="true" className="text-destructive" />
+            ) : (
+              <Cable aria-hidden="true" />
+            )}
           </WorkbenchIconButton>
         </>
       )}

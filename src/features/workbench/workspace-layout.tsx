@@ -308,7 +308,7 @@ const workbenchDialogSizes: Partial<
   metrics: "large",
   logs: "large",
   sendHistory: "large",
-  diagnostics: "large",
+  diagnostics: "compact",
   framing: "large",
   offlineFixture: "large",
   liveComparison: "comparison",
@@ -407,7 +407,7 @@ export type WorkbenchToolContext = {
   onWriteWaitModeChange: (value: WriteWaitMode) => void;
   diagnostic?: Pick<
     DiagnosticPanelProps,
-    "openTarget" | "receiveEncoding" | "onApplyEncoding"
+    "openTarget" | "receiveEncoding" | "onApplyEncoding" | "platform"
   >;
   onInspectMetrics: () => void;
   onReconnect?: () => void;
@@ -2201,6 +2201,8 @@ export function WorkspaceLayout({
         ? (boundDevice?.deviceId ?? "")
         : (state.devices[0]?.deviceId ?? ""));
   const device = state.devices.find((value) => value.deviceId === deviceId);
+  const selectedOpenFailure =
+    openError && failure?.deviceId === deviceId ? failure : undefined;
   const connectionSession = state.sessions.find(
     (value) => value.deviceId === deviceId && value.state === "open",
   );
@@ -3172,6 +3174,7 @@ export function WorkspaceLayout({
         }}
         onTool={showDialog}
         onOpen={() => void open(deviceId)}
+        openFailed={!!selectedOpenFailure}
         onStopReconnect={() => closeSession(reconnectSession)}
         onReviewReconnectBinding={(trigger) => {
           const matches = savedWorkspace?.bindings.filter(
@@ -3249,7 +3252,9 @@ export function WorkspaceLayout({
       <WorkbenchNotice
         noticeKey={`action:${failure?.occurrence ?? ""}`}
         eventKey={failure?.eventKey}
-        inline={!!promptFailure}
+        inline={
+          !!promptFailure || (dialog === "diagnostics" && !!selectedOpenFailure)
+        }
         log={
           failure
             ? {
@@ -4074,6 +4079,11 @@ export function WorkspaceLayout({
                 diagnostic:
                   dialog === "diagnostics"
                     ? {
+                        platform:
+                          device?.fingerprint.transport === "serial" ||
+                          device?.fingerprint.transport === "pty"
+                            ? clientIdentityPlatform
+                            : undefined,
                         openTarget: {
                           device,
                           session: connectionSession,
@@ -4191,10 +4201,11 @@ export function WorkspaceLayout({
                     setDialog(null);
                   }),
                 openError:
-                  openError &&
-                  (dialog !== "diagnostics" || failure?.deviceId === deviceId)
-                    ? failure
-                    : undefined,
+                  dialog === "diagnostics"
+                    ? selectedOpenFailure
+                    : openError
+                      ? failure
+                      : undefined,
                 onInspectBytes:
                   session && !isReplay && !isCapture
                     ? () => {

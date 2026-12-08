@@ -3468,7 +3468,9 @@ export const en = {
     "After completing the system steps, refresh the device list below, select the current device and retry opening it.",
   "workbench.tools.windows": "Windows",
   "workbench.tools.windowsDeviceManager":
-    "Open Device Manager from the Start menu. Find the port or USB device, open Properties and check its actual device status, error code, manufacturer and driver details.",
+    "Find the port or USB device in Device Manager. Check its status and driver in Properties.",
+  "workbench.tools.windowsFindOwner":
+    "Find the port's Physical Device Object name in Device Manager, then search for that handle in Process Explorer.",
   "workbench.tools.windowsRelease":
     "Close a terminal or serial app only if you have confirmed that your own app is using this same port, then retry.",
   "workbench.tools.windowsDriver":
@@ -3481,14 +3483,18 @@ export const en = {
   "workbench.tools.macosRelease":
     "Confirm that your own other serial apps have released this device before retrying.",
   "workbench.tools.macosDriver":
-    "Check the manufacturer's requirements and actual system errors to determine whether this hardware needs a driver.",
+    "Check the manufacturer's driver instructions. If macOS blocks an extension, review it under System Settings → Privacy & Security and allow the matching extension.",
   "workbench.tools.linux": "Linux",
   "workbench.tools.linuxPermissions":
-    "Read-only checks: run ls -l <device path> for the selected real /dev/tty* node to inspect its permissions and group, and id -nG to see your user groups. Ubuntu and Debian commonly use dialout; use the actual device group on your distribution.",
+    "Run ls -l <device path> to see the device's group, then id -nG to see your groups. Use the group listed for the device, often dialout or uucp.",
   "workbench.tools.linuxGroup":
     "If group access needs changing, ask your administrator or follow your distribution's method to add your user to the correct group, then log in again.",
   "workbench.tools.linuxMissing":
-    "If the device node is missing, check the connection, kernel logs and the manufacturer's driver requirements. A missing node or access error alone does not identify an app holding the port.",
+    "If the device node is missing, check the cable, kernel logs and the manufacturer's driver instructions.",
+  "workbench.tools.unixFindOwner":
+    "Run lsof <device path> on the computer with the device to see which process is holding it open.",
+  "workbench.tools.serialSystemCheck":
+    "On the computer with the device, check the port status, which process has it open, and access permissions.",
   "workbench.tools.workspace": "Workspace",
   "workbench.tools.parameters": "Connection parameters",
   "workbench.tools.controls": "Control lines and receipts",
@@ -3771,12 +3777,18 @@ export const en = {
   "workbench.guide.sessionClosed": "Closed",
   "workbench.diagnostics.noIssues":
     "No connection errors, missing data or disconnections detected.",
+  "workbench.diagnostics.openFailure": "Inspect connection failure",
+  "workbench.diagnostics.retryOpen": "Retry connection",
+  "workbench.diagnostics.portBusy":
+    "The port is in use. Identify what's using it, then release the port and retry.",
+  "workbench.diagnostics.driverBlocked":
+    "The system blocked the serial driver from loading.",
   "workbench.diagnostics.accessDenied":
-    "The system refused to open the serial port. Another application, access restrictions or a driver fault may be involved; the current evidence does not identify the cause.",
+    "The system denied access. The current evidence does not identify the cause.",
   "workbench.diagnostics.permissionDenied":
     "This application does not have access to the current device or session. Return to the connection toolbar and open the selected device again to confirm access.",
   "workbench.diagnostics.missingDevice":
-    "The selected device is offline. Check the connection, then open the device list and select its current port.",
+    "The port is unavailable. Check the cable, then select the port again from the list.",
   "workbench.diagnostics.configurationConflict":
     "This device is already open with different parameters. Use the current session parameters or close the session before changing them.",
   "workbench.diagnostics.staleSession":

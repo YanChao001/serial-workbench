@@ -144,9 +144,9 @@ it.each([
     expect(screen.getByText(labels.accessDenied)).toBeInTheDocument();
     expect(screen.getByText(labels[expected])).toBeInTheDocument();
     expect(screen.queryByText(labels[absent])).not.toBeInTheDocument();
-    expect(screen.getByText("ACCESS_DENIED")).toBeInTheDocument();
+    expect(screen.queryByText("ACCESS_DENIED")).not.toBeInTheDocument();
     expect(screen.queryByText(failure.message)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: labels.open }));
+    fireEvent.click(screen.getByRole("button", { name: labels.retryOpen }));
     expect(retry).toHaveBeenCalledOnce();
     await userEvent
       .setup()
@@ -156,6 +156,36 @@ it.each([
     );
   },
 );
+
+it.each([
+  ["DEVICE_BUSY", "portBusy", "windowsFindOwner"],
+  ["SERIAL_DRIVER_BLOCKED", "driverBlocked", "windowsDriver"],
+  ["BACKEND_DISCONNECTED", "missingDevice", "windowsDeviceManager"],
+] as const)("uses the Host evidence for %s", (code, summary, step) => {
+  const active = session();
+  render(
+    <DiagnosticPanel
+      labels={labels}
+      items={[]}
+      platform="linux"
+      openError={{ ...failure, code }}
+      openTarget={{
+        device: {
+          deviceId: "failed-port",
+          hostId: "host",
+          systemName: "COM14",
+          capabilities: active.capabilities,
+          fingerprint: { transport: "serial", evidence: "unreliable" },
+        },
+      }}
+    />,
+  );
+  expect(screen.getByText(labels[summary])).toBeInTheDocument();
+  expect(screen.getByText(labels[step])).toBeInTheDocument();
+  expect(screen.queryByText(labels.accessDenied)).not.toBeInTheDocument();
+  expect(screen.queryByText(labels.linuxPermissions)).not.toBeInTheDocument();
+  expect(screen.queryByText(code)).not.toBeInTheDocument();
+});
 
 it.each([en, zhCN])(
   "distinguishes application authorization from system access errors in both languages",
@@ -348,14 +378,14 @@ it("retries the selected port separately from the active disconnected session", 
       onReconnect={reopenSession}
     />,
   );
-  const user = await chooseProblem("Cannot open port");
-  expect(screen.getByText("ACCESS_DENIED")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: labels.open }));
+  const user = userEvent.setup();
+  expect(screen.getByText(labels.accessDenied)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: labels.retryOpen }));
   expect(retryOpen).toHaveBeenCalledOnce();
   expect(reopenSession).not.toHaveBeenCalled();
 
   await chooseProblem("Disconnected");
-  expect(screen.queryByText("ACCESS_DENIED")).not.toBeInTheDocument();
+  expect(screen.queryByText(labels.accessDenied)).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: labels.open }));
   expect(reopenSession).toHaveBeenCalledOnce();
 });

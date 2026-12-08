@@ -90,6 +90,18 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 本机证据位于 `.cache/conn-07-reconnect-20261209-0440/`。`host-reconnect.log` 的 SHA-256 为 `261d7e53374cc3ca376a1921ecac7b8a8b7ea06407db9a5a952fd6b86d64f7d3`，`units-delivery.log` 为 `720caf03eba44405a8e3abc77f873b1353692950010b14c0e56a1e5b90b6e341`，`browser-final.log` 为 `1fb38ec45442156b1e1ba47c8b1a08ec0d7192e67b83fe7097d7b77a389b6843`，使用的 `web-final/index.html` 为 `cdb2d1ee545ec504362c25ca19f65a28f3ed1a3854bf7eb7cd03a96cd96a48c6`。
 
+## 连接故障与系统引导（CONN-08／CONN-09）
+
+在连接栏打开目标端口。制造一次明确的共享冲突、一次系统拒绝访问和一次端口不可用。Windows 驱动阻止加载单独核对系统报告。打开连接按钮旁的「查看连接故障」，核对当前端口、分类和可执行步骤。明确的共享冲突提供系统侧查询占用者的方法。验证过程中只有实际查询确认的进程才计为占用者。系统拒绝访问无法区分原因时显示待检查，应用授权拒绝仍提供明确授权入口。
+
+在窄窗展开「错误码」，确认弹层和窗口边界、连接栏尺寸及回焦。按「重试连接」时只提交一次原端口，换选端口后原错误不跟随。配对浏览器连接异机时，按设备所在系统核对指引。Windows 查看设备管理器，macOS 查看系统信息及适用的扩展设置，Linux 对照设备实际所属组与当前用户组。分别使用全新用户环境和实际硬件核对系统步骤，显式修复后从端口列表复查。诊断过程不执行系统变更。
+
+软件验收运行 `cargo test --locked -p serial-workbench-host --lib device::serial::` 和 `pnpm test:ui e2e/browser/platform-guidance.spec.ts e2e/browser/troubleshooting.spec.ts --workers=1`。 [平台与尺寸回归](../e2e/browser/platform-guidance.spec.ts) · [显式复查](../e2e/browser/troubleshooting.spec.ts) · [Windows 系统错误](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1000-1299-)
+
+2026-12-09 Windows x64 候选 `90e7a333` 通过 31 项 Rust、167 项 Vitest 与 27 项 Chromium 用例。串口后端分别核对 Windows 共享冲突、拒绝访问、设备断开和驱动阻止加载。浏览器在 420 px 中文暗色和 880 px 英文浅色核对故障入口、窗口边界、错误码按需展开、移除重复通知、键盘回焦和单次打开请求。物理端口占用、全新系统用户环境与正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/325)
+
+本机证据位于 `.cache/conn-08-open-diagnostics-20261209-0505/`。`host.log` 的 SHA-256 为 `4c9b4f83e748de1e8eb43c8072d1ef80ad9f1968daf4925707427ae0d57f0961`，`unit-delivery.log` 为 `62489a57644c6b30b6754af2a6c588a8ddf53d4fcd1b0eb86ad5fbfcb65940e6`，`browser-delivery.log` 为 `bebe4de7c67732f8cc7f8a110426023e1e85edbe16515506fdff9d3a7dbf2802`，`browser-notice.log` 为 `6532dd0869ae2d3c4650fadb6baa47a055915bf2eef38ef23fcbfe12be408090`。两轮浏览器用的 `web-delivery/index.html` 为 `12908c71e3a2d51e7375d9c878106f29aff9bac69c9ee5536c1bfac206e5272b`。
+
 ## 原生桌面
 
 按[桌面边界](./testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。签名参考包、接管与双 Host 由本文各专项参数选择。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../e2e/run.mjs)
@@ -2726,7 +2738,7 @@ Host 软件验收应核对一致修订、篡改与未来版本、源访问受限
 
 从工作区菜单打开「故障定位」，选择要检查的问题。分别验证以下四条路径。
 
-- **打不开串口**。选中端口并制造系统拒绝、应用授权不足、设备离线或配置冲突。核对错误码与对应提示，切换连接栏设备后旧失败不应移到新端口。显式重试只能针对所选端口。
+- **连接故障**。沿用[连接故障与系统引导](#连接故障与系统引导conn-08conn-09)的步骤，另核对应用授权不足和配置冲突的提示。
 - **乱码**。从同一会话收到带 UTF-16 LE 字节顺序标记的样本，核对当前编码、候选、样本字节数及证据类型。应用候选后回到原视图核对文本，原始字节和发送量保持一致。改用只含 ASCII 的短样本时，界面应提示证据不足。
 - **丢数据**。分别注入读端溢出和采集流缺口，核对两类记录计数。结束 Raw 时核对实际错误码，打开运行指标或返回十六进制查看。用独立对端的序号和校验对照实际链路丢包。
 - **断连**。从 Host 会话断开设备，核对重连状态、尝试次数和错误码。槽位或设备身份变化时先确认目标，再显式重开。已接纳的写入按原回执结算。

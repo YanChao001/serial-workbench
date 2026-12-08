@@ -3162,7 +3162,9 @@ export const zhCN = {
     "完成系统操作后，点击下方刷新设备列表，选择当前设备并重试打开。",
   "workbench.tools.windows": "Windows",
   "workbench.tools.windowsDeviceManager":
-    "从开始菜单打开设备管理器，找到端口或 USB 设备，打开属性，检查真实设备状态、错误码、厂商与驱动详情。",
+    "在设备管理器找到对应端口或 USB 设备，查看属性中的设备状态和驱动。",
+  "workbench.tools.windowsFindOwner":
+    "在设备管理器查看端口属性中的「物理设备对象名称」，再用 Process Explorer 搜索该句柄。",
   "workbench.tools.windowsRelease":
     "仅在确认自己的终端或串口应用正使用同一端口时，关闭该应用后重试。",
   "workbench.tools.windowsDriver":
@@ -3174,14 +3176,18 @@ export const zhCN = {
     "使用 Apple Silicon 笔记本且 macOS 出现配件批准提示时，先解锁 Mac 并允许当前连接的配件。",
   "workbench.tools.macosRelease": "确认自己的其他串口应用已释放该设备后重试。",
   "workbench.tools.macosDriver":
-    "根据厂商要求和实际系统错误，判断当前硬件是否需要驱动。",
+    "按设备厂商说明确认是否需要驱动。macOS 提示扩展被阻止时，在「系统设置」→「隐私与安全性」核对并允许对应扩展。",
   "workbench.tools.linux": "Linux",
   "workbench.tools.linuxPermissions":
-    "只读检查：对所选真实 /dev/tty* 节点运行 ls -l <设备路径>，查看权限与所属组；运行 id -nG 查看当前用户组。Ubuntu、Debian 常见 dialout，其他发行版以实际设备所属组为准。",
+    "用 ls -l <设备路径> 查看设备所属组，再用 id -nG 查看当前用户组。常见设备组为 dialout 或 uucp，以实际所属组为准。",
   "workbench.tools.linuxGroup":
     "需要调整组访问时，请管理员或按发行版方法将用户加入正确组，然后重新登录。",
   "workbench.tools.linuxMissing":
-    "设备节点不存在时，检查连接、内核日志与厂商驱动要求。仅凭节点缺失或访问错误，无法确定占用端口的应用。",
+    "设备节点不存在时，检查接线、内核日志和设备厂商的驱动说明。",
+  "workbench.tools.unixFindOwner":
+    "在设备所在电脑运行 lsof <设备路径>，查看哪个进程持有该设备。",
+  "workbench.tools.serialSystemCheck":
+    "在设备所在电脑检查端口状态、占用进程和访问权限。",
   "workbench.tools.workspace": "工作区",
   "workbench.tools.parameters": "连接参数",
   "workbench.tools.controls": "控制线与回执",
@@ -3397,9 +3403,9 @@ export const zhCN = {
   "workbench.restoreAccess": "恢复连接访问",
   "workbench.restoringAccess": "正在恢复连接访问…",
   "settings.mediaUnavailable": "媒体背景尚未接入。现有选择会保留。",
-  "workbench.guide.check": "选择要检查的问题",
+  "workbench.guide.check": "检查项",
   "workbench.guide.overview": "概览",
-  "workbench.guide.connectionProblem": "打不开串口",
+  "workbench.guide.connectionProblem": "连接故障",
   "workbench.guide.encodingProblem": "乱码",
   "workbench.guide.lossProblem": "丢数据",
   "workbench.guide.disconnectProblem": "断连",
@@ -3435,12 +3441,17 @@ export const zhCN = {
   "workbench.guide.sessionClosing": "关闭中",
   "workbench.guide.sessionClosed": "已关闭",
   "workbench.diagnostics.noIssues": "当前没有检测到连接错误、数据缺失或断线。",
+  "workbench.diagnostics.openFailure": "查看连接故障",
+  "workbench.diagnostics.retryOpen": "重试连接",
+  "workbench.diagnostics.portBusy":
+    "端口正在使用。确认占用者后，释放端口再试。",
+  "workbench.diagnostics.driverBlocked": "系统阻止了串口驱动加载。",
   "workbench.diagnostics.accessDenied":
-    "系统拒绝打开串口。可能是其他程序正在使用、访问权限受限或设备驱动异常，当前证据无法确定具体原因。",
+    "系统拒绝访问。当前证据无法确定具体原因。",
   "workbench.diagnostics.permissionDenied":
     "本应用尚未获得当前设备或会话的访问权限。请返回连接工具栏，重新打开所选设备以确认授权。",
   "workbench.diagnostics.missingDevice":
-    "所选设备已不在线。检查连接后打开设备下拉列表，选择当前端口再连接。",
+    "端口当前不可用。检查接线，然后从端口列表重新选择。",
   "workbench.diagnostics.configurationConflict":
     "该设备已按另一组参数打开。请使用当前会话的参数，或关闭会话后重新设置。",
   "workbench.diagnostics.staleSession":

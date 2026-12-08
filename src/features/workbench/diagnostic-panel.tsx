@@ -16,7 +16,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { getPlatform, type Platform } from "@/lib/platform";
+import type { Platform } from "@/lib/platform";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { WorkbenchFailure } from "./workbench-failure";
 import type { reconnectStatusLabels } from "./reconnect-status";
@@ -34,7 +34,9 @@ export type DiagnosticLabels = Record<
   | "restoreAccess"
   | "details"
   | "noIssues"
+  | "portBusy"
   | "accessDenied"
+  | "driverBlocked"
   | "permissionDenied"
   | "missingDevice"
   | "configurationConflict"
@@ -44,6 +46,7 @@ export type DiagnosticLabels = Record<
   | "gapDetected"
   | "disconnectHelp"
   | "windowsDeviceManager"
+  | "windowsFindOwner"
   | "windowsRelease"
   | "windowsDriver"
   | "macosHardware"
@@ -53,6 +56,9 @@ export type DiagnosticLabels = Record<
   | "linuxPermissions"
   | "linuxGroup"
   | "linuxMissing"
+  | "unixFindOwner"
+  | "systemCheck"
+  | "retryOpen"
   | "check"
   | "overview"
   | "connectionProblem"
@@ -88,7 +94,6 @@ export type DiagnosticLabels = Record<
       | "port"
       | "driver"
       | "connectionState"
-      | "errorCode"
       | "connected"
       | "disconnected",
       string
@@ -121,15 +126,19 @@ function connectionCause(
   code: string | undefined,
 ): keyof Omit<DiagnosticLabels, "reconnectStates"> {
   switch (code) {
-    case "ACCESS_DENIED":
     case "DEVICE_BUSY":
     case "PORT_BUSY":
     case "RESOURCE_BUSY":
+      return "portBusy";
+    case "ACCESS_DENIED":
       return "accessDenied";
+    case "SERIAL_DRIVER_BLOCKED":
+      return "driverBlocked";
     case "PERMISSION_DENIED":
       return "permissionDenied";
     case "DEVICE_NOT_FOUND":
     case "NOT_FOUND":
+    case "BACKEND_DISCONNECTED":
       return "missingDevice";
     case "CONFIGURATION_CONFLICT":
       return "configurationConflict";
@@ -144,13 +153,59 @@ function connectionCause(
   }
 }
 
+function portPlatform(
+  device: DeviceDescriptor | undefined,
+): Platform | undefined {
+  if (device?.fingerprint.transport !== "serial") return;
+  if (/^COM\d+$/i.test(device.systemName)) return "windows";
+  if (device.systemName.startsWith("/dev/cu.")) return "macos";
+}
+
+function connectionSteps(
+  cause: ReturnType<typeof connectionCause>,
+  platform: Platform | undefined,
+  labels: DiagnosticLabels,
+) {
+  if (cause === "driverBlocked")
+    return [labels.windowsDeviceManager, labels.windowsDriver];
+  if (cause === "portBusy") {
+    if (platform === "windows") return [labels.windowsFindOwner];
+    if (platform === "macos" || platform === "linux")
+      return [labels.unixFindOwner];
+    return [labels.systemCheck];
+  }
+  if (cause === "accessDenied") {
+    switch (platform) {
+      case "windows":
+        return [labels.windowsRelease, labels.windowsDeviceManager];
+      case "macos":
+        return [labels.macosRelease, labels.macosAccessory];
+      case "linux":
+        return [labels.linuxPermissions, labels.linuxGroup];
+      default:
+        return [labels.systemCheck];
+    }
+  }
+  if (cause === "missingDevice") {
+    switch (platform) {
+      case "windows":
+        return [labels.windowsDeviceManager, labels.windowsDriver];
+      case "macos":
+        return [labels.macosHardware, labels.macosDriver];
+      case "linux":
+        return [labels.linuxMissing];
+    }
+  }
+  return [];
+}
+
 export function DiagnosticPanel({
   labels,
   items,
   session,
   openError,
   streamError,
-  platform = getPlatform(),
+  platform,
   device,
   openTarget,
   receiveEncoding,
@@ -161,7 +216,9 @@ export function DiagnosticPanel({
   onReconnect,
 }: DiagnosticPanelProps) {
   const id = useId();
-  const [mode, setMode] = useState<DiagnosticMode>("overview");
+  const [mode, setMode] = useState<DiagnosticMode>(
+    openError ? "open" : "overview",
+  );
   const sessionId = session?.sessionId;
   const sessionEpoch = session?.sessionEpoch;
   const configurationRevision = session?.configurationRevision;
@@ -192,10 +249,10 @@ export function DiagnosticPanel({
   }, [mode, scopedItems, configurationRevision]);
   const reconnect = session?.reconnect;
   const overview = mode === "overview";
+  const retryingOpen = mode === "open" || (overview && !!openError);
   const focusedSession =
-    mode === "open" && openTarget ? openTarget.session : session;
-  const focusedDevice =
-    mode === "open" && openTarget ? openTarget.device : device;
+    retryingOpen && openTarget ? openTarget.session : session;
+  const focusedDevice = retryingOpen && openTarget ? openTarget.device : device;
   const connectionState = focusedSession
     ? {
         open: labels.connected,
@@ -211,24 +268,9 @@ export function DiagnosticPanel({
   const canRestoreStreamAccess =
     streamPermissionDenied && session?.state === "open" && !session.readOnly;
   const cause = connectionCause(openError?.code);
-  // 平台只决定帮助文案；不据此推断权限、端口占用者或驱动状态。
-  const platformSteps =
-    openError &&
-    ["accessDenied", "missingDevice", "unknownFailure"].includes(cause)
-      ? platform === "windows"
-        ? cause === "accessDenied"
-          ? [labels.windowsRelease, labels.windowsDeviceManager]
-          : [labels.windowsDeviceManager, labels.windowsDriver]
-        : platform === "macos"
-          ? cause === "accessDenied"
-            ? [labels.macosRelease, labels.macosAccessory]
-            : [labels.macosHardware, labels.macosDriver]
-          : platform === "linux"
-            ? cause === "accessDenied"
-              ? [labels.linuxPermissions, labels.linuxGroup]
-              : [labels.linuxMissing]
-            : []
-      : [];
+  const platformSteps = openError
+    ? connectionSteps(cause, portPlatform(focusedDevice) ?? platform, labels)
+    : [];
   const reconnectCode = reconnect?.lastError?.code;
   const connectionCode = openError?.code;
   const codes = {
@@ -238,13 +280,7 @@ export function DiagnosticPanel({
     loss: [streamCode],
     disconnect: [reconnectCode],
   }[mode].filter((code): code is string => Boolean(code));
-  const technical = [
-    ...codes,
-    ...(mode === "loss" || overview
-      ? gaps.map((item) => JSON.stringify(item))
-      : []),
-  ].join("\n");
-  const retryingOpen = mode === "open" || (overview && !!openError);
+  const technical = [...new Set(codes)].join("\n");
   const retry = retryingOpen && openTarget ? openTarget.retry : onReconnect;
   const showRetry = retryingOpen
     ? !!openError || focusedSession?.state !== "open"
@@ -256,7 +292,7 @@ export function DiagnosticPanel({
     : canRestoreStreamAccess;
   return (
     <section aria-label={labels.diagnostics} className="workbench-diagnostics">
-      <div className="grid gap-1.5">
+      <div className="workbench-diagnostic-mode">
         <label htmlFor={id}>{labels.check}</label>
         <OptionsSelect<DiagnosticMode>
           id={id}
@@ -271,51 +307,47 @@ export function DiagnosticPanel({
           ]}
         />
       </div>
-      <dl className="workbench-diagnostic-facts">
-        {focusedDevice && (
-          <>
-            <div>
-              <dt>{labels.port ?? labels.diagnostics}</dt>
-              <dd>
-                {focusedDevice.systemName}
-                {focusedDevice.description
-                  ? ` · ${focusedDevice.description}`
-                  : ""}
-              </dd>
-            </div>
-            {focusedDevice.driver && (
+      {(focusedDevice || labels.connectionState) && (
+        <dl className="workbench-diagnostic-facts">
+          {focusedDevice && (
+            <>
               <div>
-                <dt>{labels.driver ?? labels.details}</dt>
-                <dd>{focusedDevice.driver}</dd>
+                <dt>{labels.port ?? labels.diagnostics}</dt>
+                <dd>
+                  {focusedDevice.systemName}
+                  {focusedDevice.description
+                    ? ` · ${focusedDevice.description}`
+                    : ""}
+                </dd>
               </div>
-            )}
-          </>
-        )}
-        {labels.connectionState && (
-          <div>
-            <dt>{labels.connectionState}</dt>
-            <dd>{connectionState}</dd>
-          </div>
-        )}
-        {labels.errorCode && codes[0] && (
-          <div>
-            <dt>{labels.errorCode}</dt>
-            <dd>
-              <code>{codes[0]}</code>
-            </dd>
-          </div>
-        )}
-      </dl>
+              {focusedDevice.driver && (
+                <div>
+                  <dt>{labels.driver ?? labels.details}</dt>
+                  <dd>{focusedDevice.driver}</dd>
+                </div>
+              )}
+            </>
+          )}
+          {labels.connectionState && (
+            <div>
+              <dt>{labels.connectionState}</dt>
+              <dd>{connectionState}</dd>
+            </div>
+          )}
+        </dl>
+      )}
       {overview &&
         !openError &&
         !streamError &&
         !gaps.length &&
         !disconnected && <p>{labels.noIssues}</p>}
       {(overview || mode === "open") && openError && (
-        <div>
+        <div className="workbench-diagnostic-remedy">
           <h3>
             {labels.cannotOpen}
-            {openError.context ? ` · ${openError.context}` : ""}
+            {!focusedDevice && openError.context
+              ? ` · ${openError.context}`
+              : ""}
           </h3>
           <p>{labels[cause] ?? labels.unknownFailure}</p>
           {platformSteps.length > 0 && (
@@ -457,31 +489,40 @@ export function DiagnosticPanel({
           )}
         </div>
       )}
-      <div className="workbench-toolbar">
-        {retry && showRetry && (
-          <Button size="sm" onClick={retry}>
-            {restoreAccess ? labels.restoreAccess : labels.open}
-          </Button>
-        )}
-        {technical && (
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button size="sm" variant="outline">
-                {labels.details}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="workbench-detail-popover" align="start">
-              <Textarea
-                aria-label={labels.details}
-                value={technical}
-                readOnly
-                onFocus={(event) => event.currentTarget.select()}
-                className="workbench-log-details"
-              />
-            </PopoverContent>
-          </Popover>
-        )}
-      </div>
+      {((retry && showRetry) || technical) && (
+        <div className="workbench-toolbar workbench-diagnostic-actions">
+          {retry && showRetry && (
+            <Button size="sm" onClick={retry}>
+              {restoreAccess
+                ? labels.restoreAccess
+                : retryingOpen && openError
+                  ? labels.retryOpen
+                  : labels.open}
+            </Button>
+          )}
+          {technical && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button size="sm" variant="outline">
+                  {labels.details}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="workbench-detail-popover"
+                align="start"
+              >
+                <Textarea
+                  aria-label={labels.details}
+                  value={technical}
+                  readOnly
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="workbench-log-details"
+                />
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
+      )}
     </section>
   );
 }

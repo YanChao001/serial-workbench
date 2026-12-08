@@ -4,6 +4,7 @@ import { isRecord } from "./settings-model";
 const ERROR_KEYS: Record<string, MessageKey> = {
   ACCESS_DENIED: "nativeError.accessDenied",
   DEVICE_BUSY: "nativeError.deviceBusy",
+  SERIAL_DRIVER_BLOCKED: "workbench.diagnostics.driverBlocked",
   REBIND_TARGET_CHANGED: "workbench.tools.rebindTargetChanged",
   FILE_PROTOCOL_CONFLICT: "nativeError.fileProtocolConflict",
   READBACK_EVIDENCE_UNAVAILABLE: "workbench.readback.notAvailable",

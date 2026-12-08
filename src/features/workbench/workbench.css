@@ -1923,11 +1923,28 @@
 }
 .workbench-diagnostics {
   display: grid;
-  gap: 1rem;
+  gap: var(--app-space-3);
 }
-.workbench-diagnostics > div {
+.workbench-diagnostics > div:not(.workbench-diagnostic-actions) {
   display: grid;
   gap: 0.5rem;
+}
+.workbench-diagnostic-mode {
+  grid-template-columns: max-content minmax(0, 14rem);
+  align-items: center;
+}
+.workbench-diagnostic-remedy {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: var(--app-space-2);
+}
+.workbench-diagnostic-remedy ol {
+  display: grid;
+  gap: var(--app-space-1);
+  padding-inline-start: 1.25rem;
+  list-style-type: decimal;
+}
+.workbench-diagnostic-actions {
+  flex-wrap: wrap;
 }
 .workbench-diagnostics h3 {
   font-size: 0.875rem;
