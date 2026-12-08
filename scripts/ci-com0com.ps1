@@ -105,7 +105,12 @@ try {
     $baseline = @(Get-SystemComPorts)
     try {
         $driverRegistrationStarted = $true
-        Invoke-SetupCommand @('preinstall') | Out-Null
+        Write-Host 'Staging the com0com INF packages with Windows PnPUtil'
+        $pnputil = Join-Path $env:windir 'System32/pnputil.exe'
+        & $pnputil /add-driver (Join-Path $install '*.inf')
+        $code = $LASTEXITCODE
+        Write-Host "PnPUtil add-driver exit: $code"
+        if ($code -ne 0) { throw 'Windows did not stage all com0com driver packages' }
         Invoke-SetupCommand @('--wait', '30', 'install', '0', 'PortName=COM#', 'PortName=COM#') | Out-Null
     } finally {
         Write-DriverDevices @(Get-DriverDevices)
