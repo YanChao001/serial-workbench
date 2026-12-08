@@ -17,7 +17,7 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
     fs::create_dir(&output).expect("Evidence directory must be new and its parent must exist");
 
     let host = Fixture::new().await;
-    let (session, configuration) = open_loopback(&host, &port).await;
+    let (session, configuration, device_id) = open_loopback(&host, &port).await;
 
     let raw = host.user.connect_raw().await.unwrap();
     let destination = host.register(CAPTURE).await;
@@ -170,7 +170,7 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
     };
     assert!(report.container_complete && report.source_continuous);
     assert!(report.unsettled_operations.is_empty());
-    let (record_count, replayed_events) = read_replay(&host, &raw, &fixed).await;
+    let (record_count, replayed_events) = read_replay(&host, &raw, &fixed, &device_id).await;
     assert_eq!(report.verified_prefix.get(), record_count);
     assert_eq!(
         watermarks,
@@ -183,6 +183,7 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
     );
     assert_eq!(replayed_events.len(), recorded_events.len());
     for (observed, replayed) in recorded_events.iter().zip(&replayed_events) {
+        assert_eq!(observed.time.precision.source, TimeSource::HostRead);
         assert_eq!(
             replayed,
             observed,
@@ -204,11 +205,45 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
         file_digests.insert(name.into_string().unwrap(), format!("{digest:x}"));
     }
     assert!(file_digests.contains_key("manifest.json"));
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(archive.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["formatVersion"], "0.5");
+    assert_eq!(manifest["streams"][0]["deviceId"], json!(device_id));
+
+    let exported = output.join("provenance.jsonl");
+    serial_workbench_host::capture::text_export::export_text(&archive, &exported).unwrap();
+    let export_bytes = fs::read(&exported).unwrap();
+    let mut directions = std::collections::BTreeSet::new();
+    for line in export_bytes
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+    {
+        let row: serde_json::Value = serde_json::from_slice(line).unwrap();
+        assert_eq!(row["deviceId"], json!(device_id));
+        if let Some(direction) = row["direction"].as_str()
+            && !row["eventTime"].is_null()
+        {
+            assert_eq!(row["eventTime"]["precision"]["source"], "host_read");
+            assert!(row["configurationRevision"].is_string());
+            assert!(row["eventSeq"].is_string());
+            assert!(row["recorderMonoNs"].is_string());
+            directions.insert(direction.to_owned());
+        }
+    }
+    assert_eq!(
+        directions,
+        ["rx".to_owned(), "tx".to_owned()].into_iter().collect()
+    );
+
     let receipt = json!({
         "transport": "Windows native serial, physical TX/RX loopback",
         "port": port,
         "configuration": configuration,
         "source": session,
+        "deviceId": device_id,
+        "observedClockSource": "host_read",
+        "exportedDirections": directions,
+        "provenanceExportSha256": format!("{:x}", sha2::Sha256::digest(export_bytes)),
         "capture": fixed,
         "recordingOperation": owner.operation_id,
         "milliseconds": workload.as_millis() as u64,
@@ -242,7 +277,7 @@ pub(super) fn approved_port(variable: &str) -> String {
     port
 }
 
-pub(super) async fn open_loopback(host: &Fixture, port: &str) -> (Target, SerialConfiguration) {
+pub(super) async fn open_loopback(host: &Fixture, port: &str) -> (Target, SerialConfiguration, Id) {
     let discovery = host.query(&host.user, "device.refresh", host.host(), json!({}));
     let RpcResult::Query(QueryResult::Devices(devices)) = success(
         host.user
@@ -293,7 +328,7 @@ pub(super) async fn open_loopback(host: &Fixture, port: &str) -> (Target, Serial
     assert_eq!(actual.state, SessionState::Open);
     assert_eq!(actual.device_id, device.device_id);
     assert_eq!(actual.configuration, configuration);
-    (session, configuration)
+    (session, configuration, device.device_id)
 }
 
 pub(super) async fn read_page(
@@ -332,6 +367,7 @@ async fn read_replay(
     host: &Fixture,
     raw: &RawConnection,
     fixed: &ObjectRef,
+    device: &Id,
 ) -> (u64, Vec<RawEvent>) {
     let replay = host
         .action(
@@ -372,9 +408,10 @@ async fn read_replay(
             "Replay did not advance"
         );
         for record in page.records {
-            let ReplayRecord::Inline { record } = record else {
+            let ReplayRecord::Inline { record, device_id } = record else {
                 panic!("Expected an inline record in this workload");
             };
+            assert_eq!(device_id.as_ref(), Some(device));
             count += 1;
             assert_eq!(record.record_ordinal.get(), count);
             let CaptureEntry::Event(event) = record.entry else {

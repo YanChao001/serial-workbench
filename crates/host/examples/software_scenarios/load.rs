@@ -369,7 +369,7 @@ pub(super) async fn run(
     loop {
         let read = checked(replay.read(100, 0))?;
         for item in read.records {
-            if let ReplayRecord::Inline { record } = item
+            if let ReplayRecord::Inline { record, .. } = item
                 && let CaptureEntry::Event(event) = record.entry
                 && let RawPayload::Rx(rx) = event.payload
             {

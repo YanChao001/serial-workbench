@@ -445,7 +445,15 @@ it("keeps historical source identities, verified gaps and unknown TX settlement"
     }),
   );
   expect(await screen.findByText(/unknown-write.*unknown/)).toBeInTheDocument();
-  expect(screen.getByText(/original-host/)).toHaveTextContent("old-session");
+  const title = screen.getByText(labels.captureProvenance.title, {
+    exact: true,
+  });
+  fireEvent.click(title);
+  const source = within(title.parentElement!);
+  expect(source.getByText("original-host @ 4")).toBeVisible();
+  expect(source.getByText("old-session @ 9")).toBeVisible();
+  expect(source.getByText(labels.captureProvenance.unknown)).toBeVisible();
+  expect(source.getByText("[2, 3)")).toBeVisible();
 });
 
 it("keeps capture evidence in an on-demand popover without another content read", async () => {

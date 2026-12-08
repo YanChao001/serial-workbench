@@ -144,7 +144,7 @@ async fn replay(case: &mut Case, user: &HostClient, capture: &ObjectRef) -> Resu
     let bytes = |records: &[ReplayRecord]| -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
         for record in records {
-            if let ReplayRecord::Inline { record } = record
+            if let ReplayRecord::Inline { record, .. } = record
                 && let CaptureEntry::Event(event) = &record.entry
             {
                 bytes.extend(rx(std::slice::from_ref(event.as_ref()))?);

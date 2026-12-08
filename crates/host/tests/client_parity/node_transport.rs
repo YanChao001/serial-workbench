@@ -1944,7 +1944,7 @@ async fn check_messages(
 
     let capture = seal_test_recording(client, &raw, host, owner, &live, 8).await;
     for expected in [short, zero] {
-        assert!(capture.records.iter().any(|record| matches!(record, ReplayRecord::Inline { record }
+        assert!(capture.records.iter().any(|record| matches!(record, ReplayRecord::Inline { record, .. }
             if matches!(&record.entry, CaptureEntry::Event(event) if matches!(&event.payload, RawPayload::Rx(rx) if rx == expected)))),
             "Recorded message is missing its original metadata");
     }
@@ -2354,7 +2354,7 @@ async fn verify_mapped_faults(
         .records
         .into_iter()
         .filter_map(|record| match record {
-            ReplayRecord::Inline { record } => match record.entry {
+            ReplayRecord::Inline { record, .. } => match record.entry {
                 CaptureEntry::Event(event)
                     if matches!(event.payload, RawPayload::Tx(_) | RawPayload::TxIntent(_)) =>
                 {

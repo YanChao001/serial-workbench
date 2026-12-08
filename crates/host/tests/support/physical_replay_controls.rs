@@ -374,7 +374,7 @@ pub(super) fn evidence_path(name: &str) -> PathBuf {
 }
 
 fn inline(record: &ReplayRecord) -> &CaptureRecord {
-    let ReplayRecord::Inline { record } = record else {
+    let ReplayRecord::Inline { record, .. } = record else {
         panic!("Expected an inline physical loopback record");
     };
     record

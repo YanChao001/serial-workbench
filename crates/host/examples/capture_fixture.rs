@@ -22,6 +22,7 @@ fn id(value: &str) -> Id {
 }
 fn source() -> Result<CaptureSource> {
     Ok(CaptureSource {
+        device_id: None,
         host_id: id("fixture-host"),
         instance_epoch: U64::from(9_007_199_254_740_993),
         session_id: id("fixture-session"),
@@ -379,7 +380,7 @@ mod tests {
         assert!(page.at_end);
         assert_eq!(page.next_record, 11.into());
         let record = |index: usize| {
-            let ReplayRecord::Inline { record } = &page.records[index] else {
+            let ReplayRecord::Inline { record, .. } = &page.records[index] else {
                 panic!("the fixture should use inline records");
             };
             assert_eq!(record.record_ordinal, ((index + 1) as u64).into());

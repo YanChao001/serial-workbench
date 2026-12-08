@@ -987,6 +987,14 @@ Windows x64 实现候选 `9763e761d556fec079e85460b1f8887bec93fd25` 通过 65 �
 
 同一候选的隔离 Windows Host 使用已授权的 COM5 短接回环，线路为 115200 8N1、无流控。实际终止进程后 Host 代次从 1 增至 2，旧任务为 unknown，零子任务、零重发。只读标签显示「录制未完成」，保留 3 条验证前缀以及双向各 6 字节 `00 FF 52 58 0D 0A`。另存后原清单、索引和卷逐文件一致。COM5 收据 SHA-256 为 `bb80e0a990fb5ed4765a508f9093a5f5221001eab6278a5f2ea359ced08389cc`，使用该收据的无头回归日志 SHA-256 为 `077ee550c75f714fe2ca6e5c99955888e337a6977fe1a36cae4fc60a658393ce`。整机断电与正式发行继续按里程碑验收。 [COM5 复验步骤](#windows-com5-实机恢复)
 
+### 日志来源和时间基准（LOG-13）
+
+用 `cargo test --locked -p serial-workbench-host --lib capture::` 与 `cargo test --locked -p serial-workbench-host --test capture_api_host --test capture_integrity --test capture_storage_limits --test replay_readonly` 核对源身份、格式与权限。跨记录 UTF-8 样本包含主机读取、设备与采样时钟。对照源事件与 JSONL、CSV 中的序号、配置修订、字节范围和时钟，在缺口与断连处复核记录。续录保持历史格式与未知设备，已登记设备变化时拒绝写入。独立读盘按照清单检查设备登记和新卷格式。 [跨记录导出](../crates/host/src/capture/text_export_tests.rs) · [独立录制格式](#独立录制格式)
+
+用 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 在详情弹层读取跨多个分块的大记录，再展开采样时钟，核对 64 位单调时间、分辨率、同步方式和来源设备。整个过程比较收发区坐标。尾部查询使用同一来源详情，普通记录、缺口及结算的细节可以分别核对。 [界面回归](../e2e/browser/replay-layout.spec.ts)
+
+Windows 短接回环沿用[已授权端口步骤](#原始字节日志log-01)。逐事件对照实录、只读回放及 JSONL 的设备 ID、RX/TX、序号、配置修订、主机读取时钟和独立的录制时间。设备与采样时钟由软件夹具核对，实体设备提供相应时钟时按其能力继续验收。 [实机录制与对照](../crates/host/tests/support/serial_loopback_capture.rs)
+
 ### 原始字节日志（LOG-01）
 
 运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上，将同一资源目录下 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`，供 Cargo 编译验收用例。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。

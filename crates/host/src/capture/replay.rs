@@ -35,6 +35,7 @@ struct ReplayArchive {
     format: CaptureFormat,
     index: CaptureIndex,
     record_digests: Vec<[u8; 32]>,
+    sources: Vec<CaptureSource>,
     directory_identity: String,
     peer_eligible: bool,
     _guard: crate::files::references::PathGuard,
@@ -145,6 +146,12 @@ impl ReplayReader {
         {
             return Err(replay_clock_unavailable());
         }
+        let configuration = scan
+            .manifest
+            .streams
+            .first()
+            .map(|stream| stream.configuration.clone())
+            .unwrap_or_default();
         Ok(Self {
             archive: Arc::new(ReplayArchive {
                 path: path.to_path_buf(),
@@ -155,16 +162,12 @@ impl ReplayReader {
                 peer_eligible: scan.manifest.state == CaptureState::Complete
                     && scan.manifest.recovered_from.is_none()
                     && scan.manifest.streams.len() == 1
-                    && scan.format != CaptureFormat::Redacted,
+                    && scan.format.mode() != CaptureMode::Redacted,
+                sources: scan.manifest.streams,
                 _guard: guard,
             }),
             capture_id: scan.manifest.capture_id,
-            configuration: scan
-                .manifest
-                .streams
-                .first()
-                .map(|s| s.configuration.clone())
-                .unwrap_or_default(),
+            configuration,
             generation: 1.into(),
             mixed_source_clocks: scan.mixed_source_clocks,
             playback: Playback {
@@ -301,13 +304,16 @@ impl ReplayReader {
             result.next_record = (next as u64 + 1).into();
             result.at_end = next == total;
             let overhead = serde_json::to_vec(&result).map_err(|_| corrupt())?.len();
+            let remaining = max_bytes.saturating_sub(used + records.len() + overhead);
+            let device_id = SourceIdentity::entry(&record.entry)
+                .device_id(&self.archive.sources)
+                .cloned();
             let Some((record, size)) = bounded_replay_record(
                 record,
                 &json,
-                used,
-                records.len(),
-                overhead,
-                max_bytes,
+                device_id,
+                remaining,
+                records.is_empty(),
                 &mut publish,
             )?
             else {
@@ -357,12 +363,13 @@ impl ReplayReader {
             && playback.position < self.archive.index.records.len()
         {
             let (record, observed, json) = self.archive.read_verified_record(playback.position)?;
-            let source_time =
-                if self.mixed_source_clocks || self.archive.format == CaptureFormat::Redacted {
-                    observed
-                } else {
-                    record_time(&record)
-                };
+            let source_time = if self.mixed_source_clocks
+                || self.archive.format.mode() == CaptureMode::Redacted
+            {
+                observed
+            } else {
+                record_time(&record)
+            };
             if !single_step
                 && let (ReplayRate::Timed { speed_percent }, Some(source_ns)) =
                     (playback.rate, source_time)
@@ -394,13 +401,16 @@ impl ReplayReader {
 
             let envelope = self.reply(advanced, vec![], report_playback);
             let overhead = serde_json::to_vec(&envelope).map_err(|_| corrupt())?.len();
+            let remaining = max_bytes.saturating_sub(used + records.len() + overhead);
+            let device_id = SourceIdentity::entry(&record.entry)
+                .device_id(&self.archive.sources)
+                .cloned();
             let Some((record, size)) = bounded_replay_record(
                 record,
                 &json,
-                used,
-                records.len(),
-                overhead,
-                max_bytes,
+                device_id,
+                remaining,
+                records.is_empty(),
                 &mut publish,
             )?
             else {
@@ -448,24 +458,25 @@ fn validate_reply_budget(result: &ReplayReadResult, max_bytes: usize) -> HostRes
 fn bounded_replay_record(
     record: CaptureRecord,
     json: &[u8],
-    used: usize,
-    count: usize,
-    overhead: usize,
-    max_bytes: usize,
+    device_id: Option<Id>,
+    remaining: usize,
+    first: bool,
     publish: &mut impl FnMut(U64, &[u8]) -> HostResult<ReplayRecord>,
 ) -> HostResult<Option<(ReplayRecord, usize)>> {
-    let remaining = max_bytes.saturating_sub(used + count + overhead);
     let ordinal = record.record_ordinal;
-    let inline = ReplayRecord::Inline { record };
+    let inline = ReplayRecord::Inline {
+        record,
+        device_id: device_id.clone(),
+    };
     let size = serde_json::to_vec(&inline).map_err(|_| corrupt())?.len();
     if size <= remaining {
         return Ok(Some((inline, size)));
     }
-    if count > 0 {
+    if !first {
         return Ok(None);
     }
     if remaining > 0 {
-        let reference = publish(ordinal, json)?;
+        let reference = publish(ordinal, json)?.with_device_id(device_id);
         let size = serde_json::to_vec(&reference).map_err(|_| corrupt())?.len();
         if size <= remaining {
             return Ok(Some((reference, size)));
@@ -598,6 +609,7 @@ mod format_tests {
         let sources = hosts
             .iter()
             .map(|&host| CaptureSource {
+                device_id: None,
                 host_id: Id::try_from(host).unwrap(),
                 instance_epoch: 1.into(),
                 session_id: Id::try_from("legacy").unwrap(),

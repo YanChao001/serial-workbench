@@ -28,6 +28,7 @@ import { WorkbenchTools } from "@/features/workbench/workbench-tools";
 import { workbenchToolLabels } from "@/features/workbench/tool-labels";
 import type { WorkbenchLabels } from "@/features/workbench/labels";
 import { operationText } from "@/features/workbench/operation-text";
+import { captureProvenanceLabels } from "@/features/workbench/capture-provenance-labels";
 import type { ClientDraftStore } from "@/features/workbench/client-drafts";
 import { useClientDraftStore } from "@/providers/client-drafts-context";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
@@ -357,7 +358,7 @@ export default function Overview({
     () => ({
       operationText: operationText(t, (code) => nativeErrorText({ code }, t)),
       logs: t("workbench.logs"),
-      captureSource: t("workbench.captureSource"),
+      captureProvenance: captureProvenanceLabels(t),
       captureFirstRecord: t("workbench.captureFirstRecord"),
       captureTail: t("workbench.captureTail"),
       captureRedacted: t("workbench.captureRedacted"),

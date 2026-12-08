@@ -226,7 +226,7 @@ async fn check(host: &Fixture, output: &Path) {
         .records
         .iter()
         .filter_map(|record| {
-            let ReplayRecord::Inline { record } = record else {
+            let ReplayRecord::Inline { record, .. } = record else {
                 panic!("Expected inline records");
             };
             let CaptureEntry::Event(event) = &record.entry else {

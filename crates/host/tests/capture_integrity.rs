@@ -9,6 +9,7 @@ use std::fs;
 
 fn source() -> CaptureSource {
     CaptureSource {
+        device_id: None,
         host_id: Id::try_from("h").unwrap(),
         instance_epoch: 1.into(),
         session_id: Id::try_from("s").unwrap(),
@@ -31,6 +32,68 @@ fn source() -> CaptureSource {
 fn entry(n: u64) -> CaptureEntry {
     CaptureEntry::Event(Box::new(serde_json::from_value(serde_json::json!({"hostId":"h","instanceEpoch":"1","sessionId":"s","sessionEpoch":"1","eventSeq":n.to_string(),"configurationRevision":"1","time":{"clockId":"c","sourceMonoNs":n.to_string(),"receivedWallTime":"2026-11-07T00:00:00Z","precision":{"source":"host_read","resolutionNs":"1","syncMethod":"none"}},"kind":"rx","payload":{"bytesBase64":"AQID","byteStart":((n-1)*3).to_string(),"byteEnd":(n*3).to_string()}})).unwrap()))
 }
+#[test]
+fn replay_retains_device_identity_and_legacy_append_never_invents_it() {
+    use serial_workbench_host::capture::{
+        format::{Manifest, read_json},
+        replay::ReplayReader,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let device = Id::try_from("registered-device").unwrap();
+    for (name, version, saved_device) in [
+        ("legacy", "0.4", None),
+        ("identified", "0.5", Some(device.clone())),
+    ] {
+        let path = root.join(name);
+        let saved_source = CaptureSource {
+            device_id: saved_device.clone(),
+            ..source()
+        };
+        let mut writer =
+            CaptureWriter::create(&path, vec![saved_source], CaptureLimits::default()).unwrap();
+        writer.push(entry(1), 1_000).unwrap();
+        writer.finish().unwrap();
+        let manifest_path = path.join("manifest.json");
+        let before = fs::read(&manifest_path).unwrap();
+        if saved_device.is_some() {
+            let wrong_device = CaptureSource {
+                device_id: Some(Id::try_from("other-device").unwrap()),
+                ..source()
+            };
+            let error = CaptureWriter::append(&path, vec![wrong_device], CaptureLimits::default())
+                .err()
+                .expect("changed registered device must be refused");
+            assert_eq!(error.code, "CONFIGURATION_CONFLICT");
+            assert_eq!(fs::read(&manifest_path).unwrap(), before);
+        }
+        let current = CaptureSource {
+            device_id: Some(device.clone()),
+            ..source()
+        };
+        let mut writer =
+            CaptureWriter::append(&path, vec![current], CaptureLimits::default()).unwrap();
+        writer.push(entry(2), 2_000).unwrap();
+        writer.finish().unwrap();
+
+        let manifest: Manifest = read_json(&manifest_path).unwrap();
+        assert_eq!(manifest.format_version, version);
+        assert_eq!(manifest.streams[0].device_id, saved_device);
+        assert!(verify_directory(&path).unwrap().report.container_complete);
+        let mut replay = ReplayReader::open(&path, ReplayMode::Fastest).unwrap();
+        let records = replay.read(10, 0).unwrap().records;
+        assert_eq!(records.len(), 2);
+        for (index, item) in records.into_iter().enumerate() {
+            let ReplayRecord::Inline { record, device_id } = item else {
+                panic!("small record must fit");
+            };
+            assert_eq!(record.entry, entry(index as u64 + 1));
+            assert_eq!(device_id, saved_device);
+        }
+    }
+}
+
 #[test]
 fn indexed_checkpoints_extend_the_same_file_and_recover_only_the_manifest_prefix() {
     use std::io::Write;
@@ -349,7 +412,7 @@ async fn native_indexed_recording_replays_the_millionth_record() {
     assert!(page.at_end);
     assert_eq!(page.archive_total_records, Some(RECORDS.into()));
     assert_eq!(page.next_record, (RECORDS + 1).into());
-    let [ReplayRecord::Inline { record }] = page.records.as_slice() else {
+    let [ReplayRecord::Inline { record, .. }] = page.records.as_slice() else {
         panic!("the last record must fit in an inline replay page")
     };
     let CaptureEntry::Event(event) = &record.entry else {
@@ -382,7 +445,7 @@ async fn native_indexed_recording_replays_the_millionth_record() {
     assert!(!previous.at_end);
     assert!(matches!(
         previous.records.as_slice(),
-        [ReplayRecord::Inline { record: first }, .., ReplayRecord::Inline { record: last }]
+        [ReplayRecord::Inline { record: first, .. }, .., ReplayRecord::Inline { record: last, .. }]
             if first.record_ordinal.get() == RECORDS - 100 && last.record_ordinal.get() == RECORDS - 1
     ));
     let inspected = replay
@@ -544,7 +607,10 @@ fn size_and_recording_time_rotate_without_losing_records_across_midnight() {
             let expected: Vec<_> = expected
                 .iter()
                 .cloned()
-                .map(|record| ReplayRecord::Inline { record })
+                .map(|record| ReplayRecord::Inline {
+                    record,
+                    device_id: None,
+                })
                 .collect();
             assert_eq!(result.records, expected, "{reason}");
         }
@@ -555,7 +621,10 @@ fn size_and_recording_time_rotate_without_losing_records_across_midnight() {
             records[1..]
                 .iter()
                 .cloned()
-                .map(|record| ReplayRecord::Inline { record })
+                .map(|record| ReplayRecord::Inline {
+                    record,
+                    device_id: None
+                })
                 .collect::<Vec<_>>(),
             "{reason}"
         );

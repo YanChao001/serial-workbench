@@ -632,12 +632,12 @@ test("attached replay keeps fixed receive and send rectangles through large-reco
           configurationRevision: "1",
           time: {
             clockId: "fixture-clock",
-            sourceMonoNs: String(index + 1),
+            sourceMonoNs: index === 0 ? "9007199254740993" : String(index + 1),
             receivedWallTime: "2026-11-10T10:00:00Z",
             precision: {
-              source: "host_read",
-              resolutionNs: "1",
-              syncMethod: "none",
+              source: index === 0 ? "sample_clock" : "host_read",
+              resolutionNs: index === 0 ? "250" : "1",
+              syncMethod: index === 0 ? "logic-analyzer" : "none",
             },
           },
           kind: "rx",
@@ -668,6 +668,7 @@ test("attached replay keeps fixed receive and send rectangles through large-reco
       recordRef: reference,
       jsonBytes: String(bytes.length),
       jsonSha256: fingerprint,
+      deviceId: "recorded-device-42",
     });
   }
   for (let index = 30; index < 50; index++)
@@ -772,9 +773,34 @@ test("attached replay keeps fixed receive and send rectangles through large-reco
   expect(scroll.top).toBeGreaterThan(0);
   expect(await rectangles(page)).toEqual(baseline);
   await details.screenshot({ path: info.outputPath("replay-details.png") });
+  const provenance = details.locator(".workbench-record-provenance");
+  await provenance.getByText("Recorded sources", { exact: true }).click();
+  await expect(provenance).toContainText("recorded-device-42");
+  await expect(provenance).toContainText(
+    "Record body is available through the large-record details.",
+  );
   await details
     .getByRole("button", { name: "Read replay 0", exact: true })
     .click();
+  await provenance
+    .getByText("Source clock · Sample clock", { exact: true })
+    .click();
+  await expect(provenance).toContainText("9007199254740993 ns");
+  await expect(provenance).toContainText("250 ns");
+  await expect(provenance).toContainText("logic-analyzer");
+  expect(await rectangles(page)).toEqual(baseline);
+  await provenance.scrollIntoViewIfNeeded();
+  await details.screenshot({
+    path: info.outputPath("replay-source-clock.png"),
+  });
+  await provenance
+    .getByRole("combobox", { name: "Record", exact: true })
+    .click();
+  await page.getByRole("option", { name: "#30", exact: true }).click();
+  await expect(provenance).toContainText("Transmit settlement");
+  await expect(provenance.getByText("Unknown", { exact: true })).toBeVisible();
+  await expect(provenance.getByText("TX", { exact: true })).toBeVisible();
+  expect(await rectangles(page)).toEqual(baseline);
   const record = panel
     .getByRole("log", { name: "Receive", exact: true })
     .locator(".workbench-long-record");

@@ -170,6 +170,7 @@ async fn verified_backend_host_task_child_export_checks_both_source_and_destinat
     let control = HostClient::connect(options).await.unwrap();
     for name in ["allowed-source", "denied-source"] {
         let source = CaptureSource {
+            device_id: None,
             host_id: fixture.target.host_id.clone(),
             instance_epoch: fixture.user.attachment().instance_epoch,
             session_id: Id::try_from("source-session").unwrap(),

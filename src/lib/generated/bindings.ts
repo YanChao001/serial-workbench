@@ -5727,7 +5727,7 @@ export type ReplayReadResult_Serialize = {
 export type ReplayRecord = ReplayRecord_Serialize | ReplayRecord_Deserialize;
 
 export type ReplayRecord_Deserialize =
-  | ({ kind: "inline"; record: CaptureRecord_Deserialize } & {
+  | ({ kind: "inline"; record: CaptureRecord_Deserialize; deviceId?: Id } & {
       jsonBytes?: never;
       jsonSha256?: never;
       recordOrdinal?: never;
@@ -5739,10 +5739,11 @@ export type ReplayRecord_Deserialize =
       recordOrdinal: U64;
       jsonBytes: U64;
       jsonSha256: Digest;
+      deviceId?: Id;
     } & { record?: never });
 
 export type ReplayRecord_Serialize =
-  | ({ kind: "inline"; record: CaptureRecord_Serialize } & {
+  | ({ kind: "inline"; record: CaptureRecord_Serialize; deviceId?: Id } & {
       jsonBytes?: never;
       jsonSha256?: never;
       recordOrdinal?: never;
@@ -5754,6 +5755,7 @@ export type ReplayRecord_Serialize =
       recordOrdinal: U64;
       jsonBytes: U64;
       jsonSha256: Digest;
+      deviceId?: Id;
     } & { record?: never });
 
 export type ReplaySearchHit = {

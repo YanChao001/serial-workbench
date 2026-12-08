@@ -299,7 +299,7 @@ async fn written_rx(path: &std::path::Path, volume: u64, expected: &str) {
                     .unwrap();
             let mut magic = [0; 7];
             file.read_exact(&mut magic).unwrap();
-            assert_eq!(&magic, b"SWBR04\n");
+            assert_eq!(&magic, b"SWBR05\n");
             loop {
                 let mut length = [0; 4];
                 if file.read_exact(&mut length).is_err() {

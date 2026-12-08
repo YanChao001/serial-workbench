@@ -267,6 +267,15 @@
     block-size: var(--workbench-control-size);
   }
 }
+.workbench-record-provenance {
+  padding: var(--app-space-2);
+  font-size: var(--text-xs);
+}
+.workbench-record-provenance-body {
+  display: grid;
+  gap: var(--app-space-2);
+  padding-block-start: var(--app-space-2);
+}
 .workbench-replay-details section + section {
   margin-block-start: 0.75rem;
 }

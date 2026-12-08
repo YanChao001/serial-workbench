@@ -486,7 +486,7 @@ async fn check_shared_capture_revision(loopback_port: Option<&str>) {
         .records
         .iter()
         .map(|row| {
-            let ReplayRecord::Inline { record } = row else {
+            let ReplayRecord::Inline { record, .. } = row else {
                 panic!("Expected inline record")
             };
             let CaptureEntry::Event(event) = &record.entry else {
@@ -1084,7 +1084,7 @@ async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
         .records
         .iter()
         .filter_map(|record| {
-            let ReplayRecord::Inline { record } = record else {
+            let ReplayRecord::Inline { record, .. } = record else {
                 return None;
             };
             let CaptureEntry::Event(event) = &record.entry else {

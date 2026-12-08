@@ -1,4 +1,4 @@
-use super::format::{SettlementKey, SourceIdentity, corrupt, io_error};
+use super::format::{CaptureSource, SettlementKey, SourceIdentity, corrupt, io_error};
 use base64::Engine as _;
 use serial_workbench_core::*;
 use std::{collections::HashSet, fmt::Write as _, io::Write};
@@ -42,6 +42,7 @@ impl PlainLog {
         output: &mut impl Write,
         options: PlainTextExportOptions,
         fingerprint: &Digest,
+        sources: &[CaptureSource],
     ) -> HostResult<Self> {
         let encoding = match options.encoding {
             PlainTextEncoding::Utf8 => "UTF-8",
@@ -53,6 +54,18 @@ impl PlainLog {
             "# Serial Workbench text log v1 source={fingerprint} encoding={encoding}"
         )
         .map_err(io_error)?;
+        for source in sources {
+            if let Some(device_id) = &source.device_id {
+                let declaration = serde_json::json!({
+                    "deviceId": device_id,
+                    "hostId": source.host_id,
+                    "instanceEpoch": source.instance_epoch,
+                    "sessionId": source.session_id,
+                    "sessionEpoch": source.session_epoch,
+                });
+                writeln!(output, "# source {declaration}").map_err(io_error)?;
+            }
+        }
         Ok(Self {
             options,
             streams: Vec::new(),

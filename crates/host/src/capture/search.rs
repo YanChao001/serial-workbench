@@ -115,7 +115,7 @@ impl ReplayArchive {
         bytes: Vec<u8>,
         direction: Option<Direction>,
     ) -> HostResult<ReplaySearch> {
-        if self.format == CaptureFormat::Redacted {
+        if self.format.mode() == CaptureMode::Redacted {
             return Err(HostError::new(
                 "UNSUPPORTED_CAPABILITY",
                 "Raw byte search requires an original-byte recording",
@@ -387,6 +387,7 @@ mod tests {
         let sources = ["primary", "secondary"]
             .into_iter()
             .map(|host| CaptureSource {
+                device_id: None,
                 host_id: id(host),
                 instance_epoch: U64::from(1),
                 session_id: id("serial"),
@@ -475,7 +476,7 @@ mod tests {
                 );
                 reader.seek(hit.first_record, 0).unwrap();
                 let step = reader.step(0).unwrap();
-                let [ReplayRecord::Inline { record }] = step.records.as_slice() else {
+                let [ReplayRecord::Inline { record, .. }] = step.records.as_slice() else {
                     panic!("expected the original record at the search hit");
                 };
                 assert_eq!(record.record_ordinal.get(), RECORDS);

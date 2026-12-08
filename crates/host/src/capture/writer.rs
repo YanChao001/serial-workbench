@@ -129,7 +129,23 @@ impl CaptureWriter {
         limits: CaptureLimits,
         opener: VolumeOpener,
     ) -> HostResult<Self> {
-        Self::create_at_format(guard, sources, limits, opener, CaptureFormat::Indexed, None)
+        Self::create_new_at(guard, sources, limits, opener, None)
+    }
+
+    pub(super) fn create_new_at(
+        guard: crate::files::references::PathGuard,
+        sources: Vec<CaptureSource>,
+        limits: CaptureLimits,
+        opener: VolumeOpener,
+        redaction_digest: Option<Digest>,
+    ) -> HostResult<Self> {
+        let mode = if redaction_digest.is_some() {
+            CaptureMode::Redacted
+        } else {
+            CaptureMode::Raw
+        };
+        let format = CaptureFormat::for_new(mode, &sources);
+        Self::create_at_format(guard, sources, limits, opener, format, redaction_digest)
     }
 
     pub(crate) fn create_at_format(
@@ -140,7 +156,9 @@ impl CaptureWriter {
         format: CaptureFormat,
         redaction_digest: Option<Digest>,
     ) -> HostResult<Self> {
-        if (format == CaptureFormat::Redacted) != redaction_digest.is_some() {
+        if (format.mode() == CaptureMode::Redacted) != redaction_digest.is_some()
+            || !format.accepts_sources(&sources)
+        {
             return Err(corrupt());
         }
         guard.create_directory()?;
@@ -180,11 +198,7 @@ impl CaptureWriter {
             replacement: None,
             last_verified: None,
             volume_hash: Sha256::new(),
-            index_bytes: if format == CaptureFormat::Indexed {
-                0
-            } else {
-                128
-            },
+            index_bytes: if format.uses_volume_index() { 0 } else { 128 },
             checkpoint_bytes: 0,
             checkpoint_ns: 0,
             checkpoint_status: None,
@@ -245,7 +259,14 @@ impl CaptureWriter {
                 "Append requires a settled, completely verified capture",
             ));
         }
-        if scan.manifest.streams != sources || scan.manifest.redaction_digest != redaction_digest {
+        let declared = &scan.manifest.streams;
+        if declared.len() != sources.len()
+            || !declared
+                .iter()
+                .zip(&sources)
+                .all(|(stored, current)| stored.matches_append(current))
+            || scan.manifest.redaction_digest != redaction_digest
+        {
             return Err(HostError::new(
                 "CONFIGURATION_CONFLICT",
                 "Capture source, configuration, mode or redaction rules differ",
@@ -317,7 +338,7 @@ impl CaptureWriter {
         let total = manifest.volumes.iter().map(|v| v.length.get()).sum();
         let start = manifest.watermarks.written.get() + 1;
         let mut index = scan.index;
-        let index_bytes = if scan.format == CaptureFormat::Indexed {
+        let index_bytes = if scan.format.uses_volume_index() {
             let bytes = index.records.len() as u64 * volume_index::ENTRY_BYTES
                 + manifest.volumes.len() as u64 * volume_index::HEADER_BYTES;
             index.records = Vec::new();
@@ -354,7 +375,7 @@ impl CaptureWriter {
             storage_stop: None,
             _guard: Some(guard),
         };
-        if writer.format == CaptureFormat::Indexed {
+        if writer.format.uses_volume_index() {
             let header = writer.format.magic().len() as u64;
             let mut volume_bytes = header;
             let mut volumes = 1;
@@ -424,17 +445,7 @@ impl CaptureWriter {
             ".capture-pending-{}",
             uuid::Uuid::new_v4()
         )))?;
-        let mut writer = match redaction_digest {
-            Some(digest) => Self::create_at_format(
-                candidate,
-                sources,
-                limits,
-                opener,
-                CaptureFormat::Redacted,
-                Some(digest),
-            )?,
-            None => Self::create_at(candidate, sources, limits, opener)?,
-        };
+        let mut writer = Self::create_new_at(candidate, sources, limits, opener, redaction_digest)?;
         writer.replacement = Some((guard, expected.clone()));
         Ok(writer)
     }
@@ -445,7 +456,7 @@ impl CaptureWriter {
         let mut file = (self.opener)(path.create_file()?)?;
         let magic = self.format.magic();
         file.write_all(magic).map_err(io_error)?;
-        if self.format == CaptureFormat::Indexed {
+        if self.format.uses_volume_index() {
             self.volume_index = Some(VolumeIndexWriter::create(directory, number)?);
             self.index_bytes += volume_index::HEADER_BYTES;
         }
@@ -525,7 +536,7 @@ impl CaptureWriter {
             .len() as u64
             + 512 * (volumes + 1);
         let data = frame_bytes + volumes * self.format.magic().len() as u64;
-        let (index_capacity, index_reserve) = if self.format == CaptureFormat::Indexed {
+        let (index_capacity, index_reserve) = if self.format.uses_volume_index() {
             let added_index =
                 records * volume_index::ENTRY_BYTES + volumes * volume_index::HEADER_BYTES;
             (
@@ -651,7 +662,7 @@ impl CaptureWriter {
             offset: offset.into(),
             length: size.into(),
         };
-        self.index_bytes += if self.format == CaptureFormat::Indexed {
+        self.index_bytes += if self.format.uses_volume_index() {
             volume_index::ENTRY_BYTES
         } else {
             serde_json::to_vec(&location).map_err(|_| corrupt())?.len() as u64 + 1
@@ -725,7 +736,7 @@ impl CaptureWriter {
         if let Some(index) = &mut self.volume_index {
             index.checkpoint(&self.index.records)?;
             self.index.records.clear();
-        } else if self.format != CaptureFormat::Indexed {
+        } else if !self.format.uses_volume_index() {
             write_json_at(&directory.child("index.json")?, &self.index)?;
         }
         let mut candidate = self.manifest.clone();

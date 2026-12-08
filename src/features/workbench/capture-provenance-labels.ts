@@ -1,0 +1,49 @@
+import type { Translate } from "../../i18n/translate";
+
+export function captureProvenanceLabels(t: Translate) {
+  return {
+    title: t("workbench.captureSource"),
+    record: t("workbench.captureProvenance.record"),
+    device: t("workbench.captureProvenance.device"),
+    host: t("workbench.captureProvenance.host"),
+    session: t("workbench.captureProvenance.session"),
+    unknown: t("workbench.captureProvenance.unknown"),
+    kind: t("workbench.captureProvenance.kind"),
+    direction: t("workbench.captureProvenance.direction"),
+    sequence: t("workbench.captureProvenance.sequence"),
+    configuration: t("workbench.captureProvenance.configuration"),
+    configurationChanged: t("workbench.captureProvenance.configurationChanged"),
+    disconnect: t("workbench.captureProvenance.disconnect"),
+    closed: t("workbench.captureProvenance.closed"),
+    lifecycle: t("workbench.captureProvenance.lifecycle"),
+    control: t("workbench.captureProvenance.control"),
+    gap: t("workbench.captureProvenance.gap"),
+    missingEvents: t("workbench.captureProvenance.missingEvents"),
+    bytes: t("workbench.captureProvenance.bytes"),
+    read: t("workbench.captureProvenance.read"),
+    write: t("workbench.captureProvenance.write"),
+    settlement: t("workbench.captureProvenance.settlement"),
+    redacted: t("workbench.captureProvenance.redacted"),
+    clock: t("workbench.captureProvenance.clock"),
+    clockId: t("workbench.captureProvenance.clockId"),
+    received: t("workbench.captureProvenance.received"),
+    sourceWall: t("workbench.captureProvenance.sourceWall"),
+    monotonic: t("workbench.captureProvenance.monotonic"),
+    precision: t("workbench.captureProvenance.precision"),
+    sync: t("workbench.captureProvenance.sync"),
+    offset: t("workbench.captureProvenance.offset"),
+    uncertainty: t("workbench.captureProvenance.uncertainty"),
+    roundTrip: t("workbench.captureProvenance.roundTrip"),
+    unread: t("workbench.captureProvenance.unread"),
+    timeSources: {
+      host_read: t("workbench.captureProvenance.hostRead"),
+      device: t("workbench.captureProvenance.deviceClock"),
+      line_capture: t("workbench.captureProvenance.lineCapture"),
+      sample_clock: t("workbench.captureProvenance.sampleClock"),
+    },
+  };
+}
+
+export type CaptureProvenanceLabels = ReturnType<
+  typeof captureProvenanceLabels
+>;

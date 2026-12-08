@@ -123,6 +123,7 @@ mod tests {
         let source = d.path().canonicalize().unwrap().join("source");
         let target = d.path().canonicalize().unwrap().join("target");
         let source_meta = CaptureSource {
+            device_id: None,
             host_id: Id::try_from("h").unwrap(),
             instance_epoch: 1.into(),
             session_id: Id::try_from("s").unwrap(),

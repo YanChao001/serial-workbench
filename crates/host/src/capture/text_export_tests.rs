@@ -47,6 +47,87 @@ fn text(rows: &[Value]) -> String {
     rows.iter().filter_map(|row| row["text"].as_str()).collect()
 }
 
+#[test]
+fn structured_export_retains_each_clock_of_a_cross_record_character_and_source_boundaries() {
+    let mut first = event("sampling", 1, 1, "rx", 0, b"\xe4");
+    let mut second = event("sampling", 1, 2, "rx", 1, b"\xb8\xad");
+    let mut device_time = event("device", 4, 9, "tx_intent", 0, b"probe\n");
+    for (entry, time_source, name, time_value) in [
+        (
+            &mut first,
+            TimeSource::HostRead,
+            "host-clock",
+            9_007_199_254_740_993,
+        ),
+        (&mut second, TimeSource::SampleClock, "sampler", 600),
+        (&mut device_time, TimeSource::Device, "controller-clock", 42),
+    ] {
+        let CaptureEntry::Event(event) = entry else {
+            unreachable!()
+        };
+        event.time.clock_id = Id::try_from(name).unwrap();
+        event.time.source_mono_ns = U64::from(time_value);
+        event.time.precision.source = time_source;
+    }
+    let mut gap = event("sampling", 1, 3, "rx", 3, b"");
+    let CaptureEntry::Event(gap_event) = &mut gap else {
+        unreachable!()
+    };
+    gap_event.payload = RawPayload::Gap(SourceGap {
+        reason: SourceGapReason::NetworkLoss,
+        known_extent: true,
+        missing_event_range: None,
+        missing_byte_range: Some(DirectionalRange {
+            direction: Direction::Rx,
+            start: 3.into(),
+            end: 7.into(),
+        }),
+        direction: Some(Direction::Rx),
+    });
+    gap_event.configuration_revision = 2.into();
+    let mut disconnect = event("sampling", 1, 4, "rx", 7, b"");
+    let CaptureEntry::Event(disconnect_event) = &mut disconnect else {
+        unreachable!()
+    };
+    disconnect_event.payload =
+        RawPayload::Lifecycle(serde_json::from_value(json!({"state": "disconnected"})).unwrap());
+    disconnect_event.configuration_revision = 2.into();
+    let sources = vec![
+        CaptureSource {
+            device_id: Some(Id::try_from("sampling-device").unwrap()),
+            ..source("sampling", 1)
+        },
+        CaptureSource {
+            device_id: Some(Id::try_from("remote-device").unwrap()),
+            ..source("device", 4)
+        },
+    ];
+    let rows = export(sources, vec![first, device_time, second, gap, disconnect]);
+    let joined = rows.iter().find(|row| row["text"] == "中").unwrap();
+    assert_eq!(joined["deviceId"], "sampling-device");
+    assert_eq!(joined["eventSeq"], "2");
+    assert_eq!(joined["configurationRevision"], "1");
+    assert_eq!(joined["eventTime"]["clockId"], "sampler");
+    assert!(joined["recorderMonoNs"].is_string());
+    let spans = joined["sourceSpans"].as_array().unwrap();
+    assert_eq!(spans.len(), 2);
+    assert_eq!(spans[0]["eventSeq"], "1");
+    assert_eq!(spans[0]["eventTime"]["precision"]["source"], "host_read");
+    assert_eq!(spans[0]["eventTime"]["sourceMonoNs"], "9007199254740993");
+    assert_eq!(spans[1]["eventSeq"], "2");
+    assert_eq!(spans[1]["eventTime"]["precision"]["source"], "sample_clock");
+    let tx = rows.iter().find(|row| row["text"] == "probe\n").unwrap();
+    assert_eq!(tx["deviceId"], "remote-device");
+    assert_eq!(tx["direction"], "tx");
+    assert_eq!(tx["eventTime"]["precision"]["source"], "device");
+    let gap = rows.iter().find(|row| row["eventSeq"] == "3").unwrap();
+    assert_eq!(gap["configurationRevision"], "2");
+    assert_eq!(gap["byteEnd"], "7");
+    assert_eq!(gap["entry"]["value"]["payload"]["reason"], "network_loss");
+    let closed = rows.iter().find(|row| row["eventSeq"] == "4").unwrap();
+    assert_eq!(closed["entry"]["value"]["payload"]["state"], "disconnected");
+}
+
 fn plain_log(entries: Vec<CaptureEntry>, options: PlainTextExportOptions) -> String {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().canonicalize().unwrap();
@@ -361,7 +442,12 @@ fn csv_preserves_jsonl_rows_and_never_replaces_an_existing_export() {
             "textJson",
             "hadReplacement",
             "sourceSpansJson",
-            "entryJson"
+            "entryJson",
+            "deviceIdJson",
+            "eventSeq",
+            "configurationRevision",
+            "eventTimeJson",
+            "recorderMonoNs",
         ]
     );
     let original = std::fs::read_to_string(&jsonl).unwrap();

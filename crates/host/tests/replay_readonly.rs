@@ -26,12 +26,12 @@ fn replay_preserves_partial_unknown_and_seek_resets_reader() {
     w.finish().unwrap();
     let mut replay = ReplayReader::open(&path, ReplayMode::Fastest).unwrap();
     let first = replay.read(10, 0).unwrap();
-    let ReplayRecord::Inline { record } = &first.records[0] else {
+    let ReplayRecord::Inline { record, .. } = &first.records[0] else {
         panic!("small record remains inline")
     };
     assert_eq!(record.entry, settlement(receipt));
     assert_eq!(first.reader_generation, U64::from(1));
-    let ReplayRecord::Inline { record } = &first.records[1] else {
+    let ReplayRecord::Inline { record, .. } = &first.records[1] else {
         panic!("small record remains inline")
     };
     assert_eq!(record.entry, settlement(partial));
@@ -115,7 +115,7 @@ fn mixed_clocks_use_the_recorded_timeline_across_append_and_recovery() {
     for source in [&path, &recovered] {
         let mut reader = ReplayReader::open(source, ReplayMode::OriginalTiming).unwrap();
         let first = reader.read(10, 9000).unwrap();
-        let [ReplayRecord::Inline { record }] = first.records.as_slice() else {
+        let [ReplayRecord::Inline { record, .. }] = first.records.as_slice() else {
             panic!("exactly one initial record");
         };
         assert_eq!(record.entry, timed_rx("h", 0, 999_000));
@@ -380,6 +380,7 @@ async fn maximum_record_replays_through_bounded_refs_without_changing_original_j
         record_ordinal,
         json_bytes,
         json_sha256,
+        ..
     } = &batch.records[0]
     else {
         panic!("maximum record requires a bounded reference")
@@ -494,6 +495,7 @@ fn timed_rx(host: &str, offset: usize, source_ns: u64) -> CaptureEntry {
 
 fn source(host: &str, instance: u64, session: &str, epoch: u64) -> CaptureSource {
     CaptureSource {
+        device_id: None,
         host_id: Id::try_from(host).unwrap(),
         instance_epoch: instance.into(),
         session_id: Id::try_from(session).unwrap(),

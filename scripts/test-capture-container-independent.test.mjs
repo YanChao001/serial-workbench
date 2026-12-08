@@ -158,7 +158,16 @@ function expectations(records) {
 function saveContainer(directory, records, expected, times, indexed = false) {
   const capture = join(directory, "capture");
   const redacted = expected.mode === "redacted";
-  const version = redacted ? "0.3" : indexed ? "0.4" : times ? "0.2" : "0.1";
+  const withDevices = expected.streams.some((stream) => stream.deviceId);
+  const version = withDevices
+    ? "0.5"
+    : redacted
+      ? "0.3"
+      : indexed
+        ? "0.4"
+        : times
+          ? "0.2"
+          : "0.1";
   mkdirSync(capture, { recursive: true });
   const locations = [],
     volumes = [];
@@ -228,7 +237,7 @@ function saveContainer(directory, records, expected, times, indexed = false) {
       captureId: "fixture-capture",
       mode: expected.mode ?? "raw",
       ...(redacted ? { redactionDigest: expected.redactionDigest } : {}),
-      streams: [{ ...source }],
+      streams: withDevices ? expected.streams : [{ ...source }],
       volumes,
       state: "complete",
       watermarks: {
@@ -604,6 +613,28 @@ test("checks 0.4 index entries against independently decoded positions", () => {
   writeFileSync(path, bytes);
   const before = sourceHashes(directory);
   assert.throws(() => readFixtureContainer(directory), /Index offset/);
+  assert.deepEqual(sourceHashes(directory), before);
+});
+
+test("checks 0.5 device identity against the pre-write oracle", () => {
+  const directory = mkdtempSync(join(tmpdir(), "swb-independent-device-"));
+  const records = inputs();
+  const times = records.map((_, position) => String(position * 25));
+  const expected = {
+    ...expectations(records),
+    streams: [{ ...source, deviceId: "original-device" }],
+    recordedMonoNs: times,
+  };
+  saveContainer(directory, records, expected, times, true);
+  assert.deepEqual(readFixtureContainer(directory).recordedMonoNs, times);
+
+  const path = join(directory, "capture", "manifest.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(manifest.formatVersion, "0.5");
+  manifest.streams[0].deviceId = "substituted-device";
+  writeFileSync(path, JSON.stringify(manifest));
+  const before = sourceHashes(directory);
+  assert.throws(() => readFixtureContainer(directory), /sources differ/i);
   assert.deepEqual(sourceHashes(directory), before);
 });
 

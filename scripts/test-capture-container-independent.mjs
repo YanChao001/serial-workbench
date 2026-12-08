@@ -11,6 +11,7 @@ const MAGIC = new Map([
   ["0.2", Buffer.from("SWBR02\n")],
   ["0.3", Buffer.from("SWBR03\n")],
   ["0.4", Buffer.from("SWBR04\n")],
+  ["0.5", Buffer.from("SWBR05\n")],
 ]);
 const MAX_RECORD = 1024 * 1024;
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -284,8 +285,13 @@ export function readFixtureContainer(fixtureDirectory) {
   const manifest = json(regular(join(capture, "manifest.json")), "manifest");
   const magic = MAGIC.get(manifest.formatVersion);
   requireThat(magic, "Future/unsupported capture format");
-  const redacted = manifest.formatVersion === "0.3";
-  const indexed = manifest.formatVersion === "0.4";
+  const withDevices = manifest.formatVersion === "0.5";
+  const redacted =
+    manifest.formatVersion === "0.3" ||
+    (withDevices && manifest.mode === "redacted");
+  const indexed =
+    manifest.formatVersion === "0.4" ||
+    (withDevices && manifest.mode === "raw");
   const timed = manifest.formatVersion !== "0.1";
   const index = indexed
     ? readVolumeIndex(capture, manifest)
@@ -335,6 +341,20 @@ export function readFixtureContainer(fixtureDirectory) {
     "Manifest sources differ from expected input oracle",
   );
   const sources = new Set(manifest.streams.map(sourceKey));
+  requireThat(
+    !withDevices ||
+      (manifest.streams.length > 0 &&
+        sources.size === manifest.streams.length &&
+        manifest.streams.every(
+          ({ deviceId }) => typeof deviceId === "string" && deviceId.length > 0,
+        ) &&
+        (!liveRedacted ||
+          manifest.streams.every(
+            ({ deviceId }, index) =>
+              deviceId === expected.streams[index].deviceId,
+          ))),
+    "Manifest devices differ from the declared sources or input oracle",
+  );
   const records = [],
     locations = [],
     recordJsonSha256 = [],

@@ -19,6 +19,7 @@ fn recording(
         rtt_ns: None,
     };
     let source = CaptureSource {
+        device_id: None,
         host_id: id("recorded-host"),
         instance_epoch: 1.into(),
         session_id: id("recorded-session"),
@@ -160,7 +161,7 @@ async fn raw_replay_search_pages_keep_connection_and_source_authority() {
     ) else {
         panic!("archive page expected");
     };
-    let [ReplayRecord::Inline { record }] = archive.records.as_slice() else {
+    let [ReplayRecord::Inline { record, .. }] = archive.records.as_slice() else {
         panic!("indexed RX record expected");
     };
     let CaptureEntry::Event(event) = &record.entry else {
@@ -540,7 +541,7 @@ async fn raw_replay_search_near_default_capture_capacity() {
     };
     assert_eq!(read.reader_generation, position.reader_generation);
     assert!(read.at_end && read.playback.unwrap().paused);
-    let [ReplayRecord::Inline { record }] = read.records.as_slice() else {
+    let [ReplayRecord::Inline { record, .. }] = read.records.as_slice() else {
         panic!("the original target record must fit the bounded reply");
     };
     assert_eq!(record.record_ordinal, hit.first_record);
