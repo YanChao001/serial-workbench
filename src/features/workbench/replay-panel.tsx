@@ -1102,7 +1102,7 @@ export function ReplayPanel({
       ) : (
         <StreamView
           key={playbackPage?.readerGeneration ?? "unread"}
-          fixedPageKey={activeArchive?.request}
+          fixedPageKey={archivePage?.request}
           replay={archiveMode}
           items={items}
           chartReveal={linked?.reveal}
