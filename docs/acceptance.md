@@ -1001,6 +1001,8 @@ Windows x64 实现候选 `0013690129ff430ede6d900214b48fa234947895` 通过 38 �
 
 记录详情复验使用 880 px 英文深色、1,240 px 英文和 420 px 中文窗口。打开详情即可选择记录。读取正文后焦点回到记录选择器，选中发送回执可读出接纳范围，切换或展开来源时弹层尺寸和收发区坐标保持一致。49 条同页其他记录的详细内容无需一起绘制。无头 Chromium 的 10 项回放测试、149 项定向单测及类型、样式检查通过。日志 `.cache/replay-record-details-20261209-0305/layout-final.log` 的 SHA-256 为 `615feff443b5a9602a701afe5abd5d7fe2b9f4148bfbddeb3a3d42c0fbc29712`，中文窄窗截图的 SHA-256 为 `57fcc41e9c7c4f844f7afb9f2358a42cd1c1dddfa36e770baeca8261eb4b4196`。
 
+同一产物通过 4 项录制尾部界面检查，覆盖录制来源、窄窗、撤权和晚结果。需真实崩溃收据的用例在本轮跳过。`.cache/replay-record-details-20261209-0305/capture-tail-final.log` 的 SHA-256 为 `d476c81845560444efd9f4f6d5b1db9a648f917cf6ba94b33f6a83411a13c4ec`。 [记录详情 PR #316](https://github.com/YanChao001/serial-workbench/pull/316)
+
 ### 原始字节日志（LOG-01）
 
 运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上，将同一资源目录下 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`，供 Cargo 编译验收用例。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。
