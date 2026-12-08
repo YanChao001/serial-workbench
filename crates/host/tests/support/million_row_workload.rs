@@ -117,6 +117,40 @@ struct BenchmarkArchive {
     preparation_ms: Option<u64>,
 }
 
+struct CaptureReadback {
+    name: &'static str,
+    path: PathBuf,
+    first_line: u64,
+    last_line: u64,
+    first_byte: u64,
+}
+
+impl CaptureReadback {
+    async fn verify(self, output: &Path) {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let status = timeout(
+            PHASE_TIMEOUT,
+            tokio::process::Command::new("node")
+                .arg(repository.join("scripts/test-million-row-readback.mjs"))
+                .arg(self.path)
+                .arg(self.first_line.to_string())
+                .arg(self.last_line.to_string())
+                .arg(output.join(format!("{}-readback.json", self.name)))
+                .arg(self.first_byte.to_string())
+                .kill_on_drop(true)
+                .status(),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("Independent readback {} timed out", self.name))
+        .unwrap_or_else(|error| panic!("Independent readback {}: {error}", self.name));
+        assert!(
+            status.success(),
+            "Independent readback {}: {status}",
+            self.name
+        );
+    }
+}
+
 async fn prepare_archive(host: &Fixture, records: u64) -> BenchmarkArchive {
     let shared = std::env::var_os("SWB_MILLION_ROWS_ARCHIVE_DIR").map(|path| {
         std::fs::create_dir_all(&path).expect("Create shared benchmark archive directory");
@@ -579,16 +613,38 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
     })
     .await;
     use futures_util::FutureExt;
-    let check = std::panic::AssertUnwindSafe(run(&host, &input, &output, records, prepared))
-        .catch_unwind()
-        .await;
+    let mut readbacks = Vec::new();
+    let mut check = std::panic::AssertUnwindSafe(run(
+        &host,
+        &input,
+        &output,
+        records,
+        prepared,
+        &mut readbacks,
+    ))
+    .catch_unwind()
+    .await;
+    // The fixture removes the capture directory on shutdown, even after a replay failure.
+    for readback in readbacks {
+        let verification = std::panic::AssertUnwindSafe(readback.verify(&output))
+            .catch_unwind()
+            .await;
+        check = check.and(verification);
+    }
     host.finish().await;
     if let Err(failure) = check {
         std::panic::resume_unwind(failure);
     }
 }
 
-async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepared: bool) {
+async fn run(
+    host: &Fixture,
+    input: &Input,
+    output: &Path,
+    records: u64,
+    prepared: bool,
+    readbacks: &mut Vec<CaptureReadback>,
+) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let assets = std::env::var_os("SWB_MILLION_ROWS_ASSETS")
         .map(PathBuf::from)
@@ -736,6 +792,13 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepare
         }
     };
     let sealed = archive.sealed;
+    readbacks.push(CaptureReadback {
+        name: "archive",
+        path: archive.path,
+        first_line: 1,
+        last_line: records,
+        first_byte: 0,
+    });
     host.auth
         .authorize(
             &host.operator,
@@ -852,6 +915,13 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepare
     resource_samples.extend(samples);
     resource_samples.push(metrics(host).await);
     let concurrent_sealed = concurrent.stop(host, last).await;
+    readbacks.push(CaptureReadback {
+        name: "concurrent",
+        path: concurrent_path,
+        first_line: records + 1,
+        last_line: last,
+        first_byte: if prepared { 0 } else { records * LINE_BYTES },
+    });
     browser.send(json!({"kind":"finish"})).await;
     browser.receive("closed", QUERY_TIMEOUT).await;
     assert!(
@@ -889,32 +959,4 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepare
         .open(output.join("host-receipt.json"))
         .unwrap();
     writeln!(file, "{}", serde_json::to_string_pretty(&evidence).unwrap()).unwrap();
-
-    for (name, capture, first, last, byte_start) in [
-        ("archive", archive.path, 1, records, 0),
-        (
-            "concurrent",
-            concurrent_path,
-            records + 1,
-            last,
-            if prepared { 0 } else { records * LINE_BYTES },
-        ),
-    ] {
-        let status = timeout(
-            PHASE_TIMEOUT,
-            tokio::process::Command::new("node")
-                .arg(repository.join("scripts/test-million-row-readback.mjs"))
-                .arg(capture)
-                .arg(first.to_string())
-                .arg(last.to_string())
-                .arg(output.join(format!("{name}-readback.json")))
-                .arg(byte_start.to_string())
-                .kill_on_drop(true)
-                .status(),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        assert!(status.success(), "Independent readback {name}: {status}");
-    }
 }
