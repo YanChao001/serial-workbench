@@ -12,7 +12,7 @@ use tokio::io::{Interest, unix::AsyncFd};
 #[tokio::test]
 #[ignore = "Requires an independent ser2net and SWB_NODE_RUNTIME_TEST_ROOT on Linux"]
 async fn ser2net_bundled_rfc2217_reaches_real_serial_endpoint() {
-    signed_transport(TransportScenario::BundledRfc2217).await;
+    signed_transport(TransportScenario::Ser2net).await;
 }
 
 struct SerialPeer {

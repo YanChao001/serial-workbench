@@ -40,8 +40,9 @@ enum TransportScenario {
     Messages,
     BundledUdp,
     BundledWebsocket,
-    #[cfg(target_os = "linux")]
     BundledRfc2217,
+    #[cfg(target_os = "linux")]
+    Ser2net,
 }
 
 const EXIT_DURING_WRITE: &str = r#"
@@ -105,6 +106,12 @@ async fn native_node_dynamic_transport_rfc2217_requires_confirmed_serial_setting
 
 #[tokio::test]
 #[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT"]
+async fn native_node_dynamic_transport_bundled_rfc2217_requires_confirmed_serial_settings() {
+    signed_transport(TransportScenario::BundledRfc2217).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT"]
 async fn native_node_dynamic_transport_keeps_message_boundaries_in_raw_and_recording() {
     signed_transport(TransportScenario::Messages).await;
 }
@@ -122,7 +129,16 @@ async fn native_node_dynamic_transport_opens_bundled_websocket_and_preserves_fra
 }
 
 async fn signed_transport(scenario: TransportScenario) {
-    let rfc2217 = scenario == TransportScenario::Rfc2217;
+    let rfc2217 = matches!(
+        scenario,
+        TransportScenario::Rfc2217 | TransportScenario::BundledRfc2217
+    );
+    let bundled_rfc2217 = (
+        "swb.builtin.rfc2217",
+        "swb.builtin.rfc2217.transport",
+        "",
+        Some(include_str!("../../resources/node-packages/rfc2217.json")),
+    );
     let (package_id, provider_id, example, bundled_descriptor) = match scenario {
         TransportScenario::BundledUdp => (
             "swb.builtin.udp",
@@ -136,13 +152,9 @@ async fn signed_transport(scenario: TransportScenario) {
             "",
             Some(include_str!("../../resources/node-packages/websocket.json")),
         ),
+        TransportScenario::BundledRfc2217 => bundled_rfc2217,
         #[cfg(target_os = "linux")]
-        TransportScenario::BundledRfc2217 => (
-            "swb.builtin.rfc2217",
-            "swb.builtin.rfc2217.transport",
-            "",
-            Some(include_str!("../../resources/node-packages/rfc2217.json")),
-        ),
+        TransportScenario::Ser2net => bundled_rfc2217,
         TransportScenario::Rfc2217 => (
             "reference.rfc2217",
             "reference.rfc2217.transport",
@@ -296,6 +308,12 @@ async fn signed_transport(scenario: TransportScenario) {
         })
         .await
         .expect("Signed transport registration");
+        let archive = runtime_status
+            .archive_sha256
+            .expect("Signed runtime archive");
+        if let Some(enabled) = &enabled {
+            assert_eq!(archive, enabled.package.archive_sha256);
+        }
         grant(&auth, &operator, &client, &host_target, &["metadata.read"]);
         // Active describes the package; the device becomes observable through discovery.
         let provider = timeout(WAIT, async {
@@ -337,12 +355,13 @@ async fn signed_transport(scenario: TransportScenario) {
         if let Some(descriptor) = bundled_descriptor {
             let descriptor: Value = serde_json::from_str(descriptor).unwrap();
             assert_eq!(
-                runtime_status.archive_sha256.as_ref().unwrap().as_str(),
+                archive.as_str(),
                 descriptor["archiveSha256"].as_str().unwrap()
             );
             match scenario {
                 TransportScenario::BundledUdp => {
                     check_bundled_udp(&client, &auth, &operator, &host_target, &device).await;
+                    return;
                 }
                 TransportScenario::BundledWebsocket => {
                     check_bundled_websocket(&client, &auth, &operator, &host_target, &device).await;
@@ -356,16 +375,17 @@ async fn signed_transport(scenario: TransportScenario) {
                         &path,
                     )
                     .await;
+                    return;
                 }
                 #[cfg(target_os = "linux")]
-                TransportScenario::BundledRfc2217 => {
+                TransportScenario::Ser2net => {
                     ser2net::check(&client, &auth, &operator, &host_target, &device).await;
+                    return;
                 }
+                TransportScenario::BundledRfc2217 => {}
                 _ => unreachable!("Expected a bundled transport"),
             }
-            return;
         }
-        let enabled = enabled.expect("The reference transport was installed");
         if scenario == TransportScenario::Messages {
             check_messages(
                 &admin,
@@ -621,7 +641,7 @@ async fn signed_transport(scenario: TransportScenario) {
             );
             eprintln!(
                 "transport owner_exit signed_archive={} status=failed directory_unloaded=true open_rejected=true fixture_reactivation_gated=true",
-                enabled.package.archive_sha256,
+                archive,
             );
             return;
         }
@@ -959,12 +979,35 @@ async fn signed_transport(scenario: TransportScenario) {
             peer = new_peer;
             eprintln!("rfc2217_live_control_unknown closed=true new_session_epoch=true");
         }
+        let revision = if let Some(enabled) = enabled {
+            enabled.revision
+        } else {
+            let QueryResult::NodePackages(packages) = query_result(success(
+                manager
+                    .request(RpcRequest::Query(query(
+                        &manager,
+                        "node.packages.list",
+                        &host_target,
+                        json!({}),
+                    )))
+                    .await
+                    .unwrap(),
+            )) else {
+                panic!("Expected the bundled package registry revision")
+            };
+            assert!(packages.packages.iter().any(|package| {
+                package.id.as_str() == package_id
+                    && package.archive_sha256 == archive
+                    && package.enabled
+            }));
+            packages.revision
+        };
         let disabled = package_change(
             &manager,
             &host_target,
             "node.packages.setEnabled",
-            json!({"id":package_id,"archiveSha256":enabled.package.archive_sha256,"enabled":false}),
-            enabled.revision,
+            json!({"id":package_id,"archiveSha256":archive,"enabled":false}),
+            revision,
         )
         .await;
         assert!(!disabled.package.enabled);
@@ -987,7 +1030,7 @@ async fn signed_transport(scenario: TransportScenario) {
             } else {
                 "server"
             },
-            enabled.package.archive_sha256,
+            archive,
             device.id,
             first.id,
             first.session_epoch,

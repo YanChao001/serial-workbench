@@ -1446,6 +1446,8 @@ pnpm test:ui e2e/browser/plugin-transport.spec.ts --workers=1
 
 工作台用例核对显式提交、失败保留输入及成功清理草稿。TCP 的参数校验和独立对端由签名 Host 用例核对。
 
+`remote-serial` 专项在选定目标分别使用独立套接字复验三个协议。TCP 运行签名产品的两种角色和参考包侦听回归。RFC 2217 直接运行随包签名提供方的波特率应答、参数拒绝、线路回执、Raw 和停用回收。WebSocket 运行签名产品的两种角色、消息边界、正常断开和隔离 CA。协议脚本还检查 TCP 半关闭和取消、Telnet 帧分段及 WebSocket 帧上限。各目标的通过记录随 `remote-serial-*.log` 保存。 [专项入口](./testing.md#rust-与生成)
+
 TCP 参考包兼容原有的端口参数。添加 `role` 选择 `client` 或 `server`，可用 `host` 指定目标地址或要侦听的本机 IP。默认 `127.0.0.1`。侦听用例先核对未授权的请求未占用端口、无对端写入的回执无接纳或未知区间，再由独立对端核对双向二进制字节、Raw 会话代次、重开和停用。运行 `node --test scripts/reference-transport.test.mjs` 复验端口占用、取消打开和读取、不会接纳第二位对端以及先交付半关闭前已收到的字节。
 
 首方 `swb.builtin.tcp` 0.1.0 与参考包共用 TCP 实现，归档摘要进入 Host 组件清单。隔离启动核对首次自动登记与同一 profile 重启。通过设备目录打开两种角色后，以独立 TCP 对端核对零字节、FF 和其他二进制字节及关闭。工作台 TCP 表单另以无头 Chromium 核对中英、明暗、宽窄、键盘、无效配置不提交、Host 拒绝保留草稿及唯一错误提示。
