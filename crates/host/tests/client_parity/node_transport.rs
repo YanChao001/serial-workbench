@@ -21,6 +21,10 @@ use tokio::{
 
 use support::node_package::{archive, with_metadata};
 
+#[cfg(target_os = "linux")]
+#[path = "ser2net.rs"]
+mod ser2net;
+
 const PACKAGE: &str = "reference.transport";
 const PROVIDER: &str = "reference.transport.tcp";
 const OWNER_EXIT_MARKER: &str = "transport-owner-exit.marker";
@@ -36,6 +40,8 @@ enum TransportScenario {
     Messages,
     BundledUdp,
     BundledWebsocket,
+    #[cfg(target_os = "linux")]
+    BundledRfc2217,
 }
 
 const EXIT_DURING_WRITE: &str = r#"
@@ -117,28 +123,36 @@ async fn native_node_dynamic_transport_opens_bundled_websocket_and_preserves_fra
 
 async fn signed_transport(scenario: TransportScenario) {
     let rfc2217 = scenario == TransportScenario::Rfc2217;
-    let bundled_udp = scenario == TransportScenario::BundledUdp;
-    let bundled_websocket = scenario == TransportScenario::BundledWebsocket;
-    let bundled = bundled_udp || bundled_websocket;
-    let (package_id, provider_id, example) = if bundled_udp {
-        ("swb.builtin.udp", "swb.builtin.udp.transport", "")
-    } else if bundled_websocket {
-        (
+    let (package_id, provider_id, example, bundled_descriptor) = match scenario {
+        TransportScenario::BundledUdp => (
+            "swb.builtin.udp",
+            "swb.builtin.udp.transport",
+            "",
+            Some(include_str!("../../resources/node-packages/udp.json")),
+        ),
+        TransportScenario::BundledWebsocket => (
             "swb.builtin.websocket",
             "swb.builtin.websocket.transport",
             "",
-        )
-    } else if rfc2217 {
-        (
+            Some(include_str!("../../resources/node-packages/websocket.json")),
+        ),
+        #[cfg(target_os = "linux")]
+        TransportScenario::BundledRfc2217 => (
+            "swb.builtin.rfc2217",
+            "swb.builtin.rfc2217.transport",
+            "",
+            Some(include_str!("../../resources/node-packages/rfc2217.json")),
+        ),
+        TransportScenario::Rfc2217 => (
             "reference.rfc2217",
             "reference.rfc2217.transport",
             "reference-rfc2217",
-        )
-    } else {
-        (PACKAGE, PROVIDER, "reference-transport")
+            None,
+        ),
+        _ => (PACKAGE, PROVIDER, "reference-transport", None),
     };
     let package_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let program = if bundled {
+    let program = if bundled_descriptor.is_some() {
         None
     } else if scenario == TransportScenario::Messages {
         Some(include_bytes!("message_provider.mjs").to_vec())
@@ -167,7 +181,7 @@ async fn signed_transport(scenario: TransportScenario) {
     .await
     .unwrap();
     let path = profile.path().to_path_buf();
-    if bundled {
+    if bundled_descriptor.is_some() {
         let provision = HostServer::bind(&path).await.unwrap();
         let config = serial_workbench_ipc::startup_config::resolve(Some(path.clone())).unwrap();
         Host::with_startup_config(provision.store(), provision.auth(), config.snapshot())
@@ -320,31 +334,34 @@ async fn signed_transport(scenario: TransportScenario) {
             id: provider.device_id.clone(),
             ..host_target.clone()
         };
-        if bundled {
-            let descriptor: Value = serde_json::from_str(if bundled_udp {
-                include_str!("../../resources/node-packages/udp.json")
-            } else {
-                include_str!("../../resources/node-packages/websocket.json")
-            })
-            .unwrap();
+        if let Some(descriptor) = bundled_descriptor {
+            let descriptor: Value = serde_json::from_str(descriptor).unwrap();
             assert_eq!(
                 runtime_status.archive_sha256.as_ref().unwrap().as_str(),
                 descriptor["archiveSha256"].as_str().unwrap()
             );
-            if bundled_udp {
-                check_bundled_udp(&client, &auth, &operator, &host_target, &device).await;
-            } else {
-                check_bundled_websocket(&client, &auth, &operator, &host_target, &device).await;
-                check_bundled_websocket_tls(
-                    &admin,
-                    &client,
-                    &auth,
-                    &operator,
-                    &host_target,
-                    &device,
-                    &path,
-                )
-                .await;
+            match scenario {
+                TransportScenario::BundledUdp => {
+                    check_bundled_udp(&client, &auth, &operator, &host_target, &device).await;
+                }
+                TransportScenario::BundledWebsocket => {
+                    check_bundled_websocket(&client, &auth, &operator, &host_target, &device).await;
+                    check_bundled_websocket_tls(
+                        &admin,
+                        &client,
+                        &auth,
+                        &operator,
+                        &host_target,
+                        &device,
+                        &path,
+                    )
+                    .await;
+                }
+                #[cfg(target_os = "linux")]
+                TransportScenario::BundledRfc2217 => {
+                    ser2net::check(&client, &auth, &operator, &host_target, &device).await;
+                }
+                _ => unreachable!("Expected a bundled transport"),
             }
             return;
         }

@@ -1147,6 +1147,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
     ["x86_64-unknown-linux-gnu", "linux-tty0tty", "ubuntu-22.04"],
     ["x86_64-pc-windows-msvc", "windows-com0com", "windows-2022"],
+    ["x86_64-unknown-linux-gnu", "linux-ser2net", "ubuntu-22.04"],
     ["x86_64-unknown-linux-gnu", "credential-sequence", "ubuntu-22.04"],
     ["x86_64-pc-windows-msvc", "credential-sequence", "windows-2022"],
     ["aarch64-apple-darwin", "credential-sequence", "macos-15"],
@@ -1174,6 +1175,8 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["all", "false", "linux-tty0tty", /needs one target/],
     ["x86_64-pc-windows-msvc", "false", "linux-tty0tty", /requires Linux x64/],
     ["all", "false", "windows-com0com", /needs one target/],
+    ["all", "false", "linux-ser2net", /needs one target/],
+    ["aarch64-apple-darwin", "false", "linux-ser2net", /requires Linux x64/],
     [
       "x86_64-unknown-linux-gnu",
       "false",

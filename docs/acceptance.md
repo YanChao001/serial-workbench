@@ -1637,7 +1637,7 @@ node --test scripts/rfc2217.test.mjs scripts/reference-transport.test.mjs script
 
 独立对端复验 DTR 请求置位但回报复位，以及 RTS 确认置位。发送 Raw 字节后再回复 DTR，检查 Host 的回执前 Raw 已推进。无权限的命令不得上网，流控暂停期间超时的待提交命令可明确结算未发送。发出后静默则观察未知终态、实际断连和新一代会话。用 `cargo test --locked -p serial-workbench-host --lib known_predecessor_upgrades_and_preserves_the_profile_decision` 复验 0.1.0 的启用、停用和卸载意图能正确迁移。
 
-第三方 RFC 2217 设备和发行继续验收。
+Linux 的 `linux-ser2net` 专项以随包签名的 RFC 2217 提供方连接独立 ser2net 进程。ser2net 直接打开内核 PTY。在本机回环先核对未经授权的请求不建立连接，随后核对 Host 与 PTY 均读到协商后的波特率。两端互发含 `00`、`FF`、CR 和 LF 的不同字节，校验发送回执与原始接收。关闭首代后检查对端套接字释放，以新波特率重开并核对代次，再结束 ser2net 检查 Host 检测到断开。物理串口服务器、跨机网络及正式发行分别取证。 [专项入口](./testing.md#rust-与生成) · [ser2net 配置](https://manpages.ubuntu.com/manpages/jammy/man5/ser2net.yaml.5.html)
 
 ### 有序会话钩子
 
