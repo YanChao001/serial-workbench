@@ -193,6 +193,27 @@ function deadlineEvent(target, event) {
   return once(target, event, { signal: AbortSignal.timeout(waitMs) });
 }
 
+async function interruptedSocketClosed(socket) {
+  // An interrupted handshake may end with TCP FIN or reset. Both must close the socket.
+  const errors = [];
+  const recordError = (error) => errors.push(error);
+  let receivedFin = false;
+  const acknowledgeFin = () => {
+    receivedFin = true;
+    socket.end();
+  };
+  socket.on("error", recordError);
+  socket.once("end", acknowledgeFin);
+  const hadError = await new Promise((resolve) =>
+    socket.once("close", resolve),
+  );
+  socket.off("error", recordError);
+  socket.off("end", acknowledgeFin);
+  assert.ok(receivedFin || hadError, "Expected the peer to terminate TCP");
+  assert.equal(hadError, errors.length > 0);
+  for (const error of errors) assert.equal(error.code, "ECONNRESET");
+}
+
 function read(connection, options = {}) {
   return connection.readMessage({
     maxBytes: websocketMessageLimit,
@@ -357,20 +378,20 @@ test(
       abort.signal,
     );
     const [, socket] = await upgrade;
+    const released = interruptedSocketClosed(socket);
+    const cancelled = assert.rejects(starting, { name: "AbortError" });
     socket.resume();
-    const released = deadlineEvent(socket, "end");
     abort.abort();
-    await assert.rejects(starting, { name: "AbortError" });
-    await released;
-    socket.destroy();
+    await Promise.all([cancelled, released]);
 
     const port = await reservePort();
     const listener = await open({ role: "server", port });
     const idle = createConnection({ host, port });
+    t.after(() => idle.destroy());
     await deadlineEvent(idle, "connect");
-    const closed = deadlineEvent(idle, "close");
-    await listener.close();
-    await closed;
+    const closed = interruptedSocketClosed(idle);
+    idle.resume();
+    await Promise.all([listener.close(), closed]);
     assert.equal(await read(listener), null);
   },
 );
