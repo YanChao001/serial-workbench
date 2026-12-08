@@ -2674,7 +2674,7 @@ Host 分块交接运行 `cargo test --locked -p serial-workbench-host --lib --te
 
 运行 `cargo test --locked -p serial-workbench-host --test shared_documents --test shared_documents_host -- --test-threads=1` 核对真实 IPC、独立修订、冲突、回执和重新导出。运行 `pnpm test:ui e2e/browser/workspace-configuration.spec.ts e2e/browser/workspace-workflow.spec.ts --workers=1` 核对宽窄窗和工作区真实入口。正式候选在原生窗口确认文件对话框、回焦和重启后的读回，再用启用或停用的签名包及系统凭据服务复验依赖状态和重新绑定。配置包只验证线路参数的保存和恢复，实际线路行为使用连接及线路参数专项验收。
 
-2026-12-09 在 Windows x64 的主线 `084a7857` 上通过 36 项 Rust 与 1 项配置包 Chromium 专项验收。Rust 用例覆盖独立 IPC、工作区与命令库双修订冲突、文件预览权限、依赖状态与再次导出。浏览器在 420 px 导出并选择快捷命令，在 1,240 px 预览与应用另一工作区的配置包。窗口边界、重新选择输入、保存后的回焦和显式确认均通过。真实原生文件对话框、系统凭据实际绑定、适用平台与正式发行继续验收。
+2026-12-09 在 Windows x64 的主线 `084a7857` 上通过 36 项 Rust 与 1 项配置包 Chromium 专项验收。Rust 用例覆盖独立 IPC、工作区与命令库双修订冲突、文件预览权限、依赖状态与再次导出。浏览器在 420 px 导出并选择快捷命令，在 1,240 px 预览与应用另一工作区的配置包。窗口边界、重新选择输入、保存后的回焦和显式确认均通过。真实原生文件对话框、系统凭据实际绑定、适用平台与正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/324)
 
 本机证据位于 `.cache/conn-06-configuration-20261209-0455/`。`host-baseline.log` 的 SHA-256 为 `71a0225af5b16a227d47adbb01987adba60361d819f4f680d64ee5d4bb8d6443`，`browser-baseline.log` 为 `750153c0035c6a7edf6d6ee11f4d010403ded62b3a3d69f9e05e26c3f8422334`。
 

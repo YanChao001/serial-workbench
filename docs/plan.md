@@ -44,6 +44,8 @@
 
 `CONN-05` 的会话标签按当前会话显示连接角标，发送与关闭沿用各自会话代次。Windows 的真实 Host IPC 使用两路受控串口验证独立配置与关闭，工作台验证独立发送和宽窄窗状态。双实物串口、多个客户端的配置仲裁和发行按专项继续验收。 [多端口验收](./acceptance.md#多端口并行conn-05) · [交付 PR #323](https://github.com/YanChao001/serial-workbench/pull/323)
 
+`CONN-06` 已在 Windows 主线复验窄窗导出、宽窗导入预览与显式应用、窗口边界和回焦。真实 Host IPC 覆盖工作区与命令库双修订冲突、依赖状态和再次导出。原生文件对话框、系统凭据实际绑定、适用平台与发行按专项继续验收。 [会话配置包验收](./acceptance.md#会话配置包conn-06) · [验收记录 PR #324](https://github.com/YanChao001/serial-workbench/pull/324)
+
 ### 自动重连
 
 `CONN-07` 补齐工作区重连配置、显式打开时的已保存绑定登记、连接栏停止和设备重绑入口。原生串口与 PTY 沿用 Host 的身份定位和关闭流程。Windows 的真实 Host IPC 通过受控串口目录确认显式打开和策略登记，组件与浏览器验证状态、停止和重绑路径。物理断线、跨平台、LAN 恢复和发行按专项继续验收。 [自动重连验收](./acceptance.md#自动重连conn-07) · [交付 PR #322](https://github.com/YanChao001/serial-workbench/pull/322)
