@@ -947,6 +947,8 @@ Windows x64 候选 `e3a424cd` 在 COM5 短接回环（115200 8N1，无流控）�
 
 运行 `cargo test --locked -p serial-workbench --lib file_resource_commands::tests::capture_name` 校验文件名和实际日期边界。运行 `cargo test --locked -p serial-workbench-host --test capture_integrity --test capture_storage_limits`，用短阈值分别触发时间和大小分卷。独立校验卷及索引，逐条比对记录序号、原始字节范围与回放正文。样例使用 UTC 午夜前后的接收时间并模拟系统时钟回拨，核对换卷继续按单调录制时间。用同名路径重复新建并核对原件指纹。 [录制容器格式](./contracts/capture-container-v0.md)
 
+Windows x64 候选 `94785ceeabde28ce3b8aa0e0f82adcca29212d86` 通过桌面命名测试 4 项、Host 录制完整性与容量测试 36 项，以及工作台入口和桥接测试 33 项。Host 另有 1 项规模测试按默认配置跳过。两个 Rust 日志的 SHA-256 依次为 `e4e0e8a6a102a655a655cceb3a4bb94b94d7f71d0468293f5941894bf6edb5c7` 和 `f33998fc48948be6b3d35b3c47a04d238534f2b091ae54170299e985754a5d2f`。各平台真实保存对话框、物理串口长跑及发行按适用范围续验。 [交付 PR #290](https://github.com/YanChao001/serial-workbench/pull/290)
+
 ### 原始字节日志（LOG-01）
 
 运行 `pnpm build:web`，准备当前平台已校验的固定 Node 资源目录，设为 `SWB_NODE_RUNTIME_TEST_ROOT`。在 macOS 上，将同一资源目录下 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`，供 Cargo 编译验收用例。设置 `SWB_TEST_MAPPED_CAPTURE_OUTPUT` 指向新的证据目录，再运行以下用例。
