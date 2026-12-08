@@ -24,7 +24,9 @@
 
 2026-12-09 在 Windows x64 比对两只同型号 CH340。Windows 分别识别为 COM4 和 COM5，制造商为 `wch.cn`，驱动为 `wch.cn 4.0.2026.2`。真实 Host 的配对浏览器读取到两条不同设备 ID，名称、制造商和驱动逐字段匹配 CIM。基线已返回友好名称，设备库缺少该行且身份入口为原始 JSON。候选在 420 px 和 1,240 px 窗口显示正确的设备摘要与字段式身份详情，切换和展开期间工具窗保持 448 px 高，Esc 返回触发按钮。两轮打开串口请求均为零。
 
-本机证据位于 `.cache/conn-01-port-metadata-20261208-192654Z/`。Windows 独立字段快照 `windows-ports.json` 的 SHA-256 为 `d5fcb95678d08d4c8aab7e7c75c440cbe14e759623305ca2deb0a4e6f8e898c6`。候选 420 px 和 1,240 px 收据的 SHA-256 分别为 `b4154750c83cb1b02a9bdbeb6e73e83728b98f05e6f04d9ed6519ac21024b5ab` 和 `80ec5c7f27e9000ff954ef68e1eeb8d78fb7bbf31b75be35723686f39285216d`。Windows 原生枚举测试通过。实机两只适配器均提供了驱动版本，缺失字段用组件与浏览器夹具复验。Linux、macOS 的实际设备字段及正式发行待验。
+本机证据位于 `.cache/conn-01-port-metadata-20261208-192654Z/`。Windows 独立字段快照 `windows-ports.json` 的 SHA-256 为 `d5fcb95678d08d4c8aab7e7c75c440cbe14e759623305ca2deb0a4e6f8e898c6`。候选 420 px 和 1,240 px 收据的 SHA-256 分别为 `b4154750c83cb1b02a9bdbeb6e73e83728b98f05e6f04d9ed6519ac21024b5ab` 和 `80ec5c7f27e9000ff954ef68e1eeb8d78fb7bbf31b75be35723686f39285216d`。
+
+Windows 原生枚举测试、39 项 Chromium 用例和 78 项组件用例通过。`browser-complete.log` 的 SHA-256 为 `1068afc6b998d0826d59e676ac1f86d974140a4e6c030911fba566fcc525d58c`，`unit-complete.log` 为 `2b85d53671510bc87e98992763352415bbe4b4006767342c56e499109d558fe2`。实机两只适配器均提供了驱动版本，缺失字段用组件与浏览器夹具复验。Linux、macOS 的实际设备字段及正式发行待验。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/318)
 
 ## 原生桌面
 
