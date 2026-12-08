@@ -1914,6 +1914,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 排查授权续检长尾时设置 `SWB_MILLION_ROWS_TRACE_REPLAY=1`。测试日志以请求 ID 关联 `Replay Host` 的查询处理耗时与 `Replay wire` 的浏览器往返耗时、授权结果和连接关闭。耗时使用各自的单调时钟。同机诊断还可用系统时间区分浏览器发送观测到 Host 处理器开始，以及处理器完成到浏览器接收观测。两段包含处理器之外的排队、传输和调度。对齐前核对系统时间差与各自单调耗时是否一致，保留观测顺序偏差。以相同档案分别运行常速和降速。成功时在滚动阶段结束时输出最近的浏览器记录，滚动失败时在关闭页面时输出。诊断只记录计时和协议状态，产品授权流程沿用原实现。
 
+设置 `SWB_MILLION_ROWS_RENDER_TRACE=1` 在滚动阶段保存 `replay-render-trace.json.gz`，包含 Chromium 的布局调用栈和主线程 CPU 采样。以 `swb-replay-scroll-start` 和 `swb-replay-scroll-end` 对齐同一渲染线程。断言失败时仍尝试保存追踪。正式帧时对照关闭此项。
+
 比较 Host 候选时，在预生成模式下为各轮指定相同的 `SWB_MILLION_ROWS_ARCHIVE_DIR` 和不同的收据目录。首次运行在该目录创建录制及生成摘要，之后用同一份录制注册只读回放。每轮重新打开核验归档、运行浏览器和 Raw 搜索、封存并行录制及独立读回。改变记录数时另选测试归档目录。
 
 设置 `SWB_MILLION_ROWS_PREPARE_ARCHIVE=1` 可单独复验百万条归档回放、搜索、滚动与并行实录。先用原生写入器封存 0.5 归档，再经实际 Host 登记并配对 Chromium。并行录制从独立的实时设备会话接收后续编号，字节偏移从零开始。两份录制都执行独立读回。收据用 `archiveMode` 标记数据来源，预生成耗时记入 `archivePreparationMs`。实时采集、留存和连续建档用默认流程验证。`SWB_MILLION_ROWS_ASSETS` 可指向同一候选已构建的界面资源目录。
@@ -1985,6 +1987,12 @@ Windows x64 候选 `ceb9fa04` 用同一份 4,096 条固定归档复验失败后�
 浏览器探针 `8126cf90` 在应用消息派发前记录同一 WebSocket 事件与同期长帧。常速通过。四倍降速的两次超期匹配中，Host 写入到应用消息监听器耗时 1,550 和 1,245 ms，监听器到 Playwright 观测各为 7 ms。记录期捕获 80 个动画回调，最大间隔 749.9 ms。`1f726743` 增加脚本位置后再次发现超期续检。最慢 `MessagePort.onmessage` 映射到工作台打包的 React 调度器，用时 637.3 ms，其中强制样式或布局 340.6 ms。以上两轮均与另一进程的百万条实录重叠，用于定位浏览器主线程负载。来源摘要位于 `.cache/replay-renderer-source-20261209-012046/cpu-4/replay-renderer-summary.json`，SHA-256 为 `cbefa858bc865af229d8b53b60196849109e7eb66db99301914ac357458ee4db`。
 
 固定页候选 `1f87d99f` 跳过未启用虚拟窗口时的重复位置更新，并减少 Home／End 后的实时跟随处理。65 项视图与回放测试、独立 Web 构建及同档案常速预跑通过。四倍降速仍在滚动时丢失可见条目，两次 Host 写入至应用监听器耗时 1,637 和 1,584 ms，最大动画回调间隔 883.3 ms，与上一轮基线相同。已在 `31a6f2d7` 撤回候选并保留证据。候选降速摘要在 `.cache/replay-fixed-scroll-candidate-20261209-012224/cpu-4/replay-renderer-summary.json`，SHA-256 为 `80e4ea91f1d41668369edf3d80c236c5c92a5331130a4862f173b09aa17c7a46`。
+
+布局追踪在 `bed73f07` 的四倍降速基线上把 26.1 ms 样式更新与 55.6 ms 布局指向 `StreamView` 实时跟随的同一次 `clientHeight` 读取。修复 `66472f59` 在授权续检隐藏正文时保留原固定页模式，回归用例确认隐藏期间没有任何挂载记录行、未切换跟随，续检成功后复用原页。65 项定向测试、独立构建和常速联合预跑通过。降速候选未再出现该调用栈，仍未通过可见性断言。基线与候选的调用栈摘要分别位于 `.cache/replay-layout-stack-20261209-012728/cpu-4/layout-call-summary.json` 和 `.cache/replay-fixed-scope-20261209-012848/cpu-4/layout-call-summary.json`，SHA-256 分别为 `ca8f8980ecc8c428311fc4bc2c11d743b78b903f5d9e83be24a9d686cb7101e6` 和 `1100704ce8db8df4cf34d466b86604adfe1cab4f55591ae6516ed086a26d4aeb`。
+
+同一基线追踪中，Host WebSocket 帧内递归 JSON 校验占约 529 ms 叶节点采样。用 64 条合成记录的约 19 KB 对象做隔离校验对照，27 项输入保持相同接受结果。每轮 600 次，首轮原 schema 为 237–367 ms，按类型分派原型为 149–157 ms。再次交叉对照中，原 schema 为 203–209 ms，按类型分派为 92–103 ms，只停止收集后续错误为 183–189 ms。该样本反映递归校验自身开销，端到端继续用生成产物和真实回放核对。收据在 `.cache/replay-layout-stack-20261209-012728/json-validation-prototype.json`。
+
+共用的 Chromium 追踪读取入口也通过实时图表预跑，四通道从各 32,768 点追加至 65,536 点，验证了同一批真实 Host 字节与封存录制。浏览器收据包含 14 个布局样本和 128 个字形整形样本，位于 `.cache/shared-chart-trace-20261209-013219/browser-receipt.json`，SHA-256 为 `4b05907ca6ab3b257538b7c5c90fb1622e4cfe726ef3777191fa1313ec65ce1b`。
 
 ### 发送历史（IO-06）
 
