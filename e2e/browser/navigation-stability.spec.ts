@@ -2,6 +2,29 @@ import { seedBrowserSettings } from "./browser-settings.fixture";
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
 
+test("the workbench displays startup status before its application script loads", async ({
+  page,
+}) => {
+  let releaseScript: (() => void) | undefined;
+  const scriptAllowed = new Promise<void>((resolve) => {
+    releaseScript = resolve;
+  });
+  await page.route("**/assets/index-*.js", async (route) => {
+    await scriptAllowed;
+    await route.continue();
+  });
+  const status = page.getByRole("status").filter({ hasText: "Starting…" });
+  try {
+    await page.goto("./", { waitUntil: "commit" });
+    await expect(status).toBeVisible();
+    await expect(page.getByTestId("serial-workbench-shell")).toHaveCount(0);
+  } finally {
+    releaseScript?.();
+  }
+  await expect(page.getByTestId("serial-workbench-shell")).toBeVisible();
+  await expect(status).toHaveCount(0);
+});
+
 test("reselecting settings preserves its controls and keyboard navigation keeps focus", async ({
   page,
 }) => {

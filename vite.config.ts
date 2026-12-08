@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { linkedPackagesDevConfig } from "./scripts/vite-linked-packages.ts";
+import {
+  shouldIgnoreDevWatchPath,
+  linkedPackagesDevConfig,
+} from "./scripts/vite-linked-packages.ts";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -105,16 +108,8 @@ export default defineConfig(({ mode, command, isPreview }) => {
           }
         : undefined,
       watch: {
-        // 生成目录不参与 HMR；Windows 上目录监听可能阻止归档时的原子重命名。
-        ignored: [
-          "**/src-tauri/**",
-          "**/artifacts/**",
-          "**/dist/**",
-          "**/dist-web/**",
-          "**/coverage/**",
-          "**/.cache/**",
-          "**/.pnpm-store/**",
-        ],
+        // 用仓库内路径过滤，允许位于其他工作区 .cache 下的源码热更新。
+        ignored: (file) => shouldIgnoreDevWatchPath(import.meta.dirname, file),
       },
     },
   };
