@@ -27285,6 +27285,181 @@
       "targetKinds": ["host"]
     },
     {
+      "actionId": "device.virtualPairList",
+      "cancellation": "none",
+      "eventTypes": ["activity.changed"],
+      "executionLocation": "resource_host",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "title": "EmptyParams",
+        "type": "object"
+      },
+      "kind": "query",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "definitions": {
+          "Id": {
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+            "type": "string"
+          },
+          "VirtualSerialPair": {
+            "additionalProperties": false,
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "endpoints": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "pairId": {
+                "$ref": "#/definitions/Id"
+              }
+            },
+            "required": ["pairId", "endpoints", "active"],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "canCreatePty": {
+            "type": "boolean"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/definitions/VirtualSerialPair"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["canCreatePty", "pairs"],
+        "title": "VirtualSerialPairs",
+        "type": "object"
+      },
+      "permissions": ["auth.manage"],
+      "revealTarget": {
+        "pageId": "workbench",
+        "panelId": "devices"
+      },
+      "stateScopes": ["host.activity"],
+      "targetKinds": ["host"]
+    },
+    {
+      "actionId": "device.virtualPairCreate",
+      "cancellation": "none",
+      "eventTypes": ["operations.changed"],
+      "executionLocation": "resource_host",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "title": "EmptyParams",
+        "type": "object"
+      },
+      "kind": "action",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "definitions": {
+          "Id": {
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+            "type": "string"
+          }
+        },
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "pairId": {
+            "$ref": "#/definitions/Id"
+          }
+        },
+        "required": ["pairId", "endpoints", "active"],
+        "title": "VirtualSerialPair",
+        "type": "object"
+      },
+      "permissions": ["auth.manage"],
+      "revealTarget": {
+        "pageId": "workbench",
+        "panelId": "devices"
+      },
+      "stateScopes": ["host.operations"],
+      "targetKinds": ["host"]
+    },
+    {
+      "actionId": "device.virtualPairRelease",
+      "cancellation": "none",
+      "eventTypes": ["operations.changed"],
+      "executionLocation": "resource_host",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "definitions": {
+          "Id": {
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+            "type": "string"
+          }
+        },
+        "properties": {
+          "pairId": {
+            "$ref": "#/definitions/Id"
+          }
+        },
+        "required": ["pairId"],
+        "title": "VirtualSerialPairRelease",
+        "type": "object"
+      },
+      "kind": "action",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "definitions": {
+          "Id": {
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+            "type": "string"
+          }
+        },
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "pairId": {
+            "$ref": "#/definitions/Id"
+          }
+        },
+        "required": ["pairId", "endpoints", "active"],
+        "title": "VirtualSerialPair",
+        "type": "object"
+      },
+      "permissions": ["auth.manage"],
+      "revealTarget": {
+        "pageId": "workbench",
+        "panelId": "devices"
+      },
+      "stateScopes": ["host.operations"],
+      "targetKinds": ["host"]
+    },
+    {
       "actionId": "recent.list",
       "cancellation": "none",
       "eventTypes": ["activity.changed"],
@@ -30195,6 +30370,20 @@
                   },
                   "value": {
                     "$ref": "#/definitions/OpenResult"
+                  }
+                },
+                "required": ["kind", "value"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "virtual_serial_pair",
+                    "type": "string"
+                  },
+                  "value": {
+                    "$ref": "#/definitions/VirtualSerialPair"
                   }
                 },
                 "required": ["kind", "value"],
@@ -34222,6 +34411,27 @@
               "sourceContinuous",
               "unsettledOperations"
             ],
+            "type": "object"
+          },
+          "VirtualSerialPair": {
+            "additionalProperties": false,
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "endpoints": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "pairId": {
+                "$ref": "#/definitions/Id"
+              }
+            },
+            "required": ["pairId", "endpoints", "active"],
             "type": "object"
           },
           "WaitBoundaryReceipt": {
@@ -39684,6 +39894,20 @@
                 "additionalProperties": false,
                 "properties": {
                   "kind": {
+                    "const": "virtual_serial_pair",
+                    "type": "string"
+                  },
+                  "value": {
+                    "$ref": "#/definitions/VirtualSerialPair"
+                  }
+                },
+                "required": ["kind", "value"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
                     "const": "tool_handoff",
                     "type": "string"
                   },
@@ -43702,6 +43926,27 @@
               "sourceContinuous",
               "unsettledOperations"
             ],
+            "type": "object"
+          },
+          "VirtualSerialPair": {
+            "additionalProperties": false,
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "endpoints": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "pairId": {
+                "$ref": "#/definitions/Id"
+              }
+            },
+            "required": ["pairId", "endpoints", "active"],
             "type": "object"
           },
           "WaitBoundaryReceipt": {

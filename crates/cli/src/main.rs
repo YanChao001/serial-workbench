@@ -101,6 +101,65 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
     };
     let reply = match arguments.command {
         Command::Lan(params) => client.request(RpcRequest::LanAccess(params)).await?,
+        Command::VirtualPairList => {
+            send(
+                &client,
+                RpcRequest::Query(query(
+                    &client,
+                    id(BuiltinAction::VirtualSerialPairList.action_id()),
+                    host_target(&client),
+                    args::object(EmptyParams {})?,
+                )),
+            )
+            .await?
+        }
+        Command::VirtualPairStatus(operation_id) => {
+            let reply = get_operation(&client, operation_id).await?;
+            match &reply {
+                RpcReply::Success { result, .. }
+                    if matches!(result.as_ref(), RpcResult::Operation(value)
+                    if matches!(BuiltinAction::find(value.operation.action_id.as_str()), Ok(BuiltinAction::VirtualSerialPairCreate | BuiltinAction::VirtualSerialPairRelease))) =>
+                    {}
+                RpcReply::Failure { error, .. } => return Err(error.clone()),
+                _ => {
+                    return Err(HostError::new(
+                        "INVALID_ARGUMENT",
+                        "Operation is not a virtual serial pair change",
+                    ));
+                }
+            }
+            reply
+        }
+        Command::VirtualPairChange {
+            release,
+            context,
+            request_id,
+        } => {
+            let (action, params) = if let Some(pair_id) = release {
+                (
+                    BuiltinAction::VirtualSerialPairRelease,
+                    args::object(VirtualSerialPairRelease { pair_id })?,
+                )
+            } else {
+                (
+                    BuiltinAction::VirtualSerialPairCreate,
+                    args::object(EmptyParams {})?,
+                )
+            };
+            let mut request = call(
+                &client,
+                id(action.action_id()),
+                host_target(&client),
+                params,
+                InvokeOptions::new(request_id),
+            );
+            if let Some(context) = context {
+                validate_context(&client, &context, false)?;
+                request.request_context = context.request_context;
+            }
+            let reply = client.request(RpcRequest::Invoke(request)).await?;
+            wait_for_short_action(&client, action, reply).await?
+        }
         Command::OpenOcdAdapters(params) => {
             send(
                 &client,
@@ -156,7 +215,7 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
                 InvokeOptions::new(new_request_id()),
             );
             let reply = client.request(RpcRequest::Invoke(request)).await?;
-            wait_for_file_registration(&client, reply).await?
+            wait_for_short_action(&client, BuiltinAction::FileRegister, reply).await?
         }
         Command::FirmwareFlash {
             action,
@@ -354,13 +413,14 @@ fn check_operation_action(expected: Option<BuiltinAction>, reply: &RpcReply) -> 
     }
 }
 
-async fn wait_for_file_registration(
+async fn wait_for_short_action(
     client: &HostClient,
+    action: BuiltinAction,
     mut reply: RpcReply,
 ) -> HostResult<RpcReply> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
-        check_operation_action(Some(BuiltinAction::FileRegister), &reply)?;
+        check_operation_action(Some(action), &reply)?;
         let RpcReply::Success { ref result, .. } = reply else {
             unreachable!()
         };

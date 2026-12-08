@@ -384,6 +384,9 @@ import type {
   UsbDfuTargetsResult,
   VerificationReport,
   VerifiedNodePackageSource,
+  VirtualSerialPair,
+  VirtualSerialPairRelease,
+  VirtualSerialPairs,
   WaitBoundaryParams,
   WaitBoundaryReceipt,
   WireFrame,
@@ -1425,6 +1428,15 @@ export declare function validateVerificationReport(
 export declare function validateVerifiedNodePackageSource(
   value: unknown,
 ): value is VerifiedNodePackageSource;
+export declare function validateVirtualSerialPair(
+  value: unknown,
+): value is VirtualSerialPair;
+export declare function validateVirtualSerialPairRelease(
+  value: unknown,
+): value is VirtualSerialPairRelease;
+export declare function validateVirtualSerialPairs(
+  value: unknown,
+): value is VirtualSerialPairs;
 export declare function validateWaitBoundaryParams(
   value: unknown,
 ): value is WaitBoundaryParams;

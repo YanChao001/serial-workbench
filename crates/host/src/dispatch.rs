@@ -601,15 +601,17 @@ impl Host {
             if spec.kind != kind || !spec.target_kinds.contains(&query.target.kind) {
                 return Err(invalid());
             }
-            if matches!(
-                action,
-                BuiltinAction::FileRegister
-                    | BuiltinAction::NodeSourceApproveKey
-                    | BuiltinAction::NodeSourceRevokeKey
-                    | BuiltinAction::NodePackageConfirmExecutionTrust
-                    | BuiltinAction::NodePackageRevokeExecutionTrust
-                    | BuiltinAction::ToolHandoff
-            ) && !actor.is_user_control()
+            if (action.is_virtual_pair_api()
+                || matches!(
+                    action,
+                    BuiltinAction::FileRegister
+                        | BuiltinAction::NodeSourceApproveKey
+                        | BuiltinAction::NodeSourceRevokeKey
+                        | BuiltinAction::NodePackageConfirmExecutionTrust
+                        | BuiltinAction::NodePackageRevokeExecutionTrust
+                        | BuiltinAction::ToolHandoff
+                ))
+                && !actor.is_user_control()
             {
                 return Err(HostError::new(
                     "PERMISSION_DENIED",
@@ -1414,6 +1416,18 @@ impl Host {
             BuiltinAction::DeviceRefresh => {
                 let _: EmptyParams = decode(&query.params)?;
                 self.inner.devices.refresh().await.map(QueryResult::Devices)
+            }
+            BuiltinAction::VirtualSerialPairList => {
+                let runtime = self.inner.device_runtime.clone();
+                blocking(move || match runtime {
+                    Some(runtime) => runtime.virtual_pairs(),
+                    None => Ok(VirtualSerialPairs {
+                        can_create_pty: false,
+                        pairs: Vec::new(),
+                    }),
+                })
+                .await
+                .map(QueryResult::VirtualSerialPairs)
             }
             BuiltinAction::RecentList => {
                 let _: EmptyParams = decode(&query.params)?;
@@ -2656,6 +2670,7 @@ impl Host {
         let documents = self.inner.documents.clone();
         let files = self.inner.files.clone();
         let devices = self.inner.devices.clone();
+        let device_runtime = self.inner.device_runtime.clone();
         let operation_id = accepted.operation.operation_id.clone();
         let result = blocking(move || {
             let check = (|| {
@@ -2750,6 +2765,24 @@ impl Host {
                 return store.settle(&operation_id, outcome);
             }
             let result = (|| match action {
+                BuiltinAction::VirtualSerialPairCreate
+                | BuiltinAction::VirtualSerialPairRelease => {
+                    let runtime = device_runtime.ok_or_else(|| {
+                        HostError::new(
+                            "UNSUPPORTED_CAPABILITY",
+                            "Virtual serial pairs are unavailable",
+                        )
+                    })?;
+                    let pair = if action == BuiltinAction::VirtualSerialPairCreate {
+                        runtime.create_pty_pair()?
+                    } else {
+                        let params: VirtualSerialPairRelease = decode(&accepted.call.params)?;
+                        runtime.release_pty_pair(&params.pair_id)?
+                    };
+                    let result = ActionResult::VirtualSerialPair(pair);
+                    store.record_result_evidence(&operation_id, &result)?;
+                    Ok(result)
+                }
                 BuiltinAction::FileRegister => {
                     let reference =
                         files.register(decode(&accepted.call.params)?, &accepted.actor)?;

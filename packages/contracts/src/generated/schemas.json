@@ -3700,6 +3700,27 @@
           ],
           "type": "object"
         },
+        "VirtualSerialPair": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "endpoints": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pairId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["pairId", "endpoints", "active"],
+          "type": "object"
+        },
         "WaitBoundaryReceipt": {
           "additionalProperties": false,
           "properties": {
@@ -4118,6 +4139,20 @@
             },
             "value": {
               "$ref": "#/definitions/OpenResult"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "virtual_serial_pair",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/VirtualSerialPair"
             }
           },
           "required": ["kind", "value"],
@@ -21282,6 +21317,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "virtual_serial_pair",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPair"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "tool_handoff",
                   "type": "string"
                 },
@@ -28066,6 +28115,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "virtual_serial_pairs",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPairs"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "session",
                   "type": "string"
                 },
@@ -31312,6 +31375,43 @@
             }
           },
           "required": ["source", "keyId", "publicKeySha256"],
+          "type": "object"
+        },
+        "VirtualSerialPair": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "endpoints": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pairId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["pairId", "endpoints", "active"],
+          "type": "object"
+        },
+        "VirtualSerialPairs": {
+          "additionalProperties": false,
+          "properties": {
+            "canCreatePty": {
+              "type": "boolean"
+            },
+            "pairs": {
+              "items": {
+                "$ref": "#/definitions/VirtualSerialPair"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["canCreatePty", "pairs"],
           "type": "object"
         },
         "WaitBoundaryReceipt": {
@@ -40591,6 +40691,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "virtual_serial_pair",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPair"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "tool_handoff",
                   "type": "string"
                 },
@@ -44513,6 +44627,27 @@
           ],
           "type": "object"
         },
+        "VirtualSerialPair": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "endpoints": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pairId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["pairId", "endpoints", "active"],
+          "type": "object"
+        },
         "WaitBoundaryReceipt": {
           "additionalProperties": false,
           "properties": {
@@ -47032,6 +47167,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/OpenResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "virtual_serial_pair",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPair"
                 }
               },
               "required": ["kind", "value"],
@@ -51061,6 +51210,27 @@
           ],
           "type": "object"
         },
+        "VirtualSerialPair": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "endpoints": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pairId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["pairId", "endpoints", "active"],
+          "type": "object"
+        },
         "WaitBoundaryReceipt": {
           "additionalProperties": false,
           "properties": {
@@ -52524,6 +52694,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/OpenResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "virtual_serial_pair",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPair"
                 }
               },
               "required": ["kind", "value"],
@@ -59872,6 +60056,43 @@
           "required": ["source", "keyId", "publicKeySha256"],
           "type": "object"
         },
+        "VirtualSerialPair": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "endpoints": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pairId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["pairId", "endpoints", "active"],
+          "type": "object"
+        },
+        "VirtualSerialPairs": {
+          "additionalProperties": false,
+          "properties": {
+            "canCreatePty": {
+              "type": "boolean"
+            },
+            "pairs": {
+              "items": {
+                "$ref": "#/definitions/VirtualSerialPair"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["canCreatePty", "pairs"],
+          "type": "object"
+        },
         "WaitBoundaryReceipt": {
           "additionalProperties": false,
           "properties": {
@@ -60961,6 +61182,20 @@
             },
             "value": {
               "$ref": "#/definitions/DeviceList"
+            }
+          },
+          "required": ["kind", "value"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "virtual_serial_pairs",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/definitions/VirtualSerialPairs"
             }
           },
           "required": ["kind", "value"],
@@ -67161,6 +67396,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "virtual_serial_pair",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPair"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "tool_handoff",
                   "type": "string"
                 },
@@ -73227,6 +73476,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "virtual_serial_pairs",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPairs"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "session",
                   "type": "string"
                 },
@@ -75884,6 +76147,43 @@
             }
           },
           "required": ["source", "keyId", "publicKeySha256"],
+          "type": "object"
+        },
+        "VirtualSerialPair": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "endpoints": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pairId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["pairId", "endpoints", "active"],
+          "type": "object"
+        },
+        "VirtualSerialPairs": {
+          "additionalProperties": false,
+          "properties": {
+            "canCreatePty": {
+              "type": "boolean"
+            },
+            "pairs": {
+              "items": {
+                "$ref": "#/definitions/VirtualSerialPair"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["canCreatePty", "pairs"],
           "type": "object"
         },
         "WaitBoundaryReceipt": {
@@ -78758,6 +79058,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "virtual_serial_pair",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPair"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "tool_handoff",
                   "type": "string"
                 },
@@ -84824,6 +85138,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "virtual_serial_pairs",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPairs"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "session",
                   "type": "string"
                 },
@@ -87426,6 +87754,43 @@
             }
           },
           "required": ["source", "keyId", "publicKeySha256"],
+          "type": "object"
+        },
+        "VirtualSerialPair": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "endpoints": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pairId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["pairId", "endpoints", "active"],
+          "type": "object"
+        },
+        "VirtualSerialPairs": {
+          "additionalProperties": false,
+          "properties": {
+            "canCreatePty": {
+              "type": "boolean"
+            },
+            "pairs": {
+              "items": {
+                "$ref": "#/definitions/VirtualSerialPair"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["canCreatePty", "pairs"],
           "type": "object"
         },
         "WaitBoundaryReceipt": {
@@ -95848,6 +96213,98 @@
       "title": "VerifiedNodePackageSource",
       "type": "object"
     },
+    "VirtualSerialPair": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "endpoints": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "pairId": {
+          "$ref": "#/definitions/Id"
+        }
+      },
+      "required": ["pairId", "endpoints", "active"],
+      "title": "VirtualSerialPair",
+      "type": "object"
+    },
+    "VirtualSerialPairRelease": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "pairId": {
+          "$ref": "#/definitions/Id"
+        }
+      },
+      "required": ["pairId"],
+      "title": "VirtualSerialPairRelease",
+      "type": "object"
+    },
+    "VirtualSerialPairs": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "VirtualSerialPair": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "endpoints": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pairId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["pairId", "endpoints", "active"],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "canCreatePty": {
+          "type": "boolean"
+        },
+        "pairs": {
+          "items": {
+            "$ref": "#/definitions/VirtualSerialPair"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["canCreatePty", "pairs"],
+      "title": "VirtualSerialPairs",
+      "type": "object"
+    },
     "WaitBoundaryParams": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
@@ -96200,6 +96657,20 @@
                 },
                 "value": {
                   "$ref": "#/definitions/OpenResult"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "virtual_serial_pair",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPair"
                 }
               },
               "required": ["kind", "value"],
@@ -103322,6 +103793,20 @@
               "additionalProperties": false,
               "properties": {
                 "kind": {
+                  "const": "virtual_serial_pairs",
+                  "type": "string"
+                },
+                "value": {
+                  "$ref": "#/definitions/VirtualSerialPairs"
+                }
+              },
+              "required": ["kind", "value"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
                   "const": "session",
                   "type": "string"
                 },
@@ -106568,6 +107053,43 @@
             }
           },
           "required": ["source", "keyId", "publicKeySha256"],
+          "type": "object"
+        },
+        "VirtualSerialPair": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "boolean"
+            },
+            "endpoints": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pairId": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": ["pairId", "endpoints", "active"],
+          "type": "object"
+        },
+        "VirtualSerialPairs": {
+          "additionalProperties": false,
+          "properties": {
+            "canCreatePty": {
+              "type": "boolean"
+            },
+            "pairs": {
+              "items": {
+                "$ref": "#/definitions/VirtualSerialPair"
+              },
+              "type": "array"
+            }
+          },
+          "required": ["canCreatePty", "pairs"],
           "type": "object"
         },
         "WaitBoundaryReceipt": {

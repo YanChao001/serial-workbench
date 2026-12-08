@@ -194,6 +194,9 @@ pub enum BuiltinAction {
     ReplayControl,
     ReplayClose,
     DeviceRefresh,
+    VirtualSerialPairList,
+    VirtualSerialPairCreate,
+    VirtualSerialPairRelease,
     RecentList,
     DeviceRebind,
     FavoritesSave,
@@ -268,7 +271,7 @@ pub enum BuiltinAction {
     HostShutdown,
 }
 impl BuiltinAction {
-    pub const ALL: [Self; 141] = [
+    pub const ALL: [Self; 144] = [
         Self::ActionCheck,
         Self::WorkspaceImportPreview,
         Self::WorkspaceConfigurationInspect,
@@ -338,6 +341,9 @@ impl BuiltinAction {
         Self::ReplayControl,
         Self::ReplayClose,
         Self::DeviceRefresh,
+        Self::VirtualSerialPairList,
+        Self::VirtualSerialPairCreate,
+        Self::VirtualSerialPairRelease,
         Self::RecentList,
         Self::DeviceRebind,
         Self::FavoritesSave,
@@ -453,6 +459,9 @@ impl BuiltinAction {
             Self::ReplayControl => "replay.control",
             Self::ReplayClose => "replay.close",
             Self::DeviceRefresh => "device.refresh",
+            Self::VirtualSerialPairList => "device.virtualPairList",
+            Self::VirtualSerialPairCreate => "device.virtualPairCreate",
+            Self::VirtualSerialPairRelease => "device.virtualPairRelease",
             Self::RecentList => "recent.list",
             Self::DeviceRebind => "device.rebind",
             Self::FavoritesSave => "favorites.save",
@@ -542,6 +551,14 @@ impl BuiltinAction {
             .ok_or_else(|| {
                 HostError::new("UNSUPPORTED_CAPABILITY", "Action handler is not registered")
             })
+    }
+    pub fn is_virtual_pair_api(self) -> bool {
+        matches!(
+            self,
+            Self::VirtualSerialPairList
+                | Self::VirtualSerialPairCreate
+                | Self::VirtualSerialPairRelease
+        )
     }
     pub fn is_device_action(self) -> bool {
         matches!(
@@ -659,31 +676,34 @@ impl BuiltinAction {
                     | Self::FileRegister
                     | Self::UsbDfuFlash
                     | Self::OpenOcdFlash
+                    | Self::VirtualSerialPairCreate
+                    | Self::VirtualSerialPairRelease
             );
-        let auth = matches!(
-            self,
-            Self::Authorize
-                | Self::AuthorizeDeviceIdentity
-                | Self::Revoke
-                | Self::HostShutdown
-                | Self::FileRegister
-                | Self::ToolHandoff
-                | Self::SerialToolRecipes
-                | Self::OpenOcdProfiles
-                | Self::OpenOcdAdapters
-                | Self::OpenOcdTarget
-                | Self::OpenOcdFlash
-                | Self::UsbDfuTargets
-                | Self::UsbDfuProfiles
-                | Self::UsbDfuWritableTargets
-                | Self::UsbDfuFlash
-                | Self::NodeMarketSearch
-                | Self::NodeMarketInstall
-                | Self::NodeSourceApproveKey
-                | Self::NodePackageConfirmExecutionTrust
-                | Self::NodePackageRevokeExecutionTrust
-                | Self::NodeSourceRevokeKey
-        );
+        let auth = self.is_virtual_pair_api()
+            || matches!(
+                self,
+                Self::Authorize
+                    | Self::AuthorizeDeviceIdentity
+                    | Self::Revoke
+                    | Self::HostShutdown
+                    | Self::FileRegister
+                    | Self::ToolHandoff
+                    | Self::SerialToolRecipes
+                    | Self::OpenOcdProfiles
+                    | Self::OpenOcdAdapters
+                    | Self::OpenOcdTarget
+                    | Self::OpenOcdFlash
+                    | Self::UsbDfuTargets
+                    | Self::UsbDfuProfiles
+                    | Self::UsbDfuWritableTargets
+                    | Self::UsbDfuFlash
+                    | Self::NodeMarketSearch
+                    | Self::NodeMarketInstall
+                    | Self::NodeSourceApproveKey
+                    | Self::NodePackageConfirmExecutionTrust
+                    | Self::NodePackageRevokeExecutionTrust
+                    | Self::NodeSourceRevokeKey
+            );
         let kinds: &[&str] = match self {
             Self::ActionCheck => &[
                 "host",
@@ -779,6 +799,9 @@ impl BuiltinAction {
         let panel = match self {
             Self::DeviceList
             | Self::DeviceRefresh
+            | Self::VirtualSerialPairList
+            | Self::VirtualSerialPairCreate
+            | Self::VirtualSerialPairRelease
             | Self::RecentList
             | Self::DeviceRebind
             | Self::FavoritesSave => Some("devices"),
@@ -1164,6 +1187,16 @@ impl BuiltinAction {
             Self::DeviceRefresh => {
                 ActionSpec::of_with_dialect::<EmptyParams, DeviceList>(meta, dialect)
             }
+            Self::VirtualSerialPairList => {
+                ActionSpec::of_with_dialect::<EmptyParams, VirtualSerialPairs>(meta, dialect)
+            }
+            Self::VirtualSerialPairCreate => {
+                ActionSpec::of_with_dialect::<EmptyParams, VirtualSerialPair>(meta, dialect)
+            }
+            Self::VirtualSerialPairRelease => ActionSpec::of_with_dialect::<
+                VirtualSerialPairRelease,
+                VirtualSerialPair,
+            >(meta, dialect),
             Self::RecentList => {
                 ActionSpec::of_with_dialect::<EmptyParams, RecentList>(meta, dialect)
             }

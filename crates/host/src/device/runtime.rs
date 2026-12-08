@@ -33,6 +33,19 @@ pub trait DeviceProvider: Send + Sync + 'static {
             "The selected provider does not support external serial ownership",
         ))
     }
+    fn virtual_pairs(&self) -> HostResult<VirtualSerialPairs> {
+        Ok(VirtualSerialPairs {
+            can_create_pty: false,
+            pairs: vec![],
+        })
+    }
+    fn create_pty_pair(&self) -> HostResult<VirtualSerialPair> {
+        Err(pty_unavailable())
+    }
+    fn release_pty_pair(&self, _: &Id) -> HostResult<VirtualSerialPair> {
+        Err(pty_unavailable())
+    }
+    fn stop_pty_pairs(&self) {}
 }
 impl DeviceProvider for SerialProvider {
     fn enumerate(&self) -> HostResult<Vec<DeviceDescriptor>> {
@@ -50,6 +63,18 @@ impl DeviceProvider for SerialProvider {
     }
     fn reserve_tool_handoff(&self, device: &DeviceDescriptor) -> HostResult<SerialHandoff> {
         SerialProvider::reserve_tool_handoff(self, device)
+    }
+    fn virtual_pairs(&self) -> HostResult<VirtualSerialPairs> {
+        SerialProvider::virtual_pairs(self)
+    }
+    fn create_pty_pair(&self) -> HostResult<VirtualSerialPair> {
+        SerialProvider::create_pty_pair(self)
+    }
+    fn release_pty_pair(&self, id: &Id) -> HostResult<VirtualSerialPair> {
+        SerialProvider::release_pty_pair(self, id)
+    }
+    fn stop_pty_pairs(&self) {
+        SerialProvider::stop_pty_pairs(self);
     }
 }
 struct EmptyProvider;
@@ -357,6 +382,28 @@ impl DeviceRuntime {
             .insert(device.device_id.clone(), (device.clone(), 1));
         Ok(())
     }
+
+    pub(crate) fn virtual_pairs(&self) -> HostResult<VirtualSerialPairs> {
+        self.inner.provider.virtual_pairs()
+    }
+
+    pub(crate) fn create_pty_pair(&self) -> HostResult<VirtualSerialPair> {
+        if self.inner.stopping.load(Ordering::SeqCst) {
+            return Err(stopped());
+        }
+        let result = self.inner.provider.create_pty_pair()?;
+        let _ = self.request.try_send(());
+        Ok(result)
+    }
+
+    pub(crate) fn release_pty_pair(&self, id: &Id) -> HostResult<VirtualSerialPair> {
+        if self.inner.stopping.load(Ordering::SeqCst) {
+            return Err(stopped());
+        }
+        let result = self.inner.provider.release_pty_pair(id);
+        let _ = self.request.try_send(());
+        result
+    }
     pub fn unpin(&self, device_id: &Id) {
         if let Ok(mut state) = self.inner.state.lock()
             && let Some((_, owners)) = state.anchors.get_mut(device_id)
@@ -375,6 +422,7 @@ impl DeviceRuntime {
         self.inner.stopping.store(true, Ordering::SeqCst);
         self.inner.changed.send_modify(|_| {});
         let _ = self.request.try_send(());
+        self.inner.provider.stop_pty_pairs();
     }
 }
 impl Drop for DeviceRuntime {
@@ -388,6 +436,13 @@ impl Drop for DeviceRuntime {
         }
     }
 }
+fn pty_unavailable() -> HostError {
+    HostError::new(
+        "UNSUPPORTED_CAPABILITY",
+        "This Host does not manage Unix virtual serial pairs",
+    )
+}
+
 fn virtual_device(host: &Id) -> DeviceDescriptor {
     DeviceDescriptor {
         device_id: id("virtual:echo"),

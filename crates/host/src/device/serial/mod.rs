@@ -3,6 +3,8 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(unix)]
+mod pty_pair;
 #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
 #[path = "../tool_handoff_sim_provider.rs"]
 pub(crate) mod tool_handoff_sim_provider;
@@ -23,10 +25,22 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(unix)]
+use std::collections::BTreeMap;
+
+#[cfg(unix)]
+#[derive(Default)]
+struct PtyPairs {
+    entries: BTreeMap<Id, pty_pair::PtyPair>,
+    stopping: bool,
+}
+
 #[derive(Clone)]
 pub struct SerialProvider {
     host_id: Id,
     claims: SerialClaims,
+    #[cfg(unix)]
+    pty_pairs: Arc<Mutex<PtyPairs>>,
     #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
     simulated_open: Option<tool_handoff_sim_provider::SimulatedOpen>,
 }
@@ -35,6 +49,8 @@ impl SerialProvider {
         Self {
             host_id,
             claims: Arc::new(Mutex::new(HashMap::new())),
+            #[cfg(unix)]
+            pty_pairs: Arc::default(),
             #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
             simulated_open: None,
         }
@@ -45,12 +61,146 @@ impl SerialProvider {
             windows::enumerate(&self.host_id)
         }
         #[cfg(target_os = "linux")]
-        {
-            linux::enumerate(&self.host_id)
-        }
+        let found = linux::enumerate(&self.host_id);
         #[cfg(target_os = "macos")]
+        let found = macos::enumerate(&self.host_id);
+        #[cfg(unix)]
         {
-            macos::enumerate(&self.host_id)
+            let mut devices = found?;
+            let pairs = self
+                .pty_pairs
+                .lock()
+                .map_err(|_| reservation_unavailable())?;
+            for (id, pair) in pairs.entries.iter().filter(|(_, pair)| pair.is_running()) {
+                for (side, path) in pair.paths().iter().enumerate() {
+                    devices.push(DeviceDescriptor {
+                        device_id: crate::device::sessions::new_id(),
+                        host_id: self.host_id.clone(),
+                        system_name: path.clone(),
+                        description: None,
+                        manufacturer: None,
+                        driver: Some("PTY".into()),
+                        fingerprint: DeviceFingerprint {
+                            transport: DeviceTransportKind::Pty,
+                            vid: None,
+                            pid: None,
+                            serial_number: None,
+                            topology_path: Some(pty_pair::topology(id, side)),
+                            evidence: IdentityEvidence::Topology,
+                        },
+                        capabilities: pty_capabilities(),
+                    });
+                }
+            }
+            Ok(devices)
+        }
+    }
+
+    pub(crate) fn virtual_pairs(&self) -> HostResult<VirtualSerialPairs> {
+        #[cfg(unix)]
+        let pairs = self
+            .pty_pairs
+            .lock()
+            .map_err(|_| reservation_unavailable())?
+            .entries
+            .iter()
+            .map(|(id, pair)| VirtualSerialPair {
+                pair_id: id.clone(),
+                endpoints: pair.paths().clone(),
+                active: pair.is_running(),
+            })
+            .collect();
+        #[cfg(windows)]
+        let pairs = Vec::new();
+        Ok(VirtualSerialPairs {
+            can_create_pty: cfg!(unix),
+            pairs,
+        })
+    }
+
+    pub(crate) fn create_pty_pair(&self) -> HostResult<VirtualSerialPair> {
+        #[cfg(unix)]
+        {
+            let mut pairs = self
+                .pty_pairs
+                .lock()
+                .map_err(|_| reservation_unavailable())?;
+            if pairs.stopping {
+                return Err(HostError::new(
+                    "HOST_CLOSING",
+                    "Host is stopping virtual serial pairs",
+                ));
+            }
+            if pairs.entries.len() >= 8 {
+                return Err(HostError::new(
+                    "LIMIT_EXCEEDED",
+                    "Virtual serial pair capacity exhausted",
+                ));
+            }
+            let pair = pty_pair::PtyPair::start()?;
+            let id = crate::device::sessions::new_id();
+            let result = VirtualSerialPair {
+                pair_id: id.clone(),
+                endpoints: pair.paths().clone(),
+                active: true,
+            };
+            pairs.entries.insert(id, pair);
+            Ok(result)
+        }
+        #[cfg(windows)]
+        Err(HostError::new(
+            "UNSUPPORTED_CAPABILITY",
+            "This Host cannot create Unix virtual serial pairs",
+        ))
+    }
+
+    pub(crate) fn release_pty_pair(&self, id: &Id) -> HostResult<VirtualSerialPair> {
+        #[cfg(unix)]
+        {
+            let mut pairs = self
+                .pty_pairs
+                .lock()
+                .map_err(|_| reservation_unavailable())?;
+            let pair = pairs.entries.get(id).ok_or_else(|| {
+                HostError::new("NOT_FOUND", "Virtual serial pair is no longer registered")
+            })?;
+            let claims = self.claims.lock().map_err(|_| reservation_unavailable())?;
+            if pair.paths().iter().any(|path| {
+                let locator = SerialAddress::Locator(path.clone());
+                claims.values().flatten().any(|item| item == &locator)
+            }) {
+                return Err(device_busy());
+            }
+            let mut pair = pairs
+                .entries
+                .remove(id)
+                .expect("pair is held under the registry lock");
+            drop(claims);
+            drop(pairs);
+            pair.stop()?;
+            Ok(VirtualSerialPair {
+                pair_id: id.clone(),
+                endpoints: pair.paths().clone(),
+                active: false,
+            })
+        }
+        #[cfg(windows)]
+        {
+            let _ = id;
+            Err(HostError::new(
+                "UNSUPPORTED_CAPABILITY",
+                "This Host cannot release Unix virtual serial pairs",
+            ))
+        }
+    }
+
+    pub(crate) fn stop_pty_pairs(&self) {
+        #[cfg(unix)]
+        if let Ok(mut pairs) = self.pty_pairs.lock() {
+            pairs.stopping = true;
+            let owned = std::mem::take(&mut pairs.entries);
+            drop(pairs);
+            drop(owned);
         }
     }
     /// 调用方只能传入目录已经按 binding/身份解析的 descriptor。
@@ -92,6 +242,8 @@ impl SerialProvider {
         let claim = self.claim_native(&device, handoff)?;
         let isolated = claim.isolated.clone();
         let config = configuration.clone();
+        #[cfg(unix)]
+        let pty_pairs = self.pty_pairs.clone();
         start_native(
             move || {
                 #[cfg(windows)]
@@ -100,6 +252,35 @@ impl SerialProvider {
                 }
                 #[cfg(unix)]
                 {
+                    let _pair_guard = if pty_pair::is_managed(&device) {
+                        let pairs = pty_pairs.lock().map_err(|_| reservation_unavailable())?;
+                        let hold = pairs
+                            .entries
+                            .iter()
+                            .find_map(|(id, pair)| {
+                                let side = pair
+                                    .paths()
+                                    .iter()
+                                    .position(|path| path == &device.system_name)?;
+                                if device.fingerprint.topology_path.as_deref()
+                                    == Some(pty_pair::topology(id, side).as_str())
+                                {
+                                    pair.hold()
+                                } else {
+                                    None
+                                }
+                            })
+                            .ok_or_else(|| {
+                                HostError::new(
+                                    "DEVICE_NOT_FOUND",
+                                    "Virtual serial pair instance has ended",
+                                )
+                            })?;
+                        // 即使转发线程此刻退出，也不能在原生打开期间复用该系统路径。
+                        Some((pairs, hold))
+                    } else {
+                        None
+                    };
                     unix::open(&device, &config, claim)
                 }
             },
@@ -151,6 +332,13 @@ impl SerialProvider {
 
     /// 在旧句柄仍归本提供器时先占位，避免关停与启动工具之间出现可抢占窗口。
     pub fn reserve_tool_handoff(&self, device: &DeviceDescriptor) -> HostResult<SerialHandoff> {
+        #[cfg(unix)]
+        if pty_pair::is_managed(device) {
+            return Err(HostError::new(
+                "DEVICE_UNSUPPORTED",
+                "Virtual serial pairs do not support tool handoff",
+            ));
+        }
         let keys = self.device_keys(device)?;
         let mut claims = self.claims.lock().map_err(|_| reservation_unavailable())?;
         let native_owner = SerialOwner::Native(device.device_id.clone());
@@ -1622,6 +1810,16 @@ fn unsupported(message: &str) -> BackendError {
 fn unknown() -> BackendError {
     HostError::new("CONTROL_UNKNOWN", "Native serial resources remain isolated").into()
 }
+#[cfg(unix)]
+fn pty_capabilities() -> TransportCapabilities {
+    TransportCapabilities {
+        dtr: false,
+        rts: false,
+        finite_break: false,
+        ..serial_capabilities()
+    }
+}
+
 fn serial_capabilities() -> TransportCapabilities {
     TransportCapabilities {
         semantics: TransportSemantics::Stream,

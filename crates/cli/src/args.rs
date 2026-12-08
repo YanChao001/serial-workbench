@@ -18,6 +18,11 @@ Commands:
   fixture run --fixture <file>
   context --out <file>
   query <actionId> --target-json <file> --params-json <file>
+  virtual-pair list
+  virtual-pair create [--request-id <uuid> --request-context-json <file>]
+  virtual-pair release <pairId> [--request-id <uuid> --request-context-json <file>]
+  virtual-pair status <operationId>
+  virtual-pair context --out <new-file>
   dfu targets --params-json <file>
   openocd adapters --params-json <file>
   openocd target --params-json <file>
@@ -52,7 +57,7 @@ Commands:
   host stop [--request-id <uuid>]
 
 All results are JSON. Fixture commands use local files and do not accept a profile or LAN route. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
-Authorize, revoke, DFU, OpenOCD and market commands, LAN management, and host stop use local user-control credentials.
+Authorize, revoke, virtual-pair, DFU, OpenOCD and market commands, LAN management, and host stop use local user-control credentials.
 LAN configuration files accept the Core LanAccessParams JSON.
 For a paired Host, add --lan-peer <hostId> and --lan-address <ip:port> to ordinary commands.
 Host stop waits for the attached Host instance to end; another instance may start.
@@ -74,6 +79,13 @@ pub struct Args {
 }
 pub enum Command {
     Catalog,
+    VirtualPairList,
+    VirtualPairStatus(Id),
+    VirtualPairChange {
+        release: Option<Id>,
+        request_id: RequestId,
+        context: Option<Box<AttachResult>>,
+    },
     MarketSearch(NodeMarketSearchParams),
     OpenOcdAdapters(OpenOcdAdaptersParams),
     OpenOcdTarget(OpenOcdTargetParams),
@@ -293,6 +305,35 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
         ["catalog"] => {
             allowed(&options, &[])?;
             Command::Catalog
+        }
+        ["virtual-pair", "list"] => {
+            allowed(&options, &[])?;
+            Command::VirtualPairList
+        }
+        ["virtual-pair", "context"] => {
+            allowed(&options, &["--out"])?;
+            Command::Context {
+                out: options
+                    .remove("--out")
+                    .ok_or_else(|| invalid("Missing --out"))?
+                    .into(),
+                user_control: true,
+            }
+        }
+        pattern @ (["virtual-pair", "create"] | ["virtual-pair", "release", _]) => {
+            allowed(&options, &["--request-id", "--request-context-json"])?;
+            Command::VirtualPairChange {
+                release: match pattern {
+                    [_, "release", pair_id] => Some(Id::try_from(*pair_id)?),
+                    _ => None,
+                },
+                context: optional_context(&mut options)?,
+                request_id: request_id(&mut options)?,
+            }
+        }
+        ["virtual-pair", "status", operation_id] => {
+            allowed(&options, &[])?;
+            Command::VirtualPairStatus(Id::try_from(*operation_id)?)
         }
         ["openocd", "adapters"] => {
             allowed(&options, &["--params-json"])?;
@@ -529,6 +570,9 @@ impl Command {
             self,
             Command::UserControl { .. }
                 | Command::Lan(_)
+                | Command::VirtualPairList
+                | Command::VirtualPairStatus(_)
+                | Command::VirtualPairChange { .. }
                 | Command::HostStop { .. }
                 | Command::Context {
                     user_control: true,
@@ -635,6 +679,30 @@ fn invalid(message: impl Into<String>) -> HostError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn virtual_pair_commands_require_explicit_local_control() {
+        let parse_args = |args: &[&str]| parse(args.iter().map(OsString::from));
+        let parsed = parse_args(&["virtual-pair", "release", "example-pair"])
+            .unwrap()
+            .unwrap();
+        assert!(parsed.command.requires_user_control());
+        assert!(
+            matches!(parsed.command, Command::VirtualPairChange { release: Some(id), .. } if id.as_str() == "example-pair")
+        );
+        assert!(parse_args(&["virtual-pair", "release"]).is_err());
+        assert!(
+            parse_args(&[
+                "virtual-pair",
+                "list",
+                "--lan-peer",
+                "peer",
+                "--lan-address",
+                "127.0.0.1:9000"
+            ])
+            .is_err()
+        );
+    }
+
     #[test]
     fn dfu_register_parses_a_firmware_path_and_rejects_lan_routes() {
         let parse_args = |args: &[&str]| parse(args.iter().map(OsString::from));

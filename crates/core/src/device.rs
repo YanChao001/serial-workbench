@@ -106,6 +106,27 @@ pub struct DeviceList {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VirtualSerialPair {
+    pub pair_id: Id,
+    pub endpoints: [String; 2],
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VirtualSerialPairs {
+    pub can_create_pty: bool,
+    pub pairs: Vec<VirtualSerialPair>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VirtualSerialPairRelease {
+    pub pair_id: Id,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OpenOcdAdaptersParams {
     pub package_id: crate::NodePackageId,
     pub expected_install_revision: U64,

@@ -30,6 +30,7 @@ pub(super) fn last_error() -> BackendError {
 struct PortResource {
     fd: Option<OwnedFd>,
     claim: super::SerialClaim,
+    clear_exclusive: bool,
     closed: Arc<PortClosed>,
 }
 #[derive(Debug, Default)]
@@ -42,10 +43,11 @@ impl BackendCleanup for PortClosed {
     }
 }
 impl PortResource {
-    fn new(fd: OwnedFd, claim: super::SerialClaim) -> Self {
+    fn new(fd: OwnedFd, claim: super::SerialClaim, clear_exclusive: bool) -> Self {
         Self {
             fd: Some(fd),
             claim,
+            clear_exclusive,
             closed: Arc::new(PortClosed::default()),
         }
     }
@@ -61,6 +63,14 @@ impl Drop for PortResource {
         let Some(fd) = self.fd.take() else {
             return;
         };
+        // 双端 PTY 的从端由资源 owner 保持存活，关闭某次会话时需去掉独占标志。
+        let unlock = if self.clear_exclusive
+            && unsafe { libc::ioctl(fd.as_raw_fd(), libc::TIOCNXCL as _) } < 0
+        {
+            Err(*last_error().error)
+        } else {
+            Ok(())
+        };
         // close 失败也不重试 fd；编号可能已经被系统重用。
         let result = if unsafe { libc::close(fd.into_raw_fd()) } < 0 {
             let error = last_error();
@@ -69,7 +79,7 @@ impl Drop for PortResource {
                 .store(true, std::sync::atomic::Ordering::SeqCst);
             Err(*error.error)
         } else {
-            self.claim.confirm_release()
+            self.claim.confirm_release().and(unlock)
         };
         if let Ok(mut closed) = self.closed.result.lock() {
             *closed = Some(result);
@@ -79,6 +89,7 @@ impl Drop for PortResource {
 struct UnixPort {
     port: Option<Arc<PortResource>>,
     configuration: SerialConfiguration,
+    managed_pty: bool,
 }
 pub(super) fn open(
     device: &DeviceDescriptor,
@@ -109,9 +120,11 @@ pub(super) fn open(
     if unsafe { libc::ioctl(fd, libc::TIOCEXCL as _) } < 0 {
         return Err(last_error());
     }
+    let managed_pty = super::pty_pair::is_managed(device);
     let mut port = UnixPort {
-        port: Some(Arc::new(PortResource::new(owned, claim))),
+        port: Some(Arc::new(PortResource::new(owned, claim, managed_pty))),
         configuration: config.clone(),
+        managed_pty,
     };
     let application = super::NativePort::configure(&mut port, config)?;
     super::require_applied(&application)?;
@@ -163,7 +176,11 @@ fn ready(fd: i32, event: i16, wait: Duration) -> BackendResult<bool> {
 }
 impl super::NativePort for UnixPort {
     fn capabilities(&self) -> TransportCapabilities {
-        super::serial_capabilities()
+        if self.managed_pty {
+            super::pty_capabilities()
+        } else {
+            super::serial_capabilities()
+        }
     }
     fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock> {
         let fd = self.fd()?;
@@ -487,11 +504,13 @@ mod tests {
                 isolated: Arc::new(std::sync::atomic::AtomicBool::new(true)),
                 released: false,
             },
+            false,
         ));
         (
             UnixPort {
                 port: Some(resource),
                 configuration: SerialConfiguration::default(),
+                managed_pty: false,
             },
             claims,
         )
