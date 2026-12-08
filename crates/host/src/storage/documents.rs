@@ -205,14 +205,28 @@ impl Database {
         transaction.execute("INSERT INTO documents(id,revision,value_json) VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,value_json=excluded.value_json", params![id.as_str(), revision.to_string(), json]).map_err(|_| unavailable())?;
         Ok(revision)
     }
-    pub fn register_workspace(&self, id: &Id, workspace_id: &Id) -> HostResult<()> {
-        // 仅登记已经成功读取的持久文档，不让探测未知标识产生空工作区。
-        self.connection.execute("INSERT INTO workspace_directory(workspace_id,document_id) SELECT ?1,id FROM documents WHERE id=?2 ON CONFLICT(workspace_id) DO NOTHING", params![workspace_id.as_str(), id.as_str()]).map_err(|_| unavailable())?;
+    pub fn register_workspace(&self, id: &Id, workspace_id: &Id, revision: U64) -> HostResult<()> {
+        // 仅登记刚验证的修订，避免并发归档后重新暴露已删除的工作区。
+        self.connection
+            .execute(
+                "INSERT INTO workspace_directory(workspace_id,document_id)
+                 SELECT ?1,id FROM documents WHERE id=?2 AND revision=?3
+                 ON CONFLICT(workspace_id) DO NOTHING",
+                params![workspace_id.as_str(), id.as_str(), revision.to_string()],
+            )
+            .map_err(|_| unavailable())?;
         Ok(())
     }
     pub fn workspace_page(&self, after: Option<&Id>) -> HostResult<Vec<(Id, Id, U64, String)>> {
         // 用不可逆的文档键分页，翻页游标不暴露被权限过滤的工作区标识。
-        let mut statement = self.connection.prepare("SELECT w.document_id,w.workspace_id,d.revision,json_extract(d.value_json,'$.value.name') FROM workspace_directory w JOIN documents d ON d.id=w.document_id WHERE w.document_id>?1 ORDER BY w.document_id LIMIT 64").map_err(|_| unavailable())?;
+        let mut statement = self.connection
+            .prepare(
+                "SELECT w.document_id,w.workspace_id,d.revision,json_extract(d.value_json,'$.value.name')
+                 FROM workspace_directory w JOIN documents d ON d.id=w.document_id
+                 WHERE w.document_id>?1 AND json_extract(d.value_json,'$.value.archived') IS NOT 1
+                 ORDER BY w.document_id LIMIT 64",
+            )
+            .map_err(|_| unavailable())?;
         let rows = statement
             .query_map([after.map_or("", Id::as_str)], |row| {
                 Ok((
@@ -289,7 +303,8 @@ mod workspace_directory_tests {
     fn removing_a_workspace_hides_the_directory_but_retains_originals_and_blocks_late_saves() {
         let directory = tempfile::tempdir().unwrap();
         let store = Store::open(directory.path()).unwrap();
-        let service = WorkspaceService::new(store.clone(), id("removed"));
+        let workspace_id = id("removed");
+        let service = WorkspaceService::new(store.clone(), workspace_id.clone());
         let original = service
             .save(
                 0.into(),
@@ -299,6 +314,7 @@ mod workspace_directory_tests {
                 },
             )
             .unwrap();
+        let document_id = store.workspace_page(None).unwrap().pop().unwrap().0;
         let removed = service
             .save(
                 original.revision,
@@ -308,6 +324,30 @@ mod workspace_directory_tests {
                 },
             )
             .unwrap();
+        // 模拟读到归档之前的文档，在归档事务之后才进行登记。
+        store
+            .register_workspace(&document_id, &workspace_id, original.revision)
+            .unwrap();
+        let count_before_legacy_insert = store
+            .request(move |database| {
+                let count: i64 = database
+                    .connection
+                    .query_row("SELECT count(*) FROM workspace_directory", [], |row| {
+                        row.get(0)
+                    })
+                    .map_err(|_| unavailable())?;
+                // 旧版本已重插过的目录项也不能再次被列出。
+                database
+                    .connection
+                    .execute(
+                        "INSERT INTO workspace_directory(workspace_id,document_id) VALUES (?1,?2)",
+                        params![workspace_id.as_str(), document_id.as_str()],
+                    )
+                    .map_err(|_| unavailable())?;
+                Ok(count)
+            })
+            .unwrap();
+        assert_eq!(count_before_legacy_insert, 0);
         assert!(store.workspace_page(None).unwrap().is_empty());
         let retained = service.read().unwrap();
         assert_eq!(retained, removed);

@@ -346,8 +346,8 @@ fn open_existing(path: &Path, directory: bool) -> io::Result<File> {
     }
 }
 
-/// 保留各级目录句柄直至打开同卷普通日志，拒绝重解析点和硬链接。
-pub fn open_local_log(path: &Path) -> HostResult<Option<File>> {
+/// 保留各级目录句柄直至打开同卷普通文件，拒绝重解析点和硬链接。
+pub(crate) fn open_local_regular_file(path: &Path) -> HostResult<Option<File>> {
     use std::os::windows::fs::OpenOptionsExt;
     validate_path(path)?;
     if path.file_name().is_none() {
@@ -1217,7 +1217,7 @@ mod tests {
         );
         assert!(prepare_private_directory(&link).is_err());
         assert!(read_secret(&link.join("credential")).is_err());
-        assert!(open_local_log(&link.join("inherited-secret")).is_err());
+        assert!(open_local_regular_file(&link.join("inherited-secret")).is_err());
         assert!(write_atomic(&link.join("credential"), b"replacement").is_err());
         assert_eq!(read_secret(&secret).unwrap().unwrap(), b"secret");
         fs::remove_dir(&link).unwrap();

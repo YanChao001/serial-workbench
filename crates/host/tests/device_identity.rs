@@ -176,6 +176,28 @@ fn discovery_ignores_enumeration_order_and_transient_provider_ids() {
 }
 
 #[test]
+fn discovery_does_not_renumber_when_serial_evidence_is_ambiguous() {
+    use serial_workbench_host::device::DeviceDirectory;
+    let mut directory = DeviceDirectory::default();
+    let known = fingerprint(Some("unit-1"), None);
+    let prior = directory
+        .apply(Ok(vec![candidate("first", "COM1", known.clone())]))
+        .unwrap();
+    let changed = directory
+        .apply(Ok(vec![
+            candidate("renumbered", "COM9", known),
+            candidate("unknown", "COM2", fingerprint(None, None)),
+        ]))
+        .unwrap();
+    assert!(
+        changed
+            .devices
+            .iter()
+            .all(|device| device.device_id != prior.devices[0].device_id)
+    );
+}
+
+#[test]
 fn loss_of_model_evidence_requires_rebind() {
     let saved = fingerprint(Some("unit-1"), None);
     let mut found = saved.clone();

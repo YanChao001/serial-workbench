@@ -330,6 +330,61 @@ async fn cancelling_a_shared_query_waiter_preserves_the_original_request() {
 }
 
 #[tokio::test]
+async fn cancelled_last_waiter_keeps_request_id_reserved_until_reply() {
+    let mut f = Fixture::new().await;
+    let connection = f.client.clone();
+    let mut first = Box::pin(connection.request(query(FIRST_ID, "operation.get")));
+    let frame = tokio::select! {
+        _ = &mut first => panic!("First query completed before the peer replied"),
+        frame = f.received() => frame,
+    };
+    poll_fn(|cx| {
+        assert!(first.as_mut().poll(cx).is_pending());
+        assert!(connection.writer.try_lock().is_ok());
+        Poll::Ready(())
+    })
+    .await;
+    drop(first);
+
+    let RpcRequest::Query(mut changed) = query(FIRST_ID, "operation.get") else {
+        unreachable!()
+    };
+    changed.params.clear();
+    let different = RpcRequest::Query(changed);
+    assert_eq!(
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            connection.request(different.clone())
+        )
+        .await
+        .expect("a pending ID must reject conflicting reuse without writing")
+        .unwrap_err()
+        .code,
+        "REQUEST_CONFLICT"
+    );
+
+    let mut resumed = Box::pin(connection.request(query(FIRST_ID, "operation.get")));
+    poll_fn(|cx| {
+        assert!(resumed.as_mut().poll(cx).is_pending());
+        Poll::Ready(())
+    })
+    .await;
+    f.reply(&frame).await;
+    assert_success(
+        tokio::time::timeout(Duration::from_secs(2), resumed)
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+
+    let next = tokio::spawn(async move { connection.request(different).await });
+    let next_frame = f.received().await;
+    f.reply(&next_frame).await;
+    assert_success(completed(next).await);
+    f.close().await;
+}
+
+#[tokio::test]
 async fn completed_request_guard_cannot_remove_a_new_request_with_the_same_id() {
     let mut f = Fixture::new().await;
     let connection = f.client.clone();
@@ -444,8 +499,12 @@ async fn cancelled_write_owner_releases_shared_waiters_without_sending_the_query
 
 #[tokio::test]
 async fn interrupted_inflight_write_notifies_disconnect_before_the_peer_closes() {
-    let f = Fixture::new().await;
-    let RpcRequest::Query(mut request) = query(FIRST_ID, "operation.get") else {
+    let mut f = Fixture::new().await;
+    let connection = f.client.clone();
+    let waiting =
+        tokio::spawn(async move { connection.request(query(FIRST_ID, "operation.get")).await });
+    assert_eq!(f.received().await.request_id.as_str(), FIRST_ID);
+    let RpcRequest::Query(mut request) = query(SECOND_ID, "operation.get") else {
         unreachable!()
     };
     request.params.insert(
@@ -480,6 +539,15 @@ async fn interrupted_inflight_write_notifies_disconnect_before_the_peer_closes()
             .code,
         "UNAUTHENTICATED"
     );
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), waiting)
+            .await
+            .expect("interrupted write must settle pending requests before peer EOF")
+            .unwrap()
+            .unwrap_err()
+            .code,
+        "UNAUTHENTICATED"
+    );
     // 先结束仍保持打开的对端，再等待实际关闭；通知本身不归还原生资源。
     let Fixture {
         client,
@@ -489,6 +557,38 @@ async fn interrupted_inflight_write_notifies_disconnect_before_the_peer_closes()
     drop(server);
     client.close().await.unwrap();
     drop(directory);
+}
+
+#[tokio::test]
+async fn oversized_request_envelope_leaves_connection_available() {
+    let mut f = Fixture::new().await;
+    let mut request = query(FIRST_ID, "operation.get");
+    let RpcRequest::Query(query_params) = &mut request else {
+        unreachable!()
+    };
+    query_params
+        .params
+        .insert("padding".into(), JsonValue::String(String::new()));
+    let base = serial_workbench_ipc::frame::encoded_length(&request, MAX_FRAME_BYTES).unwrap();
+    let RpcRequest::Query(query_params) = &mut request else {
+        unreachable!()
+    };
+    query_params.params.insert(
+        "padding".into(),
+        JsonValue::String("x".repeat(MAX_FRAME_BYTES - base)),
+    );
+    assert_eq!(
+        f.client.request(request).await.unwrap_err().code,
+        "LIMIT_EXCEEDED"
+    );
+
+    let connection = f.client.clone();
+    let next =
+        tokio::spawn(async move { connection.request(query(FIRST_ID, "operation.get")).await });
+    let frame = f.received().await;
+    f.reply(&frame).await;
+    assert_success(completed(next).await);
+    f.close().await;
 }
 
 #[tokio::test]
@@ -618,7 +718,7 @@ fn conflict_diagnostics_only_serialize_bounded_safe_metadata() {
     let pending = PendingRequest {
         reply,
         identity: Arc::new(()),
-        fingerprint: request_fingerprint(&first_request).unwrap(),
+        fingerprint: [0; 32],
         shareable: true,
         waiters: 1,
         diagnostic: RequestDiagnostic::of(&first_request),

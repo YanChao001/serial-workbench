@@ -230,12 +230,17 @@ impl BrowserUploadSlot {
         Ok(result)
     }
 
-    fn lifetime(&self, id: &Id) -> HostResult<Option<(Instant, Option<GrantStamp>)>> {
-        let current = self.upload.lock().map_err(|_| busy())?;
-        Ok(current
-            .as_ref()
-            .filter(|upload| &upload.id == id)
-            .map(|upload| (upload.deadline, upload.grant.clone())))
+    fn active_lifetime(&self, id: &Id) -> HostResult<Option<(Instant, Option<GrantStamp>)>> {
+        let mut current = self.upload.lock().map_err(|_| busy())?;
+        let Some(upload) = current.as_ref().filter(|upload| &upload.id == id) else {
+            return Ok(None);
+        };
+        // 检查与清理共用分块续期的锁，旧计时器不能删除已经续期的交接。
+        if upload.deadline <= Instant::now() {
+            current.take();
+            return Ok(None);
+        }
+        Ok(Some((upload.deadline, upload.grant.clone())))
     }
 
     fn discard(&self, id: &Id) -> HostResult<bool> {
@@ -780,13 +785,10 @@ impl Host {
             let current = slot.clone();
             let target = target.clone();
             let id = upload_id.clone();
-            let Ok(Some((deadline, stamp))) = blocking(move || {
-                let Some((deadline, stamp)) = current.lifetime(&id)? else {
+            let checked = blocking(move || {
+                let Some((deadline, stamp)) = current.active_lifetime(&id)? else {
                     return Ok(None);
                 };
-                if deadline <= Instant::now() {
-                    return Ok(None);
-                }
                 Ok(Some((
                     deadline,
                     host.browser_file_grants(
@@ -796,9 +798,11 @@ impl Host {
                     )?,
                 )))
             })
-            .await
-            else {
-                break;
+            .await;
+            let (deadline, stamp) = match checked {
+                Ok(Some(lifetime)) => lifetime,
+                Ok(None) => return,
+                Err(_) => break,
             };
             tokio::select! {
                 biased;
@@ -1065,6 +1069,32 @@ mod tests {
             .unwrap();
         assert!(expired.is_cancelled());
         assert!(slot.discard(&replacement.upload_id).unwrap());
+        assert_eq!(budget.slots.available_permits(), MAX_UPLOADS);
+        assert_eq!(budget.bytes.available_permits(), MAX_UPLOAD_BYTES as usize);
+    }
+
+    #[test]
+    fn idle_observer_checks_the_renewed_slot_before_expiring_it() {
+        let root = directory();
+        let path = root.path().join("private");
+        let budget = BrowserFileBudget::new();
+        let slot = BrowserUploadSlot::default();
+        let (opened, finished) = slot
+            .begin(|| budget.open(&path, target(), 2.into()))
+            .unwrap();
+        let reached_deadline = Instant::now();
+        slot.change(&opened.upload_id, |upload| {
+            // 本轮分块已经开始，旧计时器在写入期间到期。
+            upload.deadline = reached_deadline;
+            upload.append(0.into(), &bytes(b"x"))
+        })
+        .unwrap();
+        let (renewed_deadline, _) = slot.active_lifetime(&opened.upload_id).unwrap().unwrap();
+        assert!(renewed_deadline > reached_deadline);
+        assert!(!finished.is_cancelled());
+        slot.upload.lock().unwrap().as_mut().unwrap().deadline = Instant::now();
+        assert!(slot.active_lifetime(&opened.upload_id).unwrap().is_none());
+        assert!(finished.is_cancelled());
         assert_eq!(budget.slots.available_permits(), MAX_UPLOADS);
         assert_eq!(budget.bytes.available_permits(), MAX_UPLOAD_BYTES as usize);
     }

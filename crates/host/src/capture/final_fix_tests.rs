@@ -1021,6 +1021,40 @@ async fn recorded_peer_checks_cancellation_at_open_submit_and_close_boundaries()
 }
 
 #[tokio::test]
+async fn cancelled_passive_replay_open_releases_the_reserved_slot() {
+    let f = Fixture::new(CaptureLimits::default()).await;
+    let (owner, live) = f.start(false).await;
+    f.tx("AQID").await;
+    f.written(&live, 3).await;
+    let (_, finished) = f.stop(&owner, &live).await;
+    let replay = crate::capture::replay::ReplayService::new(
+        f.h.host.inner.files.clone(),
+        f.h.store.identity().unwrap(),
+        f.h.clock.clone(),
+    );
+    let params = ReplayOpenParams {
+        capture_ref: fixed(&finished),
+        mode: ReplayMode::Fastest,
+    };
+    for _ in 0..16 {
+        let error = replay
+            .open_before_commit(params.clone(), &f.h.actor, &f.h.auth, || {
+                Err(HostError::new(
+                    "CANCELLED",
+                    "cancel requested before publication",
+                ))
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "CANCELLED");
+    }
+    let opened = replay.open(params, &f.h.actor, &f.h.auth).await.unwrap();
+    assert!(replay.owns(&opened.session_id));
+    replay.shutdown().unwrap();
+    f.h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn final_fix_historical_capture_operations_keep_authority_across_append() {
     let f = Fixture::new(CaptureLimits::default()).await;
     let (owner, live) = f.start(false).await;

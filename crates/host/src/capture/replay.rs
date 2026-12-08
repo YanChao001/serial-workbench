@@ -854,25 +854,47 @@ impl ReplayService {
         actor: &AuthenticatedActor,
         auth: &crate::auth::AuthService,
     ) -> HostResult<OpenResult> {
+        self.open_before_commit(params, actor, auth, || Ok(()))
+            .await
+    }
+
+    pub(crate) async fn open_before_commit(
+        &self,
+        params: ReplayOpenParams,
+        actor: &AuthenticatedActor,
+        auth: &crate::auth::AuthService,
+        check_cancelled: impl FnOnce() -> HostResult<()> + Send + 'static,
+    ) -> HostResult<OpenResult> {
         let slot = self.reserve()?;
         let service = self.clone();
         let actor = actor.clone();
         let auth = auth.clone();
         super::blocking(move || {
-            let lan_reader = auth
-                .snapshot(&actor)?
+            let authorization = auth.snapshot(&actor)?;
+            let stamp = authorization.capture_grants();
+            let lan_reader = authorization
                 .is_lan_peer()
                 .then(|| (actor.id().clone(), actor.client_id().clone()));
             let (source, reader) =
                 service.read_source(&params.capture_ref, &actor, params.mode, None)?;
-            service.publish_session(
-                source,
-                &actor,
-                reader.capture_id.clone(),
-                reader.configuration.clone(),
-                ReplayContent::Passive(reader, lan_reader),
-                slot,
-            )
+            service
+                .files
+                .authorization_target(&source, &actor, "content.read")?;
+            let publish = || {
+                check_cancelled()?;
+                service.publish_session(
+                    source,
+                    &actor,
+                    reader.capture_id.clone(),
+                    reader.configuration.clone(),
+                    ReplayContent::Passive(reader, lan_reader),
+                    slot,
+                )
+            };
+            match stamp {
+                Some(stamp) => auth.commit_grant_stamp(&stamp, publish),
+                None => publish(),
+            }
         })
         .await
     }

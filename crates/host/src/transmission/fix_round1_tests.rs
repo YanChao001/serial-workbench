@@ -321,6 +321,124 @@ async fn configuration_terminal_failure_never_resumes_backend_rx() {
 }
 
 #[tokio::test]
+async fn failed_acquire_receipt_does_not_leave_an_active_lease() {
+    let h = support::Harness::new().await;
+    let target = h.open("lease-acquire-receipt-failure").await;
+    let service = TransmissionService::new(h.host.devices().clone());
+    let connection =
+        rusqlite::Connection::open(h.dir.path().join("host-v0/state.sqlite3")).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TRIGGER reject_lease_receipt BEFORE UPDATE OF operation_json ON operations
+             WHEN NEW.terminal=0 AND json_extract(NEW.operation_json,'$.result.kind')='lease'
+             BEGIN SELECT RAISE(ABORT,'lease receipt fixture'); END;",
+        )
+        .unwrap();
+    for kind in ["transaction", "exclusive"] {
+        let (accepted, prepared) = tracked(
+            &h,
+            &service,
+            h.call(
+                &target,
+                "lease.acquire",
+                serde_json::json!({"kind":kind,"ttlMs":"100"}),
+            ),
+        );
+        let id = accepted.operation.operation_id.clone();
+        service.execute(accepted, prepared).await.unwrap();
+        let operation = h.store.get(&h.actor, &id).unwrap();
+        assert_eq!(operation.state, OperationState::Unknown);
+        assert_eq!(operation.error.unwrap().code, "STORAGE_UNAVAILABLE");
+        let snapshot = h.host.devices().snapshot(&target).await.unwrap();
+        assert_eq!(snapshot.lease.unwrap().state, LeaseState::Expired);
+        assert_eq!(snapshot.tx_gate, TxGate::Ready);
+    }
+    let (tx, prepared) = tracked(
+        &h,
+        &service,
+        h.call(
+            &target,
+            "session.tx",
+            serde_json::json!({"bytesBase64":"AQIDBAU=","writeWaitMs":"100"}),
+        ),
+    );
+    let id = tx.operation.operation_id.clone();
+    service.execute(tx, prepared).await.unwrap();
+    assert_eq!(
+        h.store.get(&h.actor, &id).unwrap().state,
+        OperationState::Succeeded
+    );
+    assert_eq!(h.write_count(), 1);
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn failed_closing_snapshot_still_releases_the_native_owner() {
+    let h = support::Harness::new().await;
+    let target = h.open("closing-snapshot-failure").await;
+    let service = TransmissionService::new(h.host.devices().clone());
+    let (accepted, prepared) = tracked(
+        &h,
+        &service,
+        h.call(&target, "session.close", serde_json::json!({})),
+    );
+    let id = accepted.operation.operation_id.clone();
+    let connection =
+        rusqlite::Connection::open(h.dir.path().join("host-v0/state.sqlite3")).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TRIGGER reject_closing_snapshot BEFORE UPDATE ON documents
+             WHEN json_extract(NEW.value_json,'$.state')='closing'
+             BEGIN SELECT RAISE(ABORT,'closing snapshot fixture'); END;",
+        )
+        .unwrap();
+    service.execute(accepted, prepared).await.unwrap();
+    let operation = h.store.get(&h.actor, &id).unwrap();
+    assert_eq!(operation.state, OperationState::Unknown);
+    assert_eq!(operation.error.unwrap().code, "STORAGE_UNAVAILABLE");
+    let session = h.host.devices().session(&target).unwrap();
+    assert_eq!(session.snapshot().unwrap().state, SessionState::Closed);
+    assert!(session.cleanup_confirmed().unwrap());
+    assert_eq!(h.probe.close_calls.load(Ordering::SeqCst), 1);
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn session_close_does_not_wait_for_another_sessions_admission() {
+    let h = support::Harness::new().await;
+    let target = h.open("close-with-unrelated-admission").await;
+    let other = h.open("unrelated-admission").await;
+    let service = TransmissionService::new(h.host.devices().clone());
+    let other_call = h.call(
+        &other,
+        "session.tx",
+        serde_json::json!({"bytesBase64":"AQ==","writeWaitMs":"100"}),
+    );
+    let unrelated = service.admission(false, Some(&other_call)).unwrap();
+    let (accepted, prepared) = tracked(
+        &h,
+        &service,
+        h.call(&target, "session.close", serde_json::json!({})),
+    );
+    let id = accepted.operation.operation_id.clone();
+    let mut close = Box::pin(service.execute(accepted, prepared));
+    let completed = tokio::time::timeout(Duration::from_secs(2), &mut close).await;
+    drop(unrelated);
+    completed
+        .expect("close waited for an unrelated admission")
+        .unwrap();
+    assert_eq!(
+        h.store.get(&h.actor, &id).unwrap().state,
+        OperationState::Succeeded
+    );
+    assert_eq!(
+        h.host.devices().snapshot(&other).await.unwrap().state,
+        SessionState::Open
+    );
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn queued_acquire_ttl_is_not_restarted_after_previous_write() {
     let h = support::Harness::new().await;
     let target = h.open("queued-acquire-ttl").await;

@@ -501,7 +501,8 @@ impl CaptureApi {
         let outcome = self.run(action, accepted, &owner, publication).await;
         if matches!(
             action,
-            BuiltinAction::ReplayPeerOpen
+            BuiltinAction::ReplayOpen
+                | BuiltinAction::ReplayPeerOpen
                 | BuiltinAction::ReplayPeerSubmit
                 | BuiltinAction::ReplayPeerClose
         ) {
@@ -620,7 +621,12 @@ impl CaptureApi {
                 .map(|result_ref| ActionResult::Reference(ResultReference { result_ref })),
             BuiltinAction::ReplayOpen => self
                 .replays
-                .open(decode(&call.params)?, actor, &self.auth)
+                .open_before_commit(
+                    decode(&call.params)?,
+                    actor,
+                    &self.auth,
+                    self.replay_cancellation(actor, owner),
+                )
                 .await
                 .map(ActionResult::Opened),
             BuiltinAction::ReplayPeerOpen => self
@@ -629,7 +635,7 @@ impl CaptureApi {
                     decode(&call.params)?,
                     actor,
                     &self.auth,
-                    self.peer_cancellation(actor, owner),
+                    self.replay_cancellation(actor, owner),
                 )
                 .await
                 .map(ActionResult::Opened),
@@ -641,13 +647,13 @@ impl CaptureApi {
                     decode(&call.params)?,
                     actor,
                     &self.auth,
-                    self.peer_cancellation(actor, owner),
+                    self.replay_cancellation(actor, owner),
                 )
                 .await
                 .map(ActionResult::ReplayPeerProgress),
             BuiltinAction::ReplayPeerClose => self
                 .replays
-                .close_peer(&call.target, actor, self.peer_cancellation(actor, owner))
+                .close_peer(&call.target, actor, self.replay_cancellation(actor, owner))
                 .await
                 .map(ActionResult::ReplayPeerClosed),
             BuiltinAction::ReplayControl => self
@@ -663,7 +669,7 @@ impl CaptureApi {
             _ => Err(invalid()),
         }
     }
-    fn peer_cancellation(
+    fn replay_cancellation(
         &self,
         actor: &AuthenticatedActor,
         owner: &Operation,
@@ -675,7 +681,7 @@ impl CaptureApi {
             if store.get(&actor, &id)?.state == OperationState::CancelRequested {
                 return Err(HostError::new(
                     "CANCELLED",
-                    "Recorded peer operation was cancelled before committing",
+                    "Replay operation was cancelled before committing",
                 ));
             }
             Ok(())

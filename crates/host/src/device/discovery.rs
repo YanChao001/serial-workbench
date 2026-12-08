@@ -1,11 +1,11 @@
 use crate::{
-    device::identity::{IdentityMatcher, MatchResult},
+    device::identity::{IdentityMatcher, serial_number},
     storage::Store,
 };
 use serde::{Deserialize, Serialize};
 use serial_workbench_core::{
-    DeviceDescriptor, DeviceList, HostError, HostResult, Id, JsonObject, RecentConnection,
-    RecentList,
+    DeviceDescriptor, DeviceList, HostError, HostResult, Id, IdentityEvidence, JsonObject,
+    RecentConnection, RecentList,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,53 +45,74 @@ impl DeviceDirectory {
                     ))
                 });
                 let mut matches: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
-                let mut remembered = self.snapshot.devices.clone();
-                for anchor in anchors {
-                    if !remembered
-                        .iter()
-                        .any(|old| old.device_id == anchor.device_id)
-                    {
-                        remembered.push(anchor.clone());
-                    }
+                let mut previous = BTreeMap::<_, Vec<_>>::new();
+                let mut remembered_ids = BTreeSet::new();
+                for old in &self.snapshot.devices {
+                    previous
+                        .entry((&old.host_id, old.system_name.as_str()))
+                        .or_default()
+                        .push(old);
+                    remembered_ids.insert(&old.device_id);
                 }
-                for old in &remembered {
-                    let candidates: Vec<_> = devices
-                        .iter()
-                        .filter(|candidate| candidate.host_id == old.host_id)
-                        .cloned()
-                        .collect();
-                    if let MatchResult::Exact(id) =
-                        IdentityMatcher::match_device(&old.fingerprint, &candidates)
-                    {
-                        matches.entry(id).or_default().push(old.device_id.clone());
+                {
+                    let mut candidates_by_serial = BTreeMap::<_, Vec<_>>::new();
+                    for candidate in &devices {
+                        candidates_by_serial
+                            .entry((&candidate.host_id, serial_number(&candidate.fingerprint)))
+                            .or_default()
+                            .push(candidate);
+                    }
+
+                    let remembered = self.snapshot.devices.iter().chain(
+                        anchors
+                            .iter()
+                            .filter(|old| remembered_ids.insert(&old.device_id)),
+                    );
+                    for old in remembered {
+                        if old.fingerprint.evidence != IdentityEvidence::SerialNumber {
+                            continue;
+                        }
+                        let Some(serial) = serial_number(&old.fingerprint) else {
+                            continue;
+                        };
+                        // 缺少序列号的同型号端口仍可能令身份匹配有歧义。
+                        let candidates = candidates_by_serial
+                            .get(&(&old.host_id, Some(serial)))
+                            .into_iter()
+                            .chain(candidates_by_serial.get(&(&old.host_id, None)))
+                            .flatten()
+                            .copied();
+                        if let Some(id) = IdentityMatcher::match_exact(&old.fingerprint, candidates)
+                        {
+                            matches
+                                .entry(id.clone())
+                                .or_default()
+                                .push(old.device_id.clone());
+                        }
                     }
                 }
                 let mut used = BTreeSet::new();
                 for device in &mut devices {
-                    let same: Vec<_> = self
-                        .snapshot
-                        .devices
-                        .iter()
-                        .filter(|old| {
-                            old.host_id == device.host_id
-                                && old.system_name == device.system_name
-                                && old.fingerprint == device.fingerprint
-                                && !used.contains(&old.device_id)
+                    let prior = matches
+                        .get(&device.device_id)
+                        .and_then(|ids| match ids.as_slice() {
+                            [id] if !used.contains(id) => Some(id.clone()),
+                            _ => None,
                         })
-                        .collect();
-                    let prior =
-                        matches
-                            .get(&device.device_id)
-                            .and_then(|ids| match ids.as_slice() {
-                                [id] if !used.contains(id) => Some(id.clone()),
-                                _ => None,
-                            });
+                        .or_else(|| {
+                            let mut same = previous
+                                .get(&(&device.host_id, device.system_name.as_str()))?
+                                .iter()
+                                .filter(|old| {
+                                    old.fingerprint == device.fingerprint
+                                        && !used.contains(&old.device_id)
+                                });
+                            let first = same.next()?;
+                            same.next().is_none().then(|| first.device_id.clone())
+                        });
                     if let Some(id) = prior {
                         device.device_id = id.clone();
                         used.insert(id);
-                    } else if let [old] = same.as_slice() {
-                        device.device_id = old.device_id.clone();
-                        used.insert(old.device_id.clone());
                     } else {
                         device.device_id = Id::try_from(uuid::Uuid::new_v4().to_string().as_str())
                             .expect("UUID is a valid ID");

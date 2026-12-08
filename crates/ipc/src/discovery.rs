@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serial_workbench_core::*;
-use std::{fs, io::Read, path::Path};
+use std::{io::Read, path::Path};
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 pub enum DiscoveryFormat {
@@ -35,14 +35,12 @@ impl DiscoveryRecord {
 }
 
 pub(crate) fn read_bounded_metadata(path: &Path, limit: u64) -> Option<Vec<u8>> {
-    let metadata = fs::symlink_metadata(path).ok()?;
-    if !metadata.file_type().is_file() || metadata.len() > limit {
+    let file = crate::open_local_regular_file(path).ok()??;
+    if file.metadata().ok()?.len() > limit {
         return None;
     }
     let mut bytes = Vec::new();
-    fs::File::open(path)
-        .ok()?
-        .take(limit + 1)
+    file.take(limit.saturating_add(1))
         .read_to_end(&mut bytes)
         .ok()?;
     (bytes.len() as u64 <= limit).then_some(bytes)
@@ -55,12 +53,33 @@ fn unavailable() -> HostError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn private_namespace() -> (tempfile::TempDir, std::path::PathBuf) {
         let root = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         let namespace = root.path().join("host-v0");
         crate::prepare_private_directory(&namespace).unwrap();
         (root, namespace)
+    }
+
+    #[test]
+    fn discovery_rejects_an_aliased_file() {
+        let (_root, namespace) = private_namespace();
+        let saved = namespace.join("discovery.json");
+        let record = DiscoveryRecord {
+            host_id: Id::try_from("fixture-host").unwrap(),
+            instance_epoch: 7.into(),
+            endpoint: "fixture-endpoint".into(),
+            pid: 123,
+            format: DiscoveryFormat::V0_1,
+            executable: None,
+        };
+        record.write(&saved).unwrap();
+        assert!(DiscoveryRecord::read(&saved).is_ok());
+        let alias = namespace.join("alias.json");
+        fs::hard_link(&saved, &alias).unwrap();
+        assert!(DiscoveryRecord::read(&saved).is_err());
+        assert!(DiscoveryRecord::read(&alias).is_err());
     }
 
     #[test]

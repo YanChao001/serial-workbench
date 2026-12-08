@@ -267,8 +267,8 @@ fn open_file_parent(path: &Path) -> HostResult<File> {
     open_private_directory(path.parent().ok_or_else(invalid_path)?)
 }
 
-/// 打开应用提供的日志路径，只接受当前用户的单链接普通文件。
-pub fn open_local_log(path: &Path) -> HostResult<Option<File>> {
+/// 通过已绑定的目录打开当前用户的单链接普通文件。
+pub(crate) fn open_local_regular_file(path: &Path) -> HostResult<Option<File>> {
     validate_local_path(path)?;
     let name = path.file_name().ok_or_else(invalid_path)?;
     let parent = path.parent().ok_or_else(invalid_path)?;

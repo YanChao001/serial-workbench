@@ -531,10 +531,15 @@ impl Store {
             database.compare_and_swap_workspace(&id, expected, value, &workspace_id)
         })
     }
-    pub(crate) fn register_workspace(&self, id: &Id, workspace_id: &Id) -> HostResult<()> {
+    pub(crate) fn register_workspace(
+        &self,
+        id: &Id,
+        workspace_id: &Id,
+        revision: U64,
+    ) -> HostResult<()> {
         let id = id.clone();
         let workspace_id = workspace_id.clone();
-        self.request(move |database| database.register_workspace(&id, &workspace_id))
+        self.request(move |database| database.register_workspace(&id, &workspace_id, revision))
     }
     pub(crate) fn workspace_page(
         &self,
