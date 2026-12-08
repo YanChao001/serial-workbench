@@ -1639,7 +1639,7 @@ node --test scripts/rfc2217.test.mjs scripts/reference-transport.test.mjs script
 
 Linux 的 `linux-ser2net` 专项以随包签名的 RFC 2217 提供方连接独立 ser2net 进程。ser2net 直接打开内核 PTY。在本机回环先核对未经授权的请求不建立连接，随后核对 Host 与 PTY 均读到协商后的波特率。两端互发含 `00`、`FF`、CR 和 LF 的不同字节，校验发送回执与原始接收。关闭首代后检查对端套接字释放，以新波特率重开并核对代次，再结束 ser2net 检查 Host 检测到断开。物理串口服务器、跨机网络及正式发行分别取证。 [专项入口](./testing.md#rust-与生成) · [ser2net 配置](https://manpages.ubuntu.com/manpages/jammy/man5/ser2net.yaml.5.html)
 
-2026-12-09，候选 `e169f327` 在 Ubuntu 22.04 x64 通过 ser2net 4.3.4 专项。随包签名提供方 `0.1.1` 的两次会话分别将串口设置为 115200 和 38400 bit/s，Host 与 Linux `termios` 的读回一致。两代均通过含 `FF` 的独立双向收发。拒绝请求未建立连接，首代关闭释放连接，第二代在服务端退出后进入断开状态，侦听端口也已回收。`ser2net.log` 的 SHA-256 为 `b3205602df0d06a51e3427b4f8e05f8deecc46be4b73f94941212593080c4b87`。 [实测作业](https://github.com/YanChao001/serial-workbench/actions/runs/48186884671/job/147904309299) · [交付 PR #333](https://github.com/YanChao001/serial-workbench/pull/333)
+2026-12-09，候选 `05230f2a` 在 Ubuntu 22.04 x64 通过 ser2net 4.3.4 专项。随包签名提供方 `0.1.1` 的两次会话分别将串口设置为 115200 和 38400 bit/s，Host 与 Linux `termios` 的读回一致。两代均通过含 `FF` 的独立双向收发。拒绝请求未建立连接，首代关闭释放连接，第二代在服务端退出后进入断开状态，侦听端口也已回收。同次通过参考 RFC 2217 的参数拒绝和控制线回执、随包 UDP 和 WebSocket，以及 Host 全目标严格 Clippy。`ser2net.log` 的 SHA-256 为 `fbffd4bf6fb12905fd479ccc7013ca87b38e153ad0882e245faf7250a2c52d1d`。 [实测作业](https://github.com/YanChao001/serial-workbench/actions/runs/48188486076/job/147909884046) · [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48188486076/artifacts/16230536610) · [交付 PR #333](https://github.com/YanChao001/serial-workbench/pull/333)
 
 ### 有序会话钩子
 
