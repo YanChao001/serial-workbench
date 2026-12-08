@@ -1,0 +1,200 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Copy, RotateCw } from "lucide-react";
+import {
+  ContractValidationError,
+  type U64,
+  type VirtualSerialPairs,
+} from "@serial-workbench/contracts";
+import { HostRequestError } from "@serial-workbench/host-client";
+import { Button } from "@/components/ui/button";
+import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
+import { getPlatform } from "@/lib/platform";
+import { isOperationActive } from "@/lib/operation-state";
+import {
+  hostChangeVirtualSerialPair,
+  hostListVirtualSerialPairs,
+  writeSystemClipboard,
+  type LocalVirtualPairChange,
+} from "@/lib/tauri";
+import { useI18n } from "@/providers/i18n";
+import { useToolAction } from "./transfer-capture-actions";
+import { WorkbenchIconButton } from "./workbench-icon-button";
+
+export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
+  const { t } = useI18n();
+  const [snapshot, setSnapshot] = useState<VirtualSerialPairs>();
+  const [initialError, setInitialError] = useState<unknown>();
+  const [notice, setNotice] = useState<
+    "created" | "released" | "pending" | "copied"
+  >();
+  const createButton = useRef<HTMLButtonElement>(null);
+  const returnAfterRelease = useRef(false);
+  const action = useToolAction((error) =>
+    nativeErrorCode(error) === "DEVICE_BUSY"
+      ? t("virtualPairs.portBusy")
+      : nativeErrorText(error, t),
+  );
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const next = await hostListVirtualSerialPairs(generation);
+      signal.throwIfAborted();
+      setSnapshot(next);
+      setInitialError(undefined);
+    },
+    [generation],
+  );
+  useEffect(() => {
+    const read = new AbortController();
+    void load(read.signal).catch((error: unknown) => {
+      if (!read.signal.aborted) setInitialError(() => error);
+    });
+    return () => read.abort();
+  }, [load]);
+  useEffect(() => {
+    if (action.busy || !returnAfterRelease.current) return;
+    returnAfterRelease.current = false;
+    createButton.current?.focus();
+  }, [action.busy]);
+
+  function change(intent: LocalVirtualPairChange) {
+    void action.run(async (signal) => {
+      setNotice(undefined);
+      const operation = await hostChangeVirtualSerialPair(generation, intent);
+      signal.throwIfAborted();
+      if (operation.error) throw new HostRequestError(operation.error);
+      if (operation.state === "succeeded") {
+        const result = operation.result;
+        if (
+          result?.kind !== "virtual_serial_pair" ||
+          result.value.active !== (intent.kind === "create") ||
+          (intent.kind === "release" && result.value.pairId !== intent.pairId)
+        ) {
+          throw new ContractValidationError();
+        }
+        returnAfterRelease.current = intent.kind === "release";
+        setNotice(intent.kind === "create" ? "created" : "released");
+      } else if (isOperationActive(operation.state)) {
+        setNotice("pending");
+      } else {
+        throw new HostRequestError({
+          code: "INTERNAL",
+          message: "The virtual serial pair operation did not complete",
+          retryable: false,
+        });
+      }
+      await load(signal);
+    });
+  }
+
+  const loading = snapshot === undefined && initialError === undefined;
+  const problem =
+    action.error ??
+    (initialError === undefined ? undefined : nativeErrorText(initialError, t));
+  return (
+    <section
+      aria-label={t("virtualPairs.title")}
+      aria-busy={loading || action.busy}
+      className="grid min-w-0 gap-2"
+    >
+      <div className="workbench-toolbar flex-wrap">
+        {snapshot?.canCreatePty && (
+          <Button
+            ref={createButton}
+            size="sm"
+            disabled={action.busy}
+            onClick={() => change({ kind: "create" })}
+          >
+            {t("virtualPairs.create")}
+          </Button>
+        )}
+        <WorkbenchIconButton
+          disabled={loading || action.busy}
+          label={t("virtualPairs.refresh")}
+          onClick={() =>
+            void action.run(async (signal) => {
+              setNotice(undefined);
+              await load(signal);
+            })
+          }
+        >
+          <RotateCw aria-hidden="true" />
+        </WorkbenchIconButton>
+      </div>
+      {loading && <p role="status">{t("common.loading")}</p>}
+      {problem && (
+        <p role="alert" className="text-destructive">
+          {problem}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="text-muted-foreground">
+          {t(`virtualPairs.${notice}`)}
+        </p>
+      )}
+      {snapshot && !snapshot.canCreatePty && (
+        <p className="text-muted-foreground">
+          {t(
+            getPlatform() === "windows"
+              ? "virtualPairs.windowsHelp"
+              : "virtualPairs.unavailable",
+          )}
+        </p>
+      )}
+      {snapshot?.canCreatePty && snapshot.pairs.length === 0 && (
+        <p className="text-muted-foreground">{t("virtualPairs.empty")}</p>
+      )}
+      {!!snapshot?.pairs.length && (
+        <ul className="grid min-w-0 gap-2">
+          {snapshot.pairs.map((pair) => (
+            <li
+              key={pair.pairId}
+              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border px-2 py-1.5"
+            >
+              <div className="grid min-w-0 gap-1">
+                <code className="select-text wrap-anywhere">
+                  {pair.endpoints[0]}
+                </code>
+                <code className="select-text wrap-anywhere">
+                  {pair.endpoints[1]}
+                </code>
+                {!pair.active && (
+                  <span className="text-muted-foreground">
+                    {t("virtualPairs.stopped")}
+                  </span>
+                )}
+              </div>
+              <div className="workbench-toolbar">
+                <WorkbenchIconButton
+                  disabled={action.busy}
+                  label={t("virtualPairs.copy", { port: pair.endpoints[0] })}
+                  onClick={() =>
+                    void action.run(async (signal) => {
+                      await writeSystemClipboard(pair.endpoints.join("\n"));
+                      signal.throwIfAborted();
+                      setNotice("copied");
+                    })
+                  }
+                >
+                  <Copy aria-hidden="true" />
+                </WorkbenchIconButton>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={t("virtualPairs.releaseNamed", {
+                    port: pair.endpoints[0],
+                  })}
+                  disabled={action.busy}
+                  onClick={() =>
+                    change({ kind: "release", pairId: pair.pairId })
+                  }
+                >
+                  {t("virtualPairs.release")}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

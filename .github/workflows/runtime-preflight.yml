@@ -191,6 +191,14 @@ jobs:
           cargo test --locked -p serial-workbench-host --lib dispatch::tests::actor_fifo_rotates_without_interleaving_requests -- --exact \
             | tee artifacts/runtime-preflight/session-tx.log
           grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/session-tx.log
+          if [[ "$RUNNER_OS" != "Windows" ]]; then
+            cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests -- --test-threads=1 \
+              | tee artifacts/runtime-preflight/virtual-pair.log
+            grep -F 'test result: ok. 4 passed; 0 failed' artifacts/runtime-preflight/virtual-pair.log
+          fi
+          cargo test --locked -p serial-workbench-host --test virtual_serial_pairs -- --test-threads=1 \
+            | tee artifacts/runtime-preflight/virtual-pair-ipc.log
+          grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/virtual-pair-ipc.log
           cargo build --locked -p serial-workbench-cli -p serial-workbench-mcp
           suffix=""
           if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=".exe"; fi
@@ -242,6 +250,7 @@ jobs:
           path: |
             artifacts/runtime-preflight/**/suite.json
             artifacts/runtime-preflight/session-tx.log
+            artifacts/runtime-preflight/virtual-pair*.log
             artifacts/runtime-preflight/**/failure.json
             artifacts/runtime-preflight/**/receipt.json
             artifacts/runtime-preflight/**/command.stdout

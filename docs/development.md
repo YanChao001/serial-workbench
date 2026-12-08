@@ -57,6 +57,8 @@ serial-workbench-cli --profile <绝对目录> operation get --request-id <原uui
 
 CLI 的 `query`、`invoke` 和 MCP 的 `tools/list` 使用当前身份可见的实际目录。目录变化后重新发现入口，已接纳的业务按原回执查询。 [插件 SDK](../packages/plugin-sdk/README.md)
 
+在支持原生 PTY 的 Host 上，用 `serial-workbench-cli --profile <目录> virtual-pair create` 创建两端。返回结果给出两个系统路径，把其中一个打开在工作台，另一个给独立串口程序。`virtual-pair list` 查看当前资源。关闭工作台会话后，运行 `virtual-pair release <资源 ID>` 回收这一对。`virtual-pair status <操作 ID>` 重查实际终态，跨 CLI 进程重试可先用 `virtual-pair context --out <新文件>` 固定上下文，再沿用原请求 ID 和上下文文件。 [专项验收](./acceptance.md#虚拟串口对conn-11)
+
 `authorize`/`revoke` 是明确的本地用户控制入口。文件业务先经 `file.register` 登记再使用 ObjectRef，普通请求不自动读取用户控制凭据。MCP 使用 `serial-workbench-mcp --profile <绝对目录>`，stdout 仅承载官方 SDK 协议，工具来自同一目录和权限；取消工具等待不代替 `operation.cancel`。
 
 需要在同一 Host 上区分多个 MCP 客户端时，为各自的 MCP 配置追加 `--client-id <名称>`。名称用字母、数字及 `._:-`，作为该客户端的授权身份和工作台「活动」中的选择项。已有未命名的配置沿用 `serial-workbench-mcp`。新增名称首次连接按新身份注册，由本地用户按实际目标授权。

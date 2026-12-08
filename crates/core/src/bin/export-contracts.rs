@@ -1088,6 +1088,23 @@ fn m1_fixtures(f: &mut Fixtures, operation: &Value) -> Result<(), Box<dyn Error>
         &["description", "manufacturer", "driver"],
     )?;
     f.object::<DeviceList>("device-list", devices.clone(), &[])?;
+    let pair = json!({"pairId":"pair", "endpoints":["/dev/pts/1","/dev/pts/2"], "active":true});
+    f.object::<VirtualSerialPair>("virtual-serial-pair", pair.clone(), &[])?;
+    f.object::<VirtualSerialPairs>(
+        "virtual-serial-pairs",
+        json!({"canCreatePty":true,"pairs":[pair]}),
+        &[],
+    )?;
+    f.object::<VirtualSerialPairRelease>(
+        "virtual-serial-pair-release",
+        json!({"pairId":"pair"}),
+        &[],
+    )?;
+    f.add::<VirtualSerialPair>(
+        "virtual-serial-pair-missing-endpoint",
+        json!({"pairId":"pair", "endpoints":["/dev/pts/1"], "active":true}),
+        false,
+    )?;
     let mut port_selection = serde_json::to_value(WorkspaceDocument::default())?;
     port_selection["bindings"] = json!([{
         "bindingId":"binding", "hostId":"host", "deviceId":"old-device",
@@ -2045,6 +2062,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         ReplayControlParams,
         TextExportParams,
         RecentList,
+        VirtualSerialPairs,
+        VirtualSerialPair,
+        VirtualSerialPairRelease,
         RebindParams,
         RebindDeviceIdentity,
         FavoritesSaveParams,

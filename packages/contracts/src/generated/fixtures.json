@@ -6610,6 +6610,97 @@
       }
     },
     {
+      "name": "virtual-serial-pair-unknown-field",
+      "schema": "VirtualSerialPair",
+      "value": {
+        "active": true,
+        "endpoints": ["/dev/pts/1", "/dev/pts/2"],
+        "pairId": "pair",
+        "unknown": true
+      }
+    },
+    {
+      "name": "virtual-serial-pair-missing-active",
+      "schema": "VirtualSerialPair",
+      "value": {
+        "endpoints": ["/dev/pts/1", "/dev/pts/2"],
+        "pairId": "pair"
+      }
+    },
+    {
+      "name": "virtual-serial-pair-missing-endpoints",
+      "schema": "VirtualSerialPair",
+      "value": {
+        "active": true,
+        "pairId": "pair"
+      }
+    },
+    {
+      "name": "virtual-serial-pair-missing-pairId",
+      "schema": "VirtualSerialPair",
+      "value": {
+        "active": true,
+        "endpoints": ["/dev/pts/1", "/dev/pts/2"]
+      }
+    },
+    {
+      "name": "virtual-serial-pairs-unknown-field",
+      "schema": "VirtualSerialPairs",
+      "value": {
+        "canCreatePty": true,
+        "pairs": [
+          {
+            "active": true,
+            "endpoints": ["/dev/pts/1", "/dev/pts/2"],
+            "pairId": "pair"
+          }
+        ],
+        "unknown": true
+      }
+    },
+    {
+      "name": "virtual-serial-pairs-missing-canCreatePty",
+      "schema": "VirtualSerialPairs",
+      "value": {
+        "pairs": [
+          {
+            "active": true,
+            "endpoints": ["/dev/pts/1", "/dev/pts/2"],
+            "pairId": "pair"
+          }
+        ]
+      }
+    },
+    {
+      "name": "virtual-serial-pairs-missing-pairs",
+      "schema": "VirtualSerialPairs",
+      "value": {
+        "canCreatePty": true
+      }
+    },
+    {
+      "name": "virtual-serial-pair-release-unknown-field",
+      "schema": "VirtualSerialPairRelease",
+      "value": {
+        "pairId": "pair",
+        "unknown": true
+      }
+    },
+    {
+      "name": "virtual-serial-pair-release-missing-pairId",
+      "schema": "VirtualSerialPairRelease",
+      "value": {}
+    },
+    {
+      "name": "virtual-serial-pair-missing-endpoint",
+      "schema": "VirtualSerialPair",
+      "value": {
+        "active": true,
+        "endpoints": ["/dev/pts/1"],
+        "pairId": "pair"
+      }
+    },
+    {
       "name": "workspace-binding-null-port-name",
       "schema": "WorkspaceDocument",
       "value": {
@@ -15317,6 +15408,36 @@
           }
         ],
         "stale": false
+      }
+    },
+    {
+      "name": "virtual-serial-pair",
+      "schema": "VirtualSerialPair",
+      "value": {
+        "active": true,
+        "endpoints": ["/dev/pts/1", "/dev/pts/2"],
+        "pairId": "pair"
+      }
+    },
+    {
+      "name": "virtual-serial-pairs",
+      "schema": "VirtualSerialPairs",
+      "value": {
+        "canCreatePty": true,
+        "pairs": [
+          {
+            "active": true,
+            "endpoints": ["/dev/pts/1", "/dev/pts/2"],
+            "pairId": "pair"
+          }
+        ]
+      }
+    },
+    {
+      "name": "virtual-serial-pair-release",
+      "schema": "VirtualSerialPairRelease",
+      "value": {
+        "pairId": "pair"
       }
     },
     {

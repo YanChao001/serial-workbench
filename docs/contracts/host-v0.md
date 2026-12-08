@@ -162,6 +162,8 @@ Host 在接纳新的首方 WebSocket 打开之前检查公开参数的结构。�
 
 `recent.list` 返回当前 Host 最近成功打开的线路参数。`RecentConnection.portName` 是可选的打开时系统端口名，设备离线后可继续显示。旧记录可省略该字段，显式 `null` 拒绝。界面匹配仍依据当前 Host、设备 ID 和设备证据，历史端口名本身不提供设备身份。
 
+`device.virtualPairList`、`device.virtualPairCreate` 和 `device.virtualPairRelease` 以当前 Host 为目标，要求本机用户控制附着。目录查询返回 `canCreatePty` 和在本实例登记的双端资源。创建和释放各按原请求标识返回 `Operation`，完成后读回两端系统路径、资源 ID 和是否在用。释放参数为 `{pairId}`，有工作台连接持有其中一端时返回 `DEVICE_BUSY`。Host 停止时回收其创建的 PTY。同名路径再次出现时新分配资源 ID 和目录身份。普通设备收发仍按当前目录目标的运行时权限校验。
+
 ## 父任务与子动作
 
 Host 将已接纳 operation 派发给 owner 时，签发 taskContext，绑定执行 hostId、instanceEpoch、parentOperationId、rootOperationId、actorId、executionMode 和本次 owner 实例。凭据只交给该执行上下文，不能从公开 Operation 取回，也不能通过提交 parentOperationId 自行领取。它证明任务归属，权限仍取当前调用者授权、插件授权与父任务受控 scope 的交集；Host 在子动作接纳与实际副作用前分别复核。

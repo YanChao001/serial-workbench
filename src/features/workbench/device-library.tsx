@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   DeviceDescriptor,
   DeviceFingerprint,
@@ -96,6 +96,7 @@ export type DeviceLibraryProps = {
   recentLoading?: boolean;
   recentError?: string;
   onRetryRecent?: () => void;
+  virtualPairs?: { label: string; content: ReactNode };
 };
 export function DeviceLibrary(props: DeviceLibraryProps) {
   return (
@@ -132,6 +133,7 @@ function LibraryContent({
   recentLoading,
   recentError,
   onRetryRecent,
+  virtualPairs,
 }: DeviceLibraryProps) {
   const [activeDevice, setActiveDevice] = useState<string>();
   const selectedDevice =
@@ -374,7 +376,17 @@ function LibraryContent({
           <TabsTrigger value="online">{labels.onlineDevices}</TabsTrigger>
           <TabsTrigger value="recent">{labels.recentConnections}</TabsTrigger>
           <TabsTrigger value="favorites">{labels.favorites}</TabsTrigger>
+          {virtualPairs && (
+            <TabsTrigger value="virtual-pairs">
+              {virtualPairs.label}
+            </TabsTrigger>
+          )}
         </TabsList>
+        {virtualPairs && (
+          <TabsContent value="virtual-pairs" className="workbench-tool-page">
+            {virtualPairs.content}
+          </TabsContent>
+        )}
         <TabsContent value="online" className="workbench-device-browser">
           <div
             className="workbench-device-list app-scroll-region"

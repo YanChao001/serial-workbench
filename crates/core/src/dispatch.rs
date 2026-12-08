@@ -158,6 +158,7 @@ pub enum QueryResult {
     StreamSubscribe(StreamSubscribeResult),
     StreamCredit(StreamCreditResult),
     Devices(DeviceList),
+    VirtualSerialPairs(VirtualSerialPairs),
     Session(SessionSnapshot),
     SessionMetrics(SessionMetrics),
     SessionInputs(SessionInputs),
@@ -281,6 +282,12 @@ impl BuiltinAction {
             Self::ReplaySearch => typed!(ReplaySearchParams),
             Self::ReplayControl => typed!(ReplayControlParams),
             Self::DeviceRebind => typed!(RebindParams),
+            Self::VirtualSerialPairRelease => {
+                typed!(VirtualSerialPairRelease);
+                if query.target.id != query.host_id {
+                    return Err(invalid());
+                }
+            }
             Self::FavoritesSave => typed!(FavoritesSaveParams),
             Self::FileRegister => typed!(RegisterFileParams),
             Self::NodePackagesInstall => typed!(NodePackageInstallParams),
@@ -376,7 +383,10 @@ impl BuiltinAction {
             Self::UsbDfuTargets | Self::UsbDfuWritableTargets => typed!(UsbDfuTargetsParams),
             Self::UsbDfuProfiles => typed!(EmptyParams),
             Self::UsbDfuFlash => typed!(UsbDfuFlashParams),
-            Self::StateScopes | Self::NodeThemesList => {
+            Self::StateScopes
+            | Self::NodeThemesList
+            | Self::VirtualSerialPairList
+            | Self::VirtualSerialPairCreate => {
                 typed!(EmptyParams);
                 if query.target.id != query.host_id {
                     return Err(invalid());

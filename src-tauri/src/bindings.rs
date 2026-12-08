@@ -33,6 +33,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             host_bridge::browser_access::host_browser_access,
             host_bridge::lan::host_lan_access,
             host_bridge::lan::host_select_lan_route,
+            host_bridge::virtual_serial_pairs::host_list_virtual_serial_pairs,
+            host_bridge::virtual_serial_pairs::host_change_virtual_serial_pair,
             host_bridge::firmware::host_firmware_recipes,
             host_bridge::firmware::host_start_firmware,
             host_bridge::firmware::host_firmware_operation,

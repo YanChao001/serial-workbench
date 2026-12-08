@@ -939,4 +939,12 @@ CLI 的无头批次使用同一已认证 Host 客户端与操作目录。附着�
 
 平台行为按目标 OS 的 `serial_backend` 和 `pty_roundtrip` 验证；PTY 不证明真实适配器速率、CTS/XOFF 阻塞或 BREAK 电平。硬件范围见[平台目标](./requirements.md#平台目标)。
 
+### 虚拟串口对（CONN-11）
+
+Unix PTY 由 Host 分配两个真实从端，持有主端和初始化后的从端并转发双向字节。每个方向有独立队列上限，目标阻塞后暂停对应源读取；两端准备完成后才进目录。停止通过专用唤醒描述符退出转发，等待资源实际回收。该后端只承诺字节流，线路和模拟时钟不计为硬件测量。Linux tty0tty 和 Windows com0com 复用系统串口路径，用户明确管理驱动和系统授权。不能把工作台释放资源等同于卸载系统驱动。 [PTY 机制](https://man7.org/linux/man-pages/man7/pty.7.html) · [tty0tty 上游](https://github.com/lcgamboa/tty0tty) · [com0com 上游项目](https://sourceforge.net/projects/com0com/)
+
+创建与释放通过本机用户控制的 Host 动作执行，目录继续使用原有读取与打开授权。设备标识属于本次创建的资源实例，即使系统重用了端口名，也不把原绑定或迟到的打开请求转交给新资源。一个 Host 最多持有八对 PTY，每个方向最多转发缓存 16 KiB。工作台会话占用端口时先关闭会话，再释放成对资源。验收用独立进程从两个系统路径收发任意字节，复核队列背压、第二端失败回收、释放后目录和文件描述符，以及外部驱动各自的系统状态。
+
+桌面工作台在本机附着的设备库提供「虚拟串口」页。桌面桥接按窗口和连接代次使用本机用户控制凭据，并复核 Host 的操作身份与结果。关闭此页会结束界面的等待，Host 已接纳的操作仍按原归属执行。设备库只显示端点和操作状态。普通设备列表与配对浏览器沿原设备读取和打开授权访问已公布的端点。
+
 实现依据：[Windows DCB](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-dcb)、[Windows COMMTIMEOUTS](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-commtimeouts)、[Windows CancelIoEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex)、[Linux termios](https://man7.org/linux/man-pages/man3/termios.3.html)、[Linux termios2](https://man7.org/linux/man-pages/man2/TCGETS2.2const.html)、[Apple 串口访问](https://developer.apple.com/library/archive/documentation/DeviceDrivers/Conceptual/WorkingWSerial/WWSerial_SerialDevs/SerialDevices.html)、[Darwin termios 声明](https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/sys/termios.h)、[IOSSIOSPEED 声明](https://raw.githubusercontent.com/apple-oss-distributions/IOSerialFamily/main/IOSerialFamily.kmodproj/ioss.h)。

@@ -56,6 +56,10 @@
 
 `CONN-10` 的连接时序采用共享固定底栏。步骤独立滚动，添加时聚焦新步骤。就绪结果显示匹配字节数。Windows 真实签名 Host 和 Virtual Echo 已复验正常唤醒、就绪、超时停步、端口复用防护及两类取消。实际控制线电平、其他适用平台和发行继续验收。 [连接时序验收](./acceptance.md#连接时序编排conn-10) · [交付 PR #326](https://github.com/YanChao001/serial-workbench/pull/326)
 
+### 虚拟串口对
+
+`CONN-11` 的 Unix PTY 双端转发、本机 CLI 与设备库虚拟串口页复用原设备发现和连接授权。Linux x64 和 macOS 两种架构已验证独立进程收发、失败回收与真实 Host IPC。Windows 本机 IPC 已核对普通附着无权创建，以及不支持 Unix PTY 的实际终态。tty0tty、com0com、真实桌面操作与正式发行继续验收。 [虚拟串口对验收](./acceptance.md#虚拟串口对conn-11) · [交付 PR #327](https://github.com/YanChao001/serial-workbench/pull/327)
+
 ### 已合入待发行验收
 
 LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)

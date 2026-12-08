@@ -107,6 +107,7 @@ pub enum ActionResult {
     CommandLibraryRevision(CommandLibraryRevision),
     ShutdownRequested(ShutdownRequested),
     Opened(OpenResult),
+    VirtualSerialPair(VirtualSerialPair),
     ToolHandoff(ToolHandoffResult),
     UsbDfuFlash(Box<UsbDfuFlashResult>),
     OpenOcdFlash(Box<OpenOcdFlashResult>),

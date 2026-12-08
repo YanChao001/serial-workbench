@@ -65,6 +65,7 @@ export type ActionResult_Deserialize =
   | { kind: "command_library_revision"; value: CommandLibraryRevision }
   | { kind: "shutdown_requested"; value: ShutdownRequested }
   | { kind: "opened"; value: OpenResult_Deserialize }
+  | { kind: "virtual_serial_pair"; value: VirtualSerialPair }
   | { kind: "tool_handoff"; value: ToolHandoffResult_Deserialize }
   | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Deserialize }
   | { kind: "open_ocd_flash"; value: OpenOcdFlashResult_Deserialize }
@@ -107,6 +108,7 @@ export type ActionResult_Serialize =
   | { kind: "command_library_revision"; value: CommandLibraryRevision }
   | { kind: "shutdown_requested"; value: ShutdownRequested }
   | { kind: "opened"; value: OpenResult_Serialize }
+  | { kind: "virtual_serial_pair"; value: VirtualSerialPair }
   | { kind: "tool_handoff"; value: ToolHandoffResult_Serialize }
   | { kind: "usb_dfu_flash"; value: UsbDfuFlashResult_Serialize }
   | { kind: "open_ocd_flash"; value: OpenOcdFlashResult_Serialize }
@@ -5711,6 +5713,7 @@ export type QueryResult_Deserialize =
   | { kind: "stream_subscribe"; value: StreamSubscribeResult }
   | { kind: "stream_credit"; value: StreamCreditResult }
   | { kind: "devices"; value: DeviceList_Deserialize }
+  | { kind: "virtual_serial_pairs"; value: VirtualSerialPairs }
   | { kind: "session"; value: SessionSnapshot_Deserialize }
   | { kind: "session_metrics"; value: SessionMetrics }
   | { kind: "session_inputs"; value: SessionInputs }
@@ -5785,6 +5788,7 @@ export type QueryResult_Serialize =
   | { kind: "stream_subscribe"; value: StreamSubscribeResult }
   | { kind: "stream_credit"; value: StreamCreditResult }
   | { kind: "devices"; value: DeviceList_Serialize }
+  | { kind: "virtual_serial_pairs"; value: VirtualSerialPairs }
   | { kind: "session"; value: SessionSnapshot_Serialize }
   | { kind: "session_metrics"; value: SessionMetrics }
   | { kind: "session_inputs"; value: SessionInputs }
@@ -7522,6 +7526,21 @@ export type VerifiedNodePackageSource = {
   source: Id;
   keyId: Id;
   publicKeySha256: Digest;
+};
+
+export type VirtualSerialPair = {
+  pairId: Id;
+  endpoints: [string, string];
+  active: boolean;
+};
+
+export type VirtualSerialPairRelease = {
+  pairId: Id;
+};
+
+export type VirtualSerialPairs = {
+  canCreatePty: boolean;
+  pairs: VirtualSerialPair[];
 };
 
 export type WaitBoundaryParams = {
