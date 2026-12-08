@@ -2640,3 +2640,11 @@ Windows x64 使用 `5c9b71b2` 对应的界面资源。独立 Raw 查询与完整
 `bbdfedaf` 的界面资源可复现旧选区。选好字节后在复制按钮上按下鼠标，移出按钮释放并清除选区，再用 Enter 打开，旧版仍显示 5 字节供复制。候选 `861c9d6e` 的复制、数值查看、图表选区和显示选项共用激活处理。复核取消后的 Enter 或空格只读当前选区，正常点击仍能取得原选区，调整 HEX 排版不会恢复已清除的选区。写剪贴板返回失败时，保留当前格式与范围，重试得到相同字节。
 
 61 项定向 Vitest、5 项 Chromium 回归、类型和限定 lint 检查通过。复跑用 `e2e/browser/receive-history.spec.ts`、`receive-context.spec.ts` 和 `protocol-learning.spec.ts` 的选区场景。旧版失败日志为 `.cache/disp13-selection-stale-baseline.log`。修复后 `.cache/disp13-copy-verified/` 的用例子目录保存 `selection-copy.json`，SHA-256 为 `60304c675cf2413df30fbd293e9a2f13437cb5a0810146db68e83b07e70fcb53`。真实系统剪贴板和其他平台随阶段候选复验。 [交付 PR #282](https://github.com/YanChao001/serial-workbench/pull/282)
+
+### 行号、包号与原事件定位（DISP-14）
+
+Windows x64 无头 Chromium 使用 `a72db32e` 的界面资源复现旧行为。两段连续 RX 分别为事件 3 和事件 4，合并后只显示事件 4。候选 `f06eabf8` 保持行 1、包 1，标明两个原事件。分别按事件号跳转并复制事件 4 的定位号，核对其原始偏移为 2。右键预览、书签和分屏从同一范围取得来源。长记录按第二段事件号直接打开第 2 页，保持大于 JavaScript 安全整数的原字节偏移。
+
+发送意图及最终回执共用同一显示行和包号。最终回执到达后，仍能使用之前复制的发送意图标识定位。按方向过滤后跳转至留存事件，恢复未过滤记录，清屏或来源元数据淘汰后提示原事件不可用。可查阅的留存行和包仍可按各自编号定位。
+
+宽窗英文与窄窗中文的只读归档夹具都验证了从已加载页面跳转、复制并粘贴完整定位号。原会话代次与事件号独立于回放会话和归档序号。66 项定向 Vitest、7 项无头 Chromium 回归、生产界面构建、类型及限定 lint 检查通过。旧版和候选日志分别为 `.cache/disp14-number-red-verified.log` 和 `.cache/disp14-location-browser.log`，SHA-256 为 `7e22b67fa36eec4819071661f9fe2d535bbf9fc14e6ef92b2c49691cf3e3c91a` 和 `bb17d0acdc3f9b6b2f1d7fe882f0d35e206ab9e07a83b241671810e9be3f36b0`。其余适用平台随阶段候选复验。 [交付 PR #283](https://github.com/YanChao001/serial-workbench/pull/283)

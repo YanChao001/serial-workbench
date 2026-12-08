@@ -38,10 +38,8 @@ export function StreamRecordNumbers({
 }) {
   if (!row) return null;
   const first = row.events[0];
-  const firstPacket = row.events.find(
-    (event) => event.packet !== undefined,
-  )?.packet;
-  const lastPacket = row.events.at(-1)?.packet;
+  const firstPacket = row.packets[0];
+  const lastPacket = row.packets.at(-1);
   return (
     <div className="workbench-stream-location">
       <span>

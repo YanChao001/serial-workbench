@@ -184,6 +184,37 @@ test("one displayed RX record keeps the original event of a byte selection insid
   page,
 }) => {
   const { terminal, log, hex, menu } = await receive(page, false, true);
+  const locationTrigger = terminal.getByRole("button", {
+    name: "Record location",
+  });
+  const location = page.getByRole("dialog", { name: "Record location" });
+  await locationTrigger.click();
+  await location.getByRole("switch", { name: "Show record numbers" }).click();
+  await expect(log.locator(".workbench-stream-location")).toContainText(
+    "Event 3 (+1)",
+  );
+  await location.getByRole("combobox", { name: "Locate by" }).click();
+  await page.getByRole("option", { name: "Event", exact: true }).click();
+  const event = location.getByRole("textbox", { name: "Event", exact: true });
+  const jump = location.getByRole("button", { name: "Jump", exact: true });
+  await event.fill("3");
+  await jump.click();
+  await expect(location.getByRole("status")).toContainText(
+    "Located line 1 · Event 3",
+  );
+  await event.fill("4");
+  await jump.click();
+  await expect(location.getByRole("status")).toContainText(
+    "Located line 1 · Event 4",
+  );
+  await location.getByRole("button", { name: "Copy event location" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1)),
+    )
+    .toMatch(/,"4","2"\]$/);
+  await page.keyboard.press("Escape");
+
   async function selectSecondChunk() {
     await hex.evaluate((element) => {
       const node = element.firstChild;

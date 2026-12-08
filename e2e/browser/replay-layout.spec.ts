@@ -11,6 +11,7 @@ import type {
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { xyCaptureFixture } from "./xy-capture.fixture";
 import {
   seedWorkbenchFixture,
@@ -876,10 +877,6 @@ for (const {
       sessionEpoch: "7",
       readOnly: true,
     };
-    const scope = {
-      sessionId: replaySession.sessionId,
-      sessionEpoch: replaySession.sessionEpoch,
-    };
     const archivePage = (start: number): ReplayReadResult => {
       const records: ReplayRecord[] = Array.from(
         { length: 100 },
@@ -896,9 +893,10 @@ for (const {
                 kind: "event",
                 value: {
                   hostId,
-                  ...scope,
-                  instanceEpoch: "1",
-                  eventSeq: String(ordinal),
+                  sessionId: "archive-source",
+                  sessionEpoch: "3",
+                  instanceEpoch: "2",
+                  eventSeq: String(ordinal + 1000000),
                   configurationRevision: "1",
                   time: {
                     clockId: "archive-fixture-clock",
@@ -986,6 +984,68 @@ for (const {
     ).toHaveCount(0);
     await expect(panel.getByRole("button", { name: next })).toBeDisabled();
     await expect(receive.locator("[data-stream-row-index]")).toHaveCount(100);
+
+    const words = language === "en" ? en : zhCN;
+    const locationTrigger = panel.getByRole("button", {
+      name: words["workbench.streamLocation"],
+      exact: true,
+    });
+    const location = page.getByRole("dialog", {
+      name: words["workbench.streamLocation"],
+      exact: true,
+    });
+    const chooseLocation = async (name: string) => {
+      await location
+        .getByRole("combobox", { name: words["workbench.locationType"] })
+        .click();
+      await page.getByRole("option", { name, exact: true }).click();
+      return location.getByRole("textbox", { name, exact: true });
+    };
+    const jump = location.getByRole("button", {
+      name: words["workbench.locationJump"],
+      exact: true,
+    });
+    const eventNumber = "1999905";
+    await locationTrigger.click();
+    const event = await chooseLocation(words["workbench.locationEvent"]);
+    await event.fill(eventNumber);
+    await jump.click();
+    await expect(location.getByRole("status")).toContainText(
+      words["workbench.locationFound"] + " 5",
+    );
+    const target = receive.locator('[data-location-target="true"]');
+    await expect(target).toContainText("ARCHIVE-0999905");
+    await expect(target).toBeInViewport();
+    await location
+      .getByRole("button", {
+        name: words["workbench.locationCopy"],
+        exact: true,
+      })
+      .click();
+    const expectedReference =
+      "SWB1 " +
+      JSON.stringify([
+        hostId,
+        "2",
+        "archive-source",
+        "3",
+        eventNumber,
+        String(999904 * Buffer.byteLength("ARCHIVE-0999905\r\n")),
+      ]);
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1)),
+      )
+      .toBe(expectedReference);
+    const reference = await chooseLocation(
+      words["workbench.locationReference"],
+    );
+    await reference.fill(expectedReference);
+    await jump.click();
+    await expect(target).toContainText("ARCHIVE-0999905");
+    await page.keyboard.press("Escape");
+    await expect(locationTrigger).toBeFocused();
+
     await receive.press("End");
     await expect(
       receive.getByText("ARCHIVE-1000000", { exact: true }),

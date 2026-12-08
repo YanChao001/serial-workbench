@@ -1,5 +1,6 @@
 import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
 import type { HistoryStreamItem } from "@/lib/receive-history";
+import type { StreamSourceEvents } from "./stream-record-source";
 
 export const STREAM_LOCATION_KINDS = [
   "reference",
@@ -25,6 +26,7 @@ type NumberedEvent = { locator: EventLocation; packet?: number };
 export type NumberedStreamRow = {
   itemIndex: number;
   line: number;
+  packets: number[];
   events: NumberedEvent[];
 };
 type StreamLocations = ReadonlyMap<number, NumberedStreamRow>;
@@ -108,9 +110,13 @@ export function numberStreamRows(
   rows: readonly { itemIndex: number; itemIndexes: readonly number[] }[],
   projected: readonly { item: StreamItem; itemIndex: number }[],
   original: readonly HistoryStreamItem[],
+  sourceEvents?: StreamSourceEvents,
 ): StreamLocations {
   const packets = new Map<string, number>();
-  const sources = new Map<number, NumberedEvent[]>();
+  const sources = new Map<
+    number,
+    { packet?: number; events: NumberedEvent[] }
+  >();
   for (const { item, itemIndex } of projected) {
     if (item.kind !== "source") continue;
     const locator = eventLocation(item.event);
@@ -125,26 +131,42 @@ export function numberStreamRows(
         packets.set(packetKey, packet);
       }
     }
-    const events: NumberedEvent[] = [{ locator, packet }];
-    // The visible TX receipt occupies the original intent row. Both source events remain addressable.
+    const events = sourceEvents
+      ? sourceEvents(item.event).map((event) => ({
+          locator: eventLocation(event),
+          packet,
+        }))
+      : [{ locator, packet }];
+    // 回放源可同时带有发送意图与回执。显示合并后两个原事件仍可定位。
     if (
+      !sourceEvents &&
       input?.kind === "source" &&
       input.event.eventSeq !== item.event.eventSeq
     )
       events.unshift({ locator: eventLocation(input.event), packet });
-    sources.set(itemIndex, events);
+    sources.set(itemIndex, { packet, events });
   }
   return new Map(
-    rows.map((row, index) => [
-      row.itemIndex,
-      {
-        itemIndex: row.itemIndex,
-        line: index + 1,
-        events: row.itemIndexes.flatMap(
-          (itemIndex) => sources.get(itemIndex) ?? [],
-        ),
-      },
-    ]),
+    rows.map((row, index) => {
+      const rowPackets = new Set<number>();
+      const events = new Map<string, NumberedEvent>();
+      for (const itemIndex of row.itemIndexes) {
+        const source = sources.get(itemIndex);
+        if (!source) continue;
+        if (source.packet !== undefined) rowPackets.add(source.packet);
+        for (const event of source.events)
+          events.set(streamLocationReference(event.locator), event);
+      }
+      return [
+        row.itemIndex,
+        {
+          itemIndex: row.itemIndex,
+          line: index + 1,
+          packets: [...rowPackets],
+          events: [...events.values()],
+        },
+      ];
+    }),
   );
 }
 
@@ -166,11 +188,18 @@ export function findStreamLocation(
   for (const row of rows.values()) {
     if (kind === "line" && String(row.line) === value)
       return { kind: "found", row, event: row.events[0] };
-    if (kind === "line") continue;
+    if (
+      kind === "packet" &&
+      row.packets.some((packet) => String(packet) === value)
+    )
+      return {
+        kind: "found",
+        row,
+        event: row.events.find((event) => String(event.packet) === value),
+      };
+    if (kind === "line" || kind === "packet") continue;
     for (const event of row.events) {
       if (reference && streamLocationReference(event.locator) === reference)
-        return { kind: "found", row, event };
-      if (kind === "packet" && String(event.packet) === value)
         return { kind: "found", row, event };
       if (kind !== "event" || event.locator[4] !== value) continue;
       if (

@@ -130,6 +130,7 @@ import {
 } from "./stream-long-record-view";
 import { readStreamCopySample } from "./stream-copy";
 import { useSelectionActivation } from "./stream-selection-activation";
+import { indexStreamSourceEvents } from "./stream-record-source";
 import { StreamNumberInspector } from "./stream-number-inspector";
 import { streamNumberSample, type StreamNumberSample } from "./stream-number";
 import { TxReceiptFacts } from "./tx-receipt-facts";
@@ -1003,13 +1004,42 @@ export function StreamView({
     showAnsi,
     hexFormat,
   ]);
+  const locationSource = chartSourceItems
+    ? (freeze?.source ?? chartSourceItems)
+    : undefined;
+  const locationSources = useMemo(
+    () =>
+      locationSource && (showRecordNumbers || locationOpen)
+        ? indexStreamSourceEvents(locationSource)
+        : undefined,
+    [locationSource, showRecordNumbers, locationOpen],
+  );
   const locations = useMemo(
     () =>
       showRecordNumbers || locationOpen
-        ? numberStreamRows(rows, projected, displayed)
+        ? numberStreamRows(rows, projected, displayed, locationSources)
         : undefined,
-    [showRecordNumbers, locationOpen, rows, projected, displayed],
+    [
+      showRecordNumbers,
+      locationOpen,
+      rows,
+      projected,
+      displayed,
+      locationSources,
+    ],
   );
+  function readLocationSources() {
+    return (
+      locationSources ??
+      (locationSource && indexStreamSourceEvents(locationSource))
+    );
+  }
+  function recordLocations() {
+    return (
+      locations ??
+      numberStreamRows(rows, projected, displayed, readLocationSources())
+    );
+  }
   const location =
     locationTarget?.source === displayed ? locationTarget : undefined;
   const locatedItem = location?.itemIndex;
@@ -1019,11 +1049,7 @@ export function StreamView({
     kind: StreamLocationKind,
     input: string,
   ): ReturnType<typeof findStreamLocation> {
-    const result = findStreamLocation(
-      locations ?? numberStreamRows(rows, projected, displayed),
-      kind,
-      input,
-    );
+    const result = findStreamLocation(recordLocations(), kind, input);
     if (result.kind === "found") {
       // Clear the display filter so a retained target can be reached.
       setUnmappedRules(receiveRules);
@@ -1031,7 +1057,15 @@ export function StreamView({
       setFreeze(
         (current) => current ?? { display: displayed, source: rawItems },
       );
-      setLocationTarget({ source: displayed, itemIndex: result.row.itemIndex });
+      const offset = result.event?.locator[5];
+      setLocationTarget({
+        source: displayed,
+        itemIndex: result.row.itemIndex,
+        sourceOffset:
+          offset && (kind === "event" || kind === "reference")
+            ? BigInt(offset)
+            : undefined,
+      });
     }
     return result;
   }
@@ -1429,6 +1463,7 @@ export function StreamView({
       visibleLongRecordPages(visibleRows, viewport.current),
       projected,
       selection,
+      readLocationSources(),
     );
   }
 
@@ -1468,16 +1503,19 @@ export function StreamView({
         ({ item, itemIndex }) =>
           item.kind === "source" && row.itemIndexes.includes(itemIndex),
       )?.item;
+    const source =
+      item?.kind === "source"
+        ? (readLocationSources()?.(item.event) ?? [item.event])[0]
+        : undefined;
     return {
-      anchor:
-        item?.kind === "source" ? streamEventBookmark(item.event) : undefined,
+      anchor: source && streamEventBookmark(source),
       text: selectionInView && !error ? selected?.toString() : undefined,
     };
   }
 
   function bookmark(anchor: StreamBookmark) {
     const current = findStreamLocation(
-      locations ?? numberStreamRows(rows, projected, displayed),
+      recordLocations(),
       "reference",
       anchor.reference,
     );

@@ -1,5 +1,6 @@
 import type {
   EventTime,
+  RawEvent,
   StreamItem,
   TextEncoding,
 } from "@serial-workbench/contracts";
@@ -12,6 +13,7 @@ import {
   type StreamByteRow,
 } from "./stream-byte-selection";
 import { streamEventBookmark, type StreamBookmark } from "./stream-location";
+import type { StreamSourceEvents } from "./stream-record-source";
 
 export const STREAM_COPY_LIMIT = 65_536;
 export const STREAM_COPY_FORMATS = [
@@ -41,6 +43,7 @@ export function readStreamCopySample(
   rows: readonly (StreamByteRow & { itemIndexes: number[] })[],
   projected: readonly { item: StreamItem; itemIndex: number }[],
   selection: StreamHexSelection,
+  sourceEvents?: StreamSourceEvents,
 ): LocatedStreamCopySample | undefined {
   const raw = readStreamByteSelection(rows, selection, STREAM_COPY_LIMIT);
   if (!raw) return;
@@ -50,33 +53,52 @@ export function readStreamCopySample(
   const parts: TimedPart[] = [];
   let direction: StreamCopySample["direction"] | undefined;
   let anchor: StreamBookmark | undefined;
+  let previousEvent: RawEvent | undefined;
   for (const segment of raw.segments) {
     let position = segment.start;
     for (const index of rows[segment.rowIndex]!.itemIndexes) {
       const item = items.get(index);
       if (item?.kind !== "source") return;
-      const event = item.event;
+      const displayed = item.event;
       if (
-        event.kind !== "rx" &&
-        event.kind !== "tx" &&
-        event.kind !== "tx_intent"
+        displayed.kind !== "rx" &&
+        displayed.kind !== "tx" &&
+        displayed.kind !== "tx_intent"
       )
         return;
-      const current = event.kind === "rx" ? "RX" : "TX";
-      if (direction && current !== direction) return;
-      direction = current;
-      const start = BigInt(event.payload.byteStart);
-      const end = BigInt(event.payload.byteEnd);
-      if (end <= position) continue;
-      if (start > position) return;
-      const stop = end < segment.end ? end : segment.end;
-      anchor ??= streamEventBookmark(event);
-      parts.push({
-        start: Number(position - raw.offset),
-        end: Number(stop - raw.offset),
-        time: event.time,
-      });
-      position = stop;
+      const end = BigInt(displayed.payload.byteEnd);
+      const limit = end < segment.end ? end : segment.end;
+      if (limit <= position) continue;
+      for (const event of sourceEvents?.(displayed) ?? [displayed]) {
+        if (
+          event.kind !== "rx" &&
+          event.kind !== "tx" &&
+          event.kind !== "tx_intent"
+        )
+          return;
+        const start = BigInt(event.payload.byteStart);
+        const sourceEnd = BigInt(event.payload.byteEnd);
+        if (sourceEnd <= position) continue;
+        if (start > position) return;
+        const current = event.kind === "rx" ? "RX" : "TX";
+        if (direction && current !== direction) return;
+        direction = current;
+        const stop = sourceEnd < limit ? sourceEnd : limit;
+        anchor ??= streamEventBookmark(event);
+        const previous = parts.at(-1);
+        if (previous && previousEvent === event)
+          previous.end = Number(stop - raw.offset);
+        else
+          parts.push({
+            start: Number(position - raw.offset),
+            end: Number(stop - raw.offset),
+            time: event.time,
+          });
+        previousEvent = event;
+        position = stop;
+        if (position === limit) break;
+      }
+      if (position !== limit) return;
       if (position === segment.end) break;
     }
     if (position !== segment.end) return;
