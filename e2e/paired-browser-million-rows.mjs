@@ -21,6 +21,74 @@ async function receive(kind) {
   return message;
 }
 
+async function startFrameProbe(page) {
+  await page.evaluate(() => {
+    const started = performance.now();
+    const callbacks = [];
+    const longFrames = [];
+    let handle;
+    function frame(time) {
+      callbacks.push(time - started);
+      handle = requestAnimationFrame(frame);
+    }
+    function collect(entries) {
+      for (const entry of entries) {
+        if (entry.startTime < started) continue;
+        longFrames.push({
+          startMs: entry.startTime - started,
+          durationMs: entry.duration,
+          blockingMs: entry.blockingDuration,
+          scripts: entry.scripts.map((script) => ({
+            invoker: script.invoker,
+            durationMs: script.duration,
+            forcedStyleAndLayoutMs: script.forcedStyleAndLayoutDuration,
+          })),
+        });
+      }
+    }
+    const observer = PerformanceObserver.supportedEntryTypes.includes(
+      "long-animation-frame",
+    )
+      ? new PerformanceObserver((list) => collect(list.getEntries()))
+      : undefined;
+    observer?.observe({ type: "long-animation-frame" });
+    handle = requestAnimationFrame(frame);
+    window.finishMillionRowFrameProbe = () => {
+      cancelAnimationFrame(handle);
+      if (observer) {
+        collect(observer.takeRecords());
+        observer.disconnect();
+      }
+      delete window.finishMillionRowFrameProbe;
+      return {
+        elapsedMs: performance.now() - started,
+        callbacks,
+        longFrames: observer ? longFrames : null,
+      };
+    };
+  });
+}
+
+async function readFrameProbe(page) {
+  const timing = await page.evaluate(() => window.finishMillionRowFrameProbe());
+  const intervals = timing.callbacks
+    .slice(1)
+    .map((time, index) => time - timing.callbacks[index])
+    .sort((a, b) => a - b);
+  assert.ok(intervals.length > 0, "Expected renderer callback intervals");
+  return {
+    ...timing,
+    intervals: {
+      count: intervals.length,
+      medianMs: intervals[Math.ceil(intervals.length / 2) - 1],
+      p95Ms: intervals[Math.ceil(intervals.length * 0.95) - 1],
+      maxMs: intervals.at(-1),
+      over25Ms: intervals.filter((ms) => ms > 25).length,
+      atLeast50Ms: intervals.filter((ms) => ms >= 50).length,
+    },
+  };
+}
+
 const fixture = await receive("pair");
 assert.match(fixture.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.ok(Number.isSafeInteger(fixture.records) && fixture.records >= 512);
@@ -60,7 +128,7 @@ try {
   page = await browser.newPage({
     locale: "en-US",
     viewport: { width: 1240, height: 760 },
-    reducedMotion: "reduce",
+    reducedMotion: "no-preference",
   });
   page.on("websocket", (socket) => {
     socket.on("framesent", ({ payload }) => {
@@ -207,8 +275,14 @@ try {
     const pattern = new RegExp(
       `^(${first ?? "\\d+"})–(${last ?? "\\d+"}) / ${fixture.records}$`,
     );
-    await expect(status).toHaveText(pattern);
-    const match = (await status.textContent()).match(pattern);
+    let rangeText;
+    await expect
+      .poll(async () => {
+        rangeText = await status.textContent();
+        return rangeText;
+      })
+      .toMatch(pattern);
+    const match = rangeText.match(pattern);
     assert.ok(match);
     const range = { first: Number(match[1]), last: Number(match[2]) };
     assert.ok(
@@ -222,6 +296,23 @@ try {
   await toggle.click();
   const initial = await readRange({ first: 1 });
   await visible(1);
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "full");
+  assert.equal(
+    await page.evaluate(
+      () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+    ),
+    false,
+  );
+  const scrollCpuRate =
+    process.env.SWB_MILLION_ROWS_SCROLL_THROTTLE === "1" ? 4 : 1;
+  const scrollDiagnostics =
+    scrollCpuRate > 1 ? await page.context().newCDPSession(page) : undefined;
+  await scrollDiagnostics?.send("Emulation.setCPUThrottlingRate", {
+    rate: scrollCpuRate,
+  });
+  await startFrameProbe(page);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const idleFrames = await readFrameProbe(page);
 
   stage = "scroll and locate while Host records";
   reply("scroll-start");
@@ -261,6 +352,7 @@ try {
   await visible(previous.first);
   stage = "keep the view scrolling through a verified durable write";
   const firstVisible = await scrollTo("End", previous.last);
+  await startFrameProbe(page);
   reply("scroll-probe-ready", { firstVisible });
   let verified = false;
   const proof = receive("scroll-proof-complete").then(() => {
@@ -273,7 +365,10 @@ try {
     probeSamples += 2;
   }
   await proof;
+  const combinedScrollFrames = await readFrameProbe(page);
   const lastVisible = await scrollTo("Home", previous.first);
+  await scrollDiagnostics?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await scrollDiagnostics?.detach();
   reply("scroll-done", {
     scroll,
     seeks,
@@ -412,6 +507,12 @@ try {
         live,
         liveRetention,
         scroll,
+        rendering: {
+          motion: "full",
+          scrollCpuRate,
+          idleFrames,
+          combinedScrollFrames,
+        },
         seeks,
         searches,
         replayRange,

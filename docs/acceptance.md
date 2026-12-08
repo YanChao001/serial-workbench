@@ -1910,6 +1910,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 在已核验的百万条录制上打开回放，并在同一设备会话上录制序列后续数据。浏览器逐次验证首段、中段、末页、反向翻页和原始字节搜索。滚动从首个可见位置开始连续操作。独立 Raw 连接在这段窗口中持续执行字节搜索，记录同步水位的实际增长，之后再滚动一次并确认目标可见。浏览器深处搜索另保留同时录制的水位。独立 Node 读者逐卷核对两个录制的分卷索引、序号、原字节范围、连续性及 SHA-256。配置 `SWB_MILLION_ROWS_PILOT` 可以先试跑指定行数。
 
+配对 Chromium 使用默认完整动效。`browser-receipt.json` 记录约 600 ms 空闲及独立搜索与持久化并行期间的动画回调间隔和长帧。按键到目标可见的延迟另行计时。`SWB_MILLION_ROWS_SCROLL_THROTTLE=1` 可在滚动阶段启用 Chromium 的 4 倍 CPU 降速诊断，搜索前恢复正常。桌面窗口的实际呈现需另行验收。
+
 比较 Host 候选时，在预生成模式下为各轮指定相同的 `SWB_MILLION_ROWS_ARCHIVE_DIR` 和不同的收据目录。首次运行在该目录创建录制及生成摘要，之后用同一份录制注册只读回放。每轮重新打开核验归档、运行浏览器和 Raw 搜索、封存并行录制及独立读回。改变记录数时另选测试归档目录。
 
 设置 `SWB_MILLION_ROWS_PREPARE_ARCHIVE=1` 可单独复验百万条归档回放、搜索、滚动与并行实录。先用原生写入器封存 0.5 归档，再经实际 Host 登记并配对 Chromium。并行录制从独立的实时设备会话接收后续编号，字节偏移从零开始。两份录制都执行独立读回。收据用 `archiveMode` 标记数据来源，预生成耗时记入 `archivePreparationMs`。实时采集、留存和连续建档用默认流程验证。`SWB_MILLION_ROWS_ASSETS` 可指向同一候选已构建的界面资源目录。
@@ -1957,6 +1959,14 @@ Windows x64 第一组固定归档按授权快照候选 `e5bef9fb`、主线 `7c34
 第二组用同一归档按主线、候选、主线反序复测。打开回放分别耗时 21.4、20.7、24.0 秒。浏览器尾部搜索均请求 245 页，分别耗时 22.84、23.39、27.16 秒。独立 Raw 到第 250,000 条均请求 62 页，分别耗时 6.12、5.83、7.29 秒。滚动到目标可见的 P95 分别为 47.4、46.2、50.9 ms，独立读回验证并行录制的 2,112、2,048、1,920 条。候选的浏览器耗时在两次主线之间，交付依据为单阶段授权快照的存储任务从两次减少到一次及授权回归。对照摘要见 `.cache/replay-auth-queue-repeat-20261208-181303/comparison.json`，SHA-256 为 `daa91de739d268d82983e10b49f47f4062ecd93996ea518749b3e68a4ac416f8`。 [PR #306](https://github.com/YanChao001/serial-workbench/pull/306)
 
 预生成和默认实时模式各复验 512 条，独立读回分别核对并行 384 条从字节 0 开始，以及并行 448 条从字节 5,632 接续。共用的 Raw 搜索授权与分页回归通过。全量实时建档、深处搜索耗时、四目标平台和发行继续验收。 [交付 PR #302](https://github.com/YanChao001/serial-workbench/pull/302)
+
+#### 完整动效下的并发滚动
+
+Windows x64 在同一份 8 卷预生成归档上，以实际 Host 和 Chromium 156.0.8078.4 验证百万条回放。持续滚动约 6.32 秒期间，独立 Raw 搜索通过 62 页命中第 250,000 条，并行录制同步水位从 187 增至 228。共采集 378 个回调间隔，中位数为 16.7 ms，P95 和最大值均为 16.8 ms，超过 25 ms 的间隔为 0。全轮 206 次按键到目标可见的延迟中位数为 31.8 ms，P95 为 49.2 ms，最大值为 72.1 ms。独立读回校验归档 1,000,000 条和并行封存的 1,984 条。
+
+证据目录为 `.cache/million-scroll-frame-full-20261208-183142/native-rate/`。`acceptance-summary.json` 的 SHA-256 为 `fa232070a5fb2a42c59deee567c1bad124aa983d6143445524fa08986b85ccfd`，帧采样原始收据 `browser-receipt.json` 的 SHA-256 为 `00d852ff5667e568bb8dad26f68f447b36944197e256eca89b102f07de5b5d84`。
+
+4,096 条归档在 4 倍 CPU 降速下复现中段定位后回放内容清空。一次同轮记录到 Host 控制输出因 `EPOCH_MISMATCH` 关闭，另一次有相同的界面症状和浏览器失败，但没有出现该日志。保留断连和回放权限状态的诊断，降速结果暂未验收。复测日志见 `.cache/million-scroll-frame-diagnostic-20261208-183343/run.log`，SHA-256 为 `f8b9ea9c58e2d13c456c381204be3b42ae58aaf70f2998434cd6de0c98bc1eb0`。 [PR #307](https://github.com/YanChao001/serial-workbench/pull/307)
 
 ### 发送历史（IO-06）
 
