@@ -2655,4 +2655,4 @@ Windows x64 无头 Chromium 从终端排版设置录入 20 px、175% 行高和�
 
 设置回归核对中英文入口、保存值和发送区实际字体。ANSI 的连字开启和关闭均通过单元格选择及复制。154 项定向 Vitest、14 项无头 Chromium 回归、生产界面构建、类型及限定 lint 通过。持续接收在 1、1.25、1.5、2 倍显示缩放下的分隔线、时间戳和末行位置漂移为 0 CSS px。
 
-正反对照日志在 `.cache/disp16-hex-baseline.log` 与 `.cache/disp16-hex-final-verified.log`。最终用例目录同时保存列坐标、复制结果及 `hex-typography.png`。比例字体回退和 Courier New 的 `hex-typography.json` SHA-256 分别为 `f37f2b299e4eb4d4f196357b0239d749cf46a97c94b5e436fe40bcdc5f2b6115` 和 `da77c10bf579d936caf664ada7546873de4485a493a1d97a48d977b59434ec2a`。其余平台与原生 WebView 字体渲染随阶段候选复验。
+正反对照日志在 `.cache/disp16-hex-baseline.log` 与 `.cache/disp16-hex-final-verified.log`。最终用例目录同时保存列坐标、复制结果及 `hex-typography.png`。比例字体回退和 Courier New 的 `hex-typography.json` SHA-256 分别为 `f37f2b299e4eb4d4f196357b0239d749cf46a97c94b5e436fe40bcdc5f2b6115` 和 `da77c10bf579d936caf664ada7546873de4485a493a1d97a48d977b59434ec2a`。其余平台与原生 WebView 字体渲染随阶段候选复验。 [交付 PR #284](https://github.com/YanChao001/serial-workbench/pull/284)
