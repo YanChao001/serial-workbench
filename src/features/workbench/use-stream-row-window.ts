@@ -216,7 +216,7 @@ export function useStreamRowWindow({
               }
             : undefined;
       }
-      if (!enabled) return;
+      if (!enabled && following) return;
       const next = rangeAt(offsets, node.scrollTop, node.clientHeight);
       setPosition((current) =>
         current?.start === next.start && current.end === next.end
