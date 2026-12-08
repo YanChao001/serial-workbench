@@ -1912,6 +1912,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 配对 Chromium 使用默认完整动效。`browser-receipt.json` 记录约 600 ms 空闲及独立搜索与持久化并行期间的动画回调间隔和长帧。按键到目标可见的延迟另行计时。`SWB_MILLION_ROWS_SCROLL_THROTTLE=1` 可在滚动阶段启用 Chromium 的 4 倍 CPU 降速诊断，搜索前恢复正常。桌面窗口的实际呈现需另行验收。
 
+排查授权续检长尾时设置 `SWB_MILLION_ROWS_TRACE_REPLAY=1`。测试日志以请求 ID 关联 `Replay Host` 的查询处理耗时与 `Replay wire` 的浏览器往返耗时、授权结果和连接关闭。两者差值涵盖处理器之外的排队、传输与浏览器调度。以相同档案分别运行常速和降速。成功时在滚动阶段结束时输出最近的浏览器记录，滚动失败时在关闭页面时输出。诊断只记录计时和协议状态，产品授权流程沿用原实现。
+
 比较 Host 候选时，在预生成模式下为各轮指定相同的 `SWB_MILLION_ROWS_ARCHIVE_DIR` 和不同的收据目录。首次运行在该目录创建录制及生成摘要，之后用同一份录制注册只读回放。每轮重新打开核验归档、运行浏览器和 Raw 搜索、封存并行录制及独立读回。改变记录数时另选测试归档目录。
 
 设置 `SWB_MILLION_ROWS_PREPARE_ARCHIVE=1` 可单独复验百万条归档回放、搜索、滚动与并行实录。先用原生写入器封存 0.5 归档，再经实际 Host 登记并配对 Chromium。并行录制从独立的实时设备会话接收后续编号，字节偏移从零开始。两份录制都执行独立读回。收据用 `archiveMode` 标记数据来源，预生成耗时记入 `archivePreparationMs`。实时采集、留存和连续建档用默认流程验证。`SWB_MILLION_ROWS_ASSETS` 可指向同一候选已构建的界面资源目录。
@@ -1968,9 +1970,9 @@ Windows x64 在同一份 8 卷预生成归档上，以实际 Host 和 Chromium 1
 
 4,096 条归档在 4 倍 CPU 降速下复现中段定位后回放内容清空。一次同轮记录到 Host 控制输出因 `EPOCH_MISMATCH` 关闭，另一次有相同的界面症状和浏览器失败，但没有出现该日志。保留断连和回放权限状态的诊断，降速结果暂未验收。复测日志见 `.cache/million-scroll-frame-diagnostic-20261208-183343/run.log`，SHA-256 为 `f8b9ea9c58e2d13c456c381204be3b42ae58aaf70f2998434cd6de0c98bc1eb0`。 [PR #307](https://github.com/YanChao001/serial-workbench/pull/307)
 
-授权续检候选在 Windows x64 复用同一份百万条预制归档。实际 Host 与默认动效 Chromium 完成滚动、深处搜索和并行录制，独立读回确认归档 1,000,000 条、新增录制 1,984 条。并发滚动窗口的 417 个动画回调间隔 P95 为 16.8 ms。全轮 208 次按键到目标可见 P95 为 54.0 ms。搜索第 999,991 条耗时 26.78 秒，共读取 245 页。浏览器运行进程树 RSS 抽样峰值为 664.9 MiB。本轮验证状态恢复与数据连续性。浏览器收据位于 `.cache/replay-resume-full-20261209-004155/browser-receipt.json`，SHA-256 为 `d48a1ab5c426ca25a48ef2f470c821b5fada98e1aa84ed757e5c267ed133444e`。
+授权续检候选在 Windows x64 复用同一份百万条预制归档。实际 Host 与默认动效 Chromium 完成滚动、深处搜索和并行录制，独立读回确认归档 1,000,000 条、新增录制 1,984 条。并发滚动窗口的 417 个动画回调间隔 P95 为 16.8 ms。全轮 208 次按键到目标可见 P95 为 54.0 ms。搜索第 999,991 条耗时 26.78 秒，共读取 245 页。浏览器运行进程树 RSS 抽样峰值为 664.9 MiB。本轮验证状态恢复与数据连续性。浏览器收据位于 `.cache/replay-resume-full-20261209-004155/browser-receipt.json`，SHA-256 为 `d48a1ab5c426ca25a48ef2f470c821b5fada98e1aa84ed757e5c267ed133444e`。 [交付 PR #311](https://github.com/YanChao001/serial-workbench/pull/311)
 
-4,096 条同档案的常速预跑再次通过。四倍 CPU 降速下，在首次页内滚动时连续三次续检超出 1 秒，窗口隐藏归档正文，未重复发起归档读取。保留这次诊断，继续定位续检长尾。日志位于 `.cache/replay-resume-20261209-004054/slow/run.log`，SHA-256 为 `3f576bb03ea3b4e5844fe46e58571662fa9bbe290cb6708ae26408a7434748f9`。
+4,096 条同档案的常速预跑再次通过。四倍 CPU 降速下，在首次页内滚动时连续三次续检耗时 1,882、1,323 和 1,059 毫秒，均返回允许。窗口在等待续检时隐藏了归档正文。诊断只记录到一次初始归档读取，控制通道仍能返回续检结果。保留这次诊断，继续定位续检长尾。日志位于 `.cache/replay-resume-20261209-004054/slow/run.log`，SHA-256 为 `3f576bb03ea3b4e5844fe46e58571662fa9bbe290cb6708ae26408a7434748f9`。
 
 ### 发送历史（IO-06）
 

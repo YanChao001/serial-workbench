@@ -1,8 +1,10 @@
 use super::*;
 use crate::replay_search_host::recording;
+use serial_workbench_host::ipc::{ConnectionContext, HandlerFuture};
 use std::{
     io::Write,
     path::{Path, PathBuf},
+    pin::Pin,
     process::Stdio,
     sync::{
         Mutex,
@@ -498,6 +500,47 @@ pub(super) async fn metrics(host: &Fixture) -> HostMetrics {
     metrics
 }
 
+struct ReplayCheckTiming(Host);
+
+impl RequestHandler for ReplayCheckTiming {
+    fn handle(&self, context: ConnectionContext, request: RpcRequest) -> HandlerFuture {
+        let request_id = match &request {
+            RpcRequest::Query(query)
+                if query.action_id.as_str() == "action.check"
+                    && matches!(query.params.get("actionId"), Some(JsonValue::String(action)) if action == "replay.read") =>
+            {
+                query.request_id.clone()
+            }
+            _ => return RequestHandler::handle(&self.0, context, request),
+        };
+        let started = Instant::now();
+        let reply = RequestHandler::handle(&self.0, context, request);
+        Box::pin(async move {
+            let result = reply.await;
+            eprintln!(
+                "Replay Host: {}",
+                json!({
+                    "requestId": request_id,
+                    "handlerUs": started.elapsed().as_micros() as u64,
+                }),
+            );
+            result
+        })
+    }
+
+    fn disconnected(&self, context: &ConnectionContext) {
+        RequestHandler::disconnected(&self.0, context);
+    }
+
+    fn stop_requested(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        RequestHandler::stop_requested(&self.0)
+    }
+
+    fn shutdown(&self) -> Pin<Box<dyn Future<Output = HostResult<()>> + Send>> {
+        RequestHandler::shutdown(&self.0)
+    }
+}
+
 #[tokio::test]
 #[ignore = "Requires built web assets, headless Chromium and SWB_MILLION_ROWS_OUTPUT"]
 async fn paired_browser_million_rows_search_scroll_and_record_together() {
@@ -527,7 +570,14 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
     });
     let opener = support::scripted_opener(probe, clock);
     let host_clock = Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap());
-    let host = Fixture::with_device(false, None, Some((opener, host_clock))).await;
+    let host = Fixture::with_device_handler(false, None, Some((opener, host_clock)), |host| {
+        if std::env::var("SWB_MILLION_ROWS_TRACE_REPLAY").as_deref() == Ok("1") {
+            Arc::new(ReplayCheckTiming(host))
+        } else {
+            Arc::new(host)
+        }
+    })
+    .await;
     use futures_util::FutureExt;
     let check = std::panic::AssertUnwindSafe(run(&host, &input, &output, records, prepared))
         .catch_unwind()

@@ -130,15 +130,23 @@ try {
     viewport: { width: 1240, height: 760 },
     reducedMotion: "no-preference",
   });
+  const traceReplay = process.env.SWB_MILLION_ROWS_TRACE_REPLAY === "1";
   const replayWire = [];
   const replayRequests = new Map();
   const noteReplayWire = (event) => {
     replayWire.push({ ms: Math.round(performance.now() - started), ...event });
     if (replayWire.length > 80) replayWire.shift();
   };
+  let measuringReplayScroll = false;
+  let replayWireReported = false;
+  const reportReplayWire = () => {
+    replayWireReported = true;
+    console.error("Replay wire:", JSON.stringify(replayWire));
+  };
   page.once("close", () => {
-    if (stage === "scroll and locate while Host records")
-      console.error("Replay wire:", JSON.stringify(replayWire));
+    if (!replayWireReported && (traceReplay || measuringReplayScroll)) {
+      reportReplayWire();
+    }
   });
   page.on("websocket", (socket) => {
     let socketChannel;
@@ -158,6 +166,7 @@ try {
           noteReplayWire({
             request,
             channel,
+            ...(traceReplay ? { requestId } : {}),
             archive: query.params.archive?.kind,
             record: query.params.archive?.record,
           });
@@ -187,6 +196,7 @@ try {
           replayRequests.delete(requestId);
           noteReplayWire({
             reply: request.request,
+            ...(traceReplay ? { requestId } : {}),
             elapsed: Math.round(performance.now() - request.began),
             allowed: body.reply?.result?.value?.allowed,
             error: body.reply?.error?.code,
@@ -364,6 +374,7 @@ try {
     process.env.SWB_MILLION_ROWS_SCROLL_THROTTLE === "1" ? 4 : 1;
   const scrollDiagnostics =
     scrollCpuRate > 1 ? await page.context().newCDPSession(page) : undefined;
+  measuringReplayScroll = true;
   await scrollDiagnostics?.send("Emulation.setCPUThrottlingRate", {
     rate: scrollCpuRate,
   });
@@ -424,6 +435,8 @@ try {
   await proof;
   const combinedScrollFrames = await readFrameProbe(page);
   const lastVisible = await scrollTo("Home", previous.first);
+  if (traceReplay) reportReplayWire();
+  measuringReplayScroll = false;
   await scrollDiagnostics?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await scrollDiagnostics?.detach();
   reply("scroll-done", {

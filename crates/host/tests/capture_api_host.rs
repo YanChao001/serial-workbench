@@ -5,7 +5,7 @@ use serial_workbench_core::*;
 use serial_workbench_host::{
     Host,
     auth::{AuthService, AuthenticatedActor},
-    ipc::HostServer,
+    ipc::{HostServer, RequestHandler},
     storage::Store,
 };
 use sha2::Digest as _;
@@ -74,6 +74,18 @@ impl Fixture {
             Arc<dyn Clock>,
         )>,
     ) -> Self {
+        Self::with_device_handler(bundled, runtime, device, |host| Arc::new(host)).await
+    }
+
+    async fn with_device_handler(
+        bundled: bool,
+        runtime: Option<serial_workbench_host::node_runtime::VerifiedNodeRuntime>,
+        device: Option<(
+            serial_workbench_host::device::TransportOpener,
+            Arc<dyn Clock>,
+        )>,
+        handler: impl FnOnce(Host) -> Arc<dyn RequestHandler>,
+    ) -> Self {
         let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         if runtime.is_some() {
             let provision = HostServer::bind(dir.path()).await.unwrap();
@@ -120,10 +132,11 @@ impl Fixture {
         } else {
             Host::new(store.clone(), auth.clone()).await.unwrap()
         };
+        let handler = handler(host);
         let (stop, done) = oneshot::channel();
         let running = tokio::spawn(async move {
             server
-                .serve_until(Arc::new(host), async {
+                .serve_until(handler, async {
                     let _ = done.await;
                 })
                 .await
