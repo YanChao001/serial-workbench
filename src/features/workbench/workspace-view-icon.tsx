@@ -121,7 +121,8 @@ export function WorkspaceViewIconPicker({
         align="start"
         collisionPadding={8}
         aria-label={label}
-        className="ui-choice-popover workbench-workspace-icon-picker"
+        layout="choices"
+        className="workbench-workspace-icon-picker"
       >
         <div
           role="group"

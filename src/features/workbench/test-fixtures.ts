@@ -33,7 +33,6 @@ export const labels: WorkbenchLabels = {
   capturePartial: "Verified prefix of a partial recording",
   captureEmpty: "No verified records",
   captureLoading: "Verifying recording…",
-  captureFingerprint: "Source fingerprint",
   captureLargeRecord: "Large record summary",
   captureActive: "Recording is still active",
   captureBusy: "Host is verifying another recording",
@@ -42,7 +41,6 @@ export const labels: WorkbenchLabels = {
   captureDenied: "Recording content requires permission",
   captureYes: "Yes",
   captureNo: "No",
-  captureStatusDetails: "Recording details",
   captureStorage: {
     available: en["workbench.captureStorage.available"],
     capacity: en["workbench.captureStorage.capacity"],

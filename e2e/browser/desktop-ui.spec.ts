@@ -40,10 +40,11 @@ test("settings search opens over the page without moving settings or stealing in
     exact: true,
   });
   await expect(suggestions).toBeVisible();
-  const width = (await search.boundingBox())!.width;
-  await expect
-    .poll(async () => (await suggestions.boundingBox())!.width)
-    .toBeCloseTo(width, 0);
+  const field = (await search.boundingBox())!;
+  const popup = (await suggestions.boundingBox())!;
+  expect(Math.abs(popup.x - field.x)).toBeLessThanOrEqual(1);
+  expect(popup.width).toBeLessThan(field.width);
+  await expect(suggestions.getByRole("button").first()).toBeInViewport();
   await expect(search).toBeFocused();
   expect(await layout()).toEqual(before);
   await search.press("Escape");
@@ -1349,12 +1350,16 @@ for (const theme of ["light", "dark"]) {
           requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
         );
       });
+      const languageResult = popup.getByRole("button", { name: /^Language / });
       for (const [label, locator] of [
-        ["search result", popup.locator("li button span.truncate").first()],
+        [
+          "search result",
+          languageResult.getByText("Language", { exact: true }),
+        ],
         ["search status", popup.getByRole("status")],
         [
           "search description",
-          popup.locator("li .text-muted-foreground").first(),
+          languageResult.getByText(en["settings.languageDescription"]),
         ],
       ] as const) {
         const result = await measureFrostedText(locator);

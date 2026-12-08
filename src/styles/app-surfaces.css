@@ -194,7 +194,12 @@
 }
 
 .desktop-toolbar-details {
-  inline-size: min(24rem, calc(100vw - 2rem));
+  inline-size: max-content;
+  max-inline-size: min(
+    24rem,
+    calc(100vw - 1rem),
+    var(--radix-popover-content-available-width, 100vw)
+  );
   max-block-size: min(24rem, var(--radix-popover-content-available-height));
   overflow: auto;
   overflow-wrap: anywhere;
@@ -218,4 +223,18 @@
   flex: 1 1 12rem;
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+/* 工具详情用固定外框，长内容留在内部滚动区。 */
+[data-slot="dialog-content"].app-scroll-dialog {
+  height: min(34rem, calc(100dvh - 1rem));
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+.app-scroll-dialog-body {
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }

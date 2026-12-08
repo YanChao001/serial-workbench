@@ -554,7 +554,7 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
   await expect(healthyInformation).toContainText(
     "Verified prefix of a partial recording",
   );
-  await expect(healthyInformation).toContainText("a".repeat(64));
+  await expect(healthyInformation).not.toContainText("a".repeat(64));
   const healthyBaseline = await page.evaluate(
     (reference) => ({
       checks: window.workbenchFixture.capturePermissionChecks.filter(
@@ -618,7 +618,7 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
   await expect(healthyInformation).toContainText(
     "Verified prefix of a partial recording",
   );
-  await expect(healthyInformation).toContainText("a".repeat(64));
+  await expect(healthyInformation).not.toContainText("a".repeat(64));
   await healthyInformation.press("Escape");
   await expect(healthyInformation).toHaveCount(0);
   await expect(healthyInformationTrigger).toBeFocused();
@@ -780,11 +780,12 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
     await expect(information).toContainText(
       "Verified prefix of a partial recording",
     );
-    await expect(information).toContainText(/unknown-write.*unknown/);
+    await expect(information).toContainText("Outcome unknown [0, 1)");
+    await expect(information).not.toContainText("unknown-write");
     await expect(information).toContainText("Large record summary #44");
     await expect(information).toContainText("999999");
-    await expect(information).toContainText("d".repeat(64));
-    await expect(information).toContainText("a".repeat(64));
+    await expect(information).not.toContainText("d".repeat(64));
+    await expect(information).not.toContainText("a".repeat(64));
     await expect(information).toContainText("First displayed record: 41");
     for (const name of ["Container complete", "Source continuous"])
       await expect(
@@ -799,9 +800,12 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
     await sources.focus();
     await sources.press("Enter");
     await expect(sources.locator("..")).toHaveAttribute("open", "");
-    await expect(information).toContainText(
-      "original-host @ 9 / old-device @ 7",
-    );
+    await expect(
+      information.getByText("original-host @ 9", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      information.getByText("old-device @ 7", { exact: true }),
+    ).toBeVisible();
     const largeRecord = information.getByText(/Large record summary #44/);
     await largeRecord.scrollIntoViewIfNeeded();
     await expect(largeRecord).toBeInViewport({ ratio: 1 });

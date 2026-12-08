@@ -374,7 +374,6 @@ export default function Overview({
       capturePartial: t("workbench.capturePartial"),
       captureEmpty: t("workbench.captureEmpty"),
       captureLoading: t("workbench.captureLoading"),
-      captureFingerprint: t("workbench.captureFingerprint"),
       captureLargeRecord: t("workbench.captureLargeRecord"),
       captureActive: t("workbench.captureActive"),
       captureBusy: t("workbench.captureBusy"),
@@ -383,7 +382,6 @@ export default function Overview({
       captureDenied: t("workbench.captureDenied"),
       captureYes: t("workbench.captureYes"),
       captureNo: t("workbench.captureNo"),
-      captureStatusDetails: t("workbench.captureStatusDetails"),
       captureStorage: {
         available: t("workbench.captureStorage.available"),
         capacity: t("workbench.captureStorage.capacity"),

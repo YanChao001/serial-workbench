@@ -789,7 +789,7 @@ export default function Settings() {
           if (!pending) setConfirmReset(open);
         }}
       >
-        <DialogContent closeLabel={t("common.close")}>
+        <DialogContent className="sm:max-w-md" closeLabel={t("common.close")}>
           <DialogHeader>
             <DialogTitle>{t("settings.resetConfirmTitle")}</DialogTitle>
             <DialogDescription>

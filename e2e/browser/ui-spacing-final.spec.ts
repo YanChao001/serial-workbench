@@ -561,7 +561,7 @@ test.describe("compact sidebar at 125% scaling", () => {
   });
 });
 
-test("title and workbench menus share dimensions in a wide and compact window", async ({
+test("title and workbench menus fit their contents and keep actions reachable", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1120, height: 744 });
@@ -573,10 +573,24 @@ test("title and workbench menus share dimensions in a wide and compact window", 
   await page.goto("./#/");
   const title = page.locator(".app-title-bar");
   const popup = page.getByRole("menu");
+  const width = async () => {
+    await expect(popup).toBeVisible();
+    return popup.evaluate((menu) => {
+      const rect = menu.getBoundingClientRect();
+      if (menu.scrollWidth > menu.clientWidth + 1 || rect.left < 7) {
+        throw new Error("Menu content exceeds its available width");
+      }
+      if (rect.right > window.innerWidth - 7) {
+        throw new Error("Menu reaches beyond the viewport");
+      }
+      return Math.round(rect.width);
+    });
+  };
+  const titleWidths = new Set<number>();
   for (const name of [en["title.file"], en["title.view"], en["title.help"]]) {
     const trigger = title.getByRole("button", { name, exact: true });
     await trigger.press("ArrowDown");
-    await expect(popup).toHaveCSS("width", "216px");
+    titleWidths.add(await width());
     await expect(popup).toHaveCSS("padding", "4px");
     const rows = popup.locator("[role^=menuitem]");
     await expect
@@ -592,11 +606,12 @@ test("title and workbench menus share dimensions in a wide and compact window", 
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
   }
+  expect(titleWidths.size).toBeGreaterThan(1);
   const more = page.locator(
     ".workbench-connection [data-slot=dropdown-menu-trigger]",
   );
   await more.press("ArrowDown");
-  await expect(popup).toHaveCSS("width", "216px");
+  expect(await width()).toBeLessThan(280);
   await expect(popup).toHaveCSS("padding", "4px");
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
@@ -607,7 +622,7 @@ test("title and workbench menus share dimensions in a wide and compact window", 
     exact: true,
   });
   await compact.press("ArrowDown");
-  await expect(popup).toHaveCSS("width", "216px");
+  expect(await width()).toBeLessThan(320);
   expect(
     await popup.evaluate((menu) => menu.scrollHeight > menu.clientHeight),
   ).toBe(true);

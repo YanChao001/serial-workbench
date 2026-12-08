@@ -138,6 +138,7 @@ export function CommandLibraryButton({
       </WorkbenchIconButton>
       <WorkbenchDialog
         open={!!session}
+        size="large"
         scopeKey={scope}
         title={t("commandLibrary.title")}
         closeLabel={t("common.close")}

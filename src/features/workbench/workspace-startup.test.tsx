@@ -114,7 +114,7 @@ it("stops awaiting an old session when a script reply arrives after reconnect", 
   );
   const view = render(renderForEpoch("1"));
   await user.click(
-    await screen.findByRole("button", { name: "Connect or run" }),
+    await screen.findByRole("button", { name: "Connections & scripts" }),
   );
   await user.click(
     await screen.findByRole("button", {

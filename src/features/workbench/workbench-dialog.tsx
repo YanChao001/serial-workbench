@@ -65,11 +65,15 @@ function focusToolContent(content: HTMLElement) {
   (body ?? content).focus({ preventScroll: true });
 }
 
+export type WorkbenchDialogSize =
+  "compact" | "standard" | "tall" | "workspace" | "large" | "comparison";
+
 /** Tool dismissal uses the same registered work and negotiation as leaving the page. */
 export function WorkbenchDialog({
   open,
   title,
   scopeKey,
+  size = "standard",
   closeLabel,
   returnFocus,
   onRequestClose,
@@ -78,15 +82,16 @@ export function WorkbenchDialog({
   open: boolean;
   title: string;
   scopeKey: string;
+  size?: WorkbenchDialogSize;
   closeLabel: string;
   returnFocus: RefObject<HTMLElement | null>;
   onRequestClose: () => void;
   children: ReactNode | ((requestReplace: () => Promise<boolean>) => ReactNode);
 }) {
   const id = useId();
-  const retained = useRef({ title, scopeKey, children });
-  if (open) retained.current = { title, scopeKey, children };
-  const shown = open ? { title, scopeKey, children } : retained.current;
+  const retained = useRef({ title, scopeKey, size, children });
+  if (open) retained.current = { title, scopeKey, size, children };
+  const shown = retained.current;
   const scope = `${id}:${shown.scopeKey}`;
   const requestLeave = useRequestLeave();
   const content = useRef<HTMLDivElement | null>(null);
@@ -132,6 +137,7 @@ export function WorkbenchDialog({
         ref={content}
         tabIndex={-1}
         className="workbench-dialog"
+        data-workbench-size={shown.size}
         aria-describedby={undefined}
         closeLabel={closeLabel}
         onEscapeKeyDown={(event) => {

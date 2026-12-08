@@ -236,7 +236,11 @@ export function ActivityPanel({
               >
                 {labels.locate}
               </Button>
-              <OperationDetails operation={operation} label={text.details}>
+              <OperationDetails
+                operation={operation}
+                label={text.details}
+                text={text}
+              >
                 {readInput && (
                   <OperationInputView
                     operationId={operation.operationId}

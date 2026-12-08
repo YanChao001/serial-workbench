@@ -85,14 +85,18 @@ test("receive context copies, previews exact selected bytes, and locates the ori
   await selectFirstTwo();
   await hex.click({ button: "right", position: { x: 4, y: 7 } });
   await expect(menu).toBeVisible();
-  await expect(menu).toHaveCSS("width", "216px");
+  expect(
+    await menu.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+  ).toBe(true);
   await expect(menu).toHaveCSS("padding", "4px");
   const copyAs = menu.getByRole("menuitem", { name: "Copy as" });
   await expect(copyAs).toHaveCSS("height", "24px");
   await copyAs.press("ArrowRight");
   const hexOption = page.getByRole("menuitem", { name: "HEX", exact: true });
   const submenu = page.getByRole("menu").filter({ has: hexOption });
-  await expect(submenu).toHaveCSS("width", "216px");
+  expect((await submenu.boundingBox())!.width).toBeLessThan(192);
   await expect(hexOption).toHaveCSS("height", "24px");
   await hexOption.click();
   await expect

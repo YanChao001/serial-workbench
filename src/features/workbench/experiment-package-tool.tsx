@@ -413,7 +413,10 @@ export function ExperimentPackageTool({
       className="workbench-workspace-editor workbench-experiment"
       aria-label={t("workbench.experiment.title")}
     >
-      <div className="workbench-workspace-actions">
+      <div className="workbench-workspace-step-bar">
+        <h2 className="workbench-workspace-step-title">
+          {t("workbench.experiment.title")}
+        </h2>
         <ToggleGroup
           type="single"
           aria-label={t("workbench.experiment.title")}
@@ -433,53 +436,75 @@ export function ExperimentPackageTool({
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <div className="workbench-workspace-content" aria-busy={busy}>
+      <div
+        className="workbench-workspace-content app-scroll-region"
+        aria-busy={busy}
+      >
         <p className="workbench-experiment-context">
-          {document.name || t("workbench.experiment.unnamed")}
-          <span>
-            {t("workbench.experiment.revision")}{" "}
-            <code>{base.document.revision}</code>
+          <span className="font-medium text-foreground">
+            {document.name || t("workbench.experiment.unnamed")}
           </span>
         </p>
         {mode === "export" ? (
           exportPreview && exportCurrent ? (
             <div tabIndex={-1} ref={previewRegion}>
-              <ExperimentPreview value={exportPreview.value} />
+              <ExperimentPreview
+                value={exportPreview.value}
+                packages={packages}
+                recordings={references}
+              />
             </div>
           ) : (
             <div className="workbench-experiment-columns">
               <section>
                 <h3>{t("workbench.experiment.configuration")}</h3>
-                {document.bindings.length === 0 && (
-                  <p>{t("workbench.experiment.none")}</p>
-                )}
-                {document.bindings.map((binding, index) => (
-                  <div
-                    className="workbench-experiment-firmware"
-                    key={binding.bindingId}
-                  >
-                    <span>
-                      {t("workbench.experiment.binding")} {index + 1}{" "}
-                      {binding.portName && <span>{binding.portName} </span>}
-                      <code>{formatSerialLine(binding.configuration)}</code>
-                    </span>
-                    <label className="workbench-form-row">
+                {document.bindings.length === 0 ? (
+                  <p className="text-muted-foreground">
+                    {t("workbench.experiment.none")}
+                  </p>
+                ) : (
+                  <div className="workbench-experiment-firmware">
+                    <div
+                      className="workbench-experiment-firmware-heading"
+                      aria-hidden="true"
+                    >
+                      <span>{t("workbench.experiment.binding")}</span>
                       <span>{t("workbench.experiment.firmware")}</span>
-                      <Input
-                        disabled={locked}
-                        value={firmware[binding.bindingId] ?? ""}
-                        placeholder="v1.4.2"
-                        maxLength={64}
-                        onChange={(event) =>
-                          setFirmware({
-                            ...firmware,
-                            [binding.bindingId]: event.currentTarget.value,
-                          })
-                        }
-                      />
-                    </label>
+                    </div>
+                    <ul aria-label={t("workbench.experiment.binding")}>
+                      {document.bindings.map((binding, index) => {
+                        const line = `${t("workbench.experiment.binding")} ${index + 1}`;
+                        return (
+                          <li key={binding.bindingId}>
+                            <div className="workbench-experiment-line">
+                              <span>{line}</span>
+                              {binding.portName && (
+                                <span>{binding.portName}</span>
+                              )}
+                              <code>
+                                {formatSerialLine(binding.configuration)}
+                              </code>
+                            </div>
+                            <Input
+                              aria-label={`${t("workbench.experiment.firmware")} · ${line}`}
+                              disabled={locked}
+                              value={firmware[binding.bindingId] ?? ""}
+                              placeholder="—"
+                              maxLength={64}
+                              onChange={(event) => {
+                                const version = event.currentTarget.value;
+                                setFirmware((current) => ({
+                                  ...current,
+                                  [binding.bindingId]: version,
+                                }));
+                              }}
+                            />
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
-                ))}
+                )}
                 {firmwareInvalid && (
                   <p role="alert">
                     {t("workbench.experiment.invalidFirmware")}
@@ -575,6 +600,8 @@ export function ExperimentPackageTool({
                 <ExperimentPreview
                   value={importPreview.result.experiment}
                   inspection={importPreview.result}
+                  packages={packages}
+                  recordings={references}
                 />
               </div>
             )}
@@ -600,8 +627,9 @@ export function ExperimentPackageTool({
           <p role="status">{t("workbench.experiment.revisionChanged")}</p>
         )}
       </div>
-      <div className="workbench-workspace-actions">
+      <footer className="workbench-workspace-actions">
         <Button
+          size="sm"
           type="button"
           variant="outline"
           disabled={busy}
@@ -609,51 +637,62 @@ export function ExperimentPackageTool({
         >
           {t("workbench.experiment.back")}
         </Button>
-        {mode === "export" &&
-          (exportPreview && exportCurrent ? (
-            <>
+        <div className="workbench-workspace-draft-actions">
+          {mode === "export" &&
+            (exportPreview && exportCurrent ? (
+              <>
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                  disabled={locked}
+                  onClick={() => setExportPreview(undefined)}
+                >
+                  {t("workbench.experiment.editSelection")}
+                </Button>
+                <Button
+                  size="sm"
+                  type="button"
+                  disabled={locked}
+                  onClick={saveExport}
+                >
+                  {t("workbench.experiment.save")}
+                </Button>
+              </>
+            ) : (
               <Button
+                size="sm"
                 type="button"
-                variant="outline"
-                disabled={locked}
-                onClick={() => setExportPreview(undefined)}
+                disabled={locked || firmwareInvalid}
+                onClick={previewExport}
               >
-                {t("workbench.experiment.editSelection")}
+                {t("workbench.experiment.preview")}
               </Button>
-              <Button type="button" disabled={locked} onClick={saveExport}>
-                {t("workbench.experiment.save")}
+            ))}
+          {mode === "import" &&
+            (importCurrent ? (
+              <Button
+                size="sm"
+                type="button"
+                disabled={locked || !canSave}
+                onClick={confirmImport}
+              >
+                {t("workbench.experiment.confirmImport")}
               </Button>
-            </>
-          ) : (
-            <Button
-              type="button"
-              disabled={locked || firmwareInvalid}
-              onClick={previewExport}
-            >
-              {t("workbench.experiment.preview")}
-            </Button>
-          ))}
-        {mode === "import" &&
-          (importCurrent ? (
-            <Button
-              type="button"
-              disabled={locked || !canSave}
-              onClick={confirmImport}
-            >
-              {t("workbench.experiment.confirmImport")}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              disabled={locked || !file}
-              onClick={() => {
-                if (file) previewImport(file);
-              }}
-            >
-              {t("workbench.experiment.inspect")}
-            </Button>
-          ))}
-      </div>
+            ) : (
+              <Button
+                size="sm"
+                type="button"
+                disabled={locked || !file}
+                onClick={() => {
+                  if (file) previewImport(file);
+                }}
+              >
+                {t("workbench.experiment.inspect")}
+              </Button>
+            ))}
+        </div>
+      </footer>
     </section>
   );
 }
@@ -681,7 +720,11 @@ function EvidenceOptions<T extends string>({
     <fieldset disabled={disabled} className="workbench-experiment-picks">
       <legend>{title}</legend>
       {hint && <p role="status">{hint}</p>}
-      {options.length === 0 && !hint && <p>{t("workbench.experiment.none")}</p>}
+      {options.length === 0 && !hint && (
+        <p className="text-muted-foreground">
+          {t("workbench.experiment.none")}
+        </p>
+      )}
       {options.map(({ value, label }, index) => {
         const control = id + "-" + index;
         const checked = selected.includes(value);
@@ -707,9 +750,13 @@ function EvidenceOptions<T extends string>({
 function ExperimentPreview({
   value,
   inspection,
+  packages,
+  recordings,
 }: {
   value: ExperimentPackage;
   inspection?: ExperimentInspection;
+  packages?: readonly NodePackageSummary[];
+  recordings: ReadonlyMap<string, { name: string }>;
 }) {
   const { t } = useI18n();
   return (
@@ -757,34 +804,33 @@ function ExperimentPreview({
         <ul>
           {value.parsers.map((item, index) => (
             <li key={item.id}>
-              <code>
-                {item.id} {item.version}
-              </code>
+              <span>
+                {packages?.find((entry) => entry.id === item.id)?.displayName ??
+                  item.id}{" "}
+                {item.version}
+              </span>
               {inspection && (
                 <span>
                   {" "}
                   {t(dependencyLabels[inspection.parserStatus[index]!])}
                 </span>
               )}
-              <details>
-                <summary>{t("workbench.experiment.digest")}</summary>
-                <code>{item.archiveSha256}</code>
-              </details>
             </li>
           ))}
           {value.recordings.map((item, index) => (
             <li key={recordingKey(item.reference)}>
-              <code>{item.reference.id}</code>
+              <span>
+                {recordings.get(recordingKey(item.reference))?.name ??
+                  t("workbench.experiment.recordingNumber", {
+                    number: index + 1,
+                  })}
+              </span>
               {inspection && (
                 <span>
                   {" "}
                   {t(dependencyLabels[inspection.recordingStatus[index]!])}
                 </span>
               )}
-              <details>
-                <summary>{t("workbench.experiment.digest")}</summary>
-                <code>{item.fingerprint}</code>
-              </details>
             </li>
           ))}
           {value.runs.map((item, index) => (

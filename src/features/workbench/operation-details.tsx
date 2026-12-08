@@ -6,40 +6,26 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
+import { operationProgress, type OperationText } from "./operation-text";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 
 export function OperationDetails({
   operation,
   label,
+  text,
   children,
 }: {
   operation: Operation | OperationSummary;
   label: string;
+  text: OperationText;
   children?: ReactNode;
 }) {
-  // 正文和请求参数只可通过独立的授权读取入口获取，不随摘要写入详情。
-  const details = JSON.stringify(
-    {
-      operationId: operation.operationId,
-      actorId: operation.actorId,
-      actionId: operation.actionId,
-      target: operation.target,
-      state: operation.state,
-      progress: operation.progress,
-      acceptedAt: operation.acceptedAt,
-      startedAt: operation.startedAt,
-      settledAt: operation.settledAt,
-      errorCode:
-        "error" in operation
-          ? operation.error?.code
-          : "errorCode" in operation
-            ? operation.errorCode
-            : undefined,
-    },
-    null,
-    2,
-  );
+  const fields = text.detailFields;
+  const times = [
+    [fields.accepted, operation.acceptedAt],
+    [fields.started, operation.startedAt],
+    [fields.finished, operation.settledAt],
+  ] as const;
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -47,14 +33,36 @@ export function OperationDetails({
           <Info aria-hidden="true" />
         </WorkbenchIconButton>
       </PopoverTrigger>
-      <PopoverContent align="end" className="workbench-detail-popover">
-        <Textarea
-          aria-label={label}
-          value={details}
-          readOnly
-          onFocus={(event) => event.currentTarget.select()}
-          className="workbench-log-details"
-        />
+      <PopoverContent
+        align="end"
+        aria-label={label}
+        className="workbench-operation-details"
+      >
+        <dl className="workbench-capture-values">
+          <div>
+            <dt>{fields.status}</dt>
+            <dd>{text.states[operation.state]}</dd>
+          </div>
+          {operation.progress && (
+            <div>
+              <dt>{fields.progress}</dt>
+              <dd>{operationProgress(operation.progress, text)}</dd>
+            </div>
+          )}
+          {times.map(
+            ([title, time]) =>
+              time && (
+                <div key={title}>
+                  <dt>{title}</dt>
+                  <dd>
+                    <time dateTime={time}>
+                      {new Date(time).toLocaleString()}
+                    </time>
+                  </dd>
+                </div>
+              ),
+          )}
+        </dl>
         {children}
       </PopoverContent>
     </Popover>

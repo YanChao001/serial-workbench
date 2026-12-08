@@ -666,8 +666,8 @@ const PluginManager = memo(function PluginManager({
           <DialogContent
             className={
               activeItem.id === statisticsPackage
-                ? "sm:max-w-5xl"
-                : "sm:max-w-xl"
+                ? "app-scroll-dialog sm:max-w-5xl"
+                : "app-scroll-dialog sm:max-w-xl"
             }
             aria-describedby={undefined}
           >
@@ -686,20 +686,22 @@ const PluginManager = memo(function PluginManager({
                 </p>
               ) : null}
             </DialogHeader>
-            <PackageDetails
-              key={JSON.stringify([
-                installed.revision,
-                activeItem.id,
-                activeItem.archiveSha256,
-              ])}
-              connection={connection}
-              summary={activeItem}
-              revision={installed.revision}
-              sources={sources.keys}
-              blocked={blocked}
-              confirm={setConfirmation}
-              run={(intent) => void run(async () => intent)}
-            />
+            <div className="app-scroll-dialog-body px-0.5">
+              <PackageDetails
+                key={JSON.stringify([
+                  installed.revision,
+                  activeItem.id,
+                  activeItem.archiveSha256,
+                ])}
+                connection={connection}
+                summary={activeItem}
+                revision={installed.revision}
+                sources={sources.keys}
+                blocked={blocked}
+                confirm={setConfirmation}
+                run={(intent) => void run(async () => intent)}
+              />
+            </div>
           </DialogContent>
         ) : null}
       </Dialog>
@@ -708,7 +710,7 @@ const PluginManager = memo(function PluginManager({
         <Dialog open={sourcesOpen} onOpenChange={setSourcesOpen}>
           <DialogContent
             id={sourcesId}
-            className="sm:max-w-xl"
+            className="app-scroll-dialog sm:max-w-xl"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               sourceButton.current?.focus();
@@ -718,55 +720,57 @@ const PluginManager = memo(function PluginManager({
               <DialogTitle>{t("plugins.sources")}</DialogTitle>
               <DialogDescription>{t("plugins.sourceHelp")}</DialogDescription>
             </DialogHeader>
-            {sources.keys.length ? (
-              <ul className="divide-y divide-border border-b border-border">
-                {sources.keys.map((key) => (
-                  <li
-                    key={sourceIdentity(key)}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2"
-                  >
-                    <p className="min-w-0 wrap-anywhere text-sm font-medium">
-                      {sourceLabel(key, sources.keys)}
-                    </p>
-                    {key.approved ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={blocked}
-                        onClick={() =>
-                          setConfirmation({
-                            label: "plugins.revokeSource",
-                            description: "plugins.revokeSourceDescription",
-                            identity: sourceLabel(key, sources.keys),
-                            intent: {
-                              kind: "revokeSource",
-                              expectedRevision: sources.revision,
-                              params: {
-                                source: key.source,
-                                keyId: key.keyId,
-                                publicKeySha256: key.publicKeySha256,
+            <div className="app-scroll-dialog-body space-y-3 px-0.5">
+              {sources.keys.length ? (
+                <ul className="divide-y divide-border border-b border-border">
+                  {sources.keys.map((key) => (
+                    <li
+                      key={sourceIdentity(key)}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    >
+                      <p className="min-w-0 wrap-anywhere text-sm font-medium">
+                        {sourceLabel(key, sources.keys)}
+                      </p>
+                      {key.approved ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={blocked}
+                          onClick={() =>
+                            setConfirmation({
+                              label: "plugins.revokeSource",
+                              description: "plugins.revokeSourceDescription",
+                              identity: sourceLabel(key, sources.keys),
+                              intent: {
+                                kind: "revokeSource",
+                                expectedRevision: sources.revision,
+                                params: {
+                                  source: key.source,
+                                  keyId: key.keyId,
+                                  publicKeySha256: key.publicKeySha256,
+                                },
                               },
-                            },
-                          })
-                        }
-                      >
-                        {t("plugins.revokeSource")}
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        {t("plugins.revoked")}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <SourceForm
-              key={sourceFormEpoch}
-              revision={sources.revision}
-              blocked={blocked}
-              confirm={setConfirmation}
-            />
+                            })
+                          }
+                        >
+                          {t("plugins.revokeSource")}
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          {t("plugins.revoked")}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <SourceForm
+                key={sourceFormEpoch}
+                revision={sources.revision}
+                blocked={blocked}
+                confirm={setConfirmation}
+              />
+            </div>
           </DialogContent>
         </Dialog>
       ) : null}

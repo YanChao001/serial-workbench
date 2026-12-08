@@ -119,7 +119,7 @@ describe("diagnostics actions", () => {
     await act(async () => fireEvent.click(button));
     expect(toast.success).toHaveBeenCalledWith("Diagnostics saved");
   });
-  it("keeps the loaded report, recovery status and expanded details when navigating to the current page again", async () => {
+  it("keeps the loaded report, recovery status and the open report when navigating to the current page again", async () => {
     render(
       <MemoryRouter initialEntries={["/diagnostics"]}>
         <Link to="/diagnostics">Diagnostics navigation</Link>
@@ -131,25 +131,23 @@ describe("diagnostics actions", () => {
     const copy = screen.getByRole("button", { name: "Copy diagnostics" });
     await waitFor(() => expect(copy).toBeEnabled());
     const healthy = await screen.findByText("Storage is healthy");
-    const summary = screen.getByText("Report and logs");
-    fireEvent.click(summary);
-    const details = summary.closest("details");
-    expect(details).toHaveAttribute("open");
-    expect(getDiagnosticsReport).toHaveBeenCalledOnce();
-    expect(recoveryStatus).toHaveBeenCalledOnce();
-
     const navigation = screen.getByRole("link", {
       name: "Diagnostics navigation",
     });
+    fireEvent.click(screen.getByRole("button", { name: "Report and logs" }));
+    const reportDialog = screen.getByRole("dialog", {
+      name: "Report and logs",
+    });
     for (let click = 0; click < 3; click++) {
       fireEvent.click(navigation);
-      expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBe(
-        copy,
+      expect(screen.getByRole("dialog", { name: "Report and logs" })).toBe(
+        reportDialog,
       );
-      expect(copy).toBeEnabled();
-      expect(screen.getByText("Storage is healthy")).toBe(healthy);
-      expect(details).toHaveAttribute("open");
     }
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBe(copy);
+    expect(copy).toBeEnabled();
+    expect(screen.getByText("Storage is healthy")).toBe(healthy);
     expect(getDiagnosticsReport).toHaveBeenCalledOnce();
     expect(recoveryStatus).toHaveBeenCalledOnce();
   });
@@ -158,9 +156,9 @@ describe("diagnostics actions", () => {
     vi.mocked(copyText).mockReturnValueOnce(copy.promise);
     const mounted = view();
     await waitFor(() =>
-      expect(screen.getByTestId("diagnostics-report")).toHaveTextContent(
-        '"settingsRevision": "4"',
-      ),
+      expect(
+        screen.getByRole("button", { name: "Copy diagnostics" }),
+      ).toBeEnabled(),
     );
     const button = screen.getByRole("button", { name: "Copy diagnostics" });
     act(() => {
@@ -192,9 +190,9 @@ describe("diagnostics actions", () => {
     ).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() =>
-      expect(screen.getByTestId("diagnostics-report")).toHaveTextContent(
-        '"settingsRevision": "4"',
-      ),
+      expect(
+        screen.getByRole("button", { name: "Copy diagnostics" }),
+      ).toBeEnabled(),
     );
     expect(
       screen.getByRole("button", { name: "Copy diagnostics" }),
@@ -205,9 +203,9 @@ describe("diagnostics actions", () => {
     vi.mocked(copyText).mockReturnValueOnce(copy.promise);
     const mounted = view();
     await waitFor(() =>
-      expect(screen.getByTestId("diagnostics-report")).toHaveTextContent(
-        '"settingsRevision": "4"',
-      ),
+      expect(
+        screen.getByRole("button", { name: "Copy diagnostics" }),
+      ).toBeEnabled(),
     );
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
     mounted.unmount();
@@ -218,10 +216,11 @@ describe("diagnostics actions", () => {
 
   it("preserves the loaded report and identifies it after a failed refresh", async () => {
     view();
-    const preview = await screen.findByTestId("diagnostics-report");
-    await waitFor(() =>
-      expect(preview).toHaveTextContent('"settingsRevision": "4"'),
-    );
+    const reportButton = screen.getByRole("button", {
+      name: "Report and logs",
+    });
+    await waitFor(() => expect(reportButton).toBeEnabled());
+    expect(screen.queryByTestId("diagnostics-report")).not.toBeInTheDocument();
     vi.mocked(getDiagnosticsReport).mockRejectedValueOnce({
       code: "STORAGE_IO",
     });
@@ -231,10 +230,13 @@ describe("diagnostics actions", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Refresh failed. Showing the previous report.",
     );
-    expect(preview).toHaveTextContent('"settingsRevision": "4"');
     expect(
       screen.getByRole("button", { name: "Copy diagnostics" }),
     ).toBeEnabled();
+    fireEvent.click(reportButton);
+    expect(screen.getByTestId("diagnostics-report")).toHaveTextContent(
+      '"settingsRevision": "4"',
+    );
   });
 
   it("keeps healthy storage compact and focuses the recovery section for legacy links", async () => {
@@ -247,7 +249,7 @@ describe("diagnostics actions", () => {
       screen.getByRole("region", { name: "Startup recovery" }),
     ).toHaveFocus();
     expect(
-      screen.getByText("Report and logs").closest("details"),
-    ).not.toHaveAttribute("open");
+      screen.queryByRole("dialog", { name: "Report and logs" }),
+    ).not.toBeInTheDocument();
   });
 });

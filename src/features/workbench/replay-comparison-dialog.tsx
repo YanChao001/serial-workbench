@@ -421,6 +421,7 @@ export default function ReplayComparisonDialog({
   return (
     <WorkbenchDialog
       open={comparison.open}
+      size="large"
       title={t("workbench.comparison.title")}
       scopeKey={scope}
       closeLabel={closeLabel}

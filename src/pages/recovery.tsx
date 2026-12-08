@@ -226,6 +226,7 @@ export function RecoveryContent({
         }}
       >
         <DialogContent
+          className="sm:max-w-md"
           closeLabel={t("common.close")}
           onCloseAutoFocus={(event) => {
             if (!scheduled || !restartButton.current) return;

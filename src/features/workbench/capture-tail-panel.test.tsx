@@ -444,7 +444,9 @@ it("keeps historical source identities, verified gaps and unknown TX settlement"
       name: labels.captureTail + " · " + labels.expand,
     }),
   );
-  expect(await screen.findByText(/unknown-write.*unknown/)).toBeInTheDocument();
+  const details = screen.getByRole("dialog", { name: labels.captureTail });
+  expect(details).toHaveTextContent(labels.unknown + " [0, 1)");
+  expect(details).not.toHaveTextContent("unknown-write");
   const title = screen.getByText(labels.captureProvenance.title, {
     exact: true,
   });
@@ -496,10 +498,10 @@ it("keeps capture evidence in an on-demand popover without another content read"
   const details = await screen.findByRole("dialog", {
     name: labels.captureTail,
   });
-  expect(details).toHaveTextContent(value.sourceFingerprint);
+  expect(details).not.toHaveTextContent(value.sourceFingerprint);
+  expect(details).not.toHaveTextContent("b".repeat(64));
   expect(details).toHaveTextContent("999999");
   expect(details).toHaveTextContent(labels.capturePartial);
-  expect(details).toHaveTextContent(labels.captureFingerprint);
   expect(details).toHaveTextContent(labels.verified);
   expect(details).toHaveTextContent(labels.containerComplete);
   expect(details).toHaveTextContent(labels.sourceContinuous);

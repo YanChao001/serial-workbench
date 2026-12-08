@@ -56,7 +56,11 @@ import {
 import { InfoIcon, LockKeyholeIcon } from "lucide-react";
 import type { WorkbenchLabels } from "./labels";
 import type { SendSourceMetadata } from "@/providers/host-context";
-import { WorkbenchDialog, WorkbenchPanels } from "./workbench-dialog";
+import {
+  WorkbenchDialog,
+  WorkbenchPanels,
+  type WorkbenchDialogSize,
+} from "./workbench-dialog";
 import { WorkbenchConnection } from "./workbench-connection";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
 import {
@@ -281,6 +285,24 @@ type WorkbenchPanel =
   | "metrics"
   | "logs"
   | "sendHistory";
+const workbenchDialogSizes: Partial<
+  Record<WorkbenchPanel, WorkbenchDialogSize>
+> = {
+  workspace: "workspace",
+  parameters: "compact",
+  controls: "compact",
+  devices: "tall",
+  capture: "large",
+  activity: "large",
+  tasks: "large",
+  metrics: "large",
+  logs: "large",
+  sendHistory: "large",
+  diagnostics: "large",
+  framing: "large",
+  offlineFixture: "large",
+  liveComparison: "comparison",
+};
 type ActivityLocation = Pick<
   ActivitySummary,
   "operationId" | "target" | "revealTarget" | "actionId"
@@ -3448,6 +3470,7 @@ export function WorkspaceLayout({
       </WorkbenchDialog>
       <WorkbenchDialog
         open={dialog !== null}
+        size={dialog ? workbenchDialogSizes[dialog] : undefined}
         scopeKey={JSON.stringify(
           dialog === "offlineFixture"
             ? [workspaceKey, dialog]

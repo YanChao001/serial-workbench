@@ -24,12 +24,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OptionsSelect } from "@/components/options-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
 import { OperationDetails } from "./operation-details";
 import type { OperationText } from "./operation-text";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -75,8 +69,6 @@ export type CaptureToolsLabels = Record<
   | "stop"
   | "dropWithGap"
   | "flowControl"
-  | "expectedFingerprint"
-  | "targetRevision"
   | "confirmReplacement"
   | "startCapture"
   | "capacityMiB"
@@ -99,7 +91,6 @@ export type CaptureToolsLabels = Record<
   | "fastest"
   | "replayMode"
   | "openReplay"
-  | "fingerprint"
   | "verifiedPrefix"
   | "containerComplete"
   | "sourceContinuous"
@@ -609,18 +600,6 @@ function CaptureToolsForm({
 
               {draft.writeMode === "replace" && (
                 <>
-                  {metadata && (
-                    <p>
-                      {labels.targetRevision}:{" "}
-                      <span aria-label={labels.targetRevision}>
-                        {metadata.fileRef.revision}
-                      </span>
-                    </p>
-                  )}
-                  <label>
-                    <span>{labels.expectedFingerprint}</span>
-                    <Input value={metadata?.fingerprint ?? ""} readOnly />
-                  </label>
                   <p className="text-xs text-muted-foreground">
                     {labels.metadataSnapshot}
                   </p>
@@ -921,22 +900,6 @@ function CaptureToolsForm({
                       )}
                     </p>
                   )}
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button size="sm" variant="outline">
-                        {labels.operationText.details}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="workbench-detail-popover">
-                      <Textarea
-                        readOnly
-                        aria-label={labels.operationText.details}
-                        value={JSON.stringify(report, null, 2)}
-                        onFocus={(event) => event.currentTarget.select()}
-                        className="workbench-log-details"
-                      />
-                    </PopoverContent>
-                  </Popover>
                 </div>
               )}
               <label>
@@ -996,6 +959,7 @@ function CaptureToolsForm({
             <OperationDetails
               operation={currentResult}
               label={labels.operationText.details}
+              text={labels.operationText}
             />
           </div>
         )}

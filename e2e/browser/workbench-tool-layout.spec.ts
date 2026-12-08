@@ -455,12 +455,14 @@ for (const { width, height, language, theme, t } of [
     else expect(Math.abs(state.y - taskName.y)).toBeLessThan(2);
     await details.focus();
     await page.keyboard.press("Enter");
-    const receipt = page.getByRole("textbox", {
+    const receipt = page.getByRole("dialog", {
       name: t["common.details"],
       exact: true,
     });
     await expect(closingMenu).toHaveCount(1);
-    await expect(receipt).toHaveValue(/fixture-capture-start/);
+    await expect(receipt).toContainText(t["workbench.operation.succeeded"]);
+    await expect(receipt).not.toContainText("fixture-capture-start");
+    await expect(receipt.locator("time").first()).toBeVisible();
     await expect(receipt).toBeFocused();
     await closingMenu.evaluate((node) => {
       const animation = node

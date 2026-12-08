@@ -40,7 +40,11 @@ function CaptureOperationSummary({
           {operationName(operation.actionId, text)}
         </span>
         <span>{text.states[operation.state]}</span>
-        <OperationDetails operation={operation} label={text.details} />
+        <OperationDetails
+          operation={operation}
+          label={text.details}
+          text={text}
+        />
       </div>
       {operation.progress && (
         <p>{operationProgress(operation.progress, text)}</p>

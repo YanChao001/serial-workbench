@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import {
   Popover,
+  PopoverActions,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -265,7 +266,12 @@ export function WorkspacePicker({
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <Button size="sm" type="submit" disabled={busy || !name.trim()}>
+      <Button
+        className="justify-self-end"
+        size="sm"
+        type="submit"
+        disabled={busy || !name.trim()}
+      >
         {t(
           panel === "copy"
             ? "workbench.tools.saveWorkspaceAs"
@@ -300,7 +306,7 @@ export function WorkspacePicker({
       <PopoverContent
         align="end"
         aria-label={t("workbench.tools.saveWorkspaceAs")}
-        className="workbench-detail-popover"
+        className="workbench-detail-popover workbench-form-popover"
       >
         <p className="text-sm text-muted-foreground">
           {t("workbench.tools.copyWorkspaceHint")}
@@ -365,10 +371,15 @@ export function WorkspacePicker({
             <PopoverContent
               align="end"
               aria-label={panelLabel}
-              className="workbench-detail-popover"
+              layout={panel === "actions" ? "actions" : undefined}
+              className={
+                panel === "actions"
+                  ? undefined
+                  : "workbench-detail-popover workbench-form-popover"
+              }
             >
               {panel === "actions" && (
-                <div className="workbench-workspace-action-list">
+                <PopoverActions>
                   <Button
                     size="sm"
                     variant="ghost"
@@ -418,18 +429,18 @@ export function WorkspacePicker({
                       {t("workbench.tools.moreWorkspaces")}
                     </Button>
                   )}
-                </div>
+                </PopoverActions>
               )}
               {panel === "new" && nameForm}
               {panel === "remove" && (
                 <>
-                  <p className="font-medium">
+                  <p className="font-medium wrap-anywhere">
                     {panelLabel}: {base?.document.value.name}
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {t("workbench.tools.removeWorkspaceHelp")}
                   </p>
-                  <div className="flex justify-end gap-2">
+                  <div className="flex flex-wrap justify-end gap-2">
                     <Button
                       ref={cancelRemove}
                       variant="outline"

@@ -87,9 +87,6 @@ it("shows readable distinct watermarks and waits for the actual final recording 
   ).not.toBeInTheDocument();
   expect(screen.queryByText("capture")).not.toBeInTheDocument();
   expect(screen.queryByText("recording")).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("textbox", { name: labels.captureStatusDetails }),
-  ).not.toBeInTheDocument();
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: "Stop capture" })),
   );
@@ -107,16 +104,10 @@ it("shows readable distinct watermarks and waits for the actual final recording 
   expect(read).toHaveBeenCalledWith(status.captureRef, expect.any(AbortSignal));
   await tick(4000);
   expect(read).toHaveBeenCalledOnce();
-  fireEvent.click(
-    screen.getByRole("button", { name: labels.captureStatusDetails }),
+  expect(screen.getByLabelText(labels.verified)).toHaveTextContent(
+    "170 records",
   );
-  const details = screen.getByRole<HTMLTextAreaElement>("textbox", {
-    name: labels.captureStatusDetails,
-  });
-  expect(JSON.parse(details.value)).toMatchObject({
-    ownerOperationId: "owner",
-    summary: { captureId: "capture", watermarks: { verified: "170" } },
-  });
+  expect(screen.queryByText("owner")).not.toBeInTheDocument();
 });
 
 it("warns once outside the status panel and displays the actual protection stop when opened", async () => {
@@ -643,15 +634,6 @@ it.each([
       prefix,
     );
     expect(screen.queryByText("1.23 MB")).not.toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: labels.captureStatusDetails }),
-    );
-    const details = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: labels.captureStatusDetails,
-    });
-    const value: unknown = JSON.parse(details.value);
-    expect(value).toMatchObject({
-      summary: { watermarks: { verified: prefix } },
-    });
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   },
 );

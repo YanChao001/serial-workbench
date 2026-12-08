@@ -175,7 +175,7 @@ async function switchWorkspace(page: Page, name: string) {
 
 async function createWorkspace(page: Page, name: string, copy = false) {
   const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
-  const action = copy ? "Save as" : "New workspace";
+  const action = copy ? "Save copy" : "New workspace";
   if (!copy)
     await editor.getByRole("button", { name: "Workspace actions" }).click();
   await page.getByRole("button", { name: action, exact: true }).click();
@@ -292,13 +292,13 @@ test("workspace format edits replace the temporary toolbar choice and expose the
   expect
     .soft(
       await editor
-        .getByRole("combobox", { name: "Receive mode", exact: true })
+        .getByRole("combobox", { name: "Receive format", exact: true })
         .textContent(),
       "The workspace editor must reflect the format currently shown in the workbench",
     )
     .toBe("HEX");
   await editor
-    .getByRole("combobox", { name: "Receive mode", exact: true })
+    .getByRole("combobox", { name: "Receive format", exact: true })
     .click();
   await page.getByRole("option", { name: "Text", exact: true }).click();
   const save = editor.getByRole("button", {
@@ -413,6 +413,7 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
     name: "Select serial port",
     exact: true,
   });
+  await evidence(page, info, "workspace-add-view-ports");
   await ports
     .getByRole("button", { name: "Virtual serial", exact: true })
     .press("Enter");
@@ -421,6 +422,7 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Controller");
   await editor.getByRole("button", { name: "View actions" }).press("Enter");
+  await evidence(page, info, "workspace-view-actions");
   await page
     .getByRole("menuitem", { name: "Copy view", exact: true })
     .press("Enter");
@@ -433,7 +435,7 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await editor
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Scratch edit to discard");
-  await editor.getByRole("button", { name: "Discard", exact: true }).click();
+  await editor.getByRole("button", { name: "Revert", exact: true }).click();
   await expect(
     editor.getByRole("textbox", { name: "View name", exact: true }),
   ).toHaveValue("Sensor");
@@ -509,6 +511,7 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await page
     .getByRole("button", { name: "Delete workspace", exact: true })
     .click();
+  await evidence(page, info, "workspace-delete-confirmation");
   await page
     .getByRole("dialog", { name: "Delete workspace", exact: true })
     .getByRole("button", { name: "Delete workspace", exact: true })
@@ -1021,6 +1024,116 @@ test("missing saved ports and ports on another Host stay explicitly unmatched wh
   ).toEqual([]);
 });
 
+test("a dark workspace keeps its connection and action menus compact", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1240, height: 820 });
+  const { workspace, devices } = restartedSerialWorkspace({
+    transport: "serial",
+    evidence: "unreliable",
+  });
+  workspace.views = workspace.views.slice(0, 1);
+  workspace.bindings = workspace.bindings.slice(0, 1);
+  const binding = workspace.bindings[0]!;
+  binding.configuration = { ...binding.configuration, baudRate: "9600" };
+
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    hostStart: "pending",
+    workspace,
+  });
+  await page.goto("./#/");
+  await provideDeviceCatalog(page, devices);
+  await page.getByRole("button", { name: "工作区", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "工作区", exact: true });
+  const trigger = editor.getByRole("button", {
+    name: "连接与脚本",
+    exact: true,
+  });
+  const picker = editor.getByRole("combobox", { name: "选择工作区" });
+  const pickerBounds = (await picker.boundingBox())!;
+  const runBounds = (await trigger.boundingBox())!;
+  expect(runBounds.x - pickerBounds.x - pickerBounds.width).toBeLessThanOrEqual(
+    12,
+  );
+  const frame = await editor.boundingBox();
+  const footer = await editor
+    .locator(".workbench-workspace-actions")
+    .boundingBox();
+  await trigger.click();
+  const startup = page.getByRole("dialog", { name: "连接与脚本", exact: true });
+  expect(await editor.boundingBox()).toEqual(frame);
+  const connections = startup.getByRole("region", { name: "连接" });
+  const action = connections.getByRole("button", { name: "连接 COM5" });
+  await expect(action).toBeInViewport();
+  await expect(connections.getByRole("listitem")).toHaveCount(1);
+  await expect(connections.getByText("COM5", { exact: true })).toHaveCount(1);
+  await expect(connections.getByText("9600")).toHaveCount(0);
+  expect(
+    await startup.evaluate((element) => {
+      const rem = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      );
+      return element.getBoundingClientRect().width / rem;
+    }),
+  ).toBeLessThanOrEqual(23.1);
+  expect(
+    await action.evaluate((element) => {
+      const panel = element.closest('[data-slot="popover-content"]');
+      if (!panel) throw new Error("Missing workspace startup popover");
+      return (
+        panel.getBoundingClientRect().right -
+        element.getBoundingClientRect().right
+      );
+    }),
+  ).toBeLessThan(32);
+  await evidence(page, info, "workspace-startup-zh-dark-compact");
+  await page.keyboard.press("Escape");
+  await expect(startup).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(editor).toBeVisible();
+
+  for (const [label, command, screenshot] of [
+    ["工作区操作", "新建工作区", "workspace-action-menu-zh-dark"],
+    ["文件", "导入配置", "workspace-file-menu-zh-dark"],
+  ] as const) {
+    const opener = editor.getByRole("button", { name: label, exact: true });
+    await opener.click();
+    const menu = page.getByRole("dialog", { name: label, exact: true });
+    await expect(
+      menu.getByRole("button", { name: command, exact: true }),
+    ).toBeVisible();
+    expect(
+      await menu.evaluate((element) => {
+        const rem = Number.parseFloat(
+          getComputedStyle(document.documentElement).fontSize,
+        );
+        return element.getBoundingClientRect().width / rem;
+      }),
+    ).toBeLessThan(14);
+    expect(await editor.boundingBox()).toEqual(frame);
+    expect(
+      await editor.locator(".workbench-workspace-actions").boundingBox(),
+    ).toEqual(footer);
+    await evidence(page, info, screenshot);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(opener).toBeFocused();
+  }
+
+  const workspaceSelect = editor.getByRole("combobox", { name: "选择工作区" });
+  const triggerWidth = (await workspaceSelect.boundingBox())!.width;
+  await workspaceSelect.click();
+  const options = page.getByRole("listbox");
+  await expect(
+    options.getByRole("option", { name: "Serial bench", exact: true }),
+  ).toBeVisible();
+  expect((await options.boundingBox())!.width).toBeLessThan(triggerWidth);
+  await page.keyboard.press("Escape");
+  await expect(workspaceSelect).toBeFocused();
+});
+
 test("reopens saved views and starts only the explicitly selected connection or script", async ({
   page,
 }, info) => {
@@ -1182,15 +1295,26 @@ test("reopens saved views and starts only the explicitly selected connection or 
   ).toBeVisible();
   const dialog = await openWorkspace(page);
   await dialog
-    .getByRole("button", { name: "Connect or run", exact: true })
+    .getByRole("button", { name: "Connections & scripts", exact: true })
     .click();
   const startup = page.getByRole("dialog", {
-    name: "Connect or run",
+    name: "Connections & scripts",
     exact: true,
   });
   await expect(
     startup.getByText("Install the signed package", { exact: true }),
   ).toBeVisible();
+  await expect(
+    startup
+      .getByRole("listitem")
+      .filter({ hasText: "Independent COM5 binding" })
+      .getByText("COM5", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await startup.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+  ).toBe(true);
   expect(
     await page.evaluate(() => window.workbenchFixture.connectCalls),
   ).toEqual([]);
@@ -1344,10 +1468,10 @@ test("closing the startup panel leaves its late connection receipt with the Host
   await virtual.click();
   const dialog = await openWorkspace(page);
   await dialog
-    .getByRole("button", { name: "Connect or run", exact: true })
+    .getByRole("button", { name: "Connections & scripts", exact: true })
     .click();
   const startup = page.getByRole("dialog", {
-    name: "Connect or run",
+    name: "Connections & scripts",
     exact: true,
   });
   await evidence(page, info, "workspace-startup-wide");

@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select";
 import { UnsavedWorkContext } from "@/providers/unsaved-work-context";
 import { OperationDetails } from "./operation-details";
-import { operation } from "./test-fixtures";
+import { labels, operation } from "./test-fixtures";
 import { WorkbenchDialog } from "./workbench-dialog";
 
 afterEach(cleanup);
@@ -56,7 +56,11 @@ it("opens a read-only tool without an automatic tooltip and closes with one Esca
   render(
     <Example closed={closed}>
       <p>Recorded progress</p>
-      <OperationDetails operation={operation()} label="Technical details" />
+      <OperationDetails
+        operation={operation()}
+        label="Technical details"
+        text={labels.operationText}
+      />
     </Example>,
   );
   const trigger = screen.getByRole("button", { name: "Open tool" });
@@ -108,7 +112,11 @@ it("keeps auxiliary details reachable by Tab and shows their tooltip on intentio
   const user = userEvent.setup();
   render(
     <Example>
-      <OperationDetails operation={operation()} label="Technical details" />
+      <OperationDetails
+        operation={operation()}
+        label="Technical details"
+        text={labels.operationText}
+      />
     </Example>,
   );
   await user.click(screen.getByRole("button", { name: "Open tool" }));
@@ -128,7 +136,11 @@ it.each(["input", "select"])(
     render(
       <Example>
         <style>{".test-hidden-section { display: none; }"}</style>
-        <OperationDetails operation={operation()} label="Technical details" />
+        <OperationDetails
+          operation={operation()}
+          label="Technical details"
+          text={labels.operationText}
+        />
         <div className="test-hidden-section">
           <Input aria-label="CSS hidden" />
         </div>
@@ -193,7 +205,11 @@ it("keeps a read-only tool open for leave negotiation and rejects a late result 
   const content = (scopeKey: string) => (
     <UnsavedWorkContext value={registry}>
       <Example scopeKey={scopeKey} closed={closed}>
-        <OperationDetails operation={operation()} label="Technical details" />
+        <OperationDetails
+          operation={operation()}
+          label="Technical details"
+          text={labels.operationText}
+        />
       </Example>
     </UnsavedWorkContext>
   );

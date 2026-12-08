@@ -32,7 +32,16 @@ const localBinding: DeviceBinding = {
 const workspace: WorkspaceDocument = {
   ...defaults.workspace,
   name: "Modbus bench",
-  bindings: [localBinding],
+  bindings: [
+    localBinding,
+    ...Array.from({ length: 6 }, (_, index) => ({
+      ...localBinding,
+      bindingId: `preset-${index + 2}`,
+      deviceId: `device-${index + 2}`,
+      portName: undefined,
+      configuration: { ...localBinding.configuration, baudRate: "115200" },
+    })),
+  ],
   views: [
     {
       id: "live-view",
@@ -144,6 +153,13 @@ for (const { width, height, columns, language, theme, dictionary } of [
     const entry = dialog.getByRole("button", {
       name: dictionary["workbench.tools.workspaceFileActions"],
     });
+    const bounds = async () => ({
+      frame: await dialog.boundingBox(),
+      footer: await dialog
+        .locator(".workbench-workspace-actions")
+        .boundingBox(),
+    });
+    const stable = await bounds();
     await entry.click();
     await page
       .getByRole("button", {
@@ -159,6 +175,7 @@ for (const { width, height, columns, language, theme, dictionary } of [
       }),
     ).toBeFocused();
     await expect(tool.locator(".workbench-experiment-columns")).toBeVisible();
+    expect(await bounds()).toEqual(stable);
     expect(
       await tool
         .locator(".workbench-experiment-columns")
@@ -167,21 +184,43 @@ for (const { width, height, columns, language, theme, dictionary } of [
             getComputedStyle(node).gridTemplateColumns.split(" ").length,
         ),
     ).toBe(columns);
+    if (columns === 2) {
+      const groups = tool.locator(".workbench-experiment-columns > section");
+      const configuration = (await groups.first().boundingBox())!;
+      const evidence = (await groups.last().boundingBox())!;
+      expect(
+        evidence.x - configuration.x - configuration.width,
+      ).toBeGreaterThanOrEqual(8);
+    }
     await tool.getByRole("checkbox", { name: "swb.reference.framing" }).check();
     await tool.getByRole("checkbox", { name: "registered-capture" }).check();
-    await tool
-      .getByRole("textbox", {
-        name: new RegExp(dictionary["workbench.experiment.firmware"]),
-      })
-      .fill("v1.4.2");
+    const firmware = tool.getByRole("textbox", {
+      name: new RegExp(dictionary["workbench.experiment.firmware"]),
+    });
+    await expect(firmware).toHaveCount(7);
+    await firmware.first().fill("v1.4.2");
+    const first = (await firmware.first().boundingBox())!;
+    const second = (await firmware.nth(1).boundingBox())!;
+    expect(Math.abs(first.x - second.x)).toBeLessThan(1);
+    expect(second.y - first.y).toBeLessThan(52);
+    await dialog.screenshot({
+      path: info.outputPath("experiment-export-presets.png"),
+    });
     await tool
       .getByRole("button", { name: dictionary["workbench.experiment.preview"] })
       .click();
     await expect(
       tool.getByText(dictionary["workbench.experiment.redactions"]),
     ).toBeVisible();
+    expect(await bounds()).toEqual(stable);
     await expect(tool).not.toContainText("COM71");
     await expect(tool).not.toContainText("private-serial");
+    await expect(tool.getByText("a".repeat(64), { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(tool.getByText("b".repeat(64), { exact: true })).toHaveCount(
+      0,
+    );
     if (columns === 1) {
       await test.step("recording revocation invalidates the current preview without reconnecting", async () => {
         const save = tool.getByRole("button", {
@@ -246,6 +285,10 @@ for (const { width, height, columns, language, theme, dictionary } of [
     await tool
       .getByRole("radio", { name: dictionary["workbench.experiment.import"] })
       .click();
+    await dialog.screenshot({
+      path: info.outputPath("experiment-import-empty.png"),
+    });
+    expect(await bounds()).toEqual(stable);
     const file = `Modbus-${"long-experiment-plan-".repeat(8)}.json`;
     await tool.locator('input[type="file"]').setInputFiles({
       name: file,
@@ -291,6 +334,7 @@ for (const { width, height, columns, language, theme, dictionary } of [
         )
         .isVisible(),
     ).toBe(false);
+    expect(await bounds()).toEqual(stable);
     await dialog.screenshot({
       path: info.outputPath("experiment-preview.png"),
     });

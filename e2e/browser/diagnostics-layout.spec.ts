@@ -62,13 +62,16 @@ for (const { language, theme, width, height, messages } of samples) {
       expect(action.x + action.width).toBeLessThanOrEqual(width);
     }
 
-    const disclosure = panel
-      .locator("summary")
-      .filter({ hasText: messages["diagnostics.details"] });
+    const disclosure = panel.getByRole("button", {
+      name: messages["diagnostics.details"],
+    });
     await disclosure.focus();
+    const panelBox = await panel.boundingBox();
     await disclosure.press("Enter");
-    await disclosure.press("Tab");
-    const preview = panel.getByTestId("diagnostics-report");
+    const report = page.getByRole("dialog", {
+      name: messages["diagnostics.details"],
+    });
+    const preview = report.getByTestId("diagnostics-report");
     await expect(preview).toBeFocused();
     expect(
       await preview.evaluate(
@@ -80,11 +83,17 @@ for (const { language, theme, width, height, messages } of samples) {
       .poll(() => preview.evaluate((element) => element.scrollTop))
       .toBeGreaterThan(0);
 
+    await report.screenshot({
+      path: info.outputPath(`diagnostics-report-${width}.png`),
+    });
+    await page.keyboard.press("Escape");
+    await expect(disclosure).toBeFocused();
+    expect(await panel.boundingBox()).toEqual(panelBox);
     await save.focus();
     await save.press("Enter");
     await expect(save).toBeFocused();
     await expect(save).toBeEnabled();
-    await expect(preview).toBeVisible();
+    await expect(preview).toHaveCount(0);
     await expect(
       page.getByText(messages["diagnostics.saved"], { exact: true }),
     ).toHaveCount(0);

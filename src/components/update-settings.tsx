@@ -355,6 +355,7 @@ export function UpdateSettings() {
         }}
       >
         <DialogContent
+          className="sm:max-w-md"
           closeLabel={t("common.close")}
           onCloseAutoFocus={(event) => {
             if (!focusUpdateStatus.current) return;
@@ -381,7 +382,7 @@ export function UpdateSettings() {
         </DialogContent>
       </Dialog>
       <Dialog open={native && confirmRestart} onOpenChange={setConfirmRestart}>
-        <DialogContent closeLabel={t("common.close")}>
+        <DialogContent className="sm:max-w-md" closeLabel={t("common.close")}>
           <DialogHeader>
             <DialogTitle>{t("updates.restart")}</DialogTitle>
             <DialogDescription>

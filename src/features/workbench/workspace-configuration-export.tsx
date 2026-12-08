@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type {
   CommandGroup,
   CommandSummary,
@@ -8,15 +8,9 @@ import type {
   WorkspaceScriptReference,
 } from "@serial-workbench/contracts";
 import { ContractValidationError } from "@serial-workbench/contracts";
-import { Package } from "lucide-react";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import {
   loadInstalledPlugins,
   queryNode,
@@ -43,76 +37,10 @@ type GroupChoices = {
 
 export function WorkspaceConfigurationExport({
   base,
-  disabled,
-  exportWorkspaceFile,
+  onClose,
 }: {
   base: WorkspaceDocumentResult;
-  disabled: boolean;
-  exportWorkspaceFile?: () => void;
-}) {
-  const { t } = useI18n();
-  const [mode, setMode] = useState<"choose" | "package">();
-  return (
-    <Popover
-      open={!!mode}
-      onOpenChange={(open) =>
-        setMode(open ? (exportWorkspaceFile ? "choose" : "package") : undefined)
-      }
-    >
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost" disabled={disabled}>
-          <Package aria-hidden="true" />
-          {t("workbench.tools.export")}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        aria-label={t("workbench.tools.export")}
-        className={
-          mode === "package"
-            ? "w-[min(26rem,calc(100vw-2rem))] overflow-hidden p-0"
-            : "workbench-detail-popover"
-        }
-      >
-        {mode === "choose" && (
-          <div className="workbench-workspace-action-list">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setMode(undefined);
-                exportWorkspaceFile?.();
-              }}
-            >
-              {t("workbench.tools.exportWorkspaceFile")}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setMode("package")}
-            >
-              {t("workbench.configuration.export")}
-            </Button>
-          </div>
-        )}
-        {mode === "package" && (
-          <ExportForm
-            key={`${base.scope.scopeId}:${base.document.revision}`}
-            base={base}
-            onSaved={() => setMode(undefined)}
-          />
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function ExportForm({
-  base,
-  onSaved,
-}: {
-  base: WorkspaceDocumentResult;
-  onSaved: () => void;
+  onClose: () => void;
 }) {
   const { t } = useI18n();
   const host = useHost();
@@ -123,6 +51,7 @@ function ExportForm({
       ? host.connection
       : undefined;
   const id = useId();
+  const title = useRef<HTMLHeadingElement>(null);
   const action = useToolAction((reason) =>
     nativeErrorCode(reason) === "REVISION_CONFLICT"
       ? t("workbench.configuration.exportConflict")
@@ -279,6 +208,7 @@ function ExportForm({
     preview: WorkspaceConfigurationInspection;
   }>();
   const current = prepared?.selection === selection ? prepared : undefined;
+  useEffect(() => title.current?.focus({ preventScroll: true }), [current]);
 
   function preview() {
     void action.run(async (signal) => {
@@ -310,26 +240,46 @@ function ExportForm({
         t("workbench.configuration.fileName"),
         current.json,
       );
-      if (!signal.aborted && path) onSaved();
+      if (!signal.aborted && path) onClose();
     });
   }
 
   return (
     <section
       aria-labelledby={id}
-      className="flex max-h-[min(calc(100dvh-3rem),var(--radix-popover-content-available-height))] min-w-0 flex-col"
+      className="workbench-workspace-editor"
+      data-workspace-mode="export"
       aria-busy={action.busy}
     >
-      <h3
-        id={id}
-        tabIndex={-1}
-        ref={(heading) => heading?.focus({ preventScroll: true })}
-        className="shrink-0 px-3 pt-3 text-sm font-medium"
+      <header className="workbench-workspace-step-bar">
+        <h3
+          id={id}
+          tabIndex={-1}
+          ref={title}
+          className="workbench-workspace-step-title"
+        >
+          {t("workbench.configuration.export")}
+        </h3>
+        {current && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={action.busy}
+            onClick={() => setPrepared(undefined)}
+          >
+            {t("workbench.experiment.editSelection")}
+          </Button>
+        )}
+      </header>
+      <div
+        key={current ? "preview" : "options"}
+        className="workbench-workspace-content workbench-workspace-export app-scroll-region"
       >
-        {t("workbench.configuration.export")}
-      </h3>
-      <div className="grid min-h-0 min-w-0 gap-3 overflow-y-auto p-3">
-        <fieldset disabled={action.busy} className="grid min-w-0 gap-2">
+        <fieldset
+          hidden={!!current}
+          disabled={action.busy}
+          className="grid min-w-0 gap-2"
+        >
           <legend className="sr-only">
             {t("workbench.configuration.quickCommands")}
           </legend>
@@ -424,7 +374,11 @@ function ExportForm({
             </p>
           )}
         </fieldset>
-        <fieldset disabled={action.busy} className="grid min-w-0 gap-2">
+        <fieldset
+          hidden={!!current}
+          disabled={action.busy}
+          className="grid min-w-0 gap-2"
+        >
           <legend className="sr-only">
             {t("workbench.configuration.scripts")}
           </legend>
@@ -508,11 +462,19 @@ function ExportForm({
           />
         )}
       </div>
-      <div className="shrink-0 border-t p-3">
+      <footer className="workbench-workspace-actions">
         <Button
           type="button"
           size="sm"
-          className="w-full"
+          variant="outline"
+          disabled={action.busy}
+          onClick={onClose}
+        >
+          {t("workbench.experiment.back")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
           disabled={action.busy}
           onClick={current ? save : preview}
         >
@@ -522,7 +484,7 @@ function ExportForm({
               : "workbench.configuration.previewPackage",
           )}
         </Button>
-      </div>
+      </footer>
     </section>
   );
 }

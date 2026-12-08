@@ -238,14 +238,9 @@ it.each([
     fireEvent.click(verifyButton);
     expect(await screen.findByText(expected)).toHaveAttribute("title", prefix);
     expect(screen.queryByText("1.23 MB")).not.toBeInTheDocument();
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "View details" }));
-    const details = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: "View details",
-    });
-    const value: unknown = JSON.parse(details.value);
-    expect(value).toMatchObject({ verifiedPrefix: prefix });
+    expect(
+      screen.queryByRole("button", { name: "View details" }),
+    ).not.toBeInTheDocument();
   },
 );
 it("requires the current original fingerprint confirmation before a raw replace", async () => {
@@ -287,17 +282,12 @@ it("requires the current original fingerprint confirmation before a raw replace"
       expect.any(AbortSignal),
     ),
   );
-  expect(
-    screen.getByLabelText("Expected original fingerprint"),
-  ).toHaveAttribute("readonly");
-  expect(screen.getByLabelText("Expected original fingerprint")).toHaveValue(
-    "a".repeat(64),
-  );
-  expect(screen.getByLabelText("Target revision")).toHaveTextContent("3");
+  expect(screen.queryByText("a".repeat(64))).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
   expect(screen.getByRole("button", { name: "Start capture" })).toBeDisabled();
   fireEvent.click(
     screen.getByRole("checkbox", {
-      name: "Confirm this original fingerprint for replacement",
+      name: "Confirm replacement",
     }),
   );
   await waitFor(() =>
@@ -737,13 +727,12 @@ it("tracks the actual verification operation and retains its report when recover
     true,
   );
   expect(screen.getByLabelText("Source continuous")).toHaveTextContent("No");
-  await userEvent
-    .setup()
-    .click(screen.getByRole("button", { name: "View details" }));
-  expect(screen.getByRole("textbox", { name: "View details" })).toHaveProperty(
-    "value",
-    expect.stringContaining('"status": "corrupt"'),
-  );
+  expect(
+    screen.getByText(toolLabels.recoveryVolumeCorrupt, { exact: false }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("textbox", { name: "View details" }),
+  ).not.toBeInTheDocument();
 });
 it("aborts verification and drops a late report when attachment generation changes", async () => {
   let signal: AbortSignal | undefined,
@@ -1160,11 +1149,7 @@ it("clears replacement evidence and confirmation when selection is cancelled or 
   const pick = () =>
     screen.getByRole("button", { name: "Select capture target" });
   fireEvent.click(pick());
-  await waitFor(() =>
-    expect(screen.getByLabelText("Expected original fingerprint")).toHaveValue(
-      "a".repeat(64),
-    ),
-  );
+  await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
   fireEvent.click(screen.getByRole("checkbox"));
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Start capture" })).toBeEnabled(),
@@ -1173,9 +1158,7 @@ it("clears replacement evidence and confirmation when selection is cancelled or 
   await waitFor(() => expect(pick()).toBeEnabled());
   expect(screen.queryByLabelText("Target revision")).not.toBeInTheDocument();
   expect(screen.getByRole("checkbox")).not.toBeChecked();
-  expect(screen.getByLabelText("Expected original fingerprint")).toHaveValue(
-    "",
-  );
+  expect(screen.getByRole("checkbox")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Start capture" })).toBeDisabled();
   fireEvent.click(pick());
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -1185,9 +1168,7 @@ it("clears replacement evidence and confirmation when selection is cancelled or 
     true,
   );
   expect(screen.queryByLabelText("Target revision")).not.toBeInTheDocument();
-  expect(screen.getByLabelText("Expected original fingerprint")).toHaveValue(
-    "",
-  );
+  expect(screen.getByRole("checkbox")).toBeDisabled();
 });
 it("aborts metadata on attachment change and ignores a late snapshot", async () => {
   let resolve!: (
@@ -1219,9 +1200,7 @@ it("aborts metadata on attachment change and ignores a late snapshot", async () 
   fireEvent.click(
     screen.getByRole("button", { name: "Select capture target" }),
   );
-  await waitFor(() =>
-    expect(screen.getByLabelText("Target revision")).toHaveTextContent("3"),
-  );
+  await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
   view.rerender(<CaptureTools {...props} contextKey="host:2" />);
   expect(screen.queryByLabelText("Target revision")).not.toBeInTheDocument();
   fireEvent.click(
@@ -1377,9 +1356,7 @@ it("allows a new target selection while metadata is pending and ignores the old 
   fireEvent.click(select());
   await screen.findByDisplayValue("second-target");
   expect(pending?.aborted).toBe(true);
-  await waitFor(() =>
-    expect(screen.getByLabelText("Target revision")).toHaveTextContent("4"),
-  );
+  await waitFor(() => expect(screen.getByRole("checkbox")).toBeEnabled());
   await act(async () =>
     finish({
       fileRef: selectedFile.reference,
@@ -1388,10 +1365,8 @@ it("allows a new target selection while metadata is pending and ignores the old 
       fingerprint: "a".repeat(64),
     }),
   );
-  expect(screen.getByLabelText("Expected original fingerprint")).toHaveValue(
-    "b".repeat(64),
-  );
-  expect(screen.getByLabelText("Target revision")).toHaveTextContent("4");
+  expect(screen.getByDisplayValue("second-target")).toBeInTheDocument();
+  expect(screen.getByRole("checkbox")).toBeEnabled();
 });
 
 it("keeps storage drafts independent between two capture forms", async () => {

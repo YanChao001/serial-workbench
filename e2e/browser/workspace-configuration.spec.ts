@@ -180,17 +180,33 @@ test("exports a selected command and previews a configuration package before app
     },
   );
 
+  const readFrame = async () => ({
+    frame: await workspace.boundingBox(),
+    footer: await workspace
+      .locator(".workbench-workspace-actions")
+      .boundingBox(),
+  });
+  const narrow = await readFrame();
   const files = workspace.getByRole("button", {
     name: "Files",
   });
   await files.click();
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  expect(await readFrame()).toEqual(narrow);
+  const fileMenu = page.getByRole("dialog", { name: "Files", exact: true });
   await expect(
-    page.getByRole("button", { name: "Workspace file", exact: true }),
+    fileMenu.getByRole("button", {
+      name: "Export workspace file",
+      exact: true,
+    }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Export configuration package" })
+  await fileMenu
+    .getByRole("button", { name: "Export configuration package", exact: true })
     .click();
+  await expect(fileMenu).toHaveCount(0);
+  await expect(
+    workspace.getByRole("heading", { name: "Export configuration package" }),
+  ).toBeFocused();
+  expect(await readFrame()).toEqual(narrow);
   await page.getByRole("button", { name: "Choose quick commands" }).click();
   await page.getByRole("combobox", { name: "Command group" }).click();
   await page.getByRole("option", { name: "Registers" }).click();
@@ -203,12 +219,16 @@ test("exports a selected command and previews a configuration package before app
     .getByRole("button", { name: "Preview configuration package" })
     .click();
   await expect(
-    page.getByText("Workspace revision 1 · Command library revision 7"),
+    page.getByRole("heading", { name: "Configuration package contents" }),
   ).toBeVisible();
   await expect(
     page.getByText("Read holding registers", { exact: true }).last(),
   ).toBeVisible();
-  await expect(page.getByText("Export from Existing bench")).toBeVisible();
+  await expect(page.getByText("Export from Existing bench")).toBeInViewport();
+  await expect(
+    page.getByRole("combobox", { name: "Command group" }),
+  ).toHaveCount(0);
+  expect(await readFrame()).toEqual(narrow);
   const savedFile = page.getByRole("button", {
     name: "Save configuration package",
   });
@@ -236,23 +256,52 @@ test("exports a selected command and previews a configuration package before app
   ]);
 
   await page.setViewportSize({ width: 1240, height: 800 });
-  await expect(
-    page.getByRole("button", { name: "Export", exact: true }),
-  ).toBeFocused();
+  await expect(files).toBeFocused();
+  const wide = await readFrame();
+  await files.click();
   await page.getByRole("button", { name: "Import configuration" }).click();
   await expect(
-    workspace.getByRole("button", { name: "Choose file" }),
-  ).toBeFocused();
+    workspace.getByRole("combobox", { name: "Choose workspace" }),
+  ).toHaveCount(0);
+  expect(await readFrame()).toEqual(wide);
+  await page.screenshot({
+    path: info.outputPath("workspace-import-empty.png"),
+  });
+  await workspace.getByRole("radio", { name: "Paste JSON" }).click();
+  const content = workspace.getByRole("textbox", {
+    name: "Configuration JSON",
+  });
+  await expect(content).toBeVisible();
+  await content.fill('{"version": 1}');
+  expect(await readFrame()).toEqual(wide);
+  await page.screenshot({
+    path: info.outputPath("workspace-import-inline.png"),
+  });
+  await workspace.getByRole("radio", { name: "File", exact: true }).click();
+  await expect(
+    workspace.getByRole("button", { name: "Preview changes" }),
+  ).toBeDisabled();
   await workspace.locator('input[type="file"]').setInputFiles({
     name: "workspace.swb-config.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(configuration)),
   });
-  await workspace.getByRole("button", { name: "Preview import" }).click();
+  await workspace.getByRole("button", { name: "Preview changes" }).click();
   await expect(workspace.getByText("Quick commands to add (1)")).toBeVisible();
+  await expect(
+    workspace.getByRole("button", { name: "Change input" }),
+  ).toBeVisible();
+  await expect(
+    workspace.getByRole("radio", { name: "Paste JSON" }),
+  ).toHaveCount(0);
+  await expect(workspace.locator("textarea")).toHaveCount(0);
+  await expect(
+    workspace.getByText(/Workspace revision|Command library revision/),
+  ).toHaveCount(0);
+  expect(await readFrame()).toEqual(wide);
   await expect(workspace.getByText("Install the signed package")).toBeVisible();
   await expect(
-    workspace.getByText("Bind a credential on this Host"),
+    workspace.getByText("Bind a credential on the current host"),
   ).toBeVisible();
   expect(await page.evaluate(() => window.configurationFixture.apply)).toEqual(
     [],
@@ -261,18 +310,16 @@ test("exports a selected command and previews a configuration package before app
     path: info.outputPath("wide-configuration-preview.png"),
   });
 
-  await workspace.getByRole("button", { name: "Apply" }).click();
+  await workspace.getByRole("button", { name: "Import", exact: true }).click();
   await expect(
-    workspace.getByRole("button", { name: "Preview import" }),
+    workspace.getByRole("button", { name: "Preview changes" }),
   ).toBeVisible();
   await expect(
-    workspace.getByText("workspace.swb-config.json", { exact: true }),
-  ).toBeVisible();
-  await workspace.getByRole("button", { name: "Preview import" }).click();
-  await expect(
-    workspace.getByText("Workspace revision 1 · Command library revision 8"),
-  ).toBeVisible();
-  await workspace.getByRole("button", { name: "Apply" }).click();
+    workspace.getByRole("textbox", { name: "Configuration file" }),
+  ).toHaveValue("workspace.swb-config.json");
+  await workspace.getByRole("button", { name: "Preview changes" }).click();
+  await expect(workspace.getByText("Quick commands to add (1)")).toBeVisible();
+  await workspace.getByRole("button", { name: "Import", exact: true }).click();
   await expect(
     workspace.getByRole("textbox", { name: "Workspace name" }),
   ).toHaveValue("Imported bench");

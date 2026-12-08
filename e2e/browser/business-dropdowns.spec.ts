@@ -65,6 +65,17 @@ async function popupAppearance(popup: Locator) {
   return appearance;
 }
 
+async function expectShortOptionsWidth(popup: Locator, triggerWidth: number) {
+  const rootFontSize = await popup.evaluate((element) =>
+    Number.parseFloat(
+      getComputedStyle(element.ownerDocument.documentElement).fontSize,
+    ),
+  );
+  await expect
+    .poll(async () => (await popup.boundingBox())!.width)
+    .toBeCloseTo(Math.min(triggerWidth, 14 * rootFontSize), 0);
+}
+
 async function selectOption(
   page: Page,
   dialog: Locator,
@@ -84,9 +95,7 @@ async function selectOption(
   const popup = page.getByRole("listbox");
   await expect(popup).toBeVisible();
   await expect(popup).toHaveAttribute("data-slot", "select-content");
-  await expect
-    .poll(async () => (await popup.boundingBox())!.width)
-    .toBeCloseTo(triggerWidth, 0);
+  await expectShortOptionsWidth(popup, triggerWidth);
   await expect(popup).toHaveCSS("padding", "4px");
   await expect(
     popup.getByRole("option", { name: option, exact: true }),
@@ -274,9 +283,7 @@ for (const sample of [
     });
     await expect(presets).toBeVisible();
     await expect(presets).toHaveAttribute("data-slot", "popover-content");
-    await expect
-      .poll(async () => (await presets.boundingBox())!.width)
-      .toBeCloseTo(baudWidth, 0);
+    await expectShortOptionsWidth(presets, baudWidth);
     await expect(presets).toHaveCSS("padding", "4px");
     await expect(presets.getByRole("option")).toHaveText([
       "1200",
