@@ -14,6 +14,7 @@ import {
 } from "react";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -94,6 +95,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   const [waiting, setWaiting] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [listening, setListening] = useState(false);
+  const workReport = useRef<Promise<void> | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<unknown>(null);
   const errorText = error === null ? null : nativeErrorText(error, t);
@@ -165,15 +167,20 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
     [register, unregister, requestLeave, releaseScope],
   );
   useEffect(() => {
+    if (!isTauri() || !listening) return;
     let stopped = false;
-    if (isTauri() && listening)
-      void setWindowWorkState(
-        [...items.current.values()]
-          .filter((v) => v.work.dirty)
-          .map((v) => v.work.label),
-      ).catch((reason: unknown) => {
+    const report = async () => {
+      if (stopped) return;
+      try {
+        await setWindowWorkState(
+          [...items.current.values()].some(({ work }) => work.dirty),
+        );
+      } catch (reason) {
         if (!stopped) setError(reason);
-      });
+      }
+    };
+    // 上一份投影结算后再发送，跳过等待期间已经过时的快照。
+    workReport.current = workReport.current?.then(report) ?? report();
     return () => {
       stopped = true;
     };
@@ -454,13 +461,9 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
             ) : null}
           </div>
           <DialogFooter className="sm:flex-wrap [&>button]:whitespace-normal">
-            <Button
-              variant="outline"
-              disabled={executing}
-              onClick={() => void answer("cancel")}
-            >
+            <DialogCancel disabled={executing}>
               {t("common.cancel")}
-            </Button>
+            </DialogCancel>
             <Button
               variant="secondary"
               disabled={busy || waiting}

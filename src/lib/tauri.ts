@@ -900,8 +900,9 @@ export type {
   Workspace,
 } from "./generated/bindings";
 
-export async function setWindowWorkState(names: string[]): Promise<void> {
-  await callNative((c) => c.setWindowWorkState(names));
+export async function setWindowWorkState(dirty: boolean): Promise<void> {
+  // 原生命令按列表是否为空判断关闭保护，完整草稿名称留在当前窗口。
+  await callNative((c) => c.setWindowWorkState(dirty ? ["unsaved"] : []));
 }
 export async function respondLifecycle(
   id: number,

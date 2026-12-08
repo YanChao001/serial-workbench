@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createConnection } from "node:net";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -9,6 +9,8 @@ import { dirname, join, resolve } from "node:path";
 import { addAbortSignal } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
+import { fileSha256 } from "../scripts/artifact-lib.mjs";
+import { readHostStartupHandoff } from "./host-startup-handoff.mjs";
 import { spawnOwned, stopOwned, waitOwned } from "./process.mjs";
 
 const [hostPath, cliPath, evidencePath] = process.argv.slice(2);
@@ -57,36 +59,17 @@ async function start() {
   );
   const instance = { owned, log };
   instances.push(instance);
-  let received = Buffer.alloc(0);
-  for await (const chunk of addAbortSignal(
-    AbortSignal.timeout(15_000),
-    owned.child.stdout,
-  )) {
-    received = Buffer.concat([received, chunk]);
-    assert.ok(
-      received.length <= 2052,
-      "HTTP bootstrap exceeded its size limit",
-    );
-    if (received.length < 4) continue;
-    const length = received.readUInt32BE();
-    assert.ok(length > 0 && length <= 2048, "Invalid HTTP bootstrap size");
-    if (received.length < 4 + length) continue;
-    assert.equal(
-      received.length,
-      4 + length,
-      "Unexpected trailing bootstrap data",
-    );
-    const entry = JSON.parse(received.subarray(4).toString("utf8"));
-    const url = new URL(entry.url);
-    assert.equal(url.origin, "http://127.0.0.1:" + url.port);
-    assert.ok(
-      typeof entry.clientId === "string" &&
-        typeof entry.credential === "string",
-    );
-    instance.entry = entry;
-    return instance;
-  }
-  throw new Error("Host exited before returning an HTTP entry");
+  const entry = await readHostStartupHandoff(
+    addAbortSignal(AbortSignal.timeout(15_000), owned.child.stdout),
+    "HTTP bootstrap",
+  );
+  const url = new URL(entry.url);
+  assert.equal(url.origin, "http://127.0.0.1:" + url.port);
+  assert.ok(
+    typeof entry.clientId === "string" && typeof entry.credential === "string",
+  );
+  instance.entry = entry;
+  return instance;
 }
 
 function post(entry, method, params, requestId = randomUUID()) {
@@ -206,12 +189,6 @@ async function stop(instance) {
   );
 }
 
-async function digest(path) {
-  return createHash("sha256")
-    .update(await readFile(path))
-    .digest("hex");
-}
-
 let phase = "initial HTTP bootstrap";
 try {
   const old = await start();
@@ -261,8 +238,8 @@ try {
       {
         platform: process.platform,
         arch: process.arch,
-        hostSha256: await digest(host),
-        cliSha256: await digest(cli),
+        hostSha256: fileSha256(host),
+        cliSha256: fileSha256(cli),
         oldEpoch: before.instanceEpoch,
         newEpoch: after.instanceEpoch,
         sameHostAndActor: true,

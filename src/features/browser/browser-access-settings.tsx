@@ -49,6 +49,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   const [mode, setMode] = useState<BrowserAccessMode>("readOnly");
   const [access, setAccess] = useState<BrowserAccessState>();
   const [pending, setPending] = useState<LocalBrowserAccess["kind"]>();
+  const [retryRevoke, setRetryRevoke] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [copied, setCopied] = useState(false);
   const running = useRef(false);
@@ -96,6 +97,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     try {
       const next = await hostBrowserAccess(generation, intent);
       if (!mounted.current) return;
+      if (intent.kind !== "status") setRetryRevoke(false);
       const sameVisit = visit.current === owner;
       if (sameVisit && origin && document.activeElement === origin) {
         if (next.kind === "pairing") afterAction.current = "code";
@@ -104,6 +106,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
       }
       recordAccess(next, sameVisit && intent.kind === "pair");
     } catch (reason) {
+      if (mounted.current && intent.kind === "revoke") setRetryRevoke(true);
       if (mounted.current && visit.current === owner) setError(reason);
       const actual =
         intent.kind === "status"
@@ -283,7 +286,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
               ))}
           </section>
           <div className="grid min-w-0 gap-2 border-t pt-3 @min-[20rem]:flex @min-[20rem]:flex-wrap @min-[20rem]:justify-end">
-            {enabled && (
+            {(enabled || retryRevoke) && (
               <Button
                 variant="outline"
                 aria-disabled={Boolean(pending)}

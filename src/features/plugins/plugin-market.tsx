@@ -3,7 +3,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { useId, useState, type ReactNode } from "react";
 import type {
   NodeMarketInstallParams,
@@ -212,7 +212,7 @@ function MarketPackageDetails({
             size="sm"
             onClick={() => {
               void openExternal(rating.discussionUrl).catch(() =>
-                toast.error(t("plugins.market.discussionError")),
+                notifyMessage("error", t("plugins.market.discussionError")),
               );
             }}
           >

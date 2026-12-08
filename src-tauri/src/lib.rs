@@ -200,19 +200,16 @@ pub fn run() {
         app.deep_link().on_open_url(move |event| {
             system_commands::activate(
                 &handle,
-                event.urls().iter().map(ToString::to_string).collect(),
+                event.urls().iter().map(ToString::to_string),
                 "deep-link",
             );
         });
-        let arguments: Vec<String> = std::env::args().skip(1).collect();
-        let has_link = arguments
-            .iter()
-            .any(|argument| system_commands::deep_link_route(argument).is_some());
-        system_commands::activate(app.handle(), arguments, "startup");
-        if !has_link && let Ok(Some(urls)) = app.deep_link().get_current() {
+        if !system_commands::activate(app.handle(), std::env::args_os().skip(1), "startup")
+            && let Ok(Some(urls)) = app.deep_link().get_current()
+        {
             system_commands::activate(
                 app.handle(),
-                urls.iter().map(ToString::to_string).collect(),
+                urls.iter().map(ToString::to_string),
                 "deep-link-startup",
             );
         }

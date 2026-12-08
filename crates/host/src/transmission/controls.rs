@@ -154,29 +154,24 @@ impl TransmissionService {
             }
             state.revision = revision;
         }
+        // 关闭已经派发；持久化失败仍须结算在途工作并释放原生 owner。
         let staged = self.devices.persist(session).await;
-        if !handoff {
-            staged.clone()?;
-        }
         let mut affected = HashSet::new();
         loop {
             let wake = self.ready.notified();
             // 先观察接纳守卫，之后再读取 token，覆盖两者的交接。
-            let admitting = if handoff {
-                self.session_admissions
-                    .lock()
-                    .map_err(|_| invalid())?
-                    .keys()
-                    .any(|(id, epoch, _)| id == &target.id && Some(*epoch) == target.session_epoch)
-            } else {
-                self.admissions.load(Ordering::SeqCst) != 0
-            };
+            let admitting = self
+                .session_admissions
+                .lock()
+                .map_err(|_| invalid())?
+                .keys()
+                .any(|(id, epoch, _)| id == &target.id && Some(*epoch) == target.session_epoch);
             let remaining = {
                 let tokens = self.tokens.lock().map_err(|_| invalid())?;
                 let mut remaining = 0;
                 for (id, other) in tokens.iter().filter(|(_, other)| {
                     other.session_id.as_ref() == Some(&target.id)
-                        && (!handoff || other.session_epoch == target.session_epoch)
+                        && other.session_epoch == target.session_epoch
                         && !other.is_close
                 }) {
                     if handoff {

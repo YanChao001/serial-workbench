@@ -1,17 +1,16 @@
-export type RustToken = {
-  kind:
-    | "plain"
-    | "keyword"
-    | "type"
-    | "function"
-    | "macro"
-    | "comment"
-    | "string"
-    | "number"
-    | "lifetime"
-    | "operator";
-  text: string;
-};
+import { highlightWithinBudget, type HighlightToken } from "./code-highlight";
+
+export type RustToken = HighlightToken<
+  | "keyword"
+  | "type"
+  | "function"
+  | "macro"
+  | "comment"
+  | "string"
+  | "number"
+  | "lifetime"
+  | "operator"
+>;
 
 const KEYWORDS = new Set(
   "as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while yield union try gen".split(
@@ -28,9 +27,11 @@ const LIFETIME = /^'[_\p{ID_Start}][_\p{ID_Continue}]*/u;
 
 /** 只输出文本 token；识别 Rust 的嵌套注释、原始字符串与生命周期，不执行源码。 */
 export function tokenizeRust(code: string): RustToken[] {
+  return highlightWithinBudget(code, tokenizeRustPrefix);
+}
+
+function tokenizeRustPrefix(code: string): RustToken[] {
   const tokens: RustToken[] = [];
-  // 有界着色避免大文件生成数十万个 DOM 节点；后续文本仍完整保留。
-  const limit = Math.min(code.length, 100_000);
   let index = 0;
   let previousWord = "";
   const add = (kind: RustToken["kind"], end: number) => {
@@ -40,7 +41,7 @@ export function tokenizeRust(code: string): RustToken[] {
     else tokens.push({ kind, text });
     index = end;
   };
-  while (index < limit) {
+  while (index < code.length) {
     const rest = code.slice(index);
     if (rest.startsWith("//")) {
       const end = code.indexOf("\n", index);
@@ -126,6 +127,5 @@ export function tokenizeRust(code: string): RustToken[] {
     );
     previousWord = "";
   }
-  if (index < code.length) add("plain", code.length);
   return tokens;
 }

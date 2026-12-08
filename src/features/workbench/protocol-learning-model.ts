@@ -6,6 +6,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
+import { sameSessionIdentity } from "@/lib/host-target";
 import { bytesToBase64 } from "@/lib/base64";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { isRecord } from "@/lib/settings-model";
@@ -266,12 +267,7 @@ export function learningSources(
     if (item.kind !== "source") continue;
     const { event } = item;
     const sequence = parseU64(event.eventSeq);
-    if (
-      sequence !== undefined &&
-      event.hostId === target.hostId &&
-      event.sessionId === target.sessionId &&
-      event.sessionEpoch === target.sessionEpoch
-    )
+    if (sequence !== undefined && sameSessionIdentity(event, target))
       events.set(sequence, event);
   }
 

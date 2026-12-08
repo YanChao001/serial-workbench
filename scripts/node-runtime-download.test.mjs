@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -100,6 +101,14 @@ test("offline misses, unsafe destinations and nonofficial URLs never start a req
       cachePinnedRuntimeFile({ ...options, cacheDirectory }),
       /publication|outside|root/i,
     );
+  const otherCache = fixture();
+  symlinkSync(
+    otherCache,
+    join(options.cacheDirectory, "attempts"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  await assert.rejects(cachePinnedRuntimeFile(options), /directory links/);
+  assert.deepEqual(readdirSync(otherCache), []);
   for (const url of [
     "http://nodejs.org/a",
     "https://example.org/a",

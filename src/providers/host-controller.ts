@@ -35,7 +35,14 @@ import type {
   WorkspaceConfigurationInspection,
   WorkspaceStartupPlan,
 } from "@serial-workbench/contracts";
-import { HostRequestError } from "@serial-workbench/host-client";
+import {
+  delayWithSignal,
+  hostAbortError,
+  HostRequestError,
+  waitForHost,
+} from "@serial-workbench/host-client";
+import { sameTarget } from "@/lib/host-target";
+import { isOperationTerminal } from "@/lib/operation-state";
 import { bytesToBase64 } from "@/lib/base64";
 import type { SendSourceMetadata } from "./host-context";
 import {
@@ -47,7 +54,6 @@ import {
 } from "@/lib/browser-file-transfer";
 import type { HostConnection } from "@/lib/host-client";
 import { confirmProjectionHost, HostProjectionError } from "@/lib/host-client";
-import { abortError, waitForHost } from "@/lib/host-native-transport";
 import { reportClientError } from "@/lib/report-error";
 import { rpcJsonObject } from "@/lib/rpc-json";
 import { createSessionReaders } from "@/lib/host-session-readers";
@@ -89,29 +95,8 @@ function asQueryResult(value: unknown) {
     throw new ContractValidationError();
   return reply.result;
 }
-const terminalStates = new Set<Operation["state"]>([
-  "succeeded",
-  "failed",
-  "cancelled",
-  "interrupted",
-  "unknown",
-]);
 const rawNotificationDelayMs = 32;
 const rawNotificationIdleMs = 100;
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.reject(abortError());
-  return new Promise((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(abortError());
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
 type HostUserActions = {
   connectDevice: typeof hostConnectDevice;
   connectionSequenceIntent?: typeof hostConnectionSequenceIntent;
@@ -133,15 +118,6 @@ type HostUserActions = {
   takeoverSession?: typeof hostTakeoverSession;
   decideBrowserTakeover?: typeof hostDecideBrowserTakeover;
 };
-function sameTarget(a: Target, b: Target) {
-  return (
-    a.hostId === b.hostId &&
-    a.kind === b.kind &&
-    a.id === b.id &&
-    a.sessionId === b.sessionId &&
-    a.sessionEpoch === b.sessionEpoch
-  );
-}
 function isSessionActivity({ scopeId, target }: StateScopeRef) {
   return (
     target.kind === "session" && scopeId === "session-activity:" + target.id
@@ -1756,7 +1732,7 @@ export function createHostWorkspace(
     const waiting = signal
       ? AbortSignal.any([signal, lifetime.signal])
       : lifetime.signal;
-    if (waiting.aborted) return Promise.reject(abortError());
+    if (waiting.aborted) return Promise.reject(hostAbortError());
     let pending = pendingTrustedConnections.get(deviceId);
     if (pending && transportParams !== undefined)
       return Promise.reject(
@@ -1772,7 +1748,7 @@ export function createHostWorkspace(
           .finally(() => {
             if (!lifetime.signal.aborted) invalidateActions();
           });
-        if (lifetime.signal.aborted) throw abortError();
+        if (lifetime.signal.aborted) throw hostAbortError();
         updateSession(session);
         readers.retryAuthorized(session);
         // 打开已由 Native 确认；元数据恢复的读失败不能改写这次实际操作的结果。
@@ -2222,10 +2198,10 @@ export function createHostWorkspace(
     )
       throw new ContractValidationError("Operation belongs to another Host");
     while (
-      !terminalStates.has(operation.state) &&
+      !isOperationTerminal(operation.state) &&
       !(until === "running" && operation.state === "running")
     ) {
-      await pause(pollIntervalMs, waiting);
+      await delayWithSignal(pollIntervalMs, waiting, hostAbortError);
       const id = operation.operationId;
       const result = await connection.client
         .query(
@@ -2282,7 +2258,7 @@ export function createHostWorkspace(
     transportParams?: OpenParams["transportParams"],
   ): Promise<SessionSnapshot> {
     if (signal?.aborted || lifetime.signal.aborted)
-      return Promise.reject(abortError());
+      return Promise.reject(hostAbortError());
     const current = state.sessions.find(
       (session) => session.deviceId === deviceId && session.state === "open",
     );

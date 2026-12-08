@@ -116,13 +116,19 @@ it("device selection follows saved-view tabs after an explicit replacement choic
   );
   const picker = screen.getByRole("combobox", { name: labels.devices });
   expect(picker).toHaveTextContent("COM5");
+  const primary = screen.getByRole("tab", { name: "COM5 primary" });
+  const secondary = screen.getByRole("tab", { name: "COM14 secondary" });
+  const panel = screen.getByRole("tabpanel", { name: "COM5 primary" });
+  expect(primary).toHaveAttribute("aria-controls", panel.id);
+  expect(secondary).toHaveAttribute("aria-controls", panel.id);
   const user = userEvent.setup();
   await user.click(picker);
   await user.click(screen.getByRole("option", { name: "COM14" }));
   expect(picker).toHaveTextContent("COM14");
-  fireEvent.click(screen.getByRole("tab", { name: "COM14 secondary" }));
+  fireEvent.click(secondary);
+  expect(screen.getByRole("tabpanel", { name: "COM14 secondary" })).toBe(panel);
   expect(picker).toHaveTextContent("COM14");
-  fireEvent.click(screen.getByRole("tab", { name: "COM5 primary" }));
+  fireEvent.click(primary);
   expect(picker).toHaveTextContent("COM5");
   expect(adapter.open).not.toHaveBeenCalled();
   expect(adapter.send).not.toHaveBeenCalled();
@@ -3181,14 +3187,21 @@ it("invalidates the restored capture tail when only the workspace document revis
     captureRef: reference,
     state: "complete" as const,
     verifiedPrefix: "0",
-    firstRecord: "1",
     containerComplete: true,
     sourceContinuous: true,
     records: [],
   };
   await act(async () => {
-    pending[0]!.resolve({ ...tail, sourceFingerprint: "a".repeat(64) });
-    pending[1]!.resolve({ ...tail, sourceFingerprint: "b".repeat(64) });
+    pending[0]!.resolve({
+      ...tail,
+      firstRecord: "10",
+      sourceFingerprint: "a".repeat(64),
+    });
+    pending[1]!.resolve({
+      ...tail,
+      firstRecord: "20",
+      sourceFingerprint: "b".repeat(64),
+    });
   });
   fireEvent.click(
     await screen.findByRole("button", {
@@ -3198,8 +3211,12 @@ it("invalidates the restored capture tail when only the workspace document revis
   const details = await screen.findByRole("dialog", {
     name: labels.captureTail,
   });
-  expect(within(details).getByText("b".repeat(64))).toBeVisible();
-  expect(within(details).queryByText("a".repeat(64))).not.toBeInTheDocument();
+  expect(
+    within(details).getByText(labels.captureFirstRecord + ": 20"),
+  ).toBeVisible();
+  expect(
+    within(details).queryByText(labels.captureFirstRecord + ": 10"),
+  ).not.toBeInTheDocument();
 });
 
 it("shares the existing unconnected draft owner across capture tabs without changing a same-named device draft", async () => {

@@ -126,7 +126,7 @@ pub(super) async fn verify(
             .records
             .into_iter()
             .filter_map(|item| match item {
-                ReplayRecord::Inline { record } => match record.entry {
+                ReplayRecord::Inline { record, .. } => match record.entry {
                     CaptureEntry::Event(event) if matches!(event.payload, RawPayload::Rx(_)) => {
                         Some(*event)
                     }

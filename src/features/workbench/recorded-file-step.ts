@@ -4,6 +4,7 @@ import type {
   Operation,
   Target,
 } from "@serial-workbench/contracts";
+import { matchesSessionOperation } from "@/lib/host-target";
 import { parseU64 } from "@/lib/u64";
 import {
   recordedFileBounds,
@@ -22,12 +23,7 @@ export type FileReceiptReader = (
 function matchesTransfer(operation: Operation, target: Target) {
   return (
     operation.actionId === "transfer.file" &&
-    operation.executionHostId === target.hostId &&
-    operation.target.hostId === target.hostId &&
-    operation.target.kind === "session" &&
-    operation.target.id === target.id &&
-    operation.target.sessionId === target.sessionId &&
-    operation.target.sessionEpoch === target.sessionEpoch
+    matchesSessionOperation(operation, target)
   );
 }
 

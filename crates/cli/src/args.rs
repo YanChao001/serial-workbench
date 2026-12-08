@@ -1,4 +1,5 @@
 use serial_workbench_core::*;
+use serial_workbench_ipc::identity::new_request_id;
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -63,6 +64,7 @@ After restart, use operation get with the original request Id and context file t
 Exiting this CLI does not cancel an Operation. Use its matching cancel command.
 Exit codes: 0 success, 1 other failure, 2 invalid input/unsupported action,
 3 authentication/permission, 4 conflict/stale state, 5 unavailable/busy/timeout.
+Batch exits also use 6 for partial transmission, 7 for unconfirmed results, and 130 for cancellation.
 Use --help to show this help.";
 
 pub struct Args {
@@ -178,6 +180,9 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
                     "--target-json",
                     "--params-json",
                     "--firmware",
+                    "--text",
+                    "--after",
+                    "--catalog-digest",
                     "--request-id",
                     "--request-context-json",
                     "--expected-revision",
@@ -624,9 +629,6 @@ fn request_id(options: &mut BTreeMap<String, OsString>) -> HostResult<RequestId>
         .map(|v| RequestId::try_from(v.as_str()))
         .unwrap_or_else(|| Ok(new_request_id()))
 }
-pub fn new_request_id() -> RequestId {
-    RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).expect("UUID request Id")
-}
 fn invalid(message: impl Into<String>) -> HostError {
     HostError::new("INVALID_ARGUMENT", message)
 }
@@ -708,6 +710,45 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn market_search_accepts_search_text_and_pagination_arguments() {
+        let digest = "a".repeat(64);
+        let parsed = parse(
+            [
+                "market",
+                "search",
+                "--text",
+                "统计",
+                "--after",
+                "example.terminal",
+                "--catalog-digest",
+                digest.as_str(),
+            ]
+            .into_iter()
+            .map(OsString::from),
+        )
+        .unwrap()
+        .unwrap();
+        let Command::MarketSearch(params) = parsed.command else {
+            panic!("Expected market search");
+        };
+        assert_eq!(params.text, "统计");
+        assert_eq!(params.after.unwrap().as_str(), "example.terminal");
+        assert_eq!(
+            params.catalog_digest,
+            Some(Digest::try_from(digest.as_str()).unwrap())
+        );
+
+        let error = parse(
+            ["market", "search", "--after", "example.terminal"]
+                .into_iter()
+                .map(OsString::from),
+        )
+        .err()
+        .expect("A continuation must include the catalog digest");
+        assert!(error.message.contains("must be used together"));
     }
 
     #[test]

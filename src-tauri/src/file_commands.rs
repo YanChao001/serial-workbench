@@ -3,8 +3,8 @@ use crate::{
     blocking,
     error::{ErrorCode, NativeError, NativeResult},
     file_access,
-    file_resource_commands::{query, query_resource, reply},
-    host_bridge::DesktopHostBridge,
+    file_resource_commands::{query, query_resource},
+    host_bridge::{DesktopHostBridge, reply_result},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serial_workbench_core::{
@@ -145,7 +145,7 @@ where
         },
         serde_json::json!({"operationId": operation_id}),
     )?;
-    let RpcResult::Operation(result) = reply(
+    let RpcResult::Operation(result) = reply_result(
         bridge
             .request_at_generation(window, generation, RpcRequest::OperationGet(request))
             .await?,

@@ -11,7 +11,8 @@ const timeoutMs = 5000;
 const rawPrompt = Buffer.from("raw REPL; CTRL-B to exit\r\n>");
 const friendlyPrompt = Buffer.from(">>> ");
 const endOfOutput = Buffer.of(4);
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+// 目录项开头的 U+FEFF 属于设备文件名，保留原路径。
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 type FailureCode =
   | "MICROPYTHON_REPL_TIMEOUT"

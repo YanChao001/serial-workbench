@@ -36,7 +36,7 @@ impl WorkspaceService {
         let snapshot = self.snapshot()?;
         if snapshot.revision != U64::from(0) && !snapshot.value.archived {
             self.store
-                .register_workspace(&self.id, &self.workspace_id)?;
+                .register_workspace(&self.id, &self.workspace_id, snapshot.revision)?;
         }
         Ok(snapshot)
     }

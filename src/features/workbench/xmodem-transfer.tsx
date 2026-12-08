@@ -4,19 +4,23 @@ import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Translate } from "@/i18n/translate";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
 import {
-  asciiSend,
   type FileProtocolProps,
   useFileProtocolTask,
   xmodemReceive,
   xmodemSend,
 } from "./file-protocol-actions";
-import { formatByteSize } from "./metric-format";
-import { OperationActions } from "./operation-actions";
+import {
+  FileProtocolBlockSize,
+  FileProtocolCancel,
+  FileProtocolDirection,
+  FileProtocolStatus,
+  type ProtocolDirection,
+  type ProtocolBlockBytes,
+} from "./file-protocol-controls";
 
 export function FileTransferModes({
   t,
@@ -165,8 +169,8 @@ export function FileTransferModes({
 export function XmodemTransfer(props: FileProtocolProps) {
   const { t, target, disabled } = props;
   const id = useId();
-  const [direction, setDirection] = useState<"send" | "receive">("send");
-  const [blockBytes, setBlockBytes] = useState<"128" | "1024">("1024");
+  const [direction, setDirection] = useState<ProtocolDirection>("send");
+  const [blockBytes, setBlockBytes] = useState<ProtocolBlockBytes>("1024");
   const [expected, setExpected] = useState("");
   const [file, setFile] = useState<SelectedFileResource>();
   const task = useFileProtocolTask(props, "xmodem");
@@ -199,28 +203,16 @@ export function XmodemTransfer(props: FileProtocolProps) {
   return (
     <div className="grid min-w-0 gap-3">
       {disabled && <p role="status">{t("workbench.xmodem.unavailable")}</p>}
-      <div className="grid gap-1">
-        <span id={id + "-direction"}>{t("workbench.xmodem.direction")}</span>
-        <ToggleGroup
-          type="single"
-          aria-labelledby={id + "-direction"}
-          value={direction}
-          disabled={busy}
-          onValueChange={(value) => {
-            if (value === "send" || value === "receive") {
-              setDirection(value);
-              setFile(undefined);
-            }
-          }}
-        >
-          <ToggleGroupItem value="send">
-            {t("workbench.xmodem.send")}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="receive">
-            {t("workbench.xmodem.receive")}
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+      <FileProtocolDirection
+        t={t}
+        value={direction}
+        disabled={busy}
+        stacked
+        onChange={(value) => {
+          setDirection(value);
+          setFile(undefined);
+        }}
+      />
       <WorkbenchFileField
         label={t(
           sending ? "workbench.tools.source" : "workbench.xmodem.destination",
@@ -242,26 +234,13 @@ export function XmodemTransfer(props: FileProtocolProps) {
       />
       {tooLarge && <p role="status">{t("workbench.xmodem.fileTooLarge")}</p>}
       {sending ? (
-        <div className="workbench-form-row">
-          <span id={id + "-block"}>{t("workbench.xmodem.blockBytes")}</span>
-          <ToggleGroup
-            type="single"
-            aria-labelledby={id + "-block"}
-            className="justify-self-start"
-            value={blockBytes}
-            disabled={busy}
-            onValueChange={(value) => {
-              if (value === "128" || value === "1024") setBlockBytes(value);
-            }}
-          >
-            <ToggleGroupItem value="128">
-              {t("workbench.xmodem.block128")}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="1024">
-              {t("workbench.xmodem.block1024")}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </div>
+        <FileProtocolBlockSize
+          t={t}
+          value={blockBytes}
+          disabled={busy}
+          onChange={setBlockBytes}
+          formRow
+        />
       ) : (
         <div className="workbench-form-row">
           <label htmlFor={id + "-length"}>
@@ -301,68 +280,5 @@ export function XmodemTransfer(props: FileProtocolProps) {
         <FileProtocolCancel task={task} props={props} label={startLabel} />
       </div>
     </div>
-  );
-}
-
-type ProtocolTask = ReturnType<typeof useFileProtocolTask>;
-
-export function FileProtocolStatus({
-  task,
-  props,
-}: {
-  task: ProtocolTask;
-  props: FileProtocolProps;
-}) {
-  const { operation, active, text } = task;
-  if (!operation) return null;
-  const files =
-    operation.result?.kind === "protocol_batch_files"
-      ? operation.result.value
-      : undefined;
-  return (
-    <div role="status">
-      {text ?? props.operationText.states[operation.state]}
-      {(active || (operation.actionId === asciiSend && !text)) &&
-        operation.progress && (
-          <span className="ml-2 tabular-nums">
-            {formatByteSize(operation.progress.completed)}
-          </span>
-        )}
-      {files && (
-        <span className="ml-2">
-          {props.t("workbench.ymodem.saved", {
-            count: files.fileRefs.length,
-            bytes: formatByteSize(files.bytes),
-          })}
-        </span>
-      )}
-    </div>
-  );
-}
-
-export function FileProtocolCancel({
-  task,
-  props,
-  label,
-}: {
-  task: ProtocolTask;
-  props: FileProtocolProps;
-  label: string;
-}) {
-  const { operation, active } = task;
-  const { host, t, cancel, operationText } = props;
-  if (!operation || !active) return null;
-  return (
-    <OperationActions
-      operation={operation}
-      watchActions={host.watchActions}
-      labels={{
-        operation: label,
-        cancel: t("workbench.cancel"),
-        cancelRequested: operationText.states.cancel_requested,
-      }}
-      formatError={operationText.failure}
-      onCancel={cancel ? (_, signal) => cancel(operation, signal) : undefined}
-    />
   );
 }

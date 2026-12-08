@@ -12,6 +12,14 @@ import { decodeBytes, sliceRawBytes, streamSourceKey } from "./stream-model";
 export const LONG_RECORD_PAGE_BYTES = 65_536;
 export type LongRecordMode = TerminalMode | "split";
 const INLINE_BYTES = BigInt(LONG_RECORD_PAGE_BYTES);
+// UTF-16 字节页对齐到码元，只需要回看前一个码元以接续代理对。
+const PAGE_LOOKBEHIND: Partial<Record<TextEncoding, bigint>> = {
+  "utf-8": 4n,
+  "utf-16le": 2n,
+  "utf-16be": 2n,
+  ascii: 0n,
+  latin1: 0n,
+};
 
 /** 折叠正文按页读取，只有后续短记录才需要延续前文的解码状态。 */
 export function createStreamRowTextDecoder(encoding: TextEncoding) {
@@ -138,16 +146,16 @@ export function presentLongRecordPage(
   const lastOffset = offset + INLINE_BYTES;
   const end = lastOffset < record.end ? lastOffset : record.end;
   if (offset >= end) return { offset, end, text: "", hex: "" };
-  // UTF-8 的跨页状态只依赖末尾一个字符。页内的 BOM 保留为正文。
-  const skipUtf8Prefix = encoding === "utf-8" && offset > record.offset;
+  const lookbehind =
+    offset > record.offset ? PAGE_LOOKBEHIND[encoding] : undefined;
   const decoder =
     mode === "hex"
       ? undefined
-      : createTextDecoder(encoding, { ignoreBOM: skipUtf8Prefix });
+      : createTextDecoder(encoding, { ignoreBOM: lookbehind !== undefined });
   const decodeFrom = !decoder
     ? offset
-    : skipUtf8Prefix
-      ? offset - 4n
+    : lookbehind !== undefined
+      ? offset - lookbehind
       : record.offset;
   const bytes =
     mode === "text" ? undefined : new Uint8Array(Number(end - offset));

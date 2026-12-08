@@ -1,9 +1,10 @@
-use crate::connection::{disconnected, new_request_id};
+use crate::connection::disconnected;
 use serde::Serialize;
 use serial_workbench_core::*;
 use serial_workbench_ipc::{
     LocalStream,
     frame::{MAX_FRAME_BYTES, read_frame, write_frame},
+    identity::new_request_id,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -31,7 +32,7 @@ struct PendingRequest {
     started: Instant,
 }
 
-fn request_fingerprint(request: &RpcRequest) -> HostResult<[u8; 32]> {
+fn request_fingerprint(frame: &WireFrame) -> HostResult<[u8; 32]> {
     struct BoundedDigest {
         hash: Sha256,
         remaining: usize,
@@ -53,7 +54,7 @@ fn request_fingerprint(request: &RpcRequest) -> HostResult<[u8; 32]> {
         hash: Sha256::new(),
         remaining: MAX_FRAME_BYTES,
     };
-    serde_json::to_writer(&mut writer, request)
+    serde_json::to_writer(&mut writer, frame)
         .map_err(|_| HostError::new("LIMIT_EXCEEDED", "IPC request exceeds the byte limit"))?;
     Ok(writer.hash.finalize().into())
 }
@@ -221,6 +222,10 @@ pub(crate) struct RpcConnection<S = LocalStream> {
     diagnostic_id: Option<u64>,
 }
 impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
+    pub fn is_connected(&self) -> bool {
+        self.healthy.load(Ordering::Acquire)
+    }
+
     pub async fn wait_for_disconnect(&self) {
         let mut closed = self.closed.subscribe();
         let _ = closed.wait_for(|closed| *closed).await;
@@ -259,6 +264,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
         let reader_closed = closed.clone();
         let diagnostic_id = next_connection_id();
         let reader = tokio::spawn(async move {
+            let mut closed = reader_closed.subscribe();
             // 每条停止记录只含连接内序号、固定类别和受限错误码。
             let warn_stop = |reason: &str, message: &str, incoming: &str, code: &str| {
                 log::warn!(target: "serial_workbench_client",
@@ -267,7 +273,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
                 );
             };
             loop {
-                let frame = match read_frame(&mut read, MAX_FRAME_BYTES).await {
+                let incoming_frame = tokio::select! {
+                    biased;
+                    _ = closed.wait_for(|closed| *closed) => break,
+                    frame = read_frame(&mut read, MAX_FRAME_BYTES) => frame,
+                };
+                let frame = match incoming_frame {
                     Ok(Some(frame)) => frame,
                     Ok(None) => {
                         // EOF 也发生于正常 Host 关停，默认日志不能污染 CLI 成功输出。
@@ -361,6 +372,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
             for (_, pending) in reader_pending.lock().expect("pending mutex").drain() {
                 pending.reply.send_replace(Some(Err(disconnected())));
             }
+            reader_events.close();
         });
         Self {
             writer: Mutex::new(Some(write)),
@@ -386,20 +398,33 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
                 ),
             });
         }
-        if !self.healthy.load(Ordering::Acquire) {
+        if !self.is_connected() {
             return Err(disconnected());
         }
         let request_id = request_id(&request);
         let diagnostic = RequestDiagnostic::of(&request);
-        let fingerprint = request_fingerprint(&request)?;
         // 只合并同一物理连接上完全相同的在途查询；业务调用和流控制不重放。
         let shareable = matches!(&request, RpcRequest::Query(_) | RpcRequest::OperationGet(_));
+        let frame = WireFrame {
+            request_id: request_id.clone(),
+            channel: self.channel,
+            body: IpcMessage::Request {
+                request: Box::new(request),
+            },
+        };
+        // 完整帧须在接纳前满足线协议限额；本地编码失败不影响物理连接。
+        let fingerprint = request_fingerprint(&frame)?;
         let admitted = {
             let mut pending = self.pending.lock().map_err(|_| disconnected())?;
-            if !self.healthy.load(Ordering::Acquire) {
+            if !self.is_connected() {
                 return Err(disconnected());
             }
-            if pending.values().map(|entry| entry.waiters).sum::<usize>() >= 256 {
+            if pending
+                .values()
+                .map(|entry| entry.waiters.max(1))
+                .sum::<usize>()
+                >= 256
+            {
                 return Err(HostError::new(
                     "HOST_BUSY",
                     "Client request capacity exhausted",
@@ -449,22 +474,15 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
         };
         let mut pending_guard = PendingGuard {
             pending: self.pending.clone(),
-            request_id: request_id.clone(),
+            request_id,
             identity,
             must_write,
         };
         if must_write {
-            let frame = WireFrame {
-                request_id,
-                channel: self.channel,
-                body: IpcMessage::Request {
-                    request: Box::new(request),
-                },
-            };
             {
                 let mut closed = self.closed.subscribe();
                 let mut writer = self.writer.lock().await;
-                if !self.healthy.load(Ordering::Acquire) {
+                if !self.is_connected() {
                     return Err(disconnected());
                 }
                 let writer = writer.as_mut().ok_or_else(disconnected)?;
@@ -493,7 +511,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
         reply.as_ref().expect("completed reply").clone()
     }
     pub async fn next_event(&self) -> HostResult<Option<WireFrame>> {
-        if !self.healthy.load(Ordering::Acquire) {
+        if !self.is_connected() {
             return Err(disconnected());
         }
         let mut closed = self.closed.subscribe();
@@ -504,7 +522,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RpcConnection<S> {
         };
         match event {
             Some(frame) => Ok(Some(frame)),
-            None if self.healthy.load(Ordering::Acquire) => Ok(None),
+            None if self.is_connected() => Ok(None),
             None => Err(disconnected()),
         }
     }
@@ -527,13 +545,13 @@ struct PendingGuard {
 impl Drop for PendingGuard {
     fn drop(&mut self) {
         if let Ok(mut pending) = self.pending.lock() {
-            // 其他等待者继续拥有已写入的请求；旧 guard 不能移除同 ID 的新请求。
+            // 已写入的请求保留到实际回复或断开，避免晚回复交给同 ID 的新请求。
             let remove = pending.get_mut(&self.request_id).is_some_and(|entry| {
                 if !Arc::ptr_eq(&entry.identity, &self.identity) {
                     return false;
                 }
                 entry.waiters -= 1;
-                self.must_write || entry.waiters == 0
+                self.must_write
             });
             if remove {
                 pending.remove(&self.request_id);

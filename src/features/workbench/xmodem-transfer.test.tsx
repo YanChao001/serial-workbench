@@ -34,7 +34,8 @@ function fixture(actionId: string) {
     length: "420",
   };
   const admitted: Operation = {
-    ...operation(),
+    ...operation(undefined, target.id),
+    executionHostId: target.hostId,
     target,
     actionId,
     state: "queued",

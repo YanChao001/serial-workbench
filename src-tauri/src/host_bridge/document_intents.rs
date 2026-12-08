@@ -1,5 +1,5 @@
 //! 本机明确文档动作；普通业务请求不授予权限。
-use super::DesktopHostBridge;
+use super::{DesktopHostBridge, local_request_id};
 use serial_workbench_core::*;
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize, specta::Type)]
@@ -151,7 +151,7 @@ impl DesktopHostBridge {
             host_id: business.host_id.clone(),
             instance_epoch: business.instance_epoch,
             actor_id: business.actor_id.clone(),
-            request_id: document_request_id()?,
+            request_id: local_request_id(),
             request_context: business.request_context,
             action_id: Id::try_from(action)?,
             target: target.clone(),
@@ -195,7 +195,7 @@ impl DesktopHostBridge {
             host_id: business.host_id,
             instance_epoch: business.instance_epoch,
             actor_id: business.actor_id,
-            request_id: document_request_id()?,
+            request_id: local_request_id(),
             action_id: Id::try_from("workspace.commands.read")?,
             target: target.clone(),
             params: document_params(CommandLibraryReadParams {
@@ -222,7 +222,7 @@ impl DesktopHostBridge {
                 target,
             )
             .await?;
-            query.request_id = document_request_id()?;
+            query.request_id = local_request_id();
             reply = self
                 .request_at_generation(window, generation, RpcRequest::Query(query))
                 .await?;
@@ -281,7 +281,7 @@ impl DesktopHostBridge {
             host_id: call.host_id.clone(),
             instance_epoch: call.instance_epoch,
             actor_id: call.actor_id.clone(),
-            request_id: document_request_id()?,
+            request_id: local_request_id(),
             action_id: Id::try_from("action.check")?,
             target: call.target.clone(),
             params: document_params(ActionCheckParams {
@@ -340,23 +340,6 @@ fn invalid_document_intent() -> HostError {
     HostError::new("INVALID_ARGUMENT", "Invalid local document parameters")
 }
 
-pub(crate) fn document_request_id() -> HostResult<RequestId> {
-    use sha2::Digest as _;
-    let token = serial_workbench_ipc::identity::random_token();
-    let hash = format!("{:x}", sha2::Sha256::digest(token.as_str().as_bytes()));
-    RequestId::try_from(
-        format!(
-            "{}-{}-{}-{}-{}",
-            &hash[..8],
-            &hash[8..12],
-            &hash[12..16],
-            &hash[16..20],
-            &hash[20..32]
-        )
-        .as_str(),
-    )
-}
-
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn host_apply_document_intent(
@@ -388,6 +371,7 @@ pub(crate) async fn host_open_command_library(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::host_bridge::reply_result;
     use serial_workbench_host::{Host, ipc::HostServer};
     use std::{sync::Arc, time::Duration};
 
@@ -465,7 +449,7 @@ mod tests {
         }
 
         async fn request(&self, request: RpcRequest) -> HostResult<RpcResult> {
-            unpack(
+            reply_result(
                 self.bridge
                     .request_for_generation("main", self.attached.generation, request)
                     .await?,
@@ -672,13 +656,6 @@ mod tests {
         }
     }
 
-    fn unpack(reply: RpcReply) -> HostResult<RpcResult> {
-        match reply {
-            RpcReply::Success { result, .. } => Ok(*result),
-            RpcReply::Failure { error, .. } => Err(error),
-        }
-    }
-
     fn succeeded(operation: &Operation, action: &str, target: &Target) {
         assert_eq!(operation.state, OperationState::Succeeded, "{operation:?}");
         assert_eq!(operation.action_id.as_str(), action);
@@ -842,7 +819,7 @@ mod tests {
             )))
             .await
             .unwrap();
-        assert_eq!(unpack(reply).unwrap_err().code, "PERMISSION_DENIED");
+        assert_eq!(reply_result(reply).unwrap_err().code, "PERMISSION_DENIED");
         other.close().await.unwrap();
         fixture.shutdown().await;
     }

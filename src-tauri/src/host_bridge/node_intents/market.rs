@@ -1,5 +1,5 @@
 //! 控制身份只用于当前本机窗口的市场查询和已接纳市场安装的取消。
-use super::{DesktopHostBridge, document_request_id, params};
+use super::{DesktopHostBridge, local_request_id, params};
 use serial_workbench_core::*;
 
 fn query(
@@ -14,7 +14,7 @@ fn query(
         host_id: attachment.host_id.clone(),
         instance_epoch: attachment.instance_epoch,
         actor_id: attachment.actor_id.clone(),
-        request_id: document_request_id()?,
+        request_id: local_request_id(),
         action_id: spec.action_id.clone(),
         target,
         params: params(value)?,
@@ -105,7 +105,7 @@ pub(crate) async fn host_cancel_node_market_install(
         instance_epoch: attachment.instance_epoch,
         actor_id: attachment.actor_id,
         request_context: attachment.request_context,
-        request_id: document_request_id()?,
+        request_id: local_request_id(),
         action_id: action.action_id.clone(),
         target,
         params: params(OperationCancelParams {

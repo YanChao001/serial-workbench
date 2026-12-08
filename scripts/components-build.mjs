@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
-  readFileSync,
+  openSync,
+  readSync,
   realpathSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -50,45 +52,53 @@ export function validateBinary(
   platform = targetPlatform(target),
 ) {
   if (!existsSync(path)) throw new Error(`Missing component: ${path}`);
-  const data = readFileSync(path);
   const arch = target.split("-")[0];
   let actual;
-  if (
-    platform === "windows" &&
-    data.length >= 64 &&
-    data.toString("ascii", 0, 2) === "MZ"
-  ) {
-    const offset = data.readUInt32LE(60);
+  const descriptor = openSync(path, "r");
+  try {
+    // 体系结构位于文件头，只有 PE 需要在 DOS 头指明的位置多读取一次。
+    const header = Buffer.alloc(64);
+    const length = readSync(descriptor, header, 0, header.length, 0);
     if (
-      offset + 6 <= data.length &&
-      data.toString("binary", offset, offset + 4) === "PE\0\0"
-    )
-      actual = { 0x8664: "x86_64", 0xaa64: "aarch64", 0x14c: "i686" }[
-        data.readUInt16LE(offset + 4)
+      platform === "windows" &&
+      length >= 64 &&
+      header.toString("ascii", 0, 2) === "MZ"
+    ) {
+      const pe = Buffer.alloc(6);
+      const offset = header.readUInt32LE(60);
+      if (
+        readSync(descriptor, pe, 0, pe.length, offset) === pe.length &&
+        pe.toString("binary", 0, 4) === "PE\0\0"
+      )
+        actual = { 0x8664: "x86_64", 0xaa64: "aarch64", 0x14c: "i686" }[
+          pe.readUInt16LE(4)
+        ];
+    } else if (
+      platform === "linux" &&
+      length >= 20 &&
+      header.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46])) &&
+      header[5] === 1
+    ) {
+      actual = {
+        62: "x86_64",
+        183: "aarch64",
+        3: "i686",
+        40: "arm",
+        243: "riscv64",
+      }[header.readUInt16LE(18)];
+      if (header[4] !== (["i686", "arm"].includes(actual) ? 1 : 2))
+        actual = undefined;
+    } else if (
+      platform === "macos" &&
+      length >= 8 &&
+      header.readUInt32LE(0) === 0xfeedfacf
+    ) {
+      actual = { 0x01000007: "x86_64", 0x0100000c: "aarch64" }[
+        header.readUInt32LE(4)
       ];
-  } else if (
-    platform === "linux" &&
-    data.length >= 20 &&
-    data.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46])) &&
-    data[5] === 1
-  ) {
-    actual = {
-      62: "x86_64",
-      183: "aarch64",
-      3: "i686",
-      40: "arm",
-      243: "riscv64",
-    }[data.readUInt16LE(18)];
-    if (data[4] !== (["i686", "arm"].includes(actual) ? 1 : 2))
-      actual = undefined;
-  } else if (
-    platform === "macos" &&
-    data.length >= 8 &&
-    data.readUInt32LE(0) === 0xfeedfacf
-  ) {
-    actual = { 0x01000007: "x86_64", 0x0100000c: "aarch64" }[
-      data.readUInt32LE(4)
-    ];
+    }
+  } finally {
+    closeSync(descriptor);
   }
   if (
     !actual ||

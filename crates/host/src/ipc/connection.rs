@@ -1062,6 +1062,8 @@ async fn wait_raw_revocation(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serial_workbench_ipc::identity::new_request_id;
+
     fn id(value: &str) -> Id {
         Id::try_from(value).unwrap()
     }

@@ -34,6 +34,7 @@ export function useBrowserPairing() {
   const [saved, setSaved] = useState(() =>
     clientId ? readPairing(key) : undefined,
   );
+  const latestPairing = useRef(saved);
   const initialConnection = useRef<BrowserConnection>(undefined);
 
   const connect = useCallback(async () => {
@@ -47,9 +48,11 @@ export function useBrowserPairing() {
       });
     } catch (error) {
       if (
+        latestPairing.current === saved &&
         error instanceof HostRequestError &&
         (error.code === "UNAUTHENTICATED" || error.code === "HOST_ID_MISMATCH")
       ) {
+        latestPairing.current = undefined;
         try {
           sessionStorage.removeItem(key);
         } catch {
@@ -75,6 +78,7 @@ export function useBrowserPairing() {
       throw error;
     });
     const pairing = { credential, hostId: attached.attachment.hostId };
+    latestPairing.current = pairing;
     try {
       sessionStorage.setItem(key, JSON.stringify(pairing));
     } catch {

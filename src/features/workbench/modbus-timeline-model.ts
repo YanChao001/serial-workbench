@@ -3,6 +3,7 @@ import {
   type StreamItem,
   type Target,
 } from "@serial-workbench/contracts";
+import { sameSessionIdentity } from "@/lib/host-target";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 
@@ -16,12 +17,7 @@ export function modbusStartEventSeq(
     const item = items[index];
     if (item?.kind !== "source") continue;
     const event = item.event;
-    if (
-      event.hostId === target.hostId &&
-      event.sessionId === target.sessionId &&
-      event.sessionEpoch === target.sessionEpoch
-    )
-      return event.eventSeq;
+    if (sameSessionIdentity(event, target)) return event.eventSeq;
   }
   return "1";
 }

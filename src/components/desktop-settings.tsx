@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { ResourceError } from "@/components/native-page";
 import { SettingRow } from "@/components/setting-row";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,7 @@ export function DesktopSettings() {
     if (!error) notifiedError.current = null;
     else if (data && notifiedError.current !== error) {
       notifiedError.current = error;
-      toast.error(nativeErrorText(error, latest));
+      notifyMessage("error", nativeErrorText(error, latest));
     }
   }, [data, error, latest]);
   useEffect(() => {
@@ -59,7 +59,8 @@ export function DesktopSettings() {
         await reload();
       }
     } catch (reason) {
-      if (mounted.current) toast.error(nativeErrorText(reason, latest));
+      if (mounted.current)
+        notifyMessage("error", nativeErrorText(reason, latest));
     } finally {
       running.current = false;
       if (mounted.current) setPending(false);
@@ -75,7 +76,8 @@ export function DesktopSettings() {
         await reload();
       }
     } catch (reason) {
-      if (mounted.current) toast.error(nativeErrorText(reason, latest));
+      if (mounted.current)
+        notifyMessage("error", nativeErrorText(reason, latest));
     } finally {
       running.current = false;
       if (mounted.current) setPending(false);

@@ -1,5 +1,5 @@
-use super::{query, unpack};
-use crate::host_bridge::DesktopHostBridge;
+use super::query;
+use crate::host_bridge::{DesktopHostBridge, reply_result};
 use serial_workbench_core::*;
 
 const CONNECTION_SEQUENCE_ACTION: &str = "swb.builtin.automation.connect";
@@ -150,7 +150,7 @@ impl DesktopHostBridge {
                     host_target(&business)?,
                     serde_json::json!({ "id": bundle.id }),
                 )?;
-                let RpcResult::Query(QueryResult::NodePackageRuntime(status)) = unpack(
+                let RpcResult::Query(QueryResult::NodePackageRuntime(status)) = reply_result(
                     self.read_request_at_generation(
                         window,
                         generation,
@@ -197,7 +197,7 @@ impl DesktopHostBridge {
                     execution_mode: Some(ExecutionMode::Independent),
                     workspace_startup: None,
                 };
-                let RpcResult::Operation(result) = unpack(
+                let RpcResult::Operation(result) = reply_result(
                     self.request_at_generation(
                         window,
                         generation,
@@ -254,7 +254,7 @@ impl DesktopHostBridge {
                     session.clone(),
                     serde_json::json!({}),
                 )?;
-                let RpcResult::Query(QueryResult::Session(snapshot)) = unpack(
+                let RpcResult::Query(QueryResult::Session(snapshot)) = reply_result(
                     self.read_request_at_generation(window, generation, RpcRequest::Query(request))
                         .await?,
                 )?
@@ -288,7 +288,7 @@ impl DesktopHostBridge {
             host_target(business)?,
             serde_json::json!({ "operationId": operation_id, "requestContext": business.request_context }),
         )?;
-        let RpcResult::Operation(result) = unpack(
+        let RpcResult::Operation(result) = reply_result(
             self.read_request_at_generation(window, generation, RpcRequest::OperationGet(request))
                 .await?,
         )?

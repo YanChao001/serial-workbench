@@ -3,7 +3,7 @@ use serial_workbench_core::*;
 use serial_workbench_ipc::{
     self as local, DiscoveryRecord, LocalStream,
     frame::{MAX_FRAME_BYTES, read_frame, write_frame},
-    identity::{IdentityPin, random_token},
+    identity::{IdentityPin, new_request_id, random_token},
 };
 use std::{path::PathBuf, time::Duration};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -246,6 +246,10 @@ impl HostClient {
     pub async fn next_event(&self) -> HostResult<Option<WireFrame>> {
         self.control.next_event().await
     }
+    /// 当前物理连接是否仍可用；本地请求校验失败不会使连接失效。
+    pub fn is_connected(&self) -> bool {
+        self.control.connection.is_connected()
+    }
     /// 观察现有连接失效；不重连，也不代替实际资源清理。
     pub async fn wait_for_disconnect(&self) {
         self.control.wait_for_disconnect().await;
@@ -428,6 +432,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RawConnection<S> {
     pub async fn wait_for_disconnect(&self) {
         self.connection.wait_for_disconnect().await;
     }
+    pub fn is_connected(&self) -> bool {
+        self.connection.is_connected()
+    }
     pub async fn request(&self, request: RpcRequest) -> HostResult<RpcReply> {
         self.connection.request(request).await
     }
@@ -539,9 +546,7 @@ async fn receive(
     }
     Ok(frame.body)
 }
-pub(crate) fn new_request_id() -> RequestId {
-    RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).expect("UUID request Id")
-}
+/// Generates a UUID for a new RPC. Retries reuse the original request ID.
 pub(crate) fn invalid() -> HostError {
     HostError::new("INVALID_ARGUMENT", "Invalid Host response")
 }

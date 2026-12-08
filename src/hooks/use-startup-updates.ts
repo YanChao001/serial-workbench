@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { useSettings } from "@/providers/settings";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { getCurrentWindowLabel, isTauri } from "@/lib/tauri";
@@ -29,10 +29,14 @@ export function useStartupUpdates() {
       if (disposed) return;
       const { phase, status } = getUpdatesSnapshot();
       if (phase === "ready" && status?.available && status.version)
-        toast.info(t("updates.startupAvailable", { version: status.version }), {
-          id: "available-update",
-          duration: 12000,
-        });
+        notifyMessage(
+          "info",
+          t("updates.startupAvailable", { version: status.version }),
+          {
+            id: "available-update",
+            duration: 12000,
+          },
+        );
     }
     function schedule() {
       clearTimeout(timer);

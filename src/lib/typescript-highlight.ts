@@ -1,19 +1,18 @@
 import { createLowlight } from "lowlight";
 import typescript from "highlight.js/lib/languages/typescript";
 
-export type TypeScriptToken = {
-  kind:
-    | "plain"
-    | "keyword"
-    | "type"
-    | "function"
-    | "comment"
-    | "string"
-    | "number"
-    | "boolean"
-    | "property";
-  text: string;
-};
+import { highlightWithinBudget, type HighlightToken } from "./code-highlight";
+
+export type TypeScriptToken = HighlightToken<
+  | "keyword"
+  | "type"
+  | "function"
+  | "comment"
+  | "string"
+  | "number"
+  | "boolean"
+  | "property"
+>;
 
 // 只注册实际使用的语法；由成熟语法库识别模板字符串、正则和类型注解。
 const highlighter = createLowlight({ typescript });
@@ -37,9 +36,10 @@ const KINDS: Readonly<Record<string, TypeScriptToken["kind"]>> = {
 
 /** 将语法树转成纯文本 token，交给 React 渲染，不生成或插入 HTML。 */
 export function tokenizeTypeScript(code: string): TypeScriptToken[] {
-  let limit = Math.min(code.length, 100_000);
-  if (limit < code.length && /[\uD800-\uDBFF]/.test(code[limit - 1] ?? ""))
-    limit--;
+  return highlightWithinBudget(code, tokenizeTypeScriptPrefix);
+}
+
+function tokenizeTypeScriptPrefix(code: string): TypeScriptToken[] {
   const tokens: TypeScriptToken[] = [];
   const add = (kind: TypeScriptToken["kind"], text: string) => {
     const previous = tokens.at(-1);
@@ -62,9 +62,7 @@ export function tokenizeTypeScript(code: string): TypeScriptToken[] {
       for (const child of node.children) visit(child, kind);
     }
   };
-  for (const node of highlighter.highlight("typescript", code.slice(0, limit))
-    .children)
+  for (const node of highlighter.highlight("typescript", code).children)
     visit(node);
-  if (limit < code.length) add("plain", code.slice(limit));
   return tokens;
 }

@@ -4,6 +4,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { parseHex } from "@serial-workbench/host-client";
+import { matchesSessionOperation } from "@/lib/host-target";
 import { bytesToBase64 } from "@/lib/base64";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { isRecord } from "@/lib/settings-model";
@@ -90,12 +91,7 @@ export function prepareCalendar(draft: CalendarDraft): Preparation {
 export function sameCalendar(operation: Operation, target: Target) {
   return (
     calendarActionIds.some((id) => operation.actionId === id) &&
-    operation.executionHostId === target.hostId &&
-    operation.target.hostId === target.hostId &&
-    operation.target.kind === "session" &&
-    operation.target.id === target.id &&
-    operation.target.sessionId === target.sessionId &&
-    operation.target.sessionEpoch === target.sessionEpoch
+    matchesSessionOperation(operation, target)
   );
 }
 

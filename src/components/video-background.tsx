@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { BackgroundFit } from "@serial-workbench/contracts";
 import type { ResolvedMedia } from "@/lib/media";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { useMotionActivity } from "@/hooks/use-motion-activity";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 
@@ -39,7 +39,7 @@ export function VideoBackground({
       element.pause();
       setPlaying(false);
       setFailed(true);
-      toast.error(translate("settings.videoPlaybackError"));
+      notifyMessage("error", translate("settings.videoPlaybackError"));
     };
     element.addEventListener("error", fail);
     element.muted = true;

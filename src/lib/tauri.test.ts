@@ -10,6 +10,7 @@ import {
   revealWindow,
   resetWindowGeometry,
   setWindowSize,
+  setWindowWorkState,
   isWindowFullscreen,
   setWindowFullscreen,
 } from "./tauri";
@@ -138,6 +139,22 @@ describe("当前窗口事件契约", () => {
     const stop = await onLifecycleRequest(vi.fn());
     expect(events.listen).not.toHaveBeenCalled();
     expect(stop()).toBeUndefined();
+  });
+
+  it("向关窗保护发送固定标记和空列表", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      value: {},
+      configurable: true,
+    });
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    await setWindowWorkState(true);
+    await setWindowWorkState(false);
+    expect(invoke).toHaveBeenNthCalledWith(1, "set_window_work_state", {
+      names: ["unsaved"],
+    });
+    expect(invoke).toHaveBeenNthCalledWith(2, "set_window_work_state", {
+      names: [],
+    });
   });
 });
 

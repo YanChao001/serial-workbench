@@ -12,6 +12,7 @@ import {
   type ActionSpec,
   type Operation,
 } from "@serial-workbench/contracts";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -84,10 +85,6 @@ const reservedRuleActions = new Set<string>([
   "lease.acquire",
   "lease.release",
 ]);
-
-function pending(operation: Operation) {
-  return ["queued", "running", "cancel_requested"].includes(operation.state);
-}
 
 const subscribeToNoAlerts = () => () => {};
 
@@ -166,7 +163,8 @@ export function RuleTriggerTool({
   const target = access?.target;
   const active = target
     ? operations.reduce<Operation | undefined>(
-        (last, item) => (sameRule(item, target) && pending(item) ? item : last),
+        (last, item) =>
+          sameRule(item, target) && isOperationActive(item.state) ? item : last,
         undefined,
       )
     : undefined;
@@ -184,7 +182,7 @@ export function RuleTriggerTool({
   const busy =
     starting !== undefined ||
     refreshing ||
-    (shown ? pending(shown) && !finished?.terminal : false);
+    (shown ? isOperationActive(shown.state) && !finished?.terminal : false);
   const observedId = watched?.operationId;
   const alertStatus = useSyncExternalStore(
     observations?.subscribeBackgroundAlerts ?? subscribeToNoAlerts,
@@ -279,7 +277,11 @@ export function RuleTriggerTool({
         admitted.current = operation.operationId;
         setAccepted(operation);
       }
-      if (current.stopRequested && pending(operation) && access.cancel) {
+      if (
+        current.stopRequested &&
+        isOperationActive(operation.state) &&
+        access.cancel
+      ) {
         if (signal.aborted)
           await access.cancel(operation, new AbortController().signal);
         else void stopOperation(operation, access.cancel);
@@ -302,7 +304,7 @@ export function RuleTriggerTool({
     cancel: NonNullable<Access["cancel"]>,
   ) {
     if (
-      !pending(operation) ||
+      !isOperationActive(operation.state) ||
       stopRequest.current?.operationId === operation.operationId ||
       cancelling === operation.operationId
     )
@@ -523,7 +525,9 @@ export function RuleTriggerTool({
         {starting === "preparing" ||
         (access?.cancel &&
           (starting === "submitting" ||
-            (shown && pending(shown) && !finished?.terminal))) ? (
+            (shown &&
+              isOperationActive(shown.state) &&
+              !finished?.terminal))) ? (
           <Button
             type="button"
             size="sm"

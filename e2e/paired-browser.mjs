@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
 import { chromium, expect } from "@playwright/test";
+import { readHostStartupHandoff } from "./host-startup-handoff.mjs";
 import { startMcpFixture } from "./mcp-fixture.mjs";
 import { checkManualRecording } from "./paired-manual-recording.mjs";
 import { checkMultiportBroadcast } from "./paired-multiport-broadcast.mjs";
@@ -41,19 +42,6 @@ const cli = async (...args) => {
   assert.notEqual(value.ok, false, value.error?.code);
   return value;
 };
-
-async function readPairingPipe(stdout) {
-  let received = Buffer.alloc(0);
-  for await (const chunk of stdout) {
-    received = Buffer.concat([received, chunk]);
-    if (received.length < 4) continue;
-    const length = received.readUInt32BE();
-    assert.ok(length > 0 && length <= 2048, "invalid pairing handoff length");
-    if (received.length >= 4 + length)
-      return JSON.parse(received.subarray(4, 4 + length).toString("utf8"));
-  }
-  throw new Error("Host exited without returning its browser handoff");
-}
 
 const hostLog = createWriteStream(join(output, "host.log"), { flags: "wx" });
 const host = spawn(
@@ -293,7 +281,7 @@ function recordWire(socket, direction) {
 }
 try {
   const entry = await Promise.race([
-    readPairingPipe(host.stdout),
+    readHostStartupHandoff(host.stdout, "browser handoff"),
     completed.then(([code]) => {
       throw new Error(`Host exited before pairing (${code})`);
     }),

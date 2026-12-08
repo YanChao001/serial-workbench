@@ -1,4 +1,7 @@
-import { HostRequestError } from "@serial-workbench/host-client";
+import {
+  hostAbortError,
+  HostRequestError,
+} from "@serial-workbench/host-client";
 
 const READ_ATTEMPTS = 3;
 /** Only for read-only queries; never grants permission or resends an invoke. */
@@ -6,15 +9,14 @@ export async function readWithAuthorizationRecovery<T>(
   read: () => Promise<T>,
   signal?: AbortSignal,
 ): Promise<T> {
-  const aborted = () => new DOMException("Waiting was aborted", "AbortError");
   for (let attempt = 0; ; attempt++) {
-    if (signal?.aborted) throw aborted();
+    if (signal?.aborted) throw hostAbortError();
     try {
       const result = await read();
-      if (signal?.aborted) throw aborted();
+      if (signal?.aborted) throw hostAbortError();
       return result;
     } catch (error) {
-      if (signal?.aborted) throw aborted();
+      if (signal?.aborted) throw hostAbortError();
       if (
         !(error instanceof HostRequestError) ||
         error.code !== "PERMISSION_DENIED" ||

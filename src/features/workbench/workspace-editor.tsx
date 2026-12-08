@@ -16,7 +16,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogClose,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -1463,11 +1463,7 @@ function WorkspaceEditorDraft({
             </p>
           )}
           <DialogFooter>
-            <DialogClose asChild>
-              <Button size="sm" variant="outline">
-                {labels.cancel ?? "Cancel"}
-              </Button>
-            </DialogClose>
+            <DialogCancel size="sm">{labels.cancel ?? "Cancel"}</DialogCancel>
             <Button
               size="sm"
               variant="destructive"

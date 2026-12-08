@@ -83,14 +83,13 @@ pub(super) async fn manage_access(
 ) -> HostResult<BrowserAccessState> {
     match params {
         BrowserAccessParams::Status {} => {
-            Ok(running
-                .as_ref()
-                .map_or(BrowserAccessState::Disabled {}, |task| {
-                    BrowserAccessState::Enabled {
-                        url: task.url.clone(),
-                        mode: task.mode,
-                    }
-                }))
+            Ok(running.as_ref().filter(|task| !*task.stop.borrow()).map_or(
+                BrowserAccessState::Disabled {},
+                |task| BrowserAccessState::Enabled {
+                    url: task.url.clone(),
+                    mode: task.mode,
+                },
+            ))
         }
         BrowserAccessParams::Pair { assets_dir, mode } => {
             let path = PathBuf::from(assets_dir);
@@ -111,15 +110,15 @@ pub(super) async fn manage_access(
 }
 
 async fn revoke_access(running: &mut Option<BrowserTask>, auth: &AuthService) -> HostResult<()> {
-    let Some(task) = running.take() else {
+    let Some(task) = running.as_ref() else {
         return Ok(());
     };
     task.stop_accepting();
     let client_id = task.client_id.clone();
     let auth = auth.clone();
-    let retired = blocking(move || auth.set_browser_access(&client_id, None)).await;
-    let joined = task.finish().await;
-    retired.and(joined)
+    // 保留已停止的监听任务，存储恢复后仍能重试退休其授权。
+    blocking(move || auth.set_browser_access(&client_id, None)).await?;
+    running.take().expect("stopped browser task").finish().await
 }
 
 struct Pairing {
@@ -555,4 +554,66 @@ fn invalid_assets() -> HostError {
         "BROWSER_ASSETS_UNAVAILABLE",
         "The browser workbench assets are unavailable",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn browser_revoke_retries_grant_retirement_after_storage_backpressure() {
+        let directory = crate::test_support::Profile::isolated("browser-revoke-retry-");
+        let server = crate::ipc::HostServer::bind(directory.path())
+            .await
+            .unwrap();
+        let store = server.store();
+        let auth = server.auth();
+        let setup = auth.clone();
+        let actor = blocking(move || {
+            let client_id = Id::try_from("browser-revoke-retry")?;
+            let actor = setup.ensure_listener_identity(&client_id, &random_token())?;
+            setup.set_browser_access(&client_id, Some(BrowserAccessMode::Operate))?;
+            Ok(actor)
+        })
+        .await
+        .unwrap();
+        let host_id = server.identity().host_id.clone();
+        let target = Target {
+            host_id: host_id.clone(),
+            kind: ResourceKind::try_from("host").unwrap(),
+            id: host_id,
+            session_id: None,
+            session_epoch: None,
+        };
+        let (stop, stopped) = watch::channel(false);
+        let mut running = Some(BrowserTask {
+            stop,
+            task: tokio::spawn(async move {
+                wait_for_stop(stopped).await;
+                Ok(())
+            }),
+            url: String::new(),
+            client_id: actor.client_id().clone(),
+            mode: BrowserAccessMode::Operate,
+        });
+        let mut saturation = tokio::task::spawn_blocking(move || store.saturate_writer_for_test())
+            .await
+            .unwrap();
+        let error = revoke_access(&mut running, &auth).await.unwrap_err();
+        assert_eq!(error.code, "HOST_BUSY");
+        assert!(*running.as_ref().unwrap().stop.borrow());
+        tokio::task::spawn_blocking(move || saturation.release())
+            .await
+            .unwrap();
+
+        auth.require(&actor, "device.modify", &target).unwrap();
+        revoke_access(&mut running, &auth).await.unwrap();
+        assert!(running.is_none());
+        assert_eq!(
+            auth.require(&actor, "device.modify", &target)
+                .unwrap_err()
+                .code,
+            "PERMISSION_DENIED"
+        );
+    }
 }

@@ -144,9 +144,13 @@ Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/
 
 期限内的事件可能在下一次轮询才被读到。边界用例固定事件源时间，单独控制观察进度，核对最后一次读取和完整来源。真实运行再验证跨进程接线及结果一致性。
 
-Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑文件交接、实验包交换、字符重映射和按住连发。MicroPython 设备文件按表中命令单独复验。 [真实配对工作台专项](./acceptance.md#真实配对工作台专项)Git Bash 以 `cygpath` 转换运行器临时路径供 Cargo 与 Node 共用。日志、截图和原始回执留在该目录，CI 分别报告进程失败和收据缺失。按住连发的 Host、浏览器两份回执均存在且用例通过后，作业摘要记录候选提交、两笔 Raw 写入、精确回显和松手停写。
+Windows x64 Rust 作业用同源 `dist-web`、无头 Chromium 和隔离 Host 跑文件交接、实验包交换、字符重映射和按住连发。MicroPython 设备文件按专项步骤单独复验。 [真实配对工作台专项](./acceptance.md#真实配对工作台专项)
+
+Git Bash 以 `cygpath` 转换运行器临时路径供 Cargo 与 Node 共用。日志、截图和原始回执留在该目录，CI 分别报告进程失败和收据缺失。按住连发的 Host、浏览器两份回执均存在且用例通过后，作业摘要记录候选提交、两笔 Raw 写入、精确回显和松手停写。
 
 ## 依赖审计
+
+npm 镜像返回 `ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS` 时，可用 `pnpm audit --registry=https://registry.npmjs.org` 查询官方公告。该参数只用于本次命令。
 
 `pnpm audit` 与 `cargo audit --file Cargo.lock` 使用当前锁文件；手动 audit workflow 保留。请求失败记为未完成，实际风险、升级和暂缓原因写入 PR，不将工具不可用记作通过。
 

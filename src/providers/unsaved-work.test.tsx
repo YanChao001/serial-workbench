@@ -92,15 +92,15 @@ describe("unsaved work lifecycle", () => {
     );
     const view = render(tree());
     const indicator = vi.mocked(native.setWindowWorkState);
-    await waitFor(() => expect(indicator).toHaveBeenCalledWith([]));
+    await waitFor(() => expect(indicator).toHaveBeenCalledWith(false));
     indicator.mockClear();
 
     view.rerender(tree(work));
     expect(indicator).not.toHaveBeenCalled();
     view.rerender(tree({ ...work, dirty: true }));
-    await waitFor(() => expect(indicator).toHaveBeenCalledWith(["Tool draft"]));
+    await waitFor(() => expect(indicator).toHaveBeenCalledWith(true));
     view.rerender(tree(work));
-    await waitFor(() => expect(indicator).toHaveBeenLastCalledWith([]));
+    await waitFor(() => expect(indicator).toHaveBeenLastCalledWith(false));
   });
 
   it("keeps a hidden page's dirty work protected and applies discard to its retained state", async () => {
@@ -257,9 +257,7 @@ describe("unsaved work lifecycle", () => {
     await waitFor(() => expect(result).toHaveBeenCalledWith(true));
     expect(saved).toEqual(["editor"]);
     expect(native.respondLifecycle).not.toHaveBeenCalled();
-    expect(native.setWindowWorkState).toHaveBeenLastCalledWith([
-      "Transfer draft",
-    ]);
+    expect(native.setWindowWorkState).toHaveBeenLastCalledWith(true);
   });
   it("cancels a scoped close without removing the draft", async () => {
     const result = vi.fn();
@@ -550,7 +548,7 @@ describe("unsaved work lifecycle", () => {
       expect(native.onLifecycleRequest).toHaveBeenCalledTimes(2),
     );
     await waitFor(() =>
-      expect(native.setWindowWorkState).toHaveBeenCalledWith([]),
+      expect(native.setWindowWorkState).toHaveBeenCalledWith(false),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -601,12 +599,12 @@ describe("unsaved work lifecycle", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Notes");
     expect(native.respondLifecycle).not.toHaveBeenCalled();
   });
-  it("ignores a failed state report after a newer report has succeeded", async () => {
+  it("publishes the latest state only after an older report settles and ignores its obsolete failure", async () => {
     const previous = deferred();
     vi.mocked(native.setWindowWorkState).mockReturnValueOnce(previous.promise);
     const view = render(<UnsavedWorkProvider>{null}</UnsavedWorkProvider>);
     await waitFor(() =>
-      expect(native.setWindowWorkState).toHaveBeenCalledWith([]),
+      expect(native.setWindowWorkState).toHaveBeenCalledWith(false),
     );
     view.rerender(
       <UnsavedWorkProvider>
@@ -621,11 +619,32 @@ describe("unsaved work lifecycle", () => {
         />
       </UnsavedWorkProvider>,
     );
-    await waitFor(() =>
-      expect(native.setWindowWorkState).toHaveBeenLastCalledWith(["Notes"]),
-    );
+    expect(native.setWindowWorkState).toHaveBeenCalledOnce();
     await act(async () => previous.reject(new Error("Obsolete report failed")));
+    expect(native.setWindowWorkState).toHaveBeenLastCalledWith(true);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+  it("keeps all draft names in the dialog while reporting one bounded dirty state", async () => {
+    const drafts = Array.from({ length: 24 }, (_, index): UnsavedWork => ({
+      id: `draft-${index}`,
+      label: `${index} ${"记录".repeat(32)}`,
+      dirty: true,
+      discard: vi.fn(),
+    }));
+    render(
+      <UnsavedWorkProvider>
+        {drafts.map((work) => (
+          <Work key={work.id} work={work} />
+        ))}
+      </UnsavedWorkProvider>,
+    );
+    await waitFor(() =>
+      expect(native.setWindowWorkState).toHaveBeenLastCalledWith(true),
+    );
+    act(() => request?.({ id: 7, action: "quit", windows: ["main"] }));
+    expect(
+      screen.getAllByRole("listitem").map((item) => item.textContent),
+    ).toEqual(drafts.map(({ label }) => label));
   });
   it("closes on a native cancellation broadcast and ignores a delayed copy of the finished request", async () => {
     render(
@@ -683,7 +702,7 @@ describe("unsaved work lifecycle", () => {
       </UnsavedWorkProvider>,
     );
     await waitFor(() =>
-      expect(native.setWindowWorkState).toHaveBeenCalledWith(["Notes"]),
+      expect(native.setWindowWorkState).toHaveBeenCalledWith(true),
     );
     view.rerender(
       <UnsavedWorkProvider>
@@ -742,7 +761,7 @@ describe("unsaved work lifecycle", () => {
     await waitFor(() =>
       expect(native.respondLifecycle).toHaveBeenCalledWith(2, false),
     );
-    expect(native.setWindowWorkState).toHaveBeenLastCalledWith(["Files"]);
+    expect(native.setWindowWorkState).toHaveBeenLastCalledWith(true);
   });
   it("awaits durable draft removal before approving discard", async () => {
     const removing = deferred();

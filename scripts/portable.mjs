@@ -75,16 +75,16 @@ async function main() {
   if (!skipBuild) recordPortableBuild(plan, built);
   const readme = `${productName} 便携版 v${plan.version}
 
-双击 EXE 运行。目标机器需要 Windows 10 / 11 与 Microsoft Edge WebView2 Runtime。
+保留解压后的目录结构，双击应用 EXE 运行。目标机器需要 Windows 10 / 11 与 Microsoft Edge WebView2 Runtime。
 缺少运行时时请先安装：https://go.microsoft.com/fwlink/p/?LinkId=2124703
 
 设置、窗口状态与壁纸写入当前用户的应用数据目录，日志与 WebView 数据分别使用系统配置的日志和缓存目录。
 数据不随 EXE 移动。本程序无需安装，但不是将全部用户数据保存在同目录的绿色版。
-插件功能尚未实现。退出、重启或安装更新遇到未完成工作时，应用会先协调保存、放弃或取消。自启动和后台运行默认关闭，可在“设置”中开启。
+常用能力由 Host 和随包插件提供。退出、重启或安装更新遇到未完成工作时，应用会先协调保存、放弃或取消。自启动和后台运行默认关闭，可在“设置”中开启。
 配置更新签名后，应用内安装更新会启动 NSIS 安装器，转为安装版，不会原地替换便携 EXE；若需保持免安装形态，请手动下载新版便携包。
 
 此脚本不会进行 Authenticode 签名。对外分发前需单独配置签名并验证运行环境。
-manifest.json 记录版本、目标平台和文件 SHA-256，可用于检查分发文件完整性。
+manifest.json 记录版本、目标平台、目录条目及顶层文件的 SHA-256。components.json 记录原生组件和随包插件归档的 SHA-256。
 项目许可见 LICENSE（Apache-2.0）；版权与第三方归属说明见 NOTICE。third-party 目录保留相应第三方许可，分发时请一并携带。
 `;
   const output = publishArtifacts(root, {

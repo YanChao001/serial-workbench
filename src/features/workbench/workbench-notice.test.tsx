@@ -89,7 +89,10 @@ it("shares a real failure across StrictMode, multiple presenters and reopened to
     </StrictMode>
   );
   const view = render(content);
-  expect(toast.custom).toHaveBeenCalledOnce();
+  expect(toast.custom).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Function),
+    expect.objectContaining({ className: "cn-toast-error" }),
+  );
   view.unmount();
   render(content);
   notifyWorkbenchFailure(key, log);
@@ -146,6 +149,27 @@ it.each(["page first", "observer first", "observer expired"] as const)(
     expect(getUserLog()).toEqual([expect.objectContaining({ count: 1 })]);
   },
 );
+
+it("replaces local feedback when the operation event becomes authoritative", () => {
+  const content = (eventKey?: string) => (
+    <WorkbenchNotice noticeKey="capture-failure" eventKey={eventKey}>
+      <span>Recording could not stop</span>
+    </WorkbenchNotice>
+  );
+  const view = render(content());
+  const localId = vi.mocked(toast.custom).mock.calls[0]?.[1]?.id;
+  const eventKey = operationFailureKey({
+    executionHostId: "host",
+    operationId: "persistent-after-local-failure",
+  });
+  view.rerender(content(eventKey));
+
+  expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith(localId);
+  expect(toast.custom).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(toast.custom).mock.calls[1]?.[1]?.id).toBe(eventKey);
+  view.unmount();
+  expect(toast.dismiss).not.toHaveBeenCalledWith(eventKey);
+});
 
 it("does not replay an unchanged error when its parent renders new content nodes", () => {
   const view = render(

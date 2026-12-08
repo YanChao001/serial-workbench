@@ -41,7 +41,8 @@ it.each([true, false])(
     const destination = selected("destination", "received.bin", "0");
     const prefix = selected("prefix", "partial.bin", "512");
     const admitted: Operation = {
-      ...operation(),
+      ...operation(undefined, target.id),
+      executionHostId: target.hostId,
       target,
       actionId: zmodemReceive,
       state: "queued",
@@ -114,7 +115,8 @@ it.each([true, false])(
 it("arms the selected destination and reports cancellation only after the same operation settles", async () => {
   const destination = selected("destination", "received.bin", "0");
   const armed: Operation = {
-    ...operation(),
+    ...operation(undefined, target.id),
+    executionHostId: target.hostId,
     target,
     actionId: zmodemArmReceive,
     state: "running",

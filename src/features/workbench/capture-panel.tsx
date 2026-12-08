@@ -5,6 +5,7 @@ import type {
   OperationSummary,
   Target,
 } from "@serial-workbench/contracts";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import type { WorkbenchLabels } from "./labels";
 import type {
@@ -12,7 +13,6 @@ import type {
   HostContextValue,
 } from "@/providers/host-context";
 import { useToolActionAvailability } from "./use-tool-action-availability";
-import { isRunningRecording } from "./use-lan-recording-operations";
 import { OperationDetails } from "./operation-details";
 import { operationName, operationProgress } from "./operation-text";
 import {
@@ -113,7 +113,7 @@ export function CapturePanel({
     operations.filter((operation) => operation.actionId === "capture.start");
   const remoteBusy = remote?.operations.some(
     (operation) =>
-      isRunningRecording(operation) &&
+      isOperationActive(operation.state) &&
       operation.target.id === target?.id &&
       operation.target.sessionEpoch === target?.sessionEpoch,
   );

@@ -11,14 +11,11 @@ import type {
 } from "@serial-workbench/contracts";
 import {
   createHostClient,
+  hostAbortError,
   HostRequestError,
 } from "@serial-workbench/host-client";
 import type { HostTransport } from "@serial-workbench/host-client";
-import {
-  abortError,
-  createNativeTransport,
-  nativePort,
-} from "./host-native-transport";
+import { createNativeTransport, nativePort } from "./host-native-transport";
 import { readWithAuthorizationRecovery } from "./host-read-recovery";
 import { hostLocalAttachment } from "./tauri";
 import type { HostNativePort } from "./host-native-transport";
@@ -75,7 +72,7 @@ export async function confirmProjectionHost(
   signal?: AbortSignal,
 ): Promise<HostProjectionError> {
   const binding = projectionBindings.get(connection.transport);
-  if (binding?.disposed || signal?.aborted) throw abortError();
+  if (binding?.disposed || signal?.aborted) throw hostAbortError();
   const identity: ProjectionIdentity = binding?.identity ?? {
     hostId: connection.attachment.hostId,
     instanceEpoch: connection.attachment.instanceEpoch,
@@ -105,7 +102,7 @@ export async function confirmProjectionHost(
         signal,
       ),
     });
-    if (binding?.disposed || signal?.aborted) throw abortError();
+    if (binding?.disposed || signal?.aborted) throw hostAbortError();
     if (
       !probe.ok ||
       !("kind" in probe.result) ||
@@ -114,7 +111,7 @@ export async function confirmProjectionHost(
     )
       throw error.cause;
   } catch (probeError) {
-    if (binding?.disposed) throw abortError();
+    if (binding?.disposed) throw hostAbortError();
     if (
       signal?.aborted ||
       (probeError instanceof Error && probeError.name === "AbortError")
@@ -217,7 +214,7 @@ export function bindHostConnection(
     };
   }
   async function refreshScopes(signal?: AbortSignal): Promise<StateScopeRef[]> {
-    if (disposed || signal?.aborted) throw abortError();
+    if (disposed || signal?.aborted) throw hostAbortError();
     const identity = originalIdentity;
     const sameAttachment = () => {
       const current = transport.getAttachment();
@@ -233,7 +230,7 @@ export function bindHostConnection(
     const result = await client
       .query(buildQuery("state.scopes", hostTarget), signal)
       .catch(async (error: unknown) => {
-        if (disposed || signal?.aborted) throw abortError();
+        if (disposed || signal?.aborted) throw hostAbortError();
         if (
           !(error instanceof HostRequestError) ||
           error.code !== "EPOCH_MISMATCH" ||
@@ -254,13 +251,13 @@ export function bindHostConnection(
           new HostProjectionError(error),
           signal,
         ).catch((probeError: unknown) => {
-          if (disposed) throw abortError();
+          if (disposed) throw hostAbortError();
           throw probeError;
         });
-        if (disposed || signal?.aborted) throw abortError();
+        if (disposed || signal?.aborted) throw hostAbortError();
         throw verified;
       });
-    if (disposed || signal?.aborted) throw abortError();
+    if (disposed || signal?.aborted) throw hostAbortError();
     if (!sameAttachment())
       throw new HostRequestError({
         code: "EPOCH_MISMATCH",

@@ -1,5 +1,6 @@
 use crate::HostClient;
 use serial_workbench_core::*;
+use serial_workbench_ipc::identity::new_request_id;
 use std::time::Duration;
 
 impl HostClient {
@@ -16,7 +17,7 @@ impl HostClient {
             host_id: attachment.host_id.clone(),
             instance_epoch: attachment.instance_epoch,
             actor_id: attachment.actor_id.clone(),
-            request_id: request_id.unwrap_or_else(crate::connection::new_request_id),
+            request_id: request_id.unwrap_or_else(new_request_id),
             request_context: attachment.request_context.clone(),
             action_id: action.action_id.clone(),
             target: Target {

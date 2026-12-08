@@ -14,7 +14,7 @@ mod terminal_parity;
 #[path = "terminal_product.rs"]
 mod terminal_product;
 
-use super::{DesktopHostBridge, LocalNodeIntent, document_request_id, params};
+use super::{DesktopHostBridge, LocalNodeIntent, local_request_id, params};
 use crate::{
     file_resource_commands::{
         FileResourceRole, choose_with_picker, invoke_control, resource_target,
@@ -48,12 +48,7 @@ struct SignedReference {
 }
 
 fn host_query(attachment: &AttachResult, action: &str, params: serde_json::Value) -> Query {
-    query(
-        attachment,
-        action,
-        params,
-        document_request_id().unwrap().as_str(),
-    )
+    query(attachment, action, params, local_request_id().as_str())
 }
 
 fn success(reply: RpcReply) -> RpcResult {

@@ -88,6 +88,61 @@ test("desktop settings lets a person pair and revoke browser access", async ({
   await expect(pair).toBeEnabled();
 });
 
+test("retry stays available after the browser listener stops with a revoke error", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/settings?focus=browserAccess");
+  const configure = page.getByRole("button", {
+    name: "Configure browser access",
+  });
+  await expect(configure).toBeEnabled();
+  await page.evaluate(() => {
+    const native = (
+      window as typeof window & {
+        __TAURI_INTERNALS__?: {
+          invoke(
+            command: string,
+            args?: Record<string, unknown>,
+          ): Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    if (!native) throw new Error("Missing desktop fixture");
+    const invoke = native.invoke.bind(native);
+    let first = true;
+    native.invoke = async (command, args) => {
+      const result = await invoke(command, args);
+      const intent = args?.intent as { kind?: string } | undefined;
+      if (
+        first &&
+        command === "host_browser_access" &&
+        intent?.kind === "revoke"
+      ) {
+        first = false;
+        throw { code: "HOST_BUSY" };
+      }
+      return result;
+    };
+  });
+  await configure.click();
+  const dialog = page.getByRole("dialog", { name: "Browser access" });
+  await dialog.getByRole("button", { name: "Generate pairing code" }).click();
+  const revoke = dialog.getByRole("button", {
+    name: "Turn off browser access",
+  });
+  await revoke.click();
+  await expect(dialog.getByText("Browser access is off.")).toBeVisible();
+  const error = page
+    .locator("[data-sonner-toast]")
+    .getByText("The local service is busy. Try again shortly.");
+  await expect(error).toBeVisible();
+  await expect(revoke).toBeEnabled();
+  await revoke.click();
+  await expect(revoke).toHaveCount(0);
+  await expect(error).toHaveCount(0);
+});
+
 test("late pairing and clipboard receipts cannot populate a new visit", async ({
   page,
 }) => {

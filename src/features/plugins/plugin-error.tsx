@@ -1,9 +1,8 @@
-import { useEffect } from "react";
-import { toast } from "sonner";
 import { HostRequestError } from "@serial-workbench/host-client";
 import type { Translate } from "@/i18n/translate";
 import { isRecord } from "@/lib/settings-model";
 import { SurfaceState } from "@/components/native-page";
+import { ScopedNotice } from "@/components/scoped-notice";
 import type { MessageKey } from "@/i18n/zh-CN";
 import { useI18n } from "@/providers/i18n";
 
@@ -48,13 +47,11 @@ export function PluginNotice({
   message?: MessageKey;
 }) {
   const { t } = useI18n();
-  const description = pluginErrorText(error, message, t);
-  useEffect(() => {
-    if (!error) return;
-    const id = toast.error(description);
-    return () => {
-      toast.dismiss(id);
-    };
-  }, [error, description]);
-  return null;
+  return (
+    <ScopedNotice noticeKey={error} level="error">
+      {error ? (
+        <span role="alert">{pluginErrorText(error, message, t)}</span>
+      ) : null}
+    </ScopedNotice>
+  );
 }

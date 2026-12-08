@@ -1,5 +1,6 @@
 import type { RawEvent } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
+import { sameSessionIdentity } from "@/lib/host-target";
 import { parseU64 } from "@/lib/u64";
 import { streamSourceKey } from "@/lib/stream-source";
 import {
@@ -106,12 +107,7 @@ export function fieldChartFrames(
     if (item.kind !== "source") continue;
     const { event } = item;
     const seq = parseU64(event.eventSeq);
-    if (
-      seq !== undefined &&
-      event.hostId === target.hostId &&
-      event.sessionId === target.sessionId &&
-      event.sessionEpoch === target.sessionEpoch
-    )
+    if (seq !== undefined && sameSessionIdentity(event, target))
       events.set(seq, event);
   }
   return inspection.frames.map((frame): FieldChartFrame => {

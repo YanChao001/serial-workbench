@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 it.each([en, zhCN])(
-  "shows localized recording summaries and keeps exact operation facts in explicit details",
+  "shows localized recording summaries and readable operation details",
   (dictionary) => {
     const t = createTranslator(dictionary);
     const text = operationText(t, labels.operationText.failure);
@@ -60,15 +60,18 @@ it.each([en, zhCN])(
     expect(screen.queryByText("succeeded")).not.toBeInTheDocument();
     expect(screen.queryByText("internal-operation-id")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("textbox", { name: text.details }),
+      screen.queryByRole("dialog", { name: text.details }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: text.details }));
-    const detail = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: text.details,
-    });
-    expect(detail.value).toContain('"operationId": "internal-operation-id"');
-    expect(detail.value).toContain('"actionId": "capture.verify"');
-    expect(detail.value).toContain('"state": "succeeded"');
+    const detail = screen.getByRole("dialog", { name: text.details });
+    expect(detail).toHaveTextContent(text.states.succeeded);
+    expect(detail).toHaveTextContent("1.25 MB / 1.50 MB");
+    expect(detail.querySelector("time")).toHaveAttribute(
+      "datetime",
+      summary.acceptedAt,
+    );
+    expect(detail).not.toHaveTextContent("internal-operation-id");
+    expect(detail).not.toHaveTextContent("capture.verify");
   },
 );
 

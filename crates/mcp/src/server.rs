@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use serial_workbench_client::{HostClient, RawConnection};
 use serial_workbench_core::*;
+use serial_workbench_ipc::identity::new_request_id;
 use std::{
     collections::HashSet,
     sync::{
@@ -82,12 +83,12 @@ impl McpBridge {
 
     async fn connection(&self) -> HostResult<Arc<Connection>> {
         let connection = self.inner.connection.read().await.clone();
-        if connection.healthy.load(Ordering::Acquire) {
+        if connection.is_connected() {
             return Ok(connection);
         }
         let _guard = self.inner.reconnecting.lock().await;
         let current = self.inner.connection.read().await.clone();
-        if current.healthy.load(Ordering::Acquire) {
+        if current.is_connected() {
             return Ok(current);
         }
         // 只在后续显式调用开始时重新 attach，绝不重发失败中的请求。
@@ -133,7 +134,11 @@ impl McpBridge {
             execution_mode: None,
         };
         let query = query(&connection.client, BuiltinAction::CatalogList.spec(), input);
-        match connection.request(RpcRequest::CatalogList(query)).await? {
+        match connection
+            .client
+            .request(RpcRequest::CatalogList(query))
+            .await?
+        {
             RpcReply::Success { result, .. } => match *result {
                 RpcResult::Catalog(page) => Ok(page),
                 _ => Err(invalid()),
@@ -189,7 +194,7 @@ impl McpBridge {
                 host_id: attach.host_id.clone(),
                 instance_epoch: attach.instance_epoch,
                 actor_id: attach.actor_id.clone(),
-                request_id: input.request_id.unwrap_or_else(request_id),
+                request_id: input.request_id.unwrap_or_else(new_request_id),
                 request_context: connection.request_context.clone(),
                 action_id: spec.action_id.clone(),
                 target: input.target,
@@ -229,18 +234,14 @@ impl McpBridge {
             });
         let reply = if raw {
             let derived = spec.action_id.as_str() == BuiltinAction::StreamDerivedRead.action_id();
-            let reply = connection
-                .raw_link(derived)
-                .await?
-                .client
-                .request(request)
-                .await;
-            if reply.is_err() {
+            let link = connection.raw_link(derived).await?;
+            let reply = link.client.request(request).await;
+            if !link.client.is_connected() {
                 connection.healthy.store(false, Ordering::Release);
             }
             reply
         } else {
-            connection.request(request).await
+            connection.client.request(request).await
         }?;
         let result = match reply {
             RpcReply::Failure { error, .. } => return Err(error),
@@ -277,6 +278,10 @@ impl McpBridge {
 }
 
 impl Connection {
+    fn is_connected(&self) -> bool {
+        self.healthy.load(Ordering::Acquire) && self.client.is_connected()
+    }
+
     fn new(
         client: HostClient,
         changes: watch::Sender<Option<(U64, Digest)>>,
@@ -333,13 +338,6 @@ impl Connection {
             derived: Mutex::new(None),
             raw_ids: Arc::new(StdMutex::new(HashSet::new())),
         })
-    }
-    async fn request(&self, request: RpcRequest) -> HostResult<RpcReply> {
-        let reply = self.client.request(request).await;
-        if reply.is_err() {
-            self.healthy.store(false, Ordering::Release);
-        }
-        reply
     }
     async fn raw_link(&self, derived: bool) -> HostResult<Arc<RawLink>> {
         let slot = if derived { &self.derived } else { &self.raw };
@@ -581,15 +579,12 @@ fn query(client: &HostClient, spec: &ActionSpec, input: ToolInput) -> Query {
         host_id: attach.host_id.clone(),
         instance_epoch: attach.instance_epoch,
         actor_id: attach.actor_id.clone(),
-        request_id: input.request_id.unwrap_or_else(request_id),
+        request_id: input.request_id.unwrap_or_else(new_request_id),
         action_id: spec.action_id.clone(),
         target: input.target,
         params: input.params,
         reveal_target: spec.reveal_target.clone(),
     }
-}
-fn request_id() -> RequestId {
-    RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).expect("UUID request Id")
 }
 fn invalid() -> HostError {
     HostError::new(

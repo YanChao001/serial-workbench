@@ -6,7 +6,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
 import { isYmodemFileName } from "../../../packages/plugin-sdk/examples/reference-file-protocol/ymodem.ts";
@@ -19,7 +18,12 @@ import {
   zmodemReceive,
   zmodemSend,
 } from "./file-protocol-actions";
-import { FileProtocolCancel, FileProtocolStatus } from "./xmodem-transfer";
+import {
+  FileProtocolCancel,
+  FileProtocolDirection,
+  FileProtocolStatus,
+  type ProtocolDirection,
+} from "./file-protocol-controls";
 
 export function ZmodemTransfer(
   props: FileProtocolProps & { canArmReceive?: boolean },
@@ -41,7 +45,7 @@ function NamedFileTransfer(
   const isKermit = protocol === "kermit";
   const maximumName = isKermit ? KERMIT_FILE_NAME_MAX_BYTES : 255;
   const id = useId();
-  const [direction, setDirection] = useState<"send" | "receive">("send");
+  const [direction, setDirection] = useState<ProtocolDirection>("send");
   const [source, setSource] = useState<SelectedFileResource>();
   const [name, setName] = useState("");
   const [target, setTarget] = useState<SelectedFileResource>();
@@ -87,25 +91,12 @@ function NamedFileTransfer(
       {disabled && (
         <p role="status">{t(`workbench.${protocol}.unavailable`)}</p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <span id={id + "-direction"}>{t("workbench.xmodem.direction")}</span>
-        <ToggleGroup
-          type="single"
-          aria-labelledby={id + "-direction"}
-          value={direction}
-          disabled={busy}
-          onValueChange={(value) => {
-            if (value === "send" || value === "receive") setDirection(value);
-          }}
-        >
-          <ToggleGroupItem value="send">
-            {t("workbench.xmodem.send")}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="receive">
-            {t("workbench.xmodem.receive")}
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+      <FileProtocolDirection
+        t={t}
+        value={direction}
+        disabled={busy}
+        onChange={setDirection}
+      />
       {sending ? (
         <div className="workbench-form-fields">
           <WorkbenchFileField

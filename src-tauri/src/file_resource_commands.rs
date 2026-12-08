@@ -1,4 +1,5 @@
 //! Trusted file selection; operating-system paths never cross the WebView boundary.
+use crate::host_bridge::{local_request_id, reply_result};
 use serial_workbench_core::*;
 use sha2::Digest as _;
 use std::{
@@ -294,21 +295,6 @@ pub(crate) fn validate_image_bytes(bytes: &[u8]) -> HostResult<()> {
     Ok(())
 }
 
-fn request_id() -> HostResult<RequestId> {
-    let token = serial_workbench_ipc::identity::random_token();
-    let hash = format!("{:x}", sha2::Sha256::digest(token.as_str().as_bytes()));
-    RequestId::try_from(
-        format!(
-            "{}-{}-{}-{}-{}",
-            &hash[..8],
-            &hash[8..12],
-            &hash[12..16],
-            &hash[16..20],
-            &hash[20..32]
-        )
-        .as_str(),
-    )
-}
 pub(crate) fn resource_target(reference: &ObjectRef) -> Target {
     Target {
         host_id: reference.host_id.clone(),
@@ -329,7 +315,7 @@ pub(crate) fn query(
         host_id: attachment.host_id.clone(),
         instance_epoch: attachment.instance_epoch,
         actor_id: attachment.actor_id.clone(),
-        request_id: request_id()?,
+        request_id: local_request_id(),
         action_id: Id::try_from(action)?,
         target,
         params: serde_json::from_value(params).map_err(|_| invalid())?,
@@ -341,12 +327,6 @@ pub(crate) fn query(
             result_ref: None,
         },
     })
-}
-pub(crate) fn reply(reply: RpcReply) -> HostResult<RpcResult> {
-    match reply {
-        RpcReply::Success { result, .. } => Ok(*result),
-        RpcReply::Failure { error, .. } => Err(error),
-    }
 }
 pub(crate) async fn query_resource(
     bridge: &crate::host_bridge::DesktopHostBridge,
@@ -368,7 +348,7 @@ pub(crate) async fn query_resource(
             .request_at_generation(window, generation, request)
             .await?
     };
-    match reply(response)? {
+    match reply_result(response)? {
         RpcResult::Query(value) => Ok(value),
         _ => Err(invalid()),
     }
@@ -432,7 +412,7 @@ pub(crate) async fn invoke_control(
         execution_mode: Some(ExecutionMode::Interactive),
         workspace_startup: None,
     };
-    let RpcResult::Operation(result) = reply(
+    let RpcResult::Operation(result) = reply_result(
         bridge
             .control_request_at_generation(window, generation, RpcRequest::Invoke(call))
             .await?,
@@ -471,7 +451,7 @@ pub(crate) async fn invoke_control(
             target.clone(),
             serde_json::json!({"operationId":operation.operation_id,"requestContext":attachment.request_context}),
         )?;
-        let RpcResult::Operation(result) = reply(
+        let RpcResult::Operation(result) = reply_result(
             bridge
                 .control_request_at_generation(
                     window,
@@ -866,7 +846,7 @@ mod tests {
                 execution_mode: Some(ExecutionMode::Interactive),
                 workspace_startup: None,
             };
-            let mut response = reply(
+            let mut response = reply_result(
                 bridge
                     .request_at_generation("main", generation, RpcRequest::Invoke(call))
                     .await?,
@@ -906,7 +886,7 @@ mod tests {
                     })
                     .map_err(|_| invalid())?,
                 )?;
-                response = reply(
+                response = reply_result(
                     bridge
                         .request_at_generation(
                             "main",

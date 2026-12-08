@@ -7,7 +7,7 @@ use serial_workbench_client::{
     ConnectOptions, HostClient, RawConnection, read_user_control_credential,
 };
 use serial_workbench_core::*;
-use serial_workbench_ipc::{DiscoveryRecord, startup_config};
+use serial_workbench_ipc::{DiscoveryRecord, identity::new_request_id, startup_config};
 use std::{
     ffi::OsString,
     path::Path,
@@ -153,7 +153,7 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
                     path,
                     purpose: FilePurpose::ReadFile,
                 })?,
-                InvokeOptions::new(args::new_request_id()),
+                InvokeOptions::new(new_request_id()),
             );
             let reply = client.request(RpcRequest::Invoke(request)).await?;
             wait_for_file_registration(&client, reply).await?
@@ -417,7 +417,7 @@ fn query(client: &HostClient, action_id: Id, target: Target, params: JsonObject)
         host_id: attached.host_id.clone(),
         instance_epoch: attached.instance_epoch,
         actor_id: attached.actor_id.clone(),
-        request_id: args::new_request_id(),
+        request_id: new_request_id(),
         reveal_target: reveal(&action_id, &target),
         action_id,
         target,

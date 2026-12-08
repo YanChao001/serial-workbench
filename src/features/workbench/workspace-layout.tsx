@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useMemo,
@@ -31,6 +32,7 @@ import type {
   Target,
   TextEncoding,
 } from "@serial-workbench/contracts";
+import { isOperationActive } from "@/lib/operation-state";
 import type {
   HostActionAvailability,
   HostActionCheckInput,
@@ -63,10 +65,7 @@ import {
 } from "./workbench-dialog";
 import { WorkbenchConnection } from "./workbench-connection";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
-import {
-  isRunningRecording,
-  useLanRecordingOperations,
-} from "./use-lan-recording-operations";
+import { useLanRecordingOperations } from "./use-lan-recording-operations";
 import { supportsSessionTemplates } from "./session-templates";
 import type { ConnectionSequenceDevice } from "./connection-sequence-tool";
 import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
@@ -1239,7 +1238,9 @@ export function WorkspaceLayout({
           : { ...current, tabs: [...current.tabs, tab] };
       }),
   );
-  const selectedTab = tabs.find((tab) => tab.id === selected);
+  const sessionPanelId = useId();
+  const selectedTabIndex = tabs.findIndex((tab) => tab.id === selected);
+  const selectedTab = tabs[selectedTabIndex];
   const selectedBinding = initialWorkspace?.bindings.find(
     (binding) => binding.bindingId === selectedTab?.view?.bindingId,
   );
@@ -1735,11 +1736,7 @@ export function WorkspaceLayout({
       if (!replaySession) return;
       showObservedSession(replaySession, pendingReplay.recordingName);
       setDialog(null);
-    } else if (
-      operation.state === "queued" ||
-      operation.state === "running" ||
-      operation.state === "cancel_requested"
-    ) {
+    } else if (isOperationActive(operation.state)) {
       return;
     }
     if (operation.actionId === "replay.peer.open" && operation.error) {
@@ -2838,6 +2835,7 @@ export function WorkspaceLayout({
             onEmptyFocus={focusConnection}
             tabs={tabs}
             selected={selected}
+            panelId={sessionPanelId}
             canDuplicate={!disabled && !isCapture && !isReplayPeer && !!session}
             labels={labels}
             onClose={closeView}
@@ -3034,7 +3032,15 @@ export function WorkspaceLayout({
         {failure && <p role="alert">{failure.message}</p>}
       </WorkbenchNotice>
 
-      <div className="workbench-editor" data-surface="transparent">
+      <div
+        className="workbench-editor"
+        data-surface="transparent"
+        id={sessionPanelId}
+        role={selectedTab ? "tabpanel" : undefined}
+        aria-labelledby={
+          selectedTab ? `${sessionPanelId}-tab-${selectedTabIndex}` : undefined
+        }
+      >
         {selectedTab?.captureRef ? (
           <CaptureTailPanel
             key={captureScope + selectedTab.id}
@@ -3214,7 +3220,9 @@ export function WorkspaceLayout({
             }
             captureActive={
               lanConnection
-                ? remoteCapture.operations.some(isRunningRecording)
+                ? remoteCapture.operations.some((operation) =>
+                    isOperationActive(operation.state),
+                  )
                 : state.operations.some(
                     (value) =>
                       value.actionId === "capture.start" &&

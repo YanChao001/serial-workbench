@@ -7,7 +7,7 @@ import {
   ChevronDownIcon,
   MoveHorizontalIcon,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { LanguageSwitch } from "@/components/language-switch";
 import { SkinPicker } from "@/components/skin-picker";
 import { AccentPicker } from "@/components/accent-picker";
@@ -26,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -183,7 +184,7 @@ export default function Settings() {
     } catch (error) {
       if (mounted.current) {
         setWindowError(error);
-        toast.error(nativeErrorText(error, translateLatest));
+        notifyMessage("error", nativeErrorText(error, translateLatest));
       }
     } finally {
       running.current = false;
@@ -204,7 +205,8 @@ export default function Settings() {
         setConfirmReset(false);
       }
     } catch (error) {
-      if (mounted.current) toast.error(nativeErrorText(error, translateLatest));
+      if (mounted.current)
+        notifyMessage("error", nativeErrorText(error, translateLatest));
     } finally {
       running.current = false;
       if (mounted.current) setPending(false);
@@ -797,13 +799,7 @@ export default function Settings() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => setConfirmReset(false)}
-            >
-              {t("common.cancel")}
-            </Button>
+            <DialogCancel disabled={pending}>{t("common.cancel")}</DialogCancel>
             <Button
               variant="destructive"
               disabled={pending}

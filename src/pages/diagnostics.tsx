@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import {
   CopyIcon,
   DownloadIcon,
@@ -65,13 +65,15 @@ export function DiagnosticsContent() {
         return;
       }
       if (mounted.current)
-        toast.success(
+        notifyMessage(
+          "success",
           latest(
             action === "copy" ? "diagnostics.copied" : "diagnostics.saved",
           ),
         );
     } catch (reason) {
-      if (mounted.current) toast.error(nativeErrorText(reason, latest));
+      if (mounted.current)
+        notifyMessage("error", nativeErrorText(reason, latest));
     } finally {
       running.current = false;
       if (mounted.current) setSharing(false);

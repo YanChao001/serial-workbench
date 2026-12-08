@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
 import type {
   OpenOcdAdapter,
   OpenOcdAdaptersResult,
@@ -7,25 +7,13 @@ import type {
   OpenOcdTargetResult,
   Target,
 } from "@serial-workbench/contracts";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { Translate } from "@/i18n/translate";
-import { nativeErrorCode } from "@/lib/native-error";
 import {
   hostOpenOcdAdapters,
   hostOpenOcdProfiles,
   hostOpenOcdTarget,
 } from "@/lib/tauri";
 import {
-  FirmwareConfirmation,
-  FirmwareFilePicker,
   FirmwareProfiles,
   formatFlashAddress,
   readFlashAddress,
@@ -33,10 +21,12 @@ import {
 } from "./firmware-fields";
 import type { FirmwareTask } from "./use-firmware-task";
 
-type Observation<T> =
-  | { kind: "waiting" }
-  | { kind: "failed"; code: string }
-  | { kind: "ready"; value: T };
+import { FirmwareProbePicker } from "./firmware-probe-picker";
+import { FirmwareReview } from "./firmware-review";
+import {
+  isStaleFirmwareObservation,
+  useFirmwareObservation,
+} from "./use-firmware-observation";
 
 function adapterKey(adapter: OpenOcdAdapter) {
   return JSON.stringify([
@@ -126,17 +116,18 @@ function OpenOcdProbeSelect({
   recipe: OpenOcdProfileSummary;
   task: FirmwareTask;
 }) {
-  const id = useId();
-  const request = useRef(0);
-  const [scan, setScan] = useState<Observation<OpenOcdAdaptersResult>>();
-  const [selected, setSelected] = useState("");
-  const [chip, setChip] = useState<Observation<OpenOcdTargetResult>>();
-  useEffect(
-    () => () => {
-      request.current += 1;
-    },
-    [],
+  const { result: scan, observe: scanProbes } =
+    useFirmwareObservation<OpenOcdAdaptersResult>(
+      recipe.probe.expectedInstallRevision,
+    );
+  const {
+    result: chip,
+    observe: inspectChip,
+    reset: resetChip,
+  } = useFirmwareObservation<OpenOcdTargetResult>(
+    recipe.probe.expectedInstallRevision,
   );
+  const [selected, setSelected] = useState("");
 
   const snapshot = scan?.kind === "ready" ? scan.value : undefined;
   const ambiguous =
@@ -144,50 +135,23 @@ function OpenOcdProbeSelect({
   const adapter = ambiguous ? undefined : snapshot?.adapters[0];
   const key = adapter ? adapterKey(adapter) : undefined;
 
-  async function scanProbes() {
-    const next = ++request.current;
+  function scanAdapters() {
     setSelected("");
-    setChip(undefined);
-    setScan({ kind: "waiting" });
-    try {
-      const value = await hostOpenOcdAdapters(generation, host, recipe.probe);
-      if (request.current !== next) return;
-      setScan(
-        value.installRevision === recipe.probe.expectedInstallRevision
-          ? { kind: "ready", value }
-          : { kind: "failed", code: "REVISION_CONFLICT" },
-      );
-    } catch (error: unknown) {
-      if (request.current === next)
-        setScan({ kind: "failed", code: nativeErrorCode(error) ?? "INTERNAL" });
-    }
+    resetChip();
+    void scanProbes(() => hostOpenOcdAdapters(generation, host, recipe.probe));
   }
 
-  async function inspect(value: string) {
+  function inspect(value: string) {
     if (!adapter || value !== key) return;
-    const next = ++request.current;
     setSelected(value);
-    setChip({ kind: "waiting" });
-    try {
-      const result = await hostOpenOcdTarget(generation, host, {
-        probe: recipe.probe,
-        adapter,
-      });
-      if (request.current !== next) return;
-      const current =
-        result.installRevision === recipe.probe.expectedInstallRevision &&
+    void inspectChip(
+      () =>
+        hostOpenOcdTarget(generation, host, { probe: recipe.probe, adapter }),
+      (result) =>
         adapterKey(result.adapter) === value &&
         result.flashByteLength === recipe.profile.flashSizeKib * 1024 &&
-        result.flashEnabled;
-      setChip(
-        current
-          ? { kind: "ready", value: result }
-          : { kind: "failed", code: "REVISION_CONFLICT" },
-      );
-    } catch (error: unknown) {
-      if (request.current === next)
-        setChip({ kind: "failed", code: nativeErrorCode(error) ?? "INTERNAL" });
-    }
+        result.flashEnabled === true,
+    );
   }
 
   const error =
@@ -196,47 +160,30 @@ function OpenOcdProbeSelect({
       : chip?.kind === "failed"
         ? chip.code
         : undefined;
-  const stale =
-    error === "REVISION_CONFLICT" ||
-    error === "PERMISSION_DENIED" ||
-    error === "UNSUPPORTED_CAPABILITY";
+  const stale = isStaleFirmwareObservation(error);
 
   return (
     <div className="grid min-w-0 gap-3">
-      <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_8.5rem]">
-        <div className="grid min-w-0 gap-1">
-          <label htmlFor={id}>{t("workbench.firmware.openOcdProbe")}</label>
-          <Select
-            value={selected}
-            onValueChange={(value) => void inspect(value)}
-            disabled={!adapter}
-          >
-            <SelectTrigger id={id} className="w-full">
-              <SelectValue
-                placeholder={t("workbench.firmware.openOcdSelect")}
-              />
-            </SelectTrigger>
-            <SelectContent className="max-w-(--radix-select-content-available-width)">
-              {adapter && key && (
-                <SelectItem value={key}>
-                  <span className="truncate" title={adapter.instanceId}>
-                    {adapterName(adapter)}
-                  </span>
-                </SelectItem>
-              )}
-            </SelectContent>
-          </Select>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          className="justify-self-start @sm:justify-self-stretch"
-          disabled={scan?.kind === "waiting" || stale}
-          onClick={() => void scanProbes()}
-        >
-          {t("workbench.firmware.openOcdScan")}
-        </Button>
-      </div>
+      <FirmwareProbePicker
+        label={t("workbench.firmware.openOcdProbe")}
+        placeholder={t("workbench.firmware.openOcdSelect")}
+        options={
+          adapter && key
+            ? [
+                {
+                  value: key,
+                  label: adapterName(adapter),
+                  title: adapter.instanceId,
+                },
+              ]
+            : []
+        }
+        value={selected}
+        onChange={inspect}
+        scanLabel={t("workbench.firmware.openOcdScan")}
+        scanDisabled={scan?.kind === "waiting" || stale}
+        onScan={scanAdapters}
+      />
       {scan?.kind === "waiting" && (
         <p role="status">{t("workbench.firmware.openOcdScanning")}</p>
       )}
@@ -285,29 +232,18 @@ function OpenOcdConfirmedChip({
   target: OpenOcdTargetParams;
   task: FirmwareTask;
 }) {
-  const id = useId();
-  const review = useRef<HTMLButtonElement>(null);
   const [address, setAddress] = useState(() =>
     formatFlashAddress(observed.flashStartAddress, 8),
   );
-  const [confirming, setConfirming] = useState(false);
   const filePicker = useFirmwareFile(generation, host.hostId);
-  const { file, picking } = filePicker;
+  const { file } = filePicker;
   const range = file ? eraseRange(observed, address, file.length) : undefined;
-  const rangeLabel = range
-    ? "[" +
-      formatFlashAddress(range.start, 8) +
-      ", " +
-      formatFlashAddress(range.end, 8) +
-      ")"
-    : "—";
   const chipId = formatFlashAddress(observed.deviceIdCode, 8);
   const deviceName = adapterName(target.adapter);
   const location = target.adapter.locationPaths.join(", ");
 
   function submit() {
     if (!file || !range) return;
-    setConfirming(false);
     void task.start({
       kind: "openocd",
       target: host,
@@ -341,60 +277,26 @@ function OpenOcdConfirmedChip({
           UID <code>{observed.siliconUid}</code>
         </p>
       </div>
-      <FirmwareFilePicker t={t} {...filePicker} />
-      <div className="workbench-form-fields">
-        <div className="workbench-form-row">
-          <label htmlFor={id}>{t("workbench.firmware.dfuAddress")}</label>
-          <Input
-            id={id}
-            value={address}
-            onChange={(event) => setAddress(event.currentTarget.value)}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={!!file && !range}
-          />
-        </div>
-        <div className="workbench-form-row">
-          <span className="text-muted-foreground">
-            {t("workbench.firmware.range")}
-          </span>
-          <p>
-            <code className="wrap-anywhere">{rangeLabel}</code>
-          </p>
-        </div>
-      </div>
-      {file && !range && (
-        <p role="status">{t("workbench.firmware.openOcdInvalidRange")}</p>
-      )}
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          ref={review}
-          disabled={!range || picking}
-          onClick={() => setConfirming(true)}
-        >
-          {t("workbench.firmware.review")}
-        </Button>
-      </div>
-      {confirming && file && range && (
-        <FirmwareConfirmation
-          t={t}
-          description={t("workbench.firmware.openOcdWarning", {
-            device: deviceName,
-            location,
-            id: chipId,
-            uid: observed.siliconUid,
-          })}
-          fileLabel={t("workbench.firmware.dfuFileLength", {
-            name: file.name,
-            bytes: file.length,
-          })}
-          range={rangeLabel}
-          trigger={review}
-          close={() => setConfirming(false)}
-          start={submit}
-        />
-      )}
+      <FirmwareReview
+        t={t}
+        filePicker={filePicker}
+        address={{
+          label: t("workbench.firmware.dfuAddress"),
+          value: address,
+          onChange: setAddress,
+        }}
+        range={range}
+        addressDigits={8}
+        invalidRange={t("workbench.firmware.openOcdInvalidRange")}
+        description={t("workbench.firmware.openOcdWarning", {
+          device: deviceName,
+          location,
+          id: chipId,
+          uid: observed.siliconUid,
+        })}
+        includeFileLength
+        start={submit}
+      />
     </div>
   );
 }

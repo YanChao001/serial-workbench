@@ -91,11 +91,12 @@ async function downloadPinnedRuntimeFile({
     throw new Error("Invalid runtime download timeout");
   signal?.throwIfAborted();
   const cache = publicationPath(root, cacheDirectory),
-    destination = join(cache, source.name);
+    destination = publicationPath(root, join(cache, source.name));
   if (existsSync(destination)) return verifyCached(root, destination, source);
   if (offline) throw new Error(`Offline runtime cache miss: ${source.name}`);
-  mkdirSync(join(cache, "attempts"), { recursive: true });
-  const attempt = mkdtempSync(join(cache, "attempts", source.name + "-"));
+  const attempts = publicationPath(root, join(cache, "attempts"));
+  mkdirSync(attempts, { recursive: true });
+  const attempt = mkdtempSync(join(attempts, source.name + "-"));
   const partial = join(attempt, "payload.partial");
   const controller = new AbortController();
   const abort = AbortSignal.any([
@@ -165,6 +166,9 @@ async function downloadPinnedRuntimeFile({
     await handle.sync();
     await handle.close();
     handle = undefined;
+    abort.throwIfAborted();
+    publicationPath(root, partial);
+    publicationPath(root, destination);
     // 同目录硬链接以排他方式发布完整文件；并发成功者只可复用相同字节。
     try {
       await link(partial, destination);

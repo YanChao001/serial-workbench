@@ -46,6 +46,8 @@ import {
   operationFailureKey,
   WorkbenchNotice,
 } from "./workbench-notice";
+import { sameTarget } from "@/lib/host-target";
+import { isOperationActive } from "@/lib/operation-state";
 import { nativeErrorCode } from "@/lib/native-error";
 import { parseU64 } from "@/lib/u64";
 import { formatByteSize } from "./metric-format";
@@ -137,21 +139,10 @@ function sameReceiptIdentity(value: Operation, admitted: Operation): boolean {
     value.operationId === admitted.operationId &&
     value.executionHostId === admitted.executionHostId &&
     value.actionId === admitted.actionId &&
-    value.target.hostId === admitted.target.hostId &&
-    value.target.kind === admitted.target.kind &&
-    value.target.id === admitted.target.id &&
-    value.target.sessionId === admitted.target.sessionId &&
-    value.target.sessionEpoch === admitted.target.sessionEpoch
+    sameTarget(value.target, admitted.target)
   );
 }
 
-function writePending(receipt: Operation) {
-  return (
-    receipt.state === "queued" ||
-    receipt.state === "running" ||
-    receipt.state === "cancel_requested"
-  );
-}
 export type SendPanelProps = {
   /** 只约束发送能力；本地草稿仍可编辑。 */
   readOnly?: boolean;
@@ -373,7 +364,8 @@ export function SendPanel({
       );
     }) ?? admittedReceipt;
   const busy =
-    !!currentSend?.busy || (!waitForSend && !!receipt && writePending(receipt));
+    !!currentSend?.busy ||
+    (!waitForSend && !!receipt && isOperationActive(receipt.state));
   const txReceipt =
     receipt?.result?.kind === "tx" ? receipt.result.value : undefined;
   const receiptStatus =
@@ -406,7 +398,7 @@ export function SendPanel({
   const receiptFault =
     !busy &&
     receipt &&
-    !writePending(receipt) &&
+    !isOperationActive(receipt.state) &&
     outcome &&
     (partialOrUnknown || outcome === "rejected")
       ? ((txReceipt && partialOrUnknown ? undefined : receiptReason) ??
@@ -676,7 +668,7 @@ export function SendPanel({
             ? await onSend(bytes, controller.signal, source)
             : await onSend(bytes, controller.signal);
       if (!isCurrent()) return;
-      if (waitForSend && writePending(admitted)) {
+      if (waitForSend && isOperationActive(admitted.state)) {
         setSendState({ scope: sessionScope, busy: true, receipt: admitted });
         // 停止连发手势不影响已接纳写入的回执等待。
         const settled = await waitForSend(
@@ -685,7 +677,10 @@ export function SendPanel({
           "terminal",
         );
         if (!isCurrent()) return;
-        if (!sameReceiptIdentity(settled, admitted) || writePending(settled))
+        if (
+          !sameReceiptIdentity(settled, admitted) ||
+          isOperationActive(settled.state)
+        )
           throw new ContractValidationError();
         admitted = settled;
       }

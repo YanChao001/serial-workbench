@@ -186,7 +186,14 @@ async function execute(logs) {
     },
   });
 
-  const result = await module.default(api);
+  let result;
+  try {
+    result = await module.default(api);
+  } catch (error) {
+    // 失败的脚本仍持有已发出的串口请求，结算后返回最初的脚本错误。
+    await task.finish()?.catch(() => {});
+    throw error;
+  }
   await task.finish();
   const json = JSON.stringify(result === undefined ? null : result);
   if (

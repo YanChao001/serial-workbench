@@ -36,7 +36,8 @@ function fixture(
   result?: Operation["result"],
 ) {
   const admitted: Operation = {
-    ...operation(),
+    ...operation(undefined, target.id),
+    executionHostId: target.hostId,
     target,
     actionId,
     state: "queued",

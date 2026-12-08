@@ -7,18 +7,12 @@ import {
   type Target,
   type TxReceipt,
 } from "@serial-workbench/contracts";
+import { matchesSessionOperation } from "@/lib/host-target";
+import { isOperationTerminal } from "@/lib/operation-state";
 import { bytesToBase64 } from "@/lib/base64";
 import { parseU64 } from "@/lib/u64";
 import type { OperationInputReader } from "./operation-input";
 import { decodeBytes } from "./stream-model";
-
-const terminalStates = new Set([
-  "succeeded",
-  "failed",
-  "cancelled",
-  "interrupted",
-  "unknown",
-]);
 
 export const maxHistoryBatch = 16;
 
@@ -62,7 +56,7 @@ export function historyRows(
     .filter(
       ({ actionId, state, executionHostId, target }) =>
         actionId === "session.tx" &&
-        terminalStates.has(state) &&
+        isOperationTerminal(state) &&
         executionHostId === hostId &&
         target.hostId === hostId &&
         target.kind === "session" &&
@@ -153,12 +147,7 @@ export function matchesSend(
 ) {
   return (
     operation.actionId === actionId &&
-    operation.executionHostId === target.hostId &&
-    operation.target.hostId === target.hostId &&
-    operation.target.kind === "session" &&
-    operation.target.id === target.id &&
-    operation.target.sessionId === target.sessionId &&
-    operation.target.sessionEpoch === target.sessionEpoch
+    matchesSessionOperation(operation, target)
   );
 }
 

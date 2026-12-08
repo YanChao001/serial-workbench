@@ -13,9 +13,11 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex, HostRequestError } from "@serial-workbench/host-client";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -132,14 +134,6 @@ type Run =
       cancelled: boolean;
       unobserved?: Operation;
     };
-
-function pending(operation: Operation) {
-  return (
-    operation.state === "queued" ||
-    operation.state === "running" ||
-    operation.state === "cancel_requested"
-  );
-}
 
 function preview(definition: string): Partial<
   ReturnType<typeof inspectSequenceDraft>
@@ -447,7 +441,8 @@ export function CommandSequenceTool({
   const active = access
     ? operations.reduce<Operation | undefined>(
         (last, operation) =>
-          sameSequence(operation, access.target) && pending(operation)
+          sameSequence(operation, access.target) &&
+          isOperationActive(operation.state)
             ? operation
             : last,
         undefined,
@@ -485,7 +480,7 @@ export function CommandSequenceTool({
     fileBusy ||
     run.phase === "starting" ||
     watched !== undefined ||
-    (current !== undefined && pending(current));
+    (current !== undefined && isOperationActive(current.state));
   const watch = useRef({ watched, access });
   watch.current = { watched, access };
   const watchId = watched?.operationId;
@@ -690,7 +685,7 @@ export function CommandSequenceTool({
     if (
       !access?.cancel ||
       !current ||
-      !pending(current) ||
+      !isOperationActive(current.state) ||
       stopping.current ||
       cancelling === current.operationId
     )
@@ -1273,7 +1268,7 @@ export function CommandSequenceTool({
             {t("commandSequence.retryObservation")}
           </Button>
         )}
-        {access?.cancel && current && pending(current) && (
+        {access?.cancel && current && isOperationActive(current.state) && (
           <Button
             type="button"
             variant="outline"
@@ -1297,14 +1292,8 @@ export function CommandSequenceTool({
         {credentialReview && (
           <DialogContent
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
-            onOpenAutoFocus={(event) => {
-              event.preventDefault();
-              credentialBack.current?.focus();
-            }}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              startButton.current?.focus();
-            }}
+            initialFocusRef={credentialBack}
+            returnFocusRef={startButton}
           >
             <DialogHeader>
               <DialogTitle>
@@ -1346,15 +1335,9 @@ export function CommandSequenceTool({
               </p>
             )}
             <DialogFooter>
-              <Button
-                ref={credentialBack}
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setCredentialReview(undefined)}
-              >
+              <DialogCancel ref={credentialBack} disabled={busy}>
                 {t("credential.back")}
-              </Button>
+              </DialogCancel>
               <Button
                 type="button"
                 disabled={busy || !reviewCurrent}

@@ -2926,6 +2926,24 @@ it.each(["owned-reference", "pending-status"])(
       id: "late-capture",
       revision: "2",
     };
+    const completed: CaptureStatusResult = {
+      captureRef: reference,
+      summary: {
+        captureId: reference.id,
+        state: "complete",
+        watermarks: { written: "2", flushed: "2", synced: "2", verified: "2" },
+        containerComplete: true,
+        sourceContinuous: true,
+      },
+    };
+    host.captureStatus = vi.fn().mockResolvedValue({
+      ...completed,
+      summary: {
+        ...completed.summary,
+        state: "recording",
+        containerComplete: false,
+      },
+    });
     host.pickFile = vi.fn().mockResolvedValue({
       reference: {
         hostId: "host",
@@ -3014,21 +3032,7 @@ it.each(["owned-reference", "pending-status"])(
           state: "succeeded",
           result: {
             kind: "capture_status",
-            value: {
-              captureRef: reference,
-              summary: {
-                captureId: reference.id,
-                state: "complete",
-                watermarks: {
-                  written: "2",
-                  flushed: "2",
-                  synced: "2",
-                  verified: "2",
-                },
-                containerComplete: true,
-                sourceContinuous: true,
-              },
-            },
+            value: completed,
           },
         }),
       );

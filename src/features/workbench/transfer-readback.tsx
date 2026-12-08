@@ -6,6 +6,7 @@ import {
   type TransferReadbackParams,
   type TransferReadbackRetryParams,
 } from "@serial-workbench/contracts";
+import { matchesSessionOperation } from "@/lib/host-target";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -20,14 +21,16 @@ import { isYmodemFileName } from "../../../packages/plugin-sdk/examples/referenc
 import {
   kermitReceive,
   kermitSend,
-  sameSession,
   useFileProtocolTask,
   verifyReadback,
   verifyReadbackRetry,
   type FileProtocolProps,
 } from "./file-protocol-actions";
 import { formatByteSize } from "./metric-format";
-import { FileProtocolCancel, FileProtocolStatus } from "./xmodem-transfer";
+import {
+  FileProtocolCancel,
+  FileProtocolStatus,
+} from "./file-protocol-controls";
 
 function OperationSelect({
   label,
@@ -86,7 +89,8 @@ export function TransferReadback(
   const retryEnabled = canRetry && allowRetry;
   const completed = operations.filter(
     (operation) =>
-      sameSession(operation, target) && operation.state === "succeeded",
+      matchesSessionOperation(operation, target) &&
+      operation.state === "succeeded",
   );
   const sends = completed.filter(({ actionId }) => actionId === kermitSend);
   const send = sends.find(({ operationId }) => operationId === sendId);

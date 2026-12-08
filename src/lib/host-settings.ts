@@ -6,33 +6,18 @@
   type SettingsDocumentResult,
   type Target,
 } from "@serial-workbench/contracts";
-import { HostRequestError } from "@serial-workbench/host-client";
+import {
+  delayWithSignal,
+  hostAbortError,
+  HostRequestError,
+} from "@serial-workbench/host-client";
 import type { HostConnection } from "./host-client";
 
 import type { SettingsBackend } from "./settings-sync";
 import { hostApplyDocumentIntent } from "./tauri";
 import { rpcJsonObject } from "./rpc-json";
+import { isOperationActive } from "./operation-state";
 
-const abortError = () => new DOMException("Waiting was aborted", "AbortError");
-const pendingStates = new Set<Operation["state"]>([
-  "queued",
-  "running",
-  "cancel_requested",
-]);
-function pause(signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.reject(abortError());
-  return new Promise((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(abortError());
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }, 50);
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
 /** Shares HostProvider's authenticated connection; only this adapter's channels are owned here. */
 export function createHostSettingsBackend(
   connection: HostConnection,
@@ -85,7 +70,7 @@ export function createHostSettingsBackend(
       return (await read()).document;
     },
     async save(value, expectedRevision) {
-      if (lifetime.signal.aborted) throw abortError();
+      if (lifetime.signal.aborted) throw hostAbortError();
       // 在等待前一次性取走标记，保存期间的新编辑保留给下一次提交。
       const useIntent = explicitEdit;
       explicitEdit = false;
@@ -102,18 +87,18 @@ export function createHostSettingsBackend(
             }),
             lifetime.signal,
           );
-      if (lifetime.signal.aborted) throw abortError();
+      if (lifetime.signal.aborted) throw hostAbortError();
       checkedOperation(operation);
       const operationId = operation.operationId;
-      while (pendingStates.has(operation.state)) {
-        await pause(lifetime.signal);
+      while (isOperationActive(operation.state)) {
+        await delayWithSignal(50, lifetime.signal, hostAbortError);
         const result = await connection.client.query(
           connection.buildQuery("operation.get", connection.hostTarget, {
             operationId,
           }),
           lifetime.signal,
         );
-        if (lifetime.signal.aborted) throw abortError();
+        if (lifetime.signal.aborted) throw hostAbortError();
         if (
           result.kind !== "operation" ||
           result.value.operation.operationId !== operationId
@@ -160,7 +145,7 @@ export function createHostSettingsBackend(
       lifetime.signal.addEventListener("abort", stop, { once: true });
       if (lifetime.signal.aborted) {
         stop();
-        throw abortError();
+        throw hostAbortError();
       }
       try {
         close = await connection.client.subscribe(

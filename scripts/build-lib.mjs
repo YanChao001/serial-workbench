@@ -239,13 +239,13 @@ export function mainCargoBinary(pkg) {
 export function prepareBuild(
   root,
   args = [],
-  { env = buildEnvironment() } = {},
+  { env = buildEnvironment(), run = execFileSync } = {},
 ) {
   root = resolve(root);
   const options = parseBuildArgs(args);
   // CARGO_INCREMENTAL 的优先级高于 profile，避免继承的全局设置反转所选策略。
   env = { ...env, CARGO_INCREMENTAL: options.optimize === "size" ? "0" : "1" };
-  const host = execFileSync("rustc", ["-vV"], {
+  const host = run("rustc", ["-vV"], {
     cwd: root,
     env,
     encoding: "utf8",
@@ -253,18 +253,13 @@ export function prepareBuild(
     .match(/^host: (.+)$/m)?.[1]
     ?.trim();
   if (!host) throw new Error("Cannot read the rustc host target");
-  const target = options.target ?? host;
+  const target = options.target ?? env.CARGO_BUILD_TARGET ?? host;
   const platform = targetPlatform(target);
   const version = checkVersions(root);
   const tauriDir = join(root, "src-tauri");
-  const config = effectiveConfig(
-    root,
-    options,
-    version,
-    options.target ? platform : undefined,
-  );
+  const config = effectiveConfig(root, options, version, platform);
   const metadata = JSON.parse(
-    execFileSync(
+    run(
       "cargo",
       ["metadata", "--no-deps", "--locked", "--format-version", "1"],
       {
@@ -513,7 +508,9 @@ export async function buildApplication(
     plan.env.SWB_NODE_RUNTIME_BUILD_IMAGE = runtime.imageBinding;
   const components = await build(plan);
   if (components.target && components.target !== plan.target)
-    throw new Error("Built components differ from the prepared runtime target");
+    optionError(
+      `Cargo built ${components.target}, but the runtime was prepared for ${plan.target}; specify --target explicitly`,
+    );
   if (components.target) configureBuildTarget(plan, components.target);
   const externalBin = [
     ...(plan.config.bundle?.externalBin ?? []),

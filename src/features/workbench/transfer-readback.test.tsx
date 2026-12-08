@@ -57,6 +57,12 @@ it("submits two eligible operation IDs and displays each digest under its own so
     operationId: "recv-stale",
     target: { ...target, sessionEpoch: "6" },
   };
+  const foreign = {
+    ...receiver,
+    operationId: "recv-foreign",
+    executionHostId: "other-host",
+    acceptedAt: "2026-11-29T00:00:03.000Z",
+  };
   const report: TransferReadbackResult = {
     outcome: "mismatch",
     algorithm: "sha256",
@@ -104,7 +110,7 @@ it("submits two eligible operation IDs and displays each digest under its own so
   render(
     <TransferReadback
       t={t}
-      operations={[send, receiver, earlier, stale]}
+      operations={[send, receiver, earlier, stale, foreign]}
       target={target}
       disabled={false}
       canRetry={true}

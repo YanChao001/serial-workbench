@@ -109,8 +109,8 @@ impl TransmissionService {
                     }
                     .await;
                     drop(transition);
+                    // 回执保存失败会结束本 owner，因此必须先撤销租约或隔离会话。
                     if published.is_err()
-                        && lease.kind == LeaseKind::FileProtocol
                         && self
                             .revoke_lease(session, runtime, &lease.lease_id, LeaseState::Expired)
                             .await

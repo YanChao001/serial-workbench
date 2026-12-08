@@ -26,10 +26,12 @@ const examples = new Map([
 ]);
 
 function accept(socket, { request, response, binary = false }) {
-  let pending = Buffer.alloc(0);
+  const empty = Buffer.alloc(0);
+  let pending = empty;
+  let discardingLine = false;
   socket.on("error", () => socket.destroy());
   socket.on("data", (chunk) => {
-    pending = Buffer.concat([pending, chunk]);
+    pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
     for (;;) {
       const last = binary ? request.length - 1 : pending.indexOf(0x0a);
       if (last < 0 || last >= pending.length) break;
@@ -38,15 +40,20 @@ function accept(socket, { request, response, binary = false }) {
         : pending[last - 1] === 0x0d
           ? last - 1
           : last;
-      const matches = pending.subarray(0, payloadEnd).equals(request);
+      const matches =
+        !discardingLine && pending.subarray(0, payloadEnd).equals(request);
       pending = pending.subarray(last + 1);
+      discardingLine = false;
       if (matches && !socket.write(response)) {
         // Retire clients that send requests without reading the replies.
         socket.destroy();
         return;
       }
     }
-    if (pending.length > 64) socket.destroy();
+    // 丢弃过长文本行直到下一个 LF，单次接收与分段接收的结果一致。
+    if (!binary && pending.length > request.length + 1) discardingLine = true;
+    pending =
+      discardingLine || pending.length === 0 ? empty : Buffer.from(pending);
   });
 }
 

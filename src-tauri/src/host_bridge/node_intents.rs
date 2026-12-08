@@ -1,5 +1,5 @@
 //! 本机插件管理只接受已声明的业务意图。
-use super::{DesktopHostBridge, document_intents::document_request_id};
+use super::{DesktopHostBridge, local_request_id};
 use serial_workbench_core::*;
 
 pub(crate) mod market;
@@ -125,7 +125,7 @@ impl DesktopHostBridge {
             host_id: attachment.host_id.clone(),
             instance_epoch: attachment.instance_epoch,
             actor_id: attachment.actor_id,
-            request_id: document_request_id()?,
+            request_id: local_request_id(),
             request_context: attachment.request_context,
             action_id: spec.action_id.clone(),
             target: Target {
@@ -247,7 +247,7 @@ mod tests {
                     host_id: attachment.host_id.clone(),
                     instance_epoch: attachment.instance_epoch,
                     actor_id: attachment.actor_id.clone(),
-                    request_id: document_request_id().unwrap(),
+                    request_id: local_request_id(),
                     request_context: attachment.request_context.clone(),
                     action_id: spec.action_id.clone(),
                     target,
@@ -285,7 +285,7 @@ mod tests {
                     attachment,
                     "operation.get",
                     serde_json::json!({"operationId": accepted.operation_id}),
-                    document_request_id().unwrap().as_str(),
+                    local_request_id().as_str(),
                 );
                 let reply = bridge
                     .request("main", RpcRequest::OperationGet(request))

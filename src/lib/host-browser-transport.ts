@@ -9,13 +9,16 @@ import {
   type Target,
   type WireFrame,
 } from "@serial-workbench/contracts";
-import { HostRequestError } from "@serial-workbench/host-client";
+import {
+  hostAbortError,
+  HostRequestError,
+  waitForHost,
+} from "@serial-workbench/host-client";
 import {
   bindHostConnection,
   type HostConnection,
   type WorkbenchHostTransport,
 } from "./host-client";
-import { abortError, waitForHost } from "./host-native-transport";
 import { browserHostClientId } from "./browser-host-page";
 
 const MAX_FRAME_BYTES = 1024 * 1024;
@@ -229,7 +232,7 @@ async function subscribe(
   signal?: AbortSignal,
 ) {
   if (socket.closed.aborted) throw socket.failure;
-  if (signal?.aborted) throw abortError();
+  if (signal?.aborted) throw hostAbortError();
   let subscriptionId: string | undefined;
   let stopped = false;
   let ended = false;
@@ -305,7 +308,7 @@ async function subscribe(
         throw new ContractValidationError("Expected a Host subscription");
       if (stopped) {
         if (!socket.closed.aborted) release(subscriptionId);
-        throw abortError();
+        throw hostAbortError();
       }
       socket.finishSubscription(subscriptionId, deliver);
       return { subscriptionId, unsubscribe: stop };
@@ -376,7 +379,7 @@ export async function createBrowserHostConnection(
     let raw: Promise<BrowserSocket> | undefined;
     function rawSocket(signal?: AbortSignal) {
       if (control.closed.aborted) return Promise.reject(control.failure);
-      if (signal?.aborted) return Promise.reject(abortError());
+      if (signal?.aborted) return Promise.reject(hostAbortError());
       if (raw) return waitForHost(raw, signal);
       const forget = () => {
         if (raw === opening) raw = undefined;
@@ -432,7 +435,7 @@ export async function createBrowserHostConnection(
         for (const value of values) scopes.set(value.scopeId, value.target);
       },
       request(request, signal) {
-        if (signal?.aborted) return Promise.reject(abortError());
+        if (signal?.aborted) return Promise.reject(hostAbortError());
         return waitForHost(control.request(request), signal);
       },
       openChannel(query, onFrame, signal) {
@@ -483,7 +486,7 @@ export async function createBrowserHostConnection(
       },
       async rawRequest(request, signal) {
         const socket = await rawSocket(signal);
-        if (signal?.aborted) throw abortError();
+        if (signal?.aborted) throw hostAbortError();
         return waitForHost(socket.request(request), signal);
       },
       dispose: () => control.close(),

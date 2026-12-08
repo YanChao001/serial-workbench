@@ -13,6 +13,7 @@ import {
   type TransferReadProgressReader,
 } from "./transfer-progress";
 import { OperationActions } from "./operation-actions";
+import { isOperationActive } from "@/lib/operation-state";
 import type { HostContextValue } from "@/providers/host-context";
 export function OperationPanel({
   operations,
@@ -78,9 +79,7 @@ export function OperationPanel({
             )}
             {watchActions &&
               onCancelOperation &&
-              (operation.state === "queued" ||
-                operation.state === "running" ||
-                operation.state === "cancel_requested") && (
+              isOperationActive(operation.state) && (
                 <OperationActions
                   operation={operation}
                   disabled={disabled}

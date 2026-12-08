@@ -1,6 +1,5 @@
 //! 本机控制连接上的烧录查询、提交和回查。
-use super::{DesktopHostBridge, local_request_id};
-use crate::file_resource_commands::reply;
+use super::{DesktopHostBridge, local_request_id, reply_result};
 use serial_workbench_core::*;
 
 fn session_target(attachment: &AttachResult, target: &Target) -> HostResult<()> {
@@ -53,7 +52,7 @@ fn query(
         host_id: attachment.host_id.clone(),
         instance_epoch: attachment.instance_epoch,
         actor_id: attachment.actor_id.clone(),
-        request_id: local_request_id()?,
+        request_id: local_request_id(),
         action_id: spec.action_id.clone(),
         target,
         params: serde_json::to_value(params)
@@ -102,7 +101,7 @@ pub(crate) async fn host_firmware_recipes(
         BuiltinAction::SerialToolRecipes,
         EmptyParams {},
     )?;
-    match reply(
+    match reply_result(
         state
             .control_request_at_generation(window, generation, RpcRequest::Query(request))
             .await?,
@@ -133,7 +132,7 @@ pub(crate) async fn host_start_firmware(
     }
     let prepare = query(&attachment, target, BuiltinAction::ToolHandoff, params)?;
     let request = RpcRequest::Invoke(call(&attachment, prepare, request_id));
-    match reply(
+    match reply_result(
         state
             .control_request_at_generation(window, generation, request)
             .await?,
@@ -158,7 +157,7 @@ async fn host_firmware_query(
         .await?;
     require_host_target(&attachment, &target)?;
     let request = query(&attachment, target, action, params)?;
-    match reply(
+    match reply_result(
         state
             .control_request_at_generation(window, generation, RpcRequest::Query(request))
             .await?,
@@ -185,7 +184,7 @@ async fn start_host_firmware(
     require_host_target(&attachment, &target)?;
     let prepared = query(&attachment, target, action, params)?;
     let request = RpcRequest::Invoke(call(&attachment, prepared, request_id));
-    match reply(
+    match reply_result(
         state
             .control_request_at_generation(window, generation, request)
             .await?,
@@ -390,7 +389,7 @@ pub(crate) async fn host_firmware_operation(
             request_context: attachment.request_context.clone(),
         },
     )?;
-    let operation = match reply(
+    let operation = match reply_result(
         state
             .control_request_at_generation(window, generation, RpcRequest::Query(lookup))
             .await?,
@@ -426,7 +425,7 @@ pub(crate) async fn host_firmware_operation(
         )?;
         let id = prepared.request_id.clone();
         let request = RpcRequest::Invoke(call(&attachment, prepared, id));
-        match reply(
+        match reply_result(
             state
                 .control_request_at_generation(window, generation, request)
                 .await?,

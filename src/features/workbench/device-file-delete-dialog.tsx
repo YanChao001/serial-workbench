@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
-  DialogClose,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -44,10 +44,7 @@ export function DeviceFileDeleteDialog({
       <DialogContent
         className="sm:max-w-md"
         showCloseButton={false}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          input.current?.focus();
-        }}
+        initialFocusRef={input}
       >
         <DialogHeader>
           <DialogTitle>{t("workbench.deviceFiles.deleteTitle")}</DialogTitle>
@@ -82,11 +79,7 @@ export function DeviceFileDeleteDialog({
           <p role="status">{t("workbench.deviceFiles.unavailable")}</p>
         )}
         <DialogFooter>
-          <DialogClose asChild>
-            <Button type="button" variant="outline">
-              {t("workbench.cancel")}
-            </Button>
-          </DialogClose>
+          <DialogCancel>{t("workbench.cancel")}</DialogCancel>
           <Button
             type="button"
             variant="destructive"

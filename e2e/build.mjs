@@ -1,11 +1,13 @@
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -272,24 +274,26 @@ export async function buildE2E({
       )
     : undefined;
   mkdirSync(targetDirectory, { recursive: true });
-  writeFileSync(
-    receiptPath,
-    JSON.stringify(
-      {
-        formatVersion: 2,
-        source,
-        executable,
-        target: host,
-        sha256: fileSha256(executable),
-        components,
-        nodeRuntime,
-        referenceTools: toolReceipts,
-        ...(firmwareFixture && { firmwareFixture }),
-      },
-      null,
-      2,
-    ),
-  );
+  const temporaryReceipt = `${receiptPath}.${randomUUID()}.tmp`;
+  const receipt = {
+    formatVersion: 2,
+    source,
+    executable,
+    target: host,
+    sha256: fileSha256(executable),
+    components,
+    nodeRuntime,
+    referenceTools: toolReceipts,
+    ...(firmwareFixture && { firmwareFixture }),
+  };
+  try {
+    writeFileSync(temporaryReceipt, JSON.stringify(receipt, null, 2), {
+      flag: "wx",
+    });
+    renameSync(temporaryReceipt, receiptPath);
+  } finally {
+    if (existsSync(temporaryReceipt)) unlinkSync(temporaryReceipt);
+  }
   return executable;
 }
 
@@ -303,19 +307,29 @@ export function readE2EBuildReceipt(
     throw new Error(
       "请先运行 pnpm e2e:build，或显式运行 pnpm test:e2e --interactive。",
     );
-  const receipt = JSON.parse(readFileSync(path, "utf8"));
-  const expected = join(targetRoot, receipt.target, "debug");
+  const invalid = "E2E 构建收据失效，请重新运行 pnpm e2e:build。";
+  let receipt;
+  try {
+    receipt = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new Error(invalid, { cause: error });
+  }
   if (
-    receipt.formatVersion !== 2 ||
-    receipt.source !== e2eSourceIdentity(projectRoot) ||
+    receipt?.formatVersion !== 2 ||
     typeof receipt.target !== "string" ||
     !/^[a-zA-Z0-9_-]+$/.test(receipt.target) ||
-    typeof receipt.executable !== "string" ||
+    typeof receipt.executable !== "string"
+  )
+    throw new Error(invalid);
+  const expected = join(targetRoot, receipt.target, "debug");
+  if (
+    receipt.source !== e2eSourceIdentity(projectRoot) ||
     resolve(receipt.executable, "..") !== expected ||
+    !existsSync(receipt.executable) ||
     fileSha256(receipt.executable) !== receipt.sha256 ||
     !binariesMatch(receipt.components, COMPONENTS, expected, receipt.target)
   )
-    throw new Error("E2E 构建收据失效，请重新运行 pnpm e2e:build。");
+    throw new Error(invalid);
   if (Boolean(receipt.firmwareFixture) !== firmwareFixture)
     throw new Error(
       "The E2E build does not match the requested firmware fixture mode.",

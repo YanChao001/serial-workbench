@@ -58,17 +58,17 @@ async function startPeer(t, mode) {
   return Number(match[1]);
 }
 
-async function transact(t, port, request, ignored) {
+async function transact(t, port, firstChunk, lastChunk) {
   const connection = createConnection({ host: "127.0.0.1", port });
   t.after(() => connection.destroy());
   const closed = once(connection, "close");
   const parts = [];
   connection.on("data", (chunk) => parts.push(chunk));
   await once(connection, "connect");
-  connection.write(Buffer.concat([ignored, request.subarray(0, 2)]));
+  connection.write(firstChunk);
   await delay(30);
   assert.equal(parts.length, 0, "partial and unrelated input is silent");
-  connection.end(Buffer.concat([request.subarray(2), request]));
+  connection.end(lastChunk);
   await closed;
   return Buffer.concat(parts);
 }
@@ -88,8 +88,22 @@ for (const [mode, example] of Object.entries(examples)) {
           ? Buffer.from("010300000002c40a", "hex")
           : wire("text", `NOT-${example.request}`);
       const expected = Buffer.concat([response, response]);
-      assert.deepEqual(await transact(t, port, request, ignored), expected);
-      assert.deepEqual(await transact(t, port, request, ignored), expected);
+      const firstChunk = Buffer.concat([ignored, request.subarray(0, 2)]);
+      const lastChunk = Buffer.concat([request.subarray(2), request]);
+      assert.deepEqual(
+        await transact(t, port, firstChunk, lastChunk),
+        expected,
+      );
+      assert.deepEqual(
+        await transact(t, port, firstChunk, lastChunk),
+        expected,
+      );
+
+      if (example.format !== "hex") {
+        const prefix = Buffer.alloc(128, "X");
+        const tail = Buffer.concat([request, request, request]);
+        assert.deepEqual(await transact(t, port, prefix, tail), expected);
+      }
     },
   );
 }

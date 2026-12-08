@@ -1,5 +1,6 @@
 //! 配对浏览器提请接管，本机用户确认后交由普通的 Host 动作结算。
 use super::*;
+use serial_workbench_ipc::identity::new_request_id;
 use std::time::Duration;
 use tokio::time::{Instant, sleep_until};
 
@@ -234,7 +235,7 @@ impl Host {
                 host_id: identity.host_id,
                 instance_epoch: identity.instance_epoch,
                 actor_id: actor.id().clone(),
-                request_id: RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str())?,
+                request_id: new_request_id(),
                 request_context: context.token,
                 action_id: spec.action_id.clone(),
                 target,

@@ -4,7 +4,7 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
-import { toast } from "sonner";
+import { notifyMessage } from "@/lib/notifications";
 import { isRecord } from "@/lib/settings-model";
 import { presentBackgroundRuleAlert } from "@/lib/tauri";
 import type { HostContextValue } from "@/providers/host-context";
@@ -137,7 +137,7 @@ export function createRuleTaskObservations() {
           if (entry.controller.signal.aborted) return result;
           if (!result.terminal) entry.outcome = undefined;
           if ("report" in result && result.report.outcome === "notification")
-            toast.info(result.report.message, { id: key });
+            notifyMessage("info", result.report.message, { id: key });
           trim();
           return result;
         });

@@ -59,7 +59,9 @@ test("cancelling an owned process retains its logs and releases its process hand
   const waiting = waitOwned(owned, cancellation.signal);
   cancellation.abort(reason);
   await assert.rejects(waiting, (error) => error === reason);
-  await stopOwned(owned);
+  const stopping = stopOwned(owned);
+  assert.equal(stopOwned(owned), stopping);
+  await stopping;
   assert.equal(owned.state.done, true);
   assert.match(readFileSync(logPath, "utf8"), /ready/);
   await stopOwned(owned);

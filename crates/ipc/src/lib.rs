@@ -24,6 +24,13 @@ pub use unix::*;
 #[cfg(windows)]
 pub use windows::*;
 
+/// 打开应用提供的日志路径，只接受当前用户的单链接普通文件。
+pub fn open_local_log(
+    path: &std::path::Path,
+) -> serial_workbench_core::HostResult<Option<std::fs::File>> {
+    open_local_regular_file(path)
+}
+
 #[cfg(all(test, any(unix, windows)))]
 mod diagnostic_log_tests {
     use super::open_local_log;

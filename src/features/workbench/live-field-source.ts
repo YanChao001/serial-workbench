@@ -1,5 +1,6 @@
 import type { RawEvent, StreamItem, Target } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
+import { sameSessionIdentity } from "@/lib/host-target";
 import { streamSourceKey } from "@/lib/stream-source";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import { retainedSource } from "./field-chart-model";
@@ -95,9 +96,7 @@ export function verifyLiveFieldAnchor(
       seq !== undefined &&
       first <= seq &&
       seq < after &&
-      event.hostId === target.hostId &&
-      event.sessionId === target.sessionId &&
-      event.sessionEpoch === target.sessionEpoch
+      sameSessionIdentity(event, target)
     ) {
       events.set(seq, event);
     }

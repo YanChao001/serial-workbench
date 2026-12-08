@@ -5,6 +5,11 @@ use serial_workbench_core::*;
 use sha2::{Digest as _, Sha256};
 type HmacSha256 = Hmac<Sha256>;
 
+/// Allocates a fresh UUID for a request initiated by this process.
+pub fn new_request_id() -> RequestId {
+    RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str()).expect("UUID request Id")
+}
+
 pub fn random_token() -> ContextToken {
     let mut entropy = Sha256::new();
     for _ in 0..3 {
@@ -150,6 +155,21 @@ fn invalid() -> HostError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fresh_request_ids_use_canonical_v4_uuids() {
+        let first = new_request_id();
+        let second = new_request_id();
+        assert_ne!(first, second);
+
+        for request in [first, second] {
+            let encoded = request.as_str().as_bytes();
+            assert_eq!(encoded[14], b'4');
+            assert!(matches!(encoded[19], b'8' | b'9' | b'a' | b'b'));
+            assert!(encoded.iter().all(|byte| !byte.is_ascii_uppercase()));
+        }
+    }
+
     #[test]
     fn proof_is_bound_to_host_epoch_and_both_nonces() {
         let profile = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();

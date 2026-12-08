@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
+import { on, once } from "node:events";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
 
@@ -132,3 +132,48 @@ test("a failed serial operation reaches the script with the bridge error", async
   ]);
   assert.deepEqual(await exited, [0]);
 });
+
+test(
+  "script failure waits for an outstanding serial receipt and preserves its error",
+  { timeout: 5_000 },
+  async (t) => {
+    const source = `
+    import { parentPort } from "node:worker_threads";
+    export default ({ serial }) => {
+      void serial.send(new Uint8Array([42]));
+      setImmediate(() => parentPort.postMessage({ kind: "script-returned" }));
+      throw new Error("Script callback failed");
+    };
+  `;
+    const worker = new Worker(entry, {
+      workerData: {
+        language: "js",
+        source,
+        sourceSha256: approve("js", source),
+      },
+    });
+    t.after(() => worker.terminate());
+    const exited = once(worker, "exit");
+    const messages = on(worker, "message", { close: ["exit"] });
+    assert.deepEqual((await messages.next()).value, [
+      { kind: "serial-send", id: 1, bytesBase64: "Kg==" },
+    ]);
+    assert.deepEqual((await messages.next()).value, [
+      { kind: "script-returned" },
+    ]);
+    worker.postMessage({
+      kind: "serial-result",
+      id: 1,
+      ok: false,
+      message: "Serial write failed",
+    });
+    assert.deepEqual((await messages.next()).value, [
+      {
+        kind: "failed",
+        code: "SCRIPT_EXECUTION_FAILED",
+        message: "Script callback failed",
+      },
+    ]);
+    assert.deepEqual(await exited, [0]);
+  },
+);

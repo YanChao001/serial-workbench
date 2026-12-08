@@ -3,8 +3,9 @@ use crate::auth::AuthenticatedActor;
 use serial_workbench_client::{ControlConnection, RawConnection};
 use serial_workbench_core::{
     BuiltinAction, ClientKind, ContextToken, HostError, HostResult, Id, Query, QueryResult,
-    RequestId, ResourceKind, RpcReply, RpcRequest, RpcResult, StateScopesResult, Target,
+    ResourceKind, RpcReply, RpcRequest, RpcResult, StateScopesResult, Target,
 };
+use serial_workbench_ipc::identity::new_request_id;
 use std::net::SocketAddr;
 use tokio::{net::TcpStream, time::timeout};
 use tokio_rustls::client::TlsStream;
@@ -76,7 +77,7 @@ impl LanHostClient {
     pub async fn visible_scopes(&self) -> HostResult<StateScopesResult> {
         let attached = self.control.attachment();
         let spec = BuiltinAction::StateScopes.spec();
-        let request_id = RequestId::try_from(uuid::Uuid::new_v4().to_string().as_str())?;
+        let request_id = new_request_id();
         let reply = self
             .control
             .request(RpcRequest::Query(Query {

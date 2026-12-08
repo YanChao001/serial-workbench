@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogClose,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -257,16 +257,8 @@ export function FirmwareConfirmation({
     >
       <DialogContent
         showCloseButton={false}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          cancelButton.current?.focus();
-        }}
-        onCloseAutoFocus={(event) => {
-          if (trigger.current) {
-            event.preventDefault();
-            trigger.current.focus();
-          }
-        }}
+        initialFocusRef={cancelButton}
+        returnFocusRef={trigger}
       >
         <DialogHeader>
           <DialogTitle>{t("workbench.firmware.review")}</DialogTitle>
@@ -281,11 +273,9 @@ export function FirmwareConfirmation({
           </p>
         </div>
         <DialogFooter>
-          <DialogClose asChild>
-            <Button ref={cancelButton} type="button" variant="outline">
-              {t("workbench.cancel")}
-            </Button>
-          </DialogClose>
+          <DialogCancel ref={cancelButton}>
+            {t("workbench.cancel")}
+          </DialogCancel>
           <Button type="button" variant="destructive" onClick={start}>
             {t("workbench.firmware.start")}
           </Button>

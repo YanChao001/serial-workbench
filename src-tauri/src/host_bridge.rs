@@ -5,7 +5,6 @@ pub(crate) use client_effects::UpdatePreparation;
 mod connect_device;
 pub(crate) mod credential_intent;
 pub(crate) mod document_intents;
-pub(crate) use document_intents::document_request_id as local_request_id;
 pub(crate) mod firmware;
 pub(crate) mod lan;
 pub(crate) mod node_intents;
@@ -15,8 +14,16 @@ mod read_requests;
 pub(crate) mod script_intent;
 pub(crate) mod session_takeover;
 use pending_frames::PendingFrames;
-use serial_workbench_core::{HostError, HostResult, Id, LanRoute, U64};
+use serial_workbench_core::{HostError, HostResult, Id, LanRoute, RpcReply, RpcResult, U64};
+pub(crate) use serial_workbench_ipc::identity::new_request_id as local_request_id;
 use std::collections::{HashMap, VecDeque};
+
+pub(crate) fn reply_result(reply: RpcReply) -> HostResult<RpcResult> {
+    match reply {
+        RpcReply::Success { result, .. } => Ok(*result),
+        RpcReply::Failure { error, .. } => Err(error),
+    }
+}
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Deserialize, serde::Serialize, specta::Type,
@@ -2528,20 +2535,8 @@ fn make_close_query(
     mut query: serial_workbench_core::Query,
     id: &Id,
 ) -> serial_workbench_core::Query {
-    use serial_workbench_core::RequestId;
     query.action_id = Id::try_from("subscription.close").expect("action ID");
-    use sha2::Digest;
-    let token = serial_workbench_ipc::identity::random_token();
-    let hex = format!("{:x}", sha2::Sha256::digest(token.as_str().as_bytes()));
-    let value = format!(
-        "{}-{}-{}-{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..32]
-    );
-    query.request_id = RequestId::try_from(value.as_str()).expect("request ID");
+    query.request_id = local_request_id();
     query.params =
         serde_json::from_value(serde_json::json!({ "subscriptionId": id })).expect("close params");
     query

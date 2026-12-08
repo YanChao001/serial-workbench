@@ -107,30 +107,21 @@ CLI 管理用同一 profile 的本机用户控制身份。`lan status` 查看身
 
 ### 本机 HTTP 控制
 
-本机调用方启动受信任的 Host 程序时可显式开启 HTTP。下面的 Node 示例使用独立 profile，`hostExe` 和 `profile` 均使用绝对路径。启动器读取管道后直接将本轮凭据放入请求头。
+本机调用方启动受信任的 Host 程序时可显式开启 HTTP。下面的 Node 示例使用独立 profile，`hostExe` 和 `profile` 均使用绝对路径。将示例放在仓库根的 `.mjs` 文件中，填入这两个路径。启动器通过[共享读取器](../e2e/host-startup-handoff.mjs)读取有界启动帧，并把本轮凭据直接放入请求头。
 
 ```js
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readHostStartupHandoff } from "./e2e/host-startup-handoff.mjs";
 
 const host = spawn(hostExe, ["--profile", profile, "--http-control-stdio"], {
   stdio: ["ignore", "pipe", "inherit"],
   windowsHide: true,
 });
-async function readEntry(pipe) {
-  let bytes = Buffer.alloc(0);
-  for await (const chunk of pipe) {
-    bytes = Buffer.concat([bytes, chunk]);
-    if (bytes.length < 4) continue;
-    const length = bytes.readUInt32BE();
-    if (length < 1 || length > 2048) throw new Error("Invalid Host handoff");
-    if (bytes.length >= 4 + length) {
-      return JSON.parse(bytes.subarray(4, 4 + length).toString("utf8"));
-    }
-  }
-  throw new Error("Host exited before HTTP handoff");
-}
-const { url, clientId, credential } = await readEntry(host.stdout);
+const { url, clientId, credential } = await readHostStartupHandoff(
+  host.stdout,
+  "HTTP control handoff",
+);
 const response = await fetch(url, {
   method: "POST",
   redirect: "error",

@@ -42,14 +42,6 @@ test("marketplace milestone checks use the candidate submodule on each Rust targ
     /name: calibration-host-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}[\s\S]+?artifacts\/calibration\/host-\*\/receipt\.json/,
   );
   assert.match(
-    rust,
-    /if: inputs\.marketplace_e2e && steps\.node-runtime\.outcome == 'success'\n\s+id: calibration-host[\s\S]+?SWB_CALIBRATION_TARGET: \$\{\{ matrix\.target \}\}[\s\S]+?node scripts\/ci-calibration\.mjs/,
-  );
-  assert.match(
-    rust,
-    /name: calibration-host-\$\{\{ matrix\.target \}\}-attempt-\$\{\{ github\.run_attempt \}\}[\s\S]+?artifacts\/calibration\/host-\*\/receipt\.json/,
-  );
-  assert.match(
     job("desktop-e2e"),
     /marketplace: \$\{\{ inputs\.marketplace_e2e \}\}/,
   );
@@ -287,6 +279,10 @@ test("both native matrices cover all four targets without scope or tree reuse", 
 });
 
 test("the selected WSS milestone uses all desktop targets and isolates native file selection", () => {
+  assert.match(
+    job("quality-gate"),
+    /确认 WSS 里程碑包含原生桌面\n {8}if: \$\{\{ !inputs\.native_preflight && inputs\.device_tls_e2e && !inputs\.desktop_e2e \}\}/,
+  );
   assert.match(
     job("desktop-e2e"),
     /device_tls: \$\{\{ inputs\.device_tls_e2e \}\}/,

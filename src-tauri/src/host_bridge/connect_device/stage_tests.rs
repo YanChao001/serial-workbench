@@ -343,7 +343,8 @@ async fn retiring_window_keeps_original_error_and_marks_incomplete_stage_failed(
 #[tokio::test]
 #[ignore = "requires an explicit, available hardware COM port"]
 async fn measure_native_serial_connection() {
-    use super::{query, unpack};
+    use super::query;
+    use crate::host_bridge::reply_result;
 
     let port = std::env::var("SWB_CONNECT_SAMPLE_PORT").expect("Set SWB_CONNECT_SAMPLE_PORT");
     let configuration = std::env::var("SWB_CONNECT_SAMPLE_CONFIGURATION")
@@ -366,7 +367,7 @@ async fn measure_native_serial_connection() {
             session_epoch: None,
         };
         let refresh = query(&attached, "device.refresh", target, serde_json::json!({})).unwrap();
-        let RpcResult::Query(QueryResult::Devices(directory)) = unpack(
+        let RpcResult::Query(QueryResult::Devices(directory)) = reply_result(
             fixture
                 .bridge
                 .request_at_generation("main", fixture.generation, RpcRequest::Query(refresh))

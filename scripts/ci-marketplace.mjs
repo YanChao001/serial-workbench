@@ -3,6 +3,10 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import {
+  readHostCandidate,
+  writeHostEvidenceReceipt,
+} from "./ci-host-evidence.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const market = join(root, "marketplace");
@@ -34,19 +38,13 @@ function findOpenSsl() {
   throw new Error("OpenSSL 3 is required. Set SWB_TEST_OPENSSL to its path.");
 }
 
-const candidate = probe("git", ["rev-parse", "HEAD"]);
+const { candidate, cleanTrackedTree } = readHostCandidate();
 const marketCommit = probe("git", ["rev-parse", "HEAD:marketplace"]);
 assert.equal(
   probe("git", ["rev-parse", "HEAD"], market),
   marketCommit,
   "The marketplace checkout must match the candidate gitlink",
 );
-const status = probe("git", ["status", "--porcelain", "-uno"]);
-if (process.env.GITHUB_ACTIONS === "true") {
-  assert.equal(candidate, process.env.GITHUB_SHA);
-  assert.equal(status, "", "The candidate must have a clean tracked tree");
-}
-
 const openssl = findOpenSsl();
 const env = { ...process.env, SWB_TEST_OPENSSL: openssl.path };
 mkdirSync(artifacts, { recursive: true });
@@ -121,22 +119,14 @@ for (const { name, command, args, cwd = root, matches } of checks) {
     sha256: createHash("sha256").update(log).digest("hex"),
   });
 }
-writeFileSync(
-  join(output, "receipt.json"),
-  `${JSON.stringify(
-    {
-      candidate,
-      marketCommit,
-      cleanTree: !status,
-      target:
-        process.env.SWB_MARKETPLACE_TARGET ??
-        `${process.platform}-${process.arch}`,
-      node: process.version,
-      openssl: openssl.version,
-      results,
-    },
-    null,
-    2,
-  )}\n`,
-);
+writeHostEvidenceReceipt(output, {
+  candidate,
+  marketCommit,
+  cleanTree: cleanTrackedTree,
+  target:
+    process.env.SWB_MARKETPLACE_TARGET ?? `${process.platform}-${process.arch}`,
+  node: process.version,
+  openssl: openssl.version,
+  results,
+});
 console.log(`Verified market evidence: ${join(output, "receipt.json")}`);

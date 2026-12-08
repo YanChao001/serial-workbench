@@ -5,6 +5,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
@@ -15,7 +16,6 @@ import {
   prepareRepeatSend,
   readRepeatResult,
   repeatJitterLimit,
-  repeatPending,
   repeatSendFrameBytes,
   repeatSendLimits,
   sameRepeatSend,
@@ -136,7 +136,7 @@ export function RepeatSendTool({
   const active = target
     ? operations.reduce<Operation | undefined>(
         (last, op) =>
-          sameRepeatSend(op, target) && repeatPending(op) ? op : last,
+          sameRepeatSend(op, target) && isOperationActive(op.state) ? op : last,
         undefined,
       )
     : undefined;
@@ -148,7 +148,8 @@ export function RepeatSendTool({
             sameRepeatSend(op, run.admitted.target),
         ) ?? run.admitted)
       : undefined;
-  const current = tracked && repeatPending(tracked) ? tracked : active;
+  const current =
+    tracked && isOperationActive(tracked.state) ? tracked : active;
   const busy = run.phase === "starting" || run.phase === "running" || !!current;
   const prepared = prepareRepeatSend(draft, access?.startEventSeq ?? "1");
   const set = (field: keyof RepeatSendDraft, value: string) =>

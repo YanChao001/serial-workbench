@@ -66,7 +66,8 @@ export function WorkspacePicker({
   const [after, setAfter] = useState<string>();
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [listFailed, setListFailed] = useState(false);
+  const [listError, setListError] = useState<string>();
+  const [listFailure, setListFailure] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [failure, setFailure] = useState(0);
@@ -109,13 +110,12 @@ export function WorkspacePicker({
           ).values(),
         ]);
         setCursor(result.nextCursor ?? undefined);
-        setListFailed(false);
+        setListError(undefined);
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) {
-          setListFailed(true);
-          setError(nativeErrorCode(reason) ?? "HOST_UNAVAILABLE");
-          setFailure((index) => index + 1);
+          setListError(nativeErrorCode(reason) ?? "HOST_UNAVAILABLE");
+          setListFailure((index) => index + 1);
         }
       })
       .finally(() => {
@@ -401,8 +401,8 @@ export function WorkspacePicker({
                     <FolderMinus aria-hidden="true" />
                     {t("workbench.tools.removeWorkspace")}
                   </Button>
-                  {(listFailed || cursor) && <hr />}
-                  {listFailed && (
+                  {(listError || cursor) && <hr />}
+                  {listError && (
                     <Button
                       size="sm"
                       variant="ghost"
@@ -463,19 +463,27 @@ export function WorkspacePicker({
         </div>
       </div>
       {renderEditor?.(saveAs)}
-      <WorkbenchNotice
-        noticeKey={`workspace-picker:${failure}:${error}`}
-        log={{
-          module: "workspace",
-          level: "error",
-          code: error,
-          message: error ? nativeErrorText({ code: error }, t) : "",
-        }}
-      >
-        {error ? (
-          <span role="alert">{nativeErrorText({ code: error }, t)}</span>
-        ) : null}
-      </WorkbenchNotice>
+      {(
+        [
+          ["list", listFailure, listError],
+          ["action", failure, error],
+        ] as const
+      ).map(([source, count, code]) => {
+        const message = code ? nativeErrorText({ code }, t) : undefined;
+        return (
+          <WorkbenchNotice
+            key={source}
+            noticeKey={`workspace-picker:${source}:${count}:${code}`}
+            log={
+              message
+                ? { module: "workspace", level: "error", code, message }
+                : undefined
+            }
+          >
+            {message ? <span role="alert">{message}</span> : null}
+          </WorkbenchNotice>
+        );
+      })}
     </>
   );
 }

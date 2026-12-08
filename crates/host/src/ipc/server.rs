@@ -15,7 +15,7 @@ use serial_workbench_core::*;
 use serial_workbench_ipc::{
     self as local, DiscoveryFormat, DiscoveryRecord, LocalListener,
     frame::{MAX_FRAME_BYTES, write_frame},
-    identity::{IdentityPin, random_token},
+    identity::{IdentityPin, new_request_id, random_token},
 };
 use std::{
     collections::{HashMap, HashSet},
