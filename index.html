@@ -10,10 +10,30 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Serial Workbench</title>
+    <style>
+      .startup-status {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        margin: 0;
+        background: Canvas;
+        color: CanvasText;
+        font:
+          1rem/1.5 system-ui,
+          sans-serif;
+        text-align: center;
+      }
+    </style>
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="startup-status" role="status">
+        <span lang="zh-CN">正在启动…</span>
+        <span lang="en">Starting…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

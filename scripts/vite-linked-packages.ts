@@ -4,6 +4,26 @@ import path from "node:path";
 import type { Plugin } from "vite";
 
 const PACKAGES = ["contracts", "host-client"];
+const ignoredWatchDirectories = new Set([
+  "src-tauri",
+  "artifacts",
+  "dist",
+  "dist-web",
+  "coverage",
+  ".cache",
+  ".pnpm-store",
+]);
+
+export function shouldIgnoreDevWatchPath(root: string, file: string): boolean {
+  const relative = path.relative(root, file);
+  const parts = relative.split(path.sep);
+  return (
+    parts[0] !== ".." &&
+    !path.isAbsolute(relative) &&
+    parts.some((part) => ignoredWatchDirectories.has(part))
+  );
+}
+
 function sourceFile(file: string) {
   return (
     /\.(?:ts|mjs|json)$/.test(file) && !/\.(?:test|spec)\.[^.]+$/.test(file)
@@ -81,6 +101,8 @@ export function linkedPackagesDevConfig(root: string) {
   return {
     cacheDir: path.join(root, ".cache", "vite-linked", fingerprint),
     optimizeDeps: {
+      // 只有工作台入口参与依赖预构建。插件、归档和验收页面各有加载入口。
+      entries: ["index.html"],
       include: PACKAGES.map((name) => `@serial-workbench/${name}`),
     },
     plugin,

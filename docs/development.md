@@ -21,6 +21,8 @@ React Provider 的组件模块只导出组件，Context、工厂和 Hook 放在�
 
 `pnpm app:dev` 在 `dist/index.html` 缺失时先构建配对浏览器资源，再构建同源 Host/CLI 并从 `.cache/dev-runtime/` 的不可变副本启动，避免 Windows 锁住 Cargo 输出。关闭窗口不会退出 Host。`DEV_RUNTIME_MISMATCH` 表示旧实例的可执行文件与当前副本不同。确认可结束该实例的会话后，沿用同一 `SWB_PROFILE` 运行 `pnpm host:stop --json`，或用 `pnpm host:stop --profile "<实际绝对目录>" --json` 明确指定。收到 `stopped: true` 后重新启动。`alreadyStopped: true` 表示原 profile 已无正在运行的实例。若 `PROTOCOL_UNSUPPORTED` 使当前 CLI 无法附着，使用与运行实例兼容的原版本入口正常退出，再用同一 profile 启动当前构建。Vite 热更新不更新后台程序。
 
+Vite 只从工作台的 [index.html](../index.html) 发现前端依赖。独立插件页面、验收产物及编译目录使用各自入口。文件监听以当前检出为界排除编译产物和缓存，位于上级 `.cache` 的隔离检出也可热更新。HTML 收到后会立即提供中英启动状态，脚本挂载时由实际界面替换。排查桌面启动延迟时，用终端中的 Cargo/Vite 输出区分窗口出现前的构建耗时，再在应用日志比较 `window-created`、`window-reveal-fallback` 与 `frontend-ready`。 [依赖预构建](../scripts/vite-linked-packages.ts) · [桌面阶段记录](../src-tauri/src/desktop.rs)
+
 若报 `resource path ../dist doesn't exist`，从根目录运行 `pnpm build`，确认 `dist/index.html` 后再运行 `pnpm app:dev`。
 
 开发入口 `pnpm app:dev` 验证并准备固定 Node，随同 Host 和 CLI 放入按内容识别的开发目录。已有独立 Host 持有旧版本时，先结束该配置的在途工作，再用 `pnpm host:stop` 正常停止并重启开发入口。已有源文件可用 `SWB_RUNTIME_OFFLINE=1` 复用缓存。 [准备与验签](../resources/runtime/README.md)

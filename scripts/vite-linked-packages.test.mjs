@@ -4,7 +4,52 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { linkedPackagesDevConfig } from "./vite-linked-packages.ts";
+import {
+  shouldIgnoreDevWatchPath,
+  linkedPackagesDevConfig,
+} from "./vite-linked-packages.ts";
+
+test("dev watching only ignores generated directories within the checkout", (t) => {
+  const root = join(fixture(t), ".cache", "checkout");
+  assert.equal(shouldIgnoreDevWatchPath(root, root), false);
+  assert.equal(
+    shouldIgnoreDevWatchPath(root, join(root, "src", "index.css")),
+    false,
+  );
+  assert.equal(
+    shouldIgnoreDevWatchPath(
+      root,
+      join(root, "packages", "host-client", "src"),
+    ),
+    false,
+  );
+  for (const directory of [
+    "src-tauri",
+    "artifacts",
+    "dist",
+    "dist-web",
+    "coverage",
+    ".cache",
+    ".pnpm-store",
+  ]) {
+    assert.equal(shouldIgnoreDevWatchPath(root, join(root, directory)), true);
+    assert.equal(
+      shouldIgnoreDevWatchPath(root, join(root, directory, "nested", "file")),
+      true,
+    );
+  }
+  assert.equal(
+    shouldIgnoreDevWatchPath(
+      root,
+      join(root, "packages", "contracts", ".cache"),
+    ),
+    true,
+  );
+  assert.equal(
+    shouldIgnoreDevWatchPath(root, join(root, "..", "dist", "external")),
+    false,
+  );
+});
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "vite-linked-test-"));
@@ -25,6 +70,7 @@ function fixture(t) {
 test("linked runtime cache changes for actual package source, not unrelated tests", (t) => {
   const root = fixture(t);
   const initial = linkedPackagesDevConfig(root);
+  assert.deepEqual(initial.optimizeDeps.entries, ["index.html"]);
   assert.deepEqual(initial.optimizeDeps.include, [
     "@serial-workbench/contracts",
     "@serial-workbench/host-client",
