@@ -40,55 +40,36 @@ impl GlobalHotKeyManager {
     }
 
     pub fn register(&self, hotkey: HotKey) -> crate::Result<()> {
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        let _ = self
-            .thread_tx
-            .send(ThreadMessage::RegisterHotKey(hotkey, tx));
-
-        if let Ok(result) = rx.recv() {
-            result?;
-        }
-
-        Ok(())
+        self.request(|reply| ThreadMessage::RegisterHotKey(hotkey, reply))
     }
 
     pub fn unregister(&self, hotkey: HotKey) -> crate::Result<()> {
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        let _ = self
-            .thread_tx
-            .send(ThreadMessage::UnRegisterHotKey(hotkey, tx));
-
-        if let Ok(result) = rx.recv() {
-            result?;
-        }
-
-        Ok(())
+        self.request(|reply| ThreadMessage::UnRegisterHotKey(hotkey, reply))
     }
 
     pub fn register_all(&self, hotkeys: &[HotKey]) -> crate::Result<()> {
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        let _ = self
-            .thread_tx
-            .send(ThreadMessage::RegisterHotKeys(hotkeys.to_vec(), tx));
-
-        if let Ok(result) = rx.recv() {
-            result?;
-        }
-
-        Ok(())
+        self.request(|reply| ThreadMessage::RegisterHotKeys(hotkeys.to_vec(), reply))
     }
 
     pub fn unregister_all(&self, hotkeys: &[HotKey]) -> crate::Result<()> {
+        self.request(|reply| ThreadMessage::UnRegisterHotKeys(hotkeys.to_vec(), reply))
+    }
+
+    fn request(
+        &self,
+        message: impl FnOnce(Sender<crate::Result<()>>) -> ThreadMessage,
+    ) -> crate::Result<()> {
+        let unavailable = || {
+            std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "X11 hotkey worker is unavailable",
+            )
+        };
         let (tx, rx) = crossbeam_channel::bounded(1);
-        let _ = self
-            .thread_tx
-            .send(ThreadMessage::UnRegisterHotKeys(hotkeys.to_vec(), tx));
-
-        if let Ok(result) = rx.recv() {
-            result?;
-        }
-
-        Ok(())
+        self.thread_tx
+            .send(message(tx))
+            .map_err(|_| unavailable())?;
+        rx.recv().map_err(|_| unavailable())?
     }
 }
 
@@ -256,7 +237,10 @@ fn events_processor(thread_rx: Receiver<ThreadMessage>) -> Result<(), String> {
     let full_mask = KeyButMask::CONTROL | KeyButMask::SHIFT | KeyButMask::MOD4 | KeyButMask::MOD1;
 
     loop {
-        while let Ok(Some(event)) = conn.poll_for_event() {
+        while let Some(event) = conn
+            .poll_for_event()
+            .map_err(|err| format!("Unable to read X11 hotkey events: {err}"))?
+        {
             match event {
                 Event::KeyPress(event) => {
                     let keycode = event.detail;

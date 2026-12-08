@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::{
     collections::BTreeMap,
+    ffi::OsStr,
     io::Read,
     path::PathBuf,
     sync::{
@@ -42,7 +43,7 @@ pub struct SystemState {
     sequence: AtomicU32,
 }
 #[derive(Default)]
-pub struct ActivationInbox(Mutex<Vec<(Vec<String>, String)>>);
+pub struct ActivationInbox(Mutex<Vec<(String, &'static str)>>);
 
 pub fn drain_activations(app: &tauri::AppHandle) {
     let queued = app
@@ -51,8 +52,9 @@ pub fn drain_activations(app: &tauri::AppHandle) {
         .lock()
         .map(|mut values| std::mem::take(&mut *values))
         .unwrap_or_default();
-    for (args, source) in queued {
-        activate(app, args, &source);
+    let state = app.state::<SystemState>();
+    for (route, source) in queued {
+        publish_activation(app, &state, route, source);
     }
 }
 
@@ -147,7 +149,7 @@ impl SystemState {
     }
 }
 
-pub(crate) fn deep_link_route(argument: &str) -> Option<String> {
+fn deep_link_route(argument: &str) -> Option<String> {
     let url = url::Url::parse(argument).ok()?;
     if url.scheme() != INTEGRATION.deep_link_scheme
         || url.host_str() != Some("open")
@@ -164,33 +166,50 @@ pub(crate) fn deep_link_route(argument: &str) -> Option<String> {
         .map(|(_, value)| value.into_owned())
 }
 
-fn activation_route(args: Vec<String>) -> Option<String> {
+fn activation_route<A: AsRef<OsStr>>(args: impl IntoIterator<Item = A>) -> Option<String> {
     args.into_iter()
         .take(32)
-        .filter(|argument| argument.len() <= 4096)
-        .filter_map(|argument| deep_link_route(&argument))
-        .next_back()
+        .filter_map(|argument| {
+            let argument = argument.as_ref().to_str()?;
+            if argument.len() > 4096 {
+                return None;
+            }
+            deep_link_route(argument)
+        })
+        .last()
 }
 
-pub fn activate(app: &tauri::AppHandle, args: Vec<String>, source: &str) {
-    let Some(state) = app.try_state::<SystemState>() else {
-        if let Some(inbox) = app.try_state::<ActivationInbox>()
-            && let Ok(mut queued) = inbox.0.lock()
-            && queued.len() < MAX_ACTIVATIONS
-        {
-            queued.push((
-                args.into_iter()
-                    .take(32)
-                    .map(|argument| argument.chars().take(4096).collect())
-                    .collect(),
-                source.into(),
-            ));
-        }
-        return;
-    };
+/// 返回是否识别出有效路由，供启动端决定是否读取系统深链回退。
+pub fn activate<A: AsRef<OsStr>>(
+    app: &tauri::AppHandle,
+    args: impl IntoIterator<Item = A>,
+    source: &'static str,
+) -> bool {
     let Some(route) = activation_route(args) else {
-        return;
+        return false;
     };
+    let state = if let Some(state) = app.try_state::<SystemState>() {
+        state
+    } else {
+        let inbox = app.state::<ActivationInbox>();
+        let Ok(mut queued) = inbox.0.lock() else {
+            return true;
+        };
+        // 持队列锁重新检查，让初始化完成后的激活直接投递并避免落在已清空的队列里。
+        if let Some(state) = app.try_state::<SystemState>() {
+            state
+        } else {
+            if queued.len() < MAX_ACTIVATIONS {
+                queued.push((route, source));
+            }
+            return true;
+        }
+    };
+    publish_activation(app, &state, route, source);
+    true
+}
+
+fn publish_activation(app: &tauri::AppHandle, state: &SystemState, route: String, source: &str) {
     let Some(id) = state.next_activation_id() else {
         log::warn!("Activation sequence is exhausted");
         return;
@@ -275,7 +294,7 @@ mod tests {
             "https://example.com/",
             "--demo-worker",
         ] {
-            assert!(activation_route(vec![argument.into()]).is_none());
+            assert!(activation_route([argument]).is_none());
         }
         for route in [
             "/database",
@@ -288,6 +307,32 @@ mod tests {
             assert!(!allowed_route(route));
             assert!(deep_link_route(&format!("{scheme}://open?route={route}")).is_none());
         }
+    }
+
+    #[test]
+    fn activation_does_not_truncate_an_oversized_external_argument_into_a_valid_uri() {
+        let scheme = &INTEGRATION.deep_link_scheme;
+        let route = format!("{scheme}://open?route=/settings");
+        let oversized = format!("{route}&padding={}", "x".repeat(4096));
+        assert!(activation_route([oversized]).is_none());
+        assert!(
+            activation_route(std::iter::repeat_n("ignored", 32).chain([route.as_str()])).is_none()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn activation_skips_non_utf8_os_arguments_without_losing_the_next_route() {
+        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+
+        let route = OsString::from(format!(
+            "{}://open?route=/settings",
+            INTEGRATION.deep_link_scheme
+        ));
+        assert_eq!(
+            activation_route([OsString::from_vec(vec![0xff]), route]),
+            Some("/settings".into())
+        );
     }
 
     #[test]
