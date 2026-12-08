@@ -1055,9 +1055,7 @@ test("a dark workspace keeps one serial connection compact and aligned", async (
   await expect(action).toBeInViewport();
   await expect(connections.getByRole("listitem")).toHaveCount(1);
   await expect(connections.getByText("COM5", { exact: true })).toHaveCount(1);
-  await expect(
-    connections.getByText("9600 波特", { exact: true }),
-  ).toBeVisible();
+  await expect(connections.getByText("9600")).toHaveCount(0);
   expect(
     await startup.evaluate((element) => {
       const rem = Number.parseFloat(
@@ -1252,6 +1250,12 @@ test("reopens saved views and starts only the explicitly selected connection or 
   });
   await expect(
     startup.getByText("Install the signed package", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    startup
+      .getByRole("listitem")
+      .filter({ hasText: "Independent COM5 binding" })
+      .getByText("COM5", { exact: true }),
   ).toBeVisible();
   expect(
     await startup.evaluate(

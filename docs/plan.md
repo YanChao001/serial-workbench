@@ -91,6 +91,6 @@ Host RPC 1.0 已合入。M3 记录公开 SDK、签名参考包、配对图表、
 
 ## 工作区连接与运行弹层
 
-以 `34f5e1b5` 为基准在 `fix/workspace-run-popover` 完成紧凑单列布局。独立检出 `.cache/workspace-run-popover-20261208/` 保存候选与本机证据，原回放工作树继续保留，候选随合入清理。弹层贴着触发按钮，设备与波特率靠左，连接操作和状态右对齐，脚本区随内容滚动。 [布局规范](./gui-design.md#布局模式)
+以 `34f5e1b5` 为基准在 `fix/workspace-run-popover` 完成紧凑单列布局。独立检出 `.cache/workspace-run-popover-20261208/` 保存候选与本机证据，原回放工作树继续保留，候选随合入清理。弹层贴着触发按钮，会话名及必要的端口标识靠左，连接操作和状态右对齐，脚本区随内容滚动。 [布局规范](./gui-design.md#布局模式)
 
 Windows 本机 38 项组件测试与 3 项无头浏览器场景通过，覆盖 1240 像素深色中文单会话、420 像素窄窗脚本和会话连接交接。已查看深色和窄窗画面，复验 Esc 返回触发位置。Web 预览构建、TypeScript、定向 ESLint 和格式检查通过。 [界面回归](../e2e/browser/workspace-workflow.spec.ts)

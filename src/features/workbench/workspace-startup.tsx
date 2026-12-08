@@ -219,16 +219,10 @@ function StartupContents({
               const name = view.name || view.id;
               let description: string | undefined;
               if (!session) {
-                if (device && binding && !host.state.devicesStale) {
-                  const rate = t("workbench.startup.lineRate", {
-                    rate: binding.configuration.baudRate,
-                  });
-                  description =
-                    device.systemName === name
-                      ? rate
-                      : device.systemName + " · " + rate;
-                } else {
+                if (!device || !binding || host.state.devicesStale) {
                   description = t("workbench.bindingUnmatched");
+                } else if (device.systemName !== name) {
+                  description = device.systemName;
                 }
               }
               return (

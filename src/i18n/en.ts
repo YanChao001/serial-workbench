@@ -1514,7 +1514,6 @@ export const en = {
   "workbench.startup.connections": "Session connections",
   "workbench.startup.noViews": "This workspace has no saved session views.",
   "workbench.startup.connected": "Connected",
-  "workbench.startup.lineRate": "{rate} baud",
   "workbench.startup.connect": "Connect",
   "workbench.startup.connectView": "Connect {view}",
   "workbench.startup.loading": "Checking saved script references…",
