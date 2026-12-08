@@ -529,21 +529,57 @@ async fn redaction_preview_only_returns_the_transformed_sample_to_its_requester(
 
 #[tokio::test]
 async fn redacted_recording_writes_only_transformed_lines_and_omissions() {
-    verify_redacted_recording(None).await;
+    verify_virtual_redaction(None).await;
 }
 
 #[tokio::test]
 #[ignore = "Requires SWB_TEST_CAPTURE_NODE_BIN pointing to the repository Node executable"]
 async fn redacted_host_archive_passes_independent_readback() {
+    let node = redaction_reader_node();
+    verify_virtual_redaction(Some(&node)).await;
+}
+
+fn redaction_reader_node() -> std::path::PathBuf {
     let node = std::env::var_os("SWB_TEST_CAPTURE_NODE_BIN").expect("missing test Node executable");
     let node = std::path::PathBuf::from(node);
     assert!(node.is_absolute() && node.is_file());
-    verify_redacted_recording(Some(&node)).await;
+    node
 }
 
-async fn verify_redacted_recording(node: Option<&std::path::Path>) {
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "Requires an approved Windows COM port with a physical TX/RX short"]
+async fn physical_redaction_keeps_only_transformed_capture_and_export() {
+    let port = serial_loopback_capture::approved_port("SWB_TEST_LOG07_LOOPBACK_PORT");
+    let evidence = std::path::PathBuf::from(
+        std::env::var_os("SWB_TEST_LOG07_OUTPUT").expect("Set a new evidence directory"),
+    );
+    assert!(evidence.is_absolute());
+    std::fs::create_dir(&evidence).expect("Evidence directory must not exist yet");
+    let node = redaction_reader_node();
+    let f = Fixture::new().await;
+    let (session, configuration) = serial_loopback_capture::open_loopback(&f, &port).await;
+    std::fs::write(
+        evidence.join("transport.json"),
+        serde_json::to_vec_pretty(&json!({ "port": port, "configuration": configuration }))
+            .unwrap(),
+    )
+    .unwrap();
+    verify_redacted_recording(f, session, Some(&node), Some(&evidence)).await;
+}
+
+async fn verify_virtual_redaction(node: Option<&std::path::Path>) {
     let f = Fixture::new().await;
     let session = f.open().await;
+    verify_redacted_recording(f, session, node, None).await;
+}
+
+async fn verify_redacted_recording(
+    f: Fixture,
+    session: Target,
+    node: Option<&std::path::Path>,
+    evidence: Option<&std::path::Path>,
+) {
     let invalid = f.register("refuse-unconfigured-redaction").await;
     let failed = f.action(
         &f.user, "capture.start", f.reference_target(&invalid),
@@ -554,18 +590,33 @@ async fn verify_redacted_recording(node: Option<&std::path::Path>) {
 
     let destination = f.register("capture").await;
     const POLICY_LITERAL: &str = "private-policy-input-canary";
+    const TRANSFORMED: &str = "board 设 token=[hidden] phone=[hidden] pos=[hidden]";
+    let sensitive = [
+        "CARRY",
+        "-SECRET",
+        "2025550100",
+        "12.34,-56.78",
+        POLICY_LITERAL,
+    ];
     let rules = json!([
         {"pattern":"token=[^ ]+", "replacement":"token=[hidden]"},
+        {"pattern":"phone=[0-9]+", "replacement":"phone=[hidden]"},
+        {"pattern":r"pos=[+-]?[0-9]+\.[0-9]+,[+-]?[0-9]+\.[0-9]+", "replacement":"pos=[hidden]"},
         {"pattern":POLICY_LITERAL, "replacement":"unused"}
     ]);
-    let chunks: [&[u8]; 3] = [b"board \xe8\xae", b"\xbe token=CARRY", b"-SECRET\r\n"];
+    let chunks: [&[u8]; 4] = [
+        b"board \xe8\xae",
+        b"\xbe token=CARRY",
+        b"-SECRET phone=20255",
+        b"50100 pos=12.34,-56.78\r\n",
+    ];
     let byte_end = chunks.iter().map(|chunk| chunk.len() as u64).sum::<u64>();
     if node.is_some() {
         let attachment = f.user.attachment();
         let records = ["rx", "tx"].map(|direction| {
             json!({
                 "direction":direction, "start":"0", "end":byte_end.to_string(),
-                "text":"board 设 token=[hidden]", "replacements":"1",
+                "text":TRANSFORMED, "replacements":"3",
             })
         });
         let expected = json!({
@@ -648,17 +699,24 @@ async fn verify_redacted_recording(node: Option<&std::path::Path>) {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let report: Value = serde_json::from_slice(&std::fs::read(report).unwrap()).unwrap();
-        assert_eq!(report["status"], "passed");
-        assert_eq!(report["recordCount"], 2);
-        assert_eq!(report["redactionDigest"], manifest["redactionDigest"]);
+        let result: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+        assert_eq!(result["status"], "passed");
+        assert_eq!(result["recordCount"], 2);
+        assert_eq!(result["redactionDigest"], manifest["redactionDigest"]);
+        if let Some(evidence) = evidence {
+            std::fs::copy(report, evidence.join("independent-readback.json")).unwrap();
+        }
     }
 
     for entry in std::fs::read_dir(&directory).unwrap() {
         let entry = entry.unwrap();
         let bytes = std::fs::read(entry.path()).unwrap();
-        for private in [b"CARRY".as_slice(), b"-SECRET", POLICY_LITERAL.as_bytes()] {
-            assert!(!bytes.windows(private.len()).any(|part| part == private));
+        for private in sensitive {
+            assert!(
+                !bytes
+                    .windows(private.len())
+                    .any(|part| part == private.as_bytes())
+            );
         }
         for chunk in chunks {
             let encoded = STANDARD.encode(chunk);
@@ -790,7 +848,7 @@ async fn verify_redacted_recording(node: Option<&std::path::Path>) {
                "maxRecords":"100","maxBytes":"65536"}),
     );
     let RpcResult::Query(QueryResult::ReplayRead(page)) =
-        success(raw.request(RpcRequest::Query(read)).await.unwrap())
+        success(raw.request(RpcRequest::Query(read.clone())).await.unwrap())
     else {
         panic!("redacted replay page expected");
     };
@@ -808,8 +866,8 @@ async fn verify_redacted_recording(node: Option<&std::path::Path>) {
         let CaptureRedactedResult::Text { text, replacements } = record.result else {
             panic!("expected complete transformed line");
         };
-        assert_eq!(text, "board 设 token=[hidden]");
-        assert_eq!(replacements.get(), 1);
+        assert_eq!(text, TRANSFORMED);
+        assert_eq!(replacements.get(), 3);
         let range = record.byte_range.unwrap();
         assert_eq!(range.start.get(), 0);
         assert_eq!(range.end.get(), byte_end);
@@ -821,38 +879,53 @@ async fn verify_redacted_recording(node: Option<&std::path::Path>) {
     assert_eq!(directions.len(), 2);
     assert!(directions.contains(&Direction::Tx) && directions.contains(&Direction::Rx));
 
-    let text_target = f.register("redacted-export.csv").await;
-    let export = f
-        .action(
+    let mut export_history = Vec::new();
+    let mut export_digests = std::collections::BTreeMap::new();
+    for (format, filename) in [
+        ("csv", "redacted-export.csv"),
+        ("jsonl", "redacted-export.jsonl"),
+        ("text", "redacted-export.txt"),
+    ] {
+        let target = f.register(filename).await;
+        let export = f
+            .action(
+                &f.user,
+                "capture.export",
+                f.reference_target(&fixed),
+                json!({"captureRef":fixed,"targetRef":target,"format":format}),
+            )
+            .await;
+        assert_eq!(
+            export.state,
+            OperationState::Succeeded,
+            "{:?}",
+            export.error
+        );
+        let get_history = RpcRequest::OperationGet(f.query(
             &f.user,
-            "capture.export",
-            f.reference_target(&fixed),
-            json!({"captureRef":fixed,"targetRef":text_target,"format":"csv"}),
-        )
-        .await;
-    assert_eq!(
-        export.state,
-        OperationState::Succeeded,
-        "{:?}",
-        export.error
-    );
-    let csv = std::fs::read_to_string(f.dir.path().join("redacted-export.csv")).unwrap();
-    assert!(csv.contains("board 设 token=[hidden]"));
-    assert!(!csv.contains("CARRY") && !csv.contains("-SECRET"));
+            "operation.get",
+            f.target("operation", export.operation_id.as_str()),
+            json!({"operationId":export.operation_id}),
+        ));
+        let RpcResult::Operation(public) =
+            success(f.user.request(get_history.clone()).await.unwrap())
+        else {
+            panic!("export receipt");
+        };
+        assert_eq!(public.operation.result, export.result);
+        assert!(matches!(export.result, Some(ActionResult::Reference(_))));
+        export_history.push(get_history);
 
-    let log_target = f.register("redacted-export.txt").await;
-    let text = f
-        .action(
-            &f.user,
-            "capture.export",
-            f.reference_target(&fixed),
-            json!({"captureRef":fixed,"targetRef":log_target,"format":"text"}),
-        )
-        .await;
-    assert_eq!(text.state, OperationState::Succeeded, "{:?}", text.error);
-    let log = std::fs::read_to_string(f.dir.path().join("redacted-export.txt")).unwrap();
-    assert!(log.contains("redacted | board 设 token=[hidden]"));
-    assert!(!log.contains("CARRY") && !log.contains("-SECRET"));
+        let contents = std::fs::read_to_string(f.dir.path().join(filename)).unwrap();
+        assert!(contents.contains(TRANSFORMED), "{format}");
+        for private in sensitive {
+            assert!(!contents.contains(private), "{format}");
+        }
+        for chunk in chunks {
+            assert!(!contents.contains(&STANDARD.encode(chunk)), "{format}");
+        }
+        export_digests.insert(filename, format!("{:x}", sha2::Sha256::digest(&contents)));
+    }
 
     let recovered_target = f.register("redacted-recovery").await;
     let recovered = f
@@ -880,6 +953,79 @@ async fn verify_redacted_recording(node: Option<&std::path::Path>) {
     assert_eq!(recovered["mode"], manifest["mode"]);
     assert_eq!(recovered["redactionDigest"], manifest["redactionDigest"]);
     assert!(recovered.get("redactionResume").is_none());
+
+    f.auth
+        .revoke(
+            &f.operator,
+            RevokeParams {
+                actor_id: f.user.attachment().actor_id.clone(),
+                permissions: vec!["content.read".into()],
+                targets: vec![f.reference_target(&destination)],
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        failure(raw.request(RpcRequest::Query(read)).await.unwrap()).code,
+        "PERMISSION_DENIED"
+    );
+    for request in export_history {
+        assert_eq!(
+            failure(f.user.request(request).await.unwrap()).code,
+            "PERMISSION_DENIED"
+        );
+    }
+    let denied_target = f.register("after-revocation.txt").await;
+    let denied = f
+        .rejected_action(
+            "capture.export",
+            f.reference_target(&fixed),
+            json!({"captureRef":fixed,"targetRef":denied_target,"format":"text"}),
+        )
+        .await;
+    assert_eq!(denied.code, "PERMISSION_DENIED");
+    assert!(!f.dir.path().join("after-revocation.txt").exists());
+
+    if let Some(evidence) = evidence {
+        let finished = f.action(&f.user, "session.close", session, json!({})).await;
+        assert_eq!(
+            finished.state,
+            OperationState::Succeeded,
+            "{:?}",
+            finished.error
+        );
+        let archive = evidence.join("capture");
+        std::fs::create_dir(&archive).unwrap();
+        let mut archive_digests = std::collections::BTreeMap::new();
+        for item in std::fs::read_dir(directory).unwrap() {
+            let item = item.unwrap();
+            let name = item.file_name().into_string().unwrap();
+            let copy = archive.join(&name);
+            assert!(item.file_type().unwrap().is_file());
+            std::fs::copy(item.path(), &copy).unwrap();
+            archive_digests.insert(
+                name,
+                format!("{:x}", sha2::Sha256::digest(std::fs::read(copy).unwrap())),
+            );
+        }
+        for name in export_digests.keys() {
+            std::fs::copy(f.dir.path().join(name), evidence.join(name)).unwrap();
+        }
+        let receipt = json!({
+            "verification":verification,
+            "inputBytesPerDirection":byte_end,
+            "directions":directions,
+            "replacementsPerDirection":3,
+            "exportSha256":export_digests,
+            "archiveSha256":archive_digests,
+            "sourceRevocationRejectedNewExportAndOldReplay":true,
+            "sourceRevocationRejectedExportHistory":true,
+        });
+        std::fs::write(
+            evidence.join("receipt.json"),
+            serde_json::to_vec_pretty(&receipt).unwrap(),
+        )
+        .unwrap();
+    }
     f.finish().await;
 }
 

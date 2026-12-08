@@ -1173,7 +1173,7 @@ cargo test --locked -p serial-workbench-host --test capture_api_host redaction_p
 
 Windows 本机通过。用合成密钥和号码检查 Unicode、CRLF、字面替换及替换计数。错误表达式定位到规则，诊断正文与结构化错误均省略输入。超预算返回稳定错误。SQLite 主库与 WAL 中均没有样例密钥。预览认证沿用 Host 的请求连接。
 
-写盘专项用真实 Virtual Echo 分三次发送，切开 UTF-8 字符和同一敏感字段。Windows 本机走通开始、停止、固定引用、尾部、回放、CSV 导出和恢复。比对两个方向的原始字节与事件位置，读取所得均为变换后的文字。逐个检查卷、索引与清单，确认样例秘密及原始分块的 Base64 未写入。检查 SQLite 主库和 WAL 的规则样例，确认历史保持规则私密。缺规则的录制请求失败且目标目录未生成。另一个客户端经拒绝、授权读取和撤回再次拒绝，授权绑定原录制目标。
+写盘专项用 Virtual Echo 分四次发送，切开 UTF-8 字符、合成密钥和测试号码。Windows 本机走通开始、停止、固定引用、尾部、回放、CSV 导出和恢复。比对两个方向的原始字节与事件位置，读取所得均为变换后的文字。逐个检查卷、索引与清单，确认样例秘密及原始分块的 Base64 未写入。检查 SQLite 主库和 WAL 的规则样例，确认历史保持规则私密。缺规则的录制请求失败且目标目录未生成。另一个客户端经拒绝、授权读取和撤回再次拒绝，授权绑定原录制目标。
 
 ```sh
 cargo test --locked -p serial-workbench-host --test capture_api_host redacted_recording_ -- --test-threads=1
@@ -1204,6 +1204,17 @@ cargo test --locked -p serial-workbench-host --lib redacted_host_append_preserve
 ```
 
 溢出缺口、慢盘恢复和目标撤权由录制服务专项用例覆盖。真实 Raw 连接的回放用例确认脱敏卷拒绝字节搜索，此后仍可从原位置读取完整脱敏记录。实际桌面、四平台门禁和发行实装需在候选上复验。
+
+#### COM5 脱敏落盘与撤权
+
+在 Windows 选择已获准写入并短接 TX/RX 的端口，使用 115200 8N1、无流控。用例发送合成密钥、号码和坐标，分别切开 UTF-8 字符、密钥及号码。独立 Node 读者按封存卷和索引核对两个方向的三次替换。另行检查 TXT、CSV、JSONL 的变换正文，撤销录制读权后复查旧回放、新导出以及原导出任务的回执。目标证据目录需为绝对路径且尚未存在。
+
+```powershell
+$env:SWB_TEST_CAPTURE_NODE_BIN = (node -p 'process.execPath').Trim()
+$env:SWB_TEST_LOG07_LOOPBACK_PORT = 'COM5'
+$env:SWB_TEST_LOG07_OUTPUT = '<新的证据目录绝对路径>'
+cargo test --locked -p serial-workbench-host --test capture_api_host physical_redaction_keeps_only_transformed_capture_and_export -- --ignored --exact --test-threads=1
+```
 
 ### 独立录制格式
 
