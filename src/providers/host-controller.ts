@@ -181,6 +181,8 @@ export function createHostWorkspace(
   let catalogDirty = false;
   let refreshEnumerating = false;
   let enumerationPending: Promise<void> | undefined;
+  let deviceDirectoryDirty = false;
+  let deviceDirectoryUpdating = false;
   let operationsRefreshing = false;
   let resumeOperationHistory: (() => void) | undefined;
   let operationRefresh:
@@ -717,8 +719,8 @@ export function createHostWorkspace(
               void operationMetadata(payload, event.type === "snapshot").catch(
                 report,
               );
-            else if (scope.scopeId === "host.devices" && event.type === "delta")
-              void refresh().catch(report);
+            else if (scope.scopeId === "host.devices")
+              void refreshChangedDeviceDirectory();
           },
           controller.signal,
         );
@@ -1423,6 +1425,25 @@ export function createHostWorkspace(
       });
     enumerationPending = pending;
     return pending;
+  }
+  async function refreshChangedDeviceDirectory() {
+    deviceDirectoryDirty = true;
+    if (deviceDirectoryUpdating) return;
+    deviceDirectoryUpdating = true;
+    try {
+      while (deviceDirectoryDirty && !lifetime.signal.aborted) {
+        // 已发出的查询可能早于这次投影。当前轮结束后才读取有授权的最新列表。
+        const active = enumerationPending ?? refreshPending;
+        if (active) {
+          await active.catch(() => undefined);
+          continue;
+        }
+        deviceDirectoryDirty = false;
+        await refresh().catch(() => undefined);
+      }
+    } finally {
+      deviceDirectoryUpdating = false;
+    }
   }
   async function invoke(input: HostInvocation, signal?: AbortSignal) {
     const { actionId, target, params, ...options } = input;

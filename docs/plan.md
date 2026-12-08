@@ -36,6 +36,8 @@
 
 `CONN-01` 在 Windows 的真实配对环境核对了两只同型号 CH340。设备库直接展示所选端口的友好名称、厂商和驱动，在线与最近连接共用精简的「设备身份」浮层。Linux、macOS 的实际字段及正式发行继续验收。浏览器初始化期间观察到个别缓存目录返回 `stale=true`，宽窗后续收到当前列表，主动刷新与 USB 拔插按 `CONN-02` 继续核对。 [端口枚举验收](./acceptance.md#端口枚举与友好名conn-01)
 
+`CONN-02` 的客户端接续覆盖首次订阅快照及枚举期间收到的设备变化，待本轮读完再按当前授权补读，避免设备库停在旧目录。真实 USB 连续拔插、平台差异和正式发行按各自条件验收。 [串口热插拔验收](./acceptance.md#串口热插拔conn-02)
+
 ### 已合入待发行验收
 
 LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)

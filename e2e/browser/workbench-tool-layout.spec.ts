@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { DeviceDescriptor } from "@serial-workbench/contracts";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
@@ -73,6 +74,97 @@ for (const { width, language, words } of [
     await panel.screenshot({ path: info.outputPath("device-summary.png") });
   });
 }
+
+test("the open device library follows unplug, recovery and replug in place", async ({
+  page,
+}) => {
+  const first: DeviceDescriptor = {
+    deviceId: "serial-first",
+    hostId: "workbench-gui-host",
+    systemName: "COM4",
+    fingerprint: { transport: "serial", evidence: "unreliable" },
+    capabilities: session().capabilities,
+  };
+  const second = { ...first, deviceId: "serial-second", systemName: "COM5" };
+  await page.setViewportSize({ width: 1240, height: 760 });
+  await seedWorkbenchFixture(page, {
+    device: first,
+    secondDevice: second,
+    watchDeviceDirectory: true,
+  });
+  await page.goto("./#/");
+  const name = en["workbench.tools.devices"];
+  await page.getByRole("button", { name, exact: true }).click();
+  const panel = page.getByRole("dialog", { name, exact: true });
+  const kept = panel.getByRole("button", { name: "COM5", exact: true });
+  const unplugged = panel.getByRole("button", { name: "COM4", exact: true });
+  await kept.click();
+  await expect(kept).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.hostQueries.filter(
+            (action) => action === "device.list",
+          ).length,
+      ),
+    )
+    .toBeGreaterThanOrEqual(2);
+  const before = await panel.boundingBox();
+  const reads = await page.evaluate(
+    () =>
+      window.workbenchFixture.hostQueries.filter(
+        (action) => action === "device.refresh",
+      ).length,
+  );
+
+  expect(
+    await page.evaluate(
+      (devices) =>
+        window.workbenchFixture.publishDeviceDirectory(devices, true),
+      [first, second],
+    ),
+  ).toBe(1);
+  await expect(
+    page.getByText(en["workbench.tools.deviceListStale"]),
+  ).toBeVisible();
+  await expect(unplugged).toBeVisible();
+
+  expect(
+    await page.evaluate(
+      (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+      [second],
+    ),
+  ).toBe(1);
+  await expect(unplugged).toHaveCount(0);
+  await expect(
+    page.getByText(en["workbench.tools.deviceListStale"]),
+  ).toHaveCount(0);
+  await expect(kept).toHaveAttribute("aria-pressed", "true");
+  expect(await panel.boundingBox()).toEqual(before);
+
+  const replugged = { ...first, deviceId: "serial-replugged" };
+  expect(
+    await page.evaluate(
+      (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+      [replugged, second],
+    ),
+  ).toBe(1);
+  await expect(unplugged).toBeVisible();
+  await expect(kept).toHaveAttribute("aria-pressed", "true");
+  expect(await panel.boundingBox()).toEqual(before);
+  const observed = await page.evaluate(() => ({
+    enumerations: window.workbenchFixture.hostQueries.filter(
+      (action) => action === "device.refresh",
+    ).length,
+    invocations: window.workbenchFixture.invocations.map(
+      ({ actionId }) => actionId,
+    ),
+  }));
+  expect(observed.enumerations).toBe(reads);
+  expect(observed.invocations).not.toContain("session.open");
+  expect(observed.invocations).not.toContain("device.open");
+});
 
 for (const viewport of [
   { width: 480, height: 540, columns: 2 },

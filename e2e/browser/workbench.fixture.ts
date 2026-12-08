@@ -95,6 +95,10 @@ type FixtureExtensionReply =
   | { error: HostError };
 
 export type WorkbenchFixture = {
+  publishDeviceDirectory: (
+    devices: DeviceDescriptor[],
+    stale?: boolean,
+  ) => number;
   setExtensionQueryReply: (
     actionId: string,
     reply: FixtureExtensionReply,
@@ -320,6 +324,7 @@ export async function seedWorkbenchFixture(
     connectionDefaults,
     device,
     secondDevice,
+    watchDeviceDirectory = false,
     plugin,
     pendingTakeover,
     lanOwner,
@@ -378,6 +383,7 @@ export async function seedWorkbenchFixture(
     connectionDefaults?: ClientWindowState["connectionDefaults"];
     device?: DeviceDescriptor;
     secondDevice?: DeviceDescriptor;
+    watchDeviceDirectory?: boolean;
     pendingTakeover?: BrowserTakeoverRequest;
     lanOwner?: { hostId: string; address: string };
     nodeThemes?: FixtureNodeThemes;
@@ -620,6 +626,14 @@ export async function seedWorkbenchFixture(
         scopes: [
           settingsScope,
           workspaceScope,
+          ...(watchDeviceDirectory
+            ? [
+                {
+                  scopeId: "host.devices",
+                  target: { hostId, kind: "host", id: hostId },
+                },
+              ]
+            : []),
           ...(pendingTakeover
             ? [
                 {
@@ -1202,7 +1216,50 @@ export async function seedWorkbenchFixture(
     }
     const dropListeners = new Set<number>();
     let experimentRecordingReadable = true;
+    let devicePosition = 0;
+    function deviceCursor(): Cursor {
+      const { hostId, instanceEpoch } = hostAttachment.attachment;
+      return {
+        hostId,
+        instanceEpoch,
+        scopeId: "host.devices",
+        position: String(devicePosition),
+      };
+    }
     const fixture: WorkbenchFixture = {
+      publishDeviceDirectory(devices, stale = false) {
+        const payload = { devices, stale };
+        hostQueryResults["device.list"].value = payload;
+        const previousCursor = deviceCursor();
+        devicePosition++;
+        const cursor = deviceCursor();
+        let delivered = 0;
+        for (const [subscriptionId, entry] of stateChannels) {
+          if (entry.scopeId !== cursor.scopeId) continue;
+          const callback = callbacks.get(entry.callback);
+          if (!callback) continue;
+          callback({
+            index: entry.index++,
+            message: {
+              channel: "state",
+              requestId: entry.requestId,
+              body: {
+                type: "delta",
+                subscriptionId,
+                delta: {
+                  previousCursor,
+                  cursor,
+                  revision: String(devicePosition + 1),
+                  eventType: "devices.changed",
+                  payload,
+                },
+              },
+            },
+          });
+          delivered++;
+        }
+        return delivered;
+      },
       setExperimentRecordingReadable(readable, notify) {
         experimentRecordingReadable = readable;
         if (notify) catalogChanged();
@@ -4778,6 +4835,22 @@ export async function seedWorkbenchFixture(
                 };
               if (query.actionId === "state.snapshot") {
                 const scopeId = query.params.scopeId;
+                if (scopeId === "host.devices") {
+                  const cursor = deviceCursor();
+                  return {
+                    ok: true,
+                    result: {
+                      kind: "snapshot",
+                      value: {
+                        hostId: cursor.hostId,
+                        instanceEpoch: cursor.instanceEpoch,
+                        cursor,
+                        revision: String(devicePosition + 1),
+                        state: hostQueryResults["device.list"].value,
+                      },
+                    },
+                  };
+                }
                 if (
                   scopeId === "host.operations" &&
                   (transferSource || (plugin && !sendHistory && !replayProfile))

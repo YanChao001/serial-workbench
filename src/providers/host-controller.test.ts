@@ -8,6 +8,7 @@ import type {
   SessionSnapshot,
 } from "@serial-workbench/contracts";
 import { createHostConnection, type HostNativePort } from "@/lib/host-client";
+import type { ProjectionEvent } from "@serial-workbench/host-client";
 import { createHostWorkspace } from "./host-controller";
 import fixtures from "../../packages/contracts/src/generated/fixtures.json";
 import catalog from "../../packages/contracts/src/generated/catalog.json";
@@ -476,6 +477,130 @@ it("queues one enumeration behind a cached refresh and merges repeated in-flight
   } finally {
     cached.release();
     enumerated.release();
+    workspace.dispose();
+  }
+});
+
+function watchDeviceDirectory(
+  connection: Awaited<ReturnType<typeof createHostConnection>>,
+  onSubscribe?: () => void,
+) {
+  const scopeId = "host.devices";
+  vi.spyOn(connection, "refreshScopes").mockResolvedValue([
+    { scopeId, target: connection.hostTarget },
+  ]);
+  let listener: ((event: ProjectionEvent) => void) | undefined;
+  vi.spyOn(connection.client, "subscribe").mockImplementation(
+    async (_scope, callback) => {
+      listener = callback;
+      onSubscribe?.();
+      return vi.fn<() => void>();
+    },
+  );
+  const cursor = {
+    hostId: connection.attachment.hostId,
+    instanceEpoch: connection.attachment.instanceEpoch,
+    scopeId,
+    position: "1",
+  };
+  return {
+    snapshot() {
+      if (!listener) throw new Error("Missing device subscription");
+      listener({
+        type: "snapshot",
+        snapshot: {
+          hostId: cursor.hostId,
+          instanceEpoch: cursor.instanceEpoch,
+          cursor,
+          revision: "1",
+          state: {},
+        },
+      });
+    },
+    changed(position: string, previousPosition: string) {
+      if (!listener) throw new Error("Missing device subscription");
+      listener({
+        type: "delta",
+        delta: {
+          cursor: { ...cursor, position },
+          previousCursor: { ...cursor, position: previousPosition },
+          revision: position,
+          eventType: "devices.changed",
+          payload: {},
+        },
+      });
+    },
+  };
+}
+
+it("reconciles a device change between the startup read and the subscription snapshot", async () => {
+  const old = { ...pluginDevice("unplugged"), systemName: "COM4" };
+  const replacement = { ...pluginDevice("plugged"), systemName: "COM5" };
+  let devices = [old];
+  const native = port(() => devices);
+  const connection = await createHostConnection(native);
+  const directory = watchDeviceDirectory(connection, () => {
+    devices = [replacement];
+    directory.snapshot();
+  });
+  const workspace = createHostWorkspace(connection);
+  try {
+    await workspace.refresh();
+    await vi.waitFor(() =>
+      expect(workspace.getSnapshot().state.devices).toEqual([replacement]),
+    );
+    expect(
+      requestedActions(native).filter((id) => id === "device.list"),
+    ).toHaveLength(2);
+    expect(requestedActions(native)).not.toContain("device.refresh");
+  } finally {
+    workspace.dispose();
+  }
+});
+
+it("coalesces hot-plug updates received after an in-flight device scan collected its result", async () => {
+  const initial = { ...pluginDevice("initial"), systemName: "COM4" };
+  const replacement = { ...pluginDevice("replacement"), systemName: "COM5" };
+  let devices = [initial];
+  const native = port(() => devices);
+  const connection = await createHostConnection(native);
+  const directory = watchDeviceDirectory(connection);
+  const scanCollected = deferred();
+  const finishScan = deferred();
+  const query = connection.client.query;
+  vi.spyOn(connection.client, "query").mockImplementation(
+    async (input, signal) => {
+      const result = await query(input, signal);
+      if (input.actionId === "device.refresh") {
+        scanCollected.release();
+        await finishScan.promise;
+      }
+      return result;
+    },
+  );
+  const workspace = createHostWorkspace(connection);
+  try {
+    await workspace.refresh();
+    const enumeration = workspace.refresh({ enumerateDevices: true });
+    await scanCollected.promise;
+    devices = [];
+    directory.changed("2", "1");
+    devices = [replacement];
+    directory.changed("3", "2");
+    finishScan.release();
+    await enumeration;
+    await vi.waitFor(() =>
+      expect(workspace.getSnapshot().state.devices).toEqual([replacement]),
+    );
+    expect(
+      requestedActions(native).filter((id) => id === "device.list"),
+    ).toHaveLength(2);
+    expect(
+      requestedActions(native).filter((id) => id === "device.refresh"),
+    ).toHaveLength(1);
+    expect(requestedActions(native)).not.toContain("action.invoke");
+  } finally {
+    finishScan.release();
     workspace.dispose();
   }
 });
