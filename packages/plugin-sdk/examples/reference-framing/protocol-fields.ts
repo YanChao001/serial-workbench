@@ -746,6 +746,32 @@ function plainIntegerReader(field: Field) {
   };
 }
 
+// 图表在完整校验定义后创建一次采样器，随包编解码器无需加载此路径。
+export function compileIntegerSampler(
+  definition: unknown,
+  byteLength: number,
+  ids: readonly string[],
+) {
+  const { fields } = record(definition, "definition");
+  if (!Array.isArray(fields)) return;
+  const readers = new Map(
+    (fields as unknown[]).map((field, index) => {
+      const parsed = parseField(field, byteLength, index);
+      return [parsed.id, plainIntegerReader(parsed)] as const;
+    }),
+  );
+  if (Array.from(readers.values()).some((read) => !read)) return;
+  const selected = ids.map((id) => readers.get(id));
+  if (selected.some((read) => !read)) return;
+  return (frame: Uint8Array, values: Float64Array) => {
+    if (frame.byteLength !== byteLength)
+      invalid("frame", "Frame length differs from the definition");
+    for (let index = 0; index < selected.length; index++) {
+      values[index] = selected[index]!(frame);
+    }
+  };
+}
+
 export function compileProtocolFields(definition: unknown) {
   const document = record(definition, "definition");
   only(document, ["version", "byteLength", "fields"], "definition");
@@ -777,21 +803,6 @@ export function compileProtocolFields(definition: unknown) {
   }
   return {
     byteLength,
-    // 只有整套帧定义可直接解码时才省略读数对象，其他定义仍做完整校验。
-    compileIntegerSampler(ids: readonly string[]) {
-      const readers = new Map(
-        fields.map((field) => [field.id, plainIntegerReader(field)] as const),
-      );
-      if (Array.from(readers.values()).some((read) => !read)) return;
-      const selected = ids.map((id) => readers.get(id));
-      if (selected.some((read) => !read)) return;
-      return (frame: Uint8Array, values: Float64Array) => {
-        checkFrame(frame);
-        for (let index = 0; index < selected.length; index++) {
-          values[index] = selected[index]!(frame);
-        }
-      };
-    },
     decode(frame: Uint8Array): FieldReading[] {
       checkFrame(frame);
       return fields.map((field) => decodeField(frame, field));

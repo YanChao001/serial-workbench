@@ -1531,6 +1531,12 @@ Windows x64 无头 Chromium 用基线 `5fafacd9` 复现右侧读流撤权时，�
 
 本地软件回归使用 `node --test scripts/reference-framing.test.mjs scripts/product-framing.test.mjs scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs` 对照参考分帧处理器和字段管线。`pnpm test:ui e2e/browser/framing-tool.spec.ts --workers=1` 核对 420 × 460 和 1240 × 760 窗口、绝对字节回查，以及模拟对端返回的匹配写回应答和设备异常。实物用 Modbus 对端核对选址、写回应答与独立读回。独立原生窗口及正式安装后复跑该场景和 T10 的带单位金样。 [验收方案与功能映射](./requirements.md#附件验收方案与功能映射)
 
+Windows x64 无头 Chromium 的基线 `9ae8f480` 收到正确的 FC16 写回应答后，寄存器表及第二行值 `1` 消失。候选 `9c21a49d` 保留该行并标为先前读回值，显示关联的 RX 响应范围 `[12, 20)`。确认前无额外发送。明确确认后，线缆请求为 PDU 地址 102、寄存器字 `5678 1234`。下一次 FC03 独立读取才使该行更新为 `305419896`。写入拒绝及响应超时保留读数与质量，并分别显示异常码和超时。切换至输入寄存器清除旧表、隐藏写入入口。
+
+同一候选在 420 × 460 和 1240 × 760 的真实界面核对字段值、摄氏度单位、校验与标定质量、半开 RX 字节范围、跨块续帧和读者缺口后的重建。清除来源后重新扫描，再从表格回到实际 HEX 选区。Node 用例覆盖带转义分帧、源静默、紧接新帧、字段精度和签名归档。主线的图表整数采样方法曾进入两个随包编解码模块，导致协议字段及串口自动化模块与锁定摘要不一致。候选将其改为图表独立导入，两个模块重新构建后的摘要均与原签名归档匹配，归档和信任描述未修改。
+
+36 项 Node 回归、15 项 Vitest、4 项无头 Chromium 回归、类型检查、生产界面构建及限定 lint 通过。基线与候选日志分别为 `.cache/disp18-register-red.log` 和 `.cache/disp18-field-final.log`，SHA-256 分别为 `f94cff4e26bcada170c3e0bf7b00065a0ef893094a6d7790e9d151a66e0885da` 和 `feaf273ca38349b6ee753d520ef45143f73893723768032f90d2eb25d35f7724`。候选截图保存在 `.cache/disp18-field-final/`。实物对端、原生 WebView 与正式候选仍待验。 [交付 PR #286](https://github.com/YanChao001/serial-workbench/pull/286)
+
 ### 帧模板（IO-14）
 
 从工作台「协议分帧」展开「帧模板」，以线上顺序查看帧头、长度、序号、负载、校验和帧尾。模板可调整无符号字段宽度和端序，给序号和负载命名，选择 HEX 或 UTF-8 负载，以及指定长度和校验覆盖范围。整帧上限为 4,096 字节。可从「模板 JSON」读取或应用版本为字符串 `"1"` 的定义。无效或未来版本应保留当前定义和待修正文本。

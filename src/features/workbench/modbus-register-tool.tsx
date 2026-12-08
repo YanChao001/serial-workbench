@@ -119,7 +119,6 @@ export default function ModbusRegisterTool({
     monitor.current = polling;
     setMode(watch ? "watch" : "single");
     setLast(undefined);
-    if (write) setConfirmed(undefined);
     void action.run(async (signal) => {
       const waiting = polling
         ? AbortSignal.any([polling.signal, signal])
