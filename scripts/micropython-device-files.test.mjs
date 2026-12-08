@@ -124,7 +124,7 @@ function sentProgram(writes) {
 }
 
 test("lists a bounded page from fragmented raw framing with Unicode names", async () => {
-  const name = "测试";
+  const name = "\uFEFF测试";
   const device = peer(
     greeting.slice(0, -1),
     ">",

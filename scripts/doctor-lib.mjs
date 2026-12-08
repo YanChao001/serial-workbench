@@ -73,15 +73,15 @@ export function diagnose(
     "安装 .nvmrc 指定的 Node.js，然后重新打开终端。",
   );
   const packageManager = pkg.packageManager.match(/^pnpm@(\d+\.\d+\.\d+)/)?.[1];
-  const pnpm =
-    env.npm_execpath && /pnpm\.(?:c?js|mjs)$/i.test(env.npm_execpath)
-      ? probe(process.execPath, [env.npm_execpath, "--version"], {
-          env: readOnlyEnv,
-        })
-      : probe("pnpm", ["--version"], {
-          shell: platform === "win32",
-          env: readOnlyEnv,
-        });
+  const pnpmOptions = { cwd: root, env: readOnlyEnv };
+  const pnpmExecutable = env.npm_execpath ?? "";
+  const pnpm = /(?:^|[\\/])pnpm\.(?:c?js|mjs)$/i.test(pnpmExecutable)
+    ? probe(process.execPath, [pnpmExecutable, "--version"], pnpmOptions)
+    : /(?:^|[\\/])pnpm\.exe$/i.test(pnpmExecutable)
+      ? probe(pnpmExecutable, ["--version"], pnpmOptions)
+      : platform === "win32"
+        ? probe("cmd.exe", ["/d", "/c", "pnpm", "--version"], pnpmOptions)
+        : probe("pnpm", ["--version"], pnpmOptions);
   add(
     "pnpm",
     pnpm.ok && pnpm.output.split(/\s+/).includes(packageManager),

@@ -564,6 +564,14 @@ test("waterfall retains skipped and empty rows, and zero fill never enters histo
   assert.equal(filled.histogram.above, 1);
 });
 
+test("spectrum honors the manifest's Unicode unit length limit", () => {
+  const run = handler(spectrumAction);
+  const unit = "𝑉".repeat(32);
+  const params = spectrumRequest(Array(8).fill(0), 8, { unit });
+  assert.equal(run(params).unit, unit);
+  assert.throws(() => run({ ...params, unit: unit + "𝑉" }), /32 characters/);
+});
+
 test("large and constant histogram domains, sparse input, and window budgets are explicit", () => {
   const run = handler(spectrumAction);
   const maximum = Number.MAX_VALUE;

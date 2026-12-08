@@ -124,8 +124,15 @@ export async function waitOwned(owned, signal) {
 }
 
 /** 停止受控子树；从不按产品名或宽泛进程搜索终止用户实例。 */
-export async function stopOwned(owned) {
-  if (!owned) return;
+export function stopOwned(owned) {
+  if (!owned) return Promise.resolve();
+  owned.stopping ??= stopOwnedProcess(owned).finally(() => {
+    owned.stopping = undefined;
+  });
+  return owned.stopping;
+}
+
+async function stopOwnedProcess(owned) {
   if (owned.stopped) {
     if (owned.state.cleanupError) throw owned.state.cleanupError;
     assertLog(owned);

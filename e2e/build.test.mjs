@@ -140,13 +140,17 @@ test("E2E rejects changed source, missing or substituted adjacent components and
   writeFileSync(components[0].path, components[0].name);
   for (const patch of [
     { target: "../outside" },
+    { target: null },
     { components: components.slice(1) },
     { executable: join(output, "../release/desktop.exe") },
+    { executable: join(output, "missing.exe") },
     { components: [components[0], components[0], components[2]] },
   ]) {
     save({ ...receipt, ...patch });
     assert.throws(() => e2eBuild.readE2EBuildReceipt(root), /构建收据失效/);
   }
+  writeFileSync(join(root, "src-tauri/target/e2e/build.json"), "{");
+  assert.throws(() => e2eBuild.readE2EBuildReceipt(root), /构建收据失效/);
 
   const resourceDir = join(root, "resources/runtime");
   mkdirSync(resourceDir, { recursive: true });

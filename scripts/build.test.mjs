@@ -61,6 +61,41 @@ test("native helpers select the desktop manifest and its current package name", 
   ]);
 });
 
+test("build preparation gives the pinned runtime Cargo's environment target unless explicitly overridden", () => {
+  const root = resolve(import.meta.dirname, "..");
+  const host = "aarch64-apple-darwin";
+  const envTarget = "x86_64-apple-darwin";
+  const run = (command) => {
+    if (command === "rustc") return `host: ${host}\n`;
+    assert.equal(command, "cargo");
+    const name = "serial-workbench";
+    return JSON.stringify({
+      packages: [
+        {
+          name,
+          manifest_path: join(root, "src-tauri", "Cargo.toml"),
+          targets: [{ name, kind: ["bin"] }],
+        },
+      ],
+    });
+  };
+
+  const configured = buildTools.prepareBuild(root, [], {
+    env: { CARGO_BUILD_TARGET: envTarget },
+    run,
+  });
+  assert.equal(configured.target, envTarget);
+  assert.equal(configured.explicitTarget, undefined);
+  assert.equal(configured.config.app.windows[0].titleBarStyle, "Overlay");
+
+  const overridden = buildTools.prepareBuild(root, ["--target", host], {
+    env: { CARGO_BUILD_TARGET: envTarget },
+    run,
+  });
+  assert.equal(overridden.target, host);
+  assert.equal(overridden.explicitTarget, host);
+});
+
 test("release builds default to size and accept both explicit optimization forms", () => {
   const common = ["--features", "one", "two", "--ci"];
   const defaults = parseBuildArgs(common);

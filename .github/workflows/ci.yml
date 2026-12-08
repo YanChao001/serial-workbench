@@ -1300,6 +1300,11 @@ jobs:
         run: |
           echo "The file transfer milestone requires desktop_e2e=true."
           exit 1
+      - name: 确认 WSS 里程碑包含原生桌面
+        if: ${{ !inputs.native_preflight && inputs.device_tls_e2e && !inputs.desktop_e2e }}
+        run: |
+          echo "The device WSS milestone requires desktop_e2e=true."
+          exit 1
       - name: 确认图表导出里程碑包含原生桌面
         if: ${{ !inputs.native_preflight && inputs.desktop_chart && !inputs.desktop_e2e }}
         run: |
@@ -1337,6 +1342,7 @@ jobs:
           SEND_PREPROCESS_E2E: ${{ inputs.send_preprocess_e2e }}
           FILE_TRANSFER_E2E: ${{ inputs.file_transfer_e2e }}
           DEVICE_FILES_E2E: ${{ inputs.device_files_e2e }}
+          DEVICE_TLS_E2E: ${{ inputs.device_tls_e2e }}
         run: |
           echo "Checked commit: $CHECKED_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Desktop E2E requested: $DESKTOP_E2E" >> "$GITHUB_STEP_SUMMARY"
@@ -1345,5 +1351,6 @@ jobs:
           echo "Send preprocessing Host and desktop checks requested: $SEND_PREPROCESS_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "File transfer Host and desktop checks requested: $FILE_TRANSFER_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Device files Host, paired browser and desktop checks requested: $DEVICE_FILES_E2E" >> "$GITHUB_STEP_SUMMARY"
+          echo "Device WSS Host and desktop checks requested: $DEVICE_TLS_E2E" >> "$GITHUB_STEP_SUMMARY"
           echo "Targets: Windows x64 / Ubuntu 22.04 x64 / macOS 15 arm64 + x64 (deployment target 14.0)." >> "$GITHUB_STEP_SUMMARY"
           echo "Evidence: checks and unsigned no-bundle builds. Hardware, macOS 14 runtime, installers, signing and 72h soak require their own acceptance." >> "$GITHUB_STEP_SUMMARY"

@@ -185,7 +185,7 @@ export function spectrum(input: unknown, signal: AbortSignal) {
     throw new Error("The declared grid exceeds u64");
   const clockId = seriesIdentifier(source.clockId, "clockId");
   const unit = source.unit;
-  if (unit !== undefined && (typeof unit !== "string" || unit.length > 32))
+  if (unit !== undefined && (typeof unit !== "string" || [...unit].length > 32))
     throw new Error("unit must be a string of at most 32 characters");
   const window = readOptions(source);
   const windowCount = Math.max(

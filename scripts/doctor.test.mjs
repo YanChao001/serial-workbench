@@ -25,8 +25,9 @@ function options(overrides = {}) {
           })
         : '[toolchain]\nchannel = "1.99.1"';
     },
-    probe(command) {
-      if (/pnpm/.test(command)) return { ok: true, output: "12.14.0" };
+    probe(command, args) {
+      if (/pnpm/.test(command) || args.includes("pnpm"))
+        return { ok: true, output: "12.14.0" };
       if (/rustc/.test(command))
         return { ok: true, output: "rustc 1.99.1 (hash date)" };
       if (/cargo/.test(command))
@@ -61,6 +62,31 @@ test("Windows readiness requires actual compiler, SDK and runtime probes", () =>
     assert.equal(item.status, "error");
     assert.ok(item.remedy);
   }
+});
+
+test("Windows probes the pnpm selected by the parent process directly", () => {
+  const root = "project";
+  const executable = "C:/Local Store/pnpm/12.14.0/pnpm.exe";
+  const fallback = options();
+  const report = diagnose(
+    root,
+    options({
+      env: { npm_execpath: executable },
+      probe(command, args, opts) {
+        if (command === "cmd.exe") return { ok: true, output: "12.13.0" };
+        if (command === executable) {
+          assert.deepEqual(args, ["--version"]);
+          assert.equal(opts.cwd, root);
+          assert.equal(
+            opts.env.npm_config_manage_package_manager_versions,
+            "false",
+          );
+        }
+        return fallback.probe(command, args);
+      },
+    }),
+  );
+  assert.equal(report.checks.find((item) => item.name === "pnpm").status, "ok");
 });
 
 test("headless Linux is a warning while missing libraries remain errors", () => {

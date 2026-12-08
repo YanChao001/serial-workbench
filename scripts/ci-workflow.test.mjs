@@ -288,6 +288,10 @@ test("both native matrices cover all four targets without scope or tree reuse", 
 
 test("the selected WSS milestone uses all desktop targets and isolates native file selection", () => {
   assert.match(
+    job("quality-gate"),
+    /确认 WSS 里程碑包含原生桌面\n {8}if: \$\{\{ !inputs\.native_preflight && inputs\.device_tls_e2e && !inputs\.desktop_e2e \}\}/,
+  );
+  assert.match(
     job("desktop-e2e"),
     /device_tls: \$\{\{ inputs\.device_tls_e2e \}\}/,
   );
