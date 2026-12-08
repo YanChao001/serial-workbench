@@ -59,6 +59,8 @@ LOG-02 的纯文本格式沿用 `capture.export` 的已校验源与原子发布�
 
 SQLite 等签名插件格式使用独立的[录制格式导出契约](./node-extension-v0.md#录制格式导出)。
 
+已成功保存的文本导出文件由所选目的地授权管理。读取长期保存的 `capture.export` 操作回执仍检查当前录制来源和目标的读取授权。回放页、未发布的导出以及既有操作回执在读权撤销后重新校验。
+
 回放回复中的 `records` 使用 `inline` 或 `reference` 项。普通记录在 `inline.record` 中原样提供；无法放入当前有界回复的记录返回 `reference`，包含 `recordRef`、`recordOrdinal`、`jsonBytes` 与公开记录 JSON 的 `jsonSha256`。含录制时钟的卷按对应 `CaptureRecord` 生成引用正文，卷内计时字段由 reader 消费。引用类型为 `capture_record`，固定 revision 为 1，并继承原源的读取授权，不自动增加 grant。
 
 统一 `file.read` 按 offset 分块读取引用，每次最多返回 64 KiB 解码后的字节，正文经 raw 连接发送。客户端按 offset 拼接后核对原 JSON 长度与 SHA-256，再解析为同一个 `CaptureRecord`；源 host/session/epoch、时钟、序号和最终 TX 区间保持不变。容器的 1 MiB 记录上限不会扩大 IPC 的 1 MiB 帧上限，也不会通过截断记录满足帧限制。每次分块读取都重新检查当前原源授权。

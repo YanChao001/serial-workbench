@@ -1173,7 +1173,7 @@ cargo test --locked -p serial-workbench-host --test capture_api_host redaction_p
 
 Windows 本机通过。用合成密钥和号码检查 Unicode、CRLF、字面替换及替换计数。错误表达式定位到规则，诊断正文与结构化错误均省略输入。超预算返回稳定错误。SQLite 主库与 WAL 中均没有样例密钥。预览认证沿用 Host 的请求连接。
 
-写盘专项用真实 Virtual Echo 分三次发送，切开 UTF-8 字符和同一敏感字段。Windows 本机走通开始、停止、固定引用、尾部、回放、CSV 导出和恢复。比对两个方向的原始字节与事件位置，读取所得均为变换后的文字。逐个检查卷、索引与清单，确认样例秘密及原始分块的 Base64 未写入。检查 SQLite 主库和 WAL 的规则样例，确认历史保持规则私密。缺规则的录制请求失败且目标目录未生成。另一个客户端经拒绝、授权读取和撤回再次拒绝，授权绑定原录制目标。
+写盘专项用 Virtual Echo 分四次发送，切开 UTF-8 字符、合成密钥和测试号码。Windows 本机走通开始、停止、固定引用、尾部、回放、CSV 导出和恢复。比对两个方向的原始字节与事件位置，读取所得均为变换后的文字。逐个检查卷、索引与清单，确认样例秘密及原始分块的 Base64 未写入。检查 SQLite 主库和 WAL 的规则样例，确认历史保持规则私密。缺规则的录制请求失败且目标目录未生成。另一个客户端经拒绝、授权读取和撤回再次拒绝，授权绑定原录制目标。
 
 ```sh
 cargo test --locked -p serial-workbench-host --test capture_api_host redacted_recording_ -- --test-threads=1
@@ -1204,6 +1204,21 @@ cargo test --locked -p serial-workbench-host --lib redacted_host_append_preserve
 ```
 
 溢出缺口、慢盘恢复和目标撤权由录制服务专项用例覆盖。真实 Raw 连接的回放用例确认脱敏卷拒绝字节搜索，此后仍可从原位置读取完整脱敏记录。实际桌面、四平台门禁和发行实装需在候选上复验。
+
+#### COM5 脱敏落盘与撤权
+
+在 Windows 选择已获准写入并短接 TX/RX 的端口，使用 115200 8N1、无流控。用例发送合成密钥、号码和坐标，分别切开 UTF-8 字符、密钥及号码。独立 Node 读者按封存卷和索引核对两个方向的三次替换。另行检查 TXT、CSV、JSONL 的变换正文，撤销录制读权后复查旧回放、新导出以及原导出任务的回执。目标证据目录需为绝对路径且尚未存在。
+
+```powershell
+$env:SWB_TEST_CAPTURE_NODE_BIN = (node -p 'process.execPath').Trim()
+$env:SWB_TEST_LOG07_LOOPBACK_PORT = 'COM5'
+$env:SWB_TEST_LOG07_OUTPUT = '<新的证据目录绝对路径>'
+cargo test --locked -p serial-workbench-host --test capture_api_host physical_redaction_keeps_only_transformed_capture_and_export -- --ignored --exact --test-threads=1
+```
+
+Windows x64 候选 `a84bd24c4f36cd13fedb4b22b5a6cc4f1a2310d5` 通过 Host 录制单测和 API 共 60 项，另有 15 项按默认配置跳过。独立读回与 COM5 场景分别显式运行通过。Raw 和状态订阅的撤权回归 2 项、独立读者测试 19 项、前端单测 34 项及无头 Chromium 4 项均通过。Host API 日志 SHA-256 为 `ad05e27e1d7f2f2d75190bc4c61f31695eff90d81e14b1219a3754570cce563e`，撤权事件日志为 `1f246e4028819f38db6fc02921f9d6bab807487dda830f6490ea1256948b660c`。 [交付 PR #293](https://github.com/YanChao001/serial-workbench/pull/293)
+
+同一候选通过 COM5 实机短接回环。发送尝试和实际接收各覆盖 64 字节，各得到一条替换了三处的文字。Node 独立读盘核对原字节范围、分块跨越的记录位置、索引及摘要。三种导出无合成原文及原块 Base64。撤权后旧回放、新导出、原导出任务回执拒绝访问。Host 与独立读回收据 SHA-256 分别为 `dd71007ff0b4b2531ce861abe00676b961b0c5ccfc3dbb6d26dd2103c255e212`、`0eefe12de1ab98db5ede62fbea4a4bcbe27e75160937b8d62aae57e203db4839`，证据位于 `.cache/log07-candidate-com5-20261208-114759/`。适用平台的原生窗口及正式发行继续验收。
 
 ### 独立录制格式
 
