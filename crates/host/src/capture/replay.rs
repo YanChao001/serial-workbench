@@ -501,18 +501,13 @@ impl ReplayArchive {
         position: usize,
     ) -> HostResult<(CaptureRecord, Option<u64>, Vec<u8>)> {
         let location = self.index.records.get(position).ok_or_else(changed)?;
-        let (record, observed, json) = read_record_bytes(&self.path, location, self.format)?;
-        self.ensure_record_digest(position, observed, &json)?;
-        Ok((record, observed, json))
+        let decoded = read_record_bytes(&self.path, location, self.format)?;
+        self.ensure_record_digest(position, &decoded.frame.digest)?;
+        Ok((decoded.record, decoded.frame.observed, decoded.frame.json))
     }
 
-    fn ensure_record_digest(
-        &self,
-        position: usize,
-        observed: Option<u64>,
-        json: &[u8],
-    ) -> HostResult<()> {
-        if self.record_digests.get(position) != Some(&record_digest(observed, json)) {
+    fn ensure_record_digest(&self, position: usize, digest: &[u8; 32]) -> HostResult<()> {
+        if self.record_digests.get(position) != Some(digest) {
             return Err(changed());
         }
         Ok(())
