@@ -10,7 +10,7 @@ use std::{
         Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::Instant,
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -547,15 +547,25 @@ impl RequestHandler for ReplayCheckTiming {
             }
             _ => return RequestHandler::handle(&self.0, context, request),
         };
+        let wall_ms = || {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("Expected a system clock after the Unix epoch")
+                .as_millis() as u64
+        };
+        let started_at = wall_ms();
         let started = Instant::now();
         let reply = RequestHandler::handle(&self.0, context, request);
         Box::pin(async move {
             let result = reply.await;
+            let handler_us = started.elapsed().as_micros() as u64;
             eprintln!(
                 "Replay Host: {}",
                 json!({
                     "requestId": request_id,
-                    "handlerUs": started.elapsed().as_micros() as u64,
+                    "handlerUs": handler_us,
+                    "startedAtUnixMs": started_at,
+                    "finishedAtUnixMs": wall_ms(),
                 }),
             );
             result

@@ -162,11 +162,14 @@ try {
         ) {
           const request = query.actionId === "action.check" ? "check" : "read";
           socketChannel = channel;
-          replayRequests.set(requestId, { request, began: performance.now() });
+          const began = performance.now();
+          const sentAtUnixMs =
+            traceReplay && request === "check" ? Date.now() : undefined;
+          replayRequests.set(requestId, { request, began, sentAtUnixMs });
           noteReplayWire({
             request,
             channel,
-            ...(traceReplay ? { requestId } : {}),
+            ...(traceReplay ? { requestId, sentAtUnixMs } : {}),
             archive: query.params.archive?.kind,
             record: query.params.archive?.record,
           });
@@ -194,10 +197,17 @@ try {
         const request = replayRequests.get(requestId);
         if (request) {
           replayRequests.delete(requestId);
+          const elapsed = Math.round(performance.now() - request.began);
           noteReplayWire({
             reply: request.request,
             ...(traceReplay ? { requestId } : {}),
-            elapsed: Math.round(performance.now() - request.began),
+            ...(request.sentAtUnixMs !== undefined
+              ? {
+                  sentAtUnixMs: request.sentAtUnixMs,
+                  receivedAtUnixMs: Date.now(),
+                }
+              : {}),
+            elapsed,
             allowed: body.reply?.result?.value?.allowed,
             error: body.reply?.error?.code,
           });
