@@ -2276,7 +2276,9 @@ export async function seedWorkbenchFixture(
                 args.role === "protocolTarget" ||
                 args.role === "protocolReadbackTarget";
               if (
-                (args.role === "captureTarget" || protocolTarget) &&
+                (args.role === "captureTarget" ||
+                  args.role === "captureExistingTarget" ||
+                  protocolTarget) &&
                 captureTarget
               ) {
                 if (protocolTarget && fixture.holdNextProtocolTarget) {

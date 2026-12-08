@@ -753,6 +753,18 @@ test("capture limits send exact MiB bytes and replacement fingerprint remains re
   await expect(options).toHaveAttribute("data-slot", "select-content");
   await options.getByRole("option", { name: "Replace", exact: true }).click();
   await expect(writeMode).toHaveText("Replace");
+  await start
+    .getByRole("button", { name: "Select capture destination", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.filePickerCalls.at(-1)),
+    )
+    .toEqual({
+      role: "captureExistingTarget",
+      generation: "1",
+      captureNameHint: null,
+    });
   const fingerprint = start.getByRole("textbox", {
     name: "Expected SHA-256 fingerprint",
     exact: true,

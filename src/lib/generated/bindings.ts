@@ -2688,6 +2688,7 @@ export type FileResourceRole =
   | "certificateSource"
   | "media"
   | "captureTarget"
+  | "captureExistingTarget"
   | "protocolTarget"
   | "protocolReadbackTarget"
   | "protocolDirectory"

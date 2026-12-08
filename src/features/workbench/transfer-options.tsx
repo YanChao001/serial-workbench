@@ -483,25 +483,8 @@ function TransferOptionsForm({
             />
           )}
           <div className="workbench-form-fields">
-            <div
-              className={
-                isBrowser ? "grid min-w-0 gap-1.5" : "workbench-form-row"
-              }
-            >
-              {isBrowser ? (
-                <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-sm">
-                  <span>{labels.source}</span>
-                  <span
-                    className="text-muted-foreground tabular-nums"
-                    title={sourceLength}
-                  >
-                    {labels.fileSize}{" "}
-                    {sourceLength ? formatByteSize(sourceLength) : "—"}
-                  </span>
-                </div>
-              ) : (
-                <span>{labels.source}</span>
-              )}
+            <div className="workbench-form-row">
+              <span>{labels.source}</span>
               <div
                 className={
                   dragging
@@ -531,7 +514,6 @@ function TransferOptionsForm({
                 )}
                 <WorkbenchIconButton
                   label={labels.selectSource}
-                  variant="outline"
                   disabled={
                     isBrowser
                       ? !canPickBrowser
@@ -564,14 +546,12 @@ function TransferOptionsForm({
                 </WorkbenchIconButton>
               </div>
             </div>
-            {!isBrowser && (
-              <div className="workbench-form-row">
-                <span>{labels.fileSize}</span>
-                <output title={sourceLength}>
-                  {sourceLength ? formatByteSize(sourceLength) : "—"}
-                </output>
-              </div>
-            )}
+            <div className="workbench-form-row">
+              <span>{labels.fileSize}</span>
+              <output title={sourceLength} className="tabular-nums">
+                {sourceLength ? formatByteSize(sourceLength) : "—"}
+              </output>
+            </div>
           </div>
           {isBrowser ? (
             <>

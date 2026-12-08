@@ -16,6 +16,7 @@ pub enum FileResourceRole {
     CertificateSource,
     Media,
     CaptureTarget,
+    CaptureExistingTarget,
     ProtocolTarget,
     ProtocolReadbackTarget,
     ProtocolDirectory,
@@ -32,6 +33,7 @@ impl FileResourceRole {
     fn purpose(&self) -> FilePurpose {
         match self {
             Self::CaptureTarget
+            | Self::CaptureExistingTarget
             | Self::ProtocolTarget
             | Self::ProtocolReadbackTarget
             | Self::ExportCsvTarget
@@ -664,7 +666,8 @@ pub async fn choose_file_resource(
                         .add_filter("Command library archive", &["jsonl"])
                         .set_file_name("command-library.swb-commands.jsonl")
                         .blocking_save_file(),
-                    FileResourceRole::CaptureSource
+                    FileResourceRole::CaptureExistingTarget
+                    | FileResourceRole::CaptureSource
                     | FileResourceRole::CapturePeerSource
                     | FileResourceRole::ProtocolDirectory => dialog.blocking_pick_folder(),
                 };
@@ -1196,10 +1199,20 @@ mod tests {
         let mut selected_permissions = Vec::new();
         let mut unpublished_readback = None;
         let mut first = None;
+        let existing_capture = directory.path().join("existing.swb");
+        serial_workbench_host::capture::writer::CaptureWriter::create(
+            &existing_capture,
+            vec![],
+            serial_workbench_host::capture::writer::CaptureLimits::default(),
+        )
+        .unwrap()
+        .finish()
+        .unwrap();
         for role in [
             FileResourceRole::Source,
             FileResourceRole::Media,
             FileResourceRole::CaptureTarget,
+            FileResourceRole::CaptureExistingTarget,
             FileResourceRole::ProtocolTarget,
             FileResourceRole::ProtocolReadbackTarget,
             FileResourceRole::ExportCsvTarget,
@@ -1211,6 +1224,7 @@ mod tests {
             let readback = matches!(role, FileResourceRole::ProtocolReadbackTarget);
             let chosen_path = match &role {
                 FileResourceRole::CaptureTarget => directory.path().join("capture.swb"),
+                FileResourceRole::CaptureExistingTarget => existing_capture.clone(),
                 FileResourceRole::ProtocolTarget => directory.path().join("protocol.bin"),
                 FileResourceRole::ProtocolReadbackTarget => directory.path().join("readback.bin"),
                 FileResourceRole::ExportCsvTarget => directory.path().join("capture.csv"),
@@ -1305,6 +1319,7 @@ mod tests {
             vec![
                 (true, false),
                 (true, false),
+                (false, true),
                 (false, true),
                 (false, true),
                 (true, true),
