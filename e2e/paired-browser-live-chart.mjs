@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { cpus, release } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { gunzipSync } from "node:zlib";
 import { chromium, expect } from "@playwright/test";
 import { processMemory } from "./paired-browser-process-memory.mjs";
 
@@ -18,6 +19,58 @@ const viewport = { width: 1240, height: 760 };
 const fields = ["voltage", "current", "temperature", "position"];
 const freezeTerminal = process.env.SWB_LIVE_CHART_FREEZE_TERMINAL === "1";
 const verifySourceLink = process.env.SWB_LIVE_CHART_VERIFY_SOURCE === "1";
+
+function summarizeRenderingTrace(compressedTrace) {
+  const { traceEvents } = JSON.parse(gunzipSync(compressedTrace));
+  const start = traceEvents.find(
+    (event) => event.name === "swb-live-chart-sampling-start",
+  );
+  assert.ok(start, "Expected a sampling start mark in the rendering trace");
+  const sameThread = (event) =>
+    event.pid === start.pid && event.tid === start.tid;
+  const end = traceEvents.find(
+    (event) =>
+      event.name === "swb-live-chart-sampling-end" && sameThread(event),
+  );
+  assert.ok(end && end.ts > start.ts, "Expected a matching sampling end mark");
+  const rendering = traceEvents.filter(
+    (event) =>
+      event.ph === "X" &&
+      event.ts >= start.ts &&
+      event.ts + event.dur <= end.ts &&
+      sameThread(event),
+  );
+  const shaping = rendering.filter(
+    (event) => event.name === "InlineNode::ShapeTextIncludingFirstLine",
+  );
+  const layouts = rendering.filter((event) => event.name === "Layout");
+  assert.ok(
+    layouts.length && shaping.length,
+    "Expected layout and shaping samples",
+  );
+  const durationMs = (events) =>
+    events.reduce((total, event) => total + event.dur, 0) / 1_000;
+  return {
+    layoutCount: layouts.length,
+    layoutMs: durationMs(layouts),
+    textShapingCount: shaping.length,
+    textShapingMs: durationMs(shaping),
+    longLayouts: layouts
+      .filter((layout) => layout.dur >= 1_000_000 / 60)
+      .sort((a, b) => a.ts - b.ts)
+      .map((layout) => ({
+        startMs: (layout.ts - start.ts) / 1_000,
+        durationMs: layout.dur / 1_000,
+        textShapingMs: durationMs(
+          shaping.filter(
+            (event) =>
+              event.ts >= layout.ts &&
+              event.ts + event.dur <= layout.ts + layout.dur,
+          ),
+        ),
+      })),
+  };
+}
 
 async function receive(kind) {
   const next = await messages.next();
@@ -303,7 +356,7 @@ try {
   if (traceRendering) {
     await cdp.send("Tracing.start", {
       traceConfig: {
-        includedCategories: ["devtools.timeline", "blink.user_timing"],
+        includedCategories: ["devtools.timeline", "blink.user_timing", "blink"],
       },
       transferMode: "ReturnAsStream",
       streamCompression: "gzip",
@@ -400,6 +453,7 @@ try {
     Object.defineProperty(window, "readLiveFieldChartTiming", {
       configurable: true,
       value: () => {
+        if (traceRendering) performance.mark("swb-live-chart-sampling-end");
         cancelAnimationFrame(handle);
         counts.disconnect();
         paths.disconnect();
@@ -492,13 +546,11 @@ try {
     } finally {
       await cdp.send("IO.close", { handle: stream });
     }
-    await writeFile(
-      join(output, "render-trace.json.gz"),
-      Buffer.concat(chunks),
-      {
-        flag: "wx",
-      },
-    );
+    const compressedTrace = Buffer.concat(chunks);
+    await writeFile(join(output, "render-trace.json.gz"), compressedTrace, {
+      flag: "wx",
+    });
+    timing.renderingTrace = summarizeRenderingTrace(compressedTrace);
   }
   await chart.getByRole("button", { name: "Pause chart follow" }).click();
   const { text: initialText, ...initialSource } = initialOrigin;
