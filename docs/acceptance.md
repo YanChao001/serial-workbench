@@ -1966,7 +1966,7 @@ Windows x64 在同一份 8 卷预生成归档上，以实际 Host 和 Chromium 1
 
 证据目录为 `.cache/million-scroll-frame-full-20261208-183142/native-rate/`。`acceptance-summary.json` 的 SHA-256 为 `fa232070a5fb2a42c59deee567c1bad124aa983d6143445524fa08986b85ccfd`，帧采样原始收据 `browser-receipt.json` 的 SHA-256 为 `00d852ff5667e568bb8dad26f68f447b36944197e256eca89b102f07de5b5d84`。
 
-4,096 条归档在 4 倍 CPU 降速下复现中段定位后回放内容清空。一次同轮记录到 Host 控制输出因 `EPOCH_MISMATCH` 关闭，另一次有相同的界面症状和浏览器失败，但没有出现该日志。保留断连和回放权限状态的诊断，降速结果暂未验收。复测日志见 `.cache/million-scroll-frame-diagnostic-20261208-183343/run.log`，SHA-256 为 `f8b9ea9c58e2d13c456c381204be3b42ae58aaf70f2998434cd6de0c98bc1eb0`。
+4,096 条归档在 4 倍 CPU 降速下复现中段定位后回放内容清空。一次同轮记录到 Host 控制输出因 `EPOCH_MISMATCH` 关闭，另一次有相同的界面症状和浏览器失败，但没有出现该日志。保留断连和回放权限状态的诊断，降速结果暂未验收。复测日志见 `.cache/million-scroll-frame-diagnostic-20261208-183343/run.log`，SHA-256 为 `f8b9ea9c58e2d13c456c381204be3b42ae58aaf70f2998434cd6de0c98bc1eb0`。 [PR #307](https://github.com/YanChao001/serial-workbench/pull/307)
 
 ### 发送历史（IO-06）
 
