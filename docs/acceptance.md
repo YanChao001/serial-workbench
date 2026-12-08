@@ -670,6 +670,8 @@ Linux 外部驱动发现的定向检查为 `cargo test --locked -p serial-workbe
 
 2026-12-09，候选 `45a01774` 在 GitHub 托管的 Ubuntu 22.04 x64 和 `6.8.0-1073-azure` 内核上通过实际驱动专项。`/dev/tnt0`、`/dev/tnt1` 的设备号分别为 `237:0` 和 `237:1`。将首端设为 `000` 后，普通用户得到 `ACCESS_DENIED`。以 `root:runner` 和 `0660` 打开后，通过默认 `9600 8N1` 配置读回、双向字节、三组控制线状态与两端关闭后重开。模块卸载后，系统节点和原串口目录均未列出这对端口。`tty0tty-native.log` 的 SHA-256 为 `e9a600b66a6ad76d765af3778a95851aaa65f4d30f3b2790287db1597ce35f6b`。Windows com0com、真实桌面操作与发行继续按原范围验收。 [实际 Linux 运行](https://github.com/YanChao001/serial-workbench/actions/runs/48174636719/job/147861449490) · [交付 PR #331](https://github.com/YanChao001/serial-workbench/pull/331)
 
+`windows-com0com` 预检在一次性 Windows VM 核验上游 x64 安装包后，按系统当前策略请求两个标准 COM 端口。通过条件包括两个端口的 PnP 状态正常、真实串口目录可发现、配置读回一致、占用时第二个打开请求被拒绝、独立进程双向收发字节、关闭后两端可重开，以及移除后两端从目录消失。日志记录安装退出码与实际设备状态。 [预检入口](./testing.md#rust-与生成) · [上游发行包](https://sourceforge.net/projects/com0com/files/com0com/3.0.0.0/)
+
 ### 通知与托盘（UX-07）
 
 在桌面偏好启用关闭窗口后继续运行。打开一个接收会话，在「规则触发」用示例关键字或设置自己的 UTF-8 行匹配规则，选择通知动作并开启本次武装的托盘提醒。用独立对端或 Virtual Echo 建立对齐的 RX 行，先送入不匹配行，再从窗口关闭按钮隐藏到托盘并送入匹配行。核对规则的 Host 结果和原位置，确认通知内容是规则提示文字，系统显示一次通知并播放平台允许的铃声。从托盘恢复后核对原规则结果。重复前台命中、关闭提醒、任务取消、超时、重载、另一窗口观察同一规则和托盘不可用的场景，核对预期投递次数与操作状态。

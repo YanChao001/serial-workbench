@@ -85,6 +85,8 @@ cargo fmt --all -- --check
 
 Linux 实际 tty0tty 驱动用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-tty0tty`。在一次性 GitHub 托管 Linux VM 从固定上游提交编译并临时加载模块，用普通用户验证端点和权限，保存 `tty0tty-native.log`。 [虚拟串口对](./acceptance.md#虚拟串口对conn-11)
 
+Windows 实际 com0com 驱动用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-pc-windows-msvc` 和 `runtime_preflight_suite=windows-com0com`。专项在一次性 GitHub 托管 Windows VM 核验上游压缩包摘要和安装程序签名，按当前系统策略安装、配对及卸载。`com0com-native.log` 记录 Windows 和 PnP 状态，驱动可用时补录实际收发检查。 [虚拟串口对](./acceptance.md#虚拟串口对conn-11)
+
 Windows 连接耗时可在空闲实机端口上复测。先生成桌面 `dist/`，将 `SWB_CONNECT_SAMPLE_PORT` 设为端口名，再执行下列命令。测试在独立 Host 配置上打开并关闭端口三次，不发送字节。默认使用 9600 8N1，可用 `SWB_CONNECT_SAMPLE_CONFIGURATION` 提供 Core `SerialConfiguration` JSON。观察 `serial-connect` 回执中的授权、打开、查询和总耗时。
 
 ```sh
