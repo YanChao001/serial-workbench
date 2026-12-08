@@ -194,7 +194,12 @@
 }
 
 .desktop-toolbar-details {
-  inline-size: min(24rem, calc(100vw - 2rem));
+  inline-size: max-content;
+  max-inline-size: min(
+    24rem,
+    calc(100vw - 1rem),
+    var(--radix-popover-content-available-width, 100vw)
+  );
   max-block-size: min(24rem, var(--radix-popover-content-available-height));
   overflow: auto;
   overflow-wrap: anywhere;

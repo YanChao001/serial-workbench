@@ -575,10 +575,17 @@ for (const sample of [
     await picker.press("ArrowDown");
     const directory = page.getByRole("listbox");
     await expect(directory).toBeVisible();
-    await expect
-      .poll(async () => (await directory.boundingBox())!.width)
-      .toBeCloseTo(pickerBounds.width, 0);
-    expect((await directory.boundingBox())!.x).toBeCloseTo(pickerBounds.x, 0);
+    const rootFontSize = await page
+      .locator("html")
+      .evaluate((element) =>
+        Number.parseFloat(getComputedStyle(element).fontSize),
+      );
+    const directoryBounds = (await directory.boundingBox())!;
+    expect(directoryBounds.width).toBeCloseTo(
+      Math.min(pickerBounds.width, 14 * rootFontSize),
+      0,
+    );
+    expect(Math.abs(directoryBounds.x - pickerBounds.x)).toBeLessThanOrEqual(1);
     if (sample.width === 880)
       await page.screenshot({
         path: info.outputPath("workspace-directory.png"),
@@ -775,12 +782,15 @@ for (const sample of [
       exact: true,
     });
     await expect(icon).toContainText("★");
-    const iconWidth = (await icon.boundingBox())!.width;
     await icon.click();
     const iconPicker = page.locator(".workbench-workspace-icon-picker");
-    await expect
-      .poll(async () => (await iconPicker.boundingBox())!.width)
-      .toBeCloseTo(iconWidth, 0);
+    await expect(iconPicker).toBeInViewport();
+    const iconBounds = (await iconPicker.boundingBox())!;
+    expect(iconBounds.width).toBeCloseTo(16 * rootFontSize, 0);
+    expect(iconBounds.x).toBeGreaterThanOrEqual(7.5);
+    expect(iconBounds.x + iconBounds.width).toBeLessThanOrEqual(
+      sample.width - 7.5,
+    );
     const custom = page.getByRole("textbox", {
       name: t("workbench.tools.customIcon"),
       exact: true,

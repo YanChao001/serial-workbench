@@ -208,7 +208,7 @@ test("exports a selected command and previews a configuration package before app
   await expect(
     page.getByText("Read holding registers", { exact: true }).last(),
   ).toBeVisible();
-  await expect(page.getByText("Export from Existing bench")).toBeVisible();
+  await expect(page.getByText("Export from Existing bench")).toBeInViewport();
   const savedFile = page.getByRole("button", {
     name: "Save configuration package",
   });
@@ -266,8 +266,8 @@ test("exports a selected command and previews a configuration package before app
     workspace.getByRole("button", { name: "Preview import" }),
   ).toBeVisible();
   await expect(
-    workspace.getByText("workspace.swb-config.json", { exact: true }),
-  ).toBeVisible();
+    workspace.getByRole("textbox", { name: "Configuration file" }),
+  ).toHaveValue("workspace.swb-config.json");
   await workspace.getByRole("button", { name: "Preview import" }).click();
   await expect(
     workspace.getByText("Workspace revision 1 · Command library revision 8"),

@@ -61,6 +61,7 @@ import {
 } from "./serial-configuration-fields";
 import {
   Popover,
+  PopoverActions,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -714,12 +715,12 @@ function WorkspaceEditorDraft({
       </PopoverTrigger>
       <PopoverContent
         align={view ? "end" : "start"}
-        className="workbench-detail-popover ui-choice-popover"
+        layout="choices"
         collisionPadding={8}
         aria-label={labels.availableDevices ?? "Choose a serial port"}
       >
         {devices.length ? (
-          <div className="workbench-workspace-action-list">
+          <PopoverActions>
             {devices.map((device) => (
               <Button
                 key={device.value}
@@ -740,7 +741,7 @@ function WorkspaceEditorDraft({
                 {device.label}
               </Button>
             ))}
-          </div>
+          </PopoverActions>
         ) : (
           <p className="text-sm text-muted-foreground">
             {labels.noDevices ?? "No serial ports found"}
@@ -1283,7 +1284,7 @@ function WorkspaceEditorDraft({
               </PopoverTrigger>
               <PopoverContent
                 align="start"
-                className="workbench-detail-popover"
+                layout="actions"
                 aria-label={labels.fileActions ?? "Files"}
                 onCloseAutoFocus={(event) => {
                   if (importBrowseButton.current) {
@@ -1292,7 +1293,7 @@ function WorkspaceEditorDraft({
                   }
                 }}
               >
-                <div className="workbench-workspace-action-list">
+                <PopoverActions>
                   <Button
                     size="sm"
                     variant="ghost"
@@ -1343,7 +1344,7 @@ function WorkspaceEditorDraft({
                       </Button>
                     </>
                   )}
-                </div>
+                </PopoverActions>
               </PopoverContent>
             </Popover>
             {reloadAction}

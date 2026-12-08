@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Popover,
+  PopoverActions,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -67,15 +68,17 @@ export function WorkspaceConfigurationExport({
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        side={mode === "package" ? "top" : undefined}
         aria-label={t("workbench.tools.export")}
+        layout={mode === "package" ? undefined : "actions"}
         className={
           mode === "package"
             ? "w-[min(26rem,calc(100vw-2rem))] overflow-hidden p-0"
-            : "workbench-detail-popover"
+            : undefined
         }
       >
         {mode === "choose" && (
-          <div className="workbench-workspace-action-list">
+          <PopoverActions>
             <Button
               size="sm"
               variant="ghost"
@@ -93,7 +96,7 @@ export function WorkspaceConfigurationExport({
             >
               {t("workbench.configuration.export")}
             </Button>
-          </div>
+          </PopoverActions>
         )}
         {mode === "package" && (
           <ExportForm

@@ -1021,7 +1021,7 @@ test("missing saved ports and ports on another Host stay explicitly unmatched wh
   ).toEqual([]);
 });
 
-test("a dark workspace keeps one serial connection compact and aligned", async ({
+test("a dark workspace keeps its connection and action menus compact", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1240, height: 820 });
@@ -1079,6 +1079,41 @@ test("a dark workspace keeps one serial connection compact and aligned", async (
   await expect(startup).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(editor).toBeVisible();
+
+  for (const [label, command, screenshot] of [
+    ["工作区操作", "新建工作区", "workspace-action-menu-zh-dark"],
+    ["文件", "导入配置", "workspace-file-menu-zh-dark"],
+  ] as const) {
+    const opener = editor.getByRole("button", { name: label, exact: true });
+    await opener.click();
+    const menu = page.getByRole("dialog", { name: label, exact: true });
+    await expect(
+      menu.getByRole("button", { name: command, exact: true }),
+    ).toBeVisible();
+    expect(
+      await menu.evaluate((element) => {
+        const rem = Number.parseFloat(
+          getComputedStyle(document.documentElement).fontSize,
+        );
+        return element.getBoundingClientRect().width / rem;
+      }),
+    ).toBeLessThan(14);
+    await evidence(page, info, screenshot);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(opener).toBeFocused();
+  }
+
+  const workspaceSelect = editor.getByRole("combobox", { name: "选择工作区" });
+  const triggerWidth = (await workspaceSelect.boundingBox())!.width;
+  await workspaceSelect.click();
+  const options = page.getByRole("listbox");
+  await expect(
+    options.getByRole("option", { name: "Serial bench", exact: true }),
+  ).toBeVisible();
+  expect((await options.boundingBox())!.width).toBeLessThan(triggerWidth);
+  await page.keyboard.press("Escape");
+  await expect(workspaceSelect).toBeFocused();
 });
 
 test("reopens saved views and starts only the explicitly selected connection or script", async ({

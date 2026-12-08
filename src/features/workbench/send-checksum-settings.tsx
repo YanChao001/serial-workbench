@@ -48,7 +48,7 @@ export function SendChecksumSettings({
       </PopoverTrigger>
       <PopoverContent
         aria-label={labels.sendChecksum}
-        className="workbench-detail-popover"
+        className="workbench-detail-popover workbench-form-popover"
         side="top"
         align="start"
       >

@@ -100,7 +100,8 @@ export function SettingsSearch() {
       <PopoverContent
         align="start"
         aria-label={t("settings.search")}
-        className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] gap-1 p-2"
+        layout="choices"
+        className="gap-1"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => {
@@ -133,7 +134,7 @@ export function SettingsSearch() {
                 onClick={() => chooseSetting(entry.anchor)}
               >
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate">{t(entry.labelKey)}</span>
+                  <span className="wrap-anywhere">{t(entry.labelKey)}</span>
                   {entry.descriptionKey ? (
                     <span className="line-clamp-2 text-xs font-normal text-muted-foreground">
                       {t(entry.descriptionKey)}

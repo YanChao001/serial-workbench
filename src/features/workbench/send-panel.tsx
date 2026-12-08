@@ -916,7 +916,7 @@ export function SendPanel({
             </PopoverTrigger>
             <PopoverContent
               aria-label={presentationLabels.customLineEnding}
-              className="workbench-detail-popover"
+              className="workbench-detail-popover workbench-form-popover"
               side="top"
               align="start"
             >

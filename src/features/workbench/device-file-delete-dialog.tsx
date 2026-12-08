@@ -42,6 +42,7 @@ export function DeviceFileDeleteDialog({
       }}
     >
       <DialogContent
+        className="sm:max-w-md"
         showCloseButton={false}
         onOpenAutoFocus={(event) => {
           event.preventDefault();

@@ -891,8 +891,8 @@
   max-height: min(20rem, var(--radix-popover-content-available-height));
   overflow: auto;
 }
-.workbench-detail-popover.ui-choice-popover {
-  width: max-content;
+.workbench-detail-popover.workbench-form-popover {
+  width: min(20rem, calc(100vw - 1rem));
 }
 .workbench-send-receipt {
   font-size: 0.75rem;
@@ -1350,21 +1350,6 @@
   max-height: min(32rem, var(--radix-popover-content-available-height));
   overscroll-behavior: contain;
 }
-.workbench-workspace-action-list {
-  display: grid;
-  gap: var(--app-space-1);
-}
-.workbench-workspace-action-list > .ui-button {
-  width: 100%;
-  height: auto;
-  min-height: var(--workbench-control-size);
-  justify-content: flex-start;
-  text-align: start;
-  white-space: normal;
-}
-.workbench-workspace-action-list > hr {
-  border-color: var(--border);
-}
 .workbench-workspace-picker [data-slot="select-value"] {
   flex: 1;
   min-width: 0;
@@ -1550,7 +1535,8 @@
 .workbench-workspace-icon-picker {
   display: grid;
   gap: 0.75rem;
-  inline-size: var(--listbox-trigger-width);
+  inline-size: min(16rem, var(--listbox-max-width));
+  min-inline-size: 0;
   max-block-size: var(--radix-popover-content-available-height);
   overflow: auto;
 }
