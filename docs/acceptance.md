@@ -2032,7 +2032,7 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 设置 `SWB_MILLION_ROWS_PREPARE_ARCHIVE=1` 可单独复验百万条归档回放、搜索、滚动与并行实录。先用原生写入器封存 0.5 归档，再经实际 Host 登记并配对 Chromium。并行录制从独立的实时设备会话接收后续编号，字节偏移从零开始。两份录制都执行独立读回。收据用 `archiveMode` 标记数据来源，预生成耗时记入 `archivePreparationMs`。实时采集、留存和连续建档用默认流程验证。`SWB_MILLION_ROWS_ASSETS` 可指向同一候选已构建的界面资源目录。
 
-`host-receipt.json` 保留输入尾条至可见、已写和已同步水位的观测样本，以及承载隔离 Host 的 Rust 集成进程 RSS、源流、读者和录制队列峰值。`browser-receipt.json` 保留滚动至目标可见及搜索至命中的耗时、采样的挂载行数和 Chromium 进程 RSS。两个 `*-readback.json` 保留独立读回的字节范围和摘要。回放或浏览器后续步骤失败时，清理前仍尝试读回已封存录制，整轮保留原失败结果。观测延迟包含采样轮询和测试进程间转发。登记运行候选、平台、浏览器版本、样本数量和分位数。留存从 Host 的 Raw 历史游标和浏览器 Home／End 实际可见的记录核对。
+`host-receipt.json` 保留输入尾条至可见、已写和已同步水位的观测样本，以及承载隔离 Host 的 Rust 集成进程 RSS、源流、读者和录制队列峰值。`browser-receipt.json` 保留滚动至目标可见及搜索至命中的耗时、采样的挂载行数和 Chromium 进程 RSS。两个 `*-readback.json` 保留独立读回的字节范围和摘要。回放或浏览器后续步骤失败时，清理前仍尝试读回已封存录制，整轮保留原失败结果。实录批次超时在运行日志保留请求行号、已产生行号、最后水位、已完成回执数及当前请求的等待时长。实录阶段失败后，Host 若在退出时封存了连续的非空前缀，删除隔离目录前将其独立读回到 `aborted-live-archive-readback.json`。观测延迟包含采样轮询和测试进程间转发。登记运行候选、平台、浏览器版本、样本数量和分位数。留存从 Host 的 Raw 历史游标和浏览器 Home／End 实际可见的记录核对。
 
 Windows 候选 `ad768963` 已通过完整百万条联合验收，历史整轮耗时约 5 小时 18 分钟。`22902d63` 的定向复验保留同一负载，运行目录 `.cache/receive-wrap-million-20261208-044850/` 缺终态收据。 [历史联合验收](https://github.com/YanChao001/serial-workbench/pull/113)
 
@@ -2160,7 +2160,9 @@ Windows 用同一 Host、4,096 条固定档案和两份 Web 包复验。候选�
 
 2026-12-09，Windows x64 基线 `912af817` 使用实际 Host、模拟串口和常速无头 Chromium 复验完整百万条实录。运行 17,601.93 秒后，实录阶段的单批水位等待超过 30 秒，整轮失败。隔离 Host 退出时封存了连续的 728,832 条记录，四项水位均为 728,832。用独立读者核对了八个分卷、每条 RX 数据、顺序和 8,017,152 字节的范围。该结果补充录制失败取证，当前百万条实时建档及后续联合步骤仍待通过。
 
-证据位于 `.cache/million-live-main-20261209-004644/`。`run.log` 的 SHA-256 为 `a4d240e36fa54279addb1fe65640b9471b977eb46d8dba6a224a332a2271bdf4`，`aborted-prefix-readback.json` 为 `6d0000373be48aec88e2419b45ebbdc8c5581d9b392fa9956a4b20f509fa1c3c`，`capture-operation-readback.json` 为 `99bd743c05f9a81ffabf7d95fcbbb00f55a8b1bf18b100062ee9ff3bcc2e55a9`。下次复验在超时现场记录请求批次、输入生产位置、最后一份 Host 水位和是否仍在等待状态回执，再定位停顿。
+证据位于 `.cache/million-live-main-20261209-004644/`。`run.log` 的 SHA-256 为 `a4d240e36fa54279addb1fe65640b9471b977eb46d8dba6a224a332a2271bdf4`，`aborted-prefix-readback.json` 为 `6d0000373be48aec88e2419b45ebbdc8c5581d9b392fa9956a4b20f509fa1c3c`，`capture-operation-readback.json` 为 `99bd743c05f9a81ffabf7d95fcbbb00f55a8b1bf18b100062ee9ff3bcc2e55a9`。
+
+增加超时诊断后，Windows x64 的三项定向用例通过，覆盖输入未推进、Host 回执挂起，以及真实 Host 退出后保留封存前缀。常速无头 Chromium 联合预跑用时 76.04 秒，完成实录、回放、滚动、搜索和并行录制。独立读回了 4,096 条初始实录和随后新增的 576 条。收据位于 `.cache/million-live-timeout-20261209-060608/pilot/`，`host-receipt.json` 的 SHA-256 为 `e8464b1813315500c17dc6d70a8fa4a2ed4200d8d02bba97d614b0dd8f067893`，`browser-receipt.json` 为 `552d5b6801b01a518cd1d07b8df8def84e04c0e7f7fa0bb0239e374f492f29bf`。完整规模复验继续使用原输入、批次和时限。
 
 ### 发送历史（IO-06）
 
