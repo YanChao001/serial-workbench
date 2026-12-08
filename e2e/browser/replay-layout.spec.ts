@@ -1009,7 +1009,38 @@ for (const {
       receive.getByText("ARCHIVE-0000001", { exact: true }),
     ).toHaveCount(0);
     await expect(panel.getByRole("button", { name: next })).toBeDisabled();
-    await expect(receive.locator("[data-stream-row-index]")).toHaveCount(100);
+    const mountedRows = receive.locator("[data-stream-row-index]");
+    await expect(mountedRows).toHaveCount(100);
+    await receive.press("End");
+    const lastRecord = receive.getByText("ARCHIVE-1000000", { exact: true });
+    await expect(lastRecord).toBeInViewport();
+    const scrollTop = await receive.evaluate((log) => log.scrollTop);
+    const archiveReadCount = () =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.queryInputs.filter(
+            ({ actionId }) => actionId === "replay.read",
+          ).length,
+      );
+    const readsBeforeRenewal = await archiveReadCount();
+    await page.evaluate(() => {
+      window.workbenchFixture.delayNextReplayReadCheckMs = 2000;
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.delayNextReplayReadCheckMs),
+      )
+      .toBe(0);
+    await expect(mountedRows).toHaveCount(0);
+    await expect(receive).toHaveAttribute("data-fixed-page", "true");
+    await expect(mountedRows).toHaveCount(100);
+    expect(await archiveReadCount()).toBe(readsBeforeRenewal);
+    await expect(lastRecord).toBeInViewport();
+    expect(await receive.evaluate((log) => log.scrollTop)).toBe(scrollTop);
+    await receive.press("Home");
+    await expect(
+      receive.getByText("ARCHIVE-0999901", { exact: true }),
+    ).toBeInViewport();
 
     const words = language === "en" ? en : zhCN;
     const locationTrigger = panel.getByRole("button", {

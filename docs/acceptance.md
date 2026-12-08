@@ -1974,6 +1974,10 @@ Windows x64 在同一份 8 卷预生成归档上，以实际 Host 和 Chromium 1
 
 4,096 条归档在 4 倍 CPU 降速下复现中段定位后回放内容清空。一次同轮记录到 Host 控制输出因 `EPOCH_MISMATCH` 关闭，另一次有相同的界面症状和浏览器失败，但没有出现该日志。保留断连和回放权限状态的诊断，降速结果暂未验收。复测日志见 `.cache/million-scroll-frame-diagnostic-20261208-183343/run.log`，SHA-256 为 `f8b9ea9c58e2d13c456c381204be3b42ae58aaf70f2998434cd6de0c98bc1eb0`。 [PR #307](https://github.com/YanChao001/serial-workbench/pull/307)
 
+在此前 4,096 条降速预跑中，中段归档页已返回。两次 `replay.read` 授权检查相隔 1,016 ms，超出 1 秒观察期限。续检随后返回允许，回放区仍为空。这次控制连接持续有效，早期偶发断连仍单独核对。时序记录位于 `.cache/replay-scope-trace-20261208-184159/run.log`。SHA-256 为 `b4d9145777c78c27048adedb6ea5c1449da86537a6db04b81731984b1f382ca6`。
+
+同档案真实常速预跑通过。独立读回确认归档 4,096 条与并行录制 448 条。早期两版降速候选均在中段定位失败，日志显示成功读页与超过 1 秒的授权续检交错，第二轮也记录到控制输出的 `EPOCH_MISMATCH`。常速及第二轮降速日志分别位于 `.cache/replay-resume-20261209-003800/normal/run.log` 和 `.cache/replay-resume-20261209-003800/slow/run.log`。
+
 授权续检候选在 Windows x64 复用同一份百万条预制归档。实际 Host 与默认动效 Chromium 完成滚动、深处搜索和并行录制，独立读回确认归档 1,000,000 条、新增录制 1,984 条。并发滚动窗口的 417 个动画回调间隔 P95 为 16.8 ms。全轮 208 次按键到目标可见 P95 为 54.0 ms。搜索第 999,991 条耗时 26.78 秒，共读取 245 页。浏览器运行进程树 RSS 抽样峰值为 664.9 MiB。本轮验证状态恢复与数据连续性。浏览器收据位于 `.cache/replay-resume-full-20261209-004155/browser-receipt.json`，SHA-256 为 `d48a1ab5c426ca25a48ef2f470c821b5fada98e1aa84ed757e5c267ed133444e`。 [交付 PR #311](https://github.com/YanChao001/serial-workbench/pull/311)
 
 4,096 条同档案的常速预跑再次通过。四倍 CPU 降速下，在首次页内滚动时连续三次续检耗时 1,882、1,323 和 1,059 毫秒，均返回允许。窗口在等待续检时隐藏了归档正文。诊断只记录到一次初始归档读取，控制通道仍能返回续检结果。保留这次诊断，继续定位续检长尾。日志位于 `.cache/replay-resume-20261209-004054/slow/run.log`，SHA-256 为 `3f576bb03ea3b4e5844fe46e58571662fa9bbe290cb6708ae26408a7434748f9`。
@@ -2017,6 +2021,16 @@ Windows 用同一 Host、4,096 条固定档案和两份 Web 包复验。候选�
 设置 `SWB_MILLION_ROWS_TRACE_SCROLL_POSITION=1` 可在 Home／End 按键前、按键后和视口断言结束时记录滚动位置、布局尺寸及挂载范围。常速主线首个 End 从 0 到达页底 4,137 px，第 100 行底边距视口底边 8 px。缩窗实验首屏只挂载 48 行，估算滚动总高 4,304 px。按 End 后挂载末段 52 行，实测总高变为 4,616 px，滚动位置仍为按键时计算出的 3,825 px。第 100 行底边在视口下方 304 px。主线通过，实验再次失败。位置对照位于 `.cache/replay-page-edge-geometry-20261209-020641/edge-position-comparison.json`，SHA-256 为 `d7d27ce67f002405145d0ed86b8496727da4b1b4a0dfb672b81ac9b4f3cfa31b`。
 
 补偿候选在末段测量后回到 4,137 px，常速通过并独立读回 4,096 条归档和 448 条新增记录。65 项定向测试及英文 1,240 px、中文 420 px 两项浏览器端点和定位测试通过。四倍降速一轮完成全部流程，另一轮仍在第 2,147 行失败。关闭诊断探针再做四轮交叉，全部通过流程，主线按键至目标可见的 P95 为 51.6–66.9 ms，候选为 120.9–131.8 ms。候选在常速下延迟增加，已一并撤回缩窗和端点补偿。常速对照位于 `.cache/replay-archive-normal-cross-over-20261209-021311/normal-scroll-comparison.json`，SHA-256 为 `563e65deda0c8c8407eec4102875b8cac6b369de680a83ee01dd4f1862fecbac`。
+
+主线 `f12c8d60` 的固定归档诊断复用 `SWB_MILLION_ROWS_TRACE_REPLAY=1` 收集正文实际挂载行数，并与 Chromium 布局事件对齐。常速无正文卸载，通过全部流程。两轮四倍降速分别观察到 8 次和 6 次完整的隐藏与恢复，隐藏约 388–1,288 ms。两轮日志各有 2 次归档读页回复，反复恢复来自已读页面。共有 12 次布局在正文重挂载后约 14–27 ms 启动，各为 335–465 ms。两轮均失败，4,096 条原归档的独立读回通过。摘要位于 `.cache/replay-renewal-visibility-20261209-021804/archive-visibility-summary.json`，SHA-256 为 `e62b29ea99f43f5fb535031ab22fedff49fb781f83544936b4afa97f67d9b2ac`。 [滚动诊断 PR #313](https://github.com/YanChao001/serial-workbench/pull/313)
+
+固定归档改用普通文本渲染的候选通过常速预跑、159 项定向测试和类型检查。相同 Host 和归档的四次降速交叉仍失败。在每组各七次邻近正文恢复的长布局中，主线中位数为 373.8 ms，候选为 385.3 ms，单次涉及 385 个布局对象。已撤回候选。交叉摘要位于 `.cache/replay-fixed-text-restoration-20261209-022043/archive-visibility-summary.json`，SHA-256 为 `912a74bc7bbb39690373485367462576991d9f80f04340e2b935381d61c1201a`。
+
+用 Windows 无头 Chromium 的工作台夹具延迟一次回放权限检查 2 秒。在 1,240 px 英文及 420 px 中文的末页场景中，两轮基线在等待期收回 100 行，重新允许后恢复 100 行，读页次数相同。原本可见的第 1,000,000 条恢复后停在视口外。宽窗的接收区域保持同一元素，滚动位置从 4,137 px 归零。首版补偿在尺寸观察回调移回 4,137 px，约 13 ms 后原滚动锚点再次归零。最终候选在写回位置时同步共享滚动窗口，两种语言和窗口均恢复原像素位置及末行可见性，后续 Home、定位和撤权断言通过。159 项定向测试、类型及限定 lint 通过。基线和修复日志分别位于 `.cache/replay-fixed-text-restoration-20261209-022043/layout-baseline-final-assertions.log` 和 `.cache/replay-scroll-anchor-sync-20261209-023216/layout-candidate-renewal.log`，SHA-256 分别为 `831c61ccf6a505ee2f3269b1621bf524203b6755965f73553a685f79facc5cb5` 和 `c33e588a8ac76964d745d1a632d3c1422db6e657d4f6e8bebe4841b8a42947f9`。
+
+位置恢复候选在实际 Host 上通过 4,096 条固定归档的常速流程。四倍降速的主线和候选各两轮均未通过滚动或定位的视口断言，四轮独立读回 4,096 条归档。随后关闭附加诊断，在同一候选的常速百万条归档中独立验证 1,000,000 条存档和 2,112 条并行新增记录。274 次按键至目标可见的 P95 为 56.5 ms，并行滚动窗口的 640 个帧间隔 P95 为 16.7 ms。尾部第 999,991 条的匹配耗时 37.0 秒，245 页回报字节区间 `[10999890,10999900)`。摘要位于 `.cache/replay-scroll-anchor-sync-20261209-023216/candidate-million-1x/acceptance-summary.json`，SHA-256 为 `a52aa5ba82829a00e79405a48bf3eadd39c06660fa99afc5653e746c1e2dc1b9`。
+
+同一 Web 产物通过 `replay-layout.spec.ts` 的 10 项 Chromium 回归，覆盖固定页、色彩、大记录、字段图、回放比较、搜索、只读控制与撤权。日志位于 `.cache/replay-scroll-anchor-sync-20261209-023216/layout-suite.log`，SHA-256 为 `034284e32d43a480fd977e87936b7c69d98d9eba642ed7038e4425f4b03d45f4`。 [页内位置恢复 PR #314](https://github.com/YanChao001/serial-workbench/pull/314)
 
 ### 发送历史（IO-06）
 
