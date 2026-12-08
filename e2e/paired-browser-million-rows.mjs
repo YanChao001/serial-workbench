@@ -21,8 +21,8 @@ async function receive(kind) {
   return message;
 }
 
-async function startFrameProbe(page) {
-  await page.evaluate(() => {
+async function startFrameProbe(page, captureScriptSources = false) {
+  await page.evaluate((captureScriptSources) => {
     const started = performance.now();
     const callbacks = [];
     const longFrames = [];
@@ -42,6 +42,13 @@ async function startFrameProbe(page) {
             invoker: script.invoker,
             durationMs: script.duration,
             forcedStyleAndLayoutMs: script.forcedStyleAndLayoutDuration,
+            ...(captureScriptSources
+              ? {
+                  source: script.sourceURL?.split(/[?#]/, 1)[0],
+                  sourceFunction: script.sourceFunctionName,
+                  sourcePosition: script.sourceCharPosition,
+                }
+              : {}),
           })),
         });
       }
@@ -67,7 +74,7 @@ async function startFrameProbe(page) {
         longFrames: observer ? longFrames : null,
       };
     };
-  });
+  }, captureScriptSources);
 }
 
 async function readFrameProbe(page) {
@@ -449,7 +456,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 600));
   const idleFrames = await readFrameProbe(page);
   if (traceReplay) {
-    await startFrameProbe(page);
+    await startFrameProbe(page, true);
     replayRendererActive = true;
   }
 
