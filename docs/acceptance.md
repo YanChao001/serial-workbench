@@ -2040,7 +2040,7 @@ Windows 用同一 Host、4,096 条固定档案和两份 Web 包复验。候选�
 
 关闭附加诊断后，字符候选常速完成实际 Host 的百万条归档滚动、搜索和并行录制，独立读回 1,000,000 条归档与 2,048 条新增记录。298 次按键至目标可见的 P95 为 50.2 ms，并发窗口的 582 个帧间隔 P95 为 16.8 ms。第 999,991 条用 245 页命中原字节区间 `[10999890,10999900)`。159 项定向单测和类型检查通过。收据位于 `.cache/replay-receive-glyph-20261209-024745/candidate-million-1x/acceptance-summary.json`，SHA-256 为 `200682076585d601f0dbe0eeec21ffa03133f7b33bf43411ae9046e021b95e0c`。
 
-同一产物通过全部 10 项回放布局 Chromium 回归。英文 1,240 px 及中文 420 px 核对方向提示可见、装饰字符排除于无障碍树之外，并复验末行滚动、正文收回、许可恢复和实际定位。日志位于 `.cache/replay-receive-glyph-20261209-024745/layout-suite.log`，SHA-256 为 `4b16d27f8b54777d1b83afc8c18475235feaa2fb74c0f9dd1a04aa6b7614e785`。
+同一产物通过全部 10 项回放布局 Chromium 回归。英文 1,240 px 及中文 420 px 核对方向提示可见、装饰字符排除于无障碍树之外，并复验末行滚动、正文收回、许可恢复和实际定位。日志位于 `.cache/replay-receive-glyph-20261209-024745/layout-suite.log`，SHA-256 为 `4b16d27f8b54777d1b83afc8c18475235feaa2fb74c0f9dd1a04aa6b7614e785`。 [方向渲染 PR #315](https://github.com/YanChao001/serial-workbench/pull/315)
 
 ### 发送历史（IO-06）
 
