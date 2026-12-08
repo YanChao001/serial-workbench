@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
 import { processMemory } from "./paired-browser-process-memory.mjs";
+import { startRenderingTrace } from "./paired-browser-rendering-trace.mjs";
 
 const [output] = process.argv.slice(2);
 assert.ok(output, "Benchmark evidence directory is required");
@@ -161,6 +162,23 @@ const traceReplay = process.env.SWB_MILLION_ROWS_TRACE_REPLAY === "1";
 let stage = "pairing";
 let page;
 let replayRendererActive = false;
+let finishReplayTrace;
+async function saveReplayTrace() {
+  const finish = finishReplayTrace;
+  if (!finish) return;
+  finishReplayTrace = undefined;
+  try {
+    await page.evaluate(() => performance.mark("swb-replay-scroll-end"));
+  } finally {
+    await writeFile(
+      join(output, "replay-render-trace.json.gz"),
+      await finish(),
+      {
+        flag: "wx",
+      },
+    );
+  }
+}
 let sampler;
 let sampleError;
 let samplePending;
@@ -459,6 +477,16 @@ try {
     await startFrameProbe(page, true);
     replayRendererActive = true;
   }
+  if (process.env.SWB_MILLION_ROWS_RENDER_TRACE === "1") {
+    finishReplayTrace = await startRenderingTrace(cdp, [
+      "devtools.timeline",
+      "blink.user_timing",
+      "disabled-by-default-devtools.timeline",
+      "disabled-by-default-devtools.timeline.stack",
+      "disabled-by-default-v8.cpu_profiler",
+    ]);
+    await page.evaluate(() => performance.mark("swb-replay-scroll-start"));
+  }
 
   stage = "scroll and locate while Host records";
   reply("scroll-start");
@@ -517,6 +545,7 @@ try {
   await proof;
   const combinedScrollFrames = await readFrameProbe(page);
   const lastVisible = await scrollTo("Home", previous.first);
+  if (finishReplayTrace) await saveReplayTrace();
   if (traceReplay) reportReplayWire();
   measuringReplayScroll = false;
   await scrollDiagnostics?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
@@ -678,6 +707,9 @@ try {
   reply("closed");
 } catch (error) {
   console.error(`Million-row browser failed during ${stage}`);
+  await saveReplayTrace().catch((error) => {
+    console.error("Could not save replay rendering trace:", error);
+  });
   if (replayRendererActive) await reportReplayRenderer(page);
   if (page && stage !== "pairing") {
     const titles = await page
