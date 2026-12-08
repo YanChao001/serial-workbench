@@ -10,7 +10,7 @@
 | 市场目录、签名安装与升级                | [市场软件验收及正式发行条件](#fut-07-software-acceptance)                                                 |
 | 签名终端、图表和自动化                  | [终端](#终端参考包验收) · [图表](#图表参考包后台采样) · [自动化](#自动化参考包后台应答)                   |
 | 六个 Host 软件场景、T06 与录制校验      | [Host 软件验收](#host-软件验收) · [独立录制格式](#独立录制格式)                                           |
-| CSV、JSONL 与 SQLite 结构化日志         | [结构化日志](#结构化日志log-03)                                                                           |
+| TXT、CSV、JSONL 与 SQLite 日志          | [文本日志](#文本日志log-02) · [结构化日志](#结构化日志log-03)                                             |
 | v1 冻结、安装升级和实机发行             | [M3 契约冻结](#m3-契约冻结) · [安装与发行验收](#安装与发行验收)                                           |
 
 记录候选提交、平台、运行环境、执行的命令、实际测试数及对应证据。用例未触发、跳过，或要求的收据缺失时，对应场景仍待验。原生交互、真实配对、模拟设备、物理线路和发行实装分别按实际覆盖登记。
@@ -921,6 +921,12 @@ node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <�
 发生器在录制、读者及签名解析任务就绪后启动。验收核对发生器、快速 Raw 读者、解析器、回放的字节与 SHA-256，以及派生页的全部偏移范围、慢读者过期和恢复。逐秒校验派生留存和读页占用、峰值与限额；读页排空后确认读页占用归零，历史峰值与留存样本仍可观测。Node 运行在独立私有 Host，并由实际 CLI 停止该 Host，再确认 Node 进程退出。组合 RSS 采集 Host、验收客户端及实际 Node owner，辅助进程另行取证。原始包、派生样本、逐秒控制及队列遥测、录制和退出证据随报告留存。
 
 Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`，以独立 network namespace、原 runner UID/GID 执行同一六场景。前后核对命名空间、仅未启用 lo、无 IP/双栈路由及父环境不变，并从外部上传原始证据。失败不回退联网；本地单元测试只验证接线。
+
+### 文本日志（LOG-02）
+
+在录制工具的「回放与修复」中选择已封存录制，将导出格式设为「文本日志（TXT）」。用包含跨块文字及无效字节的样本检查逻辑行可直接搜索。验证接收时间、源时间及其回退标记、收发方向、转义与原始字节范围。切换到 CSV 或 JSONL 时核对 TXT 设置与目标文件分别保存。脱敏录制的 TXT 只包含已变换正文与省略记录。 [TXT 格式](./contracts/capture-container-v0.md) · [录制工具检查](../src/features/workbench/capture-tools.test.tsx)
+
+Windows x64 实现候选 `547f31de0220d1707d32000ee52ad45e44e3c893` 通过 `cargo test --locked -p serial-workbench-host --lib capture::text_export` 的 9 项和 `cargo test --locked -p serial-workbench-host --test capture_api_host` 的 23 项，后者有 14 项依默认配置跳过。通过实际 Host 保存及独立文件读回核对 TXT 字节、方向过滤、源时间回退与脱敏。另用中英文无头 Chromium 在 1240 和 420 px 窗口检查格式及选项，截图在本机 `.cache/log02-ui-results/`。两个 Rust 日志的 SHA-256 依次为 `69dc2407965ae0aed38632c380aadebbd769a71c01c91681a35c8ea0ef59c3c5` 和 `d5cb347eb847b92c3a0c497230b55229eb239ec4b33e3cbec9c2f331da27546b`。各平台原生保存对话框、物理串口及正式发行按适用范围续验。 [交付 PR #289](https://github.com/YanChao001/serial-workbench/pull/289)
 
 ### 结构化日志（LOG-03）
 
