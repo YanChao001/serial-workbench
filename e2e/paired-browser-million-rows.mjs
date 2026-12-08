@@ -61,6 +61,7 @@ async function startFrameProbe(page) {
       }
       delete window.finishMillionRowFrameProbe;
       return {
+        startedAtUnixMs: performance.timeOrigin + started,
         elapsedMs: performance.now() - started,
         callbacks,
         longFrames: observer ? longFrames : null,
@@ -89,14 +90,70 @@ async function readFrameProbe(page) {
   };
 }
 
+async function installReplayMessageProbe(page) {
+  await page.addInitScript(() => {
+    const messages = [];
+    window.millionRowReplayMessages = messages;
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener("message", (event) => {
+          if (
+            typeof event.data !== "string" ||
+            !event.data.includes('"action_check"') ||
+            !event.data.includes('"replay.read"')
+          )
+            return;
+          const receivedAtUnixMs = Date.now();
+          const { requestId, body } = JSON.parse(event.data);
+          const check = body.reply?.result;
+          if (
+            check?.kind !== "action_check" ||
+            check.value.actionId !== "replay.read"
+          )
+            return;
+          messages.push({
+            requestId,
+            receivedAtUnixMs,
+            eventAtUnixMs: performance.timeOrigin + event.timeStamp,
+          });
+          if (messages.length > 80) messages.shift();
+        });
+      }
+    };
+  });
+}
+
+async function reportReplayRenderer(page) {
+  try {
+    const evidence = await page.evaluate(() => {
+      const frames = window.finishMillionRowFrameProbe?.();
+      return {
+        messages: window.millionRowReplayMessages,
+        frames: frames && {
+          startedAtUnixMs: frames.startedAtUnixMs,
+          elapsedMs: frames.elapsedMs,
+          callbacks: frames.callbacks,
+          longFrames: frames.longFrames?.slice(-40),
+        },
+      };
+    });
+    console.error("Replay renderer:", JSON.stringify(evidence));
+  } catch (error) {
+    console.error("Could not record renderer timing:", error);
+  }
+}
+
 const fixture = await receive("pair");
 assert.match(fixture.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.ok(Number.isSafeInteger(fixture.records) && fixture.records >= 512);
 assert.ok(["live", "prepared"].includes(fixture.archiveMode));
 assert.equal(fixture.lineBytes, 11);
 const browser = await chromium.launch({ headless: true });
+const traceReplay = process.env.SWB_MILLION_ROWS_TRACE_REPLAY === "1";
 let stage = "pairing";
 let page;
+let replayRendererActive = false;
 let sampler;
 let sampleError;
 let samplePending;
@@ -130,7 +187,7 @@ try {
     viewport: { width: 1240, height: 760 },
     reducedMotion: "no-preference",
   });
-  const traceReplay = process.env.SWB_MILLION_ROWS_TRACE_REPLAY === "1";
+  if (traceReplay) await installReplayMessageProbe(page);
   const replayWire = [];
   const replayRequests = new Map();
   const noteReplayWire = (event) => {
@@ -391,6 +448,10 @@ try {
   await startFrameProbe(page);
   await new Promise((resolve) => setTimeout(resolve, 600));
   const idleFrames = await readFrameProbe(page);
+  if (traceReplay) {
+    await startFrameProbe(page);
+    replayRendererActive = true;
+  }
 
   stage = "scroll and locate while Host records";
   reply("scroll-start");
@@ -430,6 +491,10 @@ try {
   await visible(previous.first);
   stage = "keep the view scrolling through a verified durable write";
   const firstVisible = await scrollTo("End", previous.last);
+  if (replayRendererActive) {
+    replayRendererActive = false;
+    await reportReplayRenderer(page);
+  }
   await startFrameProbe(page);
   reply("scroll-probe-ready", { firstVisible });
   let verified = false;
@@ -606,6 +671,7 @@ try {
   reply("closed");
 } catch (error) {
   console.error(`Million-row browser failed during ${stage}`);
+  if (replayRendererActive) await reportReplayRenderer(page);
   if (page && stage !== "pairing") {
     const titles = await page
       .getByRole("dialog")
