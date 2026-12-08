@@ -1,4 +1,5 @@
 use super::*;
+use crate::replay_search_host::recording;
 use std::{
     io::Write,
     path::{Path, PathBuf},
@@ -105,6 +106,61 @@ struct Capture {
     destination: ObjectRef,
     path: PathBuf,
     first_line: u64,
+}
+
+struct BenchmarkArchive {
+    path: PathBuf,
+    file_ref: ObjectRef,
+    sealed: CaptureStatusResult,
+    preparation_ms: Option<u64>,
+}
+
+async fn prepare_archive(host: &Fixture, records: u64) -> BenchmarkArchive {
+    let path = host.dir.path().join("million-archive.swbc");
+    let started = Instant::now();
+    eprintln!("preparing {records} archive records with the native capture writer");
+    let summary = tokio::task::spawn_blocking({
+        let path = path.clone();
+        move || {
+            let chunks = (1..=records).map(|line| {
+                let encoded = STANDARD.encode(format!("SWB{line:07}\n"));
+                (Bytes::try_from(encoded.as_str()).unwrap(), LINE_BYTES)
+            });
+            recording(&path, 0, chunks, Some(id("virtual:echo")))
+        }
+    })
+    .await
+    .unwrap();
+    let preparation_ms = started.elapsed().as_millis() as u64;
+    assert_eq!(summary.state, CaptureState::Complete);
+    assert!(summary.container_complete && summary.source_continuous);
+    assert_eq!(summary.watermarks.verified.get(), records);
+
+    let imported = host
+        .action(
+            &host.control,
+            "file.register",
+            host.host(),
+            json!({"path":path.to_str().unwrap(),"purpose":"capture_source"}),
+        )
+        .await;
+    let Some(ActionResult::FileMetadata(imported_file)) = imported.result else {
+        panic!(
+            "Expected a registered prepared archive: {:?}",
+            imported.error
+        );
+    };
+    let file_ref = imported_file.file_ref;
+    BenchmarkArchive {
+        path,
+        sealed: CaptureStatusResult {
+            capture_ref: file_ref.clone(),
+            owner_operation_id: None,
+            summary,
+        },
+        file_ref,
+        preparation_ms: Some(preparation_ms),
+    }
 }
 impl Capture {
     async fn start(host: &Fixture, session: &Target, name: &str, first_line: u64) -> Self {
@@ -428,8 +484,14 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
             records
         })
         .unwrap_or(FULL_ARCHIVE);
+    let prepared = std::env::var("SWB_MILLION_ROWS_PREPARE_ARCHIVE").as_deref() == Ok("1");
     let clock = Arc::new(support::ManualClock(AtomicU64::new(0)));
-    let input = Arc::new(Input::default());
+    let starting_line = if prepared { records } else { 0 };
+    let input = Arc::new(Input {
+        produced: AtomicU64::new(starting_line),
+        released: AtomicU64::new(starting_line),
+        ..Input::default()
+    });
     let producer = input.clone();
     let probe = Arc::new(support::Probe {
         read_source: Some(Box::new(move |limit, wait| producer.read(limit, wait))),
@@ -439,7 +501,7 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
     let host_clock = Arc::new(serial_workbench_host::clock::SystemClock::new().unwrap());
     let host = Fixture::with_device(false, None, Some((opener, host_clock))).await;
     use futures_util::FutureExt;
-    let check = std::panic::AssertUnwindSafe(run(&host, &input, &output, records))
+    let check = std::panic::AssertUnwindSafe(run(&host, &input, &output, records, prepared))
         .catch_unwind()
         .await;
     host.finish().await;
@@ -448,12 +510,18 @@ async fn paired_browser_million_rows_search_scroll_and_record_together() {
     }
 }
 
-async fn run(host: &Fixture, input: &Input, output: &Path, records: u64) {
+async fn run(host: &Fixture, input: &Input, output: &Path, records: u64, prepared: bool) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let assets = repository
-        .join("dist-web")
+    let assets = std::env::var_os("SWB_MILLION_ROWS_ASSETS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repository.join("dist-web"))
         .canonicalize()
-        .expect("Build dist-web");
+        .expect("Build the benchmark web assets");
+    let prepared_archive = if prepared {
+        Some(prepare_archive(host, records).await)
+    } else {
+        None
+    };
     let settings = serial_workbench_host::settings::SettingsService::new(host.store.clone());
     let current = settings.read().unwrap();
     settings
@@ -525,69 +593,83 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64) {
             "pairingCode":entry.pairing_code,
             "liveOperationId":opened.operation_id,
             "records":records,
+            "archiveMode":if prepared { "prepared" } else { "live" },
             "lineBytes": LINE_BYTES
         }))
         .await;
     browser.receive("live-ready", QUERY_TIMEOUT).await;
 
-    let archive = Capture::start(host, &session_target, "million-archive.swbc", 1).await;
-    let archive_path = archive.path.clone();
-    eprintln!("live capture started; archive target has {records} lines");
     let mut written = Vec::new();
     let mut durable = Vec::new();
     let mut live_display = Vec::new();
     let mut resource_samples = vec![metrics(host).await];
-    let live_started = Instant::now();
-    let mut next_sample = 1;
-    let mut last = 0;
-    while last < records {
-        last = (last + BURST).min(records);
-        if last.is_multiple_of(8192) {
-            eprintln!("recording progress: requesting line {last}/{records}");
+    let mut live_ms = None;
+    let mut live_retention = None;
+    let mut raw_retention = None;
+    let archive = if let Some(archive) = prepared_archive {
+        archive
+    } else {
+        let archive = Capture::start(host, &session_target, "million-archive.swbc", 1).await;
+        let path = archive.path.clone();
+        eprintln!("live capture started; archive target has {records} lines");
+        let live_started = Instant::now();
+        let mut next_sample = 1;
+        let mut last = 0;
+        while last < records {
+            last = (last + BURST).min(records);
+            if last.is_multiple_of(8192) {
+                eprintln!("recording progress: requesting line {last}/{records}");
+            }
+            if last >= next_sample || last == records {
+                browser
+                    .send(json!({"kind":"live-sample","line":last}))
+                    .await;
+                let view = async {
+                    let answer = browser.receive("live-visible", QUERY_TIMEOUT).await;
+                    assert_eq!(answer["line"], last);
+                    Instant::now()
+                };
+                let (timing, visible) =
+                    tokio::join!(write_burst(host, &archive, input, last, true), view);
+                written.push(timing.written_us);
+                durable.push(timing.synced_us.unwrap());
+                live_display.push(visible.duration_since(timing.emitted).as_micros() as u64);
+                resource_samples.push(metrics(host).await);
+                eprintln!("observed line {last}/{records}");
+                next_sample = last + (records / 20).max(1);
+            } else {
+                written.push(
+                    write_burst(host, &archive, input, last, false)
+                        .await
+                        .written_us,
+                );
+            }
         }
-        if last >= next_sample || last == records {
-            browser
-                .send(json!({"kind":"live-sample","line":last}))
-                .await;
-            let view = async {
-                let answer = browser.receive("live-visible", QUERY_TIMEOUT).await;
-                assert_eq!(answer["line"], last);
-                Instant::now()
-            };
-            let (timing, visible) =
-                tokio::join!(write_burst(host, &archive, input, last, true), view);
-            written.push(timing.written_us);
-            durable.push(timing.synced_us.unwrap());
-            live_display.push(visible.duration_since(timing.emitted).as_micros() as u64);
-            resource_samples.push(metrics(host).await);
-            eprintln!("observed line {last}/{records}");
-            next_sample = last + (records / 20).max(1);
-        } else {
-            written.push(
-                write_burst(host, &archive, input, last, false)
-                    .await
-                    .written_us,
-            );
+        live_ms = Some(live_started.elapsed().as_millis() as u64);
+        browser.send(json!({"kind":"live-retention"})).await;
+        live_retention = Some(browser.receive("retention", QUERY_TIMEOUT).await);
+        raw_retention = Some(source_retention(host, &session_target).await);
+        let file_ref = archive.destination.clone();
+        BenchmarkArchive {
+            path,
+            file_ref,
+            sealed: archive.stop(host, records).await,
+            preparation_ms: None,
         }
-    }
-    let live_ms = live_started.elapsed().as_millis() as u64;
-    browser.send(json!({"kind":"live-retention"})).await;
-    let live_retention = browser.receive("retention", QUERY_TIMEOUT).await;
-    let raw_retention = source_retention(host, &session_target).await;
-    let archive_authority = host.reference_target(&archive.destination);
-    let sealed = archive.stop(host, records).await;
+    };
+    let sealed = archive.sealed;
     host.auth
         .authorize(
             &host.operator,
             AuthorizeParams {
                 client_id: entry.client_id.clone(),
                 permissions: vec!["metadata.read".into(), "content.read".into()],
-                targets: vec![archive_authority],
+                targets: vec![host.reference_target(&archive.file_ref)],
                 expires_at: None,
             },
         )
         .unwrap();
-    eprintln!("live archive sealed; opening replay");
+    eprintln!("archive sealed; opening replay");
     let accepted = host
         .invoke(
             &host.user,
@@ -702,6 +784,8 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64) {
 
     let evidence = json!({
         "archiveRecords": records,
+        "archiveMode": if prepared { "prepared" } else { "live" },
+        "archivePreparationMs": archive.preparation_ms,
         "concurrentRecords": last - records,
         "source": session_target,
         "sealed": sealed,
@@ -725,9 +809,15 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64) {
         .unwrap();
     writeln!(file, "{}", serde_json::to_string_pretty(&evidence).unwrap()).unwrap();
 
-    for (name, capture, first, last) in [
-        ("archive", archive_path, 1, records),
-        ("concurrent", concurrent_path, records + 1, last),
+    for (name, capture, first, last, byte_start) in [
+        ("archive", archive.path, 1, records, 0),
+        (
+            "concurrent",
+            concurrent_path,
+            records + 1,
+            last,
+            if prepared { 0 } else { records * LINE_BYTES },
+        ),
     ] {
         let status = timeout(
             PHASE_TIMEOUT,
@@ -737,6 +827,7 @@ async fn run(host: &Fixture, input: &Input, output: &Path, records: u64) {
                 .arg(first.to_string())
                 .arg(last.to_string())
                 .arg(output.join(format!("{name}-readback.json")))
+                .arg(byte_start.to_string())
                 .kill_on_drop(true)
                 .status(),
         )

@@ -5,11 +5,12 @@ use serial_workbench_host::capture::{
     writer::{CaptureLimits, CaptureWriter},
 };
 
-fn recording(
+pub(super) fn recording(
     path: &std::path::Path,
     mut byte_start: u64,
     chunks: impl IntoIterator<Item = (Bytes, u64)>,
-) {
+    device_id: Option<Id>,
+) -> CaptureSummary {
     let precision = TimePrecision {
         source: TimeSource::HostRead,
         resolution_ns: 1.into(),
@@ -19,7 +20,7 @@ fn recording(
         rtt_ns: None,
     };
     let source = CaptureSource {
-        device_id: None,
+        device_id,
         host_id: id("recorded-host"),
         instance_epoch: 1.into(),
         session_id: id("recorded-session"),
@@ -62,7 +63,7 @@ fn recording(
             .unwrap();
         byte_start = byte_end;
     }
-    writer.finish().unwrap();
+    writer.finish().unwrap()
 }
 
 async fn search_reply(raw: &RawConnection, request: RpcRequest) -> ReplaySearchResult {
@@ -79,7 +80,7 @@ async fn raw_replay_search_pages_keep_connection_and_source_authority() {
     let f = Fixture::new().await;
     let path = f.dir.path().join("replay-search.swbc");
     let bytes = Bytes::try_from(STANDARD.encode([0x41; 70]).as_str()).unwrap();
-    recording(&path, 10, [(bytes.clone(), 70)]);
+    recording(&path, 10, [(bytes.clone(), 70)], None);
     std::fs::rename(
         path.join("index-000001.swbi"),
         f.dir.path().join("original-index.swbi"),
@@ -412,7 +413,7 @@ async fn raw_replay_search_near_default_capture_capacity() {
         Bytes::try_from(needle.as_str()).unwrap(),
         NEEDLE.len() as u64,
     )]);
-    recording(&path, 0, payloads);
+    recording(&path, 0, payloads, None);
     let record_count = filler_count as u64 + 1;
     let size: u64 = std::fs::read_dir(&path)
         .unwrap()
@@ -568,7 +569,7 @@ async fn cli_batch_replay_search_uses_one_raw_connection_without_leaking_its_cur
     let f = Fixture::new().await;
     let path = f.dir.path().join("batch-replay.swbc");
     let bytes = Bytes::try_from(STANDARD.encode([0x41; 70]).as_str()).unwrap();
-    recording(&path, 10, [(bytes, 70)]);
+    recording(&path, 10, [(bytes, 70)], None);
     let registered = f
         .action(
             &f.control,
