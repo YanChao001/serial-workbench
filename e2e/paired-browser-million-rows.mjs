@@ -132,12 +132,46 @@ async function installReplayMessageProbe(page) {
   });
 }
 
+async function startReplayVisibilityProbe(receiveLog) {
+  await receiveLog.evaluate((log) => {
+    const content = log.querySelector(":scope > div");
+    if (!content) throw new Error("Replay receive rows are missing");
+    const samples = [];
+    let previousRows;
+    const sample = () => {
+      const rows = content.querySelectorAll(
+        ":scope > [data-stream-row-index]",
+      ).length;
+      if (rows === previousRows) return;
+      if (previousRows !== undefined && Boolean(rows) !== Boolean(previousRows))
+        performance.mark(
+          rows ? "swb-replay-rows-shown" : "swb-replay-rows-hidden",
+        );
+      previousRows = rows;
+      samples.push({
+        atUnixMs: performance.timeOrigin + performance.now(),
+        rows,
+      });
+      if (samples.length > 256) samples.shift();
+    };
+    const observer = new MutationObserver(sample);
+    observer.observe(content, { childList: true });
+    sample();
+    window.finishMillionRowReplayVisibility = () => {
+      observer.disconnect();
+      delete window.finishMillionRowReplayVisibility;
+      return samples;
+    };
+  });
+}
+
 async function reportReplayRenderer(page) {
   try {
     const evidence = await page.evaluate(() => {
       const frames = window.finishMillionRowFrameProbe?.();
       return {
         messages: window.millionRowReplayMessages,
+        visibility: window.finishMillionRowReplayVisibility?.(),
         frames: frames && {
           startedAtUnixMs: frames.startedAtUnixMs,
           elapsedMs: frames.elapsedMs,
@@ -540,6 +574,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 600));
   const idleFrames = await readFrameProbe(page);
   if (traceReplay) {
+    await startReplayVisibilityProbe(receiveLog);
     await startFrameProbe(page, true);
     replayRendererActive = true;
   }
