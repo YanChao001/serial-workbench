@@ -129,6 +129,7 @@ import {
   type LongRecordReading,
 } from "./stream-long-record-view";
 import { readStreamCopySample } from "./stream-copy";
+import { useSelectionActivation } from "./stream-selection-activation";
 import { StreamNumberInspector } from "./stream-number-inspector";
 import { streamNumberSample, type StreamNumberSample } from "./stream-number";
 import { TxReceiptFacts } from "./tx-receipt-facts";
@@ -408,12 +409,6 @@ export function StreamView({
   const [wrapReceiveText, setWrapReceiveText] = useState(true);
   const [showTransmitEcho, setShowTransmitEcho] = useState(true);
   const [hexFormat, setHexFormat] = useState(defaultHexFormat);
-  const pendingNumberSelection = useRef<StreamHexSelection | undefined>(
-    undefined,
-  );
-  const pendingChartSelection = useRef<ChartSourceSelection | undefined>(
-    undefined,
-  );
   const [chartRevealResult, setChartRevealResult] = useState<{
     request: ChartSourceSelection;
     snapshot?: readonly HistoryStreamItem[];
@@ -502,6 +497,11 @@ export function StreamView({
     () => new Map<string, LongRecordReading>(),
   );
   const displayed = frozen ?? items;
+  const readHexSelection = () =>
+    readStreamHexSelection(viewport.current, hexFormat);
+  const numberSelection = useSelectionActivation(readHexSelection);
+  const displaySelection = useSelectionActivation(readHexSelection);
+  const chartSelection = useSelectionActivation(readChartSelection);
   const visibleChartSelection =
     chartRevealResult?.request === chartReveal &&
     chartRevealResult?.snapshot === frozen
@@ -509,7 +509,7 @@ export function StreamView({
       : undefined;
   function readChartSelection(): ChartSourceSelection | undefined {
     const sources = chartSourceItems ?? items;
-    const shown = readStreamHexSelection(viewport.current, hexFormat);
+    const shown = readHexSelection();
     if (shown) {
       const range = sourceSelectionFromDisplay(displayed, sources, shown);
       const retained = range && retainedChartSelection(sources, range);
@@ -1835,9 +1835,7 @@ export function StreamView({
         )}
         {!showAnsi && !showMapped && mode !== "text" && (
           <StreamCopyPopover
-            readSelection={() =>
-              readStreamHexSelection(viewport.current, hexFormat)
-            }
+            readSelection={readHexSelection}
             readSample={(selection) =>
               readStreamCopySample(
                 visibleLongRecordPages(visibleRows, viewport.current),
@@ -1853,16 +1851,9 @@ export function StreamView({
         {!showAnsi && !showMapped && mode !== "text" && onChartSelection ? (
           <WorkbenchIconButton
             label={labels.chartReceiveSelection}
-            onPointerDownCapture={() => {
-              pendingChartSelection.current = readChartSelection();
-            }}
-            onPointerCancel={() => {
-              pendingChartSelection.current = undefined;
-            }}
+            {...chartSelection.triggerProps}
             onClick={(event) => {
-              const selection =
-                readChartSelection() ?? pendingChartSelection.current;
-              pendingChartSelection.current = undefined;
+              const selection = chartSelection.consume();
               const sources = chartSourceItems ?? items;
               const retained =
                 selection && retainedChartSelection(sources, selection.range);
@@ -1886,10 +1877,7 @@ export function StreamView({
                 setNumberSample(undefined);
                 return;
               }
-              const selected =
-                readStreamHexSelection(viewport.current, hexFormat) ??
-                pendingNumberSelection.current;
-              pendingNumberSelection.current = undefined;
+              const selected = numberSelection.consume();
               setNumberSample(
                 selected
                   ? streamNumberSample(
@@ -1903,12 +1891,7 @@ export function StreamView({
             <PopoverTrigger asChild>
               <WorkbenchIconButton
                 label={labels.inspectNumber}
-                onPointerDownCapture={() => {
-                  pendingNumberSelection.current = readStreamHexSelection(
-                    viewport.current,
-                    hexFormat,
-                  );
-                }}
+                {...numberSelection.triggerProps}
               >
                 <Binary aria-hidden="true" />
               </WorkbenchIconButton>
@@ -1935,21 +1918,14 @@ export function StreamView({
             setDisplayOpen(open);
             if (!open) return;
             changedHexFormat.current = false;
-            previousHexSelection.current =
-              readStreamHexSelection(viewport.current, hexFormat) ??
-              previousHexSelection.current;
+            previousHexSelection.current = displaySelection.consume();
           }}
         >
           <PopoverTrigger asChild>
             <WorkbenchIconButton
               ref={displayTrigger}
               label={displayLabels?.displayOptions ?? labels.encodingHelp}
-              onPointerDownCapture={() => {
-                previousHexSelection.current = readStreamHexSelection(
-                  viewport.current,
-                  hexFormat,
-                );
-              }}
+              {...displaySelection.triggerProps}
             >
               <Settings2 aria-hidden="true" />
             </WorkbenchIconButton>

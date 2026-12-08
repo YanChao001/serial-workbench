@@ -1,12 +1,14 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
+import { copyText } from "@/lib/clipboard";
 import { saveTextExport } from "@/lib/tauri";
 import { StreamCopyPopover } from "./stream-copy-popover";
 import { labels } from "./test-fixtures";
 import type { StreamCopySample } from "./stream-copy";
 import type { StreamHexSelection } from "./stream-hex-selection";
 
+vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn() }));
 vi.mock("@/lib/tauri", () => ({ saveTextExport: vi.fn() }));
 afterEach(() => {
   cleanup();
@@ -24,6 +26,37 @@ const sample: StreamCopySample = {
   bytes: Uint8Array.of(65),
   parts: [],
 };
+
+it("keeps the selection and format available to retry a failed clipboard write", async () => {
+  const user = userEvent.setup();
+  vi.mocked(copyText)
+    .mockRejectedValueOnce(new Error("clipboard write failed"))
+    .mockResolvedValueOnce(undefined);
+  render(
+    <StreamCopyPopover
+      readSelection={() => selection}
+      readSample={() => sample}
+      receiveEncoding="utf-8"
+      sendEncoding="utf-8"
+      labels={labels}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: labels.copySelection }));
+  const format = screen.getByRole("combobox", { name: labels.copyFormat });
+  await user.click(format);
+  await user.click(screen.getByRole("option", { name: "HEX", exact: true }));
+  const copy = screen.getByRole("button", { name: labels.copyButton });
+  await user.click(copy);
+  expect(screen.getByRole("status")).toHaveTextContent(labels.copyFailed);
+  expect(
+    screen.getByText("RX · 1 B · " + labels.offset + " [4, 5)"),
+  ).toBeVisible();
+  expect(format).toHaveTextContent("HEX");
+
+  await user.click(copy);
+  expect(screen.getByRole("status")).toHaveTextContent(labels.copyDone);
+  expect(vi.mocked(copyText).mock.calls).toEqual([["41"], ["41"]]);
+});
 
 it("does not save a selection that changed after preview, or report a cancelled save as completed", async () => {
   const user = userEvent.setup();

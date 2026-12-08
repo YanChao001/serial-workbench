@@ -23,6 +23,14 @@ async function choose(page: Page, name: string, value: string) {
   await page.getByRole("option", { name: value, exact: true }).click();
 }
 
+async function cancelSelectionClick(page: Page, button: Locator, log: Locator) {
+  await button.hover();
+  await page.mouse.down();
+  await log.hover();
+  await page.mouse.up();
+  await page.evaluate(() => document.getSelection()?.removeAllRanges());
+}
+
 async function chooseFilter(page: Page, label: string, option: string) {
   const filters = page.getByRole("button", { name: "Record filters" });
   const panel = page.getByRole("dialog", { name: "Record filters" });
@@ -999,17 +1007,61 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
 
-  const hex = terminal.getByRole("log").locator("[data-hex-source]");
+  const log = terminal.getByRole("log");
+  const hex = log.locator("[data-hex-source]");
   await expect(hex).toHaveCount(2);
-  await hex.evaluateAll(([first, last]) => {
-    const start = first?.firstChild;
-    const end = last?.firstChild;
-    if (!start || !end) throw new Error("Missing HEX payload");
-    document.getSelection()?.setBaseAndExtent(start, 3, end, 8);
-  });
+  const selectBytes = () =>
+    hex.evaluateAll(([first, last]) => {
+      const start = first?.firstChild;
+      const end = last?.firstChild;
+      if (!start || !end) throw new Error("Missing HEX payload");
+      document.getSelection()?.setBaseAndExtent(start, 3, end, 8);
+    });
+
+  await selectBytes();
+  await cancelSelectionClick(page, trigger, log);
+  await expect(panel).toBeHidden();
+  await trigger.press("Enter");
+  await expect(panel).toContainText("Up to 64 KiB");
+  await expect(
+    panel.getByRole("button", { name: "Copy", exact: true }),
+  ).toHaveCount(0);
+  await trigger.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  const inspector = terminal.getByRole("button", { name: "Inspect number" });
+  const numeric = page.getByRole("dialog", { name: "Inspect number" });
+  await selectBytes();
+  await cancelSelectionClick(page, inspector, log);
+  await inspector.press("Space");
+  await expect(numeric).toContainText("Select 1–8 contiguous bytes");
+  await page.keyboard.press("Escape");
+  await expect(inspector).toBeFocused();
+
+  const options = terminal.getByRole("button", { name: "Display options" });
+  const lowercase = page.getByRole("switch", { name: "Lowercase HEX" });
+  await selectBytes();
+  await cancelSelectionClick(page, options, log);
+  await options.press("Enter");
+  await lowercase.click();
+  await expect(lowercase).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => document.getSelection()?.toString()))
+    .toBe("");
+  await options.click();
+  await lowercase.click();
+  await expect(lowercase).not.toBeChecked();
+  await page.keyboard.press("Escape");
+
+  await selectBytes();
   await trigger.click();
   await expect(panel).toContainText("RX · 5 B");
+  const expectedCopies: string[] = [];
   const copy = async (expected: string) => {
+    expectedCopies.push(expected);
     await panel.getByRole("button", { name: "Copy", exact: true }).click();
     await expect(panel.getByRole("status")).toHaveText("Copied to clipboard");
     await expect
@@ -1045,6 +1097,23 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
   await copy("2026-11-24T01:00:01.001Z" + rest);
   await choose(page, "Timestamp", "Received time");
   await copy("2026-11-24T01:00:02.002Z" + rest);
+
+  const copied = await page.evaluate(
+    () => window.workbenchFixture.copiedLanInfo,
+  );
+  expect(copied).toEqual(expectedCopies);
+  await writeFile(
+    info.outputPath("selection-copy.json"),
+    JSON.stringify(
+      {
+        range: [(offset + 1n).toString(), (offset + 6n).toString()],
+        bytes: "41 E4 B8 AD 42",
+        copied,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
 
   await page.setViewportSize({ width: 420, height: 600 });
   const save = panel.getByRole("button", {

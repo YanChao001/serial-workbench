@@ -22,6 +22,7 @@ import { TextEncodingSelect } from "./text-encoding-select";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import type { WorkbenchLabels } from "./labels";
 import type { StreamHexSelection } from "./stream-hex-selection";
+import { useSelectionActivation } from "./stream-selection-activation";
 import {
   formatStreamCopy,
   STREAM_COPY_FORMATS,
@@ -62,7 +63,7 @@ export function StreamCopyPopover({
   const [time, setTime] = useState<"source" | "received">("source");
   const [writing, setWriting] = useState(false);
   const [result, setResult] = useState<"done" | "failed" | "unavailable">();
-  const pendingSelection = useRef<StreamHexSelection | undefined>(undefined);
+  const selectionActivation = useSelectionActivation(readSelection);
   const capturedSelection = useRef<StreamHexSelection | undefined>(undefined);
   const pendingWrite = useRef(false);
   const generation = useRef(0);
@@ -134,8 +135,7 @@ export function StreamCopyPopover({
           setSample(undefined);
           return;
         }
-        const selection = readSelection() ?? pendingSelection.current;
-        pendingSelection.current = undefined;
+        const selection = selectionActivation.consume();
         const next = selection ? readSample(selection) : undefined;
         capturedSelection.current = next ? selection : undefined;
         setSample(next);
@@ -151,9 +151,7 @@ export function StreamCopyPopover({
       <PopoverTrigger asChild>
         <WorkbenchIconButton
           label={labels.copySelection}
-          onPointerDownCapture={() => {
-            pendingSelection.current = readSelection();
-          }}
+          {...selectionActivation.triggerProps}
         >
           <Copy aria-hidden="true" />
         </WorkbenchIconButton>
