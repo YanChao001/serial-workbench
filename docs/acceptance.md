@@ -1908,11 +1908,21 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 在已核验的百万条录制上打开回放，并在同一设备会话上录制序列后续数据。浏览器逐次验证首段、中段、末页、反向翻页和原始字节搜索。滚动从首个可见位置开始连续操作。独立 Raw 连接在这段窗口中持续执行字节搜索，记录同步水位的实际增长，之后再滚动一次并确认目标可见。浏览器深处搜索另保留同时录制的水位。独立 Node 读者逐卷核对两个录制的分卷索引、序号、原字节范围、连续性及 SHA-256。配置 `SWB_MILLION_ROWS_PILOT` 可以先试跑指定行数。
 
+设置 `SWB_MILLION_ROWS_PREPARE_ARCHIVE=1` 可单独复验百万条归档回放、搜索、滚动与并行实录。先用原生写入器封存 0.5 归档，再经实际 Host 登记并配对 Chromium。并行录制从独立的实时设备会话接收后续编号，字节偏移从零开始。两份录制都执行独立读回。收据用 `archiveMode` 标记数据来源，预生成耗时记入 `archivePreparationMs`。实时采集、留存和连续建档用默认流程验证。`SWB_MILLION_ROWS_ASSETS` 可指向同一候选已构建的界面资源目录。
+
 `host-receipt.json` 保留输入尾条至可见、已写和已同步水位的观测样本，以及承载隔离 Host 的 Rust 集成进程 RSS、源流、读者和录制队列峰值。`browser-receipt.json` 保留滚动至目标可见及搜索至命中的耗时、采样的挂载行数和 Chromium 进程 RSS。两个 `*-readback.json` 保留独立读回的字节范围和摘要。观测延迟包含采样轮询和测试进程间转发。登记运行候选、平台、浏览器版本、样本数量和分位数。留存从 Host 的 Raw 历史游标和浏览器 Home／End 实际可见的记录核对。
 
-Windows 候选 `ad768963` 已通过完整百万条联合验收，历史整轮耗时约 5 小时 18 分钟。`22902d63` 的定向复验保留同一负载，运行目录为 `.cache/receive-wrap-million-20261208-044850/`，结果以最终 Host、Chromium 和独立读回收据登记。 [历史联合验收](https://github.com/YanChao001/serial-workbench/pull/113)
+Windows 候选 `ad768963` 已通过完整百万条联合验收，历史整轮耗时约 5 小时 18 分钟。`22902d63` 的定向复验保留同一负载，运行目录 `.cache/receive-wrap-million-20261208-044850/` 缺终态收据。 [历史联合验收](https://github.com/YanChao001/serial-workbench/pull/113)
 
 Windows x64 候选 `a3dd1bb2` 的录制预算与信用额度复用已计量的 RawBatch JSON 字节数，避免再次序列化和分配。30 项 Raw 读者预算用例和 23 项录制集成用例通过，包括实际 JSON 长度核对、慢读者缺口及录制撤权。无头配对的 1,024 条试跑在滚动及搜索期间另录制 448 条，均完整封存。独立读回核对原始区间 `[0,11264)` 和 `[11264,16192)`。该次短规模取证目录为 `.cache/capture-raw-byte-length-paired-20261208-051036/`，Host 和 Chromium 收据 SHA-256 分别为 `543ee9d6bb60cc4fd21e0e9567629b161beec77c34c8708c3cba6188a95c9ede` 和 `a65f4e8f818e481c5cdc9a58b75affc5013f2f806e079dbe371648607329136d`。 [PR #274](https://github.com/YanChao001/serial-workbench/pull/274)
+
+#### 百万条归档与并行录制复验
+
+Windows x64 候选 `111e987d` 的界面资源在 Chromium 156.0.8078.4 配对实际 Host。按上述预生成流程构造 8 卷共 1,000,000 条 0.5 记录，耗时 330.8 秒，整轮 543.8 秒。独立 Node 读者核对归档的 11,000,000 个 RX 字节及并行封存的 6,592 条、72,512 个 RX 字节。持续滚动期间，独立 Raw 找到第 250,000 条及原始区间 `[2749989,2749999)`，同步水位由 71 进到 138。浏览器搜索阶段录制已写水位从 1,113 增至 6,539，最终已写、落盘及验证水位均为 6,592。
+
+第 500,000 条和末页定位分别耗时 197.9 和 164.2 ms。618 次滚动操作到目标可见的中位数、P95 和最大值为 39.7、66.1 和 119.4 ms。前四次浅层搜索为 240.5–298.6 ms，搜索第 999,991 条原始字节 `[10999890,10999900)` 耗时 146.1 秒。Host 进程峰值 RSS 为 202.6 MiB，无头 Chromium 进程组观测峰值为 684.5 MiB。源流、读者与录制队列峰值分别为 13.38、8.00 和 4.16 MiB。逐次收据与独立读回摘要在 `.cache/million-replay-full-prepared-20261208-153330/acceptance-summary.json`，SHA-256 为 `75e08591b1bacd92841d808ecd1e344a3bb98582e1cefb54c6f11a562024ca4e`。
+
+预生成和默认实时模式各复验 512 条，独立读回分别核对并行 384 条从字节 0 开始，以及并行 448 条从字节 5,632 接续。共用的 Raw 搜索授权与分页回归通过。全量实时建档、深处搜索耗时、四目标平台和发行继续验收。 [交付 PR #302](https://github.com/YanChao001/serial-workbench/pull/302)
 
 ### 发送历史（IO-06）
 

@@ -4,12 +4,21 @@ import { lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { readCaptureFrame } from "./test-capture-container-independent.mjs";
 
-const [capture, firstArg, lastArg, output] = process.argv.slice(2);
+const [capture, firstArg, lastArg, output, byteStartArg] =
+  process.argv.slice(2);
 assert.ok(isAbsolute(capture) && isAbsolute(output));
 const first = Number(firstArg);
 const last = Number(lastArg);
 assert.ok(Number.isSafeInteger(first) && Number.isSafeInteger(last));
 assert.ok(1 <= first && first <= last && last <= 1_300_000);
+const firstByte =
+  byteStartArg === undefined ? (first - 1) * 11 : Number(byteStartArg);
+const byteEnd = firstByte + (last - first + 1) * 11;
+assert.ok(
+  Number.isSafeInteger(firstByte) &&
+    firstByte >= 0 &&
+    Number.isSafeInteger(byteEnd),
+);
 
 function read(name) {
   const path = join(capture, name);
@@ -81,8 +90,9 @@ for (const [i, meta] of manifest.volumes.entries()) {
     const data = Buffer.from(`SWB${String(line).padStart(7, "0")}\n`);
     const raw = Buffer.from(event.payload.bytesBase64, "base64");
     assert.ok(raw.equals(data), `Original byte mismatch at line ${line}`);
-    assert.equal(event.payload.byteStart, String((line - 1) * data.length));
-    assert.equal(event.payload.byteEnd, String(line * data.length));
+    const start = firstByte + (ordinal - 1) * data.length;
+    assert.equal(event.payload.byteStart, String(start));
+    assert.equal(event.payload.byteEnd, String(start + data.length));
     payload.update(raw);
     expected.update(data);
     ordinal++;
@@ -111,8 +121,8 @@ writeFileSync(
       firstLine: first,
       lastLine: last,
       records: ordinal - 1,
-      byteStart: (first - 1) * 11,
-      byteEnd: last * 11,
+      byteStart: firstByte,
+      byteEnd,
       rxSha256: sha256,
       volumes,
     },

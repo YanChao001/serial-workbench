@@ -24,6 +24,7 @@ async function receive(kind) {
 const fixture = await receive("pair");
 assert.match(fixture.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.ok(Number.isSafeInteger(fixture.records) && fixture.records >= 512);
+assert.ok(["live", "prepared"].includes(fixture.archiveMode));
 assert.equal(fixture.lineBytes, 11);
 const browser = await chromium.launch({ headless: true });
 let stage = "pairing";
@@ -92,28 +93,32 @@ try {
     reply("live-visible", { line: command.line });
     command = await receive();
   }
-  assert.equal(command.kind, "live-retention");
-  stage = "check the live retained range";
-  await log.press("Home");
-  const oldestPayload = log
-    .locator(".workbench-payload")
-    .filter({ hasText: /^SWB\d{7}/ })
-    .first();
-  await expect(oldestPayload).toBeInViewport();
-  const oldest = (await oldestPayload.textContent()).match(/^SWB(\d{7})/);
-  assert.ok(oldest);
-  const firstRetained = Number(oldest[1]);
-  await log.press("End");
-  await expect(
-    log.getByText(lineText(fixture.records), { exact: true }),
-  ).toBeInViewport();
-  const liveRetention = {
-    firstRetained,
-    lastRetained: fixture.records,
-    trimmedLines: firstRetained - 1,
-  };
-  reply("retention", liveRetention);
-  command = await receive("archive");
+  let liveRetention;
+  if (fixture.archiveMode === "live") {
+    assert.equal(command.kind, "live-retention");
+    stage = "check the live retained range";
+    await log.press("Home");
+    const oldestPayload = log
+      .locator(".workbench-payload")
+      .filter({ hasText: /^SWB\d{7}/ })
+      .first();
+    await expect(oldestPayload).toBeInViewport();
+    const oldest = (await oldestPayload.textContent()).match(/^SWB(\d{7})/);
+    assert.ok(oldest);
+    const firstRetained = Number(oldest[1]);
+    await log.press("End");
+    await expect(
+      log.getByText(lineText(fixture.records), { exact: true }),
+    ).toBeInViewport();
+    liveRetention = {
+      firstRetained,
+      lastRetained: fixture.records,
+      trimmedLines: firstRetained - 1,
+    };
+    reply("retention", liveRetention);
+    command = await receive("archive");
+  }
+  assert.equal(command.kind, "archive");
   stage = "open the sealed archive";
   await locateOperation(command.operationId);
   const captureTool = page.getByRole("dialog", {
@@ -347,6 +352,7 @@ try {
       {
         viewport: { width: 1240, height: 760 },
         browser: browser.version(),
+        archiveMode: fixture.archiveMode,
         live,
         liveRetention,
         scroll,
