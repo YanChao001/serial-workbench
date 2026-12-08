@@ -1216,6 +1216,10 @@ $env:SWB_TEST_LOG07_OUTPUT = '<新的证据目录绝对路径>'
 cargo test --locked -p serial-workbench-host --test capture_api_host physical_redaction_keeps_only_transformed_capture_and_export -- --ignored --exact --test-threads=1
 ```
 
+Windows x64 候选 `a84bd24c4f36cd13fedb4b22b5a6cc4f1a2310d5` 通过 Host 录制单测和 API 共 60 项，另有 15 项按默认配置跳过。独立读回与 COM5 场景分别显式运行通过。Raw 和状态订阅的撤权回归 2 项、独立读者测试 19 项、前端单测 34 项及无头 Chromium 4 项均通过。Host API 日志 SHA-256 为 `ad05e27e1d7f2f2d75190bc4c61f31695eff90d81e14b1219a3754570cce563e`，撤权事件日志为 `1f246e4028819f38db6fc02921f9d6bab807487dda830f6490ea1256948b660c`。 [交付 PR #293](https://github.com/YanChao001/serial-workbench/pull/293)
+
+同一候选通过 COM5 实机短接回环。发送尝试和实际接收各覆盖 64 字节，各得到一条替换了三处的文字。Node 独立读盘核对原字节范围、分块跨越的记录位置、索引及摘要。三种导出无合成原文及原块 Base64。撤权后旧回放、新导出、原导出任务回执拒绝访问。Host 与独立读回收据 SHA-256 分别为 `dd71007ff0b4b2531ce861abe00676b961b0c5ccfc3dbb6d26dd2103c255e212`、`0eefe12de1ab98db5ede62fbea4a4bcbe27e75160937b8d62aae57e203db4839`，证据位于 `.cache/log07-candidate-com5-20261208-114759/`。适用平台的原生窗口及正式发行继续验收。
+
 ### 独立录制格式
 
 ```sh
