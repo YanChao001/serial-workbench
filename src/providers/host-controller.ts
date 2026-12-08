@@ -1747,15 +1747,16 @@ export function createHostWorkspace(
     signal?: AbortSignal,
     configuration: SerialConfiguration = defaults.serialConfiguration,
     transportParams?: OpenParams["transportParams"],
+    binding?: OpenParams["binding"],
   ): Promise<SessionSnapshot> {
     if (!userActions)
-      return open(deviceId, signal, configuration, transportParams);
+      return open(deviceId, signal, configuration, transportParams, binding);
     const waiting = signal
       ? AbortSignal.any([signal, lifetime.signal])
       : lifetime.signal;
     if (waiting.aborted) return Promise.reject(hostAbortError());
     let pending = pendingTrustedConnections.get(deviceId);
-    if (pending && transportParams !== undefined)
+    if (pending && (transportParams !== undefined || binding !== undefined))
       return Promise.reject(
         failure("HOST_BUSY", "Device connection is pending"),
       );
@@ -1765,6 +1766,7 @@ export function createHostWorkspace(
           .connectDevice(connection.generation, deviceId, {
             configuration,
             ...(transportParams === undefined ? {} : { transportParams }),
+            ...(binding === undefined ? {} : { binding }),
           })
           .finally(() => {
             if (!lifetime.signal.aborted) invalidateActions();
@@ -2277,16 +2279,17 @@ export function createHostWorkspace(
     signal?: AbortSignal,
     configuration: SerialConfiguration = defaults.serialConfiguration,
     transportParams?: OpenParams["transportParams"],
+    binding?: OpenParams["binding"],
   ): Promise<SessionSnapshot> {
     if (signal?.aborted || lifetime.signal.aborted)
       return Promise.reject(hostAbortError());
     const current = state.sessions.find(
       (session) => session.deviceId === deviceId && session.state === "open",
     );
-    if (current && transportParams === undefined)
+    if (current && transportParams === undefined && binding === undefined)
       return Promise.resolve(current);
     let pending = pendingOpens.get(deviceId);
-    if (pending && transportParams !== undefined)
+    if (pending && (transportParams !== undefined || binding !== undefined))
       return Promise.reject(
         failure("HOST_BUSY", "Device connection is pending"),
       );
@@ -2304,6 +2307,7 @@ export function createHostWorkspace(
             params: {
               configuration: { ...configuration },
               ...(transportParams === undefined ? {} : { transportParams }),
+              ...(binding === undefined ? {} : { binding }),
             },
             executionMode: "interactive",
           }),

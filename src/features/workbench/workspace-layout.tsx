@@ -66,6 +66,10 @@ import {
 import { WorkbenchConnection } from "./workbench-connection";
 import { connectionPresets, type ConnectionPreset } from "./connection-presets";
 import { useRecentConnections } from "./use-recent-connections";
+import {
+  reconnectPending,
+  supportsAutomaticReconnect,
+} from "./reconnect-status";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
 import { useLanRecordingOperations } from "./use-lan-recording-operations";
 import { supportsSessionTemplates } from "./session-templates";
@@ -365,6 +369,7 @@ type StartupConnection = {
 export type WorkbenchToolContext = {
   trackCapture: CaptureTracker;
   recentConnections: ReturnType<typeof useRecentConnections>;
+  reviewDeviceBindingId?: string;
   selectedViewId?: string;
   session?: SessionSnapshot;
   configuration: SerialConfiguration;
@@ -559,6 +564,7 @@ export type WorkspaceLayoutProps = {
   canReplayTransmit?: boolean;
   onCloseSession?: (
     sessionId: string,
+    sessionEpoch: SessionSnapshot["sessionEpoch"],
     signal?: AbortSignal,
   ) => Promise<unknown>;
   onCancelOperation?: (
@@ -867,6 +873,7 @@ export function WorkspaceLayout({
     );
   }, [choiceScope, state.devices]);
   const [dialog, setDialog] = useState<WorkbenchPanel | null>(null);
+  const [reviewDeviceBindingId, setReviewDeviceBindingId] = useState<string>();
   const [deviceListOpen, setDeviceListOpen] = useState(false);
   const recentConnections = useRecentConnections(
     host,
@@ -1677,6 +1684,7 @@ export function WorkspaceLayout({
       next: WorkbenchPanel,
       returnPoint?: HTMLElement | null,
       revealedOperationId?: string,
+      reviewBindingId?: string,
     ) => {
       if (returnPoint?.isConnected) dialogTrigger.current = returnPoint;
       else if (dialog === null) {
@@ -1685,6 +1693,7 @@ export function WorkspaceLayout({
       }
       setSequenceRecording(undefined);
       setRevealedOperationId(revealedOperationId);
+      setReviewDeviceBindingId(reviewBindingId);
       setDialog(next);
     },
     [dialog],
@@ -1867,6 +1876,31 @@ export function WorkspaceLayout({
   function presetFor(id: string) {
     return deviceChoice === id ? scopedChoice?.preset : undefined;
   }
+  function reconnectBindingForOpen(
+    id: string,
+    configuration: SerialConfiguration,
+    startup?: StartupConnection,
+  ): OpenParams["binding"] {
+    if (!workspaceId || !savedWorkspace || lanConnection || state.devicesStale)
+      return;
+    const bindingId = startup
+      ? savedWorkspace.views.find((item) => item.id === startup.viewId)
+          ?.bindingId
+      : (presetFor(id)?.bindingId ?? bindingForDevice(id)?.bindingId);
+    const binding = savedWorkspace.bindings.find(
+      (entry) => entry.bindingId === bindingId,
+    );
+    const device = resolveViewDevice(binding, state.devices);
+    if (
+      binding?.reconnect.enabled &&
+      CONFIG_FIELDS.every(
+        (field) => binding.configuration[field] === configuration[field],
+      ) &&
+      device?.deviceId === id &&
+      supportsAutomaticReconnect(device.fingerprint.transport)
+    )
+      return { workspaceId, bindingId: binding.bindingId };
+  }
   function requestedConfiguration(id: string): SerialConfiguration {
     const binding = bindingForDevice(id);
     return (
@@ -1904,6 +1938,12 @@ export function WorkspaceLayout({
   ) {
     if (
       connectionDefaultsLoading ||
+      state.sessions.some(
+        (value) =>
+          value.deviceId === deviceId &&
+          value.state === "disconnected" &&
+          reconnectPending(value.reconnect),
+      ) ||
       (startup &&
         (startup.signal.aborted ||
           startup.scope !== activeStartupScope.current))
@@ -1961,8 +2001,13 @@ export function WorkspaceLayout({
               ...(startup?.configuration ?? requestedConfiguration(deviceId)),
               ...transportConfiguration,
             });
-      const opened =
-        transportParams === undefined
+      const binding =
+        !existing && transportParams === undefined
+          ? reconnectBindingForOpen(deviceId, configuration, startup)
+          : undefined;
+      const opened = binding
+        ? await connect(deviceId, signal, configuration, undefined, binding)
+        : transportParams === undefined
           ? await connect(deviceId, signal, configuration)
           : await connect(deviceId, signal, configuration, transportParams);
       // 只沿用本窗口明确打开且实例/会话代次一致的连接，不为其他会话补授权。
@@ -2080,6 +2125,15 @@ export function WorkspaceLayout({
   }
   const disabled =
     !draftsReady || state.status !== "ready" || connectionDefaultsLoading;
+  const savedViewBinding = savedWorkspace?.bindings.find(
+    (entry) => entry.bindingId === selectedBinding?.bindingId,
+  );
+  const reboundDevice =
+    session?.state === "disconnected" &&
+    session.reconnect?.state === "requires_rebind" &&
+    savedViewBinding?.deviceId !== session.deviceId
+      ? resolveViewDevice(savedViewBinding, state.devices, state.devicesStale)
+      : undefined;
   const viewDevice = selectedTab?.source?.device ?? selectedBinding;
   const boundDevice = resolveViewDevice(
     viewDevice,
@@ -2090,12 +2144,37 @@ export function WorkspaceLayout({
   const deviceId = scopedChoice?.preset
     ? deviceChoice
     : deviceChoice ||
+      reboundDevice?.deviceId ||
       state.devices.find((device) => device.deviceId === session?.deviceId)
         ?.deviceId ||
       (viewDevice
         ? (boundDevice?.deviceId ?? "")
         : (state.devices[0]?.deviceId ?? ""));
   const device = state.devices.find((value) => value.deviceId === deviceId);
+  const connectionSession = state.sessions.find(
+    (value) => value.deviceId === deviceId && value.state === "open",
+  );
+  const reconnectSession =
+    isReplay ||
+    isCapture ||
+    connectionSession ||
+    (!deviceChoice && reboundDevice)
+      ? undefined
+      : session?.state === "disconnected" &&
+          session.reconnect &&
+          (!deviceChoice || deviceChoice === session.deviceId)
+        ? session
+        : state.sessions.find(
+            (value) =>
+              value.deviceId === deviceId &&
+              value.state === "disconnected" &&
+              reconnectPending(value.reconnect),
+          );
+  const connectionSessionForFeedback =
+    connectionSession ??
+    state.sessions.find(
+      (value) => value.deviceId === deviceId && value.state === "closing",
+    );
   const closeFeedbackScope = JSON.stringify([
     nativeOwnershipKey,
     workspaceKey,
@@ -2103,17 +2182,13 @@ export function WorkspaceLayout({
     deviceId,
     session?.sessionId,
     session?.sessionEpoch,
+    connectionSessionForFeedback?.sessionId,
+    connectionSessionForFeedback?.sessionEpoch,
+    reconnectSession?.sessionId,
+    reconnectSession?.sessionEpoch,
   ]);
   const activeCloseFeedbackScope = useRef(closeFeedbackScope);
   activeCloseFeedbackScope.current = closeFeedbackScope;
-  const connectionSession = state.sessions.find(
-    (value) => value.deviceId === deviceId && value.state === "open",
-  );
-  const connectionSessionForFeedback =
-    connectionSession ??
-    state.sessions.find(
-      (value) => value.deviceId === deviceId && value.state === "closing",
-    );
   const connectionConfiguration =
     connectionSession?.configuration ?? requestedConfiguration(deviceId);
   const canConnectionSequence =
@@ -2172,6 +2247,34 @@ export function WorkspaceLayout({
         }
       : undefined;
   }, [targetHostId, targetSessionId, targetSessionEpoch]);
+  const reconnectId = reconnectPending(reconnectSession?.reconnect)
+    ? reconnectSession?.sessionId
+    : undefined;
+  const reconnectEpoch = reconnectSession?.sessionEpoch;
+  const reconnectHost =
+    state.devices.find((value) => value.deviceId === reconnectSession?.deviceId)
+      ?.hostId ??
+    host.connection?.attachment.hostId ??
+    (reconnectSession === session
+      ? selectedTab?.source?.device.hostId
+      : undefined);
+  const reconnectCloseInput = useMemo<HostActionCheckInput | undefined>(
+    () =>
+      reconnectId && reconnectEpoch && reconnectHost
+        ? {
+            actionId: "session.close",
+            target: {
+              hostId: reconnectHost,
+              kind: "session",
+              id: reconnectId,
+              sessionId: reconnectId,
+              sessionEpoch: reconnectEpoch,
+            },
+            params: {},
+          }
+        : undefined,
+    [reconnectId, reconnectEpoch, reconnectHost],
+  );
   const preprocessConnection = host.connection;
   const preprocessQuery = useMemo<SendPreprocessQuery | undefined>(() => {
     if (
@@ -2258,12 +2361,18 @@ export function WorkspaceLayout({
       values.push({ actionId: closeActionId, target, params: {} });
     }
     if (connectionCloseInput) values.push(connectionCloseInput);
+    if (
+      reconnectCloseInput &&
+      !values.some((value) => sameActionInput(value, reconnectCloseInput))
+    )
+      values.push(reconnectCloseInput);
     return values;
   }, [
     target,
     checkedWriteWaitMs,
     checkBytes,
     connectionCloseInput,
+    reconnectCloseInput,
     closeActionId,
   ]);
   useEffect(() => {
@@ -2648,7 +2757,7 @@ export function WorkspaceLayout({
     void act(
       async (signal) => {
         try {
-          await onCloseSession(value.sessionId, signal);
+          await onCloseSession(value.sessionId, value.sessionEpoch, signal);
         } finally {
           requests.delete(key);
           if (!signal.aborted) setClosingSessions(new Set(requests));
@@ -2947,6 +3056,14 @@ export function WorkspaceLayout({
         closing={isClosing(
           isReplayPeer ? session : connectionSessionForFeedback,
         )}
+        reconnect={reconnectSession?.reconnect}
+        stoppingReconnect={isClosing(reconnectSession)}
+        canStopReconnect={
+          draftsReady &&
+          !!onCloseSession &&
+          !!reconnectCloseInput &&
+          mayAttempt("session.close", reconnectCloseInput)
+        }
         recordedPeer={isReplayPeer}
         readOnly={isCapture}
         disabled={disabled || isCapture}
@@ -3004,6 +3121,19 @@ export function WorkspaceLayout({
         }}
         onTool={showDialog}
         onOpen={() => void open(deviceId)}
+        onStopReconnect={() => closeSession(reconnectSession)}
+        onReviewReconnectBinding={(trigger) => {
+          const matches = savedWorkspace?.bindings.filter(
+            (item) =>
+              item.deviceId === reconnectSession?.deviceId &&
+              item.hostId === reconnectHost,
+          );
+          const binding =
+            matches?.find(
+              (item) => item.bindingId === savedViewBinding?.bindingId,
+            ) ?? matches?.[0];
+          showDialog("devices", trigger, undefined, binding?.bindingId);
+        }}
         onClose={() =>
           closeSession(
             isReplayPeer || remoteReplay ? session : connectionSession,
@@ -3760,6 +3890,7 @@ export function WorkspaceLayout({
               renderTool?.(dialog as WorkbenchTool, {
                 trackCapture,
                 recentConnections,
+                reviewDeviceBindingId,
                 selectedViewId: isCapture ? undefined : selectedTab?.id,
                 session: isCapture
                   ? undefined
@@ -3965,6 +4096,8 @@ export function WorkspaceLayout({
                   !state.devicesStale &&
                   opening === null &&
                   session &&
+                  !reconnectPending(session.reconnect) &&
+                  session.reconnect?.state !== "requires_rebind" &&
                   state.devices.some(
                     (entry) => entry.deviceId === session.deviceId,
                   )

@@ -79,6 +79,7 @@ export type DeviceLibraryProps = {
   recent?: RecentList;
   hostId?: string;
   devicesStale?: boolean;
+  reviewBindingId?: string;
   labels: DeviceLibraryLabels;
   disabled?: boolean;
   onSaveFavorites?: (
@@ -98,7 +99,13 @@ export type DeviceLibraryProps = {
 };
 export function DeviceLibrary(props: DeviceLibraryProps) {
   return (
-    <LibraryContent key={stateScopeKey(props.workspace?.scope)} {...props} />
+    <LibraryContent
+      key={JSON.stringify([
+        stateScopeKey(props.workspace?.scope),
+        props.reviewBindingId,
+      ])}
+      {...props}
+    />
   );
 }
 
@@ -116,6 +123,7 @@ function LibraryContent({
   recent,
   hostId,
   devicesStale,
+  reviewBindingId,
   labels,
   disabled = false,
   onSaveFavorites,
@@ -130,7 +138,7 @@ function LibraryContent({
     devices.find(
       (device) => `${device.hostId}:${device.deviceId}` === activeDevice,
     ) ?? devices[0];
-  const [activeBinding, setActiveBinding] = useState<string>();
+  const [activeBinding, setActiveBinding] = useState(reviewBindingId);
   const [selection, setSelection] = useState<RebindSelection>();
   const latestSelection = useRef(selection);
   latestSelection.current = selection;
@@ -358,7 +366,10 @@ function LibraryContent({
       >
         {error ? <span role="alert">{labels.failure(error)}</span> : null}
       </WorkbenchNotice>
-      <Tabs defaultValue="online" className="workbench-tool-pages">
+      <Tabs
+        defaultValue={reviewBindingId ? "favorites" : "online"}
+        className="workbench-tool-pages"
+      >
         <TabsList>
           <TabsTrigger value="online">{labels.onlineDevices}</TabsTrigger>
           <TabsTrigger value="recent">{labels.recentConnections}</TabsTrigger>

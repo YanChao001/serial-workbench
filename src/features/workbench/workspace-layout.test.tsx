@@ -15,7 +15,12 @@ import type {
   ActivitySummary,
   WorkspaceDocument,
 } from "@serial-workbench/contracts";
-import { WorkspaceLayout, type WorkbenchHost } from "./workspace-layout";
+import {
+  WorkspaceLayout,
+  type WorkbenchHost,
+  type WorkbenchTool,
+  type WorkbenchToolContext,
+} from "./workspace-layout";
 import { addSessionView } from "./workspace-model";
 import {
   labels,
@@ -1370,6 +1375,174 @@ it("enables the dedicated controls entry only for an open serial session", async
   );
   expect(controls).toBeDisabled();
 });
+it("offers a single epoch-scoped stop while the selected device is reconnecting", async () => {
+  const adapter = host();
+  const current = session();
+  adapter.state.sessions = [current];
+  const close = vi.fn(async () => undefined);
+  const content = () => (
+    <WorkspaceLayout host={adapter} labels={labels} onCloseSession={close} />
+  );
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: /Virtual serial/ });
+  adapter.state.devicesStale = true;
+  adapter.state.sessions = [
+    {
+      ...current,
+      state: "disconnected",
+      reconnect: { state: "waiting", attempts: "1" },
+    },
+  ];
+  view.rerender(content());
+  const stop = await screen.findByRole("button", { name: "Stop reconnecting" });
+  expect(stop).toBeEnabled();
+  expect(stop).toHaveAccessibleDescription("Waiting to retry");
+  expect(
+    screen.queryByRole("button", { name: "Open Virtual serial" }),
+  ).toBeNull();
+
+  adapter.state.sessions = [
+    {
+      ...current,
+      state: "disconnected",
+      reconnect: { state: "attempting", attempts: "2" },
+    },
+  ];
+  view.rerender(content());
+  expect(stop).toHaveAccessibleDescription("Reopening the port");
+  fireEvent.click(stop);
+  await waitFor(() =>
+    expect(close).toHaveBeenCalledWith(
+      current.sessionId,
+      current.sessionEpoch,
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(close).toHaveBeenCalledOnce();
+  expect(adapter.open).toHaveBeenCalledOnce();
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+
+it.each(["9600", "19200"])(
+  "attaches an enabled reconnect policy only if the selected %s baud configuration is already saved",
+  async (baudRate) => {
+    const adapter = host();
+    adapter.state.sessions = [];
+    adapter.state.devices = adapter.state.devices.map((device) => ({
+      ...device,
+      systemName: "COM5",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+    }));
+    const saved = workspacePreset(adapter, "9600");
+    const savedBinding = saved.bindings[0]!;
+    saved.bindings = [
+      {
+        ...savedBinding,
+        reconnect: { ...savedBinding.reconnect, enabled: true },
+      },
+    ];
+    const configuration = { ...savedBinding.configuration, baudRate };
+    const current = {
+      ...saved,
+      bindings: [{ ...saved.bindings[0]!, configuration }],
+    };
+    render(
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        initialWorkspace={current}
+        savedWorkspace={saved}
+        workspaceId="default"
+      />,
+    );
+    expect(adapter.open).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open Virtual serial" }),
+    );
+    await waitFor(() => expect(adapter.open).toHaveBeenCalledOnce());
+    if (baudRate === "9600")
+      expect(adapter.open).toHaveBeenCalledWith(
+        "device",
+        expect.any(AbortSignal),
+        configuration,
+        undefined,
+        { workspaceId: "default", bindingId: savedBinding.bindingId },
+      );
+    else
+      expect(adapter.open).toHaveBeenCalledWith(
+        "device",
+        expect.any(AbortSignal),
+        configuration,
+      );
+  },
+);
+
+it("reviews the saved binding after an identity mismatch, then offers the newly bound port", async () => {
+  const { adapter, document, first, second } = deviceSelectionFixture();
+  const current = session();
+  adapter.state.sessions = [current];
+  const tools = vi.fn(
+    (_tool: WorkbenchTool, _context: WorkbenchToolContext) => null,
+  );
+  const toolLabels = workbenchToolLabels(createTranslator(en)).layout;
+  const content = (workspace: WorkspaceDocument) => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      initialWorkspace={workspace}
+      savedWorkspace={workspace}
+      workspaceId="default"
+      renderTool={tools}
+      toolLabels={toolLabels}
+    />
+  );
+  const view = render(content(document));
+  fireEvent.click(screen.getByRole("button", { name: "Open COM5" }));
+  await screen.findByRole("button", { name: "Close session" });
+  adapter.state.devices = [second];
+  adapter.state.sessions = [
+    {
+      ...current,
+      state: "disconnected",
+      reconnect: { state: "requires_rebind", attempts: "2" },
+    },
+  ];
+  view.rerender(content(document));
+  const review = await screen.findByRole("button", {
+    name: "Review device binding",
+  });
+  fireEvent.click(review);
+  const saved = document.bindings.find(
+    (binding) => binding.deviceId === first.deviceId,
+  )!;
+  expect(tools).toHaveBeenLastCalledWith(
+    "devices",
+    expect.objectContaining({ reviewDeviceBindingId: saved.bindingId }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Devices" });
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  view.rerender(
+    content({
+      ...document,
+      bindings: document.bindings.map((binding) =>
+        binding.bindingId === saved.bindingId
+          ? {
+              ...binding,
+              deviceId: second.deviceId,
+              portName: second.systemName,
+            }
+          : binding,
+      ),
+    }),
+  );
+  expect(
+    await screen.findByRole("button", { name: "Open COM14" }),
+  ).toBeEnabled();
+  expect(adapter.open).toHaveBeenCalledOnce();
+});
+
 it("targets the chosen serial device for controls while another session view stays selected", async () => {
   const adapter = host();
   adapter.state.devices = [
@@ -1391,7 +1564,7 @@ it("targets the chosen serial device for controls while another session view sta
       )}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open COM5" }));
   const user = userEvent.setup();
   const controls = screen.getByRole("button", {
     name: "Control lines and receipts",
@@ -1987,7 +2160,11 @@ it("closing a view only releases its reader while closing the session calls Host
   );
   fireEvent.click(screen.getByRole("button", { name: "Close session" }));
   await waitFor(() =>
-    expect(close).toHaveBeenCalledWith("session", expect.any(AbortSignal)),
+    expect(close).toHaveBeenCalledWith(
+      "session",
+      session().sessionEpoch,
+      expect.any(AbortSignal),
+    ),
   );
   expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue(
     "UNSENT",
@@ -2071,7 +2248,11 @@ it.each([false, true])(
     const button = await screen.findByRole("button", { name: "Close session" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
-    expect(close).toHaveBeenCalledWith("session", expect.any(AbortSignal));
+    expect(close).toHaveBeenCalledWith(
+      "session",
+      session().sessionEpoch,
+      expect.any(AbortSignal),
+    );
     if (switched) {
       const picker = screen.getByRole("combobox", { name: labels.devices });
       const user = userEvent.setup();
@@ -3523,6 +3704,7 @@ it("compacts only the disabled capture close control after a real connection and
   await waitFor(() =>
     expect(close).toHaveBeenCalledWith(
       connected.sessionId,
+      connected.sessionEpoch,
       expect.any(AbortSignal),
     ),
   );

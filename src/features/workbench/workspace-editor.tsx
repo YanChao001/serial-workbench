@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 import type {
+  DeviceBinding,
   SerialConfiguration,
   WorkspaceConfigurationInspection,
   WorkspaceDocument,
@@ -61,6 +62,11 @@ import {
   type SerialConfigurationLabels,
 } from "./serial-configuration-fields";
 import {
+  WorkspaceReconnectSettings,
+  type WorkspaceReconnectLabels,
+} from "./workspace-reconnect-settings";
+import { supportsAutomaticReconnect } from "./reconnect-status";
+import {
   Popover,
   PopoverActions,
   PopoverContent,
@@ -92,6 +98,7 @@ import { TextEncodingSelect } from "./text-encoding-select";
 
 export type WorkspaceEditorLabels = {
   configurationLabels: SerialConfigurationLabels;
+  reconnect: WorkspaceReconnectLabels;
   defaultIcon: string;
   defaultWorkspaceName: string;
   details: string;
@@ -668,16 +675,17 @@ function WorkspaceEditorDraft({
         ),
       });
   }
-  function editConfiguration(patch: Partial<SerialConfiguration>) {
+  function editBinding(patch: Partial<DeviceBinding>) {
     if (binding)
       change({
         ...draft,
         bindings: draft.bindings.map((item) =>
-          item.bindingId === binding.bindingId
-            ? { ...item, configuration: { ...item.configuration, ...patch } }
-            : item,
+          item.bindingId === binding.bindingId ? { ...item, ...patch } : item,
         ),
       });
+  }
+  function editConfiguration(configuration: SerialConfiguration) {
+    editBinding({ configuration });
   }
   function clone() {
     const next = view && cloneWorkspaceView(draft, view.id);
@@ -1113,13 +1121,23 @@ function WorkspaceEditorDraft({
                         {labels.configurationHint}
                       </HelpTooltip>
                     )}
+                    {supportsAutomaticReconnect(
+                      binding.fingerprint.transport,
+                    ) && (
+                      <WorkspaceReconnectSettings
+                        binding={binding}
+                        disabled={locked}
+                        labels={labels.reconnect}
+                        onChange={editBinding}
+                      />
+                    )}
                   </span>
                 </legend>
                 <SerialConfigurationFields
                   id={id + "-binding"}
                   value={binding.configuration}
                   labels={labels.configurationLabels}
-                  showReconnectBackoff={binding.reconnect.enabled}
+                  showReconnectBackoff={false}
                   durationUnit={labels.durationUnit}
                   onChange={(value) => editConfiguration(value)}
                 />

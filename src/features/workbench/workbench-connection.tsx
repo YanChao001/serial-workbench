@@ -1,5 +1,6 @@
 import type {
   DeviceDescriptor,
+  ReconnectStatus,
   SessionSnapshot,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
@@ -30,6 +31,7 @@ import {
   PanelsTopLeft,
   Columns2,
   LoaderCircle,
+  CircleStop,
   X,
   Cable,
   CaseSensitive,
@@ -69,6 +71,7 @@ import {
 import type { WorkbenchLabels } from "./labels";
 import { formatSerialLine } from "./serial-configuration";
 import type { ConnectionPreset, connectionPresets } from "./connection-presets";
+import { reconnectPending, reconnectStatusLabels } from "./reconnect-status";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
 export function WorkbenchConnection({
   recovery,
@@ -91,6 +94,9 @@ export function WorkbenchConnection({
   configuration,
   opening,
   closing,
+  reconnect,
+  stoppingReconnect,
+  canStopReconnect,
   recordedPeer = false,
   readOnly = false,
   disabled,
@@ -107,6 +113,8 @@ export function WorkbenchConnection({
   onTool,
   onOpen,
   onClose,
+  onStopReconnect,
+  onReviewReconnectBinding,
   onSave,
   onRefresh,
   onUnavailableFocus,
@@ -136,6 +144,9 @@ export function WorkbenchConnection({
   configuration: SerialConfiguration;
   opening: string | null;
   closing: boolean;
+  reconnect?: ReconnectStatus;
+  stoppingReconnect: boolean;
+  canStopReconnect: boolean;
   recordedPeer?: boolean;
   readOnly?: boolean;
   disabled: boolean;
@@ -155,6 +166,8 @@ export function WorkbenchConnection({
   ) => void;
   onOpen: () => void;
   onClose: () => void;
+  onStopReconnect: () => void;
+  onReviewReconnectBinding: (trigger: HTMLElement) => void;
   onSave: () => void;
   onUnavailableFocus?: () => void;
   onRefresh: () => void;
@@ -166,6 +179,12 @@ export function WorkbenchConnection({
 }) {
   const lan = useContext(LanWorkbenchContext);
   const { t } = useI18n();
+  const reconnectText = reconnect && reconnectStatusLabels(t)[reconnect.state];
+  const stopLabel = t(
+    stoppingReconnect
+      ? "workbench.reconnect.stopping"
+      : "workbench.reconnect.stop",
+  );
   function deviceName(device: DeviceDescriptor | undefined) {
     if (
       device?.systemName === builtinWebsocketProviderId &&
@@ -221,6 +240,11 @@ export function WorkbenchConnection({
       className="workbench-connection"
       data-surface="transparent"
     >
+      {reconnectText && (
+        <span role="status" className="sr-only">
+          {reconnectText}
+        </span>
+      )}
       <WorkbenchIconButton
         label={toolLabels?.workspace ?? labels.title}
         tooltip={
@@ -388,6 +412,40 @@ export function WorkbenchConnection({
             >
               <RotateCw aria-hidden="true" />
             </WorkbenchIconButton>
+          ) : reconnectPending(reconnect) || stoppingReconnect ? (
+            <WorkbenchIconButton
+              variant="outline"
+              className="workbench-device-action"
+              label={stopLabel}
+              tooltip={
+                reconnectText ? `${reconnectText} · ${stopLabel}` : stopLabel
+              }
+              aria-description={reconnectText}
+              aria-busy={stoppingReconnect || undefined}
+              disabled={!canStopReconnect || stoppingReconnect}
+              onClick={onStopReconnect}
+            >
+              {stoppingReconnect ? (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="animate-spin motion-reduce:animate-none"
+                />
+              ) : (
+                <CircleStop aria-hidden="true" />
+              )}
+            </WorkbenchIconButton>
+          ) : reconnect?.state === "requires_rebind" ? (
+            <WorkbenchIconButton
+              variant="outline"
+              className="workbench-device-action"
+              label={t("workbench.reconnect.reviewDevice")}
+              tooltip={reconnectText}
+              aria-description={reconnectText}
+              disabled={!toolsAvailable || disabled}
+              onClick={(event) => onReviewReconnectBinding(event.currentTarget)}
+            >
+              <Usb aria-hidden="true" />
+            </WorkbenchIconButton>
           ) : closing ||
             (session?.state === "open" &&
               session.deviceId === deviceId &&
@@ -416,6 +474,7 @@ export function WorkbenchConnection({
               variant="outline"
               className="workbench-device-action"
               aria-busy={opening === deviceId || undefined}
+              aria-description={reconnectText}
               disabled={opening !== null || disabled || !device || devicesStale}
               label={labels.open + " " + (deviceName(device) ?? "")}
               tooltip={
@@ -425,7 +484,7 @@ export function WorkbenchConnection({
                     ? unmatchedDeviceName
                       ? labels.bindingUnavailable
                       : (toolLabels?.chooseDevice ?? labels.devices)
-                    : labels.open
+                    : (reconnectText ?? labels.open)
               }
               onClick={onOpen}
             >

@@ -143,6 +143,15 @@ it("registers entered configuration until explicit validation, application or di
 });
 const labels: WorkspaceEditorLabels = {
   configurationLabels: controlLabels,
+  reconnect: {
+    title: "Auto reconnect",
+    enable: "Enable reconnect",
+    initialDelay: "First delay (ms)",
+    maxDelay: "Maximum delay (ms)",
+    maxAttempts: "Maximum attempts",
+    delayOrder: "Maximum delay must be at least the first delay.",
+    savedHint: "Applies when connecting with this saved configuration.",
+  },
   defaultIcon: "Default icon",
   defaultWorkspaceName: "Default workspace",
   details: "Details",

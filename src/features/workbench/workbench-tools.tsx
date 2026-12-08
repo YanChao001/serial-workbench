@@ -505,6 +505,7 @@ export function WorkbenchTools({
           devices={host.state.devices}
           hostId={host.connection?.attachment.hostId}
           devicesStale={host.state.devicesStale}
+          reviewBindingId={context.reviewDeviceBindingId}
           workspace={base}
           recent={recent}
           labels={labels.devices}
@@ -669,10 +670,7 @@ export function WorkbenchTools({
                           ? `${alias} · ${device.systemName}`
                           : device?.systemName) ??
                         `${alias || binding.portName || `${labels.workspace.binding} ${index + 1}`} · ${t("workbench.bindingUnmatched")}`;
-                      return [
-                        binding.bindingId,
-                        `${name} · ${binding.configuration.baudRate}`,
-                      ];
+                      return [binding.bindingId, name];
                     },
                   ),
                 )}

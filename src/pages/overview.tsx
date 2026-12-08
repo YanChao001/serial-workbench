@@ -972,9 +972,11 @@ export default function Overview({
             }}
           />
         )}
-        onCloseSession={async (sessionId, signal) => {
+        onCloseSession={async (sessionId, sessionEpoch, signal) => {
           const session = host.state.sessions.find(
-            (value) => value.sessionId === sessionId,
+            (value) =>
+              value.sessionId === sessionId &&
+              value.sessionEpoch === sessionEpoch,
           );
           const hostId =
             host.state.devices.find(

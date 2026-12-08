@@ -11,6 +11,7 @@ export type ConnectionPreset = {
   key: string;
   device: DeviceDescriptor;
   configuration: SerialConfiguration;
+  bindingId?: string;
   name?: string;
 };
 
@@ -67,6 +68,7 @@ export function connectionPresets(
         key: `preset/favorite/${id}`,
         device,
         configuration: binding.configuration,
+        bindingId: id,
         name,
       });
   }
