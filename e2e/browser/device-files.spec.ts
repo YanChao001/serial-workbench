@@ -199,7 +199,12 @@ for (const language of ["en", "zh"] as const) {
       exact: true,
     });
     await choose.press("Enter");
-    await expect(tool.getByText(/\.bin · 4 B/u)).toBeVisible();
+    await expect(
+      tool.getByRole("textbox", {
+        name: chinese ? "本地源文件" : "Local source file",
+      }),
+    ).toHaveValue(/\.bin$/u);
+    await expect(tool.getByText("4 B", { exact: true })).toBeVisible();
     await expect(choose).toBeFocused();
     await expect(submit).toBeDisabled();
     const consent = tool.getByRole("checkbox", {

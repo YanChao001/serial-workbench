@@ -193,8 +193,50 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
   const send = tool.getByRole("button", { name: "Confirm and transmit" });
   const preview = tool.getByRole("button", { name: "Generate preview" });
   await expect(send).toBeDisabled();
-  await tool.getByRole("button", { name: "Choose recording" }).click();
-  await tool.getByRole("combobox", { name: "Writable session" }).click();
+  const recording = tool.getByRole("textbox", { name: "Recording" });
+  const picker = tool.locator(".workbench-file-selection");
+  const browse = tool.getByRole("button", { name: "Choose recording" });
+  const destination = tool.getByRole("combobox", { name: "Writable session" });
+  const rate = tool.getByRole("textbox", { name: "Speed (bytes/s)" });
+
+  async function expectAlignedFields() {
+    const [file, label, target, speed, folder, chevron] = await Promise.all([
+      picker.boundingBox(),
+      tool.getByText("Recording", { exact: true }).boundingBox(),
+      destination.boundingBox(),
+      rate.boundingBox(),
+      browse.locator("svg").boundingBox(),
+      destination.locator("svg").boundingBox(),
+    ]);
+    if (!file || !label || !target || !speed || !folder || !chevron)
+      throw new Error("Missing replay transmit field bounds");
+    expect(label.x + label.width).toBeLessThan(file.x);
+    expect(
+      Math.abs(label.y + label.height / 2 - file.y - file.height / 2),
+    ).toBeLessThan(2);
+    for (const field of [target, speed]) {
+      expect(field.x).toBe(file.x);
+      expect(field.width).toBe(file.width);
+      expect(field.height).toBe(file.height);
+    }
+    expect(
+      Math.abs(folder.x + folder.width / 2 - chevron.x - chevron.width / 2),
+    ).toBeLessThanOrEqual(2);
+  }
+
+  await expectAlignedFields();
+  await page.setViewportSize({ width: 320, height: 660 });
+  await expect(picker.locator("..")).toHaveCSS(
+    "grid-template-columns",
+    /^\d+(\.\d+)?px$/,
+  );
+  await expect(browse).toBeInViewport();
+  await page.setViewportSize({ width: 420, height: 660 });
+  await browse.focus();
+  await browse.press("Enter");
+  await expect(recording).toHaveValue("controller.swbc");
+  await expect(browse).toBeFocused();
+  await destination.click();
   await page.getByRole("option").filter({ hasText: "115200" }).first().click();
   await preview.click();
   const bytes = tool.getByRole("region", { name: "Final bytes" });
@@ -219,6 +261,7 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
     path: info.outputPath("replay-transmit-narrow.png"),
   });
   await page.setViewportSize({ width: 1240, height: 800 });
+  await expectAlignedFields();
   await page.screenshot({ path: info.outputPath("replay-transmit-wide.png") });
 
   await page.evaluate(() =>

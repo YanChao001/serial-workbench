@@ -685,8 +685,8 @@ test("the narrow Chinese WSS client rejects an insecure URL and retains its fing
   const chooseCa = dialog.getByRole("button", { name: "选择 CA 文件" });
   await chooseCa.click();
   await expect(
-    dialog.getByText("device-ca.pem", { exact: true }),
-  ).toBeVisible();
+    dialog.getByRole("textbox", { name: "专用 CA 证书", exact: true }),
+  ).toHaveValue("device-ca.pem");
   expect(
     await page.evaluate(() =>
       window.workbenchFixture.filePickerCalls.map(({ role }) => role),

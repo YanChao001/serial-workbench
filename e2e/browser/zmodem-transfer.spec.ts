@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { zhCN as t } from "../../src/i18n/zh-CN";
 
 const manifest: unknown = JSON.parse(
   readFileSync(
@@ -63,7 +64,9 @@ test("ZMODEM sends only after explicit selection and a valid peer file name", as
   const pick = panel.getByRole("button", { name: "Select source file" });
   await pick.click();
   await expect(pick).toBeFocused();
-  await expect(panel.getByText(source.name, { exact: true })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Source file" })).toHaveValue(
+    source.name,
+  );
   const name = panel.getByRole("textbox", { name: "Name on peer" });
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await expect(start).toBeDisabled();
@@ -123,14 +126,19 @@ test("ZMODEM receive binds two distinct resources in a Chinese dark narrow dialo
   const choosePrefix = panel.getByRole("button", { name: "选择前缀文件" });
   const start = panel.getByRole("button", { name: "用 ZMODEM 接收" });
   await choosePrefix.click();
-  await expect(panel.getByText(prefix.name, { exact: true })).toBeVisible();
+  const previous = panel.getByRole("textbox", {
+    name: t["workbench.zmodem.prefix"],
+  });
+  await expect(previous).toHaveValue(prefix.name);
   await expect(start).toBeDisabled();
   const save = panel.getByRole("button", { name: "选择保存位置" });
   await save.click();
   await expect(save).toBeFocused();
-  await expect(panel.getByText(target.name, { exact: true })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "保存位置" })).toHaveValue(
+    target.name,
+  );
   await panel.getByRole("button", { name: "移除前缀文件" }).click();
-  await expect(panel.getByText(prefix.name, { exact: true })).toHaveCount(0);
+  await expect(previous).toHaveValue("");
   await choosePrefix.click();
   await expect(start).toBeEnabled();
   await expect(start).toBeInViewport({ ratio: 1 });

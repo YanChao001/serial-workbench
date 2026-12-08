@@ -77,7 +77,6 @@ import {
   FileDown,
   FileUp,
   Info,
-  FolderOpen,
   Save,
   Copy,
   Minus,
@@ -86,6 +85,7 @@ import {
   Package,
 } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { TextEncodingSelect } from "./text-encoding-select";
 
 export type WorkspaceEditorLabels = {
@@ -1064,41 +1064,32 @@ function WorkspaceEditorDraft({
             aria-label={labels.import}
             className="workbench-workspace-import"
           >
-            <div className="workbench-workspace-import-file">
-              <label htmlFor={`${id}-import-file`}>
-                {labels.importFile ?? "Configuration file"}
-              </label>
-              <div className="workbench-file-selection">
-                <output data-surface="control">
-                  {importFileName ??
-                    (importJson
-                      ? labels.enteredImportContent
-                      : labels.emptyImportFile)}
-                </output>
-                <WorkbenchIconButton
-                  ref={importBrowseButton}
-                  label={labels.chooseImportFile}
-                  disabled={disabled || (busy && !importPending.current)}
-                  onClick={() => importFileControl.current?.click()}
-                >
-                  <FolderOpen aria-hidden="true" />
-                </WorkbenchIconButton>
-                <Input
-                  ref={importFileControl}
-                  id={`${id}-import-file`}
-                  className="sr-only"
-                  tabIndex={-1}
-                  type="file"
-                  accept=".json,application/json"
-                  disabled={disabled || (busy && !importPending.current)}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (file) void readImportFile(file).catch(() => {});
-                  }}
-                />
-              </div>
-            </div>
+            <WorkbenchFileField
+              label={labels.importFile ?? "Configuration file"}
+              actionLabel={labels.chooseImportFile}
+              filename={importFileName}
+              placeholder={
+                importJson
+                  ? labels.enteredImportContent
+                  : labels.emptyImportFile
+              }
+              buttonRef={importBrowseButton}
+              disabled={disabled || (busy && !importPending.current)}
+              onChoose={() => importFileControl.current?.click()}
+            />
+            <input
+              ref={importFileControl}
+              hidden
+              aria-label={labels.chooseImportFile}
+              type="file"
+              accept=".json,application/json"
+              disabled={disabled || (busy && !importPending.current)}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void readImportFile(file).catch(() => {});
+              }}
+            />
             <Popover>
               <PopoverTrigger asChild>
                 <Button size="sm" variant="outline">

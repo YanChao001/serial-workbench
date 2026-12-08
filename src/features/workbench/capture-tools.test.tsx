@@ -1,4 +1,4 @@
-﻿import {
+import {
   allowControlActions,
   observeControlActions,
 } from "./session-controls.test-fixtures";
@@ -639,9 +639,11 @@ it("uses the enabled SQLite formatter and drops its destination when that format
     captureRef: selectedFile.reference,
     targetRef: destination.reference,
   };
-  expect(props.watchActions).toHaveBeenLastCalledWith(
-    expect.arrayContaining([expect.objectContaining({ actionId, params })]),
-    expect.any(Function),
+  await waitFor(() =>
+    expect(props.watchActions).toHaveBeenLastCalledWith(
+      expect.arrayContaining([expect.objectContaining({ actionId, params })]),
+      expect.any(Function),
+    ),
   );
   const exportButton = screen.getByRole("button", { name: "Export text as" });
   await waitFor(() => expect(exportButton).toBeEnabled());

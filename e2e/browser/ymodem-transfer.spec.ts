@@ -136,7 +136,9 @@ test("YMODEM chooses a scoped save folder in the Chinese dark narrow workbench",
   const start = panel.getByRole("button", { name: "用 YMODEM 批量接收" });
   await expect(start).toBeDisabled();
   await panel.getByRole("button", { name: "选择保存文件夹" }).click();
-  await expect(panel.getByText(directory.name, { exact: true })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "保存位置" })).toHaveValue(
+    directory.name,
+  );
   await expect(start).toBeEnabled();
   expect(
     await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),

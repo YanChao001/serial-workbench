@@ -62,7 +62,9 @@ test("XMODEM uses explicit start, keyboard tabs and a scoped save location", asy
   const send = dialog.getByRole("button", { name: "Send with XMODEM" });
   await expect(send).toBeDisabled();
   await dialog.getByRole("button", { name: "Select source file" }).click();
-  await expect(dialog.getByText(source.name, { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("textbox", { name: "Source file" }),
+  ).toHaveValue(source.name);
   await expect(send).toBeEnabled();
   await dialog.screenshot({ path: testInfo.outputPath("xmodem-wide.png") });
 
@@ -83,8 +85,8 @@ test("XMODEM uses explicit start, keyboard tabs and a scoped save location", asy
   await expect(receive).toBeDisabled();
   await dialog.getByRole("button", { name: "Choose save location" }).click();
   await expect(
-    dialog.getByText(destination.name, { exact: true }),
-  ).toBeVisible();
+    dialog.getByRole("textbox", { name: "Save location" }),
+  ).toHaveValue(destination.name);
   const length = dialog.getByRole("textbox", {
     name: "Expected bytes (optional)",
   });

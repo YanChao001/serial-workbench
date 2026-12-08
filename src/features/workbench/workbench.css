@@ -1112,7 +1112,7 @@
   border-top: 1px solid var(--border);
   padding-top: var(--workbench-dialog-spacing);
 }
-.workbench-form-row > span {
+.workbench-form-row > :is(span, label) {
   font-size: 0.8125rem;
 }
 .workbench-form-fields :is(input, select),
@@ -1123,7 +1123,7 @@
 .workbench-dialog:has(.workbench-configuration-fields) {
   --workbench-dialog-width: 28rem;
 }
-.workbench-dialog:has(.workbench-tool-form) {
+.workbench-dialog:has(.workbench-tool-form, .workbench-replay-transmit) {
   --workbench-dialog-width: 38rem;
 }
 .workbench-tool-form .workbench-form-row > output {
@@ -1404,18 +1404,6 @@
 }
 .workbench-workspace-import {
   display: grid;
-  gap: 0.75rem;
-}
-.workbench-workspace-import > label {
-  display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.75rem;
-}
-.workbench-workspace-import-file {
-  display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  align-items: center;
   gap: 0.75rem;
 }
 .workbench-workspace-fields > label,

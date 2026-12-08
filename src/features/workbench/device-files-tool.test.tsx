@@ -307,9 +307,11 @@ it("validates desktop file selection before invoking one session-scoped creation
   expect(await screen.findByRole("alert")).toHaveTextContent("4 KiB or less");
   expect(submit).toBeDisabled();
   await user.click(pick);
-  expect(await screen.findByText("empty.bin · 0 B")).toBeVisible();
+  const filename = screen.getByRole("textbox", { name: "Local source file" });
+  await waitFor(() => expect(filename).toHaveValue("empty.bin"));
+  expect(screen.getByText("0 B", { exact: true })).toBeVisible();
   await user.click(pick);
-  expect(screen.getByText("empty.bin · 0 B")).toBeVisible();
+  expect(filename).toHaveValue("empty.bin");
   expect(readMetadata).not.toHaveBeenCalled();
   await user.click(consent);
   expect(invoke).not.toHaveBeenCalled();

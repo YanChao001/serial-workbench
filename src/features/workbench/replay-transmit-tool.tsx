@@ -25,6 +25,7 @@ import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { formatSerialLine } from "./serial-configuration";
 import { operationText } from "./operation-text";
+import { WorkbenchFileField } from "./workbench-file-field";
 import { useToolAction } from "./transfer-capture-actions";
 
 const sourceFields = [
@@ -213,43 +214,29 @@ export default function ReplayTransmitTool({
   const body = useMemo(() => (bytes ? formatHex(bytes) : ""), [bytes]);
 
   return (
-    <div className="grid min-w-0 gap-4 @container/replay-transmit py-2">
-      <div className="grid items-end gap-3 @min-[34rem]/replay-transmit:grid-cols-2">
-        <div className="grid min-w-0 gap-2">
-          <span className="text-sm font-medium" id={id + "-source"}>
-            {t("workbench.replayTransmit.source")}
-          </span>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              aria-describedby={id + "-source"}
-              onClick={() =>
-                void prepare.run(async (signal) => {
-                  const next = await host.pickFile("capturePeerSource", signal);
-                  signal.throwIfAborted();
-                  if (next) {
-                    setResource(next);
-                    setSourceFieldsDraft(emptySource);
-                    setPreview(undefined);
-                  }
-                })
+    <div className="workbench-replay-transmit grid min-w-0 gap-4 @container/replay-transmit py-2">
+      <div className="workbench-form-fields">
+        <WorkbenchFileField
+          label={t("workbench.replayTransmit.source")}
+          actionLabel={t("workbench.replayTransmit.pick")}
+          filename={resource?.name}
+          disabled={busy}
+          onChoose={() =>
+            void prepare.run(async (signal) => {
+              const next = await host.pickFile("capturePeerSource", signal);
+              signal.throwIfAborted();
+              if (next) {
+                setResource(next);
+                setSourceFieldsDraft(emptySource);
+                setPreview(undefined);
               }
-            >
-              {t("workbench.replayTransmit.pick")}
-            </Button>
-            {resource && (
-              <span className="min-w-0 wrap-anywhere text-sm">
-                {resource.name}
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="grid min-w-0 gap-2">
-          <span className="text-sm font-medium" id={id + "-target"}>
+            })
+          }
+        />
+        <div className="workbench-form-row">
+          <label htmlFor={id + "-target"}>
             {t("workbench.replayTransmit.target")}
-          </span>
+          </label>
           <Select
             value={target ? selectedId : ""}
             onValueChange={(value) => {
@@ -258,7 +245,7 @@ export default function ReplayTransmitTool({
             }}
             disabled={busy}
           >
-            <SelectTrigger aria-labelledby={id + "-target"}>
+            <SelectTrigger id={id + "-target"} className="w-full">
               <SelectValue
                 placeholder={t("workbench.replayTransmit.chooseTarget")}
               />
@@ -279,12 +266,9 @@ export default function ReplayTransmitTool({
             </SelectContent>
           </Select>
         </div>
-        <div className="grid gap-2">
-          <label className="text-sm font-medium" htmlFor={id + "-rate"}>
-            {t("workbench.replayTransmit.rate")}
-          </label>
+        <label>
+          <span>{t("workbench.replayTransmit.rate")}</span>
           <Input
-            id={id + "-rate"}
             inputMode="numeric"
             value={rate}
             disabled={busy}
@@ -294,7 +278,7 @@ export default function ReplayTransmitTool({
               setPreview(undefined);
             }}
           />
-        </div>
+        </label>
       </div>
       <details className="grid gap-2 rounded-md border p-3">
         <summary className="cursor-pointer text-sm font-medium">
