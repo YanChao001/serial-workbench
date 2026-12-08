@@ -5,7 +5,8 @@ use serial_workbench_core::*;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Weak};
 
-const MAX_PAGE_RECORDS: usize = 1024;
+const MAX_FIRST_PAGE_RECORDS: usize = 1024;
+const MAX_PAGE_RECORDS: usize = 4096;
 const MAX_PAGE_DISK_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_PAGE_HITS: usize = 64;
 const MAX_STREAM_DIRECTIONS: usize = 32;
@@ -149,7 +150,13 @@ impl ReplayArchive {
         let mut hits = Vec::new();
         let mut disk_bytes = 0;
         let mut volumes = SearchVolumeReader::new(&self.path, self.format);
-        for _ in 0..MAX_PAGE_RECORDS {
+        // Return the first progress update sooner, then reduce round trips over sparse matches.
+        let record_limit = if pending.record == 0 {
+            MAX_FIRST_PAGE_RECORDS
+        } else {
+            MAX_PAGE_RECORDS
+        };
+        for _ in 0..record_limit {
             let Some(location) = self.index.records.get(pending.record) else {
                 break;
             };
@@ -510,7 +517,7 @@ mod tests {
 
     #[test]
     fn indexed_recording_search_spans_pages_without_mixing_sources_or_moving_playback() {
-        let boundary = MAX_PAGE_RECORDS as u64;
+        let boundary = MAX_FIRST_PAGE_RECORDS as u64;
         let mut entries: Vec<_> = (1..boundary)
             .map(|seq| event("primary", seq, 1, RawPayload::Control(Default::default())))
             .collect();
@@ -552,6 +559,44 @@ mod tests {
     }
 
     #[test]
+    fn sparse_search_batches_continuations_and_can_cancel_before_publishing() {
+        let boundary = (MAX_FIRST_PAGE_RECORDS + MAX_PAGE_RECORDS) as u64;
+        let entries = (1..=boundary)
+            .map(|seq| event("primary", seq, 1, RawPayload::Control(Default::default())))
+            .chain([rx("primary", boundary + 1, 1, 0, b"Z")]);
+        let (_directory, reader) = recording(entries);
+        let mut search = reader.archive.start_search(b"Z".to_vec(), None).unwrap();
+
+        let first = reader.archive.search_page(&mut search, || Ok(())).unwrap();
+        assert_eq!(first.scanned_records.get(), MAX_FIRST_PAGE_RECORDS as u64);
+        assert!(first.hits.is_empty());
+
+        let mut checks = 0;
+        let cancelled = reader
+            .archive
+            .search_page(&mut search, || {
+                checks += 1;
+                if checks == MAX_FIRST_PAGE_RECORDS + 2 {
+                    return Err(HostError::new("CANCELLED", "fixture stopped the search"));
+                }
+                Ok(())
+            })
+            .unwrap_err();
+        assert_eq!(cancelled.code, "CANCELLED");
+        assert_eq!((search.record, search.offset), (MAX_FIRST_PAGE_RECORDS, 0));
+
+        let second = reader.archive.search_page(&mut search, || Ok(())).unwrap();
+        assert_eq!(second.scanned_records.get(), boundary);
+        assert!(second.hits.is_empty());
+        let last = reader.archive.search_page(&mut search, || Ok(())).unwrap();
+        assert!(last.complete);
+        assert_eq!(last.hits.len(), 1);
+        assert_eq!(last.hits[0].first_record.get(), boundary + 1);
+        assert_eq!(last.hits[0].byte_start.get(), 0);
+        assert_eq!(last.hits[0].byte_end.get(), 1);
+    }
+
+    #[test]
     fn changing_the_path_of_a_buffered_volume_rejects_the_uncommitted_page() {
         for replace in [false, true] {
             reject_changed_buffered_volume(replace);
@@ -580,6 +625,33 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, "SOURCE_CHANGED");
         assert_eq!(search.record, 0);
+    }
+
+    #[test]
+    fn search_rejects_a_rewritten_record_with_a_valid_frame_checksum() {
+        let (_directory, reader) = recording([rx("primary", 1, 1, 0, b"AB")]);
+        let volume = reader.archive.path.join(volume_name(1));
+        let location = &reader.archive.index.records[0];
+        let offset = location.offset.get() as usize;
+        let digest_start = offset + location.length.get() as usize - 32;
+        let mut bytes = fs::read(&volume).unwrap();
+        let json = &mut bytes[offset + 4..digest_start];
+        let payload = json
+            .windows(b"QUI=".len())
+            .position(|part| part == b"QUI=")
+            .unwrap();
+        json[payload..payload + 4].copy_from_slice(b"WFk=");
+        let digest = record_digest(None, json);
+        bytes[digest_start..digest_start + 32].copy_from_slice(&digest);
+        fs::write(volume, bytes).unwrap();
+
+        let mut search = reader.archive.start_search(b"XY".to_vec(), None).unwrap();
+        let error = reader
+            .archive
+            .search_page(&mut search, || Ok(()))
+            .unwrap_err();
+        assert_eq!(error.code, "SOURCE_CHANGED");
+        assert_eq!((search.record, search.offset), (0, 0));
     }
 
     #[test]
