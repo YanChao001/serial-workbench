@@ -993,7 +993,11 @@ Windows x64 实现候选 `9763e761d556fec079e85460b1f8887bec93fd25` 通过 65 �
 
 用 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 在详情弹层读取跨多个分块的大记录，再展开采样时钟，核对 64 位单调时间、分辨率、同步方式和来源设备。整个过程比较收发区坐标。尾部查询使用同一来源详情，普通记录、缺口及结算的细节可以分别核对。 [界面回归](../e2e/browser/replay-layout.spec.ts)
 
-Windows 短接回环沿用[已授权端口步骤](#原始字节日志log-01)。逐事件对照实录、只读回放及 JSONL 的设备 ID、RX/TX、序号、配置修订、主机读取时钟和独立的录制时间。设备与采样时钟由软件夹具核对，实体设备提供相应时钟时按其能力继续验收。 [实机录制与对照](../crates/host/tests/support/serial_loopback_capture.rs)
+Windows 短接回环沿用[已授权端口步骤](#原始字节日志log-01)。设置 `SWB_TEST_LOG13_LOOPBACK_PORT` 为已授权端口，设置 `SWB_TEST_LOG13_OUTPUT` 为未创建的本机绝对路径。运行 `cargo test --locked -p serial-workbench-host --test capture_api_host serial_loopback_capture::windows_serial_loopback_preserves_capture_provenance -- --ignored --exact --test-threads=1`。逐事件对照实录、只读回放及 JSONL 的设备 ID、RX/TX、序号、配置修订、主机读取时钟和独立的录制时间。设备与采样时钟由软件夹具核对，实体设备提供相应时钟时按其能力继续验收。 [实机录制与对照](../crates/host/tests/support/serial_loopback_capture.rs)
+
+Windows x64 实现候选 `0013690129ff430ede6d900214b48fa234947895` 通过 38 项 Host 录制单测、71 项 Host 集成检查、20 项 Node 独立读盘、40 项组件测试和 31 项无头 Chromium 检查。独立 Node 验证了实际 Host 的 0.5 脱敏录制。生成契约与绑定、TypeScript 及修改文件的 ESLint 和格式检查通过。采样时钟截图 SHA-256 为 `88417a6fa4486e0f5dac951546deda7b4e959ef8277958a1b748f1bee4f08451`。 [交付 PR #298](https://github.com/YanChao001/serial-workbench/pull/298)
+
+已授权的 Windows COM5 以 115200 8N1、无流控通过双向各 4,096 字节的短样本验收。封存 20 条记录，实录、只读回放及 JSONL 的设备 ID、序号、配置修订、方向与 `host_read` 时钟一致。收据和 JSONL 的 SHA-256 分别为 `593ecd5dac4f1fad5a72855a4801087b4210ede5fabfaf8a78127d4ad190517b`、`ccb02b11a6f2b6cdf788458c22e39d545d4a19c1f7b0d4c0b80269f57226739a`。本机证据在 `.cache/log-13-provenance-com5-20261208-140804/`。同一端口的短脱敏录制、导出及独立读盘也通过。实机收据和独立读盘报告的 SHA-256 分别为 `611624ac2fcb5dc24b484a3d44554c505116ac65fbce7da6fa8fc5704d5e6288`、`5971bf2c7edbb85e52b62f90c5ff135e37ba85f4d2008ce997a0d434eb9dd0b7`。持续回环两次分别在第 70、141 段出现 RX 字节不一致，复跑日志 SHA-256 为 `65be1dd6593c89c58d1f5d1e9ffa74820ac7046d51fda4c8686058e9ac3f2187`，差异原因仍待查。设备与采样时钟的对应实机、持续回环以及四平台正式发行继续验收。
 
 ### 原始字节日志（LOG-01）
 

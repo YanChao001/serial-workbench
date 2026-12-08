@@ -9,10 +9,29 @@ const ACTIVE_SECONDS: u64 = 120;
 #[tokio::test]
 #[ignore = "Requires an approved Windows COM port with a physical TX/RX short"]
 async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
-    let port = approved_port("SWB_TEST_LOG01_LOOPBACK_PORT");
-    let output = PathBuf::from(
-        std::env::var_os("SWB_TEST_LOG01_OUTPUT").expect("Set a new evidence directory"),
-    );
+    verify_serial_loopback(
+        "SWB_TEST_LOG01_LOOPBACK_PORT",
+        "SWB_TEST_LOG01_OUTPUT",
+        Duration::from_secs(ACTIVE_SECONDS),
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "Requires an approved Windows COM port with a physical TX/RX short"]
+async fn windows_serial_loopback_preserves_capture_provenance() {
+    verify_serial_loopback(
+        "SWB_TEST_LOG13_LOOPBACK_PORT",
+        "SWB_TEST_LOG13_OUTPUT",
+        Duration::ZERO,
+    )
+    .await;
+}
+
+async fn verify_serial_loopback(port_variable: &str, output_variable: &str, duration: Duration) {
+    let port = approved_port(port_variable);
+    let output =
+        PathBuf::from(std::env::var_os(output_variable).expect("Set a new evidence directory"));
     assert!(output.is_absolute());
     fs::create_dir(&output).expect("Evidence directory must be new and its parent must exist");
 
@@ -28,7 +47,7 @@ async fn windows_serial_loopback_records_sustained_bytes_and_receipts() {
     let mut received = Vec::new();
     let mut chunks = 0_u64;
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(ACTIVE_SECONDS) {
+    while chunks < 2 || start.elapsed() < duration {
         let offset = chunks * CHUNK_BYTES as u64;
         let bytes: Vec<u8> = (offset / 32..(offset + CHUNK_BYTES as u64) / 32)
             .flat_map(|block| sha2::Sha256::digest(block.to_le_bytes()))
