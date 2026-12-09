@@ -607,6 +607,7 @@ mod tests {
         };
         let fixture = SignedHandoffFixture::install_archive(
             &store,
+            profile.path(),
             profile.path().into(),
             resource,
             b"unused signed tool fixture".to_vec(),

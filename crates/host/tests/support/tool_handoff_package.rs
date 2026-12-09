@@ -9,9 +9,13 @@ use serial_workbench_host::{
     node_packages::{NodePackageInstaller, NodePackageLimits, NodePackageSources},
     storage::Store,
 };
-use std::{fs, path::PathBuf, sync::atomic::AtomicBool};
 #[cfg(windows)]
-use std::{path::Path, process::Command};
+use std::process::Command;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
 
 pub(super) struct SignedHandoffFixture {
     #[cfg(windows)]
@@ -31,11 +35,19 @@ impl SignedHandoffFixture {
         // 模拟提供器和独立工具进程争用同一个 Windows 独占文件句柄。
         fs::File::create(directory.join("device.lock")).unwrap();
         let executable = compile_probe(&directory, locator);
-        Self::install_archive(store, directory, "bin/serial-probe.exe", executable, recipe)
+        Self::install_archive(
+            store,
+            store.profile(),
+            directory,
+            "bin/serial-probe.exe",
+            executable,
+            recipe,
+        )
     }
 
     pub(super) fn install_archive(
         store: &Store,
+        profile: &Path,
         directory: PathBuf,
         resource: &str,
         executable: Vec<u8>,
@@ -105,7 +117,7 @@ impl SignedHandoffFixture {
         let verified = sources
             .verify(archive, &source, &key_id, &limits, &cancel)
             .unwrap();
-        let installer = NodePackageInstaller::new(store.clone(), store.profile()).unwrap();
+        let installer = NodePackageInstaller::new(store.clone(), profile).unwrap();
         let installed = installer
             .install(
                 verified,

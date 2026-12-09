@@ -164,6 +164,7 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     store.begin_instance().unwrap();
     let fixture = SignedHandoffFixture::install_archive(
         &store,
+        profile.path(),
         profile.path().into(),
         "bin/serial-probe",
         fs::read(&tool_binary).unwrap(),
