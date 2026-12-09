@@ -234,7 +234,7 @@ impl<'a> SharedReader<'a> {
         }
     }
 
-    async fn grant_credit(&self) {
+    async fn acknowledge_and_grant_credit(&self) -> StreamCreditResult {
         let RpcResult::StreamCredit(result) = success(
             self.raw.request(RpcRequest::StreamCredit(query(
                 self.client.attachment(), "stream.credit", self.session,
@@ -243,7 +243,7 @@ impl<'a> SharedReader<'a> {
         ) else { panic!("Expected credit for this Raw reader") };
         assert_eq!(result.ack_cursor, self.cursor);
         assert_eq!(result.granted_bytes_total.get(), 65_536);
-        assert_eq!(result.sent_bytes_total.get(), 0);
+        result
     }
 
     async fn read_echo(&mut self, expected: &[u8]) -> Vec<RawEvent> {
@@ -269,12 +269,21 @@ impl<'a> SharedReader<'a> {
                         sources.push(*event);
                     }
                 }
+                // Credit is cumulative, while each cursor acknowledgement frees
+                // the retained frame before the next delivery needs its budget.
+                self.acknowledge_and_grant_credit().await;
             }
             assert_eq!(observed, expected);
             sources
         })
         .await
-        .expect("the shared Raw reader did not receive the full echo")
+        .unwrap_or_else(|error| {
+            panic!(
+                "Raw reader {} timed out at cursor {:?} waiting for {expected:?}: {error}",
+                self.client.attachment().actor_id,
+                self.cursor,
+            )
+        })
     }
 }
 
@@ -287,7 +296,14 @@ async fn verify_independent_readers_and_exclusive_lease(
     let mut paused = SharedReader::attach(selected, session).await;
     let mut flowing = SharedReader::attach(sibling, session).await;
     assert_eq!(paused.cursor, flowing.cursor);
-    flowing.grant_credit().await;
+    assert_eq!(
+        flowing
+            .acknowledge_and_grant_credit()
+            .await
+            .sent_bytes_total
+            .get(),
+        0
+    );
 
     let acquired = submit(
         sibling,
@@ -343,7 +359,14 @@ async fn verify_independent_readers_and_exclusive_lease(
             .await
             .is_err()
     );
-    paused.grant_credit().await;
+    assert_eq!(
+        paused
+            .acknowledge_and_grant_credit()
+            .await
+            .sent_bytes_total
+            .get(),
+        0
+    );
     assert_eq!(paused.read_echo(protected_frame).await, delivered);
 
     let released = submit(
@@ -354,7 +377,7 @@ async fn verify_independent_readers_and_exclusive_lease(
             session,
             json!({"leaseId":lease.lease_id}),
             ExecutionMode::Interactive,
-            Some(lease.lease_id.clone()),
+            None,
         ),
     )
     .await;
