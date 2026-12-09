@@ -83,6 +83,8 @@ cargo fmt --all -- --check
 
 `host-ipc` 定向预检保存虚拟串口对的 Host IPC 日志，Unix 同时读取原生 PTY 转发、重开、拒绝过期身份与释放日志。外部驱动按[虚拟串口对](./acceptance.md#虚拟串口对conn-11)独立验收。
 
+同一 `host-ipc` 预检保存 `tool-handoff-recipes.log` 和 `tool-handoff-ipc.log`。前者使用目标匹配的已签名、启用且获信任的测试包，核对配方发现与当前工具监督能力；后者核对未授权或缺少受信安装的请求被拒绝后，原会话仍可发送并取得回执。 [烧录交接验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)
+
 Linux 实际 tty0tty 驱动用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-tty0tty`。在一次性 GitHub 托管 Linux VM 从固定上游提交编译并临时加载模块，用普通用户验证端点和权限，保存 `tty0tty-native.log`。 [虚拟串口对](./acceptance.md#虚拟串口对conn-11)
 
 Windows 实际 com0com 驱动用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-pc-windows-msvc` 和 `runtime_preflight_suite=windows-com0com`。专项在一次性 GitHub 托管 Windows VM 核验上游压缩包摘要和安装程序签名，按当前系统策略安装、配对及卸载。`com0com-native.log` 记录 Windows 和 PnP 状态，驱动可用时补录实际收发检查。 [虚拟串口对](./acceptance.md#虚拟串口对conn-11)

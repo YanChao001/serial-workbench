@@ -122,6 +122,14 @@ impl VerifiedExternalTool {
 }
 
 impl VerifiedExternalTool {
+    pub(crate) fn require_process_owner() -> HostResult<()> {
+        if cfg!(windows) {
+            Ok(())
+        } else {
+            Err(process_owner_unavailable())
+        }
+    }
+
     /// 排空串口前检查是否有可用的平台执行者和正常的设备地址。
     #[cfg(windows)]
     pub(crate) fn check_locator(&self, locator: &str) -> HostResult<()> {
@@ -149,10 +157,7 @@ impl VerifiedExternalTool {
 
     #[cfg(not(windows))]
     pub(crate) fn check_locator(&self, _locator: &str) -> HostResult<()> {
-        Err(failure(
-            "UNSUPPORTED_CAPABILITY",
-            "externalToolProcessOwner",
-        ))
+        Self::require_process_owner()
     }
 
     /// 调用方在阻塞执行者持有串口预约和安装证明，直到可确认工具退出。
@@ -180,11 +185,12 @@ impl VerifiedExternalTool {
         _deadline: Instant,
         _cancel: &AtomicBool,
     ) -> HostResult<u32> {
-        Err(failure(
-            "UNSUPPORTED_CAPABILITY",
-            "externalToolProcessOwner",
-        ))
+        Err(process_owner_unavailable())
     }
+}
+
+fn process_owner_unavailable() -> serial_workbench_core::HostError {
+    failure("UNSUPPORTED_CAPABILITY", "externalToolProcessOwner")
 }
 
 fn current_tool_source<'a>(
@@ -224,6 +230,9 @@ impl NodePackageInstaller {
             install_revision: snapshot.revision,
             recipes: Vec::new(),
         };
+        if VerifiedExternalTool::require_process_owner().is_err() {
+            return Ok(result);
+        }
         let Some(device) = device else {
             return Ok(result);
         };

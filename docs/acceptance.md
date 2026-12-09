@@ -2748,6 +2748,20 @@ Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的�
 
 取消回执回归用 `pnpm exec vitest run src/features/workbench/use-firmware-task.test.tsx src/pages/overview.test.tsx`，共通过 64 项。用可控返回顺序核对取消时立即采用已完成回执，以及轮询先收到终态时忽略晚到的取消异常。用 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts` 通过 7 项 Chromium 工作台验收，覆盖收据丢失恢复、取消等待和设备交还的界面反馈。本次使用模拟 Host 回执，实机和正式分发仍按各专项验收。 [交付 PR #257](https://github.com/YanChao001/serial-workbench/pull/257)
 
+配方发现和交接的系统范围通过 `host-ipc` 专项核对。安装、启用并信任一份目标匹配的签名夹具后，支持受监督执行的平台应返回对应配方摘要。其余平台返回同一安装修订的空列表。通过真实 IPC 核对本机控制客户端可查询配方，普通客户端无权查询或交接，缺少执行者的平台在接纳操作前报告能力不可用。每次拒绝后用原会话代次继续发送并核对字节回执。这个专项覆盖平台能力与权限边界，实际工具和板卡沿用上面的生命周期验收。 [预检入口](./testing.md#持续集成)
+
+候选 `24ba5ac0` 在 Windows 本机用隔离 profile 和模拟独占端口执行 `cargo test --locked -p serial-workbench-host --lib transmission::tool_handoff_sim_tests:: -- --test-threads=1`，两项通过。复验签名配方执行和校验、取消、真实终态记录、原串口交还及重连权限撤销。日志保存在 `.cache/serial-tool-platform-gate-20261209-131611/windows-signed-lifecycle.log`，SHA-256 为 `b0439578323a29f65b735539f38307193f5860eabc31d9745168d84dca35412a`。 [交付 PR #341](https://github.com/YanChao001/serial-workbench/pull/341)
+
+同一候选的 Linux 和 Apple Silicon IPC 回归发现，入口的旧平台判断先于本机控制授权，普通客户端收到 `UNSUPPORTED_CAPABILITY`。旧判断也会拦截配方查询。后续候选移除这处分支，接纳调用在验证本机控制身份后复用执行能力检查，配方查询沿用统一的列表服务。 [Linux 首次结果](https://github.com/YanChao001/serial-workbench/actions/runs/48235012291) · [Apple Silicon 首次结果](https://github.com/YanChao001/serial-workbench/actions/runs/48235016432)
+
+修正候选 `33a227d0aa0fc501e3bf13240bc9b5c9ae022135` 本机通过 5 项串口交接单元测试和 1 项真实 IPC 测试。Windows x64、Linux x64、Apple Silicon 和 Intel Mac 的 `host-ipc` 定向步骤通过。逐一核对同一提交的 `tool-handoff-recipes.log` 与 `tool-handoff-ipc.log`，两项各实际执行一次并通过。 [Windows 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48235980328/artifacts/16252374940) · [Linux 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48235965888/artifacts/16251389581) · [Apple Silicon 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48235970706/artifacts/16252680356) · [Intel 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48235975450/artifacts/16252886113)
+
+同一候选在隔离 Windows 原生桌面完成两份签名包的安装和配方发现。用例仍按旧结构查找「选择固件」按钮的可见文本，在文件选择前超时。原生截图确认新控件显示文件输入框与图标按钮，测试统一按共享控件的可访问名称定位。 [原生首次收据](https://github.com/YanChao001/serial-workbench/actions/runs/48236087916/artifacts/16252706105)
+
+修改原生定位器后，本机 Web 预览构建和 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts --workers=1` 的 7 项 Chromium 场景通过。覆盖选择固件、审阅实际擦除范围、取消、操作接纳和交还反馈。浏览器场景使用 Host 夹具。
+
+候选 `2cba006a3aa13c4e89e5ab9dbb9b49ff56f7b841` 通过隔离 Windows 原生双签名包复验，产品及 Host 定向测试代码与 `33a227d0` 一致。两份独立签名来源通过实际原生选择器安装和启用。签名配方分别完成写入校验、工具失败和取消，三次都核对了实际 8 字节输入、擦除范围及串口交还，交还后各记录一笔 TX 和一笔回显。复验同源升级、停用、撤销和卸载。原生收据 `native-firmware-lifecycle.json` 的 SHA-256 为 `93e71b55af71380d1f066951a224df600a78be44195d96ffd27aa9517bee9284`。板卡与正式市场分发继续按各工具验收。 [原生复验收据](https://github.com/YanChao001/serial-workbench/actions/runs/48237555337/artifacts/16252873832)
+
 ### 五种烧录工具的离线市场整理（AUTO-18／XFER-07）
 
 Windows x64 在宿主检出 `405e7855` 和市场快照 `4b5f2e29` 上，用实际参考归档验证 esptool 0.2.0、AVRDUDE 0.1.0、BOSSA 0.1.0、dfu-util 0.2.0 和 OpenOCD 0.3.0。按[市场候选整理](./development.md#整理市场发布候选)使用一次性目录签名。匹配协议和运行时的五个版本均可检索，其他运行时的版本被筛除。先后整理序号 1 和 2，逐字节核对签名目录和全部归档，确认低序号、同序号换内容及包签名来源不匹配均被拒绝，失败时无候选残留。

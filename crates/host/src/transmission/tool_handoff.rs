@@ -583,3 +583,53 @@ pub(super) fn tool_deadline() -> HostError {
         "The external tool handoff reached its deadline",
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{super::tool_handoff_test_package::SignedHandoffFixture, *};
+    use crate::test_support::Profile;
+    use serial_workbench_core::{DeviceTransportKind, IdentityEvidence};
+
+    #[test]
+    fn signed_serial_recipe_discovery_requires_the_same_process_owner_as_execution() {
+        let profile = Profile::isolated("serial-recipe-platform-");
+        let store = Store::open(profile.path()).unwrap();
+        store.begin_instance().unwrap();
+        let resource = if cfg!(windows) {
+            "bin/serial-probe.exe"
+        } else {
+            "bin/serial-probe"
+        };
+        let fixture = SignedHandoffFixture::install_archive(
+            &store,
+            profile.path().into(),
+            resource,
+            b"unused signed tool fixture".to_vec(),
+            true,
+        );
+        let params = fixture.params(2_000, None);
+        let device = DeviceFingerprint {
+            transport: DeviceTransportKind::Serial,
+            vid: None,
+            pid: None,
+            serial_number: Some("signed-tool-test-device".into()),
+            topology_path: None,
+            evidence: IdentityEvidence::SerialNumber,
+        };
+        let found = NodePackageInstaller::list_serial_tool_recipes(&store, Some(&device)).unwrap();
+        assert_eq!(found.install_revision, params.expected_install_revision);
+        if cfg!(windows) {
+            VerifiedExternalTool::require_process_owner().unwrap();
+            let [recipe] = found.recipes.as_slice() else {
+                panic!("expected one approved matching recipe");
+            };
+            assert_eq!(recipe.package_id, params.package_id);
+            assert_eq!(recipe.tool_id, params.tool_id);
+            assert_eq!(recipe.archive_sha256, params.archive_sha256);
+        } else {
+            let error = VerifiedExternalTool::require_process_owner().unwrap_err();
+            assert_eq!(error.code, "UNSUPPORTED_CAPABILITY");
+            assert!(found.recipes.is_empty());
+        }
+    }
+}

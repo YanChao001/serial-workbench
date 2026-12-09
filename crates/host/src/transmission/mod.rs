@@ -16,7 +16,7 @@ mod tests;
 mod tool_handoff;
 #[cfg(all(test, windows))]
 mod tool_handoff_sim_tests;
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tool_handoff_test_package;
 #[cfg(windows)]
 pub(crate) mod usb_dfu;
