@@ -3,9 +3,21 @@ use serial_workbench_host::{Host, ipc::HostServer};
 use serial_workbench_ipc::startup_config;
 use std::{ffi::OsString, path::PathBuf, process::ExitCode, sync::Arc};
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1).peekable();
+    #[cfg(target_os = "linux")]
+    if args
+        .next_if(|arg| arg == "--internal-linux-tool-owner")
+        .is_some()
+    {
+        return serial_workbench_host::linux_tool_owner::supervise(args);
+    }
+    serve(&mut args)
+}
+
+#[tokio::main]
+async fn serve(mut args: impl Iterator<Item = OsString>) -> ExitCode {
+    let mut args = args.by_ref().peekable();
     if args.next_if(|arg| arg == "--offline-fixture").is_some() {
         return ExitCode::from(serial_workbench_host::capture::replay::fixture::main(
             &args.collect::<Vec<_>>(),

@@ -523,6 +523,8 @@ Host 在同一个工具连接里核对芯片、暂停后复核身份和保护位
 
 配方发现与交接接纳共用当前平台是否具备进程监督能力的判断。签名清单的目标声明只证明该包随附工具，进程监督决定 Host 能否确认工具及其子进程已经停止。当前生产执行者使用 Windows Job。Host 先检查本机控制身份。缺少执行者时保留安装修订并返回空配方列表，显式请求在接纳前返回不可用。跨平台回归核对配方、拒绝回执及原会话继续收发。添加其他平台的执行者时，按同样的设备预留、取消、进程树终态和交还条件验收。
 
+Linux 串口烧录以独立子进程监护一棵工具进程树，复用 Host 已有的预约和按身份交还。进程组只覆盖留在组内的进程。cgroup 委派需要额外的运行环境，因此按现有 Linux 最低内核选择独立 subreaper。Host 退出或取消时关闭私有控制管道。监护只向仍能等待的自有子进程发信号，并继续收取接管的后代。子进程目录只提供候选，终态以 `waitpid` 确认已无可等待的子进程为准。监护失联或未能确认终态时，Host 继续保留串口预约。监护进程只运行已封存的本机可执行文件，工具输出与终态通道分开。接线验收覆盖子进程离开原进程组、Host 结束、进程监护失联、两个独立签名配方及原串口重新可写。 [子进程接管](https://man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html) · [进程等待](https://man7.org/linux/man-pages/man2/waitpid.2.html) · [子进程目录边界](https://man7.org/linux/man-pages/man5/proc_tid_children.5.html)
+
 ### ZMODEM 单次自动接收（XFER-01）
 
 用户先选择单个保存位置和可选前缀，再启动等待。Host 在接纳时固定当前会话代次、Raw 水位及两项文件授权。签名任务在 60 秒内只读后续 RX，识别分片后具有有效校验的 ZRQINIT。等待期间继续允许该会话的普通收发。命中后由原操作申请独占租约，接续同一目标的接收与续传，批次结束后退出。 [Forsberg ZMODEM 参考](https://techheap.packetizer.com/communications/modems/zmodem8.html)

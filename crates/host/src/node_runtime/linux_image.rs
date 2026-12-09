@@ -1,11 +1,12 @@
 use super::{Control, failure, integrity};
+use crate::linux_exec_image;
 use serial_workbench_core::{HostResult, NodeRuntimeFile};
 use sha2::{Digest as _, Sha256};
 use std::{
     fs::{self, File},
     io::{self, Write},
     os::{
-        fd::{AsRawFd, FromRawFd},
+        fd::AsRawFd,
         unix::{fs::FileExt, process::CommandExt},
     },
     path::PathBuf,
@@ -26,17 +27,8 @@ fn sealed_copy(
     control: &Control<'_>,
 ) -> HostResult<File> {
     control.check()?;
-    let flags = libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING;
-    let mut descriptor = unsafe { libc::memfd_create(name.as_ptr(), flags | libc::MFD_EXEC) };
-    if descriptor < 0 && io::Error::last_os_error().raw_os_error() == Some(libc::EINVAL) {
-        // Ubuntu 22.04 的原始内核尚无 MFD_EXEC；旧接口默认创建可执行 memfd。
-        descriptor = unsafe { libc::memfd_create(name.as_ptr(), flags) };
-    }
-    if descriptor < 0 {
-        return Err(failure("NODE_RUNTIME_START_FAILED", "executionSnapshot"));
-    }
-    // 从这里起任一错误都由 File 归还真正的内核对象。
-    let mut snapshot = unsafe { File::from_raw_fd(descriptor) };
+    let mut snapshot = linux_exec_image::create(name)
+        .map_err(|_| failure("NODE_RUNTIME_START_FAILED", "executionSnapshot"))?;
     let mut offset = 0;
     let mut hash = Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
@@ -62,13 +54,8 @@ fn sealed_copy(
     {
         return Err(integrity("snapshotDigest"));
     }
-    let seals = libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
-    if unsafe { libc::fchmod(descriptor, 0o500) } != 0
-        || unsafe { libc::fcntl(descriptor, libc::F_ADD_SEALS, seals) } != 0
-        || unsafe { libc::fcntl(descriptor, libc::F_GET_SEALS) } != seals
-    {
-        return Err(failure("NODE_RUNTIME_START_FAILED", "snapshotSeal"));
-    }
+    linux_exec_image::seal(&snapshot)
+        .map_err(|_| failure("NODE_RUNTIME_START_FAILED", "snapshotSeal"))?;
     control.check()?;
     Ok(snapshot)
 }
@@ -105,15 +92,7 @@ impl LinuxRuntimeImage {
         command.env("LD_PRELOAD", self.library());
         // 只改变 fork 子进程的 fd 标志；父进程仍 CLOEXEC，其他子进程不会继承它。
         unsafe {
-            command.pre_exec(move || {
-                let flags = libc::fcntl(descriptor, libc::F_GETFD);
-                if flags < 0
-                    || libc::fcntl(descriptor, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0
-                {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(())
-            });
+            command.pre_exec(move || linux_exec_image::close_on_exec(descriptor, false));
         }
     }
 

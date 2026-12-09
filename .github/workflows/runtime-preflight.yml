@@ -255,6 +255,9 @@ jobs:
             grep -F 'test result: ok. 4 passed; 0 failed' artifacts/runtime-preflight/virtual-pair.log
           fi
           if [[ "$RUNNER_OS" == "Linux" ]]; then
+            cargo test --locked -p serial-workbench-host --test linux_tool_owner -- --test-threads=1 \
+              | tee artifacts/runtime-preflight/tool-handoff-linux-owner.log
+            grep -F 'test result: ok. 4 passed; 0 failed' artifacts/runtime-preflight/tool-handoff-linux-owner.log
             cargo test --locked -p serial-workbench-host --lib device::serial::linux::tests::tty0tty_requires_the_registered_driver_node_class_and_range -- --exact \
               | tee artifacts/runtime-preflight/tty0tty-discovery.log
             grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/tty0tty-discovery.log
