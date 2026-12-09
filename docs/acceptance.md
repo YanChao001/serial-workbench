@@ -1504,6 +1504,8 @@ cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_
 
 候选 `9e768e88` 的 Apple Silicon 和 Intel 原生套接字都收到额外的限域广播副本。两种架构的签名 Host 各记录两条空报文和两条四字节报文，分别保留独立消息 ID。macOS 的隔离虚拟以太网夹具据此在限域广播场景检查两份副本，独立原生套接字先核对数量，签名 Host 再核对每份报文的 ID、长度及连续字节范围。 [Apple Silicon 对照](https://github.com/YanChao001/serial-workbench/actions/runs/48217241663/job/148008197813) · [Intel 对照](https://github.com/YanChao001/serial-workbench/actions/runs/48217241663/job/148008197732)
 
+候选 `cfada334` 已在 Windows x64、Linux x64、Apple Silicon 和 Intel macOS 各通过九项参考用例以及七种签名 Host 模式。两种 macOS 的独立原生套接字各收到两条空报文和两条四字节报文，签名 Host 逐条核对独立消息 ID，共保留 8 字节，两条空报文各有零长度范围。Windows、Linux 的限域广播各保留一条空报文和四个负载字节。四目标均核对实际发出地址、端口、报文边界及关闭后重新绑定。 [四目标通过日志](https://github.com/YanChao001/serial-workbench/actions/runs/48218044288)
+
 macOS 专项在隔离 runner 建立测试专用虚拟以太网对和目的地址路由。普通账户编译测试，系统账户只运行指定的原生网络、签名 Host 和参考用例。结束后移除临时路由和网卡。托管 runner 的普通账户用例曾以系统服务和本机 SSH 启动，仍复现网络操作被系统拒绝。桌面包声明中英本地网络用途，权限交互按以下步骤单独验收。 [Apple 本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 
 `macos-offline-installer` 在独立 runner 从实际 DMG 复制 `.app`，从包内 `Info.plist` 和 `zh-Hans.lproj/InfoPlist.strings` 核对两种用途说明，收据在 `install.log`。正式签名包的弹窗和权限行为用普通桌面账户复验。
