@@ -469,7 +469,8 @@ async fn check_native_linux_recipe(
         )
         .await;
         let rejected = settle(&control, accepted(reply)).await;
-        assert_eq!(rejected.state, OperationState::Failed, "{rejected:?}");
+        assert_eq!(rejected.state, OperationState::Interrupted, "{rejected:?}");
+        assert!(rejected.started_at.is_none());
         assert_eq!(rejected.error.unwrap().code, "FIRMWARE_BINARY_REQUIRED");
         assert!(rejected.result.is_none());
         allow_write(&control, &data, &host_target, &session).await;
@@ -497,12 +498,18 @@ async fn check_native_linux_recipe(
     ) {
         let proof = if scenario == NativeSerialScenario::Esptool {
             let mut sync = [0; 46];
-            tokio::time::timeout(
+            let wire = tokio::time::timeout(
                 Duration::from_secs(7),
                 optiboot_peer::read_exact(&mut peer_file, &mut sync),
             )
-            .await
-            .expect("official esptool did not reach its native serial sync");
+            .await;
+            if wire.is_err() {
+                let operation = inspect_operation(&control, &handoff).await;
+                panic!(
+                    "official esptool did not reach serial sync: {operation:?}; Host: {}",
+                    fs::read_to_string(&log_path).unwrap_or_default()
+                );
+            }
             assert_eq!(
                 &sync[..13],
                 &[0xc0, 0, 8, 36, 0, 0, 0, 0, 0, 0x07, 0x07, 0x12, 0x20]
