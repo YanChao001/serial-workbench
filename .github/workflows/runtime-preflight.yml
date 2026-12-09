@@ -134,18 +134,26 @@ jobs:
           mkdir -p "$output"
           printf 'source=%s\ntarget=%s\n' "$GITHUB_SHA" "$RUNTIME_TARGET" > "$output/source.txt"
           export SWB_MILLION_ROWS_ARCHIVE_DIR="$archive"
+          run_replay() {
+            export SWB_MILLION_ROWS_OUTPUT="$1"
+            mkdir -p "$SWB_MILLION_ROWS_OUTPUT" || return 1
+            local log="$SWB_MILLION_ROWS_OUTPUT/run.log"
+            cargo test --locked -p serial-workbench-host --test capture_api_host \
+              million_row_workload::paired_browser_million_rows_search_scroll_and_record_together \
+              -- --ignored --exact --nocapture --test-threads=1 2>&1 | tee "$log" || return 1
+            grep -F 'test result: ok. 1 passed; 0 failed' "$log"
+          }
           failed=0
           for rate in 1 4; do
-            export SWB_MILLION_ROWS_OUTPUT="$output/cpu-$rate"
             export SWB_MILLION_ROWS_SCROLL_THROTTLE="$((rate == 4))"
-            mkdir -p "$SWB_MILLION_ROWS_OUTPUT"
-            log="$SWB_MILLION_ROWS_OUTPUT/run.log"
-            if ! cargo test --locked -p serial-workbench-host --test capture_api_host \
-              million_row_workload::paired_browser_million_rows_search_scroll_and_record_together \
-              -- --ignored --exact --nocapture --test-threads=1 2>&1 | tee "$log"; then
+            if ! run_replay "$output/cpu-$rate"; then
               failed=1
+              if [[ "$rate" == 4 ]]; then
+                SWB_MILLION_ROWS_TRACE_REPLAY=1 SWB_MILLION_ROWS_TRACE_REPLAY_TRAFFIC=1 \
+                  SWB_MILLION_ROWS_TRACE_SCROLL_POSITION=1 \
+                  run_replay "$output/cpu-$rate-diagnostic" || true
+              fi
             fi
-            grep -F 'test result: ok. 1 passed; 0 failed' "$log" || failed=1
           done
           exit "$failed"
       - name: 编译未签名的 NSIS 并在隔离 runner 验证暂存夹具
@@ -477,6 +485,7 @@ jobs:
             artifacts/runtime-preflight/replay-million/source.txt
             artifacts/runtime-preflight/replay-million/cpu-*/*.log
             artifacts/runtime-preflight/replay-million/cpu-*/*.json
+            artifacts/runtime-preflight/replay-million/cpu-*/*.json.gz
             artifacts/runtime-preflight/lan-*/commands.json
             artifacts/runtime-preflight/lan-*/*-host.log
             artifacts/runtime-preflight/**/failure.json
