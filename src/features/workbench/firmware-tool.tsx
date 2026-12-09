@@ -155,8 +155,13 @@ export function FirmwareTool({
               {result?.recipe?.reopenErrorCode && (
                 <p>{t("workbench.firmware.returnFailed")}</p>
               )}
-              {error && operation?.state !== "cancelled" && (
-                <code className="block text-xs wrap-anywhere">{error}</code>
+              {error === "FIRMWARE_BINARY_REQUIRED" ? (
+                <p>{t("workbench.firmware.binaryRequired")}</p>
+              ) : (
+                error &&
+                operation?.state !== "cancelled" && (
+                  <code className="block text-xs wrap-anywhere">{error}</code>
+                )
               )}
               {job.observationError && (
                 <p>{t("workbench.firmware.observeFailed")}</p>

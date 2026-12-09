@@ -111,9 +111,11 @@ impl SignedHandoffFixture {
     }
 
     #[cfg(target_os = "linux")]
-    pub(super) fn install_reference(store: &Store, profile: &Path) -> Self {
-        let archive = fs::read(std::env::var_os("SWB_SIGNED_AVRDUDE_ARCHIVE").unwrap()).unwrap();
-        let receipt = fs::read(std::env::var_os("SWB_SIGNED_AVRDUDE_RECEIPT").unwrap()).unwrap();
+    pub(super) fn install_reference(store: &Store, profile: &Path, tool: &str) -> Self {
+        let archive =
+            fs::read(std::env::var_os(format!("SWB_SIGNED_{tool}_ARCHIVE")).unwrap()).unwrap();
+        let receipt =
+            fs::read(std::env::var_os(format!("SWB_SIGNED_{tool}_RECEIPT")).unwrap()).unwrap();
         let receipt: serde_json::Value = serde_json::from_slice(&receipt).unwrap();
         let approval: NodeSourceApproveParams =
             serde_json::from_value(receipt["sourceApproval"].clone()).unwrap();

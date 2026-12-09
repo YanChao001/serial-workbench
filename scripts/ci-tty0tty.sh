@@ -62,6 +62,31 @@ export SWB_SIGNED_AVRDUDE_ARCHIVE="$avrdude_root/avrdude.zip"
 export SWB_SIGNED_AVRDUDE_RECEIPT="$PWD/$receipt_dir/avrdude-signing.json"
 prepare_avrdude
 
+if [[ $mode == host ]]; then
+  esptool_root="$(mktemp -d "$RUNNER_TEMP/signed-esptool.XXXXXX")"
+  esptool_asset=esptool-v5.7.0-linux-amd64.tar.gz
+  esptool_sha=f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b
+  export SWB_SIGNED_ESPTOOL_ARCHIVE="$esptool_root/esptool.zip"
+  export SWB_SIGNED_ESPTOOL_RECEIPT="$PWD/$receipt_dir/esptool-signing.json"
+  (
+    curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+      "https://github.com/espressif/esptool/releases/download/v5.7.0/$esptool_asset" \
+      --output "$esptool_root/$esptool_asset"
+    printf '%s  %s\n' "$esptool_sha" "$esptool_root/$esptool_asset" | sha256sum --check --strict
+    tar -xzf "$esptool_root/$esptool_asset" -C "$esptool_root" esptool-linux-amd64/esptool esptool-linux-amd64/LICENSE
+    export SWB_ESPTOOL_OFFICIAL_LINUX_ELF="$esptool_root/esptool-linux-amd64/esptool"
+    export SWB_ESPTOOL_OFFICIAL_LINUX_LICENSE="$esptool_root/esptool-linux-amd64/LICENSE"
+    pnpm exec esbuild packages/plugin-sdk/examples/reference-esptool/main.ts \
+      --bundle --platform=node --format=esm --target=node26 --outfile="$esptool_root/main.mjs"
+    umask 077
+    trap 'rm -f -- "$esptool_root/test-seed"' EXIT
+    head -c 32 /dev/urandom > "$esptool_root/test-seed"
+    cargo run --locked --quiet -p serial-workbench-host --example sign_reference_esptool -- \
+      "$esptool_root/main.mjs" "$esptool_root/test-seed" "$SWB_SIGNED_ESPTOOL_ARCHIVE" acceptance-esptool test-key \
+      > "$SWB_SIGNED_ESPTOOL_RECEIPT"
+  )
+fi
+
 echo "runner kernel: $kernel"
 echo "tty0tty source: $driver_revision"
 if [[ ! -f $headers/Makefile ]]; then
@@ -130,6 +155,7 @@ else
   run_test tty0tty_transfers_and_releases_native_endpoints
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_avrdude_ -- --ignored --nocapture --test-threads=1
+  timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_esptool_ -- --ignored --nocapture --test-threads=1
 fi
 
 echo 'Check directory after unloading the driver'

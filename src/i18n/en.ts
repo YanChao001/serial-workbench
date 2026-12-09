@@ -1863,6 +1863,8 @@ export const en = {
   "workbench.firmware.unknown":
     "Tool exit is unconfirmed. The port remains reserved.",
   "workbench.firmware.failed": "Flashing did not complete successfully",
+  "workbench.firmware.binaryRequired":
+    "Choose a raw binary firmware file (.bin).",
   "workbench.firmware.returned": "Serial port returned",
   "workbench.firmware.returnFailed":
     "Could not return the serial port. Check the device and connect again.",

@@ -136,6 +136,14 @@ async fn assert_tx_remains_usable(client: &HostClient, session: &Target) {
 }
 
 #[cfg(target_os = "linux")]
+#[derive(Clone, Copy, PartialEq)]
+enum NativeSerialScenario {
+    Raw,
+    Avrdude(optiboot_peer::Scenario),
+    Esptool,
+}
+
+#[cfg(target_os = "linux")]
 #[tokio::test]
 #[ignore = "requires an isolated Linux runner with native tty0tty endpoints"]
 async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
@@ -175,7 +183,7 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         true,
     );
     drop(seed_host);
-    check_native_linux_recipe(&profile, fixture, BYTES, None).await;
+    check_native_linux_recipe(&profile, fixture, BYTES, NativeSerialScenario::Raw).await;
 }
 
 #[cfg(target_os = "linux")]
@@ -206,11 +214,33 @@ async fn check_official_linux_avrdude(scenario: optiboot_peer::Scenario) {
     let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(
         &seed_host.store(),
         profile.path(),
+        "AVRDUDE",
     );
     drop(seed_host);
     // Two distinct 128-byte pages with a literal trailing 0xff.
     let image: Vec<u8> = (0..=255).collect();
-    check_native_linux_recipe(&profile, fixture, &image, Some(scenario)).await;
+    check_native_linux_recipe(
+        &profile,
+        fixture,
+        &image,
+        NativeSerialScenario::Avrdude(scenario),
+    )
+    .await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires the signed official Linux esptool and isolated tty0tty endpoints"]
+async fn official_linux_esptool_rejects_hex_and_cancels_after_native_serial_sync() {
+    let profile = Profile::isolated("linux-signed-tool-esptool-");
+    let seed_host = HostServer::prepare(profile.path()).await.unwrap();
+    let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(
+        &seed_host.store(),
+        profile.path(),
+        "ESPTOOL",
+    );
+    drop(seed_host);
+    check_native_linux_recipe(&profile, fixture, &[0; 256], NativeSerialScenario::Esptool).await;
 }
 
 #[cfg(target_os = "linux")]
@@ -218,11 +248,13 @@ async fn check_native_linux_recipe(
     profile: &Profile,
     fixture: tool_handoff_package::SignedHandoffFixture,
     image: &[u8],
-    scenario: Option<optiboot_peer::Scenario>,
+    scenario: NativeSerialScenario,
 ) {
     use optiboot_peer::Scenario;
     use std::{
         fs::{self, File},
+        os::fd::AsRawFd,
+        path::Path,
         process::Stdio,
     };
 
@@ -371,23 +403,31 @@ async fn check_native_linux_recipe(
         ..device
     };
 
-    let file = invoke(
-        &control,
-        "file.register",
-        &host_target,
-        json!({"path": firmware.to_str().unwrap(), "purpose": "read_file"}),
-    )
-    .await;
-    let file = settle(&control, accepted(file)).await;
-    let Some(ActionResult::FileMetadata(file)) = file.result else {
-        panic!("firmware registration failed: {file:?}");
-    };
-    let mut params = fixture.params(10_000, Some(file.file_ref));
-    if scenario.is_some() {
+    async fn register(control: &HostClient, host_target: &Target, path: &Path) -> ObjectRef {
+        let reply = invoke(
+            control,
+            "file.register",
+            host_target,
+            json!({"path": path.to_str().unwrap(), "purpose": "read_file"}),
+        )
+        .await;
+        let file = settle(control, accepted(reply)).await;
+        let Some(ActionResult::FileMetadata(file)) = file.result else {
+            panic!("firmware registration failed: {file:?}");
+        };
+        file.file_ref
+    }
+    let source = register(&control, &host_target, &firmware).await;
+    let mut params = fixture.params(10_000, Some(source));
+    if scenario != NativeSerialScenario::Raw {
         let recipe = params.recipe.as_mut().unwrap();
         recipe.offset = 0;
         recipe.confirmed_erase_start = 0;
-        recipe.confirmed_erase_end = 256;
+        recipe.confirmed_erase_end = if scenario == NativeSerialScenario::Esptool {
+            4096
+        } else {
+            256
+        };
     }
     let reply = control
         .request(RpcRequest::Query(query(
@@ -414,6 +454,35 @@ async fn check_native_linux_recipe(
     );
     // Startup can reconcile other installed packages. The workbench submits the discovery revision.
     params.expected_install_revision = list.install_revision;
+    if scenario == NativeSerialScenario::Esptool {
+        assert_eq!(recipe.tool_version, "5.7.0");
+        let hex = profile.path().join("hex named as binary.bin");
+        fs::write(&hex, b":00000001FF\n").unwrap();
+        let mut rejected_params = params.clone();
+        rejected_params.recipe.as_mut().unwrap().source_ref =
+            register(&control, &host_target, &hex).await;
+        let reply = invoke(
+            &control,
+            "session.toolHandoff",
+            &session,
+            serde_json::to_value(rejected_params).unwrap(),
+        )
+        .await;
+        let rejected = settle(&control, accepted(reply)).await;
+        assert_eq!(rejected.state, OperationState::Failed, "{rejected:?}");
+        assert_eq!(rejected.error.unwrap().code, "FIRMWARE_BINARY_REQUIRED");
+        assert!(rejected.result.is_none());
+        allow_write(&control, &data, &host_target, &session).await;
+        assert_tx_remains_usable(&data, &session).await;
+        let mut received = [0; 3];
+        tokio::time::timeout(
+            Duration::from_secs(4),
+            optiboot_peer::read_exact(&mut peer_file, &mut received),
+        )
+        .await
+        .expect("original session stopped writing after format rejection");
+        assert_eq!(received, [1, 2, 3]);
+    }
     let handoff = invoke(
         &control,
         "session.toolHandoff",
@@ -422,13 +491,34 @@ async fn check_native_linux_recipe(
     )
     .await;
     let handoff = accepted(handoff);
-    let (handoff, proof) = if scenario == Some(Scenario::CancelAtSecondPage) {
-        let proof = tokio::time::timeout(
-            Duration::from_secs(8),
-            optiboot_peer::program(&mut peer_file, Scenario::CancelAtSecondPage),
-        )
-        .await
-        .expect("AVRDUDE did not reach the second page");
+    let (handoff, proof) = if matches!(
+        scenario,
+        NativeSerialScenario::Esptool | NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage)
+    ) {
+        let proof = if scenario == NativeSerialScenario::Esptool {
+            let mut sync = [0; 46];
+            tokio::time::timeout(
+                Duration::from_secs(7),
+                optiboot_peer::read_exact(&mut peer_file, &mut sync),
+            )
+            .await
+            .expect("official esptool did not reach its native serial sync");
+            assert_eq!(
+                &sync[..13],
+                &[0xc0, 0, 8, 36, 0, 0, 0, 0, 0, 0x07, 0x07, 0x12, 0x20]
+            );
+            assert_eq!(&sync[13..45], &[0x55; 32]);
+            assert_eq!(sync[45], 0xc0);
+            None
+        } else {
+            Some(
+                tokio::time::timeout(
+                    Duration::from_secs(8),
+                    optiboot_peer::program(&mut peer_file, Scenario::CancelAtSecondPage),
+                )
+                .await,
+            )
+        };
         let active = inspect_operation(&control, &handoff).await;
         assert_eq!(active.state, OperationState::Running, "{active:?}");
         let request = invoke(
@@ -445,8 +535,8 @@ async fn check_native_linux_recipe(
         };
         assert_eq!(cancellation.operation_id, active.operation_id);
         assert_eq!(cancellation.state, OperationState::CancelRequested);
-        (settle(&control, active).await, Some(Ok(proof)))
-    } else if let Some(scenario) = scenario {
+        (settle(&control, active).await, proof)
+    } else if let NativeSerialScenario::Avrdude(scenario) = scenario {
         let (operation, proof) = tokio::join!(
             settle(&control, handoff),
             tokio::time::timeout(
@@ -459,8 +549,13 @@ async fn check_native_linux_recipe(
         (settle(&control, handoff).await, None)
     };
     let (expected_state, expected_error) = match scenario {
-        Some(Scenario::CancelAtSecondPage) => (OperationState::Cancelled, Some("CANCELLED")),
-        Some(Scenario::CorruptReadback) => (OperationState::Failed, Some("TOOL_FAILED")),
+        NativeSerialScenario::Esptool
+        | NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage) => {
+            (OperationState::Cancelled, Some("CANCELLED"))
+        }
+        NativeSerialScenario::Avrdude(Scenario::CorruptReadback) => {
+            (OperationState::Failed, Some("TOOL_FAILED"))
+        }
         _ => (OperationState::Succeeded, None),
     };
     assert_eq!(handoff.state, expected_state, "{handoff:?}");
@@ -498,6 +593,14 @@ async fn check_native_linux_recipe(
     assert_eq!(recipe.write_verified, verified);
     assert_eq!(recipe.reopen_error_code, None);
     assert_eq!(recipe.byte_length, image.len() as u32);
+    if scenario == NativeSerialScenario::Esptool {
+        assert_eq!(recipe.tool_version, "5.7.0");
+        assert_eq!((recipe.erase_start, recipe.erase_end), (0, 4096));
+        assert_eq!(
+            unsafe { libc::tcflush(peer_file.as_raw_fd(), libc::TCIFLUSH) },
+            0
+        );
+    }
     if let Some(proof) = proof {
         assert_eq!(recipe.tool_version, "8.2");
         assert_eq!(
@@ -507,14 +610,14 @@ async fn check_native_linux_recipe(
         assert_eq!((recipe.erase_start, recipe.erase_end), (0, 256));
         let proof = proof.expect("AVRDUDE did not leave programming mode");
         let written = if let Some((address, pending)) = proof.pending_write {
-            assert_eq!(scenario, Some(Scenario::CancelAtSecondPage));
+            assert!(scenario == NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage));
             assert_eq!(proof.written_pages, [0]);
             assert!(proof.read_pages.is_empty());
             assert_eq!(address, 128);
             assert_eq!(pending, image[128..]);
             address
         } else {
-            assert_ne!(scenario, Some(Scenario::CancelAtSecondPage));
+            assert!(scenario != NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage));
             assert_eq!(proof.written_pages, [0, 128]);
             if verified {
                 assert_eq!(proof.read_pages, [0, 128]);
@@ -534,7 +637,7 @@ async fn check_native_linux_recipe(
     };
     allow_write(&control, &data, &host_target, &returned).await;
     assert_tx_remains_usable(&data, &returned).await;
-    let expected = if scenario.is_some() {
+    let expected = if scenario != NativeSerialScenario::Raw {
         vec![1, 2, 3]
     } else {
         [image, &[1, 2, 3]].concat()
@@ -557,16 +660,19 @@ async fn check_native_linux_recipe(
             .success()
     );
     match scenario {
-        Some(Scenario::ExactReadback) => eprintln!(
+        NativeSerialScenario::Avrdude(Scenario::ExactReadback) => eprintln!(
             "official_avrdude_version=8.2 written_bytes=256 verified_pages=2 host_bytes=3 port_returned=true"
         ),
-        Some(Scenario::CorruptReadback) => eprintln!(
+        NativeSerialScenario::Avrdude(Scenario::CorruptReadback) => eprintln!(
             "official_avrdude_version=8.2 corrupt_readback_rejected=true host_bytes=3 port_returned=true"
         ),
-        Some(Scenario::CancelAtSecondPage) => eprintln!(
+        NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage) => eprintln!(
             "official_avrdude_version=8.2 cancelled_mid_write=true committed_bytes=128 host_bytes=3 port_returned=true"
         ),
-        None => eprintln!(
+        NativeSerialScenario::Esptool => eprintln!(
+            "official_esptool_version=5.7.0 hex_rejected=true native_sync=true cancelled=true host_bytes=3 port_returned=true"
+        ),
+        NativeSerialScenario::Raw => eprintln!(
             "signed_linux_tool_bytes={} host_bytes=3 port_returned=true",
             image.len()
         ),
