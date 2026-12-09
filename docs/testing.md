@@ -97,6 +97,8 @@ Windows 实际 com0com 驱动用 `runtime_preflight=true`、`runtime_preflight_t
 
 IPv6 的配对和双栈用 `runtime_preflight_suite=lan-addresses`，目标可选 `all` 或单个目标。专项用两份隔离的真实 Host，核对双栈回环与本机链路本地地址的互换角色和断线恢复，每种模式各保留收据。 [IPv6 专项](./acceptance.md#ipv6-链路本地地址net-09)
 
+UDP 的接口与数据报专项用 `runtime_preflight_suite=udp-interfaces`，目标可选 `all` 或单个目标。隔离 runner 的独立对端核对随包签名 UDP 单播、IPv4 广播和双栈组播。 [UDP 专项](./acceptance.md#udpnet-02)
+
 Windows 连接耗时可在空闲实机端口上复测。先生成桌面 `dist/`，将 `SWB_CONNECT_SAMPLE_PORT` 设为端口名，再执行下列命令。测试在独立 Host 配置上打开并关闭端口三次，不发送字节。默认使用 9600 8N1，可用 `SWB_CONNECT_SAMPLE_CONFIGURATION` 提供 Core `SerialConfiguration` JSON。观察 `serial-connect` 回执中的授权、打开、查询和总耗时。
 
 ```sh

@@ -1088,6 +1088,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     ["定向验证 Host 管道、串口写入轮转和自动恢复", "host-ipc"],
     ["按目标验证 LAN 多读者、写入租约和接管", "lan-write"],
     ["验证双栈及 IPv6 链路本地的配对和恢复", "lan-addresses"],
+    ["验证签名 UDP 的广播、组播和单播", "udp-interfaces"],
     ["定向验证 macOS 进程签名", "macos-signature"],
     ["验证 Debian 实际离线安装与参考包", "linux-offline-installer"],
     ["验证 macOS DMG 实际离线安装与参考包", "macos-offline-installer"],
@@ -1145,7 +1146,12 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     { target: "aarch64-apple-darwin", platform: "macos-15" },
     { target: "x86_64-apple-darwin", platform: "macos-15-intel" },
   ]);
-  for (const suite of ["remote-serial", "lan-write", "lan-addresses"]) {
+  for (const suite of [
+    "remote-serial",
+    "lan-write",
+    "lan-addresses",
+    "udp-interfaces",
+  ]) {
     const focused = run("all", "false", suite);
     assert.equal(focused.result.status, 0, focused.result.stderr);
     assert.deepEqual(

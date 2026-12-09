@@ -65,6 +65,7 @@ libc = "0.2"
 
 [dev-dependencies]
 serial-workbench-ipc = { path = "../ipc", features = ["test-credential-store"] }
+socket2 = "0.6"
 zeroize = "=1.9.1"
 tokio-tungstenite = "=0.29.0"
 untrusted = "=0.9.0"

@@ -21,6 +21,9 @@ use tokio::{
 
 use support::node_package::{archive, with_metadata};
 
+#[path = "udp_interfaces.rs"]
+mod udp_interfaces;
+
 #[cfg(target_os = "linux")]
 #[path = "ser2net.rs"]
 mod ser2net;
@@ -1686,6 +1689,9 @@ async fn check_bundled_udp(
             address.contains('%'),
             payload.len(),
         );
+    }
+    if let Some(fixture) = udp_interfaces::Fixture::from_environment() {
+        udp_interfaces::check(client, auth, operator, host, device, &fixture).await;
     }
 }
 

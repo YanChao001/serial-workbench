@@ -70,7 +70,9 @@ Windows com0com 的原生测试已在 Windows Server 2022 x64 编译，安装器
 
 `NET-07` 的通用串口网络桥通过四目标定向软件验收。真实 TCP 客户端独立接收同一会话的数据，发送沿用 Host 的队列、租约与接管；停止时等待已接纳写入结算。工作台宽窄窗实测启停后的底栏位置及关闭回焦。物理双机、USB 串口回环与正式发行继续验收。 [串口网络桥验收](./acceptance.md#串口网络桥net-07) · [验收 PR #336](https://github.com/YanChao001/serial-workbench/pull/336)
 
-`NET-09` 通过四目标定向软件验收。链路本地双角色和双栈回环保留配对恢复收据，签名 TCP、RFC 2217 和 UDP 复用数字接口索引解析。双物理机、USB 串口及正式发行待验。`NET-02` 接续 IPv4 广播和双栈组播的独立接口验收。 [IPv6 专项](./acceptance.md#ipv6-链路本地地址net-09) · [验收 PR #337](https://github.com/YanChao001/serial-workbench/pull/337)
+`NET-09` 通过四目标定向软件验收。链路本地双角色和双栈回环保留配对恢复收据，签名 TCP、RFC 2217 和 UDP 复用数字接口索引解析。双物理机、USB 串口及正式发行待验。[IPv6 专项](./acceptance.md#ipv6-链路本地地址net-09) · [验收 PR #337](https://github.com/YanChao001/serial-workbench/pull/337)
+
+`NET-02` 的七种签名 UDP 模式通过 Windows x64、Linux x64 及 macOS 两种架构的定向协议验收。macOS 在隔离虚拟网卡上核对报文和字节边界，普通桌面账号的本地网络许可、物理双机及正式发行继续验收。 [UDP 专项](./acceptance.md#udpnet-02) · [交付 PR #338](https://github.com/YanChao001/serial-workbench/pull/338)
 
 ### 已合入待发行验收
 
