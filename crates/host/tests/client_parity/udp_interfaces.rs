@@ -17,6 +17,9 @@ use std::{
 };
 use tokio::{net::UdpSocket, time::timeout};
 
+const REPLY: [u8; 4] = [0x51, 0, 0xfe, 0x89];
+const EXTRA_DATAGRAM_WAIT: Duration = Duration::from_millis(100);
+
 #[derive(Deserialize)]
 pub(super) struct Fixture {
     ipv4: Ipv4Addr,
@@ -80,6 +83,16 @@ impl Case {
             Ipv4Addr::UNSPECIFIED.into()
         } else {
             Ipv6Addr::UNSPECIFIED.into()
+        }
+    }
+
+    fn reply_address(&self, local: SocketAddr) -> SocketAddr {
+        if self.bind.is_unspecified() {
+            let mut destination = self.destination;
+            destination.set_port(local.port());
+            destination
+        } else {
+            local
         }
     }
 
@@ -149,21 +162,44 @@ async fn native_udp_interface_probe() {
         let sender = case.peer(&fixture, case.bind);
         let mut destination = case.destination;
         destination.set_port(receiver.local_addr().unwrap().port());
-        match sender.send_to(b"@\0", destination).await {
-            Ok(2) => {
-                let mut bytes = [0; 3];
-                match timeout(Duration::from_secs(2), receiver.recv_from(&mut bytes)).await {
-                    Ok(Ok((2, _))) if &bytes[..2] == b"@\0" => {
-                        eprintln!("native_udp_probe {} sent=2 received=2", case.name);
-                        continue;
-                    }
-                    result => eprintln!("native_udp_probe {} receive={result:?}", case.name),
-                }
-            }
-            Ok(count) => eprintln!("native_udp_probe {} unexpected count={count}", case.name),
-            Err(error) => eprintln!("native_udp_probe {} send={error}", case.name),
+        let mut bytes = [0; 16];
+        let sent = sender.send_to(b"@\0", destination).await;
+        if !matches!(sent, Ok(2)) {
+            eprintln!("native_udp_probe {} send={sent:?}", case.name);
+            failures.push(case.name);
+            continue;
         }
-        failures.push(case.name);
+        let got = timeout(Duration::from_secs(2), receiver.recv_from(&mut bytes)).await;
+        if !matches!(got, Ok(Ok((2, _)))) || &bytes[..2] != b"@\0" {
+            eprintln!("native_udp_probe {} receive={got:?}", case.name);
+            failures.push(case.name);
+            continue;
+        }
+        let reply_to = case.reply_address(sender.local_addr().unwrap());
+        assert_eq!(receiver.send_to(&[], reply_to).await.unwrap(), 0);
+        assert_eq!(
+            receiver.send_to(&REPLY, reply_to).await.unwrap(),
+            REPLY.len()
+        );
+        let mut replies = Vec::new();
+        for wait in [
+            Duration::from_secs(2),
+            Duration::from_secs(2),
+            EXTRA_DATAGRAM_WAIT,
+        ] {
+            match timeout(wait, sender.recv_from(&mut bytes)).await {
+                Ok(Ok((len, source))) => replies.push((bytes[..len].to_vec(), source)),
+                Ok(Err(error)) => panic!("{} native reply receive failed: {error}", case.name),
+                Err(_) => break,
+            }
+        }
+        let payloads: Vec<_> = replies.iter().map(|(bytes, _)| bytes.as_slice()).collect();
+        eprintln!("native_udp_probe {} replies={replies:?}", case.name);
+        if payloads == [&[][..], &REPLY] {
+            eprintln!("native_udp_probe {} sent=2 received=2", case.name);
+        } else {
+            failures.push(case.name);
+        }
     }
     assert!(
         failures.is_empty(),
@@ -227,16 +263,11 @@ pub(super) async fn check(
         };
         assert_eq!(sender.ip(), source, "{}", case.name);
 
-        let mut reply_to = if case.bind.is_unspecified() {
-            case.destination
-        } else {
-            local
-        };
-        reply_to.set_port(local.port());
-        let reply = [0x51, 0, 0xfe, 0x89];
+        let reply_to = case.reply_address(local);
         assert_eq!(peer.send_to(&[], reply_to).await.unwrap(), 0);
-        assert_eq!(peer.send_to(&reply, reply_to).await.unwrap(), reply.len());
+        assert_eq!(peer.send_to(&REPLY, reply_to).await.unwrap(), REPLY.len());
         let received = timeout(WAIT, async {
+            let mut wait_for_extra = true;
             loop {
                 let QueryResult::StreamRead(page) = query_result(success(
                     raw.request(RpcRequest::Query(query(
@@ -263,22 +294,27 @@ pub(super) async fn check(
                     })
                     .collect();
                 if received.len() >= 2 {
-                    break received;
+                    if !wait_for_extra {
+                        break received;
+                    }
+                    wait_for_extra = false;
+                    tokio::time::sleep(EXTRA_DATAGRAM_WAIT).await;
+                } else {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
                 }
-                tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
         .await
         .unwrap_or_else(|_| panic!("{} replies did not enter Raw", case.name));
         let [empty, data] = received.as_slice() else {
-            panic!("Expected exactly two datagrams")
+            panic!("{} expected exactly two datagrams: {received:?}", case.name)
         };
         let empty_message = empty.message.as_ref().expect("empty datagram metadata");
         let data_message = data.message.as_ref().expect("nonempty datagram metadata");
         assert_eq!(empty_message.message_type, "datagram");
         assert_eq!(empty_message.message_length.get(), 0);
         assert_eq!(data_message.message_type, "datagram");
-        assert_eq!(data_message.message_length.get(), reply.len() as u64);
+        assert_eq!(data_message.message_length.get(), REPLY.len() as u64);
         assert_ne!(empty_message.message_id, data_message.message_id);
         assert!(
             STANDARD
@@ -286,7 +322,7 @@ pub(super) async fn check(
                 .unwrap()
                 .is_empty()
         );
-        assert_eq!(STANDARD.decode(data.bytes_base64.as_str()).unwrap(), reply);
+        assert_eq!(STANDARD.decode(data.bytes_base64.as_str()).unwrap(), REPLY);
 
         raw.close().await.unwrap();
         let closed = completed(
@@ -303,7 +339,7 @@ pub(super) async fn check(
             "bundled_udp_{} sent={} received={} empty_events=1 source_matches=true port_rebound=true",
             case.name,
             count,
-            reply.len()
+            REPLY.len()
         );
     }
 }

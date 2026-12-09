@@ -1498,7 +1498,15 @@ cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_
 
 `udp-interfaces` 定向专项选择隔离 runner 的双栈非回环接口。参考套接字与真实签名 Host 分别核对 IPv4 限域及定向广播、IPv4 与 IPv6 组播、双栈与链路本地单播。定向广播通过选择的本机地址发送并接收独立对端的单播应答，限域广播接收和组播使用对应地址族的通配地址。Host 专项检查不匹配的广播目的地址或无效接口索引会使打开失败，正确配置随后能使用同一端口。每个场景确认实际发送地址和端口、两条独立 Raw 数据报及关闭后的端口回收。结果见 `udp-interfaces-node.log` 和 `udp-interfaces-host.log`。
 
-macOS 专项在隔离 runner 建立测试专用虚拟以太网对和目的地址路由。普通账户编译测试，系统账户只运行指定的原生网络、签名 Host 和参考用例。结束后移除临时路由和网卡。普通账户的测试曾在系统服务和本机 SSH 中复现系统拒绝。桌面包声明中英本地网络用途，另需在正常桌面账户上核对允许与拒绝权限的行为。 [Apple 本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+2026-12-09，候选 `69f49cbc` 的 Windows x64 和 Linux x64 运行结果已核对。各通过九项参考用例，随包签名 UDP 在实际 Host 中各通过七种模式，含双栈单播、链路本地单播、IPv4 定向及限域广播、双栈组播。原始回执覆盖空报文、报文边界、发送地址及端口重用。 [四目标专项运行](https://github.com/YanChao001/serial-workbench/actions/runs/48215653345)
+
+同一候选的两个 macOS 作业通过九项参考用例及原生套接字单次收发。签名 Host 在限域广播检查中观察到额外 Raw 事件。Intel 作业读取的前两条均为空报文，Apple Silicon 作业的同一查询已返回两条以上。复验让独立原生套接字和签名 Host 在同一接口各发送空报文与非空报文，并记录额外收包与事件元数据，核对差异出现在哪一层。 [Intel 日志](https://github.com/YanChao001/serial-workbench/actions/runs/48215653345/job/148003280557) · [Apple Silicon 日志](https://github.com/YanChao001/serial-workbench/actions/runs/48215653345/job/148003280595)
+
+macOS 专项在隔离 runner 建立测试专用虚拟以太网对和目的地址路由。普通账户编译测试，系统账户只运行指定的原生网络、签名 Host 和参考用例。结束后移除临时路由和网卡。托管 runner 的普通账户用例曾以系统服务和本机 SSH 启动，仍复现网络操作被系统拒绝。桌面包声明中英本地网络用途，权限交互按以下步骤单独验收。 [Apple 本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+
+1. 在有独立对端的 macOS 15 或更新系统中，使用干净的普通桌面账户或安装前的虚拟机快照。从 Finder 启动用 Apple 签发身份签名的候选 `.app`，在工作台实际发起本地 UDP 操作。核对系统弹窗显示应用名和当前语言的用途说明。中英各复验一次首次弹窗。
+2. 拒绝后重试发送，核对独立对端没有收到数据，并记录工作台提示、写入终态和保留的连接配置。区分套接字已打开和对端已收到报文。
+3. 在「系统设置 → 隐私与安全性 → 本地网络」允许该应用，再次打开原配置，核对单播、广播和组播的实际收发。重启桌面应用后复验权限保留。收据记录系统版本、架构、候选包、所选接口、应用提示和独立对端结果。
 
 重建归档运行 `pnpm plugin-sdk:fixture`，将 `.cache/plugin-sdk/examples/reference-udp/builtin.js` 交给 `sign_builtin_udp <编译入口> <32 字节版本种子文件> <新归档> swb.product <版本专用 key ID>`。核对公钥、归档、编译入口与清单摘要，验证首次登记及同一 profile 重启。双机上复验实际网卡的限域及定向广播、IPv4 和 IPv6 组播、独立端口和选错接口时的反馈，然后记录适用平台与发行套件证据。
 
