@@ -2748,7 +2748,11 @@ Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的�
 
 取消回执回归用 `pnpm exec vitest run src/features/workbench/use-firmware-task.test.tsx src/pages/overview.test.tsx`，共通过 64 项。用可控返回顺序核对取消时立即采用已完成回执，以及轮询先收到终态时忽略晚到的取消异常。用 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts` 通过 7 项 Chromium 工作台验收，覆盖收据丢失恢复、取消等待和设备交还的界面反馈。本次使用模拟 Host 回执，实机和正式分发仍按各专项验收。 [交付 PR #257](https://github.com/YanChao001/serial-workbench/pull/257)
 
-配方发现和交接的系统范围通过 `host-ipc` 专项核对。安装、启用并信任一份目标匹配的签名夹具后，支持受监督执行的平台应返回对应配方摘要；其他平台返回同一安装修订的空列表，显式交接在占用串口之前报告能力不可用。普通客户端或缺少受信安装的请求被拒绝后，用原会话的代次继续发送并核对字节回执。这个专项覆盖平台能力与权限边界，实际工具和板卡沿用上面的生命周期验收。 [预检入口](./testing.md#持续集成)
+配方发现和交接的系统范围通过 `host-ipc` 专项核对。安装、启用并信任一份目标匹配的签名夹具后，支持受监督执行的平台应返回对应配方摘要。其余平台返回同一安装修订的空列表。通过真实 IPC 核对本机控制客户端可查询配方，普通客户端无权查询或交接，缺少执行者的平台在接纳操作前报告能力不可用。每次拒绝后用原会话代次继续发送并核对字节回执。这个专项覆盖平台能力与权限边界，实际工具和板卡沿用上面的生命周期验收。 [预检入口](./testing.md#持续集成)
+
+候选 `24ba5ac0` 在 Windows 本机用隔离 profile 和模拟独占端口执行 `cargo test --locked -p serial-workbench-host --lib transmission::tool_handoff_sim_tests:: -- --test-threads=1`，两项通过。复验签名配方执行和校验、取消、真实终态记录、原串口交还及重连权限撤销。日志保存在 `.cache/serial-tool-platform-gate-20261209-131611/windows-signed-lifecycle.log`，SHA-256 为 `b0439578323a29f65b735539f38307193f5860eabc31d9745168d84dca35412a`。 [交付 PR #341](https://github.com/YanChao001/serial-workbench/pull/341)
+
+同一候选的 Linux 和 Apple Silicon IPC 回归发现，入口的旧平台判断先于本机控制授权，普通客户端收到 `UNSUPPORTED_CAPABILITY`。旧判断也会拦截配方查询。后续候选移除这处分支，接纳调用在验证本机控制身份后复用执行能力检查，配方查询沿用统一的列表服务。 [Linux 首次结果](https://github.com/YanChao001/serial-workbench/actions/runs/48235012291) · [Apple Silicon 首次结果](https://github.com/YanChao001/serial-workbench/actions/runs/48235016432)
 
 ### 五种烧录工具的离线市场整理（AUTO-18／XFER-07）
 

@@ -203,6 +203,23 @@ async fn rejected_tool_handoffs_leave_the_original_serial_session_writable() {
         },
     )
     .unwrap();
+    let query_recipes = |client: &HostClient| {
+        RpcRequest::Query(query(client, "session.toolRecipes", &session, json!({})))
+    };
+    let unavailable = client.request(query_recipes(&client)).await.unwrap();
+    let RpcReply::Failure { error, .. } = unavailable else {
+        panic!("an ordinary serial owner queried tool recipes: {unavailable:?}");
+    };
+    assert_eq!(error.code, "PERMISSION_DENIED");
+    let recipes = control.request(query_recipes(&control)).await.unwrap();
+    let RpcReply::Success { result, .. } = recipes else {
+        panic!("a local operator could not query tool recipes: {recipes:?}");
+    };
+    let RpcResult::Query(QueryResult::SerialToolRecipes(list)) = *result else {
+        panic!("unexpected recipe reply: {result:?}");
+    };
+    assert!(list.recipes.is_empty(), "{list:?}");
+
     let params = serde_json::to_value(ToolHandoffParams {
         package_id: NodePackageId::try_from("example.tool-handoff").unwrap(),
         expected_install_revision: U64::from(0),
@@ -237,14 +254,21 @@ async fn rejected_tool_handoffs_leave_the_original_serial_session_writable() {
         )))
         .await
         .unwrap();
-    let absent = settle(&control, accepted(absent)).await;
-    assert!(absent.state.is_terminal());
-    assert_ne!(absent.state, OperationState::Succeeded, "{absent:?}");
-    assert_eq!(
-        absent.error.as_ref().map(|error| error.code.as_str()),
-        Some("PERMISSION_DENIED"),
-        "{absent:?}",
-    );
+    if cfg!(windows) {
+        let absent = settle(&control, accepted(absent)).await;
+        assert!(absent.state.is_terminal());
+        assert_ne!(absent.state, OperationState::Succeeded, "{absent:?}");
+        assert_eq!(
+            absent.error.as_ref().map(|error| error.code.as_str()),
+            Some("PERMISSION_DENIED"),
+            "{absent:?}",
+        );
+    } else {
+        let RpcReply::Failure { error, .. } = absent else {
+            panic!("a platform without a process owner accepted a tool handoff: {absent:?}");
+        };
+        assert_eq!(error.code, "UNSUPPORTED_CAPABILITY");
+    }
     assert_tx_remains_usable(&client, &session).await;
 
     drop((client, control));

@@ -31,6 +31,7 @@ use crate::{
     auth::{AuthService, AuthenticatedActor, GrantStamp},
     device::{DeviceService, TransportOpener},
     ipc::{ConnectionContext, ControlReplyGuard, HandlerFuture, HandlerReply, RequestHandler},
+    node_packages::VerifiedExternalTool,
     registry::Registry,
     state::{ProjectionLimits, ProjectionStore, Subscription},
     storage::{Acceptance, Settlement, Store, canonical_digest},
@@ -559,16 +560,6 @@ impl Host {
             let action = BuiltinAction::find(query.action_id.as_str())?;
             if matches!(
                 action,
-                BuiltinAction::ToolHandoff | BuiltinAction::SerialToolRecipes
-            ) && !cfg!(windows)
-            {
-                return Err(HostError::new(
-                    "UNSUPPORTED_CAPABILITY",
-                    "This Host has no contained external serial tool executor",
-                ));
-            }
-            if matches!(
-                action,
                 BuiltinAction::OpenOcdProfiles
                     | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::OpenOcdTarget
@@ -605,6 +596,9 @@ impl Host {
             if spec.kind != kind || !spec.target_kinds.contains(&query.target.kind) {
                 return Err(invalid());
             }
+            if action == BuiltinAction::ToolHandoff {
+                VerifiedExternalTool::require_process_owner()?;
+            }
             if (action.is_virtual_pair_api()
                 || matches!(
                     action,
@@ -613,7 +607,6 @@ impl Host {
                         | BuiltinAction::NodeSourceRevokeKey
                         | BuiltinAction::NodePackageConfirmExecutionTrust
                         | BuiltinAction::NodePackageRevokeExecutionTrust
-                        | BuiltinAction::ToolHandoff
                 ))
                 && !actor.is_user_control()
             {

@@ -291,7 +291,6 @@ impl TransmissionService {
                 ));
             }
             let plan = ToolPlan::prepare(&grant, &tool, deadline, &cancel)?;
-            VerifiedExternalTool::require_process_owner()?;
             Ok((tool, source, plan))
         })
         .await?;
