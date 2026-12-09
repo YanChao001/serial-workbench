@@ -13,7 +13,8 @@ type Entry = {
   input: HostActionCheckInput;
   watchers: Set<Watcher>;
   version: number;
-  pending: boolean;
+  pending: number;
+  request?: { expiresAt: number };
   dueAt: number;
   expiresAt?: number;
   renewing?: boolean;
@@ -45,6 +46,13 @@ export function createHostActionObserver(
       input.target.sessionEpoch,
       input.params,
     ]);
+  function nextCheckAt(entry: Entry) {
+    if (!entry.watchers.size || entry.pending >= 2) return Infinity;
+    if (!entry.request) return entry.dueAt;
+    if (entry.input.actionId !== "replay.read" || !entry.renewing)
+      return Infinity;
+    return Math.max(entry.dueAt, entry.request.expiresAt);
+  }
   function emit(affected: Iterable<Watcher>) {
     const now = performance.now();
     for (const watcher of affected) {
@@ -92,11 +100,8 @@ export function createHostActionObserver(
       // 慢查询完成时旧条目可能已到续检时间，按 Map 顺序会让它立即
       // 抢回名额。先服务等待最久的到期输入，避免后来的参数检查饥饿。
       const ready = [...entries.values()]
-        .filter(
-          (entry) =>
-            entry.watchers.size && !entry.pending && entry.dueAt <= now,
-        )
-        .sort((left, right) => left.dueAt - right.dueAt);
+        .filter((entry) => nextCheckAt(entry) <= now)
+        .sort((left, right) => nextCheckAt(left) - nextCheckAt(right));
       for (const entry of ready) {
         if (inFlight >= concurrency) break;
         start(entry);
@@ -105,36 +110,35 @@ export function createHostActionObserver(
     let next = Infinity;
     for (const entry of entries.values()) {
       if (entry.expiresAt !== undefined) next = Math.min(next, entry.expiresAt);
-      if (
-        visible() &&
-        entry.watchers.size &&
-        !entry.pending &&
-        inFlight < concurrency
-      )
-        next = Math.min(next, entry.dueAt);
+      if (visible() && inFlight < concurrency)
+        next = Math.min(next, nextCheckAt(entry));
     }
     if (Number.isFinite(next))
       timer = setTimeout(run, Math.max(0, next - performance.now()));
   }
   function start(entry: Entry) {
-    entry.pending = true;
-    inFlight++;
     const version = entry.version;
     const startedAt = performance.now();
+    const request = { expiresAt: startedAt + maxAgeMs };
+    const current = () =>
+      !disposed && version === entry.version && entry.request === request;
+    entry.pending++;
+    entry.request = request;
+    inFlight++;
     void Promise.resolve()
       .then(() => check(entry.input, signal))
       .then(
         (result) => {
-          if (disposed || version !== entry.version) return;
+          if (!current()) return;
           entry.dueAt = startedAt + refreshMs;
-          if (performance.now() < startedAt + maxAgeMs) {
+          if (performance.now() < request.expiresAt) {
             // checkAction 已核对 actionId 和完整 target；同一输入的续检只可能改变 allowed。
             // 有效期仍按这次查询刷新，界面仅在可见结果变化时接收新状态。
             const unchanged =
               entry.value?.error === null &&
               entry.value.result?.allowed === result.allowed;
             entry.renewing = false;
-            entry.expiresAt = startedAt + maxAgeMs;
+            entry.expiresAt = request.expiresAt;
             if (!unchanged) {
               entry.value = { input: entry.input, result, error: null };
               emit(entry.watchers);
@@ -142,7 +146,7 @@ export function createHostActionObserver(
           }
         },
         (error) => {
-          if (disposed || version !== entry.version) return;
+          if (!current()) return;
           entry.renewing = false;
           entry.expiresAt = undefined;
           entry.dueAt = performance.now() + refreshMs;
@@ -156,7 +160,8 @@ export function createHostActionObserver(
       )
       .finally(() => {
         // 旧输入和已撤销观察者的在途读取也实际结束后才归还并发名额。
-        entry.pending = false;
+        if (entry.request === request) entry.request = undefined;
+        entry.pending--;
         inFlight--;
         run();
       });
@@ -219,7 +224,7 @@ export function createHostActionObserver(
             input,
             watchers: new Set(),
             version: 0,
-            pending: false,
+            pending: 0,
             dueAt: performance.now(),
           };
           entries.set(identity, entry);

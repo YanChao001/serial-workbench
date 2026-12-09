@@ -184,6 +184,46 @@ it("keeps full errors observable even when their messages and later results repe
   expect(observed.at(-1)?.[0]?.result?.allowed).toBe(true);
 });
 
+it("rechecks expired replay observations within the concurrency budget and ignores superseded allows", async () => {
+  const replay = { ...input(), actionId: "replay.read" };
+  const finish: ((allowed: boolean) => void)[] = [];
+  let active = 0;
+  let peak = 0;
+  const check = vi
+    .fn<HostContextValue["checkAction"]>()
+    .mockImplementationOnce(async (value) => result(value))
+    .mockImplementation(async (value) => {
+      active++;
+      peak = Math.max(peak, active);
+      const allowed = await new Promise<boolean>((resolve) =>
+        finish.push(resolve),
+      );
+      active--;
+      return result(value, allowed);
+    });
+  const observer = createHostActionObserver(check, lifetime.signal);
+  const observed: (boolean | null)[] = [];
+  observer.watch([replay], (values) =>
+    observed.push(values[0]?.result?.allowed ?? null),
+  );
+
+  await vi.advanceTimersByTimeAsync(1499);
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(observed).toEqual([null, true, null]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(check).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(999);
+  expect(check).toHaveBeenCalledTimes(3);
+
+  finish[1]?.(false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(observed.at(-1)).toBe(false);
+  finish[0]?.(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(observed).toEqual([null, true, null, false]);
+  expect(peak).toBe(2);
+});
+
 it("keeps retired pending checks in the concurrency budget and ignores their late results", async () => {
   const releases: (() => void)[] = [];
   let active = 0;
