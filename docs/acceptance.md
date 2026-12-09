@@ -2569,7 +2569,7 @@ ARM64 运行时定向复验确认首方插件首次启动与重启后的登记�
 
 Windows 代码候选 `7c4adbecc11b202e4bb66263b31f3df06b11a912` 通过 4 项 esptool 定向测试、3 项独占端口交还回归、1 项本机 IPC 回归及 1,154 项生成契约测试。官方程序在 Host 管理的 Windows Job 内完成版本与帮助探测。模拟工具按实际进程输出和退出状态验证写入进度、校验、失败及取消。0.1.0 参考签名包的归档 SHA-256 为 `a0a6469470d211d06e399d89bb951a8732ea2fbc754921e8587e17b2f893f9a6`。本机收据和检查摘要见 `.cache/esptool/candidate-receipt.json`。工作台入口、真板及公开市场发行待验。 [交付 PR #144](https://github.com/YanChao001/serial-workbench/pull/144)
 
-按首版代码候选复验 0.1.0。当前主线使用后文的 0.2.0 流程。从官方发行取得 Windows x64 ZIP，核对 SHA-256 为 `c97911246149141eab535b3a6dd5367cd3c16ba17098bce27ac6af780708c9e9`。其中 `esptool.exe` 的 SHA-256 为 `a98579b64ff42147e43dabfdcdc17fe9ae697d78af0eed129cf8bc016ac31916`。测试归档从同一 ZIP 组装并纳入其 `GPL-2.0-or-later` 许可证。 [Espressif 官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [参考包清单](../packages/plugin-sdk/examples/reference-esptool/manifest.json)
+从官方发行取得 Windows x64 ZIP，核对 SHA-256 为 `c97911246149141eab535b3a6dd5367cd3c16ba17098bce27ac6af780708c9e9`。其中 `esptool.exe` 的 SHA-256 为 `a98579b64ff42147e43dabfdcdc17fe9ae697d78af0eed129cf8bc016ac31916`。测试归档从同一 ZIP 组装并纳入其 `GPL-2.0-or-later` 许可证。当前签名配方见后文。 [Espressif 官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [参考包清单](../packages/plugin-sdk/examples/reference-esptool/manifest.json)
 
 设置 `SWB_ESPTOOL_OFFICIAL_ZIP` 为该 ZIP 的绝对路径。使用本轮的验收签名密钥，从根目录执行以下命令。
 
@@ -2588,7 +2588,7 @@ cargo run --locked -p serial-workbench-host --example sign_reference_esptool -- 
 
 Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)
 
-用 0.2.0 参考清单和前一节的官方 ZIP 生成新的本地签名包。签名例程的 JSON 标准输出保存为收据，包含归档摘要与本地测试来源公钥。模拟固件用于隔离进程和设备夹具。真板使用与板卡匹配的固件。
+用当前参考清单和前一节的官方 ZIP 生成新的本地签名包。签名例程的 JSON 标准输出保存为收据，包含归档摘要与本地测试来源公钥。模拟固件用于隔离进程和设备夹具。真板使用与板卡匹配的固件。
 
 ```sh
 pnpm exec esbuild packages/plugin-sdk/examples/reference-esptool/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/esptool/main.mjs
@@ -2599,6 +2599,20 @@ cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --
 ```
 
 `official_package_recipe` 读取 `SWB_SIGNED_SERIAL_TOOL_ARCHIVE` 指定的归档与 `SWB_SIGNED_SERIAL_TOOL_RECEIPT` 指定的签名收据，核对 Host 验签、安装、执行信任、固件引用及 Windows Job 内的实际版本输出。模拟串口使用另一个签名包检查合法参数、未确认范围、其他控制客户端的引用、进度、零退出缺少校验、非零退出、取消与串口交还。桌面发现、安装升级与撤销联动、各工具的真板和正式发行按对应场景继续验收。
+
+### Linux esptool 签名参考包（AUTO-18／XFER-07）
+
+从官方发行取得 `esptool-v5.7.0-linux-amd64.tar.gz`，核对归档 SHA-256 `f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b`。从中提取 `esptool-linux-amd64/esptool` 和同目录的 `LICENSE`，以 `SWB_ESPTOOL_OFFICIAL_LINUX_ELF` 和 `SWB_ESPTOOL_OFFICIAL_LINUX_LICENSE` 指定这两个文件，沿用上节签名命令。只提供一种平台的输入时，签名包只声明对应目标。可同时指定官方 Windows ZIP 以组装双平台参考包。当前 0.3.0 配方接受原始二进制固件，并在交出串口前检查源文件。 [官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [参考包清单](../packages/plugin-sdk/examples/reference-esptool/manifest.json)
+
+在 GitHub 的 `linux-tty0tty` 专项运行隔离检查。将含 Intel HEX 标记的文件以 `.bin` 文件名登记，核对拒绝终态后原会话代次可写。登记普通二进制后启动签名配方，等待独立对端收到官方工具的串口握手，再请求取消。核对接纳取消、工具退出、写入未验证，以及原会话 ID 和增加后的代次。对端再次接收工作台 Host 发出的字节。签名收据为 `esptool-signing.json`。实物写入、独立读回和公开签名分发分别验收。 [隔离验收脚本](../scripts/ci-tty0tty.sh) · [用例](../crates/host/tests/tool_handoff.rs)
+
+候选 `ddaf804ba3b5434c5b217f41a6de2ff123858aef` 在 Ubuntu x64 核对了格式拒绝、官方握手、取消及交还。Host 在交接前结算格式错误，原代次继续写入。取消普通二进制时，原生 `tty0tty` 对端已收齐同步帧，Host 确认工具退出后保留会话 ID、增加一代。对端从新代次收到 3 字节。签名归档摘要为 `140bcf34a0e08d2f52ee556ae616b8e89f8eefd158b9a7f903d34e3276900893`，日志摘要为 `5d1034e107f11a4f3fc163f9a5c0adb7ed66af16a08719a717f1bcc43d518de6`。首轮记录了格式错误，测试在对照交接前终态时中止。修正预期后复验完成。 [复验收据](https://github.com/YanChao001/serial-workbench/actions/runs/48261168610/artifacts/16262708892) · [首轮日志](https://github.com/YanChao001/serial-workbench/actions/runs/48260320395) · [交付 PR #346](https://github.com/YanChao001/serial-workbench/pull/346)
+
+同一专项使用已核对的官方 QEMU Linux x64 归档，将仿真的 ESP32 UART 直接接到 `tty0tty` 的对端。候选 `2e49e39e` 的默认配方已收到 ROM 同步、寄存器响应和下载程序执行确认，仿真 UART 没有返回下载程序启动握手，Host 到期后交还原串口。后续使用另一个签名测试包的 `--no-stub` 配方，通过 ROM 写入 4,099 字节。工具结算后通过进程管道停止 QEMU，以独立 Flash 文件核对写入字节、两个擦除扇区及范围外初始数据。默认配方的写入仍需实物或能完整运行其下载程序的仿真环境验证。 [默认配方的仿真诊断](https://github.com/YanChao001/serial-workbench/actions/runs/48264079785/artifacts/16263752821) · [Espressif QEMU 下载模式](https://github.com/espressif/esp-toolchain-docs/blob/main/qemu/esp32/README.md#using-esptoolpy-and-espefusepy-to-interact-with-qemu) · [仿真夹具](../crates/host/tests/support/esp32_qemu.rs)
+
+候选 `d100a30aee66d3115f818a9325a5b276f7074954` 在 Ubuntu x64 通过 ROM 模式写入及默认配方取消。Flash 读回验证 `[0x10000, 0x12000)` 中头 4,099 字节与输入一致，剩余字节为擦除值，整个范围以外保持初始字节。Host 记录写入已验证和 100% 进度，确认串口交还后独立对端收到新代次发出的 3 字节。ROM 签名归档摘要为 `0536b76c0ac1e63de023ff0fbc7bfabba4d3dd84725eee811e20f771b3d3ca29`，专项日志摘要为 `b01178149c6258ff503a0655afbdafb225528a40326446dcefe911f2ef370580`。 [签名、串口及 Flash 读回收据](https://github.com/YanChao001/serial-workbench/actions/runs/48265608165/artifacts/16263669134)
+
+Windows 本机用 0.3.0 双平台参考包完成签名安装、执行信任和版本探测，旧 Windows 调用的官方版本和帮助复验通过。无头 Chromium 的 4 个烧录场景包含格式提示，Windows 隔离原生工作台复验既有双签名、USB DFU 和 OpenOCD。 [Windows 原生回归](https://github.com/YanChao001/serial-workbench/actions/runs/48262097321/artifacts/16262769731) · [无头烧录场景](../e2e/browser/firmware.spec.ts)
 
 ### Windows AVRDUDE 串口单固件烧录（XFER-07）
 

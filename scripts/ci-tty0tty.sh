@@ -62,6 +62,50 @@ export SWB_SIGNED_AVRDUDE_ARCHIVE="$avrdude_root/avrdude.zip"
 export SWB_SIGNED_AVRDUDE_RECEIPT="$PWD/$receipt_dir/avrdude-signing.json"
 prepare_avrdude
 
+if [[ $mode == host ]]; then
+  esptool_root="$(mktemp -d "$RUNNER_TEMP/signed-esptool.XXXXXX")"
+  esptool_asset=esptool-v5.7.0-linux-amd64.tar.gz
+  esptool_sha=f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b
+  export SWB_SIGNED_ESPTOOL_ARCHIVE="$esptool_root/esptool.zip"
+  export SWB_SIGNED_ESPTOOL_RECEIPT="$PWD/$receipt_dir/esptool-signing.json"
+  export SWB_SIGNED_ESPTOOL_ROM_ARCHIVE="$esptool_root/esptool-rom.zip"
+  export SWB_SIGNED_ESPTOOL_ROM_RECEIPT="$PWD/$receipt_dir/esptool-rom-signing.json"
+  (
+    curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+      "https://github.com/espressif/esptool/releases/download/v5.7.0/$esptool_asset" \
+      --output "$esptool_root/$esptool_asset"
+    printf '%s  %s\n' "$esptool_sha" "$esptool_root/$esptool_asset" | sha256sum --check --strict
+    tar -xzf "$esptool_root/$esptool_asset" -C "$esptool_root" esptool-linux-amd64/esptool esptool-linux-amd64/LICENSE
+    export SWB_ESPTOOL_OFFICIAL_LINUX_ELF="$esptool_root/esptool-linux-amd64/esptool"
+    export SWB_ESPTOOL_OFFICIAL_LINUX_LICENSE="$esptool_root/esptool-linux-amd64/LICENSE"
+    pnpm exec esbuild packages/plugin-sdk/examples/reference-esptool/main.ts \
+      --bundle --platform=node --format=esm --target=node26 --outfile="$esptool_root/main.mjs"
+    umask 077
+    trap 'rm -f -- "$esptool_root/test-seed"' EXIT
+    head -c 32 /dev/urandom > "$esptool_root/test-seed"
+    cargo run --locked --quiet -p serial-workbench-host --example sign_reference_esptool -- \
+      "$esptool_root/main.mjs" "$esptool_root/test-seed" "$SWB_SIGNED_ESPTOOL_ARCHIVE" acceptance-esptool test-key \
+      > "$SWB_SIGNED_ESPTOOL_RECEIPT"
+    SWB_ESPTOOL_QEMU_ROM=1 cargo run --locked --quiet -p serial-workbench-host --example sign_reference_esptool -- \
+      "$esptool_root/main.mjs" "$esptool_root/test-seed" "$SWB_SIGNED_ESPTOOL_ROM_ARCHIVE" acceptance-esptool-rom test-key \
+      > "$SWB_SIGNED_ESPTOOL_ROM_RECEIPT"
+  )
+  qemu_tag=esp-develop-9.2.2-20260417
+  qemu_asset=qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-linux-gnu.tar.xz
+  qemu_sha=0eecb2a34a5586c0e59110f77b9343b7b336e82fdb0e1a30e1dc1bab8a547e35
+  curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+    "https://github.com/espressif/qemu/releases/download/$qemu_tag/$qemu_asset" \
+    --output "$esptool_root/$qemu_asset"
+  printf '%s  %s\n' "$qemu_sha" "$esptool_root/$qemu_asset" | sha256sum --check --strict
+  tar -xf "$esptool_root/$qemu_asset" -C "$esptool_root" qemu/bin/qemu-system-xtensa qemu/share/qemu
+  export SWB_ESP32_QEMU="$esptool_root/qemu/bin/qemu-system-xtensa"
+  if ldd "$SWB_ESP32_QEMU" | grep -F 'not found'; then
+    prepare_linux_index
+    timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends libgcrypt20 libpixman-1-0 libsdl2-2.0-0 libslirp0 zlib1g
+  fi
+  "$SWB_ESP32_QEMU" --version
+fi
+
 echo "runner kernel: $kernel"
 echo "tty0tty source: $driver_revision"
 if [[ ! -f $headers/Makefile ]]; then
@@ -130,6 +174,7 @@ else
   run_test tty0tty_transfers_and_releases_native_endpoints
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_avrdude_ -- --ignored --nocapture --test-threads=1
+  timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_esptool_ -- --ignored --nocapture --test-threads=1
 fi
 
 echo 'Check directory after unloading the driver'

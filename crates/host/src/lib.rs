@@ -26,6 +26,8 @@ pub mod node_packages;
 pub mod node_runtime;
 #[cfg(test)]
 mod node_test_gates;
+#[cfg(any(windows, target_os = "linux"))]
+mod reference_esptool;
 pub mod registry;
 pub mod settings;
 pub mod state;

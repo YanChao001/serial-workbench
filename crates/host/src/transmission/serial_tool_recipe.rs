@@ -103,6 +103,14 @@ impl PreparedSerialTool {
         }
 
         let mut source = files.open_tool_firmware(&params.source_ref, actor, check)?;
+        if recipe.tool_id.as_str() == "esptool"
+            || crate::reference_esptool::is_official_image(
+                tool.size().get(),
+                tool.sha256().as_str(),
+            )
+        {
+            require_esptool_binary(&mut source)?;
+        }
         let directory = tempfile::Builder::new()
             .prefix("serial-tool-")
             .tempdir_in(profile)
@@ -495,6 +503,17 @@ pub(super) fn readback_digest(
         return Err(unverified());
     }
     hex_digest(digest.finalize())
+}
+
+pub(super) fn require_esptool_binary(source: &mut FixedFile) -> HostResult<()> {
+    // esptool applies addresses from recognized Intel HEX regardless of the file name.
+    if source.read_chunk(0, 1)? == b":" {
+        return Err(HostError::new(
+            "FIRMWARE_BINARY_REQUIRED",
+            "Choose a raw binary firmware image for this esptool recipe",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(windows)]

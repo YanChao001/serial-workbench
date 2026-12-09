@@ -57,16 +57,19 @@ const bossacSelection: SerialToolRecipeSummary = {
   acceptsOffset: false,
 };
 
-for (const scenario of ["wide", "narrow", "whole-flash"]) {
+for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
   const chinese = scenario === "narrow";
   const wholeFlash = scenario === "whole-flash";
+  const binaryRequired = scenario === "binary-required";
   const selected = wholeFlash ? bossacSelection : recipes[chinese ? 1 : 0]!;
   test(
     wholeFlash
       ? "BOSSA confirms the whole flash before submitting a four-byte image"
       : chinese
         ? "narrow firmware confirmation preserves scope through cancellation"
-        : "wide firmware confirmation submits the selected signed recipe and shows verified return",
+        : binaryRequired
+          ? "esptool format rejection tells the user which firmware file to choose"
+          : "wide firmware confirmation submits the selected signed recipe and shows verified return",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const file = {
@@ -101,7 +104,14 @@ for (const scenario of ["wide", "narrow", "whole-flash"]) {
       });
       await page.goto("./#/");
       await page.evaluate(
-        ({ recipes, initialJson, chinese, toolVersion, byteLength }) => {
+        ({
+          recipes,
+          initialJson,
+          chinese,
+          binaryRequired,
+          toolVersion,
+          byteLength,
+        }) => {
           const initial = JSON.parse(initialJson) as Operation;
           const api = Reflect.get(window, "__TAURI_INTERNALS__") as {
             invoke(
@@ -150,6 +160,17 @@ for (const scenario of ["wide", "narrow", "whole-flash"]) {
               )
                 throw new Error("The operation observation changed target");
               if (args.cancel === true) fixture.cancels++;
+              if (binaryRequired)
+                return {
+                  ...admitted,
+                  state: "interrupted",
+                  error: {
+                    code: "FIRMWARE_BINARY_REQUIRED",
+                    message:
+                      "Choose a raw binary firmware image for this esptool recipe",
+                    retryable: false,
+                  },
+                };
               if (!fixture.finish)
                 return {
                   ...admitted,
@@ -197,6 +218,7 @@ for (const scenario of ["wide", "narrow", "whole-flash"]) {
           recipes: wholeFlash ? [bossacSelection] : recipes,
           initialJson: JSON.stringify(operation("firmware-receipt")),
           chinese,
+          binaryRequired,
           toolVersion: selected.toolVersion,
           byteLength: Number(file.length),
         },
@@ -297,6 +319,18 @@ for (const scenario of ["wide", "narrow", "whole-flash"]) {
       await confirm
         .getByRole("button", { name: label("开始烧录", "Start flash") })
         .click();
+      if (binaryRequired) {
+        await expect(
+          panel.getByText("Choose a raw binary firmware file (.bin).", {
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(panel.getByText("FIRMWARE_BINARY_REQUIRED")).toHaveCount(
+          0,
+        );
+        await expect(panel.getByText("Serial port returned")).toHaveCount(0);
+        return;
+      }
       await expect(
         panel.getByText(label("正在烧录 50%", "Flashing 50%")),
       ).toBeVisible();

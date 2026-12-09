@@ -1,4 +1,4 @@
-//! 单独运行的 Linux 工具监护。只接收 Host 提供的封存映像和私有管道。
+//! 单独运行的 Linux 工具监护，接收已验证映像及 Host 私有管道。
 use std::{
     ffi::OsString,
     fs,
@@ -13,8 +13,10 @@ const STARTED: u8 = 1;
 const EXITED: u8 = 2;
 const NOT_STARTED: u8 = 3;
 const ARGUMENT: &str = "--internal-linux-tool-owner";
+pub(crate) const NAMED_ESPTOOL_IMAGE: &str = "esptool";
 
 mod client;
+mod named_image;
 pub(crate) use client::ToolCommand;
 
 pub(crate) fn available() -> bool {
@@ -96,24 +98,30 @@ fn spawn_tool(
             return Err(invalid_launch());
         }
     }
-    if !crate::linux_exec_image::is_sealed(descriptor)? {
-        return Err(invalid_launch());
-    }
     crate::linux_exec_image::close_on_exec(descriptor, true)?;
     fs::metadata(CHILDREN)?;
     setup_child_wait()?;
+    let named = if crate::linux_exec_image::is_sealed(descriptor).unwrap_or(false) {
+        None
+    } else {
+        Some(named_image::NamedImage::verify(descriptor, control)?)
+    };
     if control_closed(control, 0)? {
         return Err(invalid_launch());
     }
 
     use std::os::unix::process::CommandExt;
-    let tool = Command::new(format!("/proc/self/fd/{descriptor}"))
-        .arg0(name)
+    let image = named.as_ref().map_or(descriptor, AsRawFd::as_raw_fd);
+    let mut tool = Command::new(format!("/proc/self/fd/{image}"));
+    tool.arg0(name)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::from(output.as_fd().try_clone_to_owned()?))
-        .stderr(Stdio::inherit())
-        .spawn()?;
+        .stderr(Stdio::inherit());
+    if let Some(named) = &named {
+        named.prepare_child(&mut tool);
+    }
+    let tool = tool.spawn()?;
     let leader = tool.id() as libc::pid_t;
     // 由这个独立进程的 waitpid 收取直接子进程及被接管的后代。
     drop(tool);

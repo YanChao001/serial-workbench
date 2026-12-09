@@ -2,8 +2,9 @@ use super::{MAX_CONFIGURATION_BYTES, invalid, staging, write_firmware};
 use crate::{
     files::FixedFile,
     linux_exec_image::{self, SnapshotFailure},
-    linux_tool_owner::ToolCommand,
+    linux_tool_owner::{NAMED_ESPTOOL_IMAGE, ToolCommand},
     node_packages::VerifiedExternalTool,
+    reference_esptool::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256},
     tool_process::ToolOutput,
 };
 use serial_workbench_core::{Digest, HostError, HostResult, NodeSerialToolRecipe};
@@ -39,14 +40,30 @@ impl ToolFiles {
         directory: &Path,
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<(Self, Digest)> {
-        let executable = linux_exec_image::verified_copy(
-            &File::open(tool.path()).map_err(staging)?,
-            tool.size().get(),
-            tool.sha256(),
-            c"serial-workbench-tool",
-            &check,
-        )
-        .map_err(snapshot_error)?;
+        let image = File::open(tool.path()).map_err(staging)?;
+        let executable = if tool.size().get() == LINUX_IMAGE_BYTES
+            && tool.sha256().as_str() == LINUX_IMAGE_SHA256
+        {
+            let path = directory.join(NAMED_ESPTOOL_IMAGE);
+            copy_named_input(
+                &image,
+                tool.size().get(),
+                tool.sha256(),
+                &path,
+                0o500,
+                &check,
+            )?;
+            open_named_input(&path)?
+        } else {
+            linux_exec_image::verified_copy(
+                &image,
+                tool.size().get(),
+                tool.sha256(),
+                c"serial-workbench-tool",
+                &check,
+            )
+            .map_err(snapshot_error)?
+        };
         let mut format = [0; 4];
         if executable.read_at(&mut format, 0).map_err(staging)? != format.len()
             || &format != b"\x7fELF"
@@ -159,15 +176,7 @@ impl NamedConfiguration {
         // AVRDUDE resolves -C with realpath before opening it. Keep a regular file
         // in the Host's private staging directory for programs using this convention.
         let path = directory.join("tool.cfg");
-        let mut output = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o400)
-            .open(&path)
-            .map_err(staging)?;
-        linux_exec_image::copy_verified(source, size, sha256, &mut output, check)
-            .map_err(snapshot_error)?;
-        let metadata = output.metadata().map_err(staging)?;
+        let metadata = copy_named_input(source, size, sha256, &path, 0o400, check)?;
         Ok(Self {
             path,
             size,
@@ -177,11 +186,7 @@ impl NamedConfiguration {
     }
 
     fn verify(&self, check: impl Fn() -> HostResult<()>) -> HostResult<()> {
-        let input = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(&self.path)
-            .map_err(|_| integrity_failed())?;
+        let input = open_named_input(&self.path)?;
         let metadata = input.metadata().map_err(|_| integrity_failed())?;
         if !metadata.is_file()
             || (metadata.dev(), metadata.ino()) != self.identity
@@ -199,6 +204,33 @@ impl NamedConfiguration {
         )
         .map_err(snapshot_error)
     }
+}
+
+fn copy_named_input(
+    source: &File,
+    size: u64,
+    sha256: &Digest,
+    path: &Path,
+    mode: u32,
+    check: impl Fn() -> HostResult<()>,
+) -> HostResult<std::fs::Metadata> {
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(path)
+        .map_err(staging)?;
+    linux_exec_image::copy_verified(source, size, sha256, &mut output, check)
+        .map_err(snapshot_error)?;
+    output.metadata().map_err(staging)
+}
+
+fn open_named_input(path: &Path) -> HostResult<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| integrity_failed())
 }
 
 fn file_path(file: &File) -> PathBuf {

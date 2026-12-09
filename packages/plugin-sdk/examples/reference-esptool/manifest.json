@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.esptool",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "Espressif Firmware Flash",
-  "description": "Flash one Espressif firmware image through the signed Windows serial tool recipe.",
+  "description": "Flash one Espressif binary firmware image through a signed serial tool recipe.",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
   "hostProtocolVersion": "0.1",
@@ -22,6 +22,13 @@
       "id": "esptool",
       "target": "x86_64-pc-windows-msvc",
       "path": "bin/esptool.exe",
+      "kind": "tool",
+      "version": "5.7.0"
+    },
+    {
+      "id": "esptool",
+      "target": "x86_64-unknown-linux-gnu",
+      "path": "bin/esptool",
       "kind": "tool",
       "version": "5.7.0"
     }

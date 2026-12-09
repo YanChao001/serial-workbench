@@ -1,13 +1,16 @@
 #[cfg(test)]
 use super::serial_tool_recipe::MAX_LINE;
 use super::serial_tool_recipe::{
-    Lines, hex_digest, lock, stage_firmware, staging, tool_environment,
+    Lines, hex_digest, lock, require_esptool_binary, stage_firmware, staging, tool_environment,
 };
 use super::{cancelled, invalid, tool_handoff::tool_deadline};
 use crate::{
     auth::AuthenticatedActor,
     files::FileService,
     node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool},
+    reference_esptool::{
+        WINDOWS_IMAGE_BYTES as EXECUTABLE_BYTES, WINDOWS_IMAGE_SHA256 as EXECUTABLE_SHA256,
+    },
 };
 use serial_workbench_core::{EsptoolFlashParams, EsptoolFlashResult, HostError, HostResult};
 use sha2::{Digest as _, Sha256};
@@ -22,8 +25,6 @@ use std::{
 
 pub(super) const TOOL_ID: &str = "esptool";
 const VERSION: &[u8] = b"5.7.0";
-const EXECUTABLE_SHA256: &str = "a98579b64ff42147e43dabfdcdc17fe9ae697d78af0eed129cf8bc016ac31916";
-const EXECUTABLE_BYTES: u64 = 14_555_072;
 const SECTOR: u32 = 4096;
 const FLASH_LIMIT: u32 = 128 * 1024 * 1024;
 
@@ -64,6 +65,7 @@ impl PreparedFlash {
         };
         let mut source = files.open_tool_firmware(&params.source_ref, actor, check)?;
         let (length, erase_start, erase_end) = checked_range(params, source.len())?;
+        require_esptool_binary(&mut source)?;
         let directory = tempfile::Builder::new()
             .prefix("esptool-")
             .tempdir_in(profile)
