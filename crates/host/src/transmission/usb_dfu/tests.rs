@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(windows)]
 use crate::{
     Host,
     auth::{AuthService, AuthenticatedActor},
@@ -6,8 +7,11 @@ use crate::{
     storage::Store,
     test_support::{Profile, id},
 };
+#[cfg(windows)]
 use serde_json::Value;
+#[cfg(windows)]
 use serial_workbench_core::*;
+#[cfg(windows)]
 use std::{fs, time::Duration};
 
 const PAIR: &str = "0483:df11";
@@ -15,8 +19,8 @@ const FIRST: &str = r#"Found DFU: [0483:df11] ver=2200, devnum=15, cfg=1, intf=0
 
 fn probe() -> NodeUsbDfuProbe {
     NodeUsbDfuProbe {
-        id: id("swb.reference.dfu-util.stm32-rom"),
-        tool_id: id("dfu-util"),
+        id: crate::test_support::id("swb.reference.dfu-util.stm32-rom"),
+        tool_id: crate::test_support::id("dfu-util"),
         vendor_id: 0x0483,
         product_id: 0xdf11,
         flash: None,
@@ -93,6 +97,7 @@ fn rejects_runtime_rows_malformed_selectors_and_ambiguous_topology() {
     );
 }
 
+#[cfg(windows)]
 pub(super) fn request(
     store: &Store,
     actor: &AuthenticatedActor,
@@ -130,6 +135,7 @@ pub(super) fn request(
     }
 }
 
+#[cfg(windows)]
 pub(super) async fn settled(
     store: &Store,
     actor: &AuthenticatedActor,
@@ -148,6 +154,7 @@ pub(super) async fn settled(
     .unwrap_or_else(|_| panic!("USB DFU operation did not settle: {accepted:?}"))
 }
 
+#[cfg(windows)]
 #[tokio::test]
 #[ignore = "requires a locally signed reference package with the pinned Windows dfu-util binary"]
 async fn official_dfu_util_query_uses_verified_installation_and_current_local_control() {

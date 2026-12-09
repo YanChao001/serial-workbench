@@ -15,7 +15,7 @@ use sha2::{Digest as _, Sha256};
 use std::{
     ffi::{OsStr, OsString},
     fs::File,
-    io::Write,
+    io::{Read, Write},
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
@@ -23,7 +23,6 @@ use std::{
 #[cfg(windows)]
 use std::{
     fs::{self, OpenOptions},
-    io::Read,
     os::windows::{ffi::OsStrExt, fs::OpenOptionsExt},
     path::PathBuf,
 };
@@ -484,15 +483,25 @@ pub(super) fn stage_verified_file(
     Ok(pinned)
 }
 
-#[cfg(windows)]
 pub(super) fn readback_digest(
     path: &Path,
     length: u32,
     check: impl Fn() -> HostResult<()>,
     unverified: impl Fn() -> HostError,
 ) -> HostResult<Digest> {
+    #[cfg(windows)]
     let file = lock(path).map_err(|_| unverified())?;
-    if file.metadata().map_err(|_| unverified())?.len() != u64::from(length) {
+    #[cfg(target_os = "linux")]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+            .map_err(|_| unverified())?
+    };
+    let metadata = file.metadata().map_err(|_| unverified())?;
+    if !metadata.is_file() || metadata.len() != u64::from(length) {
         return Err(unverified());
     }
     let mut read = file.take(u64::from(length) + 1);
@@ -547,7 +556,7 @@ fn recipe_padding(recipe: &NodeSerialToolRecipe, length: u32) -> usize {
     }
 }
 
-fn write_firmware(
+pub(super) fn write_firmware(
     source: &mut FixedFile,
     output: &mut File,
     length: u32,

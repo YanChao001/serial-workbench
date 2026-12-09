@@ -88,7 +88,7 @@ fn retains_usb_lease_when_tool_exit_is_unknown() {
     {
         let mut lease = DeviceLease::acquire("UsbDfu", &path).unwrap();
         let error = lease
-            .observe::<()>(|| Err(error("TOOL_EXIT_UNCONFIRMED", "Unknown exit")))
+            .observe::<()>(|_| Err(error("TOOL_EXIT_UNCONFIRMED", "Unknown exit")))
             .unwrap_err();
         assert_eq!(error.code, "TOOL_EXIT_UNCONFIRMED");
     }

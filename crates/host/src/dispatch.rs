@@ -581,17 +581,21 @@ impl Host {
                 ));
             }
             let action = BuiltinAction::find(query.action_id.as_str())?;
-            if matches!(
+            let open_ocd = matches!(
                 action,
                 BuiltinAction::OpenOcdProfiles
                     | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::OpenOcdFlash
-                    | BuiltinAction::UsbDfuTargets
+            );
+            let usb_dfu = matches!(
+                action,
+                BuiltinAction::UsbDfuTargets
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::UsbDfuFlash
-            ) && !cfg!(windows)
+            );
+            if (open_ocd && !cfg!(windows)) || (usb_dfu && !cfg!(any(windows, target_os = "linux")))
             {
                 return Err(HostError::new(
                     "UNSUPPORTED_CAPABILITY",
@@ -1254,7 +1258,7 @@ impl Host {
                 })
                 .await
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             BuiltinAction::UsbDfuProfiles => {
                 let store = self.inner.store.clone();
                 blocking(move || {
@@ -1263,7 +1267,7 @@ impl Host {
                 })
                 .await
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             BuiltinAction::UsbDfuTargets | BuiltinAction::UsbDfuWritableTargets => {
                 let params: UsbDfuTargetsParams = decode(&query.params)?;
                 let manager = self.inner.node_packages.clone();
@@ -2631,7 +2635,7 @@ impl Host {
         accepted: AcceptedCall,
         stamp: Option<GrantStamp>,
     ) {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if matches!(
             action,
             BuiltinAction::UsbDfuFlash | BuiltinAction::OpenOcdFlash

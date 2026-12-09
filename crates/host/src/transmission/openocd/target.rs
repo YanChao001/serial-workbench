@@ -126,7 +126,7 @@ fn with_adapter<T>(
 ) -> HostResult<T> {
     let mut lease = DeviceLease::acquire("OpenOcd", &selected.serial_number.to_ascii_uppercase())?;
     require_current(selected, read_inventory()?)?;
-    let observation = lease.observe(run)?;
+    let observation = lease.observe(|_| run())?;
     require_current(selected, read_inventory()?)?;
     Ok(observation)
 }

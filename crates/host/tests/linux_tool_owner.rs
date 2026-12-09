@@ -14,6 +14,10 @@ use std::{
 };
 
 fn spawn(script: &str, seal: bool) -> Child {
+    spawn_with_reservation(script, seal, None)
+}
+
+fn spawn_with_reservation(script: &str, seal: bool, reservation: Option<&File>) -> Child {
     let fd = unsafe {
         libc::memfd_create(
             c"serial-tool-test".as_ptr(),
@@ -30,11 +34,14 @@ fn spawn(script: &str, seal: bool) -> Child {
             libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
         assert_eq!(unsafe { libc::fcntl(fd, libc::F_ADD_SEALS, seals) }, 0);
     }
+    let reservation = reservation.map(File::as_raw_fd);
     let mut command = Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"));
     command
         .arg("--internal-linux-tool-owner")
         .arg(fd.to_string())
-        .args(["", "sh", "-c", script])
+        .arg("")
+        .arg(reservation.map(|fd| fd.to_string()).unwrap_or_default())
+        .args(["sh", "-c", script])
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .stdin(Stdio::piped())
@@ -42,8 +49,10 @@ fn spawn(script: &str, seal: bool) -> Child {
         .stderr(Stdio::piped());
     unsafe {
         command.pre_exec(move || {
-            if libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
-                return Err(io::Error::last_os_error());
+            for fd in std::iter::once(fd).chain(reservation) {
+                if libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
+                    return Err(io::Error::last_os_error());
+                }
             }
             Ok(())
         });
@@ -109,9 +118,20 @@ fn retains_the_real_exit_and_keeps_output_off_the_receipt_pipe() {
 
 #[test]
 fn control_pipe_eof_reaps_a_detached_descendant_before_reporting_exit() {
-    let mut owner = spawn(
+    let reservation = tempfile::NamedTempFile::new().unwrap();
+    let contender = reservation.reopen().unwrap();
+    let reserve = |file: &File| {
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    };
+    reserve(reservation.as_file()).unwrap();
+    let mut owner = spawn_with_reservation(
         r#"setsid /bin/sh -c 'printf "%s\n" "$$"; exec /bin/sleep 60' & exit 7"#,
         true,
+        Some(reservation.as_file()),
     );
     assert_eq!(record(owner.stdout.as_mut().unwrap(), 1), 0);
     let detached = output_pid(&mut owner);
@@ -120,6 +140,11 @@ fn control_pipe_eof_reaps_a_detached_descendant_before_reporting_exit() {
     wait_until(|| fs::read_to_string(&stat).is_ok_and(|text| text.lines().any(|s| s == parent)));
     assert_eq!(unsafe { libc::getsid(detached) }, detached);
     assert!(owner.try_wait().unwrap().is_none());
+    drop(reservation);
+    assert_eq!(
+        reserve(&contender).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
 
     drop(owner.stdin.take());
     let status = record(owner.stdout.as_mut().unwrap(), 2);
@@ -127,6 +152,7 @@ fn control_pipe_eof_reaps_a_detached_descendant_before_reporting_exit() {
     assert_eq!(libc::WEXITSTATUS(status), 7);
     assert!(!Path::new(&stat).exists());
     assert!(owner.wait().unwrap().success());
+    reserve(&contender).unwrap();
 }
 
 #[test]

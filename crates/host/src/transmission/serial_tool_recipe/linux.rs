@@ -1,7 +1,7 @@
 use super::{MAX_CONFIGURATION_BYTES, invalid, recipe_padding, staging, write_firmware};
 use crate::{
     files::FixedFile,
-    linux_exec_image::{self, SnapshotFailure},
+    linux_exec_image::{self, tool_snapshot_error as snapshot_error},
     linux_tool_owner::{NAMED_ESPTOOL_IMAGE, ToolCommand},
     node_packages::VerifiedExternalTool,
     reference_esptool::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256},
@@ -158,6 +158,7 @@ impl ToolFiles {
             name: &self.name,
             directory,
             inputs: &self.inputs,
+            reservation: None,
             environment: &self.environment,
         }
         .run(args, observe, deadline, cancel)
@@ -241,14 +242,6 @@ fn open_named_input(path: &Path) -> HostResult<File> {
 
 fn file_path(file: &File) -> PathBuf {
     format!("/proc/self/fd/{}", file.as_raw_fd()).into()
-}
-
-fn snapshot_error(error: SnapshotFailure) -> HostError {
-    match error {
-        SnapshotFailure::Stop(error) => error,
-        SnapshotFailure::Size | SnapshotFailure::Digest => integrity_failed(),
-        _ => staging(std::io::Error::other("cannot seal the tool input")),
-    }
 }
 
 fn integrity_failed() -> HostError {

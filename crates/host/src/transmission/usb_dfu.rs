@@ -1,14 +1,16 @@
 //! 受信任的 dfu-util 0.11 枚举与分阶段烧录。
-use super::serial_tool_recipe::{stage_verified_file, staging, tool_environment};
-use crate::node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool};
+use super::{serial_tool_recipe::staging, usb_tool_lease::DeviceLease};
+use crate::{node_packages::VerifiedExternalTool, tool_process::ToolOutput};
+use platform::Invocation;
 use serial_workbench_core::{HostError, HostResult, NodeUsbDfuProbe, UsbDfuTarget};
 use std::{
     ffi::OsStr,
-    fs::File,
-    path::{Path, PathBuf},
+    path::Path,
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
 };
+
+mod platform;
 
 const MAX_OUTPUT: usize = 64 * 1024;
 const MAX_TARGETS: usize = 128;
@@ -25,13 +27,11 @@ pub(crate) fn discover(
     let stage = StagedTool::new(tool, "usb-dfu-probe-", profile, || {
         check_running(deadline, cancel)
     })?;
-    stage.list(probe, &[], deadline, cancel, authorize)
+    stage.list(probe, &[], None, deadline, cancel, authorize)
 }
 
 struct StagedTool {
-    executable: PathBuf,
-    environment: Vec<u16>,
-    _pinned: File,
+    tool: platform::Tool,
     directory: tempfile::TempDir,
 }
 
@@ -42,43 +42,30 @@ impl StagedTool {
         profile: &Path,
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<Self> {
-        if tool.version() != "0.11"
-            || !tool
-                .path()
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
-        {
+        if tool.version() != "0.11" {
             return Err(HostError::new(
                 "UNSUPPORTED_CAPABILITY",
-                "The USB DFU operation requires a Windows dfu-util 0.11 tool",
+                "The USB DFU operation requires dfu-util 0.11",
             ));
         }
 
-        let directory = tempfile::Builder::new()
-            .prefix(prefix)
-            .tempdir_in(profile)
-            .map_err(staging)?;
-        let executable = directory.path().join("dfu-util.exe");
-        let pinned = stage_verified_file(
-            tool.path(),
-            tool.size().get(),
-            tool.sha256(),
-            &executable,
-            check,
-        )?;
-        let environment = tool_environment(directory.path(), None)?;
-        Ok(Self {
-            executable,
-            environment,
-            _pinned: pinned,
-            directory,
-        })
+        let mut builder = tempfile::Builder::new();
+        builder.prefix(prefix);
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            builder.permissions(std::fs::Permissions::from_mode(0o700));
+        }
+        let directory = builder.tempdir_in(profile).map_err(staging)?;
+        let tool = platform::Tool::stage(tool, directory.path(), check)?;
+        Ok(Self { tool, directory })
     }
 
     fn list(
         &self,
         probe: &NodeUsbDfuProbe,
         selectors: &[String],
+        lease: Option<&DeviceLease>,
         deadline: Instant,
         cancel: &AtomicBool,
         authorize: impl FnOnce() -> HostResult<()>,
@@ -93,24 +80,25 @@ impl StagedTool {
         let mut overflow = false;
         check_running(deadline, cancel)?;
         authorize()?;
-        let result = run_observed_tool(
-            &self.executable,
-            &arguments,
-            Some(ObservedOutput {
-                environment: &self.environment,
-                observe: &mut |event| {
-                    if let ToolOutput::Bytes(bytes) = event {
-                        if bytes.len() > MAX_OUTPUT - output.len() {
-                            overflow = true;
-                            cancel.store(true, Ordering::Release);
-                        } else if !overflow {
-                            output.extend_from_slice(bytes);
-                        }
+        let result = self.tool.run(
+            self.directory.path(),
+            Invocation {
+                args: &arguments,
+                firmware: None,
+                lease,
+                deadline,
+                cancel,
+            },
+            &mut |event| {
+                if let ToolOutput::Bytes(bytes) = event {
+                    if bytes.len() > MAX_OUTPUT - output.len() {
+                        overflow = true;
+                        cancel.store(true, Ordering::Release);
+                    } else if !overflow {
+                        output.extend_from_slice(bytes);
                     }
-                },
-            }),
-            deadline,
-            cancel,
+                }
+            },
         );
         let exit = match result {
             Err(error) if error.code == "TOOL_EXIT_UNCONFIRMED" => return Err(error),

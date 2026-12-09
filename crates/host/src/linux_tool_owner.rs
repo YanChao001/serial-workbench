@@ -90,6 +90,17 @@ fn spawn_tool(
         }
         seen.push(fd);
     }
+    let reservation = args.next().ok_or_else(invalid_launch)?;
+    if !reservation.is_empty() {
+        let fd = reservation
+            .to_str()
+            .and_then(|value| value.parse::<RawFd>().ok())
+            .filter(|fd| *fd > libc::STDERR_FILENO && !seen.contains(fd))
+            .ok_or_else(invalid_launch)?;
+        // Keep the open file description in the supervisor, including when the Host dies.
+        // The executable doesn't inherit the lock descriptor.
+        crate::linux_exec_image::close_on_exec(fd, true)?;
+    }
     let name = args.next().ok_or_else(invalid_launch)?;
     let control = io::stdin().as_raw_fd();
     let output = io::stderr();

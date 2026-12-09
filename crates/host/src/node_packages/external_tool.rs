@@ -9,12 +9,14 @@ use serial_workbench_core::{
 };
 #[cfg(windows)]
 use serial_workbench_core::{
-    NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodeUsbDfuProbe, OpenOcdAdaptersParams,
-    OpenOcdProfileList, OpenOcdProfileSummary, UsbDfuProfileList, UsbDfuProfileSummary,
-    UsbDfuTargetsParams,
+    NodeOpenOcdProbe, NodeOpenOcdTargetProfile, OpenOcdAdaptersParams, OpenOcdProfileList,
+    OpenOcdProfileSummary,
 };
 #[cfg(any(windows, target_os = "linux"))]
-use serial_workbench_core::{NodePackageResource, NodeSerialToolRecipe};
+use serial_workbench_core::{
+    NodePackageResource, NodeSerialToolRecipe, NodeUsbDfuProbe, UsbDfuProfileList,
+    UsbDfuProfileSummary, UsbDfuTargetsParams,
+};
 use std::{
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
@@ -30,7 +32,7 @@ pub(crate) struct VerifiedExternalTool {
     version: String,
     #[cfg(any(windows, target_os = "linux"))]
     recipes: Vec<NodeSerialToolRecipe>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     usb_dfu_probes: Vec<NodeUsbDfuProbe>,
     #[cfg(windows)]
     open_ocd_probes: Vec<NodeOpenOcdProbe>,
@@ -55,17 +57,21 @@ impl VerifiedExternalTool {
         &self.recipes
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn is_usb_probe_tool(&self) -> bool {
-        !self.usb_dfu_probes.is_empty() || !self.open_ocd_probes.is_empty()
+        #[cfg(windows)]
+        if !self.open_ocd_probes.is_empty() {
+            return true;
+        }
+        !self.usb_dfu_probes.is_empty()
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn verified_source(&self) -> Option<&super::VerifiedNodePackageSource> {
         self._installation.package().verified_source.as_ref()
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn usb_dfu_probe(&self, id: &Id) -> Option<&NodeUsbDfuProbe> {
         self.usb_dfu_probes.iter().find(|probe| &probe.id == id)
     }
@@ -360,10 +366,11 @@ impl NodePackageInstaller {
         Ok(OpenOcdProfileList { profiles })
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn list_usb_dfu_profiles(
         store: &crate::storage::Store,
     ) -> HostResult<UsbDfuProfileList> {
+        VerifiedExternalTool::require_process_owner()?;
         let snapshot = Self::read_snapshot(store)?;
         let platform = crate::node_runtime::current_node_target()?;
         let sources = NodePackageSources::new(store.clone());
@@ -463,7 +470,7 @@ impl NodePackageInstaller {
             .filter(|recipe| &recipe.tool_id == tool_id)
             .cloned()
             .collect();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let usb_dfu_probes = package
             .manifest
             .contributes
@@ -489,7 +496,7 @@ impl NodePackageInstaller {
             version,
             #[cfg(any(windows, target_os = "linux"))]
             recipes,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             usb_dfu_probes,
             #[cfg(windows)]
             open_ocd_probes,

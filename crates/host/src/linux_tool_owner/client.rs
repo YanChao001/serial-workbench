@@ -25,6 +25,7 @@ pub(crate) struct ToolCommand<'a> {
     pub(crate) image: &'a File,
     pub(crate) name: &'a OsStr,
     pub(crate) inputs: &'a [File],
+    pub(crate) reservation: Option<&'a File>,
     pub(crate) directory: &'a Path,
     pub(crate) environment: &'a [(String, OsString)],
 }
@@ -46,6 +47,7 @@ impl ToolCommand<'_> {
 
     fn spawn(&self, args: &[&OsStr]) -> io::Result<Owner> {
         let image = self.image.as_raw_fd();
+        let reservation = self.reservation.map(File::as_raw_fd);
         let inputs = self.inputs.iter().map(File::as_raw_fd).collect::<Vec<_>>();
         let list = inputs
             .iter()
@@ -58,6 +60,7 @@ impl ToolCommand<'_> {
             .arg(ARGUMENT)
             .arg(image.to_string())
             .arg(list)
+            .arg(reservation.map(|fd| fd.to_string()).unwrap_or_default())
             .arg(self.name)
             .args(args)
             .current_dir(self.directory)
@@ -69,7 +72,10 @@ impl ToolCommand<'_> {
             .stderr(Stdio::piped());
         unsafe {
             command.pre_exec(move || {
-                for descriptor in std::iter::once(image).chain(inputs.iter().copied()) {
+                for descriptor in std::iter::once(image)
+                    .chain(inputs.iter().copied())
+                    .chain(reservation)
+                {
                     linux_exec_image::close_on_exec(descriptor, false)?;
                 }
                 Ok(())
