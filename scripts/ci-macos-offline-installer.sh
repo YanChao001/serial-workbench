@@ -74,7 +74,16 @@ trap - EXIT
 
 programs="$installed/Contents/MacOS"
 resources="$installed/Contents/Resources"
-main=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$installed/Contents/Info.plist")
+info="$installed/Contents/Info.plist"
+main=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$info")
+usage_key=NSLocalNetworkUsageDescription
+usage_en=$(/usr/bin/plutil -extract "$usage_key" raw -expect string -o - "$info")
+usage_zh=$(/usr/bin/plutil -extract "$usage_key" raw -expect string -o - "$resources/zh-Hans.lproj/InfoPlist.strings")
+if [[ -z "$usage_en" || -z "$usage_zh" || "$usage_en" == "$usage_zh" ]]; then
+  echo 'Installed app must declare distinct English and Simplified Chinese local network usage' >&2
+  exit 1
+fi
+printf 'Local network usage (en): %s\nLocal network usage (zh-Hans): %s\n' "$usage_en" "$usage_zh"
 /usr/bin/file "$programs/serial-workbench-host"
 /usr/bin/shasum -a 256 "$programs/$main" "$programs"/serial-workbench{-host,-cli,-mcp} "$resources/runtime/node-image.json"
 OFFLINE

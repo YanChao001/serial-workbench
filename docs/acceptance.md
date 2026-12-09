@@ -1502,9 +1502,11 @@ cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_
 
 同一候选的两个 macOS 作业通过九项参考用例及原生套接字单次收发。签名 Host 在限域广播检查中观察到额外 Raw 事件。Intel 作业读取的前两条均为空报文，Apple Silicon 作业的同一查询已返回两条以上。复验让独立原生套接字和签名 Host 在同一接口各发送空报文与非空报文，并记录额外收包与事件元数据，核对差异出现在哪一层。 [Intel 日志](https://github.com/YanChao001/serial-workbench/actions/runs/48215653345/job/148003280557) · [Apple Silicon 日志](https://github.com/YanChao001/serial-workbench/actions/runs/48215653345/job/148003280595)
 
-候选 `9e768e88` 的 Apple Silicon 原生套接字同样收到额外的限域广播副本。签名 Host 在同轮记录了两条空报文和两条四字节报文，各有独立消息 ID。macOS 的隔离虚拟以太网夹具据此在限域广播场景检查两份副本，独立原生套接字先核对数量，签名 Host 再核对每份报文的 ID、长度及连续字节范围。 [限域广播对照](https://github.com/YanChao001/serial-workbench/actions/runs/48217241663/job/148008197813)
+候选 `9e768e88` 的 Apple Silicon 和 Intel 原生套接字都收到额外的限域广播副本。两种架构的签名 Host 各记录两条空报文和两条四字节报文，分别保留独立消息 ID。macOS 的隔离虚拟以太网夹具据此在限域广播场景检查两份副本，独立原生套接字先核对数量，签名 Host 再核对每份报文的 ID、长度及连续字节范围。 [Apple Silicon 对照](https://github.com/YanChao001/serial-workbench/actions/runs/48217241663/job/148008197813) · [Intel 对照](https://github.com/YanChao001/serial-workbench/actions/runs/48217241663/job/148008197732)
 
 macOS 专项在隔离 runner 建立测试专用虚拟以太网对和目的地址路由。普通账户编译测试，系统账户只运行指定的原生网络、签名 Host 和参考用例。结束后移除临时路由和网卡。托管 runner 的普通账户用例曾以系统服务和本机 SSH 启动，仍复现网络操作被系统拒绝。桌面包声明中英本地网络用途，权限交互按以下步骤单独验收。 [Apple 本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+
+`macos-offline-installer` 在独立 runner 从实际 DMG 复制 `.app`，从包内 `Info.plist` 和 `zh-Hans.lproj/InfoPlist.strings` 核对两种用途说明，收据在 `install.log`。正式签名包的弹窗和权限行为用普通桌面账户复验。
 
 1. 在有独立对端的 macOS 15 或更新系统中，使用干净的普通桌面账户或安装前的虚拟机快照。从 Finder 启动用 Apple 签发身份签名的候选 `.app`，在工作台实际发起本地 UDP 操作。核对系统弹窗显示应用名和当前语言的用途说明。中英各复验一次首次弹窗。
 2. 拒绝后重试发送，核对独立对端没有收到数据，并记录工作台提示、写入终态和保留的连接配置。区分套接字已打开和对端已收到报文。
