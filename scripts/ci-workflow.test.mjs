@@ -1143,11 +1143,18 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     { target: "aarch64-apple-darwin", platform: "macos-15" },
     { target: "x86_64-apple-darwin", platform: "macos-15-intel" },
   ]);
+  const remoteSerial = run("all", "false", "remote-serial");
+  assert.equal(remoteSerial.result.status, 0, remoteSerial.result.stderr);
+  assert.deepEqual(
+    JSON.parse(readFileSync(remoteSerial.output, "utf8").trim().slice(7)),
+    matrix,
+  );
   for (const [target, suite, platform] of [
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
     ["x86_64-unknown-linux-gnu", "linux-tty0tty", "ubuntu-22.04"],
     ["x86_64-pc-windows-msvc", "windows-com0com", "windows-2022"],
     ["x86_64-unknown-linux-gnu", "linux-ser2net", "ubuntu-22.04"],
+    ["x86_64-pc-windows-msvc", "remote-serial", "windows-2022"],
     ["x86_64-unknown-linux-gnu", "credential-sequence", "ubuntu-22.04"],
     ["x86_64-pc-windows-msvc", "credential-sequence", "windows-2022"],
     ["aarch64-apple-darwin", "credential-sequence", "macos-15"],
