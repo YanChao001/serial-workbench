@@ -204,6 +204,8 @@ CLI 授权或撤权后按操作 ID 读到 `authorization_changed` 终态，再�
 
 `lan-addresses` 专项在隔离 runner 上分别运行 `--loopback-roles` 和 `--link-local`。后者省略地址时先探测实际可达的本机链路本地地址及数字接口索引。Host 和 CLI 使用数字索引。独立 Node 探测在 Unix 上把数字索引解析为系统接口名，用实际套接字核对监听停止后的连接拒绝。两种模式分别保存 `receipt.json`。同一地址用于复验签名 TCP 双角色、RFC 2217 协商和 UDP 单播。 [Node 接口信息](https://nodejs.org/download/release/v26.13.0/docs/api/os.html#osnetworkinterfaces)
 
+2026-12-09，候选 `40614d5c` 的 Windows x64、Linux x64、macOS Apple Silicon 和 Intel 专项通过。每个目标核对四个双栈回环场景和两个链路本地角色，复查监听停止后重开、同一配对身份、会话代次、Raw 游标和两个自有进程退出。签名 TCP 0.1.1、RFC 2217 0.1.2、UDP 0.1.1 在同一个有作用域的地址上与独立套接字实际通信。四目标复验旧签名包升级保留 profile 的启用和信任决定。双物理机的纯 IPv6 链路、实际 USB 串口、物理断网及正式发行待验。 [四目标收据](https://github.com/YanChao001/serial-workbench/actions/runs/48206923781) · [交付 PR #337](https://github.com/YanChao001/serial-workbench/pull/337)
+
 签名 TCP 和 RFC 2217 专项可用 `SWB_TEST_LINK_LOCAL_IPV6=fe80::…%<数字接口索引>` 指定独立对端的本机 IPv6 地址。按[签名运行时与 SDK](#签名运行时与-sdk)准备固定 Node 和参考包夹具，再运行以下用例。
 
 ```sh
