@@ -40,5 +40,4 @@ for _ in {1..10}; do
 done
 /sbin/ifconfig "$left"
 export SWB_UDP_TEST_INTERFACE="$left"
-node scripts/ci-macos-network-ssh.mjs scripts/ci-udp-interfaces.sh \
-  artifacts/runtime-preflight/udp-interfaces-sshd.log
+bash scripts/ci-udp-interfaces.sh

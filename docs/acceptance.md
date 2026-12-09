@@ -1498,7 +1498,7 @@ cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_
 
 `udp-interfaces` 定向专项选择隔离 runner 的双栈非回环接口。参考套接字与真实签名 Host 分别核对 IPv4 限域及定向广播、IPv4 与 IPv6 组播、双栈与链路本地单播。定向广播通过选择的本机地址发送并接收独立对端的单播应答，限域广播接收和组播使用对应地址族的通配地址。Host 专项检查不匹配的广播目的地址或无效接口索引会使打开失败，正确配置随后能使用同一端口。每个场景确认实际发送地址和端口、两条独立 Raw 数据报及关闭后的端口回收。结果见 `udp-interfaces-node.log` 和 `udp-interfaces-host.log`。
 
-macOS 专项在隔离 runner 建立仅测试使用的虚拟以太网对与目的地址路由。测试通过本机回环 SSH 会话以运行账户执行，并保留独立原生套接字对照。临时 SSH 服务只监听本机，通过一次性密钥校验，完成后撤销服务、路由及网卡。桌面包声明中英本地网络用途，正式签名包另核对用户授予局域网权限后能收发，以及拒绝后的反馈。 [Apple 本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+macOS 专项在隔离 runner 建立测试专用虚拟以太网对和目的地址路由。普通账户编译测试，系统账户只运行指定的原生网络、签名 Host 和参考用例。结束后移除临时路由和网卡。普通账户的测试曾在系统服务和本机 SSH 中复现系统拒绝。桌面包声明中英本地网络用途，另需在正常桌面账户上核对允许与拒绝权限的行为。 [Apple 本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 
 重建归档运行 `pnpm plugin-sdk:fixture`，将 `.cache/plugin-sdk/examples/reference-udp/builtin.js` 交给 `sign_builtin_udp <编译入口> <32 字节版本种子文件> <新归档> swb.product <版本专用 key ID>`。核对公钥、归档、编译入口与清单摘要，验证首次登记及同一 profile 重启。双机上复验实际网卡的限域及定向广播、IPv4 和 IPv6 组播、独立端口和选错接口时的反馈，然后记录适用平台与发行套件证据。
 
