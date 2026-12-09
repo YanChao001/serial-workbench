@@ -26,6 +26,11 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     if (binaries.length !== 1) throw new Error("Expected one original client parity test executable");
     binaries[0].executable
   ' "$logs/udp-interfaces-build.log")"
+  probe=node_transport::udp_interfaces::native_udp_interface_probe
+  if ! node "$daemon" "$logs/udp-interfaces-native-probe.log" "$executable" "$probe" "${options[@]}"; then
+    sudo -n /usr/bin/env SWB_UDP_INTERFACE_FIXTURE="$SWB_UDP_INTERFACE_FIXTURE" \
+      "$executable" "$probe" "${options[@]}" 2>&1 | tee "$logs/udp-interfaces-native-probe-root.log" || true
+  fi
   node "$daemon" "$logs/udp-interfaces-host.log" "$executable" "$case_name" "${options[@]}" || failed=1
 else
   node --test scripts/udp-transport.test.mjs 2>&1 | tee "$logs/udp-interfaces-node.log" || failed=1

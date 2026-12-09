@@ -75,7 +75,15 @@ impl Case {
         params
     }
 
-    fn peer(&self, fixture: &Fixture) -> UdpSocket {
+    fn wildcard(&self) -> IpAddr {
+        if self.destination.is_ipv4() {
+            Ipv4Addr::UNSPECIFIED.into()
+        } else {
+            Ipv6Addr::UNSPECIFIED.into()
+        }
+    }
+
+    fn peer(&self, fixture: &Fixture, bind: IpAddr) -> UdpSocket {
         let socket = Socket::new(
             Domain::for_address(self.destination),
             Type::DGRAM,
@@ -85,12 +93,7 @@ impl Case {
         if self.destination.is_ipv6() {
             socket.set_only_v6(true).unwrap();
         }
-        let any = if self.destination.is_ipv4() {
-            IpAddr::V4(Ipv4Addr::UNSPECIFIED)
-        } else {
-            IpAddr::V6(Ipv6Addr::UNSPECIFIED)
-        };
-        socket.bind(&SocketAddr::new(any, 0).into()).unwrap();
+        socket.bind(&SocketAddr::new(bind, 0).into()).unwrap();
         match self.destination.ip() {
             IpAddr::V4(group) if group.is_multicast() => {
                 socket.join_multicast_v4(&group, &fixture.ipv4).unwrap();
@@ -110,15 +113,8 @@ impl Case {
     }
 }
 
-pub(super) async fn check(
-    client: &HostClient,
-    auth: &AuthService,
-    operator: &AuthenticatedActor,
-    host: &Target,
-    device: &Target,
-    fixture: &Fixture,
-) {
-    let cases = [
+fn interface_cases(fixture: &Fixture) -> [Case; 4] {
+    [
         Case {
             name: "directed-broadcast",
             destination: SocketAddr::from((fixture.broadcast, 0)),
@@ -140,10 +136,52 @@ pub(super) async fn check(
                 .into(),
             bind: Ipv6Addr::UNSPECIFIED.into(),
         },
-    ];
+    ]
+}
+
+#[tokio::test]
+#[ignore = "Requires a dedicated isolated UDP interface fixture"]
+async fn native_udp_interface_probe() {
+    let fixture = Fixture::from_environment().expect("expected an isolated UDP fixture");
+    let mut failures = Vec::new();
+    for case in interface_cases(&fixture) {
+        let receiver = case.peer(&fixture, case.wildcard());
+        let sender = case.peer(&fixture, case.bind);
+        let mut destination = case.destination;
+        destination.set_port(receiver.local_addr().unwrap().port());
+        match sender.send_to(b"@\0", destination).await {
+            Ok(2) => {
+                let mut bytes = [0; 3];
+                match timeout(Duration::from_secs(2), receiver.recv_from(&mut bytes)).await {
+                    Ok(Ok((2, _))) if &bytes[..2] == b"@\0" => {
+                        eprintln!("native_udp_probe {} sent=2 received=2", case.name);
+                        continue;
+                    }
+                    result => eprintln!("native_udp_probe {} receive={result:?}", case.name),
+                }
+            }
+            Ok(count) => eprintln!("native_udp_probe {} unexpected count={count}", case.name),
+            Err(error) => eprintln!("native_udp_probe {} send={error}", case.name),
+        }
+        failures.push(case.name);
+    }
+    assert!(
+        failures.is_empty(),
+        "Native UDP interface failures: {failures:?}"
+    );
+}
+
+pub(super) async fn check(
+    client: &HostClient,
+    auth: &AuthService,
+    operator: &AuthenticatedActor,
+    host: &Target,
+    device: &Target,
+    fixture: &Fixture,
+) {
     let mut previous = None;
-    for case in cases {
-        let peer = case.peer(fixture);
+    for case in interface_cases(fixture) {
+        let peer = case.peer(fixture, case.wildcard());
         let port = peer.local_addr().unwrap().port();
         let reserved = UdpSocket::bind((case.bind, 0)).await.unwrap();
         let local = reserved.local_addr().unwrap();
