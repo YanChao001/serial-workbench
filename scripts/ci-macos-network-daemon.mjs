@@ -6,17 +6,18 @@ import { dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
 
-const [scriptPath, logPath] = process.argv.slice(2);
+const [logPath, program, ...args] = process.argv.slice(2);
 const user = userInfo();
 if (
   process.platform !== "darwin" ||
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   !process.env.RUNNER_TEMP ||
   user.uid <= 0 ||
-  process.argv.length !== 4
+  !logPath ||
+  !program
 ) {
   throw new Error(
-    "Expected an unprivileged macOS hosted runner and test script",
+    "Expected an unprivileged macOS hosted runner and test program",
   );
 }
 
@@ -25,17 +26,9 @@ for (const key of [
   "HOME",
   "PATH",
   "TMPDIR",
-  "CARGO_HOME",
-  "RUSTUP_HOME",
-  "RUSTC",
-  "CARGO_PROFILE_DEV_DEBUG",
-  "CARGO_PROFILE_TEST_DEBUG",
-  "CARGO_INCREMENTAL",
-  "MACOSX_DEPLOYMENT_TARGET",
-  "SWB_NODE_RUNTIME_BUILD_IMAGE",
   "SWB_NODE_RUNTIME_TEST_ROOT",
-  "SWB_UDP_TEST_INTERFACE",
-  "RUNNER_ENVIRONMENT",
+  "SWB_TEST_LINK_LOCAL_IPV6",
+  "SWB_UDP_INTERFACE_FIXTURE",
 ]) {
   const value = process.env[key];
   if (value) environment[key] = value;
@@ -45,7 +38,6 @@ const label = "io.github.yanchao001.swb-ci-network-" + randomUUID();
 const service = "system/" + label;
 const folder = await mkdtemp(join(process.env.RUNNER_TEMP, "swb-network-"));
 const output = join(folder, "daemon.log");
-const status = join(folder, "status");
 const source = join(folder, "service.plist.in");
 const plist = join(folder, "service.plist");
 const escape = (value) =>
@@ -56,14 +48,6 @@ const escape = (value) =>
 const string = (value) => "<string>" + escape(value) + "</string>";
 const pair = (name, value) => "<key>" + name + "</key>" + value;
 const dict = (entries) => "<dict>" + entries.join("\n") + "</dict>";
-const wrapper = [
-  'echo "Local-network fixture UID: $(id -u)"',
-  'test "$UID" -ne 0 && /bin/bash "$1"',
-  "result=$?",
-  'printf "%s\\n" "$result" > "$2.tmp"',
-  '/bin/mv "$2.tmp" "$2"',
-  'exit "$result"',
-].join("\n");
 await writeFile(
   source,
   '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">' +
@@ -75,16 +59,7 @@ await writeFile(
       pair(
         "ProgramArguments",
         "<array>" +
-          [
-            "/bin/bash",
-            "-c",
-            wrapper,
-            "swb-network-fixture",
-            resolve(scriptPath),
-            status,
-          ]
-            .map(string)
-            .join("") +
+          [resolve(program), ...args].map(string).join("") +
           "</array>",
       ),
       pair("StandardOutPath", string(output)),
@@ -139,16 +114,22 @@ try {
   ]);
   loaded = true;
   const deadline = AbortSignal.timeout(17 * 60_000);
+  console.log(`Direct local-network fixture configured for UID ${user.uid}`);
   for (;;) {
-    try {
-      const value = (await readFile(status, "utf8")).trim();
-      if (!/^\d+$/.test(value)) throw new Error("Invalid fixture exit status");
-      process.exitCode = Number(value);
+    const { stdout } = await run(
+      "/usr/bin/sudo",
+      ["-n", "/bin/launchctl", "print", service],
+      { signal: deadline },
+    );
+    const completed = /^\s*last exit code = (\d+)\s*$/m.exec(stdout);
+    if (completed && !/^\s*pid = \d+\s*$/m.test(stdout)) {
+      process.exitCode = Number(completed[1]);
+      console.log(`Direct local-network fixture exit ${process.exitCode}`);
       break;
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-      await setTimeout(1_000, undefined, { signal: deadline });
     }
+    if (/^\s*last terminating signal = /m.test(stdout))
+      throw new Error("The macOS test daemon terminated by signal");
+    await setTimeout(1_000, undefined, { signal: deadline });
   }
 } finally {
   try {
