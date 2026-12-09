@@ -173,6 +173,17 @@ fn fixtures() -> Result<Fixtures, Box<dyn Error>> {
         json!({"method":"lan.access","params":{"kind":"disable","confirmed":true}}),
         false,
     )?;
+    let bridge_target = json!({"hostId":"host","kind":"session","id":"serial","sessionId":"serial","sessionEpoch":"1"});
+    f.add::<RpcRequest>(
+        "serial-bridge-start",
+        json!({"method":"serialBridge.manage","params":{"kind":"start","target":bridge_target,"address":"[::1]:9240","allowedPeers":[],"allowWrite":false}}),
+        true,
+    )?;
+    f.add::<RpcRequest>(
+        "serial-bridge-unknown-control-field",
+        json!({"method":"serialBridge.manage","params":{"kind":"stop","target":bridge_target,"confirmed":true}}),
+        false,
+    )?;
     let capture_ref = json!({"hostId":"host","kind":"capture","id":"capture"});
     for (name, receive, send, valid) in [
         ("terminal-gbk", json!("gbk"), json!("gbk"), true),
@@ -1881,6 +1892,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         HttpControlEntry,
         LanAccessParams,
         LanAccessResult,
+        SerialBridgeParams,
+        SerialBridgeStatus,
         ActionCheckParams,
         ActionCheckResult,
         AuthorizeParams,

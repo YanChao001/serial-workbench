@@ -146,6 +146,7 @@ impl Host {
         let client_pending = self
             .quiesce_client_effects(&mut state, update, deadline)
             .await?;
+        self.inner.serial_bridges.request_shutdown().await;
         self.inner
             .node_packages
             .request_quiesce(mode == ShutdownMode::CancelAndSettle);

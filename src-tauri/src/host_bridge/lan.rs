@@ -1,7 +1,8 @@
 use super::{AttachSelection, DesktopAttachment, DesktopHostBridge};
 use serial_workbench_core::{
     ActionResult, AuthorizeParams, HostError, HostResult, LAN_CONNECT_PERMISSION, LanAccessParams,
-    LanAccessResult, LanRoute, RpcReply, RpcRequest, RpcResult, U64,
+    LanAccessResult, LanRoute, RpcReply, RpcRequest, RpcResult, SerialBridgeParams,
+    SerialBridgeStatus, U64,
 };
 
 impl DesktopHostBridge {
@@ -119,6 +120,27 @@ pub(crate) async fn host_lan_access(
 ) -> HostResult<LanAccessResult> {
     state.bind_window(&window)?;
     state.manage_lan(window.label(), generation, params).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn host_manage_serial_bridge(
+    window: tauri::WebviewWindow,
+    generation: U64,
+    params: SerialBridgeParams,
+    state: tauri::State<'_, DesktopHostBridge>,
+) -> HostResult<SerialBridgeStatus> {
+    state.bind_window(&window)?;
+    match state
+        .control_request_at_generation(window.label(), generation, RpcRequest::SerialBridge(params))
+        .await?
+    {
+        RpcReply::Success { result, .. } => match *result {
+            RpcResult::SerialBridge(status) => Ok(status),
+            _ => Err(HostError::new("INTERNAL", "Invalid serial bridge response")),
+        },
+        RpcReply::Failure { error, .. } => Err(error),
+    }
 }
 
 #[cfg(test)]

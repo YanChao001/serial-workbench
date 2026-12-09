@@ -54,11 +54,12 @@ Commands:
   lan enable <ip:port>
   lan disable
   lan --params-json <file>
+  serial-bridge --params-json <file>
   host stop [--request-id <uuid>]
 
 All results are JSON. Fixture commands use local files and do not accept a profile or LAN route. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
-Authorize, revoke, virtual-pair, DFU, OpenOCD and market commands, LAN management, and host stop use local user-control credentials.
-LAN configuration files accept the Core LanAccessParams JSON.
+Authorize, revoke, virtual-pair, DFU, OpenOCD and market commands, LAN and serial bridge management, and host stop use local user-control credentials.
+LAN and serial bridge settings accept the Core LanAccessParams and SerialBridgeParams JSON, respectively.
 For a paired Host, add --lan-peer <hostId> and --lan-address <ip:port> to ordinary commands.
 Host stop waits for the attached Host instance to end; another instance may start.
 When the profile lock is free, host stop reports alreadyStopped without starting a Host.
@@ -141,6 +142,7 @@ pub enum Command {
         request_id: RequestId,
     },
     Lan(LanAccessParams),
+    SerialBridge(SerialBridgeParams),
     HostStop {
         request_id: RequestId,
     },
@@ -545,6 +547,10 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             allowed(&options, &["--params-json"])?;
             Command::Lan(file(&mut options, "--params-json")?)
         }
+        ["serial-bridge"] => {
+            allowed(&options, &["--params-json"])?;
+            Command::SerialBridge(file(&mut options, "--params-json")?)
+        }
         ["host", "stop"] => {
             allowed(&options, &["--request-id"])?;
             Command::HostStop {
@@ -570,6 +576,7 @@ impl Command {
             self,
             Command::UserControl { .. }
                 | Command::Lan(_)
+                | Command::SerialBridge(_)
                 | Command::VirtualPairList
                 | Command::VirtualPairStatus(_)
                 | Command::VirtualPairChange { .. }

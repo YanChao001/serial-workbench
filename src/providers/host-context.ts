@@ -66,6 +66,8 @@ import type {
   SessionSnapshot,
   SessionMetrics,
   SessionInputs,
+  SerialBridgeParams,
+  SerialBridgeStatus,
   TxParams,
   SerialConfiguration,
   WorkspaceDocument,
@@ -165,6 +167,10 @@ export type CommandLibraryAccess = {
 };
 
 export type HostContextValue = {
+  manageSerialBridge?(
+    params: SerialBridgeParams,
+    signal?: AbortSignal,
+  ): Promise<SerialBridgeStatus>;
   commandLibrary?: CommandLibraryAccess;
   credential?: {
     save(

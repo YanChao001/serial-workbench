@@ -109,6 +109,7 @@ export function WorkbenchConnection({
   canReplay,
   canReplayTransmit,
   canConnectionSequence,
+  canSerialBridge,
   toolsAvailable,
   onDeviceChange,
   onTool,
@@ -160,6 +161,7 @@ export function WorkbenchConnection({
   canReplay: boolean;
   canReplayTransmit?: boolean;
   canConnectionSequence?: boolean;
+  canSerialBridge?: boolean;
   toolsAvailable: boolean;
   onDeviceChange: (id: string, preset?: ConnectionPreset) => void;
   onTool: (
@@ -643,6 +645,14 @@ export function WorkbenchConnection({
                 >
                   <ListOrdered aria-hidden="true" />
                   {toolLabels.connectionSequence}
+                </DropdownMenuItem>
+              )}
+              {canSerialBridge && (
+                <DropdownMenuItem
+                  onSelect={() => selectToolFromMenu("serialBridge")}
+                >
+                  <Cable aria-hidden="true" />
+                  {t("serialBridge.title")}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem

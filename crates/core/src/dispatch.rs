@@ -187,6 +187,7 @@ impl RpcRequest {
             | Self::BrowserFileHandoff(_)
             | Self::BrowserTakeover(_)
             | Self::LanAccess(_)
+            | Self::SerialBridge(_)
             | Self::ClientRegister(_)
             | Self::ClientUnregister(_)
             | Self::ClientReceipt(_)

@@ -246,6 +246,20 @@ impl<'a> SharedReader<'a> {
         result
     }
 
+    async fn close_subscription(&self) {
+        let reply = self
+            .raw
+            .request(RpcRequest::SubscriptionClose(query(
+                self.client.attachment(),
+                "subscription.close",
+                self.session,
+                json!({"subscriptionId": self.subscription}),
+            )))
+            .await
+            .unwrap();
+        assert!(matches!(success(reply), RpcResult::Closed(_)));
+    }
+
     async fn read_echo(&mut self, expected: &[u8]) -> Vec<RawEvent> {
         timeout(Duration::from_secs(5), async {
             let mut observed = Vec::new();
@@ -287,12 +301,12 @@ impl<'a> SharedReader<'a> {
     }
 }
 
-async fn verify_independent_readers_and_exclusive_lease(
+async fn verify_independent_readers_and_exclusive_lease<'a>(
     owner: &Host,
-    selected: &HostClient,
+    selected: &'a HostClient,
     sibling: &HostClient,
-    session: &Target,
-) {
+    session: &'a Target,
+) -> SharedReader<'a> {
     let mut paused = SharedReader::attach(selected, session).await;
     let mut flowing = SharedReader::attach(sibling, session).await;
     assert_eq!(paused.cursor, flowing.cursor);
@@ -395,9 +409,12 @@ async fn verify_independent_readers_and_exclusive_lease(
         paused.read_echo(waiting_frame).await,
         flowing.read_echo(waiting_frame).await
     );
+    paused.close_subscription().await;
+    flowing.close_subscription().await;
     println!(
         "LAN write arbitration: independent Raw credit and identical echo; exclusive owner wrote before the queued actor; release confirmed"
     );
+    paused
 }
 
 async fn verify_takeover(
@@ -405,15 +422,18 @@ async fn verify_takeover(
     auth: &crate::auth::AuthService,
     admin: &HostClient,
     local: &HostClient,
-    selected: &HostClient,
     sibling: &HostClient,
-    session: &Target,
+    existing_reader: SharedReader<'_>,
 ) {
+    let selected = existing_reader.client;
+    let session = existing_reader.session;
     assert_ne!(
         selected.attachment().actor_id,
         sibling.attachment().actor_id
     );
-    let raw = selected.connect_raw().await.unwrap();
+    // Reuse the established lane. Dropping a local Raw handle does not wait
+    // for its remote listener to finish processing EOF.
+    let raw = &existing_reader.raw;
     let (held, release) = owner.hold_next_session_dispatch();
     let stale_call = tx(
         selected,
@@ -893,15 +913,15 @@ async fn stopped_caller_host_loses_its_interactive_lease_but_owner_settles_indep
         SessionState::Open
     );
     let sibling = sibling.reconnect().await.unwrap();
-    verify_independent_readers_and_exclusive_lease(&owner, &restored, &sibling, &session).await;
+    let existing_reader =
+        verify_independent_readers_and_exclusive_lease(&owner, &restored, &sibling, &session).await;
     verify_takeover(
         &owner,
         &owner_auth,
         &owner_control,
         &local,
-        &restored,
         &sibling,
-        &session,
+        existing_reader,
     )
     .await;
 

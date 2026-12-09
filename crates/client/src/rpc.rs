@@ -72,6 +72,7 @@ impl RequestDiagnostic {
             RpcRequest::BrowserFileHandoff(_) => ("browser.fileHandoff", None),
             RpcRequest::BrowserTakeover(_) => ("browser.takeover", None),
             RpcRequest::LanAccess(_) => ("lan.access", None),
+            RpcRequest::SerialBridge(_) => ("serialBridge.manage", None),
             RpcRequest::Invoke(call) => ("action.invoke", Some(&call.action_id)),
             RpcRequest::RunConfirmedScript(_) => ("script.runConfirmed", None),
             RpcRequest::SendConfirmedCredential(_) => ("credential.sendConfirmed", None),
@@ -589,6 +590,7 @@ fn request_id(request: &RpcRequest) -> RequestId {
         | RpcRequest::BrowserFileHandoff(_)
         | RpcRequest::BrowserTakeover(_)
         | RpcRequest::LanAccess(_)
+        | RpcRequest::SerialBridge(_)
         | RpcRequest::InvokeChild(_)
         | RpcRequest::ClientRegister(_)
         | RpcRequest::ClientUnregister(_)

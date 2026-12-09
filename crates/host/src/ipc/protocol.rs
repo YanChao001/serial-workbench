@@ -157,6 +157,16 @@ pub(super) fn validate_request(
                 ))
             };
         }
+        RpcRequest::SerialBridge(_) => {
+            return if context.actor.is_user_control() {
+                Ok(())
+            } else {
+                Err(HostError::new(
+                    "PERMISSION_DENIED",
+                    "Serial bridge management requires local user control",
+                ))
+            };
+        }
         RpcRequest::ClientRegister(_)
         | RpcRequest::ClientUnregister(_)
         | RpcRequest::ClientReceipt(_) => {
@@ -293,6 +303,7 @@ pub(super) fn is_urgent(request: &RpcRequest) -> bool {
     if matches!(
         request,
         RpcRequest::LanAccess(LanAccessParams::Disable {} | LanAccessParams::Unpair { .. })
+            | RpcRequest::SerialBridge(SerialBridgeParams::Stop { .. })
     ) {
         return true;
     }

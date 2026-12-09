@@ -317,8 +317,12 @@ jobs:
           check_case takeover targeted_takeover_waits_for_a_and_preserves_b_lease_and_reauthorization --test control_state || failed=1
           check_case cleanup takeover_preserves_unknown_break_cleanup_instead_of_claiming_success --test control_state || failed=1
           check_case deadlines lease_ttl_queue_wait_and_write_wait_have_independent_fake_clock_origins --test control_state || failed=1
+          check_case serial-bridge dispatch::serial_bridge::tests::serial_bridge_tcp_clients_share_rx_and_use_host_write_arbitration --lib || failed=1
+          check_case serial-bridge-peers dispatch::serial_bridge::tests::listener_requires_an_explicit_peer_list_outside_loopback --lib || failed=1
           cargo clippy --locked -p serial-workbench-host --all-targets -- -D warnings \
             2>&1 | tee artifacts/runtime-preflight/lan-write-clippy.log || failed=1
+          cargo check --locked -p serial-workbench-cli \
+            2>&1 | tee artifacts/runtime-preflight/lan-write-cli.log || failed=1
           exit "$failed"
       - name: 定向验证 macOS 进程签名
         if: inputs.suite == 'macos-signature'

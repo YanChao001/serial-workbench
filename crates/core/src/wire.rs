@@ -348,6 +348,8 @@ pub enum RpcRequest {
     BrowserTakeover(BrowserTakeoverParams),
     #[serde(rename = "lan.access")]
     LanAccess(LanAccessParams),
+    #[serde(rename = "serialBridge.manage")]
+    SerialBridge(SerialBridgeParams),
     #[serde(rename = "client.register")]
     ClientRegister(ClientRegisterParams),
     #[serde(rename = "client.unregister")]
@@ -399,6 +401,7 @@ pub enum RpcResult {
     BrowserAccess(BrowserAccessResult),
     BrowserFileHandoff(BrowserFileHandoffProgress),
     LanAccess(LanAccessResult),
+    SerialBridge(SerialBridgeStatus),
     ClientRegistration(ClientRegistration),
     ClientEffectAcknowledged(ClientEffectAcknowledged),
     ScriptDebug(ScriptDebugResponse),

@@ -20421,6 +20421,20 @@
               "additionalProperties": false,
               "properties": {
                 "method": {
+                  "const": "serialBridge.manage",
+                  "type": "string"
+                },
+                "params": {
+                  "$ref": "#/definitions/SerialBridgeParams"
+                }
+              },
+              "required": ["method", "params"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "method": {
                   "const": "client.register",
                   "type": "string"
                 },
@@ -20867,6 +20881,70 @@
             "intent"
           ],
           "type": "object"
+        },
+        "SerialBridgeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "status",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "allowWrite": {
+                  "type": "boolean"
+                },
+                "allowedPeers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "start",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": [
+                "kind",
+                "target",
+                "address",
+                "allowedPeers",
+                "allowWrite"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "stop",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target"],
+              "type": "object"
+            }
+          ]
         },
         "Target": {
           "additionalProperties": false,
@@ -29110,6 +29188,20 @@
               "additionalProperties": false,
               "properties": {
                 "method": {
+                  "const": "serialBridge.manage",
+                  "type": "string"
+                },
+                "params": {
+                  "$ref": "#/definitions/SerialBridgeParams"
+                }
+              },
+              "required": ["method", "params"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "method": {
                   "const": "client.register",
                   "type": "string"
                 },
@@ -29426,6 +29518,9 @@
             },
             {
               "$ref": "#/definitions/LanAccessResult"
+            },
+            {
+              "$ref": "#/definitions/SerialBridgeStatus"
             },
             {
               "$ref": "#/definitions/ClientRegistration"
@@ -29816,6 +29911,163 @@
             }
           },
           "required": ["name", "type", "preview"],
+          "type": "object"
+        },
+        "SerialBridgeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "status",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "allowWrite": {
+                  "type": "boolean"
+                },
+                "allowedPeers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "start",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": [
+                "kind",
+                "target",
+                "address",
+                "allowedPeers",
+                "allowWrite"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "stop",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target"],
+              "type": "object"
+            }
+          ]
+        },
+        "SerialBridgePeerStatus": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "address": {
+              "type": "string"
+            },
+            "canWrite": {
+              "type": "boolean"
+            }
+          },
+          "required": ["actorId", "address", "canWrite"],
+          "type": "object"
+        },
+        "SerialBridgeState": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "stopped",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "allowWrite": {
+                  "type": "boolean"
+                },
+                "allowedPeers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "listening",
+                  "type": "string"
+                },
+                "peers": {
+                  "items": {
+                    "$ref": "#/definitions/SerialBridgePeerStatus"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "address",
+                "allowedPeers",
+                "allowWrite",
+                "peers"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "stopping",
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "address"],
+              "type": "object"
+            }
+          ]
+        },
+        "SerialBridgeStatus": {
+          "additionalProperties": false,
+          "properties": {
+            "serialBridge": {
+              "$ref": "#/definitions/SerialBridgeState"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": ["target", "serialBridge"],
           "type": "object"
         },
         "SerialConfiguration": {
@@ -74368,6 +74620,9 @@
               "$ref": "#/definitions/LanAccessResult"
             },
             {
+              "$ref": "#/definitions/SerialBridgeStatus"
+            },
+            {
               "$ref": "#/definitions/ClientRegistration"
             },
             {
@@ -74620,6 +74875,99 @@
             }
           },
           "required": ["name", "type", "preview"],
+          "type": "object"
+        },
+        "SerialBridgePeerStatus": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "address": {
+              "type": "string"
+            },
+            "canWrite": {
+              "type": "boolean"
+            }
+          },
+          "required": ["actorId", "address", "canWrite"],
+          "type": "object"
+        },
+        "SerialBridgeState": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "stopped",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "allowWrite": {
+                  "type": "boolean"
+                },
+                "allowedPeers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "listening",
+                  "type": "string"
+                },
+                "peers": {
+                  "items": {
+                    "$ref": "#/definitions/SerialBridgePeerStatus"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "address",
+                "allowedPeers",
+                "allowWrite",
+                "peers"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "stopping",
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "address"],
+              "type": "object"
+            }
+          ]
+        },
+        "SerialBridgeStatus": {
+          "additionalProperties": false,
+          "properties": {
+            "serialBridge": {
+              "$ref": "#/definitions/SerialBridgeState"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": ["target", "serialBridge"],
           "type": "object"
         },
         "SerialConfiguration": {
@@ -78212,6 +78560,70 @@
           ],
           "type": "object"
         },
+        "SerialBridgeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "status",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "allowWrite": {
+                  "type": "boolean"
+                },
+                "allowedPeers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "start",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": [
+                "kind",
+                "target",
+                "address",
+                "allowedPeers",
+                "allowWrite"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "stop",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target"],
+              "type": "object"
+            }
+          ]
+        },
         "Target": {
           "additionalProperties": false,
           "dependencies": {
@@ -78375,6 +78787,20 @@
             },
             "params": {
               "$ref": "#/definitions/LanAccessParams"
+            }
+          },
+          "required": ["method", "params"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "method": {
+              "const": "serialBridge.manage",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/definitions/SerialBridgeParams"
             }
           },
           "required": ["method", "params"],
@@ -78702,6 +79128,9 @@
         },
         {
           "$ref": "#/definitions/LanAccessResult"
+        },
+        {
+          "$ref": "#/definitions/SerialBridgeStatus"
         },
         {
           "$ref": "#/definitions/ClientRegistration"
@@ -86229,6 +86658,99 @@
           "required": ["name", "type", "preview"],
           "type": "object"
         },
+        "SerialBridgePeerStatus": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "address": {
+              "type": "string"
+            },
+            "canWrite": {
+              "type": "boolean"
+            }
+          },
+          "required": ["actorId", "address", "canWrite"],
+          "type": "object"
+        },
+        "SerialBridgeState": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "stopped",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "allowWrite": {
+                  "type": "boolean"
+                },
+                "allowedPeers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "listening",
+                  "type": "string"
+                },
+                "peers": {
+                  "items": {
+                    "$ref": "#/definitions/SerialBridgePeerStatus"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "address",
+                "allowedPeers",
+                "allowWrite",
+                "peers"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "stopping",
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "address"],
+              "type": "object"
+            }
+          ]
+        },
+        "SerialBridgeStatus": {
+          "additionalProperties": false,
+          "properties": {
+            "serialBridge": {
+              "$ref": "#/definitions/SerialBridgeState"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": ["target", "serialBridge"],
+          "type": "object"
+        },
         "SerialConfiguration": {
           "additionalProperties": false,
           "properties": {
@@ -88253,6 +88775,289 @@
       "minimum": -9007199254740991,
       "title": "SafeInteger",
       "type": "integer"
+    },
+    "SerialBridgeParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "definitions": {
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "ResourceKind": {
+          "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "Target": {
+          "additionalProperties": false,
+          "dependencies": {
+            "sessionEpoch": ["sessionId"],
+            "sessionId": ["sessionEpoch"]
+          },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "session"
+              }
+            },
+            "required": ["kind"]
+          },
+          "properties": {
+            "hostId": {
+              "$ref": "#/definitions/Id"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "kind": {
+              "$ref": "#/definitions/ResourceKind"
+            },
+            "sessionEpoch": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/U64"
+                }
+              ],
+              "default": null
+            },
+            "sessionId": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": ["hostId", "kind", "id"],
+          "then": {
+            "required": ["sessionId", "sessionEpoch"]
+          },
+          "type": "object"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        }
+      },
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "status",
+              "type": "string"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": ["kind", "target"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "allowWrite": {
+              "type": "boolean"
+            },
+            "allowedPeers": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "start",
+              "type": "string"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "address",
+            "allowedPeers",
+            "allowWrite"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "stop",
+              "type": "string"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": ["kind", "target"],
+          "type": "object"
+        }
+      ],
+      "title": "SerialBridgeParams"
+    },
+    "SerialBridgeStatus": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "type": "string"
+        },
+        "ResourceKind": {
+          "pattern": "^(?:host|device|session|operation|workspace|settings|capture|capture_record|plugin_result|transfer_receipts|file|plugin|client|[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)$",
+          "type": "string"
+        },
+        "SerialBridgePeerStatus": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "address": {
+              "type": "string"
+            },
+            "canWrite": {
+              "type": "boolean"
+            }
+          },
+          "required": ["actorId", "address", "canWrite"],
+          "type": "object"
+        },
+        "SerialBridgeState": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "stopped",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "allowWrite": {
+                  "type": "boolean"
+                },
+                "allowedPeers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "listening",
+                  "type": "string"
+                },
+                "peers": {
+                  "items": {
+                    "$ref": "#/definitions/SerialBridgePeerStatus"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "address",
+                "allowedPeers",
+                "allowWrite",
+                "peers"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "stopping",
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "address"],
+              "type": "object"
+            }
+          ]
+        },
+        "Target": {
+          "additionalProperties": false,
+          "dependencies": {
+            "sessionEpoch": ["sessionId"],
+            "sessionId": ["sessionEpoch"]
+          },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "session"
+              }
+            },
+            "required": ["kind"]
+          },
+          "properties": {
+            "hostId": {
+              "$ref": "#/definitions/Id"
+            },
+            "id": {
+              "$ref": "#/definitions/Id"
+            },
+            "kind": {
+              "$ref": "#/definitions/ResourceKind"
+            },
+            "sessionEpoch": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/U64"
+                }
+              ],
+              "default": null
+            },
+            "sessionId": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": ["hostId", "kind", "id"],
+          "then": {
+            "required": ["sessionId", "sessionEpoch"]
+          },
+          "type": "object"
+        },
+        "U64": {
+          "pattern": "^(?:18446744073709551615|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|1844674407370955[0-0][0-9]{3}|18446744073709551[0-5][0-9]{2}|184467440737095516[0-0][0-9]{1}|1844674407370955161[0-4][0-9]{0}|[1-9][0-9]{0,18}|0)$",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "serialBridge": {
+          "$ref": "#/definitions/SerialBridgeState"
+        },
+        "target": {
+          "$ref": "#/definitions/Target"
+        }
+      },
+      "required": ["target", "serialBridge"],
+      "title": "SerialBridgeStatus",
+      "type": "object"
     },
     "SerialConfiguration": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -104788,6 +105593,20 @@
               "additionalProperties": false,
               "properties": {
                 "method": {
+                  "const": "serialBridge.manage",
+                  "type": "string"
+                },
+                "params": {
+                  "$ref": "#/definitions/SerialBridgeParams"
+                }
+              },
+              "required": ["method", "params"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "method": {
                   "const": "client.register",
                   "type": "string"
                 },
@@ -105104,6 +105923,9 @@
             },
             {
               "$ref": "#/definitions/LanAccessResult"
+            },
+            {
+              "$ref": "#/definitions/SerialBridgeStatus"
             },
             {
               "$ref": "#/definitions/ClientRegistration"
@@ -105494,6 +106316,163 @@
             }
           },
           "required": ["name", "type", "preview"],
+          "type": "object"
+        },
+        "SerialBridgeParams": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "status",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "allowWrite": {
+                  "type": "boolean"
+                },
+                "allowedPeers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "start",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": [
+                "kind",
+                "target",
+                "address",
+                "allowedPeers",
+                "allowWrite"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "stop",
+                  "type": "string"
+                },
+                "target": {
+                  "$ref": "#/definitions/Target"
+                }
+              },
+              "required": ["kind", "target"],
+              "type": "object"
+            }
+          ]
+        },
+        "SerialBridgePeerStatus": {
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "$ref": "#/definitions/Id"
+            },
+            "address": {
+              "type": "string"
+            },
+            "canWrite": {
+              "type": "boolean"
+            }
+          },
+          "required": ["actorId", "address", "canWrite"],
+          "type": "object"
+        },
+        "SerialBridgeState": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "stopped",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "allowWrite": {
+                  "type": "boolean"
+                },
+                "allowedPeers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "listening",
+                  "type": "string"
+                },
+                "peers": {
+                  "items": {
+                    "$ref": "#/definitions/SerialBridgePeerStatus"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "address",
+                "allowedPeers",
+                "allowWrite",
+                "peers"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "kind": {
+                  "const": "stopping",
+                  "type": "string"
+                }
+              },
+              "required": ["kind", "address"],
+              "type": "object"
+            }
+          ]
+        },
+        "SerialBridgeStatus": {
+          "additionalProperties": false,
+          "properties": {
+            "serialBridge": {
+              "$ref": "#/definitions/SerialBridgeState"
+            },
+            "target": {
+              "$ref": "#/definitions/Target"
+            }
+          },
+          "required": ["target", "serialBridge"],
           "type": "object"
         },
         "SerialConfiguration": {

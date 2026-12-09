@@ -475,6 +475,7 @@ export function workbenchToolLabels(t: Translate) {
     offlineFixture: t("fixture.title"),
     commandSequence: t("commandSequence.title"),
     connectionSequence: t("connectionSequence.title"),
+    serialBridge: t("serialBridge.title"),
     testSuite: t("testSuite.title"),
     ruleTrigger: t("ruleTrigger.title"),
     loopback: t("loopback.title"),
