@@ -249,7 +249,7 @@ test("both native matrices cover all four targets without scope or tree reuse", 
     if (name === "desktop-e2e") {
       assert.match(
         runner,
-        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace \|\| inputs\.file_transfer \|\| inputs\.device_files \|\| inputs\.chart_only \|\| inputs\.chart_with_desktop\) && 'native-fixture' \|\| 'native' \}\}/,
+        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace \|\| inputs\.file_transfer \|\| inputs\.device_files \|\| inputs\.chart_only \|\| inputs\.chart_with_desktop \|\| inputs\.firmware_only\) && 'native-fixture' \|\| 'native' \}\}/,
       );
     } else {
       assert.match(runner, /bash scripts\/ci-linux-deps\.sh rust/);
@@ -310,7 +310,7 @@ test("the selected WSS milestone uses all desktop targets and isolates native fi
   );
   assert.match(
     native,
-    /桌面 E2E（Linux）\n {8}if: runner\.os == 'Linux' && !inputs\.chart_only && !inputs\.device_tls_only/,
+    /桌面 E2E（Linux）\n {8}if: runner\.os == 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && !inputs\.device_tls_only/,
   );
   const step = native
     .split("- name: 系统 WSS 证书导入、换证与原生诊断导出（NET-08）")[1]
@@ -378,6 +378,7 @@ test("preflight shares the full native runner and retains successful source rece
       "x86_64-apple-darwin",
     ],
     "linux-desktop": ["x86_64-unknown-linux-gnu"],
+    "linux-firmware": ["x86_64-unknown-linux-gnu"],
     "windows-firmware": ["x86_64-pc-windows-msvc"],
     "windows-offline-fixture": ["x86_64-pc-windows-msvc"],
     "linux-offline-fixture": ["x86_64-unknown-linux-gnu"],
@@ -429,11 +430,15 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     preflight,
-    /firmware_only: \$\{\{ inputs\.native_preflight_target == 'windows-firmware' \}\}/,
+    /firmware_only: \$\{\{ inputs\.native_preflight_target == 'windows-firmware' \|\| inputs\.native_preflight_target == 'linux-firmware' \}\}/,
   );
   assert.match(
     native,
     /if: runner\.os == 'Windows' && inputs\.firmware_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --firmware/,
+  );
+  assert.match(
+    native,
+    /if: runner\.os == 'Linux' && inputs\.firmware_only\n\s+run: \|\n[\s\S]+?bash scripts\/ci-tty0tty\.sh --desktop/,
   );
   assert.match(
     native,

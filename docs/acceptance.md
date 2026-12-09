@@ -2628,6 +2628,14 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 候选 `110068cde8a6532c50c0708e4766048f487afd25` 在 Ubuntu x64 通过写入中途取消、正常写入和损坏读回三项。独立对端确认第一页 128 字节，并收到第二页的完整请求后暂缓确认。Host 的取消回执先进入 `cancel_requested`，写入在工具退出后结算为 `cancelled`，写入验证为否。对端只确认了第一页，第二页保持擦除态。Host 保留会话 ID、增加一代并重新打开串口，独立对端收到新代次发出的 3 字节。`tty0tty-native.log` 摘要为 `8930a17d7b4e34a73e39ae85e202ac41e1c22405ed590aefb182f7270fdd4041`。 [取消及交还收据](https://github.com/YanChao001/serial-workbench/actions/runs/48252297314/artifacts/16259961591) · [交付 PR #344](https://github.com/YanChao001/serial-workbench/pull/344)
 
+### Linux 原生工作台烧录（AUTO-18／XFER-07）
+
+在手动 CI 选择 `native_preflight=true`、`native_preflight_target=linux-firmware` 和 `desktop_e2e=false`。隔离的 X11 桌面通过实际 GTK 对话框选择两个独立签名包与固件。先在工作台打开 `tty0tty` 串口，再选择配方，审阅擦除范围并启动。运行通用签名配方，以及官方 AVRDUDE 的成功、损坏读回和写入中取消。独立对端复用 Optiboot 夹具，核对固件字节、串口交还后的工作台发送及回显。桌面收据 `native-firmware-lifecycle.json` 记录包来源、程序摘要、文件选择、回执和各次会话代次。真实板卡及正式分发分别取证。 [手动 CI](../.github/workflows/ci.yml)
+
+候选 `b5d3c3213bd956f266fb4c3e9fc5ca812342c1a2` 在 Ubuntu x64 通过原生工作台双签名验收。两次选包和四次选固件均使用 GTK 文件列表，并恢复应用焦点。通用配方写入 29 字节，AVRDUDE 成功及损坏读回场景写入 256 字节，取消时模拟对端已确认 128 字节。真实界面分别显示已验证、失败与已取消。每次交还都保留原会话 ID、增加一代，四次从代次 1 递增到 5，每代分别核对一笔 TX 和一笔回显。桌面收据摘要为 `d4f1a73a628e4245fbe72e776dd995eebd8190fd6d4842d571e2f9e9d2bd945a`。初次构建通过，原生启动前发现测试 ELF 超出签名器输入上限，精简测试制品后复验通过。 [Linux 原生收据及截图](https://github.com/YanChao001/serial-workbench/actions/runs/48256525781/artifacts/16260343708) · [首轮诊断](https://github.com/YanChao001/serial-workbench/actions/runs/48254369982/artifacts/16260238091)
+
+同一任务的候选 `c83ba5bb` 通过 Linux Host 官方工具三种终态及驱动回收，Windows x64 复验原生双签名包、USB DFU 和 OpenOCD。 [Linux Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48254514316/artifacts/16260271774) · [Windows 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/48254520766/artifacts/16260372264) · [交付 PR #345](https://github.com/YanChao001/serial-workbench/pull/345)
+
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
 使用包含复位等待的上游提交 `3532de82efd28fadbabc2b258d84dddf14298107`，源码 ZIP 的 SHA-256 为 `e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104`。从仓库根使用 MinGW-Builds `x86_64-win32-seh-rev1` 15.2.0 构建。脚本校验上游归档，构建命令行版本，核对程序 SHA-256 和离线版本。使用临时测试种子签名，保留归档摘要和来源批准 JSON。 [上游固定源码 ZIP](https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107) · [参考包清单](../packages/plugin-sdk/examples/reference-bossac/manifest.json)

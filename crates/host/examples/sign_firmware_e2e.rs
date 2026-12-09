@@ -6,11 +6,11 @@ use serial_workbench_core::{NodePackageManifest, NodePackageResourceKind};
 use std::{fs::File, io::Read};
 
 fn fixture(name: &str, limit: u64) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let path = std::env::var_os(name).ok_or("Missing firmware fixture input")?;
+    let path = std::env::var_os(name).ok_or_else(|| format!("Missing {name}"))?;
     let mut bytes = Vec::new();
     File::open(path)?.take(limit + 1).read_to_end(&mut bytes)?;
     if bytes.is_empty() || bytes.len() as u64 > limit {
-        return Err("Invalid firmware fixture input length".into());
+        return Err(format!("{name} must contain between 1 and {limit} bytes").into());
     }
     Ok(bytes)
 }

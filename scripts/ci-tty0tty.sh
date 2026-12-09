@@ -6,6 +6,12 @@ if [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted ||
   exit 2
 fi
 
+readonly mode="${1:-host}"
+if (( $# > 1 )) || [[ $mode != host && $mode != --desktop ]]; then
+  echo 'Usage: bash scripts/ci-tty0tty.sh [--desktop]' >&2
+  exit 2
+fi
+
 source scripts/ci-linux-deps.sh
 readonly driver_revision=e2ab36ea251ab24f91925d3dfe7bf8798d29468c
 readonly kernel="$(uname -r)"
@@ -40,14 +46,20 @@ prepare_avrdude() (
   umask 077
   trap 'rm -f -- "$avrdude_root/test-seed"' EXIT
   head -c 32 /dev/urandom > "$avrdude_root/test-seed"
-  cargo run --locked --quiet -p serial-workbench-host --example sign_reference_avrdude -- \
+  signer=(cargo run --locked --quiet -p serial-workbench-host --example sign_reference_avrdude --)
+  if [[ $mode == --desktop ]]; then
+    signer=("$PWD/src-tauri/target/e2e/x86_64-unknown-linux-gnu/debug/examples/sign_reference_avrdude")
+  fi
+  "${signer[@]}" \
     "$avrdude_root/main.mjs" "$avrdude_root/test-seed" "$SWB_SIGNED_AVRDUDE_ARCHIVE" acceptance-avrdude test-key \
     > "$SWB_SIGNED_AVRDUDE_RECEIPT"
 )
 
-mkdir -p artifacts/runtime-preflight
+receipt_dir=artifacts/runtime-preflight
+if [[ $mode == --desktop ]]; then receipt_dir=artifacts/e2e; fi
+mkdir -p "$receipt_dir"
 export SWB_SIGNED_AVRDUDE_ARCHIVE="$avrdude_root/avrdude.zip"
-export SWB_SIGNED_AVRDUDE_RECEIPT="$PWD/artifacts/runtime-preflight/avrdude-signing.json"
+export SWB_SIGNED_AVRDUDE_RECEIPT="$PWD/$receipt_dir/avrdude-signing.json"
 prepare_avrdude
 
 echo "runner kernel: $kernel"
@@ -62,13 +74,14 @@ git -C "$driver_tree" fetch --quiet --depth 1 --no-tags https://github.com/lcgam
 git -C "$driver_tree" checkout --quiet --detach FETCH_HEAD
 make -C "$headers" M="$driver_tree/module" modules
 sha256sum "$driver_tree/module/tty0tty.ko"
-cargo test --locked -p serial-workbench-host --test tty0tty_native --no-run
-cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff --no-run
-cargo test --locked -p serial-workbench-host --features firmware-e2e --lib \
-  transmission::serial_tool_recipe::linux::tests::named_configuration_is_canonical_and_rejects_modified_or_replaced_bytes -- --exact
-
-echo 'Check directory before loading the driver'
-run_test tty0tty_absent_from_directory
+if [[ $mode == host ]]; then
+  cargo test --locked -p serial-workbench-host --test tty0tty_native --no-run
+  cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff --no-run
+  cargo test --locked -p serial-workbench-host --features firmware-e2e --lib \
+    transmission::serial_tool_recipe::linux::tests::named_configuration_is_canonical_and_rejects_modified_or_replaced_bytes -- --exact
+  echo 'Check directory before loading the driver'
+  run_test tty0tty_absent_from_directory
+fi
 
 loaded=0
 cleanup() {
@@ -86,21 +99,42 @@ udevadm settle --timeout=10
 grep -E '^tty0tty[[:space:]]' /proc/tty/drivers
 stat -c '%n %a %U:%G %t:%T' "${ports[@]}"
 
-echo 'Check ordinary process access with the device restricted'
-sudo chmod 000 -- "${ports[0]}"
-run_test tty0tty_obeys_native_permissions
+if [[ $mode == host ]]; then
+  echo 'Check ordinary process access with the device restricted'
+  sudo chmod 000 -- "${ports[0]}"
+  run_test tty0tty_obeys_native_permissions
+fi
 
 echo 'Check actual data, control lines, configuration, and release through the serial backend'
 sudo chgrp "$(id -gn)" -- "${ports[@]}"
 sudo chmod 660 -- "${ports[@]}"
 stat -c '%n %a %U:%G %t:%T' "${ports[@]}"
-run_test tty0tty_transfers_and_releases_native_endpoints
-timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
-timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_avrdude_ -- --ignored --nocapture --test-threads=1
+if [[ $mode == --desktop ]]; then
+  export SWB_E2E_GTK_NATIVE_PICKERS=1 GDK_BACKEND=x11 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge LANG=C.UTF-8 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
+  dbus-run-session -- xvfb-run -a sh -c 'openbox >artifacts/e2e/firmware-openbox.log 2>&1 & exec pnpm test:e2e --interactive --skip-build --firmware'
+  shopt -s nullglob
+  receipts=(artifacts/e2e/signed-firmware-*/native-firmware-lifecycle.json)
+  [[ ${#receipts[@]} -eq 1 ]]
+  node - "${receipts[0]}" <<'NODE'
+  const assert = require("node:assert/strict");
+  const receipt = require(require("node:path").resolve(process.argv[2]));
+  assert.equal(receipt.packages.length, 2);
+  assert.equal(receipt.installed.installed.picker.returnedFocus, true);
+  assert.equal(receipt.rawInstalled.installed.picker.returnedFocus, true);
+  for (const mode of ["raw", "success", "failure", "cancel"]) {
+    assert.equal(receipt.receipts[mode]?.portReturned, true, mode);
+    assert.equal(receipt.receipts[mode]?.picker?.returnedFocus, true, mode);
+  }
+NODE
+else
+  run_test tty0tty_transfers_and_releases_native_endpoints
+  timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
+  timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_avrdude_ -- --ignored --nocapture --test-threads=1
+fi
 
 echo 'Check directory after unloading the driver'
 sudo rmmod tty0tty
 loaded=0
 udevadm settle --timeout=10
 [[ ! -d /sys/module/tty0tty && ! -e /sys/class/tty/tnt0 && ! -e /sys/class/tty/tnt1 ]]
-run_test tty0tty_absent_from_directory
+if [[ $mode == host ]]; then run_test tty0tty_absent_from_directory; fi
