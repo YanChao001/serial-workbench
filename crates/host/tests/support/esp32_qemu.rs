@@ -8,9 +8,8 @@ use std::{
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    net::UnixStream,
-    process::{Child, Command},
-    time::{sleep, timeout},
+    process::{Child, ChildStdout, Command},
+    time::timeout,
 };
 
 pub(super) const FLASH_BYTES: usize = 4 * 1024 * 1024;
@@ -18,8 +17,9 @@ pub(super) const INITIAL_BYTE: u8 = 0x5a;
 
 pub(super) struct Esp32 {
     process: Child,
-    monitor: BufReader<UnixStream>,
+    monitor: BufReader<ChildStdout>,
     flash: PathBuf,
+    log: PathBuf,
 }
 
 impl Esp32 {
@@ -46,34 +46,20 @@ impl Esp32 {
                 "-serial",
                 "/dev/tnt1",
                 "-qmp",
-                "unix:qmp.sock,server=on,wait=off",
+                "stdio",
             ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .stderr(Stdio::from(File::create(&log).unwrap()))
             .kill_on_drop(true)
             .spawn()
             .unwrap();
-        let socket = timeout(Duration::from_secs(5), async {
-            loop {
-                if let Ok(socket) = UnixStream::connect(directory.join("qmp.sock")).await {
-                    break socket;
-                }
-                if let Some(status) = process.try_wait().unwrap() {
-                    panic!(
-                        "ESP32 QEMU exited: {status}; {}",
-                        fs::read_to_string(&log).unwrap_or_default()
-                    );
-                }
-                sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("ESP32 QEMU monitor did not open");
+        let monitor = BufReader::new(process.stdout.take().unwrap());
         let mut machine = Self {
             process,
-            monitor: BufReader::new(socket),
+            monitor,
             flash,
+            log,
         };
         assert!(machine.message().await.get("QMP").is_some());
         machine.execute("qmp_capabilities").await;
@@ -94,17 +80,20 @@ impl Esp32 {
 
     async fn message(&mut self) -> Value {
         let mut line = String::new();
-        let count = timeout(Duration::from_secs(3), self.monitor.read_line(&mut line))
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(count > 0, "ESP32 QEMU monitor closed");
+        let received = timeout(Duration::from_secs(8), self.monitor.read_line(&mut line)).await;
+        assert!(
+            matches!(received, Ok(Ok(count)) if count > 0),
+            "ESP32 QEMU monitor did not respond: {received:?}; {}",
+            fs::read_to_string(&self.log).unwrap_or_default()
+        );
         serde_json::from_str(&line).unwrap()
     }
 
     async fn execute(&mut self, name: &str) {
-        self.monitor
-            .get_mut()
+        self.process
+            .stdin
+            .as_mut()
+            .unwrap()
             .write_all(format!("{{\"execute\":\"{name}\"}}\n").as_bytes())
             .await
             .unwrap();

@@ -553,6 +553,7 @@ jobs:
             artifacts/rust-failures/host-node-task-derived-*/derived.events
             artifacts/rust-failures/macos-node-before-auth-*/**
             artifacts/rust-failures/linux-signed-tool-*/host.log
+            artifacts/rust-failures/linux-signed-tool-esptool-*/qemu.log
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
