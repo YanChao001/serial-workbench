@@ -249,6 +249,8 @@ async function firmwareTab() {
 
 const recipeSelect = () => $(panel + "//*[@role='combobox']");
 const option = (label) => byText("*[@role='option']", label);
+const recipeLabel = ({ name, version, toolVersion }) =>
+  `${name} ${toolVersion ?? version}`;
 
 async function recipes(expected) {
   await recipeSelect().waitForDisplayed();
@@ -276,7 +278,7 @@ async function runFlash({
 }) {
   await firmwareTab();
   await click(recipeSelect());
-  await click(option(fixture.name + " " + fixture.version));
+  await click(option(recipeLabel(fixture)));
   const picker = await selectNativeFile(
     firmwarePicker(),
     "Open",
@@ -570,9 +572,7 @@ describeLinux("Two signed firmware recipes on Linux", () => {
       [avrdude.archiveSha256, raw.archiveSha256].sort(),
     );
     await firmwareTab();
-    const choices = await recipes(
-      [avrdude, raw].map(({ name, version }) => `${name} ${version}`),
-    );
+    const choices = await recipes([avrdude, raw].map(recipeLabel));
     await closeTransfer();
 
     const image = readFileSync(join(workspace, "firmware-optiboot.bin"));

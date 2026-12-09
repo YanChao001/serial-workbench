@@ -239,6 +239,9 @@ function prepareLinuxFixtures(
             packageId: avrdude.id,
             name: avrdude.displayName,
             version: avrdude.version,
+            toolVersion: avrdude.platformResources.find(
+              ({ kind }) => kind === "tool",
+            ).version,
           },
           raw: {
             archive,
