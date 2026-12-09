@@ -2760,6 +2760,8 @@ Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的�
 
 修改原生定位器后，本机 Web 预览构建和 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts --workers=1` 的 7 项 Chromium 场景通过。覆盖选择固件、审阅实际擦除范围、取消、操作接纳和交还反馈。浏览器场景使用 Host 夹具。
 
+候选 `2cba006a3aa13c4e89e5ab9dbb9b49ff56f7b841` 通过隔离 Windows 原生双签名包复验，产品及 Host 定向测试代码与 `33a227d0` 一致。两份独立签名来源通过实际原生选择器安装和启用。签名配方分别完成写入校验、工具失败和取消，三次都核对了实际 8 字节输入、擦除范围及串口交还，交还后各记录一笔 TX 和一笔回显。复验同源升级、停用、撤销和卸载。原生收据 `native-firmware-lifecycle.json` 的 SHA-256 为 `93e71b55af71380d1f066951a224df600a78be44195d96ffd27aa9517bee9284`。板卡与正式市场分发继续按各工具验收。 [原生复验收据](https://github.com/YanChao001/serial-workbench/actions/runs/48237555337/artifacts/16252873832)
+
 ### 五种烧录工具的离线市场整理（AUTO-18／XFER-07）
 
 Windows x64 在宿主检出 `405e7855` 和市场快照 `4b5f2e29` 上，用实际参考归档验证 esptool 0.2.0、AVRDUDE 0.1.0、BOSSA 0.1.0、dfu-util 0.2.0 和 OpenOCD 0.3.0。按[市场候选整理](./development.md#整理市场发布候选)使用一次性目录签名。匹配协议和运行时的五个版本均可检索，其他运行时的版本被筛除。先后整理序号 1 和 2，逐字节核对签名目录和全部归档，确认低序号、同序号换内容及包签名来源不匹配均被拒绝，失败时无候选残留。
