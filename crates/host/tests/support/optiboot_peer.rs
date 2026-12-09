@@ -8,7 +8,13 @@ use std::{
 pub(super) struct ProgramProof {
     pub(super) flash: Vec<u8>,
     pub(super) written_pages: Vec<usize>,
-    pub(super) verified_pages: Vec<usize>,
+    pub(super) read_pages: Vec<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Readback {
+    Exact,
+    Corrupt,
 }
 
 const END_OF_FRAME: u8 = 0x20;
@@ -16,11 +22,11 @@ const IN_SYNC: u8 = 0x14;
 const OK: u8 = 0x10;
 const PAGE_SIZE: usize = 128;
 
-pub(super) async fn program(port: &mut File) -> ProgramProof {
+pub(super) async fn program(port: &mut File, readback: Readback) -> ProgramProof {
     let mut proof = ProgramProof {
         flash: vec![0xff; 32 * 1024],
         written_pages: Vec::new(),
-        verified_pages: Vec::new(),
+        read_pages: Vec::new(),
     };
     let mut address = 0;
 
@@ -66,7 +72,10 @@ pub(super) async fn program(port: &mut File) -> ProgramProof {
                     proof.written_pages.push(address);
                 } else {
                     reply.extend_from_slice(page);
-                    proof.verified_pages.push(address);
+                    if readback == Readback::Corrupt && address == 0 {
+                        reply[1] ^= 1;
+                    }
+                    proof.read_pages.push(address);
                 }
             }
             0x75 => reply.extend([0x1e, 0x95, 0x0f]), // ATmega328P signature.

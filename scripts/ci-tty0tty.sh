@@ -94,7 +94,7 @@ sudo chmod 660 -- "${ports[@]}"
 stat -c '%n %a %U:%G %t:%T' "${ports[@]}"
 run_test tty0tty_transfers_and_releases_native_endpoints
 timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
-timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_avrdude_writes_and_verifies_optiboot_pages -- --ignored --exact --nocapture
+timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_avrdude_ -- --ignored --nocapture --test-threads=1
 
 echo 'Check directory after unloading the driver'
 sudo rmmod tty0tty
