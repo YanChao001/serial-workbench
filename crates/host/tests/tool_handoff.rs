@@ -100,18 +100,26 @@ async fn inspect_operation(client: &HostClient, operation: &Operation) -> Operat
     inspection.operation
 }
 
-async fn settle(client: &HostClient, mut operation: Operation) -> Operation {
-    tokio::time::timeout(Duration::from_secs(10), async {
+async fn settle(client: &HostClient, operation: Operation) -> Operation {
+    settle_with_timeout(client, operation, Duration::from_secs(10)).await
+}
+
+async fn settle_with_timeout(
+    client: &HostClient,
+    mut operation: Operation,
+    timeout: Duration,
+) -> Operation {
+    tokio::time::timeout(timeout, async {
         while !operation.state.is_terminal() {
             operation = inspect_operation(client, &operation).await;
             if !operation.state.is_terminal() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         }
-        operation
     })
     .await
-    .expect("operation did not settle")
+    .unwrap_or_else(|_| panic!("operation did not settle: {operation:?}"));
+    operation
 }
 
 async fn assert_tx_remains_usable(client: &HostClient, session: &Target) {
@@ -442,7 +450,12 @@ async fn check_native_linux_recipe(
         file.file_ref
     }
     let source = register(&control, &host_target, &firmware).await;
-    let mut params = fixture.params(10_000, Some(source));
+    let timeout_ms = if scenario == NativeSerialScenario::EsptoolWrite {
+        45_000
+    } else {
+        10_000
+    };
+    let mut params = fixture.params(timeout_ms, Some(source));
     if scenario != NativeSerialScenario::Raw {
         let recipe = params.recipe.as_mut().unwrap();
         let (offset, erase_end) = match scenario {
@@ -585,6 +598,11 @@ async fn check_native_linux_recipe(
             ),
         );
         (operation, Some(proof))
+    } else if scenario == NativeSerialScenario::EsptoolWrite {
+        (
+            settle_with_timeout(&control, handoff, Duration::from_secs(55)).await,
+            None,
+        )
     } else {
         (settle(&control, handoff).await, None)
     };

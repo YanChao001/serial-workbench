@@ -43,8 +43,10 @@ impl Esp32 {
                 "file=flash.bin,if=mtd,format=raw,cache=writethrough",
                 "-global",
                 "driver=esp32.gpio,property=strap_mode,value=0x0f",
+                "-chardev",
+                "serial,id=uart,path=/dev/tnt1,logfile=qemu-uart.log,logappend=off",
                 "-serial",
-                "/dev/tnt1",
+                "chardev:uart",
                 "-qmp",
                 "stdio",
             ])
