@@ -1498,6 +1498,8 @@ cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_
 
 `udp-interfaces` 定向专项选择隔离 runner 的双栈非回环接口。参考套接字与真实签名 Host 分别核对 IPv4 限域及定向广播、IPv4 与 IPv6 组播、双栈与链路本地单播。定向广播通过选择的本机地址发送并接收独立对端的单播应答，限域广播接收和组播使用对应地址族的通配地址。Host 专项检查不匹配的广播目的地址或无效接口索引会使打开失败，正确配置随后能使用同一端口。每个场景确认实际发送地址和端口、两条独立 Raw 数据报及关闭后的端口回收。结果见 `udp-interfaces-node.log` 和 `udp-interfaces-host.log`。
 
+macOS 的网络专项目标由隔离 runner 的系统服务按运行账户启动，记录实际 UID 和退出状态并撤销临时服务。桌面包声明中英本地网络用途，正式签名包另核对用户授予局域网权限后能收发，以及拒绝后的反馈。 [Apple 本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+
 重建归档运行 `pnpm plugin-sdk:fixture`，将 `.cache/plugin-sdk/examples/reference-udp/builtin.js` 交给 `sign_builtin_udp <编译入口> <32 字节版本种子文件> <新归档> swb.product <版本专用 key ID>`。核对公钥、归档、编译入口与清单摘要，验证首次登记及同一 profile 重启。双机上复验实际网卡的限域及定向广播、IPv4 和 IPv6 组播、独立端口和选错接口时的反馈，然后记录适用平台与发行套件证据。
 
 #### WebSocket 设备（NET-03、CONN-12）
