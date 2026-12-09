@@ -32,7 +32,7 @@
 
 早期四倍 CPU 降速曾出现长帧和目标行不可见。时间线显示，反复恢复百行正文后紧跟 335–465 ms 的布局。缩小窗口与改用普通文本渲染的实验均已撤回。固定归档接收行复用字符箭头后，两轮的单次恢复布局中位数降至 317.0 ms、306.5 ms。慢响应在 Host 内耗时 4.8–23.6 ms，结束后到浏览器消息事件约有 997–1,680 ms 的间隔。跳过其他会话数据引起的面板渲染在交叉对照中未能稳定改善恢复布局，方案已撤回。早期 Windows 实录在等待单批水位时超时，独立读回了 728,832 条已封存记录。增加输入、水位和回执诊断后，4,096 条预跑与百万条完整实录均通过。完整复验沿用每批 256 条和 30 秒时限，回放搜索及滚动时独立录制继续写入，记录延迟、RSS 和队列峰值。最新 Windows 主线的两轮百万条固定归档降速复验通过，其他平台接续相同负载。 [实录终态](./acceptance.md#实时建档复验终态) [滚动诊断 PR #313](https://github.com/YanChao001/serial-workbench/pull/313) · [方向渲染 PR #315](https://github.com/YanChao001/serial-workbench/pull/315) · [专项验收](./acceptance.md#百万条归档与并行录制复验)
 
-四目标百万条定向验收已在 Windows、Linux 和 Apple Silicon 通过两种滚动速度，Intel macOS 常速通过。Intel 四倍降速回退归档页后未能显示目标行，失败后主归档的全部原始字节仍可独立读回。下一轮保留原判定，单独记录降速失败后的浏览器布局与续检。 [四目标运行](https://github.com/YanChao001/serial-workbench/actions/runs/48222798028)
+首次四目标百万条定向验收在 Windows、Linux 和 Apple Silicon 通过两种滚动速度，Intel macOS 常速通过。后续有界续检候选在两个 macOS 架构仍各有一次四倍降速失败。Intel 的中段和末页读页均有成功回执，但授权往返超过 1 秒时正文或范围未及时恢复。Apple Silicon 的目标行已挂载，视口交集为零。位置候选保留正文隐藏期间的 Home 和 End，已通过本机 34 项浏览器验收和 Windows 百万条降速实测。四目标复验进行中，`DISP-15` 与 `PERF-06` 待该候选专项结果。 [首次四目标运行](https://github.com/YanChao001/serial-workbench/actions/runs/48222798028) · [续检候选](https://github.com/YanChao001/serial-workbench/actions/runs/48226173255) · [位置候选四目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917)
 
 ### 端口枚举与友好名
 

@@ -2136,6 +2136,8 @@ Windows 用相同 Host 和百万条归档，按基线、候选、候选、基线
 
 续检候选在 Windows 和 Linux 上的常速与四倍降速均通过。Apple Silicon 的常速通过，四倍降速回退归档页后目标 `SWB0999837` 已挂载但视口交集为零。该次读页用时 14 ms，失败前最近的续检在 1–558 ms 内返回允许。附加诊断轮通过，原轮仍记为失败。单测单独复现了同页隐藏时按 Home 或 End 的位置恢复，旧实现会把两次操作都覆盖成旧像素位置 400。 [Apple Silicon 作业与收据](https://github.com/YanChao001/serial-workbench/actions/runs/48226173255/job/148038431464) · [页内定位单测](../src/features/workbench/stream-view.test.tsx)
 
+同一续检候选的 Intel 常速通过，独立读回原归档 1,000,000 条及并行新增 10,688 条。按键 P95 为 286.3 ms，动画间隔 P95 为 100.0 ms，深处搜索用时 82.116 秒、共 245 页。该平台原四倍降速在跳到第 500,000 条后未挂载目标行。Raw 归档页在 934 ms 内回到浏览器，随后多次授权往返超过 1 秒，最长为 2,405 ms。附加诊断轮越过中段，末页的 Raw 请求在 461 ms 内返回，但范围栏在断言期限内为空，最后几次授权往返为 2,388、1,640、1,875 ms。两次失败均独立读回原归档的全部 1,000,000 条和 11,000,000 字节。 [Intel 作业与收据](https://github.com/YanChao001/serial-workbench/actions/runs/48226173255/job/148038431418)
+
 位置恢复候选的中文窄窗及英文宽窗都验证了两次续检。未按键时恢复原位置，正文隐藏时按 Home 则恢复到页首。两次恢复均沿用当前已读页。 [宽窄窗浏览器用例](../e2e/browser/replay-layout.spec.ts)
 
 位置修复 `372330b8` 在本机 Windows x64 用实际 Host、无头 Chromium 和同一封存归档串行复验。四倍降速滚动及后续搜索期间独立录制继续推进。独立读回原归档 1,000,000 条和并行新增 2,368 条，测试历时 76.99 秒。收据在 `.cache/replay-position-final-20261209-122451/`，`run.log` 的 SHA-256 为 `53ed9d582e8e29a89ed3a7d503501dd5031389db387b11f5d55c21f933e4e111`。 [同一候选四目标运行](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917)
