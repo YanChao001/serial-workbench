@@ -95,13 +95,19 @@ async function approve(fixture) {
 async function install(fixture) {
   const { generation } = await nativeValue("host_attachment");
   let selection;
-  await selectNativeFile(null, "Open", fixture.archive, undefined, async () => {
-    selection = await nativeValue("choose_file_resource", {
-      generation,
-      role: "source",
-      captureNameHint: null,
-    });
-  });
+  const picker = await selectNativeFile(
+    null,
+    "Open",
+    fixture.archive,
+    undefined,
+    async () => {
+      selection = await nativeValue("choose_file_resource", {
+        generation,
+        role: "source",
+        captureNameHint: null,
+      });
+    },
+  );
   assert.equal(selection.name, fixture.archive.split(/[\\/]/).at(-1));
   const { revision } = await packageList();
   const operation = await apply("install", revision, {
@@ -120,7 +126,7 @@ async function install(fixture) {
       ),
     "Signed archive did not install through the desktop",
   );
-  return { operation, revision: installed.revision };
+  return { operation, revision: installed.revision, picker };
 }
 
 async function configure(fixture, kind, expected, extra = {}) {
@@ -326,161 +332,151 @@ async function runFlash({
   };
 }
 
-describeWindows(
-  "Two independently signed firmware recipes on the native Windows desktop",
-  () => {
-    it("installs, flashes, upgrades, cancels, stops discovering revoked packages, and uninstalls", async () => {
-      const inputs = JSON.parse(
-        readFileSync(join(dir, "firmware-inputs.json"), "utf8"),
-      );
-      const hex = inputs.hex;
-      const percent = inputs.percent;
-      const upgrade = inputs["percent-next"];
-      const host = JSON.parse(readFileSync(join(dir, "host.json"), "utf8"));
-      assert.notEqual(
-        hex.approval.publicKeySha256,
-        percent.approval.publicKeySha256,
-      );
-      assert.notEqual(hex.probeSha256, percent.probeSha256);
-      assert.equal(
-        upgrade.approval.publicKeySha256,
-        percent.approval.publicKeySha256,
-      );
-      await ready();
-      await language("en");
-      await navigate("/");
-      await click($(".workbench-device-select"));
-      await click(option(port));
-      await click($("button[aria-label='Open " + port + "']"));
-      await $("button[aria-label='Close session']").waitForEnabled();
-      evidence.initial = host;
-      evidence.hexInstall = await installAndEnable(hex);
-      evidence.percentInstall = await installAndEnable(percent);
-      const { generation } = await nativeValue("host_attachment");
-      const scopes = await hostQuery("state.scopes", "host");
-      const sessions = sessionScopes(scopes.value.scopes);
-      assert.equal(sessions.length, 1);
-      const discovery = await nativeValue("host_firmware_recipes", {
-        generation,
-        target: sessions[0].target,
-      });
-      assert.deepEqual(
-        discovery.recipes.map((recipe) => recipe.archiveSha256).sort(),
-        [hex.archiveSha256, percent.archiveSha256].sort(),
-      );
-      await firmwareTab();
-      evidence.initialChoices = await recipes([
-        hex.name + " 1.0.0",
-        percent.name + " 1.0.0",
-      ]);
-      await closeTransfer();
-
-      evidence.success = await runFlash({
-        fixture: hex,
-        input: "firmware-prepared.bin",
-        offset: "0x10000",
-        status: "Write verified",
-        label: "hex",
-        mode: 1,
-      });
-      evidence.failure = await runFlash({
-        fixture: percent,
-        input: "firmware-fails.bin",
-        status: "Flashing did not complete successfully",
-        errorCode: "TOOL_FAILED",
-        label: "percent",
-        mode: 2,
-      });
-      evidence.upgrade = await install(upgrade);
-      const upgraded = (await packageList()).packages.find((item) =>
-        packageMatches(item, upgrade),
-      );
-      assert.ok(
-        upgraded?.enabled && upgraded.executionApproved,
-        "Same-source upgrade did not retain enablement and trust",
-      );
-      evidence.cancelled = await runFlash({
-        fixture: upgrade,
-        input: "firmware-cancel.bin",
-        status: "Flashing cancelled",
-        label: "percent",
-        mode: 3,
-        cancel: true,
-      });
-
-      evidence.disabled = await configure(
-        hex,
-        "setEnabled",
-        (item) => item && !item.enabled,
-        { enabled: false },
-      );
-      await firmwareTab();
-      evidence.afterDisable = await recipes([upgrade.name + " 2.0.0"]);
-      await closeTransfer();
-      const { revision } = await sources();
-      const { source, keyId, publicKeySha256 } = upgrade.approval;
-      evidence.revoked = await apply("revokeSource", revision, {
-        source,
-        keyId,
-        publicKeySha256,
-      });
-      await observe(
-        sources,
-        ({ keys }) =>
-          keys.some((key) => key.source === source && !key.approved),
-        "Source trust was not revoked",
-      );
-      await firmwareTab();
-      await byText(
-        "*",
-        "No approved flashing recipes are available for this session.",
-        panel,
-      ).waitForDisplayed();
-      evidence.afterRevoke = [];
-      await closeTransfer();
-      const { attachment } = await nativeValue("host_attachment");
-      assert.equal(attachment.hostId, host.hostId);
-      assert.equal(attachment.instanceEpoch, host.instanceEpoch);
-      evidence.hexUninstall = await uninstall(hex);
-      evidence.percentUninstall = await uninstall(upgrade);
-
-      const candidate = JSON.parse(
-        readFileSync(join(dir, "candidate.json"), "utf8"),
-      );
-      writeFileSync(
-        join(dir, "native-firmware-lifecycle.json"),
-        JSON.stringify(
-          {
-            ...evidence,
-            desktop: candidate.sha256,
-            host: candidate.components.find(
-              (item) => item.name === "serial-workbench-host",
-            ).sha256,
-            packages: [hex, percent, upgrade].map(
-              ({
-                packageId,
-                version,
-                archiveSha256,
-                probeSha256,
-                approval,
-              }) => ({
-                packageId,
-                version,
-                archiveSha256,
-                probeSha256,
-                source: approval.source,
-                signingKey: approval.publicKeySha256,
-              }),
-            ),
-          },
-          null,
-          2,
-        ),
-        { flag: "wx" },
-      );
+describeWindows("Two signed firmware recipes on Windows", () => {
+  it("installs, flashes, upgrades, cancels, stops discovering revoked packages, and uninstalls", async () => {
+    const inputs = JSON.parse(
+      readFileSync(join(dir, "firmware-inputs.json"), "utf8"),
+    );
+    const hex = inputs.hex;
+    const percent = inputs.percent;
+    const upgrade = inputs["percent-next"];
+    const host = JSON.parse(readFileSync(join(dir, "host.json"), "utf8"));
+    assert.notEqual(
+      hex.approval.publicKeySha256,
+      percent.approval.publicKeySha256,
+    );
+    assert.notEqual(hex.probeSha256, percent.probeSha256);
+    assert.equal(
+      upgrade.approval.publicKeySha256,
+      percent.approval.publicKeySha256,
+    );
+    await ready();
+    await language("en");
+    await navigate("/");
+    await click($(".workbench-device-select"));
+    await click(option(port));
+    await click($("button[aria-label='Open " + port + "']"));
+    await $("button[aria-label='Close session']").waitForEnabled();
+    evidence.initial = host;
+    evidence.hexInstall = await installAndEnable(hex);
+    evidence.percentInstall = await installAndEnable(percent);
+    const { generation } = await nativeValue("host_attachment");
+    const scopes = await hostQuery("state.scopes", "host");
+    const sessions = sessionScopes(scopes.value.scopes);
+    assert.equal(sessions.length, 1);
+    const discovery = await nativeValue("host_firmware_recipes", {
+      generation,
+      target: sessions[0].target,
     });
-  },
-);
+    assert.deepEqual(
+      discovery.recipes.map((recipe) => recipe.archiveSha256).sort(),
+      [hex.archiveSha256, percent.archiveSha256].sort(),
+    );
+    await firmwareTab();
+    evidence.initialChoices = await recipes([
+      hex.name + " 1.0.0",
+      percent.name + " 1.0.0",
+    ]);
+    await closeTransfer();
+
+    evidence.success = await runFlash({
+      fixture: hex,
+      input: "firmware-prepared.bin",
+      offset: "0x10000",
+      status: "Write verified",
+      label: "hex",
+      mode: 1,
+    });
+    evidence.failure = await runFlash({
+      fixture: percent,
+      input: "firmware-fails.bin",
+      status: "Flashing did not complete successfully",
+      errorCode: "TOOL_FAILED",
+      label: "percent",
+      mode: 2,
+    });
+    evidence.upgrade = await install(upgrade);
+    const upgraded = (await packageList()).packages.find((item) =>
+      packageMatches(item, upgrade),
+    );
+    assert.ok(
+      upgraded?.enabled && upgraded.executionApproved,
+      "Same-source upgrade did not retain enablement and trust",
+    );
+    evidence.cancelled = await runFlash({
+      fixture: upgrade,
+      input: "firmware-cancel.bin",
+      status: "Flashing cancelled",
+      label: "percent",
+      mode: 3,
+      cancel: true,
+    });
+
+    evidence.disabled = await configure(
+      hex,
+      "setEnabled",
+      (item) => item && !item.enabled,
+      { enabled: false },
+    );
+    await firmwareTab();
+    evidence.afterDisable = await recipes([upgrade.name + " 2.0.0"]);
+    await closeTransfer();
+    const { revision } = await sources();
+    const { source, keyId, publicKeySha256 } = upgrade.approval;
+    evidence.revoked = await apply("revokeSource", revision, {
+      source,
+      keyId,
+      publicKeySha256,
+    });
+    await observe(
+      sources,
+      ({ keys }) => keys.some((key) => key.source === source && !key.approved),
+      "Source trust was not revoked",
+    );
+    await firmwareTab();
+    await byText(
+      "*",
+      "No approved flashing recipes are available for this session.",
+      panel,
+    ).waitForDisplayed();
+    evidence.afterRevoke = [];
+    await closeTransfer();
+    const { attachment } = await nativeValue("host_attachment");
+    assert.equal(attachment.hostId, host.hostId);
+    assert.equal(attachment.instanceEpoch, host.instanceEpoch);
+    evidence.hexUninstall = await uninstall(hex);
+    evidence.percentUninstall = await uninstall(upgrade);
+
+    const candidate = JSON.parse(
+      readFileSync(join(dir, "candidate.json"), "utf8"),
+    );
+    writeFileSync(
+      join(dir, "native-firmware-lifecycle.json"),
+      JSON.stringify(
+        {
+          ...evidence,
+          desktop: candidate.sha256,
+          host: candidate.components.find(
+            (item) => item.name === "serial-workbench-host",
+          ).sha256,
+          packages: [hex, percent, upgrade].map(
+            ({ packageId, version, archiveSha256, probeSha256, approval }) => ({
+              packageId,
+              version,
+              archiveSha256,
+              probeSha256,
+              source: approval.source,
+              signingKey: approval.publicKeySha256,
+            }),
+          ),
+        },
+        null,
+        2,
+      ),
+      { flag: "wx" },
+    );
+  });
+});
 
 async function firmwareHostContext() {
   const { generation, attachment } = await nativeValue("host_attachment");
@@ -536,138 +532,132 @@ function linuxPeer(executable, mode, payload) {
   };
 }
 
-describeLinux(
-  "Two independently signed firmware recipes on the native Linux desktop",
-  () => {
-    it("uses the real GTK chooser, verifies writes, distinguishes failure and cancellation, and resumes the serial session", async () => {
-      const {
-        avrdude,
-        raw,
-        peer: executable,
-      } = JSON.parse(readFileSync(join(dir, "firmware-inputs.json"), "utf8"));
-      assert.notEqual(
-        avrdude.approval.publicKeySha256,
-        raw.approval.publicKeySha256,
-      );
-      await ready();
-      await language("en");
-      await navigate("/");
-      await click($(".workbench-device-select"));
-      await click(option(port));
-      await click($("button[aria-label='Open " + port + "']"));
-      await $("button[aria-label='Close session']").waitForEnabled();
+describeLinux("Two signed firmware recipes on Linux", () => {
+  it("uses the real GTK chooser, verifies writes, distinguishes failure and cancellation, and resumes the serial session", async () => {
+    const {
+      avrdude,
+      raw,
+      peer: executable,
+    } = JSON.parse(readFileSync(join(dir, "firmware-inputs.json"), "utf8"));
+    assert.notEqual(
+      avrdude.approval.publicKeySha256,
+      raw.approval.publicKeySha256,
+    );
+    await ready();
+    await language("en");
+    await navigate("/");
+    await click($(".workbench-device-select"));
+    await click(option(port));
+    await click($("button[aria-label='Open " + port + "']"));
+    await $("button[aria-label='Close session']").waitForEnabled();
 
-      const installed = await installAndEnable(avrdude);
-      const rawInstalled = await installAndEnable(raw);
-      const sessionTarget = async () => {
-        const scopes = await hostQuery("state.scopes", "host");
-        const [scope, ...others] = sessionScopes(scopes.value.scopes);
-        assert.ok(scope && others.length === 0);
-        return scope.target;
-      };
-      let session = await sessionTarget();
-      const { generation } = await nativeValue("host_attachment");
-      const discovery = await nativeValue("host_firmware_recipes", {
-        generation,
-        target: session,
-      });
-      assert.deepEqual(
-        discovery.recipes.map((recipe) => recipe.archiveSha256).sort(),
-        [avrdude.archiveSha256, raw.archiveSha256].sort(),
-      );
-      await firmwareTab();
-      const choices = await recipes(
-        [avrdude, raw].map(({ name, version }) => `${name} ${version}`),
-      );
-      await closeTransfer();
+    const installed = await installAndEnable(avrdude);
+    const rawInstalled = await installAndEnable(raw);
+    const sessionTarget = async () => {
+      const scopes = await hostQuery("state.scopes", "host");
+      const [scope, ...others] = sessionScopes(scopes.value.scopes);
+      assert.ok(scope && others.length === 0);
+      return scope.target;
+    };
+    let session = await sessionTarget();
+    const { generation } = await nativeValue("host_attachment");
+    const discovery = await nativeValue("host_firmware_recipes", {
+      generation,
+      target: session,
+    });
+    assert.deepEqual(
+      discovery.recipes.map((recipe) => recipe.archiveSha256).sort(),
+      [avrdude.archiveSha256, raw.archiveSha256].sort(),
+    );
+    await firmwareTab();
+    const choices = await recipes(
+      [avrdude, raw].map(({ name, version }) => `${name} ${version}`),
+    );
+    await closeTransfer();
 
-      const image = readFileSync(join(workspace, "firmware-optiboot.bin"));
-      const cases = [
+    const image = readFileSync(join(workspace, "firmware-optiboot.bin"));
+    const cases = [
+      {
+        mode: "raw",
+        fixture: raw,
+        input: "firmware-raw.bin",
+        offset: "0x100",
+        range: "[0x100, 0x200)",
+        status: "Write verified",
+        expectedBytes: readFileSync(join(workspace, "firmware-raw.bin"), "hex"),
+      },
+      { mode: "success", status: "Write verified" },
+      {
+        mode: "failure",
+        status: "Flashing did not complete successfully",
+        errorCode: "TOOL_FAILED",
+      },
+      {
+        mode: "cancel",
+        status: "Flashing cancelled",
+        cancel: true,
+        expectedBytes: image.subarray(0, 128).toString("hex"),
+      },
+    ];
+    const receipts = {};
+    for (const acceptance of cases) {
+      const { mode } = acceptance;
+      const peer = linuxPeer(executable, mode, `FW-HANDOFF-linux-${mode}`);
+      try {
+        await peer.event("ready");
+        const result = await runFlash({
+          fixture: avrdude,
+          input: "firmware-optiboot.bin",
+          expectedBytes: image.toString("hex"),
+          label: "linux",
+          ...acceptance,
+          peer,
+        });
+        const returned = await sessionTarget();
+        assert.equal(returned.sessionId, session.sessionId);
+        assert.equal(
+          BigInt(returned.sessionEpoch),
+          BigInt(session.sessionEpoch) + 1n,
+        );
+        receipts[mode] = { ...result, before: session, after: returned };
+        session = returned;
+      } finally {
+        await peer.stop();
+      }
+    }
+    const candidate = JSON.parse(
+      readFileSync(join(dir, "candidate.json"), "utf8"),
+    );
+    writeFileSync(
+      join(dir, "native-firmware-lifecycle.json"),
+      JSON.stringify(
         {
-          mode: "raw",
-          fixture: raw,
-          input: "firmware-raw.bin",
-          offset: "0x100",
-          range: "[0x100, 0x200)",
-          status: "Write verified",
-          expectedBytes: readFileSync(
-            join(workspace, "firmware-raw.bin"),
-            "hex",
+          desktop: candidate.sha256,
+          host: candidate.components.find(
+            (item) => item.name === "serial-workbench-host",
+          ).sha256,
+          peer: fileSha256(executable),
+          installed,
+          rawInstalled,
+          choices,
+          receipts,
+          packages: [avrdude, raw].map(
+            ({ packageId, version, archiveSha256, approval }) => ({
+              packageId,
+              version,
+              archiveSha256,
+              source: approval.source,
+              signingKey: approval.publicKeySha256,
+            }),
           ),
         },
-        { mode: "success", status: "Write verified" },
-        {
-          mode: "failure",
-          status: "Flashing did not complete successfully",
-          errorCode: "TOOL_FAILED",
-        },
-        {
-          mode: "cancel",
-          status: "Flashing cancelled",
-          cancel: true,
-          expectedBytes: image.subarray(0, 128).toString("hex"),
-        },
-      ];
-      const receipts = {};
-      for (const acceptance of cases) {
-        const { mode } = acceptance;
-        const peer = linuxPeer(executable, mode, `FW-HANDOFF-linux-${mode}`);
-        try {
-          await peer.event("ready");
-          const result = await runFlash({
-            fixture: avrdude,
-            input: "firmware-optiboot.bin",
-            expectedBytes: image.toString("hex"),
-            label: "linux",
-            ...acceptance,
-            peer,
-          });
-          const returned = await sessionTarget();
-          assert.equal(returned.sessionId, session.sessionId);
-          assert.equal(
-            BigInt(returned.sessionEpoch),
-            BigInt(session.sessionEpoch) + 1n,
-          );
-          receipts[mode] = { ...result, before: session, after: returned };
-          session = returned;
-        } finally {
-          await peer.stop();
-        }
-      }
-      const candidate = JSON.parse(
-        readFileSync(join(dir, "candidate.json"), "utf8"),
-      );
-      writeFileSync(
-        join(dir, "native-firmware-lifecycle.json"),
-        JSON.stringify(
-          {
-            desktop: candidate.sha256,
-            host: candidate.components.find(
-              (item) => item.name === "serial-workbench-host",
-            ).sha256,
-            peer: fileSha256(executable),
-            installed,
-            rawInstalled,
-            choices,
-            receipts,
-            packages: [avrdude, raw].map(
-              ({ packageId, version, archiveSha256, approval }) => ({
-                packageId,
-                version,
-                archiveSha256,
-                source: approval.source,
-                signingKey: approval.publicKeySha256,
-              }),
-            ),
-          },
-          null,
-          2,
-        ),
-        { flag: "wx" },
-      );
-    });
-  },
-);
+        null,
+        2,
+      ),
+      { flag: "wx" },
+    );
+  });
+});
 
 describeWindows("USB DFU from the local Windows workbench", () => {
   it("scans a signed profile without serial, confirms sectors, verifies readback, and cancels", async () => {

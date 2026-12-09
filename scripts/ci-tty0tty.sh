@@ -115,7 +115,17 @@ if [[ $mode == --desktop ]]; then
   shopt -s nullglob
   receipts=(artifacts/e2e/signed-firmware-*/native-firmware-lifecycle.json)
   [[ ${#receipts[@]} -eq 1 ]]
-  node -e 'const receipt = require(require("node:path").resolve(process.argv[1])); if (receipt.packages.length !== 2 || ["raw", "success", "failure", "cancel"].some(mode => !receipt.receipts[mode]?.portReturned)) process.exit(1)' "${receipts[0]}"
+  node - "${receipts[0]}" <<'NODE'
+  const assert = require("node:assert/strict");
+  const receipt = require(require("node:path").resolve(process.argv[2]));
+  assert.equal(receipt.packages.length, 2);
+  assert.equal(receipt.installed.installed.picker.returnedFocus, true);
+  assert.equal(receipt.rawInstalled.installed.picker.returnedFocus, true);
+  for (const mode of ["raw", "success", "failure", "cancel"]) {
+    assert.equal(receipt.receipts[mode]?.portReturned, true, mode);
+    assert.equal(receipt.receipts[mode]?.picker?.returnedFocus, true, mode);
+  }
+NODE
 else
   run_test tty0tty_transfers_and_releases_native_endpoints
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture

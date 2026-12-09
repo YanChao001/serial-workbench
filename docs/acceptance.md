@@ -2628,6 +2628,10 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 候选 `110068cde8a6532c50c0708e4766048f487afd25` 在 Ubuntu x64 通过写入中途取消、正常写入和损坏读回三项。独立对端确认第一页 128 字节，并收到第二页的完整请求后暂缓确认。Host 的取消回执先进入 `cancel_requested`，写入在工具退出后结算为 `cancelled`，写入验证为否。对端只确认了第一页，第二页保持擦除态。Host 保留会话 ID、增加一代并重新打开串口，独立对端收到新代次发出的 3 字节。`tty0tty-native.log` 摘要为 `8930a17d7b4e34a73e39ae85e202ac41e1c22405ed590aefb182f7270fdd4041`。 [取消及交还收据](https://github.com/YanChao001/serial-workbench/actions/runs/48252297314/artifacts/16259961591) · [交付 PR #344](https://github.com/YanChao001/serial-workbench/pull/344)
 
+### Linux 原生工作台烧录（AUTO-18／XFER-07）
+
+在 [手动 CI](../.github/workflows/ci.yml) 选择 `native_preflight=true`、`native_preflight_target=linux-firmware` 和 `desktop_e2e=false`。隔离的 X11 桌面通过实际 GTK 对话框选择两个独立签名包与固件。先在工作台打开 `tty0tty` 串口，再选择配方，审阅擦除范围并启动。运行通用签名配方，以及官方 AVRDUDE 的成功、损坏读回和写入中取消。独立对端复用 Optiboot 夹具，核对固件字节、串口交还后的工作台发送及回显。桌面收据 `native-firmware-lifecycle.json` 记录包来源、程序摘要、文件选择、回执和各次会话代次。真实板卡及正式分发分别取证。
+
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
 使用包含复位等待的上游提交 `3532de82efd28fadbabc2b258d84dddf14298107`，源码 ZIP 的 SHA-256 为 `e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104`。从仓库根使用 MinGW-Builds `x86_64-win32-seh-rev1` 15.2.0 构建。脚本校验上游归档，构建命令行版本，核对程序 SHA-256 和离线版本。使用临时测试种子签名，保留归档摘要和来源批准 JSON。 [上游固定源码 ZIP](https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107) · [参考包清单](../packages/plugin-sdk/examples/reference-bossac/manifest.json)

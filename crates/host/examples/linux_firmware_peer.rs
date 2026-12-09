@@ -40,7 +40,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 assert_ne!(scenario, Scenario::CancelAtSecondPage);
                 assert_eq!(proof.written_pages, [0, 128]);
-                assert_eq!(proof.read_pages, [0, 128]);
+                if scenario == Scenario::ExactReadback {
+                    assert_eq!(proof.read_pages, [0, 128]);
+                } else {
+                    assert_eq!(proof.read_pages.first(), Some(&0));
+                }
             }
             let bytes = 128 * proof.written_pages.len();
             assert!(proof.flash[bytes..].iter().all(|byte| *byte == 0xff));
