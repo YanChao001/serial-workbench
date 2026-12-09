@@ -2092,6 +2092,10 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 设置 `SWB_MILLION_ROWS_TRACE_REPLAY_TRAFFIC=1` 时，测试日志额外按通道、帧类型与活动动作汇总滚动期间的帧数和 UTF-8 字节数。`Replay traffic` 仅保留汇总，不记录帧正文。
 
+视口断言首次失败时，`Replay scroll position` 尝试读取接收区的滚动偏移、挂载行数、首尾行位置与键盘焦点。成功路径保持原有采样。设置 `SWB_MILLION_ROWS_TRACE_SCROLL_POSITION=1` 可在按键前后同时采样。采样失败仅写日志，视口断言仍使用原失败结果。
+
+Windows x64 在同一份 4,096 条封存归档上验证取证流程。临时把翻页后的预期目标设为视口外的第 4,032 条，首次失败记录 `scrollTop=0`、100 行已挂载和首行位置，保留原视口断言失败，独立读回原归档 4,096 条。恢复原断言后，同档案的滚动、搜索与并行录制全部通过，独立读回 448 条新增记录。正常轮未额外输出位置采样。日志在 `.cache/replay-failure-probe-20261209-123151/`，故意失败和正常对照的 `run.log` SHA-256 分别为 `25e0c430193a6d36c9dbb39f292f4786b8d25a42c9e565e2a4a487c33944f087`、`0115502382cda51518a844f5ddfd8ff7b9e574e916546fad02c6e1d6d5ee5309`。
+
 比较 Host 候选时，在预生成模式下为各轮指定相同的 `SWB_MILLION_ROWS_ARCHIVE_DIR` 和不同的收据目录。首次运行在该目录创建录制及生成摘要，之后用同一份录制注册只读回放。每轮重新打开核验归档、运行浏览器和 Raw 搜索、封存并行录制及独立读回。改变记录数时另选测试归档目录。
 
 设置 `SWB_MILLION_ROWS_PREPARE_ARCHIVE=1` 可单独复验百万条归档回放、搜索、滚动与并行实录。先用原生写入器封存 0.5 归档，再经实际 Host 登记并配对 Chromium。并行录制从独立的实时设备会话接收后续编号，字节偏移从零开始。两份录制都执行独立读回。收据用 `archiveMode` 标记数据来源，预生成耗时记入 `archivePreparationMs`。实时采集、留存和连续建档用默认流程验证。`SWB_MILLION_ROWS_ASSETS` 可指向同一候选已构建的界面资源目录。
@@ -2135,6 +2139,8 @@ Windows 用相同 Host 和百万条归档，按基线、候选、候选、基线
 位置恢复候选的中文窄窗及英文宽窗都验证了两次续检。未按键时恢复原位置，正文隐藏时按 Home 则恢复到页首。两次恢复均沿用当前已读页。 [宽窄窗浏览器用例](../e2e/browser/replay-layout.spec.ts)
 
 位置修复 `372330b8` 在本机 Windows x64 用实际 Host、无头 Chromium 和同一封存归档串行复验。四倍降速滚动及后续搜索期间独立录制继续推进。独立读回原归档 1,000,000 条和并行新增 2,368 条，测试历时 76.99 秒。收据在 `.cache/replay-position-final-20261209-122451/`，`run.log` 的 SHA-256 为 `53ed9d582e8e29a89ed3a7d503501dd5031389db387b11f5d55c21f933e4e111`。 [同一候选四目标运行](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917)
+
+同一位置修复的接收历史、滚动几何和回放三组无头 Chromium 用例共 34 项通过。覆盖四种缩放和动效配置、宽窄窗归档续检、回放对比、撤权及已录制对端的发送边界。日志 `browser-receive-and-replay.log` 的 SHA-256 为 `b708c836cdb6f82da8f53189e165ed0d70e1e6014e36a0114b74e6806af326d3`，与上述读回收据同目录。
 
 Windows x64 候选 `111e987d` 的界面资源在 Chromium 156.0.8078.4 配对实际 Host。按上述预生成流程构造 8 卷共 1,000,000 条 0.5 记录，耗时 330.8 秒，整轮 543.8 秒。独立 Node 读者核对归档的 11,000,000 个 RX 字节及并行封存的 6,592 条、72,512 个 RX 字节。持续滚动期间，独立 Raw 找到第 250,000 条及原始区间 `[2749989,2749999)`，同步水位由 71 进到 138。浏览器搜索阶段录制已写水位从 1,113 增至 6,539，最终已写、落盘及验证水位均为 6,592。
 
