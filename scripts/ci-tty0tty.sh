@@ -85,6 +85,20 @@ if [[ $mode == host ]]; then
       "$esptool_root/main.mjs" "$esptool_root/test-seed" "$SWB_SIGNED_ESPTOOL_ARCHIVE" acceptance-esptool test-key \
       > "$SWB_SIGNED_ESPTOOL_RECEIPT"
   )
+  qemu_tag=esp-develop-9.2.2-20260417
+  qemu_asset=qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-linux-gnu.tar.xz
+  qemu_sha=0eecb2a34a5586c0e59110f77b9343b7b336e82fdb0e1a30e1dc1bab8a547e35
+  curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+    "https://github.com/espressif/qemu/releases/download/$qemu_tag/$qemu_asset" \
+    --output "$esptool_root/$qemu_asset"
+  printf '%s  %s\n' "$qemu_sha" "$esptool_root/$qemu_asset" | sha256sum --check --strict
+  tar -xf "$esptool_root/$qemu_asset" -C "$esptool_root" qemu/bin/qemu-system-xtensa qemu/share/qemu
+  export SWB_ESP32_QEMU="$esptool_root/qemu/bin/qemu-system-xtensa"
+  if ldd "$SWB_ESP32_QEMU" | grep -F 'not found'; then
+    prepare_linux_index
+    timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends libgcrypt20 libpixman-1-0 libsdl2-2.0-0 libslirp0 zlib1g
+  fi
+  "$SWB_ESP32_QEMU" --version
 fi
 
 echo "runner kernel: $kernel"

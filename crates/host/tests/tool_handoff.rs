@@ -2,6 +2,9 @@ mod support;
 #[cfg(target_os = "linux")]
 use support as test_support;
 #[cfg(target_os = "linux")]
+#[path = "support/esp32_qemu.rs"]
+mod esp32_qemu;
+#[cfg(target_os = "linux")]
 #[path = "support/optiboot_peer.rs"]
 mod optiboot_peer;
 #[cfg(target_os = "linux")]
@@ -140,8 +143,14 @@ async fn assert_tx_remains_usable(client: &HostClient, session: &Target) {
 enum NativeSerialScenario {
     Raw,
     Avrdude(optiboot_peer::Scenario),
-    Esptool,
+    EsptoolCancel,
+    EsptoolWrite,
 }
+
+#[cfg(target_os = "linux")]
+const ESP_FLASH_OFFSET: usize = 0x10000;
+#[cfg(target_os = "linux")]
+const ESP_FLASH_SECTOR: usize = 4096;
 
 #[cfg(target_os = "linux")]
 #[tokio::test]
@@ -232,6 +241,21 @@ async fn check_official_linux_avrdude(scenario: optiboot_peer::Scenario) {
 #[tokio::test]
 #[ignore = "requires the signed official Linux esptool and isolated tty0tty endpoints"]
 async fn official_linux_esptool_rejects_hex_and_cancels_after_native_serial_sync() {
+    check_official_linux_esptool(&[0; 256], NativeSerialScenario::EsptoolCancel).await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires the signed official Linux esptool, Espressif QEMU, and isolated tty0tty endpoints"]
+async fn official_linux_esptool_writes_qemu_and_verifies_flash_and_neighbors() {
+    let image: Vec<u8> = (0..ESP_FLASH_SECTOR + 3)
+        .map(|index| (index % 251) as u8)
+        .collect();
+    check_official_linux_esptool(&image, NativeSerialScenario::EsptoolWrite).await;
+}
+
+#[cfg(target_os = "linux")]
+async fn check_official_linux_esptool(image: &[u8], scenario: NativeSerialScenario) {
     let profile = Profile::isolated("linux-signed-tool-esptool-");
     let seed_host = HostServer::prepare(profile.path()).await.unwrap();
     let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(
@@ -240,7 +264,7 @@ async fn official_linux_esptool_rejects_hex_and_cancels_after_native_serial_sync
         "ESPTOOL",
     );
     drop(seed_host);
-    check_native_linux_recipe(&profile, fixture, &[0; 256], NativeSerialScenario::Esptool).await;
+    check_native_linux_recipe(&profile, fixture, image, scenario).await;
 }
 
 #[cfg(target_os = "linux")]
@@ -421,13 +445,16 @@ async fn check_native_linux_recipe(
     let mut params = fixture.params(10_000, Some(source));
     if scenario != NativeSerialScenario::Raw {
         let recipe = params.recipe.as_mut().unwrap();
-        recipe.offset = 0;
-        recipe.confirmed_erase_start = 0;
-        recipe.confirmed_erase_end = if scenario == NativeSerialScenario::Esptool {
-            4096
-        } else {
-            256
+        let (offset, erase_end) = match scenario {
+            NativeSerialScenario::EsptoolWrite => {
+                (ESP_FLASH_OFFSET, ESP_FLASH_OFFSET + ESP_FLASH_SECTOR * 2)
+            }
+            NativeSerialScenario::EsptoolCancel => (0, ESP_FLASH_SECTOR),
+            _ => (0, 256),
         };
+        recipe.offset = offset as u32;
+        recipe.confirmed_erase_start = offset as u32;
+        recipe.confirmed_erase_end = erase_end as u32;
     }
     let reply = control
         .request(RpcRequest::Query(query(
@@ -454,7 +481,7 @@ async fn check_native_linux_recipe(
     );
     // Startup can reconcile other installed packages. The workbench submits the discovery revision.
     params.expected_install_revision = list.install_revision;
-    if scenario == NativeSerialScenario::Esptool {
+    if scenario == NativeSerialScenario::EsptoolCancel {
         assert_eq!(recipe.tool_version, "5.7.0");
         let hex = profile.path().join("hex named as binary.bin");
         fs::write(&hex, b":00000001FF\n").unwrap();
@@ -484,6 +511,11 @@ async fn check_native_linux_recipe(
         .expect("original session stopped writing after format rejection");
         assert_eq!(received, [1, 2, 3]);
     }
+    let qemu = if scenario == NativeSerialScenario::EsptoolWrite {
+        Some(esp32_qemu::Esp32::start(profile.path()).await)
+    } else {
+        None
+    };
     let handoff = invoke(
         &control,
         "session.toolHandoff",
@@ -494,9 +526,10 @@ async fn check_native_linux_recipe(
     let handoff = accepted(handoff);
     let (handoff, proof) = if matches!(
         scenario,
-        NativeSerialScenario::Esptool | NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage)
+        NativeSerialScenario::EsptoolCancel
+            | NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage)
     ) {
-        let proof = if scenario == NativeSerialScenario::Esptool {
+        let proof = if scenario == NativeSerialScenario::EsptoolCancel {
             let mut sync = [0; 46];
             let wire = tokio::time::timeout(
                 Duration::from_secs(7),
@@ -556,7 +589,7 @@ async fn check_native_linux_recipe(
         (settle(&control, handoff).await, None)
     };
     let (expected_state, expected_error) = match scenario {
-        NativeSerialScenario::Esptool
+        NativeSerialScenario::EsptoolCancel
         | NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage) => {
             (OperationState::Cancelled, Some("CANCELLED"))
         }
@@ -600,9 +633,41 @@ async fn check_native_linux_recipe(
     assert_eq!(recipe.write_verified, verified);
     assert_eq!(recipe.reopen_error_code, None);
     assert_eq!(recipe.byte_length, image.len() as u32);
-    if scenario == NativeSerialScenario::Esptool {
+    if matches!(
+        scenario,
+        NativeSerialScenario::EsptoolCancel | NativeSerialScenario::EsptoolWrite
+    ) {
         assert_eq!(recipe.tool_version, "5.7.0");
-        assert_eq!((recipe.erase_start, recipe.erase_end), (0, 4096));
+        let expected = params.recipe.as_ref().unwrap();
+        assert_eq!(
+            (recipe.erase_start, recipe.erase_end),
+            (expected.confirmed_erase_start, expected.confirmed_erase_end)
+        );
+    }
+    if let Some(machine) = qemu {
+        let flash = machine.stop_and_read().await;
+        let end = ESP_FLASH_OFFSET + ESP_FLASH_SECTOR * 2;
+        assert_eq!(flash.len(), esp32_qemu::FLASH_BYTES);
+        assert_eq!(
+            &flash[ESP_FLASH_OFFSET..ESP_FLASH_OFFSET + image.len()],
+            image
+        );
+        assert!(
+            flash[ESP_FLASH_OFFSET + image.len()..end]
+                .iter()
+                .all(|byte| *byte == 0xff)
+        );
+        assert!(
+            flash[..ESP_FLASH_OFFSET]
+                .iter()
+                .chain(&flash[end..])
+                .all(|byte| *byte == esp32_qemu::INITIAL_BYTE)
+        );
+    }
+    if matches!(
+        scenario,
+        NativeSerialScenario::EsptoolCancel | NativeSerialScenario::EsptoolWrite
+    ) {
         assert_eq!(
             unsafe { libc::tcflush(peer_file.as_raw_fd(), libc::TCIFLUSH) },
             0
@@ -676,8 +741,12 @@ async fn check_native_linux_recipe(
         NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage) => eprintln!(
             "official_avrdude_version=8.2 cancelled_mid_write=true committed_bytes=128 host_bytes=3 port_returned=true"
         ),
-        NativeSerialScenario::Esptool => eprintln!(
+        NativeSerialScenario::EsptoolCancel => eprintln!(
             "official_esptool_version=5.7.0 hex_rejected=true native_sync=true cancelled=true host_bytes=3 port_returned=true"
+        ),
+        NativeSerialScenario::EsptoolWrite => eprintln!(
+            "official_esptool_version=5.7.0 qemu_written_bytes={} erase_range_verified=true outside_range_intact=true port_returned=true",
+            image.len()
         ),
         NativeSerialScenario::Raw => eprintln!(
             "signed_linux_tool_bytes={} host_bytes=3 port_returned=true",
