@@ -22,7 +22,9 @@
 
 烧录配方的发现和交接接纳已通过四平台定向复验。Windows 和 Linux 的双签名包已在隔离原生工作台复验成功、失败及取消后的串口交还。Linux 验收包含实际 GTK 文件选择和官方 AVRDUDE 8.2，经独立对端核对固件与恢复后的收发。后续按工具推进其余适用平台、板卡和签名分发。 [工作台烧录验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07) · [Linux 原生烧录验收](./acceptance.md#linux-原生工作台烧录auto-18xfer-07) · [交付 PR #345](https://github.com/YanChao001/serial-workbench/pull/345)
 
-Linux x64 已接入官方 esptool 5.7.0 签名参考包。默认配方通过输入格式拒绝、串口握手、取消与交还。独立签名的 ROM 模式配方在 ESP32 仿真中写入 4,099 字节，已核对两个擦除扇区、范围外字节和交还后的收发。默认配方的完整写入、实物板卡及正式分发继续验收，下一项接续 BOSSA 的 Linux 适配。 [esptool 专项验收](./acceptance.md#linux-esptool-签名参考包auto-18xfer-07) · [交付 PR #346](https://github.com/YanChao001/serial-workbench/pull/346)
+Linux x64 已接入官方 esptool 5.7.0 签名参考包。默认配方通过输入格式拒绝、串口握手、取消与交还。独立签名的 ROM 模式配方在 ESP32 仿真中写入 4,099 字节，已核对两个擦除扇区、范围外字节和交还后的收发。默认配方的完整写入、实物板卡及正式分发继续验收。 [esptool 专项验收](./acceptance.md#linux-esptool-签名参考包auto-18xfer-07) · [交付 PR #346](https://github.com/YanChao001/serial-workbench/pull/346)
+
+BOSSA 已接入 Linux x64 的同源构建签名包。隔离 SAM-BA 对端复验 Arduino Due 的 512 KiB 整片确认、末页补齐、独立读回、取消和串口交还。实物板卡与正式分发继续验收。下一项接续 Linux USB DFU 的设备枚举与烧录交接。 [BOSSA 专项验收](./acceptance.md#linux-bossa-签名参考包auto-18xfer-07) · [交付 PR #347](https://github.com/YanChao001/serial-workbench/pull/347)
 
 ### 当前的软件接续
 

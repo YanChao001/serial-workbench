@@ -2667,6 +2667,16 @@ Windows 本机从两个目录复现同一程序摘要。实际签名归档通过
 
 实机使用 Arduino Due 的 Programming Port 和可验证的设备序列号。烧录前备份测试板数据，确认工作台显示 `[0x0, 0x80000)`。核对 1200 波特触发、同端口等待、写入、校验、复位和原会话收发。各用例保留实际进程结果、取消终态、设备身份和交还证据。分别验证短映像、最大映像、工具失败和过程取消。Native USB、其他适用平台和市场签名分发按各自范围验收。
 
+### Linux BOSSA 签名参考包（AUTO-18／XFER-07）
+
+使用与 Windows 相同的固定上游源码。从 Ubuntu x64 用 `g++-11` 运行 `node packages/plugin-sdk/examples/reference-bossac/build.mjs <上游源码.zip> <新的输出目录>`。构建器核对源归档与目标制品，签名器再次核对制品和许可证。Linux 设置 `SWB_BOSSAC_LINUX_ELF` 及 `SWB_BOSSAC_LICENSE` 后沿用 Windows 小节的签名命令。也可以同时提供 `SWB_BOSSAC_EXE` 生成双平台签名参考包。 [固定构建输入](../packages/plugin-sdk/examples/reference-bossac/build-inputs.json) · [签名配方](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
+
+在 GitHub 的 `linux-tty0tty` 专项通过原生设备节点发起交接。隔离测试的 Host 给 `tty0tty` 对端登记 Arduino Due Programming Port 的固定测试身份。独立的 SAM-BA 对端建立两片初始非空的 Flash，逐页核对 XMODEM、编程、读回和启动请求。377 字节的固件跨两个页，暂存副本用 `0xff` 填满末页。覆盖擦除区间不足时的交接前拒绝、校验不符及第二页未确认时的取消。各场景分别核对进程终态和交还后的原会话收发。实物 USB 桥复位时序、烧录后启动和正式分发继续取证。 [隔离串口用例](../crates/host/tests/tool_handoff.rs) · [SAM-BA 对端](../crates/host/tests/support/sam_ba_peer.rs)
+
+候选 `c5fedfaa563cd83df79623ee38247f56b3c54e56` 在 Ubuntu x64 通过三项验收。成功场景核对两片擦除、377 字节原始固件、135 字节擦除值填充、两页独立读回和启动请求。损坏读回触发失败且无启动请求。取消时对端已提交第一页的 256 字节，收到第二页后暂缓确认。三种终态之后 Host 保留原会话 ID、增加一代，对端收到新代次发出的 3 字节。签名归档摘要为 `37a14accbb86f26304070850ce8d2fd49ff28b7b0cbe7c568d4959abf6a92d70`，串口日志摘要为 `d5fac209faf7200754d3d8a16ae6285a951045402afd29625f8383a2613eead3`。 [签名与串口验收收据](https://github.com/YanChao001/serial-workbench/actions/runs/48269016812/artifacts/16266803517) · [构建初验](https://github.com/YanChao001/serial-workbench/actions/runs/48267462636/artifacts/16266175930) · [交付 PR #347](https://github.com/YanChao001/serial-workbench/pull/347)
+
+Windows 用固定编译器复现原 `bossac.exe`，以 0.2.0 本地签名包通过官方版本探测、VID/PID 筛选、4 字节原件末页补齐以及不存在端口的失败回执。4 项无头工作台烧录用例通过。 [Windows 用例](../crates/host/src/transmission/serial_tool_recipe/tests.rs) · [无头烧录场景](../e2e/browser/firmware.spec.ts)
+
 ### Windows USB DFU 目标发现（AUTO-18／XFER-07）
 
 从官方 `dfu-util-0.11-binaries.tar.xz` 提取 `win64/dfu-util-static.exe` 和归档的 `COPYING`。发布页 SHA-256 为 `6450de30a7dcd8d8c1273f43f0b153f054fd24d85f7f38296b1ad8edbd2ddb25`。把 `SWB_DFU_UTIL_EXE`、`SWB_DFU_UTIL_COPYING` 和 `SWB_DFU_UTIL_LIBUSB_COPYING` 分别指向提取的可执行文件、归档许可及 libusb 1.0.24 的 `COPYING`。打包器核对三个固定摘要。测试用临时种子，保留来源批准与归档摘要 JSON。 [官方归档](https://sourceforge.net/projects/dfu-util/files/dfu-util-0.11-binaries.tar.xz/download) · [libusb 许可](https://github.com/libusb/libusb/blob/v1.0.24/COPYING) · [参考清单](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json)
