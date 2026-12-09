@@ -2156,6 +2156,21 @@ Windows x64 同档案追踪显示，位置修复原版滚动标记间隔 23.78 �
 
 同一快照实现 `ab213df3` 通过 TypeScript 检查、204 个文件的 3,083 项单测和 801 项脚本测试，另有 9 项脚本用例按各自条件跳过。本机日志位于 `.cache/replay-snapshot-full-regression-20261209/`，单测和脚本日志 SHA-256 分别为 `eef7f3b67a415a86fe707e3abe022faf32a260305764e27ee1ac49ef7054a0d3`、`87cfaa363589663badc19d65fc30d61c46dc2474cc868a36a5f34aebcb2c475c`。 [Windows 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231849822) · [Linux 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231844424) · [Apple Silicon 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231854515) · [Intel 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231714507)
 
+Windows x64 使用 `ab213df3` 在实际 Host 和模拟串口上实时接收 16,640 条，随后在同一会话回放并另录 576 条。常速无头 Chromium 留存第 15,617–16,640 条。两个封存终态的四项水位分别为 16,640 和 576，独立读回核对连续字节区间 `[0,183040)` 及 `[183040,189376)`。滚动和搜索阶段写入水位分别从 99 增至 256、从 256 增至 562，原实录和并行封存均完整。整轮 217.22 秒，日志在 `.cache/replay-snapshot-live-20261209-125649/`，`run.log` SHA-256 为 `48410be5aa7ff4abe315e0db2fdec123886e10a7b5f01d0c0426ffefd26e1f20`。
+
+本机同树 lint 通过。`capture_api_host` 的 28 项常规用例及 `stream_budget` 的 30 项用例通过，另有 16 项专项用例按默认配置忽略。`host-tests.log` 和脚本回归日志同目录，SHA-256 为 `f3b2089f8ee484dfcad91363c587c99096be28ed76d2c9686453cd885c45605f`。
+
+快照候选 `ab213df3` 的同源专项已核对以下成功收据。每轮读回全部 1,000,000 条原归档及列出的并行新增记录，滚动与搜索各自的录制水位均推进。各轮深处搜索均为 245 页。Intel 的同提交结果待核对。 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/48231849822) · [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/48231844424) · [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48231854515) · [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48231714507)
+
+| 目标                | CPU 降速 | 并行新增条数 | 按键 P95（ms） | 帧间隔 P95（ms） | 深处搜索（s） | Host RSS 峰值（MiB） | 浏览器树 RSS 采样峰值（MiB） | 录制队列峰值（MiB） |
+| ------------------- | -------: | -----------: | -------------: | ---------------: | ------------: | -------------------: | ---------------------------: | ------------------: |
+| Windows x64         |     1 倍 |        4,864 |           60.0 |             16.7 |        24.809 |                145.1 |                        463.4 |                 4.8 |
+| Windows x64         |     4 倍 |        5,504 |          187.6 |             16.8 |        24.252 |                122.5 |                        449.9 |                 4.9 |
+| Linux x64           |     1 倍 |        5,696 |           50.4 |             16.7 |        22.346 |                200.2 |                        658.6 |                 4.9 |
+| Linux x64           |     4 倍 |        6,464 |          224.5 |             49.9 |        21.278 |                193.0 |                        632.1 |                 4.4 |
+| macOS Apple Silicon |     1 倍 |        6,272 |          121.7 |            100.0 |        22.643 |                208.2 |                        652.6 |                 4.2 |
+| macOS Apple Silicon |     4 倍 |        6,656 |          249.6 |            100.0 |        23.630 |                164.6 |                        589.0 |                 4.2 |
+
 Windows x64 候选 `111e987d` 的界面资源在 Chromium 156.0.8078.4 配对实际 Host。按上述预生成流程构造 8 卷共 1,000,000 条 0.5 记录，耗时 330.8 秒，整轮 543.8 秒。独立 Node 读者核对归档的 11,000,000 个 RX 字节及并行封存的 6,592 条、72,512 个 RX 字节。持续滚动期间，独立 Raw 找到第 250,000 条及原始区间 `[2749989,2749999)`，同步水位由 71 进到 138。浏览器搜索阶段录制已写水位从 1,113 增至 6,539，最终已写、落盘及验证水位均为 6,592。
 
 第 500,000 条和末页定位分别耗时 197.9 和 164.2 ms。618 次滚动操作到目标可见的中位数、P95 和最大值为 39.7、66.1 和 119.4 ms。前四次浅层搜索为 240.5–298.6 ms，搜索第 999,991 条原始字节 `[10999890,10999900)` 耗时 146.1 秒。Host 进程峰值 RSS 为 202.6 MiB，无头 Chromium 进程组观测峰值为 684.5 MiB。源流、读者与录制队列峰值分别为 13.38、8.00 和 4.16 MiB。逐次收据与独立读回摘要在 `.cache/million-replay-full-prepared-20261208-153330/acceptance-summary.json`，SHA-256 为 `75e08591b1bacd92841d808ecd1e344a3bb98582e1cefb54c6f11a562024ca4e`。
