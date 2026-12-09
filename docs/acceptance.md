@@ -2754,6 +2754,10 @@ Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的�
 
 同一候选的 Linux 和 Apple Silicon IPC 回归发现，入口的旧平台判断先于本机控制授权，普通客户端收到 `UNSUPPORTED_CAPABILITY`。旧判断也会拦截配方查询。后续候选移除这处分支，接纳调用在验证本机控制身份后复用执行能力检查，配方查询沿用统一的列表服务。 [Linux 首次结果](https://github.com/YanChao001/serial-workbench/actions/runs/48235012291) · [Apple Silicon 首次结果](https://github.com/YanChao001/serial-workbench/actions/runs/48235016432)
 
+修正候选 `33a227d0aa0fc501e3bf13240bc9b5c9ae022135` 本机通过 5 项串口交接单元测试和 1 项真实 IPC 测试。Windows x64、Linux x64 和 Apple Silicon 的 `host-ipc` 作业通过。逐一核对同一提交的 `tool-handoff-recipes.log` 与 `tool-handoff-ipc.log`，两项各实际执行一次并通过。 [Windows 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48235980328/artifacts/16252374940) · [Linux 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48235965888/artifacts/16251389581) · [Apple Silicon 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48235970706/artifacts/16252680356)
+
+同一候选在隔离 Windows 原生桌面完成两份签名包的安装和配方发现。用例仍按旧结构查找「选择固件」按钮的可见文本，在文件选择前超时。原生截图确认新控件显示文件输入框与图标按钮，测试统一按共享控件的可访问名称定位。 [原生首次收据](https://github.com/YanChao001/serial-workbench/actions/runs/48236087916/artifacts/16252706105)
+
 ### 五种烧录工具的离线市场整理（AUTO-18／XFER-07）
 
 Windows x64 在宿主检出 `405e7855` 和市场快照 `4b5f2e29` 上，用实际参考归档验证 esptool 0.2.0、AVRDUDE 0.1.0、BOSSA 0.1.0、dfu-util 0.2.0 和 OpenOCD 0.3.0。按[市场候选整理](./development.md#整理市场发布候选)使用一次性目录签名。匹配协议和运行时的五个版本均可检索，其他运行时的版本被筛除。先后整理序号 1 和 2，逐字节核对签名目录和全部归档，确认低序号、同序号换内容及包签名来源不匹配均被拒绝，失败时无候选残留。

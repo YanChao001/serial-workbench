@@ -24,6 +24,8 @@ const workspace = process.env.STARTER_E2E_DATA_ROOT;
 const port = "COM4294967294";
 const panel = "//*[@role='tabpanel' and @data-state='active']";
 const fileButton = (text) => byText("button", text, panel);
+const firmwarePicker = () =>
+  $(panel + "//button[@aria-label='Choose firmware']");
 const flashStatus = (message) =>
   $(
     panel +
@@ -265,11 +267,7 @@ async function runFlash({
   await firmwareTab();
   await click(recipeSelect());
   await click(option(fixture.name + " " + fixture.version));
-  await selectWindowsFile(
-    fileButton("Choose firmware"),
-    "Open",
-    join(workspace, input),
-  );
+  await selectWindowsFile(firmwarePicker(), "Open", join(workspace, input));
   if (offset)
     await $(
       "//input[@id=//label[normalize-space()='Write offset']/@for]",
@@ -518,7 +516,7 @@ describe("USB DFU from the local Windows workbench", () => {
       await target.waitForEnabled();
       await click(target);
       await click(option(name));
-      await selectWindowsFile(fileButton("Choose firmware"), "Open", input);
+      await selectWindowsFile(firmwarePicker(), "Open", input);
       await byText("code", range, panel).waitForDisplayed();
       await click(fileButton("Review flash"));
       await byText("code", range, "//*[@role='dialog']").waitForDisplayed();
@@ -667,11 +665,7 @@ describe("OpenOCD from the local Windows workbench", () => {
       await click(option("ST-LINK/V2.1 · SWBTEST123"));
       await byText("code", uid, panel).waitForDisplayed();
       await byText("p", "Chip 0x10016413 · 1024 KiB", panel).waitForDisplayed();
-      const picker = await selectWindowsFile(
-        fileButton("Choose firmware"),
-        "Open",
-        input,
-      );
+      const picker = await selectWindowsFile(firmwarePicker(), "Open", input);
       const address = $(
         "//input[@id=//label[normalize-space()='Start address']/@for]",
       );
