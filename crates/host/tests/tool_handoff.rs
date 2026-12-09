@@ -214,6 +214,13 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
             fs::read_to_string(&log_path).unwrap_or_default()
         )
     });
+    let data = HostClient::connect(ConnectOptions::new(
+        profile.path().into(),
+        id("linux-flash-session"),
+        ClientKind::Desktop,
+    ))
+    .await
+    .unwrap();
 
     let host_id = control.attachment().host_id.clone();
     let peer = SerialProvider::new(host_id.clone());
@@ -242,27 +249,30 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
             .await
             .unwrap()
     }
-    let granted = invoke(
-        &control,
-        "auth.authorize",
-        &host_target,
-        json!({
-            "clientId": control.attachment().client_id,
-            "permissions": ["metadata.read", "content.read", "device.modify"],
-            "targets": [&host_target],
-        }),
-    )
-    .await;
-    let granted = settle(&control, accepted(granted)).await;
-    assert_eq!(granted.state, OperationState::Succeeded, "{granted:?}");
+    async fn allow_write(control: &HostClient, data: &HostClient, host: &Target, target: &Target) {
+        let grant = invoke(
+            control,
+            "auth.authorize",
+            host,
+            json!({
+                "clientId": data.attachment().client_id,
+                "permissions": ["metadata.read", "device.modify"],
+                "targets": [target],
+            }),
+        )
+        .await;
+        let granted = settle(control, accepted(grant)).await;
+        assert_eq!(granted.state, OperationState::Succeeded, "{granted:?}");
+    }
+    allow_write(&control, &data, &host_target, &device).await;
     let open = invoke(
-        &control,
+        &data,
         "device.open",
         &device,
         json!({"configuration": SerialConfiguration::default()}),
     )
     .await;
-    let open = settle(&control, accepted(open)).await;
+    let open = settle(&data, accepted(open)).await;
     let Some(ActionResult::Opened(opened)) = open.result else {
         panic!("native tty0tty open failed: {open:?}");
     };
@@ -328,7 +338,8 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         session_epoch: Some(reopened.session_epoch),
         ..session
     };
-    assert_tx_remains_usable(&control, &returned).await;
+    allow_write(&control, &data, &host_target, &returned).await;
+    assert_tx_remains_usable(&data, &returned).await;
     let mut received = Vec::new();
     tokio::time::timeout(Duration::from_secs(4), async {
         while received.len() < BYTES.len() + 3 {
@@ -348,7 +359,7 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         "signed_linux_tool_bytes={} host_bytes=3 port_returned=true",
         BYTES.len()
     );
-    drop(control);
+    drop((control, data));
     drop(host.stdin.take());
     assert!(
         tokio::time::timeout(Duration::from_secs(8), host.wait())
