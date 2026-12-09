@@ -2630,7 +2630,11 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 ### Linux 原生工作台烧录（AUTO-18／XFER-07）
 
-在 [手动 CI](../.github/workflows/ci.yml) 选择 `native_preflight=true`、`native_preflight_target=linux-firmware` 和 `desktop_e2e=false`。隔离的 X11 桌面通过实际 GTK 对话框选择两个独立签名包与固件。先在工作台打开 `tty0tty` 串口，再选择配方，审阅擦除范围并启动。运行通用签名配方，以及官方 AVRDUDE 的成功、损坏读回和写入中取消。独立对端复用 Optiboot 夹具，核对固件字节、串口交还后的工作台发送及回显。桌面收据 `native-firmware-lifecycle.json` 记录包来源、程序摘要、文件选择、回执和各次会话代次。真实板卡及正式分发分别取证。
+在手动 CI 选择 `native_preflight=true`、`native_preflight_target=linux-firmware` 和 `desktop_e2e=false`。隔离的 X11 桌面通过实际 GTK 对话框选择两个独立签名包与固件。先在工作台打开 `tty0tty` 串口，再选择配方，审阅擦除范围并启动。运行通用签名配方，以及官方 AVRDUDE 的成功、损坏读回和写入中取消。独立对端复用 Optiboot 夹具，核对固件字节、串口交还后的工作台发送及回显。桌面收据 `native-firmware-lifecycle.json` 记录包来源、程序摘要、文件选择、回执和各次会话代次。真实板卡及正式分发分别取证。 [手动 CI](../.github/workflows/ci.yml)
+
+候选 `b5d3c3213bd956f266fb4c3e9fc5ca812342c1a2` 在 Ubuntu x64 通过原生工作台双签名验收。两次选包和四次选固件均使用 GTK 文件列表，并恢复应用焦点。通用配方写入 29 字节，AVRDUDE 成功及损坏读回场景写入 256 字节，取消时模拟对端已确认 128 字节。真实界面分别显示已验证、失败与已取消。每次交还都保留原会话 ID、增加一代，四次从代次 1 递增到 5，每代分别核对一笔 TX 和一笔回显。桌面收据摘要为 `d4f1a73a628e4245fbe72e776dd995eebd8190fd6d4842d571e2f9e9d2bd945a`。初次构建通过，原生启动前发现测试 ELF 超出签名器输入上限，精简测试制品后复验通过。 [Linux 原生收据及截图](https://github.com/YanChao001/serial-workbench/actions/runs/48256525781/artifacts/16260343708) · [首轮诊断](https://github.com/YanChao001/serial-workbench/actions/runs/48254369982/artifacts/16260238091)
+
+同一任务的候选 `c83ba5bb` 通过 Linux Host 官方工具三种终态及驱动回收，Windows x64 复验原生双签名包、USB DFU 和 OpenOCD。 [Linux Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48254514316/artifacts/16260271774) · [Windows 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/48254520766/artifacts/16260372264) · [交付 PR #345](https://github.com/YanChao001/serial-workbench/pull/345)
 
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
