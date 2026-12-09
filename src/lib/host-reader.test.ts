@@ -11,6 +11,7 @@ import type { ProjectionEvent } from "@serial-workbench/host-client";
 import { HostRequestError } from "@serial-workbench/host-client";
 import {
   DEFAULT_RECEIVE_HISTORY,
+  ReceiveHistoryBuffer,
   setReceiveHistoryLimits,
 } from "./receive-history";
 import fixtures from "../../packages/contracts/src/generated/fixtures.json";
@@ -1308,6 +1309,7 @@ describe("Host raw reader owner", () => {
     await waitFor(() => expect(h.deliveries).toHaveLength(1));
     const changed = vi.fn();
     const unsubscribe = h.workspace.subscribe(changed);
+    const historyProjection = vi.spyOn(ReceiveHistoryBuffer.prototype, "items");
     const readyAt = performance.now();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     try {
@@ -1318,11 +1320,16 @@ describe("Host raw reader owner", () => {
       expect(changed.mock.calls).toEqual([[true]]);
       changed.mockClear();
       await vi.advanceTimersByTimeAsync(100);
+      historyProjection.mockClear();
       for (let index = 2; index < 102; index++)
         h.batch(0, String(index), String(index + 1));
+      expect(historyProjection).not.toHaveBeenCalled();
+      const burstSnapshot = h.workspace.getSnapshot();
       expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
+        burstSnapshot.state.streams.get(h.session.sessionId)?.items,
       ).toHaveLength(102);
+      expect(h.workspace.getSnapshot()).toBe(burstSnapshot);
+      expect(historyProjection).toHaveBeenCalledOnce();
       expect(changed.mock.calls).toEqual([[true]]);
       await vi.advanceTimersByTimeAsync(31);
       expect(changed).toHaveBeenCalledOnce();
@@ -1353,9 +1360,14 @@ describe("Host raw reader owner", () => {
         },
       });
       expect(changed.mock.calls).toEqual([[true], [true], [true], [false]]);
+      const ended = h.workspace
+        .getSnapshot()
+        .state.streams.get(h.session.sessionId);
+      expect(ended?.error).toMatchObject({ code: "SOURCE_ENDED" });
+      expect(ended?.items).toHaveLength(104);
       expect(
-        h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.error,
-      ).toMatchObject({ code: "SOURCE_ENDED" });
+        burstSnapshot.state.streams.get(h.session.sessionId)?.items,
+      ).toHaveLength(102);
       h.workspace.dispose();
       await vi.runAllTimersAsync();
       expect(changed).toHaveBeenCalledTimes(4);
@@ -1364,6 +1376,7 @@ describe("Host raw reader owner", () => {
       stop();
       h.workspace.dispose();
       vi.useRealTimers();
+      historyProjection.mockRestore();
     }
   });
 
@@ -1692,6 +1705,7 @@ describe("Host raw reader owner", () => {
       async (query, batch, lifecycle) => {
         const id = `raw-${h.deliveries.length}`;
         h.deliveries.push({ query, batch, lifecycle, id });
+        if (h.deliveries.length === 1) h.batch(0, "0", "1");
         lifecycle({
           requestId: query.requestId,
           channel: "raw",
@@ -1715,6 +1729,12 @@ describe("Host raw reader owner", () => {
       ).toMatchObject({ code: "PERMISSION_DENIED" }),
     );
     expect(h.deliveries).toHaveLength(4);
+    expect(h.deliveries.at(-1)?.query.params.after).toMatchObject({
+      position: "1",
+    });
+    expect(
+      h.workspace.getSnapshot().state.streams.get(h.session.sessionId)?.items,
+    ).toHaveLength(1);
     await waitFor(() =>
       expect(h.native.rawUnsubscribe).toHaveBeenCalledTimes(4),
     );

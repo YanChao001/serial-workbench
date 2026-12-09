@@ -1074,24 +1074,26 @@ for (const {
           ).length,
       );
     const readsBeforeRenewal = await archiveReadCount();
-    await page.evaluate(() => {
-      window.workbenchFixture.delayNextReplayReadCheckMs = 2000;
-    });
-    await expect
-      .poll(() =>
-        page.evaluate(() => window.workbenchFixture.delayNextReplayReadCheckMs),
-      )
-      .toBe(0);
-    await expect(mountedRows).toHaveCount(0);
-    await expect(receive).toHaveAttribute("data-fixed-page", "true");
+    const waitForHiddenPage = async () => {
+      await page.evaluate(() => {
+        window.workbenchFixture.delayNextReplayReadCheckMs = 2000;
+      });
+      await expect(mountedRows).toHaveCount(0);
+      await expect(receive).toHaveAttribute("data-fixed-page", "true");
+    };
+    await waitForHiddenPage();
     await expect(mountedRows).toHaveCount(100);
     expect(await archiveReadCount()).toBe(readsBeforeRenewal);
     await expect(lastRecord).toBeInViewport();
     expect(await receive.evaluate((log) => log.scrollTop)).toBe(scrollTop);
+
+    await waitForHiddenPage();
     await receive.press("Home");
+    await expect(mountedRows).toHaveCount(100);
     await expect(
       receive.getByText("ARCHIVE-0999901", { exact: true }),
     ).toBeInViewport();
+    expect(await archiveReadCount()).toBe(readsBeforeRenewal);
 
     const locationTrigger = panel.getByRole("button", {
       name: words["workbench.streamLocation"],

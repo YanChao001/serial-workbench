@@ -725,8 +725,9 @@ export function StreamView({
   const fixedPageScroll = useRef<{
     key: number | undefined;
     hasRows: boolean;
-    top: number;
-  }>({ key: undefined, hasRows: false, top: 0 });
+    position: number | "end";
+    restoring: boolean;
+  }>({ key: undefined, hasRows: false, position: 0, restoring: false });
   const projected = useMemo(() => projectStreamItems(displayed), [displayed]);
   const detectEncoding = encoding === null || encodingMenuOpen;
   const mappedSource = freeze?.source ?? rawItems;
@@ -1349,8 +1350,8 @@ export function StreamView({
     findRow: findVisibleRow,
   });
   const restoreFixedPagePosition = useEffectEvent(
-    (log: HTMLDivElement, top: number) => {
-      log.scrollTop = top;
+    (log: HTMLDivElement, position: number | "end") => {
+      log.scrollTop = position === "end" ? log.scrollHeight : position;
       rowWindow.sync(log);
     },
   );
@@ -1361,7 +1362,8 @@ export function StreamView({
       fixedPageScroll.current = {
         key: fixedPageKey,
         hasRows: fixedPageHasRows,
-        top: 0,
+        position: 0,
+        restoring: false,
       };
       resume();
       if (fixedPageKey !== undefined && log) log.scrollTop = 0;
@@ -1370,16 +1372,20 @@ export function StreamView({
     const restore = fixedPageHasRows && !previous.hasRows;
     previous.hasRows = fixedPageHasRows;
     const body = content.current;
-    const top = previous.top;
-    if (!restore || !log || !body || top === 0) return;
+    if (!restore || !log || !body) return;
     // Wait for the authorized rows to set the scroll range before restoring it.
+    previous.restoring = true;
     const observer = new ResizeObserver(() => {
       observer.disconnect();
+      previous.restoring = false;
       if (fixedPageScroll.current === previous && previous.hasRows)
-        restoreFixedPagePosition(log, top);
+        restoreFixedPagePosition(log, previous.position);
     });
     observer.observe(body);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      previous.restoring = false;
+    };
   }, [fixedPageHasRows, fixedPageKey, resume]);
   const rowIndexForItem = (itemIndex: number) =>
     visibleRows.findIndex((row) => row.itemIndexes.includes(itemIndex));
@@ -2554,8 +2560,10 @@ export function StreamView({
                 (event.key === "Home" || event.key === "End")
               ) {
                 event.preventDefault();
+                const position = event.key === "Home" ? 0 : "end";
+                if (fixedPage) fixedPageScroll.current.position = position;
                 element.scrollTop =
-                  event.key === "Home" ? 0 : element.scrollHeight;
+                  position === "end" ? element.scrollHeight : position;
                 rowWindow.sync(element);
               }
               if (
@@ -2615,8 +2623,8 @@ export function StreamView({
             }}
             onScroll={(event) => {
               const element = event.currentTarget;
-              if (fixedPageHasRows)
-                fixedPageScroll.current.top = element.scrollTop;
+              if (fixedPageHasRows && !fixedPageScroll.current.restoring)
+                fixedPageScroll.current.position = element.scrollTop;
               rowWindow.sync(element);
               const upward =
                 scrollIntent.current !== null &&

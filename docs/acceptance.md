@@ -2092,6 +2092,10 @@ cargo test --locked -p serial-workbench-host --test capture_api_host paired_brow
 
 设置 `SWB_MILLION_ROWS_TRACE_REPLAY_TRAFFIC=1` 时，测试日志额外按通道、帧类型与活动动作汇总滚动期间的帧数和 UTF-8 字节数。`Replay traffic` 仅保留汇总，不记录帧正文。
 
+视口断言首次失败时，`Replay scroll position` 尝试读取接收区的滚动偏移、挂载行数、首尾行位置与键盘焦点。成功路径保持原有采样。设置 `SWB_MILLION_ROWS_TRACE_SCROLL_POSITION=1` 可在按键前后同时采样。采样失败仅写日志，视口断言仍使用原失败结果。
+
+Windows x64 在同一份 4,096 条封存归档上验证取证流程。临时把翻页后的预期目标设为视口外的第 4,032 条，首次失败记录 `scrollTop=0`、100 行已挂载和首行位置，保留原视口断言失败，独立读回原归档 4,096 条。恢复原断言后，同档案的滚动、搜索与并行录制全部通过，独立读回 448 条新增记录。正常轮未额外输出位置采样。日志在 `.cache/replay-failure-probe-20261209-123151/`，故意失败和正常对照的 `run.log` SHA-256 分别为 `25e0c430193a6d36c9dbb39f292f4786b8d25a42c9e565e2a4a487c33944f087`、`0115502382cda51518a844f5ddfd8ff7b9e574e916546fad02c6e1d6d5ee5309`。
+
 比较 Host 候选时，在预生成模式下为各轮指定相同的 `SWB_MILLION_ROWS_ARCHIVE_DIR` 和不同的收据目录。首次运行在该目录创建录制及生成摘要，之后用同一份录制注册只读回放。每轮重新打开核验归档、运行浏览器和 Raw 搜索、封存并行录制及独立读回。改变记录数时另选测试归档目录。
 
 设置 `SWB_MILLION_ROWS_PREPARE_ARCHIVE=1` 可单独复验百万条归档回放、搜索、滚动与并行实录。先用原生写入器封存 0.5 归档，再经实际 Host 登记并配对 Chromium。并行录制从独立的实时设备会话接收后续编号，字节偏移从零开始。两份录制都执行独立读回。收据用 `archiveMode` 标记数据来源，预生成耗时记入 `archivePreparationMs`。实时采集、留存和连续建档用默认流程验证。`SWB_MILLION_ROWS_ASSETS` 可指向同一候选已构建的界面资源目录。
@@ -2103,6 +2107,73 @@ Windows 候选 `ad768963` 已通过完整百万条联合验收，历史整轮耗
 Windows x64 候选 `a3dd1bb2` 的录制预算与信用额度复用已计量的 RawBatch JSON 字节数，避免再次序列化和分配。30 项 Raw 读者预算用例和 23 项录制集成用例通过，包括实际 JSON 长度核对、慢读者缺口及录制撤权。无头配对的 1,024 条试跑在滚动及搜索期间另录制 448 条，均完整封存。独立读回核对原始区间 `[0,11264)` 和 `[11264,16192)`。该次短规模取证目录为 `.cache/capture-raw-byte-length-paired-20261208-051036/`，Host 和 Chromium 收据 SHA-256 分别为 `543ee9d6bb60cc4fd21e0e9567629b161beec77c34c8708c3cba6188a95c9ede` 和 `a65f4e8f818e481c5cdc9a58b75affc5013f2f806e079dbe371648607329136d`。 [PR #274](https://github.com/YanChao001/serial-workbench/pull/274)
 
 #### 百万条归档与并行录制复验
+
+跨平台定向 CI 使用 `runtime_preflight=true`、`runtime_preflight_target=all` 和 `runtime_preflight_suite=replay-million`。每个目标先生成一份百万条封存归档，串行执行常速及四倍降速的滚动阶段，后续搜索恢复常速。两轮共用归档并分别对并行录制执行独立读回。`runtime-preflight-<target>` 保留候选提交、两套 Host 与浏览器收据、读回报告及运行日志。实录建档与正式发行按各自范围另行取证。
+
+2026-12-09，Windows x64 `a4262229` 用实际 Host 与无头 Chromium 复用已封存归档。三轮 4,096 条预跑均完成，独立读回并行新增的 704、768 和 704 条。随后在同一百万条归档执行两轮四倍降速，均通过并行滚动和后续深处搜索。两轮分别读回 1,000,000 条原归档及 2,496、2,560 条新增录制，按键至目标可见的 P95 为 288.6、289.1 ms，动画回调间隔 P95 为 66.6、50.0 ms。搜索分别耗时 28.389、23.445 秒，独立 Raw 读取均为 245 页。此轮在同一机器上串行执行。
+
+收据位于 `.cache/replay-main-content-trace-20261209-113231/`。两轮完整测试的 `run.log` SHA-256 分别为 `40de0239786046d6b1c4dec6d749556a731eb59ec8799e1b544fd56eb3879162` 和 `7f4a5a0d2887cefe6f1348911f40a0d86791ff60345963c8de2b4aaf42f02ea9`。两轮的 `archive-readback.json` 均为 `536ab378dadad2233f8938b51f772391a6aff3354b29d7e4715fa5383ecc5d20`。
+
+候选 `a0bd8948` 的首次四目标运行中，Windows、Linux、Apple Silicon 的常速和四倍降速均通过，Intel macOS 的常速通过。各目标的两轮共用一份封存归档。七份通过回执分别核对了主归档的 1,000,000 条、并行录制的写盘水位及滚动、搜索各自的水位增长。Intel 的四倍降速在回退归档页后未能在视口找到目标行。归档读页成功，最后三次续检返回允许并分别耗时 2,060、1,970、1,400 ms，均超过本地观察的 1 秒有效期。失败后独立读回主归档 1,000,000 条及 11,000,000 字节。 [四目标原始运行](https://github.com/YanChao001/serial-workbench/actions/runs/48222798028) · [Intel 失败日志](https://github.com/YanChao001/serial-workbench/actions/runs/48222798028/job/148027098860)
+
+| 目标                | CPU 降速 | 并行新增条数 | 按键 P95（ms） | 帧间隔 P95（ms） | 深处搜索（s） | Host RSS 峰值（MiB） | 浏览器树 RSS 采样峰值（MiB） | 录制队列峰值（MiB） |
+| ------------------- | -------- | -----------: | -------------: | ---------------: | ------------: | -------------------: | ---------------------------: | ------------------: |
+| Windows x64         | 1 倍     |        6,208 |           97.1 |             16.7 |        38.332 |                145.4 |                        493.2 |                 4.3 |
+| Windows x64         | 4 倍     |        6,592 |          248.3 |             33.3 |        38.242 |                124.1 |                        442.6 |                 4.2 |
+| Linux x64           | 1 倍     |        7,168 |           77.9 |             16.7 |        32.588 |                196.5 |                        643.7 |                 4.2 |
+| Linux x64           | 4 倍     |        8,512 |          602.5 |            100.0 |        33.160 |                188.5 |                        599.1 |                 4.2 |
+| macOS Apple Silicon | 1 倍     |        7,680 |          202.1 |            100.1 |        25.220 |                160.7 |                        590.7 |                 4.3 |
+| macOS Apple Silicon | 4 倍     |        7,872 |         1238.3 |            133.3 |        24.863 |                168.3 |                        619.0 |                 4.3 |
+| macOS Intel         | 1 倍     |        7,616 |          196.8 |            100.0 |        40.307 |                160.0 |                        594.5 |                 4.2 |
+
+按键延迟止于目标行进入视口。Host RSS 包含同进程的 Rust 集成夹具，浏览器树 RSS 为独立采样，所有完成的深处搜索均读取 245 页。四倍降速失败时另存 `cpu-4-diagnostic` 的授权、布局、滚动和流量证据，作业结论沿用原验收轮。
+
+Intel 的定向诊断复现了同页定位失败。按 Home 前滚动区只有 479 px 高，正文没有挂载。按键后的采样已挂载 100 行，但 `scrollTop` 为 4,137 px，首行位于视口上方。最终仍以视口断言失败结束。托管作业的两个收据上传步骤均报 `ENOTFOUND`，该轮诊断以作业日志为证。 [Intel 定向诊断](https://github.com/YanChao001/serial-workbench/actions/runs/48225223223/job/148035256182)
+
+续检候选 `d515bf95` 保持 1 秒观察有效期。回放来源的旧授权和在途续检都过期时，可使用空余名额发起下一轮，旧请求继续占用并发名额。测试覆盖保留原隐藏期限、两次在途上限和忽略被替换的迟到允许。123 项 Host、授权和回放单测及英文宽窗、中文窄窗的归档浏览通过。
+
+Windows 用相同 Host 和百万条归档，按基线、候选、候选、基线的顺序串行完成四倍降速、搜索及并行录制。四轮各独立读回 1,000,000 条主归档和 2,304、2,432、2,304、2,368 条新增。按键至目标可见 P95 为 328.3、325.6、340.0、392.9 ms，动画帧间隔 P95 为 66.8、66.7、66.7、66.7 ms。交叉结果用于核对本机回归，Intel 降速继续在托管环境复验。 [续检候选四目标](https://github.com/YanChao001/serial-workbench/actions/runs/48226173255)收据位于 `.cache/replay-renewal-cross-over-20261209-120832/`，两轮候选 `run.log` SHA-256 分别为 `03251018ceae7a0a168b81111bc7f38666e616724ac3e36481bc5a386a1e63ff`、`e7bf5ab559ac2e8e053e9581a54f1729d3c690101c9e3ff3b99b93a9d67665d2`。
+
+续检候选在 Windows 和 Linux 上的常速与四倍降速均通过。Apple Silicon 的常速通过，四倍降速回退归档页后目标 `SWB0999837` 已挂载但视口交集为零。该次读页用时 14 ms，失败前最近的续检在 1–558 ms 内返回允许。附加诊断轮通过，原轮仍记为失败。单测单独复现了同页隐藏时按 Home 或 End 的位置恢复，旧实现会把两次操作都覆盖成旧像素位置 400。 [Apple Silicon 作业与收据](https://github.com/YanChao001/serial-workbench/actions/runs/48226173255/job/148038431464) · [页内定位单测](../src/features/workbench/stream-view.test.tsx)
+
+同一续检候选的 Intel 常速通过，独立读回原归档 1,000,000 条及并行新增 10,688 条。按键 P95 为 286.3 ms，动画间隔 P95 为 100.0 ms，深处搜索用时 82.116 秒、共 245 页。该平台原四倍降速在跳到第 500,000 条后未挂载目标行。Raw 归档页在 934 ms 内回到浏览器，随后多次授权往返超过 1 秒，最长为 2,405 ms。附加诊断轮越过中段，末页的 Raw 请求在 461 ms 内返回，但范围栏在断言期限内为空，最后几次授权往返为 2,388、1,640、1,875 ms。两次失败均独立读回原归档的全部 1,000,000 条和 11,000,000 字节。 [Intel 作业与收据](https://github.com/YanChao001/serial-workbench/actions/runs/48226173255/job/148038431418)
+
+位置恢复候选的中文窄窗及英文宽窗都验证了两次续检。未按键时恢复原位置，正文隐藏时按 Home 则恢复到页首。两次恢复均沿用当前已读页。 [宽窄窗浏览器用例](../e2e/browser/replay-layout.spec.ts)
+
+位置修复 `372330b8` 在本机 Windows x64 用实际 Host、无头 Chromium 和同一封存归档串行复验。四倍降速滚动及后续搜索期间独立录制继续推进。独立读回原归档 1,000,000 条和并行新增 2,368 条，测试历时 76.99 秒。收据在 `.cache/replay-position-final-20261209-122451/`，`run.log` 的 SHA-256 为 `53ed9d582e8e29a89ed3a7d503501dd5031389db387b11f5d55c21f933e4e111`。 [同一候选四目标运行](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917)
+
+同一位置修复的接收历史、滚动几何和回放三组无头 Chromium 用例共 34 项通过。覆盖四种缩放和动效配置、宽窄窗归档续检、回放对比、撤权及已录制对端的发送边界。日志 `browser-receive-and-replay.log` 的 SHA-256 为 `b708c836cdb6f82da8f53189e165ed0d70e1e6014e36a0114b74e6806af326d3`，与上述读回收据同目录。
+
+位置候选 `372330b8` 的 Windows、Linux 和 Apple Silicon 常速及四倍降速均通过，Intel 常速独立读回原归档 1,000,000 条及并行新增 9,216 条。Intel 常速按键 P95 为 253.5 ms，深处搜索用时 54.731 秒。Intel 降速常规轮在中段等待第 500,099 条进视口时失败。此前 Raw 页在 781 ms 内返回，最近的多次续检超过 1 秒。附加诊断轮在首段按 Home 后仍没有挂载正文，两轮均独立读回原归档的全部 1,000,000 条和 11,000,000 字节。 [位置候选四目标运行](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917) · [Intel 原始作业](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917/job/148049152730)
+
+Intel 附加诊断的 45.50 秒滚动追踪收到 3,868 个 Raw 批次。`sourceItems` 与 `items` 的 CPU 采样分别为 15,500.8 和 3,471.3 ms。同轮最近 12 次有对应请求 ID 的续检在 Host 内部耗时 2.9–12.6 ms，处理完成至浏览器消息观测耗时 1,278–5,479 ms。该段包括传输和调度，主线程追踪另记录其间的工作。`replay-render-trace.json.gz` 的 SHA-256 为 `22e1d095f182ab3bd2377153135af9c9e67ac5cb9ad3b0dbbee1280b0a8478b5`。 [Intel 诊断收据](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917/job/148049152730)
+
+Windows x64 同档案追踪显示，位置修复原版滚动标记间隔 23.78 秒，浏览器收到 1,456 个 Raw 批次，`sourceItems` 与 `items` 的 CPU 采样合计 1,543.9 ms。按读取时构造快照的初版候选对应为 15.20 秒、1,024 个批次和 25.4 ms。两轮实际 Host 均完成四倍降速滚动、搜索及独立读回。滚动时长和批次数有差异，另用无追踪交叉对照核对按键、帧间隔和内存。两份 `replay-render-trace.json.gz` 的 SHA-256 为 `ab3ba38ce1e6b39c63cbca568a8db0fbf26484c65008bac01f18eb2190292ad4`、`5e6174b8f6a2ffddc01be3b24dea5a1860692c04ff4e54594172a86ab89efa1`。
+
+同一 Host 和已封存百万条归档按基线、初版候选、初版候选、基线串行复验。四轮各独立读回全部 1,000,000 条原记录，新增分别为 2,304、2,368、2,368、2,368 条。按键至目标可见 P95 分别为 346.0、321.9、306.0、337.8 ms，动画间隔 P95 分别为 83.3、66.6、66.6、66.7 ms，Chromium 树 RSS 的采样峰值分别为 611.8、613.1、583.9、609.7 MiB。原始收据及汇总位于 `.cache/replay-stream-snapshots-20261209-123911/`。这组数据衡量快照策略，通道建连时早到批次的恢复另由回归用例验证。
+
+包含早到批次恢复的快照候选通过 176 项 Host、观察器和历史单测及 34 项无头 Chromium 用例。同一构建在 Windows x64 用实际 Host 完成四倍降速和独立读回，读回原归档 1,000,000 条及并行新增 2,432 条。按键 P95 为 287.8 ms，动画间隔 P95 为 66.6 ms。收据在 `.cache/replay-stream-snapshots-final-20261209-124723/`，其中 `source.txt` 固定源码，`acceptance-summary.json` 的 SHA-256 为 `0d12f8ad12854fea9d757694d4a10a329e02b2344ed5e2b72c9d1e394965ac8e`。
+
+同一快照实现 `ab213df3` 通过 TypeScript 检查、204 个文件的 3,083 项单测和 801 项脚本测试，另有 9 项脚本用例按各自条件跳过。本机日志位于 `.cache/replay-snapshot-full-regression-20261209/`，单测和脚本日志 SHA-256 分别为 `eef7f3b67a415a86fe707e3abe022faf32a260305764e27ee1ac49ef7054a0d3`、`87cfaa363589663badc19d65fc30d61c46dc2474cc868a36a5f34aebcb2c475c`。 [Windows 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231849822) · [Linux 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231844424) · [Apple Silicon 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231854515) · [Intel 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231714507)
+
+Windows x64 使用 `ab213df3` 在实际 Host 和模拟串口上实时接收 16,640 条，随后在同一会话回放并另录 576 条。常速无头 Chromium 留存第 15,617–16,640 条。两个封存终态的四项水位分别为 16,640 和 576，独立读回核对连续字节区间 `[0,183040)` 及 `[183040,189376)`。滚动和搜索阶段写入水位分别从 99 增至 256、从 256 增至 562，原实录和并行封存均完整。整轮 217.22 秒，日志在 `.cache/replay-snapshot-live-20261209-125649/`，`run.log` SHA-256 为 `48410be5aa7ff4abe315e0db2fdec123886e10a7b5f01d0c0426ffefd26e1f20`。
+
+本机同树 lint 通过。`capture_api_host` 的 28 项常规用例及 `stream_budget` 的 30 项用例通过，另有 16 项专项用例按默认配置忽略。`host-tests.log` 和脚本回归日志同目录，SHA-256 为 `f3b2089f8ee484dfcad91363c587c99096be28ed76d2c9686453cd885c45605f`。
+
+快照候选 `ab213df3` 的四平台常速与四倍降速共八轮通过，同一平台的两轮复用同一封存归档。每轮独立读回全部 1,000,000 条原归档及列出的并行新增记录，滚动与搜索各自的录制水位均推进。各轮深处搜索均为 245 页。`DISP-15` 和 `PERF-06` 的软件验收通过，实机及正式发行按各自适用范围继续验收。 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/48231849822) · [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/48231844424) · [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48231854515) · [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48231714507)
+
+| 目标                | CPU 降速 | 并行新增条数 | 按键 P95（ms） | 帧间隔 P95（ms） | 深处搜索（s） | Host RSS 峰值（MiB） | 浏览器树 RSS 采样峰值（MiB） | 录制队列峰值（MiB） |
+| ------------------- | -------: | -----------: | -------------: | ---------------: | ------------: | -------------------: | ---------------------------: | ------------------: |
+| Windows x64         |     1 倍 |        4,864 |           60.0 |             16.7 |        24.809 |                145.1 |                        463.4 |                 4.8 |
+| Windows x64         |     4 倍 |        5,504 |          187.6 |             16.8 |        24.252 |                122.5 |                        449.9 |                 4.9 |
+| Linux x64           |     1 倍 |        5,696 |           50.4 |             16.7 |        22.346 |                200.2 |                        658.6 |                 4.9 |
+| Linux x64           |     4 倍 |        6,464 |          224.5 |             49.9 |        21.278 |                193.0 |                        632.1 |                 4.4 |
+| macOS Apple Silicon |     1 倍 |        6,272 |          121.7 |            100.0 |        22.643 |                208.2 |                        652.6 |                 4.2 |
+| macOS Apple Silicon |     4 倍 |        6,656 |          249.6 |            100.0 |        23.630 |                164.6 |                        589.0 |                 4.2 |
+| macOS Intel         |     1 倍 |        8,512 |          144.7 |            100.0 |        50.512 |                159.9 |                        636.6 |                 4.2 |
+| macOS Intel         |     4 倍 |        8,064 |          708.7 |            116.7 |        35.138 |                159.9 |                        580.5 |                 4.2 |
+
+同一软件实现的 Windows 本机原生索引用例另外写入 1,000,000 条合成记录，封存 8 卷、位置索引共 12,000,056 字节。用例核对第 1,000,000 条的载荷和原字节区间、反向页范围，以及浏览归档后的播放游标。读取末条与反向页分别耗时 2.647 和 74.733 ms。日志在 `.cache/replay-native-index-final-20261209-130634/`，`run.log` SHA-256 为 `8a284251052cdbc769e31c740da3560efaa2b06bdc3f0de25cd8f9575421549c`。
 
 Windows x64 候选 `111e987d` 的界面资源在 Chromium 156.0.8078.4 配对实际 Host。按上述预生成流程构造 8 卷共 1,000,000 条 0.5 记录，耗时 330.8 秒，整轮 543.8 秒。独立 Node 读者核对归档的 11,000,000 个 RX 字节及并行封存的 6,592 条、72,512 个 RX 字节。持续滚动期间，独立 Raw 找到第 250,000 条及原始区间 `[2749989,2749999)`，同步水位由 71 进到 138。浏览器搜索阶段录制已写水位从 1,113 增至 6,539，最终已写、落盘及验证水位均为 6,592。
 
