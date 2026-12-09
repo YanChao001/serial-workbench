@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.builtin.udp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "UDP Datagram Transport",
   "description": "Open a UDP device session using unicast, IPv4 broadcast, or multicast.",
   "license": "Apache-2.0",

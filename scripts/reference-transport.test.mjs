@@ -9,6 +9,7 @@ import { buildSync } from "esbuild";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import descriptor from "../crates/host/resources/node-packages/tcp.json" with { type: "json" };
 import reference from "../packages/plugin-sdk/examples/reference-transport/manifest.json" with { type: "json" };
+import { nodeSocketHost } from "../packages/plugin-sdk/examples/network-scope.ts";
 import {
   builtinTcpPackageId,
   builtinTcpProviderId,
@@ -131,59 +132,68 @@ test(
   },
 );
 
-test(
-  "TCP device client and listener exchange binary bytes over IPv6",
-  { timeout: 5000 },
-  async (t) => {
-    const address = "::1";
-    const reserved = await reserve(0, address);
-    await reserved.close();
-    let open;
-    const stop = register({
-      transports: {
-        register(_id, handler) {
-          open = handler;
+const scopedHost = process.env.SWB_TEST_LINK_LOCAL_IPV6;
+for (const [network, address] of [
+  ["loopback", "::1"],
+  ...(scopedHost ? [["link-local", scopedHost]] : []),
+]) {
+  test(
+    `TCP device client and listener exchange binary bytes over IPv6 ${network}`,
+    { timeout: 5000 },
+    async (t) => {
+      const probeAddress = nodeSocketHost(address);
+      const reserved = await reserve(0, probeAddress);
+      await reserved.close();
+      let open;
+      const stop = register({
+        transports: {
+          register(_id, handler) {
+            open = handler;
+          },
         },
-      },
-    });
-    t.after(stop);
-    const endpoint = { host: address, port: reserved.port };
-    const server = await open({
-      params: { role: "server", ...endpoint },
-      signal,
-    });
-    const client = await open({
-      params: { role: "client", ...endpoint },
-      signal,
-    });
-    const data = Buffer.from([0, 255, 13, 10, 128]);
-    for (const [from, to] of [
-      [client, server],
-      [server, client],
-    ]) {
-      assert.equal(
-        await from.write({ bytes: data, waitMs: 500, signal }),
-        data.length,
-      );
-      const result = [];
-      while (result.length < data.length) {
-        const chunk = await to.read({
-          maxBytes: data.length - result.length,
-          waitMs: 500,
-          signal,
-        });
-        assert.ok(chunk?.length, "Expected IPv6 receive bytes");
-        result.push(...chunk);
+      });
+      t.after(stop);
+      const endpoint = { host: address, port: reserved.port };
+      const server = await open({
+        params: { role: "server", ...endpoint },
+        signal,
+      });
+      const client = await open({
+        params: { role: "client", ...endpoint },
+        signal,
+      });
+      const data = Buffer.from([0, 255, 13, 10, 128]);
+      for (const [from, to] of [
+        [client, server],
+        [server, client],
+      ]) {
+        assert.equal(
+          await from.write({ bytes: data, waitMs: 500, signal }),
+          data.length,
+        );
+        const result = [];
+        while (result.length < data.length) {
+          const chunk = await to.read({
+            maxBytes: data.length - result.length,
+            waitMs: 500,
+            signal,
+          });
+          assert.ok(chunk?.length, "Expected IPv6 receive bytes");
+          result.push(...chunk);
+        }
+        assert.deepEqual(Buffer.from(result), data);
       }
-      assert.deepEqual(Buffer.from(result), data);
-    }
-    await client.close();
-    assert.equal(await server.read({ maxBytes: 1, waitMs: 500, signal }), null);
-    await server.close();
-    const rebound = await reserve(endpoint.port, address);
-    await rebound.close();
-  },
-);
+      await client.close();
+      assert.equal(
+        await server.read({ maxBytes: 1, waitMs: 500, signal }),
+        null,
+      );
+      await server.close();
+      const rebound = await reserve(endpoint.port, probeAddress);
+      await rebound.close();
+    },
+  );
+}
 
 test("the bundled TCP transport matches its signed archive and the reference contract", () => {
   const root = new URL("../", import.meta.url);

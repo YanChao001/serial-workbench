@@ -9,6 +9,7 @@ import { buildSync } from "esbuild";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import descriptor from "../crates/host/resources/node-packages/udp.json" with { type: "json" };
 import { register } from "../packages/plugin-sdk/examples/reference-udp/builtin.ts";
+import { nodeSocketHost } from "../packages/plugin-sdk/examples/network-scope.ts";
 
 const signal = new AbortController().signal;
 const waitMs = 1_000;
@@ -92,20 +93,23 @@ test("the bundled UDP archive matches the signed descriptor and SDK source", () 
   );
 });
 
-for (const [family, type, host] of [
-  ["ipv4", "udp4", "127.0.0.1"],
-  ["ipv6", "udp6", "::1"],
+const scopedHost = process.env.SWB_TEST_LINK_LOCAL_IPV6;
+for (const [family, type, host, label] of [
+  ["ipv4", "udp4", "127.0.0.1", "IPv4 loopback"],
+  ["ipv6", "udp6", "::1", "IPv6 loopback"],
+  ...(scopedHost ? [["ipv6", "udp6", scopedHost, "IPv6 link-local"]] : []),
 ]) {
   test(
-    `${family} UDP unicast carries whole datagrams and filters other peers`,
+    `${label} UDP unicast carries whole datagrams and filters other peers`,
     { timeout: 5_000 },
     async (t) => {
       const peer = createSocket(type);
       const other = createSocket(type);
       t.after(() => close(peer));
       t.after(() => close(other));
-      const port = await bind(peer, 0, host);
-      await bind(other, 0, host);
+      const probeAddress = nodeSocketHost(host);
+      const port = await bind(peer, 0, probeAddress);
+      await bind(other, 0, probeAddress);
       const { open } = harness(t);
       const transport = await open({
         family,
@@ -124,16 +128,16 @@ for (const [family, type, host] of [
       );
       const [bytes, source] = await observed;
       assert.deepEqual(bytes, outgoing);
-      assert.equal(source.address, host);
+      assert.equal(source.address.split("%", 1)[0], host.split("%", 1)[0]);
 
-      await send(other, Uint8Array.of(0xee), source.port, host);
+      await send(other, Uint8Array.of(0xee), source.port, probeAddress);
       const incoming = Buffer.alloc(20_001, 0xab);
-      await send(peer, incoming, source.port, host);
+      await send(peer, incoming, source.port, probeAddress);
       assert.deepEqual(await read(transport), {
         bytes: incoming,
         messageType: "datagram",
       });
-      await send(peer, Buffer.alloc(0), source.port, host);
+      await send(peer, Buffer.alloc(0), source.port, probeAddress);
       assert.deepEqual(await read(transport), {
         bytes: Buffer.alloc(0),
         messageType: "datagram",
@@ -147,7 +151,7 @@ for (const [family, type, host] of [
       await Promise.all([transport.close(), transport.close()]);
       assert.equal(await read(transport), null);
       const rebound = createSocket(type);
-      await bind(rebound, source.port, host);
+      await bind(rebound, source.port, probeAddress);
       await close(rebound);
     },
   );
@@ -250,7 +254,7 @@ test(
   },
   async (t) => {
     const group = "ff02::114";
-    const iface = "::%" + ipv6MulticastIndex;
+    const iface = nodeSocketHost("::%" + ipv6MulticastIndex);
     const peer = createSocket({ type: "udp6", ipv6Only: true });
     t.after(() => close(peer));
     const port = await bind(peer, 0, "::");
@@ -277,7 +281,7 @@ test(
     );
     assert.deepEqual((await pending)[0], bytes);
     const reply = Buffer.from([0x61, 0, 0xff]);
-    await send(peer, reply, localPort, group + "%" + ipv6MulticastIndex);
+    await send(peer, reply, localPort, group + iface.slice(2));
     assert.deepEqual(await read(transport), {
       bytes: reply,
       messageType: "datagram",

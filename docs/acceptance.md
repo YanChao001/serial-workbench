@@ -202,7 +202,7 @@ CLI 授权或撤权后按操作 ID 读到 `authorization_changed` 终态，再�
 
 同源 Windows 应用程序用 `--loopback-roles` 复验 IPv4 和 IPv6 的四种家族与角色组合。四个场景及两个进程的退出均通过，收据在 `.cache/ipv6-link-local/windows-loopback-roles/receipt.json`。
 
-`lan-addresses` 专项在隔离 runner 上分别运行 `--loopback-roles` 和 `--link-local`。后者省略地址时选用该 runner 已分配的链路本地地址及数字接口索引。Host 和 CLI 核对数字索引，独立 Node 探测在 Unix 上根据接口索引找到系统接口名，再确认监听停止后的连接拒绝。两种模式的实际结果分别保存为 `receipt.json`。 [Node 接口信息](https://nodejs.org/download/release/v26.13.0/docs/api/os.html#osnetworkinterfaces)
+`lan-addresses` 专项在隔离 runner 上分别运行 `--loopback-roles` 和 `--link-local`。后者省略地址时先探测实际可达的本机链路本地地址及数字接口索引。Host 和 CLI 使用数字索引。独立 Node 探测在 Unix 上把数字索引解析为系统接口名，用实际套接字核对监听停止后的连接拒绝。两种模式分别保存 `receipt.json`。同一地址用于复验签名 TCP 双角色、RFC 2217 协商和 UDP 单播。 [Node 接口信息](https://nodejs.org/download/release/v26.13.0/docs/api/os.html#osnetworkinterfaces)
 
 签名 TCP 和 RFC 2217 专项可用 `SWB_TEST_LINK_LOCAL_IPV6=fe80::…%<数字接口索引>` 指定独立对端的本机 IPv6 地址。按[签名运行时与 SDK](#签名运行时与-sdk)准备固定 Node 和参考包夹具，再运行以下用例。
 
@@ -1472,7 +1472,7 @@ pnpm test:ui e2e/browser/plugin-transport.spec.ts --workers=1
 
 TCP 参考包兼容原有的端口参数。添加 `role` 选择 `client` 或 `server`，可用 `host` 指定目标地址或要侦听的本机 IP。默认 `127.0.0.1`。侦听用例先核对未授权的请求未占用端口、无对端写入的回执无接纳或未知区间，再由独立对端核对双向二进制字节、Raw 会话代次、重开和停用。运行 `node --test scripts/reference-transport.test.mjs` 复验端口占用、取消打开和读取、不会接纳第二位对端以及先交付半关闭前已收到的字节。
 
-首方 `swb.builtin.tcp` 0.1.0 与参考包共用 TCP 实现，归档摘要进入 Host 组件清单。隔离启动核对首次自动登记与同一 profile 重启。通过设备目录打开两种角色后，以独立 TCP 对端核对零字节、FF 和其他二进制字节及关闭。工作台 TCP 表单另以无头 Chromium 核对中英、明暗、宽窄、键盘、无效配置不提交、Host 拒绝保留草稿及唯一错误提示。
+首方 `swb.builtin.tcp` 0.1.1 与参考包共用 TCP 实现，归档摘要进入 Host 组件清单。隔离启动核对首次自动登记与同一 profile 重启。通过设备目录打开两种角色后，以独立 TCP 对端核对零字节、FF 和其他二进制字节及关闭。工作台 TCP 表单另以无头 Chromium 核对中英、明暗、宽窄、键盘、无效配置不提交、Host 拒绝保留草稿及唯一错误提示。
 
 ```sh
 cargo test --locked -p serial-workbench-host --lib native_node_bundled_ -- --ignored --test-threads=1 --nocapture
@@ -1485,7 +1485,7 @@ node --test scripts/reference-transport.test.mjs scripts/components-build.test.m
 
 SDK、签名 Host 与工作台命令见[共用传输检查](#签名插件传输)。
 
-首方 `swb.builtin.udp` 0.1.0 随 Host 登记。从工作台选择「UDP 数据报」，在连接表单选择地址族、模式、目标地址与端口。单播的本机地址和端口可留空，由系统绑定。IPv4 广播使用明确输入的限域广播地址，或选择本机接口 IP 后输入该网段的定向广播地址。组播用通配地址在目标端口入组，可填写独立本机端口。IPv4 组播接口填写本机 IPv4 地址，IPv6 填写数字接口索引。链路本地 IPv6 单播地址附 `%索引`。
+首方 `swb.builtin.udp` 0.1.1 随 Host 登记。从工作台选择「UDP 数据报」，在连接表单选择地址族、模式、目标地址与端口。单播的本机地址和端口可留空，由系统绑定。IPv4 广播使用明确输入的限域广播地址，或选择本机接口 IP 后输入该网段的定向广播地址。组播用通配地址在目标端口入组，可填写独立本机端口。IPv4 组播接口填写本机 IPv4 地址，IPv6 填写数字接口索引。链路本地 IPv6 单播地址附 `%索引`。
 
 ```sh
 node --test scripts/udp-transport.test.mjs scripts/components-build.test.mjs
@@ -1644,7 +1644,7 @@ cargo run --locked -p serial-workbench-host --example sign_reference_rfc2217 -- 
 
 用独立本机对端验证七项串口设置、确认值不同、拒绝选项、取消、超时、Telnet 分段、控制通知隔离和流控暂停。签名 Host 场景请求 115200 波特率并由对端应答 9600，核对打开失败及实际断连。重新协商成功后核对线路上的八个 Telnet 字节和 Host Raw 中的七个原始字节，末尾验收撤权、重开和停用。
 
-首方 `swb.builtin.rfc2217` 0.1.1 随 Host 登记。工作台从设备下拉选择「RFC 2217 远程串口」，输入远端地址、端口与波特率。展开线路设置以修改串口格式、流控和控制线。在实际宽窄窗口核对输入高度、字段对齐、短窗滚动、错误全文和焦点。选用硬件流控时，RTS 由对端流控接管，表单保留切换前的手动选项。Host 使用同次已确认的波特率、数据位、校验位、停止位和流控构建会话，调用方设置的本地等待和退避时间继续生效。签名场景故意提交不同的会话线路参数，通过 `session.get` 核对实际协商值。主按钮显示协商等待，失败保留草稿供重试。
+首方 `swb.builtin.rfc2217` 0.1.2 随 Host 登记。工作台从设备下拉选择「RFC 2217 远程串口」，输入远端地址、端口与波特率。展开线路设置以修改串口格式、流控和控制线。在实际宽窄窗口核对输入高度、字段对齐、短窗滚动、错误全文和焦点。选用硬件流控时，RTS 由对端流控接管，表单保留切换前的手动选项。Host 使用同次已确认的波特率、数据位、校验位、停止位和流控构建会话，调用方设置的本地等待和退避时间继续生效。签名场景故意提交不同的会话线路参数，通过 `session.get` 核对实际协商值。主按钮显示协商等待，失败保留草稿供重试。
 
 ```sh
 cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_registers_on_first_start_and_restart -- --ignored --nocapture

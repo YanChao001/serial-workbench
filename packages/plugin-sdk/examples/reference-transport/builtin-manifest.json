@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.builtin.tcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "TCP Transport",
   "description": "Connect to a TCP peer or listen for one peer per session.",
   "license": "Apache-2.0",

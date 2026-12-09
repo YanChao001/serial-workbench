@@ -70,7 +70,7 @@ jobs:
     name: 运行时预检（${{ matrix.target }}）
     needs: plan
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage') && 50 || 25 }}
+    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage') && 50 || inputs.suite == 'lan-addresses' && 45 || 25 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -100,12 +100,12 @@ jobs:
           key: native-${{ matrix.target }}
           cache-on-failure: true
       - name: 准备 macOS 验签工具
-        if: runner.os == 'macOS' && inputs.suite != 'lan-write' && inputs.suite != 'lan-addresses'
+        if: runner.os == 'macOS' && inputs.suite != 'lan-write'
         run: |
           if ! command -v gpgv >/dev/null 2>&1; then brew install gnupg; fi
           gpgv --version
       - name: 验签并准备固定原生运行时
-        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'windows-com0com' && inputs.suite != 'lan-write' && inputs.suite != 'lan-addresses' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
+        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'windows-com0com' && inputs.suite != 'lan-write' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
         run: node scripts/ci-prepare-node-runtime.mjs
       - name: 编译未签名的 NSIS 并在隔离 runner 验证暂存夹具
         if: inputs.suite == 'windows-nsis-stage' || inputs.suite == 'windows-nsis-switch'
@@ -342,6 +342,33 @@ jobs:
             test -s "$evidence/receipt.json" || failed=1
           done
           exit "$failed"
+      - name: 验证签名 TCP、RFC 2217 和 UDP 的数字接口索引
+        if: inputs.suite == 'lan-addresses'
+        shell: bash
+        run: |
+          scope="$(node -p 'require("./artifacts/runtime-preflight/lan-link-local/receipt.json").cases[0].address.match(/^\[([^\]]+)\]:\d+$/)[1]')"
+          if [[ -z "$scope" ]]; then exit 1; fi
+          export SWB_TEST_LINK_LOCAL_IPV6="$scope"
+          logs=artifacts/runtime-preflight
+          node --test scripts/reference-transport.test.mjs scripts/rfc2217.test.mjs scripts/udp-transport.test.mjs \
+            2>&1 | tee "$logs/lan-ipv6-node.log"
+          cargo test --locked -p serial-workbench-host --lib \
+            dispatch::tests::native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes \
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-tcp.log"
+          cargo test --locked -p serial-workbench-host --test client_parity \
+            node_transport::native_node_dynamic_transport_bundled_rfc2217_requires_confirmed_serial_settings \
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-rfc2217.log"
+          cargo test --locked -p serial-workbench-host --test client_parity \
+            node_transport::native_node_dynamic_transport_opens_bundled_udp_and_preserves_datagrams \
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-udp.log"
+          cargo test --locked -p serial-workbench-host --lib \
+            node_packages::product::tests::known_predecessor_upgrades_and_preserves_the_profile_decision \
+            -- --exact --test-threads=1 2>&1 | tee "$logs/lan-ipv6-upgrade.log"
+          for check in tcp rfc2217 udp upgrade; do
+            grep -F 'test result: ok. 1 passed; 0 failed' "$logs/lan-ipv6-$check.log"
+          done
+          grep -F 'rfc2217_verified scoped_ipv6=true' "$logs/lan-ipv6-rfc2217.log"
+          grep -F 'bundled_udp family=ipv6 scoped=true' "$logs/lan-ipv6-udp.log"
       - name: 定向验证 macOS 进程签名
         if: inputs.suite == 'macos-signature'
         shell: bash
@@ -390,6 +417,7 @@ jobs:
             artifacts/runtime-preflight/ser2net*.log
             artifacts/runtime-preflight/remote-serial-*.log
             artifacts/runtime-preflight/lan-write-*.log
+            artifacts/runtime-preflight/lan-ipv6-*.log
             artifacts/runtime-preflight/lan-*/commands.json
             artifacts/runtime-preflight/lan-*/*-host.log
             artifacts/runtime-preflight/**/failure.json

@@ -3,9 +3,9 @@ import { networkInterfaces } from "node:os";
 
 export function nodeSocketHost(host: string): string {
   if (process.platform === "win32") return host;
-  const zone = /^(.*)%([1-9]\d*)$/u.exec(host);
-  if (!zone || !isIPv6(zone[1])) return host;
-  const scopeId = Number(zone[2]);
+  const [, address, index] = /^(.*)%([1-9]\d*)$/u.exec(host) ?? [];
+  if (!address || !isIPv6(address)) return host;
+  const scopeId = Number(index);
 
   // On Unix libuv resolves a zone as an interface name.
   const entry = Object.entries(networkInterfaces()).find(([, addresses]) =>
@@ -14,5 +14,5 @@ export function nodeSocketHost(host: string): string {
     ),
   );
   if (!entry) throw new Error("IPv6 interface index is unavailable");
-  return zone[1] + "%" + entry[0];
+  return address + "%" + entry[0];
 }

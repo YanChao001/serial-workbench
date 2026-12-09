@@ -6,6 +6,7 @@ import type {
   TransportMessageConnection,
   TransportWriteOptions,
 } from "@serial-workbench/plugin-sdk/node";
+import { nodeSocketHost } from "../network-scope.ts";
 import { builtinUdpProviderId, udpEndpoint } from "./endpoint.ts";
 
 type Endpoint = Exclude<ReturnType<typeof udpEndpoint>, { error: string }>;
@@ -43,6 +44,15 @@ async function openUdp(
       "Expected an IPv4 broadcast address for the selected interface",
     );
 
+  const bindAddress = nodeSocketHost(localAddress);
+  const multicastInterface =
+    endpoint.mode === "multicast"
+      ? nodeSocketHost(endpoint.multicastInterface)
+      : undefined;
+  const destination =
+    family === "ipv6" && multicastInterface !== undefined
+      ? host + multicastInterface.slice(2)
+      : nodeSocketHost(host);
   const socket =
     family === "ipv6"
       ? createSocket({ type: "udp6", ipv6Only: true })
@@ -93,16 +103,16 @@ async function openUdp(
   });
 
   try {
-    socket.bind(localPort, localAddress);
+    socket.bind(localPort, bindAddress);
     await once(socket, "listening", { signal });
     signal.throwIfAborted();
     if (mode === "unicast") {
-      socket.connect(port, host);
+      socket.connect(port, destination);
       await once(socket, "connect", { signal });
       signal.throwIfAborted();
-    } else if (endpoint.mode === "multicast") {
-      socket.addMembership(host, endpoint.multicastInterface);
-      socket.setMulticastInterface(endpoint.multicastInterface);
+    } else if (multicastInterface !== undefined) {
+      socket.addMembership(host, multicastInterface);
+      socket.setMulticastInterface(multicastInterface);
       socket.setMulticastLoopback(true);
     } else {
       socket.setBroadcast(true);
@@ -116,8 +126,6 @@ async function openUdp(
   async function write({ bytes, waitMs, signal }: TransportWriteOptions) {
     signal.throwIfAborted();
     if (closing || bytes.byteLength > maxPayload) return 0;
-    const destination =
-      endpoint.mode === "multicast" ? endpoint.sendHost : host;
     try {
       return await new Promise<number>((resolve, reject) => {
         function complete(error: Error | null, count?: number) {

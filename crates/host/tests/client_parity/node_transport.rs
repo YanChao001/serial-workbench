@@ -10,7 +10,7 @@ use serial_workbench_host::{
 use sha2::{Digest as _, Sha256};
 use std::{
     collections::BTreeMap,
-    net::{Ipv4Addr, SocketAddr},
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     path::Path,
     sync::atomic::AtomicBool,
 };
@@ -1540,9 +1540,24 @@ async fn check_bundled_udp(
 ) {
     use tokio::net::UdpSocket;
 
+    let scoped = support::scoped_ipv6_test_endpoint();
+    let endpoints = [
+        (
+            "ipv4",
+            SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+            "127.0.0.1",
+        ),
+        ("ipv6", SocketAddr::from((Ipv6Addr::LOCALHOST, 0)), "::1"),
+    ]
+    .into_iter()
+    .chain(
+        scoped
+            .as_ref()
+            .map(|(bind, address)| ("ipv6", *bind, address.as_str())),
+    );
     let mut prior_epoch = None;
-    for (family, address) in [("ipv4", "127.0.0.1"), ("ipv6", "::1")] {
-        let peer = bind_udp_test_peer((address, 0)).await;
+    for (family, bind, address) in endpoints {
+        let peer = bind_udp_test_peer(bind).await;
         let port = peer.local_addr().unwrap().port();
         let params = json!({
             "configuration": SerialConfiguration::default(),
@@ -1600,12 +1615,14 @@ async fn check_bundled_udp(
             }))
         ));
         let mut packet = [0; 16];
-        let (length, sender) = timeout(WAIT, peer.recv_from(&mut packet))
+        let (length, source) = timeout(WAIT, peer.recv_from(&mut packet))
             .await
             .unwrap()
             .unwrap();
         assert_eq!(&packet[..length], &sample);
-        assert_eq!(sender.ip().to_string(), address);
+        assert_eq!(source.ip(), bind.ip());
+        let mut sender = bind;
+        sender.set_port(source.port());
 
         let payload = vec![0x81; 20_001];
         assert_eq!(peer.send_to(&[], sender).await.unwrap(), 0);
@@ -1665,8 +1682,9 @@ async fn check_bundled_udp(
         let reclaimed = UdpSocket::bind(sender).await.unwrap();
         drop(reclaimed);
         eprintln!(
-            "bundled_udp family={family} sent_bytes={length} datagram_bytes={} empty_events=1 raw_fragments=2 port_rebound=true",
-            payload.len()
+            "bundled_udp family={family} scoped={} sent_bytes={length} datagram_bytes={} empty_events=1 raw_fragments=2 port_rebound=true",
+            address.contains('%'),
+            payload.len(),
         );
     }
 }
