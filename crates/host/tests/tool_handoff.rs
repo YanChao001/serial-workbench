@@ -277,13 +277,17 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
             .unwrap()
     }
     async fn allow_write(control: &HostClient, data: &HostClient, host: &Target, target: &Target) {
+        let mut permissions = vec!["metadata.read", "device.modify"];
+        if target.kind.as_str() == "session" {
+            permissions.push("content.read");
+        }
         let grant = invoke(
             control,
             "auth.authorize",
             host,
             json!({
                 "clientId": data.attachment().client_id,
-                "permissions": ["metadata.read", "device.modify"],
+                "permissions": permissions,
                 "targets": [target],
             }),
         )

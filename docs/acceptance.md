@@ -2770,6 +2770,8 @@ Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的�
 
 Linux 候选 `e17c3b0a` 通过 Ubuntu `host-ipc` 专项。真实进程断言确认回收已另建会话的后代后才报告终态、控制管道关闭后停止运行中的工具、拒绝未封存映像，以及独立转发 stdout 和 stderr。签名配方发现和真实 IPC 拒绝两项各执行一次并通过。独立串口专项首次在工具启动前退出，测试改用正式 Host 初始化程序创建配置及身份钉扎，并保留启动诊断。 [Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48242395354/artifacts/16255321999) · [串口专项首次结果](https://github.com/YanChao001/serial-workbench/actions/runs/48242400971)
 
+候选 `e07c29e6` 的签名测试工具已完成写入校验，原生串口在交还阶段收到 `DISCOVERY_STALE`。交接改为使用同次扫描的原生目录。候选 `bd9f7302` 通过 Windows 目录回归和 5 项交接单元测试，以及 Linux 4 项进程监护、配方发现和真实 IPC 拒绝。Linux 原生串口已成功交还。测试客户端缺少新会话的内容读权限，未能检查发送回执中的字节。夹具随后只对新会话补授 `content.read`。 [目录失败收据](https://github.com/YanChao001/serial-workbench/actions/runs/48245195751/artifacts/16256546443) · [Linux Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48246088593/artifacts/16255734902) · [交还后回执检查](https://github.com/YanChao001/serial-workbench/actions/runs/48246095094/artifacts/16256213336)
+
 ### 五种烧录工具的离线市场整理（AUTO-18／XFER-07）
 
 Windows x64 在宿主检出 `405e7855` 和市场快照 `4b5f2e29` 上，用实际参考归档验证 esptool 0.2.0、AVRDUDE 0.1.0、BOSSA 0.1.0、dfu-util 0.2.0 和 OpenOCD 0.3.0。按[市场候选整理](./development.md#整理市场发布候选)使用一次性目录签名。匹配协议和运行时的五个版本均可检索，其他运行时的版本被筛除。先后整理序号 1 和 2，逐字节核对签名目录和全部归档，确认低序号、同序号换内容及包签名来源不匹配均被拒绝，失败时无候选残留。
