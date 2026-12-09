@@ -129,7 +129,6 @@ async fn assert_tx_remains_usable(client: &HostClient, session: &Target) {
 #[tokio::test]
 #[ignore = "requires an isolated Linux runner with native tty0tty endpoints"]
 async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
-    use serial_workbench_host::device::serial::SerialProvider;
     use std::{
         fs::{self, File},
         io::Read,
@@ -223,13 +222,6 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     .unwrap();
 
     let host_id = control.attachment().host_id.clone();
-    let peer = SerialProvider::new(host_id.clone());
-    let devices = peer.enumerate().unwrap();
-    let descriptor = devices
-        .iter()
-        .find(|device| device.system_name == PORT)
-        .unwrap();
-    assert_eq!(descriptor.driver.as_deref(), Some("tty0tty"));
     let mut peer_file = tty0tty_peer::open("/dev/tnt1", libc::O_NONBLOCK).unwrap();
     let host_target = Target {
         host_id: host_id.clone(),
@@ -238,6 +230,36 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         session_id: None,
         session_epoch: None,
     };
+    let descriptor = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let reply = control
+                .request(RpcRequest::Query(query(
+                    &control,
+                    "device.list",
+                    &host_target,
+                    json!({}),
+                )))
+                .await
+                .unwrap();
+            let RpcReply::Success { result, .. } = reply else {
+                panic!("independent Host device discovery failed: {reply:?}");
+            };
+            let RpcResult::Query(QueryResult::Devices(list)) = *result else {
+                panic!("unexpected device list reply: {result:?}");
+            };
+            if let Some(found) = list
+                .devices
+                .into_iter()
+                .find(|device| device.system_name == PORT)
+            {
+                break found;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("native tty0tty did not enter the Host directory");
+    assert_eq!(descriptor.driver.as_deref(), Some("tty0tty"));
     let device = Target {
         kind: ResourceKind::try_from("device").unwrap(),
         id: descriptor.device_id.clone(),
