@@ -288,7 +288,7 @@ jobs:
           grep -F 'official_avrdude_version=8.2 corrupt_readback_rejected=true host_bytes=3 port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
           grep -F 'official_avrdude_version=8.2 cancelled_mid_write=true committed_bytes=128 host_bytes=3 port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
           grep -F 'official_esptool_version=5.7.0 hex_rejected=true native_sync=true cancelled=true host_bytes=3 port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
-          grep -F 'official_esptool_version=5.7.0 qemu_written_bytes=4099 erase_range_verified=true outside_range_intact=true port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
+          grep -F 'official_esptool_version=5.7.0 qemu_rom_written_bytes=4099 erase_range_verified=true outside_range_intact=true port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
       - name: 编译 Windows com0com 原生串口测试
         if: inputs.suite == 'windows-com0com'
         run: cargo test --locked -p serial-workbench-host --test com0com_native --no-run
@@ -495,6 +495,7 @@ jobs:
             artifacts/runtime-preflight/tool-handoff-*.log
             artifacts/runtime-preflight/avrdude-signing.json
             artifacts/runtime-preflight/esptool-signing.json
+            artifacts/runtime-preflight/esptool-rom-signing.json
             artifacts/runtime-preflight/virtual-pair*.log
             artifacts/runtime-preflight/tty0tty-*.log
             artifacts/runtime-preflight/com0com-native.log

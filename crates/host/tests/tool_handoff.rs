@@ -255,7 +255,7 @@ async fn official_linux_esptool_rejects_hex_and_cancels_after_native_serial_sync
 #[cfg(target_os = "linux")]
 #[tokio::test]
 #[ignore = "requires the signed official Linux esptool, Espressif QEMU, and isolated tty0tty endpoints"]
-async fn official_linux_esptool_writes_qemu_and_verifies_flash_and_neighbors() {
+async fn official_linux_esptool_writes_qemu_rom_and_verifies_flash_and_neighbors() {
     let image: Vec<u8> = (0..ESP_FLASH_SECTOR + 3)
         .map(|index| (index % 251) as u8)
         .collect();
@@ -266,10 +266,15 @@ async fn official_linux_esptool_writes_qemu_and_verifies_flash_and_neighbors() {
 async fn check_official_linux_esptool(image: &[u8], scenario: NativeSerialScenario) {
     let profile = Profile::isolated("linux-signed-tool-esptool-");
     let seed_host = HostServer::prepare(profile.path()).await.unwrap();
+    let archive = if scenario == NativeSerialScenario::EsptoolWrite {
+        "ESPTOOL_ROM"
+    } else {
+        "ESPTOOL"
+    };
     let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(
         &seed_host.store(),
         profile.path(),
-        "ESPTOOL",
+        archive,
     );
     drop(seed_host);
     check_native_linux_recipe(&profile, fixture, image, scenario).await;
@@ -763,7 +768,7 @@ async fn check_native_linux_recipe(
             "official_esptool_version=5.7.0 hex_rejected=true native_sync=true cancelled=true host_bytes=3 port_returned=true"
         ),
         NativeSerialScenario::EsptoolWrite => eprintln!(
-            "official_esptool_version=5.7.0 qemu_written_bytes={} erase_range_verified=true outside_range_intact=true port_returned=true",
+            "official_esptool_version=5.7.0 qemu_rom_written_bytes={} erase_range_verified=true outside_range_intact=true port_returned=true",
             image.len()
         ),
         NativeSerialScenario::Raw => eprintln!(

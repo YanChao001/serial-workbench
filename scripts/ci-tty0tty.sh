@@ -68,6 +68,8 @@ if [[ $mode == host ]]; then
   esptool_sha=f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b
   export SWB_SIGNED_ESPTOOL_ARCHIVE="$esptool_root/esptool.zip"
   export SWB_SIGNED_ESPTOOL_RECEIPT="$PWD/$receipt_dir/esptool-signing.json"
+  export SWB_SIGNED_ESPTOOL_ROM_ARCHIVE="$esptool_root/esptool-rom.zip"
+  export SWB_SIGNED_ESPTOOL_ROM_RECEIPT="$PWD/$receipt_dir/esptool-rom-signing.json"
   (
     curl --fail --location --silent --show-error --retry 2 --max-time 90 \
       "https://github.com/espressif/esptool/releases/download/v5.7.0/$esptool_asset" \
@@ -84,6 +86,9 @@ if [[ $mode == host ]]; then
     cargo run --locked --quiet -p serial-workbench-host --example sign_reference_esptool -- \
       "$esptool_root/main.mjs" "$esptool_root/test-seed" "$SWB_SIGNED_ESPTOOL_ARCHIVE" acceptance-esptool test-key \
       > "$SWB_SIGNED_ESPTOOL_RECEIPT"
+    SWB_ESPTOOL_QEMU_ROM=1 cargo run --locked --quiet -p serial-workbench-host --example sign_reference_esptool -- \
+      "$esptool_root/main.mjs" "$esptool_root/test-seed" "$SWB_SIGNED_ESPTOOL_ROM_ARCHIVE" acceptance-esptool-rom test-key \
+      > "$SWB_SIGNED_ESPTOOL_ROM_RECEIPT"
   )
   qemu_tag=esp-develop-9.2.2-20260417
   qemu_asset=qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-linux-gnu.tar.xz

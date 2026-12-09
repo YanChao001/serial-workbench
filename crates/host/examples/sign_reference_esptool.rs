@@ -84,6 +84,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             NodePackageTarget::LinuxX64 => linux.is_some(),
             _ => false,
         });
+    if std::env::var_os("SWB_ESPTOOL_QEMU_ROM").as_deref() == Some(OsStr::new("1")) {
+        if windows.is_some() || linux.is_none() {
+            return Err("The QEMU ROM fixture requires only the official Linux inputs".into());
+        }
+        manifest.id = "swb.reference.esptool-rom-test".try_into()?;
+        let recipe = &mut manifest.contributes.tool_recipes[0];
+        recipe.id = "swb.reference.esptool-rom-test.single-image".try_into()?;
+        recipe.write_arguments.insert(
+            0,
+            serial_workbench_core::NodeSerialToolArgument::Literal {
+                value: "--no-stub".into(),
+            },
+        );
+    }
     reference_package::sign(
         "sign_reference_esptool",
         &serde_json::to_vec(&manifest)?,
