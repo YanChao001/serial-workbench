@@ -63,7 +63,7 @@ on:
           - x86_64-apple-darwin
         required: true
       runtime_preflight_suite:
-        description: 运行时预检范围（远程串口、LAN 和 UDP 专项可选全部目标）
+        description: 定向范围（远程串口、LAN、UDP 和百万条回放可选全部目标）
         type: choice
         default: all
         options:
@@ -76,6 +76,7 @@ on:
           - lan-write
           - lan-addresses
           - udp-interfaces
+          - replay-million
           - credential-sequence
           - macos-signature
           - windows-nsis-stage
