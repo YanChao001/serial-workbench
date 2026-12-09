@@ -1,4 +1,4 @@
-use super::{MAX_CONFIGURATION_BYTES, invalid, staging, write_firmware};
+use super::{MAX_CONFIGURATION_BYTES, invalid, recipe_padding, staging, write_firmware};
 use crate::{
     files::FixedFile,
     linux_exec_image::{self, SnapshotFailure},
@@ -75,7 +75,13 @@ impl ToolFiles {
         }
         let mut firmware_file =
             linux_exec_image::create(c"serial-workbench-firmware").map_err(staging)?;
-        let digest = write_firmware(source, &mut firmware_file, length, &check)?;
+        let digest = write_firmware(
+            source,
+            &mut firmware_file,
+            length,
+            recipe_padding(recipe, length),
+            &check,
+        )?;
         linux_exec_image::seal_data(&firmware_file).map_err(staging)?;
         let firmware = file_path(&firmware_file);
         let mut inputs = vec![firmware_file];

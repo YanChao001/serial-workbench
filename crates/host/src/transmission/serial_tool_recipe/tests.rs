@@ -241,6 +241,10 @@ fn official_bossac_probes_and_fails_cleanly_on_an_absent_port() {
     assert_eq!(receipt.byte_length, 4);
     assert_eq!((receipt.erase_start, receipt.erase_end), (0, 524_288));
     assert!(!receipt.process_started && !receipt.write_verified);
+    let staged_image = std::fs::read(&prepared.files.firmware).unwrap();
+    assert_eq!(staged_image.len(), 256);
+    assert_eq!(&staged_image[..4], &[0x01, 0x02, 0x03, 0xff]);
+    assert!(staged_image[4..].iter().all(|byte| *byte == 0xff));
 
     let store = Store::open(profile.path()).unwrap();
     let mut device = due_programming_port();

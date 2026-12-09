@@ -8,6 +8,9 @@ mod esp32_qemu;
 #[path = "support/optiboot_peer.rs"]
 mod optiboot_peer;
 #[cfg(target_os = "linux")]
+#[path = "support/sam_ba_peer.rs"]
+mod sam_ba_peer;
+#[cfg(target_os = "linux")]
 #[path = "support/tool_handoff_package.rs"]
 mod tool_handoff_package;
 #[cfg(target_os = "linux")]
@@ -153,6 +156,7 @@ enum NativeSerialScenario {
     Avrdude(optiboot_peer::Scenario),
     EsptoolCancel,
     EsptoolWrite,
+    Bossac(sam_ba_peer::Scenario),
 }
 
 #[cfg(target_os = "linux")]
@@ -281,6 +285,47 @@ async fn check_official_linux_esptool(image: &[u8], scenario: NativeSerialScenar
 }
 
 #[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires the signed Linux BOSSA and isolated tty0tty endpoints"]
+async fn official_linux_bossac_writes_and_verifies_due() {
+    check_official_linux_bossac(sam_ba_peer::Scenario::Verified).await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires the signed Linux BOSSA and isolated tty0tty endpoints"]
+async fn official_linux_bossac_rejects_corrupt_readback() {
+    check_official_linux_bossac(sam_ba_peer::Scenario::CorruptReadback).await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires the signed Linux BOSSA and isolated tty0tty endpoints"]
+async fn official_linux_bossac_cancels_during_second_page() {
+    check_official_linux_bossac(sam_ba_peer::Scenario::CancelSecondPage).await;
+}
+
+#[cfg(target_os = "linux")]
+async fn check_official_linux_bossac(scenario: sam_ba_peer::Scenario) {
+    let profile = Profile::isolated("linux-signed-tool-bossac-");
+    let seed_host = HostServer::prepare(profile.path()).await.unwrap();
+    let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(
+        &seed_host.store(),
+        profile.path(),
+        "BOSSAC",
+    );
+    drop(seed_host);
+    let image: Vec<u8> = (0..377).map(|index| (index % 251) as u8).collect();
+    check_native_linux_recipe(
+        &profile,
+        fixture,
+        &image,
+        NativeSerialScenario::Bossac(scenario),
+    )
+    .await;
+}
+
+#[cfg(target_os = "linux")]
 async fn check_native_linux_recipe(
     profile: &Profile,
     fixture: tool_handoff_package::SignedHandoffFixture,
@@ -300,7 +345,14 @@ async fn check_native_linux_recipe(
     let log_path = profile.path().join("host.log");
     let host_log = File::create(&log_path).unwrap();
     let mut host = tokio::process::Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"))
-        .env("SWB_FIRMWARE_E2E_TTY0TTY", "1")
+        .env(
+            "SWB_FIRMWARE_E2E_TTY0TTY",
+            if matches!(scenario, NativeSerialScenario::Bossac(_)) {
+                "arduino-due"
+            } else {
+                "1"
+            },
+        )
         .arg("--profile")
         .arg(profile.path())
         .arg("--owned-run-stdio")
@@ -390,6 +442,12 @@ async fn check_native_linux_recipe(
         descriptor.fingerprint.serial_number.as_deref(),
         Some("SWB-LINUX-TTY0TTY-FIXTURE")
     );
+    if matches!(scenario, NativeSerialScenario::Bossac(_)) {
+        assert_eq!(
+            (descriptor.fingerprint.vid, descriptor.fingerprint.pid),
+            (Some(0x2341), Some(0x003d))
+        );
+    }
     let device = Target {
         kind: ResourceKind::try_from("device").unwrap(),
         id: descriptor.device_id.clone(),
@@ -468,6 +526,7 @@ async fn check_native_linux_recipe(
                 (ESP_FLASH_OFFSET, ESP_FLASH_OFFSET + ESP_FLASH_SECTOR * 2)
             }
             NativeSerialScenario::EsptoolCancel => (0, ESP_FLASH_SECTOR),
+            NativeSerialScenario::Bossac(_) => (0, sam_ba_peer::FLASH_BYTES),
             _ => (0, 256),
         };
         recipe.offset = offset as u32;
@@ -499,6 +558,23 @@ async fn check_native_linux_recipe(
     );
     // Startup can reconcile other installed packages. The workbench submits the discovery revision.
     params.expected_install_revision = list.install_revision;
+    if scenario == NativeSerialScenario::Bossac(sam_ba_peer::Scenario::Verified) {
+        assert!(!recipe.accepts_offset);
+        assert_eq!(recipe.sector_size, 524_288);
+        let mut shortened = params.clone();
+        shortened.recipe.as_mut().unwrap().confirmed_erase_end = image.len() as u32;
+        let reply = invoke(
+            &control,
+            "session.toolHandoff",
+            &session,
+            serde_json::to_value(shortened).unwrap(),
+        )
+        .await;
+        let rejected = settle(&control, accepted(reply)).await;
+        assert_eq!(rejected.state, OperationState::Interrupted, "{rejected:?}");
+        assert_eq!(rejected.error.unwrap().code, "INVALID_ARGUMENT");
+        assert!(rejected.started_at.is_none() && rejected.result.is_none());
+    }
     if scenario == NativeSerialScenario::EsptoolCancel {
         assert_eq!(recipe.tool_version, "5.7.0");
         let hex = profile.path().join("hex named as binary.bin");
@@ -542,10 +618,12 @@ async fn check_native_linux_recipe(
     )
     .await;
     let handoff = accepted(handoff);
+    let mut sam_ba = None;
     let (handoff, proof) = if matches!(
         scenario,
         NativeSerialScenario::EsptoolCancel
             | NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage)
+            | NativeSerialScenario::Bossac(sam_ba_peer::Scenario::CancelSecondPage)
     ) {
         let proof = if scenario == NativeSerialScenario::EsptoolCancel {
             let mut sync = [0; 46];
@@ -567,6 +645,16 @@ async fn check_native_linux_recipe(
             );
             assert_eq!(&sync[13..45], &[0x55; 32]);
             assert_eq!(sync[45], 0xc0);
+            None
+        } else if let NativeSerialScenario::Bossac(scenario) = scenario {
+            sam_ba = Some(
+                tokio::time::timeout(
+                    Duration::from_secs(8),
+                    sam_ba_peer::program(&mut peer_file, scenario),
+                )
+                .await
+                .expect("BOSSA did not send the second page"),
+            );
             None
         } else {
             Some(
@@ -603,6 +691,16 @@ async fn check_native_linux_recipe(
             ),
         );
         (operation, Some(proof))
+    } else if let NativeSerialScenario::Bossac(scenario) = scenario {
+        let (operation, proof) = tokio::join!(
+            settle(&control, handoff),
+            tokio::time::timeout(
+                Duration::from_secs(8),
+                sam_ba_peer::program(&mut peer_file, scenario)
+            ),
+        );
+        sam_ba = Some(proof.expect("BOSSA SAM-BA exchange did not finish"));
+        (operation, None)
     } else if scenario == NativeSerialScenario::EsptoolWrite {
         (
             settle_with_timeout(&control, handoff, Duration::from_secs(55)).await,
@@ -613,10 +711,12 @@ async fn check_native_linux_recipe(
     };
     let (expected_state, expected_error) = match scenario {
         NativeSerialScenario::EsptoolCancel
-        | NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage) => {
+        | NativeSerialScenario::Avrdude(Scenario::CancelAtSecondPage)
+        | NativeSerialScenario::Bossac(sam_ba_peer::Scenario::CancelSecondPage) => {
             (OperationState::Cancelled, Some("CANCELLED"))
         }
-        NativeSerialScenario::Avrdude(Scenario::CorruptReadback) => {
+        NativeSerialScenario::Avrdude(Scenario::CorruptReadback)
+        | NativeSerialScenario::Bossac(sam_ba_peer::Scenario::CorruptReadback) => {
             (OperationState::Failed, Some("TOOL_FAILED"))
         }
         _ => (OperationState::Succeeded, None),
@@ -656,6 +756,35 @@ async fn check_native_linux_recipe(
     assert_eq!(recipe.write_verified, verified);
     assert_eq!(recipe.reopen_error_code, None);
     assert_eq!(recipe.byte_length, image.len() as u32);
+    if let Some(proof) = sam_ba {
+        use sha2::{Digest as _, Sha256};
+        assert_eq!(
+            recipe.firmware_sha256.as_str(),
+            format!("{:x}", Sha256::digest(image))
+        );
+        assert_eq!(recipe.tool_version, "1.9.1+g3532de82");
+        assert_eq!((recipe.erase_start, recipe.erase_end), (0, 524_288));
+        assert_eq!(proof.erased, [0, 1]);
+        let written = if let Some(pending) = proof.pending_input {
+            let tail = &image[256..];
+            assert_eq!(&pending[..tail.len()], tail);
+            assert!(pending[tail.len()..].iter().all(|byte| *byte == 0xff));
+            assert_eq!(proof.programmed, [0]);
+            assert!(proof.readback.is_empty());
+            256
+        } else {
+            assert_eq!(proof.programmed, [0, 1]);
+            assert_eq!(proof.readback, [0, 1]);
+            image.len()
+        };
+        assert_eq!(proof.booted, verified);
+        assert_eq!(&proof.flash[..written], &image[..written]);
+        assert!(proof.flash[written..].iter().all(|byte| *byte == 0xff));
+        assert_eq!(
+            unsafe { libc::tcflush(peer_file.as_raw_fd(), libc::TCIFLUSH) },
+            0
+        );
+    }
     if matches!(
         scenario,
         NativeSerialScenario::EsptoolCancel | NativeSerialScenario::EsptoolWrite
@@ -770,6 +899,15 @@ async fn check_native_linux_recipe(
         NativeSerialScenario::EsptoolWrite => eprintln!(
             "official_esptool_version=5.7.0 qemu_rom_written_bytes={} erase_range_verified=true outside_range_intact=true port_returned=true",
             image.len()
+        ),
+        NativeSerialScenario::Bossac(sam_ba_peer::Scenario::Verified) => eprintln!(
+            "official_bossac_version=1.9.1+g3532de82 whole_flash_required=true erased_planes=2 firmware_bytes=377 padded_bytes=512 verified_pages=2 booted=true port_returned=true"
+        ),
+        NativeSerialScenario::Bossac(sam_ba_peer::Scenario::CorruptReadback) => eprintln!(
+            "official_bossac_version=1.9.1+g3532de82 corrupt_readback_rejected=true booted=false port_returned=true"
+        ),
+        NativeSerialScenario::Bossac(sam_ba_peer::Scenario::CancelSecondPage) => eprintln!(
+            "official_bossac_version=1.9.1+g3532de82 cancelled_mid_write=true committed_bytes=256 port_returned=true"
         ),
         NativeSerialScenario::Raw => eprintln!(
             "signed_linux_tool_bytes={} host_bytes=3 port_returned=true",

@@ -44,7 +44,14 @@ pub struct SerialProvider {
     #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
     simulated_open: Option<tool_handoff_sim_provider::SimulatedOpen>,
     #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
-    tty0tty_fixture: bool,
+    tty0tty_fixture: Option<Tty0ttyIdentity>,
+}
+
+#[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
+#[derive(Clone, Copy)]
+enum Tty0ttyIdentity {
+    Loopback,
+    ArduinoDue,
 }
 impl SerialProvider {
     pub fn new(host_id: Id) -> Self {
@@ -56,14 +63,18 @@ impl SerialProvider {
             #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
             simulated_open: None,
             #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
-            tty0tty_fixture: false,
+            tty0tty_fixture: None,
         }
     }
 
     #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
-    pub(crate) fn tty0tty_fixture(host_id: Id) -> Self {
+    pub(crate) fn tty0tty_fixture(host_id: Id, arduino_due: bool) -> Self {
         Self {
-            tty0tty_fixture: true,
+            tty0tty_fixture: Some(if arduino_due {
+                Tty0ttyIdentity::ArduinoDue
+            } else {
+                Tty0ttyIdentity::Loopback
+            }),
             ..Self::new(host_id)
         }
     }
@@ -80,13 +91,17 @@ impl SerialProvider {
         {
             let mut devices = found?;
             #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
-            if self.tty0tty_fixture {
+            if let Some(identity) = self.tty0tty_fixture {
                 devices.retain(|device| {
                     device.system_name == "/dev/tnt0" && device.driver.as_deref() == Some("tty0tty")
                 });
                 for device in &mut devices {
                     device.fingerprint.serial_number = Some("SWB-LINUX-TTY0TTY-FIXTURE".into());
                     device.fingerprint.evidence = IdentityEvidence::SerialNumber;
+                    if matches!(identity, Tty0ttyIdentity::ArduinoDue) {
+                        device.fingerprint.vid = Some(0x2341);
+                        device.fingerprint.pid = Some(0x003d);
+                    }
                 }
             }
             let pairs = self

@@ -147,13 +147,19 @@ async fn host_handler(
         .await;
     }
     #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
-    if std::env::var_os("SWB_FIRMWARE_E2E_TTY0TTY").is_some() {
+    if let Some(fixture) = std::env::var_os("SWB_FIRMWARE_E2E_TTY0TTY") {
         if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
             || std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
         {
             return Err(invalid_args());
         }
-        return Host::with_tty0tty_firmware_fixture(host.store(), host.auth(), snapshot).await;
+        return Host::with_tty0tty_firmware_fixture(
+            host.store(),
+            host.auth(),
+            snapshot,
+            fixture == "arduino-due",
+        )
+        .await;
     }
     Host::with_startup_config(host.store(), host.auth(), snapshot).await
 }

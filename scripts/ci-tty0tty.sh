@@ -31,6 +31,23 @@ run_test() {
   timeout 90s cargo test --locked -p serial-workbench-host --test tty0tty_native "$1" -- --ignored --exact --nocapture --test-threads=1
 }
 
+build_reference_module() {
+  pnpm exec esbuild "packages/plugin-sdk/examples/reference-$1/main.ts" \
+    --bundle --platform=node --format=esm --target=node26 --outfile="$2/main.mjs"
+}
+
+sign_reference() (
+  local tool=$1 source=$2 directory=$3 archive=$4 receipt=$5
+  local -a signer=(cargo run --locked --quiet -p serial-workbench-host --example "sign_reference_$tool" --)
+  if [[ $mode == --desktop ]]; then
+    signer=("$PWD/src-tauri/target/e2e/x86_64-unknown-linux-gnu/debug/examples/sign_reference_$tool")
+  fi
+  umask 077
+  trap 'rm -f -- "$directory/test-seed"' EXIT
+  head -c 32 /dev/urandom > "$directory/test-seed"
+  "${signer[@]}" "$directory/main.mjs" "$directory/test-seed" "$archive" "$source" test-key > "$receipt"
+)
+
 prepare_avrdude() (
   curl --fail --location --silent --show-error --retry 2 --max-time 90 \
     "https://github.com/avrdudes/avrdude/releases/download/v8.2/$avrdude_asset" \
@@ -41,18 +58,8 @@ prepare_avrdude() (
   export SWB_AVRDUDE_OFFICIAL_LINUX_ELF="$avrdude_root/avrdude_Linux_64bit/bin/avrdude"
   export SWB_AVRDUDE_OFFICIAL_LINUX_CONFIG="$avrdude_root/avrdude_Linux_64bit/etc/avrdude.conf"
   export SWB_AVRDUDE_COPYING="$avrdude_root/avrdude_Linux_64bit/LICENSE.txt"
-  pnpm exec esbuild packages/plugin-sdk/examples/reference-avrdude/main.ts \
-    --bundle --platform=node --format=esm --target=node26 --outfile="$avrdude_root/main.mjs"
-  umask 077
-  trap 'rm -f -- "$avrdude_root/test-seed"' EXIT
-  head -c 32 /dev/urandom > "$avrdude_root/test-seed"
-  signer=(cargo run --locked --quiet -p serial-workbench-host --example sign_reference_avrdude --)
-  if [[ $mode == --desktop ]]; then
-    signer=("$PWD/src-tauri/target/e2e/x86_64-unknown-linux-gnu/debug/examples/sign_reference_avrdude")
-  fi
-  "${signer[@]}" \
-    "$avrdude_root/main.mjs" "$avrdude_root/test-seed" "$SWB_SIGNED_AVRDUDE_ARCHIVE" acceptance-avrdude test-key \
-    > "$SWB_SIGNED_AVRDUDE_RECEIPT"
+  build_reference_module avrdude "$avrdude_root"
+  sign_reference avrdude acceptance-avrdude "$avrdude_root" "$SWB_SIGNED_AVRDUDE_ARCHIVE" "$SWB_SIGNED_AVRDUDE_RECEIPT"
 )
 
 receipt_dir=artifacts/runtime-preflight
@@ -63,6 +70,20 @@ export SWB_SIGNED_AVRDUDE_RECEIPT="$PWD/$receipt_dir/avrdude-signing.json"
 prepare_avrdude
 
 if [[ $mode == host ]]; then
+  bossac_root="$(mktemp -d "$RUNNER_TEMP/signed-bossac.XXXXXX")"
+  bossac_commit="$(node -p 'require("./packages/plugin-sdk/examples/reference-bossac/build-inputs.json").commit')"
+  export SWB_SIGNED_BOSSAC_ARCHIVE="$bossac_root/bossac.zip"
+  export SWB_SIGNED_BOSSAC_RECEIPT="$PWD/$receipt_dir/bossac-signing.json"
+  (
+    curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+      "https://codeload.github.com/shumatech/BOSSA/zip/$bossac_commit" --output "$bossac_root/source.zip"
+    node packages/plugin-sdk/examples/reference-bossac/build.mjs "$bossac_root/source.zip" "$bossac_root/build" \
+      | tee "$receipt_dir/bossac-build.log"
+    export SWB_BOSSAC_LINUX_ELF="$bossac_root/build/bossac"
+    export SWB_BOSSAC_LICENSE="$bossac_root/build/BOSSA-$bossac_commit/LICENSE"
+    build_reference_module bossac "$bossac_root"
+    sign_reference bossac acceptance-bossac "$bossac_root" "$SWB_SIGNED_BOSSAC_ARCHIVE" "$SWB_SIGNED_BOSSAC_RECEIPT"
+  )
   esptool_root="$(mktemp -d "$RUNNER_TEMP/signed-esptool.XXXXXX")"
   esptool_asset=esptool-v5.7.0-linux-amd64.tar.gz
   esptool_sha=f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b
@@ -78,17 +99,9 @@ if [[ $mode == host ]]; then
     tar -xzf "$esptool_root/$esptool_asset" -C "$esptool_root" esptool-linux-amd64/esptool esptool-linux-amd64/LICENSE
     export SWB_ESPTOOL_OFFICIAL_LINUX_ELF="$esptool_root/esptool-linux-amd64/esptool"
     export SWB_ESPTOOL_OFFICIAL_LINUX_LICENSE="$esptool_root/esptool-linux-amd64/LICENSE"
-    pnpm exec esbuild packages/plugin-sdk/examples/reference-esptool/main.ts \
-      --bundle --platform=node --format=esm --target=node26 --outfile="$esptool_root/main.mjs"
-    umask 077
-    trap 'rm -f -- "$esptool_root/test-seed"' EXIT
-    head -c 32 /dev/urandom > "$esptool_root/test-seed"
-    cargo run --locked --quiet -p serial-workbench-host --example sign_reference_esptool -- \
-      "$esptool_root/main.mjs" "$esptool_root/test-seed" "$SWB_SIGNED_ESPTOOL_ARCHIVE" acceptance-esptool test-key \
-      > "$SWB_SIGNED_ESPTOOL_RECEIPT"
-    SWB_ESPTOOL_QEMU_ROM=1 cargo run --locked --quiet -p serial-workbench-host --example sign_reference_esptool -- \
-      "$esptool_root/main.mjs" "$esptool_root/test-seed" "$SWB_SIGNED_ESPTOOL_ROM_ARCHIVE" acceptance-esptool-rom test-key \
-      > "$SWB_SIGNED_ESPTOOL_ROM_RECEIPT"
+    build_reference_module esptool "$esptool_root"
+    sign_reference esptool acceptance-esptool "$esptool_root" "$SWB_SIGNED_ESPTOOL_ARCHIVE" "$SWB_SIGNED_ESPTOOL_RECEIPT"
+    SWB_ESPTOOL_QEMU_ROM=1 sign_reference esptool acceptance-esptool-rom "$esptool_root" "$SWB_SIGNED_ESPTOOL_ROM_ARCHIVE" "$SWB_SIGNED_ESPTOOL_ROM_RECEIPT"
   )
   qemu_tag=esp-develop-9.2.2-20260417
   qemu_asset=qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-linux-gnu.tar.xz
@@ -175,6 +188,7 @@ else
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_avrdude_ -- --ignored --nocapture --test-threads=1
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_esptool_ -- --ignored --nocapture --test-threads=1
+  timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_bossac_ -- --ignored --nocapture --test-threads=1
 fi
 
 echo 'Check directory after unloading the driver'

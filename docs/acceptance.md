@@ -2655,7 +2655,7 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 使用包含复位等待的上游提交 `3532de82efd28fadbabc2b258d84dddf14298107`，源码 ZIP 的 SHA-256 为 `e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104`。从仓库根使用 MinGW-Builds `x86_64-win32-seh-rev1` 15.2.0 构建。脚本校验上游归档，构建命令行版本，核对程序 SHA-256 和离线版本。使用临时测试种子签名，保留归档摘要和来源批准 JSON。 [上游固定源码 ZIP](https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107) · [参考包清单](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
 
 ```sh
-node packages/plugin-sdk/examples/reference-bossac/build-windows.mjs <上游源码.zip> <新的输出目录>
+node packages/plugin-sdk/examples/reference-bossac/build.mjs <上游源码.zip> <新的输出目录>
 pnpm exec esbuild packages/plugin-sdk/examples/reference-bossac/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/bossac/main.mjs
 cargo run --locked --quiet -p serial-workbench-host --example sign_reference_bossac -- .cache/bossac/main.mjs <测试种子> <新归档> acceptance-bossac test-key
 cargo test --locked -p serial-workbench-host --lib official_bossac_probes_and_fails_cleanly_on_an_absent_port -- --ignored --test-threads=1
@@ -2666,6 +2666,18 @@ cargo test --locked -p serial-workbench-host --lib official_bossac_probes_and_fa
 Windows 本机从两个目录复现同一程序摘要。实际签名归档通过 Host 版本探测、设备匹配和无端口的失败回执。无头 Chromium 从工作台入口确认 4 字节提交完整 `[0x0, 0x80000)` 且使用零偏移。 [交付 PR #174](https://github.com/YanChao001/serial-workbench/pull/174)
 
 实机使用 Arduino Due 的 Programming Port 和可验证的设备序列号。烧录前备份测试板数据，确认工作台显示 `[0x0, 0x80000)`。核对 1200 波特触发、同端口等待、写入、校验、复位和原会话收发。各用例保留实际进程结果、取消终态、设备身份和交还证据。分别验证短映像、最大映像、工具失败和过程取消。Native USB、其他适用平台和市场签名分发按各自范围验收。
+
+### Linux BOSSA 签名参考包（AUTO-18／XFER-07）
+
+使用与 Windows 相同的固定上游源码。从 Ubuntu x64 用 `g++-11` 运行 `node packages/plugin-sdk/examples/reference-bossac/build.mjs <上游源码.zip> <新的输出目录>`。构建器核对源归档与目标制品，签名器再次核对制品和许可证。Linux 设置 `SWB_BOSSAC_LINUX_ELF` 及 `SWB_BOSSAC_LICENSE` 后沿用 Windows 小节的签名命令。也可以同时提供 `SWB_BOSSAC_EXE` 生成双平台签名参考包。 [固定构建输入](../packages/plugin-sdk/examples/reference-bossac/build-inputs.json) · [签名配方](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
+
+在 GitHub 的 `linux-tty0tty` 专项通过原生设备节点发起交接。隔离测试的 Host 给 `tty0tty` 对端登记 Arduino Due Programming Port 的固定测试身份。独立的 SAM-BA 对端建立两片初始非空的 Flash，逐页核对 XMODEM、编程、读回和启动请求。377 字节的固件跨两个页，暂存副本用 `0xff` 填满末页。覆盖擦除区间不足时的交接前拒绝、校验不符及第二页未确认时的取消。各场景分别核对进程终态和交还后的原会话收发。实物 USB 桥复位时序、烧录后启动和正式分发继续取证。 [隔离串口用例](../crates/host/tests/tool_handoff.rs) · [SAM-BA 对端](../crates/host/tests/support/sam_ba_peer.rs)
+
+候选 `c5fedfaa563cd83df79623ee38247f56b3c54e56` 在 Ubuntu x64 通过三项验收。成功场景核对两片擦除、377 字节原始固件、135 字节擦除值填充、两页独立读回和启动请求。损坏读回触发失败且无启动请求。取消时对端已提交第一页的 256 字节，收到第二页后暂缓确认。三种终态之后 Host 保留原会话 ID、增加一代，对端收到新代次发出的 3 字节。签名归档摘要为 `37a14accbb86f26304070850ce8d2fd49ff28b7b0cbe7c568d4959abf6a92d70`，串口日志摘要为 `d5fac209faf7200754d3d8a16ae6285a951045402afd29625f8383a2613eead3`。 [签名与串口验收收据](https://github.com/YanChao001/serial-workbench/actions/runs/48269016812/artifacts/16266803517) · [构建初验](https://github.com/YanChao001/serial-workbench/actions/runs/48267462636/artifacts/16266175930) · [交付 PR #347](https://github.com/YanChao001/serial-workbench/pull/347)
+
+Windows 用固定编译器复现原 `bossac.exe`，以 0.2.0 本地签名包通过官方版本探测、VID/PID 筛选、4 字节原件末页补齐以及不存在端口的失败回执。4 项无头工作台烧录用例通过。 [Windows 用例](../crates/host/src/transmission/serial_tool_recipe/tests.rs) · [无头烧录场景](../e2e/browser/firmware.spec.ts)
+
+同一 Linux 候选还通过了原生工作台的共用签名流程回归。两次实际 GTK 选包后，通用配方及 AVRDUDE 的成功、读回失败、取消均在隔离桌面恢复了原串口。BOSSA 的写入、校验和取消证据来自独立的 Host 串口专项。 [原生回归收据与截图](https://github.com/YanChao001/serial-workbench/actions/runs/48269812003/artifacts/16266163237)
 
 ### Windows USB DFU 目标发现（AUTO-18／XFER-07）
 

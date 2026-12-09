@@ -248,9 +248,12 @@ impl Host {
         store: Store,
         auth: AuthService,
         snapshot: StartupConfigSnapshot,
+        arduino_due: bool,
     ) -> HostResult<Self> {
-        let provider =
-            crate::device::serial::SerialProvider::tty0tty_fixture(store.identity()?.host_id);
+        let provider = crate::device::serial::SerialProvider::tty0tty_fixture(
+            store.identity()?.host_id,
+            arduino_due,
+        );
         Self::initialize(
             store,
             auth,
