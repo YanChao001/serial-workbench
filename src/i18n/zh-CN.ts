@@ -2242,7 +2242,8 @@ export const zhCN = {
     "无法监听该地址。请确认 IP 属于本机，且端口未被占用。",
   "serialBridge.alreadyListening": "请先停止当前桥接，再修改设置。",
   "serialBridge.socketClosed": "串口桥的网络连接已断开。",
-  "serialBridge.settlementUnknown": "最后一次串口写入的结果未确认，请在任务列表查看。",
+  "serialBridge.settlementUnknown":
+    "最后一次串口写入的结果未确认，请在任务列表查看。",
   "connectionSequence.device": "设备配置",
   "connectionSequence.chooseDevice": "选择串口设备",
   "connectionSequence.beforeOpen": "连接前等待（ms）",
