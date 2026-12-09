@@ -11,6 +11,9 @@ readonly driver_revision=e2ab36ea251ab24f91925d3dfe7bf8798d29468c
 readonly kernel="$(uname -r)"
 readonly headers="/lib/modules/$kernel/build"
 readonly driver_tree="$(mktemp -d "$RUNNER_TEMP/tty0tty.XXXXXX")"
+readonly avrdude_root="$(mktemp -d "$RUNNER_TEMP/signed-avrdude.XXXXXX")"
+readonly avrdude_asset=avrdude_v8.2_Linux_64bit.tar.gz
+readonly avrdude_sha=1523274dfb4bfe535896b484853595ccecb22205525759586d81c56ff80635a9
 readonly -a ports=(/dev/tnt0 /dev/tnt1)
 
 if [[ -d /sys/module/tty0tty || -e ${ports[0]} || -e ${ports[1]} ]]; then
@@ -21,6 +24,31 @@ fi
 run_test() {
   timeout 90s cargo test --locked -p serial-workbench-host --test tty0tty_native "$1" -- --ignored --exact --nocapture --test-threads=1
 }
+
+prepare_avrdude() (
+  curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+    "https://github.com/avrdudes/avrdude/releases/download/v8.2/$avrdude_asset" \
+    --output "$avrdude_root/$avrdude_asset"
+  printf '%s  %s\n' "$avrdude_sha" "$avrdude_root/$avrdude_asset" | sha256sum --check --strict
+  tar -xzf "$avrdude_root/$avrdude_asset" -C "$avrdude_root" \
+    avrdude_Linux_64bit/bin/avrdude avrdude_Linux_64bit/etc/avrdude.conf avrdude_Linux_64bit/LICENSE.txt
+  export SWB_AVRDUDE_OFFICIAL_LINUX_ELF="$avrdude_root/avrdude_Linux_64bit/bin/avrdude"
+  export SWB_AVRDUDE_OFFICIAL_LINUX_CONFIG="$avrdude_root/avrdude_Linux_64bit/etc/avrdude.conf"
+  export SWB_AVRDUDE_COPYING="$avrdude_root/avrdude_Linux_64bit/LICENSE.txt"
+  pnpm exec esbuild packages/plugin-sdk/examples/reference-avrdude/main.ts \
+    --bundle --platform=node --format=esm --target=node26 --outfile="$avrdude_root/main.mjs"
+  umask 077
+  trap 'rm -f -- "$avrdude_root/test-seed"' EXIT
+  head -c 32 /dev/urandom > "$avrdude_root/test-seed"
+  cargo run --locked --quiet -p serial-workbench-host --example sign_reference_avrdude -- \
+    "$avrdude_root/main.mjs" "$avrdude_root/test-seed" "$SWB_SIGNED_AVRDUDE_ARCHIVE" acceptance-avrdude test-key \
+    > "$SWB_SIGNED_AVRDUDE_RECEIPT"
+)
+
+mkdir -p artifacts/runtime-preflight
+export SWB_SIGNED_AVRDUDE_ARCHIVE="$avrdude_root/avrdude.zip"
+export SWB_SIGNED_AVRDUDE_RECEIPT="$PWD/artifacts/runtime-preflight/avrdude-signing.json"
+prepare_avrdude
 
 echo "runner kernel: $kernel"
 echo "tty0tty source: $driver_revision"
@@ -66,6 +94,7 @@ sudo chmod 660 -- "${ports[@]}"
 stat -c '%n %a %U:%G %t:%T' "${ports[@]}"
 run_test tty0tty_transfers_and_releases_native_endpoints
 timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
+timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_avrdude_writes_and_verifies_optiboot_pages -- --ignored --exact --nocapture
 
 echo 'Check directory after unloading the driver'
 sudo rmmod tty0tty

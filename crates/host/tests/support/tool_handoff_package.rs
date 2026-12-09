@@ -1,9 +1,11 @@
 use crate::test_support::{id, node_package};
 use ed25519_dalek::SigningKey;
 use serde_json::json;
+#[cfg(target_os = "linux")]
+use serial_workbench_core::NodeSourceApproveParams;
 use serial_workbench_core::{
-    Digest, DurationMs, Id, NodePackageId, ObjectRef, SerialToolRecipeParams, ToolHandoffParams,
-    U64,
+    Digest, DurationMs, Id, NodePackageId, NodePackageResourceKind, ObjectRef,
+    SerialToolRecipeParams, ToolHandoffParams, U64,
 };
 use serial_workbench_host::{
     node_packages::{NodePackageInstaller, NodePackageLimits, NodePackageSources},
@@ -103,6 +105,40 @@ impl SignedHandoffFixture {
         let source = id("test-source");
         let key_id = id("test-key");
         let public_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+        Self::install_signed(
+            store, profile, directory, archive, source, key_id, public_key,
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn install_reference(store: &Store) -> Self {
+        let archive = fs::read(std::env::var_os("SWB_SIGNED_AVRDUDE_ARCHIVE").unwrap()).unwrap();
+        let receipt = fs::read(std::env::var_os("SWB_SIGNED_AVRDUDE_RECEIPT").unwrap()).unwrap();
+        let receipt: serde_json::Value = serde_json::from_slice(&receipt).unwrap();
+        let approval: NodeSourceApproveParams =
+            serde_json::from_value(receipt["sourceApproval"].clone()).unwrap();
+        let fixture = Self::install_signed(
+            store,
+            store.profile(),
+            store.profile().into(),
+            archive,
+            approval.source,
+            approval.key_id,
+            approval.public_key,
+        );
+        assert_eq!(receipt["archiveSha256"], fixture.archive_sha256.as_str());
+        fixture
+    }
+
+    fn install_signed(
+        store: &Store,
+        profile: &Path,
+        _directory: PathBuf,
+        archive: Vec<u8>,
+        source: Id,
+        key_id: Id,
+        public_key: [u8; 32],
+    ) -> Self {
         let sources = NodePackageSources::new(store.clone());
         sources
             .approve_key(
@@ -126,6 +162,23 @@ impl SignedHandoffFixture {
                 &cancel,
             )
             .unwrap();
+        let manifest = installed.package.manifest;
+        let package_id = manifest.id;
+        let tool_id = manifest
+            .platform_resources
+            .into_iter()
+            .find(|resource| resource.kind == NodePackageResourceKind::Tool)
+            .unwrap()
+            .id;
+        let recipe_id = manifest
+            .contributes
+            .tool_recipes
+            .into_iter()
+            .next()
+            .map(|recipe| {
+                assert_eq!(recipe.tool_id, tool_id);
+                recipe.id
+            });
         let archive_sha256 = installed.package.archive_sha256;
         let trusted = installer
             .confirm_execution_trust(&package_id, installed.revision, &archive_sha256)
@@ -136,7 +189,7 @@ impl SignedHandoffFixture {
             .unwrap();
         Self {
             #[cfg(windows)]
-            directory,
+            directory: _directory,
             package_id,
             tool_id,
             revision: enabled.revision,

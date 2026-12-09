@@ -2,6 +2,9 @@ mod support;
 #[cfg(target_os = "linux")]
 use support as test_support;
 #[cfg(target_os = "linux")]
+#[path = "support/optiboot_peer.rs"]
+mod optiboot_peer;
+#[cfg(target_os = "linux")]
 #[path = "support/tool_handoff_package.rs"]
 mod tool_handoff_package;
 #[cfg(target_os = "linux")]
@@ -129,14 +132,9 @@ async fn assert_tx_remains_usable(client: &HostClient, session: &Target) {
 #[tokio::test]
 #[ignore = "requires an isolated Linux runner with native tty0tty endpoints"]
 async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
-    use std::{
-        fs::{self, File},
-        io::Read,
-        process::{Command, Stdio},
-    };
+    use std::{fs, process::Command};
     use tool_handoff_package::SignedHandoffFixture;
 
-    const PORT: &str = "/dev/tnt0";
     const BYTES: &[u8] = b"SWB linux signed tool fixture";
     let profile = Profile::isolated("linux-signed-tool-");
     let tool_source = profile.path().join("serial-probe.rs");
@@ -169,9 +167,37 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         fs::read(&tool_binary).unwrap(),
         true,
     );
-    let firmware = profile.path().join("unpacked firmware.bin");
-    fs::write(&firmware, BYTES).unwrap();
     drop(seed_host);
+    check_native_linux_recipe(&profile, fixture, BYTES, false).await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires the pinned signed Linux AVRDUDE archive and isolated tty0tty endpoints"]
+async fn official_linux_avrdude_writes_and_verifies_optiboot_pages() {
+    let profile = Profile::isolated("linux-signed-tool-avrdude-");
+    let seed_host = HostServer::prepare(profile.path()).await.unwrap();
+    let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(&seed_host.store());
+    drop(seed_host);
+    // Two distinct 128-byte pages with a literal trailing 0xff.
+    let image: Vec<u8> = (0..=255).collect();
+    check_native_linux_recipe(&profile, fixture, &image, true).await;
+}
+
+#[cfg(target_os = "linux")]
+async fn check_native_linux_recipe(
+    profile: &Profile,
+    fixture: tool_handoff_package::SignedHandoffFixture,
+    image: &[u8],
+    avrdude: bool,
+) {
+    use std::{
+        fs::{self, File},
+        process::Stdio,
+    };
+
+    let firmware = profile.path().join("unpacked firmware.bin");
+    fs::write(&firmware, image).unwrap();
     let log_path = profile.path().join("host.log");
     let host_log = File::create(&log_path).unwrap();
     let mut host = tokio::process::Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"))
@@ -251,7 +277,7 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
             if let Some(found) = list
                 .devices
                 .into_iter()
-                .find(|device| device.system_name == PORT)
+                .find(|device| device.system_name == "/dev/tnt0")
             {
                 break found;
             }
@@ -327,6 +353,12 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         panic!("firmware registration failed: {file:?}");
     };
     let mut params = fixture.params(10_000, Some(file.file_ref));
+    if avrdude {
+        let recipe = params.recipe.as_mut().unwrap();
+        recipe.offset = 0;
+        recipe.confirmed_erase_start = 0;
+        recipe.confirmed_erase_end = 256;
+    }
     let reply = control
         .request(RpcRequest::Query(query(
             &control,
@@ -359,7 +391,19 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         serde_json::to_value(&params).unwrap(),
     )
     .await;
-    let handoff = settle(&control, accepted(handoff)).await;
+    let accepted = accepted(handoff);
+    let (handoff, proof) = if avrdude {
+        let (operation, proof) = tokio::join!(
+            settle(&control, accepted),
+            tokio::time::timeout(
+                Duration::from_secs(8),
+                optiboot_peer::program(&mut peer_file)
+            ),
+        );
+        (operation, Some(proof))
+    } else {
+        (settle(&control, accepted).await, None)
+    };
     assert_eq!(handoff.state, OperationState::Succeeded, "{handoff:?}");
     let Some(ActionResult::ToolHandoff(receipt)) = handoff.result else {
         panic!("missing handoff receipt: {handoff:?}");
@@ -368,7 +412,20 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     let reopened = receipt.reopened.expect("real serial port was not reopened");
     let recipe = receipt.recipe.unwrap();
     assert!(recipe.process_started && recipe.write_verified);
-    assert_eq!(recipe.byte_length, BYTES.len() as u32);
+    assert_eq!(recipe.byte_length, image.len() as u32);
+    if let Some(proof) = proof {
+        assert_eq!(recipe.tool_version, "8.2");
+        assert_eq!(
+            recipe.recipe_id.as_str(),
+            "swb.reference.avrdude.uno-optiboot"
+        );
+        assert_eq!((recipe.erase_start, recipe.erase_end), (0, 256));
+        let proof = proof.expect("AVRDUDE did not leave programming mode");
+        assert_eq!(proof.written_pages, [0, 128]);
+        assert_eq!(proof.verified_pages, [0, 128]);
+        assert_eq!(&proof.flash[..image.len()], image);
+        assert!(proof.flash[image.len()..].iter().all(|byte| *byte == 0xff));
+    }
     let returned = Target {
         id: reopened.session_id.clone(),
         session_id: Some(reopened.session_id),
@@ -377,25 +434,19 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     };
     allow_write(&control, &data, &host_target, &returned).await;
     assert_tx_remains_usable(&data, &returned).await;
-    let mut received = Vec::new();
-    tokio::time::timeout(Duration::from_secs(4), async {
-        while received.len() < BYTES.len() + 3 {
-            let mut buffer = [0; 128];
-            match peer_file.read(&mut buffer) {
-                Ok(count) => received.extend_from_slice(&buffer[..count]),
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(error) => panic!("independent serial read: {error}"),
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
+    let expected = if avrdude {
+        vec![1, 2, 3]
+    } else {
+        [image, &[1, 2, 3]].concat()
+    };
+    let mut received = vec![0; expected.len()];
+    tokio::time::timeout(
+        Duration::from_secs(4),
+        optiboot_peer::read_exact(&mut peer_file, &mut received),
+    )
     .await
     .expect("no tool and Host bytes reached the independent peer");
-    assert_eq!(received, [BYTES, &[1, 2, 3]].concat());
-    eprintln!(
-        "signed_linux_tool_bytes={} host_bytes=3 port_returned=true",
-        BYTES.len()
-    );
+    assert_eq!(received, expected);
     drop((control, data));
     drop(host.stdin.take());
     assert!(
@@ -405,6 +456,16 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
             .unwrap()
             .success()
     );
+    if avrdude {
+        eprintln!(
+            "official_avrdude_version=8.2 written_bytes=256 verified_pages=2 host_bytes=3 port_returned=true"
+        );
+    } else {
+        eprintln!(
+            "signed_linux_tool_bytes={} host_bytes=3 port_returned=true",
+            image.len()
+        );
+    }
 }
 
 #[tokio::test]
