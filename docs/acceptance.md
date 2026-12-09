@@ -2677,6 +2677,8 @@ Windows 本机从两个目录复现同一程序摘要。实际签名归档通过
 
 Windows 用固定编译器复现原 `bossac.exe`，以 0.2.0 本地签名包通过官方版本探测、VID/PID 筛选、4 字节原件末页补齐以及不存在端口的失败回执。4 项无头工作台烧录用例通过。 [Windows 用例](../crates/host/src/transmission/serial_tool_recipe/tests.rs) · [无头烧录场景](../e2e/browser/firmware.spec.ts)
 
+同一 Linux 候选还通过了原生工作台的共用签名流程回归。两次实际 GTK 选包后，通用配方及 AVRDUDE 的成功、读回失败、取消均在隔离桌面恢复了原串口。BOSSA 的写入、校验和取消证据来自独立的 Host 串口专项。 [原生回归收据与截图](https://github.com/YanChao001/serial-workbench/actions/runs/48269812003/artifacts/16266163237)
+
 ### Windows USB DFU 目标发现（AUTO-18／XFER-07）
 
 从官方 `dfu-util-0.11-binaries.tar.xz` 提取 `win64/dfu-util-static.exe` 和归档的 `COPYING`。发布页 SHA-256 为 `6450de30a7dcd8d8c1273f43f0b153f054fd24d85f7f38296b1ad8edbd2ddb25`。把 `SWB_DFU_UTIL_EXE`、`SWB_DFU_UTIL_COPYING` 和 `SWB_DFU_UTIL_LIBUSB_COPYING` 分别指向提取的可执行文件、归档许可及 libusb 1.0.24 的 `COPYING`。打包器核对三个固定摘要。测试用临时种子，保留来源批准与归档摘要 JSON。 [官方归档](https://sourceforge.net/projects/dfu-util/files/dfu-util-0.11-binaries.tar.xz/download) · [libusb 许可](https://github.com/libusb/libusb/blob/v1.0.24/COPYING) · [参考清单](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json)
