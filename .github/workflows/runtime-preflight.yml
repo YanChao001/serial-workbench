@@ -243,6 +243,12 @@ jobs:
           cargo test --locked -p serial-workbench-host --lib dispatch::tests::actor_fifo_rotates_without_interleaving_requests -- --exact \
             | tee artifacts/runtime-preflight/session-tx.log
           grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/session-tx.log
+          cargo test --locked -p serial-workbench-host --lib transmission::tool_handoff::tests::signed_serial_recipe_discovery_requires_the_same_process_owner_as_execution -- --exact \
+            | tee artifacts/runtime-preflight/tool-handoff-recipes.log
+          grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/tool-handoff-recipes.log
+          cargo test --locked -p serial-workbench-host --test tool_handoff rejected_tool_handoffs_leave_the_original_serial_session_writable -- --exact \
+            | tee artifacts/runtime-preflight/tool-handoff-ipc.log
+          grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/tool-handoff-ipc.log
           if [[ "$RUNNER_OS" != "Windows" ]]; then
             cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests -- --test-threads=1 \
               | tee artifacts/runtime-preflight/virtual-pair.log
@@ -474,6 +480,7 @@ jobs:
           path: |
             artifacts/runtime-preflight/**/suite.json
             artifacts/runtime-preflight/session-tx.log
+            artifacts/runtime-preflight/tool-handoff-*.log
             artifacts/runtime-preflight/virtual-pair*.log
             artifacts/runtime-preflight/tty0tty-*.log
             artifacts/runtime-preflight/com0com-native.log

@@ -9,14 +9,12 @@ use serial_workbench_core::{
     Digest, DurationMs, Id, NodePackageId, ObjectRef, SerialToolRecipeParams, ToolHandoffParams,
     U64,
 };
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    process::Command,
-    sync::atomic::AtomicBool,
-};
+use std::{fs, path::PathBuf, sync::atomic::AtomicBool};
+#[cfg(windows)]
+use std::{path::Path, process::Command};
 
 pub(super) struct SignedHandoffFixture {
+    #[cfg(windows)]
     directory: PathBuf,
     package_id: NodePackageId,
     tool_id: Id,
@@ -26,15 +24,25 @@ pub(super) struct SignedHandoffFixture {
 }
 
 impl SignedHandoffFixture {
+    #[cfg(windows)]
     pub(super) fn install(store: &Store, control_dir: &Path, locator: &str, recipe: bool) -> Self {
         fs::create_dir(control_dir).unwrap();
         let directory = control_dir.canonicalize().unwrap();
         // 模拟提供器和独立工具进程争用同一个 Windows 独占文件句柄。
         fs::File::create(directory.join("device.lock")).unwrap();
+        let executable = compile_probe(&directory, locator);
+        Self::install_archive(store, directory, "bin/serial-probe.exe", executable, recipe)
+    }
 
+    pub(super) fn install_archive(
+        store: &Store,
+        directory: PathBuf,
+        resource: &str,
+        executable: Vec<u8>,
+        recipe: bool,
+    ) -> Self {
         let package_id = NodePackageId::try_from("example.tool-handoff").unwrap();
         let tool_id = id("serial-probe");
-        let resource = "bin/serial-probe.exe";
         let target = crate::node_runtime::current_node_target().unwrap();
         let mut manifest = node_package::manifest();
         manifest["id"] = json!(package_id);
@@ -76,7 +84,7 @@ impl SignedHandoffFixture {
             "dist/main.mjs".into(),
             b"export function register() { return () => {}; }".to_vec(),
         );
-        files.insert(resource.into(), compile_probe(&directory, locator));
+        files.insert(resource.into(), executable);
         let archive = node_package::archive(&node_package::with_metadata(files, true));
         fs::write(directory.join("signed-serial-probe.zip"), &archive).unwrap();
 
@@ -115,6 +123,7 @@ impl SignedHandoffFixture {
             .set_enabled(&package_id, true, trusted.revision, &archive_sha256)
             .unwrap();
         Self {
+            #[cfg(windows)]
             directory,
             package_id,
             tool_id,
@@ -124,6 +133,7 @@ impl SignedHandoffFixture {
         }
     }
 
+    #[cfg(windows)]
     pub(super) fn set_enabled(&mut self, store: &Store, enabled: bool) {
         let installer = NodePackageInstaller::new(store.clone(), store.profile()).unwrap();
         self.revision = installer
@@ -163,24 +173,29 @@ impl SignedHandoffFixture {
         }
     }
 
+    #[cfg(windows)]
     pub(super) fn device_lock(&self) -> PathBuf {
         self.directory.join("device.lock")
     }
 
+    #[cfg(windows)]
     pub(super) fn tool_entered(&self) -> bool {
         self.directory.join("tool-entered").is_file()
     }
 
+    #[cfg(windows)]
     pub(super) fn allow_tool_exit(&self) {
         fs::File::create(self.directory.join("tool-release")).unwrap();
     }
 
     /// 进程主动释放模拟设备的见证。Job 与真实进程退出以操作终态为准。
+    #[cfg(windows)]
     pub(super) fn tool_exited(&self) -> bool {
         self.directory.join("tool-exited").is_file()
     }
 }
 
+#[cfg(windows)]
 fn compile_probe(directory: &Path, locator: &str) -> Vec<u8> {
     let source = directory.join("tool_handoff_sim_probe.rs");
     let executable = directory.join("serial-probe.exe");

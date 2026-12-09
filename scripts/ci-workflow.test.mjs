@@ -927,6 +927,19 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     /if: inputs\.native_preflight && !inputs\.runtime_preflight/,
   );
   assert.match(runtime, /workflow_call:/);
+  const hostIpc = runtime.match(
+    /if: inputs\.suite == 'host-ipc'\n[\s\S]*?(?= {6}- name:)/,
+  )?.[0];
+  assert.ok(hostIpc);
+  assert.match(
+    hostIpc,
+    /signed_serial_recipe_discovery_requires_the_same_process_owner_as_execution/,
+  );
+  assert.match(
+    hostIpc,
+    /rejected_tool_handoffs_leave_the_original_serial_session_writable/,
+  );
+  assert.ok(runtime.includes("artifacts/runtime-preflight/tool-handoff-*.log"));
   assert.doesNotMatch(
     runtime,
     /workflow_dispatch:|pnpm test:e2e|contents: write/,

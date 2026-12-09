@@ -2748,6 +2748,8 @@ Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的�
 
 取消回执回归用 `pnpm exec vitest run src/features/workbench/use-firmware-task.test.tsx src/pages/overview.test.tsx`，共通过 64 项。用可控返回顺序核对取消时立即采用已完成回执，以及轮询先收到终态时忽略晚到的取消异常。用 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts` 通过 7 项 Chromium 工作台验收，覆盖收据丢失恢复、取消等待和设备交还的界面反馈。本次使用模拟 Host 回执，实机和正式分发仍按各专项验收。 [交付 PR #257](https://github.com/YanChao001/serial-workbench/pull/257)
 
+配方发现和交接的系统范围通过 `host-ipc` 专项核对。安装、启用并信任一份目标匹配的签名夹具后，支持受监督执行的平台应返回对应配方摘要；其他平台返回同一安装修订的空列表，显式交接在占用串口之前报告能力不可用。普通客户端或缺少受信安装的请求被拒绝后，用原会话的代次继续发送并核对字节回执。这个专项覆盖平台能力与权限边界，实际工具和板卡沿用上面的生命周期验收。 [预检入口](./testing.md#持续集成)
+
 ### 五种烧录工具的离线市场整理（AUTO-18／XFER-07）
 
 Windows x64 在宿主检出 `405e7855` 和市场快照 `4b5f2e29` 上，用实际参考归档验证 esptool 0.2.0、AVRDUDE 0.1.0、BOSSA 0.1.0、dfu-util 0.2.0 和 OpenOCD 0.3.0。按[市场候选整理](./development.md#整理市场发布候选)使用一次性目录签名。匹配协议和运行时的五个版本均可检索，其他运行时的版本被筛除。先后整理序号 1 和 2，逐字节核对签名目录和全部归档，确认低序号、同序号换内容及包签名来源不匹配均被拒绝，失败时无候选残留。
