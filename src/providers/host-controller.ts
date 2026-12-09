@@ -86,6 +86,7 @@ import type {
   HostContextValue,
   HostInvocation,
   HostState,
+  HostStreamView,
   HostActionCheckInput,
 } from "./host-context";
 function failure(code: string, message: string) {
@@ -196,6 +197,7 @@ export function createHostWorkspace(
     operationRefresh !== undefined && (!all || operationRefresh.all);
   let workspaceSelection = 0;
   let snapshot: HostContextValue | undefined;
+  const pendingStreamViews = new Map<string, () => HostStreamView>();
   let commandLibrary: HostContextValue["commandLibrary"];
   let deferredNotification: ReturnType<typeof setTimeout> | undefined;
   let deferredStreamOnly = true;
@@ -231,7 +233,8 @@ export function createHostWorkspace(
   };
   const readers = createSessionReaders(
     connection,
-    (sessionId, view, smallReceive) => {
+    (sessionId, view, smallReceive, readView) => {
+      if (lifetime.signal.aborted) return;
       const previous = state.streams.get(sessionId);
       const rawDataUpdate =
         previous?.error === null &&
@@ -240,6 +243,8 @@ export function createHostWorkspace(
       const streams = new Map(state.streams);
       if (view) streams.set(sessionId, view);
       else streams.delete(sessionId);
+      if (readView) pendingStreamViews.set(sessionId, readView);
+      else pendingStreamViews.delete(sessionId);
       // 空闲后的首个小块立即发布，大块和密集输入仍按原间隔合并。
       const now = performance.now();
       const receivingContinuously =
@@ -256,6 +261,14 @@ export function createHostWorkspace(
     (session) => pendingTrustedConnections.get(session.deviceId),
     updateSession,
   );
+  const refreshStreamViews = () => {
+    if (!pendingStreamViews.size) return;
+    const streams = new Map(state.streams);
+    for (const [sessionId, readView] of pendingStreamViews)
+      streams.set(sessionId, readView());
+    pendingStreamViews.clear();
+    state = { ...state, streams };
+  };
   const report = (error: unknown) => {
     reportClientError(
       error instanceof HostProjectionError ? error.cause : error,
@@ -2665,8 +2678,10 @@ export function createHostWorkspace(
     });
   return {
     ...actions,
-    getSnapshot: () =>
-      (snapshot ??= { ...actions, state, connection, commandLibrary }),
+    getSnapshot() {
+      refreshStreamViews();
+      return (snapshot ??= { ...actions, state, connection, commandLibrary });
+    },
     subscribe(listener: (streamOnly: boolean) => void) {
       listeners.add(listener);
       return () => {
@@ -2676,6 +2691,7 @@ export function createHostWorkspace(
     dispose() {
       lifetime.abort();
       clearTimeout(deferredNotification);
+      refreshStreamViews();
       for (const projection of projections.values()) projection.close();
       readers.dispose();
       projections.clear();

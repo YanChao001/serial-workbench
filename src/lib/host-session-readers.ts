@@ -50,6 +50,7 @@ export function createSessionReaders(
     sessionId: string,
     view: HostStreamView | undefined,
     smallReceive?: boolean,
+    readView?: () => HostStreamView,
   ) => void,
   pendingAuthorization?: (
     session: SessionSnapshot,
@@ -119,6 +120,7 @@ export function createSessionReaders(
     const history =
       resume?.history ??
       new ReceiveHistoryBuffer(undefined, { preserveSource: true });
+    let historyChanged = false;
     const entry = {
       epoch: session.sessionEpoch,
       controller,
@@ -137,13 +139,7 @@ export function createSessionReaders(
       },
       resize: (limits: Readonly<ReceiveHistory>) => {
         if (!owned() || !history.setLimits(limits)) return;
-        view = {
-          ...view,
-          items: history.items(),
-          sourceItems: history.sourceItems(),
-          trimmed: history.trimmed,
-          removed: { ...history.removed },
-        };
+        historyChanged = true;
         publish();
       },
       setReceiveIdleMs: (value: ReceiveIdleMs) => {
@@ -152,7 +148,7 @@ export function createSessionReaders(
         publish();
       },
       snapshot: (): ReaderResume => ({
-        view: { ...view, error: null },
+        view: { ...readView(), error: null },
         history,
         cursor: resumeCursor,
         recoveries: 0,
@@ -173,9 +169,27 @@ export function createSessionReaders(
     let resumeCursor = resume?.cursor;
     let recoveries = resume?.recoveries ?? 0;
     let authorized = false;
-    const publish = (smallReceive = false) => {
+    const readView = () => {
+      if (historyChanged) {
+        view = {
+          ...view,
+          items: history.items(),
+          sourceItems: history.sourceItems(),
+          trimmed: history.trimmed,
+          removed: { ...history.removed },
+        };
+        historyChanged = false;
+      }
+      return view;
+    };
+    const publish = (smallReceive = false, deferHistory = false) => {
       if (!owned()) return;
-      onUpdate(session.sessionId, view, smallReceive);
+      onUpdate(
+        session.sessionId,
+        deferHistory ? view : readView(),
+        smallReceive,
+        deferHistory ? readView : undefined,
+      );
       for (const notify of notifications) notify();
     };
     const endSourceAccess = () => {
@@ -198,7 +212,7 @@ export function createSessionReaders(
         endSourceAccess();
         controller.abort();
         startReader(session, notifications, {
-          view,
+          view: readView(),
           history,
           cursor: resumeCursor,
           recoveries: recoveries + 1,
@@ -405,13 +419,7 @@ export function createSessionReaders(
             history.append(batch.items);
             last = batch.cursor;
             resumeCursor = last;
-            view = {
-              ...view,
-              items: history.items(),
-              sourceItems: history.sourceItems(),
-              trimmed: history.trimmed,
-              removed: { ...history.removed },
-            };
+            historyChanged = true;
             const first = batch.items[0];
             const received =
               first?.kind === "source" && first.event.kind === "rx"
@@ -422,6 +430,7 @@ export function createSessionReaders(
                 received !== undefined &&
                 BigInt(received.byteEnd) - BigInt(received.byteStart) <=
                   immediateReceiveBytes,
+              true,
             );
             credit.consumed(batch.cursor);
             void credit.flush(identity.subscriptionId).catch(failRemoteRequest);
