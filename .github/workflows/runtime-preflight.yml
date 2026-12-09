@@ -350,25 +350,28 @@ jobs:
           if [[ -z "$scope" ]]; then exit 1; fi
           export SWB_TEST_LINK_LOCAL_IPV6="$scope"
           logs=artifacts/runtime-preflight
-          node --test scripts/reference-transport.test.mjs scripts/rfc2217.test.mjs scripts/udp-transport.test.mjs \
-            2>&1 | tee "$logs/lan-ipv6-node.log"
+          failed=0
+          node --test --test-name-pattern 'IPv6 (loopback|link-local|peer)|RFC 2217|matches (its|the) signed' \
+            scripts/reference-transport.test.mjs scripts/rfc2217.test.mjs scripts/udp-transport.test.mjs \
+            2>&1 | tee "$logs/lan-ipv6-node.log" || failed=1
           cargo test --locked -p serial-workbench-host --lib \
             dispatch::tests::native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes \
-            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-tcp.log"
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-tcp.log" || failed=1
           cargo test --locked -p serial-workbench-host --test client_parity \
             node_transport::native_node_dynamic_transport_bundled_rfc2217_requires_confirmed_serial_settings \
-            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-rfc2217.log"
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-rfc2217.log" || failed=1
           cargo test --locked -p serial-workbench-host --test client_parity \
             node_transport::native_node_dynamic_transport_opens_bundled_udp_and_preserves_datagrams \
-            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-udp.log"
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-udp.log" || failed=1
           cargo test --locked -p serial-workbench-host --lib \
             node_packages::product::tests::known_predecessor_upgrades_and_preserves_the_profile_decision \
-            -- --exact --test-threads=1 2>&1 | tee "$logs/lan-ipv6-upgrade.log"
+            -- --exact --test-threads=1 2>&1 | tee "$logs/lan-ipv6-upgrade.log" || failed=1
           for check in tcp rfc2217 udp upgrade; do
-            grep -F 'test result: ok. 1 passed; 0 failed' "$logs/lan-ipv6-$check.log"
+            grep -F 'test result: ok. 1 passed; 0 failed' "$logs/lan-ipv6-$check.log" || failed=1
           done
-          grep -F 'rfc2217_verified scoped_ipv6=true' "$logs/lan-ipv6-rfc2217.log"
-          grep -F 'bundled_udp family=ipv6 scoped=true' "$logs/lan-ipv6-udp.log"
+          grep -F 'rfc2217_verified scoped_ipv6=true' "$logs/lan-ipv6-rfc2217.log" || failed=1
+          grep -F 'bundled_udp family=ipv6 scoped=true' "$logs/lan-ipv6-udp.log" || failed=1
+          exit "$failed"
       - name: 定向验证 macOS 进程签名
         if: inputs.suite == 'macos-signature'
         shell: bash

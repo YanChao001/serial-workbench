@@ -103,7 +103,7 @@ for (const [family, type, host, label] of [
     `${label} UDP unicast carries whole datagrams and filters other peers`,
     { timeout: 5_000 },
     async (t) => {
-      const peer = createSocket(type);
+      const peer = createSocket({ type, sendBufferSize: 32 * 1024 });
       const other = createSocket(type);
       t.after(() => close(peer));
       t.after(() => close(other));
