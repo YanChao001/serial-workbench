@@ -2160,7 +2160,7 @@ Windows x64 使用 `ab213df3` 在实际 Host 和模拟串口上实时接收 16,6
 
 本机同树 lint 通过。`capture_api_host` 的 28 项常规用例及 `stream_budget` 的 30 项用例通过，另有 16 项专项用例按默认配置忽略。`host-tests.log` 和脚本回归日志同目录，SHA-256 为 `f3b2089f8ee484dfcad91363c587c99096be28ed76d2c9686453cd885c45605f`。
 
-快照候选 `ab213df3` 的同源专项已核对以下成功收据。每轮读回全部 1,000,000 条原归档及列出的并行新增记录，滚动与搜索各自的录制水位均推进。各轮深处搜索均为 245 页。Intel 的同提交结果待核对。 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/48231849822) · [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/48231844424) · [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48231854515) · [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48231714507)
+快照候选 `ab213df3` 的四平台常速与四倍降速共八轮通过，同一平台的两轮复用同一封存归档。每轮独立读回全部 1,000,000 条原归档及列出的并行新增记录，滚动与搜索各自的录制水位均推进。各轮深处搜索均为 245 页。`DISP-15` 和 `PERF-06` 的软件验收通过，实机及正式发行按各自适用范围继续验收。 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/48231849822) · [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/48231844424) · [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48231854515) · [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48231714507)
 
 | 目标                | CPU 降速 | 并行新增条数 | 按键 P95（ms） | 帧间隔 P95（ms） | 深处搜索（s） | Host RSS 峰值（MiB） | 浏览器树 RSS 采样峰值（MiB） | 录制队列峰值（MiB） |
 | ------------------- | -------: | -----------: | -------------: | ---------------: | ------------: | -------------------: | ---------------------------: | ------------------: |
@@ -2170,6 +2170,10 @@ Windows x64 使用 `ab213df3` 在实际 Host 和模拟串口上实时接收 16,6
 | Linux x64           |     4 倍 |        6,464 |          224.5 |             49.9 |        21.278 |                193.0 |                        632.1 |                 4.4 |
 | macOS Apple Silicon |     1 倍 |        6,272 |          121.7 |            100.0 |        22.643 |                208.2 |                        652.6 |                 4.2 |
 | macOS Apple Silicon |     4 倍 |        6,656 |          249.6 |            100.0 |        23.630 |                164.6 |                        589.0 |                 4.2 |
+| macOS Intel         |     1 倍 |        8,512 |          144.7 |            100.0 |        50.512 |                159.9 |                        636.6 |                 4.2 |
+| macOS Intel         |     4 倍 |        8,064 |          708.7 |            116.7 |        35.138 |                159.9 |                        580.5 |                 4.2 |
+
+同一软件实现的 Windows 本机原生索引用例另外写入 1,000,000 条合成记录，封存 8 卷、位置索引共 12,000,056 字节。用例核对第 1,000,000 条的载荷和原字节区间、反向页范围，以及浏览归档后的播放游标。读取末条与反向页分别耗时 2.647 和 74.733 ms。日志在 `.cache/replay-native-index-final-20261209-130634/`，`run.log` SHA-256 为 `8a284251052cdbc769e31c740da3560efaa2b06bdc3f0de25cd8f9575421549c`。
 
 Windows x64 候选 `111e987d` 的界面资源在 Chromium 156.0.8078.4 配对实际 Host。按上述预生成流程构造 8 卷共 1,000,000 条 0.5 记录，耗时 330.8 秒，整轮 543.8 秒。独立 Node 读者核对归档的 11,000,000 个 RX 字节及并行封存的 6,592 条、72,512 个 RX 字节。持续滚动期间，独立 Raw 找到第 250,000 条及原始区间 `[2749989,2749999)`，同步水位由 71 进到 138。浏览器搜索阶段录制已写水位从 1,113 增至 6,539，最终已写、落盘及验证水位均为 6,592。
 
