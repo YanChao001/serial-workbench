@@ -1263,8 +1263,8 @@ impl DeviceService {
         let Some(attachment) = self.runtime_attachment()? else {
             return Ok(None);
         };
-        let (directory, stale) = attachment.directory.list_with_native_stale()?;
-        if stale {
+        let directory = attachment.directory.native_list()?;
+        if directory.stale {
             return Ok(None);
         }
         Ok(directory
@@ -1342,7 +1342,7 @@ impl DeviceService {
         {
             return Err(tool_handoff_unavailable());
         }
-        let directory = self.refresh().await?;
+        let directory = self.refresh_native_tool_devices().await?;
         self.require_tool_control(actor, target).await?;
         handoff.native.begin_tool(&directory)
     }
@@ -1361,7 +1361,8 @@ impl DeviceService {
         if !handoff.native.is_for(&previous.device_id) || !session.cleanup_confirmed()? {
             return Err(tool_handoff_unavailable());
         }
-        let (device, opener) = handoff.native.return_opener(&self.refresh().await?)?;
+        let directory = self.refresh_native_tool_devices().await?;
+        let (device, opener) = handoff.native.return_opener(&directory)?;
         if device != previous.device_id {
             return Err(HostError::new(
                 "REQUIRES_REBIND",
@@ -1401,6 +1402,14 @@ impl DeviceService {
             .await;
         }
         Ok(opened)
+    }
+
+    async fn refresh_native_tool_devices(&self) -> HostResult<DeviceList> {
+        self.runtime_attachment()?
+            .ok_or_else(unavailable)?
+            .directory
+            .refresh_native()
+            .await
     }
 
     async fn restore_tool_binding(
