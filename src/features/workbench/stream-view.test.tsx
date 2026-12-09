@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -870,6 +871,66 @@ it("discards a frozen snapshot and decoder state when the replay reader generati
   expect(screen.getByText("World")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Freeze" })).toBeInTheDocument();
 });
+it.each([
+  { key: "Home", expectedTop: 0 },
+  { key: "End", expectedTop: 800 },
+])(
+  "restores $key pressed while the fixed replay page is hidden",
+  ({ key, expectedTop }) => {
+    const notifications = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly notify: () => void) {}
+        observe() {
+          notifications.add(this.notify);
+        }
+        disconnect() {
+          notifications.delete(this.notify);
+        }
+      },
+    );
+
+    try {
+      const items = [first, second];
+      const page = (rows: StreamItem[]) => (
+        <StreamView items={rows} labels={labels} replay fixedPageKey={1} />
+      );
+      const view = render(page(items));
+      const log = screen.getByRole("log");
+      let height = 1000;
+      let top = 400;
+      Object.defineProperties(log, {
+        scrollHeight: { get: () => height },
+        clientHeight: { value: 200 },
+        scrollTop: {
+          get: () => top,
+          set: (value: number) => {
+            top = Math.max(0, Math.min(value, height - 200));
+          },
+        },
+      });
+      fireEvent.scroll(log);
+
+      height = 200;
+      view.rerender(page([]));
+      log.scrollTop = 0;
+      expect(log).not.toHaveTextContent("Hello");
+      fireEvent.keyDown(log, { key });
+
+      height = 1000;
+      view.rerender(page(items));
+      fireEvent.scroll(log);
+      act(() => {
+        for (const notify of [...notifications]) notify();
+      });
+      expect(log.scrollTop).toBe(expectedTop);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
 it("keeps receiving live while reviewing history and follows again after returning to latest", () => {
   const view = render(<StreamView items={[first]} labels={labels} />);
   const log = screen.getByRole("log");

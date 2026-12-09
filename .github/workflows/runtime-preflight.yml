@@ -150,7 +150,7 @@ jobs:
               failed=1
               if [[ "$rate" == 4 ]]; then
                 SWB_MILLION_ROWS_TRACE_REPLAY=1 SWB_MILLION_ROWS_TRACE_REPLAY_TRAFFIC=1 \
-                  SWB_MILLION_ROWS_TRACE_SCROLL_POSITION=1 \
+                  SWB_MILLION_ROWS_TRACE_SCROLL_POSITION=1 SWB_MILLION_ROWS_RENDER_TRACE=1 \
                   run_replay "$output/cpu-$rate-diagnostic" || true
               fi
             fi
