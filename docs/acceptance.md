@@ -2144,11 +2144,17 @@ Windows 用相同 Host 和百万条归档，按基线、候选、候选、基线
 
 同一位置修复的接收历史、滚动几何和回放三组无头 Chromium 用例共 34 项通过。覆盖四种缩放和动效配置、宽窄窗归档续检、回放对比、撤权及已录制对端的发送边界。日志 `browser-receive-and-replay.log` 的 SHA-256 为 `b708c836cdb6f82da8f53189e165ed0d70e1e6014e36a0114b74e6806af326d3`，与上述读回收据同目录。
 
+位置候选 `372330b8` 的 Windows、Linux 和 Apple Silicon 常速及四倍降速均通过，Intel 常速独立读回原归档 1,000,000 条及并行新增 9,216 条。Intel 常速按键 P95 为 253.5 ms，深处搜索用时 54.731 秒。Intel 降速常规轮在中段等待第 500,099 条进视口时失败。此前 Raw 页在 781 ms 内返回，最近的多次续检超过 1 秒。附加诊断轮在首段按 Home 后仍没有挂载正文，两轮均独立读回原归档的全部 1,000,000 条和 11,000,000 字节。 [位置候选四目标运行](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917) · [Intel 原始作业](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917/job/148049152730)
+
+Intel 附加诊断的 45.50 秒滚动追踪收到 3,868 个 Raw 批次。`sourceItems` 与 `items` 的 CPU 采样分别为 15,500.8 和 3,471.3 ms。同轮最近 12 次有对应请求 ID 的续检在 Host 内部耗时 2.9–12.6 ms，处理完成至浏览器消息观测耗时 1,278–5,479 ms。该段包括传输和调度，主线程追踪另记录其间的工作。`replay-render-trace.json.gz` 的 SHA-256 为 `22e1d095f182ab3bd2377153135af9c9e67ac5cb9ad3b0dbbee1280b0a8478b5`。 [Intel 诊断收据](https://github.com/YanChao001/serial-workbench/actions/runs/48228425917/job/148049152730)
+
 Windows x64 同档案追踪显示，位置修复原版滚动标记间隔 23.78 秒，浏览器收到 1,456 个 Raw 批次，`sourceItems` 与 `items` 的 CPU 采样合计 1,543.9 ms。按读取时构造快照的初版候选对应为 15.20 秒、1,024 个批次和 25.4 ms。两轮实际 Host 均完成四倍降速滚动、搜索及独立读回。滚动时长和批次数有差异，另用无追踪交叉对照核对按键、帧间隔和内存。两份 `replay-render-trace.json.gz` 的 SHA-256 为 `ab3ba38ce1e6b39c63cbca568a8db0fbf26484c65008bac01f18eb2190292ad4`、`5e6174b8f6a2ffddc01be3b24dea5a1860692c04ff4e54594172a86ab89efa1`。
 
 同一 Host 和已封存百万条归档按基线、初版候选、初版候选、基线串行复验。四轮各独立读回全部 1,000,000 条原记录，新增分别为 2,304、2,368、2,368、2,368 条。按键至目标可见 P95 分别为 346.0、321.9、306.0、337.8 ms，动画间隔 P95 分别为 83.3、66.6、66.6、66.7 ms，Chromium 树 RSS 的采样峰值分别为 611.8、613.1、583.9、609.7 MiB。原始收据及汇总位于 `.cache/replay-stream-snapshots-20261209-123911/`。这组数据衡量快照策略，通道建连时早到批次的恢复另由回归用例验证。
 
 包含早到批次恢复的快照候选通过 176 项 Host、观察器和历史单测及 34 项无头 Chromium 用例。同一构建在 Windows x64 用实际 Host 完成四倍降速和独立读回，读回原归档 1,000,000 条及并行新增 2,432 条。按键 P95 为 287.8 ms，动画间隔 P95 为 66.6 ms。收据在 `.cache/replay-stream-snapshots-final-20261209-124723/`，其中 `source.txt` 固定源码，`acceptance-summary.json` 的 SHA-256 为 `0d12f8ad12854fea9d757694d4a10a329e02b2344ed5e2b72c9d1e394965ac8e`。
+
+同一快照实现 `ab213df3` 通过 TypeScript 检查、204 个文件的 3,083 项单测和 801 项脚本测试，另有 9 项脚本用例按各自条件跳过。本机日志位于 `.cache/replay-snapshot-full-regression-20261209/`，单测和脚本日志 SHA-256 分别为 `eef7f3b67a415a86fe707e3abe022faf32a260305764e27ee1ac49ef7054a0d3`、`87cfaa363589663badc19d65fc30d61c46dc2474cc868a36a5f34aebcb2c475c`。 [Windows 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231849822) · [Linux 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231844424) · [Apple Silicon 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231854515) · [Intel 专项](https://github.com/YanChao001/serial-workbench/actions/runs/48231714507)
 
 Windows x64 候选 `111e987d` 的界面资源在 Chromium 156.0.8078.4 配对实际 Host。按上述预生成流程构造 8 卷共 1,000,000 条 0.5 记录，耗时 330.8 秒，整轮 543.8 秒。独立 Node 读者核对归档的 11,000,000 个 RX 字节及并行封存的 6,592 条、72,512 个 RX 字节。持续滚动期间，独立 Raw 找到第 250,000 条及原始区间 `[2749989,2749999)`，同步水位由 71 进到 138。浏览器搜索阶段录制已写水位从 1,113 增至 6,539，最终已写、落盘及验证水位均为 6,592。
 
