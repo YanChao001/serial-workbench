@@ -61,6 +61,7 @@ impl ToolCommand<'_> {
             .arg(self.name)
             .args(args)
             .current_dir(self.directory)
+            .process_group(0)
             .env_clear()
             .envs(self.environment.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::piped())

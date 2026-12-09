@@ -1,13 +1,13 @@
-use crate::{
-    node_packages::{NodePackageInstaller, NodePackageLimits, NodePackageSources},
-    storage::Store,
-    test_support::{id, node_package},
-};
+use crate::test_support::{id, node_package};
 use ed25519_dalek::SigningKey;
 use serde_json::json;
 use serial_workbench_core::{
     Digest, DurationMs, Id, NodePackageId, ObjectRef, SerialToolRecipeParams, ToolHandoffParams,
     U64,
+};
+use serial_workbench_host::{
+    node_packages::{NodePackageInstaller, NodePackageLimits, NodePackageSources},
+    storage::Store,
 };
 use std::{fs, path::PathBuf, sync::atomic::AtomicBool};
 #[cfg(windows)]
@@ -43,7 +43,7 @@ impl SignedHandoffFixture {
     ) -> Self {
         let package_id = NodePackageId::try_from("example.tool-handoff").unwrap();
         let tool_id = id("serial-probe");
-        let target = crate::node_runtime::current_node_target().unwrap();
+        let target = serial_workbench_host::node_runtime::current_node_target().unwrap();
         let mut manifest = node_package::manifest();
         manifest["id"] = json!(package_id);
         manifest["platformResources"] = json!([{
@@ -199,7 +199,11 @@ impl SignedHandoffFixture {
 fn compile_probe(directory: &Path, locator: &str) -> Vec<u8> {
     let source = directory.join("tool_handoff_sim_probe.rs");
     let executable = directory.join("serial-probe.exe");
-    fs::write(&source, include_bytes!("tool_handoff_sim_probe.rs")).unwrap();
+    fs::write(
+        &source,
+        include_bytes!("../../src/transmission/tool_handoff_sim_probe.rs"),
+    )
+    .unwrap();
     // 固定源码纳入该次 Host 测试编译。只有 rustc 子进程拿到夹具参数。
     let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let output = Command::new(compiler)

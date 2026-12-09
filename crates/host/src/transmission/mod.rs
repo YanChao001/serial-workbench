@@ -17,6 +17,7 @@ mod tool_handoff;
 #[cfg(all(test, windows))]
 mod tool_handoff_sim_tests;
 #[cfg(test)]
+#[path = "../../tests/support/tool_handoff_package.rs"]
 mod tool_handoff_test_package;
 #[cfg(windows)]
 pub(crate) mod usb_dfu;

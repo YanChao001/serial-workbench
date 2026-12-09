@@ -1,4 +1,12 @@
 mod support;
+#[cfg(target_os = "linux")]
+use support as test_support;
+#[cfg(target_os = "linux")]
+#[path = "support/tool_handoff_package.rs"]
+mod tool_handoff_package;
+#[cfg(target_os = "linux")]
+#[path = "support/tty0tty_peer.rs"]
+mod tty0tty_peer;
 
 use serde_json::{Value, json};
 use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_credential};
@@ -115,6 +123,208 @@ async fn assert_tx_remains_usable(client: &HostClient, session: &Target) {
     assert_eq!(receipt.bytes_base64.as_str(), "AQID");
     assert_eq!(receipt.byte_end.get() - receipt.byte_start.get(), 3);
     assert!(receipt.unknown_ranges.is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires an isolated Linux runner with native tty0tty endpoints"]
+async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
+    use serial_workbench_host::{device::serial::SerialProvider, storage::Store};
+    use std::{
+        fs::{self, File},
+        io::Read,
+        process::{Command, Stdio},
+    };
+    use tool_handoff_package::SignedHandoffFixture;
+
+    const PORT: &str = "/dev/tnt0";
+    const BYTES: &[u8] = b"SWB linux signed tool fixture";
+    let profile = Profile::isolated("linux-signed-tool-");
+    let tool_source = profile.path().join("serial-probe.rs");
+    let tool_binary = profile.path().join("serial-probe");
+    fs::write(
+        &tool_source,
+        include_bytes!("support/linux_serial_probe.rs"),
+    )
+    .unwrap();
+    let output = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+        .args(["--edition=2024", "-C", "debuginfo=0"])
+        .arg(&tool_source)
+        .arg("-o")
+        .arg(&tool_binary)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let store = Store::open(profile.path()).unwrap();
+    store.begin_instance().unwrap();
+    let fixture = SignedHandoffFixture::install_archive(
+        &store,
+        profile.path().into(),
+        "bin/serial-probe",
+        fs::read(&tool_binary).unwrap(),
+        true,
+    );
+    let firmware = profile.path().join("unpacked firmware.bin");
+    fs::write(&firmware, BYTES).unwrap();
+    drop(store);
+    let host_log = File::create(profile.path().join("host.log")).unwrap();
+    let mut host = tokio::process::Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"))
+        .arg("--profile")
+        .arg(profile.path())
+        .arg("--owned-run-stdio")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(host_log))
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let control = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            if let Ok(credential) = read_user_control_credential(profile.path()) {
+                let mut options = ConnectOptions::new(
+                    profile.path().into(),
+                    id("linux-flash"),
+                    ClientKind::Desktop,
+                );
+                options.user_control_credential = Some(credential);
+                if let Ok(control) = HostClient::connect(options).await {
+                    break control;
+                }
+            }
+            assert!(
+                host.try_wait().unwrap().is_none(),
+                "Host exited during startup"
+            );
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("independent Host failed to attach");
+
+    let host_id = control.attachment().host_id.clone();
+    let peer = SerialProvider::new(host_id.clone());
+    let devices = peer.enumerate().unwrap();
+    let descriptor = devices
+        .iter()
+        .find(|device| device.system_name == PORT)
+        .unwrap();
+    assert_eq!(descriptor.driver.as_deref(), Some("tty0tty"));
+    let mut peer_file = tty0tty_peer::open("/dev/tnt1", libc::O_NONBLOCK).unwrap();
+    let host_target = Target {
+        host_id: host_id.clone(),
+        kind: ResourceKind::try_from("host").unwrap(),
+        id: host_id.clone(),
+        session_id: None,
+        session_epoch: None,
+    };
+    let device = Target {
+        kind: ResourceKind::try_from("device").unwrap(),
+        id: descriptor.device_id.clone(),
+        ..host_target.clone()
+    };
+    let invoke = |action, target, params| {
+        control.request(RpcRequest::Invoke(call(&control, action, target, params)))
+    };
+    let open = invoke(
+        "device.open",
+        &device,
+        json!({"configuration": SerialConfiguration::default()}),
+    )
+    .await
+    .unwrap();
+    let open = settle(&control, accepted(open)).await;
+    let Some(ActionResult::Opened(opened)) = open.result else {
+        panic!("native tty0tty open failed: {open:?}");
+    };
+    let session = Target {
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+        ..device
+    };
+
+    let file = invoke(
+        "file.register",
+        &host_target,
+        json!({"path": firmware.to_str().unwrap(), "purpose": "read_file"}),
+    )
+    .await
+    .unwrap();
+    let file = settle(&control, accepted(file)).await;
+    let Some(ActionResult::FileMetadata(file)) = file.result else {
+        panic!("firmware registration failed: {file:?}");
+    };
+    let params = fixture.params(10_000, Some(file.file_ref));
+    let reply = control
+        .request(RpcRequest::Query(query(
+            &control,
+            "session.toolRecipes",
+            &session,
+            json!({}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = reply else {
+        panic!("signed Linux recipe discovery failed: {reply:?}");
+    };
+    let RpcResult::Query(QueryResult::SerialToolRecipes(list)) = *result else {
+        panic!("unexpected recipe result: {result:?}");
+    };
+    let [recipe] = list.recipes.as_slice() else {
+        panic!("expected the approved Linux recipe: {list:?}");
+    };
+    assert_eq!(recipe.archive_sha256, params.archive_sha256);
+    let handoff = invoke(
+        "session.toolHandoff",
+        &session,
+        serde_json::to_value(&params).unwrap(),
+    )
+    .await
+    .unwrap();
+    let handoff = settle(&control, accepted(handoff)).await;
+    assert_eq!(handoff.state, OperationState::Succeeded, "{handoff:?}");
+    let Some(ActionResult::ToolHandoff(receipt)) = handoff.result else {
+        panic!("missing handoff receipt: {handoff:?}");
+    };
+    assert!(receipt.reopened && !receipt.ownership_unconfirmed);
+    let recipe = receipt.recipe.unwrap();
+    assert!(recipe.process_started && recipe.write_verified);
+    assert_eq!(recipe.byte_length, BYTES.len() as u32);
+    assert_tx_remains_usable(&control, &session).await;
+    let mut received = Vec::new();
+    tokio::time::timeout(Duration::from_secs(4), async {
+        while received.len() < BYTES.len() + 3 {
+            let mut buffer = [0; 128];
+            match peer_file.read(&mut buffer) {
+                Ok(count) => received.extend_from_slice(&buffer[..count]),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(error) => panic!("independent serial read: {error}"),
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("no tool and Host bytes reached the independent peer");
+    assert_eq!(received, [BYTES, &[1, 2, 3]].concat());
+    eprintln!(
+        "signed_linux_tool_bytes={} host_bytes=3 port_returned=true",
+        BYTES.len()
+    );
+    drop(control);
+    drop(host.stdin.take());
+    assert!(
+        tokio::time::timeout(Duration::from_secs(8), host.wait())
+            .await
+            .unwrap()
+            .unwrap()
+            .success()
+    );
 }
 
 #[tokio::test]
