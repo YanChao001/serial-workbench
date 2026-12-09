@@ -240,9 +240,13 @@ test(
   },
 );
 
-const ipv6MulticastIndex =
-  process.env.SWB_UDP_IPV6_MULTICAST_INDEX ??
-  (process.platform === "win32" ? "1" : undefined);
+const interfaceFixture = JSON.parse(
+  process.env.SWB_UDP_INTERFACE_FIXTURE ?? "null",
+);
+const ipv6MulticastIndex = interfaceFixture
+  ? String(interfaceFixture.index)
+  : (process.env.SWB_UDP_IPV6_MULTICAST_INDEX ??
+    (process.platform === "win32" ? "1" : undefined));
 
 test(
   "UDP joins and sends IPv6 multicast on the explicit isolated interface",
@@ -289,44 +293,73 @@ test(
   },
 );
 
-test(
-  "UDP sends to an IPv4 directed broadcast with a distinct loopback peer",
-  { timeout: 5_000 },
-  async (t) => {
-    const peer = createSocket("udp4");
-    t.after(() => close(peer));
-    const port = await bind(peer, 0, "0.0.0.0");
-    const { open } = harness(t);
-    const transport = await open({
-      mode: "broadcast",
-      host: "127.255.255.255",
-      port,
-      localAddress: "127.0.0.1",
-    });
-    const pending = receive(peer);
-    const bytes = Buffer.from([0xb0, 0x00, 0xff]);
-    assert.equal(
-      await transport.write({ bytes, waitMs, signal }),
-      bytes.length,
-    );
-    const [observed, source] = await pending;
-    assert.deepEqual(observed, bytes);
-    assert.equal(source.address, "127.0.0.1");
-    const reply = Buffer.from([0, 0x5a]);
-    await send(peer, reply, source.port, source.address);
-    assert.deepEqual(await read(transport), {
-      bytes: reply,
-      messageType: "datagram",
-    });
+const broadcastCases = [
+  {
+    label: "directed",
+    host: interfaceFixture?.broadcast ?? "127.255.255.255",
+    localAddress: interfaceFixture?.ipv4 ?? "127.0.0.1",
   },
-);
+  ...(interfaceFixture
+    ? [{ label: "limited", host: "255.255.255.255", localAddress: "0.0.0.0" }]
+    : []),
+];
+for (const { label, host, localAddress } of broadcastCases) {
+  test(
+    `UDP exchanges IPv4 ${label} broadcast traffic with an independent peer`,
+    {
+      timeout: 5_000,
+      skip:
+        !interfaceFixture &&
+        process.platform === "darwin" &&
+        "Use a broadcast-capable isolated interface",
+    },
+    async (t) => {
+      const peer = createSocket("udp4");
+      t.after(() => close(peer));
+      const port = await bind(peer, 0, "0.0.0.0");
+      const reservation = createSocket("udp4");
+      const localPort = await bind(reservation, 0, localAddress);
+      await close(reservation);
+      const { open } = harness(t);
+      const transport = await open({
+        mode: "broadcast",
+        host,
+        port,
+        localAddress,
+        localPort,
+      });
+      const pending = receive(peer);
+      const bytes = Buffer.from([0xb0, 0x00, 0xff]);
+      assert.equal(
+        await transport.write({ bytes, waitMs, signal }),
+        bytes.length,
+      );
+      const [observed, source] = await pending;
+      assert.deepEqual(observed, bytes);
+      assert.equal(source.address, interfaceFixture?.ipv4 ?? "127.0.0.1");
+      assert.equal(source.port, localPort);
+      const reply = Buffer.from([0, 0x5a]);
+      if (label === "limited") peer.setBroadcast(true);
+      await send(
+        peer,
+        reply,
+        source.port,
+        label === "limited" ? host : source.address,
+      );
+      assert.deepEqual(await read(transport), {
+        bytes: reply,
+        messageType: "datagram",
+      });
+    },
+  );
+}
 
 test(
-  "UDP joins and sends IPv4 multicast on the explicit loopback interface",
+  "UDP joins and sends IPv4 multicast on the explicit interface",
   { timeout: 5_000 },
   async (t) => {
     const group = "239.255.15.42";
-    const iface = "127.0.0.1";
+    const iface = interfaceFixture?.ipv4 ?? "127.0.0.1";
     const peer = createSocket("udp4");
     t.after(() => close(peer));
     const port = await bind(peer, 0, "0.0.0.0");
