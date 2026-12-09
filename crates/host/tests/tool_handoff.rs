@@ -189,7 +189,10 @@ async fn official_linux_avrdude_rejects_corrupt_optiboot_readback_and_returns_po
 async fn check_official_linux_avrdude(readback: optiboot_peer::Readback) {
     let profile = Profile::isolated("linux-signed-tool-avrdude-");
     let seed_host = HostServer::prepare(profile.path()).await.unwrap();
-    let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(&seed_host.store());
+    let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(
+        &seed_host.store(),
+        profile.path(),
+    );
     drop(seed_host);
     // Two distinct 128-byte pages with a literal trailing 0xff.
     let image: Vec<u8> = (0..=255).collect();
