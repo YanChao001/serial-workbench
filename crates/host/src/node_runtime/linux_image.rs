@@ -1,14 +1,9 @@
 use super::{Control, failure, integrity};
-use crate::linux_exec_image;
+use crate::linux_exec_image::{self, SnapshotFailure};
 use serial_workbench_core::{HostResult, NodeRuntimeFile};
-use sha2::{Digest as _, Sha256};
 use std::{
     fs::{self, File},
-    io::{self, Write},
-    os::{
-        fd::AsRawFd,
-        unix::{fs::FileExt, process::CommandExt},
-    },
+    os::{fd::AsRawFd, unix::process::CommandExt},
     path::PathBuf,
     process::Command,
 };
@@ -26,38 +21,23 @@ fn sealed_copy(
     name: &std::ffi::CStr,
     control: &Control<'_>,
 ) -> HostResult<File> {
-    control.check()?;
-    let mut snapshot = linux_exec_image::create(name)
-        .map_err(|_| failure("NODE_RUNTIME_START_FAILED", "executionSnapshot"))?;
-    let mut offset = 0;
-    let mut hash = Sha256::new();
-    let mut buffer = [0u8; 64 * 1024];
-    loop {
-        control.check()?;
-        let count = match input.read_at(&mut buffer, offset) {
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            result => result.map_err(|_| integrity("snapshotRead"))?,
-        };
-        if count == 0 {
-            break;
-        }
-        offset += count as u64;
-        if offset > expected.size.get() {
-            return Err(integrity("snapshotSize"));
-        }
-        hash.update(&buffer[..count]);
-        snapshot
-            .write_all(&buffer[..count])
-            .map_err(|_| failure("NODE_RUNTIME_START_FAILED", "snapshotWrite"))?;
-    }
-    if offset != expected.size.get() || format!("{:x}", hash.finalize()) != expected.sha256.as_str()
-    {
-        return Err(integrity("snapshotDigest"));
-    }
-    linux_exec_image::seal(&snapshot)
-        .map_err(|_| failure("NODE_RUNTIME_START_FAILED", "snapshotSeal"))?;
-    control.check()?;
-    Ok(snapshot)
+    linux_exec_image::verified_copy(
+        input,
+        expected.size.get(),
+        &expected.sha256,
+        name,
+        true,
+        || control.check(),
+    )
+    .map_err(|error| match error {
+        SnapshotFailure::Create => failure("NODE_RUNTIME_START_FAILED", "executionSnapshot"),
+        SnapshotFailure::Read => integrity("snapshotRead"),
+        SnapshotFailure::Size => integrity("snapshotSize"),
+        SnapshotFailure::Write => failure("NODE_RUNTIME_START_FAILED", "snapshotWrite"),
+        SnapshotFailure::Digest => integrity("snapshotDigest"),
+        SnapshotFailure::Seal => failure("NODE_RUNTIME_START_FAILED", "snapshotSeal"),
+        SnapshotFailure::Stop(error) => error,
+    })
 }
 
 impl LinuxRuntimeImage {

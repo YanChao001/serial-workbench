@@ -31,6 +31,8 @@ pub mod settings;
 pub mod state;
 pub mod storage;
 pub mod stream;
+#[cfg(any(windows, target_os = "linux"))]
+mod tool_process;
 mod transfer_readback;
 pub mod transmission;
 pub mod workspace;

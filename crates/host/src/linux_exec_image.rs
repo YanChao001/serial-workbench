@@ -1,8 +1,13 @@
+use serial_workbench_core::{Digest, HostError, HostResult};
+use sha2::{Digest as _, Sha256};
 use std::{
     ffi::CStr,
     fs::File,
-    io,
-    os::fd::{AsRawFd, FromRawFd, RawFd},
+    io::{self, Write},
+    os::{
+        fd::{AsRawFd, FromRawFd, RawFd},
+        unix::fs::FileExt,
+    },
 };
 
 const SEALS: libc::c_int =
@@ -22,8 +27,16 @@ pub(crate) fn create(name: &CStr) -> io::Result<File> {
 }
 
 pub(crate) fn seal(image: &File) -> io::Result<()> {
+    seal_with_mode(image, 0o500)
+}
+
+pub(crate) fn seal_data(image: &File) -> io::Result<()> {
+    seal_with_mode(image, 0o400)
+}
+
+fn seal_with_mode(image: &File, mode: libc::mode_t) -> io::Result<()> {
     let descriptor = image.as_raw_fd();
-    if unsafe { libc::fchmod(descriptor, 0o500) } < 0
+    if unsafe { libc::fchmod(descriptor, mode) } < 0
         || unsafe { libc::fcntl(descriptor, libc::F_ADD_SEALS, SEALS) } < 0
     {
         return Err(io::Error::last_os_error());
@@ -56,4 +69,58 @@ pub(crate) fn close_on_exec(fd: RawFd, enabled: bool) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     Ok(())
+}
+
+pub(crate) enum SnapshotFailure {
+    Create,
+    Read,
+    Size,
+    Write,
+    Digest,
+    Seal,
+    Stop(HostError),
+}
+
+pub(crate) fn verified_copy(
+    input: &File,
+    size: u64,
+    digest: &Digest,
+    name: &CStr,
+    executable: bool,
+    check: impl Fn() -> HostResult<()>,
+) -> Result<File, SnapshotFailure> {
+    check().map_err(SnapshotFailure::Stop)?;
+    let mut snapshot = create(name).map_err(|_| SnapshotFailure::Create)?;
+    let mut offset = 0;
+    let mut hash = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        check().map_err(SnapshotFailure::Stop)?;
+        let count = match input.read_at(&mut buffer, offset) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => result.map_err(|_| SnapshotFailure::Read)?,
+        };
+        if count == 0 {
+            break;
+        }
+        offset += count as u64;
+        if offset > size {
+            return Err(SnapshotFailure::Size);
+        }
+        hash.update(&buffer[..count]);
+        snapshot
+            .write_all(&buffer[..count])
+            .map_err(|_| SnapshotFailure::Write)?;
+    }
+    if offset != size || format!("{:x}", hash.finalize()) != digest.as_str() {
+        return Err(SnapshotFailure::Digest);
+    }
+    if executable {
+        seal(&snapshot)
+    } else {
+        seal_data(&snapshot)
+    }
+    .map_err(|_| SnapshotFailure::Seal)?;
+    check().map_err(SnapshotFailure::Stop)?;
+    Ok(snapshot)
 }

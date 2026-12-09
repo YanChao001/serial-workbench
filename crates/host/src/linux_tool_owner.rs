@@ -11,10 +11,19 @@ const CHILDREN: &str = "/proc/thread-self/children";
 const POLL_MS: libc::c_int = 20;
 const STARTED: u8 = 1;
 const EXITED: u8 = 2;
+const NOT_STARTED: u8 = 3;
+const ARGUMENT: &str = "--internal-linux-tool-owner";
+
+mod client;
+pub(crate) use client::ToolCommand;
+
+pub(crate) fn available() -> bool {
+    fs::metadata(CHILDREN).is_ok() && fs::metadata("/proc/self/exe").is_ok()
+}
 
 /// 供同一个 Host 二进制在初始化异步运行时前进入监护模式。
 pub fn supervise(mut args: impl Iterator<Item = OsString>) -> ExitCode {
-    match run(&mut args) {
+    match run(&mut args, &mut io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("Linux tool supervisor failed: {error}");
@@ -23,15 +32,64 @@ pub fn supervise(mut args: impl Iterator<Item = OsString>) -> ExitCode {
     }
 }
 
-fn run(args: &mut impl Iterator<Item = OsString>) -> io::Result<()> {
+fn run(
+    args: &mut impl Iterator<Item = OsString>,
+    receipt: &mut io::StdoutLock<'_>,
+) -> io::Result<()> {
+    let (leader, control) = match spawn_tool(args, receipt) {
+        Ok(process) => process,
+        Err(error) => {
+            if is_pipe(receipt.as_raw_fd()).unwrap_or(false) {
+                let _ = report(&mut *receipt, NOT_STARTED, 0);
+            }
+            return Err(error);
+        }
+    };
+    let mut stopping = report(&mut *receipt, STARTED, 0).is_err();
+    let mut leader_status = None;
+    loop {
+        if reap(leader, &mut leader_status)? {
+            if let Some(status) = leader_status {
+                let _ = report(receipt, EXITED, status);
+                return Ok(());
+            }
+            return Err(io::Error::other("tool exit status was not collected"));
+        }
+        if !stopping {
+            stopping = control_closed(control, POLL_MS).unwrap_or(true);
+        }
+        if stopping {
+            stop_adopted_children();
+            std::thread::sleep(std::time::Duration::from_millis(POLL_MS as u64));
+        }
+    }
+}
+
+fn spawn_tool(
+    args: &mut impl Iterator<Item = OsString>,
+    receipt: &io::StdoutLock<'_>,
+) -> io::Result<(libc::pid_t, RawFd)> {
     let descriptor = args
         .next()
         .and_then(|value| value.to_str()?.parse::<RawFd>().ok())
         .filter(|&fd| fd > libc::STDERR_FILENO)
         .ok_or_else(invalid_launch)?;
+    let inputs = args.next().ok_or_else(invalid_launch)?;
+    let inputs = inputs.to_str().ok_or_else(invalid_launch)?;
+    let mut seen = vec![descriptor];
+    for input in inputs.split(',').filter(|value| !value.is_empty()) {
+        let fd = input.parse::<RawFd>().map_err(|_| invalid_launch())?;
+        if fd <= libc::STDERR_FILENO
+            || seen.len() > 2
+            || seen.contains(&fd)
+            || !crate::linux_exec_image::is_sealed(fd)?
+        {
+            return Err(invalid_launch());
+        }
+        seen.push(fd);
+    }
     let name = args.next().ok_or_else(invalid_launch)?;
     let control = io::stdin().as_raw_fd();
-    let mut receipt = io::stdout().lock();
     let output = io::stderr();
     for fd in [control, receipt.as_raw_fd(), output.as_raw_fd()] {
         if !is_pipe(fd)? {
@@ -59,24 +117,7 @@ fn run(args: &mut impl Iterator<Item = OsString>) -> io::Result<()> {
     let leader = tool.id() as libc::pid_t;
     // 由这个独立进程的 waitpid 收取直接子进程及被接管的后代。
     drop(tool);
-    let mut stopping = report(&mut receipt, STARTED, 0).is_err();
-    let mut leader_status = None;
-    loop {
-        if reap(leader, &mut leader_status)? {
-            if let Some(status) = leader_status {
-                let _ = report(&mut receipt, EXITED, status);
-                return Ok(());
-            }
-            return Err(io::Error::other("tool exit status was not collected"));
-        }
-        if !stopping {
-            stopping = control_closed(control, POLL_MS).unwrap_or(true);
-        }
-        if stopping {
-            stop_adopted_children();
-            std::thread::sleep(std::time::Duration::from_millis(POLL_MS as u64));
-        }
-    }
+    Ok((leader, control))
 }
 
 fn invalid_launch() -> io::Error {

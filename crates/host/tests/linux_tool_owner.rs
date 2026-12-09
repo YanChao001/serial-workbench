@@ -34,7 +34,7 @@ fn spawn(script: &str, seal: bool) -> Child {
     command
         .arg("--internal-linux-tool-owner")
         .arg(fd.to_string())
-        .args(["sh", "-c", script])
+        .args(["", "sh", "-c", script])
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .stdin(Stdio::piped())
@@ -58,7 +58,7 @@ fn readable(pipe: &impl AsRawFd) {
         revents: 0,
     };
     assert_eq!(
-        unsafe { libc::poll(&mut poll, 5000) },
+        unsafe { libc::poll(&mut poll, 1, 5000) },
         1,
         "tool receipt or output did not arrive"
     );
@@ -147,10 +147,7 @@ fn control_pipe_eof_reaps_the_running_tool_and_reports_its_signal() {
 fn rejects_an_unsealed_executable_before_starting_it() {
     let mut owner = spawn("printf 'should not run'; exit 0", false);
     let receipt = owner.stdout.as_mut().unwrap();
-    readable(receipt);
-    let mut bytes = Vec::new();
-    receipt.read_to_end(&mut bytes).unwrap();
-    assert!(bytes.is_empty());
+    assert_eq!(record(receipt, 3), 0);
     assert!(!owner.wait().unwrap().success());
     let mut output = String::new();
     owner

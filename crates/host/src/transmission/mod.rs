@@ -9,7 +9,7 @@ mod leases;
 #[cfg(windows)]
 pub(crate) mod openocd;
 mod scheduler;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod serial_tool_recipe;
 #[cfg(test)]
 mod tests;

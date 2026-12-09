@@ -254,7 +254,7 @@ async fn rejected_tool_handoffs_leave_the_original_serial_session_writable() {
         )))
         .await
         .unwrap();
-    if cfg!(windows) {
+    if cfg!(any(windows, target_os = "linux")) {
         let absent = settle(&control, accepted(absent)).await;
         assert!(absent.state.is_terminal());
         assert_ne!(absent.state, OperationState::Succeeded, "{absent:?}");
