@@ -9,12 +9,14 @@ pub(super) struct ProgramProof {
     pub(super) flash: Vec<u8>,
     pub(super) written_pages: Vec<usize>,
     pub(super) read_pages: Vec<usize>,
+    pub(super) pending_write: Option<(usize, [u8; PAGE_SIZE])>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Readback {
-    Exact,
-    Corrupt,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Scenario {
+    ExactReadback,
+    CorruptReadback,
+    CancelAtSecondPage,
 }
 
 const END_OF_FRAME: u8 = 0x20;
@@ -22,11 +24,12 @@ const IN_SYNC: u8 = 0x14;
 const OK: u8 = 0x10;
 const PAGE_SIZE: usize = 128;
 
-pub(super) async fn program(port: &mut File, readback: Readback) -> ProgramProof {
+pub(super) async fn program(port: &mut File, scenario: Scenario) -> ProgramProof {
     let mut proof = ProgramProof {
         flash: vec![0xff; 32 * 1024],
         written_pages: Vec::new(),
         read_pages: Vec::new(),
+        pending_write: None,
     };
     let mut address = 0;
 
@@ -68,11 +71,19 @@ pub(super) async fn program(port: &mut File, readback: Readback) -> ProgramProof
                 assert_eq!(address % PAGE_SIZE, 0);
                 let page = &mut proof.flash[address..address + length];
                 if command == 0x64 {
-                    read_exact(port, page).await;
+                    let data = read(port).await;
+                    if scenario == Scenario::CancelAtSecondPage && address == PAGE_SIZE {
+                        assert_eq!(read(port).await, [END_OF_FRAME]);
+                        // The tool is waiting for an acknowledgement. Preserve the first
+                        // page and expose the second request without committing it.
+                        proof.pending_write = Some((address, data));
+                        return proof;
+                    }
+                    page.copy_from_slice(&data);
                     proof.written_pages.push(address);
                 } else {
                     reply.extend_from_slice(page);
-                    if readback == Readback::Corrupt && address == 0 {
+                    if scenario == Scenario::CorruptReadback && address == 0 {
                         reply[1] ^= 1;
                     }
                     proof.read_pages.push(address);
