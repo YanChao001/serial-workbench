@@ -9,11 +9,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import inputs from "./build-inputs.json" with { type: "json" };
 
-const commit = "3532de82efd28fadbabc2b258d84dddf14298107";
-const sourceSha256 =
-  "e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104";
-const version = "1.9.1+g3532de82";
+const { commit, sourceSha256, version } = inputs;
 const sources = [
   "Samba",
   "Flash",
@@ -35,7 +33,7 @@ const targets = {
     sources: ["WinSerialPort", "WinPortFactory"],
     flags: ["-Wl,--no-insert-timestamp"],
     libraries: ["-lsetupapi"],
-    sha256: "ba5234f135cffdb316d1dd9b5f1ec4b60a332b5b3499b8518b03a16e1c5ddcbe",
+    sha256: inputs.windowsSha256,
   },
   linux: {
     compiler: "g++-11",
@@ -44,6 +42,7 @@ const targets = {
     sources: ["PosixSerialPort", "LinuxPortFactory"],
     flags: ["-Wl,--build-id=none"],
     libraries: [],
+    sha256: inputs.linuxSha256,
   },
 };
 
@@ -139,7 +138,7 @@ run(
 );
 renameSync(join(sourceRoot, target.binary), exe);
 const digest = sha256(readFileSync(exe));
-if (target.sha256 && digest !== target.sha256) {
+if (digest !== target.sha256) {
   throw new Error(
     "The compiled BOSSA program does not match the locked checksum",
   );

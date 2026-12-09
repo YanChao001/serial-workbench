@@ -43,6 +43,7 @@ const FIRMWARE: &str = "firmware.bin";
 #[cfg(windows)]
 const CONFIGURATION: &str = "tool.cfg";
 const MAX_CONFIGURATION_BYTES: u64 = 2 * 1024 * 1024;
+const ARDUINO_DUE_PAGE_BYTES: usize = 256;
 
 pub(super) struct PreparedSerialTool {
     receipt: SerialToolRecipeResult,
@@ -298,7 +299,15 @@ impl ToolFiles {
             &executable,
             &check,
         )?;
-        let digest = stage_firmware(source, &firmware, length, &check)?;
+        let mut output = File::create(&firmware).map_err(staging)?;
+        let digest = write_firmware(
+            source,
+            &mut output,
+            length,
+            recipe_padding(recipe, length),
+            &check,
+        )?;
+        drop(output);
         let mut locked = vec![pinned, lock(&firmware)?];
         if let Some(id) = &recipe.configuration_resource {
             let (path, proof) = tool.configuration_resource(id)?;
@@ -524,13 +533,25 @@ pub(super) fn stage_firmware(
     check: impl Fn() -> HostResult<()>,
 ) -> HostResult<Digest> {
     let mut output = File::create(firmware).map_err(staging)?;
-    write_firmware(source, &mut output, length, check)
+    write_firmware(source, &mut output, length, 0, check)
+}
+
+fn recipe_padding(recipe: &NodeSerialToolRecipe, length: u32) -> usize {
+    if recipe.id.as_str() == "swb.reference.bossac.due-programming"
+        && recipe.tool_id.as_str() == "bossac"
+    {
+        let length = length as usize;
+        length.next_multiple_of(ARDUINO_DUE_PAGE_BYTES) - length
+    } else {
+        0
+    }
 }
 
 fn write_firmware(
     source: &mut FixedFile,
     output: &mut File,
     length: u32,
+    padding: usize,
     check: impl Fn() -> HostResult<()>,
 ) -> HostResult<Digest> {
     let mut hash = Sha256::new();
@@ -542,6 +563,13 @@ fn write_firmware(
         output.write_all(&chunk).map_err(staging)?;
         hash.update(&chunk);
         offset += size as u64;
+    }
+    if padding != 0 {
+        check()?;
+        // BOSSA's SAM-BA applet copies a complete page from SRAM.
+        output
+            .write_all(&[0xff; ARDUINO_DUE_PAGE_BYTES][..padding])
+            .map_err(staging)?;
     }
     hex_digest(hash.finalize())
 }

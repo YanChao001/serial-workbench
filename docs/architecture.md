@@ -472,6 +472,8 @@ BOSSA 按需签名参考包的首个配方覆盖 Arduino Due（ATSAM3X8E）的 P
 
 Linux x64 用同一上游源码构建 POSIX CLI，复用已签名的板型与擦除规则，以及现有 ELF 封存、串口身份核验和退出监护。BOSSA 用 `fopen` 读取固件，Linux 使用现有的封存描述符。设备端复验使用隔离 `tty0tty` 上的 Due Programming Port 夹具，核对整片擦除、写入与读回。真板上的 USB 桥复位时序另行取证。 [BOSSA POSIX 串口](https://github.com/shumatech/BOSSA/blob/3532de82efd28fadbabc2b258d84dddf14298107/src/PosixSerialPort.cpp)
 
+Due 的 BOSSA 页写入会从 SRAM 复制完整的 256 字节。Host 在暂存时用 Flash 擦除值 `0xff` 补齐末页，让短固件在 Windows 与 Linux 上都具有确定的尾部内容。回执记录用户所选原件的长度与摘要，整片确认仍采用 512 KiB。 [BOSSA 页写入](https://github.com/shumatech/BOSSA/blob/3532de82efd28fadbabc2b258d84dddf14298107/src/EefcFlash.cpp#L278-L291)
+
 ### USB DFU 目标发现（AUTO-18／XFER-07）
 
 USB DFU 枚举独立于串口会话。Host 复用已签名的 dfu-util 资源及现有设备驱动，使枚举和后续写入使用同一版本的选择器与驱动后端。设备描述供显示和后续身份复核。 [探测契约](./contracts/node-extension-v0.md#usb-dfu-探测与烧录) · [dfu-util 发布](https://dfu-util.sourceforge.net/releases/) · [上游参数](https://dfu-util.sourceforge.net/dfu-util.1.html)
