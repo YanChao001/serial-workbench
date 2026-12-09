@@ -2620,7 +2620,7 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 临时测试签名生成的归档通过本机签名验证，独立核对摘要 `4e5403c4d1bf4fb43aa88386c917b739aa59b0e257a4983528ed67730bff6b4f` 与签发收据一致。
 
-在 GitHub 的 `linux-tty0tty` 专项运行 `scripts/ci-tty0tty.sh`。脚本验证官方归档、编译参考插件入口并生成临时签名包，收据为 `avrdude-signing.json`。正式 Host 通过原 Arduino Uno 配方调用 AVRDUDE 8.2。独立 Optiboot 对端检查两页写入、原样读回和损坏读回，Host 在两种结果后重新打开原串口。实际板卡与正式签名分发分别取证。
+在 GitHub 的 `linux-tty0tty` 专项运行 `scripts/ci-tty0tty.sh`。脚本验证官方归档、编译参考插件入口并生成临时签名包，收据为 `avrdude-signing.json`。正式 Host 通过原 Arduino Uno 配方调用 AVRDUDE 8.2。独立 Optiboot 对端检查两页写入、原样读回和损坏读回。取消场景先确认第一页，再收取第二页的完整请求并暂缓确认。正式 IPC 分别查询在途状态、提交取消、等待真实终态，再核对串口交还。实际板卡与正式签名分发分别取证。
 
 候选 `ef1e2154` 已探测到官方版本，但工具在打开串口前非零退出，Host 成功交还。AVRDUDE 8.2 会规范化 `-C` 路径并打开规范文件名。Host 改用私有目录内的普通只读配置，每次运行前校验文件身份、权限、长度和摘要。 [初次执行收据](https://github.com/YanChao001/serial-workbench/actions/runs/48248981258/artifacts/16257866934) · [上游配置读取](https://github.com/avrdudes/avrdude/blob/v8.2/src/config.c#L397-L411)
 

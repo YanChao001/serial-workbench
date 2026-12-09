@@ -488,7 +488,7 @@ async fn check_native_linux_recipe(
         _ => assert_eq!(receipt.exit_code, Some(0)),
     }
     let reopened = receipt.reopened.expect("real serial port was not reopened");
-    assert_ne!(Some(&reopened.session_id), session.session_id.as_ref());
+    assert_eq!(Some(&reopened.session_id), session.session_id.as_ref());
     assert_eq!(
         reopened.session_epoch,
         session.session_epoch.unwrap().checked_next().unwrap()
