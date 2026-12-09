@@ -1,16 +1,16 @@
 {
   "id": "swb.builtin.tcp",
-  "version": "0.1.0",
-  "archiveSha256": "5829eb2a0ff6840ce27761597296276577811b90675ece8fc52a1743fd27f142",
-  "compiledModuleSha256": "8610b2afab834e734115bf6ec2f36b5448b52395e78aed7d063eda19f09afe9c",
-  "manifestSha256": "075e71f8d4e5f81f88d235f226aa5fbcbb1a966764265cc2e0f05ed398d3a48a",
+  "version": "0.1.1",
+  "archiveSha256": "3612ad2c134949783177c59e9f577ca62433e4606043c9b6ffcd13acf7eb83d4",
+  "compiledModuleSha256": "e107ab06399ba7045619f99affa42969191bfb776a9a6a02e622e2bf52673ee3",
+  "manifestSha256": "95854b527dd9396f3740e966d919707598f49d1685bfe65fcdd5d0017c117aca",
   "sourceApproval": {
-    "keyId": "built-in-tcp-0.1.0",
+    "keyId": "built-in-tcp-0.1.1",
     "publicKey": [
-      207, 31, 90, 248, 102, 56, 4, 66, 104, 233, 177, 155, 50, 100, 228, 99,
-      118, 79, 90, 95, 140, 239, 158, 192, 253, 135, 144, 87, 14, 222, 248, 17
+      247, 235, 107, 148, 85, 200, 121, 4, 23, 148, 4, 87, 80, 32, 78, 224, 121,
+      231, 156, 156, 113, 89, 24, 47, 248, 132, 204, 65, 248, 117, 135, 153
     ],
-    "publicKeySha256": "512a1bf6df5e4c8e5954bb6a8e1f82ce7002c563b4d10683416973e0420b5fb3",
+    "publicKeySha256": "b4e101a81b0b3bef6e73a04886ad6cfa1a4e9faae4104268b911ff5f5ea83d06",
     "source": "swb.product"
   }
 }

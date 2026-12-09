@@ -115,6 +115,11 @@ const AUTOMATION_0_1_11_DESCRIPTOR: &str =
 const AUTOMATION_MARKER: &str = "node-packages:bundled-automation";
 const TCP_ARCHIVE: &[u8] = include_bytes!("../../resources/node-packages/tcp.zip");
 const TCP_DESCRIPTOR: &str = include_str!("../../resources/node-packages/tcp.json");
+const TCP_MARKER: &str = "node-packages:bundled-tcp";
+const TCP_0_1_0_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/previous/tcp-0.1.0.zip");
+const TCP_0_1_0_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/tcp-0.1.0.json");
 const RFC2217_ARCHIVE: &[u8] = include_bytes!("../../resources/node-packages/rfc2217.zip");
 const RFC2217_DESCRIPTOR: &str = include_str!("../../resources/node-packages/rfc2217.json");
 const RFC2217_MARKER: &str = "node-packages:bundled-rfc2217";
@@ -122,8 +127,17 @@ const PREVIOUS_RFC2217_ARCHIVE: &[u8] =
     include_bytes!("../../resources/node-packages/previous/rfc2217-0.1.0.zip");
 const PREVIOUS_RFC2217_DESCRIPTOR: &str =
     include_str!("../../resources/node-packages/previous/rfc2217-0.1.0.json");
+const RFC2217_0_1_1_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/previous/rfc2217-0.1.1.zip");
+const RFC2217_0_1_1_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/rfc2217-0.1.1.json");
 const UDP_ARCHIVE: &[u8] = include_bytes!("../../resources/node-packages/udp.zip");
 const UDP_DESCRIPTOR: &str = include_str!("../../resources/node-packages/udp.json");
+const UDP_MARKER: &str = "node-packages:bundled-udp";
+const UDP_0_1_0_ARCHIVE: &[u8] =
+    include_bytes!("../../resources/node-packages/previous/udp-0.1.0.zip");
+const UDP_0_1_0_DESCRIPTOR: &str =
+    include_str!("../../resources/node-packages/previous/udp-0.1.0.json");
 const WEBSOCKET_ARCHIVE: &[u8] = include_bytes!("../../resources/node-packages/websocket.zip");
 const WEBSOCKET_DESCRIPTOR: &str = include_str!("../../resources/node-packages/websocket.json");
 const WEBSOCKET_MARKER: &str = "node-packages:bundled-websocket";
@@ -286,9 +300,9 @@ pub(super) fn packages() -> &'static [ProductPackage] {
             ),
             ProductPackage::new(CHART_DESCRIPTOR, CHART_ARCHIVE, CHART_MARKER),
             ProductPackage::new(AUTOMATION_DESCRIPTOR, AUTOMATION_ARCHIVE, AUTOMATION_MARKER),
-            ProductPackage::new(TCP_DESCRIPTOR, TCP_ARCHIVE, "node-packages:bundled-tcp"),
+            ProductPackage::new(TCP_DESCRIPTOR, TCP_ARCHIVE, TCP_MARKER),
             ProductPackage::new(RFC2217_DESCRIPTOR, RFC2217_ARCHIVE, RFC2217_MARKER),
-            ProductPackage::new(UDP_DESCRIPTOR, UDP_ARCHIVE, "node-packages:bundled-udp"),
+            ProductPackage::new(UDP_DESCRIPTOR, UDP_ARCHIVE, UDP_MARKER),
             ProductPackage::new(WEBSOCKET_DESCRIPTOR, WEBSOCKET_ARCHIVE, WEBSOCKET_MARKER),
             ProductPackage::new(
                 UART_WAVEFORM_DESCRIPTOR,
@@ -304,8 +318,8 @@ pub(super) fn packages() -> &'static [ProductPackage] {
     })
 }
 
-fn previous_packages() -> &'static [ProductPackage; 31] {
-    static PREVIOUS: OnceLock<[ProductPackage; 31]> = OnceLock::new();
+fn previous_packages() -> &'static [ProductPackage; 34] {
+    static PREVIOUS: OnceLock<[ProductPackage; 34]> = OnceLock::new();
     PREVIOUS.get_or_init(|| {
         [
             ProductPackage::new(
@@ -443,6 +457,13 @@ fn previous_packages() -> &'static [ProductPackage; 31] {
                 FILE_PROTOCOL_0_7_ARCHIVE,
                 FILE_PROTOCOL_MARKER,
             ),
+            ProductPackage::new(TCP_0_1_0_DESCRIPTOR, TCP_0_1_0_ARCHIVE, TCP_MARKER),
+            ProductPackage::new(
+                RFC2217_0_1_1_DESCRIPTOR,
+                RFC2217_0_1_1_ARCHIVE,
+                RFC2217_MARKER,
+            ),
+            ProductPackage::new(UDP_0_1_0_DESCRIPTOR, UDP_0_1_0_ARCHIVE, UDP_MARKER),
         ]
     })
 }
@@ -642,6 +663,9 @@ mod tests {
             ascii_file_protocol,
             kermit_file_protocol,
             readback_file_protocol,
+            old_tcp,
+            rfc2217_with_flow_control,
+            old_udp,
         ] = previous_packages();
         check_predecessor_upgrade(old_fields, "0.1.0", "0.5.0");
         check_predecessor_upgrade(recent_fields, "0.2.0", "0.5.0");
@@ -662,7 +686,10 @@ mod tests {
         check_predecessor_upgrade(script_automation, "0.1.9", "0.1.12");
         check_predecessor_upgrade(current_script_automation, "0.1.10", "0.1.12");
         check_predecessor_upgrade(polynomial_automation, "0.1.11", "0.1.12");
-        check_predecessor_upgrade(old_rfc2217, "0.1.0", "0.1.1");
+        check_predecessor_upgrade(old_rfc2217, "0.1.0", "0.1.2");
+        check_predecessor_upgrade(old_tcp, "0.1.0", "0.1.1");
+        check_predecessor_upgrade(rfc2217_with_flow_control, "0.1.1", "0.1.2");
+        check_predecessor_upgrade(old_udp, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_modbus, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_modbus_slave, "0.1.0", "0.1.1");
         check_predecessor_upgrade(old_websocket, "0.1.0", "0.1.2");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createConnection, isIP, isIPv6 } from "node:net";
+import { createConnection, createServer, isIP, isIPv6 } from "node:net";
 import {
   mkdir,
   mkdtemp,
@@ -11,17 +11,22 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
+import { nodeSocketHost } from "../packages/plugin-sdk/examples/network-scope.ts";
 import { queryArgs } from "./cli-query.mjs";
 import { startMcpFixture } from "./mcp-fixture.mjs";
 import { spawnOwned, stopOwned, waitOwned } from "./process.mjs";
 
 const [hostPath, cliPath, mcpPath, outputPath, mode, scopeInput, ...extra] =
   process.argv.slice(2);
-const scopedHost = mode === "--link-local" && linkLocalHost(scopeInput);
+const scopedHost =
+  mode === "--link-local" &&
+  (scopeInput === undefined
+    ? await localLinkAddress()
+    : linkLocalHost(scopeInput));
 const serialPort =
   mode === "--serial-loopback" &&
   process.platform === "win32" &&
@@ -39,7 +44,7 @@ assert.ok(
       (scopeInput === undefined &&
         (mode === undefined || mode === "--loopback-roles"))) &&
     extra.length === 0,
-  "Usage: node e2e/lan-route.mjs <Host> <CLI> <MCP> <new evidence directory> [--loopback-roles | --link-local <fe80::address%interface-index> | --serial-loopback <COMn>]",
+  "Usage: node e2e/lan-route.mjs <Host> <CLI> <MCP> <new evidence directory> [--loopback-roles | --link-local [fe80::address%interface-index] | --serial-loopback <COMn>]",
 );
 const host = resolve(hostPath);
 const cli = resolve(cliPath);
@@ -70,6 +75,51 @@ function linkLocalHost(value) {
     return;
   const normalized = new URL(`http://[${literal}]`).hostname.slice(1, -1);
   return `${normalized}%${zone}`;
+}
+
+async function localLinkAddress() {
+  for (const addresses of Object.values(networkInterfaces())) {
+    for (const entry of addresses ?? []) {
+      if (entry.family !== "IPv6" || entry.internal) continue;
+      const address = linkLocalHost(
+        entry.address.split("%", 1)[0] + "%" + entry.scopeid,
+      );
+      if (address && (await canConnectLocally(nodeSocketHost(address)))) {
+        return address;
+      }
+    }
+  }
+  throw new Error("Expected a reachable local IPv6 link-local address");
+}
+
+async function canConnectLocally(host) {
+  const server = createServer((peer) => peer.end());
+  const signal = AbortSignal.timeout(2_000);
+  let socket;
+  try {
+    const listening = once(server, "listening", { signal });
+    server.listen({ host, port: 0 });
+    await listening;
+    socket = createConnection({ host, port: server.address().port });
+    await once(socket, "connect", { signal });
+    return true;
+  } catch (error) {
+    if (
+      ![
+        "ABORT_ERR",
+        "EADDRNOTAVAIL",
+        "ECONNREFUSED",
+        "EHOSTUNREACH",
+        "ENETUNREACH",
+        "EINVAL",
+      ].includes(error.code)
+    )
+      throw error;
+    return false;
+  } finally {
+    socket?.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
 }
 
 async function runCli(role, args) {
@@ -381,7 +431,7 @@ async function checkListenerClosed(address) {
   const host = parts[1] ?? parts[2];
   const port = Number(parts[3]);
   assert.ok(isIP(host) && port > 0 && port <= 65_535);
-  const socket = createConnection({ host, port });
+  const socket = createConnection({ host: nodeSocketHost(host), port });
   try {
     await assert.rejects(
       once(socket, "connect", { signal: AbortSignal.timeout(5_000) }),

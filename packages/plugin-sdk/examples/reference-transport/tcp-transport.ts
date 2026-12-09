@@ -5,6 +5,7 @@ import type {
   TransportConnection,
 } from "@serial-workbench/plugin-sdk/node";
 
+import { nodeSocketHost } from "../network-scope.ts";
 import { defaultTcpHost, tcpHostPattern } from "./tcp-endpoint.ts";
 
 function waitForEvent(
@@ -111,7 +112,11 @@ function socketConnection(socket: Socket): TransportConnection {
 }
 
 async function connect(host: string, port: number, signal: AbortSignal) {
-  const socket = createConnection({ host, port, noDelay: true });
+  const socket = createConnection({
+    host: nodeSocketHost(host),
+    port,
+    noDelay: true,
+  });
   const connection = socketConnection(socket);
   try {
     await once(socket, "connect", { signal });
@@ -128,6 +133,7 @@ async function listen(
   port: number,
   signal: AbortSignal,
 ): Promise<TransportConnection> {
+  const bindHost = nodeSocketHost(host);
   const server = createServer({ noDelay: true });
   server.maxConnections = 1;
   let peer: TransportConnection | undefined;
@@ -158,7 +164,7 @@ async function listen(
 
   try {
     const ready = once(server, "listening", { signal });
-    server.listen({ host, port, backlog: 1, exclusive: true });
+    server.listen({ host: bindHost, port, backlog: 1, exclusive: true });
     await ready;
     signal.throwIfAborted();
   } catch (error) {

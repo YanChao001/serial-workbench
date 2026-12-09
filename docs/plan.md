@@ -68,7 +68,9 @@ Windows com0com 的原生测试已在 Windows Server 2022 x64 编译，安装器
 
 `NET-11` 的软件验收已通过。四目标在实际双 Host TLS 路由上复验独立 Raw 游标、事务及独占租约、竞争写入和定向接管。物理双机、USB 串口回环和发行仍待验。 [多客户端写入仲裁验收](./acceptance.md#多客户端写入仲裁net-11) · [验收 PR #335](https://github.com/YanChao001/serial-workbench/pull/335)
 
-`NET-07` 的通用串口网络桥通过四目标定向软件验收。真实 TCP 客户端独立接收同一会话的数据，发送沿用 Host 的队列、租约与接管；停止时等待已接纳写入结算。工作台宽窄窗实测启停后的底栏位置及关闭回焦。物理双机、USB 串口回环与正式发行继续验收。网络软件接续按 `NET-09` 复验 IPv6 链路本地、双栈与断线恢复。 [串口网络桥验收](./acceptance.md#串口网络桥net-07) · [验收 PR #336](https://github.com/YanChao001/serial-workbench/pull/336) · [IPv6 专项](./acceptance.md#ipv6-链路本地地址net-09)
+`NET-07` 的通用串口网络桥通过四目标定向软件验收。真实 TCP 客户端独立接收同一会话的数据，发送沿用 Host 的队列、租约与接管；停止时等待已接纳写入结算。工作台宽窄窗实测启停后的底栏位置及关闭回焦。物理双机、USB 串口回环与正式发行继续验收。 [串口网络桥验收](./acceptance.md#串口网络桥net-07) · [验收 PR #336](https://github.com/YanChao001/serial-workbench/pull/336)
+
+`NET-09` 通过四目标定向软件验收。链路本地双角色和双栈回环保留配对恢复收据，签名 TCP、RFC 2217 和 UDP 复用数字接口索引解析。双物理机、USB 串口及正式发行待验。`NET-02` 接续 IPv4 广播和双栈组播的独立接口验收。 [IPv6 专项](./acceptance.md#ipv6-链路本地地址net-09) · [验收 PR #337](https://github.com/YanChao001/serial-workbench/pull/337)
 
 ### 已合入待发行验收
 

@@ -150,6 +150,5 @@ export function udpEndpoint(params: Record<string, unknown>) {
     localAddress: binding,
     localPort: incomingPort,
     multicastInterface: interfaceAddress,
-    sendHost: ipv6 ? destination + interfaceAddress.slice(2) : destination,
   } as const;
 }

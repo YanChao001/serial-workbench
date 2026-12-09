@@ -48,8 +48,8 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'linux-tty0tty', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'credential-sequence', 'macos-signature', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
-          if (!['all', 'remote-serial', 'lan-write'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
+          if (!['all', 'host-ipc', 'linux-tty0tty', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'lan-addresses', 'credential-sequence', 'macos-signature', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'remote-serial', 'lan-write', 'lan-addresses'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
           if (suite === 'linux-tty0tty' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The tty0tty suite requires Linux x64');
           if (suite === 'windows-com0com' && requested !== 'x86_64-pc-windows-msvc') throw new Error('The com0com suite requires Windows x64');
@@ -70,7 +70,7 @@ jobs:
     name: 运行时预检（${{ matrix.target }}）
     needs: plan
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage') && 50 || 25 }}
+    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage') && 50 || inputs.suite == 'lan-addresses' && 45 || 25 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -324,6 +324,54 @@ jobs:
           cargo check --locked -p serial-workbench-cli \
             2>&1 | tee artifacts/runtime-preflight/lan-write-cli.log || failed=1
           exit "$failed"
+      - name: 验证双栈及 IPv6 链路本地的配对和恢复
+        if: inputs.suite == 'lan-addresses'
+        shell: bash
+        run: |
+          cargo build --locked -p serial-workbench-host -p serial-workbench-cli -p serial-workbench-mcp --bins
+          suffix=""
+          if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=".exe"; fi
+          binaries="$PWD/src-tauri/target/debug"
+          mkdir -p artifacts/runtime-preflight
+          failed=0
+          for mode in loopback-roles link-local; do
+            evidence="artifacts/runtime-preflight/lan-$mode"
+            node e2e/lan-route.mjs "$binaries/serial-workbench-host$suffix" \
+              "$binaries/serial-workbench-cli$suffix" "$binaries/serial-workbench-mcp$suffix" \
+              "$evidence" "--$mode" || failed=1
+            test -s "$evidence/receipt.json" || failed=1
+          done
+          exit "$failed"
+      - name: 验证签名 TCP、RFC 2217 和 UDP 的数字接口索引
+        if: inputs.suite == 'lan-addresses'
+        shell: bash
+        run: |
+          scope="$(node -p 'require("./artifacts/runtime-preflight/lan-link-local/receipt.json").cases[0].address.match(/^\[([^\]]+)\]:\d+$/)[1]')"
+          if [[ -z "$scope" ]]; then exit 1; fi
+          export SWB_TEST_LINK_LOCAL_IPV6="$scope"
+          logs=artifacts/runtime-preflight
+          failed=0
+          node --test --test-name-pattern 'IPv6 (loopback|link-local|peer)|RFC 2217|matches (its|the) signed' \
+            scripts/reference-transport.test.mjs scripts/rfc2217.test.mjs scripts/udp-transport.test.mjs \
+            2>&1 | tee "$logs/lan-ipv6-node.log" || failed=1
+          cargo test --locked -p serial-workbench-host --lib \
+            dispatch::tests::native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes \
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-tcp.log" || failed=1
+          cargo test --locked -p serial-workbench-host --test client_parity \
+            node_transport::native_node_dynamic_transport_bundled_rfc2217_requires_confirmed_serial_settings \
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-rfc2217.log" || failed=1
+          cargo test --locked -p serial-workbench-host --test client_parity \
+            node_transport::native_node_dynamic_transport_opens_bundled_udp_and_preserves_datagrams \
+            -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$logs/lan-ipv6-udp.log" || failed=1
+          cargo test --locked -p serial-workbench-host --lib \
+            node_packages::product::tests::known_predecessor_upgrades_and_preserves_the_profile_decision \
+            -- --exact --test-threads=1 2>&1 | tee "$logs/lan-ipv6-upgrade.log" || failed=1
+          for check in tcp rfc2217 udp upgrade; do
+            grep -F 'test result: ok. 1 passed; 0 failed' "$logs/lan-ipv6-$check.log" || failed=1
+          done
+          grep -F 'rfc2217_verified scoped_ipv6=true' "$logs/lan-ipv6-rfc2217.log" || failed=1
+          grep -F 'bundled_udp family=ipv6 scoped=true' "$logs/lan-ipv6-udp.log" || failed=1
+          exit "$failed"
       - name: 定向验证 macOS 进程签名
         if: inputs.suite == 'macos-signature'
         shell: bash
@@ -372,6 +420,9 @@ jobs:
             artifacts/runtime-preflight/ser2net*.log
             artifacts/runtime-preflight/remote-serial-*.log
             artifacts/runtime-preflight/lan-write-*.log
+            artifacts/runtime-preflight/lan-ipv6-*.log
+            artifacts/runtime-preflight/lan-*/commands.json
+            artifacts/runtime-preflight/lan-*/*-host.log
             artifacts/runtime-preflight/**/failure.json
             artifacts/runtime-preflight/**/receipt.json
             artifacts/runtime-preflight/**/command.stdout

@@ -1,16 +1,16 @@
 {
   "id": "swb.builtin.udp",
-  "version": "0.1.0",
-  "archiveSha256": "80277ea6891909c233a26938933be8a3e1d4246579219f6891fe2d31d2b48ab1",
-  "compiledModuleSha256": "f701c2057046d8f59b040164bc6931422c98ef85e01909c92722d110021b2eff",
-  "manifestSha256": "5438b27c5ec00a5791260bf8c3033aebfd0070c8d5f2cba1f8b53e12a3472d6e",
+  "version": "0.1.1",
+  "archiveSha256": "7799ec1900f6c4e91508f1162ff5dc6bb12f049bc767d3e3b4bc26cf3cd6d72b",
+  "compiledModuleSha256": "658cb03edcb312afb9d014209b1dc4ca4feb72b02ceebacdc50ddc6f2acbeecf",
+  "manifestSha256": "629c0f10beb19a3373a39a172eab622c052d3a855b365ccbcab707543b962412",
   "sourceApproval": {
-    "keyId": "built-in-udp-0.1.0",
+    "keyId": "built-in-udp-0.1.1",
     "publicKey": [
-      86, 254, 228, 251, 246, 145, 43, 161, 170, 19, 78, 63, 100, 171, 246, 18,
-      203, 62, 226, 60, 121, 62, 87, 190, 26, 148, 159, 19, 130, 26, 89, 145
+      238, 243, 243, 8, 107, 205, 163, 128, 210, 192, 199, 78, 3, 5, 133, 245,
+      121, 88, 208, 52, 76, 57, 24, 7, 102, 10, 96, 139, 53, 74, 248, 9
     ],
-    "publicKeySha256": "26f688356793f67e50e2059d5b81b199d629547a9dbc82635abf827164a3f8e7",
+    "publicKeySha256": "a9b2574d03d65058bddd2c0738e5207b9af57bd621dcec413251c7dcc2865172",
     "source": "swb.product"
   }
 }
