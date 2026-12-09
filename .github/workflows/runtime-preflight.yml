@@ -281,6 +281,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts/runtime-preflight
+          bossac_source="$RUNNER_TEMP/bossac-source.zip"
+          curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+            https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107 \
+            --output "$bossac_source"
+          node packages/plugin-sdk/examples/reference-bossac/build.mjs "$bossac_source" "$RUNNER_TEMP/bossac-build" \
+            | tee artifacts/runtime-preflight/bossac-build.log
           bash scripts/ci-tty0tty.sh 2>&1 | tee artifacts/runtime-preflight/tty0tty-native.log
           grep -F 'named_configuration_is_canonical_and_rejects_modified_or_replaced_bytes ... ok' artifacts/runtime-preflight/tty0tty-native.log
           grep -E 'signed_linux_tool_bytes=[1-9][0-9]* host_bytes=3 port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
@@ -496,6 +502,7 @@ jobs:
             artifacts/runtime-preflight/avrdude-signing.json
             artifacts/runtime-preflight/esptool-signing.json
             artifacts/runtime-preflight/esptool-rom-signing.json
+            artifacts/runtime-preflight/bossac-build.log
             artifacts/runtime-preflight/virtual-pair*.log
             artifacts/runtime-preflight/tty0tty-*.log
             artifacts/runtime-preflight/com0com-native.log

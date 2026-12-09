@@ -470,6 +470,8 @@ BOSSA 按需签名参考包的首个配方覆盖 Arduino Due（ATSAM3X8E）的 P
 
 配方以 512 KiB Flash 作为一个完整擦除单元，限定零起始偏移和单个 raw BIN。短固件也必须确认完整擦除范围。固定参数在同一工具进程触发 1200 波特复位、按上游修复等待一秒，然后进行写入、独立校验和启动。选择含修复的上游提交构建 Windows amd64 CLI，并固定源码和程序摘要。签名包选择包内工作目录的短固件名，兼容 Windows 控制台的本地编码。真板核对复位时序、写后启动、失败取消与端口交还。 [上游复位等待](https://github.com/shumatech/BOSSA/commit/c704f9f2442bc49aa05c9f268637734d2c6712f0) · [签名配方](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
 
+Linux x64 用同一上游源码构建 POSIX CLI，复用已签名的板型与擦除规则，以及现有 ELF 封存、串口身份核验和退出监护。BOSSA 用 `fopen` 读取固件，Linux 使用现有的封存描述符。设备端复验使用隔离 `tty0tty` 上的 Due Programming Port 夹具，核对整片擦除、写入与读回。真板上的 USB 桥复位时序另行取证。 [BOSSA POSIX 串口](https://github.com/shumatech/BOSSA/blob/3532de82efd28fadbabc2b258d84dddf14298107/src/PosixSerialPort.cpp)
+
 ### USB DFU 目标发现（AUTO-18／XFER-07）
 
 USB DFU 枚举独立于串口会话。Host 复用已签名的 dfu-util 资源及现有设备驱动，使枚举和后续写入使用同一版本的选择器与驱动后端。设备描述供显示和后续身份复核。 [探测契约](./contracts/node-extension-v0.md#usb-dfu-探测与烧录) · [dfu-util 发布](https://dfu-util.sourceforge.net/releases/) · [上游参数](https://dfu-util.sourceforge.net/dfu-util.1.html)

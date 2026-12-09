@@ -2655,7 +2655,7 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 使用包含复位等待的上游提交 `3532de82efd28fadbabc2b258d84dddf14298107`，源码 ZIP 的 SHA-256 为 `e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104`。从仓库根使用 MinGW-Builds `x86_64-win32-seh-rev1` 15.2.0 构建。脚本校验上游归档，构建命令行版本，核对程序 SHA-256 和离线版本。使用临时测试种子签名，保留归档摘要和来源批准 JSON。 [上游固定源码 ZIP](https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107) · [参考包清单](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
 
 ```sh
-node packages/plugin-sdk/examples/reference-bossac/build-windows.mjs <上游源码.zip> <新的输出目录>
+node packages/plugin-sdk/examples/reference-bossac/build.mjs <上游源码.zip> <新的输出目录>
 pnpm exec esbuild packages/plugin-sdk/examples/reference-bossac/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/bossac/main.mjs
 cargo run --locked --quiet -p serial-workbench-host --example sign_reference_bossac -- .cache/bossac/main.mjs <测试种子> <新归档> acceptance-bossac test-key
 cargo test --locked -p serial-workbench-host --lib official_bossac_probes_and_fails_cleanly_on_an_absent_port -- --ignored --test-threads=1

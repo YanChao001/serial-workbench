@@ -13,8 +13,6 @@ import { join, resolve } from "node:path";
 const commit = "3532de82efd28fadbabc2b258d84dddf14298107";
 const sourceSha256 =
   "e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104";
-const exeSha256 =
-  "ba5234f135cffdb316d1dd9b5f1ec4b60a332b5b3499b8518b03a16e1c5ddcbe";
 const version = "1.9.1+g3532de82";
 const sources = [
   "Samba",
@@ -28,11 +26,26 @@ const sources = [
   "WordCopyApplet",
   "Flasher",
   "Device",
-  "WinSerialPort",
-  "WinPortFactory",
-  "bossac",
-  "CmdOpts",
 ];
+const targets = {
+  win32: {
+    compiler: "g++",
+    triple: "x86_64-w64-mingw32",
+    binary: "bossac.exe",
+    sources: ["WinSerialPort", "WinPortFactory"],
+    flags: ["-Wl,--no-insert-timestamp"],
+    libraries: ["-lsetupapi"],
+    sha256: "ba5234f135cffdb316d1dd9b5f1ec4b60a332b5b3499b8518b03a16e1c5ddcbe",
+  },
+  linux: {
+    compiler: "g++-11",
+    triple: "x86_64-linux-gnu",
+    binary: "bossac",
+    sources: ["PosixSerialPort", "LinuxPortFactory"],
+    flags: ["-Wl,--build-id=none"],
+    libraries: [],
+  },
+};
 
 function run(executable, args, options = {}) {
   const result = spawnSync(executable, args, {
@@ -54,14 +67,16 @@ function sha256(bytes) {
 }
 
 const [archive, output] = process.argv.slice(2);
+const target = targets[process.platform];
 if (
-  process.platform !== "win32" ||
+  !target ||
+  process.arch !== "x64" ||
   !archive ||
   !output ||
   process.argv.length !== 4
 ) {
   throw new Error(
-    "Usage on Windows: node build-windows.mjs <pinned-source.zip> <new-directory>",
+    "Usage on Windows or Linux x64: node build.mjs <pinned-source.zip> <new-directory>",
   );
 }
 if (!statSync(archive).isFile() || statSync(archive).size > 1024 * 1024) {
@@ -70,14 +85,18 @@ if (!statSync(archive).isFile() || statSync(archive).size > 1024 * 1024) {
 const bytes = readFileSync(archive);
 if (sha256(bytes) !== sourceSha256)
   throw new Error("BOSSA source checksum mismatch");
+const triple = run(target.compiler, ["-dumpmachine"]).trim();
+const compilerVersion = run(target.compiler, ["--version"]).split(/\r?\n/)[0];
+if (triple !== target.triple)
+  throw new Error(`Unexpected BOSSA compiler target ${triple}`);
 if (
-  run("g++", ["-dumpmachine"]).trim() !== "x86_64-w64-mingw32" ||
-  !run("g++", ["--version"])
-    .split(/\r?\n/)[0]
-    ?.endsWith(" (x86_64-win32-seh-rev1, Built by MinGW-Builds project) 15.2.0")
+  process.platform === "win32" &&
+  !compilerVersion?.endsWith(
+    " (x86_64-win32-seh-rev1, Built by MinGW-Builds project) 15.2.0",
+  )
 ) {
   throw new Error(
-    "The locked build uses MinGW-Builds x86_64-win32-seh-rev1 15.2.0",
+    "The locked Windows build uses MinGW-Builds x86_64-win32-seh-rev1 15.2.0",
   );
 }
 const root = resolve(output);
@@ -87,8 +106,10 @@ const stagedArchive = join(root, "source.zip");
 writeFileSync(stagedArchive, bytes, { flag: "wx" });
 try {
   run(
-    "tar.exe",
-    ["-xf", "source.zip", `${sourceName}/src`, `${sourceName}/LICENSE`],
+    process.platform === "win32" ? "tar.exe" : "unzip",
+    process.platform === "win32"
+      ? ["-xf", "source.zip", `${sourceName}/src`, `${sourceName}/LICENSE`]
+      : ["-q", "source.zip", `${sourceName}/src/*`, `${sourceName}/LICENSE`],
     {
       cwd: root,
     },
@@ -98,25 +119,27 @@ try {
 }
 
 const sourceRoot = join(root, sourceName);
-const exe = join(root, "bossac.exe");
+const exe = join(root, target.binary);
+const units = [...sources, ...target.sources, "bossac", "CmdOpts"];
 run(
-  "g++",
+  target.compiler,
   [
     "-std=c++17",
     "-O2",
     "-s",
     "-static",
-    "-Wl,--no-insert-timestamp",
+    ...target.flags,
     `-DVERSION="${version}"`,
-    ...sources.map((name) => `src/${name}.cpp`),
-    "-lsetupapi",
+    ...units.map((name) => `src/${name}.cpp`),
+    ...target.libraries,
     "-o",
-    "bossac.exe",
+    target.binary,
   ],
   { cwd: sourceRoot },
 );
-renameSync(join(sourceRoot, "bossac.exe"), exe);
-if (sha256(readFileSync(exe)) !== exeSha256) {
+renameSync(join(sourceRoot, target.binary), exe);
+const digest = sha256(readFileSync(exe));
+if (target.sha256 && digest !== target.sha256) {
   throw new Error(
     "The compiled BOSSA program does not match the locked checksum",
   );
@@ -130,3 +153,4 @@ if (
   throw new Error("BOSSA version probe mismatch");
 }
 process.stdout.write(probe);
+process.stdout.write(`${compilerVersion}\n${digest}  ${target.binary}\n`);
