@@ -35,6 +35,7 @@ git -C "$driver_tree" checkout --quiet --detach FETCH_HEAD
 make -C "$headers" M="$driver_tree/module" modules
 sha256sum "$driver_tree/module/tty0tty.ko"
 cargo test --locked -p serial-workbench-host --test tty0tty_native --no-run
+cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff --no-run
 
 echo 'Check directory before loading the driver'
 run_test tty0tty_absent_from_directory
@@ -64,6 +65,7 @@ sudo chgrp "$(id -gn)" -- "${ports[@]}"
 sudo chmod 660 -- "${ports[@]}"
 stat -c '%n %a %U:%G %t:%T' "${ports[@]}"
 run_test tty0tty_transfers_and_releases_native_endpoints
+timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
 
 echo 'Check directory after unloading the driver'
 sudo rmmod tty0tty

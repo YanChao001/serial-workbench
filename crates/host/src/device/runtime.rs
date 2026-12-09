@@ -1,7 +1,7 @@
 //! One bounded discovery worker; session ownership remains in DeviceService.
 use super::{
     DeviceDirectory, TransportOpener,
-    serial::{SerialHandoff, SerialProvider},
+    serial::{SerialHandoff, SerialProvider, find_handoff_identity},
     virtual_backend::VirtualTransport,
 };
 use crate::{auth::HostIdentity, node_backend::RegisteredTransport, state::ProjectionStore};
@@ -268,6 +268,13 @@ impl DeviceRuntime {
             state.directory.snapshot().stale,
         ))
     }
+    pub(super) fn native_list(&self) -> HostResult<DeviceList> {
+        self.inner
+            .state
+            .lock()
+            .map(|state| state.directory.snapshot().clone())
+            .map_err(|_| unavailable())
+    }
     pub(crate) fn attach_plugin_catalog(
         &self,
         catalog: impl Fn() -> HostResult<Vec<RegisteredTransport>> + Send + Sync + 'static,
@@ -298,6 +305,14 @@ impl DeviceRuntime {
             .cloned())
     }
     pub async fn refresh(&self) -> HostResult<DeviceList> {
+        self.wait_for_refresh().await?;
+        self.list()
+    }
+    pub(super) async fn refresh_native(&self) -> HostResult<DeviceList> {
+        self.wait_for_refresh().await?;
+        self.native_list()
+    }
+    async fn wait_for_refresh(&self) -> HostResult<()> {
         let mut changed = self.inner.changed.subscribe();
         if self.inner.stopping.load(Ordering::SeqCst) {
             return Err(stopped());
@@ -315,7 +330,7 @@ impl DeviceRuntime {
         if self.inner.stopping.load(Ordering::SeqCst) {
             return Err(stopped());
         }
-        self.list()
+        Ok(())
     }
     pub fn descriptor(&self, device_id: &Id) -> HostResult<DeviceDescriptor> {
         let snapshot = self.list()?;
@@ -326,8 +341,8 @@ impl DeviceRuntime {
             .ok_or_else(missing)
     }
     pub(super) fn reserve_tool_handoff(&self, device: &Id) -> HostResult<SerialHandoff> {
-        let (directory, native_stale) = self.list_with_native_stale()?;
-        if native_stale {
+        let directory = self.native_list()?;
+        if directory.stale {
             return Err(HostError::new(
                 "DISCOVERY_STALE",
                 "Fresh device discovery is required",
@@ -338,6 +353,7 @@ impl DeviceRuntime {
             .iter()
             .find(|item| &item.device_id == device)
             .ok_or_else(missing)?;
+        find_handoff_identity(descriptor, &directory.devices)?;
         let handoff = self.inner.provider.reserve_tool_handoff(descriptor)?;
         self.pin(descriptor)?;
         Ok(handoff)
@@ -516,6 +532,9 @@ mod tests {
         assert!(stale.stale);
         assert!(!runtime.list_with_native_stale().unwrap().1);
         assert_eq!(stale.devices, initial.devices);
+        let native = runtime.refresh_native().await.unwrap();
+        assert!(!native.stale);
+        assert!(native.devices.is_empty());
 
         busy.store(false, Ordering::Release);
         assert_eq!(runtime.refresh().await.unwrap(), initial);

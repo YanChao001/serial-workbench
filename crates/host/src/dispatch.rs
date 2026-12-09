@@ -242,6 +242,26 @@ impl Host {
         .await
     }
 
+    /// 独立 Linux tty0tty 验收使用原生句柄和固定测试身份。
+    #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
+    pub async fn with_tty0tty_firmware_fixture(
+        store: Store,
+        auth: AuthService,
+        snapshot: StartupConfigSnapshot,
+    ) -> HostResult<Self> {
+        let provider =
+            crate::device::serial::SerialProvider::tty0tty_fixture(store.identity()?.host_id);
+        Self::initialize(
+            store,
+            auth,
+            Arc::new(crate::clock::SystemClock::new()?),
+            DeviceSource::Provider(Arc::new(provider)),
+            Some(snapshot),
+            None,
+        )
+        .await
+    }
+
     pub async fn with_runtime(
         store: Store,
         auth: AuthService,

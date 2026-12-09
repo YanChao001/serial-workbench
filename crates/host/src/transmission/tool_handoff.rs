@@ -86,7 +86,7 @@ enum ToolPlan {
     Legacy,
     #[cfg(windows)]
     Esptool(Box<super::esptool::PreparedFlash>),
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     Recipe(Box<super::serial_tool_recipe::PreparedSerialTool>),
 }
 
@@ -134,7 +134,7 @@ impl ToolPlan {
         if tool.is_usb_probe_tool() {
             return Err(invalid());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if authority.params.recipe.is_some() {
             let tool = super::serial_tool_recipe::PreparedSerialTool::prepare(
                 tool,
@@ -146,6 +146,10 @@ impl ToolPlan {
                 cancel,
             )?;
             return Ok(Self::Recipe(Box::new(tool)));
+        }
+        #[cfg(target_os = "linux")]
+        if authority.params.esptool.is_none() {
+            return Err(invalid());
         }
         let Some(params) = &authority.params.esptool else {
             #[cfg(windows)]
@@ -181,7 +185,7 @@ impl ToolPlan {
     }
 
     fn check_device(&self, _device: &DeviceFingerprint) -> HostResult<()> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if let Self::Recipe(recipe) = self
             && !recipe.matches_device(_device)
         {
@@ -201,7 +205,7 @@ impl ToolPlan {
                 esptool: Some(flash.receipt()),
                 recipe: None,
             },
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             Self::Recipe(tool) => ToolReceipt {
                 esptool: None,
                 recipe: Some(tool.receipt()),
@@ -215,7 +219,8 @@ impl ToolPlan {
         locator: &str,
         deadline: Instant,
         cancel: &AtomicBool,
-        #[cfg_attr(not(windows), allow(unused_variables))] progress: impl FnMut(u64),
+        #[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_variables))]
+        progress: impl FnMut(u64),
     ) -> HostResult<u32> {
         match self {
             Self::Legacy => tool.run(locator, deadline, cancel),
@@ -224,7 +229,7 @@ impl ToolPlan {
                 tool.check_locator(locator)?;
                 flash.run(locator, deadline, cancel, progress)
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             Self::Recipe(recipe) => {
                 tool.check_locator(locator)?;
                 recipe.run(locator, deadline, cancel, progress)
@@ -602,6 +607,7 @@ mod tests {
         };
         let fixture = SignedHandoffFixture::install_archive(
             &store,
+            profile.path(),
             profile.path().into(),
             resource,
             b"unused signed tool fixture".to_vec(),
@@ -618,7 +624,7 @@ mod tests {
         };
         let found = NodePackageInstaller::list_serial_tool_recipes(&store, Some(&device)).unwrap();
         assert_eq!(found.install_revision, params.expected_install_revision);
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "linux")) {
             VerifiedExternalTool::require_process_owner().unwrap();
             let [recipe] = found.recipes.as_slice() else {
                 panic!("expected one approved matching recipe");

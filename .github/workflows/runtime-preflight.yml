@@ -240,6 +240,11 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts/runtime-preflight
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            cargo test --locked -p serial-workbench-host --test linux_tool_owner -- --test-threads=1 \
+              | tee artifacts/runtime-preflight/tool-handoff-linux-owner.log
+            grep -F 'test result: ok. 4 passed; 0 failed' artifacts/runtime-preflight/tool-handoff-linux-owner.log
+          fi
           cargo test --locked -p serial-workbench-host --lib dispatch::tests::actor_fifo_rotates_without_interleaving_requests -- --exact \
             | tee artifacts/runtime-preflight/session-tx.log
           grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/session-tx.log
@@ -277,6 +282,7 @@ jobs:
         run: |
           mkdir -p artifacts/runtime-preflight
           bash scripts/ci-tty0tty.sh 2>&1 | tee artifacts/runtime-preflight/tty0tty-native.log
+          grep -E 'signed_linux_tool_bytes=[1-9][0-9]* host_bytes=3 port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
       - name: 编译 Windows com0com 原生串口测试
         if: inputs.suite == 'windows-com0com'
         run: cargo test --locked -p serial-workbench-host --test com0com_native --no-run
@@ -538,6 +544,7 @@ jobs:
             artifacts/rust-failures/host-node-backend-*/**
             artifacts/rust-failures/host-node-task-derived-*/derived.events
             artifacts/rust-failures/macos-node-before-auth-*/**
+            artifacts/rust-failures/linux-signed-tool-*/host.log
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

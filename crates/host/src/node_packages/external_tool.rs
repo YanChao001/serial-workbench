@@ -9,10 +9,12 @@ use serial_workbench_core::{
 };
 #[cfg(windows)]
 use serial_workbench_core::{
-    NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodePackageResource, NodeSerialToolRecipe,
-    NodeUsbDfuProbe, OpenOcdAdaptersParams, OpenOcdProfileList, OpenOcdProfileSummary,
-    UsbDfuProfileList, UsbDfuProfileSummary, UsbDfuTargetsParams,
+    NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodeUsbDfuProbe, OpenOcdAdaptersParams,
+    OpenOcdProfileList, OpenOcdProfileSummary, UsbDfuProfileList, UsbDfuProfileSummary,
+    UsbDfuTargetsParams,
 };
+#[cfg(any(windows, target_os = "linux"))]
+use serial_workbench_core::{NodePackageResource, NodeSerialToolRecipe};
 use std::{
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
@@ -24,9 +26,9 @@ pub(crate) struct VerifiedExternalTool {
     _installation: VerifiedNodeInstallation,
     path: PathBuf,
     file: NodePackageFile,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     version: String,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     recipes: Vec<NodeSerialToolRecipe>,
     #[cfg(windows)]
     usb_dfu_probes: Vec<NodeUsbDfuProbe>,
@@ -43,12 +45,12 @@ impl VerifiedExternalTool {
         self.file.size
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn version(&self) -> &str {
         &self.version
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn recipes(&self) -> &[NodeSerialToolRecipe] {
         &self.recipes
     }
@@ -73,7 +75,7 @@ impl VerifiedExternalTool {
         self.open_ocd_probes.iter().find(|probe| &probe.id == id)
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn configuration_resource(
         &self,
         id: &Id,
@@ -86,7 +88,7 @@ impl VerifiedExternalTool {
         self.tool_data(|resource| resource.path.as_str() == path)
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     fn tool_data(
         &self,
         matches: impl Fn(&NodePackageResource) -> bool,
@@ -124,10 +126,13 @@ impl VerifiedExternalTool {
 impl VerifiedExternalTool {
     pub(crate) fn require_process_owner() -> HostResult<()> {
         if cfg!(windows) {
-            Ok(())
-        } else {
-            Err(process_owner_unavailable())
+            return Ok(());
         }
+        #[cfg(target_os = "linux")]
+        if crate::linux_tool_owner::available() {
+            return Ok(());
+        }
+        Err(process_owner_unavailable())
     }
 
     /// 排空串口前检查是否有可用的平台执行者和正常的设备地址。
@@ -155,7 +160,25 @@ impl VerifiedExternalTool {
         Ok(())
     }
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    pub(crate) fn check_locator(&self, locator: &str) -> HostResult<()> {
+        use std::os::unix::fs::FileTypeExt;
+        Self::require_process_owner()?;
+        let path = Path::new(locator);
+        if !path.starts_with("/dev")
+            || path
+                .components()
+                .any(|part| matches!(part, std::path::Component::ParentDir))
+            || !path
+                .metadata()
+                .is_ok_and(|info| info.file_type().is_char_device())
+        {
+            return Err(failure("INVALID_ARGUMENT", "externalToolDeviceLocator"));
+        }
+        Ok(())
+    }
+
+    #[cfg(not(any(windows, target_os = "linux")))]
     pub(crate) fn check_locator(&self, _locator: &str) -> HostResult<()> {
         Self::require_process_owner()
     }
@@ -429,9 +452,9 @@ impl NodePackageInstaller {
             .ok_or_else(|| super::installed::integrity("externalToolFile"))?
             .clone();
         let path = installation.code_directory().join(resource.path.as_str());
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let version = resource.version.clone();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let recipes = package
             .manifest
             .contributes
@@ -462,9 +485,9 @@ impl NodePackageInstaller {
             _installation: installation,
             path,
             file,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             version,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             recipes,
             #[cfg(windows)]
             usb_dfu_probes,
@@ -475,10 +498,11 @@ impl NodePackageInstaller {
 }
 
 #[cfg(windows)]
-pub(crate) use windows::{ObservedOutput, ToolOutput, run as run_observed_tool};
+pub(crate) use windows::{ObservedOutput, run as run_observed_tool};
 
 #[cfg(windows)]
 mod windows {
+    use crate::tool_process::{ToolOutput, exit_unconfirmed, start_failed, stop_reason};
     use serial_workbench_core::{HostError, HostResult};
     use std::{
         ffi::OsStr,
@@ -488,7 +512,7 @@ mod windows {
         },
         path::Path,
         ptr::{null, null_mut},
-        sync::atomic::{AtomicBool, Ordering},
+        sync::atomic::AtomicBool,
         time::{Duration, Instant},
     };
     use windows_sys::Win32::{
@@ -520,11 +544,6 @@ mod windows {
     const POLL: Duration = Duration::from_millis(20);
     const CLEANUP_BUDGET: Duration = Duration::from_secs(5);
     const STOP_EXIT_CODE: u32 = 0xc000013a;
-
-    pub(crate) enum ToolOutput<'a> {
-        Started,
-        Bytes(&'a [u8]),
-    }
 
     pub(crate) struct ObservedOutput<'a> {
         pub(crate) environment: &'a [u16],
@@ -906,40 +925,10 @@ mod windows {
         }
     }
 
-    fn stop_reason(deadline: Instant, cancel: &AtomicBool) -> Option<HostError> {
-        if cancel.load(Ordering::Acquire) {
-            Some(HostError::new(
-                "CANCELLED",
-                "The external tool was cancelled",
-            ))
-        } else if Instant::now() >= deadline {
-            Some(HostError::new(
-                "LIMIT_EXCEEDED",
-                "The external tool reached its deadline",
-            ))
-        } else {
-            None
-        }
-    }
-
-    fn start_failed() -> HostError {
-        HostError::new(
-            "TOOL_START_FAILED",
-            "Cannot start the verified external tool",
-        )
-    }
-
     fn result_unavailable() -> HostError {
         HostError::new(
             "TOOL_RESULT_UNAVAILABLE",
             "The tool exited but its status could not be read",
-        )
-    }
-
-    fn exit_unconfirmed() -> HostError {
-        HostError::new(
-            "TOOL_EXIT_UNCONFIRMED",
-            "External tool exit could not be confirmed; the device remains reserved",
         )
     }
 }

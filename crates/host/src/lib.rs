@@ -14,6 +14,11 @@ pub mod files;
 pub mod ipc;
 pub mod lan;
 mod limits;
+#[cfg(target_os = "linux")]
+mod linux_exec_image;
+#[cfg(target_os = "linux")]
+#[doc(hidden)]
+pub mod linux_tool_owner;
 pub mod marketplace;
 pub mod metrics;
 pub mod node_backend;
@@ -26,6 +31,8 @@ pub mod settings;
 pub mod state;
 pub mod storage;
 pub mod stream;
+#[cfg(any(windows, target_os = "linux"))]
+mod tool_process;
 mod transfer_readback;
 pub mod transmission;
 pub mod workspace;

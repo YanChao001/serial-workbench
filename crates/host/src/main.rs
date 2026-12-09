@@ -3,9 +3,21 @@ use serial_workbench_host::{Host, ipc::HostServer};
 use serial_workbench_ipc::startup_config;
 use std::{ffi::OsString, path::PathBuf, process::ExitCode, sync::Arc};
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1).peekable();
+    #[cfg(target_os = "linux")]
+    if args
+        .next_if(|arg| arg == "--internal-linux-tool-owner")
+        .is_some()
+    {
+        return serial_workbench_host::linux_tool_owner::supervise(args);
+    }
+    serve(&mut args)
+}
+
+#[tokio::main]
+async fn serve(mut args: impl Iterator<Item = OsString>) -> ExitCode {
+    let mut args = args.by_ref().peekable();
     if args.next_if(|arg| arg == "--offline-fixture").is_some() {
         return ExitCode::from(serial_workbench_host::capture::replay::fixture::main(
             &args.collect::<Vec<_>>(),
@@ -133,6 +145,15 @@ async fn host_handler(
             std::path::Path::new(&workspace),
         )
         .await;
+    }
+    #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
+    if std::env::var_os("SWB_FIRMWARE_E2E_TTY0TTY").is_some() {
+        if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
+            || std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted")
+        {
+            return Err(invalid_args());
+        }
+        return Host::with_tty0tty_firmware_fixture(host.store(), host.auth(), snapshot).await;
     }
     Host::with_startup_config(host.store(), host.auth(), snapshot).await
 }

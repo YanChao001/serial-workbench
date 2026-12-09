@@ -2614,6 +2614,12 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 离线专项安装签名归档、核对暂存配置的签名摘要并运行上游版本探测。测试中的准备对象仅在执行阶段选择官方内存 dryrun 后端，核对包含尾部 `0xff` 的 8 字节原始输入、管道进度、零退出和整行读回校验。真板专项复验 Optiboot 串口打开、正确设备签名、各页擦写、写后运行、取消及当前会话交还。市场签名分发按对应源码与许可另验。Windows 本机的签名安装、官方内存 dryrun 和按字节校验已通过。 [交付 PR #173](https://github.com/YanChao001/serial-workbench/pull/173)
 
+### Linux AVRDUDE 签名参考包（XFER-07）
+
+使用同版 AVRDUDE 8.2 官方 Linux x64 归档。核对归档 SHA-256 `1523274dfb4bfe535896b484853595ccecb22205525759586d81c56ff80635a9` 后提取 `bin/avrdude`、`etc/avrdude.conf` 和 `LICENSE.txt`。打包器分别核对文件摘要。沿用上面的构建和签名命令，将 `SWB_AVRDUDE_OFFICIAL_LINUX_ELF`、`SWB_AVRDUDE_OFFICIAL_LINUX_CONFIG` 和 `SWB_AVRDUDE_COPYING` 指向这三个文件。生成仅含 Linux x64 资源的签名包，继续复用同一 Arduino Uno 配方。 [官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2)
+
+临时测试签名生成的归档通过本机签名验证，独立核对摘要 `4e5403c4d1bf4fb43aa88386c917b739aa59b0e257a4983528ed67730bff6b4f` 与签发收据一致。实际上板、适用系统的版本探测及正式签名分发继续取证。
+
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
 使用包含复位等待的上游提交 `3532de82efd28fadbabc2b258d84dddf14298107`，源码 ZIP 的 SHA-256 为 `e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104`。从仓库根使用 MinGW-Builds `x86_64-win32-seh-rev1` 15.2.0 构建。脚本校验上游归档，构建命令行版本，核对程序 SHA-256 和离线版本。使用临时测试种子签名，保留归档摘要和来源批准 JSON。 [上游固定源码 ZIP](https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107) · [参考包清单](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
@@ -2761,6 +2767,12 @@ Windows x64 原生专项在候选 `f5b0b478` 上通过。两个独立签名的�
 修改原生定位器后，本机 Web 预览构建和 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts --workers=1` 的 7 项 Chromium 场景通过。覆盖选择固件、审阅实际擦除范围、取消、操作接纳和交还反馈。浏览器场景使用 Host 夹具。
 
 候选 `2cba006a3aa13c4e89e5ab9dbb9b49ff56f7b841` 通过隔离 Windows 原生双签名包复验，产品及 Host 定向测试代码与 `33a227d0` 一致。两份独立签名来源通过实际原生选择器安装和启用。签名配方分别完成写入校验、工具失败和取消，三次都核对了实际 8 字节输入、擦除范围及串口交还，交还后各记录一笔 TX 和一笔回显。复验同源升级、停用、撤销和卸载。原生收据 `native-firmware-lifecycle.json` 的 SHA-256 为 `93e71b55af71380d1f066951a224df600a78be44195d96ffd27aa9517bee9284`。板卡与正式市场分发继续按各工具验收。 [原生复验收据](https://github.com/YanChao001/serial-workbench/actions/runs/48237555337/artifacts/16252873832)
+
+Linux 候选 `e17c3b0a` 通过 Ubuntu `host-ipc` 专项。真实进程断言确认回收已另建会话的后代后才报告终态、控制管道关闭后停止运行中的工具、拒绝未封存映像，以及独立转发 stdout 和 stderr。签名配方发现和真实 IPC 拒绝两项各执行一次并通过。独立串口专项首次在工具启动前退出，测试改用正式 Host 初始化程序创建配置及身份钉扎，并保留启动诊断。 [Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48242395354/artifacts/16255321999) · [串口专项首次结果](https://github.com/YanChao001/serial-workbench/actions/runs/48242400971)
+
+候选 `e07c29e6` 的签名测试工具已完成写入校验，原生串口在交还阶段收到 `DISCOVERY_STALE`。交接改为使用同次扫描的原生目录。候选 `bd9f7302` 通过 Windows 目录回归和 5 项交接单元测试，以及 Linux 4 项进程监护、配方发现和真实 IPC 拒绝。Linux 原生串口已成功交还。测试客户端缺少新会话的内容读权限，未能检查发送回执中的字节。夹具随后只对新会话补授 `content.read`。 [目录失败收据](https://github.com/YanChao001/serial-workbench/actions/runs/48245195751/artifacts/16256546443) · [Linux Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48246088593/artifacts/16255734902) · [交还后回执检查](https://github.com/YanChao001/serial-workbench/actions/runs/48246095094/artifacts/16256213336)
+
+候选 `30cdf9a2fffacf5b4133b3e207bd5d7ec1e484cc` 在 Ubuntu x64 通过独立 `tty0tty` 专项。正式 Host IPC 接纳签名测试配方，工具校验并写出 29 字节，串口交还后 Host 以新会话发送 3 字节。独立对端确认字节与顺序，Host 正常退出，卸载驱动后目录复验通过。隔离构建只为实际 `tty0tty` 端点提供测试身份。`tty0tty-native.log` 的 SHA-256 为 `3a21be8fdd32ed0bee348fbfeae83bdd7bd9e41af59573d738fd96b086b54840`。官方 Linux 工具实际执行、板卡、其余适用平台和正式签名分发继续验收。 [原生串口收据](https://github.com/YanChao001/serial-workbench/actions/runs/48246748470/artifacts/16256549140) · [交付 PR #342](https://github.com/YanChao001/serial-workbench/pull/342)
 
 ### 五种烧录工具的离线市场整理（AUTO-18／XFER-07）
 

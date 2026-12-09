@@ -4,18 +4,17 @@
 use serial_workbench_core::*;
 use serial_workbench_host::device::serial::SerialProvider;
 use std::{
-    fs::OpenOptions,
     io::{Read, Write},
-    os::{
-        fd::AsRawFd,
-        unix::fs::{MetadataExt, OpenOptionsExt},
-    },
+    os::{fd::AsRawFd, unix::fs::MetadataExt},
     path::Path,
     process::Stdio,
     sync::{Arc, atomic::AtomicBool},
     time::{Duration, Instant},
 };
 use tokio::io::{AsyncBufReadExt, BufReader};
+
+#[path = "support/tty0tty_peer.rs"]
+mod tty0tty_peer;
 
 const HOST_PORT: &str = "/dev/tnt0";
 const PEER_PORT: &str = "/dev/tnt1";
@@ -80,21 +79,8 @@ fn tty0tty_obeys_native_permissions() {
 #[ignore = "Child process of tty0tty_transfers_and_releases_native_endpoints"]
 fn tty0tty_native_peer() {
     assert_eq!(std::env::var("SWB_TEST_TTY0TTY_PEER").as_deref(), Ok("1"));
-    let mut port = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(libc::O_NOCTTY)
-        .open(PEER_PORT)
-        .unwrap();
+    let mut port = tty0tty_peer::open(PEER_PORT, 0).unwrap();
     let fd = port.as_raw_fd();
-    let mut settings = std::mem::MaybeUninit::<libc::termios>::uninit();
-    assert_eq!(unsafe { libc::tcgetattr(fd, settings.as_mut_ptr()) }, 0);
-    let mut settings = unsafe { settings.assume_init() };
-    unsafe { libc::cfmakeraw(&mut settings) };
-    settings.c_cflag |= libc::CLOCAL | libc::CREAD;
-    settings.c_cc[libc::VTIME] = 30;
-    settings.c_cc[libc::VMIN] = 0;
-    assert_eq!(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) }, 0);
     println!("tty0tty peer ready");
     std::io::stdout().flush().unwrap();
 
