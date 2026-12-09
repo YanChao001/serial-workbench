@@ -438,7 +438,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os == 'Linux' && inputs\.firmware_only\n\s+run: bash scripts\/ci-tty0tty\.sh --desktop/,
+    /if: runner\.os == 'Linux' && inputs\.firmware_only\n\s+run: \|\n[\s\S]+?bash scripts\/ci-tty0tty\.sh --desktop/,
   );
   assert.match(
     native,

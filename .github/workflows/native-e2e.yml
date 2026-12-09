@@ -203,7 +203,11 @@ jobs:
 
       - name: Linux 原生双签名烧录包
         if: runner.os == 'Linux' && inputs.firmware_only
-        run: bash scripts/ci-tty0tty.sh --desktop
+        run: |
+          mkdir -p artifacts/e2e/crash
+          sudo sysctl -w "kernel.core_pattern=$GITHUB_WORKSPACE/artifacts/e2e/crash/core.%p"
+          ulimit -c unlimited
+          bash scripts/ci-tty0tty.sh --desktop
 
       - name: 封存 Windows 验收录制
         if: runner.os == 'Windows' && inputs.recording_suite != ''
@@ -492,15 +496,17 @@ jobs:
 
       - name: 保存 Linux 应用崩溃的原生线程栈
         if: failure() && runner.os == 'Linux'
+        env:
+          FIRMWARE_FIXTURE: ${{ inputs.firmware_only }}
         run: |
           if [[ ! -f src-tauri/target/e2e/build.json ]]; then
             echo "本次测试程序尚未构建，没有可读取的应用崩溃栈。"
             exit 0
           fi
-          binary="$(node --input-type=module -e 'import { readE2EBuild } from "./e2e/build.mjs"; process.stdout.write(readE2EBuild());')"
+          binary="$(node --input-type=module -e 'import { readE2EBuildReceipt } from "./e2e/build.mjs"; process.stdout.write(readE2EBuildReceipt(undefined, { firmwareFixture: process.env.FIRMWARE_FIXTURE === "true" }).executable);')"
           shopt -s nullglob
           found=0
-          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log artifacts/e2e/replay-transmit-*/replay-transmit/native.log artifacts/e2e/replay-readonly-*/replay-readonly/native.log artifacts/e2e/file-transfer-*/file-transfer/native.log; do
+          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/signed-firmware-*/firmware/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log artifacts/e2e/replay-transmit-*/replay-transmit/native.log artifacts/e2e/replay-readonly-*/replay-readonly/native.log artifacts/e2e/file-transfer-*/file-transfer/native.log; do
             pid="$(sed -n 's/.*owned-process-exit .* pid=\([0-9][0-9]*\)$/\1/p' "$native_log" | tail -n 1)"
             [[ "$pid" =~ ^[0-9]+$ ]] || continue
             core="artifacts/e2e/crash/core.$pid"

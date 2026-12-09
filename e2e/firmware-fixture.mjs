@@ -197,6 +197,8 @@ function prepareLinuxFixtures(
       "--edition=2024",
       "--target",
       build.target,
+      "-C",
+      "strip=symbols",
       "-o",
       probe,
       join(root, "crates/host/tests/support/linux_serial_probe.rs"),
