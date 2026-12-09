@@ -2772,6 +2772,8 @@ Linux 候选 `e17c3b0a` 通过 Ubuntu `host-ipc` 专项。真实进程断言确�
 
 候选 `e07c29e6` 的签名测试工具已完成写入校验，原生串口在交还阶段收到 `DISCOVERY_STALE`。交接改为使用同次扫描的原生目录。候选 `bd9f7302` 通过 Windows 目录回归和 5 项交接单元测试，以及 Linux 4 项进程监护、配方发现和真实 IPC 拒绝。Linux 原生串口已成功交还。测试客户端缺少新会话的内容读权限，未能检查发送回执中的字节。夹具随后只对新会话补授 `content.read`。 [目录失败收据](https://github.com/YanChao001/serial-workbench/actions/runs/48245195751/artifacts/16256546443) · [Linux Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48246088593/artifacts/16255734902) · [交还后回执检查](https://github.com/YanChao001/serial-workbench/actions/runs/48246095094/artifacts/16256213336)
 
+候选 `30cdf9a2fffacf5b4133b3e207bd5d7ec1e484cc` 在 Ubuntu x64 通过独立 `tty0tty` 专项。正式 Host IPC 接纳签名测试配方，工具校验并写出 29 字节，串口交还后 Host 以新会话发送 3 字节。独立对端确认字节与顺序，Host 正常退出，卸载驱动后目录复验通过。隔离构建只为实际 `tty0tty` 端点提供测试身份。`tty0tty-native.log` 的 SHA-256 为 `3a21be8fdd32ed0bee348fbfeae83bdd7bd9e41af59573d738fd96b086b54840`。官方 Linux 工具实际执行、板卡、其余适用平台和正式签名分发继续验收。 [原生串口收据](https://github.com/YanChao001/serial-workbench/actions/runs/48246748470/artifacts/16256549140) · [交付 PR #342](https://github.com/YanChao001/serial-workbench/pull/342)
+
 ### 五种烧录工具的离线市场整理（AUTO-18／XFER-07）
 
 Windows x64 在宿主检出 `405e7855` 和市场快照 `4b5f2e29` 上，用实际参考归档验证 esptool 0.2.0、AVRDUDE 0.1.0、BOSSA 0.1.0、dfu-util 0.2.0 和 OpenOCD 0.3.0。按[市场候选整理](./development.md#整理市场发布候选)使用一次性目录签名。匹配协议和运行时的五个版本均可检索，其他运行时的版本被筛除。先后整理序号 1 和 2，逐字节核对签名目录和全部归档，确认低序号、同序号换内容及包签名来源不匹配均被拒绝，失败时无候选残留。
