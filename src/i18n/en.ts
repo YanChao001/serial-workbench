@@ -2439,6 +2439,7 @@ export const en = {
   "serialBridge.alreadyListening":
     "Stop the current bridge before changing its settings.",
   "serialBridge.socketClosed": "The serial bridge connection closed.",
+  "serialBridge.settlementUnknown": "The last serial write could not be confirmed. Check Tasks for its result.",
   "connectionSequence.device": "Device configuration",
   "connectionSequence.chooseDevice": "Choose a serial device",
   "connectionSequence.beforeOpen": "Wait before opening (ms)",

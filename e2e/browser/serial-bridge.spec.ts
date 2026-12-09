@@ -109,7 +109,7 @@ for (const ui of [
     const stop = dialog.getByRole("button", { name: ui.stop });
     await expect(stop).toBeEnabled();
     expect(await dialog.boundingBox()).toEqual(initial);
-    expect((await stop.boundingBox())?.y).toBe(initialButton?.y);
+    expect(await stop.boundingBox()).toEqual(initialButton);
     await stop.press("Enter");
     await expect(start).toBeEnabled();
     expect(await dialog.boundingBox()).toEqual(initial);

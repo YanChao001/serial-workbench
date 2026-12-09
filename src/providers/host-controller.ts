@@ -26,6 +26,7 @@ import type {
   ReplaySearchParams,
   ReplayTransmitSelection,
   ReplayRecord,
+  SerialBridgeParams,
   SerialConfiguration,
   SessionSnapshot,
   Target,
@@ -2618,7 +2619,7 @@ export function createHostWorkspace(
     takeover:
       userActions?.takeoverSession || connection.browser ? takeover : undefined,
     manageSerialBridge: serialBridgeRequest
-      ? async (params, signal) => {
+      ? async (params: SerialBridgeParams, signal?: AbortSignal) => {
           const waiting = signal
             ? AbortSignal.any([signal, lifetime.signal])
             : lifetime.signal;

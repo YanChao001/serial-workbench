@@ -63,6 +63,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   SERIAL_BRIDGE_BIND: "serialBridge.bindFailed",
   SERIAL_BRIDGE_ACTIVE: "serialBridge.alreadyListening",
   SERIAL_BRIDGE_SOCKET: "serialBridge.socketClosed",
+  SERIAL_BRIDGE_SETTLEMENT: "serialBridge.settlementUnknown",
   TAKEOVER_DECLINED: "browserTakeover.declined",
   TAKEOVER_EXPIRED: "browserTakeover.expired",
   TAKEOVER_PENDING: "browserTakeover.pending",

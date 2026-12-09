@@ -125,7 +125,7 @@ export default function SerialBridgeTool({
       className="workbench-tool-form workbench-tool-form-fixed gap-2 text-sm"
       aria-busy={action.busy}
     >
-      <div className="workbench-tool-page grid content-start gap-3">
+      <div className="workbench-tool-page grid flex-1 content-start gap-3">
         {port && (
           <div className="workbench-form-row">
             <span>{t("serialBridge.port")}</span>
@@ -236,6 +236,7 @@ export default function SerialBridgeTool({
         </span>
         <Button
           size="sm"
+          className="min-w-24"
           variant={stopped ? "default" : "outline"}
           disabled={
             !state ||
