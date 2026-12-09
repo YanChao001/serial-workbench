@@ -70,6 +70,7 @@ on:
           - all
           - host-ipc
           - linux-tty0tty
+          - linux-usb-dfu
           - windows-com0com
           - linux-ser2net
           - remote-serial
