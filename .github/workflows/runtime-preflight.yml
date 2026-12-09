@@ -321,6 +321,8 @@ jobs:
           check_case serial-bridge-peers dispatch::serial_bridge::tests::listener_requires_an_explicit_peer_list_outside_loopback --lib || failed=1
           cargo clippy --locked -p serial-workbench-host --all-targets -- -D warnings \
             2>&1 | tee artifacts/runtime-preflight/lan-write-clippy.log || failed=1
+          cargo check --locked -p serial-workbench-cli \
+            2>&1 | tee artifacts/runtime-preflight/lan-write-cli.log || failed=1
           exit "$failed"
       - name: 定向验证 macOS 进程签名
         if: inputs.suite == 'macos-signature'

@@ -116,7 +116,7 @@ async fn queued_peer_write(
                         session_id: target.id.clone(),
                         session_epoch: target.session_epoch.unwrap(),
                         start_event_seq: 1.into(),
-                        max_events: 128.into(),
+                        max_events: 100.into(),
                         max_bytes: 262144.into(),
                     },
                 )
