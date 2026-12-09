@@ -64,36 +64,43 @@ fn accepted(reply: RpcReply) -> Operation {
     result.operation
 }
 
-async fn settle(client: &HostClient, mut operation: Operation) -> Operation {
-    let target = Target {
-        host_id: client.attachment().host_id.clone(),
+fn operation_target(operation: &Operation) -> Target {
+    Target {
+        host_id: operation.target.host_id.clone(),
         kind: ResourceKind::try_from("operation").unwrap(),
         id: operation.operation_id.clone(),
         session_id: None,
         session_epoch: None,
+    }
+}
+
+async fn inspect_operation(client: &HostClient, operation: &Operation) -> Operation {
+    let target = operation_target(operation);
+    let reply = client
+        .request(RpcRequest::Query(query(
+            client,
+            "operation.get",
+            &target,
+            json!({"operationId":target.id}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = reply else {
+        panic!(
+            "operation {} was not readable: {reply:?}",
+            operation.action_id.as_str()
+        );
     };
+    let RpcResult::Query(QueryResult::Operation(inspection)) = *result else {
+        panic!("unexpected operation reply: {result:?}");
+    };
+    inspection.operation
+}
+
+async fn settle(client: &HostClient, mut operation: Operation) -> Operation {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !operation.state.is_terminal() {
-            let reply = client
-                .request(RpcRequest::Query(query(
-                    client,
-                    "operation.get",
-                    &target,
-                    json!({"operationId":target.id}),
-                )))
-                .await
-                .unwrap();
-            let RpcReply::Success { result, .. } = reply else {
-                panic!(
-                    "operation {} was not readable: {reply:?}",
-                    operation.action_id.as_str()
-                );
-            };
-            let RpcResult::Query(inspection) = *result else {
-                panic!("unexpected operation reply: {result:?}");
-            };
-            let value = serde_json::to_value(inspection).unwrap();
-            operation = serde_json::from_value(value["value"]["operation"].clone()).unwrap();
+            operation = inspect_operation(client, &operation).await;
             if !operation.state.is_terminal() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -175,18 +182,25 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
 #[tokio::test]
 #[ignore = "requires the pinned signed Linux AVRDUDE archive and isolated tty0tty endpoints"]
 async fn official_linux_avrdude_writes_and_verifies_optiboot_pages() {
-    check_official_linux_avrdude(optiboot_peer::Readback::Exact).await;
+    check_official_linux_avrdude(optiboot_peer::Scenario::ExactReadback).await;
 }
 
 #[cfg(target_os = "linux")]
 #[tokio::test]
 #[ignore = "requires the pinned signed Linux AVRDUDE archive and isolated tty0tty endpoints"]
 async fn official_linux_avrdude_rejects_corrupt_optiboot_readback_and_returns_port() {
-    check_official_linux_avrdude(optiboot_peer::Readback::Corrupt).await;
+    check_official_linux_avrdude(optiboot_peer::Scenario::CorruptReadback).await;
 }
 
 #[cfg(target_os = "linux")]
-async fn check_official_linux_avrdude(readback: optiboot_peer::Readback) {
+#[tokio::test]
+#[ignore = "requires the pinned signed Linux AVRDUDE archive and isolated tty0tty endpoints"]
+async fn official_linux_avrdude_cancels_mid_write_and_returns_port() {
+    check_official_linux_avrdude(optiboot_peer::Scenario::CancelAtSecondPage).await;
+}
+
+#[cfg(target_os = "linux")]
+async fn check_official_linux_avrdude(scenario: optiboot_peer::Scenario) {
     let profile = Profile::isolated("linux-signed-tool-avrdude-");
     let seed_host = HostServer::prepare(profile.path()).await.unwrap();
     let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(
@@ -196,7 +210,7 @@ async fn check_official_linux_avrdude(readback: optiboot_peer::Readback) {
     drop(seed_host);
     // Two distinct 128-byte pages with a literal trailing 0xff.
     let image: Vec<u8> = (0..=255).collect();
-    check_native_linux_recipe(&profile, fixture, &image, Some(readback)).await;
+    check_native_linux_recipe(&profile, fixture, &image, Some(scenario)).await;
 }
 
 #[cfg(target_os = "linux")]
@@ -204,8 +218,9 @@ async fn check_native_linux_recipe(
     profile: &Profile,
     fixture: tool_handoff_package::SignedHandoffFixture,
     image: &[u8],
-    readback: Option<optiboot_peer::Readback>,
+    scenario: Option<optiboot_peer::Scenario>,
 ) {
+    use optiboot_peer::Scenario;
     use std::{
         fs::{self, File},
         process::Stdio,
@@ -368,7 +383,7 @@ async fn check_native_linux_recipe(
         panic!("firmware registration failed: {file:?}");
     };
     let mut params = fixture.params(10_000, Some(file.file_ref));
-    if readback.is_some() {
+    if scenario.is_some() {
         let recipe = params.recipe.as_mut().unwrap();
         recipe.offset = 0;
         recipe.confirmed_erase_start = 0;
@@ -406,28 +421,55 @@ async fn check_native_linux_recipe(
         serde_json::to_value(&params).unwrap(),
     )
     .await;
-    let accepted = accepted(handoff);
-    let (handoff, proof) = if let Some(readback) = readback {
+    let handoff = accepted(handoff);
+    let (handoff, proof) = if scenario == Some(Scenario::CancelAtSecondPage) {
+        let proof = tokio::time::timeout(
+            Duration::from_secs(8),
+            optiboot_peer::program(&mut peer_file, Scenario::CancelAtSecondPage),
+        )
+        .await
+        .expect("AVRDUDE did not reach the second page");
+        let active = inspect_operation(&control, &handoff).await;
+        assert_eq!(active.state, OperationState::Running, "{active:?}");
+        let request = invoke(
+            &control,
+            "operation.cancel",
+            &operation_target(&active),
+            json!({"reason":"user"}),
+        )
+        .await;
+        let request = settle(&control, accepted(request)).await;
+        assert_eq!(request.state, OperationState::Succeeded, "{request:?}");
+        let Some(ActionResult::CancellationRequested(cancellation)) = request.result else {
+            panic!("missing cancellation acknowledgement: {request:?}");
+        };
+        assert_eq!(cancellation.operation_id, active.operation_id);
+        assert_eq!(cancellation.state, OperationState::CancelRequested);
+        (settle(&control, active).await, Some(Ok(proof)))
+    } else if let Some(scenario) = scenario {
         let (operation, proof) = tokio::join!(
-            settle(&control, accepted),
+            settle(&control, handoff),
             tokio::time::timeout(
                 Duration::from_secs(8),
-                optiboot_peer::program(&mut peer_file, readback)
+                optiboot_peer::program(&mut peer_file, scenario)
             ),
         );
         (operation, Some(proof))
     } else {
-        (settle(&control, accepted).await, None)
+        (settle(&control, handoff).await, None)
     };
-    let corrupt = readback == Some(optiboot_peer::Readback::Corrupt);
-    if corrupt {
-        assert_eq!(handoff.state, OperationState::Failed, "{handoff:?}");
-        assert_eq!(
-            handoff.error.as_ref().map(|error| error.code.as_str()),
-            Some("TOOL_FAILED")
-        );
-    } else {
-        assert_eq!(handoff.state, OperationState::Succeeded, "{handoff:?}");
+    let (expected_state, expected_error) = match scenario {
+        Some(Scenario::CancelAtSecondPage) => (OperationState::Cancelled, Some("CANCELLED")),
+        Some(Scenario::CorruptReadback) => (OperationState::Failed, Some("TOOL_FAILED")),
+        _ => (OperationState::Succeeded, None),
+    };
+    assert_eq!(handoff.state, expected_state, "{handoff:?}");
+    assert_eq!(
+        handoff.error.as_ref().map(|error| error.code.as_str()),
+        expected_error
+    );
+    let verified = expected_state == OperationState::Succeeded;
+    if verified {
         assert_eq!(
             handoff
                 .progress
@@ -440,15 +482,21 @@ async fn check_native_linux_recipe(
         panic!("missing handoff receipt: {handoff:?}");
     };
     assert!(!receipt.ownership_unconfirmed);
-    if corrupt {
-        assert!(receipt.exit_code.is_some_and(|code| code != 0));
-    } else {
-        assert_eq!(receipt.exit_code, Some(0));
+    match expected_state {
+        OperationState::Cancelled => assert_eq!(receipt.exit_code, None),
+        OperationState::Failed => assert!(receipt.exit_code.is_some_and(|code| code != 0)),
+        _ => assert_eq!(receipt.exit_code, Some(0)),
     }
     let reopened = receipt.reopened.expect("real serial port was not reopened");
+    assert_eq!(Some(&reopened.session_id), session.session_id.as_ref());
+    assert_eq!(
+        reopened.session_epoch,
+        session.session_epoch.unwrap().checked_next().unwrap()
+    );
     let recipe = receipt.recipe.unwrap();
     assert!(recipe.process_started);
-    assert_eq!(recipe.write_verified, !corrupt);
+    assert_eq!(recipe.write_verified, verified);
+    assert_eq!(recipe.reopen_error_code, None);
     assert_eq!(recipe.byte_length, image.len() as u32);
     if let Some(proof) = proof {
         assert_eq!(recipe.tool_version, "8.2");
@@ -458,14 +506,25 @@ async fn check_native_linux_recipe(
         );
         assert_eq!((recipe.erase_start, recipe.erase_end), (0, 256));
         let proof = proof.expect("AVRDUDE did not leave programming mode");
-        assert_eq!(proof.written_pages, [0, 128]);
-        if corrupt {
-            assert_eq!(proof.read_pages.first(), Some(&0));
+        let written = if let Some((address, pending)) = proof.pending_write {
+            assert_eq!(scenario, Some(Scenario::CancelAtSecondPage));
+            assert_eq!(proof.written_pages, [0]);
+            assert!(proof.read_pages.is_empty());
+            assert_eq!(address, 128);
+            assert_eq!(pending, image[128..]);
+            address
         } else {
-            assert_eq!(proof.read_pages, [0, 128]);
-        }
-        assert_eq!(&proof.flash[..image.len()], image);
-        assert!(proof.flash[image.len()..].iter().all(|byte| *byte == 0xff));
+            assert_ne!(scenario, Some(Scenario::CancelAtSecondPage));
+            assert_eq!(proof.written_pages, [0, 128]);
+            if verified {
+                assert_eq!(proof.read_pages, [0, 128]);
+            } else {
+                assert_eq!(proof.read_pages.first(), Some(&0));
+            }
+            image.len()
+        };
+        assert_eq!(&proof.flash[..written], &image[..written]);
+        assert!(proof.flash[written..].iter().all(|byte| *byte == 0xff));
     }
     let returned = Target {
         id: reopened.session_id.clone(),
@@ -475,7 +534,7 @@ async fn check_native_linux_recipe(
     };
     allow_write(&control, &data, &host_target, &returned).await;
     assert_tx_remains_usable(&data, &returned).await;
-    let expected = if readback.is_some() {
+    let expected = if scenario.is_some() {
         vec![1, 2, 3]
     } else {
         [image, &[1, 2, 3]].concat()
@@ -497,12 +556,15 @@ async fn check_native_linux_recipe(
             .unwrap()
             .success()
     );
-    match readback {
-        Some(optiboot_peer::Readback::Exact) => eprintln!(
+    match scenario {
+        Some(Scenario::ExactReadback) => eprintln!(
             "official_avrdude_version=8.2 written_bytes=256 verified_pages=2 host_bytes=3 port_returned=true"
         ),
-        Some(optiboot_peer::Readback::Corrupt) => eprintln!(
+        Some(Scenario::CorruptReadback) => eprintln!(
             "official_avrdude_version=8.2 corrupt_readback_rejected=true host_bytes=3 port_returned=true"
+        ),
+        Some(Scenario::CancelAtSecondPage) => eprintln!(
+            "official_avrdude_version=8.2 cancelled_mid_write=true committed_bytes=128 host_bytes=3 port_returned=true"
         ),
         None => eprintln!(
             "signed_linux_tool_bytes={} host_bytes=3 port_returned=true",
