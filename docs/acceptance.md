@@ -2614,6 +2614,12 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 离线专项安装签名归档、核对暂存配置的签名摘要并运行上游版本探测。测试中的准备对象仅在执行阶段选择官方内存 dryrun 后端，核对包含尾部 `0xff` 的 8 字节原始输入、管道进度、零退出和整行读回校验。真板专项复验 Optiboot 串口打开、正确设备签名、各页擦写、写后运行、取消及当前会话交还。市场签名分发按对应源码与许可另验。Windows 本机的签名安装、官方内存 dryrun 和按字节校验已通过。 [交付 PR #173](https://github.com/YanChao001/serial-workbench/pull/173)
 
+### Linux AVRDUDE 签名参考包（XFER-07）
+
+使用同版 AVRDUDE 8.2 官方 Linux x64 归档。核对归档 SHA-256 `1523274dfb4bfe535896b484853595ccecb22205525759586d81c56ff80635a9` 后提取 `bin/avrdude`、`etc/avrdude.conf` 和 `LICENSE.txt`。打包器分别核对文件摘要。沿用上面的构建和签名命令，将 `SWB_AVRDUDE_OFFICIAL_LINUX_ELF`、`SWB_AVRDUDE_OFFICIAL_LINUX_CONFIG` 和 `SWB_AVRDUDE_COPYING` 指向这三个文件。生成仅含 Linux x64 资源的签名包，继续复用同一 Arduino Uno 配方。 [官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2)
+
+临时测试签名生成的归档通过本机签名验证，独立核对摘要 `4e5403c4d1bf4fb43aa88386c917b739aa59b0e257a4983528ed67730bff6b4f` 与签发收据一致。实际上板、适用系统的版本探测及正式签名分发继续取证。
+
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
 使用包含复位等待的上游提交 `3532de82efd28fadbabc2b258d84dddf14298107`，源码 ZIP 的 SHA-256 为 `e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104`。从仓库根使用 MinGW-Builds `x86_64-win32-seh-rev1` 15.2.0 构建。脚本校验上游归档，构建命令行版本，核对程序 SHA-256 和离线版本。使用临时测试种子签名，保留归档摘要和来源批准 JSON。 [上游固定源码 ZIP](https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107) · [参考包清单](../packages/plugin-sdk/examples/reference-bossac/manifest.json)

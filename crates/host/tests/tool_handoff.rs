@@ -228,10 +228,14 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         id: descriptor.device_id.clone(),
         ..host_target.clone()
     };
-    let invoke = |action, target, params| {
-        control.request(RpcRequest::Invoke(call(&control, action, target, params)))
-    };
+    async fn invoke(client: &HostClient, action: &str, target: &Target, params: Value) -> RpcReply {
+        client
+            .request(RpcRequest::Invoke(call(client, action, target, params)))
+            .await
+            .unwrap()
+    }
     let granted = invoke(
+        &control,
         "auth.authorize",
         &host_target,
         json!({
@@ -240,17 +244,16 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
             "targets": [&host_target],
         }),
     )
-    .await
-    .unwrap();
+    .await;
     let granted = settle(&control, accepted(granted)).await;
     assert_eq!(granted.state, OperationState::Succeeded, "{granted:?}");
     let open = invoke(
+        &control,
         "device.open",
         &device,
         json!({"configuration": SerialConfiguration::default()}),
     )
-    .await
-    .unwrap();
+    .await;
     let open = settle(&control, accepted(open)).await;
     let Some(ActionResult::Opened(opened)) = open.result else {
         panic!("native tty0tty open failed: {open:?}");
@@ -264,12 +267,12 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     };
 
     let file = invoke(
+        &control,
         "file.register",
         &host_target,
         json!({"path": firmware.to_str().unwrap(), "purpose": "read_file"}),
     )
-    .await
-    .unwrap();
+    .await;
     let file = settle(&control, accepted(file)).await;
     let Some(ActionResult::FileMetadata(file)) = file.result else {
         panic!("firmware registration failed: {file:?}");
@@ -295,12 +298,12 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     };
     assert_eq!(recipe.archive_sha256, params.archive_sha256);
     let handoff = invoke(
+        &control,
         "session.toolHandoff",
         &session,
         serde_json::to_value(&params).unwrap(),
     )
-    .await
-    .unwrap();
+    .await;
     let handoff = settle(&control, accepted(handoff)).await;
     assert_eq!(handoff.state, OperationState::Succeeded, "{handoff:?}");
     let Some(ActionResult::ToolHandoff(receipt)) = handoff.result else {
