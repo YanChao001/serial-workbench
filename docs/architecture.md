@@ -525,6 +525,8 @@ Host 在同一个工具连接里核对芯片、暂停后复核身份和保护位
 
 Linux 串口烧录以独立子进程监护一棵工具进程树，复用 Host 已有的预约和按身份交还。进程组只覆盖留在组内的进程。cgroup 委派需要额外的运行环境，因此按现有 Linux 最低内核选择独立 subreaper。Host 退出或取消时关闭私有控制管道。监护只向仍能等待的自有子进程发信号，并继续收取接管的后代。子进程目录只提供候选，终态以 `waitpid` 确认已无可等待的子进程为准。监护失联或未能确认终态时，Host 继续保留串口预约。监护进程只运行已封存的本机可执行文件，工具输出与终态通道分开。接线验收覆盖子进程离开原进程组、Host 结束、进程监护失联、两个独立签名配方及原串口重新可写。 [子进程接管](https://man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html) · [进程等待](https://man7.org/linux/man-pages/man2/waitpid.2.html) · [子进程目录边界](https://man7.org/linux/man-pages/man5/proc_tid_children.5.html)
 
+串口配方发现、预约前检查与交还共用设备身份匹配。只有拓扑信息时，查询返回空列表，交接请求在关闭会话前退出。隔离 Linux 验收的测试构建仅对已确认属于 tty0tty 驱动的 `/dev/tnt0` 提供固定测试身份。端口打开、独占与对端收发继续使用实际驱动。
+
 ### ZMODEM 单次自动接收（XFER-01）
 
 用户先选择单个保存位置和可选前缀，再启动等待。Host 在接纳时固定当前会话代次、Raw 水位及两项文件授权。签名任务在 60 秒内只读后续 RX，识别分片后具有有效校验的 ZRQINIT。等待期间继续允许该会话的普通收发。命中后由原操作申请独占租约，接续同一目标的接收与续传，批次结束后退出。 [Forsberg ZMODEM 参考](https://techheap.packetizer.com/communications/modems/zmodem8.html)

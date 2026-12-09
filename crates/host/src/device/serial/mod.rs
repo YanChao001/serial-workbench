@@ -43,6 +43,8 @@ pub struct SerialProvider {
     pty_pairs: Arc<Mutex<PtyPairs>>,
     #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
     simulated_open: Option<tool_handoff_sim_provider::SimulatedOpen>,
+    #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
+    tty0tty_fixture: bool,
 }
 impl SerialProvider {
     pub fn new(host_id: Id) -> Self {
@@ -53,6 +55,16 @@ impl SerialProvider {
             pty_pairs: Arc::default(),
             #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
             simulated_open: None,
+            #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
+            tty0tty_fixture: false,
+        }
+    }
+
+    #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
+    pub(crate) fn tty0tty_fixture(host_id: Id) -> Self {
+        Self {
+            tty0tty_fixture: true,
+            ..Self::new(host_id)
         }
     }
     pub fn enumerate(&self) -> HostResult<Vec<DeviceDescriptor>> {
@@ -67,6 +79,16 @@ impl SerialProvider {
         #[cfg(unix)]
         {
             let mut devices = found?;
+            #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
+            if self.tty0tty_fixture {
+                devices.retain(|device| {
+                    device.system_name == "/dev/tnt0" && device.driver.as_deref() == Some("tty0tty")
+                });
+                for device in &mut devices {
+                    device.fingerprint.serial_number = Some("SWB-LINUX-TTY0TTY-FIXTURE".into());
+                    device.fingerprint.evidence = IdentityEvidence::SerialNumber;
+                }
+            }
             let pairs = self
                 .pty_pairs
                 .lock()
@@ -573,7 +595,7 @@ impl SerialHandoff {
     }
 }
 
-fn find_handoff_identity<'a>(
+pub(in crate::device) fn find_handoff_identity<'a>(
     expected: &DeviceDescriptor,
     devices: &'a [DeviceDescriptor],
 ) -> HostResult<&'a DeviceDescriptor> {

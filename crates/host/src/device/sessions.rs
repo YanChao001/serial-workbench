@@ -1269,12 +1269,15 @@ impl DeviceService {
         }
         Ok(directory
             .devices
-            .into_iter()
+            .iter()
             .find(|device| {
                 device.device_id == snapshot.device_id
                     && device.fingerprint.transport == DeviceTransportKind::Serial
             })
-            .map(|device| device.fingerprint))
+            .filter(|device| {
+                super::serial::find_handoff_identity(device, &directory.devices).is_ok()
+            })
+            .map(|device| device.fingerprint.clone()))
     }
 
     /// 先预留实际原生设备，再由传输调度器结算并关闭精确会话代次。

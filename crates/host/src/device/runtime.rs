@@ -1,7 +1,7 @@
 //! One bounded discovery worker; session ownership remains in DeviceService.
 use super::{
     DeviceDirectory, TransportOpener,
-    serial::{SerialHandoff, SerialProvider},
+    serial::{SerialHandoff, SerialProvider, find_handoff_identity},
     virtual_backend::VirtualTransport,
 };
 use crate::{auth::HostIdentity, node_backend::RegisteredTransport, state::ProjectionStore};
@@ -338,6 +338,7 @@ impl DeviceRuntime {
             .iter()
             .find(|item| &item.device_id == device)
             .ok_or_else(missing)?;
+        find_handoff_identity(descriptor, &directory.devices)?;
         let handoff = self.inner.provider.reserve_tool_handoff(descriptor)?;
         self.pin(descriptor)?;
         Ok(handoff)

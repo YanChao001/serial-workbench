@@ -175,6 +175,7 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     let log_path = profile.path().join("host.log");
     let host_log = File::create(&log_path).unwrap();
     let mut host = tokio::process::Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"))
+        .env("SWB_FIRMWARE_E2E_TTY0TTY", "1")
         .arg("--profile")
         .arg(profile.path())
         .arg("--owned-run-stdio")
@@ -260,6 +261,10 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     .await
     .expect("native tty0tty did not enter the Host directory");
     assert_eq!(descriptor.driver.as_deref(), Some("tty0tty"));
+    assert_eq!(
+        descriptor.fingerprint.serial_number.as_deref(),
+        Some("SWB-LINUX-TTY0TTY-FIXTURE")
+    );
     let device = Target {
         kind: ResourceKind::try_from("device").unwrap(),
         id: descriptor.device_id.clone(),
