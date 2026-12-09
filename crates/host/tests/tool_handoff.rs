@@ -317,7 +317,7 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     let Some(ActionResult::FileMetadata(file)) = file.result else {
         panic!("firmware registration failed: {file:?}");
     };
-    let params = fixture.params(10_000, Some(file.file_ref));
+    let mut params = fixture.params(10_000, Some(file.file_ref));
     let reply = control
         .request(RpcRequest::Query(query(
             &control,
@@ -337,6 +337,12 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         panic!("expected the approved Linux recipe: {list:?}");
     };
     assert_eq!(recipe.archive_sha256, params.archive_sha256);
+    assert_eq!(
+        Some(&recipe.recipe_id),
+        params.recipe.as_ref().map(|value| &value.recipe_id)
+    );
+    // Startup can reconcile other installed packages. The workbench submits the discovery revision.
+    params.expected_install_revision = list.install_revision;
     let handoff = invoke(
         &control,
         "session.toolHandoff",
