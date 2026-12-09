@@ -386,8 +386,8 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             /usr/bin/plutil -lint src-tauri/Info.plist src-tauri/infoplist/zh-Hans.lproj/InfoPlist.strings
-            node scripts/ci-macos-network-daemon.mjs scripts/ci-udp-interfaces.sh \
-              artifacts/runtime-preflight/udp-interfaces-daemon.log
+            mkdir -p artifacts/runtime-preflight
+            bash scripts/ci-udp-macos-interface.sh 2>&1 | tee artifacts/runtime-preflight/udp-interfaces-macos-network.log
           else
             bash scripts/ci-udp-interfaces.sh
           fi

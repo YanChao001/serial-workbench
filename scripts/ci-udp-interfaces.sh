@@ -3,7 +3,11 @@ set -euo pipefail
 
 logs=artifacts/runtime-preflight
 mkdir -p "$logs"
-fixture="$(node scripts/udp-interface-fixture.mjs)"
+if [[ -n "${SWB_UDP_TEST_INTERFACE:-}" ]]; then
+  fixture="$(node scripts/udp-interface-fixture.mjs "$SWB_UDP_TEST_INTERFACE")"
+else
+  fixture="$(node scripts/udp-interface-fixture.mjs)"
+fi
 export SWB_UDP_INTERFACE_FIXTURE="$fixture"
 scope="$(node -p 'JSON.parse(process.env.SWB_UDP_INTERFACE_FIXTURE).scoped')"
 export SWB_TEST_LINK_LOCAL_IPV6="$scope"
