@@ -248,6 +248,8 @@ HTTP 支持目录、状态快照、查询、调用、操作结果与取消。通
 
 LAN 入口显式启用，配对绑定 Host 密钥身份并使用认证加密链路，发现广播不建立信任。B 唯一持口；A 转发 actorId/requestId 与执行 B 的 target/epoch，B 依据受验证的委托链和自身共享权限取交集。时序敏感工作固定 B，通用派生可在 A；Operation 的 executionHostId 与依赖版本创建后不迁移。文件先经受控传输在 B 建立 ObjectRef，禁止把 A 路径当 B 路径。A GUI 关闭不等于 A Host 失联；交互租约与独立任务分别按 [租约合同](./stream-and-operations-v0.md#会话与租约) 结算。
 
+`serialBridge.manage` 由本机用户控制连接管理一个指定会话代次的 TCP 发布。`status` 和 `stop` 携带精确 `target`。`start` 另传数值 `address`、`allowedPeers` 与 `allowWrite`。监听本机环回时可省略允许列表的条目。其他地址要求显式列出允许连接的 IP。`SerialBridgeStatus` 返回实际监听地址、允许的 IP、当前对端地址及是否可写。每条连接由 Host 分配独立发送主体。`session.takeover` 可用该主体撤销写权，保留读取。`stop` 等待 TCP 套接字释放和已接纳的串口写入实际结算。工作区和 Host 重启后的连接不会自动启用发布。 [串口网络桥架构](../architecture.md#串口网络桥net-07)
+
 B 通过本机控制请求 `LanAccessParams.kind = "setShares"`，提供 `target.kind = "capture"`、`access = "readOnly"` 和固定的 `captureRevision`。目标须是 B 所有的已发布录制引用，且省略会话字段。A 通过 `captureRef` 传入相同 Host、ID 和 `revision`，用现有录制验证、Raw 尾部及回放接口读取。无 revision、版本变化或撤销共享会拒绝内容读取，派生记录分页也重新检查原录制版本。该共享只授予录制的元数据与内容读取。设备和会话规则继续省略 `captureRevision`。
 
 `lan.recordings` 通过 Control 查询，目标为 B 的 Host，参数为 `{}`。结果类型为 `lan_recordings`，`value.recordings` 只包含当前配对身份可读且仍可打开的固定 `ObjectRef`，每项包括 Host、类型、ID 和版本。目录跳过已撤权、已移除或版本已过期的引用，仅返回引用。打开录制时再次鉴权。

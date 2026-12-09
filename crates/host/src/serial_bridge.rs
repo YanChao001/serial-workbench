@@ -195,7 +195,10 @@ impl Host {
                 .map_err(|_| busy())?
                 .clone();
             receipt.expect("bridge completion predicate")?;
-            bridges = self.inner.serial_bridges.0.lock().await;
+            return Ok(SerialBridgeStatus {
+                target,
+                serial_bridge: SerialBridgeState::Stopped {},
+            });
         }
         let serial_bridge = listener_status(&bridges, &target)?;
         Ok(SerialBridgeStatus {
@@ -220,6 +223,9 @@ fn listener_status(bridges: &Bridges, target: &Target) -> HostResult<SerialBridg
     if let Some(result) = listener.done.borrow().as_ref() {
         result.clone()?;
         return Ok(SerialBridgeState::Stopped {});
+    }
+    if listener.done.has_changed().is_err() {
+        return Err(settlement_error());
     }
     let address = listener.address.to_string();
     if *listener.stop.borrow() {
@@ -279,13 +285,17 @@ async fn serve(
     tokio::pin!(ended);
     let requested = wait_stop(stopped);
     tokio::pin!(requested);
-    let result = loop {
+    let mut result = loop {
         tokio::select! {
             biased;
             _ = &mut requested => break Ok(()),
             _ = &mut ended => break Ok(()),
             result = peers.join_next(), if !peers.is_empty() => {
-                if result.is_some_and(|result| result.is_err()) { break Err(busy()); }
+                match result {
+                    Some(Ok(Err(error))) => break Err(error),
+                    Some(Err(_)) => break Err(settlement_error()),
+                    _ => {}
+                }
             }
             incoming = listener.accept() => {
                 let (socket, address) = match incoming {
@@ -301,7 +311,13 @@ async fn serve(
     };
     drop(listener);
     stop_peers.send_replace(true);
-    while peers.join_next().await.is_some() {}
+    while let Some(settled) = peers.join_next().await {
+        result = result.and(
+            settled
+                .map_err(|_| settlement_error())
+                .and_then(|value| value),
+        );
+    }
     result
 }
 
@@ -310,7 +326,7 @@ async fn serve_peer(
     socket: TcpStream,
     address: SocketAddr,
     stopped: watch::Receiver<bool>,
-) {
+) -> HostResult<()> {
     let setup = route.clone();
     let Ok(actor) = blocking(move || {
         setup
@@ -319,18 +335,22 @@ async fn serve_peer(
     })
     .await
     else {
-        return;
+        return Ok(());
     };
     let result = relay(&route, &actor, socket, address, stopped).await;
     if let Ok(mut peers) = route.peers.lock() {
         peers.retain(|entry| entry.actor.id() != actor.id());
     }
     // Report stable conditions without publishing peer data or addresses to stderr.
-    if let Err(error) = result
-        && error.code != "SERIAL_BRIDGE_SOCKET"
-    {
-        eprintln!("serial_bridge_peer_ended code={}", error.code);
+    if let Err(error) = result {
+        if error.code == "SERIAL_BRIDGE_SETTLEMENT" {
+            return Err(error);
+        }
+        if error.code != "SERIAL_BRIDGE_SOCKET" {
+            eprintln!("serial_bridge_peer_ended code={}", error.code);
+        }
     }
+    Ok(())
 }
 
 async fn relay(
@@ -374,7 +394,9 @@ async fn relay(
     let closing = actor.clone();
     let retired = blocking(move || close_auth.retire_serial_bridge_peer(&closing)).await;
     let settled = if input_finished { Ok(()) } else { input.await };
-    result.and(retired).and(settled)
+    retired.map_err(|_| settlement_error())?;
+    settled?;
+    result
 }
 
 async fn ingress(
@@ -405,7 +427,11 @@ async fn ingress(
             )
             .await;
             // A takeover can revoke writes while this client continues reading.
-            if can_write(actor) {
+            if can_write(actor)
+                || result
+                    .as_ref()
+                    .is_err_and(|error| error.code == "SERIAL_BRIDGE_SETTLEMENT")
+            {
                 result?;
             }
         }
@@ -489,22 +515,51 @@ async fn write_to_session(
     let mut changes = host.inner.store.subscribe_operation_state_changes();
     let stopping = wait_stop(stopped);
     tokio::pin!(stopping);
-    let mut cancelling = false;
+    let mut stop_requested = false;
+    let mut cancellation_sent = false;
     while !operation.state.is_terminal() {
+        if stop_requested && !cancellation_sent {
+            match host
+                .inner
+                .sessions
+                .cancel(actor, &operation.operation_id)
+                .await
+            {
+                Ok(current) => {
+                    operation = current;
+                    cancellation_sent = true;
+                    if operation.state.is_terminal() {
+                        break;
+                    }
+                }
+                Err(error) if retryable_storage(&error) => {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    continue;
+                }
+                Err(_) => return Err(settlement_error()),
+            }
+        }
         let store = host.inner.store.clone();
         let key = operation.operation_id.clone();
         let owner = actor.clone();
-        operation = blocking(move || store.get(&owner, &key)).await?;
+        operation = match blocking(move || store.get(&owner, &key)).await {
+            Ok(current) => current,
+            Err(error) if retryable_storage(&error) => {
+                tokio::select! {
+                    _ = &mut stopping, if !stop_requested => { stop_requested = true; }
+                    _ = tokio::time::sleep(Duration::from_millis(20)) => {}
+                }
+                continue;
+            }
+            Err(_) => return Err(settlement_error()),
+        };
         if operation.state.is_terminal() {
             break;
         }
         tokio::select! {
             biased;
-            _ = &mut stopping, if !cancelling => {
-                cancelling = true;
-                operation = host.inner.sessions.cancel(actor, &operation.operation_id).await?;
-            }
-            changed = changes.changed() => changed.map_err(|_| busy())?,
+            _ = &mut stopping, if !stop_requested => { stop_requested = true; }
+            changed = changes.changed() => changed.map_err(|_| settlement_error())?,
         }
     }
     if matches!(operation.result, Some(ActionResult::Tx(result)) if result.outcome == TxOutcome::Accepted)
@@ -526,6 +581,17 @@ async fn wait_stop(mut stopped: watch::Receiver<bool>) {
 
 fn can_write(actor: &AuthenticatedActor) -> bool {
     actor.serial_bridge().is_some_and(|peer| peer.can_write())
+}
+
+fn retryable_storage(error: &HostError) -> bool {
+    matches!(error.code.as_str(), "HOST_BUSY" | "STORAGE_UNAVAILABLE")
+}
+
+fn settlement_error() -> HostError {
+    HostError::new(
+        "SERIAL_BRIDGE_SETTLEMENT",
+        "The Host could not confirm that a serial bridge write settled",
+    )
 }
 
 fn invalid() -> HostError {

@@ -151,6 +151,41 @@ async fn echo(socket: &mut TcpStream, expected: &[u8]) {
     assert_eq!(received, expected);
 }
 
+async fn release(
+    host: &Host,
+    store: &Store,
+    actor: &AuthenticatedActor,
+    target: &Target,
+    lease: Lease,
+) {
+    let released = call(
+        host,
+        store,
+        actor,
+        target,
+        BuiltinAction::LeaseRelease,
+        json!({"leaseId":lease.lease_id}),
+        None,
+    )
+    .await;
+    assert!(
+        matches!(settled(store, actor, &released.operation_id).await.result, Some(ActionResult::Lease(lease)) if lease.state == LeaseState::Released)
+    );
+}
+
+#[test]
+fn listener_requires_an_explicit_peer_list_outside_loopback() {
+    let lan = "0.0.0.0:7000".parse().unwrap();
+    assert_eq!(
+        peer_addresses(lan, vec![]).unwrap_err().code,
+        "INVALID_ARGUMENT"
+    );
+    assert!(peer_addresses(lan, vec!["example.org".into()]).is_err());
+    assert!(peer_addresses(lan, vec!["224.0.0.1".into()]).is_err());
+    let allowed = peer_addresses(lan, vec!["::ffff:192.0.2.1".into(), "192.0.2.1".into()]).unwrap();
+    assert_eq!(allowed, HashSet::from(["192.0.2.1".parse().unwrap()]));
+}
+
 #[tokio::test]
 async fn serial_bridge_tcp_clients_share_rx_and_use_host_write_arbitration() {
     let profile = Profile::isolated("serial-bridge-");
@@ -294,19 +329,7 @@ async fn serial_bridge_tcp_clients_share_rx_and_use_host_write_arbitration() {
         store.get(&operator, &waiting.operation_id).unwrap().state,
         OperationState::Queued
     );
-    let release = call(
-        &host,
-        &store,
-        &local,
-        &target,
-        BuiltinAction::LeaseRelease,
-        json!({"leaseId":lease.lease_id}),
-        None,
-    )
-    .await;
-    assert!(
-        matches!(settled(&store, &local, &release.operation_id).await.result, Some(ActionResult::Lease(lease)) if lease.state == LeaseState::Released)
-    );
+    release(&host, &store, &local, &target, lease).await;
     echo(&mut first, queued).await;
     echo(&mut second, queued).await;
 
@@ -345,7 +368,7 @@ async fn serial_bridge_tcp_clients_share_rx_and_use_host_write_arbitration() {
             .is_err()
     );
 
-    let _lease = acquire(&host, &store, &local, &target).await;
+    let lease = acquire(&host, &store, &local, &target).await;
     let to_cancel = b"cancel on stop";
     second.write_all(to_cancel).await.unwrap();
     let waiting = queued_peer_write(&host, &store, &operator, &local, &target, to_cancel).await;
@@ -373,8 +396,79 @@ async fn serial_bridge_tcp_clients_share_rx_and_use_host_write_arbitration() {
         host.devices().snapshot(&target).await.unwrap().state,
         SessionState::Open
     );
+    release(&host, &store, &local, &target, lease).await;
+    let SerialBridgeState::Listening { address, .. } = manage(
+        &control,
+        SerialBridgeParams::Start {
+            target: target.clone(),
+            address: "[::1]:0".into(),
+            allowed_peers: vec![],
+            allow_write: false,
+        },
+    )
+    .await
+    else {
+        panic!("Expected IPv6 loopback listener")
+    };
+    let mut viewer = TcpStream::connect(&address).await.unwrap();
+    timeout(DEADLINE, async {
+        loop {
+            let SerialBridgeState::Listening { peers, .. } = manage(&control, status()).await
+            else {
+                panic!("IPv6 listener ended")
+            };
+            if let [viewer] = peers.as_slice() {
+                assert!(!viewer.can_write);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    viewer
+        .write_all(b"must not become a TX intent")
+        .await
+        .unwrap();
+    let visible_rx = b"IPv6\0\xff";
+    let written = call(
+        &host,
+        &store,
+        &local,
+        &target,
+        BuiltinAction::SessionTx,
+        json!({"bytesBase64":STANDARD.encode(visible_rx),"writeWaitMs":"1000"}),
+        None,
+    )
+    .await;
+    assert!(
+        matches!(settled(&store, &local, &written.operation_id).await.result, Some(ActionResult::Tx(tx)) if tx.outcome == TxOutcome::Accepted)
+    );
+    echo(&mut viewer, visible_rx).await;
+    let closed = call(
+        &host,
+        &store,
+        &local,
+        &target,
+        BuiltinAction::SessionClose,
+        json!({}),
+        None,
+    )
+    .await;
+    assert_eq!(
+        settled(&store, &local, &closed.operation_id).await.state,
+        OperationState::Succeeded
+    );
+    timeout(DEADLINE, async {
+        while manage(&control, status()).await != (SerialBridgeState::Stopped {}) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(TcpStream::connect(address).await.is_err());
     println!(
-        "Serial bridge: two TCP readers, own write actors, existing exclusive queue and takeover, stopped with zero bytes from queued write"
+        "Serial bridge: two TCP readers, own write actors, exclusive queue and takeover, zero bytes from queued write at stop, IPv6 read-only listener follows session closure"
     );
     stop_host.send(()).unwrap();
     timeout(DEADLINE, job).await.unwrap().unwrap().unwrap();

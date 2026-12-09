@@ -1438,6 +1438,12 @@ v1 候选在本机 IPC、HTTP、配对 WebSocket 和 LAN TCP 给 0.1 客户端�
 
 Windows 的 `windows-nsis-wire-v1` 运行时预检从已合入的 `ffff1fe` 构建旧套件，从当前候选构建新套件。测试密钥签名后执行实际桌面升级。两次 WebView 附着分别核对协议 0.1 与 1.0，以及相同 Host 身份、递增代次、原 profile 和卸载注册。收据记录两份源码提交、实际协商协议，以及旧 CLI 连接新 Host 时取得的版本拒绝和升级目标。正式发行签名按 T14 验收。
 
+### 串口网络桥（NET-07）
+
+`lan-write` 专项运行 `dispatch::serial_bridge::tests::serial_bridge_tcp_clients_share_rx_and_use_host_write_arbitration`。隔离 Host 通过真实本机控制套接字启用桥接，两条独立 TCP 连接读回 Virtual Echo 的二进制 RX。核对两条连接不同的发送主体、独占租约持有人先写、释放后竞争写入执行、定向撤权时所选客户端仍能读，以及停止桥时队列中未执行写入的接纳与未知区间均为空。再经 IPv6 启用只读桥，核对网络输入不会产生写入，关闭串口结束监听。允许列表测试覆盖环回以外的显式授权与 IPv4 映射地址。
+
+无头工作台覆盖英文深色宽窗与中文浅色窄窗。从连接工具菜单进入，核对未打开串口时的入口状态、键盘启停、对端地址与权限、启停后对话框和底栏的位置及关闭回焦。物理验收使用采集端明确批准的 USB 串口回环和两台独立机器，核对原始收发、定向撤权、断线及停止后的实际端口回收。 [操作入口](./development.md#局域网共享)
+
 ### 签名插件传输
 
 先按[签名运行时](#签名运行时与-sdk)准备固定 Node、设置 `SWB_NODE_RUNTIME_TEST_ROOT`。共用命令覆盖 TCP、UDP、WebSocket 和 RFC 2217 的签名 Host 与工作台。按需执行共用命令及下列协议专项。
