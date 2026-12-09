@@ -2618,7 +2618,9 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 使用同版 AVRDUDE 8.2 官方 Linux x64 归档。核对归档 SHA-256 `1523274dfb4bfe535896b484853595ccecb22205525759586d81c56ff80635a9` 后提取 `bin/avrdude`、`etc/avrdude.conf` 和 `LICENSE.txt`。打包器分别核对文件摘要。沿用上面的构建和签名命令，将 `SWB_AVRDUDE_OFFICIAL_LINUX_ELF`、`SWB_AVRDUDE_OFFICIAL_LINUX_CONFIG` 和 `SWB_AVRDUDE_COPYING` 指向这三个文件。生成仅含 Linux x64 资源的签名包，继续复用同一 Arduino Uno 配方。 [官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2)
 
-临时测试签名生成的归档通过本机签名验证，独立核对摘要 `4e5403c4d1bf4fb43aa88386c917b739aa59b0e257a4983528ed67730bff6b4f` 与签发收据一致。实际上板、适用系统的版本探测及正式签名分发继续取证。
+临时测试签名生成的归档通过本机签名验证，独立核对摘要 `4e5403c4d1bf4fb43aa88386c917b739aa59b0e257a4983528ed67730bff6b4f` 与签发收据一致。
+
+在 GitHub 的 `linux-tty0tty` 专项运行 `scripts/ci-tty0tty.sh`。脚本验证官方归档、编译参考插件入口并生成临时签名包，收据为 `avrdude-signing.json`。正式 Host 通过原 Arduino Uno 配方调用 AVRDUDE 8.2。独立 Optiboot 对端检查两页写入、原样读回和损坏读回，Host 在两种结果后重新打开原串口。实际板卡与正式签名分发分别取证。
 
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 

@@ -9,9 +9,12 @@ use crate::{
 use serial_workbench_core::{Digest, HostError, HostResult, NodeSerialToolRecipe};
 use std::{
     ffi::{OsStr, OsString},
-    fs::File,
+    fs::{File, OpenOptions},
     io::Write,
-    os::{fd::AsRawFd, unix::fs::FileExt},
+    os::{
+        fd::AsRawFd,
+        unix::fs::{FileExt, MetadataExt, OpenOptionsExt},
+    },
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
     time::Instant,
@@ -22,6 +25,7 @@ pub(super) struct ToolFiles {
     name: OsString,
     pub(super) firmware: PathBuf,
     pub(super) config: PathBuf,
+    named_config: Option<NamedConfiguration>,
     inputs: Vec<File>,
     environment: Vec<(String, OsString)>,
 }
@@ -40,7 +44,6 @@ impl ToolFiles {
             tool.size().get(),
             tool.sha256(),
             c"serial-workbench-tool",
-            true,
             &check,
         )
         .map_err(snapshot_error)?;
@@ -65,45 +68,43 @@ impl ToolFiles {
             ("PYTHONIOENCODING".into(), "utf-8".into()),
             ("TMPDIR".into(), directory.as_os_str().into()),
         ];
-        let config_file = if let Some(id) = &recipe.configuration_resource {
+        let mut named_config = None;
+        let config = if let Some(id) = &recipe.configuration_resource {
             let (path, proof) = tool.configuration_resource(id)?;
             let size = proof.size.get();
             if size == 0 || size > MAX_CONFIGURATION_BYTES {
                 return Err(invalid());
             }
-            Some(
-                linux_exec_image::verified_copy(
-                    &File::open(path).map_err(staging)?,
-                    size,
-                    &proof.sha256,
-                    c"serial-workbench-tool-config",
-                    false,
-                    &check,
-                )
-                .map_err(snapshot_error)?,
-            )
+            let config = NamedConfiguration::stage(
+                &File::open(path).map_err(staging)?,
+                size,
+                &proof.sha256,
+                directory,
+                &check,
+            )?;
+            let path = config.path.clone();
+            named_config = Some(config);
+            path
         } else if let Some(settings) = &recipe.configuration {
             let mut file =
                 linux_exec_image::create(c"serial-workbench-tool-config").map_err(staging)?;
             file.write_all(settings.content.as_bytes())
                 .map_err(staging)?;
             linux_exec_image::seal_data(&file).map_err(staging)?;
-            environment.push((
-                settings.environment_variable.clone(),
-                file_path(&file).into(),
-            ));
-            Some(file)
+            let path = file_path(&file);
+            environment.push((settings.environment_variable.clone(), path.clone().into()));
+            inputs.push(file);
+            path
         } else {
-            None
+            PathBuf::new()
         };
-        let config = config_file.as_ref().map(file_path).unwrap_or_default();
-        inputs.extend(config_file);
         Ok((
             Self {
                 executable,
                 name: tool.path().file_name().ok_or_else(invalid)?.into(),
                 firmware,
                 config,
+                named_config,
                 inputs,
                 environment,
             },
@@ -124,6 +125,11 @@ impl ToolFiles {
         deadline: Instant,
         cancel: &AtomicBool,
     ) -> HostResult<u32> {
+        if let Some(config) = &self.named_config {
+            config.verify(|| {
+                crate::tool_process::stop_reason(deadline, cancel).map_or(Ok(()), Err)
+            })?;
+        }
         ToolCommand {
             image: &self.executable,
             name: &self.name,
@@ -135,6 +141,66 @@ impl ToolFiles {
     }
 }
 
+struct NamedConfiguration {
+    path: PathBuf,
+    size: u64,
+    sha256: Digest,
+    identity: (u64, u64),
+}
+
+impl NamedConfiguration {
+    fn stage(
+        source: &File,
+        size: u64,
+        sha256: &Digest,
+        directory: &Path,
+        check: impl Fn() -> HostResult<()>,
+    ) -> HostResult<Self> {
+        // AVRDUDE resolves -C with realpath before opening it. Keep a regular file
+        // in the Host's private staging directory for programs using this convention.
+        let path = directory.join("tool.cfg");
+        let mut output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o400)
+            .open(&path)
+            .map_err(staging)?;
+        linux_exec_image::copy_verified(source, size, sha256, &mut output, check)
+            .map_err(snapshot_error)?;
+        let metadata = output.metadata().map_err(staging)?;
+        Ok(Self {
+            path,
+            size,
+            sha256: sha256.clone(),
+            identity: (metadata.dev(), metadata.ino()),
+        })
+    }
+
+    fn verify(&self, check: impl Fn() -> HostResult<()>) -> HostResult<()> {
+        let input = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&self.path)
+            .map_err(|_| integrity_failed())?;
+        let metadata = input.metadata().map_err(|_| integrity_failed())?;
+        if !metadata.is_file()
+            || (metadata.dev(), metadata.ino()) != self.identity
+            || metadata.mode() & 0o777 != 0o400
+            || metadata.len() != self.size
+        {
+            return Err(integrity_failed());
+        }
+        linux_exec_image::copy_verified(
+            &input,
+            self.size,
+            &self.sha256,
+            &mut std::io::sink(),
+            check,
+        )
+        .map_err(snapshot_error)
+    }
+}
+
 fn file_path(file: &File) -> PathBuf {
     format!("/proc/self/fd/{}", file.as_raw_fd()).into()
 }
@@ -142,10 +208,61 @@ fn file_path(file: &File) -> PathBuf {
 fn snapshot_error(error: SnapshotFailure) -> HostError {
     match error {
         SnapshotFailure::Stop(error) => error,
-        SnapshotFailure::Size | SnapshotFailure::Digest => HostError::new(
-            "INTEGRITY_FAILED",
-            "The staged tool input does not match its signed file",
-        ),
+        SnapshotFailure::Size | SnapshotFailure::Digest => integrity_failed(),
         _ => staging(std::io::Error::other("cannot seal the tool input")),
+    }
+}
+
+fn integrity_failed() -> HostError {
+    HostError::new(
+        "INTEGRITY_FAILED",
+        "The staged tool input does not match its signed file",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest as _, Sha256};
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    #[test]
+    fn named_configuration_is_canonical_and_rejects_modified_or_replaced_bytes() {
+        let directory = tempfile::tempdir().unwrap();
+        let contents = b"signed tool configuration";
+        let mut source = tempfile::tempfile().unwrap();
+        source.write_all(contents).unwrap();
+        let sha256 = format!("{:x}", Sha256::digest(contents));
+        let sha256 = Digest::try_from(sha256.as_str()).unwrap();
+        let config = NamedConfiguration::stage(
+            &source,
+            contents.len() as u64,
+            &sha256,
+            directory.path(),
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read(fs::canonicalize(&config.path).unwrap()).unwrap(),
+            contents
+        );
+        config.verify(|| Ok(())).unwrap();
+
+        fs::set_permissions(&config.path, fs::Permissions::from_mode(0o600)).unwrap();
+        let edited: Vec<u8> = contents.iter().map(|byte| byte ^ 0x80).collect();
+        fs::write(&config.path, edited).unwrap();
+        fs::set_permissions(&config.path, fs::Permissions::from_mode(0o400)).unwrap();
+        assert_eq!(
+            config.verify(|| Ok(())).unwrap_err().code,
+            "INTEGRITY_FAILED"
+        );
+
+        fs::rename(&config.path, directory.path().join("previous.cfg")).unwrap();
+        fs::write(&config.path, contents).unwrap();
+        fs::set_permissions(&config.path, fs::Permissions::from_mode(0o400)).unwrap();
+        assert_eq!(
+            config.verify(|| Ok(())).unwrap_err().code,
+            "INTEGRITY_FAILED"
+        );
     }
 }

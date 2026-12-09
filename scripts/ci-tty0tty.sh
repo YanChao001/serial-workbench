@@ -64,6 +64,8 @@ make -C "$headers" M="$driver_tree/module" modules
 sha256sum "$driver_tree/module/tty0tty.ko"
 cargo test --locked -p serial-workbench-host --test tty0tty_native --no-run
 cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff --no-run
+cargo test --locked -p serial-workbench-host --features firmware-e2e --lib \
+  transmission::serial_tool_recipe::linux::tests::named_configuration_is_canonical_and_rejects_modified_or_replaced_bytes -- --exact
 
 echo 'Check directory before loading the driver'
 run_test tty0tty_absent_from_directory

@@ -21,14 +21,9 @@ fn sealed_copy(
     name: &std::ffi::CStr,
     control: &Control<'_>,
 ) -> HostResult<File> {
-    linux_exec_image::verified_copy(
-        input,
-        expected.size.get(),
-        &expected.sha256,
-        name,
-        true,
-        || control.check(),
-    )
+    linux_exec_image::verified_copy(input, expected.size.get(), &expected.sha256, name, || {
+        control.check()
+    })
     .map_err(|error| match error {
         SnapshotFailure::Create => failure("NODE_RUNTIME_START_FAILED", "executionSnapshot"),
         SnapshotFailure::Read => integrity("snapshotRead"),
