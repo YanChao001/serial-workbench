@@ -7,6 +7,7 @@ import type {
   BrowserAccessState,
   HostError,
   LanAccessParams,
+  SerialBridgeParams,
   LanAccessResult,
   LanRoute,
   NodeMarketSearchParams,
@@ -1057,6 +1058,15 @@ export function hostLanAccess(
   params: LanAccessParams,
 ): Promise<LanAccessResult> {
   return callHost((commands) => commands.hostLanAccess(generation, params));
+}
+
+export function hostManageSerialBridge(
+  generation: U64,
+  params: SerialBridgeParams,
+) {
+  return callHost((commands) =>
+    commands.hostManageSerialBridge(generation, params),
+  );
 }
 export function hostRequest(
   request: RpcRequest,

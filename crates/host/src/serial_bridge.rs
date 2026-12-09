@@ -44,6 +44,7 @@ struct Bridges {
 struct Listener {
     target: Target,
     address: SocketAddr,
+    allowed_peers: Vec<String>,
     allow_write: bool,
     peers: Arc<Mutex<Vec<ActivePeer>>>,
     stop: watch::Sender<bool>,
@@ -133,6 +134,9 @@ impl Host {
             }
             let requested = parse_lan_socket_address(&address)?;
             let allowed_peers = peer_addresses(requested, allowed_peers)?;
+            let mut allowed_addresses: Vec<_> =
+                allowed_peers.iter().map(IpAddr::to_string).collect();
+            allowed_addresses.sort_unstable();
             let socket = TcpListener::bind(requested)
                 .await
                 .map_err(|_| bind_failed())?;
@@ -167,6 +171,7 @@ impl Host {
                 Listener {
                     target: target.clone(),
                     address,
+                    allowed_peers: allowed_addresses,
                     allow_write,
                     peers,
                     stop,
@@ -233,6 +238,7 @@ fn listener_status(bridges: &Bridges, target: &Target) -> HostResult<SerialBridg
         .collect();
     Ok(SerialBridgeState::Listening {
         address,
+        allowed_peers: listener.allowed_peers.clone(),
         allow_write: listener.allow_write,
         peers,
     })
@@ -320,8 +326,10 @@ async fn serve_peer(
         peers.retain(|entry| entry.actor.id() != actor.id());
     }
     // Report stable conditions without publishing peer data or addresses to stderr.
-    if let Err(error) = result {
-        log::debug!("serial_bridge_peer_ended code={}", error.code);
+    if let Err(error) = result
+        && error.code != "SERIAL_BRIDGE_SOCKET"
+    {
+        eprintln!("serial_bridge_peer_ended code={}", error.code);
     }
 }
 

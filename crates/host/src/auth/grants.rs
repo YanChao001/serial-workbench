@@ -966,7 +966,7 @@ impl AuthorizationSnapshot {
 
     pub(crate) fn grant_revision(&self) -> U64 {
         if let Some(peer) = self.actor.serial_bridge() {
-            return peer.revision().unwrap_or_default();
+            return peer.revision().unwrap_or(0.into());
         }
         self.grants
             .as_ref()

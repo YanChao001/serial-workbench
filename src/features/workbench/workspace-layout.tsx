@@ -252,6 +252,7 @@ export type WorkbenchHost = Pick<
   | "waitForOperation"
   | "readOperationSummary"
   | "connectionSequenceIntent"
+  | "manageSerialBridge"
   | "takeover"
   | "watchSession"
   | "setReceiveIdleMs"
@@ -268,6 +269,7 @@ export type WorkbenchTool =
   | "workspace"
   | "sessionTemplates"
   | "connectionSequence"
+  | "serialBridge"
   | "parameters"
   | "controls"
   | "devices"
@@ -302,6 +304,7 @@ const workbenchDialogSizes: Partial<
   workspace: "workspace",
   parameters: "compact",
   controls: "compact",
+  serialBridge: "compact",
   capture: "large",
   activity: "large",
   tasks: "large",
@@ -483,6 +486,7 @@ export type WorkspaceLayoutProps = {
         | "liveComparison"
         | "sessionTemplates"
         | "connectionSequence"
+        | "serialBridge"
         | "repeatSend"
         | "broadcastSend"
         | "calendarSchedule"
@@ -509,6 +513,7 @@ export type WorkspaceLayoutProps = {
     liveComparison?: string;
     sessionTemplates?: string;
     connectionSequence?: string;
+    serialBridge?: string;
     repeatSend?: string;
     broadcastSend?: string;
     replayTransmit?: string;
@@ -3153,6 +3158,14 @@ export function WorkspaceLayout({
         }
         canReplayTransmit={!disabled && canReplayTransmit}
         canConnectionSequence={canConnectionSequence}
+        canSerialBridge={Boolean(
+          host.manageSerialBridge &&
+          connectionTarget &&
+          !disabled &&
+          !isCapture &&
+          connectionSession?.state === "open" &&
+          connectionSession.capabilities.semantics === "stream",
+        )}
         toolsAvailable={draftsReady && !!renderTool}
         onDeviceChange={(id, preset) => {
           focusRevision.current++;
@@ -3735,6 +3748,9 @@ export function WorkspaceLayout({
         title={
           dialog
             ? (toolLabels?.[dialog as WorkbenchTool] ??
+              (dialog === "serialBridge"
+                ? t("serialBridge.title")
+                : undefined) ??
               labels[
                 dialog as
                   | "capture"
@@ -4166,7 +4182,9 @@ export function WorkspaceLayout({
                     : undefined,
                 target: isCapture
                   ? undefined
-                  : dialog === "parameters" || dialog === "controls"
+                  : dialog === "parameters" ||
+                      dialog === "controls" ||
+                      dialog === "serialBridge"
                     ? connectionTarget
                     : dialog === "sessionTemplates"
                       ? connectionSession?.sessionId === sessionId

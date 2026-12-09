@@ -1968,6 +1968,7 @@ impl DesktopHostBridge {
                 | RpcRequest::BrowserFileHandoff(_)
                 | RpcRequest::BrowserTakeover(_)
                 | RpcRequest::LanAccess(_)
+                | RpcRequest::SerialBridge(_)
                 | RpcRequest::ClientRegister(_)
                 | RpcRequest::ClientUnregister(_)
                 | RpcRequest::ClientReceipt(_)

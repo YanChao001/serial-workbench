@@ -43,6 +43,7 @@ pub enum SerialBridgeState {
     Stopped {},
     Listening {
         address: String,
+        allowed_peers: Vec<String>,
         allow_write: bool,
         peers: Vec<SerialBridgePeerStatus>,
     },

@@ -76,6 +76,7 @@ import {
   hostApplyDocumentIntent,
   hostOpenCommandLibrary,
   hostTakeoverSession,
+  hostManageSerialBridge,
   hostDecideBrowserTakeover,
 } from "@/lib/tauri";
 import type { FileResourceRole } from "@/lib/tauri";
@@ -116,6 +117,7 @@ type HostUserActions = {
   applyDocumentIntent: typeof hostApplyDocumentIntent;
   openCommandLibrary?: typeof hostOpenCommandLibrary;
   takeoverSession?: typeof hostTakeoverSession;
+  manageSerialBridge?: typeof hostManageSerialBridge;
   decideBrowserTakeover?: typeof hostDecideBrowserTakeover;
 };
 function isSessionActivity({ scopeId, target }: StateScopeRef) {
@@ -144,11 +146,13 @@ export function createHostWorkspace(
     applyDocumentIntent: hostApplyDocumentIntent,
     openCommandLibrary: hostOpenCommandLibrary,
     takeoverSession: hostTakeoverSession,
+    manageSerialBridge: hostManageSerialBridge,
     decideBrowserTakeover: hostDecideBrowserTakeover,
   },
 ) {
   const userActions =
     connection.browser || connection.lanRoute ? null : nativeUserActions;
+  const serialBridgeRequest = userActions?.manageSerialBridge;
   const lifetime = new AbortController();
   const listeners = new Set<(streamOnly: boolean) => void>();
   const pendingOpens = new Map<string, Promise<SessionSnapshot>>();
@@ -2613,6 +2617,28 @@ export function createHostWorkspace(
     send,
     takeover:
       userActions?.takeoverSession || connection.browser ? takeover : undefined,
+    manageSerialBridge: serialBridgeRequest
+      ? async (params, signal) => {
+          const waiting = signal
+            ? AbortSignal.any([signal, lifetime.signal])
+            : lifetime.signal;
+          waiting.throwIfAborted();
+          const reply = parseReply({
+            ok: true,
+            result: await waitForHost(
+              serialBridgeRequest(connection.generation, params),
+              waiting,
+            ),
+          });
+          if (
+            !reply.ok ||
+            !("serialBridge" in reply.result) ||
+            !sameTarget(reply.result.target, params.target)
+          )
+            throw new ContractValidationError("Invalid serial bridge status");
+          return reply.result;
+        }
+      : undefined,
     decideBrowserTakeover: userActions?.decideBrowserTakeover
       ? decideBrowserTakeover
       : undefined,

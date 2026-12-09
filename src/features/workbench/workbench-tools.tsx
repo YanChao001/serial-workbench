@@ -123,6 +123,7 @@ const FirmwareTool = lazy(async () => ({
 const TrustedScriptTool = lazy(() => import("./trusted-script-tool"));
 const SessionTemplateTool = lazy(() => import("./session-template-tool"));
 const ConnectionSequenceTool = lazy(() => import("./connection-sequence-tool"));
+const SerialBridgeTool = lazy(() => import("./serial-bridge-tool"));
 const BroadcastSendTool = lazy(() => import("./broadcast-send-tool"));
 const ReplayTransmitTool = lazy(() => import("./replay-transmit-tool"));
 const OfflineFixtureTool = lazy(() => import("./offline-fixture-tool"));
@@ -391,6 +392,28 @@ export function WorkbenchTools({
           canOpen={context.connectionSequence.canOpen}
           beforeInspect={context.beforeReplace}
           inspectSession={context.connectionSequence.inspectSession}
+        />
+      </Suspense>
+    );
+  }
+  if (tool === "serialBridge") {
+    const target = context.target;
+    const manage = host.manageSerialBridge;
+    if (!target || !manage || context.session?.state !== "open") {
+      return <p role="status">{t("serialBridge.closedPort")}</p>;
+    }
+    return (
+      <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+        <SerialBridgeTool
+          key={JSON.stringify([attachmentKey, target.id, target.sessionEpoch])}
+          target={target}
+          port={
+            host.state.devices.find(
+              (device) => device.deviceId === context.session?.deviceId,
+            )?.systemName
+          }
+          manage={manage}
+          takeover={host.takeover}
         />
       </Suspense>
     );
