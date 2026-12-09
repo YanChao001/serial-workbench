@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_support::ManualClock;
+use serial_workbench_client::RawConnection;
 use std::path::Path;
 use tokio::task::JoinHandle;
 
@@ -129,6 +130,23 @@ async fn settled(client: &HostClient, accepted: &Operation) -> Operation {
     .expect("operation failed to settle")
 }
 
+async fn active_lease(owner: &Host, session: &Target, request: &Operation) -> Lease {
+    timeout(Duration::from_secs(5), async {
+        loop {
+            if let Some(lease) = owner.devices().snapshot(session).await.unwrap().lease
+                && lease.state == LeaseState::Active
+                && lease.owner_operation_id == request.operation_id
+            {
+                assert_eq!(lease.actor_id, request.actor_id);
+                return lease;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the requested lease was not activated")
+}
+
 fn assert_rejected_without_write(receipt: Operation) {
     assert!(matches!(
         receipt.state,
@@ -175,6 +193,188 @@ async fn expect_write_denied(client: &HostClient, session: &Target) {
         .await
         .unwrap();
     assert!(matches!(reply, RpcReply::Failure {error, ..} if error.code == "PERMISSION_DENIED"));
+}
+
+struct SharedReader<'a> {
+    client: &'a HostClient,
+    session: &'a Target,
+    raw: RawConnection,
+    subscription: Id,
+    cursor: Cursor,
+}
+
+impl<'a> SharedReader<'a> {
+    async fn attach(client: &'a HostClient, session: &'a Target) -> Self {
+        let raw = client.connect_raw().await.unwrap();
+        let RpcResult::Query(QueryResult::StreamCursor(current)) = success(
+            raw.request(RpcRequest::Query(query(
+                client.attachment(),
+                "stream.cursor",
+                session,
+                json!({}),
+            )))
+            .await
+            .unwrap(),
+        ) else {
+            panic!("Expected the shared session cursor")
+        };
+        let RpcResult::Subscription(subscription) = success(
+            raw.request(RpcRequest::StreamSubscribe(query(
+                client.attachment(), "stream.subscribe", session,
+                json!({"scopeId":current.cursor.scope_id,"after":current.cursor,
+                    "queueBytes":"65536","initialCreditBytes":"0","overflowPolicy":"drop_with_gap"}),
+            ))).await.unwrap(),
+        ) else { panic!("Expected an independent shared Raw subscription") };
+        Self {
+            client,
+            session,
+            raw,
+            subscription: subscription.subscription_id,
+            cursor: current.cursor,
+        }
+    }
+
+    async fn grant_credit(&self) {
+        let RpcResult::StreamCredit(result) = success(
+            self.raw.request(RpcRequest::StreamCredit(query(
+                self.client.attachment(), "stream.credit", self.session,
+                json!({"subscriptionId":self.subscription,"ackCursor":self.cursor,"grantedBytesTotal":"65536"}),
+            ))).await.unwrap(),
+        ) else { panic!("Expected credit for this Raw reader") };
+        assert_eq!(result.ack_cursor, self.cursor);
+        assert_eq!(result.granted_bytes_total.get(), 65_536);
+        assert_eq!(result.sent_bytes_total.get(), 0);
+    }
+
+    async fn read_echo(&mut self, expected: &[u8]) -> Vec<RawEvent> {
+        timeout(Duration::from_secs(5), async {
+            let mut observed = Vec::new();
+            let mut sources = Vec::new();
+            while observed.len() < expected.len() {
+                let frame = self.raw.next_event().await.unwrap().unwrap();
+                let IpcMessage::RawBatch { batch } = frame.body else {
+                    panic!("Expected Raw delivery: {frame:?}")
+                };
+                assert_eq!(batch.subscription_id, self.subscription);
+                assert_eq!(batch.previous_cursor, self.cursor);
+                self.cursor = batch.cursor;
+                for item in batch.items {
+                    let StreamItem::Source { event } = item else {
+                        panic!("Unexpected gap on the shared Raw stream")
+                    };
+                    assert_eq!(event.session_id, self.session.id);
+                    assert_eq!(Some(event.session_epoch), self.session.session_epoch);
+                    if let RawPayload::Rx(rx) = &event.payload {
+                        observed.extend(STANDARD.decode(rx.bytes_base64.as_str()).unwrap());
+                        sources.push(*event);
+                    }
+                }
+            }
+            assert_eq!(observed, expected);
+            sources
+        })
+        .await
+        .expect("the shared Raw reader did not receive the full echo")
+    }
+}
+
+async fn verify_independent_readers_and_exclusive_lease(
+    owner: &Host,
+    selected: &HostClient,
+    sibling: &HostClient,
+    session: &Target,
+) {
+    let mut paused = SharedReader::attach(selected, session).await;
+    let mut flowing = SharedReader::attach(sibling, session).await;
+    assert_eq!(paused.cursor, flowing.cursor);
+    flowing.grant_credit().await;
+
+    let acquired = submit(
+        sibling,
+        call(
+            sibling,
+            "lease.acquire",
+            session,
+            json!({"kind":"exclusive","ttlMs":"10000"}),
+            ExecutionMode::Interactive,
+            None,
+        ),
+    )
+    .await;
+    let lease = active_lease(owner, session, &acquired).await;
+    assert_eq!(lease.kind, LeaseKind::Exclusive);
+    assert_eq!(lease.actor_id, sibling.attachment().actor_id);
+    let waiting_frame = b"queued\0\xff\n";
+    let waiting = submit(
+        selected,
+        tx(
+            selected,
+            session,
+            waiting_frame,
+            ExecutionMode::Independent,
+            None,
+        ),
+    )
+    .await;
+    let protected_frame = b"leased\0\xff\r";
+    let protected = submit(
+        sibling,
+        tx(
+            sibling,
+            session,
+            protected_frame,
+            ExecutionMode::Interactive,
+            Some(lease.lease_id.clone()),
+        ),
+    )
+    .await;
+    let protected = settled(sibling, &protected).await;
+    assert_eq!(protected.actor_id, lease.actor_id);
+    assert!(
+        matches!(protected.result, Some(ActionResult::Tx(receipt)) if receipt.outcome == TxOutcome::Accepted)
+    );
+    let delivered = flowing.read_echo(protected_frame).await;
+    assert_eq!(
+        operation(selected, &waiting).await.state,
+        OperationState::Queued
+    );
+    assert!(
+        timeout(Duration::from_millis(100), paused.raw.next_event())
+            .await
+            .is_err()
+    );
+    paused.grant_credit().await;
+    assert_eq!(paused.read_echo(protected_frame).await, delivered);
+
+    let released = submit(
+        sibling,
+        call(
+            sibling,
+            "lease.release",
+            session,
+            json!({"leaseId":lease.lease_id}),
+            ExecutionMode::Interactive,
+            Some(lease.lease_id.clone()),
+        ),
+    )
+    .await;
+    let released = settled(sibling, &released).await;
+    assert_eq!(released.actor_id, lease.actor_id);
+    assert!(
+        matches!(released.result, Some(ActionResult::Lease(lease)) if lease.state == LeaseState::Released)
+    );
+    let waiting = settled(selected, &waiting).await;
+    assert_eq!(waiting.actor_id, selected.attachment().actor_id);
+    assert!(
+        matches!(waiting.result, Some(ActionResult::Tx(receipt)) if receipt.outcome == TxOutcome::Accepted)
+    );
+    assert_eq!(
+        paused.read_echo(waiting_frame).await,
+        flowing.read_echo(waiting_frame).await
+    );
+    println!(
+        "LAN write arbitration: independent Raw credit and identical echo; exclusive owner wrote before the queued actor; release confirmed"
+    );
 }
 
 async fn verify_takeover(
@@ -249,6 +449,7 @@ async fn verify_takeover(
 
     let takeover = settled(admin, &takeover).await;
     assert_eq!(takeover.state, OperationState::Succeeded, "{takeover:?}");
+    assert_eq!(takeover.actor_id, admin.attachment().actor_id);
     assert!(
         matches!(takeover.result, Some(ActionResult::Takeover(receipt))
         if receipt.affected_operation_ids == [stale.operation_id.clone()])
@@ -484,18 +685,7 @@ async fn stopped_caller_host_loses_its_interactive_lease_but_owner_settles_indep
         ),
     )
     .await;
-    let lease = timeout(Duration::from_secs(5), async {
-        loop {
-            if let Some(lease) = owner.devices().snapshot(&session).await.unwrap().lease
-                && lease.state == LeaseState::Active
-            {
-                break lease;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
+    let lease = active_lease(&owner, &session, &lease_request).await;
     assert_eq!(lease.actor_id, remote.attachment().actor_id);
     assert_eq!(lease.owner_operation_id, lease_request.operation_id);
 
@@ -680,6 +870,7 @@ async fn stopped_caller_host_loses_its_interactive_lease_but_owner_settles_indep
         SessionState::Open
     );
     let sibling = sibling.reconnect().await.unwrap();
+    verify_independent_readers_and_exclusive_lease(&owner, &restored, &sibling, &session).await;
     verify_takeover(
         &owner,
         &owner_auth,

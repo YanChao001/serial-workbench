@@ -63,7 +63,7 @@ on:
           - x86_64-apple-darwin
         required: true
       runtime_preflight_suite:
-        description: 运行时预检范围；remote-serial 可选单一或全部目标，其他定向套件须选择单一目标
+        description: 运行时预检范围（remote-serial 和 lan-write 可选全部目标，其他定向套件选单一目标）
         type: choice
         default: all
         options:
@@ -73,6 +73,7 @@ on:
           - windows-com0com
           - linux-ser2net
           - remote-serial
+          - lan-write
           - credential-sequence
           - macos-signature
           - windows-nsis-stage

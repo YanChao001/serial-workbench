@@ -91,6 +91,8 @@ Windows 实际 com0com 驱动用 `runtime_preflight=true`、`runtime_preflight_t
 
 远程串口的软件复验用 `runtime_preflight=true` 和 `runtime_preflight_suite=remote-serial`。目标选 `all` 时在四个支持目标运行同一候选，也可选单个目标定位差异。专项按测试名核对 TCP 两角色、RFC 2217 协商及控制线、WebSocket 消息及权限，并上传各协议日志。 [签名插件传输](./acceptance.md#签名插件传输)
 
+多客户端写入仲裁的软件复验用 `runtime_preflight=true` 和 `runtime_preflight_suite=lan-write`。目标可选 `all` 或单个目标。专项通过实际配对 TLS 核对同一会话的读者游标、租约、竞争写入和定向接管，并用受控 Host 测试核对轮转、清理和期限。各项日志保存到 `runtime-preflight-<target>`。 [多客户端写入仲裁](./acceptance.md#多客户端写入仲裁net-11)
+
 Windows 连接耗时可在空闲实机端口上复测。先生成桌面 `dist/`，将 `SWB_CONNECT_SAMPLE_PORT` 设为端口名，再执行下列命令。测试在独立 Host 配置上打开并关闭端口三次，不发送字节。默认使用 9600 8N1，可用 `SWB_CONNECT_SAMPLE_CONFIGURATION` 提供 Core `SerialConfiguration` JSON。观察 `serial-connect` 回执中的授权、打开、查询和总耗时。
 
 ```sh
