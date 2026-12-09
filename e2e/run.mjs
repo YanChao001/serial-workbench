@@ -183,14 +183,10 @@ try {
       "Native file dialog automation requires an independent Windows CI reference scenario.",
     );
   }
-  if (firmware && !nativePickers)
-    throw new Error(
-      "Firmware acceptance requires the isolated Windows native picker.",
-    );
   const gtkPickers = process.env.SWB_E2E_GTK_NATIVE_PICKERS === "1";
   if (
     gtkPickers &&
-    (!(nativePickerAcceptance || chart) ||
+    (!(nativePickerAcceptance || chart || firmware) ||
       process.platform !== "linux" ||
       process.env.GITHUB_ACTIONS !== "true" ||
       process.env.GDK_BACKEND !== "x11" ||
@@ -201,6 +197,8 @@ try {
       "GTK file picker automation requires the isolated Linux CI desktop.",
     );
   }
+  if (firmware && !nativePickers && !gtkPickers)
+    throw new Error("Firmware acceptance requires the isolated native picker.");
   const macPickers = process.env.SWB_E2E_MACOS_NATIVE_PICKERS === "1";
   if (
     macPickers &&
@@ -348,7 +346,8 @@ try {
   if (firmware) {
     artifacts = mkdtempSync(join(artifacts, "signed-firmware-"));
     prepareFirmwareFixtures(root, dataRoot, artifacts, receipt);
-    suiteEnv.SWB_FIRMWARE_E2E = "1";
+    if (gtkPickers) suiteEnv.SWB_FIRMWARE_E2E_TTY0TTY = "1";
+    else suiteEnv.SWB_FIRMWARE_E2E = "1";
   }
   if (recordingAcceptance || fileTransfer)
     artifacts = mkdtempSync(join(artifacts, `${phases[0]}-`));
@@ -369,7 +368,7 @@ try {
               `${pathToFileURL(dirname(fixtureRecording)).href} Fixture recordings`,
             ]
           : []),
-        `${pathToFileURL(artifacts).href} Fixture output`,
+        `${pathToFileURL(firmware ? dataRoot : artifacts).href} Fixture output`,
         "",
       ].join("\n"),
       { flag: "wx" },

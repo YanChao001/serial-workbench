@@ -1,6 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  unlinkSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileSha256 } from "../scripts/artifact-lib.mjs";
 
@@ -112,6 +118,147 @@ function usbRecipeManifest(style) {
   return recipe;
 }
 
+function signFixture(
+  root,
+  signer,
+  { module, seed, descriptor, archive, source, probe },
+) {
+  return JSON.parse(
+    execFileSync(signer.path, [module, seed, archive, source, "e2e-key"], {
+      cwd: root,
+      windowsHide: true,
+      timeout: 45000,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        SWB_FIRMWARE_E2E_MANIFEST: descriptor,
+        SWB_FIRMWARE_E2E_TOOL: probe,
+      },
+    }),
+  );
+}
+
+function prepareLinuxFixtures(
+  root,
+  workspace,
+  artifacts,
+  build,
+  signer,
+  module,
+) {
+  const peer = build.referenceTools.find(
+    (file) => file.name === "linux_firmware_peer",
+  );
+  if (!peer) throw new Error("The Linux firmware peer is missing");
+  const official = JSON.parse(
+    readFileSync(process.env.SWB_SIGNED_AVRDUDE_RECEIPT, "utf8"),
+  );
+  const officialArchive = join(workspace, "official-avrdude.zip");
+  copyFileSync(process.env.SWB_SIGNED_AVRDUDE_ARCHIVE, officialArchive);
+  if (fileSha256(officialArchive) !== official.archiveSha256) {
+    throw new Error(
+      "The Linux AVRDUDE archive differs from its signing receipt",
+    );
+  }
+  const avrdude = JSON.parse(
+    readFileSync(
+      join(
+        root,
+        "packages/plugin-sdk/examples/reference-avrdude/manifest.json",
+      ),
+      "utf8",
+    ),
+  );
+
+  const manifest = firmwareRecipeManifest("hex", false, workspace);
+  Object.assign(manifest.platformResources[0], {
+    target: build.target,
+    path: "bin/flash-probe",
+  });
+  const recipe = manifest.contributes.toolRecipes[0];
+  delete recipe.configuration;
+  Object.assign(recipe, {
+    sectorSize: 256,
+    probeArguments: ["identify"],
+    probeOutputLine: "fixture version 1.0.0",
+    writeArguments: [
+      { kind: "literal", value: "program" },
+      { kind: "serialPort" },
+      { kind: "offsetHex" },
+      { kind: "firmwareFile", prefix: "image=", suffix: "" },
+    ],
+    progress: { kind: "percent", prefix: "Programmed " },
+    verifiedOutputLine: "Fixture readback verified",
+  });
+  const probe = join(workspace, "linux-serial-probe");
+  execFileSync(
+    "rustc",
+    [
+      "--edition=2024",
+      "--target",
+      build.target,
+      "-o",
+      probe,
+      join(root, "crates/host/tests/support/linux_serial_probe.rs"),
+    ],
+    { cwd: root, timeout: 120000 },
+  );
+  const seed = join(workspace, "seed-linux-firmware");
+  const descriptor = join(workspace, "raw-firmware-manifest.json");
+  const archive = join(workspace, "raw-firmware.zip");
+  writeFileSync(descriptor, JSON.stringify(manifest), { flag: "wx" });
+  writeFileSync(seed, randomBytes(32), { flag: "wx", mode: 0o600 });
+  try {
+    const raw = signFixture(root, signer, {
+      module,
+      seed,
+      descriptor,
+      archive,
+      source: "firmware-e2e-raw-linux",
+      probe,
+    });
+    writeFileSync(
+      join(workspace, "firmware-raw.bin"),
+      "SWB linux signed tool fixture",
+      { flag: "wx" },
+    );
+    writeFileSync(
+      join(workspace, "firmware-optiboot.bin"),
+      Buffer.from(Array.from({ length: 256 }, (_, index) => index)),
+      { flag: "wx" },
+    );
+    writeFileSync(
+      join(artifacts, "firmware-inputs.json"),
+      JSON.stringify(
+        {
+          peer: peer.path,
+          avrdude: {
+            archive: officialArchive,
+            archiveSha256: official.archiveSha256,
+            approval: official.sourceApproval,
+            packageId: avrdude.id,
+            name: avrdude.displayName,
+            version: avrdude.version,
+          },
+          raw: {
+            archive,
+            archiveSha256: raw.archiveSha256,
+            approval: raw.sourceApproval,
+            packageId: manifest.id,
+            name: manifest.displayName,
+            version: manifest.version,
+          },
+        },
+        null,
+        2,
+      ),
+      { flag: "wx" },
+    );
+  } finally {
+    unlinkSync(seed);
+  }
+}
+
 export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
   const signer = build.referenceTools.find(
     (file) => file.name === "sign_firmware_e2e",
@@ -121,6 +268,16 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
   writeFileSync(binary, "export function register() { return () => {}; }\n", {
     flag: "wx",
   });
+  if (build.target === "x86_64-unknown-linux-gnu") {
+    return prepareLinuxFixtures(
+      root,
+      workspace,
+      artifacts,
+      build,
+      signer,
+      binary,
+    );
+  }
   writeFileSync(join(workspace, "firmware-device.lock"), "", { flag: "wx" });
   const result = {};
   const usb = {
@@ -186,23 +343,14 @@ export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
         const archive = join(workspace, name + ".zip");
         const source = "firmware-e2e-" + style;
         writeFileSync(descriptor, JSON.stringify(manifest), { flag: "wx" });
-        const signed = JSON.parse(
-          execFileSync(
-            signer.path,
-            [binary, seed, archive, source, "e2e-key"],
-            {
-              cwd: root,
-              windowsHide: true,
-              timeout: 45000,
-              encoding: "utf8",
-              env: {
-                ...process.env,
-                SWB_FIRMWARE_E2E_MANIFEST: descriptor,
-                SWB_FIRMWARE_E2E_TOOL: probe,
-              },
-            },
-          ),
-        );
+        const signed = signFixture(root, signer, {
+          module: binary,
+          seed,
+          descriptor,
+          archive,
+          source,
+          probe,
+        });
         result[name] = {
           archive,
           archiveSha256: signed.archiveSha256,

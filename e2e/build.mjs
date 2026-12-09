@@ -39,10 +39,15 @@ const REFERENCE_TOOLS = [
   "sign_reference_mdf4",
 ];
 
-function referenceTools(firmwareFixture) {
-  return firmwareFixture
-    ? [...REFERENCE_TOOLS, "sign_firmware_e2e"]
-    : REFERENCE_TOOLS;
+function referenceTools(firmwareFixture, target) {
+  if (!firmwareFixture) return REFERENCE_TOOLS;
+  return [
+    ...REFERENCE_TOOLS,
+    "sign_firmware_e2e",
+    ...(target === "x86_64-unknown-linux-gnu"
+      ? ["sign_reference_avrdude", "linux_firmware_peer"]
+      : []),
+  ];
 }
 
 function binaryPath(output, target, name) {
@@ -166,7 +171,10 @@ export function e2eBuildArgs(
     // Tauri CLI 已提供 --bins，透传部分只补同图构建的相邻包。
     ...COMPONENTS.flatMap((name) => ["--package", name]),
     ...(withNodeRuntime
-      ? referenceTools(firmwareFixture).flatMap((name) => ["--example", name])
+      ? referenceTools(firmwareFixture, target).flatMap((name) => [
+          "--example",
+          name,
+        ])
       : []),
   ];
 }
@@ -216,10 +224,11 @@ export async function buildE2E({
     throw new Error("无法读取本机 Rust target");
   if (
     firmwareFixture &&
-    (!withNodeRuntime || host !== "x86_64-pc-windows-msvc")
+    (!withNodeRuntime ||
+      !["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"].includes(host))
   )
     throw new Error(
-      "Firmware acceptance requires the Windows x64 E2E runtime.",
+      "Firmware acceptance requires the Windows or Linux x64 E2E runtime.",
     );
   const metadata = JSON.parse(
     execFileSync(
@@ -268,7 +277,7 @@ export async function buildE2E({
   const components = binaryReceipts(COMPONENTS, output, host);
   const toolReceipts = runtime
     ? binaryReceipts(
-        referenceTools(firmwareFixture),
+        referenceTools(firmwareFixture, host),
         join(output, "examples"),
         host,
       )
@@ -340,7 +349,7 @@ export function readE2EBuildReceipt(
     if (
       !binariesMatch(
         receipt.referenceTools,
-        referenceTools(firmwareFixture),
+        referenceTools(firmwareFixture, receipt.target),
         join(expected, "examples"),
         receipt.target,
       )

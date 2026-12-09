@@ -133,7 +133,7 @@ jobs:
       - name: 安装 Linux 桌面依赖
         if: runner.os == 'Linux'
         timeout-minutes: 12
-        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.recording_suite != '' || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop) && 'native-fixture' || 'native' }}
+        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.recording_suite != '' || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop || inputs.firmware_only) && 'native-fixture' || 'native' }}
 
       - name: 恢复已完整下载的 Ubuntu 固定源码
         if: runner.os == 'Linux'
@@ -200,6 +200,10 @@ jobs:
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
         run: pnpm test:e2e --interactive --skip-build --firmware
+
+      - name: Linux 原生双签名烧录包
+        if: runner.os == 'Linux' && inputs.firmware_only
+        run: bash scripts/ci-tty0tty.sh --desktop
 
       - name: 封存 Windows 验收录制
         if: runner.os == 'Windows' && inputs.recording_suite != ''
@@ -287,7 +291,7 @@ jobs:
           fi
 
       - name: 桌面 E2E（Linux）
-        if: runner.os == 'Linux' && !inputs.chart_only && !inputs.device_tls_only
+        if: runner.os == 'Linux' && !inputs.chart_only && !inputs.firmware_only && !inputs.device_tls_only
         env:
           WEBKIT_DMABUF_RENDERER_FORCE_SHM: "1"
           SWB_E2E_X11_GLOBAL_SEND: "1"
