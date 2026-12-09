@@ -48,8 +48,8 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'linux-tty0tty', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'credential-sequence', 'macos-signature', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
-          if (!['all', 'remote-serial', 'lan-write'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
+          if (!['all', 'host-ipc', 'linux-tty0tty', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'lan-addresses', 'credential-sequence', 'macos-signature', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'remote-serial', 'lan-write', 'lan-addresses'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
           if (suite === 'linux-tty0tty' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The tty0tty suite requires Linux x64');
           if (suite === 'windows-com0com' && requested !== 'x86_64-pc-windows-msvc') throw new Error('The com0com suite requires Windows x64');
@@ -100,12 +100,12 @@ jobs:
           key: native-${{ matrix.target }}
           cache-on-failure: true
       - name: 准备 macOS 验签工具
-        if: runner.os == 'macOS' && inputs.suite != 'lan-write'
+        if: runner.os == 'macOS' && inputs.suite != 'lan-write' && inputs.suite != 'lan-addresses'
         run: |
           if ! command -v gpgv >/dev/null 2>&1; then brew install gnupg; fi
           gpgv --version
       - name: 验签并准备固定原生运行时
-        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'windows-com0com' && inputs.suite != 'lan-write' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
+        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'windows-com0com' && inputs.suite != 'lan-write' && inputs.suite != 'lan-addresses' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
         run: node scripts/ci-prepare-node-runtime.mjs
       - name: 编译未签名的 NSIS 并在隔离 runner 验证暂存夹具
         if: inputs.suite == 'windows-nsis-stage' || inputs.suite == 'windows-nsis-switch'
@@ -324,6 +324,24 @@ jobs:
           cargo check --locked -p serial-workbench-cli \
             2>&1 | tee artifacts/runtime-preflight/lan-write-cli.log || failed=1
           exit "$failed"
+      - name: 验证双栈及 IPv6 链路本地的配对和恢复
+        if: inputs.suite == 'lan-addresses'
+        shell: bash
+        run: |
+          cargo build --locked -p serial-workbench-host -p serial-workbench-cli -p serial-workbench-mcp --bins
+          suffix=""
+          if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=".exe"; fi
+          binaries="$PWD/src-tauri/target/debug"
+          mkdir -p artifacts/runtime-preflight
+          failed=0
+          for mode in loopback-roles link-local; do
+            evidence="artifacts/runtime-preflight/lan-$mode"
+            node e2e/lan-route.mjs "$binaries/serial-workbench-host$suffix" \
+              "$binaries/serial-workbench-cli$suffix" "$binaries/serial-workbench-mcp$suffix" \
+              "$evidence" "--$mode" || failed=1
+            test -s "$evidence/receipt.json" || failed=1
+          done
+          exit "$failed"
       - name: 定向验证 macOS 进程签名
         if: inputs.suite == 'macos-signature'
         shell: bash
@@ -372,6 +390,8 @@ jobs:
             artifacts/runtime-preflight/ser2net*.log
             artifacts/runtime-preflight/remote-serial-*.log
             artifacts/runtime-preflight/lan-write-*.log
+            artifacts/runtime-preflight/lan-*/commands.json
+            artifacts/runtime-preflight/lan-*/*-host.log
             artifacts/runtime-preflight/**/failure.json
             artifacts/runtime-preflight/**/receipt.json
             artifacts/runtime-preflight/**/command.stdout

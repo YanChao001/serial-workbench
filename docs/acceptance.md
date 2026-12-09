@@ -202,6 +202,8 @@ CLI 授权或撤权后按操作 ID 读到 `authorization_changed` 终态，再�
 
 同源 Windows 应用程序用 `--loopback-roles` 复验 IPv4 和 IPv6 的四种家族与角色组合。四个场景及两个进程的退出均通过，收据在 `.cache/ipv6-link-local/windows-loopback-roles/receipt.json`。
 
+`lan-addresses` 专项在隔离 runner 上分别运行 `--loopback-roles` 和 `--link-local`。后者省略地址时选用该 runner 已分配的链路本地地址及数字接口索引。Host 和 CLI 核对数字索引，独立 Node 探测在 Unix 上根据接口索引找到系统接口名，再确认监听停止后的连接拒绝。两种模式的实际结果分别保存为 `receipt.json`。 [Node 接口信息](https://nodejs.org/download/release/v26.13.0/docs/api/os.html#osnetworkinterfaces)
+
 签名 TCP 和 RFC 2217 专项可用 `SWB_TEST_LINK_LOCAL_IPV6=fe80::…%<数字接口索引>` 指定独立对端的本机 IPv6 地址。按[签名运行时与 SDK](#签名运行时与-sdk)准备固定 Node 和参考包夹具，再运行以下用例。
 
 ```sh
