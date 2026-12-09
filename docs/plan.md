@@ -64,7 +64,7 @@ Windows com0com 的原生测试已在 Windows Server 2022 x64 编译，安装器
 
 ### 远程串口
 
-`CONN-12`／`NET-06` 使用随包签名 RFC 2217 提供方在 Linux x64 和独立 ser2net 4.3.4 互通。实际内核端点验证了波特率读回、二进制双向传输和关闭后重连。既有 TCP 与 WebSocket 证据按各自专项复核，物理串口服务器、跨机网络和正式发行继续验收。 [RFC 2217 验收](./acceptance.md#rfc-2217net-06) · [交付 PR #333](https://github.com/YanChao001/serial-workbench/pull/333)
+`CONN-12`、`NET-01`、`NET-03`、`NET-06` 的软件验收已通过。四目标已分别复验随包签名 TCP、RFC 2217 和 WebSocket。Linux 上的独立 ser2net 4.3.4 另行核对了内核 PTY 的波特率读回、二进制双向传输和关闭后重连。物理串口服务器、跨机网络及正式发行继续验收。 [签名传输验收](./acceptance.md#签名插件传输) · [ser2net PR #333](https://github.com/YanChao001/serial-workbench/pull/333) · [四目标验收 PR #334](https://github.com/YanChao001/serial-workbench/pull/334)
 
 ### 已合入待发行验收
 

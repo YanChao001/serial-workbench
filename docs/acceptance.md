@@ -1448,6 +1448,10 @@ pnpm test:ui e2e/browser/plugin-transport.spec.ts --workers=1
 
 `remote-serial` 专项在选定目标分别使用独立套接字复验三个协议。TCP 运行签名产品的两种角色和参考包侦听回归。RFC 2217 直接运行随包签名提供方的波特率应答、参数拒绝、线路回执、Raw 和停用回收。WebSocket 运行签名产品的两种角色、消息边界、正常断开和隔离 CA。协议脚本还检查 TCP 半关闭和取消、Telnet 帧分段及 WebSocket 帧上限。各目标的通过记录随 `remote-serial-*.log` 保存。 [专项入口](./testing.md#rust-与生成)
 
+2026-12-09，候选 `69a31fa0` 在 Windows x64、Linux x64、macOS arm64 和 macOS x64 各通过 20 项协议检查、4 项原生 Host 测试和 Host 全目标严格 Clippy。每个目标都验证了随包 TCP、RFC 2217 和 WebSocket 的独立对端。RFC 2217 核对不同波特率的拒绝回执、已提交控制线超时后的未知结果、实际断线和下一代会话。结合已交付的工作台证据及独立 ser2net 互通，`CONN-12`、`NET-01`、`NET-03` 和 `NET-06` 的软件验收通过。 [四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/48191705629) · [ser2net 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48191246034/job/147919468120) · [交付 PR #334](https://github.com/YanChao001/serial-workbench/pull/334)
+
+首轮 Intel macOS 的 WebSocket 取消用例在 TCP 返回 `ECONNRESET` 时提前报错。复验用例在收到 FIN 后结束测试对端的写入侧，收到重置时仍等待 `close`，并保留其他错误。Intel macOS 的定向协议日志复核为 20 项通过。物理串口服务器、两台设备之间的传输和正式发行继续取证。 [首轮 Intel 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48189741876/job/147914259001) · [Intel 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48191705629/job/147921088878)
+
 TCP 参考包兼容原有的端口参数。添加 `role` 选择 `client` 或 `server`，可用 `host` 指定目标地址或要侦听的本机 IP。默认 `127.0.0.1`。侦听用例先核对未授权的请求未占用端口、无对端写入的回执无接纳或未知区间，再由独立对端核对双向二进制字节、Raw 会话代次、重开和停用。运行 `node --test scripts/reference-transport.test.mjs` 复验端口占用、取消打开和读取、不会接纳第二位对端以及先交付半关闭前已收到的字节。
 
 首方 `swb.builtin.tcp` 0.1.0 与参考包共用 TCP 实现，归档摘要进入 Host 组件清单。隔离启动核对首次自动登记与同一 profile 重启。通过设备目录打开两种角色后，以独立 TCP 对端核对零字节、FF 和其他二进制字节及关闭。工作台 TCP 表单另以无头 Chromium 核对中英、明暗、宽窄、键盘、无效配置不提交、Host 拒绝保留草稿及唯一错误提示。
