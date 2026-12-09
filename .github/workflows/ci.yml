@@ -1007,7 +1007,7 @@ jobs:
           retention-days: 7
 
   bindings:
-    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight }}
+    if: ${{ (!inputs.native_preflight && !inputs.runtime_preflight) || (inputs.runtime_preflight && inputs.runtime_preflight_suite == 'lan-write' && inputs.runtime_preflight_target == 'x86_64-unknown-linux-gnu') }}
     name: IPC 绑定校验
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -1039,9 +1039,26 @@ jobs:
           key: bindings-linux-x64
           cache-on-failure: true
       - name: 验证 Rust 生成的 Host 契约与 IPC 类型
+        if: ${{ !inputs.runtime_preflight }}
         run: |
           pnpm contracts:check
           pnpm bindings:check
+      - name: 隔离生成串口网络桥契约和 IPC 类型
+        if: inputs.runtime_preflight
+        run: |
+          pnpm contracts:generate
+          pnpm bindings:generate
+          pnpm contracts:check
+          pnpm bindings:check
+      - name: 保存串口网络桥生成物
+        if: inputs.runtime_preflight
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-serial-bridge
+          path: |
+            packages/contracts/src/generated/
+            src/lib/generated/
+          if-no-files-found: error
 
   runtime-preflight:
     if: inputs.runtime_preflight
