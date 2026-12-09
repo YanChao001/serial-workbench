@@ -2606,6 +2606,14 @@ cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --
 
 在 GitHub 的 `linux-tty0tty` 专项运行隔离检查。将含 Intel HEX 标记的文件以 `.bin` 文件名登记，核对拒绝终态后原会话代次可写。登记普通二进制后启动签名配方，等待独立对端收到官方工具的串口握手，再请求取消。核对接纳取消、工具退出、写入未验证，以及原会话 ID 和增加后的代次。对端再次接收工作台 Host 发出的字节。签名收据为 `esptool-signing.json`。实物写入、独立读回和公开签名分发分别验收。 [隔离验收脚本](../scripts/ci-tty0tty.sh) · [用例](../crates/host/tests/tool_handoff.rs)
 
+候选 `ddaf804ba3b5434c5b217f41a6de2ff123858aef` 在 Ubuntu x64 核对了格式拒绝、官方握手、取消及交还。Host 在交接前结算格式错误，原代次继续写入。取消普通二进制时，原生 `tty0tty` 对端已收齐同步帧，Host 确认工具退出后保留会话 ID、增加一代。对端从新代次收到 3 字节。签名归档摘要为 `140bcf34a0e08d2f52ee556ae616b8e89f8eefd158b9a7f903d34e3276900893`，日志摘要为 `5d1034e107f11a4f3fc163f9a5c0adb7ed66af16a08719a717f1bcc43d518de6`。首轮记录了格式错误，测试在对照交接前终态时中止。修正预期后复验完成。 [复验收据](https://github.com/YanChao001/serial-workbench/actions/runs/48261168610/artifacts/16262708892) · [首轮日志](https://github.com/YanChao001/serial-workbench/actions/runs/48260320395) · [交付 PR #346](https://github.com/YanChao001/serial-workbench/pull/346)
+
+同一专项使用已核对的官方 QEMU Linux x64 归档，将仿真的 ESP32 UART 直接接到 `tty0tty` 的对端。候选 `2e49e39e` 的默认配方已收到 ROM 同步、寄存器响应和下载程序执行确认，仿真 UART 没有返回下载程序启动握手，Host 到期后交还原串口。后续使用另一个签名测试包的 `--no-stub` 配方，通过 ROM 写入 4,099 字节。工具结算后通过进程管道停止 QEMU，以独立 Flash 文件核对写入字节、两个擦除扇区及范围外初始数据。默认配方的写入仍需实物或能完整运行其下载程序的仿真环境验证。 [默认配方的仿真诊断](https://github.com/YanChao001/serial-workbench/actions/runs/48264079785/artifacts/16263752821) · [Espressif QEMU 下载模式](https://github.com/espressif/esp-toolchain-docs/blob/main/qemu/esp32/README.md#using-esptoolpy-and-espefusepy-to-interact-with-qemu) · [仿真夹具](../crates/host/tests/support/esp32_qemu.rs)
+
+候选 `d100a30aee66d3115f818a9325a5b276f7074954` 在 Ubuntu x64 通过 ROM 模式写入及默认配方取消。Flash 读回验证 `[0x10000, 0x12000)` 中头 4,099 字节与输入一致，剩余字节为擦除值，整个范围以外保持初始字节。Host 记录写入已验证和 100% 进度，确认串口交还后独立对端收到新代次发出的 3 字节。ROM 签名归档摘要为 `0536b76c0ac1e63de023ff0fbc7bfabba4d3dd84725eee811e20f771b3d3ca29`，专项日志摘要为 `b01178149c6258ff503a0655afbdafb225528a40326446dcefe911f2ef370580`。 [签名、串口及 Flash 读回收据](https://github.com/YanChao001/serial-workbench/actions/runs/48265608165/artifacts/16263669134)
+
+Windows 本机用 0.3.0 双平台参考包完成签名安装、执行信任和版本探测，旧 Windows 调用的官方版本和帮助复验通过。无头 Chromium 的 4 个烧录场景包含格式提示，Windows 隔离原生工作台复验既有双签名、USB DFU 和 OpenOCD。 [Windows 原生回归](https://github.com/YanChao001/serial-workbench/actions/runs/48262097321/artifacts/16262769731) · [无头烧录场景](../e2e/browser/firmware.spec.ts)
+
 ### Windows AVRDUDE 串口单固件烧录（XFER-07）
 
 使用 AVRDUDE 8.2 官方 MSVC x64 归档，SHA-256 为 `e2a89a921e1b2fe675a319248ea968c7e28c7edc44c5fd836e2879a3e094c9cf`。从相同上游标签取 `COPYING`，打包器校验许可及归档的固定摘要，收录原始 `avrdude.exe`、`avrdude.conf` 和许可。该包通过批准来源按需装入，适用 Windows x64 与 Arduino Uno 的 ATmega328P Optiboot。选择 raw BIN，零起始偏移，最大 32,256 字节。 [官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2) · [上游 COPYING](https://github.com/avrdudes/avrdude/blob/v8.2/COPYING) · [参考清单](../packages/plugin-sdk/examples/reference-avrdude/manifest.json)
