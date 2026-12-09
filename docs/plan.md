@@ -66,6 +66,8 @@ Windows com0com 的原生测试已在 Windows Server 2022 x64 编译，安装器
 
 `CONN-12`、`NET-01`、`NET-03`、`NET-06` 的软件验收已通过。四目标已分别复验随包签名 TCP、RFC 2217 和 WebSocket。Linux 上的独立 ser2net 4.3.4 另行核对了内核 PTY 的波特率读回、二进制双向传输和关闭后重连。物理串口服务器、跨机网络及正式发行继续验收。 [签名传输验收](./acceptance.md#签名插件传输) · [ser2net PR #333](https://github.com/YanChao001/serial-workbench/pull/333) · [四目标验收 PR #334](https://github.com/YanChao001/serial-workbench/pull/334)
 
+`NET-11` 的软件验收已通过。四目标在实际双 Host TLS 路由上复验独立 Raw 游标、事务及独占租约、竞争写入和定向接管。物理双机、USB 串口回环和发行仍待验。`NET-07` 的 M4 通用串口网络桥继续开发，复用同一会话的读者与写入仲裁。 [多客户端写入仲裁验收](./acceptance.md#多客户端写入仲裁net-11) · [验收 PR #335](https://github.com/YanChao001/serial-workbench/pull/335)
+
 ### 已合入待发行验收
 
 LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实录验收。公开市场签名分发和正式发行使用各自的发布候选继续验收。 [SQLite 专项](./acceptance.md#结构化日志log-03) · [交付 PR #236](https://github.com/YanChao001/serial-workbench/pull/236) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47746730440/attempts/2)
