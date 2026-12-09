@@ -6437,6 +6437,7 @@ export type RpcRequest_Deserialize =
     }
   | { method: "browser.takeover"; params: BrowserTakeoverParams_Deserialize }
   | { method: "lan.access"; params: LanAccessParams_Deserialize }
+  | { method: "serialBridge.manage"; params: SerialBridgeParams_Deserialize }
   | { method: "client.register"; params: ClientRegisterParams }
   | { method: "client.unregister"; params: ClientUnregisterParams }
   | { method: "client.receipt"; params: ClientReceiptSubmission_Deserialize }
@@ -6477,6 +6478,7 @@ export type RpcRequest_Serialize =
     }
   | { method: "browser.takeover"; params: BrowserTakeoverParams_Serialize }
   | { method: "lan.access"; params: LanAccessParams_Serialize }
+  | { method: "serialBridge.manage"; params: SerialBridgeParams_Serialize }
   | { method: "client.register"; params: ClientRegisterParams }
   | { method: "client.unregister"; params: ClientUnregisterParams }
   | { method: "client.receipt"; params: ClientReceiptSubmission_Serialize }
@@ -6515,6 +6517,7 @@ export type RpcResult_Deserialize =
   | BrowserAccessResult
   | BrowserFileHandoffProgress_Deserialize
   | LanAccessResult_Deserialize
+  | SerialBridgeStatus_Deserialize
   | ClientRegistration_Deserialize
   | ClientEffectAcknowledged
   | ScriptDebugResponse
@@ -6534,6 +6537,7 @@ export type RpcResult_Serialize =
   | BrowserAccessResult
   | BrowserFileHandoffProgress_Serialize
   | LanAccessResult_Serialize
+  | SerialBridgeStatus_Serialize
   | ClientRegistration_Serialize
   | ClientEffectAcknowledged
   | ScriptDebugResponse
@@ -6633,6 +6637,77 @@ export type ScriptDebugVariable = {
   name: string;
   type: ScriptDebugValueType;
   preview: string;
+};
+
+export type SerialBridgeParams =
+  SerialBridgeParams_Serialize | SerialBridgeParams_Deserialize;
+
+export type SerialBridgeParams_Deserialize =
+  | ({ kind: "status"; target: Target_Deserialize } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+    })
+  | {
+      kind: "start";
+      target: Target_Deserialize;
+      address: string;
+      allowedPeers: string[];
+      allowWrite: boolean;
+    }
+  | ({ kind: "stop"; target: Target_Deserialize } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+    });
+
+export type SerialBridgeParams_Serialize =
+  | ({ kind: "status"; target: Target_Serialize } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+    })
+  | {
+      kind: "start";
+      target: Target_Serialize;
+      address: string;
+      allowedPeers: string[];
+      allowWrite: boolean;
+    }
+  | ({ kind: "stop"; target: Target_Serialize } & {
+      address?: never;
+      allowWrite?: never;
+      allowedPeers?: never;
+    });
+
+export type SerialBridgePeerStatus = {
+  actorId: Id;
+  address: string;
+  canWrite: boolean;
+};
+
+export type SerialBridgeState =
+  | { kind: "stopped" }
+  | {
+      kind: "listening";
+      address: string;
+      allowedPeers: string[];
+      allowWrite: boolean;
+      peers: SerialBridgePeerStatus[];
+    }
+  | { kind: "stopping"; address: string };
+
+export type SerialBridgeStatus =
+  SerialBridgeStatus_Serialize | SerialBridgeStatus_Deserialize;
+
+export type SerialBridgeStatus_Deserialize = {
+  target: Target_Deserialize;
+  serialBridge: SerialBridgeState;
+};
+
+export type SerialBridgeStatus_Serialize = {
+  target: Target_Serialize;
+  serialBridge: SerialBridgeState;
 };
 
 export type SerialConfiguration = {

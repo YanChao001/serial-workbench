@@ -1175,6 +1175,24 @@
       }
     },
     {
+      "name": "serial-bridge-unknown-control-field",
+      "schema": "RpcRequest",
+      "value": {
+        "method": "serialBridge.manage",
+        "params": {
+          "confirmed": true,
+          "kind": "stop",
+          "target": {
+            "hostId": "host",
+            "id": "serial",
+            "kind": "session",
+            "sessionEpoch": "1",
+            "sessionId": "serial"
+          }
+        }
+      }
+    },
+    {
       "name": "terminal-invalid-codec",
       "schema": "TerminalSettings",
       "value": {
@@ -13165,6 +13183,26 @@
         "params": {
           "address": "[::1]:9240",
           "kind": "enable"
+        }
+      }
+    },
+    {
+      "name": "serial-bridge-start",
+      "schema": "RpcRequest",
+      "value": {
+        "method": "serialBridge.manage",
+        "params": {
+          "address": "[::1]:9240",
+          "allowWrite": false,
+          "allowedPeers": [],
+          "kind": "start",
+          "target": {
+            "hostId": "host",
+            "id": "serial",
+            "kind": "session",
+            "sessionEpoch": "1",
+            "sessionId": "serial"
+          }
         }
       }
     },

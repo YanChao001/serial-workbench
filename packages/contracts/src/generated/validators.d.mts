@@ -303,6 +303,8 @@ import type {
   RpcResult,
   RxPayload,
   SafeInteger,
+  SerialBridgeParams,
+  SerialBridgeStatus,
   SerialConfiguration,
   SerialToolRecipeList,
   SessionInputs,
@@ -1213,6 +1215,12 @@ export declare function validateRxPayload(value: unknown): value is RxPayload;
 export declare function validateSafeInteger(
   value: unknown,
 ): value is SafeInteger;
+export declare function validateSerialBridgeParams(
+  value: unknown,
+): value is SerialBridgeParams;
+export declare function validateSerialBridgeStatus(
+  value: unknown,
+): value is SerialBridgeStatus;
 export declare function validateSerialConfiguration(
   value: unknown,
 ): value is SerialConfiguration;
