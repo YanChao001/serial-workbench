@@ -4564,8 +4564,11 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/52"]
+        "status": "passed",
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/52",
+          "https://github.com/YanChao001/serial-workbench/pull/335"
+        ]
       },
       "hardware": {
         "status": "not-started",
