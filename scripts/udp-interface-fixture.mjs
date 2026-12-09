@@ -37,6 +37,8 @@ for (const [name, addresses] of Object.entries(networkInterfaces())) {
       ipv6: literal,
       index: ipv6.scopeid,
       scoped: `${literal}%${ipv6.scopeid}`,
+      duplicateLimitedBroadcast:
+        process.env.SWB_UDP_DUPLICATE_LIMITED_BROADCAST === "1",
     }),
   );
   process.exitCode = 0;

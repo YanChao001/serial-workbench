@@ -12,6 +12,7 @@ use serial_workbench_core::{
 };
 use socket2::{Domain, Protocol, Socket, Type};
 use std::{
+    collections::HashSet,
     net::{IpAddr, SocketAddrV6},
     time::Duration,
 };
@@ -26,6 +27,8 @@ pub(super) struct Fixture {
     broadcast: Ipv4Addr,
     ipv6: Ipv6Addr,
     index: u32,
+    #[serde(default, rename = "duplicateLimitedBroadcast")]
+    duplicate_limited_broadcast: bool,
 }
 
 impl Fixture {
@@ -93,6 +96,16 @@ impl Case {
             destination
         } else {
             local
+        }
+    }
+
+    fn reply_copies(&self, fixture: &Fixture) -> usize {
+        if fixture.duplicate_limited_broadcast
+            && self.destination.ip() == IpAddr::V4(Ipv4Addr::BROADCAST)
+        {
+            2
+        } else {
+            1
         }
     }
 
@@ -182,20 +195,25 @@ async fn native_udp_interface_probe() {
             REPLY.len()
         );
         let mut replies = Vec::new();
-        for wait in [
-            Duration::from_secs(2),
-            Duration::from_secs(2),
-            EXTRA_DATAGRAM_WAIT,
-        ] {
+        let copies = case.reply_copies(&fixture);
+        let expected_replies = copies * 2;
+        for index in 0..=expected_replies {
+            let wait = if index < expected_replies {
+                Duration::from_secs(2)
+            } else {
+                EXTRA_DATAGRAM_WAIT
+            };
             match timeout(wait, sender.recv_from(&mut bytes)).await {
                 Ok(Ok((len, source))) => replies.push((bytes[..len].to_vec(), source)),
                 Ok(Err(error)) => panic!("{} native reply receive failed: {error}", case.name),
                 Err(_) => break,
             }
         }
-        let payloads: Vec<_> = replies.iter().map(|(bytes, _)| bytes.as_slice()).collect();
         eprintln!("native_udp_probe {} replies={replies:?}", case.name);
-        if payloads == [&[][..], &REPLY] {
+        if replies.len() == expected_replies
+            && replies.iter().filter(|(bytes, _)| bytes.is_empty()).count() == copies
+            && replies.iter().filter(|(bytes, _)| bytes == &REPLY).count() == copies
+        {
             eprintln!("native_udp_probe {} sent=2 received=2", case.name);
         } else {
             failures.push(case.name);
@@ -266,6 +284,8 @@ pub(super) async fn check(
         let reply_to = case.reply_address(local);
         assert_eq!(peer.send_to(&[], reply_to).await.unwrap(), 0);
         assert_eq!(peer.send_to(&REPLY, reply_to).await.unwrap(), REPLY.len());
+        let copies = case.reply_copies(fixture);
+        let expected_replies = copies * 2;
         let received = timeout(WAIT, async {
             let mut wait_for_extra = true;
             loop {
@@ -293,7 +313,7 @@ pub(super) async fn check(
                         _ => None,
                     })
                     .collect();
-                if received.len() >= 2 {
+                if received.len() >= expected_replies {
                     if !wait_for_extra {
                         break received;
                     }
@@ -306,23 +326,35 @@ pub(super) async fn check(
         })
         .await
         .unwrap_or_else(|_| panic!("{} replies did not enter Raw", case.name));
-        let [empty, data] = received.as_slice() else {
-            panic!("{} expected exactly two datagrams: {received:?}", case.name)
-        };
-        let empty_message = empty.message.as_ref().expect("empty datagram metadata");
-        let data_message = data.message.as_ref().expect("nonempty datagram metadata");
-        assert_eq!(empty_message.message_type, "datagram");
-        assert_eq!(empty_message.message_length.get(), 0);
-        assert_eq!(data_message.message_type, "datagram");
-        assert_eq!(data_message.message_length.get(), REPLY.len() as u64);
-        assert_ne!(empty_message.message_id, data_message.message_id);
-        assert!(
-            STANDARD
-                .decode(empty.bytes_base64.as_str())
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            received.len(),
+            expected_replies,
+            "{}: {received:?}",
+            case.name
         );
-        assert_eq!(STANDARD.decode(data.bytes_base64.as_str()).unwrap(), REPLY);
+        let mut message_ids = HashSet::new();
+        let mut byte_offset = 0;
+        let mut empty_events = 0;
+        for datagram in &received {
+            let message = datagram.message.as_ref().expect("datagram metadata");
+            let payload = STANDARD.decode(datagram.bytes_base64.as_str()).unwrap();
+            assert_eq!(message.message_type, "datagram");
+            assert_eq!(message.fragment_offset.get(), 0);
+            assert_eq!(message.message_length.get(), payload.len() as u64);
+            assert!(
+                message_ids.insert(&message.message_id),
+                "duplicate message ID"
+            );
+            assert_eq!(datagram.byte_start.get(), byte_offset);
+            byte_offset += payload.len() as u64;
+            assert_eq!(datagram.byte_end.get(), byte_offset);
+            if payload.is_empty() {
+                empty_events += 1;
+            } else {
+                assert_eq!(payload, REPLY);
+            }
+        }
+        assert_eq!(empty_events, copies, "{}: {received:?}", case.name);
 
         raw.close().await.unwrap();
         let closed = completed(
@@ -336,10 +368,8 @@ pub(super) async fn check(
             .await
             .expect("UDP session left its port open");
         eprintln!(
-            "bundled_udp_{} sent={} received={} empty_events=1 source_matches=true port_rebound=true",
-            case.name,
-            count,
-            REPLY.len()
+            "bundled_udp_{} sent={count} received={byte_offset} empty_events={empty_events} source_matches=true port_rebound=true",
+            case.name
         );
     }
 }

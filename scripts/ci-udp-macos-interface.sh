@@ -40,4 +40,6 @@ for _ in {1..10}; do
 done
 /sbin/ifconfig "$left"
 export SWB_UDP_TEST_INTERFACE="$left"
+# Limited broadcasts can re-enter through both sides of the virtual Ethernet link.
+export SWB_UDP_DUPLICATE_LIMITED_BROADCAST=1
 bash scripts/ci-udp-interfaces.sh

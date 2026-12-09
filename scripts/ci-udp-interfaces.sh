@@ -44,7 +44,11 @@ fi
 grep -F 'test result: ok. 1 passed; 0 failed' "$logs/udp-interfaces-host.log" || failed=1
 grep -F 'bundled_udp family=ipv6 scoped=true' "$logs/udp-interfaces-host.log" || failed=1
 for case in directed-broadcast limited-broadcast ipv4-multicast ipv6-multicast; do
-  grep -F "bundled_udp_$case sent=3 received=4 empty_events=1 source_matches=true port_rebound=true" \
+  copies=1
+  if [[ "$case" == limited-broadcast && "${SWB_UDP_DUPLICATE_LIMITED_BROADCAST:-}" == 1 ]]; then
+    copies=2
+  fi
+  grep -F "bundled_udp_$case sent=3 received=$((copies * 4)) empty_events=$copies source_matches=true port_rebound=true" \
     "$logs/udp-interfaces-host.log" || failed=1
 done
 exit "$failed"

@@ -1496,11 +1496,13 @@ cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_
 
 独立 UDP 对端核对 IPv4、IPv6 单播收发和错误来源过滤、IPv4 定向回环广播及组播的显式接口。Windows 在回环接口 1 验证 IPv6 组播，其他平台在支持组播的隔离接口上设置 `SWB_UDP_IPV6_MULTICAST_INDEX` 后复验。通过实际签名 Host 分别打开 IPv4 和 IPv6 单播，核对拒绝未授权打开、对端实收、空数据报的事件水位、20,001 字节数据报的同 ID 分片、会话换代和关闭后端口回收。打开表示本机套接字就绪。写入成功表示本机套接字接纳单个数据报，对端收据单独核对。
 
-`udp-interfaces` 定向专项选择隔离 runner 的双栈非回环接口。参考套接字与真实签名 Host 分别核对 IPv4 限域及定向广播、IPv4 与 IPv6 组播、双栈与链路本地单播。定向广播通过选择的本机地址发送并接收独立对端的单播应答，限域广播接收和组播使用对应地址族的通配地址。Host 专项检查不匹配的广播目的地址或无效接口索引会使打开失败，正确配置随后能使用同一端口。每个场景确认实际发送地址和端口、两条独立 Raw 数据报及关闭后的端口回收。结果见 `udp-interfaces-node.log` 和 `udp-interfaces-host.log`。
+`udp-interfaces` 定向专项选择隔离 runner 的双栈非回环接口。参考套接字与真实签名 Host 分别核对 IPv4 限域及定向广播、IPv4 与 IPv6 组播、双栈与链路本地单播。定向广播通过选择的本机地址发送并接收独立对端的单播应答，限域广播接收和组播使用对应地址族的通配地址。Host 专项检查不匹配的广播目的地址或无效接口索引会使打开失败，正确配置随后能使用同一端口。每个场景确认实际发送地址和端口、空报文与非空报文的独立 ID 及字节边界，以及关闭后的端口回收。结果见 `udp-interfaces-node.log` 和 `udp-interfaces-host.log`。
 
 2026-12-09，候选 `69f49cbc` 的 Windows x64 和 Linux x64 运行结果已核对。各通过九项参考用例，随包签名 UDP 在实际 Host 中各通过七种模式，含双栈单播、链路本地单播、IPv4 定向及限域广播、双栈组播。原始回执覆盖空报文、报文边界、发送地址及端口重用。 [四目标专项运行](https://github.com/YanChao001/serial-workbench/actions/runs/48215653345)
 
 同一候选的两个 macOS 作业通过九项参考用例及原生套接字单次收发。签名 Host 在限域广播检查中观察到额外 Raw 事件。Intel 作业读取的前两条均为空报文，Apple Silicon 作业的同一查询已返回两条以上。复验让独立原生套接字和签名 Host 在同一接口各发送空报文与非空报文，并记录额外收包与事件元数据，核对差异出现在哪一层。 [Intel 日志](https://github.com/YanChao001/serial-workbench/actions/runs/48215653345/job/148003280557) · [Apple Silicon 日志](https://github.com/YanChao001/serial-workbench/actions/runs/48215653345/job/148003280595)
+
+候选 `9e768e88` 的 Apple Silicon 原生套接字同样收到额外的限域广播副本。签名 Host 在同轮记录了两条空报文和两条四字节报文，各有独立消息 ID。macOS 的隔离虚拟以太网夹具据此在限域广播场景检查两份副本，独立原生套接字先核对数量，签名 Host 再核对每份报文的 ID、长度及连续字节范围。 [限域广播对照](https://github.com/YanChao001/serial-workbench/actions/runs/48217241663/job/148008197813)
 
 macOS 专项在隔离 runner 建立测试专用虚拟以太网对和目的地址路由。普通账户编译测试，系统账户只运行指定的原生网络、签名 Host 和参考用例。结束后移除临时路由和网卡。托管 runner 的普通账户用例曾以系统服务和本机 SSH 启动，仍复现网络操作被系统拒绝。桌面包声明中英本地网络用途，权限交互按以下步骤单独验收。 [Apple 本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 

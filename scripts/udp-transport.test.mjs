@@ -340,16 +340,28 @@ for (const { label, host, localAddress } of broadcastCases) {
       assert.equal(source.port, localPort);
       const reply = Buffer.from([0, 0x5a]);
       if (label === "limited") peer.setBroadcast(true);
-      await send(
-        peer,
-        reply,
-        source.port,
-        label === "limited" ? host : source.address,
+      const target = label === "limited" ? host : source.address;
+      const copies =
+        label === "limited" && interfaceFixture?.duplicateLimitedBroadcast
+          ? 2
+          : 1;
+      await send(peer, Buffer.alloc(0), source.port, target);
+      await send(peer, reply, source.port, target);
+      const received = [];
+      for (let index = 0; index < copies * 2; index++) {
+        const datagram = await read(transport);
+        assert.equal(datagram?.messageType, "datagram");
+        received.push(datagram.bytes);
+      }
+      assert.equal(
+        received.filter((bytes) => bytes.length === 0).length,
+        copies,
       );
-      assert.deepEqual(await read(transport), {
-        bytes: reply,
-        messageType: "datagram",
-      });
+      assert.equal(
+        received.filter((bytes) => bytes.equals(reply)).length,
+        copies,
+      );
+      assert.equal(await read(transport, { waitMs: 100 }), undefined);
     },
   );
 }
