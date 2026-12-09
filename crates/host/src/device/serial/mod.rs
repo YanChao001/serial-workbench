@@ -926,6 +926,7 @@ mod tests {
         let admission = crate::device::sessions::BackendAdmission {
             dispatch_fence: None,
             replay_source: None,
+            serial_bridge: None,
             session_epoch: session.snapshot().unwrap().session_epoch,
             actor_id: Id::try_from("operator").unwrap(),
             lease_id: None,

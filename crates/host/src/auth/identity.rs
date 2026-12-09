@@ -18,6 +18,7 @@ pub struct AuthenticatedActor {
     user_control: bool,
     mcp_observer_source: bool,
     forwarded: Option<ForwardedActor>,
+    serial_bridge: Option<std::sync::Arc<super::SerialBridgePeer>>,
     task: Option<std::sync::Arc<super::task_scope::TaskAuthority>>,
 }
 
@@ -41,8 +42,23 @@ impl AuthenticatedActor {
             user_control,
             mcp_observer_source: false,
             forwarded: None,
+            serial_bridge: None,
             task: None,
         }
+    }
+
+    pub(super) fn for_serial_bridge(
+        id: Id,
+        authority: std::sync::Arc<super::SerialBridgePeer>,
+    ) -> HostResult<Self> {
+        let client_id = Id::try_from(format!("serial-bridge:{id}").as_str())?;
+        let mut actor = Self::from_verified(id, client_id, 1.into(), false);
+        actor.serial_bridge = Some(authority);
+        Ok(actor)
+    }
+
+    pub(crate) fn serial_bridge(&self) -> Option<&std::sync::Arc<super::SerialBridgePeer>> {
+        self.serial_bridge.as_ref()
     }
     /// 只能在配对 Host 认证后接受来源。当前配对代次参与派生，重新配对不会复用主体。
     pub(crate) fn forward_lan(&self, origin: &LanOrigin) -> HostResult<Self> {
@@ -81,7 +97,11 @@ impl AuthenticatedActor {
         }
     }
     pub(crate) fn local_lan_origin(&self) -> HostResult<LanOrigin> {
-        if self.user_control || self.task.is_some() || self.forwarded.is_some() {
+        if self.user_control
+            || self.task.is_some()
+            || self.forwarded.is_some()
+            || self.serial_bridge.is_some()
+        {
             return Err(HostError::new(
                 "PERMISSION_DENIED",
                 "LAN routing requires a local client identity",
@@ -117,11 +137,13 @@ impl AuthenticatedActor {
         })
     }
     pub(crate) fn persistent_reference(&self) -> Option<ActorReference> {
-        (!self.user_control && self.task.is_none() && self.forwarded.is_none()).then(|| {
-            ActorReference {
-                actor_id: self.id.clone(),
-                client_id: self.client_id.clone(),
-            }
+        (!self.user_control
+            && self.task.is_none()
+            && self.forwarded.is_none()
+            && self.serial_bridge.is_none())
+        .then(|| ActorReference {
+            actor_id: self.id.clone(),
+            client_id: self.client_id.clone(),
         })
     }
     pub(super) fn has_user_control_identity(&self) -> bool {

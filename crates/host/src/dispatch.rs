@@ -19,6 +19,8 @@ mod operation_inspection;
 mod protocol_file_task;
 #[path = "sequence_credentials.rs"]
 mod sequence_credentials;
+#[path = "serial_bridge.rs"]
+mod serial_bridge;
 #[path = "shutdown.rs"]
 mod shutdown;
 #[path = "task_children.rs"]
@@ -83,6 +85,7 @@ struct HostInner {
     streams: StreamHub,
     derived: crate::derived::DerivedHub,
     sessions: TransmissionService,
+    serial_bridges: serial_bridge::SerialBridges,
     stop_requested: tokio::sync::watch::Sender<bool>,
     catalog_watchers: tokio::sync::Mutex<HashMap<Id, oneshot::Sender<()>>>,
     #[cfg(test)]
@@ -446,6 +449,7 @@ impl Host {
                 streams,
                 derived: crate::derived::DerivedHub::new(),
                 sessions,
+                serial_bridges: serial_bridge::SerialBridges::default(),
                 stop_requested: tokio::sync::watch::channel(false).0,
                 catalog_watchers: tokio::sync::Mutex::new(HashMap::new()),
                 #[cfg(test)]
@@ -2071,6 +2075,15 @@ impl Host {
         Ok(())
     }
     pub async fn invoke(&self, actor: &AuthenticatedActor, call: Call) -> HostResult<Operation> {
+        if actor.serial_bridge().is_some()
+            && (call.action_id.as_str() != BuiltinAction::SessionTx.action_id()
+                || call.lease_id.is_some())
+        {
+            return Err(HostError::new(
+                "PERMISSION_DENIED",
+                "The serial bridge can only submit ordinary writes",
+            ));
+        }
         self.invoke_with_browser_file(actor, call, None).await
     }
 
@@ -3011,6 +3024,9 @@ impl RequestHandler for Host {
                 }
                 RpcRequest::BrowserTakeover(params) => {
                     host.browser_takeover(context, params).await?
+                }
+                RpcRequest::SerialBridge(params) => {
+                    RpcResult::SerialBridge(host.manage_serial_bridge(&actor, params).await?)
                 }
                 RpcRequest::ClientRegister(params) => {
                     if !actor.is_user_control() {

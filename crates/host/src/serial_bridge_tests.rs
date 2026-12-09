@@ -1,0 +1,381 @@
+use super::*;
+use crate::{
+    ipc::HostServer,
+    storage::Store,
+    test_support::{Profile, id},
+};
+use serde_json::json;
+use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_credential};
+use tokio::{sync::oneshot, time::timeout};
+
+const DEADLINE: Duration = Duration::from_secs(6);
+
+async fn manage(client: &HostClient, params: SerialBridgeParams) -> SerialBridgeState {
+    let response = client
+        .request(RpcRequest::SerialBridge(params))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = response else {
+        panic!("Bridge request failed: {response:?}")
+    };
+    let RpcResult::SerialBridge(result) = *result else {
+        panic!("Expected serial bridge status")
+    };
+    result.serial_bridge
+}
+
+async fn call(
+    host: &Host,
+    store: &Store,
+    actor: &AuthenticatedActor,
+    target: &Target,
+    action: BuiltinAction,
+    params: serde_json::Value,
+    lease_id: Option<Id>,
+) -> Operation {
+    let identity = store.identity().unwrap();
+    host.invoke(
+        actor,
+        Call {
+            protocol_version: ProtocolVersion::CURRENT,
+            host_id: target.host_id.clone(),
+            instance_epoch: identity.instance_epoch,
+            actor_id: actor.id().clone(),
+            action_id: id(action.action_id()),
+            request_id: new_request_id(),
+            request_context: store.issue_context(actor).unwrap().token,
+            target: target.clone(),
+            params: object(params).unwrap(),
+            reveal_target: action_reveal(action, target),
+            execution_mode: Some(ExecutionMode::Independent),
+            lease_id,
+            expected_revision: None,
+            workspace_startup: None,
+        },
+    )
+    .await
+    .unwrap()
+}
+
+async fn settled(store: &Store, actor: &AuthenticatedActor, id: &Id) -> Operation {
+    timeout(DEADLINE, async {
+        loop {
+            let operation = store.get(actor, id).unwrap();
+            if operation.state.is_terminal() {
+                return operation;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("operation did not settle")
+}
+
+async fn acquire(host: &Host, store: &Store, actor: &AuthenticatedActor, target: &Target) -> Lease {
+    let operation = call(
+        host,
+        store,
+        actor,
+        target,
+        BuiltinAction::LeaseAcquire,
+        json!({"kind":"exclusive", "ttlMs":"15000"}),
+        None,
+    )
+    .await;
+    timeout(DEADLINE, async {
+        loop {
+            if let Some(lease) = host.devices().snapshot(target).await.unwrap().lease
+                && lease.owner_operation_id == operation.operation_id
+            {
+                assert_eq!(lease.state, LeaseState::Active);
+                return lease;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("exclusive lease did not become active")
+}
+
+async fn queued_peer_write(
+    host: &Host,
+    store: &Store,
+    operator: &AuthenticatedActor,
+    reader: &AuthenticatedActor,
+    target: &Target,
+    bytes: &[u8],
+) -> Operation {
+    let encoded = STANDARD.encode(bytes);
+    timeout(DEADLINE, async {
+        loop {
+            let (page, _) = host
+                .streams()
+                .read_prepared(
+                    reader,
+                    StreamReadParams {
+                        session_id: target.id.clone(),
+                        session_epoch: target.session_epoch.unwrap(),
+                        start_event_seq: 1.into(),
+                        max_events: 128.into(),
+                        max_bytes: 262144.into(),
+                    },
+                )
+                .await
+                .unwrap()
+                .into_parts();
+            if let Some(operation) = page.events.iter().find_map(|event| {
+                if let RawPayload::TxIntent(intent) = &event.payload
+                    && intent.bytes_base64.as_str() == encoded
+                {
+                    return Some(&intent.operation_id);
+                }
+                None
+            }) {
+                let receipt = store.get(operator, operation).unwrap();
+                assert_eq!(receipt.state, OperationState::Queued);
+                return receipt;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("network writer did not enter the serial queue")
+}
+
+async fn echo(socket: &mut TcpStream, expected: &[u8]) {
+    let mut received = vec![0; expected.len()];
+    timeout(DEADLINE, socket.read_exact(&mut received))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(received, expected);
+}
+
+#[tokio::test]
+async fn serial_bridge_tcp_clients_share_rx_and_use_host_write_arbitration() {
+    let profile = Profile::isolated("serial-bridge-");
+    let mut server = HostServer::bind(profile.path()).await.unwrap();
+    let auth = server.auth();
+    let store = server.store();
+    let host = Host::new(store.clone(), auth.clone()).await.unwrap();
+    let device = Target {
+        host_id: server.identity().host_id.clone(),
+        kind: ResourceKind::try_from("device").unwrap(),
+        id: id("virtual:echo"),
+        session_id: None,
+        session_epoch: None,
+    };
+    let opened = host
+        .devices()
+        .open(
+            &device,
+            OpenParams {
+                transport_params: None,
+                binding: None,
+                configuration: SerialConfiguration::default(),
+            },
+        )
+        .await
+        .unwrap();
+    let target = Target {
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+        ..device
+    };
+    let secret = read_user_control_credential(profile.path()).unwrap();
+    let operator = auth
+        .authenticate_user_control(&id("bridge-operator"), &secret)
+        .unwrap();
+    let listener = host.clone();
+    let (stop_host, stopped) = oneshot::channel();
+    let job = tokio::spawn(async move {
+        server
+            .serve_until(Arc::new(listener), async {
+                let _ = stopped.await;
+            })
+            .await
+    });
+    let options = ConnectOptions::new(
+        profile.path().to_path_buf(),
+        id("bridge-local-client"),
+        ClientKind::Cli,
+    );
+    let unprivileged = HostClient::connect(options.clone()).await.unwrap();
+    assert!(matches!(
+        unprivileged.request(RpcRequest::SerialBridge(SerialBridgeParams::Status { target: target.clone() })).await.unwrap(),
+        RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"
+    ));
+    let mut control_options = options;
+    control_options.user_control_credential = Some(secret);
+    let control = HostClient::connect(control_options).await.unwrap();
+    let local = auth
+        .authenticate(&id("bridge-lease-owner"), None)
+        .unwrap()
+        .actor;
+    auth.authorize(
+        &operator,
+        AuthorizeParams {
+            client_id: local.client_id().clone(),
+            permissions: vec!["content.read".into(), "device.modify".into()],
+            targets: vec![target.clone()],
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    let status = || SerialBridgeParams::Status {
+        target: target.clone(),
+    };
+    let SerialBridgeState::Listening { address, .. } = manage(
+        &control,
+        SerialBridgeParams::Start {
+            target: target.clone(),
+            address: "127.0.0.1:0".into(),
+            allowed_peers: vec!["127.0.0.1".into()],
+            allow_write: true,
+        },
+    )
+    .await
+    else {
+        panic!("Expected listening address")
+    };
+    let mut first = TcpStream::connect(&address).await.unwrap();
+    let mut second = TcpStream::connect(&address).await.unwrap();
+    let selected_addr = first.local_addr().unwrap().to_string();
+    let independent_addr = second.local_addr().unwrap().to_string();
+    let (selected, other) = timeout(DEADLINE, async {
+        loop {
+            let SerialBridgeState::Listening { peers, .. } = manage(&control, status()).await
+            else {
+                panic!("Listener ended")
+            };
+            if peers.len() == 2 {
+                let selected = peers
+                    .iter()
+                    .find(|peer| peer.address == selected_addr)
+                    .unwrap();
+                let other = peers
+                    .iter()
+                    .find(|peer| peer.address == independent_addr)
+                    .unwrap();
+                assert!(selected.can_write && other.can_write);
+                assert_ne!(selected.actor_id, other.actor_id);
+                break (selected.actor_id.clone(), other.actor_id.clone());
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    let lease = acquire(&host, &store, &local, &target).await;
+    let queued = b"q\0\xff\r\n";
+    first.write_all(queued).await.unwrap();
+    let waiting = queued_peer_write(&host, &store, &operator, &local, &target, queued).await;
+    assert_eq!(waiting.actor_id, selected);
+    let leased = b"L\r\xff\0";
+    let local_tx = call(
+        &host,
+        &store,
+        &local,
+        &target,
+        BuiltinAction::SessionTx,
+        json!({"bytesBase64":STANDARD.encode(leased),"writeWaitMs":"1000"}),
+        Some(lease.lease_id.clone()),
+    )
+    .await;
+    assert!(
+        matches!(settled(&store, &local, &local_tx.operation_id).await.result, Some(ActionResult::Tx(tx)) if tx.outcome == TxOutcome::Accepted)
+    );
+    echo(&mut first, leased).await;
+    echo(&mut second, leased).await;
+    assert_eq!(
+        store.get(&operator, &waiting.operation_id).unwrap().state,
+        OperationState::Queued
+    );
+    let release = call(
+        &host,
+        &store,
+        &local,
+        &target,
+        BuiltinAction::LeaseRelease,
+        json!({"leaseId":lease.lease_id}),
+        None,
+    )
+    .await;
+    assert!(
+        matches!(settled(&store, &local, &release.operation_id).await.result, Some(ActionResult::Lease(lease)) if lease.state == LeaseState::Released)
+    );
+    echo(&mut first, queued).await;
+    echo(&mut second, queued).await;
+
+    let takeover = call(
+        &host,
+        &store,
+        &operator,
+        &target,
+        BuiltinAction::SessionTakeover,
+        json!({"actorId":selected,"reason":"user"}),
+        None,
+    )
+    .await;
+    let receipt = settled(&store, &operator, &takeover.operation_id).await;
+    assert_eq!(receipt.state, OperationState::Succeeded, "{receipt:?}");
+    let SerialBridgeState::Listening { peers, .. } = manage(&control, status()).await else {
+        panic!("Listener ended after takeover")
+    };
+    assert!(
+        peers
+            .iter()
+            .any(|peer| peer.actor_id == selected && !peer.can_write)
+    );
+    assert!(
+        peers
+            .iter()
+            .any(|peer| peer.actor_id == other && peer.can_write)
+    );
+    first.write_all(b"not permitted").await.unwrap();
+    second.write_all(b"B\0\xff").await.unwrap();
+    echo(&mut first, b"B\0\xff").await;
+    echo(&mut second, b"B\0\xff").await;
+    assert!(
+        timeout(Duration::from_millis(150), first.read_u8())
+            .await
+            .is_err()
+    );
+
+    let _lease = acquire(&host, &store, &local, &target).await;
+    let to_cancel = b"cancel on stop";
+    second.write_all(to_cancel).await.unwrap();
+    let waiting = queued_peer_write(&host, &store, &operator, &local, &target, to_cancel).await;
+    assert_eq!(waiting.actor_id, other);
+    assert_eq!(
+        timeout(
+            DEADLINE,
+            manage(
+                &control,
+                SerialBridgeParams::Stop {
+                    target: target.clone()
+                }
+            )
+        )
+        .await
+        .unwrap(),
+        SerialBridgeState::Stopped {}
+    );
+    let receipt = settled(&store, &operator, &waiting.operation_id).await;
+    assert!(
+        matches!(receipt.result, Some(ActionResult::Tx(tx)) if tx.outcome == TxOutcome::Rejected && tx.accepted_ranges.is_empty() && tx.unknown_ranges.is_empty())
+    );
+    assert!(TcpStream::connect(address).await.is_err());
+    assert_eq!(
+        host.devices().snapshot(&target).await.unwrap().state,
+        SessionState::Open
+    );
+    println!(
+        "Serial bridge: two TCP readers, own write actors, existing exclusive queue and takeover, stopped with zero bytes from queued write"
+    );
+    stop_host.send(()).unwrap();
+    timeout(DEADLINE, job).await.unwrap().unwrap().unwrap();
+}

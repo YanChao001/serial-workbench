@@ -180,6 +180,7 @@ pub(crate) struct BackendReplaySource {
 pub(crate) struct BackendAdmission {
     pub dispatch_fence: Option<TxDispatchFence>,
     pub replay_source: Option<BackendReplaySource>,
+    pub serial_bridge: Option<Arc<crate::auth::SerialBridgePeer>>,
     pub session_epoch: U64,
     pub actor_id: Id,
     pub lease_id: Option<Id>,
@@ -193,7 +194,14 @@ impl BackendAdmission {
         clock: &dyn Clock,
         asserting_break: bool,
     ) -> HostResult<()> {
-        let admit = || self.begin_authorized(snapshot, clock, asserting_break);
+        let admit = || {
+            let begin = || self.begin_authorized(snapshot, clock, asserting_break);
+            if let Some(peer) = &self.serial_bridge {
+                peer.begin_write(begin)
+            } else {
+                begin()
+            }
+        };
         if let Some((auth, stamp)) = self
             .replay_source
             .as_ref()
@@ -1589,6 +1597,11 @@ impl DeviceService {
     }
 }
 impl Session {
+    pub(crate) async fn wait_terminated(&self) {
+        let mut completed = self.completed.clone();
+        let _ = completed.wait_for(Option::is_some).await;
+    }
+
     pub(super) async fn sample_inputs(&self, epoch: U64) -> HostResult<SessionInputs> {
         let permit = InputPermit::acquire(&self.input_pending)?;
         let (reply, receive) = oneshot::channel();
@@ -2636,6 +2649,7 @@ mod mailbox_tests {
                 BackendAdmission {
                     dispatch_fence: None,
                     replay_source: None,
+                    serial_bridge: None,
                     session_epoch: target.session_epoch.unwrap(),
                     actor_id: h.actor.id().clone(),
                     lease_id: None,
@@ -2921,6 +2935,7 @@ mod mailbox_tests {
             Duration::from_millis(100),
             BackendAdmission {
                 dispatch_fence: None,
+                serial_bridge: None,
                 replay_source: Some(BackendReplaySource {
                     grants: None,
                     proof,
@@ -2970,6 +2985,7 @@ mod mailbox_tests {
         let admission = BackendAdmission {
             dispatch_fence: None,
             replay_source: None,
+            serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
             actor_id: h.actor.id().clone(),
             lease_id: None,
@@ -3031,6 +3047,7 @@ mod mailbox_tests {
         let admission = BackendAdmission {
             dispatch_fence: None,
             replay_source: None,
+            serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
             actor_id: h.actor.id().clone(),
             lease_id: None,
@@ -3092,6 +3109,7 @@ mod mailbox_tests {
         let admission = BackendAdmission {
             dispatch_fence: None,
             replay_source: None,
+            serial_bridge: None,
             session_epoch: target.session_epoch.unwrap(),
             actor_id: h.actor.id().clone(),
             lease_id: None,

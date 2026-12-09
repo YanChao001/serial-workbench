@@ -5,7 +5,7 @@ use serial_workbench_core::*;
 use serial_workbench_ipc::identity::{credential_verifier, random_token, verify_credential};
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex, MutexGuard, TryLockError},
+    sync::{Arc, Mutex, MutexGuard, TryLockError, Weak},
 };
 
 mod lan;
@@ -63,6 +63,7 @@ pub struct AuthService {
     changes: tokio::sync::watch::Sender<U64>,
     cached: Arc<Mutex<Option<GrantSnapshot>>>,
     lan_sessions: Arc<Mutex<lan::SessionBindings>>,
+    serial_bridge_peers: Arc<Mutex<BTreeMap<Id, Weak<super::SerialBridgePeer>>>>,
     #[cfg(test)]
     document_reads: Arc<std::sync::atomic::AtomicUsize>,
     #[cfg(test)]
@@ -189,6 +190,7 @@ impl AuthService {
             changes: tokio::sync::watch::channel(U64::from(0)).0,
             cached: Arc::new(Mutex::new(None)),
             lan_sessions: Arc::default(),
+            serial_bridge_peers: Arc::default(),
             #[cfg(test)]
             document_reads: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             #[cfg(test)]
@@ -461,6 +463,43 @@ impl AuthService {
             Err(denied())
         }
     }
+
+    pub(crate) fn register_serial_bridge_peer(
+        &self,
+        operator: &AuthenticatedActor,
+        target: &Target,
+        writable: bool,
+    ) -> HostResult<AuthenticatedActor> {
+        self.require_control(operator)?;
+        target.validate()?;
+        verify_host(&self.store.identity()?, target)?;
+        if target.kind.as_str() != "session"
+            || target.session_id.as_ref() != Some(&target.id)
+            || target.session_epoch.is_none()
+        {
+            return Err(invalid());
+        }
+        let id = Id::try_from(uuid::Uuid::new_v4().to_string().as_str())?;
+        let authority = Arc::new(super::SerialBridgePeer::new(target.clone(), writable));
+        let actor = AuthenticatedActor::for_serial_bridge(id.clone(), authority.clone())?;
+        let mut peers = self.serial_bridge_peers.lock().map_err(|_| corrupt())?;
+        peers.retain(|_, peer| peer.strong_count() != 0);
+        peers.insert(id, Arc::downgrade(&authority));
+        Ok(actor)
+    }
+
+    pub(crate) fn retire_serial_bridge_peer(&self, actor: &AuthenticatedActor) -> HostResult<()> {
+        let _guard = self.serial.lock().map_err(|_| corrupt())?;
+        let peer = actor.serial_bridge().ok_or_else(denied)?;
+        peer.close()?;
+        self.wake_authorization_checks();
+        Ok(())
+    }
+
+    fn wake_authorization_checks(&self) {
+        let revision = *self.changes.borrow();
+        self.changes.send_replace(revision);
+    }
     pub fn current_revision(&self) -> HostResult<U64> {
         self.load().map(|(revision, _)| revision)
     }
@@ -470,7 +509,10 @@ impl AuthService {
     }
     pub(crate) fn snapshot(&self, actor: &AuthenticatedActor) -> HostResult<AuthorizationSnapshot> {
         // Control uses only identity. Task checks run before reading their grant document.
-        if actor.has_user_control_identity() || actor.task().is_some() {
+        if actor.has_user_control_identity()
+            || actor.task().is_some()
+            || actor.serial_bridge().is_some()
+        {
             let identity = self.store.identity()?;
             return self.snapshot_with_identity(actor, identity, None);
         }
@@ -487,7 +529,9 @@ impl AuthService {
         current_document: Option<Arc<GrantDocument>>,
     ) -> HostResult<AuthorizationSnapshot> {
         actor.check_task()?;
-        let grants = if actor.has_user_control_identity() {
+        let grants = if actor.serial_bridge().is_some() {
+            None
+        } else if actor.has_user_control_identity() {
             if actor.id() != &self.operator_id_for(&identity.host_id)? {
                 return Err(denied());
             }
@@ -786,6 +830,17 @@ impl AuthService {
         }
         let _guard = self.serial.lock().map_err(|_| corrupt())?;
         self.validate_scopes(&params.permissions, &params.targets)?;
+        let bridge_peer = self
+            .serial_bridge_peers
+            .lock()
+            .map_err(|_| corrupt())?
+            .get(&params.actor_id)
+            .and_then(Weak::upgrade);
+        if let Some(peer) = bridge_peer {
+            let revision = peer.revoke_write(&params.permissions, &params.targets)?;
+            self.wake_authorization_checks();
+            return Ok(revision);
+        }
         let (revision, document) = self.load()?;
         let mut document = (*document).clone();
         let Some(record) = document
@@ -910,6 +965,9 @@ impl AuthorizationSnapshot {
     }
 
     pub(crate) fn grant_revision(&self) -> U64 {
+        if let Some(peer) = self.actor.serial_bridge() {
+            return peer.revision().unwrap_or_default();
+        }
         self.grants
             .as_ref()
             .map_or(0.into(), |grants| grants.record().grant_revision)
@@ -1016,6 +1074,9 @@ impl AuthorizationSnapshot {
         if let Some(task) = self.actor.task() {
             task.require(permission, target)?;
         }
+        if let Some(peer) = self.actor.serial_bridge() {
+            return peer.require(permission, target);
+        }
         let Some(grants) = &self.grants else {
             return if permission == "metadata.read"
                 || (permission == "auth.manage" && self.actor.is_user_control())
@@ -1071,6 +1132,10 @@ impl AuthorizationSnapshot {
         permission: &str,
         includes_kind: impl Fn(&ResourceKind) -> bool,
     ) -> bool {
+        if let Some(peer) = self.actor.serial_bridge() {
+            return includes_kind(&peer.target().kind)
+                && peer.require(permission, peer.target()).is_ok();
+        }
         let Some(grants) = &self.grants else {
             return ["auth.manage", "metadata.read"].contains(&permission);
         };

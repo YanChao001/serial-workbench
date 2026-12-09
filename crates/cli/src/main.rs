@@ -101,6 +101,7 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
     };
     let reply = match arguments.command {
         Command::Lan(params) => client.request(RpcRequest::LanAccess(params)).await?,
+        Command::SerialBridge(params) => client.request(RpcRequest::SerialBridge(params)).await?,
         Command::VirtualPairList => {
             send(
                 &client,
