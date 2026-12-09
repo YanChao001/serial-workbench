@@ -2618,7 +2618,13 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 使用同版 AVRDUDE 8.2 官方 Linux x64 归档。核对归档 SHA-256 `1523274dfb4bfe535896b484853595ccecb22205525759586d81c56ff80635a9` 后提取 `bin/avrdude`、`etc/avrdude.conf` 和 `LICENSE.txt`。打包器分别核对文件摘要。沿用上面的构建和签名命令，将 `SWB_AVRDUDE_OFFICIAL_LINUX_ELF`、`SWB_AVRDUDE_OFFICIAL_LINUX_CONFIG` 和 `SWB_AVRDUDE_COPYING` 指向这三个文件。生成仅含 Linux x64 资源的签名包，继续复用同一 Arduino Uno 配方。 [官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2)
 
-临时测试签名生成的归档通过本机签名验证，独立核对摘要 `4e5403c4d1bf4fb43aa88386c917b739aa59b0e257a4983528ed67730bff6b4f` 与签发收据一致。实际上板、适用系统的版本探测及正式签名分发继续取证。
+临时测试签名生成的归档通过本机签名验证，独立核对摘要 `4e5403c4d1bf4fb43aa88386c917b739aa59b0e257a4983528ed67730bff6b4f` 与签发收据一致。
+
+在 GitHub 的 `linux-tty0tty` 专项运行 `scripts/ci-tty0tty.sh`。脚本验证官方归档、编译参考插件入口并生成临时签名包，收据为 `avrdude-signing.json`。正式 Host 通过原 Arduino Uno 配方调用 AVRDUDE 8.2。独立 Optiboot 对端检查两页写入、原样读回和损坏读回，Host 在两种结果后重新打开原串口。实际板卡与正式签名分发分别取证。
+
+候选 `ef1e2154` 已探测到官方版本，但工具在打开串口前非零退出，Host 成功交还。AVRDUDE 8.2 会规范化 `-C` 路径并打开规范文件名。Host 改用私有目录内的普通只读配置，每次运行前校验文件身份、权限、长度和摘要。 [初次执行收据](https://github.com/YanChao001/serial-workbench/actions/runs/48248981258/artifacts/16257866934) · [上游配置读取](https://github.com/avrdudes/avrdude/blob/v8.2/src/config.c#L397-L411)
+
+候选 `8e44eedf3d468807c9fd5eb88ec0eecb07eac070` 在 Ubuntu x64 通过正式 Host IPC、签名配置规范路径和两类原生串口专项。成功场景独立核对 ATmega328P 签名、两页共 256 字节，保留末尾 `0xff` 并检查原样读回和 100% 进度。损坏读回场景报告工具失败及未验证写入。在两场景中，原串口均交还给新会话，独立对端核对 Host 随后写出的 3 字节。配置替换和改写均被拒绝。签名归档摘要为 `3b2b7977fb1492f05db8e72b1829b792bae49d7f7e0f9e7eacdf22c1d53fe638`，`tty0tty-native.log` 摘要为 `3279e7408d591b145084874762959043786606cac8b15fc65b85136b0e7c0875`。板卡端由 Optiboot 夹具模拟，Linux 官方工具取消、实际板卡、原生桌面与正式分发接续。 [签名及串口收据](https://github.com/YanChao001/serial-workbench/actions/runs/48250081940/artifacts/16257373800) · [Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48250089151/artifacts/16257294042) · [交付 PR #343](https://github.com/YanChao001/serial-workbench/pull/343)
 
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 

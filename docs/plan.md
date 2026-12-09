@@ -20,7 +20,7 @@
 | 首发核心链路              | AUTO-19、LOG-01、LOG-08、LOG-09、LOG-14、SESS-06、LAN-01 已通过各自的软件验收。独立接线设备、跨物理机、USB 拔插及正式签名安装按专项安排。 [原始日志](./acceptance.md#原始字节日志log-01) · [会话恢复](./acceptance.md#会话崩溃恢复sess-06) · [配对与 LAN](./acceptance.md#配对浏览器与-lan) |
 | 按需扩展和发行            | FUT-07、IO-15、IO-18、PROTO-12、FUT-05、XFER-02、XFER-05、XFER-06、VIZ-13、PROTO-16 已通过软件验收。已合入的发行待验项见下节。真板、公开市场和发行按各需求继续取证。                                                                                                                        |
 
-烧录配方的发现和交接接纳已通过四平台定向复验。Windows 的双签名包在隔离原生工作台复验成功、失败及取消后的串口交还。Linux 已通过进程监护、原生串口写入和交还的专项复验。接续官方 Linux AVRDUDE 的实际执行，再按工具推进其余适用平台、板卡和签名分发。 [工作台烧录验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07) · [Linux AVRDUDE 参考包](./acceptance.md#linux-avrdude-签名参考包xfer-07) · [Linux 交付 PR #342](https://github.com/YanChao001/serial-workbench/pull/342)
+烧录配方的发现和交接接纳已通过四平台定向复验。Windows 的双签名包在隔离原生工作台复验成功、失败及取消后的串口交还。Linux 已通过进程监护，以及官方 AVRDUDE 8.2 在原生串口上的写入、读回错误和交还复验。接续 Linux 官方工具取消与工作台原生流程，再按工具推进其余适用平台、板卡和签名分发。 [工作台烧录验收](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07) · [Linux AVRDUDE 验收](./acceptance.md#linux-avrdude-签名参考包xfer-07) · [Linux 交付 PR #343](https://github.com/YanChao001/serial-workbench/pull/343)
 
 ### 当前的软件接续
 

@@ -86,11 +86,23 @@ pub(crate) fn verified_copy(
     size: u64,
     digest: &Digest,
     name: &CStr,
-    executable: bool,
     check: impl Fn() -> HostResult<()>,
 ) -> Result<File, SnapshotFailure> {
     check().map_err(SnapshotFailure::Stop)?;
     let mut snapshot = create(name).map_err(|_| SnapshotFailure::Create)?;
+    copy_verified(input, size, digest, &mut snapshot, &check)?;
+    seal(&snapshot).map_err(|_| SnapshotFailure::Seal)?;
+    check().map_err(SnapshotFailure::Stop)?;
+    Ok(snapshot)
+}
+
+pub(crate) fn copy_verified(
+    input: &File,
+    size: u64,
+    digest: &Digest,
+    output: &mut impl Write,
+    check: impl Fn() -> HostResult<()>,
+) -> Result<(), SnapshotFailure> {
     let mut offset = 0;
     let mut hash = Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
@@ -108,19 +120,12 @@ pub(crate) fn verified_copy(
             return Err(SnapshotFailure::Size);
         }
         hash.update(&buffer[..count]);
-        snapshot
+        output
             .write_all(&buffer[..count])
             .map_err(|_| SnapshotFailure::Write)?;
     }
     if offset != size || format!("{:x}", hash.finalize()) != digest.as_str() {
         return Err(SnapshotFailure::Digest);
     }
-    if executable {
-        seal(&snapshot)
-    } else {
-        seal_data(&snapshot)
-    }
-    .map_err(|_| SnapshotFailure::Seal)?;
-    check().map_err(SnapshotFailure::Stop)?;
-    Ok(snapshot)
+    Ok(())
 }
