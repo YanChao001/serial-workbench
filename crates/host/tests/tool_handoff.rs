@@ -129,7 +129,7 @@ async fn assert_tx_remains_usable(client: &HostClient, session: &Target) {
 #[tokio::test]
 #[ignore = "requires an isolated Linux runner with native tty0tty endpoints"]
 async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
-    use serial_workbench_host::{device::serial::SerialProvider, storage::Store};
+    use serial_workbench_host::device::serial::SerialProvider;
     use std::{
         fs::{self, File},
         io::Read,
@@ -160,10 +160,10 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let store = Store::open(profile.path()).unwrap();
-    store.begin_instance().unwrap();
+    // Prepare the profile through the production initializer so the store and identity pin agree.
+    let seed_host = HostServer::prepare(profile.path()).await.unwrap();
     let fixture = SignedHandoffFixture::install_archive(
-        &store,
+        &seed_host.store(),
         profile.path(),
         profile.path().into(),
         "bin/serial-probe",
@@ -172,8 +172,9 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     );
     let firmware = profile.path().join("unpacked firmware.bin");
     fs::write(&firmware, BYTES).unwrap();
-    drop(store);
-    let host_log = File::create(profile.path().join("host.log")).unwrap();
+    drop(seed_host);
+    let log_path = profile.path().join("host.log");
+    let host_log = File::create(&log_path).unwrap();
     let mut host = tokio::process::Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"))
         .arg("--profile")
         .arg(profile.path())
@@ -197,15 +198,22 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
                     break control;
                 }
             }
-            assert!(
-                host.try_wait().unwrap().is_none(),
-                "Host exited during startup"
-            );
+            if let Some(status) = host.try_wait().unwrap() {
+                panic!(
+                    "Host exited during startup: {status}; {}",
+                    fs::read_to_string(&log_path).unwrap_or_default()
+                );
+            }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
     })
     .await
-    .expect("independent Host failed to attach");
+    .unwrap_or_else(|_| {
+        panic!(
+            "independent Host failed to attach: {}",
+            fs::read_to_string(&log_path).unwrap_or_default()
+        )
+    });
 
     let host_id = control.attachment().host_id.clone();
     let peer = SerialProvider::new(host_id.clone());
