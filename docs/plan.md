@@ -66,7 +66,9 @@ Windows com0com 的原生测试已在 Windows Server 2022 x64 编译，安装器
 
 `CONN-12`、`NET-01`、`NET-03`、`NET-06` 的软件验收已通过。四目标已分别复验随包签名 TCP、RFC 2217 和 WebSocket。Linux 上的独立 ser2net 4.3.4 另行核对了内核 PTY 的波特率读回、二进制双向传输和关闭后重连。物理串口服务器、跨机网络及正式发行继续验收。 [签名传输验收](./acceptance.md#签名插件传输) · [ser2net PR #333](https://github.com/YanChao001/serial-workbench/pull/333) · [四目标验收 PR #334](https://github.com/YanChao001/serial-workbench/pull/334)
 
-`NET-11` 的软件验收已通过。四目标在实际双 Host TLS 路由上复验独立 Raw 游标、事务及独占租约、竞争写入和定向接管。物理双机、USB 串口回环和发行仍待验。`NET-07` 的 M4 通用串口网络桥继续开发，复用同一会话的读者与写入仲裁。 [多客户端写入仲裁验收](./acceptance.md#多客户端写入仲裁net-11) · [验收 PR #335](https://github.com/YanChao001/serial-workbench/pull/335)
+`NET-11` 的软件验收已通过。四目标在实际双 Host TLS 路由上复验独立 Raw 游标、事务及独占租约、竞争写入和定向接管。物理双机、USB 串口回环和发行仍待验。 [多客户端写入仲裁验收](./acceptance.md#多客户端写入仲裁net-11) · [验收 PR #335](https://github.com/YanChao001/serial-workbench/pull/335)
+
+`NET-07` 的通用串口网络桥通过四目标定向软件验收。真实 TCP 客户端独立接收同一会话的数据，发送沿用 Host 的队列、租约与接管；停止时等待已接纳写入结算。工作台宽窄窗实测启停后的底栏位置及关闭回焦。物理双机、USB 串口回环与正式发行继续验收。网络软件接续按 `NET-09` 复验 IPv6 链路本地、双栈与断线恢复。 [串口网络桥验收](./acceptance.md#串口网络桥net-07) · [验收 PR #336](https://github.com/YanChao001/serial-workbench/pull/336) · [IPv6 专项](./acceptance.md#ipv6-链路本地地址net-09)
 
 ### 已合入待发行验收
 

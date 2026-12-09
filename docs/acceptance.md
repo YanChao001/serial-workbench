@@ -1444,6 +1444,8 @@ Windows 的 `windows-nsis-wire-v1` 运行时预检从已合入的 `ffff1fe` 构�
 
 无头工作台覆盖英文深色宽窗与中文浅色窄窗。从连接工具菜单进入，核对未打开串口时的入口状态、键盘启停、对端地址与权限、启停后对话框和底栏的位置及关闭回焦。物理验收使用采集端明确批准的 USB 串口回环和两台独立机器，核对原始收发、定向撤权、断线及停止后的实际端口回收。 [操作入口](./development.md#局域网共享)
 
+2026-12-09，候选 `c05ca3ca` 在 Windows x64、Linux x64、macOS Apple Silicon 和 Intel 上通过定向验收。逐一核对七个 Host 用例、Host 严格 Clippy 和 CLI 编译收据。两条真实 TCP 连接分别收到同一会话的 RX，停止桥接时排队写入的已发送和未知区间均为空。IPv6 只读监听随会话关闭。Linux 的契约和 Tauri 绑定重新生成检查通过，生成输入与候选一致。无头 Chromium 在 1100 px 英文深色和 420 px 中文浅色窗口通过启停坐标及 Esc 回焦检查。物理双机、USB 串口回环和正式发行待验。 [四目标日志](https://github.com/YanChao001/serial-workbench/actions/runs/48202035784) · [绑定一致性](https://github.com/YanChao001/serial-workbench/actions/runs/48199788757/job/147948869739) · [交付 PR #336](https://github.com/YanChao001/serial-workbench/pull/336)
+
 ### 签名插件传输
 
 先按[签名运行时](#签名运行时与-sdk)准备固定 Node、设置 `SWB_NODE_RUNTIME_TEST_ROOT`。共用命令覆盖 TCP、UDP、WebSocket 和 RFC 2217 的签名 Host 与工作台。按需执行共用命令及下列协议专项。
