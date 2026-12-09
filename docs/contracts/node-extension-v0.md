@@ -52,13 +52,13 @@ Rust 来源为 [`node_package.rs`](../../crates/core/src/node_package.rs)。包 
 
 ### 外部工具与配方
 
-Windows 本机控制调用可用 `session.toolHandoff` 启动已签名、安装、启用并获执行信任的串口工具。可选的 `contributes.toolRecipes` 由包的完整性清单签名覆盖，无需等待 Node 后台登记。配方 ID 使用包 ID 前缀，`toolId` 对应已声明并授权的 `platformResources` 工具。配方要求声明 `firmware-flash` 执行用途。
+Windows 或具备工具监护能力的 Linux 本机控制调用可用 `session.toolHandoff` 启动已签名、安装、启用并获执行信任的同目标串口工具。可选的 `contributes.toolRecipes` 由包的完整性清单签名覆盖，无需等待 Node 后台登记。配方 ID 使用包 ID 前缀，`toolId` 对应已声明并授权的 `platformResources` 工具。配方要求声明 `firmware-flash` 执行用途。Linux 使用签名的 ELF 映像和封存输入路径。
 
 本机控制客户端可用 `session.toolRecipes` 查询当前会话的配方。缺少受监督的串口工具执行者时，查询仍返回当前安装修订及空列表，`session.toolHandoff` 在接纳操作前返回 `UNSUPPORTED_CAPABILITY`。
 
 配方提供单固件的擦除单元 `sectorSize`、可用地址上限 `addressLimit`、离线探测参数与预期输出行、写入参数、进度和校验规则。执行整片擦除的工具应以完整容量作为一个擦除单元，并只允许零偏移。可选的 `usbIds` 声明 1 至 16 个非零、不重复的 `{vid,pid}`。声明后，只有同时匹配其中一对标识和可靠串口序列号的原生设备才会显示配方，并在交接前复核。旧配方沿用原有的原生串口资格规则。
 
-写入参数包含一次 `serialPort` 和一个固件占位符。`firmwareFile` 支持固定前后缀和暂存绝对路径。`firmwareFileName` 提供在私有工作目录内解析的固定 ASCII 固件名，供依赖 Windows 本地编码的工具使用。`offsetHex` 最多出现一次，省略时只接受零偏移。原有内联配置通过 `*_CFGFILE` 传递。也可用 `configurationResource` 和一个 `configurationFile` 参数引用同包同目标的 `data` 资源，大小上限 2 MiB。Host 暂存经签名摘要核对的独立副本。
+写入参数包含一次 `serialPort` 和一个固件占位符。`firmwareFile` 支持固定前后缀和暂存绝对路径。`firmwareFileName` 在 Windows 提供私有工作目录下的固定 ASCII 固件名，在 Linux 提供封存输入的 ASCII 描述符路径。`offsetHex` 最多出现一次，省略时只接受零偏移。原有内联配置通过 `*_CFGFILE` 传递。也可用 `configurationResource` 和一个 `configurationFile` 参数引用同包同目标的 `data` 资源，大小上限 2 MiB。Host 暂存经签名摘要核对的独立副本。
 
 进度可读取行首十六进制地址、带百分号的数值或连续生成的 ASCII 进度条。`delimitedPercent` 在固定行首与分隔符后读取百分比，可跟随页数等有界文字。ASCII 进度条按固定前缀和宽度计算连续填充字符。完成回执要求工具零退出及独立的整行校验。`verifiedOutputLine` 匹配固定文本。`verifiedOutputBytes` 根据实际暂存字节数匹配行首和单复数后缀。每个配方选一种校验规则，失败和取消保留进度及实际结果。
 

@@ -230,6 +230,19 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     let invoke = |action, target, params| {
         control.request(RpcRequest::Invoke(call(&control, action, target, params)))
     };
+    let granted = invoke(
+        "auth.authorize",
+        &host_target,
+        json!({
+            "clientId": control.attachment().client_id,
+            "permissions": ["metadata.read", "content.read", "device.modify"],
+            "targets": [&host_target],
+        }),
+    )
+    .await
+    .unwrap();
+    let granted = settle(&control, accepted(granted)).await;
+    assert_eq!(granted.state, OperationState::Succeeded, "{granted:?}");
     let open = invoke(
         "device.open",
         &device,
@@ -292,11 +305,18 @@ async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
     let Some(ActionResult::ToolHandoff(receipt)) = handoff.result else {
         panic!("missing handoff receipt: {handoff:?}");
     };
-    assert!(receipt.reopened && !receipt.ownership_unconfirmed);
+    assert!(!receipt.ownership_unconfirmed);
+    let reopened = receipt.reopened.expect("real serial port was not reopened");
     let recipe = receipt.recipe.unwrap();
     assert!(recipe.process_started && recipe.write_verified);
     assert_eq!(recipe.byte_length, BYTES.len() as u32);
-    assert_tx_remains_usable(&control, &session).await;
+    let returned = Target {
+        id: reopened.session_id.clone(),
+        session_id: Some(reopened.session_id),
+        session_epoch: Some(reopened.session_epoch),
+        ..session
+    };
+    assert_tx_remains_usable(&control, &returned).await;
     let mut received = Vec::new();
     tokio::time::timeout(Duration::from_secs(4), async {
         while received.len() < BYTES.len() + 3 {

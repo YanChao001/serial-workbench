@@ -280,6 +280,7 @@ jobs:
         run: |
           mkdir -p artifacts/runtime-preflight
           bash scripts/ci-tty0tty.sh 2>&1 | tee artifacts/runtime-preflight/tty0tty-native.log
+          grep -E 'signed_linux_tool_bytes=[1-9][0-9]* host_bytes=3 port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
       - name: 编译 Windows com0com 原生串口测试
         if: inputs.suite == 'windows-com0com'
         run: cargo test --locked -p serial-workbench-host --test com0com_native --no-run
