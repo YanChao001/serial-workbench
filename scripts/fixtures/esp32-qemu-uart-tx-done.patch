@@ -1,0 +1,64 @@
+diff --git a/hw/char/esp32_uart.c b/hw/char/esp32_uart.c
+--- a/hw/char/esp32_uart.c
++++ b/hw/char/esp32_uart.c
+@@ -37,11 +37,9 @@ void esp32_uart_update_irq(ESP32UARTState *s)
+     uint32_t tx_empty_raw = (fifo8_num_used(&s->tx_fifo) <= s->tx_empty_threshold);
+     uint32_t rx_full_raw = (s->rx_cnt >= s->rx_full_threshold);
+-    uint32_t tx_done_raw = (fifo8_num_used(&s->tx_fifo) == 0);
+     uint32_t rxfifo_tout_raw = (s->rxfifo_tout) ? 1 : 0;
+     uint32_t rxfifo_ovf_raw = (s->rxfifo_ovf) ? 1 : 0;
+
+     uint32_t int_raw = s->reg[R_UART_INT_RAW];
+     int_raw = FIELD_DP32(int_raw, UART_INT_RAW, RXFIFO_FULL, rx_full_raw);
+     int_raw = FIELD_DP32(int_raw, UART_INT_RAW, TXFIFO_EMPTY, tx_empty_raw);
+-    int_raw = FIELD_DP32(int_raw, UART_INT_RAW, TX_DONE, tx_done_raw);
+     int_raw = FIELD_DP32(int_raw, UART_INT_RAW, RXFIFO_TOUT, rxfifo_tout_raw);
+@@ -160,3 +158,4 @@ static void uart_write(void *opaque, hwaddr addr,
+     case A_UART_INT_CLR:
++        s->reg[R_UART_INT_RAW] &= ~((uint32_t) value & R_UART_INT_RAW_TX_DONE_MASK);
+         s->reg[R_UART_INT_ST] &= ~((uint32_t) value);
+         s->reg[addr / 4] = value;
+@@ -243,26 +242,31 @@ static gboolean uart_transmit(void *do_not_use, GIOCondition cond, void *opaque)
+ {
+     ESP32UARTState *s = ESP32_UART(opaque);
++    bool tx_pending = fifo8_num_used(&s->tx_fifo) > 0;
+
+     s->tx_watch_handle = 0;
+
+     /* drain the fifo instantly, if the char device backend is not connected */
+     if (!qemu_chr_fe_backend_open(&s->chr)) {
+         fifo8_reset(&s->tx_fifo);
+-        return FALSE;
+-    }
+-
+-    while (fifo8_num_used(&s->tx_fifo) > 0) {
+-        uint8_t b = fifo8_peek(&s->tx_fifo);
+-        int r = qemu_chr_fe_write(&s->chr, &b, 1);
+-        if (r == 1) {
+-            fifo8_pop(&s->tx_fifo);
+-        } else {
+-            s->tx_watch_handle = qemu_chr_fe_add_watch(&s->chr, G_IO_OUT | G_IO_HUP,
+-                                                       uart_transmit, s);
+-            break;
++    } else {
++        while (fifo8_num_used(&s->tx_fifo) > 0) {
++            uint8_t b = fifo8_peek(&s->tx_fifo);
++            int r = qemu_chr_fe_write(&s->chr, &b, 1);
++            if (r == 1) {
++                fifo8_pop(&s->tx_fifo);
++            } else {
++                s->tx_watch_handle = qemu_chr_fe_add_watch(&s->chr,
++                                                          G_IO_OUT | G_IO_HUP,
++                                                          uart_transmit, s);
++                break;
++            }
+         }
+     }
++    if (tx_pending && fifo8_num_used(&s->tx_fifo) == 0) {
++        /* TX_DONE is latched until software clears it through UART_INT_CLR. */
++        s->reg[R_UART_INT_RAW] |= R_UART_INT_RAW_TX_DONE_MASK;
++    }
+
+     esp32_uart_update_irq(s);
+
+     return FALSE;

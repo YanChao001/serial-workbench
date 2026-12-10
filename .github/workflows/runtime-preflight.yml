@@ -309,6 +309,7 @@ jobs:
           grep -F 'official_avrdude_version=8.2 cancelled_mid_write=true committed_bytes=128 host_bytes=3 port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
           grep -F 'official_esptool_version=5.7.0 hex_rejected=true native_sync=true cancelled=true host_bytes=3 port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
           grep -F 'official_esptool_version=5.7.0 qemu_rom_written_bytes=4099 erase_range_verified=true outside_range_intact=true port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
+          grep -F 'official_esptool_version=5.7.0 qemu_stub_written_bytes=4099 erase_range_verified=true outside_range_intact=true port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
           grep -F 'official_bossac_version=1.9.1+g3532de82 whole_flash_required=true erased_planes=2 firmware_bytes=377 padded_bytes=512 verified_pages=2 booted=true port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
           grep -F 'official_bossac_version=1.9.1+g3532de82 corrupt_readback_rejected=true booted=false port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
           grep -F 'official_bossac_version=1.9.1+g3532de82 cancelled_mid_write=true committed_bytes=256 port_returned=true' artifacts/runtime-preflight/tty0tty-native.log
@@ -527,6 +528,9 @@ jobs:
             artifacts/runtime-preflight/avrdude-signing.json
             artifacts/runtime-preflight/esptool-signing.json
             artifacts/runtime-preflight/esptool-rom-signing.json
+            artifacts/runtime-preflight/esptool-qemu-build.log
+            artifacts/runtime-preflight/esptool-esp32/*/flash.bin
+            artifacts/runtime-preflight/esptool-esp32/*/qemu-uart.log
             artifacts/runtime-preflight/bossac-build.log
             artifacts/runtime-preflight/bossac-signing.json
             artifacts/runtime-preflight/virtual-pair*.log
@@ -589,6 +593,7 @@ jobs:
             artifacts/rust-failures/linux-signed-tool-*/host.log
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu.log
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu-uart.log
+            artifacts/rust-failures/linux-signed-tool-esptool-*/qemu-monitor.log
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
