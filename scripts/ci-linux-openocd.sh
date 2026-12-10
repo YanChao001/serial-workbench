@@ -21,6 +21,7 @@ printf 'source=%s\nscope=signed-host-usb-stlink\narchive=%s\narchive_sha256=%s\n
 prepare_linux_index
 timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends "${packages[@]}"
 dpkg-query -W -f='${Package}\t${Version}\n' "${packages[@]}" libc6 libusb-1.0-0 > "$receipt_dir/toolchain-packages.txt"
+gcc-11 -std=c11 -O2 -Wall -Wextra -Werror -pthread crates/host/tests/support/dummy_usb_stlink.c -o "$fixture_dir/stlink-peer"
 curl --fail --location --silent --show-error --retry 2 --max-time 45 "$source_url" --output "$archive"
 printf '%s  %s\n' "$source_sha" "$archive" | sha256sum --check --strict
 
@@ -53,7 +54,6 @@ cargo test --locked -p serial-workbench-host --lib transmission::openocd -- --te
   2>&1 | tee "$receipt_dir/inventory.log"
 grep -F 'test result: ok. 5 passed; 0 failed' "$receipt_dir/inventory.log"
 cargo test --locked -p serial-workbench-host --test tool_handoff --no-run
-cc -std=c11 -O2 -Wall -Wextra -Werror -pthread crates/host/tests/support/dummy_usb_stlink.c -o "$fixture_dir/stlink-peer"
 
 source scripts/ci-linux-usb-fixture.sh
 prepare_usb_fixture "$fixture_dir" "$receipt_dir"

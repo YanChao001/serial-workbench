@@ -550,6 +550,7 @@ static void *serve_bulk(void *context)
             protocol_error("unexpected ST-Link command", command[0]);
         }
     }
+    return NULL;
 }
 
 int main(int argc, char **argv)
