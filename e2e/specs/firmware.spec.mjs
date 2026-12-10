@@ -879,6 +879,25 @@ async function confirmOpenOcd(
     await click(review);
     await confirmedRange.waitForDisplayed();
   }
+  await browser.waitUntil(
+    () =>
+      browser.execute(() => {
+        const dialog = [...document.querySelectorAll("[role='dialog']")].find(
+          (candidate) =>
+            [...candidate.querySelectorAll("button")].some(
+              (button) => button.textContent.trim() === "Start flash",
+            ),
+        );
+        return (
+          dialog &&
+          getComputedStyle(dialog).opacity === "1" &&
+          !dialog
+            .getAnimations()
+            .some(({ playState }) => playState === "running")
+        );
+      }),
+    { timeoutMsg: "The OpenOCD confirmation did not finish opening" },
+  );
   await browser.saveScreenshot(join(dir, `openocd-${label}-confirm.png`));
   await click(dialogButton("Start flash"));
   return picker;
