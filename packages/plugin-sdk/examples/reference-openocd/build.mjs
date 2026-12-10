@@ -25,7 +25,6 @@ const disabledAdapters = [
   "ftdi",
   "jlink",
   "kitprog",
-  "linuxgpiod",
   "nulink",
   "opendous",
   "openjtag",
@@ -115,7 +114,7 @@ run("tar", ["-xjf", "-", "--no-same-owner", "--no-same-permissions"], {
 });
 const sourceRoot = join(root, `openocd-${inputs.version}`);
 
-// Upstream links optional libraries if pkg-config finds them, even with their adapters disabled.
+// Upstream probes GPIO without exposing a configure switch for it. Restrict pkg-config to libusb.
 const pkgConfigDir = join(root, "pkgconfig");
 const libusbMetadata = run("pkg-config", [
   "--variable=pcfiledir",
