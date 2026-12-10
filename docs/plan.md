@@ -28,7 +28,7 @@ BOSSA 已接入 Linux x64 的同源构建签名包。隔离 SAM-BA 对端复验 
 
 Linux x64 已接入 dfu-util 0.11 签名参考包。隔离 USB 总线验证了设备身份、双扇区的写入和读回、读回不符、跨 Host 预约、取消和同设备重试。实物板卡和正式分发仍待验。 [Linux USB DFU 专项验收](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07) · [交付 PR #348](https://github.com/YanChao001/serial-workbench/pull/348)
 
-Linux x64 的 OpenOCD 0.12.0 签名参考包在隔离 USB 总线上通过 ST-Link 探针识别、目标身份、写入和独立读回、读回损坏、跨 Host 预约与同探针重试。交付留在 `feature/linux-openocd`，GitHub 草稿转换与合入接口返回内部错误。待 PR 可合入后同步主线并清理该分支。Linux 原生桌面、实物板卡和正式分发仍待验。主工作区接续独立的 Linux esptool 默认配方写入验收。 [Linux OpenOCD 专项验收](./acceptance.md#linux-openocd-探测与写入读回auto-18xfer-07) · [交付 PR #349](https://github.com/YanChao001/serial-workbench/pull/349)
+Linux x64 的 OpenOCD 0.12.0 签名参考包已合入主线 `f6210c42`。隔离 USB 总线验证了 ST-Link 探针识别、目标身份、写入和独立读回、读回损坏、跨 Host 预约与同探针重试。Linux 原生桌面、实物板卡和正式分发仍待验。 [Linux OpenOCD 专项验收](./acceptance.md#linux-openocd-探测与写入读回auto-18xfer-07) · [交付 PR #349](https://github.com/YanChao001/serial-workbench/pull/349)
 
 ### 当前的软件接续
 
