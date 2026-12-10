@@ -71,6 +71,7 @@ on:
           - host-ipc
           - linux-tty0tty
           - linux-usb-dfu
+          - linux-openocd
           - windows-com0com
           - linux-ser2net
           - remote-serial
