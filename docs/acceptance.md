@@ -2795,6 +2795,8 @@ Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固�
 
 `linux-openocd` 定向预检用隔离 USB 总线上的 ST-LINK/V2.1 对端运行签名工具。Host IPC 覆盖映射到 USB 拓扑的探针发现、芯片身份复核、确认范围、实际写入、独立读回、读回损坏和取消后的重新预约。对端记录收到的范围，并保留独立 Flash 映像供验收比对。实物板卡、正式分发与 Linux 原生桌面另行取证。 [预检脚本](../scripts/ci-linux-openocd.sh) · [ST-Link 对端](../crates/host/tests/support/dummy_usb_stlink.c) · [Host 用例](../crates/host/tests/support/openocd_peer.rs)
 
+候选 `29b7a08d30b58875dedf410d3b61990010ece2e2` 在 Ubuntu x64 通过五项探针与目标校验及三个隔离 USB 场景。成功场景写入并独立读回 257 字节，核对 16 KiB 擦除范围和相邻 Flash；错误芯片在擦除前被拒绝，故意损坏读回触发 `TOOL_WRITE_UNVERIFIED`。取消场景在首个 2 字节写入后暂停，第二个 Host 收到 `DEVICE_BUSY`，取消后原 Host 重新提交并完成读回。验收工件包含候选提交、签名包摘要、三个场景的 Flash 映像和 USB 操作轨迹。 [Linux USB 验收工件](https://github.com/YanChao001/serial-workbench/actions/runs/48598029085/artifacts/16428919448)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)
