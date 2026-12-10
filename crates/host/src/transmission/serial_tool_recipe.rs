@@ -530,6 +530,7 @@ fn staged_integrity_error() -> HostError {
     )
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 pub(super) fn readback_digest(
     path: &Path,
     length: u32,
@@ -538,7 +539,7 @@ pub(super) fn readback_digest(
 ) -> HostResult<Digest> {
     #[cfg(windows)]
     let file = lock(path).map_err(|_| unverified())?;
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     let file = {
         use std::os::unix::fs::OpenOptionsExt;
         std::fs::OpenOptions::new()

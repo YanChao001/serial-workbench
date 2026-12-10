@@ -664,7 +664,7 @@ impl Host {
                 return Err(invalid());
             }
             if action == BuiltinAction::ToolHandoff {
-                VerifiedExternalTool::require_process_owner()?;
+                VerifiedExternalTool::require_serial_process_owner()?;
             }
             if (action.is_virtual_pair_api()
                 || matches!(
