@@ -216,7 +216,7 @@ mod linux {
     ) -> HostResult<StagedFirmware> {
         let mut file =
             linux_exec_image::create(c"serial-workbench-usb-firmware").map_err(staging)?;
-        let digest = write_firmware(source, &mut file, length, 0, check)?;
+        let digest = write_firmware(source, &mut file, length, 0, check)?.source;
         linux_exec_image::seal_data(&file).map_err(staging)?;
         let argument = format!("/proc/self/fd/{}", file.as_raw_fd());
         Ok(StagedFirmware {

@@ -15,10 +15,11 @@ use serial_workbench_core::{
 };
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use serial_workbench_core::{NodePackageResource, NodeSerialToolRecipe};
+#[cfg(not(target_os = "macos"))]
+use std::time::Instant;
 use std::{
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
-    time::Instant,
 };
 
 /// 保留安装证明及签名清单中的准确文件身份，供交接执行者复核。
@@ -126,7 +127,7 @@ impl VerifiedExternalTool {
 impl VerifiedExternalTool {
     pub(crate) fn require_serial_process_owner() -> HostResult<()> {
         #[cfg(target_os = "macos")]
-        if unsafe { libc::getuid() != 0 && libc::geteuid() != 0 } {
+        if crate::macos_tool_owner::check_identity().is_ok() {
             return Ok(());
         }
         Self::require_process_owner()

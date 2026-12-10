@@ -99,7 +99,7 @@ struct FileDocument {
 #[derive(Clone, Copy)]
 enum FixedReadAuthority {
     Grant,
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(unix, windows))]
     ToolHandoff,
 }
 
@@ -1137,7 +1137,7 @@ impl FileService {
             .map(|_| ())
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(unix, windows))]
     pub(crate) fn tool_firmware_length(
         &self,
         reference: &ObjectRef,
@@ -1149,7 +1149,7 @@ impl FileService {
             .get())
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(unix, windows))]
     pub(crate) fn open_tool_firmware(
         &self,
         reference: &ObjectRef,
@@ -1167,7 +1167,7 @@ impl FileService {
     ) -> HostResult<FileDocument> {
         match authority {
             FixedReadAuthority::Grant => self.document(reference, actor, "content.read"),
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(unix, windows))]
             FixedReadAuthority::ToolHandoff => self.tool_firmware_document(reference, actor, false),
         }
     }

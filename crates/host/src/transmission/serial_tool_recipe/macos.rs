@@ -1,6 +1,6 @@
 use super::{
     MAX_CONFIGURATION_BYTES, check_staged_file, invalid, recipe_padding, stage_verified_file,
-    staged_file_digest, staged_integrity_error, staging, write_firmware,
+    staged_integrity_error, staging, write_firmware,
 };
 use crate::{
     files::FixedFile,
@@ -67,20 +67,16 @@ impl ToolFiles {
             .open(&firmware)
             .map_err(staging)?;
         let padding = recipe_padding(recipe, length);
-        let digest = write_firmware(source, &mut output, length, padding, &check)?;
+        let digests = write_firmware(source, &mut output, length, padding, &check)?;
         drop(output);
         let mut firmware_file = open_regular(&firmware)?;
         let firmware_size = u64::from(length) + padding as u64;
-        let disk_digest = if padding == 0 {
-            digest.clone()
-        } else {
-            staged_file_digest(&mut firmware_file, firmware_size, &check)?
-        };
+        check_staged_file(&mut firmware_file, firmware_size, &digests.staged, &check)?;
         let mut inputs = vec![StagedInput::new(
             firmware.clone(),
             &firmware_file,
             firmware_size,
-            disk_digest,
+            digests.staged,
             0o400,
         )?];
 
@@ -112,7 +108,7 @@ impl ToolFiles {
                 config,
                 inputs,
             },
-            digest,
+            digests.source,
         ))
     }
 

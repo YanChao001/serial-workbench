@@ -81,7 +81,8 @@ impl ToolFiles {
             length,
             recipe_padding(recipe, length),
             &check,
-        )?;
+        )?
+        .source;
         linux_exec_image::seal_data(&firmware_file).map_err(staging)?;
         let firmware = file_path(&firmware_file);
         let mut inputs = vec![firmware_file];

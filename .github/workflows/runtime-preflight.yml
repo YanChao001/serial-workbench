@@ -184,9 +184,10 @@ jobs:
           rustc -vV >> "$output/source.txt"
           [[ $source == "$GITHUB_SHA" ]]
           grep -Fx "host: $RUNTIME_TARGET" "$output/source.txt"
-          for module in macos_tool_image::tests device::serial::boot_session::tests storage::serial_tool_guards::tests; do
+          for module in macos_tool_image::tests device::serial::boot_session::tests storage::serial_tool_guards::tests storage::hot_rollback_tests; do
             cargo test --locked -p serial-workbench-host --features firmware-e2e --lib "$module" \
-              2>&1 | tee -a "$output/unit.log"
+              2>&1 | tee "$output/${module//::/-}.log"
+            grep -Eq '^test result: ok\. [1-9][0-9]* passed; 0 failed;' "$output/${module//::/-}.log"
           done
           cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff macos_ -- --ignored --test-threads=1 --nocapture \
             2>&1 | tee "$output/result.log"
@@ -197,7 +198,7 @@ jobs:
             macos_signed_recipe_cancels_and_reaps_tool; do
             grep -Fq "test macos_serial_peer::$name ..." "$output/result.log"
           done
-          for scenario in write reject kernel-reject cancel; do
+          for scenario in write reject kernel-reject cancel restart-isolation; do
             grep -Fq "macos_signed_serial=$scenario" "$output/result.log"
           done
       - name: 验证固定签名 dfu-util 的 Linux USB 路径

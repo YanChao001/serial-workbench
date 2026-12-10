@@ -553,7 +553,7 @@ esptool 单镜像流程以用户确认的偏移和实际文件长度计算擦除
 
 macOS 接入签名清单的本机串口配方。普通用户可对有可靠身份的 `/dev/cu.*` 设备发起交接。Host 在私有暂存目录复核工具、固件及可选配置文件。可执行文件要求是当前架构的薄 Mach-O，使用单一 SHA-256 CodeDirectory 和强化运行时，加载器及直接动态依赖限于系统路径。监护进程先创建暂停的直接子进程，从内核核对签名状态、实际映像的 CDHash 和运行身份，通过后才恢复执行。可信 Node 与烧录共用进程签名读取。 [Apple 代码目录哈希](https://developer.apple.com/documentation/technotes/tn3126-inside-code-signing-hashes)
 
-macOS 监护单独持有退出凭据。取消、期限或 Host 失联时，由监护终止并等待直接子进程。预约沿用现有设备隔离和交还逻辑，使用内核开机 UUID 和数据库 v3 防护。此前的 macOS Host 会拒绝打开含活跃预约的 v3 数据库。最后一条预约清除后恢复 v1。系统 UUID 不可读时保留已有隔离，并阻止新的烧录写入。串口软件验收用隔离环境的双 PTY，经原生串口 Provider 和实际 Host IPC 交接。 [macOS 签名串口配方](./acceptance.md#macos-签名串口配方auto-18xfer-07)
+macOS 监护单独持有退出凭据。取消、期限或 Host 失联时，由监护终止并等待直接子进程。设备预约覆盖写入交接，写入前的版本探针来自已信任的签名包。固件和配置在启动前按文件身份及摘要复核，随后由工具从私有目录读取。预约沿用现有设备隔离和交还逻辑，使用内核开机 UUID 和数据库 v3 防护。此前的 macOS Host 会拒绝打开含活跃预约的 v3 数据库。最后一条预约清除后恢复 v1。系统 UUID 不可读时保留已有隔离，并阻止新的烧录写入。串口软件验收用隔离环境的双 PTY，经原生串口 Provider 和实际 Host IPC 交接。 [macOS 签名串口配方](./acceptance.md#macos-签名串口配方auto-18xfer-07)
 
 ### ZMODEM 单次自动接收（XFER-01）
 

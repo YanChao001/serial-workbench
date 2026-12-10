@@ -313,7 +313,8 @@ impl ToolFiles {
             length,
             recipe_padding(recipe, length),
             &check,
-        )?;
+        )?
+        .source;
         drop(output);
         let mut locked = vec![pinned, lock(&firmware)?];
         if let Some(id) = &recipe.configuration_resource {
@@ -537,7 +538,7 @@ pub(super) fn readback_digest(
 ) -> HostResult<Digest> {
     #[cfg(windows)]
     let file = lock(path).map_err(|_| unverified())?;
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let file = {
         use std::os::unix::fs::OpenOptionsExt;
         std::fs::OpenOptions::new()
@@ -588,7 +589,7 @@ pub(super) fn stage_firmware(
     check: impl Fn() -> HostResult<()>,
 ) -> HostResult<Digest> {
     let mut output = File::create(firmware).map_err(staging)?;
-    write_firmware(source, &mut output, length, 0, check)
+    Ok(write_firmware(source, &mut output, length, 0, check)?.source)
 }
 
 fn recipe_padding(recipe: &NodeSerialToolRecipe, length: u32) -> usize {
@@ -602,13 +603,19 @@ fn recipe_padding(recipe: &NodeSerialToolRecipe, length: u32) -> usize {
     }
 }
 
+pub(super) struct FirmwareDigests {
+    pub(super) source: Digest,
+    #[cfg(target_os = "macos")]
+    staged: Digest,
+}
+
 pub(super) fn write_firmware(
     source: &mut FixedFile,
     output: &mut File,
     length: u32,
     padding: usize,
     check: impl Fn() -> HostResult<()>,
-) -> HostResult<Digest> {
+) -> HostResult<FirmwareDigests> {
     let mut hash = Sha256::new();
     let mut offset = 0;
     while offset < u64::from(length) {
@@ -619,14 +626,25 @@ pub(super) fn write_firmware(
         hash.update(&chunk);
         offset += size as u64;
     }
+    #[cfg(target_os = "macos")]
+    let mut padded_hash = (padding != 0).then(|| hash.clone());
     if padding != 0 {
         check()?;
         // BOSSA's SAM-BA applet copies a complete page from SRAM.
-        output
-            .write_all(&[0xff; ARDUINO_DUE_PAGE_BYTES][..padding])
-            .map_err(staging)?;
+        let bytes = &[0xff; ARDUINO_DUE_PAGE_BYTES][..padding];
+        output.write_all(bytes).map_err(staging)?;
+        #[cfg(target_os = "macos")]
+        if let Some(padded_hash) = &mut padded_hash {
+            padded_hash.update(bytes);
+        }
     }
-    hex_digest(hash.finalize())
+    let source = hex_digest(hash.finalize())?;
+    Ok(FirmwareDigests {
+        #[cfg(target_os = "macos")]
+        staged: padded_hash
+            .map_or_else(|| Ok(source.clone()), |hash| hex_digest(hash.finalize()))?,
+        source,
+    })
 }
 
 #[cfg(windows)]

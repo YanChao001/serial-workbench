@@ -19,10 +19,11 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, ExitCode, Stdio},
     sync::atomic::AtomicBool,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 const ARGUMENT: &str = "--internal-macos-tool-owner";
+const LAUNCH_PROOF_BUDGET: Duration = Duration::from_secs(1);
 
 pub(crate) fn run(
     image: &Path,
@@ -95,21 +96,7 @@ fn supervise_tool(
         }
     };
 
-    let start: io::Result<Option<u8>> = (|| {
-        macos_tool_image::authenticate(tool.pid.unwrap() as u32, &cdhash)?;
-        if control_closed(control, 0)? {
-            return Ok(Some(NOT_STARTED));
-        }
-        if clock.now_ns() >= deadline {
-            return Ok(Some(DEADLINE_EXITED));
-        }
-        if tool.wait(libc::WNOHANG)?.is_some() {
-            return Err(io::Error::other("macOS tool exited before resume"));
-        }
-        tool.signal(libc::SIGCONT)?;
-        Ok(None)
-    })();
-    match start {
+    match resume_verified(&mut tool, &cdhash, control, &clock, deadline) {
         Ok(None) => {}
         Ok(Some(tag)) => {
             let status = tool.stop_and_reap()?;
@@ -144,6 +131,78 @@ fn supervise_tool(
     };
     let _ = report(receipt, tag, status);
     Ok(())
+}
+
+fn resume_verified(
+    tool: &mut Tool,
+    cdhash: &[u8; 20],
+    control: libc::c_int,
+    clock: &ContinuousClock,
+    deadline: u128,
+) -> io::Result<Option<u8>> {
+    let pid = tool.pid.ok_or_else(invalid_launch)?;
+    let proof_deadline = clock.now_ns() + LAUNCH_PROOF_BUDGET.as_nanos();
+    let mut interval = 0;
+    loop {
+        if tool.wait(libc::WNOHANG)?.is_some() {
+            return Err(io::Error::other("macOS tool exited before resume"));
+        }
+        if control_closed(control, interval)? {
+            return Ok(Some(NOT_STARTED));
+        }
+        let now = clock.now_ns();
+        if now >= deadline {
+            return Ok(Some(DEADLINE_EXITED));
+        }
+        // XNU 在完成映像和签名安装前就可能关闭 exec-error 管道。
+        // 等待内核报告暂停、正确身份和预期签名，期间始终监视控制与截止时间。
+        match verify_suspended(pid, cdhash) {
+            Ok(()) => {
+                if control_closed(control, 0)? {
+                    return Ok(Some(NOT_STARTED));
+                }
+                if clock.now_ns() >= deadline {
+                    return Ok(Some(DEADLINE_EXITED));
+                }
+                tool.signal(libc::SIGCONT)?;
+                return Ok(None);
+            }
+            Err(error) if now >= proof_deadline => return Err(error),
+            Err(_) => interval = POLL_MS,
+        }
+    }
+}
+
+fn verify_suspended(pid: libc::pid_t, cdhash: &[u8; 20]) -> io::Result<()> {
+    let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of_val(&info) as libc::c_int;
+    let count = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDT_SHORTBSDINFO,
+            0,
+            (&mut info as *mut libc::proc_bsdshortinfo).cast(),
+            size,
+        )
+    };
+    if count != size {
+        return Err(io::Error::other("Cannot inspect the macOS tool process"));
+    }
+    let uid = unsafe { libc::getuid() };
+    let gid = unsafe { libc::getgid() };
+    let owner = unsafe { libc::getpid() } as u32;
+    if info.pbsi_pid != pid as u32
+        || info.pbsi_ppid != owner
+        || info.pbsi_pgid != owner
+        || info.pbsi_status != libc::SSTOP
+        || [info.pbsi_uid, info.pbsi_ruid, info.pbsi_svuid] != [uid; 3]
+        || [info.pbsi_gid, info.pbsi_rgid, info.pbsi_svgid] != [gid; 3]
+    {
+        return Err(io::Error::other(
+            "macOS tool lacks the required suspended process identity",
+        ));
+    }
+    macos_tool_image::authenticate(pid as u32, cdhash)
 }
 
 fn prepare(
@@ -201,7 +260,7 @@ fn invalid_launch() -> io::Error {
     )
 }
 
-fn check_identity() -> io::Result<()> {
+pub(crate) fn check_identity() -> io::Result<()> {
     let uid = unsafe { libc::getuid() };
     if uid == 0 || unsafe { libc::geteuid() } != uid || unsafe { libc::issetugid() } != 0 {
         return Err(io::Error::new(

@@ -10,9 +10,17 @@ use std::{
     ffi::CStr,
     fs::{self, File},
     io::{self, Read, Write},
-    os::fd::{AsRawFd, FromRawFd},
+    os::{
+        fd::{AsRawFd, FromRawFd},
+        unix::process::ExitStatusExt,
+    },
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{UnixListener, UnixStream},
+    process::Child,
 };
 
 const FIXTURE_ENV: &str = "SWB_FIRMWARE_E2E_MACOS_PTY";
@@ -307,7 +315,18 @@ async fn macos_signed_recipe_cancels_and_reaps_tool() {
 async fn run(scenario: Scenario) {
     require_isolated_runner();
     let profile = Profile::isolated("macos-signed-serial-");
-    let executable = build_probe(&profile, "serial-probe", scenario != Scenario::Reject, None);
+    let gate = (scenario == Scenario::Cancel).then(|| {
+        let directory = tempfile::Builder::new().prefix("swb-").tempdir().unwrap();
+        let path = directory.path().join("ready.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        (directory, path, listener)
+    });
+    let executable = build_probe(
+        &profile,
+        "serial-probe",
+        scenario != Scenario::Reject,
+        gate.as_ref().map(|(_, path, _)| path.as_path()),
+    );
     if scenario == Scenario::Reject {
         let valid = build_probe(&profile, "signed-kernel-probe", true, None);
         verify_wrong_kernel_identity(&valid).await;
@@ -394,6 +413,14 @@ async fn run(scenario: Scenario) {
         return;
     }
 
+    let announced = if let Some((_, _, gate)) = &gate {
+        let (mut peer, pids) = accept_gate(gate, &host).await;
+        peer.write_all(b"G").await.unwrap();
+        Some(pids)
+    } else {
+        None
+    };
+
     let mut wire = [0; 8 + IMAGE.len()];
     let ready = tokio::time::timeout(Duration::from_secs(10), tty.read(&mut wire)).await;
     if !matches!(ready, Ok(Ok(()))) {
@@ -408,6 +435,12 @@ async fn run(scenario: Scenario) {
     assert!(probe_pid > 1 && owner_pid > 1 && (probe_pid as u32) != owner_pid);
     assert_ne!(owner_pid, host.id().unwrap());
     assert_eq!(wire[8..], IMAGE);
+    if let Some((announced_probe, announced_owner)) = announced {
+        assert_eq!(
+            (probe_pid, owner_pid as i32),
+            (announced_probe, announced_owner)
+        );
+    }
 
     if scenario == Scenario::Cancel {
         let other_session = opened_session(
@@ -489,7 +522,19 @@ async fn run(scenario: Scenario) {
         "macos_signed_serial={marker} firmware_bytes={} child_fork_denied=true child_reaped=true session_returned=true",
         IMAGE.len()
     );
-    stop_native_host(host).await;
+    if let Some((_, _, gate)) = &gate {
+        drop(data);
+        verify_restart(
+            &profile,
+            host,
+            control,
+            (gate, &returned_target, &params),
+            (&mut tty, &mut unrelated),
+        )
+        .await;
+    } else {
+        stop_native_host(host).await;
+    }
 }
 
 async fn verify_wrong_kernel_identity(image: &Path) {
@@ -524,4 +569,158 @@ async fn verify_wrong_kernel_identity(image: &Path) {
         "tool ran before kernel identity authentication"
     );
     eprintln!("macos_signed_serial=kernel-reject no_user_code=true");
+}
+
+async fn accept_gate(listener: &UnixListener, host: &Child) -> (UnixStream, (i32, i32)) {
+    let (mut stream, _) = tokio::time::timeout(Duration::from_secs(10), listener.accept())
+        .await
+        .expect("signed tool did not enter the pre-open private socket")
+        .unwrap();
+    let mut announced = [0; 8];
+    tokio::time::timeout(Duration::from_secs(3), stream.read_exact(&mut announced))
+        .await
+        .unwrap()
+        .unwrap();
+    let tool = i32::from_le_bytes(announced[..4].try_into().unwrap());
+    let owner = i32::from_le_bytes(announced[4..].try_into().unwrap());
+    assert!(tool > 1 && owner > 1 && tool != owner);
+    let mut peer_pid = 0i32;
+    let mut length = size_of::<i32>() as libc::socklen_t;
+    assert_eq!(
+        unsafe {
+            libc::getsockopt(
+                stream.as_raw_fd(),
+                libc::SOL_LOCAL,
+                libc::LOCAL_PEERPID,
+                (&raw mut peer_pid).cast(),
+                &mut length,
+            )
+        },
+        0,
+        "private gate peer PID: {}",
+        io::Error::last_os_error()
+    );
+    assert_eq!(length as usize, size_of::<i32>());
+    assert_eq!(peer_pid, tool);
+    assert_eq!(parent_pid(tool), owner as u32);
+    assert_eq!(parent_pid(owner), host.id().unwrap());
+    (stream, (tool, owner))
+}
+
+fn parent_pid(pid: i32) -> u32 {
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
+    let size = size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    assert_eq!(
+        unsafe {
+            libc::proc_pidinfo(
+                pid,
+                libc::PROC_PIDTBSDINFO,
+                0,
+                info.as_mut_ptr().cast(),
+                size,
+            )
+        },
+        size,
+        "proc_pidinfo({pid}): {}",
+        io::Error::last_os_error()
+    );
+    let info = unsafe { info.assume_init() };
+    assert_eq!(info.pbi_pid, pid as u32);
+    info.pbi_ppid
+}
+
+async fn require_process_reaped(pid: i32) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if unsafe { libc::kill(pid, 0) } == -1 {
+                assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("PID {pid} was not reaped"));
+}
+
+async fn verify_restart(
+    profile: &Profile,
+    mut host: Child,
+    control: HostClient,
+    (listener, session, params): (&UnixListener, &Target, &ToolHandoffParams),
+    (primary, unrelated): (&mut Terminal, &mut Terminal),
+) {
+    let host_id = control.attachment().host_id.clone();
+    let epoch = control.attachment().instance_epoch;
+    let operation = submit(&control, session, params).await;
+    let (mut peer, (tool, owner)) = accept_gate(listener, &host).await;
+    assert_eq!(
+        inspect_operation(&control, &operation).await.state,
+        OperationState::Running
+    );
+    // The kernel-identified child is alive at the private gate and has not opened the PTY.
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), primary.read(&mut [0]))
+            .await
+            .is_err()
+    );
+    host.start_kill().unwrap();
+    let status = tokio::time::timeout(Duration::from_secs(5), host.wait())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(status.signal(), Some(libc::SIGKILL));
+    // Miss the Host finalization intentionally. The still-live owner must reap on lost control.
+    let bytes = tokio::time::timeout(Duration::from_secs(5), peer.read(&mut [0]))
+        .await
+        .expect("tool stayed alive after Host death")
+        .unwrap();
+    assert_eq!(bytes, 0);
+    require_process_reaped(tool).await;
+    require_process_reaped(owner).await;
+    drop(control);
+    fs::rename(
+        profile.path().join("host.log"),
+        profile.path().join("crashed-host.log"),
+    )
+    .unwrap();
+
+    let roster = format!("{},{}", primary.path, unrelated.path);
+    let (restarted, control) = start_native_host(
+        profile,
+        "macos-serial-control",
+        Some((FIXTURE_ENV, &roster)),
+    )
+    .await;
+    assert_eq!(control.attachment().host_id, host_id);
+    assert_eq!(
+        control.attachment().instance_epoch,
+        epoch.checked_next().unwrap()
+    );
+    let recovered = inspect_operation(&control, &operation).await;
+    assert_eq!(recovered.state, OperationState::Unknown, "{recovered:?}");
+
+    let host = host_target(&control);
+    let data = data_client(profile).await;
+    let target = fixture_device(&control, &host, primary, PRIMARY).await;
+    let guarded = open_device(&control, &data, &host, &target).await;
+    assert_eq!(
+        guarded.error.as_ref().map(|error| error.code.as_str()),
+        Some("TOOL_EXIT_UNCONFIRMED"),
+        "{guarded:?}"
+    );
+    assert!(guarded.result.is_none());
+
+    let other = fixture_device(&control, &host, unrelated, OTHER).await;
+    let other_session = opened_session(open_device(&control, &data, &host, &other).await, &other);
+    send_after_open(&control, &data, &host, &other_session, unrelated).await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), primary.read(&mut [0]))
+            .await
+            .is_err()
+    );
+    stop_native_host(restarted).await;
+    eprintln!(
+        "macos_signed_serial=restart-isolation host_sigkill=true owner_reaped_tool=true same_boot_target_blocked=true unrelated_bytes=3"
+    );
 }
