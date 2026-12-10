@@ -3,5 +3,7 @@
   "sourceUrl": "https://deb.debian.org/debian/pool/main/o/openocd/openocd_0.12.0.orig.tar.bz2",
   "sourceSha256": "af254788be98861f2bd9103fe6e60a774ec96a8c374744eef9197f6043075afa",
   "sourceSize": 6790673,
-  "sourceDateEpoch": "1673740800"
+  "sourceDateEpoch": "1673740800",
+  "linuxExecutableSize": 3679512,
+  "linuxExecutableSha256": "d7ab5f879084cffb8df8a6ce658dffaa2c5f3a49f488997c2637d45be7588699"
 }

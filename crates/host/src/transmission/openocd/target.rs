@@ -1,4 +1,4 @@
-use super::{StagedOpenOcd, check_running, error, inventory, valid_serial};
+use super::{Invocation, StagedOpenOcd, check_running, error, inventory, valid_serial};
 use crate::{node_packages::VerifiedExternalTool, transmission::usb_tool_lease::DeviceLease};
 use serial_workbench_core::{
     HostError, HostResult, NodeOpenOcdProbe, NodeOpenOcdTargetProfile, OpenOcdAdapter,
@@ -68,6 +68,7 @@ pub(crate) fn inspect_target(
     };
     let selected = &params.adapter;
     require_signed_adapter(probe, selected)?;
+    let setup = setup_for_adapter(selected, flash_size_kib)?;
     let check = || {
         check_running(deadline, cancel)?;
         authorize()
@@ -78,15 +79,9 @@ pub(crate) fn inspect_target(
     let output = with_adapter(
         selected,
         || inventory(probe, check),
-        || {
+        |lease| {
             check()?;
-            read_target(
-                &stage,
-                &selected.serial_number,
-                flash_size_kib,
-                deadline,
-                cancel,
-            )
+            read_target(&stage, &setup, Some(lease), deadline, cancel)
         },
     )?;
     let mut target = parse_target(&output, flash_size_kib, params)?;
@@ -96,22 +91,23 @@ pub(crate) fn inspect_target(
 
 pub(super) fn read_target(
     stage: &StagedOpenOcd,
-    serial: &str,
-    flash_size_kib: u16,
+    setup: &str,
+    lease: Option<&DeviceLease>,
     deadline: Instant,
     cancel: &AtomicBool,
 ) -> HostResult<Vec<u8>> {
-    let setup = setup_args(serial, flash_size_kib);
-    stage.run(
-        &[
+    stage.run(Invocation {
+        args: &[
             OsStr::new("-c"),
-            OsStr::new(&setup),
+            OsStr::new(setup),
             OsStr::new("-c"),
             OsStr::new(READ_TARGET),
         ],
+        firmware: None,
+        lease,
         deadline,
         cancel,
-    )
+    })
 }
 
 pub(super) fn setup_args(serial: &str, capacity: u16) -> String {
@@ -119,14 +115,32 @@ pub(super) fn setup_args(serial: &str, capacity: u16) -> String {
     format!("{SETUP}\nadapter serial {{{serial}}}\nset swb_capacity {capacity}")
 }
 
+pub(super) fn setup_for_adapter(adapter: &OpenOcdAdapter, capacity: u16) -> HostResult<String> {
+    let setup = setup_args(&adapter.serial_number, capacity);
+    #[cfg(target_os = "linux")]
+    let setup = {
+        let location = super::inventory_linux::location(adapter)?;
+        format!("{setup}\nadapter usb location {{{location}}}")
+    };
+    Ok(setup)
+}
+
+pub(super) fn reserve_adapter(adapter: &OpenOcdAdapter) -> HostResult<DeviceLease> {
+    #[cfg(windows)]
+    let key = &adapter.serial_number.to_ascii_uppercase();
+    #[cfg(target_os = "linux")]
+    let key = super::inventory_linux::location(adapter)?;
+    DeviceLease::acquire("OpenOcd", key)
+}
+
 fn with_adapter<T>(
     selected: &OpenOcdAdapter,
     mut read_inventory: impl FnMut() -> HostResult<(Vec<OpenOcdAdapter>, bool)>,
-    run: impl FnOnce() -> HostResult<T>,
+    run: impl FnOnce(&DeviceLease) -> HostResult<T>,
 ) -> HostResult<T> {
-    let mut lease = DeviceLease::acquire("OpenOcd", &selected.serial_number.to_ascii_uppercase())?;
+    let mut lease = reserve_adapter(selected)?;
     require_current(selected, read_inventory()?)?;
-    let observation = lease.observe(|_| run())?;
+    let observation = lease.observe(run)?;
     require_current(selected, read_inventory()?)?;
     Ok(observation)
 }

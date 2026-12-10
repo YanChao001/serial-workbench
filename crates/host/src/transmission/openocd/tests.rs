@@ -9,15 +9,19 @@ use crate::{
 use serial_workbench_core::*;
 use std::fs;
 
-pub(super) fn reference() -> NodePackageManifest {
-    serde_json::from_str(include_str!(
+pub(super) fn windows_reference() -> NodePackageManifest {
+    let mut manifest: NodePackageManifest = serde_json::from_str(include_str!(
         "../../../../../packages/plugin-sdk/examples/reference-openocd/manifest.json"
     ))
-    .unwrap()
+    .unwrap();
+    manifest
+        .platform_resources
+        .retain(|resource| resource.target == NodePackageTarget::WindowsX64);
+    manifest
 }
 
 fn probe() -> NodeOpenOcdProbe {
-    reference()
+    windows_reference()
         .contributes
         .open_ocd_probes
         .into_iter()
@@ -31,7 +35,7 @@ fn wide(value: &str) -> Vec<u16> {
 
 #[test]
 fn signed_profile_requires_exact_windows_tool_and_every_runtime_dll() {
-    let manifest = reference();
+    let manifest = windows_reference();
     manifest.validate().unwrap();
     for path in OPENOCD_012_RUNTIME_PATHS
         .into_iter()
@@ -408,16 +412,18 @@ async fn official_openocd_requires_signed_runtime_and_current_local_control() {
         let stage = StagedOpenOcd::new(&tool, workspace.path(), || Ok(())).unwrap();
         let prepared = super::target::setup_args(&serial, 1024);
         let output = stage
-            .run(
-                &[
+            .run(Invocation {
+                args: &[
                     OsStr::new("-c"),
                     OsStr::new(&prepared),
                     OsStr::new("-c"),
                     OsStr::new("noinit; echo SWB_CONFIG_READY; shutdown"),
                 ],
-                Instant::now() + std::time::Duration::from_secs(8),
-                &cancel,
-            )
+                firmware: None,
+                lease: None,
+                deadline: Instant::now() + std::time::Duration::from_secs(8),
+                cancel: &cancel,
+            })
             .unwrap();
         assert!(
             std::str::from_utf8(&output)

@@ -5,6 +5,9 @@ use support as test_support;
 #[path = "support/esp32_qemu.rs"]
 mod esp32_qemu;
 #[cfg(target_os = "linux")]
+#[path = "support/openocd_peer.rs"]
+mod openocd_peer;
+#[cfg(target_os = "linux")]
 #[path = "support/optiboot_peer.rs"]
 mod optiboot_peer;
 #[cfg(target_os = "linux")]
@@ -377,6 +380,43 @@ async fn start_native_linux_host(
         )
     });
     (host, control)
+}
+
+#[cfg(target_os = "linux")]
+async fn start_signed_usb_host(
+    profile: &Profile,
+    tool: &str,
+    actor: &str,
+) -> (tokio::process::Child, HostClient, Target) {
+    let seed = HostServer::prepare(profile.path()).await.unwrap();
+    tool_handoff_package::SignedHandoffFixture::install_reference(
+        &seed.store(),
+        profile.path(),
+        tool,
+    );
+    drop(seed);
+    let (host, client) = start_native_linux_host(profile, actor, None).await;
+    let host_id = client.attachment().host_id.clone();
+    let target = Target {
+        host_id: host_id.clone(),
+        kind: ResourceKind::try_from("host").unwrap(),
+        id: host_id,
+        session_id: None,
+        session_epoch: None,
+    };
+    (host, client, target)
+}
+
+#[cfg(target_os = "linux")]
+async fn stop_native_host(mut host: tokio::process::Child) {
+    drop(host.stdin.take());
+    assert!(
+        tokio::time::timeout(Duration::from_secs(8), host.wait())
+            .await
+            .unwrap()
+            .unwrap()
+            .success()
+    );
 }
 
 #[cfg(target_os = "linux")]

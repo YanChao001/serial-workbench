@@ -1,11 +1,10 @@
 //! 受信任的 dfu-util 0.11 枚举与分阶段烧录。
 use super::{
-    serial_tool_recipe::staging,
     usb_identity::{decimal_byte, port_path, valid_serial},
+    usb_tool::{self, Invocation},
     usb_tool_lease::DeviceLease,
 };
 use crate::{node_packages::VerifiedExternalTool, tool_process::ToolOutput};
-use platform::Invocation;
 use serial_workbench_core::{HostError, HostResult, NodeUsbDfuProbe, UsbDfuTarget};
 use std::{
     ffi::OsStr,
@@ -13,8 +12,6 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
 };
-
-mod platform;
 
 const MAX_OUTPUT: usize = 64 * 1024;
 const MAX_TARGETS: usize = 128;
@@ -35,7 +32,7 @@ pub(crate) fn discover(
 }
 
 struct StagedTool {
-    tool: platform::Tool,
+    tool: usb_tool::Tool,
     directory: tempfile::TempDir,
 }
 
@@ -53,15 +50,8 @@ impl StagedTool {
             ));
         }
 
-        let mut builder = tempfile::Builder::new();
-        builder.prefix(prefix);
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            builder.permissions(std::fs::Permissions::from_mode(0o700));
-        }
-        let directory = builder.tempdir_in(profile).map_err(staging)?;
-        let tool = platform::Tool::stage(tool, directory.path(), check)?;
+        let directory = usb_tool::work_directory(profile, prefix)?;
+        let tool = usb_tool::Tool::stage(tool, directory.path(), "dfu-util", &[], check)?;
         Ok(Self { tool, directory })
     }
 

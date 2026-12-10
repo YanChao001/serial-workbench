@@ -1,10 +1,11 @@
-use super::{StagedTool, check_running, platform, port_path, valid_serial};
+use super::{StagedTool, check_running, port_path, valid_serial};
 use crate::{
     files::FixedFile,
     node_packages::VerifiedExternalTool,
     tool_process::ToolOutput,
     transmission::{
         serial_tool_recipe::{Lines, readback_digest, staging},
+        usb_tool::{Invocation, firmware},
         usb_tool_lease::DeviceLease,
     },
 };
@@ -53,7 +54,7 @@ pub(crate) fn flash(
         };
         let stage = StagedTool::new(input.tool, "usb-dfu-flash-", input.profile, check)?;
         let length = selection.confirmed_byte_length;
-        let mut firmware = platform::firmware(stage.directory.path(), input.source, length, check)?;
+        let mut firmware = firmware(stage.directory.path(), input.source, length, check)?;
         require_raw_firmware(&mut firmware.file, length)?;
 
         let mut lease = DeviceLease::acquire("UsbDfu", &selection.target.path)?;
@@ -109,7 +110,7 @@ pub(crate) fn flash(
                     arguments.extend([
                         OsStr::new(&address),
                         OsStr::new("--download"),
-                        firmware.argument.as_os_str(),
+                        OsStr::new(&firmware.argument),
                     ]);
                     Some(&firmware.file)
                 }
@@ -126,7 +127,7 @@ pub(crate) fn flash(
             lease.observe(|lease| {
                 stage.tool.run(
                     stage.directory.path(),
-                    platform::Invocation {
+                    Invocation {
                         args: &arguments,
                         firmware: write_input,
                         lease: Some(lease),

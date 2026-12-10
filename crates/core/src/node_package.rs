@@ -1014,8 +1014,24 @@ impl NodePackageManifest {
         }
         for probe in &self.contributes.open_ocd_probes {
             declare(&probe.id)?;
-            let for_windows =
-                |resource: &&NodePackageResource| resource.target == NodePackageTarget::WindowsX64;
+            let executable = |target| {
+                self.platform_resources.iter().find(|resource| {
+                    resource.id == probe.tool_id
+                        && resource.kind == NodePackageResourceKind::Tool
+                        && resource.target == target
+                })
+            };
+            let windows = executable(NodePackageTarget::WindowsX64);
+            let linux = executable(NodePackageTarget::LinuxX64);
+            let windows_runtime_is_complete = || {
+                OPENOCD_012_RUNTIME_PATHS.iter().all(|path| {
+                    self.platform_resources.iter().any(|resource| {
+                        resource.target == NodePackageTarget::WindowsX64
+                            && resource.kind == NodePackageResourceKind::Data
+                            && resource.path.as_str() == *path
+                    })
+                })
+            };
             if probe.vendor_id == 0
                 || probe.product_id == 0
                 || probe
@@ -1033,24 +1049,14 @@ impl NodePackageManifest {
                     .execution_purposes
                     .iter()
                     .any(|purpose| purpose == "firmware-flash")
-                || !self
-                    .platform_resources
-                    .iter()
-                    .filter(for_windows)
-                    .any(|resource| {
-                        resource.id == probe.tool_id
-                            && resource.kind == NodePackageResourceKind::Tool
-                            && resource.version == "0.12.0"
-                            && resource.path.as_str() == "bin/openocd.exe"
-                    })
-                || !OPENOCD_012_RUNTIME_PATHS.iter().all(|path| {
-                    self.platform_resources
-                        .iter()
-                        .filter(for_windows)
-                        .any(|resource| {
-                            resource.kind == NodePackageResourceKind::Data
-                                && resource.path.as_str() == *path
-                        })
+                || (windows.is_none() && linux.is_none())
+                || windows.is_some_and(|tool| {
+                    tool.version != "0.12.0"
+                        || tool.path.as_str() != "bin/openocd.exe"
+                        || !windows_runtime_is_complete()
+                })
+                || linux.is_some_and(|tool| {
+                    tool.version != "0.12.0" || tool.path.as_str() != "bin/openocd"
                 })
                 || self
                     .contributes

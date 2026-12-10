@@ -112,7 +112,7 @@ jobs:
       - name: 验证固定签名 dfu-util 的 Linux USB 路径
         if: inputs.suite == 'linux-usb-dfu'
         run: bash scripts/ci-linux-usb-dfu.sh
-      - name: 验证 Linux OpenOCD 双构建与启动
+      - name: 复现 Linux OpenOCD 构建并验证签名 ST-Link 流程
         if: inputs.suite == 'linux-openocd'
         run: bash scripts/ci-linux-openocd.sh
       - name: 准备百万条回放的无头浏览器
@@ -259,6 +259,11 @@ jobs:
             expected=2
             if [[ "$RUNNER_OS" == "Windows" ]]; then expected=6; fi
             grep -F "test result: ok. $expected passed; 0 failed" artifacts/runtime-preflight/dfu-regression.log
+          fi
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            cargo test --locked -p serial-workbench-host --lib transmission::openocd -- --test-threads=1 \
+              | tee artifacts/runtime-preflight/openocd-regression.log
+            grep -F 'test result: ok. 10 passed; 0 failed' artifacts/runtime-preflight/openocd-regression.log
           fi
           cargo test --locked -p serial-workbench-host --lib dispatch::tests::actor_fifo_rotates_without_interleaving_requests -- --exact \
             | tee artifacts/runtime-preflight/session-tx.log
@@ -512,6 +517,7 @@ jobs:
             artifacts/runtime-preflight/session-tx.log
             artifacts/runtime-preflight/tool-handoff-*.log
             artifacts/runtime-preflight/dfu-regression.log
+            artifacts/runtime-preflight/openocd-regression.log
             artifacts/runtime-preflight/usb-dfu/*.log
             artifacts/runtime-preflight/usb-dfu/*.json
             artifacts/runtime-preflight/usb-dfu/*.txt

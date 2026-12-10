@@ -1821,7 +1821,6 @@ export const en = {
     "Readback matched. Check the probe before continuing.",
   "workbench.firmware.openOcdReadbackFailed":
     "Write completed. Readback verification failed or was interrupted.",
-  "workbench.firmware.openOcdDigest": "Readback SHA-256",
   "workbench.firmware.dfuEmptyProfiles":
     "Install and enable a trusted USB DFU recipe first.",
   "workbench.firmware.dfuAddress": "Start address",

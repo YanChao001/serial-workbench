@@ -380,10 +380,9 @@ for (const narrow of [false, true]) {
         await expect(
           panel.getByText("Probe revalidated. Start the chip manually."),
         ).toBeVisible();
-      if (!narrow)
-        await expect(
-          panel.getByText("a".repeat(64), { exact: true }),
-        ).toBeVisible();
+      await expect(
+        panel.getByText("a".repeat(64), { exact: true }),
+      ).toHaveCount(0);
       await page.screenshot({ path: info.outputPath("openocd-receipt.png") });
     },
   );

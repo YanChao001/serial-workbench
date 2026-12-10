@@ -6,7 +6,7 @@ pub(crate) mod file_transfer;
 #[cfg(test)]
 mod fix_round1_tests;
 mod leases;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod openocd;
 mod scheduler;
 #[cfg(any(windows, target_os = "linux"))]
@@ -23,6 +23,8 @@ mod tool_handoff_test_package;
 pub(crate) mod usb_dfu;
 #[cfg(any(windows, target_os = "linux"))]
 mod usb_identity;
+#[cfg(any(windows, target_os = "linux"))]
+mod usb_tool;
 #[cfg(any(windows, target_os = "linux"))]
 mod usb_tool_lease;
 use crate::{

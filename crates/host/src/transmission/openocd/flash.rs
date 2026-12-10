@@ -1,7 +1,8 @@
 use super::{
-    StagedOpenOcd, check_running, error, inventory,
+    Invocation, StagedOpenOcd, check_running, error, inventory,
     target::{
-        FLASH_START, flash_sectors, require_current, require_signed_adapter, setup_args, valid_uid,
+        FLASH_START, flash_sectors, require_current, require_signed_adapter, reserve_adapter,
+        setup_for_adapter, valid_uid,
     },
     verify_version,
 };
@@ -9,8 +10,8 @@ use crate::{
     files::FixedFile,
     node_packages::VerifiedExternalTool,
     transmission::{
-        serial_tool_recipe::{lock, readback_digest, stage_firmware},
-        usb_tool_lease::DeviceLease,
+        serial_tool_recipe::readback_digest,
+        usb_tool::{StagedFirmware, firmware},
     },
 };
 use serial_workbench_core::{
@@ -87,6 +88,7 @@ fn flash_with_inventory(
         let selection = &input.params.selection;
         let selected = &selection.target.adapter;
         require_signed_adapter(input.probe, selected)?;
+        let setup = setup_for_adapter(selected, flash_size_kib)?;
         let (first, last) = confirmed_sectors(flash_size_kib, selection)?;
         let check = || {
             check_running(input.deadline, input.cancel)?;
@@ -94,12 +96,13 @@ fn flash_with_inventory(
         };
         require_current(selected, read_inventory(&check)?)?;
         let stage = StagedOpenOcd::new(input.tool, input.profile, check)?;
-        let firmware = stage.directory.path().join("firmware.bin");
         let length = selection.confirmed_byte_length;
-        let firmware_sha256 = stage_firmware(input.source, &firmware, length, check)?;
-        let pinned_firmware = lock(&firmware)?;
-        let mut lease =
-            DeviceLease::acquire("OpenOcd", &selected.serial_number.to_ascii_uppercase())?;
+        let StagedFirmware {
+            file: pinned_firmware,
+            argument: image,
+            digest: firmware_sha256,
+        } = firmware(stage.directory.path(), input.source, length, check)?;
+        let mut lease = reserve_adapter(selected)?;
         require_current(selected, read_inventory(&check)?)?;
         check()?;
         dispatch()?;
@@ -117,35 +120,38 @@ fn flash_with_inventory(
             device_revalidated: false,
             ownership_unconfirmed: false,
         });
-        let setup = setup_args(&selected.serial_number, flash_size_kib);
         let guard = guarded_connection(selection, first, last);
         let offset = selection.address - FLASH_START;
         let write = format!(
             "flash bank swb.flash stm32f2x 0x08000000 0 0 0 swb.cpu\n\
              {guard}\nflash erase_sector swb.flash {first} {last}\n\
-             flash write_bank swb.flash firmware.bin {offset}\necho {WRITE_COMPLETE}\nshutdown"
+             flash write_bank swb.flash {image} {offset}\necho {WRITE_COMPLETE}\nshutdown"
         );
         let readback = format!(
             "{guard}\ndump_image readback.bin 0x{:08x} {length}\necho {READBACK_COMPLETE}\nshutdown",
             selection.address,
         );
-        let mut run = |script: &str, started: &mut bool| {
-            lease.observe(|_| {
+        let mut run = |script: &str, firmware, started: &mut bool| {
+            lease.observe(|lease| {
                 stage.run_with_status(
-                    &[
-                        OsStr::new("-c"),
-                        OsStr::new(&setup),
-                        OsStr::new("-c"),
-                        OsStr::new(script),
-                    ],
-                    input.deadline,
-                    input.cancel,
+                    Invocation {
+                        args: &[
+                            OsStr::new("-c"),
+                            OsStr::new(&setup),
+                            OsStr::new("-c"),
+                            OsStr::new(script),
+                        ],
+                        firmware,
+                        lease: Some(lease),
+                        deadline: input.deadline,
+                        cancel: input.cancel,
+                    },
                     || *started = true,
                 )
             })
         };
         let outcome = (|| {
-            let (exit, output) = run(&write, &mut fact.write_started)?;
+            let (exit, output) = run(&write, Some(&pinned_firmware), &mut fact.write_started)?;
             fact.write_exit_code = Some(exit);
             require_completion(exit, &output, WRITE_COMPLETE)?;
             fact.write_completed = true;
@@ -153,7 +159,7 @@ fn flash_with_inventory(
 
             require_current(selected, read_inventory(&check)?)?;
             check()?;
-            let (exit, output) = run(&readback, &mut false)?;
+            let (exit, output) = run(&readback, None, &mut false)?;
             fact.readback_exit_code = Some(exit);
             require_completion(exit, &output, READBACK_COMPLETE)?;
             let digest = readback_digest(
@@ -273,7 +279,7 @@ fn unverified() -> HostError {
     )
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub(super) use tests::exercise_guard;

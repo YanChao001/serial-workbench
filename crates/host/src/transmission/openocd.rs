@@ -1,22 +1,29 @@
-//! 已签名 OpenOCD 工具与 Windows USB 探针发现。
+//! 已签名 OpenOCD 工具与 USB 探针发现。
 mod flash;
+#[cfg(target_os = "linux")]
+mod inventory_linux;
 mod target;
-use super::serial_tool_recipe::{stage_verified_file, staging, tool_environment};
-use super::usb_identity::valid_serial;
-use crate::node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool};
+use super::{
+    usb_identity::valid_serial,
+    usb_tool::{self, Invocation},
+};
+use crate::{node_packages::VerifiedExternalTool, tool_process::ToolOutput};
 pub(crate) use flash::{FlashInput, flash};
+#[cfg(target_os = "linux")]
+use inventory_linux::inventory;
 use serial_workbench_core::{
     HostError, HostResult, NodeOpenOcdProbe, OPENOCD_012_RUNTIME_PATHS, OpenOcdAdapter,
 };
+#[cfg(windows)]
+use std::collections::HashSet;
 use std::{
-    collections::HashSet,
     ffi::OsStr,
-    fs::File,
-    path::{Path, PathBuf},
+    path::Path,
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
 };
 pub(crate) use target::inspect_target;
+#[cfg(windows)]
 use windows_sys::Win32::{
     Devices::{DeviceAndDriverInstallation::*, Properties::*},
     System::Registry::REG_DWORD,
@@ -24,6 +31,7 @@ use windows_sys::Win32::{
 
 const MAX_OUTPUT: usize = 8192;
 const MAX_ADAPTERS: usize = 128;
+#[cfg(windows)]
 const MAX_PNP_LIST: u32 = 65_536;
 
 pub(crate) fn discover(
@@ -38,11 +46,18 @@ pub(crate) fn discover(
     let stage = StagedOpenOcd::new(tool, profile, check)?;
     check()?;
     authorize()?;
-    stage.run(&[OsStr::new("--version")], deadline, cancel)?;
+    stage.run(Invocation {
+        args: &[OsStr::new("--version")],
+        firmware: None,
+        lease: None,
+        deadline,
+        cancel,
+    })?;
     authorize()?;
     inventory(probe, check)
 }
 
+#[cfg(windows)]
 fn inventory(
     probe: &NodeOpenOcdProbe,
     check: impl Fn() -> HostResult<()>,
@@ -84,9 +99,7 @@ pub(crate) fn check_running(deadline: Instant, cancel: &AtomicBool) -> HostResul
 }
 
 struct StagedOpenOcd {
-    executable: PathBuf,
-    _resources: Vec<File>,
-    environment: Vec<u16>,
+    tool: usb_tool::Tool,
     directory: tempfile::TempDir,
 }
 
@@ -102,46 +115,19 @@ impl StagedOpenOcd {
                 "OpenOCD 0.12.0 is required",
             ));
         }
-        let directory = tempfile::Builder::new()
-            .prefix("openocd-probe-")
-            .tempdir_in(profile)
-            .map_err(staging)?;
-        let executable = directory.path().join("openocd.exe");
-        let mut resources = Vec::with_capacity(1 + OPENOCD_012_RUNTIME_PATHS.len());
-        resources.push(stage_verified_file(
-            tool.path(),
-            tool.size().get(),
-            tool.sha256(),
-            &executable,
-            &check,
-        )?);
-        for path in OPENOCD_012_RUNTIME_PATHS {
-            let (source, proof) = tool.runtime_resource(path)?;
-            let name = path.strip_prefix("bin/").expect("fixed DLL path");
-            resources.push(stage_verified_file(
-                &source,
-                proof.size.get(),
-                &proof.sha256,
-                &directory.path().join(name),
-                &check,
-            )?);
-        }
-        let environment = tool_environment(directory.path(), None)?;
-        Ok(Self {
-            directory,
-            executable,
-            _resources: resources,
-            environment,
-        })
+        let directory = usb_tool::work_directory(profile, "openocd-probe-")?;
+        let tool = usb_tool::Tool::stage(
+            tool,
+            directory.path(),
+            "openocd",
+            &OPENOCD_012_RUNTIME_PATHS,
+            check,
+        )?;
+        Ok(Self { directory, tool })
     }
 
-    fn run(
-        &self,
-        arguments: &[&OsStr],
-        deadline: Instant,
-        cancel: &AtomicBool,
-    ) -> HostResult<Vec<u8>> {
-        let (exit, output) = self.run_with_status(arguments, deadline, cancel, || {})?;
+    fn run(&self, invocation: Invocation<'_>) -> HostResult<Vec<u8>> {
+        let (exit, output) = self.run_with_status(invocation, || {})?;
         if exit != 0 {
             return Err(error(
                 "TOOL_FAILED",
@@ -154,30 +140,24 @@ impl StagedOpenOcd {
 
     fn run_with_status(
         &self,
-        arguments: &[&OsStr],
-        deadline: Instant,
-        cancel: &AtomicBool,
+        invocation: Invocation<'_>,
         mut on_start: impl FnMut(),
     ) -> HostResult<(u32, Vec<u8>)> {
         let mut output = Vec::new();
         let mut overflow = false;
-        let result = run_observed_tool(
-            &self.executable,
-            arguments,
-            Some(ObservedOutput {
-                environment: &self.environment,
-                observe: &mut |event| match event {
-                    ToolOutput::Started => on_start(),
-                    ToolOutput::Bytes(bytes) if bytes.len() > MAX_OUTPUT - output.len() => {
-                        overflow = true;
-                        cancel.store(true, Ordering::Release);
-                    }
-                    ToolOutput::Bytes(bytes) if !overflow => output.extend_from_slice(bytes),
-                    ToolOutput::Bytes(_) => {}
-                },
-            }),
-            deadline,
-            cancel,
+        let cancel = invocation.cancel;
+        let result = self.tool.run(
+            self.directory.path(),
+            invocation,
+            &mut |event| match event {
+                ToolOutput::Started => on_start(),
+                ToolOutput::Bytes(bytes) if bytes.len() > MAX_OUTPUT - output.len() => {
+                    overflow = true;
+                    cancel.store(true, Ordering::Release);
+                }
+                ToolOutput::Bytes(bytes) if !overflow => output.extend_from_slice(bytes),
+                ToolOutput::Bytes(_) => {}
+            },
         );
         let exit = match result {
             Err(error) if error.code == "TOOL_EXIT_UNCONFIRMED" => return Err(error),
@@ -209,6 +189,7 @@ fn verify_version(output: &[u8], expected: &str) -> HostResult<()> {
     ))
 }
 
+#[cfg(windows)]
 fn present_usb_ids() -> HostResult<Vec<String>> {
     const USB: [u16; 4] = [85, 83, 66, 0];
     const OPTIONS: u32 = CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT;
@@ -236,6 +217,7 @@ fn present_usb_ids() -> HostResult<Vec<String>> {
     Err(inventory_error())
 }
 
+#[cfg(windows)]
 fn adapter_properties(instance_id: &str) -> Option<Vec<String>> {
     let instance: Vec<u16> = instance_id.encode_utf16().chain([0]).collect();
     let mut node = 0;
@@ -292,6 +274,7 @@ fn adapter_properties(instance_id: &str) -> Option<Vec<String>> {
     decode_list(buffer.get(..bytes as usize / 2)?)
 }
 
+#[cfg(windows)]
 fn decode_list(buffer: &[u16]) -> Option<Vec<String>> {
     if buffer.last() != Some(&0) {
         return None;
@@ -311,6 +294,7 @@ fn decode_list(buffer: &[u16]) -> Option<Vec<String>> {
     Some(items)
 }
 
+#[cfg(windows)]
 fn collect(
     probe: &NodeOpenOcdProbe,
     ids: Vec<String>,
@@ -385,6 +369,7 @@ fn collect(
     Ok((adapters, inaccessible))
 }
 
+#[cfg(windows)]
 fn inventory_error() -> HostError {
     error(
         "DEVICE_DISCOVERY_FAILED",
@@ -396,5 +381,5 @@ fn error(code: &'static str, message: &'static str) -> HostError {
     HostError::new(code, message)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests;
