@@ -2731,7 +2731,9 @@ Linux x64 参考包使用 Debian `dfu-util` 0.11-1 的 ELF，运行时由系统�
 
 在[定向运行时预检](./testing.md#持续集成)选择 Linux x64 和 `linux-usb-dfu`。脚本通过 Dummy HCD 与 Raw Gadget 在独立 runner 上挂接 STM32 DfuSe 仿真设备，由已签名的 `dfu-util` 通过系统 USB 栈通讯。Host 和仿真设备以普通用户运行。验收通过真实 Host IPC 确认 USB 路径与设置、拒绝过期的目标选择、写入跨两个擦除扇区的 16,387 字节、发起独立读回，并以仿真对端的 Flash 核对尾部与相邻区域。损坏读回必须报错。取消路径还验证并发预约拒绝、写入停止及同设备可重试。该流程适用软件验收，实物板卡和正式分发另行取证。 [Linux 脚本](../scripts/ci-linux-usb-dfu.sh) · [独立 DFU 对端](../crates/host/tests/support/dummy_usb_dfu.c) · [Host IPC 用例](../crates/host/tests/support/usb_dfu_peer.rs)
 
-CLI 退出后可以继续查询。若受理回包丢失，用原上下文和 UUID 执行 `dfu status --request-id … --request-context-json …` 找回已接纳的操作。实机用独立测试板、备份数据及现有 USB 驱动，分别验证跨两种扇区大小的写入、摘要一致、缺席或换机、写入期间取消及再次枚举。保留操作终态、擦除范围、实际摘要与设备选择器。工作台交互、真实板卡、其他适用平台和市场发行另行登记。
+候选 `9dec7e3fe43fb1bfbed2c6196fcf1ef90b3514b5` 在 Ubuntu x64 原生工作台用 GTK 选择签名包与 16,387 字节固件，两次均回焦。确认窗显示 `[0x08000000, 0x08008000)`，Esc 后没有派发烧录。提交后 Host 记录独立操作成功，界面显示写入已验证及 USB 已交还。复核归档的 1 MiB Flash、签名包和原始 USB 轨迹，确认两个 16 KiB 扇区擦除、17 帧写入与后续 17 帧独立读回，以及擦除尾部和范围外字节。确认与结果截图随同一候选保留。Linux OpenOCD 和 Windows 的 USB DFU、OpenOCD 桌面流程也通过同候选复验。 [DFU 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48623420838/artifacts/16442992786) · [Linux OpenOCD 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48623413419/artifacts/16444636790) · [Windows 烧录回归](https://github.com/YanChao001/serial-workbench/actions/runs/48623423277/artifacts/16444752144) · [交付 PR #352](https://github.com/YanChao001/serial-workbench/pull/352)
+
+CLI 退出后可以继续查询。若受理回包丢失，用原上下文和 UUID 执行 `dfu status --request-id … --request-context-json …` 找回已接纳的操作。实机用独立测试板、备份数据及现有 USB 驱动，分别验证跨两种扇区大小的写入、摘要一致、缺席或换机、写入期间取消及再次枚举。保留操作终态、擦除范围、实际摘要与设备选择器。真实板卡、其他适用平台和市场发行另行登记。
 
 ### Windows 工作台 USB DFU（AUTO-18／XFER-07）
 

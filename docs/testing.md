@@ -151,6 +151,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 | `windows-firmware`                   | Windows 双签名包烧录生命周期、USB DFU 和 OpenOCD 原生工作台。 [烧录专项](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)                     |
 | `linux-firmware`                     | Ubuntu x64 的原生工作台、真实 GTK 文件选择和双签名包烧录。 [Linux 烧录专项](./acceptance.md#linux-原生工作台烧录auto-18xfer-07)                      |
 | `linux-openocd`                      | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，烧录后从独立 ST-Link 对端核对 Flash。                                                                |
+| `linux-usb-dfu`                      | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，通过独立 USB DFU 对端核对跨两个扇区的写入和读回。                                                    |
 | `macos-input`                        | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                              |
 | `wayland-global-send`                | 同一工作台构建下的 KDE Wayland v1/v2 全局热键专项。                                                                                                  |
 
@@ -158,7 +159,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 系统凭据重绑定向复验设置 `runtime_preflight=true`、`runtime_preflight_suite=credential-sequence`，由 `runtime_preflight_target` 选择平台，核对 `credential-sequence-preflight-<target>-attempt-<n>`。Linux 使用私有 D-Bus，macOS 使用一次性 Keychain。 [系统密钥槽](./acceptance.md#系统密钥槽的录制和重绑)
 
-Linux USB DFU 定向复验设置 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-usb-dfu`。核对产物 `runtime-preflight-x86_64-unknown-linux-gnu` 中的提交、内核、签名包、Host 回执和 USB 对端记录。 [Linux USB DFU](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07)
+Linux USB DFU 的 Host 复验设置 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-usb-dfu`。工作台复验使用 `native_preflight=true` 和 `native_preflight_target=linux-usb-dfu`。核对原生选文件后的焦点、擦除范围、USB 对端的独立读回和操作终态。 [Linux USB DFU](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07)
 
 Linux OpenOCD 的 Host 复验使用同一平台的 `runtime_preflight_suite=linux-openocd`。核对双目录构建、同一候选签名包和独立 ST-Link 对端的擦除、写入、读回与取消记录。工作台复验使用 `native_preflight=true` 和 `native_preflight_target=linux-openocd`，在隔离 X11 桌面记录 GTK 选文件、确认范围、实际写入、独立 Flash 读回和操作终态。 [Linux OpenOCD](./acceptance.md#linux-openocd-探测与写入读回auto-18xfer-07)
 

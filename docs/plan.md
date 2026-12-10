@@ -26,9 +26,11 @@ Linux x64 的官方 esptool 5.7.0 默认签名配方已通过输入格式拒绝�
 
 BOSSA 已接入 Linux x64 的同源构建签名包。隔离 SAM-BA 对端复验 Arduino Due 的 512 KiB 整片确认、末页补齐、独立读回、取消和串口交还。实物板卡与正式分发继续验收。 [BOSSA 专项验收](./acceptance.md#linux-bossa-签名参考包auto-18xfer-07) · [交付 PR #347](https://github.com/YanChao001/serial-workbench/pull/347)
 
-Linux x64 已接入 dfu-util 0.11 签名参考包。隔离 USB 总线验证了设备身份、双扇区的写入和读回、读回不符、跨 Host 预约、取消和同设备重试。下一项接续 Linux USB DFU 原生工作台，核对 GTK 选文件、写入和独立读回。实物板卡和正式分发仍待验。 [Linux USB DFU 专项验收](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07) · [交付 PR #348](https://github.com/YanChao001/serial-workbench/pull/348)
+Linux x64 已接入 dfu-util 0.11 签名参考包。隔离 USB 总线验证了设备身份、双扇区的写入和读回、读回不符、跨 Host 预约、取消和同设备重试。原生工作台已完成 GTK 选文件、双扇区写入与独立读回。实物板卡和正式分发仍待验。 [Linux USB DFU 专项验收](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07) · [签名包 PR #348](https://github.com/YanChao001/serial-workbench/pull/348) · [原生验收 PR #352](https://github.com/YanChao001/serial-workbench/pull/352)
 
 Linux x64 的 OpenOCD 0.12.0 签名参考包已合入主线 `f6210c42`。隔离 USB 总线验证了探针识别、目标身份、写入和独立读回、读回损坏、跨 Host 预约与同探针重试。Linux 原生工作台已验证真实 GTK 选文件、烧录确认和独立读回。Windows 同一候选通过原生烧录与取消复验。实物板卡和正式分发仍待验。 [Linux OpenOCD 专项验收](./acceptance.md#linux-openocd-探测与写入读回auto-18xfer-07) · [签名包 PR #349](https://github.com/YanChao001/serial-workbench/pull/349) · [原生验收 PR #351](https://github.com/YanChao001/serial-workbench/pull/351)
+
+下一项验证 macOS 双架构的受控烧录进程前置条件。分别确认工具的子进程限制，以及取消、超时和 Host 退出时的进程回收。 [进程所有权边界](./architecture.md#生命周期与资源责任)
 
 ### 当前的软件接续
 
