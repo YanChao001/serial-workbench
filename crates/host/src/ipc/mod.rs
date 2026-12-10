@@ -7,6 +7,7 @@ mod lan_route;
 mod loopback;
 mod protocol;
 mod server;
+pub(crate) use protocol::host_mismatch;
 pub use serial_workbench_core::{BrowserEntry, HttpControlEntry};
 use serial_workbench_core::{HostError, HostResult};
 pub(crate) use server::ControlReplyGuard;

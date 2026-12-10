@@ -387,7 +387,8 @@ impl HostServer {
             } else if existing_database {
                 return Err(unauthenticated());
             }
-            let store = Store::open(guard.profile())?;
+            let store =
+                Store::open_for_instance(&guard, saved_pin.as_ref().map(|pin| &pin.host_id))?;
             let identity = store.begin_instance()?;
             let pin: IdentityPin = match saved_pin {
                 Some(pin) => pin,

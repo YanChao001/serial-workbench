@@ -63,12 +63,13 @@ on:
           - x86_64-apple-darwin
         required: true
       runtime_preflight_suite:
-        description: 定向范围（远程串口、LAN、UDP 和百万条回放可选全部目标）
+        description: 定向范围（SQLite 启动、远程串口、LAN、UDP 和百万条回放可选全部目标）
         type: choice
         default: all
         options:
           - all
           - host-ipc
+          - sqlite-startup
           - linux-tty0tty
           - linux-usb-dfu
           - linux-openocd

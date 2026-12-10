@@ -3,6 +3,9 @@ mod child_operations;
 mod command_library;
 mod db;
 mod documents;
+mod hot_rollback;
+#[cfg(test)]
+mod hot_rollback_tests;
 mod marketplace;
 mod operations;
 pub(crate) use operations::OperationSource;
@@ -16,7 +19,7 @@ mod serial_tool_guards;
 use crate::auth::{AuthenticatedActor, HostIdentity, RequestContext};
 use crate::clock::SystemClock;
 pub(crate) use command_library::{StagedCommandArchive, WorkspaceConfigurationCommit};
-use db::Database;
+use db::{Database, ProfileAccess};
 pub use documents::StoredDocument;
 pub use operations::{Acceptance, Settlement, canonical_digest};
 pub(crate) use plugin_operations::{
@@ -90,6 +93,25 @@ impl Store {
     }
 
     pub fn open_with_clock(profile: &Path, clock: Arc<dyn Clock>) -> HostResult<Self> {
+        Self::open_database(profile, clock, ProfileAccess::Standalone)
+    }
+
+    pub(crate) fn open_for_instance(
+        instance: &crate::ipc::InstanceGuard,
+        pinned_host: Option<&Id>,
+    ) -> HostResult<Self> {
+        Self::open_database(
+            instance.profile(),
+            Arc::new(SystemClock::new()?),
+            ProfileAccess::Instance(pinned_host.cloned()),
+        )
+    }
+
+    fn open_database(
+        profile: &Path,
+        clock: Arc<dyn Clock>,
+        access: ProfileAccess,
+    ) -> HostResult<Self> {
         let profile = std::path::absolute(profile).map_err(|_| unavailable())?;
         let path = profile.join("host-v0/state.sqlite3");
         let (sender, receiver) = mpsc::sync_channel(WRITER_QUEUE_CAPACITY);
@@ -97,7 +119,7 @@ impl Store {
         let join = thread::Builder::new()
             .name("host-storage".into())
             .spawn(move || {
-                let mut database = match Database::open(&path, clock) {
+                let mut database = match Database::open(&path, clock, access) {
                     Ok(database) => {
                         let _ = ready_sender.send(Ok(()));
                         database

@@ -1188,6 +1188,76 @@ test("macOS tool ownership preflight skips unrelated setup and keeps its evidenc
   assert.match(upload, /uses: actions\/upload-artifact@[a-f0-9]{40}/);
 });
 
+test("SQLite startup preflight runs only the required Rust setup and retains both recovery logs", () => {
+  const suiteInput = ci
+    .split("      runtime_preflight_suite:\n")[1]
+    ?.split("\n      native_preflight_target:")[0];
+  assert.ok(suiteInput);
+  assert.match(suiteInput, /^ {10}- sqlite-startup$/m);
+
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  const steps = runtime.split("\n  runtime:\n")[1].split(/^ {6}- /m);
+  for (const setup of [
+    "uses: pnpm/action-setup@",
+    "uses: actions/setup-node@",
+    "run: pnpm install --frozen-lockfile",
+    "brew install gnupg",
+    "run: node scripts/ci-prepare-node-runtime.mjs",
+  ]) {
+    const step = steps.find((item) => item.includes(setup));
+    assert.ok(step, setup);
+    assert.match(step, /if: [^\n]*inputs\.suite != 'sqlite-startup'/, setup);
+  }
+  for (const setup of [
+    "run: rustup toolchain install",
+    "uses: Swatinem/rust-cache@",
+  ]) {
+    const step = steps.find((item) => item.includes(setup));
+    assert.ok(step, setup);
+    assert.doesNotMatch(step, /if: [^\n]*sqlite-startup/, setup);
+  }
+  const recovery = steps.find((step) =>
+    step.includes("if: inputs.suite == 'sqlite-startup'"),
+  );
+  assert.ok(recovery);
+  assert.match(recovery, /set -euo pipefail/);
+  assert.match(
+    recovery,
+    /"\$\(git rev-parse HEAD\)" "\$RUNTIME_TARGET" > "\$output\/source\.txt"/,
+  );
+  assert.match(
+    recovery,
+    /cargo test --locked -p serial-workbench-host --lib storage::hot_rollback_tests -- --test-threads=1 --nocapture [\\]\n\s+2>&1 \| tee "\$output\/hot-rollback\.log"/,
+  );
+  assert.match(
+    recovery,
+    /cargo test --locked -p serial-workbench-host --lib storage::operation_recovery_tests -- --test-threads=1 [\\]\n\s+2>&1 \| tee "\$output\/operation-recovery\.log"/,
+  );
+  assert.match(
+    recovery,
+    /check_cases "\$output\/hot-rollback\.log" hot_rollback_tests 4/,
+  );
+  assert.match(
+    recovery,
+    /startup_preserves_future_database_and_journal_even_with_supported_header/,
+  );
+  assert.match(
+    recovery,
+    /check_cases "\$output\/operation-recovery\.log" operation_recovery_tests 17/,
+  );
+  assert.match(
+    recovery,
+    /process_kill_before_and_after_dispatch_recovers_without_resending/,
+  );
+
+  const upload = steps.find((step) =>
+    step.includes("artifacts/runtime-preflight/sqlite-startup/**"),
+  );
+  assert.ok(upload);
+  assert.match(upload, /if: always\(\)/);
+  assert.match(upload, /name: runtime-preflight-\$\{\{ matrix\.target \}\}/);
+});
+
 test("runtime preflight executes a fixed four-target plan and rejects conflicting or unknown input", (t) => {
   const runtime = read(".github/workflows/runtime-preflight.yml");
   const script = runtime
@@ -1235,6 +1305,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "lan-addresses",
     "udp-interfaces",
     "replay-million",
+    "sqlite-startup",
   ]) {
     const focused = run("all", "false", suite);
     assert.equal(focused.result.status, 0, focused.result.stderr);
@@ -1245,6 +1316,11 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
   }
   for (const [target, suite, platform] of [
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
+    ...matrix.include.map(({ target, platform }) => [
+      target,
+      "sqlite-startup",
+      platform,
+    ]),
     ["x86_64-unknown-linux-gnu", "linux-tty0tty", "ubuntu-22.04"],
     ["x86_64-pc-windows-msvc", "windows-com0com", "windows-2022"],
     ["x86_64-unknown-linux-gnu", "linux-ser2net", "ubuntu-22.04"],
@@ -1273,6 +1349,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
   }
   for (const [target, conflict, suite, message] of [
     ["all", "true", "all", /mutually exclusive/],
+    ["all", "true", "sqlite-startup", /mutually exclusive/],
     ["unknown", "false", "all", /Unsupported runtime preflight target/],
     ["all", "false", "unknown", /Unsupported runtime preflight suite/],
     ["all", "false", "host-ipc", /needs one target/],

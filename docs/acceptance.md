@@ -2807,6 +2807,12 @@ Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固�
 
 候选 `089e74577c0e2c6a25ed117afd4d09203e22d103` 通过 Linux 与 Windows 原生工作台复验。Linux 在隔离 X11 桌面用 GTK 选择签名包和 257 字节固件，分别核对回焦。确认窗初始焦点为取消，Esc 关闭时 Host 没有新增烧录操作。提交后工作台显示写入已验证，Host 发布唯一成功终态。下载的 1 MiB Flash 工件与签名收据独立核对通过，USB 轨迹覆盖 16 KiB 擦除与 257 字节写入，两次独立读请求共取回 257 字节，擦除范围外字节保持初值。Windows 同候选通过 65,537 字节写入、独立读回和中途取消，并核对独立的写入和读回进程及工作台回焦。两平台在确认窗稳定后保留截图。 [Linux 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48617463694/artifacts/16439504200) · [Windows 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48617455164/artifacts/16439152717) · [交付 PR #351](https://github.com/YanChao001/serial-workbench/pull/351)
 
+### Host 数据库提交中断恢复（SESS-06）
+
+在隔离 profile 中启动独立 SQLite 写入进程。用小页缓存将未提交修改写入主库，强制结束并回收进程，从只读连接得到 `SQLITE_READONLY_ROLLBACK` 后，再启动实际 Host。验证已提交的 v1、v2 文档、Host 身份和原数据恢复，v2 串口预约仍保留，原回滚日志由 SQLite 清理。用同组操作恢复测试核对未知回执和旧请求去重。 [实际子进程用例](../crates/host/src/storage/hot_rollback_tests.rs) · [复验入口](./testing.md#持续集成)
+
+未来格式用例保留真实热日志，另外将主库头改成已支持版本，模拟中断发生在版本页已写出时。Host 以回滚后的已提交版本为准。未来数据库、Host 身份不匹配、外部超级日志引用、零页主库旁的日志和 WAL 边车分别验证拒绝及原件逐字节保留。 [SQLite 回滚错误](https://www.sqlite.org/rescode.html#readonly_rollback)
+
 ### Linux 烧录失联后的串口隔离（AUTO-18／XFER-07）
 
 以 Linux x64 的 `linux-tty0tty` 定向预检运行同一 profile 的真实 Host IPC 场景。签名探针通过私有 Unix socket 报告身份，随后停在第一次打开目标串口之前。验收进程确认旧 Host 已停止，强制结束实际监护及 Host，核对探针仍在运行。新 Host 的实例代次递增，重新枚举得到新的目录标识。查询旧操作得到 `Unknown`，旧请求被拒绝且签名工具未再次启动。提交目标的普通连接，预期 `TOOL_EXIT_UNCONFIRMED` 且独立对端无新增字节。随后连接不同可靠身份的 `/dev/tnt2`，通过 `/dev/tnt3` 核对实际收发。 [崩溃用例](../crates/host/tests/tool_handoff.rs) · [预检脚本](../scripts/ci-tty0tty.sh)

@@ -3,11 +3,20 @@ use std::{fs, path::Path, sync::Arc};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use serial_workbench_core::{Clock, HostError, HostResult, Id, U64};
 
-use super::unavailable;
+use super::{
+    hot_rollback::{RollbackSnapshot, check_profile_files},
+    unavailable,
+};
 use crate::auth::{AuthenticatedActor, ContextSigner, HostIdentity, RequestContext};
+use crate::ipc::host_mismatch;
 
 pub(super) const SCHEMA_VERSION: i64 = 1;
 pub(super) const GUARDED_SCHEMA_VERSION: i64 = 2;
+
+pub(super) enum ProfileAccess {
+    Standalone,
+    Instance(Option<Id>),
+}
 
 pub(super) struct Database {
     pub connection: Connection,
@@ -37,19 +46,12 @@ impl RetentionClock {
 }
 
 impl Database {
-    pub fn open(path: &Path, clock: Arc<dyn Clock>) -> HostResult<Self> {
-        // 未来版本首先以只读连接检查，不能先切换 journal 或提交任何 pragma。
-        if path.exists() {
-            let mut probe = Connection::open_with_flags(
-                path,
-                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-            )
-            .map_err(|_| unavailable())?;
-            checked_schema_version(&mut probe)?;
-        }
-        fs::create_dir_all(path.parent().ok_or_else(unavailable)?).map_err(|_| unavailable())?;
-        let mut connection = Connection::open(path).map_err(|_| unavailable())?;
-        let version = checked_schema_version(&mut connection)?;
+    pub(super) fn open(
+        path: &Path,
+        clock: Arc<dyn Clock>,
+        access: ProfileAccess,
+    ) -> HostResult<Self> {
+        let (mut connection, version) = open_checked_database(path, access)?;
         connection
             .execute_batch(
                 "PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;",
@@ -207,16 +209,120 @@ impl Database {
     }
 }
 
-fn checked_schema_version(connection: &mut Connection) -> HostResult<i64> {
+fn open_checked_database(path: &Path, access: ProfileAccess) -> HostResult<(Connection, i64)> {
+    let parent = path.parent().ok_or_else(unavailable)?;
+    let mut flags = OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let (path, pinned_host) = match &access {
+        ProfileAccess::Standalone => {
+            fs::create_dir_all(parent).map_err(|_| unavailable())?;
+            (path.to_path_buf(), None)
+        }
+        ProfileAccess::Instance(pinned_host) => {
+            check_profile_files(path)?;
+            flags |= OpenFlags::SQLITE_OPEN_NOFOLLOW;
+            // Resolve the selected profile (including macOS system path aliases)
+            // without resolving the checked database filename itself.
+            let parent = parent.canonicalize().map_err(|_| unavailable())?;
+            (
+                parent.join(path.file_name().ok_or_else(unavailable)?),
+                pinned_host.as_ref(),
+            )
+        }
+    };
+    let writable = flags | OpenFlags::SQLITE_OPEN_READ_WRITE;
+    let existing = path.try_exists().map_err(|_| unavailable())?;
+    let checked = if existing {
+        // 先只读检查已提交格式和身份。热日志需要 SQLite 在隔离副本中先执行回滚。
+        let mut probe =
+            Connection::open_with_flags(&path, flags | OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(|_| unavailable())?;
+        let state = checked_schema_version(&mut probe, pinned_host)?;
+        drop(probe);
+        let version = match state {
+            SchemaProbe::Verified(version) => version,
+            SchemaProbe::NeedsRollback => {
+                let pinned_host = pinned_host.ok_or_else(unavailable)?;
+                let snapshot = RollbackSnapshot::capture(&path)?;
+                let mut copy = Connection::open_with_flags(snapshot.path(), writable)
+                    .map_err(|_| unavailable())?;
+                let version = checked_schema_version(&mut copy, Some(pinned_host))?.verified()?;
+                drop(copy);
+                check_profile_files(snapshot.path())?;
+                snapshot.verify_source(&path)?;
+                version
+            }
+        };
+        Some(version)
+    } else {
+        if pinned_host.is_some() {
+            return Err(host_mismatch());
+        }
+        None
+    };
+    let mut connection = Connection::open_with_flags(
+        &path,
+        if existing {
+            writable
+        } else {
+            writable | OpenFlags::SQLITE_OPEN_CREATE
+        },
+    )
+    .map_err(|_| unavailable())?;
+    let version = checked_schema_version(&mut connection, pinned_host)?.verified()?;
+    if checked.is_some_and(|previous| previous != version) {
+        return Err(unavailable());
+    }
+    Ok((connection, version))
+}
+
+enum SchemaProbe {
+    Verified(i64),
+    NeedsRollback,
+}
+
+impl SchemaProbe {
+    fn verified(self) -> HostResult<i64> {
+        match self {
+            Self::Verified(version) => Ok(version),
+            Self::NeedsRollback => Err(unavailable()),
+        }
+    }
+}
+
+fn checked_schema_version(
+    connection: &mut Connection,
+    pinned_host: Option<&Id>,
+) -> HostResult<SchemaProbe> {
     let snapshot = connection.transaction().map_err(|_| unavailable())?;
-    let version: i64 = snapshot
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .map_err(|_| unavailable())?;
+    let version: i64 = match snapshot.pragma_query_value(None, "user_version", |row| row.get(0)) {
+        Ok(version) => version,
+        Err(rusqlite::Error::SqliteFailure(error, _))
+            if error.extended_code == rusqlite::ffi::SQLITE_READONLY_ROLLBACK =>
+        {
+            return Ok(SchemaProbe::NeedsRollback);
+        }
+        Err(_) => return Err(unavailable()),
+    };
     match version {
         0 | SCHEMA_VERSION | GUARDED_SCHEMA_VERSION => {
             super::serial_tool_guards::require_consistent_version(&snapshot, version)?;
+            if let Some(expected) = pinned_host {
+                if version == 0 {
+                    return Err(host_mismatch());
+                }
+                let actual: String = snapshot
+                    .query_row(
+                        "SELECT host_id FROM host_identity WHERE singleton=1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| unavailable())?;
+                if actual != expected.as_str() {
+                    return Err(host_mismatch());
+                }
+            }
             snapshot.commit().map_err(|_| unavailable())?;
-            Ok(version)
+            Ok(SchemaProbe::Verified(version))
         }
         version if version > GUARDED_SCHEMA_VERSION => Err(HostError::new(
             "FUTURE_FORMAT",

@@ -551,6 +551,7 @@ mod tests {
         Database::open(
             &dir.path().join("state.sqlite3"),
             Arc::new(SystemClock::new().unwrap()),
+            crate::storage::db::ProfileAccess::Standalone,
         )
         .unwrap()
     }

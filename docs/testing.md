@@ -167,6 +167,8 @@ macOS 烧录进程前置检查在同一候选上分别派发两次。均设置 `
 
 Linux 串口烧录的失联隔离复验设置 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-tty0tty`。在 `tty0tty-native.log` 核对旧工具仍活、目标拒绝打开、旧操作没有重发和另一原生端点实际收发。 [Linux 烧录失联后的串口隔离](./acceptance.md#linux-烧录失联后的串口隔离auto-18xfer-07)
 
+Host 数据库提交中断复验设置 `runtime_preflight=true` 和 `runtime_preflight_suite=sqlite-startup`。`runtime_preflight_target` 可选 `all` 或单个目标。每个目标在 `runtime-preflight-<target>` 产物中保留实际候选、目标架构、`hot-rollback.log` 和 `operation-recovery.log`。用例通过子进程强杀产生真实回滚日志，并检查已提交数据和未来格式原件。 [Host 数据库提交中断验收](./acceptance.md#host-数据库提交中断恢复sess-06)
+
 Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/path/to/xdg-desktop-portal` 复验，收据在 `artifacts/e2e/wayland-v1`。CI 核验 1.20.4 官方源码包摘要，并先运行 `python3 -B e2e/wayland-desktop.test.py` 检查观察探针。门户交接、缺接口和重载按[热键专项](./acceptance.md#桌面全局发送热键)取证。
 
 完整检查中，Linux x64 签名插件后台单独执行 `verified_backend_`，与 Ubuntu Rust 的 workspace、隔离网络软件场景、600 秒负载和安装布局检查共同纳入门禁。Ubuntu 使用锁定归档缓存时重新核验其签名、长度和摘要。同源 Cargo 产物按 `compiler-artifact` 核对路径与特性后复用。 [工作流](../.github/workflows/ci.yml)
