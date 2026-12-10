@@ -1188,6 +1188,76 @@ test("macOS tool ownership preflight skips unrelated setup and keeps its evidenc
   assert.match(upload, /uses: actions\/upload-artifact@[a-f0-9]{40}/);
 });
 
+test("macOS signed serial preflight runs native Rust cases and keeps its evidence", () => {
+  const suiteInput = ci
+    .split("      runtime_preflight_suite:\n")[1]
+    ?.split("\n      native_preflight_target:")[0];
+  assert.ok(suiteInput);
+  assert.match(suiteInput, /^ {10}- macos-signed-serial$/m);
+
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  const steps = runtime.split("\n  runtime:\n")[1].split(/^ {6}- /m);
+  for (const setup of [
+    "uses: pnpm/action-setup@",
+    "uses: actions/setup-node@",
+    "run: pnpm install --frozen-lockfile",
+    "brew install gnupg",
+    "run: node scripts/ci-prepare-node-runtime.mjs",
+  ]) {
+    const step = steps.find((item) => item.includes(setup));
+    assert.ok(step, setup);
+    assert.match(
+      step,
+      /if: [^\n]*inputs\.suite != 'macos-signed-serial'/,
+      setup,
+    );
+  }
+  for (const setup of [
+    "run: rustup toolchain install",
+    "uses: Swatinem/rust-cache@",
+  ]) {
+    const step = steps.find((item) => item.includes(setup));
+    assert.ok(step, setup);
+    assert.doesNotMatch(step, /if: [^\n]*macos-signed-serial/, setup);
+  }
+
+  const probe = steps.find((step) =>
+    step.includes("if: inputs.suite == 'macos-signed-serial'"),
+  );
+  assert.ok(probe);
+  assert.match(probe, /set -euo pipefail/);
+  assert.match(probe, /source=\$\(git rev-parse HEAD\)/);
+  assert.match(probe, /sw_vers >> "\$output\/source\.txt"/);
+  assert.match(probe, /grep -Fx "host: \$RUNTIME_TARGET"/);
+  assert.match(
+    probe,
+    /cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff macos_ -- --ignored --test-threads=1 --nocapture [\\]\n\s+2>&1 \| tee "\$output\/result\.log"/,
+  );
+  assert.ok(
+    probe.includes(
+      String.raw`grep -Eq '^test result: ok\. 3 passed; 0 failed; 0 ignored;' "$output/result.log"`,
+    ),
+  );
+  for (const name of [
+    "macos_signed_recipe_writes_and_returns_pty",
+    "macos_signed_recipe_rejects_non_hardened_image",
+    "macos_signed_recipe_cancels_and_reaps_tool",
+  ]) {
+    assert.ok(probe.includes(name), name);
+  }
+  assert.match(
+    probe,
+    /for scenario in write reject cancel; do\n\s+grep -Fq "macos_signed_serial=\$scenario"/,
+  );
+
+  const upload = steps.find((item) =>
+    item.includes("artifacts/runtime-preflight/macos-signed-serial/**"),
+  );
+  assert.ok(upload);
+  assert.match(upload, /if: always\(\)/);
+  assert.match(upload, /name: runtime-preflight-\$\{\{ matrix\.target \}\}/);
+});
+
 test("SQLite startup preflight runs only the required Rust setup and retains both recovery logs", () => {
   const suiteInput = ci
     .split("      runtime_preflight_suite:\n")[1]
@@ -1333,6 +1403,8 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["x86_64-apple-darwin", "macos-signature", "macos-15-intel"],
     ["aarch64-apple-darwin", "macos-tool-owner", "macos-15"],
     ["x86_64-apple-darwin", "macos-tool-owner", "macos-15-intel"],
+    ["aarch64-apple-darwin", "macos-signed-serial", "macos-15"],
+    ["x86_64-apple-darwin", "macos-signed-serial", "macos-15-intel"],
     ["x86_64-pc-windows-msvc", "windows-nsis-stage", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-switch", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-desktop-update", "windows-2022"],
@@ -1369,6 +1441,19 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["all", "false", "macos-tool-owner", /needs one target/],
     ["x86_64-unknown-linux-gnu", "false", "macos-tool-owner", /requires macOS/],
     ["x86_64-pc-windows-msvc", "false", "macos-tool-owner", /requires macOS/],
+    ["all", "false", "macos-signed-serial", /needs one target/],
+    [
+      "x86_64-unknown-linux-gnu",
+      "false",
+      "macos-signed-serial",
+      /requires macOS/,
+    ],
+    [
+      "x86_64-pc-windows-msvc",
+      "false",
+      "macos-signed-serial",
+      /requires macOS/,
+    ],
     [
       "x86_64-unknown-linux-gnu",
       "false",

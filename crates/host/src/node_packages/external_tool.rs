@@ -9,10 +9,12 @@ use serial_workbench_core::{
 };
 #[cfg(any(windows, target_os = "linux"))]
 use serial_workbench_core::{
-    NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodePackageResource, NodeSerialToolRecipe,
-    NodeUsbDfuProbe, OpenOcdAdaptersParams, OpenOcdProfileList, OpenOcdProfileSummary,
-    UsbDfuProfileList, UsbDfuProfileSummary, UsbDfuTargetsParams,
+    NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodeUsbDfuProbe, OpenOcdAdaptersParams,
+    OpenOcdProfileList, OpenOcdProfileSummary, UsbDfuProfileList, UsbDfuProfileSummary,
+    UsbDfuTargetsParams,
 };
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+use serial_workbench_core::{NodePackageResource, NodeSerialToolRecipe};
 use std::{
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
@@ -24,9 +26,9 @@ pub(crate) struct VerifiedExternalTool {
     _installation: VerifiedNodeInstallation,
     path: PathBuf,
     file: NodePackageFile,
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     version: String,
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     recipes: Vec<NodeSerialToolRecipe>,
     #[cfg(any(windows, target_os = "linux"))]
     usb_dfu_probes: Vec<NodeUsbDfuProbe>,
@@ -43,12 +45,12 @@ impl VerifiedExternalTool {
         self.file.size
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub(crate) fn version(&self) -> &str {
         &self.version
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub(crate) fn recipes(&self) -> &[NodeSerialToolRecipe] {
         &self.recipes
     }
@@ -73,7 +75,7 @@ impl VerifiedExternalTool {
         self.open_ocd_probes.iter().find(|probe| &probe.id == id)
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub(crate) fn configuration_resource(
         &self,
         id: &Id,
@@ -86,7 +88,7 @@ impl VerifiedExternalTool {
         self.tool_data(|resource| resource.path.as_str() == path)
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     fn tool_data(
         &self,
         matches: impl Fn(&NodePackageResource) -> bool,
@@ -122,6 +124,14 @@ impl VerifiedExternalTool {
 }
 
 impl VerifiedExternalTool {
+    pub(crate) fn require_serial_process_owner() -> HostResult<()> {
+        #[cfg(target_os = "macos")]
+        if unsafe { libc::getuid() != 0 && libc::geteuid() != 0 } {
+            return Ok(());
+        }
+        Self::require_process_owner()
+    }
+
     pub(crate) fn require_process_owner() -> HostResult<()> {
         if cfg!(windows) {
             return Ok(());
@@ -176,7 +186,30 @@ impl VerifiedExternalTool {
         Ok(())
     }
 
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    pub(crate) fn check_locator(&self, locator: &str) -> HostResult<()> {
+        use std::os::unix::fs::FileTypeExt;
+        Self::require_serial_process_owner()?;
+        let path = Path::new(locator);
+        let callout = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("cu."));
+        #[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+        let callout =
+            callout || crate::device::serial::macos_test_provider::configured_locator(locator);
+        if path.parent() != Some(Path::new("/dev"))
+            || !callout
+            || !path
+                .symlink_metadata()
+                .is_ok_and(|info| info.file_type().is_char_device())
+        {
+            return Err(failure("INVALID_ARGUMENT", "externalToolDeviceLocator"));
+        }
+        Ok(())
+    }
+
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     pub(crate) fn check_locator(&self, _locator: &str) -> HostResult<()> {
         Self::require_process_owner()
     }
@@ -199,7 +232,7 @@ impl VerifiedExternalTool {
         )
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     pub(crate) fn run(
         &self,
         _locator: &str,
@@ -251,7 +284,7 @@ impl NodePackageInstaller {
             install_revision: snapshot.revision,
             recipes: Vec::new(),
         };
-        if VerifiedExternalTool::require_process_owner().is_err() {
+        if VerifiedExternalTool::require_serial_process_owner().is_err() {
             return Ok(result);
         }
         let Some(device) = device else {
@@ -269,7 +302,8 @@ impl NodePackageInstaller {
             let manifest = &package.manifest;
             let licenses = tool_licenses(&package);
             for recipe in &manifest.contributes.tool_recipes {
-                if !recipe.matches_serial_device(device)
+                if (cfg!(target_os = "macos") && recipe.configuration.is_some())
+                    || !recipe.matches_serial_device(device)
                     || !manifest
                         .permissions
                         .external_tools
@@ -452,9 +486,9 @@ impl NodePackageInstaller {
             .ok_or_else(|| super::installed::integrity("externalToolFile"))?
             .clone();
         let path = installation.code_directory().join(resource.path.as_str());
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         let version = resource.version.clone();
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         let recipes = package
             .manifest
             .contributes
@@ -485,9 +519,9 @@ impl NodePackageInstaller {
             _installation: installation,
             path,
             file,
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             version,
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             recipes,
             #[cfg(any(windows, target_os = "linux"))]
             usb_dfu_probes,

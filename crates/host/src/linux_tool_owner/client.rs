@@ -1,25 +1,22 @@
-use super::{ARGUMENT, EXITED, NOT_STARTED, POLL_MS, STARTED};
+use super::ARGUMENT;
 use crate::{
     linux_exec_image,
-    tool_process::{ToolOutput, exit_unconfirmed, start_failed, stop_reason},
+    tool_process::{ToolOutput, start_failed, stop_reason, unix_owner::Owner},
 };
-use serial_workbench_core::{HostError, HostResult};
+use serial_workbench_core::HostResult;
 use std::{
     ffi::{OsStr, OsString},
     fs::File,
-    io::{self, Read},
+    io,
     os::{
         fd::{AsRawFd, RawFd},
         unix::process::CommandExt,
     },
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::atomic::AtomicBool,
-    thread,
-    time::{Duration, Instant},
+    time::Instant,
 };
-
-const CLEANUP_BUDGET: Duration = Duration::from_secs(5);
 
 pub(crate) struct ToolCommand<'a> {
     pub(crate) image: &'a File,
@@ -81,137 +78,6 @@ impl ToolCommand<'_> {
                 Ok(())
             });
         }
-        Ok(Owner(Some(command.spawn()?)))
+        Ok(Owner::new(command.spawn()?))
     }
-}
-
-struct Owner(Option<Child>);
-
-impl Owner {
-    fn watch(
-        &mut self,
-        observe: &mut dyn FnMut(ToolOutput<'_>),
-        deadline: Instant,
-        cancel: &AtomicBool,
-    ) -> HostResult<u32> {
-        let child = self.0.as_mut().unwrap();
-        let receipt = child.stdout.as_mut().unwrap();
-        let output = child.stderr.as_mut().unwrap();
-        nonblocking(receipt.as_raw_fd()).map_err(|_| exit_unconfirmed())?;
-        nonblocking(output.as_raw_fd()).map_err(|_| exit_unconfirmed())?;
-
-        let mut stop: Option<(Instant, HostError)> = None;
-        let mut record = [0; 5];
-        let mut filled = 0;
-        let mut started = false;
-        loop {
-            match read_record(receipt, &mut record, &mut filled).map_err(|_| exit_unconfirmed())? {
-                Some((STARTED, 0)) if !started => {
-                    started = true;
-                    observe(ToolOutput::Started);
-                    continue;
-                }
-                Some((EXITED, status)) if started => {
-                    drain_output(output, observe, usize::MAX).map_err(|_| {
-                        HostError::new("TOOL_RESULT_UNAVAILABLE", "Cannot read the tool output")
-                    })?;
-                    return interpret_exit(status, stop.map(|(_, reason)| reason));
-                }
-                Some((NOT_STARTED, 0)) if !started => {
-                    return Err(stop.map(|(_, reason)| reason).unwrap_or_else(start_failed));
-                }
-                Some(_) => return Err(exit_unconfirmed()),
-                None => {}
-            }
-            if started {
-                drain_output(output, observe, 64).map_err(|_| exit_unconfirmed())?;
-            }
-            if let Some((until, _)) = &stop {
-                if Instant::now() >= *until {
-                    return Err(exit_unconfirmed());
-                }
-            } else if let Some(reason) = stop_reason(deadline, cancel) {
-                drop(child.stdin.take());
-                stop = Some((Instant::now() + CLEANUP_BUDGET, reason));
-            }
-            thread::sleep(Duration::from_millis(POLL_MS as u64));
-        }
-    }
-}
-
-impl Drop for Owner {
-    fn drop(&mut self) {
-        let Some(mut child) = self.0.take() else {
-            return;
-        };
-        drop(child.stdin.take());
-        if !matches!(child.try_wait(), Ok(Some(_))) {
-            // 超时或收据损坏时继续等待监护自身。直接结束监护会丢失尚未收取的后代。
-            drop(child.stdout.take());
-            drop(child.stderr.take());
-            let _ = thread::Builder::new().spawn(move || {
-                let _ = child.wait();
-            });
-        }
-    }
-}
-
-fn nonblocking(fd: RawFd) -> io::Result<()> {
-    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-    if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-fn read_record(
-    input: &mut impl Read,
-    record: &mut [u8; 5],
-    filled: &mut usize,
-) -> io::Result<Option<(u8, i32)>> {
-    while *filled < record.len() {
-        match input.read(&mut record[*filled..]) {
-            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-            Ok(amount) => *filled += amount,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-            Err(error) => return Err(error),
-        }
-    }
-    *filled = 0;
-    Ok(Some((
-        record[0],
-        i32::from_le_bytes(record[1..].try_into().unwrap()),
-    )))
-}
-
-fn drain_output(
-    input: &mut impl Read,
-    observe: &mut dyn FnMut(ToolOutput<'_>),
-    budget: usize,
-) -> io::Result<()> {
-    let mut buffer = [0; 4096];
-    for _ in 0..budget {
-        match input.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(count) => observe(ToolOutput::Bytes(&buffer[..count])),
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(())
-}
-
-fn interpret_exit(status: i32, stop: Option<HostError>) -> HostResult<u32> {
-    if libc::WIFEXITED(status) {
-        return Ok(libc::WEXITSTATUS(status) as u32);
-    }
-    if libc::WIFSIGNALED(status) {
-        return match stop {
-            Some(reason) if libc::WTERMSIG(status) == libc::SIGKILL => Err(reason),
-            _ => Ok(128 + libc::WTERMSIG(status) as u32),
-        };
-    }
-    Err(exit_unconfirmed())
 }

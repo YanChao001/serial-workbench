@@ -1,9 +1,12 @@
 mod support;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use support as test_support;
 #[cfg(target_os = "linux")]
 #[path = "support/esp32_qemu.rs"]
 mod esp32_qemu;
+#[cfg(target_os = "macos")]
+#[path = "support/macos_serial_peer.rs"]
+mod macos_serial_peer;
 #[cfg(target_os = "linux")]
 #[path = "support/openocd_peer.rs"]
 mod openocd_peer;
@@ -13,7 +16,7 @@ mod optiboot_peer;
 #[cfg(target_os = "linux")]
 #[path = "support/sam_ba_peer.rs"]
 mod sam_ba_peer;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[path = "support/tool_handoff_package.rs"]
 mod tool_handoff_package;
 #[cfg(target_os = "linux")]
@@ -348,11 +351,25 @@ async fn start_native_linux_host(
     actor: &str,
     tty0tty: Option<&str>,
 ) -> (tokio::process::Child, HostClient) {
+    start_native_host(
+        profile,
+        actor,
+        tty0tty.map(|mode| ("SWB_FIRMWARE_E2E_TTY0TTY", mode)),
+    )
+    .await
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+async fn start_native_host(
+    profile: &Profile,
+    actor: &str,
+    fixture: Option<(&str, &str)>,
+) -> (tokio::process::Child, HostClient) {
     use std::{fs, process::Stdio};
     let log_path = profile.path().join("host.log");
     let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"));
-    if let Some(mode) = tty0tty {
-        command.env("SWB_FIRMWARE_E2E_TTY0TTY", mode);
+    if let Some((key, mode)) = fixture {
+        command.env(key, mode);
     }
     let mut host = command
         .arg("--profile")
@@ -418,7 +435,7 @@ async fn start_signed_usb_host(
     (host, client, target)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 async fn stop_native_host(mut host: tokio::process::Child) {
     drop(host.stdin.take());
     assert!(
@@ -430,7 +447,7 @@ async fn stop_native_host(mut host: tokio::process::Child) {
     );
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 async fn invoke(client: &HostClient, action: &str, target: &Target, params: Value) -> RpcReply {
     client
         .request(RpcRequest::Invoke(call(client, action, target, params)))
@@ -438,7 +455,7 @@ async fn invoke(client: &HostClient, action: &str, target: &Target, params: Valu
         .unwrap()
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 async fn register_firmware(
     control: &HostClient,
     host_target: &Target,
@@ -458,7 +475,7 @@ async fn register_firmware(
     file.file_ref
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 async fn allow_write(control: &HostClient, data: &HostClient, host: &Target, target: &Target) {
     let mut permissions = vec!["metadata.read", "device.modify"];
     if target.kind.as_str() == "session" {
@@ -475,7 +492,7 @@ async fn allow_write(control: &HostClient, data: &HostClient, host: &Target, tar
     assert_eq!(granted.state, OperationState::Succeeded, "{granted:?}");
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 async fn native_tty(control: &HostClient, host: &Target, path: &str) -> DeviceDescriptor {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -500,6 +517,7 @@ async fn native_tty(control: &HostClient, host: &Target, path: &str) -> DeviceDe
                     .into_iter()
                     .find(|device| device.system_name == path)
             {
+                #[cfg(target_os = "linux")]
                 assert_eq!(found.driver.as_deref(), Some("tty0tty"));
                 return found;
             }
@@ -507,7 +525,7 @@ async fn native_tty(control: &HostClient, host: &Target, path: &str) -> DeviceDe
         }
     })
     .await
-    .unwrap_or_else(|_| panic!("native tty0tty endpoint {path} is absent from the Host directory"))
+    .unwrap_or_else(|_| panic!("native serial endpoint {path} is absent from the Host directory"))
 }
 
 #[cfg(target_os = "linux")]

@@ -6,7 +6,12 @@ use serial_workbench_core::{
 };
 use sha2::{Digest as _, Sha256};
 use std::{
-    cell::UnsafeCell, ffi::CString, io, os::unix::ffi::OsStrExt, path::Path, process::Command,
+    cell::UnsafeCell,
+    ffi::CString,
+    io,
+    os::unix::{ffi::OsStrExt, process::CommandExt},
+    path::Path,
+    process::Command,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -78,7 +83,7 @@ impl MacRuntimeImage {
         &self,
         command: &mut Command,
     ) -> io::Result<macos_supervisor::Prepared> {
-        let exec = SuspendedExec::new(command)?;
+        let exec = SuspendedExec::new(command, true)?;
         macos_supervisor::Prepared::configure(command, exec)
     }
 
@@ -89,58 +94,40 @@ impl MacRuntimeImage {
         diagnostics: &mut NodeRuntimeProbeDiagnostics,
     ) -> HostResult<()> {
         control.check()?;
-        let pid: libc::pid_t = process_id
-            .try_into()
+        let signature = crate::darwin_signature::process_signature(process_id)
             .map_err(|_| integrity("processIdentity"))?;
-        let mut status: u32 = 0;
-        let mut cdhash = [0u8; 20];
-        // csops 读取内核的主可执行 vnode 身份，不信任 Node 自报或重新打开同名路径。
-        let read_status = unsafe {
-            csops(
-                pid,
-                0,
-                (&mut status as *mut u32).cast(),
-                std::mem::size_of::<u32>(),
-            )
-        };
-        let status_errno = (read_status != 0).then(|| io::Error::last_os_error().raw_os_error());
-        let read_hash = unsafe { csops(pid, 5, cdhash.as_mut_ptr().cast(), cdhash.len()) };
-        let hash_errno = (read_hash != 0).then(|| io::Error::last_os_error().raw_os_error());
-        const REQUIRED: u32 = 0x1 | 0x100 | 0x200 | 0x10000; // VALID / HARD / KILL / RUNTIME
-        const DISALLOWED: u32 = 0x4 | 0x20 | 0x10000000; // GET_TASK_ALLOW / INVALID_ALLOWED / DEBUGGED
-        let actual: String = cdhash.iter().map(|byte| format!("{byte:02x}")).collect();
-        if read_status == 0 {
-            diagnostics.image_signature_flags = Some(status);
-        }
-        if read_hash == 0 {
-            diagnostics.image_cdhash = Some(actual.clone());
-        }
-        if read_status != 0 || read_hash != 0 {
+        diagnostics.image_signature_flags = signature.flags.as_ref().ok().copied();
+        diagnostics.image_cdhash = signature
+            .cdhash
+            .as_ref()
+            .ok()
+            .map(|hash| hash.iter().map(|byte| format!("{byte:02x}")).collect());
+        if signature.flags.is_err() || signature.cdhash.is_err() {
+            let read_status = -i32::from(signature.flags.is_err());
+            let read_hash = -i32::from(signature.cdhash.is_err());
             diagnostics.io_error = Some(format!(
                 "csops status: return={read_status} errno={:?}, cdhash: return={read_hash} errno={:?}",
-                status_errno.flatten(),
-                hash_errno.flatten(),
+                signature
+                    .flags
+                    .as_ref()
+                    .err()
+                    .and_then(io::Error::raw_os_error),
+                signature
+                    .cdhash
+                    .as_ref()
+                    .err()
+                    .and_then(io::Error::raw_os_error),
             ));
         }
-        if read_status != 0
-            || read_hash != 0
-            || status & REQUIRED != REQUIRED
-            || status & DISALLOWED != 0
-            || actual != self.code_directory_hash
+        if !signature
+            .flags
+            .is_ok_and(crate::darwin_signature::hardened_process)
+            || diagnostics.image_cdhash.as_deref() != Some(&self.code_directory_hash)
         {
             return Err(integrity("processSignature"));
         }
         control.check()
     }
-}
-
-unsafe extern "C" {
-    fn csops(
-        pid: libc::pid_t,
-        operations: u32,
-        address: *mut libc::c_void,
-        size: usize,
-    ) -> libc::c_int;
 }
 
 pub(super) struct SuspendedExec {
@@ -150,7 +137,8 @@ pub(super) struct SuspendedExec {
     argument_pointers: Vec<*mut libc::c_char>,
     environment_pointers: Vec<*mut libc::c_char>,
     attributes: libc::posix_spawnattr_t,
-    group_argument: Box<UnsafeCell<[libc::c_char; 11]>>,
+    group_argument: Option<Box<UnsafeCell<[libc::c_char; 11]>>>,
+    file_actions: Option<StdioActions>,
 }
 // 指针引用稳定自有存储；固定PID参数槽仅由fork后的Node子分支写入，父进程不修改。
 unsafe impl Send for SuspendedExec {}
@@ -162,7 +150,7 @@ fn cstring(bytes: &[u8]) -> io::Result<CString> {
 }
 
 impl SuspendedExec {
-    fn new(command: &Command) -> io::Result<Self> {
+    fn new(command: &Command, node_observer: bool) -> io::Result<Self> {
         let path = cstring(command.get_program().as_bytes())?;
         let mut arguments = vec![path.clone()];
         for argument in command.get_args() {
@@ -189,9 +177,11 @@ impl SuspendedExec {
         if result != 0 {
             return Err(io::Error::from_raw_os_error(result));
         }
-        let group_argument = Box::new(UnsafeCell::new([0; 11]));
+        let group_argument = node_observer.then(|| Box::new(UnsafeCell::new([0; 11])));
         let mut argument_pointers: Vec<*mut libc::c_char> = pointers(&arguments);
-        argument_pointers.insert(argument_pointers.len() - 1, group_argument.get().cast());
+        if let Some(group) = &group_argument {
+            argument_pointers.insert(argument_pointers.len() - 1, group.get().cast());
+        }
         let mut value = Self {
             argument_pointers,
             environment_pointers: pointers(&environment),
@@ -200,9 +190,15 @@ impl SuspendedExec {
             _environment: environment,
             attributes,
             group_argument,
+            file_actions: None,
         };
-        let flags =
-            (libc::POSIX_SPAWN_SETEXEC | libc::POSIX_SPAWN_START_SUSPENDED) as libc::c_short;
+        let flags = libc::POSIX_SPAWN_SETEXEC | libc::POSIX_SPAWN_START_SUSPENDED;
+        let flags = if node_observer {
+            flags
+        } else {
+            value.file_actions = Some(StdioActions::new()?);
+            flags | libc::POSIX_SPAWN_CLOEXEC_DEFAULT
+        } as libc::c_short;
         let result = unsafe { libc::posix_spawnattr_setflags(&mut value.attributes, flags) };
         if result != 0 {
             return Err(io::Error::from_raw_os_error(result));
@@ -212,25 +208,31 @@ impl SuspendedExec {
 
     pub(super) fn replace(&self, group: libc::pid_t) -> io::Result<()> {
         // 预分配槽写入实际组身份；fork后不格式化、不分配、不调用setenv。
-        let buffer = unsafe { &mut *self.group_argument.get() };
-        let mut number = group as u32;
-        let mut start = 10;
-        loop {
-            start -= 1;
-            buffer[start] = (b'0' + (number % 10) as u8) as libc::c_char;
-            number /= 10;
-            if number == 0 {
-                break;
+        if let Some(argument) = &self.group_argument {
+            let buffer = unsafe { &mut *argument.get() };
+            let mut number = group as u32;
+            let mut start = 10;
+            loop {
+                start -= 1;
+                buffer[start] = (b'0' + (number % 10) as u8) as libc::c_char;
+                number /= 10;
+                if number == 0 {
+                    break;
+                }
             }
+            buffer.copy_within(start..10, 0);
+            buffer[10 - start] = 0;
         }
-        buffer.copy_within(start..10, 0);
-        buffer[10 - start] = 0;
+        let actions = self
+            .file_actions
+            .as_ref()
+            .map_or(std::ptr::null(), |actions| &actions.0);
         let mut pid = 0;
         let result = unsafe {
             libc::posix_spawn(
                 &mut pid,
                 self.path.as_ptr(),
-                std::ptr::null(),
+                actions,
                 &self.attributes,
                 self.argument_pointers.as_ptr(),
                 self.environment_pointers.as_ptr(),
@@ -243,6 +245,58 @@ impl SuspendedExec {
             result
         }))
     }
+}
+
+struct StdioActions(libc::posix_spawn_file_actions_t);
+
+impl StdioActions {
+    fn new() -> io::Result<Self> {
+        let mut actions = std::ptr::null_mut();
+        let result = unsafe { libc::posix_spawn_file_actions_init(&mut actions) };
+        if result != 0 {
+            return Err(io::Error::from_raw_os_error(result));
+        }
+        let mut actions = Self(actions);
+        for fd in [libc::STDIN_FILENO, libc::STDOUT_FILENO, libc::STDERR_FILENO] {
+            let result = unsafe { libc::posix_spawn_file_actions_adddup2(&mut actions.0, fd, fd) };
+            if result != 0 {
+                return Err(io::Error::from_raw_os_error(result));
+            }
+        }
+        Ok(actions)
+    }
+}
+
+impl Drop for StdioActions {
+    fn drop(&mut self) {
+        unsafe { libc::posix_spawn_file_actions_destroy(&mut self.0) };
+    }
+}
+
+pub(crate) fn configure_suspended_tool(command: &mut Command) -> io::Result<()> {
+    let exec = SuspendedExec::new(command, false)?;
+    // This closure executes in the direct child. The owner retains its original limit.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::getuid() == 0 || libc::geteuid() == 0 {
+                return Err(io::Error::from_raw_os_error(libc::EPERM));
+            }
+            let mut limit = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            if libc::setrlimit(libc::RLIMIT_NPROC, &limit) != 0
+                || libc::getrlimit(libc::RLIMIT_NPROC, &mut limit) != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            if limit.rlim_cur != 0 || limit.rlim_max != 0 {
+                return Err(io::Error::from_raw_os_error(libc::EPERM));
+            }
+            exec.replace(0)
+        });
+    }
+    Ok(())
 }
 impl Drop for SuspendedExec {
     fn drop(&mut self) {

@@ -551,6 +551,10 @@ esptool 单镜像流程以用户确认的偏移和实际文件长度计算擦除
 
 串口配方发现、预约前检查与交还共用设备身份匹配。只有拓扑信息时，查询返回空列表，交接请求在关闭会话前退出。隔离 Linux 验收的测试构建仅对已确认属于 tty0tty 驱动的 `/dev/tnt0` 提供固定测试身份。端口打开、独占与对端收发继续使用实际驱动。
 
+macOS 接入签名清单的本机串口配方。普通用户可对有可靠身份的 `/dev/cu.*` 设备发起交接。Host 在私有暂存目录复核工具、固件及可选配置文件。可执行文件要求是当前架构的薄 Mach-O，使用单一 SHA-256 CodeDirectory 和强化运行时，加载器及直接动态依赖限于系统路径。监护进程先创建暂停的直接子进程，从内核核对签名状态、实际映像的 CDHash 和运行身份，通过后才恢复执行。可信 Node 与烧录共用进程签名读取。 [Apple 代码目录哈希](https://developer.apple.com/documentation/technotes/tn3126-inside-code-signing-hashes)
+
+macOS 监护单独持有退出凭据。取消、期限或 Host 失联时，由监护终止并等待直接子进程。预约沿用现有设备隔离和交还逻辑，使用内核开机 UUID 和数据库 v3 防护。此前的 macOS Host 会拒绝打开含活跃预约的 v3 数据库。最后一条预约清除后恢复 v1。系统 UUID 不可读时保留已有隔离，并阻止新的烧录写入。串口软件验收用隔离环境的双 PTY，经原生串口 Provider 和实际 Host IPC 交接。 [macOS 签名串口配方](./acceptance.md#macos-签名串口配方auto-18xfer-07)
+
 ### ZMODEM 单次自动接收（XFER-01）
 
 用户先选择单个保存位置和可选前缀，再启动等待。Host 在接纳时固定当前会话代次、Raw 水位及两项文件授权。签名任务在 60 秒内只读后续 RX，识别分片后具有有效校验的 ZRQINIT。等待期间继续允许该会话的普通收发。命中后由原操作申请独占租约，接续同一目标的接收与续传，批次结束后退出。 [Forsberg ZMODEM 参考](https://techheap.packetizer.com/communications/modems/zmodem8.html)

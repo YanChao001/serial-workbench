@@ -2839,6 +2839,12 @@ Intel macOS 15.7.9 在 `9d89bdf9c8a88f46fac8b820f886825e43814348` 通过。Apple
 
 这份证据适用于固定探针的直接子进程限制和回收。正式 Host 接入前还需验证签名映像身份、监护进程意外退出及 Host 重启后的设备隔离。最低支持系统 macOS 14、原生烧录、实物板卡和正式分发分别验收。
 
+### macOS 签名串口配方（AUTO-18／XFER-07）
+
+在独立托管环境用普通用户为 Apple Silicon 和 Intel 分别运行 `macos-signed-serial` 专项。实际 Host 安装、信任并启用签名夹具包，通过串口配方写入由独立端持有的原生 PTY。核对固件字节、子进程限制、取消后的工具退出与串口交还。另核对未强化 Mach-O 交接拒绝时原会话仍可发送，以及内核签名身份不匹配时工具代码未运行。开机 UUID 和活动预约数据库格式另用 Host 单元测试复验。 [专项运行方式](./testing.md#持续集成)
+
+正式工具包、最低支持系统、真实板卡烧录和发行仍需各自验收。
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)
