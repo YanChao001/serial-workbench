@@ -905,7 +905,10 @@ describeWindows("OpenOCD from the local Windows workbench", () => {
       panel,
     ).waitForDisplayed();
     const firmwareSha256 = fileSha256(input);
-    await byText("code", firmwareSha256, panel).waitForDisplayed();
+    assert.equal(
+      await byText("code", firmwareSha256, panel).isExisting(),
+      false,
+    );
     assert.deepEqual(
       readFileSync(join(control, "simulated-flash")),
       readFileSync(input),
