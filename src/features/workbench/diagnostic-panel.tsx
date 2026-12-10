@@ -35,6 +35,7 @@ export type DiagnosticLabels = Record<
   | "details"
   | "noIssues"
   | "portBusy"
+  | "toolExitUnconfirmed"
   | "accessDenied"
   | "driverBlocked"
   | "permissionDenied"
@@ -130,6 +131,8 @@ function connectionCause(
     case "PORT_BUSY":
     case "RESOURCE_BUSY":
       return "portBusy";
+    case "TOOL_EXIT_UNCONFIRMED":
+      return "toolExitUnconfirmed";
     case "ACCESS_DENIED":
       return "accessDenied";
     case "SERIAL_DRIVER_BLOCKED":

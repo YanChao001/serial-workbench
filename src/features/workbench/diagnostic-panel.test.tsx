@@ -188,6 +188,33 @@ it.each([
 });
 
 it.each([en, zhCN])(
+  "explains an unconfirmed flashing tool exit",
+  (messages) => {
+    const translated = workbenchToolLabels(
+      createTranslator(messages),
+    ).diagnostics;
+    const retry = vi.fn();
+    render(
+      <DiagnosticPanel
+        labels={translated}
+        items={[]}
+        platform="windows"
+        openError={{ ...failure, code: "TOOL_EXIT_UNCONFIRMED" }}
+        openTarget={{ retry }}
+      />,
+    );
+    expect(
+      screen.getByText(messages["nativeError.toolExitUnconfirmed"]),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(translated.windowsFindOwner),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: translated.retryOpen }));
+    expect(retry).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([en, zhCN])(
   "distinguishes application authorization from system access errors in both languages",
   (messages) => {
     const translated = workbenchToolLabels(

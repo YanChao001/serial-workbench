@@ -459,6 +459,437 @@ async fn register_firmware(
 }
 
 #[cfg(target_os = "linux")]
+async fn allow_write(control: &HostClient, data: &HostClient, host: &Target, target: &Target) {
+    let mut permissions = vec!["metadata.read", "device.modify"];
+    if target.kind.as_str() == "session" {
+        permissions.push("content.read");
+    }
+    let grant = invoke(
+        control,
+        "auth.authorize",
+        host,
+        json!({"clientId": data.attachment().client_id, "permissions": permissions, "targets": [target]}),
+    )
+    .await;
+    let granted = settle(control, accepted(grant)).await;
+    assert_eq!(granted.state, OperationState::Succeeded, "{granted:?}");
+}
+
+#[cfg(target_os = "linux")]
+async fn native_tty(control: &HostClient, host: &Target, path: &str) -> DeviceDescriptor {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let reply = control
+                .request(RpcRequest::Query(query(
+                    control,
+                    "device.list",
+                    host,
+                    json!({}),
+                )))
+                .await
+                .unwrap();
+            let RpcReply::Success { result, .. } = reply else {
+                panic!("independent Host device discovery failed: {reply:?}");
+            };
+            let RpcResult::Query(QueryResult::Devices(list)) = *result else {
+                panic!("unexpected device list reply: {result:?}");
+            };
+            if !list.stale
+                && let Some(found) = list
+                    .devices
+                    .into_iter()
+                    .find(|device| device.system_name == path)
+            {
+                assert_eq!(found.driver.as_deref(), Some("tty0tty"));
+                return found;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("native tty0tty endpoint {path} is absent from the Host directory"))
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires an isolated Linux runner with native tty0tty endpoints"]
+async fn linux_signed_recipe_quarantines_the_port_after_host_and_owner_crash() {
+    use std::{
+        fs, io,
+        os::{
+            fd::{AsRawFd, FromRawFd, OwnedFd},
+            unix::process::ExitStatusExt,
+        },
+        process::{Command, Stdio},
+    };
+    use support::node_owner_exit::ParentReaper;
+    use tokio::{io::AsyncReadExt, net::UnixListener};
+
+    fn process_handle(pid: i32) -> OwnedFd {
+        assert!(pid > 1);
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+        assert!(fd >= 0, "pidfd_open({pid}): {}", io::Error::last_os_error());
+        unsafe { OwnedFd::from_raw_fd(fd.try_into().unwrap()) }
+    }
+
+    fn signal(process: &OwnedFd, signal: libc::c_int) {
+        let result = unsafe {
+            libc::syscall(
+                libc::SYS_pidfd_send_signal,
+                process.as_raw_fd(),
+                signal,
+                std::ptr::null::<libc::siginfo_t>(),
+                0,
+            )
+        };
+        assert_eq!(
+            result,
+            0,
+            "pidfd signal {signal}: {}",
+            io::Error::last_os_error()
+        );
+    }
+
+    fn process_exited(process: &OwnedFd, timeout_ms: libc::c_int) -> bool {
+        let mut event = libc::pollfd {
+            fd: process.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let ready = unsafe { libc::poll(&mut event, 1, timeout_ms) };
+        assert!(ready >= 0, "pidfd poll: {}", io::Error::last_os_error());
+        assert_eq!(event.revents & (libc::POLLNVAL | libc::POLLERR), 0);
+        ready == 1
+    }
+
+    let _reaper = ParentReaper::install();
+    let profile = Profile::isolated("linux-tool-restart-");
+    let guard_directory = tempfile::tempdir().unwrap();
+    let socket = guard_directory.path().join("ready.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let executable = profile.path().join("serial-restart-probe");
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/support/linux_serial_restart_probe.rs");
+    let compiled = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+        .args(["--edition=2024", "-C", "debuginfo=0"])
+        .env("SWB_TEST_RESTART_PROBE_SOCKET", &socket)
+        .arg(source)
+        .arg("-o")
+        .arg(&executable)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+    let seed = HostServer::prepare(profile.path()).await.unwrap();
+    let fixture = tool_handoff_package::SignedHandoffFixture::install_archive(
+        &seed.store(),
+        profile.path(),
+        profile.path().into(),
+        "bin/serial-probe",
+        fs::read(executable).unwrap(),
+        true,
+    );
+    drop(seed);
+
+    let firmware = profile.path().join("firmware.bin");
+    fs::write(&firmware, b"isolated tty0tty restart fixture").unwrap();
+    let mut peer = tty0tty_peer::open("/dev/tnt1", libc::O_NONBLOCK).unwrap();
+    let (mut host, control) =
+        start_native_linux_host(&profile, "linux-restart-control", Some("restart-isolation")).await;
+    let host_pid = i32::try_from(host.id().unwrap()).unwrap();
+    let host_process = process_handle(host_pid);
+    let first_epoch = control.attachment().instance_epoch;
+    let host_id = control.attachment().host_id.clone();
+    let host_target = Target {
+        host_id: host_id.clone(),
+        kind: ResourceKind::try_from("host").unwrap(),
+        id: host_id.clone(),
+        session_id: None,
+        session_epoch: None,
+    };
+    let descriptor = native_tty(&control, &host_target, "/dev/tnt0").await;
+    assert_eq!(
+        descriptor.fingerprint.evidence,
+        IdentityEvidence::SerialNumber
+    );
+    assert_eq!(
+        descriptor.fingerprint.serial_number.as_deref(),
+        Some("SWB-LINUX-TTY0TTY-FIXTURE")
+    );
+    let target = Target {
+        kind: ResourceKind::try_from("device").unwrap(),
+        id: descriptor.device_id.clone(),
+        ..host_target.clone()
+    };
+    let data = HostClient::connect(ConnectOptions::new(
+        profile.path().into(),
+        id("linux-restart-data"),
+        ClientKind::Desktop,
+    ))
+    .await
+    .unwrap();
+    allow_write(&control, &data, &host_target, &target).await;
+    let open_params = json!({"configuration": SerialConfiguration::default()});
+    let open = settle(
+        &data,
+        accepted(invoke(&data, "device.open", &target, open_params.clone()).await),
+    )
+    .await;
+    let Some(ActionResult::Opened(opened)) = open.result else {
+        panic!("initial tty0tty open failed: {open:?}");
+    };
+    let session = Target {
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+        ..target
+    };
+    let source = register_firmware(&control, &host_target, &firmware).await;
+    let mut params = fixture.params(30_000, Some(source));
+    let reply = control
+        .request(RpcRequest::Query(query(
+            &control,
+            "session.toolRecipes",
+            &session,
+            json!({}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = reply else {
+        panic!("signed recipe unavailable: {reply:?}");
+    };
+    let RpcResult::Query(QueryResult::SerialToolRecipes(recipes)) = *result else {
+        panic!("unexpected recipe reply: {result:?}");
+    };
+    let [recipe] = recipes.recipes.as_slice() else {
+        panic!("expected the one fixture recipe: {recipes:?}");
+    };
+    assert_eq!(recipe.archive_sha256, params.archive_sha256);
+    params.expected_install_revision = recipes.install_revision;
+    let original = call(
+        &control,
+        "session.toolHandoff",
+        &session,
+        serde_json::to_value(params).unwrap(),
+    );
+    let operation = accepted(
+        control
+            .request(RpcRequest::Invoke(original.clone()))
+            .await
+            .unwrap(),
+    );
+
+    let (mut guard, _) = tokio::time::timeout(Duration::from_secs(10), listener.accept())
+        .await
+        .expect("tool did not reach the pre-open guard")
+        .unwrap();
+    let mut announced = [0; 8];
+    tokio::time::timeout(Duration::from_secs(3), guard.read_exact(&mut announced))
+        .await
+        .unwrap()
+        .unwrap();
+    let probe_pid = i32::from_ne_bytes(announced[..4].try_into().unwrap());
+    let owner_pid = i32::from_ne_bytes(announced[4..].try_into().unwrap());
+    assert_eq!(guard.peer_cred().unwrap().pid(), Some(probe_pid));
+    let owner_process = process_handle(owner_pid);
+    let probe_process = process_handle(probe_pid);
+    let owner_command = fs::read(format!("/proc/{owner_pid}/cmdline")).unwrap();
+    assert!(
+        owner_command
+            .split(|byte| *byte == 0)
+            .any(|arg| arg == b"--internal-linux-tool-owner")
+    );
+    let owner_status = fs::read_to_string(format!("/proc/{owner_pid}/status")).unwrap();
+    assert_eq!(
+        owner_status
+            .lines()
+            .find_map(|line| line.strip_prefix("PPid:"))
+            .unwrap()
+            .trim()
+            .parse::<i32>()
+            .unwrap(),
+        host_pid
+    );
+    assert_eq!(
+        inspect_operation(&control, &operation).await.state,
+        OperationState::Running
+    );
+
+    // Freeze Host before killing the monitor so only restart recovery can settle the old operation.
+    signal(&host_process, libc::SIGSTOP);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let mut event: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            let result = unsafe {
+                libc::waitid(
+                    libc::P_PID,
+                    host_pid.try_into().unwrap(),
+                    &mut event,
+                    libc::WSTOPPED | libc::WNOHANG | libc::WNOWAIT,
+                )
+            };
+            assert_eq!(result, 0, "waitid: {}", io::Error::last_os_error());
+            if unsafe { event.si_pid() } == host_pid {
+                assert_eq!(event.si_code, libc::CLD_STOPPED);
+                assert_eq!(unsafe { event.si_status() }, libc::SIGSTOP);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("Host failed to stop before the monitor was killed");
+    signal(&owner_process, libc::SIGKILL);
+    assert!(
+        process_exited(&owner_process, 5000),
+        "tool monitor survived SIGKILL"
+    );
+    signal(&host_process, libc::SIGKILL);
+    let status = tokio::time::timeout(Duration::from_secs(5), host.wait())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(status.signal(), Some(libc::SIGKILL));
+    assert!(
+        !process_exited(&probe_process, 0),
+        "tool did not survive both crashes"
+    );
+    fs::rename(
+        profile.path().join("host.log"),
+        profile.path().join("crashed-host.log"),
+    )
+    .unwrap();
+
+    let (next_host, control) =
+        start_native_linux_host(&profile, "linux-restart-control", Some("restart-isolation")).await;
+    assert_eq!(control.attachment().host_id, host_id);
+    assert_eq!(
+        control.attachment().instance_epoch,
+        first_epoch.checked_next().unwrap()
+    );
+    let recovered = inspect_operation(&control, &operation).await;
+    assert_eq!(recovered.state, OperationState::Unknown, "{recovered:?}");
+    let replay = control.request(RpcRequest::Invoke(original)).await.unwrap();
+    let RpcReply::Failure { error, .. } = replay else {
+        panic!("the old request was accepted again: {replay:?}");
+    };
+    assert_eq!(error.code, "EPOCH_MISMATCH");
+
+    let data = HostClient::connect(ConnectOptions::new(
+        profile.path().into(),
+        id("linux-restart-data"),
+        ClientKind::Desktop,
+    ))
+    .await
+    .unwrap();
+    let protected = native_tty(&control, &host_target, "/dev/tnt0").await;
+    assert_eq!(protected.fingerprint, descriptor.fingerprint);
+    assert_ne!(protected.device_id, descriptor.device_id);
+    let protected = Target {
+        id: protected.device_id,
+        kind: ResourceKind::try_from("device").unwrap(),
+        ..host_target.clone()
+    };
+    allow_write(&control, &data, &host_target, &protected).await;
+    let denied = settle(
+        &data,
+        accepted(invoke(&data, "device.open", &protected, open_params.clone()).await),
+    )
+    .await;
+    assert_eq!(
+        denied.error.as_ref().map(|error| error.code.as_str()),
+        Some("TOOL_EXIT_UNCONFIRMED"),
+        "{denied:?}"
+    );
+    assert!(denied.result.is_none());
+
+    let mut other_peer = tty0tty_peer::open("/dev/tnt3", libc::O_NONBLOCK).unwrap();
+    let other = native_tty(&control, &host_target, "/dev/tnt2").await;
+    assert_eq!(other.fingerprint.evidence, IdentityEvidence::SerialNumber);
+    assert_ne!(
+        other.fingerprint.serial_number,
+        descriptor.fingerprint.serial_number
+    );
+    let other = Target {
+        id: other.device_id,
+        ..protected
+    };
+    allow_write(&control, &data, &host_target, &other).await;
+    let open = settle(
+        &data,
+        accepted(invoke(&data, "device.open", &other, open_params).await),
+    )
+    .await;
+    let Some(ActionResult::Opened(opened)) = open.result else {
+        panic!("unrelated tty0tty open failed: {open:?}");
+    };
+    let other_session = Target {
+        kind: ResourceKind::try_from("session").unwrap(),
+        id: opened.session_id.clone(),
+        session_id: Some(opened.session_id),
+        session_epoch: Some(opened.session_epoch),
+        ..other
+    };
+    allow_write(&control, &data, &host_target, &other_session).await;
+    assert_tx_remains_usable(&data, &other_session).await;
+    let mut received = [0; 3];
+    tokio::time::timeout(
+        Duration::from_secs(3),
+        optiboot_peer::read_exact(&mut other_peer, &mut received),
+    )
+    .await
+    .unwrap();
+    assert_eq!(received, [1, 2, 3]);
+    assert!(
+        tokio::time::timeout(
+            Duration::from_millis(200),
+            optiboot_peer::read_exact(&mut peer, &mut [0])
+        )
+        .await
+        .is_err(),
+        "the isolated target received data"
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(200), listener.accept())
+            .await
+            .is_err(),
+        "tool was dispatched again"
+    );
+    assert!(
+        !process_exited(&probe_process, 0),
+        "tool exited before the isolation checks"
+    );
+
+    drop(guard);
+    assert!(
+        process_exited(&probe_process, 5000),
+        "probe failed to exit after its test guard closed"
+    );
+    let mut status = 0;
+    assert_eq!(
+        unsafe { libc::waitpid(probe_pid, &mut status, 0) },
+        probe_pid
+    );
+    assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0);
+    assert_eq!(
+        unsafe { libc::waitpid(owner_pid, &mut status, 0) },
+        owner_pid
+    );
+    assert!(libc::WIFSIGNALED(status) && libc::WTERMSIG(status) == libc::SIGKILL);
+    drop(data);
+    drop(control);
+    stop_native_host(next_host).await;
+    eprintln!(
+        "serial_restart_isolation=passed old_operation_unknown=true replay_rejected=true target_open_blocked=true unrelated_serial_bytes=3 target_serial_bytes=0"
+    );
+}
+
+#[cfg(target_os = "linux")]
 async fn check_native_linux_recipe(
     profile: &Profile,
     fixture: tool_handoff_package::SignedHandoffFixture,
@@ -493,36 +924,7 @@ async fn check_native_linux_recipe(
         session_id: None,
         session_epoch: None,
     };
-    let descriptor = tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let reply = control
-                .request(RpcRequest::Query(query(
-                    &control,
-                    "device.list",
-                    &host_target,
-                    json!({}),
-                )))
-                .await
-                .unwrap();
-            let RpcReply::Success { result, .. } = reply else {
-                panic!("independent Host device discovery failed: {reply:?}");
-            };
-            let RpcResult::Query(QueryResult::Devices(list)) = *result else {
-                panic!("unexpected device list reply: {result:?}");
-            };
-            if let Some(found) = list
-                .devices
-                .into_iter()
-                .find(|device| device.system_name == "/dev/tnt0")
-            {
-                break found;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-    })
-    .await
-    .expect("native tty0tty did not enter the Host directory");
-    assert_eq!(descriptor.driver.as_deref(), Some("tty0tty"));
+    let descriptor = native_tty(&control, &host_target, "/dev/tnt0").await;
     assert_eq!(
         descriptor.fingerprint.serial_number.as_deref(),
         Some("SWB-LINUX-TTY0TTY-FIXTURE")
@@ -538,25 +940,6 @@ async fn check_native_linux_recipe(
         id: descriptor.device_id.clone(),
         ..host_target.clone()
     };
-    async fn allow_write(control: &HostClient, data: &HostClient, host: &Target, target: &Target) {
-        let mut permissions = vec!["metadata.read", "device.modify"];
-        if target.kind.as_str() == "session" {
-            permissions.push("content.read");
-        }
-        let grant = invoke(
-            control,
-            "auth.authorize",
-            host,
-            json!({
-                "clientId": data.attachment().client_id,
-                "permissions": permissions,
-                "targets": [target],
-            }),
-        )
-        .await;
-        let granted = settle(control, accepted(grant)).await;
-        assert_eq!(granted.state, OperationState::Succeeded, "{granted:?}");
-    }
     allow_write(&control, &data, &host_target, &device).await;
     let open = invoke(
         &data,

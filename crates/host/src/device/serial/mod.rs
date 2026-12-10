@@ -13,6 +13,7 @@ mod unix;
 #[cfg(windows)]
 mod windows;
 
+use crate::storage::{SerialToolAddress, Store};
 use serial_workbench_core::*;
 use std::{
     collections::HashMap,
@@ -39,6 +40,7 @@ struct PtyPairs {
 pub struct SerialProvider {
     host_id: Id,
     claims: SerialClaims,
+    restart_guards: Option<RestartGuards>,
     #[cfg(unix)]
     pty_pairs: Arc<Mutex<PtyPairs>>,
     #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
@@ -47,17 +49,25 @@ pub struct SerialProvider {
     tty0tty_fixture: Option<Tty0ttyIdentity>,
 }
 
+#[derive(Clone)]
+struct RestartGuards {
+    store: Store,
+    boot_id: Option<uuid::Uuid>,
+}
+
 #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
 #[derive(Clone, Copy)]
 enum Tty0ttyIdentity {
     Loopback,
     ArduinoDue,
+    RestartIsolation,
 }
 impl SerialProvider {
     pub fn new(host_id: Id) -> Self {
         Self {
             host_id,
             claims: Arc::new(Mutex::new(HashMap::new())),
+            restart_guards: None,
             #[cfg(unix)]
             pty_pairs: Arc::default(),
             #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
@@ -67,13 +77,42 @@ impl SerialProvider {
         }
     }
 
+    pub(crate) fn with_restart_guards(self, store: Store) -> HostResult<Self> {
+        #[cfg(target_os = "linux")]
+        {
+            let boot_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
+                .ok()
+                .and_then(|value| uuid::Uuid::parse_str(value.trim()).ok());
+            let claims = store
+                .recover_serial_tool_guards(boot_id)?
+                .into_iter()
+                .map(|(id, addresses)| {
+                    (
+                        SerialOwner::RecoveredTool(id),
+                        addresses.into_iter().map(SerialAddress::Physical).collect(),
+                    )
+                })
+                .collect();
+            Ok(Self {
+                claims: Arc::new(Mutex::new(claims)),
+                restart_guards: Some(RestartGuards { store, boot_id }),
+                ..self
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = store;
+            Ok(self)
+        }
+    }
+
     #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
-    pub(crate) fn tty0tty_fixture(host_id: Id, arduino_due: bool) -> Self {
+    pub(crate) fn tty0tty_fixture(host_id: Id, mode: &std::ffi::OsStr) -> Self {
         Self {
-            tty0tty_fixture: Some(if arduino_due {
-                Tty0ttyIdentity::ArduinoDue
-            } else {
-                Tty0ttyIdentity::Loopback
+            tty0tty_fixture: Some(match mode.to_str() {
+                Some("arduino-due") => Tty0ttyIdentity::ArduinoDue,
+                Some("restart-isolation") => Tty0ttyIdentity::RestartIsolation,
+                _ => Tty0ttyIdentity::Loopback,
             }),
             ..Self::new(host_id)
         }
@@ -93,10 +132,18 @@ impl SerialProvider {
             #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
             if let Some(identity) = self.tty0tty_fixture {
                 devices.retain(|device| {
-                    device.system_name == "/dev/tnt0" && device.driver.as_deref() == Some("tty0tty")
+                    device.driver.as_deref() == Some("tty0tty")
+                        && (device.system_name == "/dev/tnt0"
+                            || (matches!(identity, Tty0ttyIdentity::RestartIsolation)
+                                && device.system_name == "/dev/tnt2"))
                 });
                 for device in &mut devices {
-                    device.fingerprint.serial_number = Some("SWB-LINUX-TTY0TTY-FIXTURE".into());
+                    let serial = if device.system_name == "/dev/tnt0" {
+                        "SWB-LINUX-TTY0TTY-FIXTURE"
+                    } else {
+                        "SWB-LINUX-TTY0TTY-UNRELATED"
+                    };
+                    device.fingerprint.serial_number = Some(serial.into());
                     device.fingerprint.evidence = IdentityEvidence::SerialNumber;
                     if matches!(identity, Tty0ttyIdentity::ArduinoDue) {
                         device.fingerprint.vid = Some(0x2341);
@@ -203,7 +250,7 @@ impl SerialProvider {
             })?;
             let claims = self.claims.lock().map_err(|_| reservation_unavailable())?;
             if pair.paths().iter().any(|path| {
-                let locator = SerialAddress::Locator(path.clone());
+                let locator = SerialAddress::locator(path.clone());
                 claims.values().flatten().any(|item| item == &locator)
             }) {
                 return Err(device_busy());
@@ -333,6 +380,7 @@ impl SerialProvider {
         let keys = self.device_keys(device)?;
         let owner = SerialOwner::Native(device.device_id.clone());
         let mut claims = self.claims.lock().map_err(|_| reservation_unavailable())?;
+        reject_recovered_tool(&claims, &keys)?;
         if let Some(id) = handoff
             && !claims
                 .get(&SerialOwner::Tool(id.clone()))
@@ -378,6 +426,7 @@ impl SerialProvider {
         }
         let keys = self.device_keys(device)?;
         let mut claims = self.claims.lock().map_err(|_| reservation_unavailable())?;
+        reject_recovered_tool(&claims, &keys)?;
         let native_owner = SerialOwner::Native(device.device_id.clone());
         if claims.get(&native_owner) != Some(&keys) {
             return Err(HostError::new(
@@ -399,6 +448,7 @@ impl SerialProvider {
             device: device.clone(),
             id,
             phase: HandoffPhase::Reserved,
+            restart_guard_armed: false,
         })
     }
 
@@ -435,7 +485,7 @@ impl SerialProvider {
         };
         let mut keys = vec![
             SerialAddress::Device(device.device_id.clone()),
-            SerialAddress::Locator(locator),
+            SerialAddress::locator(locator),
         ];
         let fingerprint = &device.fingerprint;
         if fingerprint.evidence == IdentityEvidence::SerialNumber
@@ -444,12 +494,12 @@ impl SerialProvider {
                 .as_ref()
                 .filter(|value| !value.trim().is_empty())
         {
-            keys.push(SerialAddress::Fingerprint {
+            keys.push(SerialAddress::Physical(SerialToolAddress::Fingerprint {
                 transport: fingerprint.transport,
                 vid: fingerprint.vid,
                 pid: fingerprint.pid,
                 serial: serial.clone(),
-            });
+            }));
         }
         Ok(keys)
     }
@@ -458,15 +508,14 @@ impl SerialProvider {
 #[derive(PartialEq, Eq)]
 enum SerialAddress {
     Device(Id),
-    Locator(String),
-    Fingerprint {
-        transport: DeviceTransportKind,
-        vid: Option<u16>,
-        pid: Option<u16>,
-        serial: String,
-    },
+    Physical(SerialToolAddress),
 }
 impl SerialAddress {
+    fn locator(value: String) -> Self {
+        Self::Physical(SerialToolAddress::Locator(value))
+    }
+}
+impl SerialToolAddress {
     fn overlaps(&self, other: &Self) -> bool {
         match (self, other) {
             (
@@ -494,8 +543,27 @@ impl SerialAddress {
 }
 
 fn overlaps(left: &[SerialAddress], right: &[SerialAddress]) -> bool {
-    left.iter()
-        .any(|key| right.iter().any(|other| key.overlaps(other)))
+    left.iter().any(|key| {
+        right.iter().any(|other| match (key, other) {
+            (SerialAddress::Physical(key), SerialAddress::Physical(other)) => key.overlaps(other),
+            _ => key == other,
+        })
+    })
+}
+
+fn reject_recovered_tool(
+    claims: &HashMap<SerialOwner, Vec<SerialAddress>>,
+    keys: &[SerialAddress],
+) -> HostResult<()> {
+    if claims.iter().any(|(owner, existing)| {
+        matches!(owner, SerialOwner::RecoveredTool(_)) && overlaps(existing, keys)
+    }) {
+        return Err(HostError::new(
+            "TOOL_EXIT_UNCONFIRMED",
+            "The previous flashing tool could still own this port. Restart the system before opening it.",
+        ));
+    }
+    Ok(())
 }
 fn reservation_unavailable() -> HostError {
     HostError::new("HOST_BUSY", "Serial reservation is unavailable")
@@ -508,6 +576,8 @@ fn device_busy() -> HostError {
 enum SerialOwner {
     Native(Id),
     Tool(Id),
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    RecoveredTool(Id),
 }
 type SerialClaims = Arc<Mutex<HashMap<SerialOwner, Vec<SerialAddress>>>>;
 
@@ -524,6 +594,7 @@ pub struct SerialHandoff {
     device: DeviceDescriptor,
     id: Id,
     phase: HandoffPhase,
+    restart_guard_armed: bool,
 }
 impl SerialHandoff {
     pub(crate) fn initial_locator(&self) -> &str {
@@ -547,6 +618,7 @@ impl SerialHandoff {
             .lock()
             .map_err(|_| reservation_unavailable())?;
         let owner = SerialOwner::Tool(self.id.clone());
+        reject_recovered_tool(&claims, &keys)?;
         if claims
             .iter()
             .any(|(other, existing)| other != &owner && overlaps(existing, &keys))
@@ -563,15 +635,58 @@ impl SerialHandoff {
         Ok(device.system_name.clone())
     }
 
+    pub(crate) fn arm_restart_guard(&mut self) -> HostResult<()> {
+        let Some(restart) = &self.provider.restart_guards else {
+            return Ok(());
+        };
+        let boot_id = restart.boot_id.ok_or_else(|| {
+            HostError::new(
+                "UNSUPPORTED_CAPABILITY",
+                "The system boot identity is unavailable for external serial handoff",
+            )
+        })?;
+        if self.phase != HandoffPhase::ToolMayOwnDevice || self.restart_guard_armed {
+            return Err(reservation_unavailable());
+        }
+        let addresses = self
+            .provider
+            .claims
+            .lock()
+            .map_err(|_| reservation_unavailable())?
+            .get(&SerialOwner::Tool(self.id.clone()))
+            .ok_or_else(reservation_unavailable)?
+            .iter()
+            .filter_map(|key| match key {
+                SerialAddress::Device(_) => None,
+                SerialAddress::Physical(key) => Some(key.clone()),
+            })
+            .collect::<Vec<_>>();
+        // 预约写入结果未知时也按同一个 ID 清理，工具尚未启动。
+        self.restart_guard_armed = true;
+        restart
+            .store
+            .save_serial_tool_guard(&self.id, boot_id, &addresses)
+    }
+
     pub(in crate::device) fn is_for(&self, device: &Id) -> bool {
         &self.device.device_id == device
     }
 
     /// 只在启动明确未发生或工具及其后代实际退出后调用。
-    pub fn confirm_tool_exit(&mut self) {
+    pub fn confirm_tool_exit(&mut self) -> HostResult<()> {
         if self.phase == HandoffPhase::ToolMayOwnDevice {
+            if self.restart_guard_armed {
+                let restart = self
+                    .provider
+                    .restart_guards
+                    .as_ref()
+                    .ok_or_else(reservation_unavailable)?;
+                restart.store.remove_serial_tool_guard(&self.id)?;
+                self.restart_guard_armed = false;
+            }
             self.phase = HandoffPhase::ToolExited;
         }
+        Ok(())
     }
 
     pub(in crate::device) fn return_opener(

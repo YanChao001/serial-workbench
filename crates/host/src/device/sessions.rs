@@ -420,8 +420,12 @@ impl ReservedToolPort {
         self.native.fingerprint()
     }
 
-    pub fn confirm_tool_exit(&mut self) {
-        self.native.confirm_tool_exit();
+    pub(crate) fn arm_restart_guard(&mut self) -> HostResult<()> {
+        self.native.arm_restart_guard()
+    }
+
+    pub fn confirm_tool_exit(&mut self) -> HostResult<()> {
+        self.native.confirm_tool_exit()
     }
 }
 

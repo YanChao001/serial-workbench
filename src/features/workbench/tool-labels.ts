@@ -430,6 +430,7 @@ export function workbenchToolLabels(t: Translate) {
     details: t("workbench.diagnostics.errorCode"),
     noIssues: t("workbench.diagnostics.noIssues"),
     portBusy: t("workbench.diagnostics.portBusy"),
+    toolExitUnconfirmed: t("nativeError.toolExitUnconfirmed"),
     accessDenied: t("workbench.diagnostics.accessDenied"),
     driverBlocked: t("workbench.diagnostics.driverBlocked"),
     permissionDenied: t("workbench.diagnostics.permissionDenied"),

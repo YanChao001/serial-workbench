@@ -6,7 +6,8 @@ use serial_workbench_core::{Clock, HostError, HostResult, Id, U64};
 use super::unavailable;
 use crate::auth::{AuthenticatedActor, ContextSigner, HostIdentity, RequestContext};
 
-const SCHEMA_VERSION: i64 = 1;
+pub(super) const SCHEMA_VERSION: i64 = 1;
+pub(super) const GUARDED_SCHEMA_VERSION: i64 = 2;
 
 pub(super) struct Database {
     pub connection: Connection,
@@ -39,32 +40,16 @@ impl Database {
     pub fn open(path: &Path, clock: Arc<dyn Clock>) -> HostResult<Self> {
         // 未来版本首先以只读连接检查，不能先切换 journal 或提交任何 pragma。
         if path.exists() {
-            let probe = Connection::open_with_flags(
+            let mut probe = Connection::open_with_flags(
                 path,
                 OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
             )
             .map_err(|_| unavailable())?;
-            let version: i64 = probe
-                .pragma_query_value(None, "user_version", |row| row.get(0))
-                .map_err(|_| unavailable())?;
-            if version > SCHEMA_VERSION {
-                return Err(HostError::new(
-                    "FUTURE_FORMAT",
-                    "Host database requires a newer version",
-                ));
-            }
+            checked_schema_version(&mut probe)?;
         }
         fs::create_dir_all(path.parent().ok_or_else(unavailable)?).map_err(|_| unavailable())?;
         let mut connection = Connection::open(path).map_err(|_| unavailable())?;
-        let version: i64 = connection
-            .pragma_query_value(None, "user_version", |row| row.get(0))
-            .map_err(|_| unavailable())?;
-        if version != 0 && version != SCHEMA_VERSION {
-            return Err(HostError::new(
-                "FUTURE_FORMAT",
-                "Unsupported Host database version",
-            ));
-        }
+        let version = checked_schema_version(&mut connection)?;
         connection
             .execute_batch(
                 "PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;",
@@ -114,6 +99,9 @@ impl Database {
                 .map_err(|_| unavailable())?;
             transaction
                 .execute_batch(super::command_library::CREATE_COMMAND_LIBRARY)
+                .map_err(|_| unavailable())?;
+            transaction
+                .execute_batch(super::serial_tool_guards::CREATE_SERIAL_TOOL_GUARDS)
                 .map_err(|_| unavailable())?;
             transaction.commit().map_err(|_| unavailable())?;
         }
@@ -216,6 +204,28 @@ impl Database {
     pub fn checkpoint(&mut self) -> HostResult<()> {
         let now = self.retention_now()?;
         save_retention(&self.connection, now)
+    }
+}
+
+fn checked_schema_version(connection: &mut Connection) -> HostResult<i64> {
+    let snapshot = connection.transaction().map_err(|_| unavailable())?;
+    let version: i64 = snapshot
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(|_| unavailable())?;
+    match version {
+        0 | SCHEMA_VERSION | GUARDED_SCHEMA_VERSION => {
+            super::serial_tool_guards::require_consistent_version(&snapshot, version)?;
+            snapshot.commit().map_err(|_| unavailable())?;
+            Ok(version)
+        }
+        version if version > GUARDED_SCHEMA_VERSION => Err(HostError::new(
+            "FUTURE_FORMAT",
+            "Host database requires a newer version",
+        )),
+        _ => Err(HostError::new(
+            "FUTURE_FORMAT",
+            "Unsupported Host database version",
+        )),
     }
 }
 

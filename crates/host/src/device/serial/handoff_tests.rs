@@ -65,7 +65,7 @@ fn tool_handoff_continuously_reserves_the_native_device_and_requires_exact_retur
         "DEVICE_BUSY"
     );
 
-    handoff.confirm_tool_exit();
+    handoff.confirm_tool_exit().unwrap();
     let mut stale = directory.clone();
     stale.stale = true;
     assert_eq!(
@@ -113,7 +113,7 @@ fn handoff_open_resolves_a_renumbered_device_when_its_old_locator_is_reused() {
     let mut handoff = provider.reserve_tool_handoff(&prior).unwrap();
     native.confirm_release().unwrap();
     handoff.begin_tool(&fresh(vec![prior.clone()])).unwrap();
-    handoff.confirm_tool_exit();
+    handoff.confirm_tool_exit().unwrap();
 
     let (approved_id, _) = handoff.return_opener(&fresh(vec![prior.clone()])).unwrap();
     let mut latest = find_handoff_identity(&prior, &[replacement.clone(), moved])

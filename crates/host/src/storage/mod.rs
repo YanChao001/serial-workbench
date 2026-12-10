@@ -11,6 +11,7 @@ mod plugin_observation_tests;
 mod plugin_operations;
 #[cfg(test)]
 mod queue_test_support;
+mod serial_tool_guards;
 
 use crate::auth::{AuthenticatedActor, HostIdentity, RequestContext};
 use crate::clock::SystemClock;
@@ -21,6 +22,7 @@ pub use operations::{Acceptance, Settlement, canonical_digest};
 pub(crate) use plugin_operations::{
     PluginAdmission, PluginOperation, result_operation as plugin_result_operation,
 };
+pub(crate) use serial_tool_guards::SerialToolAddress;
 use serial_workbench_core::*;
 use std::{
     path::{Path, PathBuf},
