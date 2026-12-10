@@ -2697,7 +2697,7 @@ Windows 本机实测签名包通过版本和空列表核对，并以同一入口
 
 ### Windows USB DFU 烧录与独立读回（AUTO-18／XFER-07）
 
-使用本节上一条签名流程构建 0.2.0 参考包。软件验收在无设备的隔离 Windows profile 运行。采用对应源码参考描述符和实际受监督的签名工具夹具，验证非均匀扇区、无权限及错误固件拒绝、重复请求、同路径独占、写后设备变化、读回摘要不符、截短读回、取消、撤权和确认退出后的租约释放。独立运行已验签的官方程序，验证空列表及目标缺席时写入在派发前被拒绝。夹具模拟 Flash 存储。 [交付 PR #176](https://github.com/YanChao001/serial-workbench/pull/176) · [参考几何](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json) · [上游 DfuSe 地址选项](https://dfu-util.sourceforge.net/dfuse.html)
+使用上一节签名流程构建 Windows 参考包。已有的 0.2.0 软件验收在无设备的隔离 Windows profile 运行。采用对应源码参考描述符和实际受监督的签名工具夹具，验证非均匀扇区、无权限及错误固件拒绝、重复请求、同路径独占、写后设备变化、读回摘要不符、截短读回、取消、撤权和确认退出后的租约释放。独立运行已验签的官方程序，验证空列表及目标缺席时写入在派发前被拒绝。夹具模拟 Flash 存储。 [交付 PR #176](https://github.com/YanChao001/serial-workbench/pull/176) · [参考几何](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json) · [上游 DfuSe 地址选项](https://dfu-util.sourceforge.net/dfuse.html)
 
 ```sh
 cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu -- --nocapture
@@ -2716,6 +2716,10 @@ serial-workbench-cli --profile <隔离目录> dfu cancel <操作ID>
 Windows x64 的同一隔离 profile 通过 CLI 固定文件登记、提交、按请求找回、按操作 ID 查询、同请求重试与取消入口。官方工具枚举到 0 个匹配目标。提交缺席目标后保留目标变化的终态，并在写入派发前拒绝。 [交付 PR #176](https://github.com/YanChao001/serial-workbench/pull/176)
 
 ### Linux USB DFU 烧录与独立读回（AUTO-18／XFER-07）
+
+候选 `db3f7340c5eb89086273d921982a0b9db1e450e4` 在 Ubuntu x64、内核 `6.8.0-1073-azure` 完成三个 USB 场景和四项进程监护用例。成功写入 16,387 字节并核对 32,768 字节的擦除边界与范围外不变。读回损坏触发 `TOOL_WRITE_UNVERIFIED`。取消场景在已写入 1,024 字节后停止，第二个 Host 尝试同设备时返回 `DEVICE_BUSY`，随后原 Host 能重新提交并完成读回。记录包含构建来源、签名归档摘要及三份 USB 对端轨迹。 [Linux 验收工件](https://github.com/YanChao001/serial-workbench/actions/runs/48585803307/artifacts/16424905305) · [交付 PR #348](https://github.com/YanChao001/serial-workbench/pull/348)
+
+Windows x64 候选 `6639f651340548d851eb656f4f58db1a696c97c5` 通过六项 USB DFU 回归，包含签名工具夹具的发现、确认范围、写入和取消。两项无头工作台 DFU 交互用例也通过，覆盖宽窗确认、窄窗取消和异步扫描结果。 [Windows 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48584725154/artifacts/16424970199) · [无头用例](../e2e/browser/usb-dfu.spec.ts)
 
 Linux x64 参考包使用 Debian `dfu-util` 0.11-1 的 ELF，运行时由系统提供 `libusb-1.0.so.0`。签名参考工具以 `SWB_DFU_UTIL_LINUX_ELF` 接收该 ELF，以 `SWB_DFU_UTIL_COPYING` 接收上游许可。一个归档可同时包含 Windows 和 Linux 工具。Linux 用户须能访问所选 DFU 设备节点。 [Debian 工具包](https://packages.debian.org/bookworm/dfu-util) · [参考清单](../packages/plugin-sdk/examples/reference-dfu-util/manifest.json)
 
