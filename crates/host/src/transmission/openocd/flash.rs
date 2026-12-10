@@ -130,7 +130,7 @@ fn flash_with_inventory(
             selection.address,
         );
         let mut run = |script: &str, started: &mut bool| {
-            lease.observe(|| {
+            lease.observe(|_| {
                 stage.run_with_status(
                     &[
                         OsStr::new("-c"),

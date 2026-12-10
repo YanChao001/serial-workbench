@@ -81,6 +81,20 @@ pub(crate) enum SnapshotFailure {
     Stop(HostError),
 }
 
+pub(crate) fn tool_snapshot_error(error: SnapshotFailure) -> HostError {
+    match error {
+        SnapshotFailure::Stop(error) => error,
+        SnapshotFailure::Size | SnapshotFailure::Digest => HostError::new(
+            "INTEGRITY_FAILED",
+            "The staged tool input does not match its signed file",
+        ),
+        _ => HostError::new(
+            "TOOL_STAGING_FAILED",
+            "Cannot prepare the external tool input",
+        ),
+    }
+}
+
 pub(crate) fn verified_copy(
     input: &File,
     size: u64,

@@ -130,7 +130,7 @@ impl ToolPlan {
         deadline: Instant,
         cancel: &AtomicBool,
     ) -> HostResult<Self> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if tool.is_usb_probe_tool() {
             return Err(invalid());
         }

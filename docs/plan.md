@@ -24,7 +24,9 @@
 
 Linux x64 已接入官方 esptool 5.7.0 签名参考包。默认配方通过输入格式拒绝、串口握手、取消与交还。独立签名的 ROM 模式配方在 ESP32 仿真中写入 4,099 字节，已核对两个擦除扇区、范围外字节和交还后的收发。默认配方的完整写入、实物板卡及正式分发继续验收。 [esptool 专项验收](./acceptance.md#linux-esptool-签名参考包auto-18xfer-07) · [交付 PR #346](https://github.com/YanChao001/serial-workbench/pull/346)
 
-BOSSA 已接入 Linux x64 的同源构建签名包。隔离 SAM-BA 对端复验 Arduino Due 的 512 KiB 整片确认、末页补齐、独立读回、取消和串口交还。实物板卡与正式分发继续验收。下一项接续 Linux USB DFU 的设备枚举与烧录交接。 [BOSSA 专项验收](./acceptance.md#linux-bossa-签名参考包auto-18xfer-07) · [交付 PR #347](https://github.com/YanChao001/serial-workbench/pull/347)
+BOSSA 已接入 Linux x64 的同源构建签名包。隔离 SAM-BA 对端复验 Arduino Due 的 512 KiB 整片确认、末页补齐、独立读回、取消和串口交还。实物板卡与正式分发继续验收。 [BOSSA 专项验收](./acceptance.md#linux-bossa-签名参考包auto-18xfer-07) · [交付 PR #347](https://github.com/YanChao001/serial-workbench/pull/347)
+
+Linux x64 已接入 dfu-util 0.11 签名参考包。隔离 USB 总线验证了设备身份、双扇区的写入和读回、读回不符、跨 Host 预约、取消和同设备重试。实物板卡和正式分发仍待验。下一项接续 Linux OpenOCD 的适配器身份、目标探测和写入读回。 [Linux USB DFU 专项验收](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07) · [交付 PR #348](https://github.com/YanChao001/serial-workbench/pull/348)
 
 ### 当前的软件接续
 

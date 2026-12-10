@@ -19,9 +19,9 @@ mod tool_handoff_sim_tests;
 #[cfg(test)]
 #[path = "../../tests/support/tool_handoff_package.rs"]
 mod tool_handoff_test_package;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod usb_dfu;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod usb_tool_lease;
 use crate::{
     auth::AuthenticatedActor,

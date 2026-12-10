@@ -32,13 +32,13 @@ use tokio::sync::{Semaphore, watch};
 mod tests;
 
 mod activation;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[path = "firmware_flash.rs"]
 mod firmware_flash;
 #[path = "recovery.rs"]
 mod recovery;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 struct ProbeToolSelection<'a> {
     package_id: &'a NodePackageId,
     revision: U64,
@@ -359,7 +359,7 @@ impl NodePackageManager {
     pub(crate) async fn shutdown_runtime(&self) -> HostResult<()> {
         self.runtime.shutdown().await
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     fn probe_external_tool<T>(
         &self,
         actor: &AuthenticatedActor,
@@ -429,7 +429,7 @@ impl NodePackageManager {
         Ok(result)
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn usb_dfu_targets(
         &self,
         actor: &AuthenticatedActor,

@@ -107,7 +107,11 @@ function usbRecipeManifest(style) {
     recipe.displayName = "Signed USB DFU Fixture";
     recipe.description =
       "Exercises USB DFU write and readback on the isolated desktop.";
-    recipe.platformResources[0].path = "bin/flash-probe.exe";
+    const tool = recipe.platformResources.find(
+      (resource) => resource.target === "x86_64-pc-windows-msvc",
+    );
+    if (!tool) throw new Error("The Windows USB DFU tool is missing");
+    recipe.platformResources = [{ ...tool, path: "bin/flash-probe.exe" }];
     recipe.contributes.usbDfuProbes[0].id = recipe.id + ".internal-flash";
   } else {
     recipe.displayName = "Signed OpenOCD Fixture";

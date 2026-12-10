@@ -1,9 +1,10 @@
-use super::{StagedTool, check_running, port_path};
+use super::{StagedTool, check_running, platform, port_path};
 use crate::{
     files::FixedFile,
-    node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool},
+    node_packages::VerifiedExternalTool,
+    tool_process::ToolOutput,
     transmission::{
-        serial_tool_recipe::{Lines, lock, readback_digest, stage_firmware, staging},
+        serial_tool_recipe::{Lines, readback_digest, staging},
         usb_tool_lease::DeviceLease,
     },
 };
@@ -52,17 +53,21 @@ pub(crate) fn flash(
         };
         let stage = StagedTool::new(input.tool, "usb-dfu-flash-", input.profile, check)?;
         let length = selection.confirmed_byte_length;
-        let firmware = stage.directory.path().join("firmware.bin");
-        let firmware_sha256 = stage_firmware(input.source, &firmware, length, check)?;
-        let mut pinned = lock(&firmware)?;
-        require_raw_firmware(&mut pinned, length)?;
+        let mut firmware = platform::firmware(stage.directory.path(), input.source, length, check)?;
+        require_raw_firmware(&mut firmware.file, length)?;
 
         let mut lease = DeviceLease::acquire("UsbDfu", &selection.target.path)?;
         let selectors = selectors(&selection.target);
         let revalidate = |lease: &mut DeviceLease| {
-            lease.observe(|| {
-                let (targets, inaccessible) =
-                    stage.list(input.probe, &selectors, input.deadline, input.cancel, check)?;
+            lease.observe(|lease| {
+                let (targets, inaccessible) = stage.list(
+                    input.probe,
+                    &selectors,
+                    Some(lease),
+                    input.deadline,
+                    input.cancel,
+                    check,
+                )?;
                 if inaccessible || targets.as_slice() != std::slice::from_ref(&selection.target) {
                     return Err(error(
                         "USB_DFU_TARGET_CHANGED",
@@ -79,7 +84,7 @@ pub(crate) fn flash(
         let fact = receipt.insert(UsbDfuFlashResult {
             selection: selection.clone(),
             source_ref: input.params.source_ref,
-            firmware_sha256,
+            firmware_sha256: firmware.digest,
             write_started: false,
             write_exit_code: None,
             readback_exit_code: None,
@@ -96,37 +101,49 @@ pub(crate) fn flash(
         let address = format!("0x{:08x}", selection.address);
         let read_address = format!("{address}:{length}");
         let run = |lease: &mut DeviceLease, transfer: Transfer, started: &mut bool| {
-            let args = match transfer {
-                Transfer::Write => [address.as_str(), "--download", "firmware.bin"],
-                Transfer::Readback => [read_address.as_str(), "--upload", "readback.bin"],
-            };
             let mut arguments = ["--device", pair.as_str()].map(OsStr::new).to_vec();
             arguments.extend(selectors.iter().map(OsStr::new));
             arguments.push(OsStr::new("--dfuse-address"));
-            arguments.extend(args.map(OsStr::new));
+            let write_input = match transfer {
+                Transfer::Write => {
+                    arguments.extend([
+                        OsStr::new(&address),
+                        OsStr::new("--download"),
+                        firmware.argument.as_os_str(),
+                    ]);
+                    Some(&firmware.file)
+                }
+                Transfer::Readback => {
+                    arguments.extend(
+                        [read_address.as_str(), "--upload", "readback.bin"].map(OsStr::new),
+                    );
+                    None
+                }
+            };
 
             let mut lines = Lines::default();
             let mut last = 0;
-            lease.observe(|| {
-                run_observed_tool(
-                    &stage.executable,
-                    &arguments,
-                    Some(ObservedOutput {
-                        environment: &stage.environment,
-                        observe: &mut |output| match output {
-                            ToolOutput::Started => *started = true,
-                            ToolOutput::Bytes(bytes) => lines.push(bytes, |line| {
-                                if let Some(percent) = transfer.progress(line)
-                                    && percent > last
-                                {
-                                    last = percent;
-                                    progress(percent);
-                                }
-                            }),
-                        },
-                    }),
-                    input.deadline,
-                    input.cancel,
+            lease.observe(|lease| {
+                stage.tool.run(
+                    stage.directory.path(),
+                    platform::Invocation {
+                        args: &arguments,
+                        firmware: write_input,
+                        lease: Some(lease),
+                        deadline: input.deadline,
+                        cancel: input.cancel,
+                    },
+                    &mut |output| match output {
+                        ToolOutput::Started => *started = true,
+                        ToolOutput::Bytes(bytes) => lines.push(bytes, |line| {
+                            if let Some(percent) = transfer.progress(line)
+                                && percent > last
+                            {
+                                last = percent;
+                                progress(percent);
+                            }
+                        }),
+                    },
                 )
             })
         };
@@ -295,6 +312,7 @@ fn erase_end(profile: &NodeUsbDfuFlashProfile, start: u32, length: u32) -> Optio
 }
 
 fn require_raw_firmware(file: &mut File, length: u32) -> HostResult<()> {
+    file.rewind().map_err(staging)?;
     let mut prefix = [0; 8];
     let prefix_len = (length as usize).min(prefix.len());
     file.read_exact(&mut prefix[..prefix_len])
@@ -354,5 +372,5 @@ fn error(code: &'static str, message: &'static str) -> HostError {
     HostError::new(code, message)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests;

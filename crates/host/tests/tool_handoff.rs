@@ -16,6 +16,9 @@ mod tool_handoff_package;
 #[cfg(target_os = "linux")]
 #[path = "support/tty0tty_peer.rs"]
 mod tty0tty_peer;
+#[cfg(target_os = "linux")]
+#[path = "support/usb_dfu_peer.rs"]
+mod usb_dfu_peer;
 
 use serde_json::{Value, json};
 use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_credential};
@@ -326,50 +329,32 @@ async fn check_official_linux_bossac(scenario: sam_ba_peer::Scenario) {
 }
 
 #[cfg(target_os = "linux")]
-async fn check_native_linux_recipe(
+async fn start_native_linux_host(
     profile: &Profile,
-    fixture: tool_handoff_package::SignedHandoffFixture,
-    image: &[u8],
-    scenario: NativeSerialScenario,
-) {
-    use optiboot_peer::Scenario;
-    use std::{
-        fs::{self, File},
-        os::fd::AsRawFd,
-        path::Path,
-        process::Stdio,
-    };
-
-    let firmware = profile.path().join("unpacked firmware.bin");
-    fs::write(&firmware, image).unwrap();
+    actor: &str,
+    tty0tty: Option<&str>,
+) -> (tokio::process::Child, HostClient) {
+    use std::{fs, process::Stdio};
     let log_path = profile.path().join("host.log");
-    let host_log = File::create(&log_path).unwrap();
-    let mut host = tokio::process::Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"))
-        .env(
-            "SWB_FIRMWARE_E2E_TTY0TTY",
-            if matches!(scenario, NativeSerialScenario::Bossac(_)) {
-                "arduino-due"
-            } else {
-                "1"
-            },
-        )
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_serial-workbench-host"));
+    if let Some(mode) = tty0tty {
+        command.env("SWB_FIRMWARE_E2E_TTY0TTY", mode);
+    }
+    let mut host = command
         .arg("--profile")
         .arg(profile.path())
         .arg("--owned-run-stdio")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::from(host_log))
+        .stderr(Stdio::from(fs::File::create(&log_path).unwrap()))
         .kill_on_drop(true)
         .spawn()
         .unwrap();
     let control = tokio::time::timeout(Duration::from_secs(12), async {
         loop {
             if let Ok(credential) = read_user_control_credential(profile.path()) {
-                let mut options = ConnectOptions::new(
-                    profile.path().into(),
-                    id("linux-flash"),
-                    ClientKind::Desktop,
-                );
+                let mut options =
+                    ConnectOptions::new(profile.path().into(), id(actor), ClientKind::Desktop);
                 options.user_control_credential = Some(credential);
                 if let Ok(control) = HostClient::connect(options).await {
                     break control;
@@ -391,6 +376,55 @@ async fn check_native_linux_recipe(
             fs::read_to_string(&log_path).unwrap_or_default()
         )
     });
+    (host, control)
+}
+
+#[cfg(target_os = "linux")]
+async fn invoke(client: &HostClient, action: &str, target: &Target, params: Value) -> RpcReply {
+    client
+        .request(RpcRequest::Invoke(call(client, action, target, params)))
+        .await
+        .unwrap()
+}
+
+#[cfg(target_os = "linux")]
+async fn register_firmware(
+    control: &HostClient,
+    host_target: &Target,
+    path: &std::path::Path,
+) -> ObjectRef {
+    let reply = invoke(
+        control,
+        "file.register",
+        host_target,
+        json!({"path": path.to_str().unwrap(), "purpose": "read_file"}),
+    )
+    .await;
+    let file = settle(control, accepted(reply)).await;
+    let Some(ActionResult::FileMetadata(file)) = file.result else {
+        panic!("firmware registration failed: {file:?}");
+    };
+    file.file_ref
+}
+
+#[cfg(target_os = "linux")]
+async fn check_native_linux_recipe(
+    profile: &Profile,
+    fixture: tool_handoff_package::SignedHandoffFixture,
+    image: &[u8],
+    scenario: NativeSerialScenario,
+) {
+    use optiboot_peer::Scenario;
+    use std::{fs, os::fd::AsRawFd};
+
+    let firmware = profile.path().join("unpacked firmware.bin");
+    fs::write(&firmware, image).unwrap();
+    let tty0tty = if matches!(scenario, NativeSerialScenario::Bossac(_)) {
+        "arduino-due"
+    } else {
+        "1"
+    };
+    let (mut host, control) = start_native_linux_host(profile, "linux-flash", Some(tty0tty)).await;
     let data = HostClient::connect(ConnectOptions::new(
         profile.path().into(),
         id("linux-flash-session"),
@@ -453,12 +487,6 @@ async fn check_native_linux_recipe(
         id: descriptor.device_id.clone(),
         ..host_target.clone()
     };
-    async fn invoke(client: &HostClient, action: &str, target: &Target, params: Value) -> RpcReply {
-        client
-            .request(RpcRequest::Invoke(call(client, action, target, params)))
-            .await
-            .unwrap()
-    }
     async fn allow_write(control: &HostClient, data: &HostClient, host: &Target, target: &Target) {
         let mut permissions = vec!["metadata.read", "device.modify"];
         if target.kind.as_str() == "session" {
@@ -498,21 +526,7 @@ async fn check_native_linux_recipe(
         ..device
     };
 
-    async fn register(control: &HostClient, host_target: &Target, path: &Path) -> ObjectRef {
-        let reply = invoke(
-            control,
-            "file.register",
-            host_target,
-            json!({"path": path.to_str().unwrap(), "purpose": "read_file"}),
-        )
-        .await;
-        let file = settle(control, accepted(reply)).await;
-        let Some(ActionResult::FileMetadata(file)) = file.result else {
-            panic!("firmware registration failed: {file:?}");
-        };
-        file.file_ref
-    }
-    let source = register(&control, &host_target, &firmware).await;
+    let source = register_firmware(&control, &host_target, &firmware).await;
     let timeout_ms = if scenario == NativeSerialScenario::EsptoolWrite {
         45_000
     } else {
@@ -581,7 +595,7 @@ async fn check_native_linux_recipe(
         fs::write(&hex, b":00000001FF\n").unwrap();
         let mut rejected_params = params.clone();
         rejected_params.recipe.as_mut().unwrap().source_ref =
-            register(&control, &host_target, &hex).await;
+            register_firmware(&control, &host_target, &hex).await;
         let reply = invoke(
             &control,
             "session.toolHandoff",
@@ -636,7 +650,7 @@ async fn check_native_linux_recipe(
                 let operation = inspect_operation(&control, &handoff).await;
                 panic!(
                     "official esptool did not reach serial sync: {operation:?}; Host: {}",
-                    fs::read_to_string(&log_path).unwrap_or_default()
+                    fs::read_to_string(profile.path().join("host.log")).unwrap_or_default()
                 );
             }
             assert_eq!(
