@@ -1247,7 +1247,7 @@ test("macOS signed serial preflight runs native Rust cases and keeps its evidenc
   }
   assert.match(
     probe,
-    /for scenario in write reject cancel; do\n\s+grep -Fq "macos_signed_serial=\$scenario"/,
+    /for scenario in write reject kernel-reject cancel; do\n\s+grep -Fq "macos_signed_serial=\$scenario"/,
   );
 
   const upload = steps.find((item) =>
