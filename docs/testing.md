@@ -148,7 +148,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 | `device-tls`                         | 四目标原生 WSS。单独复验 Windows 对话框或同配置恢复时，选 `x86_64-pc-windows-msvc` 并加选 `device_tls_e2e=true`。                                    |
 | `recorded-peer`                      | 四目标录制选择、被动回放与互动匹配。 [录制模拟](./acceptance.md#录制交互模拟log-09)                                                                  |
 | `replay-transmit`、`replay-readonly` | 四目标发送式或只读回放。`linux-replay-readonly` 只复验 Linux。 [发送式](./acceptance.md#发送式回放保护log-14) · [只读](./acceptance.md#只读回放控制) |
-| `windows-firmware`                   | Windows 双签名包烧录生命周期和 USB DFU 工作台。 [烧录专项](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)                                   |
+| `windows-firmware`                   | Windows 双签名包烧录生命周期、USB DFU 和 OpenOCD 原生工作台。 [烧录专项](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)                     |
 | `linux-firmware`                     | Ubuntu x64 的原生工作台、真实 GTK 文件选择和双签名包烧录。 [Linux 烧录专项](./acceptance.md#linux-原生工作台烧录auto-18xfer-07)                      |
 | `linux-openocd`                      | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，烧录后从独立 ST-Link 对端核对 Flash。                                                                |
 | `macos-input`                        | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                              |
