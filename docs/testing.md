@@ -148,8 +148,9 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 | `device-tls`                         | 四目标原生 WSS。单独复验 Windows 对话框或同配置恢复时，选 `x86_64-pc-windows-msvc` 并加选 `device_tls_e2e=true`。                                    |
 | `recorded-peer`                      | 四目标录制选择、被动回放与互动匹配。 [录制模拟](./acceptance.md#录制交互模拟log-09)                                                                  |
 | `replay-transmit`、`replay-readonly` | 四目标发送式或只读回放。`linux-replay-readonly` 只复验 Linux。 [发送式](./acceptance.md#发送式回放保护log-14) · [只读](./acceptance.md#只读回放控制) |
-| `windows-firmware`                   | Windows 双签名包烧录生命周期和 USB DFU 工作台。 [烧录专项](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)                                   |
+| `windows-firmware`                   | Windows 双签名包烧录生命周期、USB DFU 和 OpenOCD 原生工作台。 [烧录专项](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)                     |
 | `linux-firmware`                     | Ubuntu x64 的原生工作台、真实 GTK 文件选择和双签名包烧录。 [Linux 烧录专项](./acceptance.md#linux-原生工作台烧录auto-18xfer-07)                      |
+| `linux-openocd`                      | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，烧录后从独立 ST-Link 对端核对 Flash。                                                                |
 | `macos-input`                        | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                              |
 | `wayland-global-send`                | 同一工作台构建下的 KDE Wayland v1/v2 全局热键专项。                                                                                                  |
 
@@ -159,7 +160,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 Linux USB DFU 定向复验设置 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-usb-dfu`。核对产物 `runtime-preflight-x86_64-unknown-linux-gnu` 中的提交、内核、签名包、Host 回执和 USB 对端记录。 [Linux USB DFU](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07)
 
-Linux OpenOCD 复验使用同一平台的 `linux-openocd` 套件。核对双目录构建、同一候选签名包和独立 ST-Link 对端的擦除、写入、读回与取消记录。 [Linux OpenOCD](./acceptance.md#linux-openocd-探测与写入读回auto-18xfer-07)
+Linux OpenOCD 的 Host 复验使用同一平台的 `runtime_preflight_suite=linux-openocd`。核对双目录构建、同一候选签名包和独立 ST-Link 对端的擦除、写入、读回与取消记录。工作台复验使用 `native_preflight=true` 和 `native_preflight_target=linux-openocd`，在隔离 X11 桌面记录 GTK 选文件、确认范围、实际写入、独立 Flash 读回和操作终态。 [Linux OpenOCD](./acceptance.md#linux-openocd-探测与写入读回auto-18xfer-07)
 
 Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/path/to/xdg-desktop-portal` 复验，收据在 `artifacts/e2e/wayland-v1`。CI 核验 1.20.4 官方源码包摘要，并先运行 `python3 -B e2e/wayland-desktop.test.py` 检查观察探针。门户交接、缺接口和重载按[热键专项](./acceptance.md#桌面全局发送热键)取证。
 

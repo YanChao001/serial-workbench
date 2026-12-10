@@ -379,6 +379,7 @@ test("preflight shares the full native runner and retains successful source rece
     ],
     "linux-desktop": ["x86_64-unknown-linux-gnu"],
     "linux-firmware": ["x86_64-unknown-linux-gnu"],
+    "linux-openocd": ["x86_64-unknown-linux-gnu"],
     "windows-firmware": ["x86_64-pc-windows-msvc"],
     "windows-offline-fixture": ["x86_64-pc-windows-msvc"],
     "linux-offline-fixture": ["x86_64-unknown-linux-gnu"],
@@ -430,7 +431,11 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     preflight,
-    /firmware_only: \$\{\{ inputs\.native_preflight_target == 'windows-firmware' \|\| inputs\.native_preflight_target == 'linux-firmware' \}\}/,
+    /firmware_only: \$\{\{ inputs\.native_preflight_target == 'windows-firmware' \|\| inputs\.native_preflight_target == 'linux-firmware' \|\| inputs\.native_preflight_target == 'linux-openocd' \}\}/,
+  );
+  assert.match(
+    preflight,
+    /openocd_only: \$\{\{ inputs\.native_preflight_target == 'linux-openocd' \}\}/,
   );
   assert.match(
     native,
@@ -438,7 +443,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os == 'Linux' && inputs\.firmware_only\n\s+run: \|\n[\s\S]+?bash scripts\/ci-tty0tty\.sh --desktop/,
+    /if: runner\.os == 'Linux' && inputs\.firmware_only\n\s+env:\n\s+OPENOCD_ONLY: \$\{\{ inputs\.openocd_only \}\}\n\s+run: \|\n[\s\S]+?if \[\[ "\$OPENOCD_ONLY" == true \]\]; then\n\s+bash scripts\/ci-linux-openocd\.sh --desktop\n\s+else\n\s+bash scripts\/ci-tty0tty\.sh --desktop/,
   );
   assert.match(
     native,

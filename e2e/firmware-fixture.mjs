@@ -9,6 +9,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { fileSha256 } from "../scripts/artifact-lib.mjs";
+import {
+  prepareSignedReferenceEvidence,
+  readSignedReferenceFixture,
+} from "./terminal-manual.mjs";
 
 export function firmwareRecipeManifest(style, next, workspace) {
   const hex = style === "hex";
@@ -269,6 +273,64 @@ function prepareLinuxFixtures(
   } finally {
     unlinkSync(seed);
   }
+}
+
+export function prepareLinuxOpenOcdFixture(root, workspace, artifacts) {
+  const fixture = readSignedReferenceFixture(
+    process.env.SWB_SIGNED_OPENOCD_RECEIPT,
+    "openocd",
+  );
+  if (fixture.archive !== process.env.SWB_SIGNED_OPENOCD_ARCHIVE)
+    throw new Error(
+      "The Linux OpenOCD archive differs from its signing receipt.",
+    );
+  const { archive, archiveSha256 } = prepareSignedReferenceEvidence(
+    fixture,
+    workspace,
+    "openocd",
+  );
+  const manifest = JSON.parse(
+    readFileSync(
+      join(
+        root,
+        "packages/plugin-sdk/examples/reference-openocd/manifest.json",
+      ),
+      "utf8",
+    ),
+  );
+  const tool = manifest.platformResources.find(
+    ({ id, kind, target }) =>
+      id === "openocd" &&
+      kind === "tool" &&
+      target === "x86_64-unknown-linux-gnu",
+  );
+  if (!tool) throw new Error("The Linux OpenOCD tool resource is missing.");
+  const input = join(workspace, "openocd-firmware.bin");
+  writeFileSync(
+    input,
+    Buffer.from(Array.from({ length: 257 }, (_, index) => index % 251)),
+    { flag: "wx" },
+  );
+  writeFileSync(
+    join(artifacts, "firmware-inputs.json"),
+    JSON.stringify(
+      {
+        openocd: {
+          archive,
+          archiveSha256,
+          approval: fixture.sourceApproval,
+          packageId: manifest.id,
+          name: manifest.displayName,
+          version: manifest.version,
+          toolVersion: tool.version,
+          input,
+        },
+      },
+      null,
+      2,
+    ),
+    { flag: "wx" },
+  );
 }
 
 export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
