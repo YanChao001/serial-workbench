@@ -161,7 +161,7 @@ enum NativeSerialScenario {
     Raw,
     Avrdude(optiboot_peer::Scenario),
     EsptoolCancel,
-    EsptoolWrite,
+    EsptoolWrite(esp32_qemu::DownloadMode),
     Bossac(sam_ba_peer::Scenario),
 }
 
@@ -266,20 +266,31 @@ async fn official_linux_esptool_rejects_hex_and_cancels_after_native_serial_sync
 #[tokio::test]
 #[ignore = "requires the signed official Linux esptool, Espressif QEMU, and isolated tty0tty endpoints"]
 async fn official_linux_esptool_writes_qemu_rom_and_verifies_flash_and_neighbors() {
+    check_esptool_write(esp32_qemu::DownloadMode::Rom).await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires the signed official Linux esptool, Espressif QEMU, and isolated tty0tty endpoints"]
+async fn official_linux_esptool_writes_with_default_stub_and_verifies_flash_and_neighbors() {
+    check_esptool_write(esp32_qemu::DownloadMode::Stub).await;
+}
+
+#[cfg(target_os = "linux")]
+async fn check_esptool_write(mode: esp32_qemu::DownloadMode) {
     let image: Vec<u8> = (0..ESP_FLASH_SECTOR + 3)
         .map(|index| (index % 251) as u8)
         .collect();
-    check_official_linux_esptool(&image, NativeSerialScenario::EsptoolWrite).await;
+    check_official_linux_esptool(&image, NativeSerialScenario::EsptoolWrite(mode)).await;
 }
 
 #[cfg(target_os = "linux")]
 async fn check_official_linux_esptool(image: &[u8], scenario: NativeSerialScenario) {
     let profile = Profile::isolated("linux-signed-tool-esptool-");
     let seed_host = HostServer::prepare(profile.path()).await.unwrap();
-    let archive = if scenario == NativeSerialScenario::EsptoolWrite {
-        "ESPTOOL_ROM"
-    } else {
-        "ESPTOOL"
+    let archive = match scenario {
+        NativeSerialScenario::EsptoolWrite(esp32_qemu::DownloadMode::Rom) => "ESPTOOL_ROM",
+        _ => "ESPTOOL",
     };
     let fixture = tool_handoff_package::SignedHandoffFixture::install_reference(
         &seed_host.store(),
@@ -567,7 +578,7 @@ async fn check_native_linux_recipe(
     };
 
     let source = register_firmware(&control, &host_target, &firmware).await;
-    let timeout_ms = if scenario == NativeSerialScenario::EsptoolWrite {
+    let timeout_ms = if matches!(scenario, NativeSerialScenario::EsptoolWrite(_)) {
         45_000
     } else {
         10_000
@@ -576,7 +587,7 @@ async fn check_native_linux_recipe(
     if scenario != NativeSerialScenario::Raw {
         let recipe = params.recipe.as_mut().unwrap();
         let (offset, erase_end) = match scenario {
-            NativeSerialScenario::EsptoolWrite => {
+            NativeSerialScenario::EsptoolWrite(_) => {
                 (ESP_FLASH_OFFSET, ESP_FLASH_OFFSET + ESP_FLASH_SECTOR * 2)
             }
             NativeSerialScenario::EsptoolCancel => (0, ESP_FLASH_SECTOR),
@@ -659,8 +670,8 @@ async fn check_native_linux_recipe(
         .expect("original session stopped writing after format rejection");
         assert_eq!(received, [1, 2, 3]);
     }
-    let qemu = if scenario == NativeSerialScenario::EsptoolWrite {
-        Some(esp32_qemu::Esp32::start(profile.path()).await)
+    let qemu = if let NativeSerialScenario::EsptoolWrite(mode) = scenario {
+        Some((esp32_qemu::Esp32::start(profile.path(), mode).await, mode))
     } else {
         None
     };
@@ -755,7 +766,7 @@ async fn check_native_linux_recipe(
         );
         sam_ba = Some(proof.expect("BOSSA SAM-BA exchange did not finish"));
         (operation, None)
-    } else if scenario == NativeSerialScenario::EsptoolWrite {
+    } else if matches!(scenario, NativeSerialScenario::EsptoolWrite(_)) {
         (
             settle_with_timeout(&control, handoff, Duration::from_secs(55)).await,
             None,
@@ -841,7 +852,7 @@ async fn check_native_linux_recipe(
     }
     if matches!(
         scenario,
-        NativeSerialScenario::EsptoolCancel | NativeSerialScenario::EsptoolWrite
+        NativeSerialScenario::EsptoolCancel | NativeSerialScenario::EsptoolWrite(_)
     ) {
         assert_eq!(recipe.tool_version, "5.7.0");
         let expected = params.recipe.as_ref().unwrap();
@@ -850,8 +861,13 @@ async fn check_native_linux_recipe(
             (expected.confirmed_erase_start, expected.confirmed_erase_end)
         );
     }
-    if let Some(machine) = qemu {
-        let flash = machine.stop_and_read().await;
+    if let Some((machine, mode)) = qemu {
+        let recipe_id = match mode {
+            esp32_qemu::DownloadMode::Rom => "swb.reference.esptool-rom-test.single-image",
+            esp32_qemu::DownloadMode::Stub => "swb.reference.esptool.single-image",
+        };
+        assert_eq!(recipe.recipe_id.as_str(), recipe_id);
+        let flash = machine.stop_and_read(mode).await;
         let end = ESP_FLASH_OFFSET + ESP_FLASH_SECTOR * 2;
         assert_eq!(flash.len(), esp32_qemu::FLASH_BYTES);
         assert_eq!(
@@ -872,7 +888,7 @@ async fn check_native_linux_recipe(
     }
     if matches!(
         scenario,
-        NativeSerialScenario::EsptoolCancel | NativeSerialScenario::EsptoolWrite
+        NativeSerialScenario::EsptoolCancel | NativeSerialScenario::EsptoolWrite(_)
     ) {
         assert_eq!(
             unsafe { libc::tcflush(peer_file.as_raw_fd(), libc::TCIFLUSH) },
@@ -950,10 +966,16 @@ async fn check_native_linux_recipe(
         NativeSerialScenario::EsptoolCancel => eprintln!(
             "official_esptool_version=5.7.0 hex_rejected=true native_sync=true cancelled=true host_bytes=3 port_returned=true"
         ),
-        NativeSerialScenario::EsptoolWrite => eprintln!(
-            "official_esptool_version=5.7.0 qemu_rom_written_bytes={} erase_range_verified=true outside_range_intact=true port_returned=true",
-            image.len()
-        ),
+        NativeSerialScenario::EsptoolWrite(mode) => {
+            let mode = match mode {
+                esp32_qemu::DownloadMode::Rom => "rom",
+                esp32_qemu::DownloadMode::Stub => "stub",
+            };
+            eprintln!(
+                "official_esptool_version=5.7.0 qemu_{mode}_written_bytes={} erase_range_verified=true outside_range_intact=true port_returned=true",
+                image.len()
+            );
+        }
         NativeSerialScenario::Bossac(sam_ba_peer::Scenario::Verified) => eprintln!(
             "official_bossac_version=1.9.1+g3532de82 whole_flash_required=true erased_planes=2 firmware_bytes=377 padded_bytes=512 verified_pages=2 booted=true port_returned=true"
         ),

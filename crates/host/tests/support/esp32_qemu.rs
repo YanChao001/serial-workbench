@@ -15,6 +15,12 @@ use tokio::{
 pub(super) const FLASH_BYTES: usize = 4 * 1024 * 1024;
 pub(super) const INITIAL_BYTE: u8 = 0x5a;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum DownloadMode {
+    Rom,
+    Stub,
+}
+
 pub(super) struct Esp32 {
     process: Child,
     monitor: BufReader<ChildStdout>,
@@ -23,8 +29,12 @@ pub(super) struct Esp32 {
 }
 
 impl Esp32 {
-    pub(super) async fn start(directory: &Path) -> Self {
-        let qemu = std::env::var_os("SWB_ESP32_QEMU").expect("pinned Espressif QEMU is required");
+    pub(super) async fn start(directory: &Path, mode: DownloadMode) -> Self {
+        let emulator = match mode {
+            DownloadMode::Rom => "SWB_ESP32_QEMU",
+            DownloadMode::Stub => "SWB_ESP32_QEMU_STUB",
+        };
+        let qemu = std::env::var_os(emulator).unwrap_or_else(|| panic!("{emulator} is required"));
         let flash = directory.join("flash.bin");
         fs::write(&flash, vec![INITIAL_BYTE; FLASH_BYTES]).unwrap();
         let log = directory.join("qemu.log");
@@ -68,7 +78,7 @@ impl Esp32 {
         machine
     }
 
-    pub(super) async fn stop_and_read(mut self) -> Vec<u8> {
+    pub(super) async fn stop_and_read(mut self, mode: DownloadMode) -> Vec<u8> {
         self.execute("quit").await;
         assert!(
             timeout(Duration::from_secs(5), self.process.wait())
@@ -76,6 +86,16 @@ impl Esp32 {
                 .unwrap()
                 .unwrap()
                 .success()
+        );
+        // QEMU's character device logfile contains guest output only. Read the
+        // whole byte stream to find the SLIP frame across QEMU writes.
+        let uart = fs::read(self.log.with_file_name("qemu-uart.log")).unwrap();
+        let stub_ready = b"\xc0OHAI\xc0";
+        assert_eq!(
+            uart.windows(stub_ready.len())
+                .any(|bytes| bytes == stub_ready),
+            mode == DownloadMode::Stub,
+            "unexpected ESP32 stub handshake"
         );
         fs::read(self.flash).unwrap()
     }

@@ -62,6 +62,21 @@ prepare_avrdude() (
   sign_reference avrdude acceptance-avrdude "$avrdude_root" "$SWB_SIGNED_AVRDUDE_ARCHIVE" "$SWB_SIGNED_AVRDUDE_RECEIPT"
 )
 
+prepare_esp32_qemu() (
+  local directory=$1 tag=$2 asset=$3 sha=$4
+  mkdir -p "$directory"
+  curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+    "https://github.com/espressif/qemu/releases/download/$tag/$asset" --output "$directory/$asset"
+  printf '%s  %s\n' "$sha" "$directory/$asset" | sha256sum --check --strict
+  tar -xf "$directory/$asset" -C "$directory" qemu/bin/qemu-system-xtensa qemu/share/qemu
+  local binary="$directory/qemu/bin/qemu-system-xtensa"
+  if ldd "$binary" | grep -F 'not found'; then
+    prepare_linux_index
+    timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends libgcrypt20 libpixman-1-0 libsdl2-2.0-0 libslirp0 zlib1g
+  fi
+  "$binary" --version
+)
+
 receipt_dir=artifacts/runtime-preflight
 if [[ $mode == --desktop ]]; then receipt_dir=artifacts/e2e; fi
 mkdir -p "$receipt_dir"
@@ -103,20 +118,14 @@ if [[ $mode == host ]]; then
     sign_reference esptool acceptance-esptool "$esptool_root" "$SWB_SIGNED_ESPTOOL_ARCHIVE" "$SWB_SIGNED_ESPTOOL_RECEIPT"
     SWB_ESPTOOL_QEMU_ROM=1 sign_reference esptool acceptance-esptool-rom "$esptool_root" "$SWB_SIGNED_ESPTOOL_ROM_ARCHIVE" "$SWB_SIGNED_ESPTOOL_ROM_RECEIPT"
   )
-  qemu_tag=esp-develop-9.2.2-20260417
-  qemu_asset=qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-linux-gnu.tar.xz
-  qemu_sha=0eecb2a34a5586c0e59110f77b9343b7b336e82fdb0e1a30e1dc1bab8a547e35
-  curl --fail --location --silent --show-error --retry 2 --max-time 90 \
-    "https://github.com/espressif/qemu/releases/download/$qemu_tag/$qemu_asset" \
-    --output "$esptool_root/$qemu_asset"
-  printf '%s  %s\n' "$qemu_sha" "$esptool_root/$qemu_asset" | sha256sum --check --strict
-  tar -xf "$esptool_root/$qemu_asset" -C "$esptool_root" qemu/bin/qemu-system-xtensa qemu/share/qemu
-  export SWB_ESP32_QEMU="$esptool_root/qemu/bin/qemu-system-xtensa"
-  if ldd "$SWB_ESP32_QEMU" | grep -F 'not found'; then
-    prepare_linux_index
-    timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends libgcrypt20 libpixman-1-0 libsdl2-2.0-0 libslirp0 zlib1g
-  fi
-  "$SWB_ESP32_QEMU" --version
+  prepare_esp32_qemu "$esptool_root/rom" esp-develop-9.2.2-20260417 \
+    qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-linux-gnu.tar.xz \
+    0eecb2a34a5586c0e59110f77b9343b7b336e82fdb0e1a30e1dc1bab8a547e35
+  prepare_esp32_qemu "$esptool_root/stub" esp-develop-9.2.2-20261109 \
+    qemu-xtensa-softmmu-esp_develop_9.2.2_20261109-x86_64-linux-gnu.tar.xz \
+    fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815
+  export SWB_ESP32_QEMU="$esptool_root/rom/qemu/bin/qemu-system-xtensa"
+  export SWB_ESP32_QEMU_STUB="$esptool_root/stub/qemu/bin/qemu-system-xtensa"
 fi
 
 echo "runner kernel: $kernel"
@@ -187,7 +196,7 @@ else
   run_test tty0tty_transfers_and_releases_native_endpoints
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff linux_signed_recipe_writes_and_returns_the_real_serial_pair -- --ignored --exact --nocapture
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_avrdude_ -- --ignored --nocapture --test-threads=1
-  timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_esptool_ -- --ignored --nocapture --test-threads=1
+  timeout 150s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_esptool_ -- --ignored --nocapture --test-threads=1
   timeout 90s cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_linux_bossac_ -- --ignored --nocapture --test-threads=1
 fi
 
