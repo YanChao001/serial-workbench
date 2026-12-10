@@ -429,6 +429,7 @@ enum stlink_debug_command {
     READ_CORE_REGISTER = 0x33,
     WRITE_DEBUG_REGISTER = 0x35,
     READ_DEBUG_REGISTER = 0x36,
+    DRIVE_RESET = 0x3c,
     LAST_MEMORY_STATUS = 0x3e,
     SET_SWD_FREQUENCY = 0x43,
     READ_MEM16 = 0x47,
@@ -485,6 +486,12 @@ static void debug_command(struct peer *peer, const unsigned char *command)
     case READ_DEBUG_REGISTER:
         store_u32(result + 4, register_value(peer, load_u32(command + 2)));
         send_bulk(peer, result, 8);
+        break;
+    case DRIVE_RESET:
+        // HLA deasserts nRST on attachment, including with reset_config none.
+        if (command[2] != 1)
+            protocol_error("unexpected reset assertion or pulse", command[2]);
+        send_bulk(peer, result, 2);
         break;
     case LAST_MEMORY_STATUS:
         if (peer->suppress_status) {

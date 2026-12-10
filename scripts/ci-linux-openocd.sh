@@ -64,9 +64,12 @@ for mode in write corrupt cancel; do
   start_usb_peer "$fixture_dir/stlink-peer" SWBSTLINK01 "$SWB_STLINK_ACCEPTANCE_FLASH" "$mode" \
     "$SWB_STLINK_ACCEPTANCE_TRACE" "$receipt_dir/$mode-peer.log"
   export SWB_STLINK_ACCEPTANCE_PATH="$usb_fixture_path"
-  timeout 120s cargo test --locked -p serial-workbench-host --test tool_handoff \
+  if ! timeout 120s cargo test --locked -p serial-workbench-host --test tool_handoff \
     openocd_peer::signed_openocd_uses_the_linux_stlink_device -- --ignored --exact --nocapture --test-threads=1 \
-    2>&1 | tee "$receipt_dir/$mode-host.log"
+    2>&1 | tee "$receipt_dir/$mode-host.log"; then
+    tail -n 30 "$receipt_dir/$mode-peer.log" "$SWB_STLINK_ACCEPTANCE_TRACE" >&2
+    exit 1
+  fi
   grep -F 'test result: ok. 1 passed; 0 failed' "$receipt_dir/$mode-host.log"
   stop_usb_peer
   udevadm settle --timeout=10
