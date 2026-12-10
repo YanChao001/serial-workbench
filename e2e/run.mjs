@@ -21,7 +21,10 @@ import {
 } from "./suite-host.mjs";
 import { Resvg } from "@resvg/resvg-js";
 import { parseE2EOptions, waylandLaunchScenarios } from "./run-options.mjs";
-import { prepareFirmwareFixtures } from "./firmware-fixture.mjs";
+import {
+  prepareFirmwareFixtures,
+  prepareLinuxOpenOcdFixture,
+} from "./firmware-fixture.mjs";
 import { readCrashObservations } from "./session-crash.mjs";
 import { checkNativeRequestDiagnostics } from "./native-log-evidence.mjs";
 import {
@@ -199,6 +202,16 @@ try {
   }
   if (firmware && !nativePickers && !gtkPickers)
     throw new Error("Firmware acceptance requires the isolated native picker.");
+  const stLinkMode = process.env.SWB_STLINK_ACCEPTANCE_MODE;
+  const linuxOpenOcd = stLinkMode === "write";
+  if (
+    stLinkMode &&
+    (!linuxOpenOcd ||
+      !firmware ||
+      !gtkPickers ||
+      process.env.RUNNER_ENVIRONMENT !== "github-hosted")
+  )
+    throw new Error("Run the OpenOCD fixture on the isolated Linux desktop.");
   const macPickers = process.env.SWB_E2E_MACOS_NATIVE_PICKERS === "1";
   if (
     macPickers &&
@@ -345,9 +358,13 @@ try {
   }
   if (firmware) {
     artifacts = mkdtempSync(join(artifacts, "signed-firmware-"));
-    prepareFirmwareFixtures(root, dataRoot, artifacts, receipt);
-    if (gtkPickers) suiteEnv.SWB_FIRMWARE_E2E_TTY0TTY = "1";
-    else suiteEnv.SWB_FIRMWARE_E2E = "1";
+    if (linuxOpenOcd) {
+      prepareLinuxOpenOcdFixture(root, dataRoot, artifacts);
+    } else {
+      prepareFirmwareFixtures(root, dataRoot, artifacts, receipt);
+      if (gtkPickers) suiteEnv.SWB_FIRMWARE_E2E_TTY0TTY = "1";
+      else suiteEnv.SWB_FIRMWARE_E2E = "1";
+    }
   }
   if (recordingAcceptance || fileTransfer)
     artifacts = mkdtempSync(join(artifacts, `${phases[0]}-`));
