@@ -2614,6 +2614,10 @@ cargo test --locked -p serial-workbench-host --lib official_package_recipe -- --
 
 Windows 本机用 0.3.0 双平台参考包完成签名安装、执行信任和版本探测，旧 Windows 调用的官方版本和帮助复验通过。无头 Chromium 的 4 个烧录场景包含格式提示，Windows 隔离原生工作台复验既有双签名、USB DFU 和 OpenOCD。 [Windows 原生回归](https://github.com/YanChao001/serial-workbench/actions/runs/48262097321/artifacts/16262769731) · [无头烧录场景](../e2e/browser/firmware.spec.ts)
 
+候选 `34650f20` 保留了 ROM 模式的原始 Flash 和 UART 工件。独立核对了 4,099 字节有效载荷、8 KiB 擦除范围和范围外初始值。4 月与 11 月两版 QEMU 的默认配方均在 ROM 应答 `MEM_END` 后缺少下载程序的启动握手，原始 UART 输出逐字节一致。Host 到期后按原会话 ID 交还串口。 [ROM Flash 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48603497407/artifacts/16433192471)
+
+候选 `27030d58` 用 QMP 核对了默认下载程序的入口字节，并将活跃核心定位在 ROM 的 `uart_tx_wait_idle`。该函数清除后读取 UART 发送完成位，11 月 QEMU 在发送队列为空时立即重置该位。接续按实际发送完成事件和清除行为修复隔离 UART 模型，再复验默认配方的握手、写入和独立读回。 [QMP 寄存器工件](https://github.com/YanChao001/serial-workbench/actions/runs/48604024792/artifacts/16432879486) · [UART 模型源码](https://github.com/espressif/qemu/blob/esp-develop-9.2.2-20261109/hw/char/esp32_uart.c) · [诊断 PR #350](https://github.com/YanChao001/serial-workbench/pull/350)
+
 ### Windows AVRDUDE 串口单固件烧录（XFER-07）
 
 使用 AVRDUDE 8.2 官方 MSVC x64 归档，SHA-256 为 `e2a89a921e1b2fe675a319248ea968c7e28c7edc44c5fd836e2879a3e094c9cf`。从相同上游标签取 `COPYING`，打包器校验许可及归档的固定摘要，收录原始 `avrdude.exe`、`avrdude.conf` 和许可。该包通过批准来源按需装入，适用 Windows x64 与 Arduino Uno 的 ATmega328P Optiboot。选择 raw BIN，零起始偏移，最大 32,256 字节。 [官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2) · [上游 COPYING](https://github.com/avrdudes/avrdude/blob/v8.2/COPYING) · [参考清单](../packages/plugin-sdk/examples/reference-avrdude/manifest.json)
