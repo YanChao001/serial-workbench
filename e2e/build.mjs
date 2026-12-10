@@ -47,6 +47,7 @@ function referenceTools(firmwareFixture, target) {
     ...(target === "x86_64-unknown-linux-gnu"
       ? [
           "sign_reference_avrdude",
+          "sign_reference_dfu_util",
           "sign_reference_openocd",
           "linux_firmware_peer",
         ]

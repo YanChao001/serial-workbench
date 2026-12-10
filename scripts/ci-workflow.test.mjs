@@ -380,6 +380,7 @@ test("preflight shares the full native runner and retains successful source rece
     "linux-desktop": ["x86_64-unknown-linux-gnu"],
     "linux-firmware": ["x86_64-unknown-linux-gnu"],
     "linux-openocd": ["x86_64-unknown-linux-gnu"],
+    "linux-usb-dfu": ["x86_64-unknown-linux-gnu"],
     "windows-firmware": ["x86_64-pc-windows-msvc"],
     "windows-offline-fixture": ["x86_64-pc-windows-msvc"],
     "linux-offline-fixture": ["x86_64-unknown-linux-gnu"],
@@ -429,13 +430,27 @@ test("preflight shares the full native runner and retains successful source rece
     native,
     /if: runner\.os == 'Windows' && inputs\.native_file_dialogs && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !inputs\.device_tls_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
   );
-  assert.match(
-    preflight,
-    /firmware_only: \$\{\{ inputs\.native_preflight_target == 'windows-firmware' \|\| inputs\.native_preflight_target == 'linux-firmware' \|\| inputs\.native_preflight_target == 'linux-openocd' \}\}/,
+  const firmwareTargets = preflight.match(
+    /firmware_only: \$\{\{ contains\(fromJSON\('([^']+)'\), inputs\.native_preflight_target\) \}\}/,
   );
+  assert.ok(firmwareTargets);
+  assert.deepEqual(JSON.parse(firmwareTargets[1]), [
+    "windows-firmware",
+    "linux-firmware",
+    "linux-openocd",
+    "linux-usb-dfu",
+  ]);
+  const linuxFirmwareSuites = preflight.match(
+    /linux_firmware_suite: \$\{\{ fromJSON\('([^']+)'\)\[inputs\.native_preflight_target\] \|\| 'tty0tty' \}\}/,
+  );
+  assert.ok(linuxFirmwareSuites);
+  assert.deepEqual(JSON.parse(linuxFirmwareSuites[1]), {
+    "linux-openocd": "openocd",
+    "linux-usb-dfu": "usb-dfu",
+  });
   assert.match(
-    preflight,
-    /openocd_only: \$\{\{ inputs\.native_preflight_target == 'linux-openocd' \}\}/,
+    native,
+    /linux_firmware_suite:\n\s+type: string\n\s+default: tty0tty/,
   );
   assert.match(
     native,
@@ -443,7 +458,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os == 'Linux' && inputs\.firmware_only\n\s+env:\n\s+OPENOCD_ONLY: \$\{\{ inputs\.openocd_only \}\}\n\s+run: \|\n[\s\S]+?if \[\[ "\$OPENOCD_ONLY" == true \]\]; then\n\s+bash scripts\/ci-linux-openocd\.sh --desktop\n\s+else\n\s+bash scripts\/ci-tty0tty\.sh --desktop/,
+    /if: runner\.os == 'Linux' && inputs\.firmware_only\n\s+env:\n\s+LINUX_FIRMWARE_SUITE: \$\{\{ inputs\.linux_firmware_suite \}\}\n\s+run: \|\n[\s\S]+?case "\$LINUX_FIRMWARE_SUITE" in\n\s+tty0tty\) bash scripts\/ci-tty0tty\.sh --desktop ;;\n\s+openocd\) bash scripts\/ci-linux-openocd\.sh --desktop ;;\n\s+usb-dfu\) bash scripts\/ci-linux-usb-dfu\.sh --desktop ;;/,
   );
   assert.match(
     native,

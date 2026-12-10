@@ -112,6 +112,12 @@ stop_usb_peer() {
   fi
 }
 
+run_usb_firmware_desktop() (
+  local log=$1
+  export SWB_E2E_GTK_NATIVE_PICKERS=1 GDK_BACKEND=x11 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge LANG=C.UTF-8 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
+  dbus-run-session -- xvfb-run -a sh -c 'openbox >"$1" 2>&1 & exec pnpm test:e2e --interactive --skip-build --firmware' sh "$log"
+)
+
 cleanup_usb_fixture() {
   local status=$1
   stop_usb_peer
