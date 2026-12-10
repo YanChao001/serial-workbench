@@ -1,11 +1,8 @@
 use super::*;
-#[cfg(windows)]
-use crate::transmission::openocd;
-use crate::transmission::usb_dfu;
+use crate::transmission::{openocd, usb_dfu};
 
 enum FlashParams {
     UsbDfu(UsbDfuFlashParams),
-    #[cfg(windows)]
     OpenOcd(OpenOcdFlashParams),
 }
 
@@ -22,7 +19,6 @@ impl FlashParams {
                     &probe.probe_id,
                 )
             }
-            #[cfg(windows)]
             Self::OpenOcd(params) => {
                 let probe = &params.selection.target.probe;
                 (
@@ -52,7 +48,6 @@ impl FlashParams {
                 params.selection.confirmed_byte_length,
                 params.selection.timeout_ms.get(),
             ),
-            #[cfg(windows)]
             Self::OpenOcd(params) => (
                 &params.source_ref,
                 params.selection.confirmed_byte_length,
@@ -165,7 +160,6 @@ impl Authority {
                     .open_tool_firmware(source_ref, &self.actor, || {
                         match &self.params {
                             FlashParams::UsbDfu(_) => usb_dfu::check_running(deadline, cancel)?,
-                            #[cfg(windows)]
                             FlashParams::OpenOcd(_) => openocd::check_running(deadline, cancel)?,
                         }
                         self.check()
@@ -223,7 +217,6 @@ impl Authority {
                     result,
                 )
             }
-            #[cfg(windows)]
             FlashParams::OpenOcd(params) => {
                 let Some(probe) = tool.open_ocd_probe(probe_id) else {
                     return missing_probe();
@@ -271,12 +264,7 @@ impl NodePackageManager {
         let invalid = |_| failure("INVALID_ARGUMENT", context);
         let params = serde_json::to_value(&accepted.call.params).map_err(invalid)?;
         let params = if action == BuiltinAction::OpenOcdFlash {
-            #[cfg(windows)]
-            {
-                FlashParams::OpenOcd(serde_json::from_value(params).map_err(invalid)?)
-            }
-            #[cfg(target_os = "linux")]
-            return Err(failure("UNSUPPORTED_CAPABILITY", context));
+            FlashParams::OpenOcd(serde_json::from_value(params).map_err(invalid)?)
         } else {
             FlashParams::UsbDfu(serde_json::from_value(params).map_err(invalid)?)
         };

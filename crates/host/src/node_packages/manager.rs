@@ -477,7 +477,7 @@ impl NodePackageManager {
         )
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn open_ocd_adapters(
         &self,
         actor: &AuthenticatedActor,
@@ -516,7 +516,7 @@ impl NodePackageManager {
         )
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub(crate) fn open_ocd_target(
         &self,
         actor: &AuthenticatedActor,

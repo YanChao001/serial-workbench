@@ -1684,7 +1684,6 @@ export const zhCN = {
   "workbench.firmware.openOcdReturnFailed": "读回匹配。探针状态仍需复核。",
   "workbench.firmware.openOcdReadbackFailed":
     "写入已完成。读回校验失败或中断。",
-  "workbench.firmware.openOcdDigest": "读回 SHA-256",
   "workbench.firmware.dfuEmptyProfiles":
     "请先安装并启用受信任的 USB DFU 配方。",
   "workbench.firmware.dfuAddress": "起始地址",

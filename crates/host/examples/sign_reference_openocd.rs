@@ -1,9 +1,15 @@
-//! 从固定的 OpenOCD Windows 上游发布材料组装本机验收包。
+//! 从固定来源组装 Windows 和 Linux OpenOCD 验收包。
 #[path = "support/reference_package.rs"]
 mod reference_package;
 
+use serde::Deserialize;
+use serial_workbench_core::{NodePackageManifest, NodePackageTarget};
 use sha2::{Digest as _, Sha256};
-use std::{fs::File, io::Read, path::PathBuf};
+use std::{
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 const ASSETS: &[(&str, &str, u64, &str)] = &[
     (
@@ -140,28 +146,88 @@ const ASSETS: &[(&str, &str, u64, &str)] = &[
     ),
 ];
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LinuxBuildPin {
+    linux_executable_size: u64,
+    linux_executable_sha256: String,
+}
+
+fn pinned(path: &Path, size: u64, digest: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let mut bytes = Vec::new();
+    File::open(path)?.take(size + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != size || format!("{:x}", Sha256::digest(&bytes)) != digest {
+        return Err(format!(
+            "{} does not match the locked OpenOCD material",
+            path.display()
+        )
+        .into());
+    }
+    Ok(bytes)
+}
+
+fn linux_source(root: &Path, asset: &str) -> Option<PathBuf> {
+    let root = root.join("openocd-0.12.0");
+    if let Some(relative) = asset.strip_prefix("scripts/") {
+        return Some(root.join("tcl").join(relative));
+    }
+    if let Some(relative) = asset.strip_prefix("third-party/openocd/") {
+        return Some(root.join(relative));
+    }
+    (asset == "third-party/jimtcl/LICENSE").then(|| root.join("jimtcl/LICENSE"))
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let root = PathBuf::from(std::env::var_os("SWB_OPENOCD_INPUT").ok_or("Set SWB_OPENOCD_INPUT")?);
+    let windows = std::env::var_os("SWB_OPENOCD_INPUT").map(PathBuf::from);
+    let linux = std::env::var_os("SWB_OPENOCD_LINUX_BUILD").map(PathBuf::from);
+    if windows.is_none() && linux.is_none() {
+        return Err("Set SWB_OPENOCD_INPUT or SWB_OPENOCD_LINUX_BUILD".into());
+    }
     let mut inputs = Vec::new();
     for &(relative, path, size, digest) in ASSETS {
-        let mut bytes = Vec::new();
-        File::open(root.join(relative))?
-            .take(size + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() as u64 != size || format!("{:x}", Sha256::digest(&bytes)) != digest {
-            return Err(
-                format!("{relative} does not match the locked OpenOCD release material").into(),
-            );
+        let source = windows
+            .as_ref()
+            .map(|root| root.join(relative))
+            .or_else(|| linux.as_deref().and_then(|root| linux_source(root, path)));
+        if let Some(source) = source {
+            inputs.push((path, pinned(&source, size, digest)?));
         }
-        inputs.push((path, bytes));
     }
+    if let Some(root) = &linux {
+        let pin: LinuxBuildPin = serde_json::from_slice(include_bytes!(
+            "../../../packages/plugin-sdk/examples/reference-openocd/build-inputs.json"
+        ))?;
+        let image = pinned(
+            &root.join("openocd"),
+            pin.linux_executable_size,
+            &pin.linux_executable_sha256,
+        )?;
+        inputs.push(("bin/openocd", image));
+    }
+    let mut manifest: NodePackageManifest = serde_json::from_slice(include_bytes!(
+        "../../../packages/plugin-sdk/examples/reference-openocd/manifest.json"
+    ))?;
+    manifest
+        .platform_resources
+        .retain(|resource| match resource.target {
+            NodePackageTarget::WindowsX64 => windows.is_some(),
+            NodePackageTarget::LinuxX64 => linux.is_some(),
+            _ => false,
+        });
+    let supplied = |path: &str| inputs.iter().any(|(available, _)| *available == path);
+    manifest
+        .notices
+        .retain(|path| matches!(path.as_str(), "LICENSE" | "NOTICE") || supplied(path.as_str()));
+    manifest
+        .dependencies
+        .retain(|dependency| supplied(dependency.path.as_str()));
     let assets = inputs
         .iter()
         .map(|(path, bytes)| (*path, bytes.as_slice()))
         .collect::<Vec<_>>();
     reference_package::sign(
         "sign_reference_openocd",
-        include_bytes!("../../../packages/plugin-sdk/examples/reference-openocd/manifest.json"),
+        &serde_json::to_vec(&manifest)?,
         None,
         &assets,
     )

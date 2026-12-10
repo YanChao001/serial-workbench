@@ -1,7 +1,10 @@
 //! 受信任的 dfu-util 0.11 枚举与分阶段烧录。
-use super::{serial_tool_recipe::staging, usb_tool_lease::DeviceLease};
+use super::{
+    usb_identity::{decimal_byte, port_path, valid_serial},
+    usb_tool::{self, Invocation},
+    usb_tool_lease::DeviceLease,
+};
 use crate::{node_packages::VerifiedExternalTool, tool_process::ToolOutput};
-use platform::Invocation;
 use serial_workbench_core::{HostError, HostResult, NodeUsbDfuProbe, UsbDfuTarget};
 use std::{
     ffi::OsStr,
@@ -9,8 +12,6 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
 };
-
-mod platform;
 
 const MAX_OUTPUT: usize = 64 * 1024;
 const MAX_TARGETS: usize = 128;
@@ -31,7 +32,7 @@ pub(crate) fn discover(
 }
 
 struct StagedTool {
-    tool: platform::Tool,
+    tool: usb_tool::Tool,
     directory: tempfile::TempDir,
 }
 
@@ -49,15 +50,8 @@ impl StagedTool {
             ));
         }
 
-        let mut builder = tempfile::Builder::new();
-        builder.prefix(prefix);
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            builder.permissions(std::fs::Permissions::from_mode(0o700));
-        }
-        let directory = builder.tempdir_in(profile).map_err(staging)?;
-        let tool = platform::Tool::stage(tool, directory.path(), check)?;
+        let directory = usb_tool::work_directory(profile, prefix)?;
+        let tool = usb_tool::Tool::stage(tool, directory.path(), "dfu-util", &[], check)?;
         Ok(Self { tool, directory })
     }
 
@@ -223,21 +217,17 @@ fn parse_target(mut input: &str) -> Option<UsbDfuTarget> {
     let vendor_id = hex(vendor_id)?;
     let product_id = hex(product_id)?;
     let device_release = hex(field(&mut input, "", ", devnum=")?)?;
-    let device_address = decimal(field(&mut input, "", ", cfg=")?)?;
-    let configuration = decimal(field(&mut input, "", ", intf=")?)?;
-    let interface = decimal(field(&mut input, "", ", path=\"")?)?;
+    let device_address = decimal_byte(field(&mut input, "", ", cfg=")?)?;
+    let configuration = decimal_byte(field(&mut input, "", ", intf=")?)?;
+    let interface = decimal_byte(field(&mut input, "", ", path=\"")?)?;
     let path = field(&mut input, "", "\", alt=")?;
-    let alternate_setting = decimal(field(&mut input, "", ", name=\"")?)?;
+    let alternate_setting = decimal_byte(field(&mut input, "", ", name=\"")?)?;
     let alternate_name = field(&mut input, "", "\", serial=\"")?;
     let serial_number = input.strip_suffix('"')?;
     if device_address == 0
         || configuration == 0
         || !port_path(path)
-        || serial_number.is_empty()
-        || serial_number.len() > 126
-        || !serial_number
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        || !valid_serial(serial_number)
         || alternate_name.is_empty()
         || alternate_name.len() > 255
         || !alternate_name
@@ -260,28 +250,6 @@ fn parse_target(mut input: &str) -> Option<UsbDfuTarget> {
     })
 }
 
-fn decimal(value: &str) -> Option<u8> {
-    if value.is_empty()
-        || value.len() > 3
-        || (value.len() > 1 && value.starts_with('0'))
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return None;
-    }
-    value.parse().ok()
-}
-
-fn port_path(path: &str) -> bool {
-    let Some((bus, ports)) = path.split_once('-') else {
-        return false;
-    };
-    decimal(bus).is_some_and(|bus| bus > 0)
-        && (1..=7).contains(&ports.split('.').count())
-        && ports
-            .split('.')
-            .all(|port| decimal(port).is_some_and(|port| port > 0))
-}
-
 fn open_failure(line: &str, expected_pair: &str) -> bool {
     let Some((program, rest)) = line.split_once(": Cannot open DFU device ") else {
         return false;
@@ -296,7 +264,7 @@ fn open_failure(line: &str, expected_pair: &str) -> bool {
         return false;
     };
     pair == expected_pair
-        && decimal(device).is_some_and(|device| device > 0)
+        && decimal_byte(device).is_some_and(|device| device > 0)
         && reason.strip_suffix(')').is_some_and(|code| {
             !code.is_empty()
                 && code

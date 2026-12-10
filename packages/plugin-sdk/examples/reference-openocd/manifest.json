@@ -1,9 +1,9 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.openocd",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "displayName": "OpenOCD · ST-LINK/V2.1",
-  "description": "Discover ST-LINK/V2.1 adapters and inspect STM32F40x/F41x targets on Windows.",
+  "description": "Discover ST-LINK/V2.1 adapters and inspect STM32F40x/F41x targets on Windows and Linux.",
   "license": "Apache-2.0",
   "notices": [
     "LICENSE",
@@ -30,6 +30,12 @@
       "version": "0.12.0",
       "path": "third-party/openocd/COPYING",
       "license": "GPL-2.0-or-later"
+    },
+    {
+      "name": "JimTcl",
+      "version": "0.81.0",
+      "path": "third-party/jimtcl/LICENSE",
+      "license": "BSD-2-Clause"
     },
     {
       "name": "libusb",
@@ -123,6 +129,41 @@
     {
       "id": "openocd-mem-helper",
       "target": "x86_64-pc-windows-msvc",
+      "path": "scripts/mem_helper.tcl",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd",
+      "target": "x86_64-unknown-linux-gnu",
+      "path": "bin/openocd",
+      "kind": "tool",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-stlink",
+      "target": "x86_64-unknown-linux-gnu",
+      "path": "scripts/interface/stlink.cfg",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-stm32f4x",
+      "target": "x86_64-unknown-linux-gnu",
+      "path": "scripts/target/stm32f4x.cfg",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-swj-dp",
+      "target": "x86_64-unknown-linux-gnu",
+      "path": "scripts/target/swj-dp.tcl",
+      "kind": "data",
+      "version": "0.12.0"
+    },
+    {
+      "id": "openocd-mem-helper",
+      "target": "x86_64-unknown-linux-gnu",
       "path": "scripts/mem_helper.tcl",
       "kind": "data",
       "version": "0.12.0"

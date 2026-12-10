@@ -2787,6 +2787,16 @@ cargo test --locked -p serial-workbench-host --lib official_openocd_requires_sig
 
 软件验证用 `cargo test --locked -p serial-workbench-host --lib transmission::openocd`。指定的签名工具测试会在未初始化硬件的情况下验证 Flash bank 配置和 Tcl 检查分支。签名工具执行、模拟读回与真板读回分别登记证据。 [OpenOCD Flash 命令](https://openocd.org/doc-release/html/Flash-Commands.html)
 
+### Linux OpenOCD 探测与写入读回（AUTO-18／XFER-07）
+
+Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固定 0.12.0 源码在两个不同目录构建。两个 ELF 逐字节一致，长度 3,679,512 字节，运行时依赖 libc 和系统 libusb。签名参考脚本核对该产物的长度与 SHA-256，并保留 OpenOCD 与随附 JimTcl 的许可。 [构建收据](https://github.com/YanChao001/serial-workbench/actions/runs/48591886169/artifacts/16427895182) · [签名输入](../packages/plugin-sdk/examples/reference-openocd/build-inputs.json)
+
+候选 `58622a6e00fb7f8991b00f2e354049976f6ddf23` 通过 Windows 的 10 项 OpenOCD 与 6 项 DFU 回归、Linux DFU 的写入、损坏读回与取消，以及四项无头工作台交互。原版 Windows 上游材料通过新的单平台签名流程。工作台保留校验结论与探针复核状态，任务回执保留完整摘要。 [Windows 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48593551032/artifacts/16427559903) · [Linux DFU 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48593570353/artifacts/16429380516) · [交付 PR #349](https://github.com/YanChao001/serial-workbench/pull/349)
+
+`linux-openocd` 定向预检用隔离 USB 总线上的 ST-LINK/V2.1 对端运行签名工具。Host IPC 覆盖映射到 USB 拓扑的探针发现、芯片身份复核、确认范围、实际写入、独立读回、读回损坏和取消后的重新预约。对端记录收到的范围，并保留独立 Flash 映像供验收比对。实物板卡、正式分发与 Linux 原生桌面另行取证。 [预检脚本](../scripts/ci-linux-openocd.sh) · [ST-Link 对端](../crates/host/tests/support/dummy_usb_stlink.c) · [Host 用例](../crates/host/tests/support/openocd_peer.rs)
+
+候选 `29b7a08d30b58875dedf410d3b61990010ece2e2` 在 Ubuntu x64 通过五项探针与目标校验及三个隔离 USB 场景。成功场景写入并独立读回 257 字节，核对 16 KiB 擦除范围和相邻 Flash；错误芯片在擦除前被拒绝，故意损坏读回触发 `TOOL_WRITE_UNVERIFIED`。取消场景在首个 2 字节写入后暂停，第二个 Host 收到 `DEVICE_BUSY`，取消后原 Host 重新提交并完成读回。验收工件包含候选提交、签名包摘要、三个场景的 Flash 映像和 USB 操作轨迹。 [Linux USB 验收工件](https://github.com/YanChao001/serial-workbench/actions/runs/48598029085/artifacts/16428919448)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 use serial_workbench_core::{
-    ActionKind, NodePackageVersion, builtin_catalog, parse_node_integrity, parse_node_manifest,
+    ActionKind, NodePackageResourceKind, NodePackageTarget, NodePackageVersion,
+    OPENOCD_012_RUNTIME_PATHS, builtin_catalog, parse_node_integrity, parse_node_manifest,
     parse_node_registration, parse_node_signature, validate_node_package_metadata,
 };
 
@@ -177,6 +178,57 @@ fn package_upgrade_uses_semver_precedence_not_text_or_build_metadata_order() {
             "accepted {value}"
         );
     }
+}
+
+#[test]
+fn openocd_bundle_validates_the_tool_for_each_declared_target() {
+    let manifest = parse_node_manifest(include_bytes!(
+        "../../../packages/plugin-sdk/examples/reference-openocd/manifest.json"
+    ))
+    .unwrap();
+    for target in [NodePackageTarget::WindowsX64, NodePackageTarget::LinuxX64] {
+        let mut single_target = manifest.clone();
+        single_target
+            .platform_resources
+            .retain(|resource| resource.target == target);
+        single_target.validate().unwrap();
+    }
+
+    for path in OPENOCD_012_RUNTIME_PATHS {
+        let mut missing_windows_runtime = manifest.clone();
+        missing_windows_runtime
+            .platform_resources
+            .retain(|resource| resource.path.as_str() != path);
+        assert!(missing_windows_runtime.validate().is_err(), "{path}");
+    }
+
+    for (target, wrong_path) in [
+        (NodePackageTarget::WindowsX64, "bin/not-openocd.exe"),
+        (NodePackageTarget::LinuxX64, "bin/not-openocd"),
+    ] {
+        let mut wrong_tool = manifest.clone();
+        let tool = wrong_tool
+            .platform_resources
+            .iter_mut()
+            .find(|resource| {
+                resource.target == target && resource.kind == NodePackageResourceKind::Tool
+            })
+            .unwrap();
+        tool.path = wrong_path.try_into().unwrap();
+        assert!(wrong_tool.validate().is_err(), "{target:?}");
+    }
+
+    let mut wrong_linux_version = manifest;
+    let linux_tool = wrong_linux_version
+        .platform_resources
+        .iter_mut()
+        .find(|resource| {
+            resource.target == NodePackageTarget::LinuxX64
+                && resource.kind == NodePackageResourceKind::Tool
+        })
+        .unwrap();
+    linux_tool.version = "0.12.1".into();
+    assert!(wrong_linux_version.validate().is_err());
 }
 
 fn integrity() -> Value {

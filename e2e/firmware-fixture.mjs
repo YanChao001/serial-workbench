@@ -103,12 +103,15 @@ function usbRecipeManifest(style) {
   recipe.id = "swb.test.firmware-" + style;
   recipe.notices = ["LICENSE", "NOTICE"];
   recipe.dependencies = [];
+  recipe.platformResources = recipe.platformResources.filter(
+    (resource) => resource.target === "x86_64-pc-windows-msvc",
+  );
   if (style === "dfu") {
     recipe.displayName = "Signed USB DFU Fixture";
     recipe.description =
       "Exercises USB DFU write and readback on the isolated desktop.";
     const tool = recipe.platformResources.find(
-      (resource) => resource.target === "x86_64-pc-windows-msvc",
+      (resource) => resource.kind === "tool",
     );
     if (!tool) throw new Error("The Windows USB DFU tool is missing");
     recipe.platformResources = [{ ...tool, path: "bin/flash-probe.exe" }];

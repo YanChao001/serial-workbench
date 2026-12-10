@@ -150,14 +150,18 @@ pub(in crate::transmission::openocd) fn exercise_guard(stage: &StagedOpenOcd, se
         let cancel = AtomicBool::new(false);
         let (exit, output) = stage
             .run_with_status(
-                &[
-                    OsStr::new("-c"),
-                    OsStr::new(setup),
-                    OsStr::new("-c"),
-                    OsStr::new(&script),
-                ],
-                Instant::now() + std::time::Duration::from_secs(8),
-                &cancel,
+                Invocation {
+                    args: &[
+                        OsStr::new("-c"),
+                        OsStr::new(setup),
+                        OsStr::new("-c"),
+                        OsStr::new(&script),
+                    ],
+                    firmware: None,
+                    lease: None,
+                    deadline: Instant::now() + std::time::Duration::from_secs(8),
+                    cancel: &cancel,
+                },
                 || {},
             )
             .unwrap();
@@ -230,7 +234,7 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
         String::from_utf8_lossy(&compiled.stderr)
     );
 
-    let manifest = super::super::tests::reference();
+    let manifest = super::super::tests::windows_reference();
     let mut files = node_package::payloads();
     files.remove("界面/index.html");
     files.remove("许可证/LICENSE.txt");
@@ -365,10 +369,11 @@ fn signed_fixture_writes_then_reads_back_with_a_second_process() {
     assert!(!fixture.join("trace").exists());
 
     let stage = StagedOpenOcd::new(&tool, profile, || Ok(())).unwrap();
+    let setup = setup_for_adapter(&selection.target.adapter, 1024).unwrap();
     let output = super::super::target::read_target(
         &stage,
-        &selection.target.adapter.serial_number,
-        1024,
+        &setup,
+        None,
         Instant::now() + Duration::from_secs(8),
         &cancel,
     )

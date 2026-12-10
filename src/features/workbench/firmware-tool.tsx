@@ -146,12 +146,6 @@ export function FirmwareTool({
                   )}
                 </p>
               )}
-              {openOcd?.readbackSha256 && (
-                <p className="text-xs wrap-anywhere">
-                  {t("workbench.firmware.openOcdDigest")}{" "}
-                  <code>{openOcd.readbackSha256}</code>
-                </p>
-              )}
               {result?.recipe?.reopenErrorCode && (
                 <p>{t("workbench.firmware.returnFailed")}</p>
               )}

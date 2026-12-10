@@ -1,6 +1,6 @@
 use super::{
-    Duration, HostClient, HostServer, Profile, accepted, id, invoke, operation_target, query,
-    register_firmware, settle, start_native_linux_host, tool_handoff_package::SignedHandoffFixture,
+    Duration, HostClient, Profile, accepted, id, invoke, operation_target, query,
+    register_firmware, settle, start_signed_usb_host, stop_native_host,
 };
 use serde_json::json;
 use serial_workbench_core::*;
@@ -20,19 +20,7 @@ async fn start_dfu_host(
     Target,
     UsbDfuTargetsParams,
 ) {
-    let seed_host = HostServer::prepare(profile.path()).await.unwrap();
-    SignedHandoffFixture::install_reference(&seed_host.store(), profile.path(), "DFU_UTIL");
-    drop(seed_host);
-    let (host, control) = start_native_linux_host(profile, actor, None).await;
-
-    let host_id = control.attachment().host_id.clone();
-    let target = Target {
-        host_id: host_id.clone(),
-        kind: ResourceKind::try_from("host").unwrap(),
-        id: host_id,
-        session_id: None,
-        session_epoch: None,
-    };
+    let (host, control, target) = start_signed_usb_host(profile, "DFU_UTIL", actor).await;
     let list = control
         .request(RpcRequest::Query(query(
             &control,
@@ -54,17 +42,6 @@ async fn start_dfu_host(
     assert_eq!(profile_summary.tool_version, "0.11");
     assert_eq!(profile_summary.probe.tool_id, id("dfu-util"));
     (host, control, target, profile_summary.probe.clone())
-}
-
-async fn stop_host(mut host: tokio::process::Child) {
-    drop(host.stdin.take());
-    assert!(
-        tokio::time::timeout(Duration::from_secs(8), host.wait())
-            .await
-            .unwrap()
-            .unwrap()
-            .success()
-    );
 }
 
 #[tokio::test]
@@ -208,7 +185,7 @@ async fn signed_dfu_util_uses_the_linux_usb_device() {
             fs::read_to_string(&trace).unwrap(),
             "erase 0 16384\nerase 16384 16384\nwrite 0 1024\n"
         );
-        stop_host(contender).await;
+        stop_native_host(contender).await;
     }
     let writing = accepted(submit(&params).await);
     let finished = settle(&control, writing).await;
@@ -280,7 +257,7 @@ async fn signed_dfu_util_uses_the_linux_usb_device() {
             expected_frames("read")
         )
     );
-    stop_host(host).await;
+    stop_native_host(host).await;
     eprintln!(
         "dfu_util=0.11 scenario={scenario} firmware_bytes={} erased_bytes={} neighboring_flash_intact=true",
         image.len(),

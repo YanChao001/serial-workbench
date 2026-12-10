@@ -1,15 +1,7 @@
-use crate::{
-    files::FixedFile, node_packages::VerifiedExternalTool, tool_process::ToolOutput,
-    transmission::usb_tool_lease::DeviceLease,
-};
+use super::{serial_tool_recipe::staging, usb_tool_lease::DeviceLease};
+use crate::{files::FixedFile, node_packages::VerifiedExternalTool, tool_process::ToolOutput};
 use serial_workbench_core::{Digest, HostError, HostResult};
-use std::{
-    ffi::OsStr,
-    fs::File,
-    path::{Path, PathBuf},
-    sync::atomic::AtomicBool,
-    time::Instant,
-};
+use std::{ffi::OsStr, fs::File, path::Path, sync::atomic::AtomicBool, time::Instant};
 
 pub(super) struct Invocation<'a> {
     pub(super) args: &'a [&'a OsStr],
@@ -21,15 +13,26 @@ pub(super) struct Invocation<'a> {
 
 pub(super) struct StagedFirmware {
     pub(super) file: File,
-    pub(super) argument: PathBuf,
+    pub(super) argument: String,
     pub(super) digest: Digest,
 }
 
 fn unsupported() -> HostError {
     HostError::new(
         "UNSUPPORTED_CAPABILITY",
-        "USB DFU requires a native dfu-util 0.11 tool",
+        "The signed USB tool must be a native executable",
     )
+}
+
+pub(super) fn work_directory(profile: &Path, prefix: &str) -> HostResult<tempfile::TempDir> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(prefix);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    builder.tempdir_in(profile).map_err(staging)
 }
 
 #[cfg(windows)]
@@ -41,17 +44,20 @@ mod windows {
             lock, stage_firmware, stage_verified_file, tool_environment,
         },
     };
+    use std::path::PathBuf;
 
     pub(in super::super) struct Tool {
         executable: PathBuf,
         environment: Vec<u16>,
-        _pinned: File,
+        _pinned: Vec<File>,
     }
 
     impl Tool {
         pub(in super::super) fn stage(
             tool: &VerifiedExternalTool,
             directory: &Path,
+            name: &'static str,
+            runtime: &[&str],
             check: impl Fn() -> HostResult<()>,
         ) -> HostResult<Self> {
             if !tool
@@ -61,14 +67,25 @@ mod windows {
             {
                 return Err(unsupported());
             }
-            let executable = directory.join("dfu-util.exe");
-            let pinned = stage_verified_file(
+            let executable = directory.join(format!("{name}.exe"));
+            let mut pinned = vec![stage_verified_file(
                 tool.path(),
                 tool.size().get(),
                 tool.sha256(),
                 &executable,
-                check,
-            )?;
+                &check,
+            )?];
+            for path in runtime {
+                let (source, proof) = tool.runtime_resource(path)?;
+                let name = path.strip_prefix("bin/").expect("fixed USB runtime path");
+                pinned.push(stage_verified_file(
+                    &source,
+                    proof.size.get(),
+                    &proof.sha256,
+                    &directory.join(name),
+                    &check,
+                )?);
+            }
             let environment = tool_environment(directory, None)?;
             Ok(Self {
                 executable,
@@ -125,21 +142,25 @@ mod windows {
 mod linux {
     use super::*;
     use crate::{
-        linux_exec_image,
-        linux_tool_owner::ToolCommand,
-        transmission::serial_tool_recipe::{staging, write_firmware},
+        linux_exec_image, linux_tool_owner::ToolCommand,
+        transmission::serial_tool_recipe::write_firmware,
     };
     use std::{
         ffi::OsString,
         os::{fd::AsRawFd, unix::fs::FileExt},
     };
 
-    pub(in super::super) struct Tool(File);
+    pub(in super::super) struct Tool {
+        image: File,
+        name: &'static str,
+    }
 
     impl Tool {
         pub(in super::super) fn stage(
             tool: &VerifiedExternalTool,
             _directory: &Path,
+            name: &'static str,
+            _runtime: &[&str],
             check: impl Fn() -> HostResult<()>,
         ) -> HostResult<Self> {
             VerifiedExternalTool::require_process_owner()?;
@@ -148,7 +169,7 @@ mod linux {
                 &source,
                 tool.size().get(),
                 tool.sha256(),
-                c"serial-workbench-dfu",
+                c"serial-workbench-usb-tool",
                 check,
             )
             .map_err(linux_exec_image::tool_snapshot_error)?;
@@ -158,7 +179,7 @@ mod linux {
             {
                 return Err(unsupported());
             }
-            Ok(Self(image))
+            Ok(Self { image, name })
         }
 
         pub(in super::super) fn run(
@@ -176,8 +197,8 @@ mod linux {
             } = invocation;
             let environment = [("LC_ALL".into(), OsString::from("C"))];
             ToolCommand {
-                image: &self.0,
-                name: OsStr::new("dfu-util"),
+                image: &self.image,
+                name: OsStr::new(self.name),
                 directory,
                 inputs: firmware.map(std::slice::from_ref).unwrap_or_default(),
                 reservation: lease.map(DeviceLease::file),
@@ -194,10 +215,10 @@ mod linux {
         check: impl Fn() -> HostResult<()>,
     ) -> HostResult<StagedFirmware> {
         let mut file =
-            linux_exec_image::create(c"serial-workbench-dfu-firmware").map_err(staging)?;
+            linux_exec_image::create(c"serial-workbench-usb-firmware").map_err(staging)?;
         let digest = write_firmware(source, &mut file, length, 0, check)?;
         linux_exec_image::seal_data(&file).map_err(staging)?;
-        let argument = format!("/proc/self/fd/{}", file.as_raw_fd()).into();
+        let argument = format!("/proc/self/fd/{}", file.as_raw_fd());
         Ok(StagedFirmware {
             file,
             argument,

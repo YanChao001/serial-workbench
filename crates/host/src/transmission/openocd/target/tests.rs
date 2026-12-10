@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_support::id;
 use serial_workbench_core::{Digest, NodePackageId, OpenOcdAdaptersParams};
+#[cfg(windows)]
 use std::cell::Cell;
 
 fn params() -> OpenOcdTargetParams {
@@ -102,6 +103,7 @@ fn rejects_wrong_identity_and_capacity_protection_or_lossy_output() {
 }
 
 #[test]
+#[cfg(windows)]
 fn confirmed_adapter_is_reserved_across_launch_and_revalidated_after_exit() {
     let selected = params().adapter;
     let reads = Cell::new(0);
@@ -115,7 +117,7 @@ fn confirmed_adapter_is_reserved_across_launch_and_revalidated_after_exit() {
             }
             Ok((vec![current], false))
         },
-        || {
+        |_| {
             let contender =
                 DeviceLease::acquire("OpenOcd", &selected.serial_number.to_ascii_uppercase());
             assert!(contender.is_err_and(|error| error.code == "DEVICE_BUSY"));
@@ -136,7 +138,7 @@ fn confirmed_adapter_is_reserved_across_launch_and_revalidated_after_exit() {
         let admission = with_adapter::<()>(
             &selected,
             || Ok(inventory.clone()),
-            || panic!("unexpected tool launch"),
+            |_| panic!("unexpected tool launch"),
         );
         assert_eq!(admission.unwrap_err().code, code);
     }

@@ -78,21 +78,21 @@ Windows 或具备工具监护能力的 Linux 本机控制调用可用 `session.t
 
 ### OpenOCD 探针发现
 
-可选的 `contributes.openOcdProbes` 包含至多 16 项，字段为带包 ID 前缀的 `id`、获准的 `toolId` 及非零 `vendorId` 和 `productId`。包需声明 `firmware-flash` 执行用途。工具使用 Windows x64 资源 `bin/openocd.exe` 0.12.0，并将五个配套 DLL 声明为 `data`。同一工具只使用一种发现或串口交接适配器。 [运行时资源路径](../../crates/core/src/node_package.rs)
+可选的 `contributes.openOcdProbes` 包含至多 16 项，字段为带包 ID 前缀的 `id`、获准的 `toolId` 及非零 `vendorId` 和 `productId`。包需声明 `firmware-flash` 执行用途。Windows x64 使用 `bin/openocd.exe` 0.12.0，五个配套 DLL 声明为 `data`。Linux x64 使用 `bin/openocd` 0.12.0。一份包可声明两个平台。同一工具只使用一种发现或串口交接适配器。 [运行时资源路径](../../crates/core/src/node_package.rs)
 
-`debug.openOcdAdapters` 是 Windows Host 目标的本机控制查询，要求 `auth.manage`，接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。Host 暂存已复核的工具和配套 DLL，以固定参数读取版本，然后从 Windows PnP 获取当前连接的匹配 USB 探针。返回 `open_ocd_adapters`，包含 `installRevision`、`adapters` 与 `inaccessible`。每个候选包含 `vendorId`、`productId`、`instanceId`、`serialNumber` 及 `locationPaths`。无法确认已启动状态、唯一序列号或物理位置时跳过设备并设置 `inaccessible`。重复序列号或位置返回 `AMBIGUOUS_DEVICE`。安装、来源、Host 代次和权限在交付结果前复核。能读取候选表示 Windows 观察到了探针，实际调试接口及芯片身份需要另行验证。
+`debug.openOcdAdapters` 是 Windows 与 Linux Host 目标的本机控制查询，要求 `auth.manage`，接收 `packageId`、`expectedInstallRevision`、`archiveSha256`、`toolId` 和 `probeId`。Host 以固定参数复核签名工具版本，再从平台 USB 目录获取当前连接的探针。返回 `open_ocd_adapters`，包含 `installRevision`、`adapters` 与 `inaccessible`。每个候选包含 `vendorId`、`productId`、`instanceId`、`serialNumber` 及 `locationPaths`。Windows 使用 PnP 实例和位置。Linux 使用 USB 拓扑及设备当前实例，并核对操作者能打开对应 usbfs 节点。无法确认权限、唯一序列号或可用位置时将设备计入 `inaccessible`。重复序列号或位置标识返回 `AMBIGUOUS_DEVICE`。安装、来源、Host 代次和权限在交付结果前复核。实际调试接口及芯片身份由目标查询确定。
 
 ### OpenOCD 目标复核
 
-Windows 的签名探针可声明 `targetProfile`。首个受支持档案为 `{ "family": "stm32f40x", "flashSizeKib": 1024 }`，同一家族也支持 512 KiB。档案与 ST-LINK/V2.1 的 `0483:374b` 绑定。原有只读探针发现清单可继续省略此字段。
+签名探针可声明 `targetProfile`。首个受支持档案为 `{ "family": "stm32f40x", "flashSizeKib": 1024 }`，同一家族也支持 512 KiB。档案与 ST-LINK/V2.1 的 `0483:374b` 绑定。原有只读探针发现清单可继续省略此字段。
 
-`debug.openOcdTarget` 需要同一 Host 目标的本机控制权限和 `auth.manage`。参数为 `{ probe, adapter }`，其中 `probe` 使用 `OpenOcdAdaptersParams`，`adapter` 为前次扫描的完整选定对象。Host 提交固定 SWD 命令前取得探针预留，确认只有一个无歧义的同型号探针，按 USB 描述符和 PnP 身份连接。返回前核对源、版本、权限和探针位置。相同探针的并发调用返回 `DEVICE_BUSY`。适配器缺席或变化返回 `OPENOCD_ADAPTER_CHANGED`，多个或不可访问的同型号探针返回 `AMBIGUOUS_DEVICE`。
+`debug.openOcdTarget` 需要同一 Host 目标的本机控制权限和 `auth.manage`。参数为 `{ probe, adapter }`，其中 `probe` 使用 `OpenOcdAdaptersParams`，`adapter` 为前次扫描的完整选定对象。Host 提交固定 SWD 命令前取得探针预留，确认只有一个无歧义的同型号探针。Windows 核对 PnP 身份与序列号，Linux 同时向 OpenOCD 指定 USB 拓扑与序列号。返回前核对来源、版本、权限和探针位置。相同探针的并发调用返回 `DEVICE_BUSY`。适配器缺席或变化返回 `OPENOCD_ADAPTER_CHANGED`，多个或不可访问的同型号探针返回 `AMBIGUOUS_DEVICE`。
 
 成功返回 `open_ocd_target`，包含当前 `installRevision`、`adapter`、原始 `deviceIdCode`、按寄存器地址顺序编码的 24 位十六进制字符 `siliconUid`、Flash 起始地址和字节长度。`sectors` 按地址排序，逐扇区提供 `address`、`byteLength` 和 `writeProtected`。UID 与扇区只能作为本次观察使用。型号、容量、读保护、输出不全与进程未确认退出使用对应的失败结果，后续烧录需要重新核对当前身份和范围。
 
 ### OpenOCD 写入与读回
 
-`debug.openOcdProfiles` 从当前安装快照返回签名来源有效、有执行信任且明确允许写入的档案。`debug.openOcdFlash` 沿用 Windows 本机控制，并使用独立操作。提交固定固件引用以及已确认的目标、探针、IDCODE、UID 和擦除范围。Host 在取得探针预留后重新核对身份、保护位和扇区边界，并根据固定映像长度校验确认范围。 [参数与结果 DTO](../../crates/core/src/device.rs)
+`debug.openOcdProfiles` 从当前安装快照返回签名来源有效、有执行信任且明确允许写入的档案。`debug.openOcdFlash` 沿用本机控制权限，并使用独立操作。提交固定固件引用以及已确认的目标、探针、IDCODE、UID 和擦除范围。Host 在取得探针预留后重新核对身份、保护位和扇区边界，并根据固定映像长度校验确认范围。 [参数与结果 DTO](../../crates/core/src/device.rs)
 
 写入工具退出后，Host 保留探针预留，在独立进程中复核同一芯片、读回已写区间并校验字节数和 SHA-256。回执区分启动写入、写入完成、读回结果和设备归属。超时、取消、授权变化或进程退出无法确认时保留已观察到的事实。 [设计取舍](../architecture.md#windows-openocd-固定固件写入auto-18xfer-07) · [专项验收](../acceptance.md#windows-openocd-固定固件写入auto-18xfer-07)
 

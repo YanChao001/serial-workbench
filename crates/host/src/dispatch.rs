@@ -581,21 +581,17 @@ impl Host {
                 ));
             }
             let action = BuiltinAction::find(query.action_id.as_str())?;
-            let open_ocd = matches!(
+            if matches!(
                 action,
                 BuiltinAction::OpenOcdProfiles
                     | BuiltinAction::OpenOcdAdapters
                     | BuiltinAction::OpenOcdTarget
                     | BuiltinAction::OpenOcdFlash
-            );
-            let usb_dfu = matches!(
-                action,
-                BuiltinAction::UsbDfuTargets
+                    | BuiltinAction::UsbDfuTargets
                     | BuiltinAction::UsbDfuProfiles
                     | BuiltinAction::UsbDfuWritableTargets
                     | BuiltinAction::UsbDfuFlash
-            );
-            if (open_ocd && !cfg!(windows)) || (usb_dfu && !cfg!(any(windows, target_os = "linux")))
+            ) && !cfg!(any(windows, target_os = "linux"))
             {
                 return Err(HostError::new(
                     "UNSUPPORTED_CAPABILITY",
@@ -1225,7 +1221,7 @@ impl Host {
                     .await
                     .map(QueryResult::SerialToolRecipes)
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             BuiltinAction::OpenOcdProfiles => {
                 let store = self.inner.store.clone();
                 blocking(move || {
@@ -1234,7 +1230,7 @@ impl Host {
                 })
                 .await
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             BuiltinAction::OpenOcdAdapters => {
                 let params: OpenOcdAdaptersParams = decode(&query.params)?;
                 let manager = self.inner.node_packages.clone();
@@ -1246,7 +1242,7 @@ impl Host {
                 })
                 .await
             }
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             BuiltinAction::OpenOcdTarget => {
                 let params: OpenOcdTargetParams = decode(&query.params)?;
                 let manager = self.inner.node_packages.clone();
