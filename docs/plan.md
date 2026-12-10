@@ -36,7 +36,7 @@ Linux 已通过签名工具与 Host 双故障后的串口隔离验收。预约�
 
 Host 的 SQLite 启动恢复已在四目标通过。用实际进程中断验证已提交的 v1、v2 数据恢复，v2 串口预约仍有效，旧操作不再派发。未来格式及回滚日志按原字节保存。 [数据库启动恢复验收](./acceptance.md#host-数据库提交中断恢复sess-06) · [交付 PR #355](https://github.com/YanChao001/serial-workbench/pull/355)
 
-下一项接续 macOS 受控烧录的签名工具映像身份与设备隔离。先验证实际启动的映像与签名包固定输入一致，并将进程约束、回收结果及设备预约接入同一路径。最低支持系统和真板烧录继续取证。 [进程所有权边界](./architecture.md#生命周期与资源责任)
+macOS 签名串口配方在 Intel 原生 Host 已通过写入、内核映像拒绝、取消回收、设备交还和异常重启后的预约隔离。Apple Silicon 继续验收同一路径。两种架构通过后，先按 AVRDUDE 8.2 固定源码准备 macOS 签名工具，复用 Arduino Uno 的串口配方与 Optiboot 对端。最低支持系统和真板烧录继续取证。 [macOS 签名串口配方验收](./acceptance.md#macos-签名串口配方auto-18xfer-07) · [候选 PR #356](https://github.com/YanChao001/serial-workbench/pull/356) · [AVRDUDE 8.2](https://github.com/avrdudes/avrdude/releases/tag/v8.2)
 
 ### 当前的软件接续
 
