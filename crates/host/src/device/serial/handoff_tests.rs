@@ -163,3 +163,34 @@ fn tool_handoff_keeps_the_physical_claim_if_the_tool_owner_is_lost() {
         "TOOL_EXIT_UNCONFIRMED",
     );
 }
+
+#[test]
+fn recovered_reservation_covers_the_tool_address_and_the_device_at_a_new_address() {
+    let previous = descriptor("previous-device-id", "previous-port");
+    let provider = SerialProvider::new(previous.host_id.clone());
+    let physical = provider
+        .device_keys(&previous)
+        .unwrap()
+        .into_iter()
+        .filter(|key| matches!(key, SerialAddress::Physical(_)))
+        .collect();
+    provider
+        .claims
+        .lock()
+        .unwrap()
+        .insert(SerialOwner::RecoveredTool(id("previous-tool")), physical);
+
+    let mut moved = descriptor("different-device-id", "new-port");
+    moved.fingerprint.topology_path = Some("new-usb-path".into());
+    let mut replacement = descriptor("replacement-id", "previous-port");
+    replacement.fingerprint.serial_number = Some("different-serial".into());
+    for blocked in [&moved, &replacement] {
+        assert_eq!(
+            provider.claim_native(blocked, None).err().unwrap().code,
+            "TOOL_EXIT_UNCONFIRMED",
+        );
+    }
+    replacement.system_name = "unrelated-port".into();
+    assert!(provider.claim_native(&replacement, None).is_ok());
+    assert!(provider.require_tool_quiescence().is_ok());
+}
