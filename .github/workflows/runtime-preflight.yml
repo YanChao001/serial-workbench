@@ -48,8 +48,8 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
-          if (!['all', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
+          if (!['all', 'host-ipc', 'sqlite-startup', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'sqlite-startup', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
           if (suite === 'macos-tool-owner' && !requested.endsWith('-apple-darwin')) throw new Error('The tool owner suite requires macOS');
           if (suite === 'linux-tty0tty' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The tty0tty suite requires Linux x64');
@@ -86,9 +86,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        if: inputs.suite != 'macos-tool-owner'
+        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: inputs.suite != 'macos-tool-owner'
+        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup'
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -96,7 +96,7 @@ jobs:
             pnpm-lock.yaml
             packages/*/package.json
       - name: 安装依赖
-        if: inputs.suite != 'macos-tool-owner'
+        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup'
         run: pnpm install --frozen-lockfile
       - name: 安装 Rust 工具链
         if: inputs.suite != 'macos-tool-owner'
@@ -108,13 +108,59 @@ jobs:
           key: native-${{ matrix.target }}
           cache-on-failure: true
       - name: 准备 macOS 验签工具
-        if: runner.os == 'macOS' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'macos-tool-owner'
+        if: runner.os == 'macOS' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup'
         run: |
           if ! command -v gpgv >/dev/null 2>&1; then brew install gnupg; fi
           gpgv --version
       - name: 验签并准备固定原生运行时
-        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'linux-usb-dfu' && inputs.suite != 'linux-openocd' && inputs.suite != 'windows-com0com' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'macos-tool-owner' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
+        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'linux-usb-dfu' && inputs.suite != 'linux-openocd' && inputs.suite != 'windows-com0com' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
         run: node scripts/ci-prepare-node-runtime.mjs
+      - name: 定向验证 SQLite 启动恢复与旧操作结算
+        if: inputs.suite == 'sqlite-startup'
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          output=artifacts/runtime-preflight/sqlite-startup
+          mkdir -p "$output"
+          printf 'source=%s\ntarget=%s\n' "$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"
+          rustc -vV >> "$output/source.txt"
+          grep -Fx "host: $RUNTIME_TARGET" "$output/source.txt"
+
+          sqlite_status=0
+          cargo test --locked -p serial-workbench-host --lib storage::hot_rollback_tests -- --test-threads=1 --nocapture \
+            2>&1 | tee "$output/hot-rollback.log" || sqlite_status=1
+          cargo test --locked -p serial-workbench-host --lib storage::operation_recovery_tests -- --test-threads=1 \
+            2>&1 | tee "$output/operation-recovery.log" || sqlite_status=1
+          (( sqlite_status == 0 ))
+
+          check_cases() {
+            local log=$1 module=$2 minimum=$3 count name line
+            shift 3
+            count=$(sed -nE 's/^test result: ok\. ([0-9]+) passed; 0 failed;.*/\1/p' "$log")
+            if ! [[ $count =~ ^[0-9]+$ ]] || (( count < minimum )); then
+              printf 'Expected at least %s passing tests in %s\n' "$minimum" "$log" >&2
+              return 1
+            fi
+            # With --nocapture, fixture diagnostics can appear before the harness prints ok.
+            for name in "$@"; do
+              line="test storage::$module::$name ..."
+              if ! grep -Fq "$line" "$log" || grep -Fq "$line ignored" "$log"; then
+                printf 'Missing executed test %s in %s\n' "$name" "$log" >&2
+                return 1
+              fi
+            done
+          }
+          check_cases "$output/hot-rollback.log" hot_rollback_tests 4 \
+            startup_rolls_back_uncommitted_pages_and_preserves_committed_data \
+            startup_preserves_future_database_and_journal_even_with_supported_header \
+            startup_preserves_hot_database_when_committed_identity_differs_from_pin \
+            startup_rejects_super_journal_without_touching_referenced_file
+          check_cases "$output/operation-recovery.log" operation_recovery_tests 17 \
+            future_database_is_rejected_without_touching_original_bytes \
+            restart_advances_epoch_rejects_old_invocation_and_preserves_query \
+            process_kill_before_and_after_dispatch_recovers_without_resending
       - name: 定向验证 macOS 烧录进程约束与回收
         if: inputs.suite == 'macos-tool-owner'
         shell: bash
@@ -540,6 +586,7 @@ jobs:
             artifacts/runtime-preflight/openocd/*.json
             artifacts/runtime-preflight/openocd/*.txt
             artifacts/runtime-preflight/macos-tool-owner/**
+            artifacts/runtime-preflight/sqlite-startup/**
             artifacts/runtime-preflight/avrdude-signing.json
             artifacts/runtime-preflight/esptool-signing.json
             artifacts/runtime-preflight/esptool-rom-signing.json

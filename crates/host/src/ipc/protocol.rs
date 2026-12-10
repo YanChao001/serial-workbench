@@ -352,7 +352,7 @@ pub(super) fn busy() -> HostError {
 pub(super) fn unauthenticated() -> HostError {
     HostError::new("UNAUTHENTICATED", "Local authentication is required")
 }
-pub(super) fn host_mismatch() -> HostError {
+pub(crate) fn host_mismatch() -> HostError {
     HostError::new(
         "HOST_ID_MISMATCH",
         "Host identity does not match the trusted profile",
