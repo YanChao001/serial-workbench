@@ -231,6 +231,16 @@ int main(int argc, char **argv) {
     require(argc == 2 && argv[1][0] == '/', "expected an absolute path to the probe");
     require(getuid() != 0 && geteuid() != 0, "requires non-root real and effective user IDs");
     require(signal(SIGPIPE, SIG_IGN) != SIG_ERR, "could not ignore SIGPIPE");
+    // Keep dead children waitable even if the launcher ignored SIGCHLD. The watchdog
+    // must also remain armed if the launcher blocked or ignored SIGALRM.
+    struct sigaction default_action = {.sa_handler = SIG_DFL};
+    sigset_t watchdog;
+    require(sigemptyset(&default_action.sa_mask) == 0 &&
+                sigaction(SIGCHLD, &default_action, NULL) == 0 &&
+                sigaction(SIGALRM, &default_action, NULL) == 0 &&
+                sigemptyset(&watchdog) == 0 && sigaddset(&watchdog, SIGALRM) == 0 &&
+                sigprocmask(SIG_UNBLOCK, &watchdog, NULL) == 0,
+            "could not initialize child reaping and the watchdog");
     struct rlimit original;
     require(getrlimit(RLIMIT_NPROC, &original) == 0, "could not read the coordinator limit");
     alarm(10);
