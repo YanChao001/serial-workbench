@@ -669,9 +669,11 @@ async function openHostFirmwareWorkbench(beforeInstall) {
   await ready();
   await language("en");
   await navigate("/");
-  const closeSession = $("button[aria-label='Close session']");
-  if (await closeSession.isDisplayed()) await click(closeSession);
-  await closeSession.waitForDisplayed({ reverse: true });
+  const closeSession = () => $("button[aria-label='Close session']");
+  if (await closeSession().isDisplayed()) await click(closeSession());
+  await browser.waitUntil(async () => !(await closeSession().isDisplayed()), {
+    timeoutMsg: "The serial port did not close before USB firmware setup",
+  });
   await beforeInstall?.();
 }
 
