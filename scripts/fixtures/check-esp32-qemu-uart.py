@@ -15,9 +15,10 @@ def command(process, request):
 
 
 def check_tx_done(process, expected):
-    status = int(command(process, "readl 0x3ff40004"), 16)
-    if bool(status & 0x4000) != expected:
-        raise AssertionError(f"expected TX_DONE={expected}, UART_INT_RAW={status:#x}")
+    for register, address in (("UART_INT_RAW", 0x3FF40004), ("UART_INT_ST", 0x3FF40008)):
+        status = int(command(process, f"readl {address:#x}"), 16)
+        if bool(status & 0x4000) != expected:
+            raise AssertionError(f"expected TX_DONE={expected}, {register}={status:#x}")
 
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -25,11 +26,12 @@ with subprocess.Popen(
     [
         str(binary),
         "-machine", "esp32",
-        "-S",
+        "-accel", "qtest",
         "-display", "none",
         "-monitor", "none",
         "-nic", "none",
-        "-serial", "null",
+        "-chardev", "ringbuf,id=uart0",
+        "-serial", "chardev:uart0",
         "-qtest", "stdio",
         "-qtest-log", "/dev/null",
     ],
@@ -38,11 +40,12 @@ with subprocess.Popen(
     text=True,
 ) as qemu:
     try:
+        command(qemu, "writel 0x3ff4000c 0x4000")
         command(qemu, "writel 0x3ff40000 0x41")
         check_tx_done(qemu, True)
         command(qemu, "writel 0x3ff40010 0x4000")
         check_tx_done(qemu, False)
-        command(qemu, "writel 0x3ff4000c 0")
+        command(qemu, "writel 0x3ff4000c 0x4000")
         check_tx_done(qemu, False)
         command(qemu, "writel 0x3ff40000 0x42")
         check_tx_done(qemu, True)

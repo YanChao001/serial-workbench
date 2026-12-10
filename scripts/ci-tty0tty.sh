@@ -84,13 +84,14 @@ build_esp32_stub_qemu() (
   local patch="$PWD/scripts/fixtures/esp32-qemu-uart-tx-done.patch"
   prepare_linux_index
   timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends \
-    build-essential git pkg-config ninja-build python3-venv libglib2.0-dev zlib1g-dev libpixman-1-dev libfdt-dev libslirp-dev
+    build-essential git pkg-config ninja-build python3-venv python3-tomli \
+    libglib2.0-dev zlib1g-dev libpixman-1-dev libfdt-dev libslirp-dev
   git clone --quiet --depth 1 --branch esp-develop-9.2.2-20261109 https://github.com/espressif/qemu.git "$source"
   [[ $(git -C "$source" rev-parse HEAD) == "$revision" ]]
   git -C "$source" apply --check "$patch"
   git -C "$source" apply "$patch"
 
-  python3 -m venv "$tools"
+  python3 -m venv --system-site-packages "$tools"
   "$tools/bin/python" -m pip install --no-index --find-links="$source/python/wheels" meson==1.5.0 pycotap==1.3.1
   (
     cd "$source"
