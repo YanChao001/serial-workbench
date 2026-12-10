@@ -21,6 +21,10 @@ const CHILD_TEST: &str = "storage::hot_rollback_tests::sqlite_writer_child";
 const VERSION_OFFSET: u64 = 60;
 const JOURNAL_MAGIC: [u8; 8] = [0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
 
+fn isolated_profile() -> tempfile::TempDir {
+    tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap()
+}
+
 struct CrashWriter(Child);
 
 impl Drop for CrashWriter {
@@ -167,7 +171,7 @@ async fn assert_rejected_without_changes(profile: &Path, expected_error: &str) {
 #[tokio::test]
 async fn startup_rolls_back_uncommitted_pages_and_preserves_committed_data() {
     for (guarded, expected_version) in [(false, 1), (true, 2)] {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = isolated_profile();
         let (host_id, saved) = seed_profile(profile.path(), guarded).await;
         crash_writer(profile.path());
 
@@ -229,7 +233,7 @@ async fn startup_rolls_back_uncommitted_pages_and_preserves_committed_data() {
 
 #[tokio::test]
 async fn startup_preserves_future_database_and_journal_even_with_supported_header() {
-    let profile = tempfile::tempdir().unwrap();
+    let profile = isolated_profile();
     seed_profile(profile.path(), false).await;
     let database = profile.path().join(DATABASE);
     Connection::open(&database)
@@ -249,7 +253,7 @@ async fn startup_preserves_future_database_and_journal_even_with_supported_heade
 
 #[tokio::test]
 async fn startup_preserves_hot_database_when_committed_identity_differs_from_pin() {
-    let profile = tempfile::tempdir().unwrap();
+    let profile = isolated_profile();
     seed_profile(profile.path(), false).await;
     Connection::open(profile.path().join(DATABASE))
         .unwrap()
@@ -264,7 +268,7 @@ async fn startup_preserves_hot_database_when_committed_identity_differs_from_pin
 
 #[tokio::test]
 async fn startup_rejects_super_journal_without_touching_referenced_file() {
-    let profile = tempfile::tempdir().unwrap();
+    let profile = isolated_profile();
     seed_profile(profile.path(), false).await;
     crash_writer(profile.path());
 
@@ -299,7 +303,7 @@ async fn startup_rejects_super_journal_without_touching_referenced_file() {
 
 #[tokio::test]
 async fn startup_preserves_journal_beside_an_empty_database() {
-    let profile = tempfile::tempdir().unwrap();
+    let profile = isolated_profile();
     seed_profile(profile.path(), false).await;
     crash_writer(profile.path());
     fs::write(profile.path().join(DATABASE), []).unwrap();
@@ -309,7 +313,7 @@ async fn startup_preserves_journal_beside_an_empty_database() {
 
 #[tokio::test]
 async fn startup_preserves_wal_sidecars_and_database() {
-    let profile = tempfile::tempdir().unwrap();
+    let profile = isolated_profile();
     seed_profile(profile.path(), false).await;
     let database = profile.path().join(DATABASE);
     let wal = profile.path().join("host-v0/state.sqlite3-wal");
