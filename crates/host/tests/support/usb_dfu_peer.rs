@@ -224,8 +224,11 @@ async fn signed_dfu_util_uses_the_linux_usb_device() {
     assert_eq!(receipt.readback_exit_code, Some(0));
     assert!(receipt.write_started && !receipt.ownership_unconfirmed);
     if scenario == "corrupt" {
-        assert_eq!(finished.state, OperationState::Interrupted);
-        assert_eq!(finished.error.unwrap().code, "TOOL_WRITE_UNVERIFIED");
+        assert_eq!(finished.state, OperationState::Failed, "{finished:?}");
+        assert_eq!(
+            finished.error.as_ref().unwrap().code,
+            "TOOL_WRITE_UNVERIFIED"
+        );
         assert!(!receipt.write_verified);
         assert_ne!(
             receipt.readback_sha256.as_ref().unwrap(),

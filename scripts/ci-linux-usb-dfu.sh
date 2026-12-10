@@ -111,6 +111,9 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-dfu-util/main.ts \
     acceptance-dfu-util test-key > "$SWB_SIGNED_DFU_UTIL_RECEIPT"
 )
 cargo test --locked -p serial-workbench-host --test tool_handoff --no-run
+cargo test --locked -p serial-workbench-host --test linux_tool_owner -- --test-threads=1 \
+  | tee "$receipt_dir/linux-tool-owner.log"
+grep -F 'test result: ok. 4 passed; 0 failed' "$receipt_dir/linux-tool-owner.log"
 cc -std=c11 -O2 -Wall -Wextra -Werror crates/host/tests/support/dummy_usb_dfu.c -o "$fixture_dir/dfu-peer"
 
 fixture_path() {
