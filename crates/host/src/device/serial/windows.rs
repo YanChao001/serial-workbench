@@ -1154,7 +1154,7 @@ mod tests {
         let id = Id::try_from("isolated-event-port").unwrap();
         let claims = Arc::new(std::sync::Mutex::new(std::collections::HashMap::from([(
             super::super::SerialOwner::Native(id.clone()),
-            vec![super::super::SerialAddress::Locator(
+            vec![super::super::SerialAddress::locator(
                 "test-event".to_owned(),
             )],
         )])));

@@ -165,6 +165,8 @@ Linux OpenOCD 的 Host 复验使用同一平台的 `runtime_preflight_suite=linu
 
 macOS 烧录进程前置检查在同一候选上分别派发两次。均设置 `runtime_preflight=true`、`native_preflight=false` 和 `runtime_preflight_suite=macos-tool-owner`，将 `runtime_preflight_target` 分别设为 `aarch64-apple-darwin` 和 `x86_64-apple-darwin`。在各自的 `runtime-preflight-<target>` 产物中核对 `artifacts/runtime-preflight/macos-tool-owner/` 下的 `source.txt` 和 `result.log`。专项使用普通用户运行的测试夹具核对子进程限制，以及取消、超时和模拟 Host 进程退出后的回收。结果只登记为进程前置证据，正式 Host 接入与设备验收另行取证。 [macOS 受控烧录进程前置验收](./acceptance.md#macos-受控烧录进程前置验收auto-18xfer-07)
 
+Linux 串口烧录的失联隔离复验设置 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-tty0tty`。在 `tty0tty-native.log` 核对旧工具仍活、目标拒绝打开、旧操作没有重发和另一原生端点实际收发。 [Linux 烧录失联后的串口隔离](./acceptance.md#linux-烧录失联后的串口隔离auto-18xfer-07)
+
 Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/path/to/xdg-desktop-portal` 复验，收据在 `artifacts/e2e/wayland-v1`。CI 核验 1.20.4 官方源码包摘要，并先运行 `python3 -B e2e/wayland-desktop.test.py` 检查观察探针。门户交接、缺接口和重载按[热键专项](./acceptance.md#桌面全局发送热键)取证。
 
 完整检查中，Linux x64 签名插件后台单独执行 `verified_backend_`，与 Ubuntu Rust 的 workspace、隔离网络软件场景、600 秒负载和安装布局检查共同纳入门禁。Ubuntu 使用锁定归档缓存时重新核验其签名、长度和摘要。同源 Cargo 产物按 `compiler-artifact` 核对路径与特性后复用。 [工作流](../.github/workflows/ci.yml)

@@ -499,7 +499,7 @@ mod tests {
         let id = Id::try_from("isolated-test-descriptor").unwrap();
         let claims = Arc::new(std::sync::Mutex::new(std::collections::HashMap::from([(
             super::super::SerialOwner::Native(id.clone()),
-            vec![super::super::SerialAddress::Locator("test-fd".to_owned())],
+            vec![super::super::SerialAddress::locator("test-fd".to_owned())],
         )])));
         let resource = Arc::new(PortResource::new(
             tempfile::tempfile().unwrap().into(),

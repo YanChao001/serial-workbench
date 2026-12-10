@@ -414,8 +414,13 @@ impl TransmissionService {
         let work = blocking(move || {
             // 该执行者同时持有实际设备预约与已验证的文件，取消等待不放弃持有责任。
             let result = prepared
-                .authority
-                .require_current(Some(&prepared.source), true)
+                .handoff
+                .arm_restart_guard()
+                .and_then(|_| {
+                    prepared
+                        .authority
+                        .require_current(Some(&prepared.source), true)
+                })
                 .and_then(|_| {
                     eprintln!(
                         "external_tool_dispatch operation={} tool={} bytes={} sha256={}",
@@ -441,13 +446,20 @@ impl TransmissionService {
                         },
                     )
                 });
-            if !result
+            let release_error = if result
                 .as_ref()
                 .is_err_and(|error| error.code == "TOOL_EXIT_UNCONFIRMED")
             {
-                prepared.handoff.confirm_tool_exit();
-            }
-            Ok((prepared.handoff, prepared.plan.receipt(), result))
+                None
+            } else {
+                prepared.handoff.confirm_tool_exit().err()
+            };
+            Ok((
+                prepared.handoff,
+                prepared.plan.receipt(),
+                result,
+                release_error,
+            ))
         });
         tokio::pin!(work);
         let mut checks = tokio::time::interval(Duration::from_millis(250));
@@ -467,7 +479,7 @@ impl TransmissionService {
                 }
             }
         };
-        let (handoff, receipt, outcome) = match outcome {
+        let (handoff, mut receipt, outcome, release_error) = match outcome {
             Ok(outcome) => outcome,
             Err(error) => {
                 return Ok(tool_completion(
@@ -503,6 +515,16 @@ impl TransmissionService {
             }
             Err(error) => (None, Some(error)),
         };
+        if let Some(release_error) = release_error {
+            receipt.record_reopen_failure(&release_error.code);
+            return Ok(tool_completion(
+                code,
+                None,
+                receipt,
+                false,
+                error.or(Some(release_error)),
+            ));
+        }
         Ok(self
             .finish_tool_handoff(accepted, &handoff, code, receipt, error)
             .await)

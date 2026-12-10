@@ -77,6 +77,7 @@ describe("native error presentation", () => {
   it.each([
     ["NATIVE_BUSY", "nativeError.busy"],
     ["DEVICE_BUSY", "nativeError.deviceBusy"],
+    ["TOOL_EXIT_UNCONFIRMED", "nativeError.toolExitUnconfirmed"],
     ["FILE_PROTOCOL_CONFLICT", "nativeError.fileProtocolConflict"],
     ["HOST_BUSY", "nativeError.hostBusy"],
     ["DEV_RUNTIME_MISMATCH", "nativeError.devRuntimeMismatch"],

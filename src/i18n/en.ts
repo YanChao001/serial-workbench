@@ -3755,6 +3755,8 @@ export const en = {
     "Enter a valid JSON object. Numbers must be safe integers.",
   "nativeError.deviceBusy":
     "The device is in use or a previous operation is still finishing. Try again shortly.",
+  "nativeError.toolExitUnconfirmed":
+    "The previous flashing tool may still have access to this port. Close the tool, restart the computer the device is connected to, then retry. Restarting the app or service alone leaves the port locked.",
   "nativeError.fileProtocolConflict":
     "A file protocol took exclusive control of this session. Restart sending after it finishes.",
   "nativeError.hostBusy": "The local service is busy. Try again shortly.",

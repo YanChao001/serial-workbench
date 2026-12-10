@@ -248,12 +248,18 @@ impl Host {
         store: Store,
         auth: AuthService,
         snapshot: StartupConfigSnapshot,
-        arduino_due: bool,
+        mode: &std::ffi::OsStr,
     ) -> HostResult<Self> {
-        let provider = crate::device::serial::SerialProvider::tty0tty_fixture(
-            store.identity()?.host_id,
-            arduino_due,
-        );
+        let provider_store = store.clone();
+        let mode = mode.to_owned();
+        let provider = blocking(move || {
+            crate::device::serial::SerialProvider::tty0tty_fixture(
+                provider_store.identity()?.host_id,
+                &mode,
+            )
+            .with_restart_guards(provider_store)
+        })
+        .await?;
         Self::initialize(
             store,
             auth,
@@ -337,8 +343,17 @@ impl Host {
         let (device_runtime, opener) = match source {
             DeviceSource::Opener(opener) => (None, opener),
             DeviceSource::Native => {
-                let runtime =
-                    crate::device::DeviceRuntime::native(identity.clone(), projections.clone())?;
+                let runtime_identity = identity.clone();
+                let runtime_projections = projections.clone();
+                let runtime_store = store.clone();
+                let runtime = blocking(move || {
+                    crate::device::DeviceRuntime::native(
+                        runtime_identity,
+                        runtime_projections,
+                        runtime_store,
+                    )
+                })
+                .await?;
                 (Some(runtime.clone()), runtime.opener())
             }
             DeviceSource::Provider(provider) => {

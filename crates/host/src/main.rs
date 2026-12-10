@@ -153,13 +153,8 @@ async fn host_handler(
         {
             return Err(invalid_args());
         }
-        return Host::with_tty0tty_firmware_fixture(
-            host.store(),
-            host.auth(),
-            snapshot,
-            fixture == "arduino-due",
-        )
-        .await;
+        return Host::with_tty0tty_firmware_fixture(host.store(), host.auth(), snapshot, &fixture)
+            .await;
     }
     Host::with_startup_config(host.store(), host.auth(), snapshot).await
 }

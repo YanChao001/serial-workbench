@@ -4,7 +4,9 @@ use super::{
     serial::{SerialHandoff, SerialProvider, find_handoff_identity},
     virtual_backend::VirtualTransport,
 };
-use crate::{auth::HostIdentity, node_backend::RegisteredTransport, state::ProjectionStore};
+use crate::{
+    auth::HostIdentity, node_backend::RegisteredTransport, state::ProjectionStore, storage::Store,
+};
 use serial_workbench_core::*;
 use std::{
     collections::BTreeMap,
@@ -132,8 +134,13 @@ pub struct DeviceRuntime {
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 impl DeviceRuntime {
-    pub fn native(identity: HostIdentity, projections: ProjectionStore) -> HostResult<Arc<Self>> {
-        let provider = Arc::new(SerialProvider::new(identity.host_id.clone()));
+    pub(crate) fn native(
+        identity: HostIdentity,
+        projections: ProjectionStore,
+        store: Store,
+    ) -> HostResult<Arc<Self>> {
+        let provider =
+            Arc::new(SerialProvider::new(identity.host_id.clone()).with_restart_guards(store)?);
         Self::new(identity, provider, projections)
     }
     pub fn virtual_only(

@@ -65,7 +65,7 @@ fn tool_handoff_continuously_reserves_the_native_device_and_requires_exact_retur
         "DEVICE_BUSY"
     );
 
-    handoff.confirm_tool_exit();
+    handoff.confirm_tool_exit().unwrap();
     let mut stale = directory.clone();
     stale.stale = true;
     assert_eq!(
@@ -113,7 +113,7 @@ fn handoff_open_resolves_a_renumbered_device_when_its_old_locator_is_reused() {
     let mut handoff = provider.reserve_tool_handoff(&prior).unwrap();
     native.confirm_release().unwrap();
     handoff.begin_tool(&fresh(vec![prior.clone()])).unwrap();
-    handoff.confirm_tool_exit();
+    handoff.confirm_tool_exit().unwrap();
 
     let (approved_id, _) = handoff.return_opener(&fresh(vec![prior.clone()])).unwrap();
     let mut latest = find_handoff_identity(&prior, &[replacement.clone(), moved])
@@ -162,4 +162,35 @@ fn tool_handoff_keeps_the_physical_claim_if_the_tool_owner_is_lost() {
         provider.require_tool_quiescence().unwrap_err().code,
         "TOOL_EXIT_UNCONFIRMED",
     );
+}
+
+#[test]
+fn recovered_reservation_covers_the_tool_address_and_the_device_at_a_new_address() {
+    let previous = descriptor("previous-device-id", "previous-port");
+    let provider = SerialProvider::new(previous.host_id.clone());
+    let physical = provider
+        .device_keys(&previous)
+        .unwrap()
+        .into_iter()
+        .filter(|key| matches!(key, SerialAddress::Physical(_)))
+        .collect();
+    provider
+        .claims
+        .lock()
+        .unwrap()
+        .insert(SerialOwner::RecoveredTool(id("previous-tool")), physical);
+
+    let mut moved = descriptor("different-device-id", "new-port");
+    moved.fingerprint.topology_path = Some("new-usb-path".into());
+    let mut replacement = descriptor("replacement-id", "previous-port");
+    replacement.fingerprint.serial_number = Some("different-serial".into());
+    for blocked in [&moved, &replacement] {
+        assert_eq!(
+            provider.claim_native(blocked, None).err().unwrap().code,
+            "TOOL_EXIT_UNCONFIRMED",
+        );
+    }
+    replacement.system_name = "unrelated-port".into();
+    assert!(provider.claim_native(&replacement, None).is_ok());
+    assert!(provider.require_tool_quiescence().is_ok());
 }
