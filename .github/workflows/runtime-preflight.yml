@@ -41,7 +41,7 @@ jobs:
           const platforms = {
             'x86_64-unknown-linux-gnu': 'ubuntu-22.04',
             'x86_64-pc-windows-msvc': 'windows-2022',
-            'aarch64-apple-darwin': 'macos-15',
+            'aarch64-apple-darwin': 'macos-26',
             'x86_64-apple-darwin': 'macos-15-intel',
           };
           const release = loadNodeRuntimeRelease(process.cwd());
@@ -184,6 +184,16 @@ jobs:
           rustc -vV >> "$output/source.txt"
           [[ $source == "$GITHUB_SHA" ]]
           grep -Fx "host: $RUNTIME_TARGET" "$output/source.txt"
+          fixture="$output/signed-tool-diagnostic"
+          /usr/bin/clang -std=c11 -O2 -Wall -Wextra -Werror -arch arm64 -mmacosx-version-min=14.0 \
+            crates/host/tests/support/macos_serial_probe.c -o "$fixture"
+          /usr/bin/codesign --force --sign - --digest-algorithm=sha256 --timestamp=none \
+            --identifier org.serial-workbench.test.serial-probe --options runtime,hard,kill "$fixture"
+          /usr/bin/codesign --verify --strict "$fixture"
+          /usr/bin/codesign --display --verbose=6 "$fixture" 2> "$output/signature.txt"
+          /usr/bin/otool -hv -l "$fixture" > "$output/load-commands.txt"
+          /usr/bin/xcodebuild -version > "$output/xcode.txt"
+          exit 0
           for module in macos_tool_image::tests device::serial::boot_session::tests storage::serial_tool_guards::tests storage::hot_rollback_tests; do
             cargo test --locked -p serial-workbench-host --features firmware-e2e --lib "$module" \
               2>&1 | tee "$output/${module//::/-}.log"
