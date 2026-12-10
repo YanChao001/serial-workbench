@@ -77,6 +77,42 @@ prepare_esp32_qemu() (
   "$binary" --version
 )
 
+build_esp32_stub_qemu() (
+  local directory=$1
+  local source="$directory/source" build="$directory/build" tools="$directory/tools"
+  local revision=7411393a2f61e6f0b05af00276d30780769e0839
+  local patch="$PWD/scripts/fixtures/esp32-qemu-uart-tx-done.patch"
+  prepare_linux_index
+  timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends \
+    build-essential git pkg-config ninja-build python3-venv libglib2.0-dev zlib1g-dev libpixman-1-dev libfdt-dev libslirp-dev
+  git clone --quiet --depth 1 --branch esp-develop-9.2.2-20261109 https://github.com/espressif/qemu.git "$source"
+  [[ $(git -C "$source" rev-parse HEAD) == "$revision" ]]
+  git -C "$source" apply --check "$patch"
+  git -C "$source" apply "$patch"
+
+  python3 -m venv "$tools"
+  "$tools/bin/python" -m pip install --no-index --find-links="$source/python/wheels" meson==1.5.0 pycotap==1.3.1
+  (
+    cd "$source"
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='url.https://github.com/qemu/.insteadOf' \
+      GIT_CONFIG_VALUE_0='https://gitlab.com/qemu-project/' \
+      timeout 180s "$tools/bin/meson" subprojects download keycodemapdb berkeley-softfloat-3 berkeley-testfloat-3
+  )
+  mkdir -p "$build"
+  (
+    cd "$build"
+    "$source/configure" --target-list=xtensa-softmmu --without-default-features \
+      --disable-docs --disable-download --enable-fdt=system --enable-pixman --enable-slirp \
+      --python="$tools/bin/python"
+  )
+  timeout 600s ninja -C "$build" qemu-system-xtensa
+  printf 'QEMU source: %s\n' "$revision"
+  sha256sum "$patch" "$build/qemu-system-xtensa"
+  # Keep the verified upstream firmware data from the release archive.
+  install -m 0755 "$build/qemu-system-xtensa" "$directory/qemu/bin/qemu-system-xtensa"
+  "$directory/qemu/bin/qemu-system-xtensa" --version
+)
+
 receipt_dir=artifacts/runtime-preflight
 if [[ $mode == --desktop ]]; then receipt_dir=artifacts/e2e; fi
 mkdir -p "$receipt_dir"
@@ -124,6 +160,7 @@ if [[ $mode == host ]]; then
   prepare_esp32_qemu "$esptool_root/stub" esp-develop-9.2.2-20261109 \
     qemu-xtensa-softmmu-esp_develop_9.2.2_20261109-x86_64-linux-gnu.tar.xz \
     fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815
+  build_esp32_stub_qemu "$esptool_root/stub" | tee "$receipt_dir/esptool-qemu-build.log"
   export SWB_ESP32_QEMU="$esptool_root/rom/qemu/bin/qemu-system-xtensa"
   export SWB_ESP32_QEMU_STUB="$esptool_root/stub/qemu/bin/qemu-system-xtensa"
   export SWB_ESP32_EVIDENCE="$PWD/$receipt_dir/esptool-esp32"
