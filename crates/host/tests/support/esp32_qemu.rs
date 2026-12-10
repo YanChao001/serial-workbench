@@ -21,6 +21,15 @@ pub(super) enum DownloadMode {
     Stub,
 }
 
+impl DownloadMode {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Rom => "rom",
+            Self::Stub => "stub",
+        }
+    }
+}
+
 pub(super) struct Esp32 {
     process: Child,
     monitor: BufReader<ChildStdout>,
@@ -90,6 +99,13 @@ impl Esp32 {
         // QEMU's character device logfile contains guest output only. Read the
         // whole byte stream to find the SLIP frame across QEMU writes.
         let uart = fs::read(self.log.with_file_name("qemu-uart.log")).unwrap();
+        let flash = fs::read(self.flash).unwrap();
+        if let Some(evidence) = std::env::var_os("SWB_ESP32_EVIDENCE") {
+            let output = PathBuf::from(evidence).join(mode.label());
+            fs::create_dir_all(&output).unwrap();
+            fs::write(output.join("qemu-uart.log"), &uart).unwrap();
+            fs::write(output.join("flash.bin"), &flash).unwrap();
+        }
         let stub_ready = b"\xc0OHAI\xc0";
         assert_eq!(
             uart.windows(stub_ready.len())
@@ -97,7 +113,7 @@ impl Esp32 {
             mode == DownloadMode::Stub,
             "unexpected ESP32 stub handshake"
         );
-        fs::read(self.flash).unwrap()
+        flash
     }
 
     async fn message(&mut self) -> Value {

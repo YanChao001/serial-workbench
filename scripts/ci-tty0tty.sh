@@ -126,6 +126,7 @@ if [[ $mode == host ]]; then
     fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815
   export SWB_ESP32_QEMU="$esptool_root/rom/qemu/bin/qemu-system-xtensa"
   export SWB_ESP32_QEMU_STUB="$esptool_root/stub/qemu/bin/qemu-system-xtensa"
+  export SWB_ESP32_EVIDENCE="$PWD/$receipt_dir/esptool-esp32"
 fi
 
 echo "runner kernel: $kernel"

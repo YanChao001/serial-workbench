@@ -967,12 +967,9 @@ async fn check_native_linux_recipe(
             "official_esptool_version=5.7.0 hex_rejected=true native_sync=true cancelled=true host_bytes=3 port_returned=true"
         ),
         NativeSerialScenario::EsptoolWrite(mode) => {
-            let mode = match mode {
-                esp32_qemu::DownloadMode::Rom => "rom",
-                esp32_qemu::DownloadMode::Stub => "stub",
-            };
             eprintln!(
-                "official_esptool_version=5.7.0 qemu_{mode}_written_bytes={} erase_range_verified=true outside_range_intact=true port_returned=true",
+                "official_esptool_version=5.7.0 qemu_{}_written_bytes={} erase_range_verified=true outside_range_intact=true port_returned=true",
+                mode.label(),
                 image.len()
             );
         }
