@@ -3,7 +3,7 @@ use std::{
     ffi::OsString,
     fs,
     io::{self, Write},
-    os::fd::{AsFd, AsRawFd, RawFd},
+    os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd},
     process::{Command, ExitCode, Stdio},
 };
 
@@ -38,7 +38,7 @@ fn run(
     args: &mut impl Iterator<Item = OsString>,
     receipt: &mut io::StdoutLock<'_>,
 ) -> io::Result<()> {
-    let (leader, control) = match spawn_tool(args, receipt) {
+    let (leader, control, reservation) = match spawn_tool(args, receipt) {
         Ok(process) => process,
         Err(error) => {
             if is_pipe(receipt.as_raw_fd()).unwrap_or(false) {
@@ -52,6 +52,8 @@ fn run(
     loop {
         if reap(leader, &mut leader_status)? {
             if let Some(status) = leader_status {
+                // 收据发出后 Host 可以释放自己的预约并立即接纳同一设备的下一次操作。
+                drop(reservation);
                 let _ = report(receipt, EXITED, status);
                 return Ok(());
             }
@@ -70,7 +72,7 @@ fn run(
 fn spawn_tool(
     args: &mut impl Iterator<Item = OsString>,
     receipt: &io::StdoutLock<'_>,
-) -> io::Result<(libc::pid_t, RawFd)> {
+) -> io::Result<(libc::pid_t, RawFd, Option<OwnedFd>)> {
     let descriptor = args
         .next()
         .and_then(|value| value.to_str()?.parse::<RawFd>().ok())
@@ -91,16 +93,18 @@ fn spawn_tool(
         seen.push(fd);
     }
     let reservation = args.next().ok_or_else(invalid_launch)?;
-    if !reservation.is_empty() {
+    let reservation = if reservation.is_empty() {
+        None
+    } else {
         let fd = reservation
             .to_str()
             .and_then(|value| value.parse::<RawFd>().ok())
             .filter(|fd| *fd > libc::STDERR_FILENO && !seen.contains(fd))
             .ok_or_else(invalid_launch)?;
-        // Keep the open file description in the supervisor, including when the Host dies.
-        // The executable doesn't inherit the lock descriptor.
+        // 监护进程接管从 Host 继承的预约描述符，外部工具不会继承它。
         crate::linux_exec_image::close_on_exec(fd, true)?;
-    }
+        Some(unsafe { OwnedFd::from_raw_fd(fd) })
+    };
     let name = args.next().ok_or_else(invalid_launch)?;
     let control = io::stdin().as_raw_fd();
     let output = io::stderr();
@@ -136,7 +140,7 @@ fn spawn_tool(
     let leader = tool.id() as libc::pid_t;
     // 由这个独立进程的 waitpid 收取直接子进程及被接管的后代。
     drop(tool);
-    Ok((leader, control))
+    Ok((leader, control, reservation))
 }
 
 fn invalid_launch() -> io::Error {

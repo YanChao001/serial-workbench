@@ -151,8 +151,8 @@ fn control_pipe_eof_reaps_a_detached_descendant_before_reporting_exit() {
     assert!(libc::WIFEXITED(status));
     assert_eq!(libc::WEXITSTATUS(status), 7);
     assert!(!Path::new(&stat).exists());
+    reserve(&contender).expect("exit receipt must release the reservation before supervisor exit");
     assert!(owner.wait().unwrap().success());
-    reserve(&contender).unwrap();
 }
 
 #[test]

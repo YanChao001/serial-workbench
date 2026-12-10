@@ -650,7 +650,7 @@ async fn check_native_linux_recipe(
                 let operation = inspect_operation(&control, &handoff).await;
                 panic!(
                     "official esptool did not reach serial sync: {operation:?}; Host: {}",
-                    fs::read_to_string(&log_path).unwrap_or_default()
+                    fs::read_to_string(profile.path().join("host.log")).unwrap_or_default()
                 );
             }
             assert_eq!(

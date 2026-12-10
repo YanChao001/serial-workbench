@@ -1,5 +1,5 @@
 use super::{
-    Duration, HostServer, Profile, accepted, id, invoke, operation_target, query,
+    Duration, HostClient, HostServer, Profile, accepted, id, invoke, operation_target, query,
     register_firmware, settle, start_native_linux_host, tool_handoff_package::SignedHandoffFixture,
 };
 use serde_json::json;
@@ -11,18 +11,19 @@ const FLASH_BASE: u32 = 0x0800_0000;
 const SECTOR_BYTES: usize = 16 * 1024;
 const TRANSFER_BYTES: usize = 1024;
 
-#[tokio::test]
-#[ignore = "requires a signed Linux dfu-util package and the isolated dummy USB DFU peer"]
-async fn signed_dfu_util_uses_the_linux_usb_device() {
-    let scenario = std::env::var("SWB_DFU_ACCEPTANCE_MODE").unwrap();
-    assert!(matches!(scenario.as_str(), "write" | "corrupt" | "cancel"));
-    let flash = PathBuf::from(std::env::var_os("SWB_DFU_ACCEPTANCE_FLASH").unwrap());
-    let trace = PathBuf::from(std::env::var_os("SWB_DFU_ACCEPTANCE_TRACE").unwrap());
-    let profile = Profile::isolated("linux-usb-dfu-");
+async fn start_dfu_host(
+    profile: &Profile,
+    actor: &str,
+) -> (
+    tokio::process::Child,
+    HostClient,
+    Target,
+    UsbDfuTargetsParams,
+) {
     let seed_host = HostServer::prepare(profile.path()).await.unwrap();
     SignedHandoffFixture::install_reference(&seed_host.store(), profile.path(), "DFU_UTIL");
     drop(seed_host);
-    let (mut host, control) = start_native_linux_host(&profile, "linux-usb-dfu", None).await;
+    let (host, control) = start_native_linux_host(profile, actor, None).await;
 
     let host_id = control.attachment().host_id.clone();
     let target = Target {
@@ -52,12 +53,35 @@ async fn signed_dfu_util_uses_the_linux_usb_device() {
     };
     assert_eq!(profile_summary.tool_version, "0.11");
     assert_eq!(profile_summary.probe.tool_id, id("dfu-util"));
+    (host, control, target, profile_summary.probe.clone())
+}
+
+async fn stop_host(mut host: tokio::process::Child) {
+    drop(host.stdin.take());
+    assert!(
+        tokio::time::timeout(Duration::from_secs(8), host.wait())
+            .await
+            .unwrap()
+            .unwrap()
+            .success()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a signed Linux dfu-util package and the isolated dummy USB DFU peer"]
+async fn signed_dfu_util_uses_the_linux_usb_device() {
+    let scenario = std::env::var("SWB_DFU_ACCEPTANCE_MODE").unwrap();
+    assert!(matches!(scenario.as_str(), "write" | "corrupt" | "cancel"));
+    let flash = PathBuf::from(std::env::var_os("SWB_DFU_ACCEPTANCE_FLASH").unwrap());
+    let trace = PathBuf::from(std::env::var_os("SWB_DFU_ACCEPTANCE_TRACE").unwrap());
+    let profile = Profile::isolated("linux-usb-dfu-");
+    let (host, control, target, probe) = start_dfu_host(&profile, "linux-usb-dfu").await;
     let discovered = control
         .request(RpcRequest::Query(query(
             &control,
             "usb.dfuWritableTargets",
             &target,
-            json!(profile_summary.probe),
+            json!(probe),
         )))
         .await
         .unwrap();
@@ -93,7 +117,7 @@ async fn signed_dfu_util_uses_the_linux_usb_device() {
     fs::write(&firmware, &image).unwrap();
     let params = UsbDfuFlashParams {
         selection: UsbDfuFlashSelection {
-            probe: profile_summary.probe.clone(),
+            probe,
             target: device.clone(),
             address: FLASH_BASE,
             confirmed_byte_length: image.len() as u32,
@@ -120,8 +144,14 @@ async fn signed_dfu_util_uses_the_linux_usb_device() {
         assert!(fs::read_to_string(&trace).unwrap().is_empty());
     }
 
-    let mut writing = accepted(submit(&params).await);
     if scenario == "cancel" {
+        let other = Profile::isolated("linux-usb-dfu-contender-");
+        let (contender, other_client, other_target, other_probe) =
+            start_dfu_host(&other, "linux-usb-dfu-contender").await;
+        let mut other_params = params.clone();
+        other_params.selection.probe = other_probe;
+        other_params.source_ref = register_firmware(&other_client, &other_target, &firmware).await;
+        let writing = accepted(submit(&params).await);
         tokio::time::timeout(Duration::from_secs(7), async {
             while !fs::read_to_string(&trace)
                 .unwrap()
@@ -133,7 +163,14 @@ async fn signed_dfu_util_uses_the_linux_usb_device() {
         })
         .await
         .expect("DFU tool did not reach the device write");
-        let competing = settle(&control, accepted(submit(&params).await)).await;
+        let competing = invoke(
+            &other_client,
+            "usb.dfuFlash",
+            &other_target,
+            json!(other_params),
+        )
+        .await;
+        let competing = settle(&other_client, accepted(competing)).await;
         assert_eq!(
             competing.error.as_ref().unwrap().code,
             "DEVICE_BUSY",
@@ -171,8 +208,9 @@ async fn signed_dfu_util_uses_the_linux_usb_device() {
             fs::read_to_string(&trace).unwrap(),
             "erase 0 16384\nerase 16384 16384\nwrite 0 1024\n"
         );
-        writing = accepted(submit(&params).await);
+        stop_host(contender).await;
     }
+    let writing = accepted(submit(&params).await);
     let finished = settle(&control, writing).await;
     let Some(ActionResult::UsbDfuFlash(receipt)) = finished.result.as_ref() else {
         panic!(
@@ -239,14 +277,7 @@ async fn signed_dfu_util_uses_the_linux_usb_device() {
             expected_frames("read")
         )
     );
-    drop(host.stdin.take());
-    assert!(
-        tokio::time::timeout(Duration::from_secs(8), host.wait())
-            .await
-            .unwrap()
-            .unwrap()
-            .success()
-    );
+    stop_host(host).await;
     eprintln!(
         "dfu_util=0.11 scenario={scenario} firmware_bytes={} erased_bytes={} neighboring_flash_intact=true",
         image.len(),

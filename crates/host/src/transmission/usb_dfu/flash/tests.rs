@@ -135,8 +135,10 @@ fn install_fixture(
     .unwrap();
     manifest["notices"] = json!(["许可证/LICENSE.txt"]);
     manifest["dependencies"] = json!([]);
-    manifest["platformResources"][0]["target"] =
-        json!(crate::node_runtime::current_node_target().unwrap());
+    let resources = manifest["platformResources"].as_array_mut().unwrap();
+    let windows_target = json!(NodePackageTarget::WindowsX64);
+    resources.retain(|resource| resource["target"] == windows_target);
+    assert_eq!(resources.len(), 1);
     let mut files = node_package::payloads();
     files.insert(
         "manifest.json".into(),

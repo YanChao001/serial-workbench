@@ -11,6 +11,7 @@ readonly kernel="$(uname -r)"
 readonly fixture_dir="$(mktemp -d "$RUNNER_TEMP/usb-dfu.XXXXXX")"
 readonly receipt_dir="$PWD/artifacts/runtime-preflight/usb-dfu"
 mkdir -p "$receipt_dir"
+printf 'source=%s\nkernel=%s\n' "$GITHUB_SHA" "$kernel" > "$receipt_dir/source.txt"
 echo "Runner kernel: $kernel"
 if [[ -r /boot/config-$kernel ]]; then
   grep -E 'USB_(GADGET|DUMMY_HCD|RAW_GADGET)([= ]| is)' "/boot/config-$kernel" || true

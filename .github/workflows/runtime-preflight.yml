@@ -248,9 +248,13 @@ jobs:
             cargo test --locked -p serial-workbench-host --test linux_tool_owner -- --test-threads=1 \
               | tee artifacts/runtime-preflight/tool-handoff-linux-owner.log
             grep -F 'test result: ok. 4 passed; 0 failed' artifacts/runtime-preflight/tool-handoff-linux-owner.log
-            cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu::tests -- --test-threads=1 \
-              | tee artifacts/runtime-preflight/dfu-device-identity.log
-            grep -F 'test result: ok. 2 passed; 0 failed' artifacts/runtime-preflight/dfu-device-identity.log
+          fi
+          if [[ "$RUNNER_OS" == "Linux" || "$RUNNER_OS" == "Windows" ]]; then
+            cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu -- --test-threads=1 \
+              | tee artifacts/runtime-preflight/dfu-regression.log
+            expected=2
+            if [[ "$RUNNER_OS" == "Windows" ]]; then expected=6; fi
+            grep -F "test result: ok. $expected passed; 0 failed" artifacts/runtime-preflight/dfu-regression.log
           fi
           cargo test --locked -p serial-workbench-host --lib dispatch::tests::actor_fifo_rotates_without_interleaving_requests -- --exact \
             | tee artifacts/runtime-preflight/session-tx.log
@@ -503,6 +507,10 @@ jobs:
             artifacts/runtime-preflight/**/suite.json
             artifacts/runtime-preflight/session-tx.log
             artifacts/runtime-preflight/tool-handoff-*.log
+            artifacts/runtime-preflight/dfu-regression.log
+            artifacts/runtime-preflight/usb-dfu/*.log
+            artifacts/runtime-preflight/usb-dfu/*.json
+            artifacts/runtime-preflight/usb-dfu/*.txt
             artifacts/runtime-preflight/avrdude-signing.json
             artifacts/runtime-preflight/esptool-signing.json
             artifacts/runtime-preflight/esptool-rom-signing.json
