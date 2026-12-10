@@ -64,7 +64,8 @@ jobs:
             .filter(([target]) => requested === 'all' || requested === target)
             .map(([target, platform]) => {
               if (!release.targets.some(spec => spec.target === target)) throw new Error('Runtime target is missing from pinned release');
-              return { target, platform };
+              const runner = suite === 'macos-tool-owner' && target === 'aarch64-apple-darwin' ? 'macos-26' : platform;
+              return { target, platform: runner };
             });
           appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\n`);
           NODE
