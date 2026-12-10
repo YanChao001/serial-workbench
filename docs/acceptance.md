@@ -2813,6 +2813,8 @@ Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固�
 
 未来格式用例保留真实热日志，另外将主库头改成已支持版本，模拟中断发生在版本页已写出时。Host 以回滚后的已提交版本为准。未来数据库、Host 身份不匹配、外部超级日志引用、零页主库旁的日志和 WAL 边车分别验证拒绝及原件逐字节保留。 [SQLite 回滚错误](https://www.sqlite.org/rescode.html#readonly_rollback)
 
+候选 `8a98394b66b92e4780542b9a891c0107406226b7` 的 Windows x64、Linux x64、macOS Intel 与 Apple Silicon 均实际运行并通过 6 项启动恢复和 17 项操作恢复用例。四份工件均含同一检出提交、目标三元组、v1/v2 已提交状态恢复和未来格式原件逐字节保留的日志。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16453306647) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16452906482) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16453056979) · [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16451942614) · [交付 PR #355](https://github.com/YanChao001/serial-workbench/pull/355)
+
 ### Linux 烧录失联后的串口隔离（AUTO-18／XFER-07）
 
 以 Linux x64 的 `linux-tty0tty` 定向预检运行同一 profile 的真实 Host IPC 场景。签名探针通过私有 Unix socket 报告身份，随后停在第一次打开目标串口之前。验收进程确认旧 Host 已停止，强制结束实际监护及 Host，核对探针仍在运行。新 Host 的实例代次递增，重新枚举得到新的目录标识。查询旧操作得到 `Unknown`，旧请求被拒绝且签名工具未再次启动。提交目标的普通连接，预期 `TOOL_EXIT_UNCONFIRMED` 且独立对端无新增字节。随后连接不同可靠身份的 `/dev/tnt2`，通过 `/dev/tnt3` 核对实际收发。 [崩溃用例](../crates/host/tests/tool_handoff.rs) · [预检脚本](../scripts/ci-tty0tty.sh)
@@ -2823,7 +2825,7 @@ Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固�
 
 Windows x64 同一候选通过 Host IPC、烧录配方、DFU 和 OpenOCD 的定向回归。 [Windows 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48632692552/artifacts/16451016894)
 
-预约提交已完成且数据库可以打开是此用例的故障断点。进程死在 SQLite 事务的回滚日志尚待处理时，现有只读版本检查可能返回 `SQLITE_READONLY_ROLLBACK`，这一启动恢复路径另行验收。
+本用例的故障断点在预约提交之后。SQLite 事务在提交中断、回滚日志尚待处理时，按独立启动场景复验。 [Host 数据库提交中断恢复](#host-数据库提交中断恢复sess-06)
 
 ### macOS 受控烧录进程前置验收（AUTO-18／XFER-07）
 
