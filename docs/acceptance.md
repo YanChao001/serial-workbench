@@ -2813,6 +2813,8 @@ Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固�
 
 独立监护进程用私有管道接收取消或 Host 断开，按直接子进程的 PID 回收并发布退出状态。自然退出场景先让工具输出伪终态并保持运行，核对监护进程尚未发布收据，然后允许工具以状态 23 退出。取消、超时和 Host 替身实际被 `SIGKILL` 三种场景均须观察到同一直接子进程被 `SIGKILL` 并由 `waitpid` 回收。工件保留源码提交、系统版本、编译器、两份原生 Mach-O 的架构及每个场景的结果。 [监护夹具](../crates/host/tests/support/macos_tool_owner_preflight.c) · [预检入口](../scripts/ci-macos-tool-owner.sh)
 
+Intel macOS 15.7.9 在 `9d89bdf9c8a88f46fac8b820f886825e43814348` 通过。Apple Silicon macOS 26.7.3 在 `58fb85781aa1d0059d28c4d6fbf5d0e7c23fa131` 通过。备用运行只调整 CI 的 runner 和并发分组，编译及执行脚本与探针源码一致。两个工件均核对了原生架构、子进程创建限制及四种进程回收结果。 [Intel 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48627639670/artifacts/16444659315) · [Apple Silicon 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48629285662/artifacts/16445679274)
+
 这份证据适用于固定探针的直接子进程限制和回收。正式 Host 接入前还需验证签名映像身份、监护进程意外退出及 Host 重启后的设备隔离。最低支持系统 macOS 14、原生烧录、实物板卡和正式分发分别验收。
 
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）

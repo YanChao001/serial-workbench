@@ -30,7 +30,9 @@ Linux x64 已接入 dfu-util 0.11 签名参考包。隔离 USB 总线验证了�
 
 Linux x64 的 OpenOCD 0.12.0 签名参考包已合入主线 `f6210c42`。隔离 USB 总线验证了探针识别、目标身份、写入和独立读回、读回损坏、跨 Host 预约与同探针重试。Linux 原生工作台已验证真实 GTK 选文件、烧录确认和独立读回。Windows 同一候选通过原生烧录与取消复验。实物板卡和正式分发仍待验。 [Linux OpenOCD 专项验收](./acceptance.md#linux-openocd-探测与写入读回auto-18xfer-07) · [签名包 PR #349](https://github.com/YanChao001/serial-workbench/pull/349) · [原生验收 PR #351](https://github.com/YanChao001/serial-workbench/pull/351)
 
-下一项验证 macOS 双架构的受控烧录进程前置条件。分别确认工具的子进程限制，以及取消、超时和 Host 退出时的进程回收。 [进程所有权边界](./architecture.md#生命周期与资源责任)
+macOS 受控烧录的独立夹具已在 Apple Silicon 26.7.3 和 Intel 15.7.9 通过。两边均验证普通用户下的子进程限制，以及自然退出、取消、超时和 Host 退出后的直接子进程回收。 [进程前置验收](./acceptance.md#macos-受控烧录进程前置验收auto-18xfer-07) · [交付 PR #353](https://github.com/YanChao001/serial-workbench/pull/353)
+
+下一项验证监护与 Host 同时失联后的设备隔离。先在同一 profile 重启时验证同一可靠身份的目标仍不可打开、其他端点正常，以及旧请求保持未知且不会重新派发。正常收到已确认的进程退出收据时验证设备可以交还。签名工具映像身份、最低支持系统和真板烧录继续取证。 [进程所有权边界](./architecture.md#生命周期与资源责任)
 
 ### 当前的软件接续
 
