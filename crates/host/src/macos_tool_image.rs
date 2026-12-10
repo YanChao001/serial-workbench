@@ -169,10 +169,11 @@ fn signature_location(mut commands: &[u8], count: u32, file_len: u64) -> io::Res
 fn code_directory(signature: &[u8]) -> io::Result<&[u8]> {
     let length = be32(signature, 4)? as usize;
     let count = be32(signature, 8)? as usize;
+    // LC_CODE_SIGNATURE reserves storage beyond the SuperBlob's declared length.
+    // Only the declared extent contains slots. The package digest covers the entire file.
     if be32(signature, 0)? != CSMAGIC_EMBEDDED_SIGNATURE
         || !(1..=3).contains(&count)
         || !(12 + count * 8..=signature.len()).contains(&length)
-        || signature[length..].iter().any(|&byte| byte != 0)
     {
         return Err(invalid("Invalid macOS tool embedded signature"));
     }
@@ -406,6 +407,30 @@ mod tests {
         let signature = signature(&directory, Some(CSSLOT_CMS_SIGNATURE));
         let result = extract(&image(&signature, b"/usr/lib/dyld", TOOL_PATH, None)).unwrap();
         assert_eq!(result, Sha256::digest(directory)[..CDHASH_SIZE]);
+    }
+
+    #[test]
+    fn outer_signature_storage_cannot_change_identity_or_extend_a_slot() {
+        let directory = directory();
+        let mut allocation = signature(&directory, None);
+        let length = be32(&allocation, 4).unwrap() as usize;
+        allocation.truncate(length);
+        allocation.extend_from_slice(&directory);
+
+        let result = extract(&image(&allocation, b"/usr/lib/dyld", TOOL_PATH, None)).unwrap();
+        assert_eq!(result, Sha256::digest(directory)[..CDHASH_SIZE]);
+
+        let mut outside = allocation.clone();
+        put(&mut outside, 16, (length as u32).to_be_bytes());
+        assert!(code_directory(&outside).is_err());
+
+        let directory_start = be32(&allocation, 16).unwrap() as usize;
+        put(
+            &mut allocation,
+            directory_start + 4,
+            ((CD_SIZE + 8) as u32).to_be_bytes(),
+        );
+        assert!(code_directory(&allocation).is_err());
     }
 
     #[test]
