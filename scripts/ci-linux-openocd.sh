@@ -84,8 +84,7 @@ start_stlink_peer() {
 if [[ $mode == --desktop ]]; then
   prepare_usb_fixture "$fixture_dir" "$receipt_dir"
   start_stlink_peer write "$receipt_dir/stlink-flash.bin"
-  export SWB_E2E_GTK_NATIVE_PICKERS=1 GDK_BACKEND=x11 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge LANG=C.UTF-8 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
-  dbus-run-session -- xvfb-run -a sh -c 'openbox >"$1" 2>&1 & exec pnpm test:e2e --interactive --skip-build --firmware' sh "$receipt_dir/openbox.log"
+  run_usb_firmware_desktop "$receipt_dir/openbox.log"
   stop_usb_peer
   udevadm settle --timeout=10
 

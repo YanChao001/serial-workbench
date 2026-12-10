@@ -24,9 +24,9 @@ on:
       firmware_only:
         type: boolean
         default: false
-      openocd_only:
-        type: boolean
-        default: false
+      linux_firmware_suite:
+        type: string
+        default: tty0tty
       recording_suite:
         type: string
         default: ""
@@ -207,16 +207,17 @@ jobs:
       - name: Linux 原生固件烧录验收
         if: runner.os == 'Linux' && inputs.firmware_only
         env:
-          OPENOCD_ONLY: ${{ inputs.openocd_only }}
+          LINUX_FIRMWARE_SUITE: ${{ inputs.linux_firmware_suite }}
         run: |
           mkdir -p artifacts/e2e/crash
           sudo sysctl -w "kernel.core_pattern=$GITHUB_WORKSPACE/artifacts/e2e/crash/core.%p"
           ulimit -c unlimited
-          if [[ "$OPENOCD_ONLY" == true ]]; then
-            bash scripts/ci-linux-openocd.sh --desktop
-          else
-            bash scripts/ci-tty0tty.sh --desktop
-          fi
+          case "$LINUX_FIRMWARE_SUITE" in
+            tty0tty) bash scripts/ci-tty0tty.sh --desktop ;;
+            openocd) bash scripts/ci-linux-openocd.sh --desktop ;;
+            usb-dfu) bash scripts/ci-linux-usb-dfu.sh --desktop ;;
+            *) printf 'Unknown Linux firmware suite: %s\n' "$LINUX_FIRMWARE_SUITE" >&2; exit 2 ;;
+          esac
 
       - name: 封存 Windows 验收录制
         if: runner.os == 'Windows' && inputs.recording_suite != ''

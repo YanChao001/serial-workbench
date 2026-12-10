@@ -10,12 +10,7 @@ import { language, navigate, ready } from "../helpers.mjs";
 import { sessionScopes } from "../session-scopes.mjs";
 import { hostQuery, nativeValue } from "../settings.mjs";
 import { selectNativeFile } from "./native-file-picker.mjs";
-import {
-  byText,
-  click,
-  dialogButton,
-  selectWindowsFile,
-} from "./reference-plugin.mjs";
+import { byText, click, dialogButton } from "./reference-plugin.mjs";
 import {
   restartOwnedHost,
   sendDraft,
@@ -29,9 +24,15 @@ const describeWindows = process.platform === "win32" ? describe : describe.skip;
 const linuxOpenOcd =
   process.platform === "linux" &&
   process.env.SWB_STLINK_ACCEPTANCE_MODE === "write";
+const linuxUsbDfu =
+  process.platform === "linux" &&
+  process.env.SWB_DFU_ACCEPTANCE_MODE === "write";
 const describeLinuxSerial =
-  process.platform === "linux" && !linuxOpenOcd ? describe : describe.skip;
+  process.platform === "linux" && !linuxOpenOcd && !linuxUsbDfu
+    ? describe
+    : describe.skip;
 const describeLinuxOpenOcd = linuxOpenOcd ? describe : describe.skip;
+const describeLinuxUsbDfu = linuxUsbDfu ? describe : describe.skip;
 const panel = "//*[@role='tabpanel' and @data-state='active']";
 const fileButton = (text) => byText("button", text, panel);
 const firmwarePicker = () =>
@@ -664,71 +665,94 @@ describeLinuxSerial("Two signed firmware recipes on Linux", () => {
   });
 });
 
+async function openHostFirmwareWorkbench(beforeInstall) {
+  await ready();
+  await language("en");
+  await navigate("/");
+  const closeSession = () => $("button[aria-label='Close session']");
+  if (await closeSession().isDisplayed()) await click(closeSession());
+  await browser.waitUntil(async () => !(await closeSession().isDisplayed()), {
+    timeoutMsg: "The serial port did not close before USB firmware setup",
+  });
+  await beforeInstall?.();
+}
+
+async function selectFirmwareDevice(scan, label, name) {
+  await click(fileButton(scan));
+  const target = $(
+    `//button[@id=//label[normalize-space()=${JSON.stringify(label)}]/@for]`,
+  );
+  await target.waitForEnabled();
+  await click(target);
+  await click(option(name));
+}
+
+const dfuProfiles = async () =>
+  nativeValue("host_usb_dfu_profiles", await firmwareHostContext());
+const dfuDevice = ({ position, serial }) =>
+  `0483:DF11 · ${position} · ${serial}`;
+const dfuReleased = "USB released. Device remains in DFU mode.";
+const probeRevalidated = "Probe revalidated. Start the chip manually.";
+
+async function openUsbDfu(fixture, selection, beforeInstall) {
+  await openHostFirmwareWorkbench(beforeInstall);
+  assert.deepEqual((await dfuProfiles()).profiles, []);
+  const installation = await installAndEnable(fixture);
+  const { profiles } = await dfuProfiles();
+  assert.equal(profiles.length, 1);
+  assert.equal(profiles[0].probe.archiveSha256, fixture.archiveSha256);
+  assert.equal(profiles[0].toolVersion, "0.11");
+  const writable = await nativeValue("host_usb_dfu_targets", {
+    ...(await firmwareHostContext()),
+    params: profiles[0].probe,
+  });
+  assert.equal(writable.targets.length, 1);
+  const [target] = writable.targets;
+  assert.equal(target.vendorId, 0x0483);
+  assert.equal(target.productId, 0xdf11);
+  assert.equal(target.serialNumber, selection.serial);
+  assert.equal(target.path, selection.position);
+  assert.equal(target.alternateSetting, 0);
+
+  await firmwareTab();
+  await $(
+    panel +
+      "//*[@role='radio' and @aria-checked='true' and normalize-space()='USB DFU']",
+  ).waitForDisplayed();
+  return { installation, writableTargets: writable.targets };
+}
+
+async function confirmUsbDfu(selection, label, afterEscape) {
+  const name = dfuDevice(selection);
+  await selectFirmwareDevice("Scan USB", "USB target", name);
+  return confirmFlashReview(selection, [name], `usb-dfu-${label}`, afterEscape);
+}
+
 describeWindows("USB DFU from the local Windows workbench", () => {
   it("scans a signed profile without serial, confirms sectors, verifies readback, and cancels", async () => {
     const { dfu } = JSON.parse(
       readFileSync(join(dir, "firmware-inputs.json"), "utf8"),
     );
     const control = join(workspace, "usb-dfu-fixture");
-    const name = "0483:DF11 · 245-1.4 · SWB-USB-DFU-FIXTURE";
-    const range = "[0x08000000, 0x08004000)";
     const input = join(workspace, "usb-dfu.bin");
-    await ready();
-    await language("en");
-    await navigate("/");
-    const closeSession = $("button[aria-label='Close session']");
-    if (await closeSession.isDisplayed()) await click(closeSession);
+    const selection = {
+      input,
+      firmwareBytes: 47,
+      serial: "SWB-USB-DFU-FIXTURE",
+      position: "245-1.4",
+      range: "[0x08000000, 0x08004000)",
+    };
     const serialCanOpen = () =>
       $("button[aria-label='Open " + port + "']").waitForEnabled();
-    await serialCanOpen();
-
-    const listProfiles = async () =>
-      nativeValue("host_usb_dfu_profiles", await firmwareHostContext());
-    assert.deepEqual((await listProfiles()).profiles, []);
-    const installation = await installAndEnable(dfu);
-    const { profiles } = await listProfiles();
-    assert.equal(profiles.length, 1);
-    assert.equal(profiles[0].probe.archiveSha256, dfu.archiveSha256);
-    const writable = await nativeValue("host_usb_dfu_targets", {
-      ...(await firmwareHostContext()),
-      params: profiles[0].probe,
-    });
-    assert.equal(writable.targets.length, 1);
-    assert.equal(writable.targets[0].serialNumber, "SWB-USB-DFU-FIXTURE");
-    assert.equal(writable.targets[0].alternateSetting, 0);
-
-    await firmwareTab();
-    await $(
-      panel +
-        "//*[@role='radio' and @aria-checked='true' and normalize-space()='USB DFU']",
-    ).waitForDisplayed();
-
-    async function confirm(label) {
-      await click(fileButton("Scan USB"));
-      const target = $(
-        "//button[@id=//label[normalize-space()='USB target']/@for]",
-      );
-      await target.waitForEnabled();
-      await click(target);
-      await click(option(name));
-      await selectWindowsFile(firmwarePicker(), "Open", input);
-      await byText("code", range, panel).waitForDisplayed();
-      await click(fileButton("Review flash"));
-      await byText("code", range, "//*[@role='dialog']").waitForDisplayed();
-      await browser.saveScreenshot(
-        join(dir, "usb-dfu-" + label + "-confirm.png"),
-      );
-      await click(dialogButton("Start flash"));
-    }
+    const { installation, writableTargets } = await openUsbDfu(
+      dfu,
+      selection,
+      serialCanOpen,
+    );
 
     writeFileSync(join(control, "trace"), "");
-    await confirm("verified");
-    await flashStatus("Write verified").waitForDisplayed({ timeout: 30000 });
-    await byText(
-      "p",
-      "USB released. Device remains in DFU mode.",
-      panel,
-    ).waitForDisplayed();
+    await confirmUsbDfu(selection, "verified");
+    await verifiedFlash(input, dfuReleased);
     assert.deepEqual(
       readFileSync(join(control, "flash.bin")),
       readFileSync(input),
@@ -748,7 +772,7 @@ describeWindows("USB DFU from the local Windows workbench", () => {
 
     writeFileSync(join(control, "trace"), "");
     writeFileSync(join(control, "mode"), "hold");
-    await confirm("cancel");
+    await confirmUsbDfu(selection, "cancel");
     await flashStatus("Flashing 79%").waitForDisplayed({ timeout: 30000 });
     await click(fileButton("Cancel flash"));
     await flashStatus("Flashing cancelled").waitForDisplayed({
@@ -769,7 +793,7 @@ describeWindows("USB DFU from the local Windows workbench", () => {
       publicKeySha256,
     });
     await observe(
-      listProfiles,
+      dfuProfiles,
       ({ profiles: current }) => current.length === 0,
       "Revoked USB DFU profile is still selectable",
     );
@@ -788,8 +812,8 @@ describeWindows("USB DFU from the local Windows workbench", () => {
           archiveSha256: dfu.archiveSha256,
           source: dfu.approval.source,
           installation,
-          writableTargets: writable.targets,
-          range,
+          writableTargets,
+          range: selection.range,
           verifiedTrace,
           cancelledTrace,
           noSerialSession: true,
@@ -804,18 +828,13 @@ describeWindows("USB DFU from the local Windows workbench", () => {
   });
 });
 
-const openOcdDialog = "//*[@role='dialog']";
+const flashDialog =
+  "//*[@role='dialog' and .//button[normalize-space()='Start flash']]";
 const openOcdProfiles = async () =>
   nativeValue("host_open_ocd_profiles", await firmwareHostContext());
 
-async function openOpenOcd(fixture, beforeInstall = async () => {}) {
-  await ready();
-  await language("en");
-  await navigate("/");
-  const closeSession = $("button[aria-label='Close session']");
-  if (await closeSession.isDisplayed()) await click(closeSession);
-  await closeSession.waitForDisplayed({ reverse: true });
-  await beforeInstall();
+async function openOpenOcd(fixture, beforeInstall) {
+  await openHostFirmwareWorkbench(beforeInstall);
   assert.deepEqual((await openOcdProfiles()).profiles, []);
   const installation = await installAndEnable(fixture);
   const { profiles } = await openOcdProfiles();
@@ -835,40 +854,53 @@ async function openOpenOcd(fixture, beforeInstall = async () => {}) {
   return installation;
 }
 
-async function confirmOpenOcd(
-  { input, firmwareBytes, serial, uid, position, startAddress, range },
-  label,
-  afterEscape,
-) {
-  await click(fileButton("Scan probes"));
-  const probe = $(
-    "//button[@id=//label[normalize-space()='Debug probe']/@for]",
+async function confirmOpenOcd(selection, label, afterEscape) {
+  const { serial, uid, position } = selection;
+  await selectFirmwareDevice(
+    "Scan probes",
+    "Debug probe",
+    `ST-LINK/V2.1 · ${serial}`,
   );
-  await probe.waitForEnabled();
-  await click(probe);
-  await click(option(`ST-LINK/V2.1 · ${serial}`));
   await byText("code", uid, panel).waitForDisplayed();
   await byText("p", "Chip 0x10016413 · 1024 KiB", panel).waitForDisplayed();
-  const picker = await selectNativeFile(firmwarePicker(), "Open", input);
-  const address = $(
-    "//input[@id=//label[normalize-space()='Start address']/@for]",
+  return confirmFlashReview(
+    selection,
+    [position, uid],
+    `openocd-${label}`,
+    afterEscape,
   );
-  await address.setValue(startAddress);
+}
+
+async function confirmFlashReview(
+  { input, firmwareBytes, startAddress, range },
+  targetDetails,
+  screenshot,
+  afterEscape,
+) {
+  const picker = await selectNativeFile(firmwarePicker(), "Open", input);
+  if (startAddress) {
+    const address = $(
+      "//input[@id=//label[normalize-space()='Start address']/@for]",
+    );
+    await address.setValue(startAddress);
+  }
   await byText("code", range, panel).waitForDisplayed();
   const review = fileButton("Review flash");
   await click(review);
-  const confirmedRange = byText("code", range, openOcdDialog);
-  await confirmedRange.waitForDisplayed();
-  const description = $(
-    `${openOcdDialog}//*[@data-slot='dialog-description' and contains(., ${JSON.stringify(uid)})]`,
-  );
+  const waitForConfirmedRange = () =>
+    byText("code", range, flashDialog).waitForDisplayed();
+  await waitForConfirmedRange();
+  const description = $(flashDialog + "//*[@data-slot='dialog-description']");
   await description.waitForDisplayed();
   const warning = await description.getText();
-  assert.ok(warning.includes(position) && warning.includes(uid), warning);
+  assert.ok(
+    targetDetails.every((detail) => warning.includes(detail)),
+    warning,
+  );
   await byText(
     "p",
     `${basename(input)} (${firmwareBytes} bytes)`,
-    openOcdDialog,
+    flashDialog,
   ).waitForDisplayed();
   if (afterEscape) {
     await browser.waitUntil(() => dialogButton("Cancel").isFocused());
@@ -877,7 +909,7 @@ async function confirmOpenOcd(
     await browser.waitUntil(() => review.isFocused());
     await afterEscape();
     await click(review);
-    await confirmedRange.waitForDisplayed();
+    await waitForConfirmedRange();
   }
   await browser.waitUntil(
     () =>
@@ -896,20 +928,16 @@ async function confirmOpenOcd(
             .some(({ playState }) => playState === "running")
         );
       }),
-    { timeoutMsg: "The OpenOCD confirmation did not finish opening" },
+    { timeoutMsg: "The flash confirmation did not finish opening" },
   );
-  await browser.saveScreenshot(join(dir, `openocd-${label}-confirm.png`));
+  await browser.saveScreenshot(join(dir, `${screenshot}-confirm.png`));
   await click(dialogButton("Start flash"));
   return picker;
 }
 
-async function verifiedOpenOcd(input) {
+async function verifiedFlash(input, releaseMessage) {
   await flashStatus("Write verified").waitForDisplayed({ timeout: 45000 });
-  await byText(
-    "p",
-    "Probe revalidated. Start the chip manually.",
-    panel,
-  ).waitForDisplayed();
+  await byText("p", releaseMessage, panel).waitForDisplayed();
   const firmwareSha256 = fileSha256(input);
   assert.ok(!(await $(panel).getText()).includes(firmwareSha256));
   return firmwareSha256;
@@ -952,7 +980,7 @@ describeWindows("OpenOCD from the local Windows workbench", () => {
         ["discover", "inspect"],
       );
     });
-    const firmwareSha256 = await verifiedOpenOcd(input);
+    const firmwareSha256 = await verifiedFlash(input, probeRevalidated);
     assert.deepEqual(
       readFileSync(join(control, "simulated-flash")),
       readFileSync(input),
@@ -1035,18 +1063,82 @@ describeWindows("OpenOCD from the local Windows workbench", () => {
   });
 });
 
-async function openOcdOperations(target) {
+async function firmwareOperations(actionId, target) {
   const snapshot = await hostQuery("state.snapshot", "host", undefined, {
     scopeId: "host.operations",
   });
   assert.equal(snapshot.kind, "snapshot");
   return snapshot.value.state.items.filter(
     (item) =>
-      item.actionId === "debug.openOcdFlash" &&
+      item.actionId === actionId &&
       item.target.kind === target.kind &&
       item.target.id === target.id &&
       item.target.hostId === target.hostId,
   );
+}
+
+async function verifyLinuxUsbFlash({
+  actionId,
+  confirm,
+  installation,
+  releaseMessage,
+  screenshot,
+  selection,
+  tracePath,
+}) {
+  assert.equal(readFileSync(selection.input).length, selection.firmwareBytes);
+  const trace = () =>
+    readFileSync(tracePath, "utf8").split(/\r?\n/).filter(Boolean);
+  const { target } = await firmwareHostContext();
+  const existing = new Set(
+    (await firmwareOperations(actionId, target)).map(
+      (item) => item.operationId,
+    ),
+  );
+  const newOperations = async () =>
+    (await firmwareOperations(actionId, target)).filter(
+      (item) => !existing.has(item.operationId),
+    );
+  const verifiedPicker = await confirm(selection, "verified", async () => {
+    assert.deepEqual(await newOperations(), []);
+    assert.ok(!trace().some((line) => /^(erase|write) /.test(line)));
+  });
+  for (const picker of [installation.installed.picker, verifiedPicker]) {
+    assert.equal(picker.input, "gtk-file-list");
+    assert.equal(picker.confirmation, "open-button");
+    assert.equal(picker.returnedFocus, true);
+  }
+  const firmwareSha256 = await verifiedFlash(selection.input, releaseMessage);
+  const operations = await observe(
+    newOperations,
+    (items) => items.some((item) => item.settledAt),
+    "The UI flash has no settled Host operation",
+  );
+  assert.equal(operations.length, 1);
+  const [operation] = operations;
+  assert.equal(operation.state, "succeeded", JSON.stringify(operation));
+  assert.equal(operation.executionMode, "independent");
+  const events = trace();
+  const lastWrite = events.findLastIndex((line) => line.startsWith("write "));
+  const lastRead = events.findLastIndex((line) => line.startsWith("read "));
+  const usbReadbackObserved = lastWrite !== -1 && lastRead > lastWrite;
+  assert.ok(
+    usbReadbackObserved,
+    "The USB peer did not report readback after writing",
+  );
+  await browser.saveScreenshot(join(dir, screenshot));
+  await closeTransfer();
+  return {
+    firmwareSha256,
+    verifiedPicker,
+    reviewEscape: {
+      cancelInitiallyFocused: true,
+      returnedFocus: true,
+      operationDispatched: false,
+    },
+    operation,
+    peer: { usbReadbackObserved },
+  };
 }
 
 describeLinuxOpenOcd("OpenOCD from the local Linux workbench", () => {
@@ -1066,52 +1158,16 @@ describeLinuxOpenOcd("OpenOCD from the local Linux workbench", () => {
       startAddress: "0x08000000",
       range: "[0x08000000, 0x08004000)",
     };
-    assert.equal(readFileSync(selection.input).length, selection.firmwareBytes);
-    const trace = () =>
-      readFileSync(tracePath, "utf8").split(/\r?\n/).filter(Boolean);
-
     const installation = await openOpenOcd(openocd);
-    const { target } = await firmwareHostContext();
-    const existing = new Set(
-      (await openOcdOperations(target)).map((item) => item.operationId),
-    );
-    const newOperations = async () =>
-      (await openOcdOperations(target)).filter(
-        (item) => !existing.has(item.operationId),
-      );
-    const verifiedPicker = await confirmOpenOcd(
+    const result = await verifyLinuxUsbFlash({
+      actionId: "debug.openOcdFlash",
+      confirm: confirmOpenOcd,
+      installation,
+      releaseMessage: probeRevalidated,
+      screenshot: "openocd-verified.png",
       selection,
-      "verified",
-      async () => {
-        assert.deepEqual(await newOperations(), []);
-        assert.ok(!trace().some((line) => /^(erase|write) /.test(line)));
-      },
-    );
-    for (const picker of [installation.installed.picker, verifiedPicker]) {
-      assert.equal(picker.input, "gtk-file-list");
-      assert.equal(picker.confirmation, "open-button");
-      assert.equal(picker.returnedFocus, true);
-    }
-    const firmwareSha256 = await verifiedOpenOcd(selection.input);
-    const operations = await observe(
-      newOperations,
-      (items) => items.some((item) => item.settledAt),
-      "The UI flash has no settled Host operation",
-    );
-    assert.equal(operations.length, 1);
-    const [operation] = operations;
-    assert.equal(operation.state, "succeeded", JSON.stringify(operation));
-    assert.equal(operation.executionMode, "independent");
-    const events = trace();
-    const lastWrite = events.findLastIndex((line) => line.startsWith("write "));
-    const lastRead = events.findLastIndex((line) => line.startsWith("read "));
-    const usbReadbackObserved = lastWrite !== -1 && lastRead > lastWrite;
-    assert.ok(
-      usbReadbackObserved,
-      "The USB peer did not report readback after writing",
-    );
-    await browser.saveScreenshot(join(dir, "openocd-verified.png"));
-    await closeTransfer();
+      tracePath,
+    });
 
     writeFileSync(
       join(dir, "native-openocd-workbench.json"),
@@ -1129,10 +1185,59 @@ describeLinuxOpenOcd("OpenOCD from the local Linux workbench", () => {
           range: selection.range,
           noSerialSession: true,
           firmwareBytes: selection.firmwareBytes,
-          firmwareSha256,
-          verifiedPicker,
-          operation,
-          peer: { usbReadbackObserved },
+          ...result,
+        },
+        null,
+        2,
+      ),
+      { flag: "wx" },
+    );
+  });
+});
+
+describeLinuxUsbDfu("USB DFU from the local Linux workbench", () => {
+  it("confirms the signed USB target and reports verified Flash after USB readback", async () => {
+    const { dfu } = JSON.parse(
+      readFileSync(join(dir, "firmware-inputs.json"), "utf8"),
+    );
+    const tracePath = process.env.SWB_DFU_ACCEPTANCE_TRACE;
+    const position = process.env.SWB_DFU_ACCEPTANCE_PATH;
+    assert.ok(tracePath && position, "Missing owned USB DFU fixture");
+    const selection = {
+      input: dfu.input,
+      firmwareBytes: 16387,
+      serial: "SWBDFUTEST001",
+      position,
+      range: "[0x08000000, 0x08008000)",
+    };
+    const { installation, writableTargets } = await openUsbDfu(dfu, selection);
+    const result = await verifyLinuxUsbFlash({
+      actionId: "usb.dfuFlash",
+      confirm: confirmUsbDfu,
+      installation,
+      releaseMessage: dfuReleased,
+      screenshot: "usb-dfu-verified.png",
+      selection,
+      tracePath,
+    });
+
+    writeFileSync(
+      join(dir, "native-usb-dfu-workbench.json"),
+      JSON.stringify(
+        {
+          platform: "linux",
+          mode: "write",
+          packageId: dfu.packageId,
+          archiveSha256: dfu.archiveSha256,
+          source: dfu.approval.source,
+          installation,
+          writableTargets,
+          usbSerial: selection.serial,
+          position,
+          range: selection.range,
+          noSerialSession: true,
+          firmwareBytes: selection.firmwareBytes,
+          ...result,
         },
         null,
         2,

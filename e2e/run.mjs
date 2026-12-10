@@ -23,7 +23,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { parseE2EOptions, waylandLaunchScenarios } from "./run-options.mjs";
 import {
   prepareFirmwareFixtures,
-  prepareLinuxOpenOcdFixture,
+  prepareLinuxUsbFirmwareFixture,
 } from "./firmware-fixture.mjs";
 import { readCrashObservations } from "./session-crash.mjs";
 import { checkNativeRequestDiagnostics } from "./native-log-evidence.mjs";
@@ -202,16 +202,22 @@ try {
   }
   if (firmware && !nativePickers && !gtkPickers)
     throw new Error("Firmware acceptance requires the isolated native picker.");
-  const stLinkMode = process.env.SWB_STLINK_ACCEPTANCE_MODE;
-  const linuxOpenOcd = stLinkMode === "write";
+  const usbFirmwareModes = Object.entries({
+    openocd: process.env.SWB_STLINK_ACCEPTANCE_MODE,
+    dfu: process.env.SWB_DFU_ACCEPTANCE_MODE,
+  }).filter(([, mode]) => mode);
+  const [usbFirmwareKind, usbFirmwareMode] = usbFirmwareModes[0] ?? [];
   if (
-    stLinkMode &&
-    (!linuxOpenOcd ||
+    usbFirmwareKind &&
+    (usbFirmwareModes.length !== 1 ||
+      usbFirmwareMode !== "write" ||
       !firmware ||
       !gtkPickers ||
       process.env.RUNNER_ENVIRONMENT !== "github-hosted")
   )
-    throw new Error("Run the OpenOCD fixture on the isolated Linux desktop.");
+    throw new Error(
+      "Run one USB firmware fixture at a time on the isolated Linux desktop.",
+    );
   const macPickers = process.env.SWB_E2E_MACOS_NATIVE_PICKERS === "1";
   if (
     macPickers &&
@@ -358,8 +364,13 @@ try {
   }
   if (firmware) {
     artifacts = mkdtempSync(join(artifacts, "signed-firmware-"));
-    if (linuxOpenOcd) {
-      prepareLinuxOpenOcdFixture(root, dataRoot, artifacts);
+    if (usbFirmwareKind) {
+      prepareLinuxUsbFirmwareFixture(
+        root,
+        dataRoot,
+        artifacts,
+        usbFirmwareKind,
+      );
     } else {
       prepareFirmwareFixtures(root, dataRoot, artifacts, receipt);
       if (gtkPickers) suiteEnv.SWB_FIRMWARE_E2E_TTY0TTY = "1";

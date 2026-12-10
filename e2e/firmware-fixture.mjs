@@ -275,47 +275,70 @@ function prepareLinuxFixtures(
   }
 }
 
-export function prepareLinuxOpenOcdFixture(root, workspace, artifacts) {
+const linuxUsbFirmwareFixtures = {
+  openocd: {
+    reference: "openocd",
+    signingPrefix: "SWB_SIGNED_OPENOCD",
+    fileName: "openocd-firmware.bin",
+    byteLength: 257,
+  },
+  dfu: {
+    reference: "dfu-util",
+    signingPrefix: "SWB_SIGNED_DFU_UTIL",
+    fileName: "usb-dfu.bin",
+    byteLength: 16_387,
+  },
+};
+
+export function prepareLinuxUsbFirmwareFixture(
+  root,
+  workspace,
+  artifacts,
+  kind,
+) {
+  const { reference, signingPrefix, fileName, byteLength } =
+    linuxUsbFirmwareFixtures[kind];
   const fixture = readSignedReferenceFixture(
-    process.env.SWB_SIGNED_OPENOCD_RECEIPT,
-    "openocd",
+    process.env[`${signingPrefix}_RECEIPT`],
+    reference,
   );
-  if (fixture.archive !== process.env.SWB_SIGNED_OPENOCD_ARCHIVE)
+  if (fixture.archive !== process.env[`${signingPrefix}_ARCHIVE`])
     throw new Error(
-      "The Linux OpenOCD archive differs from its signing receipt.",
+      `The Linux ${reference} archive differs from its signing receipt.`,
     );
   const { archive, archiveSha256 } = prepareSignedReferenceEvidence(
     fixture,
     workspace,
-    "openocd",
+    reference,
   );
   const manifest = JSON.parse(
     readFileSync(
       join(
         root,
-        "packages/plugin-sdk/examples/reference-openocd/manifest.json",
+        `packages/plugin-sdk/examples/reference-${reference}/manifest.json`,
       ),
       "utf8",
     ),
   );
   const tool = manifest.platformResources.find(
     ({ id, kind, target }) =>
-      id === "openocd" &&
+      id === reference &&
       kind === "tool" &&
       target === "x86_64-unknown-linux-gnu",
   );
-  if (!tool) throw new Error("The Linux OpenOCD tool resource is missing.");
-  const input = join(workspace, "openocd-firmware.bin");
+  if (!tool)
+    throw new Error(`The Linux ${reference} tool resource is missing.`);
+  const input = join(workspace, fileName);
   writeFileSync(
     input,
-    Buffer.from(Array.from({ length: 257 }, (_, index) => index % 251)),
+    Buffer.from(Array.from({ length: byteLength }, (_, index) => index % 251)),
     { flag: "wx" },
   );
   writeFileSync(
     join(artifacts, "firmware-inputs.json"),
     JSON.stringify(
       {
-        openocd: {
+        [kind]: {
           archive,
           archiveSha256,
           approval: fixture.sourceApproval,
