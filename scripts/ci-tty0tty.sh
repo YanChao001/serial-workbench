@@ -85,7 +85,7 @@ build_esp32_stub_qemu() (
   prepare_linux_index
   timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends \
     build-essential git pkg-config ninja-build python3-venv python3-tomli \
-    libglib2.0-dev zlib1g-dev libpixman-1-dev libfdt-dev libslirp-dev
+    libglib2.0-dev zlib1g-dev libpixman-1-dev libfdt-dev libslirp-dev libgcrypt20-dev
   git clone --quiet --depth 1 --branch esp-develop-9.2.2-20261109 https://github.com/espressif/qemu.git "$source"
   [[ $(git -C "$source" rev-parse HEAD) == "$revision" ]]
   git -C "$source" apply --check "$patch"
@@ -103,7 +103,7 @@ build_esp32_stub_qemu() (
   (
     cd "$build"
     "$source/configure" --target-list=xtensa-softmmu --without-default-features \
-      --disable-docs --disable-download --enable-fdt=system --enable-pixman --enable-slirp \
+      --disable-docs --disable-download --enable-fdt=system --enable-pixman --enable-slirp --enable-gcrypt \
       --python="$tools/bin/python"
   )
   timeout 600s ninja -C "$build" qemu-system-xtensa
