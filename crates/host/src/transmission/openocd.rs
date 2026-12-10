@@ -2,6 +2,7 @@
 mod flash;
 mod target;
 use super::serial_tool_recipe::{stage_verified_file, staging, tool_environment};
+use super::usb_identity::valid_serial;
 use crate::node_packages::{ObservedOutput, ToolOutput, VerifiedExternalTool, run_observed_tool};
 pub(crate) use flash::{FlashInput, flash};
 use serial_workbench_core::{
@@ -382,13 +383,6 @@ fn collect(
     }
     adapters.sort_unstable_by(|a, b| a.instance_id.cmp(&b.instance_id));
     Ok((adapters, inaccessible))
-}
-
-fn valid_serial(serial: &str) -> bool {
-    (1..=126).contains(&serial.len())
-        && serial
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
 }
 
 fn inventory_error() -> HostError {

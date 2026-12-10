@@ -1,4 +1,4 @@
-use super::{StagedTool, check_running, platform, port_path};
+use super::{StagedTool, check_running, platform, port_path, valid_serial};
 use crate::{
     files::FixedFile,
     node_packages::VerifiedExternalTool,
@@ -236,12 +236,8 @@ pub(crate) fn is_writable_target(probe: &NodeUsbDfuProbe, target: &UsbDfuTarget)
         || target.alternate_setting != profile.alternate_setting
         || target.device_address == 0
         || !port_path(&target.path)
-        || serial.is_empty()
         || serial == "UNKNOWN"
-        || serial.len() > 126
-        || !serial
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        || !valid_serial(serial)
         || !matches_geometry(profile, &target.alternate_name))
 }
 

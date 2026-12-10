@@ -22,6 +22,8 @@ mod tool_handoff_test_package;
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod usb_dfu;
 #[cfg(any(windows, target_os = "linux"))]
+mod usb_identity;
+#[cfg(any(windows, target_os = "linux"))]
 mod usb_tool_lease;
 use crate::{
     auth::AuthenticatedActor,

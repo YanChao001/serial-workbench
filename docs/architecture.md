@@ -512,6 +512,10 @@ Host 在同一个工具连接里核对芯片、暂停后复核身份和保护位
 
 读回通过独立进程核对已写内容，探针预留覆盖整个复核过程。换板、保护位、扇区边界和读回故障见[专项验收](./acceptance.md#windows-openocd-固定固件写入auto-18xfer-07)。 [OpenOCD Flash 命令](https://openocd.org/doc-release/html/Flash-Commands.html) · [OpenOCD 0.12.0 STM32 驱动](https://github.com/openocd-org/openocd/blob/v0.12.0/src/flash/nor/stm32f2x.c)
 
+### Linux OpenOCD 实现与验收设计（AUTO-18／XFER-07）
+
+Linux x64 按固定 OpenOCD 0.12.0 源码及其随附的 JimTcl 构建签名工具，复用 Linux USB 工具监护和预约。Ubuntu 22.04 和 Debian Bookworm 提供的系统 JimTcl 版本不同，验收检查构建产物的依赖和启动。探针发现读取内核 USB 拓扑、当前设备地址及序列号，复核时同时用拓扑和序列号限定 OpenOCD 连接。输入须完整适配 0.12.0 的路径选择器。签名目标档案决定芯片和 Flash 几何，沿用每阶段身份复核与独立读回。隔离环境验收签名包、同型号歧义、身份变化和预约交还，实际芯片与写保护按板卡另行取证。 [Debian OpenOCD](https://packages.debian.org/bookworm/openocd) · [Ubuntu OpenOCD](https://packages.ubuntu.com/jammy/openocd) · [上游 USB 位置选择器](https://github.com/openocd-org/openocd/blob/v0.12.0/src/jtag/adapter.c#L283-L347)
+
 ### 通用受控工具交接
 
 本节定义 AUTO-18 和 XFER-07 的通用设计。Windows 首版调用使用上节的固定配方。新调用采用已验签清单提供的同目标配方，见[签名配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。
