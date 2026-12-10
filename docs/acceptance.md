@@ -2813,6 +2813,12 @@ Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固�
 
 同一套件保留签名工具正常交还、失败和取消的实际串口验收。SQLite 回归在不同 Store 实例重开，核对同一启动身份或未知身份时保留预约、有可信新启动身份时清理、损坏记录保护，以及活跃预约期间的旧格式保护。真实系统重启和板卡继续取证。 [持久预约测试](../crates/host/src/storage/serial_tool_guards.rs)
 
+候选 `e50b95d9e9bc2798324c10da75f4d5072f562d40` 在 Ubuntu 22.04 x64 通过预约已提交后的双故障验收。日志确认旧操作保持未知、原样重发被拒、目标对端收到零字节，而不同端点的独立对端收到 3 字节。同候选通过签名夹具及 AVRDUDE、esptool、BOSSA 的正常交还、失败或取消回归。 [Linux 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48632703505/artifacts/16450241993) · [交付 PR #354](https://github.com/YanChao001/serial-workbench/pull/354)
+
+Windows x64 同一候选通过 Host IPC、烧录配方、DFU 和 OpenOCD 的定向回归。 [Windows 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48632692552/artifacts/16451016894)
+
+预约提交已完成且数据库可以打开是此用例的故障断点。进程死在 SQLite 事务的回滚日志尚待处理时，现有只读版本检查可能返回 `SQLITE_READONLY_ROLLBACK`，这一启动恢复路径另行验收。
+
 ### macOS 受控烧录进程前置验收（AUTO-18／XFER-07）
 
 在 GitHub 托管的 Apple Silicon 和 Intel macOS 上分别运行 `macos-tool-owner`。使用普通用户运行独立 C 夹具。先确认普通探针能创建并回收直接子进程，再仅为受限探针设置 `RLIMIT_NPROC` 软硬上限为零。要求 `fork`、`vfork`、`posix_spawn` 返回 `EAGAIN`，普通用户提高硬上限返回 `EPERM`。最终核对协调进程的上限保持原值。 [运行方式](./testing.md#持续集成) · [工具探针](../crates/host/tests/support/macos_tool_owner_probe.c)
