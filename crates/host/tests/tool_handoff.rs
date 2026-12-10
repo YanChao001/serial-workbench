@@ -670,7 +670,7 @@ async fn check_native_linux_recipe(
         .expect("original session stopped writing after format rejection");
         assert_eq!(received, [1, 2, 3]);
     }
-    let qemu = if let NativeSerialScenario::EsptoolWrite(mode) = scenario {
+    let mut qemu = if let NativeSerialScenario::EsptoolWrite(mode) = scenario {
         Some((esp32_qemu::Esp32::start(profile.path(), mode).await, mode))
     } else {
         None
@@ -786,6 +786,11 @@ async fn check_native_linux_recipe(
         }
         _ => (OperationState::Succeeded, None),
     };
+    if handoff.state != expected_state
+        && let Some((machine, esp32_qemu::DownloadMode::Stub)) = qemu.as_mut()
+    {
+        machine.capture_stalled_download().await;
+    }
     assert_eq!(handoff.state, expected_state, "{handoff:?}");
     assert_eq!(
         handoff.error.as_ref().map(|error| error.code.as_str()),

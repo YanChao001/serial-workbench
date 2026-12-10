@@ -1,5 +1,5 @@
 //! 官方 Espressif QEMU 的 UART 下载模式与独立 Flash 文件读回。
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     fs::{self, File},
     path::{Path, PathBuf},
@@ -83,12 +83,12 @@ impl Esp32 {
             log,
         };
         assert!(machine.message().await.get("QMP").is_some());
-        machine.execute("qmp_capabilities").await;
+        machine.execute("qmp_capabilities", None).await;
         machine
     }
 
     pub(super) async fn stop_and_read(mut self, mode: DownloadMode) -> Vec<u8> {
-        self.execute("quit").await;
+        self.execute("quit", None).await;
         assert!(
             timeout(Duration::from_secs(5), self.process.wait())
                 .await
@@ -116,6 +116,29 @@ impl Esp32 {
         flash
     }
 
+    pub(super) async fn capture_stalled_download(&mut self) {
+        self.execute("stop", None).await;
+        let state = self.execute("query-status", None).await;
+        let mut output = format!("{state}\n");
+        for command in [
+            "info registers -a",
+            "x/16bx 0x400a8cf0",
+            "x/16bx 0x3ffded74",
+        ] {
+            let response = self
+                .execute(
+                    "human-monitor-command",
+                    Some(json!({"command-line": command})),
+                )
+                .await;
+            output.push_str(command);
+            output.push('\n');
+            output.push_str(response.as_str().unwrap_or_default());
+            output.push('\n');
+            fs::write(self.log.with_file_name("qemu-monitor.log"), &output).unwrap();
+        }
+    }
+
     async fn message(&mut self) -> Value {
         let mut line = String::new();
         let received = timeout(Duration::from_secs(8), self.monitor.read_line(&mut line)).await;
@@ -127,22 +150,25 @@ impl Esp32 {
         serde_json::from_str(&line).unwrap()
     }
 
-    async fn execute(&mut self, name: &str) {
+    async fn execute(&mut self, name: &str, arguments: Option<Value>) -> Value {
+        let mut command = json!({ "execute": name });
+        if let Some(arguments) = arguments {
+            command["arguments"] = arguments;
+        }
         self.process
             .stdin
             .as_mut()
             .unwrap()
-            .write_all(format!("{{\"execute\":\"{name}\"}}\n").as_bytes())
+            .write_all(format!("{command}\n").as_bytes())
             .await
             .unwrap();
         loop {
             let reply = self.message().await;
             if reply.get("event").is_none() {
-                assert!(
-                    reply.get("return").is_some(),
-                    "ESP32 QEMU rejected {name}: {reply}"
-                );
-                break;
+                return reply
+                    .get("return")
+                    .unwrap_or_else(|| panic!("ESP32 QEMU rejected {name}: {reply}"))
+                    .clone();
             }
         }
     }

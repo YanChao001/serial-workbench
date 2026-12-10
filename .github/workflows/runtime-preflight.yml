@@ -590,6 +590,7 @@ jobs:
             artifacts/rust-failures/linux-signed-tool-*/host.log
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu.log
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu-uart.log
+            artifacts/rust-failures/linux-signed-tool-esptool-*/qemu-monitor.log
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
