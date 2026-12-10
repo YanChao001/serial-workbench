@@ -2807,6 +2807,16 @@ Ubuntu 22.04 x64 构建候选 `eb5ed4bf08ab5e1ee0ff403d3fcf58540d293f10` 以固�
 
 候选 `089e74577c0e2c6a25ed117afd4d09203e22d103` 通过 Linux 与 Windows 原生工作台复验。Linux 在隔离 X11 桌面用 GTK 选择签名包和 257 字节固件，分别核对回焦。确认窗初始焦点为取消，Esc 关闭时 Host 没有新增烧录操作。提交后工作台显示写入已验证，Host 发布唯一成功终态。下载的 1 MiB Flash 工件与签名收据独立核对通过，USB 轨迹覆盖 16 KiB 擦除与 257 字节写入，两次独立读请求共取回 257 字节，擦除范围外字节保持初值。Windows 同候选通过 65,537 字节写入、独立读回和中途取消，并核对独立的写入和读回进程及工作台回焦。两平台在确认窗稳定后保留截图。 [Linux 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48617463694/artifacts/16439504200) · [Windows 原生工件](https://github.com/YanChao001/serial-workbench/actions/runs/48617455164/artifacts/16439152717) · [交付 PR #351](https://github.com/YanChao001/serial-workbench/pull/351)
 
+### macOS 受控烧录进程前置验收（AUTO-18／XFER-07）
+
+在 GitHub 托管的 Apple Silicon 和 Intel macOS 上分别运行 `macos-tool-owner`。使用普通用户运行独立 C 夹具。先确认普通探针能创建并回收直接子进程，再仅为受限探针设置 `RLIMIT_NPROC` 软硬上限为零。要求 `fork`、`vfork`、`posix_spawn` 返回 `EAGAIN`，普通用户提高硬上限返回 `EPERM`。最终核对协调进程的上限保持原值。 [运行方式](./testing.md#持续集成) · [工具探针](../crates/host/tests/support/macos_tool_owner_probe.c)
+
+独立监护进程用私有管道接收取消或 Host 断开，按直接子进程的 PID 回收并发布退出状态。自然退出场景先让工具输出伪终态并保持运行，核对监护进程尚未发布收据，然后允许工具以状态 23 退出。取消、超时和 Host 替身实际被 `SIGKILL` 三种场景均须观察到同一直接子进程被 `SIGKILL` 并由 `waitpid` 回收。工件保留源码提交、系统版本、编译器、两份原生 Mach-O 的架构及每个场景的结果。 [监护夹具](../crates/host/tests/support/macos_tool_owner_preflight.c) · [预检入口](../scripts/ci-macos-tool-owner.sh)
+
+Intel macOS 15.7.9 在 `9d89bdf9c8a88f46fac8b820f886825e43814348` 通过。Apple Silicon macOS 26.7.3 在 `58fb85781aa1d0059d28c4d6fbf5d0e7c23fa131` 通过。备用运行只调整 CI 的 runner 和并发分组，编译及执行脚本与探针源码一致。两个工件均核对了原生架构、子进程创建限制及四种进程回收结果。 [Intel 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48627639670/artifacts/16444659315) · [Apple Silicon 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48629285662/artifacts/16445679274)
+
+这份证据适用于固定探针的直接子进程限制和回收。正式 Host 接入前还需验证签名映像身份、监护进程意外退出及 Host 重启后的设备隔离。最低支持系统 macOS 14、原生烧录、实物板卡和正式分发分别验收。
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

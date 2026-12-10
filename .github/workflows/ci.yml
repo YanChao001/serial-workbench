@@ -81,6 +81,7 @@ on:
           - replay-million
           - credential-sequence
           - macos-signature
+          - macos-tool-owner
           - windows-nsis-stage
           - windows-nsis-switch
           - windows-nsis-desktop-update

@@ -163,6 +163,8 @@ Linux USB DFU 的 Host 复验设置 `runtime_preflight=true`、`runtime_prefligh
 
 Linux OpenOCD 的 Host 复验使用同一平台的 `runtime_preflight_suite=linux-openocd`。核对双目录构建、同一候选签名包和独立 ST-Link 对端的擦除、写入、读回与取消记录。工作台复验使用 `native_preflight=true` 和 `native_preflight_target=linux-openocd`，在隔离 X11 桌面记录 GTK 选文件、确认范围、实际写入、独立 Flash 读回和操作终态。 [Linux OpenOCD](./acceptance.md#linux-openocd-探测与写入读回auto-18xfer-07)
 
+macOS 烧录进程前置检查在同一候选上分别派发两次。均设置 `runtime_preflight=true`、`native_preflight=false` 和 `runtime_preflight_suite=macos-tool-owner`，将 `runtime_preflight_target` 分别设为 `aarch64-apple-darwin` 和 `x86_64-apple-darwin`。在各自的 `runtime-preflight-<target>` 产物中核对 `artifacts/runtime-preflight/macos-tool-owner/` 下的 `source.txt` 和 `result.log`。专项使用普通用户运行的测试夹具核对子进程限制，以及取消、超时和模拟 Host 进程退出后的回收。结果只登记为进程前置证据，正式 Host 接入与设备验收另行取证。 [macOS 受控烧录进程前置验收](./acceptance.md#macos-受控烧录进程前置验收auto-18xfer-07)
+
 Wayland v1 可在隔离环境用 `bash e2e/run-wayland.sh --portal-v1 /absolute/path/to/xdg-desktop-portal` 复验，收据在 `artifacts/e2e/wayland-v1`。CI 核验 1.20.4 官方源码包摘要，并先运行 `python3 -B e2e/wayland-desktop.test.py` 检查观察探针。门户交接、缺接口和重载按[热键专项](./acceptance.md#桌面全局发送热键)取证。
 
 完整检查中，Linux x64 签名插件后台单独执行 `verified_backend_`，与 Ubuntu Rust 的 workspace、隔离网络软件场景、600 秒负载和安装布局检查共同纳入门禁。Ubuntu 使用锁定归档缓存时重新核验其签名、长度和摘要。同源 Cargo 产物按 `compiler-artifact` 核对路径与特性后复用。 [工作流](../.github/workflows/ci.yml)

@@ -1144,6 +1144,50 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   );
 });
 
+test("macOS tool ownership preflight skips unrelated setup and keeps its evidence", () => {
+  const suiteInput = ci
+    .split("      runtime_preflight_suite:\n")[1]
+    ?.split("\n      native_preflight_target:")[0];
+  assert.ok(suiteInput);
+  assert.match(suiteInput, /type: choice/);
+  assert.match(suiteInput, /^ {10}- macos-tool-owner$/m);
+
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  const steps = runtime.split("\n  runtime:\n")[1].split(/^ {6}- /m);
+  for (const setup of [
+    "uses: pnpm/action-setup@",
+    "uses: actions/setup-node@",
+    "run: pnpm install --frozen-lockfile",
+    "run: rustup toolchain install",
+    "uses: Swatinem/rust-cache@",
+    "brew install gnupg",
+    "run: node scripts/ci-prepare-node-runtime.mjs",
+  ]) {
+    const step = steps.find((item) => item.includes(setup));
+    assert.ok(step, setup);
+    assert.match(step, /if: [^\n]*inputs\.suite != 'macos-tool-owner'/, setup);
+  }
+  const probe = steps.find((item) =>
+    item.includes("bash scripts/ci-macos-tool-owner.sh"),
+  );
+  assert.ok(probe);
+  assert.match(probe, /if: inputs\.suite == 'macos-tool-owner'/);
+  assert.match(
+    probe,
+    /test -s artifacts\/runtime-preflight\/macos-tool-owner\/source\.txt/,
+  );
+  assert.match(
+    probe,
+    /test -s artifacts\/runtime-preflight\/macos-tool-owner\/result\.log/,
+  );
+  const upload = steps.find((item) =>
+    item.includes("artifacts/runtime-preflight/macos-tool-owner/**"),
+  );
+  assert.ok(upload);
+  assert.match(upload, /if: always\(\)/);
+  assert.match(upload, /uses: actions\/upload-artifact@[a-f0-9]{40}/);
+});
+
 test("runtime preflight executes a fixed four-target plan and rejects conflicting or unknown input", (t) => {
   const runtime = read(".github/workflows/runtime-preflight.yml");
   const script = runtime
@@ -1211,6 +1255,8 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["aarch64-apple-darwin", "credential-sequence", "macos-15"],
     ["x86_64-apple-darwin", "credential-sequence", "macos-15-intel"],
     ["x86_64-apple-darwin", "macos-signature", "macos-15-intel"],
+    ["aarch64-apple-darwin", "macos-tool-owner", "macos-15"],
+    ["x86_64-apple-darwin", "macos-tool-owner", "macos-15-intel"],
     ["x86_64-pc-windows-msvc", "windows-nsis-stage", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-switch", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-desktop-update", "windows-2022"],
@@ -1243,6 +1289,9 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ],
     ["all", "false", "credential-sequence", /needs one target/],
     ["x86_64-pc-windows-msvc", "false", "macos-signature", /requires macOS/],
+    ["all", "false", "macos-tool-owner", /needs one target/],
+    ["x86_64-unknown-linux-gnu", "false", "macos-tool-owner", /requires macOS/],
+    ["x86_64-pc-windows-msvc", "false", "macos-tool-owner", /requires macOS/],
     [
       "x86_64-unknown-linux-gnu",
       "false",
