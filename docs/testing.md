@@ -87,6 +87,8 @@ cargo fmt --all -- --check
 
 Linux 实际 tty0tty 驱动用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-tty0tty`。在一次性 GitHub 托管 Linux VM 从固定上游提交编译并临时加载模块，用普通用户验证端点和权限，保存 `tty0tty-native.log`。 [虚拟串口对](./acceptance.md#虚拟串口对conn-11)
 
+同一预检用官方 esptool 5.7.0 签名包分别执行 ESP32 默认和 ROM 配方。默认配方使用从固定源码构建的 QEMU，启动前核对 UART 发送完成事件。两套配方各保留原始 UART 输出和独立 Flash 映像，以及构建和签名收据。 [esptool 专项验收](./acceptance.md#linux-esptool-签名参考包auto-18xfer-07)
+
 Windows 实际 com0com 驱动用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-pc-windows-msvc` 和 `runtime_preflight_suite=windows-com0com`。专项在一次性 GitHub 托管 Windows VM 核验上游压缩包摘要和安装程序签名，按当前系统策略安装、配对及卸载。`com0com-native.log` 记录 Windows 和 PnP 状态，驱动可用时补录实际收发检查。 [虚拟串口对](./acceptance.md#虚拟串口对conn-11)
 
 签名 RFC 2217 与第三方 ser2net 互通用 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-ser2net`。专项从 Ubuntu 已签名的软件源取得固定版本，只解包 ser2net，在回环地址运行测试进程并保存 `ser2net.log`。 [RFC 2217](./acceptance.md#rfc-2217net-06)

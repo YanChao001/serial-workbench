@@ -2616,7 +2616,9 @@ Windows 本机用 0.3.0 双平台参考包完成签名安装、执行信任和�
 
 候选 `34650f20` 保留了 ROM 模式的原始 Flash 和 UART 工件。独立核对了 4,099 字节有效载荷、8 KiB 擦除范围和范围外初始值。4 月与 11 月两版 QEMU 的默认配方均在 ROM 应答 `MEM_END` 后缺少下载程序的启动握手，原始 UART 输出逐字节一致。Host 到期后按原会话 ID 交还串口。 [ROM Flash 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48603497407/artifacts/16433192471)
 
-候选 `27030d58` 用 QMP 核对了默认下载程序的入口字节，并将活跃核心定位在 ROM 的 `uart_tx_wait_idle`。该函数清除后读取 UART 发送完成位，11 月 QEMU 在发送队列为空时立即重置该位。接续按实际发送完成事件和清除行为修复隔离 UART 模型，再复验默认配方的握手、写入和独立读回。 [QMP 寄存器工件](https://github.com/YanChao001/serial-workbench/actions/runs/48604024792/artifacts/16432879486) · [UART 模型源码](https://github.com/espressif/qemu/blob/esp-develop-9.2.2-20261109/hw/char/esp32_uart.c) · [诊断 PR #350](https://github.com/YanChao001/serial-workbench/pull/350)
+候选 `27030d58` 用 QMP 核对了默认下载程序的入口字节，并将活跃核心定位在 ROM 的 `uart_tx_wait_idle`。该函数清除后读取 UART 发送完成位，11 月 QEMU 在发送队列为空时立即重置该位。隔离夹具在发送完成时置位，仿真芯片上的程序可写 1 清除该位。 [QMP 寄存器工件](https://github.com/YanChao001/serial-workbench/actions/runs/48604024792/artifacts/16432879486) · [UART 模型源码](https://github.com/espressif/qemu/blob/esp-develop-9.2.2-20261109/hw/char/esp32_uart.c)
+
+候选 `737d13396e7b22f2f684ac623a3c3d3f96c3eaf3` 在 Ubuntu x64 从固定 QEMU 源码构建夹具，沿用已校验的官方 ROM。寄存器用例验证实际发送置位、写一清位、空闲保持清零及后续发送重新置位。官方 esptool 5.7.0 默认签名配方通过 SLIP 下载程序握手和完整写入。下载归档后独立比对默认配方及 ROM 基线的两份 4 MiB Flash，各核对 4,099 字节内容、8 KiB 擦除范围和所有范围外字节。Host 交还原会话并核对新代次收发。默认配方取消回归也通过。实物板卡和正式签名分发继续验收。 [UART 和 Flash 原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48610871537/artifacts/16435023807) · [交付 PR #350](https://github.com/YanChao001/serial-workbench/pull/350)
 
 ### Windows AVRDUDE 串口单固件烧录（XFER-07）
 
