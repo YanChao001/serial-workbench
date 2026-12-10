@@ -111,6 +111,7 @@ build_esp32_stub_qemu() (
   # Keep the verified upstream firmware data from the release archive.
   install -m 0755 "$build/qemu-system-xtensa" "$directory/qemu/bin/qemu-system-xtensa"
   "$directory/qemu/bin/qemu-system-xtensa" --version
+  timeout --kill-after=5s 20s python3 scripts/fixtures/check-esp32-qemu-uart.py "$directory/qemu/bin/qemu-system-xtensa"
 )
 
 receipt_dir=artifacts/runtime-preflight
