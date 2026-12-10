@@ -528,6 +528,9 @@ jobs:
             artifacts/runtime-preflight/avrdude-signing.json
             artifacts/runtime-preflight/esptool-signing.json
             artifacts/runtime-preflight/esptool-rom-signing.json
+            artifacts/runtime-preflight/esptool-qemu-build.log
+            artifacts/runtime-preflight/esptool-esp32/*/flash.bin
+            artifacts/runtime-preflight/esptool-esp32/*/qemu-uart.log
             artifacts/runtime-preflight/bossac-build.log
             artifacts/runtime-preflight/bossac-signing.json
             artifacts/runtime-preflight/virtual-pair*.log
