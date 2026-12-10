@@ -885,8 +885,9 @@ async function confirmFlashReview(
   await byText("code", range, panel).waitForDisplayed();
   const review = fileButton("Review flash");
   await click(review);
-  const confirmedRange = byText("code", range, flashDialog);
-  await confirmedRange.waitForDisplayed();
+  const waitForConfirmedRange = () =>
+    byText("code", range, flashDialog).waitForDisplayed();
+  await waitForConfirmedRange();
   const description = $(flashDialog + "//*[@data-slot='dialog-description']");
   await description.waitForDisplayed();
   const warning = await description.getText();
@@ -906,7 +907,7 @@ async function confirmFlashReview(
     await browser.waitUntil(() => review.isFocused());
     await afterEscape();
     await click(review);
-    await confirmedRange.waitForDisplayed();
+    await waitForConfirmedRange();
   }
   await browser.waitUntil(
     () =>
