@@ -106,7 +106,7 @@ async fn signed_openocd_uses_the_linux_stlink_device() {
         let failed = settle(&client, submit(&client, &host_target, &wrong_chip).await).await;
         assert_eq!(
             failed.error.as_ref().unwrap().code,
-            "OPENOCD_TARGET_CHANGED",
+            "OPENOCD_TARGET_MISMATCH",
             "{failed:?}"
         );
         assert!(
