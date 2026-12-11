@@ -4,16 +4,18 @@ use super::{
     register_firmware, settle, start_native_host, stop_native_host,
     tool_handoff_package::SignedHandoffFixture,
 };
+use super::{
+    firmware_peer::{
+        Scenario as ReferenceScenario, Tool as ReferenceTool, program as program_reference,
+    },
+    macos_pty::Terminal,
+};
 use serde_json::json;
 use serial_workbench_core::*;
 use std::{
-    ffi::CStr,
-    fs::{self, File},
-    io::{self, Read, Write},
-    os::{
-        fd::{AsRawFd, FromRawFd},
-        unix::process::ExitStatusExt,
-    },
+    fs,
+    io::{self, Write},
+    os::{fd::AsRawFd, unix::process::ExitStatusExt},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
 };
@@ -29,79 +31,7 @@ const OTHER: &str = "SWB-MACOS-PTY-UNRELATED";
 const IMAGE: [u8; 8] = [0, 4, 10, 13, 85, 128, 254, 255];
 const VERSION_MARKER: &str = "fixture version 1.0.0";
 
-struct Terminal {
-    path: String,
-    master: File,
-    _slave: File,
-}
-
 impl Terminal {
-    fn allocate() -> Self {
-        let mut master = -1;
-        let mut slave = -1;
-        let mut name = [0 as libc::c_char; 256];
-        assert_eq!(
-            unsafe {
-                libc::openpty(
-                    &mut master,
-                    &mut slave,
-                    name.as_mut_ptr(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                )
-            },
-            0,
-            "openpty: {}",
-            io::Error::last_os_error()
-        );
-        let master = unsafe { File::from_raw_fd(master) };
-        let slave = unsafe { File::from_raw_fd(slave) };
-        assert_eq!(unsafe { libc::fchmod(slave.as_raw_fd(), 0o600) }, 0);
-        for fd in [master.as_raw_fd(), slave.as_raw_fd()] {
-            assert_eq!(
-                unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) },
-                0
-            );
-        }
-        let fd = master.as_raw_fd();
-        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-        assert!(flags >= 0);
-        assert_eq!(
-            unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) },
-            0
-        );
-        let path = unsafe { CStr::from_ptr(name.as_ptr()) }
-            .to_str()
-            .unwrap()
-            .to_owned();
-        assert!(
-            path.strip_prefix("/dev/ttys").is_some_and(|index| {
-                index.len() == 3 && index.bytes().all(|byte| byte.is_ascii_digit())
-            }),
-            "unexpected PTY locator {path}"
-        );
-        Self {
-            path,
-            master,
-            _slave: slave,
-        }
-    }
-
-    async fn read(&mut self, mut buffer: &mut [u8]) -> io::Result<()> {
-        while !buffer.is_empty() {
-            match self.master.read(buffer) {
-                Ok(0) => tokio::time::sleep(Duration::from_millis(5)).await,
-                Ok(count) => buffer = &mut buffer[count..],
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-                Err(error) => return Err(error),
-            }
-        }
-        Ok(())
-    }
-
     async fn receive(&mut self, expected: &[u8]) {
         let mut bytes = vec![0; expected.len()];
         tokio::time::timeout(Duration::from_secs(4), self.read(&mut bytes))
@@ -354,35 +284,6 @@ async fn official_macos_bossac_cancels_mid_write_and_returns_port() {
     run_reference(ReferenceTool::Bossac, ReferenceScenario::Cancel).await;
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ReferenceTool {
-    Avrdude,
-    Bossac,
-}
-
-impl ReferenceTool {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Avrdude => "avrdude",
-            Self::Bossac => "bossac",
-        }
-    }
-
-    fn erase_end(self) -> u32 {
-        match self {
-            Self::Avrdude => 256,
-            Self::Bossac => super::sam_ba_peer::FLASH_BYTES as u32,
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ReferenceScenario {
-    Write,
-    Corrupt,
-    Cancel,
-}
-
 async fn run_reference(tool: ReferenceTool, scenario: ReferenceScenario) {
     use sha2::{Digest as _, Sha256};
 
@@ -429,10 +330,7 @@ async fn run_reference(tool: ReferenceTool, scenario: ReferenceScenario) {
     );
     send_after_open(&control, &data, &host_target, &session, &mut primary).await;
 
-    let image: Vec<u8> = match tool {
-        ReferenceTool::Avrdude => (0..=255).collect(),
-        ReferenceTool::Bossac => (0..377).map(|index| (index % 251) as u8).collect(),
-    };
+    let image = tool.image();
     let firmware = profile.path().join("two pages.bin");
     fs::write(&firmware, &image).unwrap();
     let source = register_firmware(&control, &host_target, &firmware).await;
@@ -524,7 +422,7 @@ async fn run_reference(tool: ReferenceTool, scenario: ReferenceScenario) {
     );
     assert_eq!(recipe.write_verified, verified);
     assert_eq!(recipe.reopen_error_code, None);
-    let written = proof.check(scenario, &image);
+    let written = proof.check(scenario, &image).len();
     let reopened = receipt
         .reopened
         .expect("the reference tool did not return the native PTY");
@@ -546,98 +444,6 @@ async fn run_reference(tool: ReferenceTool, scenario: ReferenceScenario) {
         "macos_{name}={marker} written_bytes={written} write_verified={verified} port_returned=true"
     );
     stop_native_host(host).await;
-}
-
-enum ReferenceProof {
-    Avrdude(super::optiboot_peer::ProgramProof),
-    Bossac(super::sam_ba_peer::Proof),
-}
-
-async fn program_reference(
-    port: &mut File,
-    tool: ReferenceTool,
-    scenario: ReferenceScenario,
-) -> ReferenceProof {
-    use super::{optiboot_peer, sam_ba_peer};
-    match tool {
-        ReferenceTool::Avrdude => ReferenceProof::Avrdude(
-            optiboot_peer::program(
-                port,
-                match scenario {
-                    ReferenceScenario::Write => optiboot_peer::Scenario::ExactReadback,
-                    ReferenceScenario::Corrupt => optiboot_peer::Scenario::CorruptReadback,
-                    ReferenceScenario::Cancel => optiboot_peer::Scenario::CancelAtSecondPage,
-                },
-            )
-            .await,
-        ),
-        ReferenceTool::Bossac => ReferenceProof::Bossac(
-            sam_ba_peer::program(
-                port,
-                match scenario {
-                    ReferenceScenario::Write => sam_ba_peer::Scenario::Verified,
-                    ReferenceScenario::Corrupt => sam_ba_peer::Scenario::CorruptReadback,
-                    ReferenceScenario::Cancel => sam_ba_peer::Scenario::CancelSecondPage,
-                },
-            )
-            .await,
-        ),
-    }
-}
-
-impl ReferenceProof {
-    fn check(self, scenario: ReferenceScenario, image: &[u8]) -> usize {
-        let cancelled = scenario == ReferenceScenario::Cancel;
-        let verified = scenario == ReferenceScenario::Write;
-        let (flash, written) = match self {
-            Self::Avrdude(proof) => {
-                let written = if let Some((address, pending)) = proof.pending_write {
-                    assert!(cancelled);
-                    assert_eq!(proof.written_pages, [0]);
-                    assert!(proof.read_pages.is_empty());
-                    assert_eq!(address, 128);
-                    assert_eq!(pending, image[128..]);
-                    address
-                } else {
-                    assert!(!cancelled);
-                    assert_eq!(proof.written_pages, [0, 128]);
-                    if verified {
-                        assert_eq!(proof.read_pages, [0, 128]);
-                    } else {
-                        assert_eq!(proof.read_pages.first(), Some(&0));
-                    }
-                    image.len()
-                };
-                (proof.flash, written)
-            }
-            Self::Bossac(proof) => {
-                assert_eq!(proof.erased, [0, 1]);
-                assert_eq!(proof.booted, verified);
-                let written = if let Some(pending) = proof.pending_input {
-                    assert!(cancelled);
-                    assert_eq!(proof.programmed, [0]);
-                    assert!(proof.readback.is_empty());
-                    assert_eq!(pending.len(), 256);
-                    assert_eq!(&pending[..image.len() - 256], &image[256..]);
-                    assert!(
-                        pending[image.len() - 256..]
-                            .iter()
-                            .all(|byte| *byte == 0xff)
-                    );
-                    256
-                } else {
-                    assert!(!cancelled);
-                    assert_eq!(proof.programmed, [0, 1]);
-                    assert_eq!(proof.readback, [0, 1]);
-                    image.len()
-                };
-                (proof.flash, written)
-            }
-        };
-        assert_eq!(&flash[..written], &image[..written]);
-        assert!(flash[written..].iter().all(|byte| *byte == 0xff));
-        written
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

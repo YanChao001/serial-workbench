@@ -18,7 +18,15 @@ import {
 import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { hostFirmwareRecipes } from "@/lib/tauri";
-import { readFlashAddress, useFirmwareFile } from "./firmware-fields";
+import {
+  formatFlashAddress,
+  readFlashAddress,
+  useFirmwareFile,
+} from "./firmware-fields";
+import {
+  firmwareSelectionForTarget,
+  type SerialFirmwareSelection,
+} from "./firmware-selection";
 import { FirmwareReview } from "./firmware-review";
 import { UsbDfuForm } from "./usb-dfu-form";
 import { OpenOcdForm } from "./openocd-form";
@@ -73,6 +81,11 @@ export function FirmwareTool({
         ? "dfu"
         : "serial");
   const operation = job?.operation;
+  const selection = firmwareSelectionForTarget(
+    job,
+    generation,
+    mode === "serial" ? target : { hostId, kind: "host", id: hostId },
+  );
   const dfu =
     operation?.result?.kind === "usb_dfu_flash"
       ? operation.result.value
@@ -205,11 +218,17 @@ export function FirmwareTool({
             <OpenOcdForm
               key={JSON.stringify([generation, hostId])}
               {...{ t, generation, hostId, task }}
+              initialSelection={
+                selection?.kind === "openocd" ? selection : undefined
+              }
             />
           ) : mode === "dfu" && ready ? (
             <UsbDfuForm
               key={JSON.stringify([generation, hostId])}
               {...{ t, generation, hostId, task }}
+              initialSelection={
+                selection?.kind === "dfu" ? selection : undefined
+              }
             />
           ) : mode === "serial" && target && eligible ? (
             <FirmwareForm
@@ -220,6 +239,9 @@ export function FirmwareTool({
                 target.sessionEpoch,
               ])}
               {...{ t, generation, target, deviceName, task }}
+              initialSelection={
+                selection?.kind === "serial" ? selection : undefined
+              }
             />
           ) : (
             <p role="status" className="text-muted-foreground">
@@ -238,19 +260,23 @@ function FirmwareForm({
   target,
   deviceName,
   task,
+  initialSelection,
 }: {
   t: Translate;
   generation: string;
   target: Target;
   deviceName: string;
   task: FirmwareTask;
+  initialSelection?: SerialFirmwareSelection;
 }) {
   const id = useId();
   const [refresh, setRefresh] = useState(0);
   const [list, setList] = useState<SerialToolRecipeList>();
   const [listError, setListError] = useState<string>();
-  const [recipeId, setRecipeId] = useState("");
-  const [address, setAddress] = useState("0x0");
+  const [recipeId, setRecipeId] = useState(initialSelection?.recipeId ?? "");
+  const [address, setAddress] = useState(
+    formatFlashAddress(initialSelection?.offset ?? 0),
+  );
   const { hostId, id: sessionId, sessionEpoch } = target;
 
   const filePicker = useFirmwareFile(generation, hostId);
@@ -367,10 +393,6 @@ function FirmwareForm({
           </Select>
         </div>
       </div>
-      <p className="wrap-anywhere text-xs text-muted-foreground">
-        {recipe.toolId} {recipe.toolVersion} · {recipe.source} ·{" "}
-        {recipe.licenses.join(", ")}
-      </p>
       <FirmwareReview
         t={t}
         filePicker={filePicker}

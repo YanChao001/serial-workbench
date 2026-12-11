@@ -1634,6 +1634,24 @@
 .ui-segmented-control[data-orientation="vertical"] {
   flex-flow: column nowrap;
 }
+.ui-segmented-control[data-overflow="scroll"] {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--segmented-border);
+}
+.ui-segmented-control[data-overflow="scroll"]::before {
+  display: none;
+}
+.ui-segmented-control[data-overflow="scroll"] > .ui-segmented-item {
+  flex-shrink: 0;
+  min-block-size: calc(var(--segmented-item-height) - 2px);
+  border-block: 0;
+  white-space: nowrap;
+}
 .ui-segmented-item {
   display: inline-flex;
   align-items: center;

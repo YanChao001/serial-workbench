@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  Operation,
-  OpenOcdFlashParams,
-  Target,
-  ToolHandoffParams,
-  UsbDfuFlashParams,
-} from "@serial-workbench/contracts";
+import type { Operation, Target } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
 import { nativeErrorCode } from "@/lib/native-error";
 import {
@@ -14,6 +8,10 @@ import {
   hostStartOpenOcd,
   hostStartUsbDfu,
 } from "@/lib/tauri";
+import {
+  captureFirmwareSelection,
+  type FirmwareInput,
+} from "./firmware-selection";
 
 type FirmwareJob = {
   kind: "serial" | "dfu" | "openocd";
@@ -23,6 +21,7 @@ type FirmwareJob = {
   target: Target;
   deviceName: string;
   fileName: string;
+  selection?: ReturnType<typeof captureFirmwareSelection>;
   operation?: Operation;
   error?: string;
   observationError?: string;
@@ -124,11 +123,7 @@ export function useFirmwareTask(
       target: Target;
       deviceName: string;
       fileName: string;
-    } & (
-      | { kind: "serial"; params: ToolHandoffParams }
-      | { kind: "dfu"; params: UsbDfuFlashParams }
-      | { kind: "openocd"; params: OpenOcdFlashParams }
-    ),
+    } & FirmwareInput,
   ) {
     if (!generation || admission.current || running(current)) return;
     const id = crypto.randomUUID();
@@ -140,6 +135,7 @@ export function useFirmwareTask(
       target: input.target,
       deviceName: input.deviceName,
       fileName: input.fileName,
+      selection: captureFirmwareSelection(input),
     };
     admission.current = id;
     setJob(submission);

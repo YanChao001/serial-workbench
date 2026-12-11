@@ -109,7 +109,7 @@ jobs:
           "SWB_E2E_FILE_DRAG=$fileDrag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: 构建 macOS 热键与文件拖放辅助程序
-        if: runner.os == 'macOS' && !inputs.chart_only && inputs.recording_suite == '' && !inputs.device_tls_only
+        if: runner.os == 'macOS' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
         shell: bash
         timeout-minutes: 2
         run: |
@@ -121,7 +121,7 @@ jobs:
           echo "SWB_E2E_FILE_DRAG=$file_drag" >> "$GITHUB_ENV"
 
       - name: 编译 macOS 系统选择器助手并核对原生权限
-        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop)
+        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop || inputs.firmware_only)
         shell: bash
         env:
           SWB_E2E_MACOS_NATIVE_PICKERS: "1"
@@ -203,6 +203,12 @@ jobs:
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
         run: pnpm test:e2e --interactive --skip-build --firmware
+
+      - name: macOS 原生固件烧录验收
+        if: runner.os == 'macOS' && inputs.firmware_only
+        env:
+          SWB_E2E_FIXTURE_TARGET: ${{ inputs.target }}
+        run: bash scripts/ci-macos-firmware.sh
 
       - name: Linux 原生固件烧录验收
         if: runner.os == 'Linux' && inputs.firmware_only

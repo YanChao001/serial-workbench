@@ -2656,6 +2656,31 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 同一任务的候选 `c83ba5bb` 通过 Linux Host 官方工具三种终态及驱动回收，Windows x64 复验原生双签名包、USB DFU 和 OpenOCD。 [Linux Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48254514316/artifacts/16260271774) · [Windows 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/48254520766/artifacts/16260372264) · [交付 PR #345](https://github.com/YanChao001/serial-workbench/pull/345)
 
+### macOS 原生工作台烧录（AUTO-18／XFER-07）
+
+手动 CI 选择 `native_preflight=true`、`native_preflight_target=macos-firmware` 和 `desktop_e2e=false`，在两种 macOS 架构的独立桌面运行。复用固定源码及工具链构建的签名 AVRDUDE、BOSSA 包，用真实系统选择器安装并启用两个独立来源，再选择固件、审阅范围和启动。两种工具各覆盖成功、读回损坏与第二页确认前取消。 [工作流](../.github/workflows/native-e2e.yml) · [专项脚本](../scripts/ci-macos-firmware.sh)
+
+PTY 及 Host 均由 runner 持有控制管道。Host 和桌面共用 PTY 分配、Optiboot／SAM-BA 协议及独立 Flash 证明。串口交还后，先握手清理 master 方向的工具尾部数据，再从工作台发送本例载荷，保留尚未读取的回显。关闭控制管道后核对正常退出收据。终态通过既有受控命令按原请求查询，私有测试数据库只读观察请求身份。 [共用证明](../crates/host/tests/support/firmware_peer.rs) · [原生对端](../crates/host/examples/macos_firmware_peer.rs)
+
+产品及共用原生流程使用候选 `e0cbdfee`。Windows 候选 `953a6ea8` 仅同步其专有撤权流程的一处空态文案断言，产品与共用测试逻辑相同。各平台只计下表实际执行的范围，本批未作为完整四目标里程碑验收。
+
+| 平台                | 候选与实际结果                                                                                    | 完整证据                                                                                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS Apple Silicon | `e0cbdfee`：六场景、真实选择器、独立 Flash、工具选择保留及控制管道关闭通过。                      | [原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/48719847390/job/149763426557) · [产物](https://github.com/YanChao001/serial-workbench/actions/runs/48719847390/artifacts/16490412971) |
+| macOS Intel         | `e0cbdfee`：六场景、真实选择器、独立 Flash、工具选择保留及控制管道关闭通过。                      | [原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/48719847390/job/149763426953) · [产物](https://github.com/YanChao001/serial-workbench/actions/runs/48719847390/artifacts/16490113948) |
+| Linux x64           | `e0cbdfee`：Raw 与 AVRDUDE 四场景、GTK 选文件、工具及偏移保留、恢复收发、最终汇总与驱动卸载通过。 | [原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/48719852844) · [产物](https://github.com/YanChao001/serial-workbench/actions/runs/48719852844/artifacts/16489787404)                  |
+| Windows x64         | `953a6ea8`：双签名包三次烧录、升级、取消、工具选择保留、停用、撤权及卸载通过。                    | [原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/48721025747) · [产物](https://github.com/YanChao001/serial-workbench/actions/runs/48721025747/artifacts/16491065249)                  |
+
+四个目标的完整产物均已下载，按源码身份、桌面／Host 摘要、签名来源、原件字节和实际回执独立核对，并查看当前结果图。macOS 两架构均有严格 Clippy 与真实 PTY 方向性回归通过；各自 AVRDUDE 写入及损坏读回各为 256 字节，取消保留 128 字节；BOSSA 前两例各为 377 字节，取消保留 256 字节，整片擦除范围为 512 KiB。六次会话代次由 1 到 7，每次均有一笔实际 TX 和 RX。Linux 的四例独立写入分别为 29、256、256、128 字节，代次由 1 到 5。Windows 的三例各有独立八字节证明和一笔恢复 TX／RX。
+
+`native-firmware-lifecycle.json` 保存逐次操作、原生选择器、工具选择和会话代次；macOS 的 `macos-serial-peer/` 保存独立写入、恢复与退出收据，`native-firmware-summary.json` 绑定候选、源码、实际二进制及完整出口。每个 macOS 场景还即时保存 `serial-case-*.json`。选择器等待 Go to Folder 层实际关闭，点击后确认文件选中；同一字段仍聚焦且路径未变时，在原有七秒窗口内允许一次补全确认。
+
+本批固定了单行传输页签，简化中英标签并移除冗余元信息。本机 19 项传输界面回归通过，含八页签的宽窄几何、键盘可达性和固定栏高；工具选择修复另通过 6 项状态测试及 8 项烧录界面回归，覆盖串口、DFU、OpenOCD 的次选工具、取消、晚结果和重新选择文件／设备。TypeScript、定向 ESLint、格式检查及 36 项相关 Node 脚本测试通过。 [选择归属](../src/features/workbench/firmware-selection.ts) · [状态回归](../src/features/workbench/firmware-selection.test.ts) · [界面回归](../e2e/browser/firmware.spec.ts)
+
+复验期间的两处脚本问题已修正：Linux 在关窗后再次读取工具控件；Windows 撤权后仍等待旧空态文案。前者改为关窗前保存核验结果，后者同步现行标签，再定向复验受影响的系统。
+
+本批补齐原生工作台的软件验收，交付与当前界面修正见 [PR #359](https://github.com/YanChao001/serial-workbench/pull/359)。AUTO-18、XFER-07 整项保持进行中，剩余适用平台、最低支持系统、Windows 实物板卡和正式分发继续验收。
+
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
 使用包含复位等待的上游提交 `3532de82efd28fadbabc2b258d84dddf14298107`，源码 ZIP 的 SHA-256 为 `e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104`。从仓库根使用 MinGW-Builds `x86_64-win32-seh-rev1` 15.2.0 构建。脚本校验上游归档，构建命令行版本，核对程序 SHA-256 和离线版本。使用临时测试种子签名，保留归档摘要和来源批准 JSON。 [上游固定源码 ZIP](https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107) · [参考包清单](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
@@ -2737,7 +2762,7 @@ CLI 退出后可以继续查询。若受理回包丢失，用原上下文和 UUI
 
 ### Windows 工作台 USB DFU（AUTO-18／XFER-07）
 
-从工作区菜单打开「文件传输」，切换「固件烧录」中的 USB DFU。保持串口关闭。选择已启用的签名配方，扫描并明确选择设备，再通过系统文件选择器登记 raw BIN。确认层核对设备路径和序列号、固件字节和整扇区擦除范围。按 Esc 退回，焦点回到确认按钮。设备进度和停止在原工具中显示。读回校验通过后检查设备仍处于 DFU 模式。
+从工作区菜单打开「文件传输」，切换「固件」中的 USB DFU。保持串口关闭。选择已启用的签名配方，扫描并明确选择设备，再通过系统文件选择器登记 raw BIN。确认层核对设备路径和序列号、固件字节和整扇区擦除范围。按 Esc 退回，焦点回到确认按钮。设备进度和停止在原工具中显示。读回校验通过后检查设备仍处于 DFU 模式。
 
 ```sh
 pnpm build:web
@@ -2749,7 +2774,7 @@ cargo test --locked -p serial-workbench-host --lib transmission::usb_dfu
 
 ### Windows 工作台 OpenOCD（AUTO-18／XFER-07）
 
-从工作区菜单打开「文件传输」，进入「固件烧录 → OpenOCD」。保持串口关闭，选择已启用且受信的可写配方，扫描并选择一支探针。读取芯片后核对 IDCODE、UID 和容量，选择原始 BIN。确认层应显示探针序列号、USB 位置、芯片身份、固件字节数及覆盖文件的整扇区范围。按 Esc 关闭时，焦点回到「确认烧录」且没有提交。启动后在同一工具观察进度、取消和读回回执。
+从工作区菜单打开「文件传输」，进入「固件 → OpenOCD」。保持串口关闭，选择已启用且受信的可写配方，扫描并选择一支探针。读取芯片后核对 IDCODE、UID 和容量，选择原始 BIN。确认层应显示探针序列号、USB 位置、芯片身份、固件字节数及覆盖文件的整扇区范围。按 Esc 关闭时，焦点回到「确认烧录」且没有提交。启动后在同一工具观察进度、取消和读回回执。
 
 ```sh
 pnpm build:web

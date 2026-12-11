@@ -41,6 +41,13 @@ const REFERENCE_TOOLS = [
 
 function referenceTools(firmwareFixture, target) {
   if (!firmwareFixture) return REFERENCE_TOOLS;
+  if (target.endsWith("-apple-darwin"))
+    return [
+      ...REFERENCE_TOOLS,
+      "sign_reference_avrdude",
+      "sign_reference_bossac",
+      "macos_firmware_peer",
+    ];
   return [
     ...REFERENCE_TOOLS,
     "sign_firmware_e2e",
@@ -230,10 +237,15 @@ export async function buildE2E({
   if (
     firmwareFixture &&
     (!withNodeRuntime ||
-      !["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"].includes(host))
+      ![
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+      ].includes(host))
   )
     throw new Error(
-      "Firmware acceptance requires the Windows or Linux x64 E2E runtime.",
+      "Firmware acceptance requires a supported native E2E runtime.",
     );
   const metadata = JSON.parse(
     execFileSync(

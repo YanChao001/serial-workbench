@@ -53,7 +53,7 @@ test("XMODEM uses explicit start, keyboard tabs and a scoped save location", asy
     name: "File transfer",
     exact: true,
   });
-  const raw = dialog.getByRole("tab", { name: "Raw stream" });
+  const raw = dialog.getByRole("tab", { name: "Raw" });
   const xmodem = dialog.getByRole("tab", { name: "XMODEM" });
   await expect(raw).toHaveAttribute("aria-selected", "true");
   await raw.press("ArrowRight");

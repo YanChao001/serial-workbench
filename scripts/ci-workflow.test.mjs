@@ -379,6 +379,7 @@ test("preflight shares the full native runner and retains successful source rece
     ],
     "linux-desktop": ["x86_64-unknown-linux-gnu"],
     "linux-firmware": ["x86_64-unknown-linux-gnu"],
+    "macos-firmware": ["aarch64-apple-darwin", "x86_64-apple-darwin"],
     "linux-openocd": ["x86_64-unknown-linux-gnu"],
     "linux-usb-dfu": ["x86_64-unknown-linux-gnu"],
     "windows-firmware": ["x86_64-pc-windows-msvc"],
@@ -437,6 +438,7 @@ test("preflight shares the full native runner and retains successful source rece
   assert.deepEqual(JSON.parse(firmwareTargets[1]), [
     "windows-firmware",
     "linux-firmware",
+    "macos-firmware",
     "linux-openocd",
     "linux-usb-dfu",
   ]);
@@ -444,6 +446,14 @@ test("preflight shares the full native runner and retains successful source rece
     /linux_firmware_suite: \$\{\{ fromJSON\('([^']+)'\)\[inputs\.native_preflight_target\] \|\| 'tty0tty' \}\}/,
   );
   assert.ok(linuxFirmwareSuites);
+  assert.match(
+    read("e2e/macos-file-picker.swift"),
+    /case "firmware":\s+selection = \(\["Open"\], "STARTER_E2E_DATA_ROOT"\)/,
+  );
+  assert.match(
+    native,
+    /if: runner\.os == 'macOS' && inputs\.firmware_only\n\s+env:\n\s+SWB_E2E_FIXTURE_TARGET: \$\{\{ inputs\.target \}\}\n\s+run: bash scripts\/ci-macos-firmware\.sh/,
+  );
   assert.deepEqual(JSON.parse(linuxFirmwareSuites[1]), {
     "linux-openocd": "openocd",
     "linux-usb-dfu": "usb-dfu",

@@ -42,7 +42,7 @@ AVRDUDE 8.2 已通过 macOS 两架构的固定源码构建和签名包验收。�
 
 BOSSA 已通过 macOS 两架构的同源构建及签名包验收。实际 Host 与独立 SAM-BA 对端核对了 512 KiB 整片确认、377 字节写入、末页填充、读回损坏、取消和串口交还。两架构均通过 Host tests/examples 严格 Clippy，同一候选通过既有 AVRDUDE 与监护回归。 [macOS BOSSA 验收](./acceptance.md#macos-bossa-签名参考包auto-18xfer-07) · [交付 PR #358](https://github.com/YanChao001/serial-workbench/pull/358)
 
-下一项推进 macOS 原生工作台烧录验收，先复用已通过 Host 验收的 AVRDUDE 与 BOSSA，核对实际文件选择、范围确认和失败或取消后的串口交还。其余工具、最低支持系统、真板烧录及正式分发继续按适用范围接续。
+macOS 原生工作台已通过两架构的 AVRDUDE 与 BOSSA 六场景验收，包含真实系统选文件、独立 Flash 校验、取消及串口交还。Windows 和 Linux 同批完成受影响原生流程复验。传输页签固定为一行，精简中英标签；串口、DFU、OpenOCD 共用工具选择恢复，文件和设备重新选择与校验。本机 19 项传输回归、6 项状态测试及 8 项烧录界面定向复验通过。四个目标的当前产物已独立核对，并查看全部结果图及代表性确认图。后续按工具推进剩余适用平台、最低支持系统、Windows 实物板卡和正式分发；AUTO-18、XFER-07 整项保持进行中。 [工作台验收](./acceptance.md#macos-原生工作台烧录auto-18xfer-07) · [交付 PR #359](https://github.com/YanChao001/serial-workbench/pull/359)
 
 ### 当前的软件接续
 

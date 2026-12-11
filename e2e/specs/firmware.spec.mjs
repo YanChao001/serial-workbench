@@ -6,6 +6,11 @@ import { createInterface } from "node:readline";
 import { browser, $, $$ } from "@wdio/globals";
 import { Key } from "webdriverio";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
+import {
+  readFirmwarePeerEvent,
+  readFirmwareOperationRequest,
+  requestFirmwarePeer,
+} from "../firmware-peer.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { sessionScopes } from "../session-scopes.mjs";
 import { hostQuery, nativeValue } from "../settings.mjs";
@@ -19,7 +24,12 @@ import {
 
 const dir = process.env.STARTER_E2E_FIRMWARE_DIR;
 const workspace = process.env.STARTER_E2E_DATA_ROOT;
-const port = process.platform === "linux" ? "/dev/tnt0" : "COM4294967294";
+const port =
+  process.platform === "darwin" && dir
+    ? JSON.parse(readFileSync(join(dir, "firmware-inputs.json"), "utf8")).port
+    : process.platform === "linux"
+      ? "/dev/tnt0"
+      : "COM4294967294";
 const describeWindows = process.platform === "win32" ? describe : describe.skip;
 const linuxOpenOcd =
   process.platform === "linux" &&
@@ -27,8 +37,10 @@ const linuxOpenOcd =
 const linuxUsbDfu =
   process.platform === "linux" &&
   process.env.SWB_DFU_ACCEPTANCE_MODE === "write";
-const describeLinuxSerial =
-  process.platform === "linux" && !linuxOpenOcd && !linuxUsbDfu
+const describeUnixSerial =
+  (process.platform === "darwin" || process.platform === "linux") &&
+  !linuxOpenOcd &&
+  !linuxUsbDfu
     ? describe
     : describe.skip;
 const describeLinuxOpenOcd = linuxOpenOcd ? describe : describe.skip;
@@ -249,7 +261,7 @@ async function firmwareTab() {
   await click($("button[aria-label='Workspace menu']"));
   await browser.keys(Key.ArrowDown);
   await click(byText("*[@role='menuitem']", "File transfer"));
-  const tab = byText("*[@role='tab']", "Firmware flash");
+  const tab = byText("*[@role='tab']", "Firmware");
   if ((await tab.getAttribute("aria-selected")) !== "true") await click(tab);
 }
 
@@ -277,6 +289,7 @@ async function runFlash({
   cancel = false,
   errorCode,
   peer,
+  beforeStart,
   expectedBytes = Buffer.from([mode, 0x42, 0x01, 0xfe, 3, 7, 8, 9]).toString(
     "hex",
   ),
@@ -297,7 +310,10 @@ async function runFlash({
   await byText("code", range, panel).waitForDisplayed();
   await click(fileButton("Review flash"));
   await byText("code", range, "//*[@role='dialog']").waitForDisplayed();
-  await browser.saveScreenshot(join(dir, "firmware-" + label + "-confirm.png"));
+  await browser.saveScreenshot(
+    join(dir, "firmware-" + label + "-" + mode + "-confirm.png"),
+  );
+  await beforeStart?.();
   await click(dialogButton("Start flash"));
   if (cancel) {
     if (peer) await peer.event("written");
@@ -307,6 +323,13 @@ async function runFlash({
   await flashStatus(status).waitForDisplayed({ timeout: 30000 });
   if (errorCode) await byText("code", errorCode, panel).waitForDisplayed();
   await byText("p", "Serial port returned", panel).waitForDisplayed();
+  await recipeSelect().waitForDisplayed();
+  const selectedTool = await observe(
+    () => recipeSelect().getText(),
+    (text) => text === recipeLabel(fixture),
+    "The returned firmware form lost its selected flash tool",
+  );
+  await peer?.resume?.();
   const observedBytes = peer
     ? (await peer.event("written")).hex
     : readFileSync(
@@ -333,6 +356,7 @@ async function runFlash({
     resumed,
     ...(errorCode && { errorCode }),
     portReturned: true,
+    selectedTool,
     bytes: observedBytes,
     range,
     archiveSha256: fixture.archiveSha256,
@@ -444,7 +468,7 @@ describeWindows("Two signed firmware recipes on Windows", () => {
     await firmwareTab();
     await byText(
       "*",
-      "No approved flashing recipes are available for this session.",
+      "No flash tools are available for this session.",
       panel,
     ).waitForDisplayed();
     evidence.afterRevoke = [];
@@ -540,130 +564,270 @@ function linuxPeer(executable, mode, payload) {
   };
 }
 
-describeLinuxSerial("Two signed firmware recipes on Linux", () => {
-  it("uses the real GTK chooser, verifies writes, distinguishes failure and cancellation, and resumes the serial session", async () => {
-    const {
-      avrdude,
-      raw,
-      peer: executable,
-    } = JSON.parse(readFileSync(join(dir, "firmware-inputs.json"), "utf8"));
-    assert.notEqual(
-      avrdude.approval.publicKeySha256,
-      raw.approval.publicKeySha256,
-    );
-    await ready();
-    await language("en");
-    await navigate("/");
-    await click($(".workbench-device-select"));
-    await click(option(port));
-    await click($("button[aria-label='Open " + port + "']"));
-    await $("button[aria-label='Close session']").waitForEnabled();
+function macosPeer(directory, job, payload) {
+  requestFirmwarePeer(directory, job, "request", payload);
+  return {
+    event(name) {
+      return observe(
+        () => readFirmwarePeerEvent(directory, job, name),
+        Boolean,
+        `The independent serial peer did not report ${job}/${name}`,
+      );
+    },
+    async resume() {
+      requestFirmwarePeer(directory, job, "resume-request", payload);
+      await this.event("resumed");
+    },
+  };
+}
 
-    const installed = await installAndEnable(avrdude);
-    const rawInstalled = await installAndEnable(raw);
-    const sessionTarget = async () => {
-      const scopes = await hostQuery("state.scopes", "host");
-      const [scope, ...others] = sessionScopes(scopes.value.scopes);
-      assert.ok(scope && others.length === 0);
-      return scope.target;
-    };
-    let session = await sessionTarget();
-    const { generation } = await nativeValue("host_attachment");
-    const discovery = await nativeValue("host_firmware_recipes", {
-      generation,
-      target: session,
-    });
-    assert.deepEqual(
-      discovery.recipes.map((recipe) => recipe.archiveSha256).sort(),
-      [avrdude.archiveSha256, raw.archiveSha256].sort(),
-    );
-    await firmwareTab();
-    const choices = await recipes([avrdude, raw].map(recipeLabel));
-    await closeTransfer();
+describeUnixSerial(
+  "Signed firmware recipes on the native Unix workbench",
+  () => {
+    it("uses the native chooser, verifies writes, distinguishes failure and cancellation, and resumes the serial session", async () => {
+      const {
+        avrdude,
+        raw,
+        bossac,
+        peer: executable,
+        peerDirectory,
+      } = JSON.parse(readFileSync(join(dir, "firmware-inputs.json"), "utf8"));
+      const secondary = raw ?? bossac;
+      assert.notEqual(
+        avrdude.approval.publicKeySha256,
+        secondary.approval.publicKeySha256,
+      );
+      await ready();
+      await language("en");
+      await navigate("/");
+      await click($(".workbench-device-select"));
+      await click(option(port));
+      await click($("button[aria-label='Open " + port + "']"));
+      await $("button[aria-label='Close session']").waitForEnabled();
 
-    const image = readFileSync(join(workspace, "firmware-optiboot.bin"));
-    const cases = [
-      {
-        mode: "raw",
-        fixture: raw,
-        input: "firmware-raw.bin",
-        offset: "0x100",
-        range: "[0x100, 0x200)",
-        status: "Write verified",
-        expectedBytes: readFileSync(join(workspace, "firmware-raw.bin"), "hex"),
-      },
-      { mode: "success", status: "Write verified" },
-      {
-        mode: "failure",
-        status: "Flashing did not complete successfully",
-        errorCode: "TOOL_FAILED",
-      },
-      {
-        mode: "cancel",
-        status: "Flashing cancelled",
-        cancel: true,
-        expectedBytes: image.subarray(0, 128).toString("hex"),
-      },
-    ];
-    const receipts = {};
-    for (const acceptance of cases) {
-      const { mode } = acceptance;
-      const peer = linuxPeer(executable, mode, `FW-HANDOFF-linux-${mode}`);
-      try {
-        await peer.event("ready");
-        const result = await runFlash({
-          fixture: avrdude,
-          input: "firmware-optiboot.bin",
-          expectedBytes: image.toString("hex"),
-          label: "linux",
-          ...acceptance,
-          peer,
-        });
-        const returned = await sessionTarget();
-        assert.equal(returned.sessionId, session.sessionId);
-        assert.equal(
-          BigInt(returned.sessionEpoch),
-          BigInt(session.sessionEpoch) + 1n,
-        );
-        receipts[mode] = { ...result, before: session, after: returned };
-        session = returned;
-      } finally {
-        await peer.stop();
+      const installed = await installAndEnable(avrdude);
+      const secondaryInstalled = await installAndEnable(secondary);
+      const sessionTarget = async () => {
+        const scopes = await hostQuery("state.scopes", "host");
+        const [scope, ...others] = sessionScopes(scopes.value.scopes);
+        assert.ok(scope && others.length === 0);
+        return scope.target;
+      };
+      let session = await sessionTarget();
+      const { generation } = await nativeValue("host_attachment");
+      const discovery = await nativeValue("host_firmware_recipes", {
+        generation,
+        target: session,
+      });
+      assert.deepEqual(
+        discovery.recipes.map((recipe) => recipe.archiveSha256).sort(),
+        [avrdude.archiveSha256, secondary.archiveSha256].sort(),
+      );
+      await firmwareTab();
+      const choices = await recipes([avrdude, secondary].map(recipeLabel));
+      await closeTransfer();
+
+      const image = readFileSync(
+        avrdude.input ?? join(workspace, "firmware-optiboot.bin"),
+      );
+      const cases = raw
+        ? [
+            {
+              mode: "raw",
+              fixture: raw,
+              input: "firmware-raw.bin",
+              offset: "0x100",
+              range: "[0x100, 0x200)",
+              status: "Write verified",
+              expectedBytes: readFileSync(
+                join(workspace, "firmware-raw.bin"),
+                "hex",
+              ),
+            },
+            { mode: "success", status: "Write verified" },
+            {
+              mode: "failure",
+              status: "Flashing did not complete successfully",
+              errorCode: "TOOL_FAILED",
+            },
+            {
+              mode: "cancel",
+              status: "Flashing cancelled",
+              cancel: true,
+              expectedBytes: image.subarray(0, 128).toString("hex"),
+            },
+          ]
+        : [avrdude, bossac].flatMap((fixture) => {
+            const tool = fixture === avrdude ? "avrdude" : "bossac";
+            const bytes = readFileSync(fixture.input);
+            assert.equal(fileSha256(fixture.input), fixture.inputSha256);
+            return ["success", "failure", "cancel"].map((mode) => ({
+              fixture,
+              tool,
+              mode,
+              input: basename(fixture.input),
+              label: `macos-${tool}`,
+              range: `[0x0, 0x${fixture.eraseEnd.toString(16)})`,
+              expectedBytes: bytes
+                .subarray(
+                  0,
+                  mode === "cancel" ? fixture.pageSize : bytes.length,
+                )
+                .toString("hex"),
+              status:
+                mode === "success"
+                  ? "Write verified"
+                  : mode === "failure"
+                    ? "Flashing did not complete successfully"
+                    : "Flashing cancelled",
+              ...(mode === "failure" && { errorCode: "TOOL_FAILED" }),
+              cancel: mode === "cancel",
+            }));
+          });
+      const receipts = {};
+      for (const acceptance of cases) {
+        const { mode } = acceptance;
+        const key = acceptance.tool ? `${acceptance.tool}-${mode}` : mode;
+        const label = acceptance.label ?? "linux";
+        const payload = `FW-HANDOFF-${label}-${mode}`;
+        const peer = peerDirectory
+          ? macosPeer(peerDirectory, key, payload)
+          : linuxPeer(executable, mode, payload);
+        try {
+          await peer.event("ready");
+          const existing = new Set(
+            (await firmwareOperations("session.toolHandoff", session)).map(
+              (item) => item.operationId,
+            ),
+          );
+          const newOperations = async () =>
+            (await firmwareOperations("session.toolHandoff", session)).filter(
+              (item) => !existing.has(item.operationId),
+            );
+          const result = await runFlash({
+            fixture: avrdude,
+            input: "firmware-optiboot.bin",
+            expectedBytes: image.toString("hex"),
+            label: "linux",
+            ...acceptance,
+            peer,
+            beforeStart: async () => {
+              assert.deepEqual(await newOperations(), []);
+            },
+          });
+          const operations = await observe(
+            newOperations,
+            (items) => items.length === 1 && items[0].settledAt,
+            "The serial UI flash has no unique settled Host operation",
+          );
+          const operationId = operations[0].operationId;
+          const requestId = readFirmwareOperationRequest(
+            workspace,
+            process.env.SWB_PROFILE,
+            operationId,
+            session,
+          );
+          const operation = await observe(
+            () =>
+              nativeValue("host_firmware_operation", {
+                generation,
+                target: session,
+                requestId,
+                cancel: false,
+              }),
+            (item) =>
+              item &&
+              !["queued", "running", "cancel_requested"].includes(item.state),
+            "The original firmware request has no controlled terminal receipt",
+          );
+          assert.equal(operation.operationId, operationId);
+          const expectedState =
+            mode === "cancel"
+              ? "cancelled"
+              : mode === "failure"
+                ? "failed"
+                : "succeeded";
+          assert.equal(
+            operation.state,
+            expectedState,
+            JSON.stringify(operation),
+          );
+          assert.equal(operation.executionMode, "independent");
+          assert.equal(operation.target.sessionEpoch, session.sessionEpoch);
+          assert.equal(operation.result.kind, "tool_handoff");
+          const handoff = operation.result.value;
+          assert.equal(handoff.ownershipUnconfirmed, false);
+          const firmwarePath = join(
+            workspace,
+            acceptance.input ?? "firmware-optiboot.bin",
+          );
+          assert.equal(handoff.recipe.firmwareSha256, fileSha256(firmwarePath));
+          assert.equal(
+            handoff.recipe.byteLength,
+            readFileSync(firmwarePath).length,
+          );
+          assert.equal(
+            handoff.recipe.writeVerified,
+            expectedState === "succeeded",
+          );
+          const returned = await sessionTarget();
+          assert.equal(returned.sessionId, session.sessionId);
+          assert.equal(
+            BigInt(returned.sessionEpoch),
+            BigInt(session.sessionEpoch) + 1n,
+          );
+          assert.equal(handoff.reopened.sessionId, returned.sessionId);
+          assert.equal(handoff.reopened.sessionEpoch, returned.sessionEpoch);
+          receipts[key] = {
+            ...result,
+            operation,
+            before: session,
+            after: returned,
+          };
+          writeFileSync(
+            join(dir, `serial-case-${key}.json`),
+            JSON.stringify(receipts[key], null, 2) + "\n",
+            { flag: "wx" },
+          );
+          session = returned;
+        } finally {
+          await peer.stop?.();
+        }
       }
-    }
-    const candidate = JSON.parse(
-      readFileSync(join(dir, "candidate.json"), "utf8"),
-    );
-    writeFileSync(
-      join(dir, "native-firmware-lifecycle.json"),
-      JSON.stringify(
-        {
-          desktop: candidate.sha256,
-          host: candidate.components.find(
-            (item) => item.name === "serial-workbench-host",
-          ).sha256,
-          peer: fileSha256(executable),
-          installed,
-          rawInstalled,
-          choices,
-          receipts,
-          packages: [avrdude, raw].map(
-            ({ packageId, version, archiveSha256, approval }) => ({
-              packageId,
-              version,
-              archiveSha256,
-              source: approval.source,
-              signingKey: approval.publicKeySha256,
-            }),
-          ),
-        },
-        null,
-        2,
-      ),
-      { flag: "wx" },
-    );
-  });
-});
+      const candidate = JSON.parse(
+        readFileSync(join(dir, "candidate.json"), "utf8"),
+      );
+      writeFileSync(
+        join(dir, "native-firmware-lifecycle.json"),
+        JSON.stringify(
+          {
+            desktop: candidate.sha256,
+            host: candidate.components.find(
+              (item) => item.name === "serial-workbench-host",
+            ).sha256,
+            peer: fileSha256(executable),
+            installed,
+            secondaryInstalled,
+            choices,
+            receipts,
+            packages: [avrdude, secondary].map(
+              ({ packageId, version, archiveSha256, approval }) => ({
+                packageId,
+                version,
+                archiveSha256,
+                source: approval.source,
+                signingKey: approval.publicKeySha256,
+              }),
+            ),
+          },
+          null,
+          2,
+        ),
+        { flag: "wx" },
+      );
+    });
+  },
+);
 
 async function openHostFirmwareWorkbench(beforeInstall) {
   await ready();

@@ -15,6 +15,7 @@ import {
   useFirmwareFile,
 } from "./firmware-fields";
 import type { FirmwareTask } from "./use-firmware-task";
+import type { FirmwareProfileSelection } from "./firmware-selection";
 
 import { FirmwareProbePicker } from "./firmware-probe-picker";
 import { FirmwareReview } from "./firmware-review";
@@ -87,15 +88,17 @@ export function UsbDfuForm({
   generation,
   hostId,
   task,
+  initialSelection,
 }: {
   t: Translate;
   generation: string;
   hostId: string;
   task: FirmwareTask;
+  initialSelection?: FirmwareProfileSelection;
 }) {
   return (
     <FirmwareProfiles
-      {...{ t, generation, hostId }}
+      {...{ t, generation, hostId, initialSelection }}
       load={hostUsbDfuProfiles}
       unavailable={t("workbench.firmware.dfuUnavailable")}
       empty={t("workbench.firmware.dfuEmptyProfiles")}

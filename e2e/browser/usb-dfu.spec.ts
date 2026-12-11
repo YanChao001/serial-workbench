@@ -215,7 +215,7 @@ for (const narrow of [false, true]) {
       const title = label("文件传输", "File transfer");
       await page.getByRole("menuitem", { name: title, exact: true }).click();
       const dialog = page.getByRole("dialog", { name: title, exact: true });
-      const tab = label("固件烧录", "Firmware flash");
+      const tab = label("固件", "Firmware");
       await dialog.getByRole("tab", { name: tab }).click();
       const panel = dialog.getByRole("tabpanel", { name: tab });
       const scan = panel.getByRole("button", {
@@ -231,7 +231,7 @@ for (const narrow of [false, true]) {
       await scan.click();
       if (narrow) {
         await expect(panel.getByText("正在扫描 USB…")).toBeVisible();
-        await panel.getByRole("combobox", { name: "烧录配方" }).click();
+        await panel.getByRole("combobox", { name: "烧录工具" }).click();
         await page
           .getByRole("option", { name: "Second DFU fixture 0.11" })
           .click();
@@ -325,6 +325,13 @@ for (const narrow of [false, true]) {
         await expect(
           panel.getByText("USB released. Device remains in DFU mode."),
         ).toBeVisible();
+      await expect(
+        panel.getByRole("combobox", { name: label("烧录工具", "Flash tool") }),
+      ).toContainText(
+        `${(narrow ? other : profile).displayName} ${profile.toolVersion}`,
+      );
+      await expect(target).toBeDisabled();
+      await expect(choose).toHaveCount(0);
       await page.screenshot({ path: info.outputPath("dfu-receipt.png") });
     },
   );

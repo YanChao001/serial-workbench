@@ -68,7 +68,7 @@ export function FileTransferModes({
           : "raw"
       }
     >
-      <TabsList aria-label={t("workbench.tools.transferOptions")}>
+      <TabsList overflow="scroll" aria-label={t("workbench.xmodem.modes")}>
         <TabsTrigger value="raw">{t("workbench.xmodem.raw")}</TabsTrigger>
         {protocol && <TabsTrigger value="xmodem">XMODEM</TabsTrigger>}
         {batch && <TabsTrigger value="ymodem">YMODEM</TabsTrigger>}
