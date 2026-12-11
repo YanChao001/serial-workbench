@@ -151,10 +151,10 @@ impl ToolPlan {
         }
         #[cfg(target_os = "macos")]
         {
-            return Err(HostError::new(
+            Err(HostError::new(
                 "UNSUPPORTED_CAPABILITY",
                 "macOS serial tools require a signed serial recipe",
-            ));
+            ))
         }
         #[cfg(not(target_os = "macos"))]
         Self::prepare_legacy(authority, tool, deadline, cancel)
