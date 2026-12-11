@@ -82,6 +82,7 @@ private final class Picker {
     let action: String
     let path: String
     let suggested: String?
+    private var navigationConfirmations = 0
 
     init(pid: pid_t, action: String, path: String, suggested: String?) throws {
         guard let source = CGEventSource(stateID: .combinedSessionState) else {
@@ -177,11 +178,51 @@ private final class Picker {
             return current
         }
         try paste(folderPath, into: field)
-        try send(kVK_Return)
-        _ = try waitFor("Go to Folder to close") {
-            guard self.isForeground else { return nil as Bool? }
-            return focusedElement(self.app).map { !CFEqual($0, field) } == true ? true : nil
+        guard let navigation = topLevel().first(where: { panel in
+            walk(panel, includingPanels: false).contains { CFEqual($0, field) }
+        }) else {
+            throw PickerError("The Go to Folder field has no owned native panel")
         }
+        // AppKit 可能先接纳路径补全；仅在同一字段、同一路径仍持有焦点时再次确认。
+        for confirmation in 1...2 {
+            try send(kVK_Return)
+            navigationConfirmations += 1
+            do {
+                _ = try waitFor("Go to Folder to close", seconds: confirmation == 1 ? 1.5 : 7) {
+                    guard self.isForeground else { return nil as Bool? }
+                    let closed = !self.topLevel().contains { CFEqual($0, navigation) }
+                    return closed && focusedElement(self.app).map { !CFEqual($0, field) } == true ? true : nil
+                }
+                return
+            } catch {
+                guard confirmation == 1, isForeground,
+                      focusedElement(app).map({ CFEqual($0, field) }) == true,
+                      attribute(field, "AXValue") as? String == folderPath else { throw error }
+            }
+        }
+    }
+
+    // 列表几何可早于跳转浮层收起，实际命中条目后再发鼠标事件。
+    func entryReceivesInput(_ entry: AXUIElement, at point: CGPoint, in panel: AXUIElement) -> Bool {
+        guard isForeground else { return false }
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success,
+              var current = hit else { return false }
+        var candidates: [AXUIElement] = []
+        var candidate = entry
+        for _ in 0..<6 {
+            if fileEntryRoles.contains(role(candidate)) { candidates.append(candidate) }
+            guard let parent = relatedElement(candidate, "AXParent"),
+                  !CFEqual(parent, panel),
+                  fileEntryRoles.contains(role(parent)) || role(parent) == "AXGroup" else { break }
+            candidate = parent
+        }
+        for _ in 0..<10 {
+            if candidates.contains(where: { CFEqual($0, current) }) { return true }
+            guard let parent = relatedElement(current, "AXParent"), !CFEqual(parent, panel) else { break }
+            current = parent
+        }
+        return false
     }
 
     func select(_ name: String, in panel: Panel) throws {
@@ -197,10 +238,11 @@ private final class Picker {
                 return (item, CGPoint(x: rect.midX, y: rect.midY), self.listViewport(for: item, in: panelBounds))
             }
             for (item, point, viewport) in positions {
-                if (viewport ?? panelBounds).contains(point) {
+                if (viewport ?? panelBounds).contains(point) && self.entryReceivesInput(item, at: point, in: panel.element) {
                     return item
                 }
             }
+            if positions.contains(where: { ($0.2 ?? panelBounds).contains($0.1) }) { return nil }
             // AppKit can publish rows below the visible file list. Scroll that list before clicking.
             for (_, point, viewport) in positions {
                 if let viewport, self.scroll(point, into: viewport) { return nil }
@@ -386,6 +428,7 @@ private final class Picker {
             "owner": pid, "path": path, "input": input,
             "confirmation": action == "Cancel" ? "cancel-button" : panel.name.lowercased() + "-button",
             "returnedFocus": closed.0, "openedNext": closed.1, "replaceConfirmed": replaced,
+            "navigationConfirmations": navigationConfirmations,
         ]
     }
 
