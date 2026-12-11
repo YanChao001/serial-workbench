@@ -201,7 +201,7 @@ export function visibleLongRecordPages<
   if (!viewport) return rows;
   const pages = new Map<string, number>();
   for (const node of viewport.querySelectorAll<HTMLElement>(
-    "details[open] [data-long-record-page]",
+    "[data-long-record-page]",
   )) {
     const { hexSource, longRecordPage } = node.dataset;
     const page = Number(longRecordPage);

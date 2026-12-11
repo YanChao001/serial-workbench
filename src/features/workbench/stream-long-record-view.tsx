@@ -83,6 +83,7 @@ export function LongStreamRecordView({
     remembered.set(record.key, value);
     setReading(value);
   }
+  const pageRegion = useId();
   const length = record.end - record.offset;
   const declared = record.message
     ? BigInt(record.message.messageLength)
@@ -91,37 +92,40 @@ export function LongStreamRecordView({
     record.message &&
     (record.message.fragmentOffset !== "0" || declared !== length);
   return (
-    <details
-      className="workbench-long-record"
-      open={reading.opened}
-      onToggle={(event) => {
-        const opened = event.currentTarget.open;
-        if (opened !== reading.opened)
-          updateReading({ opened, page: initialPage ?? 0 });
-      }}
-    >
-      <summary>
+    <div className="workbench-long-record" data-slot="disclosure">
+      <button
+        type="button"
+        className="workbench-long-record-trigger"
+        data-slot="disclosure-trigger"
+        aria-expanded={reading.opened}
+        aria-controls={pageRegion}
+        onClick={() =>
+          updateReading({ opened: !reading.opened, page: initialPage ?? 0 })
+        }
+      >
         {labels.longRecord} · {length.toString()}
         {partial ? "/" + declared?.toString() : ""} B
         {record.message ? " · " + record.message.messageType : ""}
         {partial ? " · " + labels.longRecordPartial : ""}
         {receipt ? " · " + workbenchStatus(receipt.outcome, labels) : ""}
         {receipt?.backendError ? " · " + receipt.backendError.code : ""}
-      </summary>
-      {reading.opened && (
-        <LongRecordPage
-          record={record}
-          requested={reading.page}
-          setRequested={(page) => updateReading({ opened: true, page })}
-          labels={labels}
-          mode={mode}
-          encoding={encoding}
-          hexFormat={hexFormat}
-          hexSource={hexSource}
-          highlight={highlight}
-        />
-      )}
-    </details>
+      </button>
+      <div id={pageRegion} hidden={!reading.opened}>
+        {reading.opened && (
+          <LongRecordPage
+            record={record}
+            requested={reading.page}
+            setRequested={(page) => updateReading({ opened: true, page })}
+            labels={labels}
+            mode={mode}
+            encoding={encoding}
+            hexFormat={hexFormat}
+            hexSource={hexSource}
+            highlight={highlight}
+          />
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import {
   LONG_RECORD_PAGE_BYTES,
+  visibleLongRecordPages,
   type LongStreamRecord,
 } from "./stream-long-record";
 import {
@@ -37,7 +38,8 @@ it("remembers the page after locating a byte and reopens a new location request"
       revealRequest={revealRequest}
       initialOffset={BigInt(LONG_RECORD_PAGE_BYTES)}
       labels={labels}
-      mode="text"
+      mode="hex"
+      hexSource="record"
       encoding="utf-8"
       hexFormat={defaultHexFormat}
     />
@@ -51,4 +53,17 @@ it("remembers the page after locating a byte and reopens a new location request"
   expect(screen.getByRole("status")).toHaveTextContent("3/3");
   returned.rerender(show({}));
   expect(screen.getByRole("status")).toHaveTextContent("2/3");
+
+  const rows = [{ longRecord: record, hexSource: "record" }];
+  expect(visibleLongRecordPages(rows, returned.container)).toMatchObject([
+    {
+      offset: String(LONG_RECORD_PAGE_BYTES),
+      byteEnd: String(2 * LONG_RECORD_PAGE_BYTES),
+    },
+  ]);
+  const toggle = screen.getByRole("button", { name: /^Long record/ });
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(visibleLongRecordPages(rows, returned.container)).toBe(rows);
 });
