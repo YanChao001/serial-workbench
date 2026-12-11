@@ -1065,6 +1065,8 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 输入摘要与首次失败在 `.cache/t06-current-node-3ec3ad5d/`。成功收据 `receipt-retry-stack/result.json` 的 SHA-256 为 `87fbd8c6a19bfc4ec19fb9ecd6860d59ff7d26dc5bcd7a951133c1cd215b888d`，`T06-samples.json` 的 SHA-256 为 `72ce3c473d7511c1fd5565fd5a1b7033f44dcd65728b58fbbda76052425490a1`。本轮覆盖 Windows 软件参考负载。实时 60 FPS、物理高波特率、其他平台与 72 小时发行长稳继续验收。
 
+标准 Cargo 构建的 `07c91b1e` 验收程序保留 PE 默认的 1 MiB 栈保留，由专用线程以 4 MiB 栈运行。7 项 example 单测通过，随后六场景再次通过 18 项断言和 13 个自有进程退出核对。采样 600.09 秒，602 个样本，发生器、快速 Raw、解析器及封存录制均核对同一份 6,911,759 字节。慢读者报告 59 个缺口，派生读者从过期游标恢复并读回全部 597 项。控制响应 P95 为 5.72 ms、P99 为 10.06 ms，采样进程树 RSS 峰值 199.1 MiB。标准构建收据 `receipt-stock/result.json` 的 SHA-256 为 `1bc1faf2beefab0462d6453fe096d4eb6b172881fd52d5ad061a8107ec755cea`，对应组件摘要见 `input-stock.json`。
+
 ### 文本日志（LOG-02）
 
 在录制工具的「回放与修复」中选择已封存录制，将导出格式设为「文本日志（TXT）」。用包含跨块文字及无效字节的样本检查逻辑行可直接搜索。验证接收时间、源时间及其回退标记、收发方向、转义与原始字节范围。切换到 CSV 或 JSONL 时核对 TXT 设置与目标文件分别保存。脱敏录制的 TXT 只包含已变换正文与省略记录。 [TXT 格式](./contracts/capture-container-v0.md) · [录制工具检查](../src/features/workbench/capture-tools.test.tsx)
@@ -3337,6 +3339,8 @@ Windows x64 以同一签名 TCP 和固定节拍采集实时与冻结终端的 CP
 普通 DOM 观察在实时场景未捕获到样式节点变化。Chromium CDP 探针按活动样式表匹配到反复创建的 177 字符规则，DOM 树将其定位到浏览器为原生 `details` 创建的 Shadow DOM。包含全部失效事件的轨迹超过 Chromium 缓冲区，改用常规渲染轨迹、CDP 样式表计数和有时限的 DOM 树快照分别取证。接收区与回放的长报文现用带 `aria-expanded` 的按钮控制展开，共用原有折叠区的边框、内边距、背景和圆角。HEX 复制、数值检查及选区定位从实际挂载的展开页读取字节。
 
 最终构建的 CDP 诊断中，样式表新增和移除由基线的 129 次与 128 次降到 0。最终独立渲染轨迹中，匹配到的样式节点处理和规则集失效也为 0。四轮常规 Host 交叉对照中，基线折线更新 P95 为 49.2 与 49.5 ms，最终候选为 50.5 与 50.8 ms。同步末行布局和 60 FPS 继续验收。
+
+2026-12-12，Windows x64 在相同真实 Host 上按基线、候选、候选、基线做四轮固定节拍对照。候选仅在缓存裁剪长 RX 记录时复用外层行节点，保留实际字节偏移和分页定位。两轮基线各有 117 和 122 次样式重算涉及 367 个元素，候选仍有 118 和 122 次。折线更新 P95 在基线为 47.4–47.6 ms，在候选为 47.1–48.9 ms，候选布局累计耗时更长，试验已撤回。四轮均核对相同的 8,262,144 原始字节、506 个 RX 事件、封存录制和末帧源字节。逐轮收据及补丁摘要在 `.cache/viz-row-shell/summary.json`，SHA-256 为 `f3c83ab80553a01e331a705cedb7d88a159f420022bfbd428d0f850aa06d6ec9`。
 
 59 项定向 Vitest 与 9 项无头 Chromium 回归通过，涵盖键盘展开、分页、第二页 HEX 字节复制和查找、回放矩形及四档缩放的末行对齐。24 轮完整真实 Host 对照均核对四通道各 1,032,768 点、8,262,144 原始字节、末帧来源和录制封存。最终构建六轮还从图表回跳到实际接收区，核对末帧的选中字节。源码、候选补丁、临时探针和收据摘要见 `.cache/viz-follow-layout/summary.json`，SHA-256 为 `2a5f0791650c40f565c8b4dc8fe45dc14f648f2b961640f7c27fb9ad31ebd9ea`。 [长报文视图](../src/features/workbench/stream-long-record-view.tsx) · [分页回归](../e2e/browser/receive-history.spec.ts)
 
