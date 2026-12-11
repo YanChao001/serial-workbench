@@ -19,6 +19,8 @@ const viewport = { width: 1240, height: 760 };
 const fields = ["voltage", "current", "temperature", "position"];
 const freezeTerminal = process.env.SWB_LIVE_CHART_FREEZE_TERMINAL === "1";
 const verifySourceLink = process.env.SWB_LIVE_CHART_VERIFY_SOURCE === "1";
+const measurePhases = process.env.SWB_LIVE_CHART_PHASES === "1";
+const measureNetwork = process.env.SWB_LIVE_CHART_NETWORK === "1";
 
 function summarizeRenderingTrace(compressedTrace) {
   const { traceEvents } = JSON.parse(gunzipSync(compressedTrace));
@@ -80,7 +82,7 @@ async function receive(kind) {
   return frame;
 }
 
-function instrumentPhases() {
+function instrumentPhases({ includeWorker, includeSubscription }) {
   const wireSend = WebSocket.prototype.send;
   const workerPost = Worker.prototype.postMessage;
   const raw = [];
@@ -89,6 +91,7 @@ function instrumentPhases() {
   const previews = [];
   const pagePreviews = [];
   const workers = new WeakSet();
+  let subscriptionId;
   let stopBatchTrace;
   WebSocket.prototype.send = function (message) {
     if (
@@ -104,6 +107,7 @@ function instrumentPhases() {
           const result = JSON.parse(event.data).body?.reply?.result;
           subscription =
             result?.subscriptionId ?? result?.value?.subscriptionId;
+          subscriptionId = subscription;
         }
         if (
           subscription &&
@@ -120,6 +124,7 @@ function instrumentPhases() {
             length: event.data.length,
             after: previousCursor.position,
             through: cursor.position,
+            messageEventMs: event.timeStamp,
           });
         }
       };
@@ -127,6 +132,7 @@ function instrumentPhases() {
       stopBatchTrace = () => this.removeEventListener("message", receive, true);
     }
     if (
+      includeWorker &&
       typeof message === "string" &&
       message.includes('"actionId":"stream.read"')
     ) {
@@ -142,7 +148,7 @@ function instrumentPhases() {
     }
     return wireSend.call(this, message);
   };
-  Worker.prototype.postMessage = function (message, options) {
+  function traceWorkerMessage(message, options) {
     if (message?.kind === "start" && message.input?.fields) {
       workers.add(this);
       return workerPost.call(this, { ...message, measureWork: true }, options);
@@ -163,6 +169,8 @@ function instrumentPhases() {
             work: event.data.work,
           };
           if (message.kind === "page") {
+            sample.firstEventSeq = message.events.at(0)?.eventSeq;
+            sample.lastEventSeq = message.events.at(-1)?.eventSeq;
             pages.push(sample);
             if (event.data.preview) pagePreviews.push(sample);
           } else {
@@ -173,26 +181,88 @@ function instrumentPhases() {
       );
     }
     return workerPost.call(this, message, options);
-  };
+  }
+  if (includeWorker) Worker.prototype.postMessage = traceWorkerMessage;
   window.readLiveChartPhases = (begin) => {
     WebSocket.prototype.send = wireSend;
-    Worker.prototype.postMessage = workerPost;
+    if (includeWorker) Worker.prototype.postMessage = workerPost;
     stopBatchTrace?.();
-    return Object.fromEntries(
+    const phases = Object.fromEntries(
       Object.entries({ raw, batches, pages, previews, pagePreviews }).map(
         ([key, series]) => [
           key,
           series
             .filter(({ start }) => start >= begin)
-            .map(({ start, end, ...data }) => ({
+            .map(({ start, end, messageEventMs, ...data }) => ({
               start: start - begin,
               end: end - begin,
               ...data,
+              messageEventMs:
+                messageEventMs === undefined
+                  ? undefined
+                  : messageEventMs - begin,
             })),
         ],
       ),
     );
+    if (includeSubscription) phases.subscriptionId = subscriptionId;
+    return phases;
   };
+}
+
+async function traceRawNetwork(session) {
+  const subscriptions = new Map();
+  session.on("Network.webSocketFrameReceived", ({ timestamp, response }) => {
+    if (
+      response.opcode !== 1 ||
+      !response.payloadData.includes('"type":"rawBatch"')
+    ) {
+      return;
+    }
+    const { body } = JSON.parse(response.payloadData);
+    if (body?.type !== "rawBatch") return;
+    const { subscriptionId, cursor, previousCursor } = body.batch;
+    let frames = subscriptions.get(subscriptionId);
+    if (!frames) {
+      frames = new Map();
+      subscriptions.set(subscriptionId, frames);
+    }
+    const range = `${previousCursor.position}:${cursor.position}`;
+    if (!frames.has(range)) frames.set(range, timestamp);
+  });
+  await session.send("Network.enable");
+  return subscriptions;
+}
+
+function matchRawNetwork(batches, frames) {
+  const matched = [];
+  let firstTimestamp;
+  let previous;
+  for (const { after, through, start, messageEventMs } of batches) {
+    const timestamp = frames?.get(`${after}:${through}`);
+    if (timestamp === undefined) {
+      previous = undefined;
+      continue;
+    }
+    firstTimestamp ??= timestamp;
+    const frame = {
+      after,
+      through,
+      cdpMs: (timestamp - firstTimestamp) * 1000,
+      messageMs: start,
+      messageEventMs,
+    };
+    // CDP reports a complete message in Blink. Compare spacings within each
+    // clock for adjoining cursors, even if an earlier batch did not match.
+    if (previous?.through === after) {
+      frame.cdpIntervalMs = frame.cdpMs - previous.cdpMs;
+      frame.messageIntervalMs = frame.messageMs - previous.messageMs;
+      frame.messageEventIntervalMs = messageEventMs - previous.messageEventMs;
+    }
+    matched.push(frame);
+    previous = frame;
+  }
+  return { browserBatches: batches.length, matched };
 }
 
 const fixture = await receive("pair");
@@ -301,8 +371,17 @@ try {
   for (const name of fields) {
     await chart.getByRole("checkbox", { name, exact: true }).check();
   }
-  if (process.env.SWB_LIVE_CHART_PHASES === "1") {
-    await page.evaluate(instrumentPhases);
+  let diagnostics;
+  let rawNetwork;
+  if (measureNetwork) {
+    diagnostics = await page.context().newCDPSession(page);
+    rawNetwork = await traceRawNetwork(diagnostics);
+  }
+  if (measurePhases || measureNetwork) {
+    await page.evaluate(instrumentPhases, {
+      includeWorker: measurePhases,
+      includeSubscription: measureNetwork,
+    });
   }
   await chart
     .getByRole("button", { name: "Start sampling", exact: true })
@@ -346,10 +425,9 @@ try {
   }
   const profileCpu = process.env.SWB_LIVE_CHART_PROFILE === "1";
   const measureLayout = process.env.SWB_LIVE_CHART_LAYOUT === "1";
-  const diagnostics =
-    profileCpu || measureLayout
-      ? await page.context().newCDPSession(page)
-      : undefined;
+  if (!diagnostics && (profileCpu || measureLayout)) {
+    diagnostics = await page.context().newCDPSession(page);
+  }
   let initialMetrics;
   if (measureLayout) {
     await diagnostics.send("Performance.enable");
@@ -367,19 +445,18 @@ try {
         "blink",
       ])
     : undefined;
-  const observeChartTiming = ({ traceRendering, includePhases }) =>
+  const observeChartTiming = ({ traceRendering, includePhases, includeRaw }) =>
     chart.evaluate(
-      (element, { traceRendering, includePhases }) => {
+      (element, { traceRendering, includePhases, includeRaw }) => {
         if (traceRendering) performance.mark("swb-live-chart-sampling-start");
         const started = performance.now();
         const callbacks = [];
         const countUpdates = [];
         const pathUpdates = [];
         const framesWithNewPathData = [];
-        const readPhases = includePhases
-          ? window.readLiveChartPhases
-          : undefined;
-        const pathCommits = readPhases ? [] : undefined;
+        const readPhases =
+          includePhases || includeRaw ? window.readLiveChartPhases : undefined;
+        const pathCommits = includePhases ? [] : undefined;
         const longFrames =
           pathCommits &&
           PerformanceObserver.supportedEntryTypes.includes(
@@ -432,11 +509,11 @@ try {
           const plotChanged = records.some(({ target }) =>
             target.matches('svg[role="img"] > path'),
           );
-          if (!pathCommits && !plotChanged) return;
+          if (!plotChanged) return;
           const total = sampledTotal();
           if (total === undefined) return;
           pathCommits?.push({ time, total });
-          if (plotChanged && total > lastFrameTotal) {
+          if (total > lastFrameTotal) {
             pendingPathUpdate = { pathCommitMs: time, total };
           }
         });
@@ -516,16 +593,34 @@ try {
           },
         });
       },
-      { traceRendering, includePhases },
+      { traceRendering, includePhases, includeRaw },
     );
-  await observeChartTiming({ traceRendering, includePhases: true });
+  await observeChartTiming({
+    traceRendering,
+    includePhases: measurePhases,
+    includeRaw: measureNetwork,
+  });
   reply("sampling");
   await expectCount(fixture.points);
   const initialOrigin = await currentOrigin(fixture.points);
   const timing = await page.evaluate(() => window.readLiveFieldChartTiming());
   assert.ok(timing.callbacks.length > 1 && timing.pathUpdates.length > 1);
   assert.ok(timing.countUpdates.length > 1);
-  if (process.env.SWB_LIVE_CHART_PHASES === "1") {
+  if (measureNetwork) {
+    const { subscriptionId, ...phases } = timing.phases;
+    timing.phases = measurePhases ? phases : undefined;
+    timing.rawNetwork = matchRawNetwork(
+      phases.batches,
+      rawNetwork.get(subscriptionId),
+    );
+    assert.ok(
+      timing.rawNetwork.matched.some(
+        ({ cdpIntervalMs }) => cdpIntervalMs !== undefined,
+      ),
+      "Expected adjacent chart Raw batches in the CDP and browser traces",
+    );
+  }
+  if (measurePhases) {
     assert.ok(
       timing.phases?.batches.length > 1,
       "Expected chart Raw batches in the trace",
