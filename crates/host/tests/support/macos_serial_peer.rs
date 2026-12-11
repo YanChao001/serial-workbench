@@ -287,6 +287,37 @@ async fn submit(control: &HostClient, session: &Target, params: &ToolHandoffPara
     accepted(invoke(control, "session.toolHandoff", session, json!(params)).await)
 }
 
+async fn bind_current_recipe(
+    control: &HostClient,
+    session: &Target,
+    params: &mut ToolHandoffParams,
+) {
+    let recipes = control
+        .request(RpcRequest::Query(query(
+            control,
+            "session.toolRecipes",
+            session,
+            json!({}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = recipes else {
+        panic!("signed macOS recipe query failed: {recipes:?}")
+    };
+    let RpcResult::Query(QueryResult::SerialToolRecipes(recipes)) = *result else {
+        panic!("unexpected recipe query response: {result:?}")
+    };
+    let [recipe] = recipes.recipes.as_slice() else {
+        panic!("expected one approved recipe: {recipes:?}")
+    };
+    assert_eq!(recipe.archive_sha256, params.archive_sha256);
+    assert_eq!(
+        Some(&recipe.recipe_id),
+        params.recipe.as_ref().map(|value| &value.recipe_id)
+    );
+    params.expected_install_revision = recipes.install_revision;
+}
+
 #[tokio::test]
 #[ignore = "requires the fixed signed macOS AVRDUDE archive and isolated native PTYs"]
 async fn official_macos_avrdude_writes_and_verifies_optiboot_pages() {
@@ -341,6 +372,7 @@ async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
     recipe.offset = 0;
     recipe.confirmed_erase_start = 0;
     recipe.confirmed_erase_end = image.len() as u32;
+    bind_current_recipe(&control, &session, &mut params).await;
     let operation = submit(&control, &session, &params).await;
     let peer = tokio::time::timeout(
         Duration::from_secs(12),
@@ -528,30 +560,7 @@ async fn run(scenario: Scenario) {
     fs::write(&firmware, IMAGE).unwrap();
     let source = register_firmware(&control, &host_target, &firmware).await;
     let mut params = fixture.params(45_000, Some(source));
-    let recipes = control
-        .request(RpcRequest::Query(query(
-            &control,
-            "session.toolRecipes",
-            &session,
-            json!({}),
-        )))
-        .await
-        .unwrap();
-    let RpcReply::Success { result, .. } = recipes else {
-        panic!("signed macOS recipe query failed: {recipes:?}")
-    };
-    let RpcResult::Query(QueryResult::SerialToolRecipes(recipes)) = *result else {
-        panic!("unexpected recipe query response: {result:?}")
-    };
-    let [recipe] = recipes.recipes.as_slice() else {
-        panic!("expected one approved recipe: {recipes:?}")
-    };
-    assert_eq!(recipe.archive_sha256, params.archive_sha256);
-    assert_eq!(
-        Some(&recipe.recipe_id),
-        params.recipe.as_ref().map(|value| &value.recipe_id)
-    );
-    params.expected_install_revision = recipes.install_revision;
+    bind_current_recipe(&control, &session, &mut params).await;
     let operation = submit(&control, &session, &params).await;
 
     if scenario == Scenario::Reject {
