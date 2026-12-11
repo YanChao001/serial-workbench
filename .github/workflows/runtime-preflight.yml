@@ -41,7 +41,7 @@ jobs:
           const platforms = {
             'x86_64-unknown-linux-gnu': 'ubuntu-22.04',
             'x86_64-pc-windows-msvc': 'windows-2022',
-            'aarch64-apple-darwin': 'macos-26',
+            'aarch64-apple-darwin': 'macos-15',
             'x86_64-apple-darwin': 'macos-15-intel',
           };
           const release = loadNodeRuntimeRelease(process.cwd());
