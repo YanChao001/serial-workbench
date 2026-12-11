@@ -656,7 +656,7 @@ test("the gate always gathers every job, and all jobs have a time budget", () =>
   }
 });
 
-test("Windows gates real Chromium file transfer, experiments and held sends with runner-local evidence", () => {
+test("Windows gates real Chromium file transfer, experiments and held sends and archives their evidence", () => {
   const rust = job("rust");
   const step = rust
     .split("id: paired-workbench-files\n")[1]
@@ -669,7 +669,7 @@ test("Windows gates real Chromium file transfer, experiments and held sends with
     rust.slice(build),
     /id: core-workbench-build\n\s+run: pnpm build:web/,
   );
-  assert.match(step, /cygpath -am "\$RUNNER_TEMP"/);
+  assert.match(step, /cygpath -am "\$PWD\/artifacts\/paired-workbench"/);
   assert.match(step, /文件交接测试进程失败/);
   assert.match(step, /文件交接收据缺失/);
   assert.match(step, /实验包交换测试进程失败/);
@@ -698,7 +698,29 @@ test("Windows gates real Chromium file transfer, experiments and held sends with
     step,
     /SWB_TEST_EXPERIMENT_BROWSER_OUTPUT=.*\n\s+if ! cargo test .*--test capture_api_host \\\n\s+paired_browsers_exchange_experiment_between_two_hosts \\\n\s+-- --ignored/,
   );
-  assert.doesNotMatch(rust, /artifacts\/paired-workbench/);
+  const archive = rust
+    .split("      - name: 保留真实配对浏览器收据与失败日志\n")[1]
+    ?.split("\n      - name:")[0];
+  assert.ok(archive);
+  assert.match(
+    archive,
+    /^ {8}if: always\(\) && \(steps\.paired-workbench-files\.outcome == 'success' \|\| steps\.paired-workbench-files\.outcome == 'failure'\)$/m,
+  );
+  assert.match(archive, /uses: actions\/upload-artifact@/);
+  assert.match(
+    archive,
+    /^ {10}name: paired-workbench-x86_64-pc-windows-msvc$/m,
+  );
+  const paths = archive.match(/path: \|\n((?: {12}\S+\n)+)/)?.[1];
+  assert.ok(paths);
+  assert.deepEqual(paths.trim().split(/\n\s*/), [
+    "artifacts/paired-workbench/*.log",
+    "artifacts/paired-workbench/transfer/browser-transfer-receipt.json",
+    "artifacts/paired-workbench/**/browser-receipt.json",
+    "artifacts/paired-workbench/**/host-receipt.json",
+    "artifacts/paired-workbench/experiment/*.png",
+  ]);
+  assert.match(archive, /if-no-files-found: error/);
 });
 
 test("all four Rust targets retain LOG-01, SESS-06 and LAN-01 evidence", () => {
