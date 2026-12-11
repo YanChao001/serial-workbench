@@ -190,7 +190,7 @@ jobs:
               2>&1 | tee "$output/${module//::/-}.log"
             grep -Eq '^test result: ok\. [1-9][0-9]* passed; 0 failed;' "$output/${module//::/-}.log"
           done
-          cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff macos_ -- --ignored --test-threads=1 --nocapture \
+          cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff macos_signed_recipe_ -- --ignored --test-threads=1 --nocapture \
             2>&1 | tee "$output/result.log"
           grep -Eq '^test result: ok\. 3 passed; 0 failed; 0 ignored;' "$output/result.log"
           for name in \
@@ -202,7 +202,7 @@ jobs:
           for scenario in write reject kernel-reject cancel restart-isolation; do
             grep -Fq "macos_signed_serial=$scenario" "$output/result.log"
           done
-      - name: 构建并核对 macOS AVRDUDE
+      - name: 构建并验证 macOS AVRDUDE 签名配方
         if: inputs.suite == 'macos-avrdude'
         shell: bash
         run: bash scripts/ci-macos-avrdude.sh
@@ -693,6 +693,7 @@ jobs:
             artifacts/rust-failures/host-node-task-derived-*/derived.events
             artifacts/rust-failures/macos-node-before-auth-*/**
             artifacts/rust-failures/linux-signed-tool-*/host.log
+            artifacts/rust-failures/macos-signed-avrdude-*/host.log
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu.log
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu-uart.log
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu-monitor.log

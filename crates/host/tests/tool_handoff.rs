@@ -10,7 +10,7 @@ mod macos_serial_peer;
 #[cfg(target_os = "linux")]
 #[path = "support/openocd_peer.rs"]
 mod openocd_peer;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[path = "support/optiboot_peer.rs"]
 mod optiboot_peer;
 #[cfg(target_os = "linux")]

@@ -34,6 +34,7 @@ if (
 const root = resolve(output);
 const arch = process.arch === "arm64" ? "arm64" : "x86_64";
 const environment = {
+  DEVELOPER_DIR: `/Applications/Xcode_${inputs.xcodeVersion}.app/Contents/Developer`,
   PATH: "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
   LC_ALL: "C",
   TZ: "UTC",
@@ -57,6 +58,10 @@ function run(command, args, options = {}) {
 }
 
 mkdirSync(root, { mode: 0o700 });
+const xcode = run("/usr/bin/xcodebuild", ["-version"]);
+if (xcode.split("\n")[0] !== `Xcode ${inputs.xcodeVersion}`) {
+  throw new Error("AVRDUDE requires the fixed Xcode toolchain");
+}
 run("/usr/bin/tar", ["-xzf", resolve(archive), "-C", root]);
 const source = join(root, `avrdude-${inputs.commit}`);
 const build = join(root, "build");
@@ -148,6 +153,15 @@ if (/\bcmd LC_RPATH\b/.test(commands))
 const version = run(executable, ["--version"]);
 if (!version.split(/\r?\n/).includes(`Avrdude version ${inputs.version}`)) {
   throw new Error(`Unexpected AVRDUDE version output: ${version}`);
+}
+const target =
+  process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
+const expected = inputs.macos[target];
+if (
+  fileSha256(executable) !== expected.executableSha256 ||
+  fileSha256(config) !== expected.configurationSha256
+) {
+  throw new Error("AVRDUDE output does not match the verified native build");
 }
 writeFileSync(join(root, "dependencies.txt"), dependencies);
 writeFileSync(join(root, "load-commands.txt"), commands);
