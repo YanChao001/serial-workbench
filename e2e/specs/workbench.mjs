@@ -501,12 +501,12 @@ export function workbenchChecks() {
     await saveLayout.waitForEnabled();
     await openTool("Workspace");
     await (await field("View name")).setValue("Original view");
-    await click(
-      await openMenuItem(
-        "[role='dialog'] button[aria-label='View actions']",
-        "Copy view",
-      ),
+    const copyView = await openMenuItem(
+      "[role='dialog'] button[aria-label='View actions']",
+      "Copy view",
     );
+    await click(copyView);
+    await copyView.waitForExist({ reverse: true });
     await (await field("View name")).setValue("Clone view");
     await click(dialogButton("Save"));
     let saved;
@@ -526,19 +526,14 @@ export function workbenchChecks() {
         (binding) => binding.deviceId === "virtual:echo",
       ),
     );
-    // Host 回读可能先于编辑器的保存确认。确认完成后，将 Esc 发给工作区弹窗。
+    // Host 回读可能先于编辑器的保存确认。等待界面确认后再关闭并重载。
     await byText(
       "*[@role='status']",
       "Workspace saved",
       "//*[@role='dialog']",
     ).waitForExist();
     const editor = await $("[role=dialog].workbench-dialog");
-    await browser.execute(
-      (element) => element.focus({ preventScroll: true }),
-      editor,
-    );
-    assert.equal(await editor.isFocused(), true);
-    await browser.keys(Key.Escape);
+    await click(editor.$("button[data-slot='dialog-close']"));
     await editor.waitForExist({ reverse: true });
     await reloadDocument(browser);
     const original = await $(
