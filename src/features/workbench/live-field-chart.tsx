@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { notifyMessage } from "@/lib/notifications";
 import { parseHex } from "@serial-workbench/host-client";
@@ -175,9 +176,11 @@ export function LiveFieldChart({
         () => view.current,
         viewChanges,
         (next, version) => {
-          // 读取器已限制预览频率，收到当前视图的结果后可立即提交 React。
-          if (!signal.aborted && view.current.version === version)
+          if (signal.aborted || view.current.version !== version) return;
+          // 读取器已限频。直接提交当前 Worker 预览，减少等待常规调度的时间。
+          flushSync(() => {
             setSnapshot({ preview: next, version, source: verified.source });
+          });
         },
       );
       if (!signal.aborted) {

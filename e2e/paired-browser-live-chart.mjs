@@ -20,6 +20,7 @@ const fields = ["voltage", "current", "temperature", "position"];
 const freezeTerminal = process.env.SWB_LIVE_CHART_FREEZE_TERMINAL === "1";
 const verifySourceLink = process.env.SWB_LIVE_CHART_VERIFY_SOURCE === "1";
 const measurePhases = process.env.SWB_LIVE_CHART_PHASES === "1";
+const measureInput = process.env.SWB_LIVE_CHART_INPUT === "1";
 const measureNetLog = process.env.SWB_LIVE_CHART_NETLOG === "1";
 const measureNetwork =
   measureNetLog || process.env.SWB_LIVE_CHART_NETWORK === "1";
@@ -166,6 +167,7 @@ function instrumentPhases({ includeWorker, includeSubscription }) {
           const sample = {
             start,
             end: performance.now(),
+            messageEventMs: event.timeStamp,
             total: event.data.total ?? event.data.value?.total,
             events: message.events?.length,
             work: event.data.work,
@@ -742,8 +744,44 @@ try {
     includePhases: measurePhases,
     includeRaw: measureNetwork,
   });
+  if (measureInput) {
+    await page.evaluate(() => {
+      const received = [];
+      function observe(event) {
+        if (event.isTrusted && event.key === "Tab" && !event.repeat)
+          received.push(performance.now() - event.timeStamp);
+      }
+      window.addEventListener("keydown", observe, true);
+      window.readChartInput = () => {
+        window.removeEventListener("keydown", observe, true);
+        return received;
+      };
+    });
+  }
   reply("sampling");
-  await expectCount(fixture.points);
+  const keyboardRoundTrips = [];
+  async function probeKeyboard() {
+    for (let index = 0; index < 8; index++) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, index === 0 ? 25 : 450),
+      );
+      const started = performance.now();
+      await page.keyboard.press(index % 2 === 0 ? "Tab" : "Shift+Tab");
+      keyboardRoundTrips.push(performance.now() - started);
+    }
+  }
+  await Promise.all([
+    expectCount(fixture.points),
+    measureInput ? probeKeyboard() : undefined,
+  ]);
+  const keyboard = measureInput
+    ? {
+        roundTripMs: keyboardRoundTrips,
+        dispatchMs: await page.evaluate(() => window.readChartInput()),
+      }
+    : undefined;
+  if (keyboard)
+    assert.equal(keyboard.dispatchMs.length, keyboard.roundTripMs.length);
   const initialOrigin = await currentOrigin(fixture.points);
   const timing = await page.evaluate(() => window.readLiveFieldChartTiming());
   assert.ok(timing.callbacks.length > 1 && timing.pathUpdates.length > 1);
@@ -958,6 +996,7 @@ try {
         finalSource,
         revealedSource,
         timing,
+        keyboard,
         pausedTailTiming,
         rss,
       },
