@@ -12436,6 +12436,20 @@
             "id": "bossac",
             "kind": "tool",
             "path": "bin/bossac",
+            "target": "aarch64-apple-darwin",
+            "version": "1.9.1+g3532de82"
+          },
+          {
+            "id": "bossac",
+            "kind": "tool",
+            "path": "bin/bossac",
+            "target": "x86_64-apple-darwin",
+            "version": "1.9.1+g3532de82"
+          },
+          {
+            "id": "bossac",
+            "kind": "tool",
+            "path": "bin/bossac",
             "target": "x86_64-unknown-linux-gnu",
             "version": "1.9.1+g3532de82"
           }

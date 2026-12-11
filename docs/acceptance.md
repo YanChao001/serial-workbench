@@ -2859,6 +2859,14 @@ macOS 26 的前一轮发现签名预留区残留旧页哈希，已按 SuperBlob 
 
 同一候选还通过两架构的签名串口监护回归，涵盖错误映像拒绝、取消回收、设备交还、Host 异常退出后的隔离、预约与数据库恢复。 [Apple Silicon 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48690147424) · [Intel 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48690153998)
 
+### macOS BOSSA 签名参考包（AUTO-18／XFER-07）
+
+在普通用户的托管 macOS 环境为 Apple Silicon 和 Intel 分别运行 `macos-bossac` 专项。沿用 Windows、Linux 的固定 BOSSA 提交，由 Xcode 16.4 编译 POSIX 串口与 macOS 端口枚举实现。构建器核对源码、许可证、目标架构、系统动态库及强化签名，并比较两处独立目录的产物。签名包只接收已固定摘要的本机工具。 [固定输入](../packages/plugin-sdk/examples/reference-bossac/build-inputs.json) · [构建脚本](../packages/plugin-sdk/examples/reference-bossac/build.mjs) · [共用签名检查](../scripts/macos-tool-build.mjs)
+
+专项经实际 Host 安装、信任并启用签名参考包，复用 Linux 的独立 SAM-BA 对端，在原生 PTY 上执行 Due 配方。测试构建仅向目标 PTY 登记固定 Due 测试身份，仍核对两个端点的实际节点及归属。成功场景拒绝不足 512 KiB 的擦除确认后继续用原会话发送，再核对两片擦除、377 字节固件、末页 135 字节填充、两页读回与启动请求。另覆盖读回损坏和第二页确认前取消，三种终态均须交还原会话并用新代次发送。 [原生 Host 用例](../crates/host/tests/support/macos_serial_peer.rs) · [SAM-BA 对端](../crates/host/tests/support/sam_ba_peer.rs)
+
+收据保存在 `artifacts/runtime-preflight/macos-bossac/`，包含候选与系统版本、工具链、两轮构建、Mach-O 签名、签名归档、路径拒绝检查、Clippy 和三个 Host 用例。共用签名步骤与交接测试的改动同时复验两架构 AVRDUDE。最低支持系统、真实 Due 的 USB 桥复位、重新枚举、烧录后启动、原生工作台操作和正式市场分发继续验收。
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

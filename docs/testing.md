@@ -169,6 +169,8 @@ macOS 签名串口配方使用同样的两个定向目标，设置 `runtime_pref
 
 AVRDUDE 的实际工具验收选择 `runtime_preflight_suite=macos-avrdude`，对上述两个目标分别派发。专项固定源码及工具链，比较两次构建，再安装签名参考包并运行三个 Host 用例。 [macOS AVRDUDE](./acceptance.md#macos-avrdude-签名参考包auto-18xfer-07)
 
+BOSSA 的实际工具验收选择 `runtime_preflight_suite=macos-bossac`，对上述两个目标分别派发。专项复用签名检查、原生 Host 交接与独立 SAM-BA 对端，核对整片擦除确认、末页填充、读回损坏、取消和串口交还。 [macOS BOSSA](./acceptance.md#macos-bossa-签名参考包auto-18xfer-07)
+
 Linux 串口烧录的失联隔离复验设置 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-tty0tty`。在 `tty0tty-native.log` 核对旧工具仍活、目标拒绝打开、旧操作没有重发和另一原生端点实际收发。 [Linux 烧录失联后的串口隔离](./acceptance.md#linux-烧录失联后的串口隔离auto-18xfer-07)
 
 Host 数据库提交中断复验设置 `runtime_preflight=true` 和 `runtime_preflight_suite=sqlite-startup`。`runtime_preflight_target` 可选 `all` 或单个目标。每个目标在 `runtime-preflight-<target>` 产物中保留实际候选、目标架构、`hot-rollback.log` 和 `operation-recovery.log`。用例通过子进程强杀产生真实回滚日志，并检查已提交数据和未来格式原件。 [Host 数据库提交中断验收](./acceptance.md#host-数据库提交中断恢复sess-06)

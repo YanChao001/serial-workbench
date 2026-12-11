@@ -129,30 +129,6 @@ fn parse_pair(value: &str) -> Option<[&str; 2]> {
         .then_some([target, unrelated])
 }
 
-#[cfg(test)]
-mod tests {
-    use super::parse_pair;
-
-    #[test]
-    fn fixture_mode_keeps_two_exact_distinct_native_slaves() {
-        for value in [
-            "/dev/ttys001,/dev/ttys002",
-            "arduino-due:/dev/ttys001,/dev/ttys002",
-        ] {
-            assert_eq!(parse_pair(value), Some(["/dev/ttys001", "/dev/ttys002"]));
-        }
-        for value in [
-            "arduino-due:/dev/ttys001,/dev/ttys001",
-            "arduino-due:/dev/ttys001,/dev/ttys002,/dev/ttys003",
-            "arduino-due:/dev/ttys001,arduino-due:/dev/ttys002",
-            "other:/dev/ttys001,/dev/ttys002",
-            "arduino-due:/dev/ttys001/../ttys002,/dev/ttys003",
-        ] {
-            assert_eq!(parse_pair(value), None, "{value}");
-        }
-    }
-}
-
 pub(crate) fn configured_locator(locator: &str) -> bool {
     isolated_runner()
         && std::env::var(ENVIRONMENT_KEY)
@@ -185,4 +161,28 @@ fn invalid_fixture() -> HostError {
         "INVALID_ARGUMENT",
         "The macOS firmware fixture requires two live, distinct PTYs on an isolated runner",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_pair;
+
+    #[test]
+    fn fixture_mode_keeps_two_exact_distinct_native_slaves() {
+        for value in [
+            "/dev/ttys001,/dev/ttys002",
+            "arduino-due:/dev/ttys001,/dev/ttys002",
+        ] {
+            assert_eq!(parse_pair(value), Some(["/dev/ttys001", "/dev/ttys002"]));
+        }
+        for value in [
+            "arduino-due:/dev/ttys001,/dev/ttys001",
+            "arduino-due:/dev/ttys001,/dev/ttys002,/dev/ttys003",
+            "arduino-due:/dev/ttys001,arduino-due:/dev/ttys002",
+            "other:/dev/ttys001,/dev/ttys002",
+            "arduino-due:/dev/ttys001/../ttys002,/dev/ttys003",
+        ] {
+            assert_eq!(parse_pair(value), None, "{value}");
+        }
+    }
 }
