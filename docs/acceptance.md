@@ -2855,6 +2855,10 @@ macOS 26 的前一轮发现签名预留区残留旧页哈希，已按 SuperBlob 
 
 安装并信任该签名包，经实际 Host 和原生 PTY 执行 Uno／Optiboot 配方。独立对端核对两页共 256 字节、读回损坏和第二页确认前取消。比较已写页、保留区、进度及回执，再验证同一会话的新代次可发送。收据保存在 `artifacts/runtime-preflight/macos-avrdude/`，含候选与系统版本、工具链、两轮构建、签名包及 Host 用例日志。最低支持系统、真实 Uno 板卡和正式分发继续验收。
 
+2026-12-11，候选 `7e428edf` 在 Apple Silicon macOS 15.8.3 和 Intel macOS 15.7.9 各通过三项实际工具用例。两处构建的产物逐字节相同。成功和损坏场景各写入 256 字节，取消场景只提交第一页的 128 字节，三个场景均交还原串口并完成后续发送。 [Apple Silicon 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48689239586/artifacts/16476034783) · [Intel 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48689244467/artifacts/16476433685) · [交付 PR #357](https://github.com/YanChao001/serial-workbench/pull/357)
+
+同一候选还通过两架构的签名串口监护回归，涵盖错误映像拒绝、取消回收、设备交还、Host 异常退出后的隔离、预约与数据库恢复。 [Apple Silicon 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48690147424) · [Intel 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48690153998)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

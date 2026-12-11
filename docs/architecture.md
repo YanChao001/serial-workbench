@@ -470,7 +470,7 @@ AVRDUDE 8.2 的按需签名参考包声明 Windows x64、Arduino Uno（ATmega328
 
 签名参考包收录上游官方原始工具，受控执行直接启动该文件。配置由同目标的数据资源证明。按签名配方匹配官方管道进度条与独立读回结果。Windows dryrun 可以用官方程序和内存后端验证参数暂存、进度和校验。真实设备另验写入、读回、取消和交还，公开市场候选附发布许可与对应源码。 [外部工具契约](./contracts/node-extension-v0.md#外部工具与配方) · [AVRDUDE 官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2)
 
-macOS 配方复用同一 Uno 参数，从 AVRDUDE 8.2 的固定上游提交构建本机薄 Mach-O。源码归档、许可证、编译选项及生成配置留存摘要，两处独立构建目录核对产物一致。工具只链接系统动态库，使用 SHA-256 与强化运行时签名，经既有 macOS 监护执行。测试以独立 Optiboot 对端核对写入、读回不符、取消和串口交还，真实板卡及正式签名分发另验。 [固定构建输入](../packages/plugin-sdk/examples/reference-avrdude/build-inputs.json) · [上游构建定义](https://github.com/avrdudes/avrdude/blob/65dd419fdde8a018f718a07351c674121edba2cd/CMakeLists.txt)
+macOS 配方复用同一 Uno 参数，从 AVRDUDE 8.2 的固定上游提交构建本机薄 Mach-O。源码归档、许可证、编译选项及生成配置留存摘要，两处独立构建目录核对产物一致。工具只链接系统动态库，使用 SHA-256 与强化运行时签名，经既有 macOS 监护执行。暂存时保留原程序文件名，因为 AVRDUDE 用它生成版本文字。测试以独立 Optiboot 对端核对写入、读回不符、取消和串口交还，真实板卡及正式签名分发另验。 [固定构建输入](../packages/plugin-sdk/examples/reference-avrdude/build-inputs.json) · [上游构建定义](https://github.com/avrdudes/avrdude/blob/65dd419fdde8a018f718a07351c674121edba2cd/CMakeLists.txt) · [上游版本输出](https://github.com/avrdudes/avrdude/blob/65dd419fdde8a018f718a07351c674121edba2cd/src/main.c#L950-L957)
 
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
