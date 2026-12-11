@@ -470,6 +470,8 @@ AVRDUDE 8.2 的按需签名参考包声明 Windows x64、Arduino Uno（ATmega328
 
 签名参考包收录上游官方原始工具，受控执行直接启动该文件。配置由同目标的数据资源证明。按签名配方匹配官方管道进度条与独立读回结果。Windows dryrun 可以用官方程序和内存后端验证参数暂存、进度和校验。真实设备另验写入、读回、取消和交还，公开市场候选附发布许可与对应源码。 [外部工具契约](./contracts/node-extension-v0.md#外部工具与配方) · [AVRDUDE 官方归档](https://github.com/avrdudes/avrdude/releases/expanded_assets/v8.2)
 
+macOS 配方复用同一 Uno 参数，从 AVRDUDE 8.2 的固定上游提交构建本机薄 Mach-O。源码归档、许可证、编译选项及生成配置留存摘要，两处独立构建目录核对产物一致。工具只链接系统动态库，使用 SHA-256 与强化运行时签名，经既有 macOS 监护执行。测试以独立 Optiboot 对端核对写入、读回不符、取消和串口交还，真实板卡及正式签名分发另验。 [固定构建输入](../packages/plugin-sdk/examples/reference-avrdude/build-inputs.json) · [上游构建定义](https://github.com/avrdudes/avrdude/blob/65dd419fdde8a018f718a07351c674121edba2cd/CMakeLists.txt)
+
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
 BOSSA 按需签名参考包的首个配方覆盖 Arduino Due（ATSAM3X8E）的 Programming Port。USB 桥在 1200 波特触发整片擦除和复位，串口身份保持稳定。配方只匹配有可靠序列号的 `2341:003d` 或 `2a03:003d`，在发现和实际交接时分别核对，继续使用 Host 的设备预约、精确身份、受监督进程和交还流程。Native USB 的端口重新枚举另按启动加载器资源验收。 [Arduino Due 板型配置](https://github.com/arduino/ArduinoCore-sam/blob/master/boards.txt#L1-L48) · [Arduino Due 串口复位](https://store.arduino.cc/products/arduino-due-without-headers)
