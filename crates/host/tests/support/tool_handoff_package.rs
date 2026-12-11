@@ -1,7 +1,7 @@
 use crate::test_support::{id, node_package};
 use ed25519_dalek::SigningKey;
 use serde_json::json;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use serial_workbench_core::NodeSourceApproveParams;
 use serial_workbench_core::{
     Digest, DurationMs, Id, NodePackageId, NodePackageResourceKind, ObjectRef,
@@ -110,7 +110,7 @@ impl SignedHandoffFixture {
         )
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(super) fn install_reference(store: &Store, profile: &Path, tool: &str) -> Self {
         let archive =
             fs::read(std::env::var_os(format!("SWB_SIGNED_{tool}_ARCHIVE")).unwrap()).unwrap();

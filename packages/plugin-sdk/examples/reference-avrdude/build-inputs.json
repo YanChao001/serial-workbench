@@ -1,0 +1,20 @@
+{
+  "commit": "65dd419fdde8a018f718a07351c674121edba2cd",
+  "version": "8.2",
+  "sourceUrl": "https://codeload.github.com/avrdudes/avrdude/tar.gz/65dd419fdde8a018f718a07351c674121edba2cd",
+  "sourceSha256": "eb1739f5d540f3b6cb49af06dee8e3f1b78f0fe102c7c2ae4085149de4c98892",
+  "sourceSize": 6530245,
+  "sourceDate": "2026-07-11T11:11:28Z",
+  "xcodeVersion": "16.4",
+  "licenseSha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+  "macos": {
+    "aarch64-apple-darwin": {
+      "executableSha256": "7af94c104ddc806b20a5465e11782083dceca8bf9400b9d156eeba414d6a1fd3",
+      "configurationSha256": "03d761672e126a09365af7de42af1e6cbf83b3e885940d087ec69bc7446cd728"
+    },
+    "x86_64-apple-darwin": {
+      "executableSha256": "beabc0da95b71450607bd910305247c839ec20eff44659d6efa53b5687a82cdd",
+      "configurationSha256": "03d761672e126a09365af7de42af1e6cbf83b3e885940d087ec69bc7446cd728"
+    }
+  }
+}

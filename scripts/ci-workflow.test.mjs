@@ -1231,7 +1231,7 @@ test("macOS signed serial preflight runs native Rust cases and keeps its evidenc
   assert.match(probe, /grep -Fx "host: \$RUNTIME_TARGET"/);
   assert.match(
     probe,
-    /cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff macos_ -- --ignored --test-threads=1 --nocapture [\\]\n\s+2>&1 \| tee "\$output\/result\.log"/,
+    /cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff macos_signed_recipe_ -- --ignored --test-threads=1 --nocapture [\\]\n\s+2>&1 \| tee "\$output\/result\.log"/,
   );
   assert.ok(
     probe.includes(
@@ -1256,6 +1256,26 @@ test("macOS signed serial preflight runs native Rust cases and keeps its evidenc
   assert.ok(upload);
   assert.match(upload, /if: always\(\)/);
   assert.match(upload, /name: runtime-preflight-\$\{\{ matrix\.target \}\}/);
+});
+
+test("macOS AVRDUDE preflight binds reproducible signed inputs to real Host results", () => {
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  assert.match(ci, /^ {10}- macos-avrdude$/m);
+  assert.match(
+    runtime,
+    /if: inputs\.suite == 'macos-avrdude'\n\s+shell: bash\n\s+run: bash scripts\/ci-macos-avrdude\.sh/,
+  );
+  assert.ok(runtime.includes("artifacts/runtime-preflight/macos-avrdude/**"));
+  const script = read("scripts/ci-macos-avrdude.sh");
+  assert.match(script, /for name in first second; do/);
+  assert.match(
+    script,
+    /cmp "\$fixture_dir\/first\/\$name" "\$fixture_dir\/second\/\$name"/,
+  );
+  assert.match(script, /--example sign_reference_avrdude --/);
+  assert.match(script, /--test tool_handoff official_macos_avrdude_/);
+  assert.ok(script.includes("3 passed; 0 failed; 0 ignored;"));
+  assert.match(script, /for scenario in write corrupt cancel; do/);
 });
 
 test("SQLite startup preflight runs only the required Rust setup and retains both recovery logs", () => {
@@ -1405,6 +1425,8 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["x86_64-apple-darwin", "macos-tool-owner", "macos-15-intel"],
     ["aarch64-apple-darwin", "macos-signed-serial", "macos-15"],
     ["x86_64-apple-darwin", "macos-signed-serial", "macos-15-intel"],
+    ["aarch64-apple-darwin", "macos-avrdude", "macos-15"],
+    ["x86_64-apple-darwin", "macos-avrdude", "macos-15-intel"],
     ["x86_64-pc-windows-msvc", "windows-nsis-stage", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-switch", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-desktop-update", "windows-2022"],
@@ -1442,6 +1464,9 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["x86_64-unknown-linux-gnu", "false", "macos-tool-owner", /requires macOS/],
     ["x86_64-pc-windows-msvc", "false", "macos-tool-owner", /requires macOS/],
     ["all", "false", "macos-signed-serial", /needs one target/],
+    ["all", "false", "macos-avrdude", /needs one target/],
+    ["x86_64-unknown-linux-gnu", "false", "macos-avrdude", /requires macOS/],
+    ["x86_64-pc-windows-msvc", "false", "macos-avrdude", /requires macOS/],
     [
       "x86_64-unknown-linux-gnu",
       "false",

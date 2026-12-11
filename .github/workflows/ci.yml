@@ -84,6 +84,7 @@ on:
           - macos-signature
           - macos-tool-owner
           - macos-signed-serial
+          - macos-avrdude
           - windows-nsis-stage
           - windows-nsis-switch
           - windows-nsis-desktop-update

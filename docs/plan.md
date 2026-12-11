@@ -38,7 +38,9 @@ Host 的 SQLite 启动恢复已在四目标通过。用实际进程中断验证�
 
 macOS 签名串口配方在 Apple Silicon 和 Intel 原生 Host 已通过写入、内核映像拒绝、取消回收、设备交还和异常重启后的预约隔离。 [macOS 签名串口配方验收](./acceptance.md#macos-签名串口配方auto-18xfer-07) · [交付 PR #356](https://github.com/YanChao001/serial-workbench/pull/356)
 
-下一项按 AVRDUDE 8.2 固定源码准备 macOS 签名工具，复用 Arduino Uno 的串口配方与 Optiboot 对端验证写入、读回和交还。最低支持系统、真板烧录及正式分发继续验收。 [AVRDUDE 8.2](https://github.com/avrdudes/avrdude/releases/tag/v8.2)
+AVRDUDE 8.2 已通过 macOS 两架构的固定源码构建和签名包验收。两次独立构建完全一致，实际 Host 与 Optiboot 对端完成两页写入、读回损坏、取消和串口交还。同一候选通过既有监护回归。 [macOS AVRDUDE 验收](./acceptance.md#macos-avrdude-签名参考包auto-18xfer-07) · [交付 PR #357](https://github.com/YanChao001/serial-workbench/pull/357)
+
+下一项推进 macOS BOSSA 同源构建与 Arduino Due 配方，复用既有 SAM-BA 对端验证写入、末页和读回。最低支持系统、真板烧录及正式分发继续验收。 [既有 BOSSA 输入](../packages/plugin-sdk/examples/reference-bossac/build-inputs.json)
 
 ### 当前的软件接续
 

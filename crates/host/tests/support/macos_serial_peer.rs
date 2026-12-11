@@ -287,6 +287,199 @@ async fn submit(control: &HostClient, session: &Target, params: &ToolHandoffPara
     accepted(invoke(control, "session.toolHandoff", session, json!(params)).await)
 }
 
+async fn bind_current_recipe(
+    control: &HostClient,
+    session: &Target,
+    params: &mut ToolHandoffParams,
+) {
+    let recipes = control
+        .request(RpcRequest::Query(query(
+            control,
+            "session.toolRecipes",
+            session,
+            json!({}),
+        )))
+        .await
+        .unwrap();
+    let RpcReply::Success { result, .. } = recipes else {
+        panic!("signed macOS recipe query failed: {recipes:?}")
+    };
+    let RpcResult::Query(QueryResult::SerialToolRecipes(recipes)) = *result else {
+        panic!("unexpected recipe query response: {result:?}")
+    };
+    let [recipe] = recipes.recipes.as_slice() else {
+        panic!("expected one approved recipe: {recipes:?}")
+    };
+    assert_eq!(recipe.archive_sha256, params.archive_sha256);
+    assert_eq!(
+        Some(&recipe.recipe_id),
+        params.recipe.as_ref().map(|value| &value.recipe_id)
+    );
+    params.expected_install_revision = recipes.install_revision;
+}
+
+#[tokio::test]
+#[ignore = "requires the fixed signed macOS AVRDUDE archive and isolated native PTYs"]
+async fn official_macos_avrdude_writes_and_verifies_optiboot_pages() {
+    run_avrdude(super::optiboot_peer::Scenario::ExactReadback).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the fixed signed macOS AVRDUDE archive and isolated native PTYs"]
+async fn official_macos_avrdude_rejects_corrupt_readback_and_returns_port() {
+    run_avrdude(super::optiboot_peer::Scenario::CorruptReadback).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the fixed signed macOS AVRDUDE archive and isolated native PTYs"]
+async fn official_macos_avrdude_cancels_mid_write_and_returns_port() {
+    run_avrdude(super::optiboot_peer::Scenario::CancelAtSecondPage).await;
+}
+
+async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
+    use super::optiboot_peer::{self, Scenario};
+    use sha2::{Digest as _, Sha256};
+
+    require_isolated_runner();
+    let profile = Profile::isolated("macos-signed-avrdude-");
+    let mut primary = Terminal::allocate();
+    let unrelated = Terminal::allocate();
+    let seed = HostServer::prepare(profile.path()).await.unwrap();
+    let fixture = SignedHandoffFixture::install_reference(&seed.store(), profile.path(), "AVRDUDE");
+    drop(seed);
+    let pair = format!("{},{}", primary.path, unrelated.path);
+    let (host, control) = start_native_host(
+        &profile,
+        "macos-avrdude-control",
+        Some((FIXTURE_ENV, &pair)),
+    )
+    .await;
+    let host_target = host_target(&control);
+    let data = data_client(&profile).await;
+    let device = fixture_device(&control, &host_target, &primary, PRIMARY).await;
+    let session = opened_session(
+        open_device(&control, &data, &host_target, &device).await,
+        &device,
+    );
+    send_after_open(&control, &data, &host_target, &session, &mut primary).await;
+
+    let image: Vec<u8> = (0..=255).collect();
+    let firmware = profile.path().join("two pages.bin");
+    fs::write(&firmware, &image).unwrap();
+    let source = register_firmware(&control, &host_target, &firmware).await;
+    let mut params = fixture.params(15_000, Some(source));
+    let recipe = params.recipe.as_mut().unwrap();
+    recipe.offset = 0;
+    recipe.confirmed_erase_start = 0;
+    recipe.confirmed_erase_end = image.len() as u32;
+    bind_current_recipe(&control, &session, &mut params).await;
+    let operation = submit(&control, &session, &params).await;
+    let peer = tokio::time::timeout(
+        Duration::from_secs(12),
+        optiboot_peer::program(&mut primary.master, scenario),
+    );
+    let (finished, proof) = if scenario == Scenario::CancelAtSecondPage {
+        let proof = match peer.await {
+            Ok(proof) => proof,
+            Err(error) => {
+                let observed = inspect_operation(&control, &operation).await;
+                panic!("AVRDUDE did not reach its second page: {error}; {observed:?}");
+            }
+        };
+        let cancellation = accepted(
+            invoke(
+                &control,
+                "operation.cancel",
+                &operation_target(&operation),
+                json!({"reason":"user"}),
+            )
+            .await,
+        );
+        assert_eq!(
+            settle(&control, cancellation).await.state,
+            OperationState::Succeeded
+        );
+        (settle(&control, operation).await, proof)
+    } else {
+        let (finished, proof) = tokio::join!(settle(&control, operation), peer);
+        let proof = proof.unwrap_or_else(|error| {
+            panic!("AVRDUDE did not finish its Optiboot exchange: {error}; {finished:?}");
+        });
+        (finished, proof)
+    };
+    let (state, error, marker) = match scenario {
+        Scenario::ExactReadback => (OperationState::Succeeded, None, "write"),
+        Scenario::CorruptReadback => (OperationState::Failed, Some("TOOL_FAILED"), "corrupt"),
+        Scenario::CancelAtSecondPage => (OperationState::Cancelled, Some("CANCELLED"), "cancel"),
+    };
+    assert_eq!(finished.state, state, "{finished:?}");
+    assert_eq!(
+        finished.error.as_ref().map(|error| error.code.as_str()),
+        error
+    );
+    let verified = state == OperationState::Succeeded;
+    let Some(ActionResult::ToolHandoff(receipt)) = finished.result else {
+        panic!("missing AVRDUDE receipt: {finished:?}");
+    };
+    assert!(!receipt.ownership_unconfirmed);
+    match state {
+        OperationState::Succeeded => assert_eq!(receipt.exit_code, Some(0)),
+        OperationState::Cancelled => assert_eq!(receipt.exit_code, None),
+        _ => assert!(receipt.exit_code.is_some_and(|code| code != 0)),
+    }
+    let recipe = receipt.recipe.unwrap();
+    assert!(recipe.process_started);
+    assert_eq!(recipe.tool_version, "8.2");
+    assert_eq!(
+        recipe.recipe_id.as_str(),
+        "swb.reference.avrdude.uno-optiboot"
+    );
+    assert_eq!(
+        recipe.firmware_sha256.as_str(),
+        format!("{:x}", Sha256::digest(&image))
+    );
+    assert_eq!(recipe.byte_length, image.len() as u32);
+    assert_eq!((recipe.erase_start, recipe.erase_end), (0, 256));
+    assert_eq!(recipe.write_verified, verified);
+    assert_eq!(recipe.reopen_error_code, None);
+    let written = if let Some((address, pending)) = proof.pending_write {
+        assert_eq!(scenario, Scenario::CancelAtSecondPage);
+        assert_eq!(proof.written_pages, [0]);
+        assert!(proof.read_pages.is_empty());
+        assert_eq!(address, 128);
+        assert_eq!(pending, image[128..]);
+        address
+    } else {
+        assert_ne!(scenario, Scenario::CancelAtSecondPage);
+        assert_eq!(proof.written_pages, [0, 128]);
+        if verified {
+            assert_eq!(proof.read_pages, [0, 128]);
+        } else {
+            assert_eq!(proof.read_pages.first(), Some(&0));
+        }
+        image.len()
+    };
+    assert_eq!(&proof.flash[..written], &image[..written]);
+    assert!(proof.flash[written..].iter().all(|byte| *byte == 0xff));
+    let reopened = receipt
+        .reopened
+        .expect("AVRDUDE did not return the native PTY");
+    assert_eq!(Some(&reopened.session_id), session.session_id.as_ref());
+    assert_eq!(
+        reopened.session_epoch,
+        session.session_epoch.unwrap().checked_next().unwrap()
+    );
+    let returned = Target {
+        session_epoch: Some(reopened.session_epoch),
+        ..session
+    };
+    send_after_open(&control, &data, &host_target, &returned, &mut primary).await;
+    eprintln!(
+        "macos_avrdude={marker} written_bytes={written} write_verified={verified} port_returned=true"
+    );
+    stop_native_host(host).await;
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scenario {
     Write,
@@ -367,30 +560,7 @@ async fn run(scenario: Scenario) {
     fs::write(&firmware, IMAGE).unwrap();
     let source = register_firmware(&control, &host_target, &firmware).await;
     let mut params = fixture.params(45_000, Some(source));
-    let recipes = control
-        .request(RpcRequest::Query(query(
-            &control,
-            "session.toolRecipes",
-            &session,
-            json!({}),
-        )))
-        .await
-        .unwrap();
-    let RpcReply::Success { result, .. } = recipes else {
-        panic!("signed macOS recipe query failed: {recipes:?}")
-    };
-    let RpcResult::Query(QueryResult::SerialToolRecipes(recipes)) = *result else {
-        panic!("unexpected recipe query response: {result:?}")
-    };
-    let [recipe] = recipes.recipes.as_slice() else {
-        panic!("expected one approved recipe: {recipes:?}")
-    };
-    assert_eq!(recipe.archive_sha256, params.archive_sha256);
-    assert_eq!(
-        Some(&recipe.recipe_id),
-        params.recipe.as_ref().map(|value| &value.recipe_id)
-    );
-    params.expected_install_revision = recipes.install_revision;
+    bind_current_recipe(&control, &session, &mut params).await;
     let operation = submit(&control, &session, &params).await;
 
     if scenario == Scenario::Reject {
