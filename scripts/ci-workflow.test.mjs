@@ -447,6 +447,10 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.ok(linuxFirmwareSuites);
   assert.match(
+    read("e2e/macos-file-picker.swift"),
+    /case "firmware":\s+selection = \(\["Open"\], "STARTER_E2E_DATA_ROOT"\)/,
+  );
+  assert.match(
     native,
     /if: runner\.os == 'macOS' && inputs\.firmware_only\n\s+env:\n\s+SWB_E2E_FIXTURE_TARGET: \$\{\{ inputs\.target \}\}\n\s+run: bash scripts\/ci-macos-firmware\.sh/,
   );

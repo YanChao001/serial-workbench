@@ -468,6 +468,8 @@ struct MacFilePicker {
             selection = (["Open", "Cancel"], "STARTER_E2E_MARKETPLACE_DIR")
         case "file-transfer":
             selection = (["Open", "Save", "Cancel"], "STARTER_E2E_FILE_TRANSFER_DIR")
+        case "firmware":
+            selection = (["Open"], "STARTER_E2E_DATA_ROOT")
         case "chart-automated":
             selection = (["Open", "Folder", "Save", "Cancel"], "STARTER_E2E_CHART_DIR")
         default:

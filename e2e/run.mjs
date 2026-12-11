@@ -59,7 +59,6 @@ let lanCaller;
 let lanCallerEnv;
 let hostRun = 0;
 let firmwarePeer;
-let firmwarePeerDirectory;
 const cancellation = new AbortController();
 const interrupt = () => cancellation.abort(new Error("桌面测试已中断"));
 async function hostCommand(
@@ -366,7 +365,6 @@ try {
         "mdf4",
       );
       if (macPickers) {
-        firmwarePeerDirectory = prepared.directory;
         inputs.archive = prepareSignedReferenceEvidence(
           mdf4Fixture,
           pickerDirectory,
@@ -397,23 +395,31 @@ try {
         receipt,
       );
       if (macPickers) {
-        firmwarePeer = spawnOwned(prepared.peer.path, [prepared.directory], {
-          cwd: root,
-          env: suiteEnv,
-          pipeStdin: true,
-          logPath: join(artifacts, "macos-firmware-peer.log"),
-        });
-        owned.push(firmwarePeer);
+        const processHandle = spawnOwned(
+          prepared.peer.path,
+          [prepared.directory],
+          {
+            cwd: root,
+            env: suiteEnv,
+            pipeStdin: true,
+            logPath: join(artifacts, "macos-firmware-peer.log"),
+          },
+        );
+        firmwarePeer = {
+          process: processHandle,
+          directory: prepared.directory,
+        };
+        owned.push(processHandle);
         const deadline = performance.now() + 10000;
         let ready;
         while (
           !(ready = readFirmwarePeerReady(
             prepared.directory,
-            firmwarePeer.child.pid,
+            processHandle.child.pid,
           ))
         ) {
           cancellation.signal.throwIfAborted();
-          if (firmwarePeer.state.done || performance.now() >= deadline)
+          if (processHandle.state.done || performance.now() >= deadline)
             throw new Error("The owned macOS PTY holder did not initialize");
           await delay(25, undefined, { signal: cancellation.signal });
         }
@@ -838,11 +844,14 @@ try {
       console.error(`Owned ${name} shutdown failed: ${error.message}`);
     }
   }
-  if (firmwarePeer && !firmwarePeer.state.done) {
+  if (firmwarePeer && !firmwarePeer.process.state.done) {
     try {
-      firmwarePeer.child.stdin.end();
-      await waitOwned(firmwarePeer, AbortSignal.timeout(5000));
-      readFirmwarePeerStopped(firmwarePeerDirectory, firmwarePeer.child.pid);
+      firmwarePeer.process.child.stdin.end();
+      await waitOwned(firmwarePeer.process, AbortSignal.timeout(5000));
+      readFirmwarePeerStopped(
+        firmwarePeer.directory,
+        firmwarePeer.process.child.pid,
+      );
     } catch (error) {
       preserveData = true;
       process.exitCode = 1;
