@@ -8,6 +8,7 @@ import { Key } from "webdriverio";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import {
   readFirmwarePeerEvent,
+  readFirmwareOperationRequest,
   requestFirmwarePeer,
 } from "../firmware-peer.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
@@ -712,7 +713,27 @@ describeUnixSerial(
             (items) => items.length === 1 && items[0].settledAt,
             "The serial UI flash has no unique settled Host operation",
           );
-          const operation = await settlement(operations[0].operationId);
+          const operationId = operations[0].operationId;
+          const requestId = readFirmwareOperationRequest(
+            workspace,
+            process.env.SWB_PROFILE,
+            operationId,
+            session,
+          );
+          const operation = await observe(
+            () =>
+              nativeValue("host_firmware_operation", {
+                generation,
+                target: session,
+                requestId,
+                cancel: false,
+              }),
+            (item) =>
+              item &&
+              !["queued", "running", "cancel_requested"].includes(item.state),
+            "The original firmware request has no controlled terminal receipt",
+          );
+          assert.equal(operation.operationId, operationId);
           const expectedState =
             mode === "cancel"
               ? "cancelled"

@@ -8,11 +8,13 @@ import {
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { removeProjectPath } from "../scripts/fs-utils.mjs";
 import {
   readFirmwarePeerReady,
   readFirmwarePeerStopped,
   readFirmwarePeerEvent,
+  readFirmwareOperationRequest,
   requestFirmwarePeer,
 } from "./firmware-peer.mjs";
 
@@ -31,6 +33,56 @@ function fixture(t) {
     },
   };
 }
+
+test("private request observation preserves the database and rejects another profile or session epoch", (t) => {
+  const { directory } = fixture(t);
+  const workspace = join(directory, "workspace");
+  const profile = join(workspace, "host-profile");
+  mkdirSync(join(profile, "host-v0"), { recursive: true });
+  const path = join(profile, "host-v0/state.sqlite3");
+  const target = {
+    hostId: "host",
+    kind: "session",
+    id: "session",
+    sessionId: "session",
+    sessionEpoch: "1",
+  };
+  const database = new DatabaseSync(path);
+  try {
+    database.exec(
+      "CREATE TABLE operations(operation_id TEXT PRIMARY KEY, operation_json TEXT NOT NULL)",
+    );
+    database.prepare("INSERT INTO operations VALUES (?, ?)").run(
+      "flash",
+      JSON.stringify({
+        requestId: "original-flash-request",
+        actionId: "session.toolHandoff",
+        target,
+        result: { private: "not an observation result" },
+      }),
+    );
+  } finally {
+    database.close();
+  }
+  const before = readFileSync(path);
+  assert.equal(
+    readFirmwareOperationRequest(workspace, profile, "flash", target),
+    "original-flash-request",
+  );
+  assert.deepEqual(readFileSync(path), before);
+  assert.throws(
+    () =>
+      readFirmwareOperationRequest(workspace, profile, "flash", {
+        ...target,
+        sessionEpoch: "2",
+      }),
+    /another firmware operation/,
+  );
+  assert.throws(
+    () => readFirmwareOperationRequest(workspace, directory, "flash", target),
+    /owned fixture profile/,
+  );
+});
 
 test("PTY readiness and shutdown evidence must belong to the owned process and two distinct slaves", (t) => {
   const { directory, publish } = fixture(t);

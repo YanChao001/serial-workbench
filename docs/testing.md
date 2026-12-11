@@ -150,7 +150,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 | `replay-transmit`、`replay-readonly` | 四目标发送式或只读回放。`linux-replay-readonly` 只复验 Linux。 [发送式](./acceptance.md#发送式回放保护log-14) · [只读](./acceptance.md#只读回放控制) |
 | `windows-firmware`                   | Windows 双签名包烧录生命周期、USB DFU 和 OpenOCD 原生工作台。 [烧录专项](./acceptance.md#工作台烧录配方发现与确认auto-18xfer-07)                     |
 | `linux-firmware`                     | Ubuntu x64 的原生工作台、真实 GTK 文件选择和双签名包烧录。 [Linux 烧录专项](./acceptance.md#linux-原生工作台烧录auto-18xfer-07)                      |
-| `macos-firmware`                     | macOS ?????????????????? AVRDUDE?BOSSA ????????????????? [Mac ????](./acceptance.md#macos-???????auto-18xfer-07)                                     |
+| `macos-firmware`                     | macOS 两架构的原生文件选择、AVRDUDE、BOSSA 烧录及串口交还。 [Mac 烧录专项](./acceptance.md#macos-原生工作台烧录auto-18xfer-07)                       |
 | `linux-openocd`                      | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，烧录后从独立 ST-Link 对端核对 Flash。                                                                |
 | `linux-usb-dfu`                      | Ubuntu x64 原生工作台使用 GTK 选择签名包和固件，通过独立 USB DFU 对端核对跨两个扇区的写入和读回。                                                    |
 | `macos-input`                        | 两种 macOS 架构的系统投递探针，覆盖 Carbon 按下与释放。                                                                                              |
