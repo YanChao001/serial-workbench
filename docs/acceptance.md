@@ -2656,6 +2656,14 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 同一任务的候选 `c83ba5bb` 通过 Linux Host 官方工具三种终态及驱动回收，Windows x64 复验原生双签名包、USB DFU 和 OpenOCD。 [Linux Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48254514316/artifacts/16260271774) · [Windows 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/48254520766/artifacts/16260372264) · [交付 PR #345](https://github.com/YanChao001/serial-workbench/pull/345)
 
+### macOS 原生工作台烧录（AUTO-18／XFER-07）
+
+手动 CI 选择 `native_preflight=true`、`native_preflight_target=macos-firmware` 和 `desktop_e2e=false`，在两种 macOS 架构的独立桌面运行。复用固定源码及工具链构建的签名 AVRDUDE、BOSSA 包，用真实系统选择器安装并启用两个独立来源，再选择固件、审阅范围和启动。两种工具各覆盖成功、读回损坏与第二页确认前取消，逐项核对实际 Host 终态、原件摘要、擦除范围、独立对端的 Flash 内容及交还后的收发。 [工作流](../.github/workflows/native-e2e.yml) · [专项脚本](../scripts/ci-macos-firmware.sh)
+
+PTY 及 Host 均由测试 runner 持有控制管道。Host 和桌面复用同一份 PTY 分配、Optiboot／SAM-BA 协议及 Flash 证明。对端按固定用例身份接纳私有请求；工作台确认串口已交还后，先握手清理工具尾部数据，再发送本例载荷。关闭控制管道后核对对端正常退出收据。`native-firmware-lifecycle.json` 保存六次操作、原生选择器与会话代次，`macos-serial-peer/` 保存独立写入、恢复字节及关闭收据，`native-firmware-summary.json` 绑定候选、源码、实际二进制和完整出口。 [共用证明](../crates/host/tests/support/firmware_peer.rs) · [原生对端](../crates/host/examples/macos_firmware_peer.rs)
+
+首个桌面候选 `4f399742` 正在两架构复验，尚未登记实际界面或烧录通过。最低支持系统、真实板卡的 USB 复位及正式分发另验。
+
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
 使用包含复位等待的上游提交 `3532de82efd28fadbabc2b258d84dddf14298107`，源码 ZIP 的 SHA-256 为 `e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104`。从仓库根使用 MinGW-Builds `x86_64-win32-seh-rev1` 15.2.0 构建。脚本校验上游归档，构建命令行版本，核对程序 SHA-256 和离线版本。使用临时测试种子签名，保留归档摘要和来源批准 JSON。 [上游固定源码 ZIP](https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107) · [参考包清单](../packages/plugin-sdk/examples/reference-bossac/manifest.json)
