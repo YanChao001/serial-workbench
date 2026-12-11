@@ -271,14 +271,12 @@ for (const language of ["en", "zh"] as const) {
     await expect(dialog).not.toContainText(privateMessage);
     await expect(dialog).not.toContainText("ACCESS_DENIED");
     await expect(
-      page
-        .locator("[data-sonner-toast]")
-        .filter({
-          hasText:
-            language === "en"
-              ? en["nativeError.accessDenied"]
-              : zhCN["nativeError.accessDenied"],
-        }),
+      page.locator("[data-sonner-toast]").filter({
+        hasText:
+          language === "en"
+            ? en["nativeError.accessDenied"]
+            : zhCN["nativeError.accessDenied"],
+      }),
     ).toHaveCount(0);
     await expect(dialog.locator("summary, a")).toHaveCount(0);
     await expect(
