@@ -58,10 +58,10 @@ private func walk(
 }
 
 private func waitFor<T>(_ description: String, seconds: TimeInterval = 7,
-                        _ observe: () -> T?) throws -> T {
+                        _ observe: () throws -> T?) throws -> T {
     let deadline = ProcessInfo.processInfo.systemUptime + seconds
     repeat {
-        if let value = observe() { return value }
+        if let value = try observe() { return value }
         Thread.sleep(forTimeInterval: 0.08)
     } while ProcessInfo.processInfo.systemUptime < deadline
     throw PickerError("Timed out waiting for " + description)
@@ -184,21 +184,24 @@ private final class Picker {
             throw PickerError("The Go to Folder field has no owned native panel")
         }
         // AppKit 可能先接纳路径补全；仅在同一字段、同一路径仍持有焦点时再次确认。
-        for confirmation in 1...2 {
-            try send(kVK_Return)
-            navigationConfirmations += 1
-            do {
-                _ = try waitFor("Go to Folder to close", seconds: confirmation == 1 ? 1.5 : 7) {
-                    guard self.isForeground else { return nil as Bool? }
-                    let closed = !self.topLevel().contains { CFEqual($0, navigation) }
-                    return closed && focusedElement(self.app).map { !CFEqual($0, field) } == true ? true : nil
-                }
-                return
-            } catch {
-                guard confirmation == 1, isForeground,
-                      focusedElement(app).map({ CFEqual($0, field) }) == true,
-                      attribute(field, "AXValue") as? String == folderPath else { throw error }
+        let started = ProcessInfo.processInfo.systemUptime
+        var confirmedCompletion = false
+        try send(kVK_Return)
+        navigationConfirmations += 1
+        _ = try waitFor("Go to Folder to close") {
+            guard self.isForeground else { return nil as Bool? }
+            let closed = !self.topLevel().contains { CFEqual($0, navigation) }
+            let focused = focusedElement(self.app)
+            if closed && focused.map({ !CFEqual($0, field) }) == true { return true }
+            if !closed && !confirmedCompletion,
+               ProcessInfo.processInfo.systemUptime - started >= 1.5,
+               focused.map({ CFEqual($0, field) }) == true,
+               attribute(field, "AXValue") as? String == folderPath {
+                try self.send(kVK_Return)
+                self.navigationConfirmations += 1
+                confirmedCompletion = true
             }
+            return nil
         }
     }
 
