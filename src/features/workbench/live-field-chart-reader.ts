@@ -134,6 +134,14 @@ export async function readLiveChart(
     publishPreview(reply.value, selectedView);
   }
 
+  async function publishFinalView() {
+    let selectedView = view();
+    while (needsPreview(selectedView)) {
+      await paint(selectedView);
+      selectedView = view();
+    }
+  }
+
   function verifyEvent(event: RawEvent, sequence: bigint) {
     if (
       streamSourceKey(event) !== input.sourceKey ||
@@ -197,13 +205,17 @@ export async function readLiveChart(
         const current = view();
         if (
           needsPreview(current) &&
-          (stopped || performance.now() - lastPaint >= frameInterval)
+          !stopped &&
+          performance.now() - lastPaint >= frameInterval
         ) {
           await paint(current);
         }
       }
     }
-    if (stopped) return;
+    if (stopped) {
+      await publishFinalView();
+      return;
+    }
 
     const credit = createRawCredit(
       connection.attachment.limits,
@@ -284,12 +296,12 @@ export async function readLiveChart(
 
     for (;;) {
       signal.throwIfAborted();
-      const selectedView = view();
-      const dirty = needsPreview(selectedView);
       if (stopped) {
-        if (dirty) await paint(selectedView);
+        await publishFinalView();
         return;
       }
+      const selectedView = view();
+      const dirty = needsPreview(selectedView);
 
       const remaining = frameInterval - (performance.now() - lastPaint);
       const batch = queue.shift();
