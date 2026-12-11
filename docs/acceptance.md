@@ -3334,6 +3334,14 @@ Windows x64 无头 Chromium 使用 `ab09b898` 的构建，与最多合并四个�
 
 相同源码经标准 `pnpm build:web` 构建后关闭阶段和键盘诊断，两轮折线更新间隔 P95 均为 39.9 ms，每秒观察到约 42.3 和 42.4 个带新路径的动画时隙。两轮原始字节、末帧来源和封存结果一致。另通过 112 项定向 Vitest 和 3 项无头 Chromium 回归，覆盖实时和回放的百万点、来源撤权及结构化字段表。常规复验收据汇总为 `.cache/viz-preview-final-621b1857/summary.json`，SHA-256 为 `1629899a159b04a7be2163106d0ca5a8f0f6544e0a9b2dc7bf763b4287acf80d`。
 
+#### 预览节拍与合成画面
+
+2026-12-12 在 Windows x64、Chromium 156.0.8078.4、候选 `398c5da3` 上分别做两组四轮交叉对照。固定预览截止点的两轮 P95 为 45.7 和 39.7 ms，基线为 39.3 和 39.1 ms。临近截止点时随 Raw 页提前准备预览，将两轮独立预览请求从 150 和 146 次降至 59 和 42 次。折线 P95 从 42.1–42.2 ms 变为 42.2–47.0 ms，因此两项试验均已撤回。所有轮次核对同一批 506 个 RX 事件、8,262,144 字节、末帧来源和封存录制。摘要分别在 `.cache/viz-preview-pacing-398c5da3/summary.json` 与 `.cache/viz-prepared-preview-398c5da3/summary.json`，SHA-256 分别为 `29a026c725cb919752cf942e5c235e962585a59b45ad56124dfff8caf7277078` 与 `ea359951cf3f537ad29d679b0b1dea310f8e5437bf0825c09f4dace7504e225e`。
+
+设置 `SWB_LIVE_CHART_COMPOSITOR=1` 只采集图表 SVG 更新标记及 Chromium 合成事件。在采样时段用原始 64 位 ID 精确匹配 renderer 提交、Viz 聚合和显示交换确认，浏览器收据另记匹配线程上的反馈事件数。这些显示交换属于整个浏览器表面。Windows 实时终端的单轮 8.03 秒、四通道各 1,032,768 点测量记录了 352 次折线路径变化，401 个 renderer 表面提交全部匹配到交换确认，对应约 49.9 次/秒。交换确认间隔 P95 为 35.3 ms。原始 `compositor-trace.json.gz` 位于 `.cache/viz-compositor-position-398c5da3/compositor/`，SHA-256 为 `1ae768206a97b53320ca8aebd7463d698a82013b4209b86c2e1c03329ad365d7`。实际显示器呈现另取硬件反馈证据。 [Chromium 合成与反馈](https://chromium.googlesource.com/chromium/src/+/HEAD/components/viz/service/display/display.cc)
+
+`SWB_LIVE_CHART_SURFACE=1` 从采样稳态抓取 Chromium 合成表面的 PNG，取 `position` 折线绘图区中段，避开游标和外框。绘图区移位、裁切或抓帧溢出时拒绝结果。停止抓帧后在独立空白页解码，收据只保留时刻、裁切和像素摘要。实时终端记录了 5.15 秒内的 259 帧，其中 233 帧与上一帧的折线像素不同，变化间隔 P95 为 50.0 ms。冻结终端记录了 6.05 秒内的 291 帧，其中 281 帧有变化，P95 为 33.3 ms。两轮均核对四通道百万点、录制和末帧源字节。抓帧时钟用于观测合成图像，实际屏幕仍按独立硬件证据验收。稳态收据汇总在 `.cache/viz-stable-position-398c5da3/summary.json`，SHA-256 为 `706db11d993cd998a4d7e6654c3ec021fb957c316e6dc6ab0d8fdc51ccd1b208`。 [Chromium 抓帧时间](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/content/browser/devtools/protocol/page_handler.cc)
+
 Windows x64 使用相同四通道百万点固定节拍，按基线、关闭 Nagle、复用未变折线图元、复用图元、关闭 Nagle、基线的顺序做六轮。两轮基线的路径间隔 P95 为 48.9 和 63.0 ms，两个候选分别为 48.4–51.3 和 48.6–48.9 ms。两轮基线的动画最长间隔为 50.0 和 416.6 ms，两个候选也分别出现 150.0 和 150.1 ms 的长间隔。两项实验均撤回，保留候选补丁供复查。
 
 四轮浏览器诊断各匹配 489 个 Raw 批次。终端实时显示的三轮中，CDP 相邻消息间隔 P95 为 36.4–39.2 ms，页面观察间隔 P95 为 36.5–39.3 ms，页面事件时刻到观察函数 P95 均约 0.9 ms。冻结终端的一轮中，CDP 间隔 P95 为 29.7 ms，Worker 页往返 P95 由实时基线的 15.6 ms 降到 9.0 ms，预览返回到路径提交 P95 由 28.2 ms 降到 17.5 ms，折线路径更新 P95 为 39.0 ms。冻结仅作对照，正常验收保持终端实时显示。

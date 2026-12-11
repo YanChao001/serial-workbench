@@ -6,7 +6,11 @@ import { createInterface } from "node:readline";
 import { gunzipSync } from "node:zlib";
 import { chromium, expect } from "@playwright/test";
 import { processMemory } from "./paired-browser-process-memory.mjs";
-import { startRenderingTrace } from "./paired-browser-rendering-trace.mjs";
+import {
+  startRenderingTrace,
+  summarizeChartCompositorTrace,
+} from "./paired-browser-rendering-trace.mjs";
+import { startChartScreencast } from "./paired-browser-chart-screencast.mjs";
 
 const [output] = process.argv.slice(2);
 assert.ok(output, "Benchmark evidence directory is required");
@@ -582,17 +586,30 @@ try {
     await diagnostics.send("Profiler.start");
   }
   const traceRendering = process.env.SWB_LIVE_CHART_RENDER_TRACE === "1";
-  const finishRenderingTrace = traceRendering
-    ? await startRenderingTrace(cdp, [
-        "devtools.timeline",
-        "blink.user_timing",
-        "blink",
-      ])
-    : undefined;
-  const observeChartTiming = ({ traceRendering, includePhases, includeRaw }) =>
+  const traceCompositor = process.env.SWB_LIVE_CHART_COMPOSITOR === "1";
+  const measureSurface = process.env.SWB_LIVE_CHART_SURFACE === "1";
+  const traceCategories = [
+    "blink.user_timing",
+    ...(traceRendering ? ["devtools.timeline", "blink"] : []),
+    ...(traceCompositor
+      ? [
+          "benchmark",
+          "viz",
+          "cc",
+          "graphics.pipeline",
+          "disabled-by-default-display.framedisplayed",
+        ]
+      : []),
+  ];
+  const finishRenderingTrace =
+    traceRendering || traceCompositor
+      ? await startRenderingTrace(cdp, traceCategories)
+      : undefined;
+  const surfaceField = fields.at(-1);
+  const observeChartTiming = ({ trace, markPlot, includePhases, includeRaw }) =>
     chart.evaluate(
-      (element, { traceRendering, includePhases, includeRaw }) => {
-        if (traceRendering) performance.mark("swb-live-chart-sampling-start");
+      (element, { trace, markPlot, includePhases, includeRaw }) => {
+        if (trace) performance.mark("swb-live-chart-sampling-start");
         const started = performance.now();
         const callbacks = [];
         const countUpdates = [];
@@ -616,6 +633,7 @@ try {
           return sampled ? Number(sampled.replaceAll(",", "")) : undefined;
         }
         let lastFrameTotal = sampledTotal() ?? 0;
+        let lastMarkedTotal = lastFrameTotal;
         let pendingPathUpdate;
         const terminal = longFrames
           ? element.ownerDocument.querySelector(
@@ -656,6 +674,10 @@ try {
           if (!plotChanged) return;
           const total = sampledTotal();
           if (total === undefined) return;
+          if (markPlot && total > lastMarkedTotal) {
+            performance.mark(`swb-live-chart-plot-${total}`);
+            lastMarkedTotal = total;
+          }
           pathCommits?.push({ time, total });
           if (total > lastFrameTotal) {
             pendingPathUpdate = { pathCommitMs: time, total };
@@ -716,7 +738,7 @@ try {
             for (let frames = 0; pendingPathUpdate && frames < 2; frames++) {
               await new Promise(requestAnimationFrame);
             }
-            if (traceRendering) performance.mark("swb-live-chart-sampling-end");
+            if (trace) performance.mark("swb-live-chart-sampling-end");
             cancelAnimationFrame(handle);
             counts.disconnect();
             paths.disconnect();
@@ -737,10 +759,11 @@ try {
           },
         });
       },
-      { traceRendering, includePhases, includeRaw },
+      { trace, markPlot, includePhases, includeRaw },
     );
   await observeChartTiming({
-    traceRendering,
+    trace: Boolean(finishRenderingTrace),
+    markPlot: traceCompositor,
     includePhases: measurePhases,
     includeRaw: measureNetwork,
   });
@@ -759,6 +782,40 @@ try {
     });
   }
   reply("sampling");
+  async function captureSurface() {
+    const sampled = () =>
+      status.evaluate((element) =>
+        Number(
+          element.textContent
+            .match(/ \/ ([\d,]+) sampled$/)?.[1]
+            ?.replaceAll(",", "") ?? 0,
+        ),
+      );
+    // 只从稳态取证，避开图表区域初次展开和百万位数变化时的布局。
+    await expect
+      .poll(sampled, { timeout: 38_000 })
+      .toBeGreaterThanOrEqual(fixture.points / 8);
+    const plot = chart.getByRole("img", {
+      name: "Live trace for " + surfaceField,
+    });
+    await plot.scrollIntoViewIfNeeded();
+    const startTotal = await sampled();
+    const stop = await startChartScreencast(page, plot, viewport);
+    let summarize;
+    try {
+      await expect
+        .poll(sampled, { timeout: 38_000 })
+        .toBeGreaterThanOrEqual(fixture.points * 0.9);
+    } finally {
+      summarize = await stop();
+    }
+    const endTotal = await sampled();
+    assert.ok(
+      endTotal > startTotal,
+      "Expected new chart samples during screencast",
+    );
+    return { summarize, startTotal, endTotal };
+  }
   const keyboardRoundTrips = [];
   async function probeKeyboard() {
     for (let index = 0; index < 8; index++) {
@@ -770,9 +827,10 @@ try {
       keyboardRoundTrips.push(performance.now() - started);
     }
   }
-  await Promise.all([
+  const [, , surfaceCapture] = await Promise.all([
     expectCount(fixture.points),
     measureInput ? probeKeyboard() : undefined,
+    measureSurface ? captureSurface() : undefined,
   ]);
   const keyboard = measureInput
     ? {
@@ -846,14 +904,18 @@ try {
   await diagnostics?.detach();
   if (finishRenderingTrace) {
     const compressedTrace = await finishRenderingTrace();
-    await writeFile(join(output, "render-trace.json.gz"), compressedTrace, {
-      flag: "wx",
-    });
-    timing.renderingTrace = summarizeRenderingTrace(compressedTrace);
+    const name = traceRendering
+      ? "render-trace.json.gz"
+      : "compositor-trace.json.gz";
+    await writeFile(join(output, name), compressedTrace, { flag: "wx" });
+    if (traceRendering)
+      timing.renderingTrace = summarizeRenderingTrace(compressedTrace);
+    if (traceCompositor)
+      timing.compositor = summarizeChartCompositorTrace(compressedTrace);
   }
   await chart.getByRole("button", { name: "Pause chart follow" }).click();
   const { text: initialText, ...initialSource } = initialOrigin;
-  await observeChartTiming({ traceRendering: false, includePhases: false });
+  await observeChartTiming({ trace: false, includePhases: false });
   reply("paused", { origin: initialSource });
 
   stage = "append more samples with the visible window held";
@@ -958,6 +1020,14 @@ try {
   if (sampleError) throw sampleError;
   assert.ok(rss.length > 1);
   const browserVersion = browser.version();
+  const surface = surfaceCapture
+    ? {
+        field: surfaceField,
+        startTotal: surfaceCapture.startTotal,
+        endTotal: surfaceCapture.endTotal,
+        ...(await surfaceCapture.summarize(browser)),
+      }
+    : undefined;
   if (netLogPath) {
     stage = "match temporary Chromium NetLog frame timings";
     await browser.close();
@@ -996,6 +1066,7 @@ try {
         finalSource,
         revealedSource,
         timing,
+        surface,
         keyboard,
         pausedTailTiming,
         rss,
