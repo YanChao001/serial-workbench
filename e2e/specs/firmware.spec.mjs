@@ -324,7 +324,7 @@ async function runFlash({
   if (errorCode) await byText("code", errorCode, panel).waitForDisplayed();
   await byText("p", "Serial port returned", panel).waitForDisplayed();
   await recipeSelect().waitForDisplayed();
-  await observe(
+  const selectedTool = await observe(
     () => recipeSelect().getText(),
     (text) => text === recipeLabel(fixture),
     "The returned firmware form lost its selected flash tool",
@@ -356,7 +356,7 @@ async function runFlash({
     resumed,
     ...(errorCode && { errorCode }),
     portReturned: true,
-    selectedTool: await recipeSelect().getText(),
+    selectedTool,
     bytes: observedBytes,
     range,
     archiveSha256: fixture.archiveSha256,
