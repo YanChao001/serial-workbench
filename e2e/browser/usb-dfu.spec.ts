@@ -325,6 +325,13 @@ for (const narrow of [false, true]) {
         await expect(
           panel.getByText("USB released. Device remains in DFU mode."),
         ).toBeVisible();
+      await expect(
+        panel.getByRole("combobox", { name: label("烧录工具", "Flash tool") }),
+      ).toContainText(
+        `${(narrow ? other : profile).displayName} ${profile.toolVersion}`,
+      );
+      await expect(target).toBeDisabled();
+      await expect(choose).toHaveCount(0);
       await page.screenshot({ path: info.outputPath("dfu-receipt.png") });
     },
   );

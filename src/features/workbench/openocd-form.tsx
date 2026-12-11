@@ -20,6 +20,7 @@ import {
   useFirmwareFile,
 } from "./firmware-fields";
 import type { FirmwareTask } from "./use-firmware-task";
+import type { FirmwareProfileSelection } from "./firmware-selection";
 
 import { FirmwareProbePicker } from "./firmware-probe-picker";
 import { FirmwareReview } from "./firmware-review";
@@ -80,15 +81,17 @@ export function OpenOcdForm({
   generation,
   hostId,
   task,
+  initialSelection,
 }: {
   t: Translate;
   generation: string;
   hostId: string;
   task: FirmwareTask;
+  initialSelection?: FirmwareProfileSelection;
 }) {
   return (
     <FirmwareProfiles
-      {...{ t, generation, hostId }}
+      {...{ t, generation, hostId, initialSelection }}
       load={hostOpenOcdProfiles}
       unavailable={t("workbench.firmware.openOcdUnavailable")}
       empty={t("workbench.firmware.openOcdEmpty")}

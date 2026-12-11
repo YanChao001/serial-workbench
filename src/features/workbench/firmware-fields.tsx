@@ -29,15 +29,16 @@ import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { chooseFileResource, type SelectedFileResource } from "@/lib/tauri";
 import { WorkbenchFileField } from "./workbench-file-field";
+import type { FirmwareProfileSelection } from "./firmware-selection";
 
 type FirmwareProfile = {
-  probe: { packageId: string; probeId: string };
+  probe: FirmwareProfileSelection;
   displayName: string;
   toolVersion: string;
 };
 
-function profileKey(profile: FirmwareProfile) {
-  return JSON.stringify([profile.probe.packageId, profile.probe.probeId]);
+function profileKey(probe: FirmwareProfileSelection) {
+  return JSON.stringify([probe.packageId, probe.probeId]);
 }
 
 export function FirmwareProfiles<Profile extends FirmwareProfile>({
@@ -48,6 +49,7 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
   unavailable,
   empty,
   children,
+  initialSelection,
 }: {
   t: Translate;
   generation: string;
@@ -59,13 +61,16 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
   unavailable: string;
   empty: string;
   children: (profile: Profile, host: Target) => ReactNode;
+  initialSelection?: FirmwareProfileSelection;
 }) {
   const id = useId();
   const [revision, setRevision] = useState(0);
   const [profiles, setProfiles] = useState<
     { value: Profile[] } | { error: string }
   >();
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(
+    initialSelection ? profileKey(initialSelection) : "",
+  );
   const host: Target = { hostId, kind: "host", id: hostId };
 
   useEffect(() => {
@@ -116,7 +121,8 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
   }
 
   const list = profiles.value;
-  const current = list.find((item) => profileKey(item) === selected) ?? list[0];
+  const current =
+    list.find((item) => profileKey(item.probe) === selected) ?? list[0];
   if (!current)
     return (
       <div className="grid gap-2">
@@ -135,13 +141,16 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
       <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_8.5rem]">
         <div className="grid min-w-0 gap-1">
           <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
-          <Select value={profileKey(current)} onValueChange={setSelected}>
+          <Select value={profileKey(current.probe)} onValueChange={setSelected}>
             <SelectTrigger id={id} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {list.map((item) => (
-                <SelectItem key={profileKey(item)} value={profileKey(item)}>
+                <SelectItem
+                  key={profileKey(item.probe)}
+                  value={profileKey(item.probe)}
+                >
                   {item.displayName} {item.toolVersion}
                 </SelectItem>
               ))}

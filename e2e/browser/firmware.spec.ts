@@ -221,7 +221,7 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
           };
         },
         {
-          recipes: wholeFlash ? [bossacSelection] : recipes,
+          recipes: [...recipes, bossacSelection],
           initialJson: JSON.stringify(operation("firmware-receipt")),
           chinese,
           binaryRequired,
@@ -287,11 +287,13 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
         generation: "1",
         target: { hostId, kind: "session", sessionEpoch: "1" },
       });
-      if (chinese) {
-        await panel.getByRole("combobox", { name: "烧录工具" }).click();
-        await page
-          .getByRole("option", { name: "Serial Flash Fixture 1.0.0" })
-          .click();
+      const flashTool = panel.getByRole("combobox", {
+        name: label("烧录工具", "Flash tool"),
+      });
+      const selectedLabel = `${selected.displayName} ${selected.toolVersion}`;
+      if (chinese || wholeFlash) {
+        await flashTool.click();
+        await page.getByRole("option", { name: selectedLabel }).click();
       }
       const choose = panel.getByRole("button", {
         name: label("选择固件", "Choose firmware"),
@@ -416,6 +418,11 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
       await expect(
         panel.getByText(label("串口已交还", "Serial port returned")),
       ).toBeVisible();
+      await expect(flashTool).toContainText(selectedLabel);
+      if (!wholeFlash)
+        await expect(offset).toHaveValue(chinese ? "0x100" : "0x10000");
+      await expect(filename).toHaveValue("");
+      await expect(review).toBeDisabled();
       await page.screenshot({ path: info.outputPath("firmware-receipt.png") });
     },
   );

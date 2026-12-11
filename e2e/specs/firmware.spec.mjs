@@ -323,6 +323,12 @@ async function runFlash({
   await flashStatus(status).waitForDisplayed({ timeout: 30000 });
   if (errorCode) await byText("code", errorCode, panel).waitForDisplayed();
   await byText("p", "Serial port returned", panel).waitForDisplayed();
+  await recipeSelect().waitForDisplayed();
+  await observe(
+    () => recipeSelect().getText(),
+    (text) => text === recipeLabel(fixture),
+    "The returned firmware form lost its selected flash tool",
+  );
   await peer?.resume?.();
   const observedBytes = peer
     ? (await peer.event("written")).hex
@@ -350,6 +356,7 @@ async function runFlash({
     resumed,
     ...(errorCode && { errorCode }),
     portReturned: true,
+    selectedTool: await recipeSelect().getText(),
     bytes: observedBytes,
     range,
     archiveSha256: fixture.archiveSha256,

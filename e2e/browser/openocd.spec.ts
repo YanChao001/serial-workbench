@@ -18,12 +18,21 @@ const probe = {
   toolId: "openocd",
   probeId: "swb.reference.openocd.stlink-v2-1",
 };
+const otherProbe = { ...probe, probeId: probe.probeId + ".second" };
 const profiles: OpenOcdProfileList = {
   profiles: [
     {
       probe,
       profile: { family: "stm32f40x", flashSizeKib: 1024, enableFlash: true },
       displayName: "OpenOCD · ST-LINK/V2.1",
+      toolVersion: "0.12.0",
+      source: "openocd-fixture",
+      licenses: ["GPL-2.0-or-later"],
+    },
+    {
+      probe: otherProbe,
+      profile: { family: "stm32f40x", flashSizeKib: 1024, enableFlash: true },
+      displayName: "Second OpenOCD fixture",
       toolVersion: "0.12.0",
       source: "openocd-fixture",
       licenses: ["GPL-2.0-or-later"],
@@ -141,7 +150,7 @@ for (const narrow of [false, true]) {
               case "host_open_ocd_adapters":
                 check(
                   JSON.stringify(args.params) ===
-                    JSON.stringify(profiles.profiles[0]!.probe),
+                    JSON.stringify(profiles.profiles[narrow ? 1 : 0]!.probe),
                 );
                 data.scans += 1;
                 return {
@@ -249,6 +258,16 @@ for (const narrow of [false, true]) {
       await dialog.getByRole("tab", { name: tab }).click();
       const panel = dialog.getByRole("tabpanel", { name: tab });
       await panel.getByRole("radio", { name: "OpenOCD" }).click();
+      const flashTool = panel.getByRole("combobox", {
+        name: label("烧录工具", "Flash tool"),
+      });
+      const selectedProfile = profiles.profiles[narrow ? 1 : 0]!;
+      const selectedLabel = `${selectedProfile.displayName} ${selectedProfile.toolVersion}`;
+      if (narrow) {
+        await flashTool.click();
+        await page.getByRole("option", { name: selectedLabel }).click();
+      }
+
       const scan = panel.getByRole("button", {
         name: label("扫描探针", "Scan probes"),
       });
@@ -354,7 +373,7 @@ for (const narrow of [false, true]) {
       expect(requests[0]?.params).toEqual({
         sourceRef: file.reference,
         selection: {
-          target: { probe, adapter },
+          target: { probe: narrow ? otherProbe : probe, adapter },
           deviceIdCode: chip.deviceIdCode,
           siliconUid: chip.siliconUid,
           address: 0x08000000,
@@ -383,6 +402,9 @@ for (const narrow of [false, true]) {
       await expect(
         panel.getByText("a".repeat(64), { exact: true }),
       ).toHaveCount(0);
+      await expect(flashTool).toContainText(selectedLabel);
+      await expect(target).toBeDisabled();
+      await expect(choose).toHaveCount(0);
       await page.screenshot({ path: info.outputPath("openocd-receipt.png") });
     },
   );
