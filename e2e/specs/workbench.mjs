@@ -526,8 +526,20 @@ export function workbenchChecks() {
         (binding) => binding.deviceId === "virtual:echo",
       ),
     );
+    // Host 回读可能先于编辑器的保存确认。确认完成后，将 Esc 发给工作区弹窗。
+    await byText(
+      "*[@role='status']",
+      "Workspace saved",
+      "//*[@role='dialog']",
+    ).waitForExist();
+    const editor = await $("[role=dialog].workbench-dialog");
+    await browser.execute(
+      (element) => element.focus({ preventScroll: true }),
+      editor,
+    );
+    assert.equal(await editor.isFocused(), true);
     await browser.keys(Key.Escape);
-    await $("[role=dialog]").waitForExist({ reverse: true });
+    await editor.waitForExist({ reverse: true });
     await reloadDocument(browser);
     const original = await $(
       "//*[@role='tab'][normalize-space()='Original view']",
