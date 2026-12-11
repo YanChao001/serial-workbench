@@ -271,6 +271,35 @@ impl Host {
         .await
     }
 
+    /// macOS 固件验收通过独立 PTY 使用原生串口和重启隔离。
+    #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
+    pub async fn with_macos_pty_firmware_fixture(
+        store: Store,
+        auth: AuthService,
+        snapshot: StartupConfigSnapshot,
+        paths: &std::ffi::OsStr,
+    ) -> HostResult<Self> {
+        let provider_store = store.clone();
+        let paths = paths.to_owned();
+        let provider = blocking(move || {
+            crate::device::serial::SerialProvider::macos_pty_fixture(
+                provider_store.identity()?.host_id,
+                &paths,
+            )?
+            .with_restart_guards(provider_store)
+        })
+        .await?;
+        Self::initialize(
+            store,
+            auth,
+            Arc::new(crate::clock::SystemClock::new()?),
+            DeviceSource::Provider(Arc::new(provider)),
+            Some(snapshot),
+            None,
+        )
+        .await
+    }
+
     pub async fn with_runtime(
         store: Store,
         auth: AuthService,
@@ -635,7 +664,7 @@ impl Host {
                 return Err(invalid());
             }
             if action == BuiltinAction::ToolHandoff {
-                VerifiedExternalTool::require_process_owner()?;
+                VerifiedExternalTool::require_serial_process_owner()?;
             }
             if (action.is_virtual_pair_api()
                 || matches!(

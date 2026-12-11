@@ -35,6 +35,10 @@ use windows_sys::Win32::{
 mod linux;
 #[cfg(target_os = "linux")]
 use linux::ToolFiles;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos::ToolFiles;
 
 pub(super) const MAX_LINE: usize = 1024;
 #[cfg(windows)]
@@ -111,10 +115,14 @@ impl PreparedSerialTool {
         {
             require_esptool_binary(&mut source)?;
         }
-        let directory = tempfile::Builder::new()
-            .prefix("serial-tool-")
-            .tempdir_in(profile)
-            .map_err(staging)?;
+        let mut directory = tempfile::Builder::new();
+        directory.prefix("serial-tool-");
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            directory.permissions(std::fs::Permissions::from_mode(0o700));
+        }
+        let directory = directory.tempdir_in(profile).map_err(staging)?;
         let (files, firmware_sha256) =
             ToolFiles::stage(tool, &recipe, &mut source, length, directory.path(), check)?;
         let probe = recipe
@@ -305,7 +313,8 @@ impl ToolFiles {
             length,
             recipe_padding(recipe, length),
             &check,
-        )?;
+        )?
+        .source;
         drop(output);
         let mut locked = vec![pinned, lock(&firmware)?];
         if let Some(id) = &recipe.configuration_resource {
@@ -436,7 +445,7 @@ fn parse_percent(digits: &[u8]) -> Option<u64> {
     (percent <= 100).then(|| percent.min(99))
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(super) fn stage_verified_file(
     source: &Path,
     size: u64,
@@ -444,12 +453,18 @@ pub(super) fn stage_verified_file(
     destination: &Path,
     check: impl Fn() -> HostResult<()>,
 ) -> HostResult<File> {
-    let mut input = File::open(source).map_err(staging)?.take(size + 1);
-    let mut output = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(destination)
-        .map_err(staging)?;
+    #[cfg(target_os = "macos")]
+    use std::os::unix::fs::OpenOptionsExt;
+    #[cfg(windows)]
+    let input = File::open(source).map_err(staging)?;
+    #[cfg(target_os = "macos")]
+    let input = macos::open_regular(source)?;
+    let mut input = input.take(size + 1);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(target_os = "macos")]
+    options.mode(0o600);
+    let mut output = options.open(destination).map_err(staging)?;
     let mut buffer = vec![0; 64 * 1024];
     loop {
         check()?;
@@ -461,9 +476,36 @@ pub(super) fn stage_verified_file(
     }
     drop(output);
 
+    #[cfg(windows)]
     let mut pinned = lock(destination)?;
+    #[cfg(target_os = "macos")]
+    let mut pinned = macos::open_regular(destination)?;
+    check_staged_file(&mut pinned, size, digest, check)?;
+    Ok(pinned)
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn check_staged_file(
+    file: &mut File,
+    size: u64,
+    digest: &Digest,
+    check: impl Fn() -> HostResult<()>,
+) -> HostResult<()> {
+    if &staged_file_digest(file, size, check)? != digest {
+        return Err(staged_integrity_error());
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn staged_file_digest(
+    file: &mut File,
+    size: u64,
+    check: impl Fn() -> HostResult<()>,
+) -> HostResult<Digest> {
     let mut hash = Sha256::new();
-    let mut image = (&mut pinned).take(size + 1);
+    let mut image = file.take(size + 1);
+    let mut buffer = vec![0; 64 * 1024];
     let mut total = 0;
     loop {
         check()?;
@@ -474,15 +516,21 @@ pub(super) fn stage_verified_file(
         total += count as u64;
         hash.update(&buffer[..count]);
     }
-    if total != size || &hex_digest(hash.finalize())? != digest {
-        return Err(HostError::new(
-            "INTEGRITY_FAILED",
-            "The staged tool input does not match its signed file",
-        ));
+    if total != size {
+        return Err(staged_integrity_error());
     }
-    Ok(pinned)
+    hex_digest(hash.finalize())
 }
 
+#[cfg(any(windows, target_os = "macos"))]
+fn staged_integrity_error() -> HostError {
+    HostError::new(
+        "INTEGRITY_FAILED",
+        "The staged tool input does not match its verified file",
+    )
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 pub(super) fn readback_digest(
     path: &Path,
     length: u32,
@@ -542,7 +590,7 @@ pub(super) fn stage_firmware(
     check: impl Fn() -> HostResult<()>,
 ) -> HostResult<Digest> {
     let mut output = File::create(firmware).map_err(staging)?;
-    write_firmware(source, &mut output, length, 0, check)
+    Ok(write_firmware(source, &mut output, length, 0, check)?.source)
 }
 
 fn recipe_padding(recipe: &NodeSerialToolRecipe, length: u32) -> usize {
@@ -556,13 +604,19 @@ fn recipe_padding(recipe: &NodeSerialToolRecipe, length: u32) -> usize {
     }
 }
 
+pub(super) struct FirmwareDigests {
+    pub(super) source: Digest,
+    #[cfg(target_os = "macos")]
+    staged: Digest,
+}
+
 pub(super) fn write_firmware(
     source: &mut FixedFile,
     output: &mut File,
     length: u32,
     padding: usize,
     check: impl Fn() -> HostResult<()>,
-) -> HostResult<Digest> {
+) -> HostResult<FirmwareDigests> {
     let mut hash = Sha256::new();
     let mut offset = 0;
     while offset < u64::from(length) {
@@ -573,14 +627,25 @@ pub(super) fn write_firmware(
         hash.update(&chunk);
         offset += size as u64;
     }
+    #[cfg(target_os = "macos")]
+    let mut padded_hash = (padding != 0).then(|| hash.clone());
     if padding != 0 {
         check()?;
         // BOSSA's SAM-BA applet copies a complete page from SRAM.
-        output
-            .write_all(&[0xff; ARDUINO_DUE_PAGE_BYTES][..padding])
-            .map_err(staging)?;
+        let bytes = &[0xff; ARDUINO_DUE_PAGE_BYTES][..padding];
+        output.write_all(bytes).map_err(staging)?;
+        #[cfg(target_os = "macos")]
+        if let Some(padded_hash) = &mut padded_hash {
+            padded_hash.update(bytes);
+        }
     }
-    hex_digest(hash.finalize())
+    let source = hex_digest(hash.finalize())?;
+    Ok(FirmwareDigests {
+        #[cfg(target_os = "macos")]
+        staged: padded_hash
+            .map_or_else(|| Ok(source.clone()), |hash| hex_digest(hash.finalize()))?,
+        source,
+    })
 }
 
 #[cfg(windows)]

@@ -63,7 +63,7 @@ impl Drop for PortResource {
         let Some(fd) = self.fd.take() else {
             return;
         };
-        // 双端 PTY 的从端由资源 owner 保持存活，关闭某次会话时需去掉独占标志。
+        // PTY 可能由独立资源保持存活，关闭某次会话时需去掉独占标志。
         let unlock = if self.clear_exclusive
             && unsafe { libc::ioctl(fd.as_raw_fd(), libc::TIOCNXCL as _) } < 0
         {
@@ -98,12 +98,17 @@ pub(super) fn open(
 ) -> BackendResult<Box<dyn super::NativePort>> {
     let path = CString::new(device.system_name.as_bytes())
         .map_err(|_| super::unsupported("Invalid discovered serial locator"))?;
-    let fd = unsafe {
-        libc::open(
-            path.as_ptr(),
-            libc::O_RDWR | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC,
-        )
+    let flags = libc::O_RDWR | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC;
+    #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
+    let fixture_pty = super::macos_test_provider::is_fixture_descriptor(device);
+    #[cfg(not(all(target_os = "macos", debug_assertions, feature = "firmware-e2e")))]
+    let fixture_pty = false;
+    let flags = if fixture_pty {
+        flags | libc::O_NOFOLLOW
+    } else {
+        flags
     };
+    let fd = unsafe { libc::open(path.as_ptr(), flags) };
     if fd < 0 {
         return Err(last_error());
     }
@@ -118,8 +123,12 @@ pub(super) fn open(
             "Discovered locator is not a character device",
         ));
     }
-    let managed_pty = super::pty_pair::is_managed(device);
-    let capabilities = if managed_pty {
+    #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
+    if fixture_pty {
+        super::macos_test_provider::confirm_open(device, &stat)?;
+    }
+    let clear_exclusive = fixture_pty || super::pty_pair::is_managed(device);
+    let capabilities = if clear_exclusive {
         super::pty_capabilities()
     } else {
         super::serial_capabilities()
@@ -131,7 +140,7 @@ pub(super) fn open(
         return Err(last_error());
     }
     let mut port = UnixPort {
-        port: Some(Arc::new(PortResource::new(owned, claim, managed_pty))),
+        port: Some(Arc::new(PortResource::new(owned, claim, clear_exclusive))),
         configuration: config.clone(),
         capabilities,
     };

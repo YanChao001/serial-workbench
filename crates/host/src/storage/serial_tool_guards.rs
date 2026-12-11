@@ -121,7 +121,7 @@ fn load_guard(connection: &Connection, id: &Id) -> HostResult<Option<SerialToolG
 }
 
 impl Store {
-    #[cfg(any(target_os = "linux", test))]
+    #[cfg(any(target_os = "linux", target_os = "macos", test))]
     pub(crate) fn recover_serial_tool_guards(
         &self,
         boot_id: Option<Uuid>,
@@ -146,7 +146,7 @@ impl Store {
 }
 
 impl Database {
-    #[cfg(any(target_os = "linux", test))]
+    #[cfg(any(target_os = "linux", target_os = "macos", test))]
     fn recover_serial_tool_guards(
         &mut self,
         boot_id: Option<Uuid>,
@@ -393,9 +393,14 @@ mod tests {
     fn guarded_database_without_its_table_is_rejected_before_a_write() {
         let profile = tempfile::tempdir().unwrap();
         drop(Store::open(profile.path()).unwrap());
-        state_connection(profile.path())
-            .execute_batch("DROP TABLE serial_tool_guards; PRAGMA user_version=2;")
+        let connection = state_connection(profile.path());
+        connection
+            .execute("DROP TABLE serial_tool_guards", [])
             .unwrap();
+        connection
+            .pragma_update(None, "user_version", GUARDED_SCHEMA_VERSION)
+            .unwrap();
+        drop(connection);
         let database = profile.path().join("host-v0/state.sqlite3");
         let original = fs::read(&database).unwrap();
         let error = match Store::open(profile.path()) {
@@ -403,6 +408,30 @@ mod tests {
             Err(error) => error,
         };
         assert_eq!(error.code, "STORAGE_UNAVAILABLE");
+        assert_eq!(fs::read(database).unwrap(), original);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_reservation_is_newer_than_v2_and_rejects_guarded_v2_before_writing() {
+        let profile = tempfile::tempdir().unwrap();
+        let store = Store::open(profile.path()).unwrap();
+        store
+            .save_serial_tool_guard(&id("reservation"), Uuid::new_v4(), &addresses())
+            .unwrap();
+        drop(store);
+        assert_eq!(version(profile.path()), 3);
+
+        state_connection(profile.path())
+            .pragma_update(None, "user_version", 2)
+            .unwrap();
+        let database = profile.path().join("host-v0/state.sqlite3");
+        let original = fs::read(&database).unwrap();
+        let error = match Store::open(profile.path()) {
+            Ok(_) => panic!("macOS accepted the Linux reservation format"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code, "FUTURE_FORMAT");
         assert_eq!(fs::read(database).unwrap(), original);
     }
 }

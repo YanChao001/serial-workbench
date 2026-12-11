@@ -11,6 +11,10 @@ use crate::auth::{AuthenticatedActor, ContextSigner, HostIdentity, RequestContex
 use crate::ipc::host_mismatch;
 
 pub(super) const SCHEMA_VERSION: i64 = 1;
+// Version 2 was already readable by macOS Hosts that do not restore these guards.
+#[cfg(target_os = "macos")]
+pub(super) const GUARDED_SCHEMA_VERSION: i64 = 3;
+#[cfg(not(target_os = "macos"))]
 pub(super) const GUARDED_SCHEMA_VERSION: i64 = 2;
 
 pub(super) enum ProfileAccess {

@@ -12,6 +12,13 @@ fn main() -> ExitCode {
     {
         return serial_workbench_host::linux_tool_owner::supervise(args);
     }
+    #[cfg(target_os = "macos")]
+    if args
+        .next_if(|arg| arg == "--internal-macos-tool-owner")
+        .is_some()
+    {
+        return serial_workbench_host::macos_tool_owner::supervise(args);
+    }
     serve(&mut args)
 }
 
@@ -100,7 +107,7 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
         return serial_workbench_ipc::write_bootstrap_capability(token.as_str().as_bytes());
     }
     let mut host = HostServer::prepare(profile).await?;
-    let handler = host_handler(&host, startup.snapshot()).await?;
+    let handler = host_handler(&host, startup.snapshot(), owned_run).await?;
     #[cfg(all(debug_assertions, feature = "marketplace-e2e"))]
     initialize_marketplace_e2e_ca(&handler)?;
     let entry = match &transfer {
@@ -134,6 +141,7 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
 async fn host_handler(
     host: &HostServer,
     snapshot: serial_workbench_core::StartupConfigSnapshot,
+    _owned_run: bool,
 ) -> HostResult<Host> {
     #[cfg(all(windows, debug_assertions, feature = "firmware-e2e"))]
     if std::env::var_os("SWB_FIRMWARE_E2E").is_some() {
@@ -155,6 +163,19 @@ async fn host_handler(
         }
         return Host::with_tty0tty_firmware_fixture(host.store(), host.auth(), snapshot, &fixture)
             .await;
+    }
+    #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
+    if let Some(fixture) = std::env::var_os("SWB_FIRMWARE_E2E_MACOS_PTY") {
+        if !_owned_run {
+            return Err(invalid_args());
+        }
+        return Host::with_macos_pty_firmware_fixture(
+            host.store(),
+            host.auth(),
+            snapshot,
+            &fixture,
+        )
+        .await;
     }
     Host::with_startup_config(host.store(), host.auth(), snapshot).await
 }

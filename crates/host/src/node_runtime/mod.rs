@@ -7,6 +7,8 @@ mod locator;
 #[cfg(target_os = "macos")]
 mod macos_image;
 #[cfg(target_os = "macos")]
+pub(crate) use macos_image::configure_suspended_tool;
+#[cfg(target_os = "macos")]
 mod macos_supervisor;
 mod probe;
 pub(crate) use child::RuntimeChild;

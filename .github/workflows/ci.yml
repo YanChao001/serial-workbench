@@ -83,6 +83,7 @@ on:
           - credential-sequence
           - macos-signature
           - macos-tool-owner
+          - macos-signed-serial
           - windows-nsis-stage
           - windows-nsis-switch
           - windows-nsis-desktop-update

@@ -1,17 +1,15 @@
 //! 单独运行的 Linux 工具监护，接收已验证映像及 Host 私有管道。
+use crate::tool_process::unix_owner::{
+    EXITED, NOT_STARTED, POLL_MS, STARTED, control_closed, is_pipe, report,
+};
 use std::{
     ffi::OsString,
-    fs,
-    io::{self, Write},
+    fs, io,
     os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd},
     process::{Command, ExitCode, Stdio},
 };
 
 const CHILDREN: &str = "/proc/thread-self/children";
-const POLL_MS: libc::c_int = 20;
-const STARTED: u8 = 1;
-const EXITED: u8 = 2;
-const NOT_STARTED: u8 = 3;
 const ARGUMENT: &str = "--internal-linux-tool-owner";
 pub(crate) const NAMED_ESPTOOL_IMAGE: &str = "esptool";
 
@@ -150,15 +148,6 @@ fn invalid_launch() -> io::Error {
     )
 }
 
-fn is_pipe(fd: RawFd) -> io::Result<bool> {
-    let mut status = std::mem::MaybeUninit::<libc::stat>::uninit();
-    if unsafe { libc::fstat(fd, status.as_mut_ptr()) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let status = unsafe { status.assume_init() };
-    Ok(status.st_mode & libc::S_IFMT == libc::S_IFIFO)
-}
-
 fn setup_child_wait() -> io::Result<()> {
     // exec 保留 SIG_IGN。恢复默认动作，确保已退出子进程保有可等待的 PID。
     let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
@@ -169,32 +158,6 @@ fn setup_child_wait() -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     Ok(())
-}
-
-fn control_closed(fd: RawFd, timeout: libc::c_int) -> io::Result<bool> {
-    let mut control = libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    match unsafe { libc::poll(&mut control, 1, timeout) } {
-        result if result >= 0 => Ok(result != 0),
-        _ => {
-            let error = io::Error::last_os_error();
-            if error.kind() == io::ErrorKind::Interrupted {
-                Ok(false)
-            } else {
-                Err(error)
-            }
-        }
-    }
-}
-
-fn report(mut receipt: impl Write, kind: u8, status: i32) -> io::Result<()> {
-    let mut message = [kind; 5];
-    message[1..].copy_from_slice(&status.to_le_bytes());
-    receipt.write_all(&message)?;
-    receipt.flush()
 }
 
 /// 只有 ECHILD 能确认整个监护范围已经退出。

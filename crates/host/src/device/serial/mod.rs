@@ -1,8 +1,12 @@
 //! 原生串口提供器；平台调用与设备目录身份分离。
+#[cfg(target_os = "macos")]
+mod boot_session;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
+pub(crate) mod macos_test_provider;
 #[cfg(unix)]
 mod pty_pair;
 #[cfg(all(windows, any(test, all(debug_assertions, feature = "firmware-e2e"))))]
@@ -47,6 +51,8 @@ pub struct SerialProvider {
     simulated_open: Option<tool_handoff_sim_provider::SimulatedOpen>,
     #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
     tty0tty_fixture: Option<Tty0ttyIdentity>,
+    #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
+    macos_pty_fixture: Option<macos_test_provider::Fixture>,
 }
 
 #[derive(Clone)]
@@ -74,15 +80,20 @@ impl SerialProvider {
             simulated_open: None,
             #[cfg(all(target_os = "linux", debug_assertions, feature = "firmware-e2e"))]
             tty0tty_fixture: None,
+            #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
+            macos_pty_fixture: None,
         }
     }
 
     pub(crate) fn with_restart_guards(self, store: Store) -> HostResult<Self> {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
+            #[cfg(target_os = "linux")]
             let boot_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
                 .ok()
                 .and_then(|value| uuid::Uuid::parse_str(value.trim()).ok());
+            #[cfg(target_os = "macos")]
+            let boot_id = boot_session::current_uuid();
             let claims = store
                 .recover_serial_tool_guards(boot_id)?
                 .into_iter()
@@ -99,7 +110,7 @@ impl SerialProvider {
                 ..self
             })
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         {
             let _ = store;
             Ok(self)
@@ -117,6 +128,14 @@ impl SerialProvider {
             ..Self::new(host_id)
         }
     }
+    #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
+    pub(crate) fn macos_pty_fixture(host_id: Id, paths: &std::ffi::OsStr) -> HostResult<Self> {
+        Ok(Self {
+            macos_pty_fixture: Some(macos_test_provider::Fixture::parse(paths)?),
+            ..Self::new(host_id)
+        })
+    }
+
     pub fn enumerate(&self) -> HostResult<Vec<DeviceDescriptor>> {
         #[cfg(windows)]
         {
@@ -124,8 +143,16 @@ impl SerialProvider {
         }
         #[cfg(target_os = "linux")]
         let found = linux::enumerate(&self.host_id);
-        #[cfg(target_os = "macos")]
+        #[cfg(all(
+            target_os = "macos",
+            not(all(debug_assertions, feature = "firmware-e2e"))
+        ))]
         let found = macos::enumerate(&self.host_id);
+        #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
+        let found = match &self.macos_pty_fixture {
+            Some(fixture) => Ok(fixture.enumerate(&self.host_id)),
+            None => macos::enumerate(&self.host_id),
+        };
         #[cfg(unix)]
         {
             let mut devices = found?;
@@ -576,7 +603,7 @@ fn device_busy() -> HostError {
 enum SerialOwner {
     Native(Id),
     Tool(Id),
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
     RecoveredTool(Id),
 }
 type SerialClaims = Arc<Mutex<HashMap<SerialOwner, Vec<SerialAddress>>>>;

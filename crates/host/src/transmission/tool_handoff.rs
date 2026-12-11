@@ -83,10 +83,11 @@ struct PreparedTool {
 }
 
 enum ToolPlan {
+    #[cfg(not(target_os = "macos"))]
     Legacy,
     #[cfg(windows)]
     Esptool(Box<super::esptool::PreparedFlash>),
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     Recipe(Box<super::serial_tool_recipe::PreparedSerialTool>),
 }
 
@@ -134,8 +135,9 @@ impl ToolPlan {
         if tool.is_usb_probe_tool() {
             return Err(invalid());
         }
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         if authority.params.recipe.is_some() {
+            VerifiedExternalTool::require_serial_process_owner()?;
             let tool = super::serial_tool_recipe::PreparedSerialTool::prepare(
                 tool,
                 &authority.params,
@@ -147,6 +149,24 @@ impl ToolPlan {
             )?;
             return Ok(Self::Recipe(Box::new(tool)));
         }
+        #[cfg(target_os = "macos")]
+        {
+            return Err(HostError::new(
+                "UNSUPPORTED_CAPABILITY",
+                "macOS serial tools require a signed serial recipe",
+            ));
+        }
+        #[cfg(not(target_os = "macos"))]
+        Self::prepare_legacy(authority, tool, deadline, cancel)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn prepare_legacy(
+        authority: &ToolAuthority,
+        tool: &VerifiedExternalTool,
+        deadline: Instant,
+        cancel: &AtomicBool,
+    ) -> HostResult<Self> {
         #[cfg(target_os = "linux")]
         if authority.params.esptool.is_none() {
             return Err(invalid());
@@ -185,27 +205,26 @@ impl ToolPlan {
     }
 
     fn check_device(&self, _device: &DeviceFingerprint) -> HostResult<()> {
-        #[cfg(any(windows, target_os = "linux"))]
-        if let Self::Recipe(recipe) = self
-            && !recipe.matches_device(_device)
-        {
-            return Err(HostError::new(
+        match self {
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            Self::Recipe(recipe) if !recipe.matches_device(_device) => Err(HostError::new(
                 "UNSUPPORTED_CAPABILITY",
                 "The device does not match the signed serial tool recipe",
-            ));
+            )),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn receipt(&self) -> ToolReceipt {
         match self {
+            #[cfg(not(target_os = "macos"))]
             Self::Legacy => ToolReceipt::default(),
             #[cfg(windows)]
             Self::Esptool(flash) => ToolReceipt {
                 esptool: Some(flash.receipt()),
                 recipe: None,
             },
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             Self::Recipe(tool) => ToolReceipt {
                 esptool: None,
                 recipe: Some(tool.receipt()),
@@ -219,17 +238,21 @@ impl ToolPlan {
         locator: &str,
         deadline: Instant,
         cancel: &AtomicBool,
-        #[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_variables))]
+        #[cfg_attr(
+            not(any(windows, target_os = "linux", target_os = "macos")),
+            allow(unused_variables)
+        )]
         progress: impl FnMut(u64),
     ) -> HostResult<u32> {
         match self {
+            #[cfg(not(target_os = "macos"))]
             Self::Legacy => tool.run(locator, deadline, cancel),
             #[cfg(windows)]
             Self::Esptool(flash) => {
                 tool.check_locator(locator)?;
                 flash.run(locator, deadline, cancel, progress)
             }
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             Self::Recipe(recipe) => {
                 tool.check_locator(locator)?;
                 recipe.run(locator, deadline, cancel, progress)
@@ -646,8 +669,7 @@ mod tests {
         };
         let found = NodePackageInstaller::list_serial_tool_recipes(&store, Some(&device)).unwrap();
         assert_eq!(found.install_revision, params.expected_install_revision);
-        if cfg!(any(windows, target_os = "linux")) {
-            VerifiedExternalTool::require_process_owner().unwrap();
+        if VerifiedExternalTool::require_serial_process_owner().is_ok() {
             let [recipe] = found.recipes.as_slice() else {
                 panic!("expected one approved matching recipe");
             };
@@ -655,7 +677,7 @@ mod tests {
             assert_eq!(recipe.tool_id, params.tool_id);
             assert_eq!(recipe.archive_sha256, params.archive_sha256);
         } else {
-            let error = VerifiedExternalTool::require_process_owner().unwrap_err();
+            let error = VerifiedExternalTool::require_serial_process_owner().unwrap_err();
             assert_eq!(error.code, "UNSUPPORTED_CAPABILITY");
             assert!(found.recipes.is_empty());
         }

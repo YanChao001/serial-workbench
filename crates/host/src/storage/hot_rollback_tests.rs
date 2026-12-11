@@ -10,6 +10,7 @@ use rusqlite::{Connection, OpenFlags, ffi};
 use serial_workbench_core::{Id, U64};
 use uuid::Uuid;
 
+use super::db::{GUARDED_SCHEMA_VERSION, SCHEMA_VERSION};
 use super::{SerialToolAddress, Store, StoredDocument};
 use crate::ipc::{HostServer, InstanceGuard};
 
@@ -170,7 +171,7 @@ async fn assert_rejected_without_changes(profile: &Path, expected_error: &str) {
 
 #[tokio::test]
 async fn startup_rolls_back_uncommitted_pages_and_preserves_committed_data() {
-    for (guarded, expected_version) in [(false, 1), (true, 2)] {
+    for (guarded, expected_version) in [(false, SCHEMA_VERSION), (true, GUARDED_SCHEMA_VERSION)] {
         let profile = isolated_profile();
         let (host_id, saved) = seed_profile(profile.path(), guarded).await;
         crash_writer(profile.path());
@@ -215,7 +216,7 @@ async fn startup_rolls_back_uncommitted_pages_and_preserves_committed_data() {
             OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .unwrap();
-        let version: u32 = connection
+        let version: i64 = connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
         assert_eq!(version, expected_version);

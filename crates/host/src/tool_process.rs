@@ -4,6 +4,9 @@ use std::{
     time::Instant,
 };
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) mod unix_owner;
+
 pub(crate) enum ToolOutput<'a> {
     Started,
     Bytes(&'a [u8]),
@@ -16,13 +19,14 @@ pub(crate) fn stop_reason(deadline: Instant, cancel: &AtomicBool) -> Option<Host
             "The external tool was cancelled",
         ))
     } else if Instant::now() >= deadline {
-        Some(HostError::new(
-            "LIMIT_EXCEEDED",
-            "The external tool reached its deadline",
-        ))
+        Some(deadline_exceeded())
     } else {
         None
     }
+}
+
+fn deadline_exceeded() -> HostError {
+    HostError::new("LIMIT_EXCEEDED", "The external tool reached its deadline")
 }
 
 pub(crate) fn start_failed() -> HostError {

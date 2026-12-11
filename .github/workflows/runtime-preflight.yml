@@ -48,10 +48,11 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'sqlite-startup', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'host-ipc', 'sqlite-startup', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
           if (!['all', 'sqlite-startup', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
           if (suite === 'macos-tool-owner' && !requested.endsWith('-apple-darwin')) throw new Error('The tool owner suite requires macOS');
+          if (suite === 'macos-signed-serial' && !requested.endsWith('-apple-darwin')) throw new Error('The signed serial tool suite requires macOS');
           if (suite === 'linux-tty0tty' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The tty0tty suite requires Linux x64');
           if (suite === 'linux-usb-dfu' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The USB DFU suite requires Linux x64');
           if (suite === 'linux-openocd' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The OpenOCD suite requires Linux x64');
@@ -86,9 +87,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup'
+        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup'
+        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup'
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -96,7 +97,7 @@ jobs:
             pnpm-lock.yaml
             packages/*/package.json
       - name: 安装依赖
-        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup'
+        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup'
         run: pnpm install --frozen-lockfile
       - name: 安装 Rust 工具链
         if: inputs.suite != 'macos-tool-owner'
@@ -108,12 +109,12 @@ jobs:
           key: native-${{ matrix.target }}
           cache-on-failure: true
       - name: 准备 macOS 验签工具
-        if: runner.os == 'macOS' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup'
+        if: runner.os == 'macOS' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup'
         run: |
           if ! command -v gpgv >/dev/null 2>&1; then brew install gnupg; fi
           gpgv --version
       - name: 验签并准备固定原生运行时
-        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'linux-usb-dfu' && inputs.suite != 'linux-openocd' && inputs.suite != 'windows-com0com' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'sqlite-startup' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
+        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'linux-usb-dfu' && inputs.suite != 'linux-openocd' && inputs.suite != 'windows-com0com' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
         run: node scripts/ci-prepare-node-runtime.mjs
       - name: 定向验证 SQLite 启动恢复与旧操作结算
         if: inputs.suite == 'sqlite-startup'
@@ -168,6 +169,38 @@ jobs:
           bash scripts/ci-macos-tool-owner.sh
           test -s artifacts/runtime-preflight/macos-tool-owner/source.txt
           test -s artifacts/runtime-preflight/macos-tool-owner/result.log
+      - name: 定向验证 macOS 签名串口工具交接
+        if: inputs.suite == 'macos-signed-serial'
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          output=artifacts/runtime-preflight/macos-signed-serial
+          mkdir -p "$output"
+          source=$(git rev-parse HEAD)
+          printf 'source=%s\ntarget=%s\n' "$source" "$RUNTIME_TARGET" > "$output/source.txt"
+          sw_vers >> "$output/source.txt"
+          rustc -vV >> "$output/source.txt"
+          [[ $source == "$GITHUB_SHA" ]]
+          grep -Fx "host: $RUNTIME_TARGET" "$output/source.txt"
+          for module in macos_tool_image::tests device::serial::boot_session::tests storage::serial_tool_guards::tests storage::hot_rollback_tests; do
+            cargo test --locked -p serial-workbench-host --features firmware-e2e --lib "$module" \
+              2>&1 | tee "$output/${module//::/-}.log"
+            grep -Eq '^test result: ok\. [1-9][0-9]* passed; 0 failed;' "$output/${module//::/-}.log"
+          done
+          cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff macos_ -- --ignored --test-threads=1 --nocapture \
+            2>&1 | tee "$output/result.log"
+          grep -Eq '^test result: ok\. 3 passed; 0 failed; 0 ignored;' "$output/result.log"
+          for name in \
+            macos_signed_recipe_writes_and_returns_pty \
+            macos_signed_recipe_rejects_non_hardened_image \
+            macos_signed_recipe_cancels_and_reaps_tool; do
+            grep -Fq "test macos_serial_peer::$name ..." "$output/result.log"
+          done
+          for scenario in write reject kernel-reject cancel restart-isolation; do
+            grep -Fq "macos_signed_serial=$scenario" "$output/result.log"
+          done
       - name: 验证固定签名 dfu-util 的 Linux USB 路径
         if: inputs.suite == 'linux-usb-dfu'
         run: bash scripts/ci-linux-usb-dfu.sh
@@ -586,6 +619,7 @@ jobs:
             artifacts/runtime-preflight/openocd/*.json
             artifacts/runtime-preflight/openocd/*.txt
             artifacts/runtime-preflight/macos-tool-owner/**
+            artifacts/runtime-preflight/macos-signed-serial/**
             artifacts/runtime-preflight/sqlite-startup/**
             artifacts/runtime-preflight/avrdude-signing.json
             artifacts/runtime-preflight/esptool-signing.json
