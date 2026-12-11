@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -54,14 +55,9 @@ if (source?.kind !== "source" || source.event.kind !== "rx")
   throw new Error("Expected a receive fixture event");
 const receiveEvent = source.event;
 
-async function displayBurst(
-  page: Page,
-  bytes: Buffer,
-  offset: number,
-  expected: string,
-) {
+function receiveBurstItem(bytes: Buffer, offset: number) {
   const sequence = 11 + offset / bytes.length;
-  const item = {
+  return {
     kind: "source",
     event: {
       ...receiveEvent,
@@ -77,6 +73,15 @@ async function displayBurst(
       },
     },
   };
+}
+
+async function displayBurst(
+  page: Page,
+  bytes: Buffer,
+  offset: number,
+  expected: string,
+) {
+  const item = receiveBurstItem(bytes, offset);
   return page.evaluate(
     async ({ item, expected, payloadSelector }) => {
       const payload = () =>
@@ -124,6 +129,60 @@ async function displayBurst(
   );
 }
 
+async function openReceiveFixture(page: Page) {
+  await page.setViewportSize({ width: 1240, height: 760 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sharedSettings: {
+      terminal: {
+        receiveMode: "text",
+        sendMode: "text",
+        receiveEncoding: "utf-8",
+        sendEncoding: "utf-8",
+        lineEnding: { kind: "none" },
+        typography: defaults.terminalTypography,
+      },
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  await page.evaluate(() => document.fonts.ready);
+}
+
+function selectReceivePayload(page: Page) {
+  return page.locator(payloadSelector).evaluate((element) => {
+    const selection = window.getSelection();
+    if (!selection) throw new Error("Expected selectable receive text");
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const text = selection.toString();
+    selection.removeAllRanges();
+    return text;
+  });
+}
+
+async function expectReceiveFollowing(page: Page) {
+  const log = page.getByRole("log");
+  await expect(log).toHaveAttribute("data-following", "true");
+  await expect
+    .poll(() =>
+      log.evaluate(
+        (element) =>
+          element.scrollHeight - element.scrollTop - element.clientHeight,
+      ),
+    )
+    .toBeLessThanOrEqual(1);
+}
+
 for (const [name, bytes] of [
   ["short multilingual UTF-8", multilingualBytes(1024)],
   ["large multilingual UTF-8", multilingualBytes(largeBurstSize)],
@@ -134,30 +193,7 @@ for (const [name, bytes] of [
     page,
   }, info) => {
     const burstSize = bytes.length / burstCount;
-    await page.setViewportSize({ width: 1240, height: 760 });
-    await seedWorkbenchFixture(page, {
-      language: "en",
-      sharedSettings: {
-        terminal: {
-          receiveMode: "text",
-          sendMode: "text",
-          receiveEncoding: "utf-8",
-          sendEncoding: "utf-8",
-          lineEnding: { kind: "none" },
-          typography: defaults.terminalTypography,
-        },
-      },
-    });
-    await page.goto("./#/");
-    await page
-      .getByRole("button", { name: "Open Virtual serial", exact: true })
-      .click();
-    await expect
-      .poll(() =>
-        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
-      )
-      .toBe(1);
-    await page.evaluate(() => document.fonts.ready);
+    await openReceiveFixture(page);
 
     const firstBytes = bytes.subarray(0, burstSize);
     const secondBytes = bytes.subarray(burstSize, 2 * burstSize);
@@ -210,26 +246,8 @@ for (const [name, bytes] of [
     expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
       allText.slice(0, 3),
     );
-    const selectedPayload = await page
-      .locator(payloadSelector)
-      .evaluate((element) => {
-        const selection = window.getSelection()!;
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        selection.removeAllRanges();
-        selection.addRange(range);
-        return selection.toString();
-      });
-    expect(selectedPayload).toBe(allText);
-    const log = page.getByRole("log");
-    await expect(log).toHaveAttribute("data-following", "true");
-    await expect
-      .poll(() =>
-        log.evaluate(
-          (log) => log.scrollHeight - log.scrollTop - log.clientHeight,
-        ),
-      )
-      .toBeLessThanOrEqual(1);
+    expect(await selectReceivePayload(page)).toBe(allText);
+    await expectReceiveFollowing(page);
     await cdp.detach();
     const geometry = await page.locator(payloadSelector).evaluate((element) => {
       const log = element.closest('[role="log"]')!;
@@ -263,3 +281,171 @@ for (const [name, bytes] of [
     });
   });
 }
+
+test("receiving three fixed-frame bursts preserves typing, pointer input, and raw bytes", async ({
+  browser,
+  page,
+}, info) => {
+  await openReceiveFixture(page);
+  const draft = page.locator(".workbench-draft");
+  const bounds = await draft.boundingBox();
+  if (!bounds) throw new Error("Expected the visible send draft");
+  await draft.focus();
+
+  const bytes = binaryBytes();
+  const items = Array.from({ length: burstCount }, (_, index) => {
+    const offset = index * largeBurstSize;
+    return receiveBurstItem(
+      bytes.subarray(offset, offset + largeBurstSize),
+      offset,
+    );
+  });
+  const expected = new TextDecoder().decode(bytes, { stream: true });
+  const started = page.waitForEvent("console", {
+    predicate: (message) => message.text() === "receive-payload-in-dom",
+  });
+  const roundTrip = async (dispatch: () => Promise<void>) => {
+    await started;
+    const sent = performance.now();
+    await dispatch();
+    return performance.now() - sent;
+  };
+
+  const display = page.evaluate(
+    async ({ items, expected, payloadSelector }) => {
+      const draft = document.querySelector(".workbench-draft");
+      if (!draft) throw new Error("Expected the visible send draft");
+      const nextFrame = () => new Promise<number>(requestAnimationFrame);
+      const started = await nextFrame();
+      const frameIntervals: number[] = [];
+      const trackInput = (kind: "keydown" | "pointerdown") =>
+        new Promise<{
+          eventMs: number;
+          deliveredMs: number;
+          nextFrameMs: number;
+        }>((resolve, reject) => {
+          const timeout = setTimeout(
+            () => reject(new Error("Missing " + kind)),
+            10000,
+          );
+          draft.addEventListener(
+            kind,
+            (event) => {
+              clearTimeout(timeout);
+              if (!event.isTrusted) {
+                reject(new Error("Expected trusted " + kind));
+                return;
+              }
+              const deliveredMs = performance.now() - started;
+              const eventMs = event.timeStamp - started;
+              void nextFrame().then(() => {
+                resolve({
+                  eventMs,
+                  deliveredMs,
+                  nextFrameMs: performance.now() - started,
+                });
+              });
+            },
+            { once: true },
+          );
+        });
+      const inputs = Promise.all([
+        trackInput("keydown"),
+        trackInput("pointerdown"),
+      ]);
+      if (window.workbenchFixture.emitRaw(items) !== 1)
+        throw new Error("Expected one live Raw subscriber");
+      let previous = started;
+      let firstPayloadMs: number | undefined;
+      let priorLength = 0;
+      while (true) {
+        const now = await nextFrame();
+        frameIntervals.push(now - previous);
+        previous = now;
+        const shown =
+          document.querySelector(payloadSelector)?.textContent ?? "";
+        if (!expected.startsWith(shown) || shown.length < priorLength)
+          throw new Error("Receive content changed while catching up");
+        if (shown.length > 0 && firstPayloadMs === undefined) {
+          firstPayloadMs = now - started;
+          // Queue both trusted inputs before the paint following DOM insertion.
+          console.info("receive-payload-in-dom");
+        }
+        priorLength = shown.length;
+        if (shown === expected) {
+          const after = await nextFrame();
+          frameIntervals.push(after - now);
+          const [key, pointer] = await inputs;
+          return {
+            firstPayloadMs,
+            fullPayloadMs: now - started,
+            fullPayloadNextFrameMs: after - started,
+            frameIntervals,
+            key,
+            pointer,
+          };
+        }
+        if (now - started > 10000)
+          throw new Error("Incomplete receive content");
+      }
+    },
+    { items, expected, payloadSelector },
+  );
+  const [displayed, keyboardRoundTripMs, pointerRoundTripMs] =
+    await Promise.all([
+      display,
+      roundTrip(() => page.keyboard.press("q")),
+      roundTrip(() => page.mouse.click(bounds.x + 6, bounds.y + 6)),
+    ]);
+  expect(displayed.firstPayloadMs).toBeDefined();
+  expect(displayed.key.eventMs).toBeGreaterThanOrEqual(
+    displayed.firstPayloadMs!,
+  );
+  expect(displayed.pointer.eventMs).toBeGreaterThanOrEqual(
+    displayed.firstPayloadMs!,
+  );
+  await expect(draft).toHaveValue("q");
+  await expectReceiveFollowing(page);
+  expect(await selectReceivePayload(page)).toBe(expected);
+
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
+  const expectedSha256 = createHash("sha256").update(bytes).digest("hex");
+  const renderedBytes = async () =>
+    Buffer.from(
+      (
+        await terminal
+          .getByRole("log")
+          .locator("[data-hex-source]")
+          .allTextContents()
+      )
+        .join("")
+        .replace(/\s/g, ""),
+      "hex",
+    );
+  await expect
+    .poll(async () => (await renderedBytes()).length)
+    .toBe(bytes.length);
+  const rawSha256 = createHash("sha256")
+    .update(await renderedBytes())
+    .digest("hex");
+  expect(rawSha256).toBe(expectedSha256);
+  const report = {
+    platform: process.platform,
+    browser: browser.version(),
+    viewport: page.viewportSize(),
+    bytes: bytes.length,
+    rawSha256,
+    keyboardRoundTripMs,
+    pointerRoundTripMs,
+    ...displayed,
+  };
+  await writeFile(
+    info.outputPath("receive-burst-input.json"),
+    JSON.stringify(report, null, 2),
+  );
+  await info.attach("receive burst input", {
+    body: JSON.stringify(report),
+    contentType: "application/json",
+  });
+});

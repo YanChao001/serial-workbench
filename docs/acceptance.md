@@ -3322,6 +3322,14 @@ Windows x64 无头 Chromium 156.0.8078.4 用同一首批 16 KiB 固定帧做独�
 
 同一真实 Host 四通道按基线、候选、候选、基线交叉运行。动画回调 P95 均为 16.8 ms，最长间隔依次为 1,149.9、66.6、50.0 和 183.4 ms。四轮均完成四通道各 1,032,768 点、506 个事件、8,262,144 字节、末帧来源、独立读回及封存录制。候选的整批追赶延迟增加，已撤回产品改动。实验补丁和用例保留为 `.cache/receive-staged-candidate.patch` 和 `.cache/receive-staged-interaction.spec.ts`，全部对照与收据摘要汇总于 `.cache/receive-staged-comparison.json`，SHA-256 为 `c1a8375a34fd9bd8321482d1b496442ebbf091f49d2bf012f81f0558fb67e8a1`。接收正文长帧及完整 T06 继续验收。 [交付 PR #301](https://github.com/YanChao001/serial-workbench/pull/301)
 
+#### 固定帧首批排版与输入等待
+
+在 Windows x64 无头 Chromium 156.0.8078.4 的 1240 × 760 工作台，以 `77fa935d` 为基线按 A/B/B/A 测量更细的 CR/LF 文本节点分段。36 次测试均核对完整正文、跨批 UTF-8、原生选区及末行跟随。固定帧首批排版为基线 149.2–185.1 ms、候选 149.7–196.6 ms，完整正文的下一动画回调分别为 200.0–233.4 ms 和 216.6–266.7 ms。末批下一动画回调从 283.3–349.9 ms 变为 266.6–399.9 ms。候选的独立容器收益在实际工作台未稳定复现，已撤回。独立换行块另有一行高度差，空白行及 CRLF 的跨块原生选区少了换行，同样未采用。
+
+新增连续三批共 48 KiB 的工作台用例，通过首个观察到正文的动画回调通知控制端并发发出实际按键和点击。浏览器记录事件的接收与处理，控制端单独记录往返，计时后核对完整文本、原生选区和底部跟随，再切回 HEX 独立核对所有原始字节。三轮中 DOM 在 66.6–83.4 ms 显示完整文本，随后一帧是 633.3–716.6 ms。键盘往返为 596.8–666.3 ms，鼠标为 595.6–665.5 ms，三轮原始字节 SHA-256 均为 `b7dd7a642906d7dcc81d71d87e62ddf61f26b1e2f49c0fd2b7fd9b35450a036c`。当前测试区分 DOM 完成和可交互呈现，接收长帧及完整 T06 仍待优化和复验。
+
+以 `pnpm test:ui e2e/browser/receive-layout-cost.spec.ts --workers=1 --repeat-each=3` 复验。修改验收用例后的 12 次检查通过，四档缩放的分隔线、时间戳和末行跟随复验均无像素漂移。实验补丁、36 份对照以及输入检查收据由 `.cache/receive-first-layout-evidence.json` 索引，汇总 SHA-256 为 `4faf9ad132c42a376bfcfe35a7231e041a19709a7036be01ef389ec9a49a1209`。 [浏览器验收用例](../e2e/browser/receive-layout-cost.spec.ts)
+
 ### 长记录翻页（DISP-15、PERF-06）
 
 交付与验证见 [PR #279](https://github.com/YanChao001/serial-workbench/pull/279)。
