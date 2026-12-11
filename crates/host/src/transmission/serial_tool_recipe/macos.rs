@@ -45,7 +45,10 @@ impl ToolFiles {
                 "The macOS tool requires a configuration file in the signed package",
             ));
         }
-        let image_path = directory.join("serial-tool");
+        let executable_directory = directory.join("bin");
+        std::fs::create_dir(&executable_directory).map_err(staging)?;
+        // Tools such as AVRDUDE derive their version banner from the executable name.
+        let image_path = executable_directory.join(tool.path().file_name().ok_or_else(invalid)?);
         let image_size = tool.size().get();
         let mut image =
             stage_verified_file(tool.path(), image_size, tool.sha256(), &image_path, &check)?;
