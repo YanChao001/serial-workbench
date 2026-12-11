@@ -40,7 +40,9 @@ macOS 签名串口配方在 Apple Silicon 和 Intel 原生 Host 已通过写入�
 
 AVRDUDE 8.2 已通过 macOS 两架构的固定源码构建和签名包验收。两次独立构建完全一致，实际 Host 与 Optiboot 对端完成两页写入、读回损坏、取消和串口交还。同一候选通过既有监护回归。 [macOS AVRDUDE 验收](./acceptance.md#macos-avrdude-签名参考包auto-18xfer-07) · [交付 PR #357](https://github.com/YanChao001/serial-workbench/pull/357)
 
-下一项推进 macOS BOSSA 同源构建与 Arduino Due 配方，复用既有 SAM-BA 对端验证写入、末页和读回。最低支持系统、真板烧录及正式分发继续验收。 [既有 BOSSA 输入](../packages/plugin-sdk/examples/reference-bossac/build-inputs.json)
+BOSSA 已通过 macOS 两架构的同源构建及签名包验收。实际 Host 与独立 SAM-BA 对端核对了 512 KiB 整片确认、377 字节写入、末页填充、读回损坏、取消和串口交还。两架构均通过 Host tests/examples 严格 Clippy，同一候选通过既有 AVRDUDE 与监护回归。 [macOS BOSSA 验收](./acceptance.md#macos-bossa-签名参考包auto-18xfer-07) · [交付 PR #358](https://github.com/YanChao001/serial-workbench/pull/358)
+
+下一项推进 macOS 原生工作台烧录验收，先复用已通过 Host 验收的 AVRDUDE 与 BOSSA，核对实际文件选择、范围确认和失败或取消后的串口交还。其余工具、最低支持系统、真板烧录及正式分发继续按适用范围接续。
 
 ### 当前的软件接续
 

@@ -2867,6 +2867,12 @@ macOS 26 的前一轮发现签名预留区残留旧页哈希，已按 SuperBlob 
 
 收据保存在 `artifacts/runtime-preflight/macos-bossac/`，包含候选与系统版本、工具链、两轮构建、Mach-O 签名、签名归档、路径拒绝检查、Clippy 和三个 Host 用例。共用签名步骤与交接测试的改动同时复验两架构 AVRDUDE。最低支持系统、真实 Due 的 USB 桥复位、重新枚举、烧录后启动、原生工作台操作和正式市场分发继续验收。
 
+2026-12-11，候选 `6673f505` 在 Apple Silicon macOS 15.8.2 和 Intel macOS 15.8.3 各通过三个实际工具用例、路径检查及 Host tests/examples 严格 Clippy。两处独立构建产物逐字节一致。成功与损坏场景各写入 377 字节，取消时只提交第一页的 256 字节。成功场景还核对了末页的 135 字节填充，两种失败都没有启动请求。三个场景交还同一会话后均发送 3 字节。 [Apple Silicon 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48696235787/artifacts/16478648177) · [Intel 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48696243256/artifacts/16479377256) · [交付 PR #358](https://github.com/YanChao001/serial-workbench/pull/358)
+
+首轮严格 Clippy 在实际写入前检出 Mac 专属写法及共享辅助函数的作用域问题。修正后沿用原有断言通过复验，未放宽告警。 [首轮诊断](https://github.com/YanChao001/serial-workbench/actions/runs/48693981210/artifacts/16478383627) · [辅助函数诊断](https://github.com/YanChao001/serial-workbench/actions/runs/48695334202/artifacts/16480020021)
+
+同一候选在两架构各通过三项 AVRDUDE 实际工具用例，以及三项通用签名串口用例。每架构另通过 17 项签名解析、开机 UUID、预约与数据库回滚恢复检查，核对错误内核身份时工具没有运行、Host 意外退出后回收工具，以及重启后原目标保持隔离、无关端点仍可发送。 [AVRDUDE Apple Silicon 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48697442839/artifacts/16480690043) · [AVRDUDE Intel 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48697454921/artifacts/16480356580) · [监护 Apple Silicon 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48697449136/artifacts/16479233542) · [监护 Intel 回归](https://github.com/YanChao001/serial-workbench/actions/runs/48697460634/artifacts/16479088304)
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)

@@ -482,7 +482,7 @@ Linux x64 用同一上游源码构建 POSIX CLI，复用已签名的板型与擦
 
 macOS 使用同一固定源码的 POSIX 串口与 OSX 端口工厂构建两架构 CLI。构建与 AVRDUDE 共用强化签名、薄 Mach-O 和系统动态库检查。签名包沿用 Due 的身份、512 KiB 擦除确认和末页补齐。隔离验收为原生 PTY 提供固定 Due 测试身份，通过正常 Host 交接与既有 SAM-BA 对端核对字节，真实 USB 桥复位和物理板卡另验。 [固定输入](../packages/plugin-sdk/examples/reference-bossac/build-inputs.json) · [BOSSA macOS 端口工厂](https://github.com/shumatech/BOSSA/blob/3532de82efd28fadbabc2b258d84dddf14298107/src/OSXPortFactory.cpp)
 
-Due 的 BOSSA 页写入会从 SRAM 复制完整的 256 字节。Host 在暂存时用 Flash 擦除值 `0xff` 补齐末页，让短固件在 Windows 与 Linux 上都具有确定的尾部内容。回执记录用户所选原件的长度与摘要，整片确认仍采用 512 KiB。 [BOSSA 页写入](https://github.com/shumatech/BOSSA/blob/3532de82efd28fadbabc2b258d84dddf14298107/src/EefcFlash.cpp#L278-L291)
+Due 的 BOSSA 页写入会从 SRAM 复制完整的 256 字节。Host 在暂存时用 Flash 擦除值 `0xff` 补齐末页，让短固件在 Windows、Linux 和 macOS 上都具有确定的尾部内容。回执记录用户所选原件的长度与摘要，整片确认仍采用 512 KiB。 [BOSSA 页写入](https://github.com/shumatech/BOSSA/blob/3532de82efd28fadbabc2b258d84dddf14298107/src/EefcFlash.cpp#L278-L291)
 
 ### USB DFU 目标发现（AUTO-18／XFER-07）
 
