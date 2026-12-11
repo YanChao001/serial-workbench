@@ -42,7 +42,7 @@ AVRDUDE 8.2 已通过 macOS 两架构的固定源码构建和签名包验收。�
 
 BOSSA 已通过 macOS 两架构的同源构建及签名包验收。实际 Host 与独立 SAM-BA 对端核对了 512 KiB 整片确认、377 字节写入、末页填充、读回损坏、取消和串口交还。两架构均通过 Host tests/examples 严格 Clippy，同一候选通过既有 AVRDUDE 与监护回归。 [macOS BOSSA 验收](./acceptance.md#macos-bossa-签名参考包auto-18xfer-07) · [交付 PR #358](https://github.com/YanChao001/serial-workbench/pull/358)
 
-macOS 原生工作台的 AVRDUDE 与 BOSSA 接线已在 `test/macos-firmware-workbench` 实现。两架构 Host 协议回归已通过；桌面首次复验暴露文件选择器阶段及清理上下文问题，修正后已实际完成 AVRDUDE 首次写入、校验和串口恢复，新增终态核对仍需改用受控回执入口后复验。六场景尚未全部通过，不登记桌面交付。其余工具、最低支持系统、真板烧录及正式分发继续按适用范围接续。 [工作台验收](./acceptance.md#macos-原生工作台烧录auto-18xfer-07) · [进行中 PR #359](https://github.com/YanChao001/serial-workbench/pull/359)
+macOS 原生工作台的 AVRDUDE 与 BOSSA 接线已在 `test/macos-firmware-workbench` 实现，两架构 Host 协议回归已通过。Apple Silicon 的桌面复验已完成 AVRDUDE 成功场景和受控终态查询；读回损坏后的恢复回显暴露测试对端清空队列的竞态，已改为恢复前只读取 master 方向的工具尾部，并接入真实 PTY 回归。两架构六场景仍待完整通过，不登记桌面交付。通过后处理实际截图中传输页签换行及烧录工具冗余元信息，再合入并清理本分支。其余工具、最低支持系统、真板烧录及正式分发继续按适用范围接续。 [工作台验收](./acceptance.md#macos-原生工作台烧录auto-18xfer-07) · [进行中 PR #359](https://github.com/YanChao001/serial-workbench/pull/359)
 
 ### 当前的软件接续
 
