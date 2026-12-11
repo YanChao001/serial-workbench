@@ -2730,6 +2730,8 @@ test.describe("immersive touch navigation", () => {
   }) => {
     await seed(page);
     await page.goto("./#/settings");
+    // Park the hybrid profile's mouse clear of either touch edge.
+    await page.locator("main").hover();
     await page.keyboard.press("F11");
     expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(
       true,
@@ -2743,6 +2745,7 @@ test.describe("immersive touch navigation", () => {
     await expect(
       page.getByRole("button", { name: "Expand sidebar" }),
     ).toBeFocused();
+    await expect(page.locator("#app-chrome")).toBeHidden();
     const chrome = page.getByRole("button", {
       name: "Show menu and window controls",
     });

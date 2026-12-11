@@ -76,7 +76,16 @@ test("deleting a saved workspace returns to the default and never lists the arch
     name: en["workbench.tools.workspace"],
     exact: true,
   });
-  await editor
+  const actions = editor.getByRole("button", {
+    name: en["workbench.tools.manageWorkspaces"],
+    exact: true,
+  });
+  const actionPanel = page.getByRole("dialog", {
+    name: en["workbench.tools.manageWorkspaces"],
+    exact: true,
+  });
+  await actions.click();
+  await actionPanel
     .getByRole("button", {
       name: en["workbench.tools.newWorkspace"],
       exact: true,
@@ -103,12 +112,12 @@ test("deleting a saved workspace returns to the default and never lists the arch
     exact: true,
   });
   await expect(choose).toHaveText("Temporary bench");
-  await editor
-    .getByRole("button", {
-      name: en["workbench.tools.removeWorkspace"],
-      exact: true,
-    })
-    .click();
+  const remove = actionPanel.getByRole("button", {
+    name: en["workbench.tools.removeWorkspace"],
+    exact: true,
+  });
+  await actions.click();
+  await remove.click();
   const confirmation = page.getByRole("dialog", {
     name: en["workbench.tools.removeWorkspace"],
     exact: true,
@@ -120,12 +129,10 @@ test("deleting a saved workspace returns to the default and never lists the arch
     })
     .click();
   await expect(choose).toHaveText(en["workbench.tools.defaultWorkspace"]);
-  await expect(
-    editor.getByRole("button", {
-      name: en["workbench.tools.removeWorkspace"],
-      exact: true,
-    }),
-  ).toBeDisabled();
+  await actions.click();
+  await expect(remove).toBeDisabled();
+  await actions.press("Escape");
+  await expect(actionPanel).toBeHidden();
   await choose.click();
   await expect(
     page.getByRole("option", { name: "Temporary bench", exact: true }),
