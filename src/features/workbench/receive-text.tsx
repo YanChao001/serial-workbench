@@ -32,7 +32,7 @@ function appendReceiveText(element: HTMLSpanElement, suffix: string) {
 }
 
 const RECEIVE_TEXT_FIRST_SLICE = 2048;
-const RECEIVE_TEXT_MAX_SLICE = 12288;
+const RECEIVE_TEXT_TAIL_SLICE = 12288;
 
 function shouldStageReceiveText(text: string, offset: number) {
   if (text.length - offset < 8192) return false;
@@ -153,7 +153,7 @@ export const ReceiveText = memo(function ReceiveText({
       const end = nextBreak < 0 ? state.target.length : nextBreak + 1;
       appendThrough(end);
       followAfterAppend();
-      state.slice = RECEIVE_TEXT_MAX_SLICE;
+      state.slice = RECEIVE_TEXT_TAIL_SLICE;
       // Paint the first part before the remaining work joins the input queue.
       state.cancelAppend =
         end < state.target.length

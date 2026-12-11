@@ -3340,6 +3340,8 @@ Windows x64 无头 Chromium 156.0.8078.4 在 1240 × 760 按基线、候选、�
 
 通过 51 项定向 Vitest，候选通过 24 次无头 Chromium 检查，四档缩放均保存分隔线、时间戳和末行对齐。工作台和真实 Host 逐次收据、实验补丁及候选源文件摘要汇总在 `.cache/viz-receive-staging-evidence.json`，SHA-256 为 `bd9d03ec5afc80bf0d60931829016af90c01c5e0f15ceeffbe93c2e1e5dbfdd1`。 [工作台验收用例](../e2e/browser/receive-layout-cost.spec.ts)
 
+最终候选在切换 ANSI 终端、字符映射或搜索时补足待显示的普通正文。连续接收与键鼠输入、ANSI、正则过滤、字符映射各做两轮无头 Chromium 检查，均通过。签名 TCP 回环再次核对四通道点数、独立 Raw、末帧来源和封存。该轮折线更新 P95 为 49.6 ms，动画回调 P95 为 16.7 ms。最终源码、构建产物及回执索引为 `.cache/viz-receive-staging-view-switches.json`，SHA-256 为 `fb059c24356d87504743e323b6ed853625014c6744ccd3fedda439c6757472e6`。
+
 ### 长记录翻页（DISP-15、PERF-06）
 
 交付与验证见 [PR #279](https://github.com/YanChao001/serial-workbench/pull/279)。

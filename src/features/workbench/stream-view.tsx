@@ -1107,7 +1107,7 @@ export function StreamView({
   useLayoutEffect(() => {
     followingActive.current = following;
     if (following && !showAnsi) followToEnd();
-  }, [displayed, following, followToEnd, showAnsi, showMapped]);
+  }, [displayed, following, followToEnd, searchOpen, showAnsi, showMapped]);
   useEffect(() => {
     if (showAnsi || !following || !viewport.current || !content.current) return;
     let frame: number | undefined;
@@ -1686,6 +1686,8 @@ export function StreamView({
                     unwrapped={unwrapped}
                     stageEligible={
                       !replay &&
+                      !showAnsi &&
+                      !showMapped &&
                       following &&
                       !searchOpen &&
                       mode === "text" &&
@@ -1755,6 +1757,8 @@ export function StreamView({
     following,
     followToEnd,
     searchOpen,
+    showAnsi,
+    showMapped,
     presentationLabels,
     times,
     displayed,
