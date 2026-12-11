@@ -21,7 +21,7 @@ import {
   rawRxBytes,
 } from "../global-send.mjs";
 import { sessionScopes } from "../session-scopes.mjs";
-import { byText, click } from "./reference-plugin.mjs";
+import { byText, click, dialogButton } from "./reference-plugin.mjs";
 import {
   hostQuery,
   nativeValue,
@@ -54,7 +54,10 @@ export async function connectTcp(port) {
 }
 
 export async function openWorkspaceMenuItem(name) {
-  const selector = "button[aria-label='Workspace menu']";
+  return openMenuItem("button[aria-label='Workspace menu']", name);
+}
+
+async function openMenuItem(selector, name) {
   // 路由切换和弹窗回焦可能发生在首轮聚焦之后。每轮使用当前可见按钮。
   await browser.waitUntil(
     async () => {
@@ -76,7 +79,7 @@ export async function openWorkspaceMenuItem(name) {
       if (state === "focused") await browser.keys(Key.ArrowDown);
       return false;
     },
-    { timeoutMsg: "The workspace menu did not open from its keyboard trigger" },
+    { timeoutMsg: `The menu did not open from ${selector}` },
   );
   const item = await $(
     "//*[@role='menuitem'][normalize-space()='" + name + "']",
@@ -498,9 +501,14 @@ export function workbenchChecks() {
     await saveLayout.waitForEnabled();
     await openTool("Workspace");
     await (await field("View name")).setValue("Original view");
-    await $("button=Clone view").click();
+    await click(
+      await openMenuItem(
+        "[role='dialog'] button[aria-label='View actions']",
+        "Copy view",
+      ),
+    );
     await (await field("View name")).setValue("Clone view");
-    await $("button=Save workspace").click();
+    await click(dialogButton("Save"));
     let saved;
     await browser.waitUntil(async () => {
       saved = await workspace();
