@@ -13,6 +13,7 @@ pub(crate) const ENVIRONMENT_KEY: &str = "SWB_FIRMWARE_E2E_MACOS_PTY";
 const DRIVER: &str = "macos-firmware-pty";
 const TARGET_SERIAL: &str = "SWB-MACOS-PTY-FIRMWARE";
 const UNRELATED_SERIAL: &str = "SWB-MACOS-PTY-UNRELATED";
+const DUE_PREFIX: &str = "arduino-due:";
 
 #[derive(Clone)]
 pub(super) struct Fixture([Endpoint; 2]);
@@ -22,6 +23,7 @@ struct Endpoint {
     locator: String,
     serial: &'static str,
     identity: NodeIdentity,
+    usb_id: Option<(u16, u16)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -38,10 +40,16 @@ impl Fixture {
             .filter(|_| isolated_runner())
             .and_then(parse_pair)
             .ok_or_else(invalid_fixture)?;
-        let pair = [
+        let mut pair = [
             Endpoint::new(target, TARGET_SERIAL)?,
             Endpoint::new(unrelated, UNRELATED_SERIAL)?,
         ];
+        if paths
+            .to_str()
+            .is_some_and(|value| value.starts_with(DUE_PREFIX))
+        {
+            pair[0].usb_id = Some((0x2341, 0x003d));
+        }
         if pair[0].identity.device == pair[1].identity.device {
             return Err(invalid_fixture());
         }
@@ -61,8 +69,8 @@ impl Fixture {
                 driver: Some(DRIVER.into()),
                 fingerprint: DeviceFingerprint {
                     transport: DeviceTransportKind::Serial,
-                    vid: None,
-                    pid: None,
+                    vid: endpoint.usb_id.map(|(vid, _)| vid),
+                    pid: endpoint.usb_id.map(|(_, pid)| pid),
                     serial_number: Some(endpoint.serial.into()),
                     topology_path: Some(endpoint.identity.topology()),
                     evidence: IdentityEvidence::SerialNumber,
@@ -79,6 +87,7 @@ impl Endpoint {
             locator: locator.into(),
             serial,
             identity: NodeIdentity::observe(locator).ok_or_else(invalid_fixture)?,
+            usb_id: None,
         })
     }
 }
@@ -114,6 +123,7 @@ fn slave_path(locator: &str) -> bool {
 }
 
 fn parse_pair(value: &str) -> Option<[&str; 2]> {
+    let value = value.strip_prefix(DUE_PREFIX).unwrap_or(value);
     let (target, unrelated) = value.split_once(',')?;
     (target != unrelated && slave_path(target) && slave_path(unrelated))
         .then_some([target, unrelated])
@@ -151,4 +161,28 @@ fn invalid_fixture() -> HostError {
         "INVALID_ARGUMENT",
         "The macOS firmware fixture requires two live, distinct PTYs on an isolated runner",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_pair;
+
+    #[test]
+    fn fixture_mode_keeps_two_exact_distinct_native_slaves() {
+        for value in [
+            "/dev/ttys001,/dev/ttys002",
+            "arduino-due:/dev/ttys001,/dev/ttys002",
+        ] {
+            assert_eq!(parse_pair(value), Some(["/dev/ttys001", "/dev/ttys002"]));
+        }
+        for value in [
+            "arduino-due:/dev/ttys001,/dev/ttys001",
+            "arduino-due:/dev/ttys001,/dev/ttys002,/dev/ttys003",
+            "arduino-due:/dev/ttys001,arduino-due:/dev/ttys002",
+            "other:/dev/ttys001,/dev/ttys002",
+            "arduino-due:/dev/ttys001/../ttys002,/dev/ttys003",
+        ] {
+            assert_eq!(parse_pair(value), None, "{value}");
+        }
+    }
 }

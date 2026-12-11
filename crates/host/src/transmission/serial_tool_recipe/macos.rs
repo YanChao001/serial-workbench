@@ -128,9 +128,9 @@ impl ToolFiles {
         cancel: &AtomicBool,
     ) -> HostResult<u32> {
         let check = || stop_reason(deadline, cancel).map_or(Ok(()), Err);
-        self.executable.verify(&check)?;
+        self.executable.verify(check)?;
         for input in &self.inputs {
-            input.verify(&check)?;
+            input.verify(check)?;
         }
         macos_tool_owner::run(
             &self.executable.path,

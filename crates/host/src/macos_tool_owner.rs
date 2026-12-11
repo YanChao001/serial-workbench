@@ -225,7 +225,7 @@ fn prepare(
     if encoded.len() != 2 * cdhash.len() {
         return Err(invalid_launch());
     }
-    for (byte, pair) in cdhash.iter_mut().zip(encoded.as_bytes().chunks_exact(2)) {
+    for (byte, pair) in cdhash.iter_mut().zip(encoded.as_bytes().as_chunks::<2>().0) {
         *byte = std::str::from_utf8(pair)
             .ok()
             .and_then(|pair| u8::from_str_radix(pair, 16).ok())

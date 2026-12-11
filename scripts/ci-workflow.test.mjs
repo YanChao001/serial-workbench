@@ -1258,25 +1258,33 @@ test("macOS signed serial preflight runs native Rust cases and keeps its evidenc
   assert.match(upload, /name: runtime-preflight-\$\{\{ matrix\.target \}\}/);
 });
 
-test("macOS AVRDUDE preflight binds reproducible signed inputs to real Host results", () => {
-  const runtime = read(".github/workflows/runtime-preflight.yml");
-  assert.match(ci, /^ {10}- macos-avrdude$/m);
-  assert.match(
-    runtime,
-    /if: inputs\.suite == 'macos-avrdude'\n\s+shell: bash\n\s+run: bash scripts\/ci-macos-avrdude\.sh/,
-  );
-  assert.ok(runtime.includes("artifacts/runtime-preflight/macos-avrdude/**"));
-  const script = read("scripts/ci-macos-avrdude.sh");
-  assert.match(script, /for name in first second; do/);
-  assert.match(
-    script,
-    /cmp "\$fixture_dir\/first\/\$name" "\$fixture_dir\/second\/\$name"/,
-  );
-  assert.match(script, /--example sign_reference_avrdude --/);
-  assert.match(script, /--test tool_handoff official_macos_avrdude_/);
-  assert.ok(script.includes("3 passed; 0 failed; 0 ignored;"));
-  assert.match(script, /for scenario in write corrupt cancel; do/);
-});
+for (const tool of ["avrdude", "bossac"]) {
+  test(`macOS ${tool} preflight binds reproducible signed inputs to real Host results`, () => {
+    const runtime = read(".github/workflows/runtime-preflight.yml");
+    assert.ok(ci.includes(`          - macos-${tool}\n`));
+    assert.ok(
+      runtime.includes(
+        `if: inputs.suite == 'macos-${tool}'\n        shell: bash\n        run: bash scripts/ci-macos-${tool}.sh`,
+      ),
+    );
+    assert.ok(runtime.includes(`artifacts/runtime-preflight/macos-${tool}/**`));
+    assert.ok(
+      runtime.includes(
+        `artifacts/rust-failures/macos-signed-${tool}-*/host.log`,
+      ),
+    );
+    const script = read(`scripts/ci-macos-${tool}.sh`);
+    assert.match(script, /for name in first second; do/);
+    assert.match(
+      script,
+      /cmp "\$fixture_dir\/first\/\$name" "\$fixture_dir\/second\/\$name"/,
+    );
+    assert.ok(script.includes(`--example sign_reference_${tool} --`));
+    assert.ok(script.includes(`--test tool_handoff official_macos_${tool}_`));
+    assert.ok(script.includes("3 passed; 0 failed; 0 ignored;"));
+    assert.match(script, /for scenario in write corrupt cancel; do/);
+  });
+}
 
 test("SQLite startup preflight runs only the required Rust setup and retains both recovery logs", () => {
   const suiteInput = ci
@@ -1427,6 +1435,8 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["x86_64-apple-darwin", "macos-signed-serial", "macos-15-intel"],
     ["aarch64-apple-darwin", "macos-avrdude", "macos-15"],
     ["x86_64-apple-darwin", "macos-avrdude", "macos-15-intel"],
+    ["aarch64-apple-darwin", "macos-bossac", "macos-15"],
+    ["x86_64-apple-darwin", "macos-bossac", "macos-15-intel"],
     ["x86_64-pc-windows-msvc", "windows-nsis-stage", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-switch", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-desktop-update", "windows-2022"],
@@ -1465,6 +1475,9 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["x86_64-pc-windows-msvc", "false", "macos-tool-owner", /requires macOS/],
     ["all", "false", "macos-signed-serial", /needs one target/],
     ["all", "false", "macos-avrdude", /needs one target/],
+    ["all", "false", "macos-bossac", /needs one target/],
+    ["x86_64-unknown-linux-gnu", "false", "macos-bossac", /requires macOS/],
+    ["x86_64-pc-windows-msvc", "false", "macos-bossac", /requires macOS/],
     ["x86_64-unknown-linux-gnu", "false", "macos-avrdude", /requires macOS/],
     ["x86_64-pc-windows-msvc", "false", "macos-avrdude", /requires macOS/],
     [

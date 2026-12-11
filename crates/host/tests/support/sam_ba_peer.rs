@@ -227,7 +227,7 @@ async fn receive_xmodem(port: &mut File, length: usize) -> Vec<u8> {
 
 async fn send_xmodem(port: &mut File, bytes: &[u8; PAGE]) {
     assert_eq!(read::<1>(port).await, [b'C']);
-    for (index, block) in bytes.chunks_exact(XMODEM_BLOCK).enumerate() {
+    for (index, block) in bytes.as_chunks::<XMODEM_BLOCK>().0.iter().enumerate() {
         let sequence = index as u8 + 1;
         let mut frame = [0; XMODEM_BLOCK + 5];
         frame[..3].copy_from_slice(&[1, sequence, !sequence]);

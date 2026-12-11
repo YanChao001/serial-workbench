@@ -1,8 +1,6 @@
 use crate::test_support::{id, node_package};
 use ed25519_dalek::SigningKey;
 use serde_json::json;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-use serial_workbench_core::NodeSourceApproveParams;
 use serial_workbench_core::{
     Digest, DurationMs, Id, NodePackageId, NodePackageResourceKind, ObjectRef,
     SerialToolRecipeParams, ToolHandoffParams, U64,
@@ -110,29 +108,7 @@ impl SignedHandoffFixture {
         )
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    pub(super) fn install_reference(store: &Store, profile: &Path, tool: &str) -> Self {
-        let archive =
-            fs::read(std::env::var_os(format!("SWB_SIGNED_{tool}_ARCHIVE")).unwrap()).unwrap();
-        let receipt =
-            fs::read(std::env::var_os(format!("SWB_SIGNED_{tool}_RECEIPT")).unwrap()).unwrap();
-        let receipt: serde_json::Value = serde_json::from_slice(&receipt).unwrap();
-        let approval: NodeSourceApproveParams =
-            serde_json::from_value(receipt["sourceApproval"].clone()).unwrap();
-        let fixture = Self::install_signed(
-            store,
-            profile,
-            profile.into(),
-            archive,
-            approval.source,
-            approval.key_id,
-            approval.public_key,
-        );
-        assert_eq!(receipt["archiveSha256"], fixture.archive_sha256.as_str());
-        fixture
-    }
-
-    fn install_signed(
+    pub(super) fn install_signed(
         store: &Store,
         profile: &Path,
         _directory: PathBuf,
