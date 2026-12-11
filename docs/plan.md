@@ -42,7 +42,7 @@ AVRDUDE 8.2 已通过 macOS 两架构的固定源码构建和签名包验收。�
 
 BOSSA 已通过 macOS 两架构的同源构建及签名包验收。实际 Host 与独立 SAM-BA 对端核对了 512 KiB 整片确认、377 字节写入、末页填充、读回损坏、取消和串口交还。两架构均通过 Host tests/examples 严格 Clippy，同一候选通过既有 AVRDUDE 与监护回归。 [macOS BOSSA 验收](./acceptance.md#macos-bossa-签名参考包auto-18xfer-07) · [交付 PR #358](https://github.com/YanChao001/serial-workbench/pull/358)
 
-macOS 原生工作台的 AVRDUDE 与 BOSSA 验收在本分支实现，尚待合入。`68fa0154` 的两架构均通过六场景原生复验，Apple Silicon 完整产物已下载核对。本分支已固定单行传输页签、简化中英标签并移除冗余元信息；19 项无头界面回归及 Linux `4c3953ed` 共用流程的完整原生复验通过。实际截图还发现串口交还后工具选择被重置，现已统一修复串口、DFU 与 OpenOCD 的选择恢复，仅保留配方标识及串口偏移，重新查询安装并重新选择文件和设备。6 项状态测试与 8 项烧录界面回归通过，待最终候选补验 macOS 两架构和 Linux 的原生选择保留，再合入并清理本分支。其余工具、最低支持系统、Windows 实物板卡与正式分发继续按适用范围接续。 [工作台验收](./acceptance.md#macos-原生工作台烧录auto-18xfer-07) · [进行中 PR #359](https://github.com/YanChao001/serial-workbench/pull/359)
+macOS 原生工作台已通过两架构的 AVRDUDE 与 BOSSA 六场景验收，包含真实系统选文件、独立 Flash 校验、取消及串口交还。Windows 和 Linux 同批完成受影响原生流程复验。传输页签固定为一行，精简中英标签；串口、DFU、OpenOCD 共用工具选择恢复，文件和设备重新选择与校验。本机 19 项传输回归、6 项状态测试及 8 项烧录界面定向复验通过。四个目标的当前产物已独立核对，并查看全部结果图及代表性确认图。后续按工具推进剩余适用平台、最低支持系统、Windows 实物板卡和正式分发；AUTO-18、XFER-07 整项保持进行中。 [工作台验收](./acceptance.md#macos-原生工作台烧录auto-18xfer-07) · [交付 PR #359](https://github.com/YanChao001/serial-workbench/pull/359)
 
 ### 当前的软件接续
 

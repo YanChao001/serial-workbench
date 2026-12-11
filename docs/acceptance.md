@@ -2658,23 +2658,28 @@ cargo test --locked -p serial-workbench-host --lib official_avrdude_recipe_stage
 
 ### macOS 原生工作台烧录（AUTO-18／XFER-07）
 
-手动 CI 选择 `native_preflight=true`、`native_preflight_target=macos-firmware` 和 `desktop_e2e=false`，在两种 macOS 架构的独立桌面运行。复用固定源码及工具链构建的签名 AVRDUDE、BOSSA 包，用真实系统选择器安装并启用两个独立来源，再选择固件、审阅范围和启动。两种工具各覆盖成功、读回损坏与第二页确认前取消，逐项核对实际 Host 终态、原件摘要、擦除范围、独立对端的 Flash 内容及交还后的收发。 [工作流](../.github/workflows/native-e2e.yml) · [专项脚本](../scripts/ci-macos-firmware.sh)
+手动 CI 选择 `native_preflight=true`、`native_preflight_target=macos-firmware` 和 `desktop_e2e=false`，在两种 macOS 架构的独立桌面运行。复用固定源码及工具链构建的签名 AVRDUDE、BOSSA 包，用真实系统选择器安装并启用两个独立来源，再选择固件、审阅范围和启动。两种工具各覆盖成功、读回损坏与第二页确认前取消。 [工作流](../.github/workflows/native-e2e.yml) · [专项脚本](../scripts/ci-macos-firmware.sh)
 
-PTY 及 Host 均由测试 runner 持有控制管道。Host 和桌面复用同一份 PTY 分配、Optiboot／SAM-BA 协议及 Flash 证明。对端按固定用例身份接纳私有请求；工作台确认串口已交还后，先握手清理工具尾部数据，再发送本例载荷。关闭控制管道后核对对端正常退出收据。`native-firmware-lifecycle.json` 保存六次操作、原生选择器与会话代次，`macos-serial-peer/` 保存独立写入、恢复字节及关闭收据，`native-firmware-summary.json` 绑定候选、源码、实际二进制和完整出口。 [共用证明](../crates/host/tests/support/firmware_peer.rs) · [原生对端](../crates/host/examples/macos_firmware_peer.rs)
+PTY 及 Host 均由 runner 持有控制管道。Host 和桌面共用 PTY 分配、Optiboot／SAM-BA 协议及独立 Flash 证明。串口交还后，先握手清理 master 方向的工具尾部数据，再从工作台发送本例载荷，保留尚未读取的回显。关闭控制管道后核对正常退出收据。终态通过既有受控命令按原请求查询，私有测试数据库只读观察请求身份。 [共用证明](../crates/host/tests/support/firmware_peer.rs) · [原生对端](../crates/host/examples/macos_firmware_peer.rs)
 
-当前实现与验收分开记录，候选和产物按下表复查。每个平台只计实际执行的步骤。
+产品及共用原生流程使用候选 `e0cbdfee`。Windows 候选 `953a6ea8` 仅同步其专有撤权流程的一处空态文案断言，产品与共用测试逻辑相同。各平台只计下表实际执行的范围，本批未作为完整四目标里程碑验收。
 
-| 范围                      | 候选、实际结果与证据                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 共用 Rust 协议与 Host     | `4f399742` 通过 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48702798532)、[Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48702803963) Host 回归及严格 Clippy。后续没有修改该共用协议和产品 Rust 实现。                                                                                                                                                                                         |
-| macOS 旧界面的完整流程    | `d342da5c` 的两架构六场景及真实 PTY 方向性回归均通过。[Intel 成功产物](https://github.com/YanChao001/serial-workbench/actions/runs/48710102880/artifacts/16486946030) 已独立核对：AVRDUDE 写入／损坏读回各 256 字节，取消保留 128 字节；BOSSA 前两例各 377 字节，取消保留 256 字节，擦除范围为 512 KiB。六次会话代次由 1 到 7，每次均有一笔实际 TX 和 RX。Apple Silicon 的业务步骤通过，产物上传因 `CreateArtifact: ENOTFOUND` 失败。               |
-| 传输界面及 Linux 共用流程 | 本机 19 项无头界面回归通过，包含完整八页签的宽窄几何、键盘和固定栏高，以及串口、DFU、OpenOCD 的确认与取消。Linux `4c3953ed` 的 [完整原生复验](https://github.com/YanChao001/serial-workbench/actions/runs/48714507926) 通过，含新界面、四种终态、系统选文件、受控回执查询、恢复收发、最终汇总及驱动卸载。[成功产物](https://github.com/YanChao001/serial-workbench/actions/runs/48714507926/artifacts/16487801514) 已下载核对二进制绑定和实际收据。 |
-| macOS 界面与选择器        | `68fa0154` 的 [两架构原生复验](https://github.com/YanChao001/serial-workbench/actions/runs/48715332693) 已通过。Apple Silicon [完整产物](https://github.com/YanChao001/serial-workbench/actions/runs/48715332693/artifacts/16487652884) 已独立核对六次操作、原生选择、独立 Flash、恢复收发及关闭收据。选择器等待 Go to Folder 层实际关闭，并在点击后确认文件已选中；同一字段仍聚焦且路径未变时，在原有七秒观察窗口内允许一次补全确认。              |
-| 工具选择恢复修复          | 实际截图发现串口交还后会重置工具选择。三类烧录现共用任务归属模型，只恢复配方或档案标识及串口偏移，重新查询安装及获取文件和设备。6 项状态测试与 8 项无头流程通过，覆盖次选工具、取消、晚结果和重新选择；最终候选原生复验待完成。                                                                                                                                                                                                                     |
+| 平台                | 候选与实际结果                                                                                    | 完整证据                                                                                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS Apple Silicon | `e0cbdfee`：六场景、真实选择器、独立 Flash、工具选择保留及控制管道关闭通过。                      | [原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/48719847390/job/149763426557) · [产物](https://github.com/YanChao001/serial-workbench/actions/runs/48719847390/artifacts/16490412971) |
+| macOS Intel         | `e0cbdfee`：六场景、真实选择器、独立 Flash、工具选择保留及控制管道关闭通过。                      | [原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/48719847390/job/149763426953) · [产物](https://github.com/YanChao001/serial-workbench/actions/runs/48719847390/artifacts/16490113948) |
+| Linux x64           | `e0cbdfee`：Raw 与 AVRDUDE 四场景、GTK 选文件、工具及偏移保留、恢复收发、最终汇总与驱动卸载通过。 | [原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/48719852844) · [产物](https://github.com/YanChao001/serial-workbench/actions/runs/48719852844/artifacts/16489787404)                  |
+| Windows x64         | `953a6ea8`：双签名包三次烧录、升级、取消、工具选择保留、停用、撤权及卸载通过。                    | [原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/48721025747) · [产物](https://github.com/YanChao001/serial-workbench/actions/runs/48721025747/artifacts/16491065249)                  |
 
-烧录终态通过已有受控命令查询，私有测试数据库只读观察原始请求身份，不扩大产品权限。对端恢复前只读尽 master 方向的工具尾部，写回后保留终端队列，避免清空尚未读取的回显。每个完成场景立即保存 `serial-case-*.json`，再由汇总核对完整六场景；Linux 汇总与共同生成方使用同一 `secondaryInstalled` 字段。
+四个目标的完整产物均已下载，按源码身份、桌面／Host 摘要、签名来源、原件字节和实际回执独立核对，并查看当前结果图。macOS 两架构均有严格 Clippy 与真实 PTY 方向性回归通过；各自 AVRDUDE 写入及损坏读回各为 256 字节，取消保留 128 字节；BOSSA 前两例各为 377 字节，取消保留 256 字节，整片擦除范围为 512 KiB。六次会话代次由 1 到 7，每次均有一笔实际 TX 和 RX。Linux 的四例独立写入分别为 29、256、256、128 字节，代次由 1 到 5。Windows 的三例各有独立八字节证明和一笔恢复 TX／RX。
 
-本批当前未合入，AUTO-18、XFER-07 整项仍在进行中。最低支持系统、Windows 实物板卡和正式分发另验。
+`native-firmware-lifecycle.json` 保存逐次操作、原生选择器、工具选择和会话代次；macOS 的 `macos-serial-peer/` 保存独立写入、恢复与退出收据，`native-firmware-summary.json` 绑定候选、源码、实际二进制及完整出口。每个 macOS 场景还即时保存 `serial-case-*.json`。选择器等待 Go to Folder 层实际关闭，点击后确认文件选中；同一字段仍聚焦且路径未变时，在原有七秒窗口内允许一次补全确认。
+
+本批固定了单行传输页签，简化中英标签并移除冗余元信息。本机 19 项传输界面回归通过，含八页签的宽窄几何、键盘可达性和固定栏高；工具选择修复另通过 6 项状态测试及 8 项烧录界面回归，覆盖串口、DFU、OpenOCD 的次选工具、取消、晚结果和重新选择文件／设备。TypeScript、定向 ESLint、格式检查及 36 项相关 Node 脚本测试通过。 [选择归属](../src/features/workbench/firmware-selection.ts) · [状态回归](../src/features/workbench/firmware-selection.test.ts) · [界面回归](../e2e/browser/firmware.spec.ts)
+
+复验期间的两处脚本问题已修正：Linux 在关窗后再次读取工具控件；Windows 撤权后仍等待旧空态文案。前者改为关窗前保存核验结果，后者同步现行标签，再定向复验受影响的系统。
+
+本批补齐原生工作台的软件验收，交付与当前界面修正见 [PR #359](https://github.com/YanChao001/serial-workbench/pull/359)。AUTO-18、XFER-07 整项保持进行中，剩余适用平台、最低支持系统、Windows 实物板卡和正式分发继续验收。
 
 ### Windows BOSSA 串口单固件烧录（XFER-07）
 
