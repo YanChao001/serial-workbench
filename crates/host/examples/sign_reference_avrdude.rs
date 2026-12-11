@@ -100,23 +100,7 @@ fn sign_macos(
         2 * 1024 * 1024,
         &expected.configuration_sha256,
     )?;
-    let mut manifest: NodePackageManifest = serde_json::from_slice(MANIFEST)?;
-    for resource in &mut manifest.platform_resources {
-        resource.target = target;
-        if resource.id.as_str() == "avrdude" {
-            resource.path = "bin/avrdude".try_into()?;
-        }
-    }
-    reference_package::sign(
-        "sign_reference_avrdude",
-        &serde_json::to_vec(&manifest)?,
-        None,
-        &[
-            ("bin/avrdude", &executable),
-            ("config/avrdude.conf", &configuration),
-            ("third-party/avrdude/COPYING", copying),
-        ],
-    )
+    sign_unix(target, &executable, &configuration, copying)
 }
 
 fn sign_windows(copying: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
@@ -153,9 +137,23 @@ fn sign_linux(copying: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
         2 * 1024 * 1024,
         LINUX_CONFIG_SHA256,
     )?;
+    sign_unix(
+        NodePackageTarget::LinuxX64,
+        &executable,
+        &configuration,
+        copying,
+    )
+}
+
+fn sign_unix(
+    target: NodePackageTarget,
+    executable: &[u8],
+    configuration: &[u8],
+    copying: &[u8],
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut manifest: NodePackageManifest = serde_json::from_slice(MANIFEST)?;
     for resource in &mut manifest.platform_resources {
-        resource.target = NodePackageTarget::LinuxX64;
+        resource.target = target;
         if resource.id.as_str() == "avrdude" {
             resource.path = "bin/avrdude".try_into()?;
         }
@@ -165,8 +163,8 @@ fn sign_linux(copying: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
         &serde_json::to_vec(&manifest)?,
         None,
         &[
-            ("bin/avrdude", &executable),
-            ("config/avrdude.conf", &configuration),
+            ("bin/avrdude", executable),
+            ("config/avrdude.conf", configuration),
             ("third-party/avrdude/COPYING", copying),
         ],
     )

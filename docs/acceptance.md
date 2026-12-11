@@ -2849,6 +2849,12 @@ macOS 26 的前一轮发现签名预留区残留旧页哈希，已按 SuperBlob 
 
 正式工具包、最低支持系统、真实板卡烧录和发行仍需各自验收。
 
+### macOS AVRDUDE 签名参考包（AUTO-18／XFER-07）
+
+在普通用户的托管 macOS 环境为 Apple Silicon 和 Intel 分别运行 `macos-avrdude` 专项。从固定 AVRDUDE 8.2 提交构建工具，校验源码和许可证摘要，使用 Xcode 16.4、系统动态库及强化运行时签名。两处独立构建目录的可执行文件、配置和构建摘要须完全一致，最终签名包只接收已登记的产物摘要。 [固定构建输入](../packages/plugin-sdk/examples/reference-avrdude/build-inputs.json) · [构建脚本](../packages/plugin-sdk/examples/reference-avrdude/build-macos.mjs)
+
+安装并信任该签名包，经实际 Host 和原生 PTY 执行 Uno／Optiboot 配方。独立对端核对两页共 256 字节、读回损坏和第二页确认前取消。比较已写页、保留区、进度及回执，再验证同一会话的新代次可发送。收据保存在 `artifacts/runtime-preflight/macos-avrdude/`，含候选与系统版本、工具链、两轮构建、签名包及 Host 用例日志。最低支持系统、真实 Uno 板卡和正式分发继续验收。
+
 ### 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
 交付候选通过 Windows 隔离 Host 4 项、无头 Chromium 8 项及相关 Vitest 1,228 项。 [交付 PR #171](https://github.com/YanChao001/serial-workbench/pull/171)
