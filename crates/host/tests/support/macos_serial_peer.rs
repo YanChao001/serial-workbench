@@ -347,7 +347,13 @@ async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
         optiboot_peer::program(&mut primary.master, scenario),
     );
     let (finished, proof) = if scenario == Scenario::CancelAtSecondPage {
-        let proof = peer.await.expect("AVRDUDE did not reach its second page");
+        let proof = match peer.await {
+            Ok(proof) => proof,
+            Err(error) => {
+                let observed = inspect_operation(&control, &operation).await;
+                panic!("AVRDUDE did not reach its second page: {error}; {observed:?}");
+            }
+        };
         let cancellation = accepted(
             invoke(
                 &control,
@@ -364,10 +370,10 @@ async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
         (settle(&control, operation).await, proof)
     } else {
         let (finished, proof) = tokio::join!(settle(&control, operation), peer);
-        (
-            finished,
-            proof.expect("AVRDUDE did not finish its Optiboot exchange"),
-        )
+        let proof = proof.unwrap_or_else(|error| {
+            panic!("AVRDUDE did not finish its Optiboot exchange: {error}; {finished:?}");
+        });
+        (finished, proof)
     };
     let (state, error, marker) = match scenario {
         Scenario::ExactReadback => (OperationState::Succeeded, None, "write"),
