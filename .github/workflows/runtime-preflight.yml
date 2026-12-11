@@ -632,6 +632,7 @@ jobs:
             artifacts/runtime-preflight/macos-signed-serial/**
             artifacts/runtime-preflight/macos-avrdude/**
             artifacts/runtime-preflight/macos-bossac/**
+            artifacts/rust-failures/macos-signed-bossac-*/host.log
             artifacts/runtime-preflight/sqlite-startup/**
             artifacts/runtime-preflight/avrdude-signing.json
             artifacts/runtime-preflight/esptool-signing.json

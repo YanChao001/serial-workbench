@@ -32,3 +32,30 @@ for name in dependencies.txt load-commands.txt signature.txt version.txt; do
   cp "$fixture_dir/first/$name" "$receipt_dir/$name"
 done
 echo 'macos_bossac=reproducible builds=2'
+
+export SWB_BOSSAC_MACOS_MACHO="$fixture_dir/first/bossac"
+export SWB_BOSSAC_LICENSE="$fixture_dir/first/LICENSE"
+export SWB_SIGNED_BOSSAC_ARCHIVE="$receipt_dir/signed-bossac.zip"
+export SWB_SIGNED_BOSSAC_RECEIPT="$receipt_dir/signing.json"
+pnpm exec esbuild "$example_dir/main.ts" \
+  --bundle --platform=node --format=esm --target=node26 --outfile="$fixture_dir/main.mjs"
+(
+  umask 077
+  trap 'rm -f -- "$fixture_dir/test-seed"' EXIT
+  head -c 32 /dev/urandom > "$fixture_dir/test-seed"
+  cargo run --locked --quiet -p serial-workbench-host --example sign_reference_bossac -- \
+    "$fixture_dir/main.mjs" "$fixture_dir/test-seed" "$SWB_SIGNED_BOSSAC_ARCHIVE" \
+    acceptance-bossac test-key > "$SWB_SIGNED_BOSSAC_RECEIPT"
+)
+cargo clippy --locked -p serial-workbench-host --tests --examples --features firmware-e2e -- -D warnings \
+  2>&1 | tee "$receipt_dir/clippy.log"
+cargo test --locked -p serial-workbench-host --features firmware-e2e --lib macos_test_provider::tests \
+  -- --test-threads=1 --nocapture 2>&1 | tee "$receipt_dir/fixture-paths.log"
+grep -Eq '^test result: ok\. 1 passed; 0 failed; 0 ignored;' "$receipt_dir/fixture-paths.log"
+cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_macos_bossac_ \
+  -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$receipt_dir/result.log"
+
+grep -Eq '^test result: ok\. 3 passed; 0 failed; 0 ignored;' "$receipt_dir/result.log"
+for scenario in write corrupt cancel; do
+  grep -Fq "macos_bossac=$scenario" "$receipt_dir/result.log"
+done

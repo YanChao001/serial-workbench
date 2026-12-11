@@ -16,6 +16,7 @@ import { signMacosTool } from "../../../../scripts/macos-tool-build.mjs";
 const { commit, sourceSha256, version } = inputs;
 const macos = process.platform === "darwin";
 const macosArch = process.arch === "arm64" ? "arm64" : "x86_64";
+const macosTarget = `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
 const environment = macos
   ? {
       DEVELOPER_DIR: `/Applications/Xcode_${inputs.xcodeVersion}.app/Contents/Developer`,
@@ -63,7 +64,7 @@ const targets = {
     sources: ["PosixSerialPort", "OSXPortFactory"],
     flags: ["-arch", macosArch, "-mmacosx-version-min=14.0"],
     libraries: [],
-    sha256: inputs.macos?.[macosArch],
+    sha256: inputs.macos[macosTarget]?.executableSha256,
   },
 };
 
@@ -187,7 +188,7 @@ if (macos) {
   copyFileSync(join(sourceRoot, "LICENSE"), join(root, "LICENSE"));
 }
 const digest = sha256(readFileSync(exe));
-if (target.sha256 && digest !== target.sha256) {
+if (digest !== target.sha256) {
   throw new Error(
     "The compiled BOSSA program does not match the locked checksum",
   );

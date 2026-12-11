@@ -13,7 +13,7 @@ mod openocd_peer;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[path = "support/optiboot_peer.rs"]
 mod optiboot_peer;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[path = "support/sam_ba_peer.rs"]
 mod sam_ba_peer;
 #[cfg(any(target_os = "linux", target_os = "macos"))]

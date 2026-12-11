@@ -321,49 +321,118 @@ async fn bind_current_recipe(
 #[tokio::test]
 #[ignore = "requires the fixed signed macOS AVRDUDE archive and isolated native PTYs"]
 async fn official_macos_avrdude_writes_and_verifies_optiboot_pages() {
-    run_avrdude(super::optiboot_peer::Scenario::ExactReadback).await;
+    run_reference(ReferenceTool::Avrdude, ReferenceScenario::Write).await;
 }
 
 #[tokio::test]
 #[ignore = "requires the fixed signed macOS AVRDUDE archive and isolated native PTYs"]
 async fn official_macos_avrdude_rejects_corrupt_readback_and_returns_port() {
-    run_avrdude(super::optiboot_peer::Scenario::CorruptReadback).await;
+    run_reference(ReferenceTool::Avrdude, ReferenceScenario::Corrupt).await;
 }
 
 #[tokio::test]
 #[ignore = "requires the fixed signed macOS AVRDUDE archive and isolated native PTYs"]
 async fn official_macos_avrdude_cancels_mid_write_and_returns_port() {
-    run_avrdude(super::optiboot_peer::Scenario::CancelAtSecondPage).await;
+    run_reference(ReferenceTool::Avrdude, ReferenceScenario::Cancel).await;
 }
 
-async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
-    use super::optiboot_peer::{self, Scenario};
+#[tokio::test]
+#[ignore = "requires the fixed signed macOS BOSSA archive and isolated native PTYs"]
+async fn official_macos_bossac_writes_and_verifies_due() {
+    run_reference(ReferenceTool::Bossac, ReferenceScenario::Write).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the fixed signed macOS BOSSA archive and isolated native PTYs"]
+async fn official_macos_bossac_rejects_corrupt_readback_and_returns_port() {
+    run_reference(ReferenceTool::Bossac, ReferenceScenario::Corrupt).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the fixed signed macOS BOSSA archive and isolated native PTYs"]
+async fn official_macos_bossac_cancels_mid_write_and_returns_port() {
+    run_reference(ReferenceTool::Bossac, ReferenceScenario::Cancel).await;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReferenceTool {
+    Avrdude,
+    Bossac,
+}
+
+impl ReferenceTool {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Avrdude => "avrdude",
+            Self::Bossac => "bossac",
+        }
+    }
+
+    fn erase_end(self) -> u32 {
+        match self {
+            Self::Avrdude => 256,
+            Self::Bossac => super::sam_ba_peer::FLASH_BYTES as u32,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReferenceScenario {
+    Write,
+    Corrupt,
+    Cancel,
+}
+
+async fn run_reference(tool: ReferenceTool, scenario: ReferenceScenario) {
     use sha2::{Digest as _, Sha256};
 
     require_isolated_runner();
-    let profile = Profile::isolated("macos-signed-avrdude-");
+    let name = tool.name();
+    let profile = Profile::isolated(&format!("macos-signed-{name}-"));
     let mut primary = Terminal::allocate();
     let unrelated = Terminal::allocate();
     let seed = HostServer::prepare(profile.path()).await.unwrap();
-    let fixture = SignedHandoffFixture::install_reference(&seed.store(), profile.path(), "AVRDUDE");
+    let fixture = SignedHandoffFixture::install_reference(
+        &seed.store(),
+        profile.path(),
+        &name.to_ascii_uppercase(),
+    );
     drop(seed);
-    let pair = format!("{},{}", primary.path, unrelated.path);
+    let mode = if tool == ReferenceTool::Bossac {
+        "arduino-due:"
+    } else {
+        ""
+    };
+    let pair = format!("{mode}{},{}", primary.path, unrelated.path);
     let (host, control) = start_native_host(
         &profile,
-        "macos-avrdude-control",
+        "macos-reference-control",
         Some((FIXTURE_ENV, &pair)),
     )
     .await;
     let host_target = host_target(&control);
     let data = data_client(&profile).await;
     let device = fixture_device(&control, &host_target, &primary, PRIMARY).await;
+    let descriptor = native_tty(&control, &host_target, &primary.path).await;
+    let usb = if tool == ReferenceTool::Bossac {
+        (Some(0x2341), Some(0x003d))
+    } else {
+        (None, None)
+    };
+    assert_eq!(
+        (descriptor.fingerprint.vid, descriptor.fingerprint.pid),
+        usb
+    );
     let session = opened_session(
         open_device(&control, &data, &host_target, &device).await,
         &device,
     );
     send_after_open(&control, &data, &host_target, &session, &mut primary).await;
 
-    let image: Vec<u8> = (0..=255).collect();
+    let image: Vec<u8> = match tool {
+        ReferenceTool::Avrdude => (0..=255).collect(),
+        ReferenceTool::Bossac => (0..377).map(|index| (index % 251) as u8).collect(),
+    };
     let firmware = profile.path().join("two pages.bin");
     fs::write(&firmware, &image).unwrap();
     let source = register_firmware(&control, &host_target, &firmware).await;
@@ -371,19 +440,28 @@ async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
     let recipe = params.recipe.as_mut().unwrap();
     recipe.offset = 0;
     recipe.confirmed_erase_start = 0;
-    recipe.confirmed_erase_end = image.len() as u32;
+    recipe.confirmed_erase_end = tool.erase_end();
     bind_current_recipe(&control, &session, &mut params).await;
+    if tool == ReferenceTool::Bossac && scenario == ReferenceScenario::Write {
+        let mut shortened = params.clone();
+        shortened.recipe.as_mut().unwrap().confirmed_erase_end = image.len() as u32;
+        let rejected = settle(&control, submit(&control, &session, &shortened).await).await;
+        assert_eq!(rejected.state, OperationState::Interrupted, "{rejected:?}");
+        assert!(rejected.started_at.is_none() && rejected.result.is_none());
+        assert_eq!(rejected.error.unwrap().code, "INVALID_ARGUMENT");
+        send_after_open(&control, &data, &host_target, &session, &mut primary).await;
+    }
     let operation = submit(&control, &session, &params).await;
     let peer = tokio::time::timeout(
         Duration::from_secs(12),
-        optiboot_peer::program(&mut primary.master, scenario),
+        program_reference(&mut primary.master, tool, scenario),
     );
-    let (finished, proof) = if scenario == Scenario::CancelAtSecondPage {
+    let (finished, proof) = if scenario == ReferenceScenario::Cancel {
         let proof = match peer.await {
             Ok(proof) => proof,
             Err(error) => {
                 let observed = inspect_operation(&control, &operation).await;
-                panic!("AVRDUDE did not reach its second page: {error}; {observed:?}");
+                panic!("{name} did not reach its second page: {error}; {observed:?}");
             }
         };
         let cancellation = accepted(
@@ -403,14 +481,14 @@ async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
     } else {
         let (finished, proof) = tokio::join!(settle(&control, operation), peer);
         let proof = proof.unwrap_or_else(|error| {
-            panic!("AVRDUDE did not finish its Optiboot exchange: {error}; {finished:?}");
+            panic!("{name} did not finish its protocol exchange: {error}; {finished:?}");
         });
         (finished, proof)
     };
     let (state, error, marker) = match scenario {
-        Scenario::ExactReadback => (OperationState::Succeeded, None, "write"),
-        Scenario::CorruptReadback => (OperationState::Failed, Some("TOOL_FAILED"), "corrupt"),
-        Scenario::CancelAtSecondPage => (OperationState::Cancelled, Some("CANCELLED"), "cancel"),
+        ReferenceScenario::Write => (OperationState::Succeeded, None, "write"),
+        ReferenceScenario::Corrupt => (OperationState::Failed, Some("TOOL_FAILED"), "corrupt"),
+        ReferenceScenario::Cancel => (OperationState::Cancelled, Some("CANCELLED"), "cancel"),
     };
     assert_eq!(finished.state, state, "{finished:?}");
     assert_eq!(
@@ -419,7 +497,7 @@ async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
     );
     let verified = state == OperationState::Succeeded;
     let Some(ActionResult::ToolHandoff(receipt)) = finished.result else {
-        panic!("missing AVRDUDE receipt: {finished:?}");
+        panic!("missing {name} receipt: {finished:?}");
     };
     assert!(!receipt.ownership_unconfirmed);
     match state {
@@ -429,41 +507,27 @@ async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
     }
     let recipe = receipt.recipe.unwrap();
     assert!(recipe.process_started);
-    assert_eq!(recipe.tool_version, "8.2");
-    assert_eq!(
-        recipe.recipe_id.as_str(),
-        "swb.reference.avrdude.uno-optiboot"
-    );
+    let (version, recipe_id) = match tool {
+        ReferenceTool::Avrdude => ("8.2", "swb.reference.avrdude.uno-optiboot"),
+        ReferenceTool::Bossac => ("1.9.1+g3532de82", "swb.reference.bossac.due-programming"),
+    };
+    assert_eq!(recipe.tool_version, version);
+    assert_eq!(recipe.recipe_id.as_str(), recipe_id);
     assert_eq!(
         recipe.firmware_sha256.as_str(),
         format!("{:x}", Sha256::digest(&image))
     );
     assert_eq!(recipe.byte_length, image.len() as u32);
-    assert_eq!((recipe.erase_start, recipe.erase_end), (0, 256));
+    assert_eq!(
+        (recipe.erase_start, recipe.erase_end),
+        (0, tool.erase_end())
+    );
     assert_eq!(recipe.write_verified, verified);
     assert_eq!(recipe.reopen_error_code, None);
-    let written = if let Some((address, pending)) = proof.pending_write {
-        assert_eq!(scenario, Scenario::CancelAtSecondPage);
-        assert_eq!(proof.written_pages, [0]);
-        assert!(proof.read_pages.is_empty());
-        assert_eq!(address, 128);
-        assert_eq!(pending, image[128..]);
-        address
-    } else {
-        assert_ne!(scenario, Scenario::CancelAtSecondPage);
-        assert_eq!(proof.written_pages, [0, 128]);
-        if verified {
-            assert_eq!(proof.read_pages, [0, 128]);
-        } else {
-            assert_eq!(proof.read_pages.first(), Some(&0));
-        }
-        image.len()
-    };
-    assert_eq!(&proof.flash[..written], &image[..written]);
-    assert!(proof.flash[written..].iter().all(|byte| *byte == 0xff));
+    let written = proof.check(scenario, &image);
     let reopened = receipt
         .reopened
-        .expect("AVRDUDE did not return the native PTY");
+        .expect("the reference tool did not return the native PTY");
     assert_eq!(Some(&reopened.session_id), session.session_id.as_ref());
     assert_eq!(
         reopened.session_epoch,
@@ -473,11 +537,107 @@ async fn run_avrdude(scenario: super::optiboot_peer::Scenario) {
         session_epoch: Some(reopened.session_epoch),
         ..session
     };
+    assert_eq!(
+        unsafe { libc::tcflush(primary.master.as_raw_fd(), libc::TCIFLUSH) },
+        0
+    );
     send_after_open(&control, &data, &host_target, &returned, &mut primary).await;
     eprintln!(
-        "macos_avrdude={marker} written_bytes={written} write_verified={verified} port_returned=true"
+        "macos_{name}={marker} written_bytes={written} write_verified={verified} port_returned=true"
     );
     stop_native_host(host).await;
+}
+
+enum ReferenceProof {
+    Avrdude(super::optiboot_peer::ProgramProof),
+    Bossac(super::sam_ba_peer::Proof),
+}
+
+async fn program_reference(
+    port: &mut File,
+    tool: ReferenceTool,
+    scenario: ReferenceScenario,
+) -> ReferenceProof {
+    use super::{optiboot_peer, sam_ba_peer};
+    match tool {
+        ReferenceTool::Avrdude => ReferenceProof::Avrdude(
+            optiboot_peer::program(
+                port,
+                match scenario {
+                    ReferenceScenario::Write => optiboot_peer::Scenario::ExactReadback,
+                    ReferenceScenario::Corrupt => optiboot_peer::Scenario::CorruptReadback,
+                    ReferenceScenario::Cancel => optiboot_peer::Scenario::CancelAtSecondPage,
+                },
+            )
+            .await,
+        ),
+        ReferenceTool::Bossac => ReferenceProof::Bossac(
+            sam_ba_peer::program(
+                port,
+                match scenario {
+                    ReferenceScenario::Write => sam_ba_peer::Scenario::Verified,
+                    ReferenceScenario::Corrupt => sam_ba_peer::Scenario::CorruptReadback,
+                    ReferenceScenario::Cancel => sam_ba_peer::Scenario::CancelSecondPage,
+                },
+            )
+            .await,
+        ),
+    }
+}
+
+impl ReferenceProof {
+    fn check(self, scenario: ReferenceScenario, image: &[u8]) -> usize {
+        let cancelled = scenario == ReferenceScenario::Cancel;
+        let verified = scenario == ReferenceScenario::Write;
+        let (flash, written) = match self {
+            Self::Avrdude(proof) => {
+                let written = if let Some((address, pending)) = proof.pending_write {
+                    assert!(cancelled);
+                    assert_eq!(proof.written_pages, [0]);
+                    assert!(proof.read_pages.is_empty());
+                    assert_eq!(address, 128);
+                    assert_eq!(pending, image[128..]);
+                    address
+                } else {
+                    assert!(!cancelled);
+                    assert_eq!(proof.written_pages, [0, 128]);
+                    if verified {
+                        assert_eq!(proof.read_pages, [0, 128]);
+                    } else {
+                        assert_eq!(proof.read_pages.first(), Some(&0));
+                    }
+                    image.len()
+                };
+                (proof.flash, written)
+            }
+            Self::Bossac(proof) => {
+                assert_eq!(proof.erased, [0, 1]);
+                assert_eq!(proof.booted, verified);
+                let written = if let Some(pending) = proof.pending_input {
+                    assert!(cancelled);
+                    assert_eq!(proof.programmed, [0]);
+                    assert!(proof.readback.is_empty());
+                    assert_eq!(pending.len(), 256);
+                    assert_eq!(&pending[..image.len() - 256], &image[256..]);
+                    assert!(
+                        pending[image.len() - 256..]
+                            .iter()
+                            .all(|byte| *byte == 0xff)
+                    );
+                    256
+                } else {
+                    assert!(!cancelled);
+                    assert_eq!(proof.programmed, [0, 1]);
+                    assert_eq!(proof.readback, [0, 1]);
+                    image.len()
+                };
+                (proof.flash, written)
+            }
+        };
+        assert_eq!(&flash[..written], &image[..written]);
+        assert!(flash[written..].iter().all(|byte| *byte == 0xff));
+        written
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
