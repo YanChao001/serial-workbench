@@ -254,6 +254,27 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
       args[args.indexOf("--features") + 1],
       "e2e,serial-workbench-host/marketplace-e2e",
     );
+    const firmware = e2eBuild.e2eBuildArgs(macTarget, "desktop-app", {
+      withNodeRuntime: true,
+      firmwareFixture: true,
+    });
+    assert.ok(
+      firmware[firmware.indexOf("--features") + 1].includes(
+        "serial-workbench-host/firmware-e2e",
+      ),
+    );
+    for (const name of [
+      "macos_firmware_peer",
+      "sign_reference_avrdude",
+      "sign_reference_bossac",
+    ])
+      assert.ok(
+        firmware.some(
+          (value, index) =>
+            value === name && firmware[index - 1] === "--example",
+        ),
+        name,
+      );
   }
 });
 

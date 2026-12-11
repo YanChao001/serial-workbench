@@ -13,6 +13,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import { buildE2E, readE2EBuildReceipt, root } from "./build.mjs";
 import {
   waitForSuiteHost,
@@ -25,6 +26,10 @@ import {
   prepareFirmwareFixtures,
   prepareLinuxUsbFirmwareFixture,
 } from "./firmware-fixture.mjs";
+import {
+  readFirmwarePeerReady,
+  readFirmwarePeerStopped,
+} from "./firmware-peer.mjs";
 import { readCrashObservations } from "./session-crash.mjs";
 import { checkNativeRequestDiagnostics } from "./native-log-evidence.mjs";
 import {
@@ -53,6 +58,8 @@ let suiteControl;
 let lanCaller;
 let lanCallerEnv;
 let hostRun = 0;
+let firmwarePeer;
+let firmwarePeerDirectory;
 const cancellation = new AbortController();
 const interrupt = () => cancellation.abort(new Error("桌面测试已中断"));
 async function hostCommand(
@@ -75,13 +82,23 @@ async function hostCommand(
   await stopOwned(command);
 }
 async function startSuiteHost(retiredPid) {
-  suiteHost = spawnOwned(suiteHostBinary, ["--profile", suiteEnv.SWB_PROFILE], {
-    cwd: root,
-    env: suiteHostMarketplaceCa
-      ? { ...suiteEnv, SWB_MARKETPLACE_E2E_CA: suiteHostMarketplaceCa }
-      : suiteEnv,
-    logPath: join(artifacts, `host-${hostRun}.log`),
-  });
+  const ownedMacosPty = Boolean(suiteEnv.SWB_FIRMWARE_E2E_MACOS_PTY);
+  suiteHost = spawnOwned(
+    suiteHostBinary,
+    [
+      "--profile",
+      suiteEnv.SWB_PROFILE,
+      ...(ownedMacosPty ? ["--owned-run-stdio"] : []),
+    ],
+    {
+      cwd: root,
+      env: suiteHostMarketplaceCa
+        ? { ...suiteEnv, SWB_MARKETPLACE_E2E_CA: suiteHostMarketplaceCa }
+        : suiteEnv,
+      logPath: join(artifacts, `host-${hostRun}.log`),
+      pipeStdin: ownedMacosPty,
+    },
+  );
   owned.push(suiteHost);
   await waitForSuiteHost(
     suiteHost,
@@ -200,8 +217,6 @@ try {
       "GTK file picker automation requires the isolated Linux CI desktop.",
     );
   }
-  if (firmware && !nativePickers && !gtkPickers)
-    throw new Error("Firmware acceptance requires the isolated native picker.");
   const usbFirmwareModes = Object.entries({
     openocd: process.env.SWB_STLINK_ACCEPTANCE_MODE,
     dfu: process.env.SWB_DFU_ACCEPTANCE_MODE,
@@ -221,7 +236,7 @@ try {
   const macPickers = process.env.SWB_E2E_MACOS_NATIVE_PICKERS === "1";
   if (
     macPickers &&
-    (!(nativePickerAcceptance || chart) ||
+    (!(nativePickerAcceptance || chart || firmware) ||
       process.platform !== "darwin" ||
       process.env.GITHUB_ACTIONS !== "true")
   ) {
@@ -235,6 +250,8 @@ try {
     (!macPicker || !isAbsolute(macPicker) || !existsSync(macPicker))
   )
     throw new Error("Missing the compiled macOS picker helper from this run.");
+  if (firmware && !(nativePickers || gtkPickers || macPickers))
+    throw new Error("Firmware acceptance requires the isolated native picker.");
   if (nativePickerAcceptance && !(nativePickers || gtkPickers || macPickers))
     throw new Error(
       `${deviceTls ? "System WSS" : protocolLearning ? "Protocol learning" : deviceFiles ? "Device files" : fileTransfer ? "File transfer" : offlineFixture ? "Offline fixture" : recordedPeer ? "Recorded peer" : replayTransmit ? "Replay transmit" : "Read-only replay"} acceptance requires an isolated native picker.`,
@@ -349,6 +366,7 @@ try {
         "mdf4",
       );
       if (macPickers) {
+        firmwarePeerDirectory = prepared.directory;
         inputs.archive = prepareSignedReferenceEvidence(
           mdf4Fixture,
           pickerDirectory,
@@ -372,8 +390,50 @@ try {
         usbFirmwareKind,
       );
     } else {
-      prepareFirmwareFixtures(root, dataRoot, artifacts, receipt);
-      if (gtkPickers) suiteEnv.SWB_FIRMWARE_E2E_TTY0TTY = "1";
+      const prepared = prepareFirmwareFixtures(
+        root,
+        dataRoot,
+        artifacts,
+        receipt,
+      );
+      if (macPickers) {
+        firmwarePeer = spawnOwned(prepared.peer.path, [prepared.directory], {
+          cwd: root,
+          env: suiteEnv,
+          pipeStdin: true,
+          logPath: join(artifacts, "macos-firmware-peer.log"),
+        });
+        owned.push(firmwarePeer);
+        const deadline = performance.now() + 10000;
+        let ready;
+        while (
+          !(ready = readFirmwarePeerReady(
+            prepared.directory,
+            firmwarePeer.child.pid,
+          ))
+        ) {
+          cancellation.signal.throwIfAborted();
+          if (firmwarePeer.state.done || performance.now() >= deadline)
+            throw new Error("The owned macOS PTY holder did not initialize");
+          await delay(25, undefined, { signal: cancellation.signal });
+        }
+        suiteEnv.SWB_FIRMWARE_E2E_MACOS_PTY = ready.roster;
+        writeFileSync(
+          join(artifacts, "firmware-inputs.json"),
+          JSON.stringify(
+            {
+              ...prepared.inputs,
+              peer: prepared.peer.path,
+              peerDirectory: prepared.directory,
+              peerPid: ready.pid,
+              port: ready.primary,
+            },
+            null,
+            2,
+          ),
+          { flag: "wx" },
+        );
+      } else if (gtkPickers) suiteEnv.SWB_FIRMWARE_E2E_TTY0TTY = "1";
       else suiteEnv.SWB_FIRMWARE_E2E = "1";
     }
   }
@@ -776,6 +836,17 @@ try {
       preserveData = true;
       process.exitCode = 1;
       console.error(`Owned ${name} shutdown failed: ${error.message}`);
+    }
+  }
+  if (firmwarePeer && !firmwarePeer.state.done) {
+    try {
+      firmwarePeer.child.stdin.end();
+      await waitOwned(firmwarePeer, AbortSignal.timeout(5000));
+      readFirmwarePeerStopped(firmwarePeerDirectory, firmwarePeer.child.pid);
+    } catch (error) {
+      preserveData = true;
+      process.exitCode = 1;
+      console.error(`Owned firmware peer shutdown failed: ${error.message}`);
     }
   }
   for (const processHandle of owned.reverse()) {

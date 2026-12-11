@@ -1,0 +1,106 @@
+import {
+  linkSync,
+  lstatSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+
+function read(directory, name) {
+  const path = join(directory, name + ".json");
+  try {
+    const metadata = lstatSync(path);
+    if (!metadata.isFile() || metadata.size > 8192)
+      throw new Error("Invalid firmware peer evidence: " + name);
+    const value = JSON.parse(readFileSync(path, "utf8"));
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw new Error("Invalid firmware peer evidence: " + name);
+    return value;
+  } catch (error) {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+function checkFailure(directory) {
+  const failure = read(directory, "error");
+  if (failure)
+    throw new Error("Independent firmware peer failed: " + failure.message);
+}
+
+export function readFirmwarePeerReady(directory, expectedPid) {
+  checkFailure(directory);
+  const value = read(directory, "ready");
+  if (!value) return undefined;
+  if (
+    value.event !== "ready" ||
+    value.pid !== expectedPid ||
+    !/^\/dev\/ttys\d{3}$/.test(value.primary) ||
+    !/^\/dev\/ttys\d{3}$/.test(value.unrelated) ||
+    value.primary === value.unrelated ||
+    value.roster !== `arduino-due:${value.primary},${value.unrelated}`
+  )
+    throw new Error("The PTY evidence belongs to another owned process");
+  return value;
+}
+
+export function readFirmwarePeerStopped(directory, expectedPid) {
+  checkFailure(directory);
+  const value = read(directory, "stopped");
+  if (
+    !value ||
+    value.event !== "stopped" ||
+    value.pid !== expectedPid ||
+    value.controlClosed !== true
+  )
+    throw new Error(
+      "The owned PTY holder did not confirm control-pipe shutdown",
+    );
+  return value;
+}
+
+function checkJob(job) {
+  if (!/^(avrdude|bossac)-(success|failure|cancel)$/.test(job))
+    throw new Error("Unknown firmware peer case");
+}
+
+export function requestFirmwarePeer(directory, job, phase, payload) {
+  checkJob(job);
+  if (
+    !["request", "resume-request"].includes(phase) ||
+    payload !== `FW-HANDOFF-macos-${job}`
+  )
+    throw new Error("The firmware request belongs to another case");
+  checkFailure(directory);
+  const pending = join(directory, `.${job}-${phase}.pending`);
+  const destination = join(directory, `${job}-${phase}.json`);
+  writeFileSync(pending, JSON.stringify({ job, payload }), {
+    flag: "wx",
+    mode: 0o600,
+  });
+  try {
+    linkSync(pending, destination);
+  } finally {
+    unlinkSync(pending);
+  }
+}
+
+export function readFirmwarePeerEvent(directory, job, event) {
+  checkJob(job);
+  if (!["ready", "written", "resumed", "returned"].includes(event))
+    throw new Error("Unknown firmware peer event");
+  checkFailure(directory);
+  const value = read(directory, `${job}-${event}`);
+  if (!value) return undefined;
+  if (
+    value.job !== job ||
+    value.event !== event ||
+    (event === "written" &&
+      (!/^(?:[0-9a-f]{2})+$/.test(value.hex) ||
+        value.eraseEnd !== (job.startsWith("bossac-") ? 524288 : 256))) ||
+    (event === "returned" && value.payload !== `FW-HANDOFF-macos-${job}`)
+  )
+    throw new Error("The firmware evidence belongs to another case");
+  return value;
+}

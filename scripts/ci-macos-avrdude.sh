@@ -6,7 +6,14 @@ if [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted ||
   exit 2
 fi
 
-readonly receipt_dir="$PWD/artifacts/runtime-preflight/macos-avrdude"
+readonly mode="${1:-host}"
+if (( $# > 1 )) || [[ $mode != host && $mode != --desktop ]]; then
+  echo 'Usage: bash scripts/ci-macos-avrdude.sh [--desktop]' >&2
+  exit 2
+fi
+receipt_dir="$PWD/artifacts/runtime-preflight/macos-avrdude"
+if [[ $mode == --desktop ]]; then receipt_dir="$PWD/artifacts/e2e/macos-avrdude"; fi
+readonly receipt_dir
 readonly example_dir=packages/plugin-sdk/examples/reference-avrdude
 fixture_dir=$(mktemp -d "$RUNNER_TEMP/avrdude.XXXXXX")
 source_url=$(node -p 'require("./packages/plugin-sdk/examples/reference-avrdude/build-inputs.json").sourceUrl')
@@ -46,10 +53,15 @@ pnpm exec esbuild "$example_dir/main.ts" \
   umask 077
   trap 'rm -f -- "$fixture_dir/test-seed"' EXIT
   head -c 32 /dev/urandom > "$fixture_dir/test-seed"
-  cargo run --locked --quiet -p serial-workbench-host --example sign_reference_avrdude -- \
+  signer=(cargo run --locked --quiet -p serial-workbench-host --example sign_reference_avrdude --)
+  if [[ $mode == --desktop ]]; then
+    signer=("$PWD/src-tauri/target/e2e/$RUNTIME_TARGET/debug/examples/sign_reference_avrdude")
+  fi
+  "${signer[@]}" \
     "$fixture_dir/main.mjs" "$fixture_dir/test-seed" "$SWB_SIGNED_AVRDUDE_ARCHIVE" \
     acceptance-avrdude test-key > "$SWB_SIGNED_AVRDUDE_RECEIPT"
 )
+if [[ $mode == --desktop ]]; then exit 0; fi
 cargo test --locked -p serial-workbench-host --features firmware-e2e --test tool_handoff official_macos_avrdude_ \
   -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$receipt_dir/result.log"
 grep -Eq '^test result: ok\. 3 passed; 0 failed; 0 ignored;' "$receipt_dir/result.log"

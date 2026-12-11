@@ -356,7 +356,72 @@ export function prepareLinuxUsbFirmwareFixture(
   );
 }
 
+function prepareMacosFixtures(root, workspace, artifacts, build) {
+  const peer = build.referenceTools.find(
+    (file) => file.name === "macos_firmware_peer",
+  );
+  if (!peer) throw new Error("The owned macOS firmware peer is missing");
+  const directory = join(artifacts, "macos-serial-peer");
+  mkdirSync(directory, { mode: 0o700 });
+  const inputs = {};
+  for (const [name, byteLength, pageSize, eraseEnd] of [
+    ["avrdude", 256, 128, 256],
+    ["bossac", 377, 256, 524288],
+  ]) {
+    const prefix = `SWB_SIGNED_${name.toUpperCase()}`;
+    const fixture = readSignedReferenceFixture(
+      process.env[prefix + "_RECEIPT"],
+      name,
+    );
+    if (fixture.archive !== process.env[prefix + "_ARCHIVE"])
+      throw new Error(
+        `The macOS ${name} archive differs from its signing receipt`,
+      );
+    const signed = prepareSignedReferenceEvidence(fixture, workspace, name);
+    const manifest = JSON.parse(
+      readFileSync(
+        join(
+          root,
+          `packages/plugin-sdk/examples/reference-${name}/manifest.json`,
+        ),
+        "utf8",
+      ),
+    );
+    const tool = manifest.platformResources.find(
+      (item) => item.kind === "tool",
+    );
+    if (!tool) throw new Error(`The ${name} reference tool is missing`);
+    const input = join(workspace, `firmware-${name}.bin`);
+    const image = Buffer.from(
+      Array.from({ length: byteLength }, (_, index) =>
+        name === "avrdude" ? index : index % 251,
+      ),
+    );
+    writeFileSync(input, image, { flag: "wx" });
+    writeFileSync(join(artifacts, `firmware-${name}.bin`), image, {
+      flag: "wx",
+    });
+    inputs[name] = {
+      archive: signed.archive,
+      archiveSha256: signed.archiveSha256,
+      approval: fixture.sourceApproval,
+      packageId: manifest.id,
+      name: manifest.displayName,
+      version: manifest.version,
+      toolVersion: tool.version,
+      input,
+      inputSha256: fileSha256(input),
+      pageSize,
+      eraseEnd,
+    };
+  }
+  return { peer, directory, inputs };
+}
+
 export function prepareFirmwareFixtures(root, workspace, artifacts, build) {
+  if (build.target.endsWith("-apple-darwin")) {
+    return prepareMacosFixtures(root, workspace, artifacts, build);
+  }
   const signer = build.referenceTools.find(
     (file) => file.name === "sign_firmware_e2e",
   );

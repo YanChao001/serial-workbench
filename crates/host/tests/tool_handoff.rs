@@ -5,6 +5,12 @@ use support as test_support;
 #[path = "support/esp32_qemu.rs"]
 mod esp32_qemu;
 #[cfg(target_os = "macos")]
+#[path = "support/firmware_peer.rs"]
+mod firmware_peer;
+#[cfg(target_os = "macos")]
+#[path = "support/macos_pty.rs"]
+mod macos_pty;
+#[cfg(target_os = "macos")]
 #[path = "support/macos_serial_peer.rs"]
 mod macos_serial_peer;
 #[cfg(target_os = "linux")]
