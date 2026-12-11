@@ -113,7 +113,14 @@ function instrumentPhases() {
           )
         ) {
           const time = performance.now();
-          batches.push({ start: time, end: time, length: event.data.length });
+          const { cursor, previousCursor } = JSON.parse(event.data).body.batch;
+          batches.push({
+            start: time,
+            end: time,
+            length: event.data.length,
+            after: previousCursor.position,
+            through: cursor.position,
+          });
         }
       };
       this.addEventListener("message", receive, true);
@@ -360,117 +367,158 @@ try {
         "blink",
       ])
     : undefined;
-  await chart.evaluate((element, traceRendering) => {
-    if (traceRendering) performance.mark("swb-live-chart-sampling-start");
-    const started = performance.now();
-    const callbacks = [];
-    const countUpdates = [];
-    const pathUpdates = [];
-    const pathCommits = window.readLiveChartPhases ? [] : undefined;
-    const longFrames =
-      pathCommits &&
-      PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
-        ? []
-        : undefined;
-    const status = element.querySelector("[role=status]");
-    const terminal = longFrames
-      ? element.ownerDocument.querySelector(".workbench-stream-log[role=log]")
-      : undefined;
-    let handle;
-    function mark(time) {
-      callbacks.push(time - started);
-      handle = requestAnimationFrame(mark);
-    }
-    const counts = new MutationObserver(() => {
-      countUpdates.push(performance.now() - started);
-    });
-    counts.observe(status, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-    });
-    const paths = new MutationObserver(() => {
-      const time = performance.now() - started;
-      pathUpdates.push(time);
-      if (pathCommits) {
-        const sampled = status.textContent.match(/ \/ ([\d,]+) sampled$/);
-        if (sampled)
-          pathCommits.push({
-            time,
-            total: Number(sampled[1].replaceAll(",", "")),
-          });
-      }
-    });
-    paths.observe(element, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["d"],
-    });
-    function collectLongFrames(entries) {
-      for (const frame of entries) {
-        if (frame.startTime < started) continue;
-        longFrames.push({
-          start: frame.startTime - started,
-          duration: frame.duration,
-          blocking: frame.blockingDuration,
-          render: frame.renderStart ? frame.renderStart - started : undefined,
-          styleAndLayout: frame.styleAndLayoutStart
-            ? frame.styleAndLayoutStart - started
-            : undefined,
-          terminal: terminal
-            ? {
-                inlineCharacters: terminal.querySelector(
-                  ".workbench-stream-row:last-child .workbench-payload",
-                )?.textContent.length,
-                hasLongRecord: Boolean(
-                  terminal.querySelector(
-                    ".workbench-stream-row:last-child .workbench-long-record",
-                  ),
-                ),
-              }
-            : undefined,
-          scripts: frame.scripts.map((script) => ({
-            invoker: script.invoker,
-            duration: script.duration,
-            start: script.startTime - started,
-            forcedStyleAndLayout: script.forcedStyleAndLayoutDuration,
-            source: script.sourceURL,
-            position: script.sourceCharPosition,
-          })),
-        });
-      }
-    }
-    let frameObserver;
-    if (longFrames) {
-      frameObserver = new PerformanceObserver((list) =>
-        collectLongFrames(list.getEntries()),
-      );
-      frameObserver.observe({ type: "long-animation-frame" });
-    }
-    handle = requestAnimationFrame(mark);
-    Object.defineProperty(window, "readLiveFieldChartTiming", {
-      configurable: true,
-      value: () => {
-        if (traceRendering) performance.mark("swb-live-chart-sampling-end");
-        cancelAnimationFrame(handle);
-        counts.disconnect();
-        paths.disconnect();
-        if (frameObserver) {
-          collectLongFrames(frameObserver.takeRecords());
-          frameObserver.disconnect();
+  const observeChartTiming = ({ traceRendering, includePhases }) =>
+    chart.evaluate(
+      (element, { traceRendering, includePhases }) => {
+        if (traceRendering) performance.mark("swb-live-chart-sampling-start");
+        const started = performance.now();
+        const callbacks = [];
+        const countUpdates = [];
+        const pathUpdates = [];
+        const framesWithNewPathData = [];
+        const readPhases = includePhases
+          ? window.readLiveChartPhases
+          : undefined;
+        const pathCommits = readPhases ? [] : undefined;
+        const longFrames =
+          pathCommits &&
+          PerformanceObserver.supportedEntryTypes.includes(
+            "long-animation-frame",
+          )
+            ? []
+            : undefined;
+        const status = element.querySelector("[role=status]");
+        function sampledTotal() {
+          const sampled = status.textContent.match(
+            / \/ ([\d,]+) sampled$/,
+          )?.[1];
+          return sampled ? Number(sampled.replaceAll(",", "")) : undefined;
         }
-        return {
-          elapsedMs: performance.now() - started,
-          phases: window.readLiveChartPhases?.(started),
-          callbacks,
-          countUpdates,
-          pathUpdates,
-          pathCommits,
-          longFrames,
-        };
+        let lastFrameTotal = sampledTotal() ?? 0;
+        let pendingPathUpdate;
+        const terminal = longFrames
+          ? element.ownerDocument.querySelector(
+              ".workbench-stream-log[role=log]",
+            )
+          : undefined;
+        let handle;
+        function mark(time) {
+          const frameMs = time - started;
+          callbacks.push(frameMs);
+          // Several commits between animation callbacks occupy only one slot.
+          // Use the next animation callback as the observable timing boundary.
+          if (pendingPathUpdate) {
+            framesWithNewPathData.push({
+              frameMs,
+              callbackMs: performance.now() - started,
+              ...pendingPathUpdate,
+            });
+            lastFrameTotal = pendingPathUpdate.total;
+            pendingPathUpdate = undefined;
+          }
+          handle = requestAnimationFrame(mark);
+        }
+        const counts = new MutationObserver(() => {
+          countUpdates.push(performance.now() - started);
+        });
+        counts.observe(status, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+        const paths = new MutationObserver((records) => {
+          const time = performance.now() - started;
+          pathUpdates.push(time);
+          const plotChanged = records.some(({ target }) =>
+            target.matches('svg[role="img"] > path'),
+          );
+          if (!pathCommits && !plotChanged) return;
+          const total = sampledTotal();
+          if (total === undefined) return;
+          pathCommits?.push({ time, total });
+          if (plotChanged && total > lastFrameTotal) {
+            pendingPathUpdate = { pathCommitMs: time, total };
+          }
+        });
+        paths.observe(element, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["d"],
+        });
+        function collectLongFrames(entries) {
+          for (const frame of entries) {
+            if (frame.startTime < started) continue;
+            longFrames.push({
+              start: frame.startTime - started,
+              duration: frame.duration,
+              blocking: frame.blockingDuration,
+              render: frame.renderStart
+                ? frame.renderStart - started
+                : undefined,
+              styleAndLayout: frame.styleAndLayoutStart
+                ? frame.styleAndLayoutStart - started
+                : undefined,
+              terminal: terminal
+                ? {
+                    inlineCharacters: terminal.querySelector(
+                      ".workbench-stream-row:last-child .workbench-payload",
+                    )?.textContent.length,
+                    hasLongRecord: Boolean(
+                      terminal.querySelector(
+                        ".workbench-stream-row:last-child .workbench-long-record",
+                      ),
+                    ),
+                  }
+                : undefined,
+              scripts: frame.scripts.map((script) => ({
+                invoker: script.invoker,
+                duration: script.duration,
+                start: script.startTime - started,
+                forcedStyleAndLayout: script.forcedStyleAndLayoutDuration,
+                source: script.sourceURL,
+                position: script.sourceCharPosition,
+              })),
+            });
+          }
+        }
+        let frameObserver;
+        if (longFrames) {
+          frameObserver = new PerformanceObserver((list) =>
+            collectLongFrames(list.getEntries()),
+          );
+          frameObserver.observe({ type: "long-animation-frame" });
+        }
+        handle = requestAnimationFrame(mark);
+        Object.defineProperty(window, "readLiveFieldChartTiming", {
+          configurable: true,
+          value: async () => {
+            for (let frames = 0; pendingPathUpdate && frames < 2; frames++) {
+              await new Promise(requestAnimationFrame);
+            }
+            if (traceRendering) performance.mark("swb-live-chart-sampling-end");
+            cancelAnimationFrame(handle);
+            counts.disconnect();
+            paths.disconnect();
+            if (frameObserver) {
+              collectLongFrames(frameObserver.takeRecords());
+              frameObserver.disconnect();
+            }
+            return {
+              elapsedMs: performance.now() - started,
+              phases: readPhases?.(started),
+              callbacks,
+              countUpdates,
+              pathUpdates,
+              framesWithNewPathData,
+              pathCommits,
+              longFrames,
+            };
+          },
+        });
       },
-    });
-  }, traceRendering);
+      { traceRendering, includePhases },
+    );
+  await observeChartTiming({ traceRendering, includePhases: true });
   reply("sampling");
   await expectCount(fixture.points);
   const initialOrigin = await currentOrigin(fixture.points);
@@ -532,12 +580,16 @@ try {
   }
   await chart.getByRole("button", { name: "Pause chart follow" }).click();
   const { text: initialText, ...initialSource } = initialOrigin;
+  await observeChartTiming({ traceRendering: false, includePhases: false });
   reply("paused", { origin: initialSource });
 
   stage = "append more samples with the visible window held";
   const total = fixture.points + fixture.tail;
   await expectCount(total);
   await expect(chart.getByText(initialText, { exact: true })).toBeVisible();
+  const pausedTailTiming = await page.evaluate(() =>
+    window.readLiveFieldChartTiming(),
+  );
   await chart.getByRole("button", { name: "Resume chart follow" }).click();
   const { text: finalText, ...finalSource } = await currentOrigin(total);
   const index = (total - 1) % 65536;
@@ -653,6 +705,7 @@ try {
         finalSource,
         revealedSource,
         timing,
+        pausedTailTiming,
         rss,
       },
       null,
