@@ -1427,6 +1427,8 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["x86_64-apple-darwin", "macos-signed-serial", "macos-15-intel"],
     ["aarch64-apple-darwin", "macos-avrdude", "macos-15"],
     ["x86_64-apple-darwin", "macos-avrdude", "macos-15-intel"],
+    ["aarch64-apple-darwin", "macos-bossac", "macos-15"],
+    ["x86_64-apple-darwin", "macos-bossac", "macos-15-intel"],
     ["x86_64-pc-windows-msvc", "windows-nsis-stage", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-switch", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-desktop-update", "windows-2022"],
@@ -1465,6 +1467,9 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["x86_64-pc-windows-msvc", "false", "macos-tool-owner", /requires macOS/],
     ["all", "false", "macos-signed-serial", /needs one target/],
     ["all", "false", "macos-avrdude", /needs one target/],
+    ["all", "false", "macos-bossac", /needs one target/],
+    ["x86_64-unknown-linux-gnu", "false", "macos-bossac", /requires macOS/],
+    ["x86_64-pc-windows-msvc", "false", "macos-bossac", /requires macOS/],
     ["x86_64-unknown-linux-gnu", "false", "macos-avrdude", /requires macOS/],
     ["x86_64-pc-windows-msvc", "false", "macos-avrdude", /requires macOS/],
     [

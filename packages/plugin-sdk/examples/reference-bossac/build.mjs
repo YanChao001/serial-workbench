@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -10,8 +11,19 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import inputs from "./build-inputs.json" with { type: "json" };
+import { signMacosTool } from "../../../../scripts/macos-tool-build.mjs";
 
 const { commit, sourceSha256, version } = inputs;
+const macos = process.platform === "darwin";
+const macosArch = process.arch === "arm64" ? "arm64" : "x86_64";
+const environment = macos
+  ? {
+      DEVELOPER_DIR: `/Applications/Xcode_${inputs.xcodeVersion}.app/Contents/Developer`,
+      PATH: "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
+      LC_ALL: "C",
+      TZ: "UTC",
+    }
+  : process.env;
 const sources = [
   "Samba",
   "Flash",
@@ -31,7 +43,7 @@ const targets = {
     triple: "x86_64-w64-mingw32",
     binary: "bossac.exe",
     sources: ["WinSerialPort", "WinPortFactory"],
-    flags: ["-Wl,--no-insert-timestamp"],
+    flags: ["-s", "-static", "-Wl,--no-insert-timestamp"],
     libraries: ["-lsetupapi"],
     sha256: inputs.windowsSha256,
   },
@@ -40,9 +52,18 @@ const targets = {
     triple: "x86_64-linux-gnu",
     binary: "bossac",
     sources: ["PosixSerialPort", "LinuxPortFactory"],
-    flags: ["-Wl,--build-id=none"],
+    flags: ["-s", "-static", "-Wl,--build-id=none"],
     libraries: [],
     sha256: inputs.linuxSha256,
+  },
+  darwin: {
+    compiler: "/usr/bin/clang++",
+    triple: `${macosArch}-apple-darwin`,
+    binary: "bossac",
+    sources: ["PosixSerialPort", "OSXPortFactory"],
+    flags: ["-arch", macosArch, "-mmacosx-version-min=14.0"],
+    libraries: [],
+    sha256: inputs.macos?.[macosArch],
   },
 };
 
@@ -50,6 +71,9 @@ function run(executable, args, options = {}) {
   const result = spawnSync(executable, args, {
     encoding: "utf8",
     windowsHide: true,
+    timeout: 10 * 60_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: environment,
     ...options,
   });
   if (result.error) throw result.error;
@@ -58,7 +82,7 @@ function run(executable, args, options = {}) {
       `${executable} exited with ${result.signal ?? result.status}\n${result.stderr}`,
     );
   }
-  return result.stdout;
+  return `${result.stdout ?? ""}${result.stderr ?? ""}`;
 }
 
 function sha256(bytes) {
@@ -69,13 +93,13 @@ const [archive, output] = process.argv.slice(2);
 const target = targets[process.platform];
 if (
   !target ||
-  process.arch !== "x64" ||
+  !(macos ? ["arm64", "x64"] : ["x64"]).includes(process.arch) ||
   !archive ||
   !output ||
   process.argv.length !== 4
 ) {
   throw new Error(
-    "Usage on Windows or Linux x64: node build.mjs <pinned-source.zip> <new-directory>",
+    "Usage on a supported native target: node build.mjs <pinned-source.zip> <new-directory>",
   );
 }
 if (!statSync(archive).isFile() || statSync(archive).size > 1024 * 1024) {
@@ -84,9 +108,16 @@ if (!statSync(archive).isFile() || statSync(archive).size > 1024 * 1024) {
 const bytes = readFileSync(archive);
 if (sha256(bytes) !== sourceSha256)
   throw new Error("BOSSA source checksum mismatch");
+if (
+  macos &&
+  run("/usr/bin/xcodebuild", ["-version"]).split("\n")[0] !==
+    `Xcode ${inputs.xcodeVersion}`
+) {
+  throw new Error("BOSSA requires the fixed Xcode toolchain");
+}
 const triple = run(target.compiler, ["-dumpmachine"]).trim();
 const compilerVersion = run(target.compiler, ["--version"]).split(/\r?\n/)[0];
-if (triple !== target.triple)
+if (macos ? !triple.startsWith(target.triple) : triple !== target.triple)
   throw new Error(`Unexpected BOSSA compiler target ${triple}`);
 if (
   process.platform === "win32" &&
@@ -125,8 +156,6 @@ run(
   [
     "-std=c++17",
     "-O2",
-    "-s",
-    "-static",
     ...target.flags,
     `-DVERSION="${version}"`,
     ...units.map((name) => `src/${name}.cpp`),
@@ -137,8 +166,28 @@ run(
   { cwd: sourceRoot },
 );
 renameSync(join(sourceRoot, target.binary), exe);
+if (macos) {
+  const proof = signMacosTool(
+    exe,
+    macosArch,
+    "org.serial-workbench.tools.bossac",
+    run,
+  );
+  for (const [name, text] of Object.entries({
+    "dependencies.txt": proof.dependencies,
+    "load-commands.txt": proof.commands,
+    "signature.txt": proof.signature,
+  })) {
+    writeFileSync(join(root, name), text);
+  }
+  const license = readFileSync(join(sourceRoot, "LICENSE"));
+  if (sha256(license) !== inputs.licenseSha256) {
+    throw new Error("BOSSA license does not match the fixed source");
+  }
+  copyFileSync(join(sourceRoot, "LICENSE"), join(root, "LICENSE"));
+}
 const digest = sha256(readFileSync(exe));
-if (digest !== target.sha256) {
+if (target.sha256 && digest !== target.sha256) {
   throw new Error(
     "The compiled BOSSA program does not match the locked checksum",
   );
@@ -152,4 +201,23 @@ if (
   throw new Error("BOSSA version probe mismatch");
 }
 process.stdout.write(probe);
+if (macos) {
+  writeFileSync(join(root, "version.txt"), probe);
+  writeFileSync(
+    join(root, "build-evidence.json"),
+    JSON.stringify(
+      {
+        commit,
+        sourceSha256,
+        version,
+        architecture: macosArch,
+        minimumMacos: "14.0",
+        executableSha256: digest,
+        licenseSha256: inputs.licenseSha256,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+}
 process.stdout.write(`${compilerVersion}\n${digest}  ${target.binary}\n`);

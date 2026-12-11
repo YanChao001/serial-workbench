@@ -480,6 +480,8 @@ BOSSA 按需签名参考包的首个配方覆盖 Arduino Due（ATSAM3X8E）的 P
 
 Linux x64 用同一上游源码构建 POSIX CLI，复用已签名的板型与擦除规则，以及现有 ELF 封存、串口身份核验和退出监护。BOSSA 用 `fopen` 读取固件，Linux 使用现有的封存描述符。设备端复验使用隔离 `tty0tty` 上的 Due Programming Port 夹具，核对整片擦除、写入与读回。真板上的 USB 桥复位时序另行取证。 [BOSSA POSIX 串口](https://github.com/shumatech/BOSSA/blob/3532de82efd28fadbabc2b258d84dddf14298107/src/PosixSerialPort.cpp)
 
+macOS 使用同一固定源码的 POSIX 串口与 OSX 端口工厂构建两架构 CLI。构建与 AVRDUDE 共用强化签名、薄 Mach-O 和系统动态库检查。签名包沿用 Due 的身份、512 KiB 擦除确认和末页补齐。隔离验收为原生 PTY 提供固定 Due 测试身份，通过正常 Host 交接与既有 SAM-BA 对端核对字节，真实 USB 桥复位和物理板卡另验。 [固定输入](../packages/plugin-sdk/examples/reference-bossac/build-inputs.json) · [BOSSA macOS 端口工厂](https://github.com/shumatech/BOSSA/blob/3532de82efd28fadbabc2b258d84dddf14298107/src/OSXPortFactory.cpp)
+
 Due 的 BOSSA 页写入会从 SRAM 复制完整的 256 字节。Host 在暂存时用 Flash 擦除值 `0xff` 补齐末页，让短固件在 Windows 与 Linux 上都具有确定的尾部内容。回执记录用户所选原件的长度与摘要，整片确认仍采用 512 KiB。 [BOSSA 页写入](https://github.com/shumatech/BOSSA/blob/3532de82efd28fadbabc2b258d84dddf14298107/src/EefcFlash.cpp#L278-L291)
 
 ### USB DFU 目标发现（AUTO-18／XFER-07）

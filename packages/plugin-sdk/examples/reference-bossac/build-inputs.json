@@ -1,8 +1,10 @@
 {
   "commit": "3532de82efd28fadbabc2b258d84dddf14298107",
   "version": "1.9.1+g3532de82",
+  "sourceUrl": "https://codeload.github.com/shumatech/BOSSA/zip/3532de82efd28fadbabc2b258d84dddf14298107",
   "sourceSha256": "e9e48d393f0da41ac365651b500d2ad4c5f7bea2ecd8705b28f12f0352724104",
   "windowsSha256": "ba5234f135cffdb316d1dd9b5f1ec4b60a332b5b3499b8518b03a16e1c5ddcbe",
   "linuxSha256": "7e175f843a907a8860b98e0e70793fef46d7fcc362fd591d28cf934a909c599d",
-  "licenseSha256": "f442f8564a2e424673470c4e10c204161eccdc872404d3c7cb348c7701ab3c0f"
+  "licenseSha256": "f442f8564a2e424673470c4e10c204161eccdc872404d3c7cb348c7701ab3c0f",
+  "xcodeVersion": "16.4"
 }

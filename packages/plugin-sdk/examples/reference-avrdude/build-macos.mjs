@@ -1,14 +1,9 @@
 import { spawnSync } from "node:child_process";
-import {
-  copyFileSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { fileSha256 } from "../../../../scripts/artifact-lib.mjs";
+import { signMacosTool } from "../../../../scripts/macos-tool-build.mjs";
 import inputs from "./build-inputs.json" with { type: "json" };
 
 const [archive, output] = process.argv.slice(2);
@@ -121,35 +116,12 @@ copyFileSync(join(source, "COPYING"), join(root, "COPYING"));
 if (fileSha256(join(root, "COPYING")) !== inputs.licenseSha256) {
   throw new Error("AVRDUDE license does not match the fixed source");
 }
-run("/usr/bin/codesign", [
-  "--force",
-  "--sign",
-  "-",
-  "--digest-algorithm=sha256",
-  "--timestamp=none",
-  "--identifier",
-  "org.serial-workbench.tools.avrdude",
-  "--options",
-  "runtime,hard,kill",
+const { dependencies, commands, signature } = signMacosTool(
   executable,
-]);
-run("/usr/bin/codesign", ["--verify", "--strict", executable]);
-const image = readFileSync(executable);
-const cpu = arch === "arm64" ? 0x0100000c : 0x01000007;
-if (image.readUInt32LE(0) !== 0xfeedfacf || image.readUInt32LE(4) !== cpu) {
-  throw new Error(
-    "AVRDUDE must be a thin executable for the selected architecture",
-  );
-}
-const dependencies = run("/usr/bin/otool", ["-L", executable]);
-for (const library of dependencies.trimEnd().split("\n").slice(1)) {
-  if (!/^\s+\/(usr\/lib|System\/Library\/Frameworks)\//.test(library)) {
-    throw new Error(`AVRDUDE has a non-system dynamic dependency: ${library}`);
-  }
-}
-const commands = run("/usr/bin/otool", ["-l", executable]);
-if (/\bcmd LC_RPATH\b/.test(commands))
-  throw new Error("AVRDUDE must not use rpath");
+  arch,
+  "org.serial-workbench.tools.avrdude",
+  run,
+);
 const version = run(executable, ["--version"]);
 if (!version.split(/\r?\n/).includes(`Avrdude version ${inputs.version}`)) {
   throw new Error(`Unexpected AVRDUDE version output: ${version}`);
@@ -165,10 +137,7 @@ if (
 }
 writeFileSync(join(root, "dependencies.txt"), dependencies);
 writeFileSync(join(root, "load-commands.txt"), commands);
-writeFileSync(
-  join(root, "signature.txt"),
-  run("/usr/bin/codesign", ["--display", "--verbose=6", executable]),
-);
+writeFileSync(join(root, "signature.txt"), signature);
 writeFileSync(join(root, "version.txt"), version);
 writeFileSync(
   join(root, "build-evidence.json"),
