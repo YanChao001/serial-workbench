@@ -3330,6 +3330,16 @@ Windows x64 无头 Chromium 156.0.8078.4 用同一首批 16 KiB 固定帧做独�
 
 以 `pnpm test:ui e2e/browser/receive-layout-cost.spec.ts --workers=1 --repeat-each=3` 复验。修改验收用例后的 12 次检查通过，四档缩放的分隔线、时间戳和末行跟随复验均无像素漂移。实验补丁、36 份对照以及输入检查收据由 `.cache/receive-first-layout-evidence.json` 索引，汇总 SHA-256 为 `4faf9ad132c42a376bfcfe35a7231e041a19709a7036be01ef389ec9a49a1209`。 [浏览器验收用例](../e2e/browser/receive-layout-cost.spec.ts)
 
+#### 优先响应输入的长正文追加
+
+工作台在支持任务优先级的浏览器中，对实时跟随且含较多控制或替代字符的大段普通 RX 文本，先按原有换行显示一小段，再以后台优先级追加后续正文。正文沿用相邻文本节点及原有字号、换行、选区和末行跟随。停止跟随、冻结或打开搜索时同步补足当前正文，清空、来源替换和卸载取消旧任务。独立块和字体别名对照仍有像素或选择差异，保留原字体和行内排版。 [呈现实现](../src/features/workbench/receive-text.tsx) · [浏览器任务优先级](https://developer.mozilla.org/en-US/docs/Web/API/Scheduler/postTask)
+
+Windows x64 无头 Chromium 156.0.8078.4 在 1240 × 760 按基线、候选、候选、基线分别测三次。48 KiB 连续固定帧的键盘往返从 581.8–666.3 ms 降至 156.9–333.1 ms，鼠标从 581.2–665.5 ms 降至 156.4–332.5 ms。最长帧从 550.0–633.2 ms 降至 183.3–200.0 ms。完整正文随后的一帧从 599.9–716.6 ms 变为 699.9–766.6 ms。单批 16 KiB 固定帧的首段随后一帧由 216.6–250.0 ms 提前到 99.9–150.0 ms，整批随后一帧为 249.9–283.3 ms。保留此方案以缩短长帧期间的输入等待，整批追赶仍需继续优化。每轮核对原生选区、滚动高度、末行和全部原始 HEX 字节。
+
+签名 TCP 回环与真实 Host 也按基线、候选、候选、基线执行，四轮均实时显示终端并同时绘图和录制。各轮保留每通道 1,032,768 点、506 个 RX 事件和 8,262,144 个原始字节，独立 Raw SHA-256、两处游标来源、录制同步水位及封存完整性一致。首轮填充至百万点的计时段内，同屏动画最长间隔依次为 316.6、150.0、133.3、366.6 ms，折线更新 P95 依次为 49.6、51.4、49.7、50.4 ms。浏览器进程树采样 RSS 峰值依次为 722、734、732、731 MiB。实际折线更新与完整 T06 仍需达到 60 FPS，并完成适用平台验收。
+
+通过 51 项定向 Vitest，候选通过 24 次无头 Chromium 检查，四档缩放均保存分隔线、时间戳和末行对齐。工作台和真实 Host 逐次收据、实验补丁及候选源文件摘要汇总在 `.cache/viz-receive-staging-evidence.json`，SHA-256 为 `bd9d03ec5afc80bf0d60931829016af90c01c5e0f15ceeffbe93c2e1e5dbfdd1`。 [工作台验收用例](../e2e/browser/receive-layout-cost.spec.ts)
+
 ### 长记录翻页（DISP-15、PERF-06）
 
 交付与验证见 [PR #279](https://github.com/YanChao001/serial-workbench/pull/279)。

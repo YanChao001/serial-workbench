@@ -161,6 +161,7 @@ import {
   type StreamLocationKind,
 } from "./stream-location";
 import { ReceiveHistoryControls } from "./receive-history-controls";
+import { ReceiveText } from "./receive-text";
 import {
   DEFAULT_RECEIVE_HISTORY,
   RECEIVE_IDLE_MS,
@@ -176,69 +177,7 @@ function atStreamEnd(element: HTMLElement) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
 }
 
-const RECEIVE_TEXT_NODE_MIN = 256;
 const RECEIVE_DIRECTION_GLYPH = "↓";
-
-function appendReceiveText(element: HTMLSpanElement, suffix: string) {
-  const last = element.lastChild;
-  let start = 0;
-  if (
-    last instanceof Text &&
-    (last.length < RECEIVE_TEXT_NODE_MIN || !last.data.endsWith("\n"))
-  ) {
-    const lineEnd = suffix.indexOf(
-      "\n",
-      Math.max(0, RECEIVE_TEXT_NODE_MIN - last.length - 1),
-    );
-    start = lineEnd < 0 ? suffix.length : lineEnd + 1;
-    last.appendData(suffix.slice(0, start));
-  }
-  if (start === suffix.length) return;
-
-  // Adjacent text nodes keep CSS line breaking and the browser selection intact.
-  // Completed nodes stay untouched when the next batch extends the last line.
-  const document = element.ownerDocument;
-  const nodes = document.createDocumentFragment();
-  while (start < suffix.length) {
-    const lineEnd = suffix.indexOf("\n", start + RECEIVE_TEXT_NODE_MIN - 1);
-    const end = lineEnd < 0 ? suffix.length : lineEnd + 1;
-    nodes.append(document.createTextNode(suffix.slice(start, end)));
-    start = end;
-  }
-  element.append(nodes);
-}
-
-const ReceiveText = memo(function ReceiveText({
-  text,
-  unwrapped,
-}: {
-  text: string;
-  unwrapped: boolean;
-}) {
-  const container = useRef<HTMLSpanElement>(null);
-  const rendered = useRef("");
-  useLayoutEffect(() => {
-    const element = container.current;
-    if (!element) return;
-    const previous = rendered.current;
-    if (text === previous) return;
-    if (text.startsWith(previous)) {
-      appendReceiveText(element, text.slice(previous.length));
-    } else {
-      element.replaceChildren();
-      appendReceiveText(element, text);
-    }
-    rendered.current = text;
-  }, [text]);
-  return (
-    <span
-      ref={container}
-      className="workbench-payload"
-      data-unwrapped={unwrapped || undefined}
-      tabIndex={unwrapped ? 0 : undefined}
-    />
-  );
-});
 
 const StreamRowMetadata = memo(function StreamRowMetadata({
   item,
@@ -1742,7 +1681,18 @@ export function StreamView({
             ) : row.kind === "rx" || row.kind === "tx" ? (
               <>
                 {mode !== "hex" && row.kind === "rx" && !highlightEnabled ? (
-                  <ReceiveText text={row.text} unwrapped={unwrapped} />
+                  <ReceiveText
+                    text={row.text}
+                    unwrapped={unwrapped}
+                    stageEligible={
+                      !replay &&
+                      following &&
+                      !searchOpen &&
+                      mode === "text" &&
+                      index === visibleRows.length - 1
+                    }
+                    followAfterAppend={followToEnd}
+                  />
                 ) : (
                   <span
                     className={mode === "hex" ? "sr-only" : "workbench-payload"}
@@ -1802,6 +1752,9 @@ export function StreamView({
     labels,
     replay,
     fixedPage,
+    following,
+    followToEnd,
+    searchOpen,
     presentationLabels,
     times,
     displayed,
