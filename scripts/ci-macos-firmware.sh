@@ -10,6 +10,7 @@ case "${SWB_E2E_FIXTURE_TARGET:-}" in
   *) echo 'A native macOS target is required.' >&2; exit 2 ;;
 esac
 export RUNTIME_TARGET="$SWB_E2E_FIXTURE_TARGET"
+CARGO_TARGET_DIR="$PWD/src-tauri/target/e2e" cargo test --locked -p serial-workbench-host --features firmware-e2e --target "$RUNTIME_TARGET" --example macos_firmware_peer -- --nocapture
 bash scripts/ci-macos-avrdude.sh --desktop
 bash scripts/ci-macos-bossac.sh --desktop
 export SWB_SIGNED_AVRDUDE_ARCHIVE="$PWD/artifacts/e2e/macos-avrdude/signed-avrdude.zip"

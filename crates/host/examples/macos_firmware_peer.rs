@@ -21,12 +21,9 @@ mod acceptance {
     use serde::Deserialize;
     use serde_json::json;
     use std::{
-        fs::{self, OpenOptions},
+        fs::{self, File, OpenOptions},
         io::{self, Read, Write},
-        os::{
-            fd::AsRawFd,
-            unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
-        },
+        os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
         path::{Path, PathBuf},
         time::Duration,
     };
@@ -142,6 +139,59 @@ mod acceptance {
         }
     }
 
+    // Darwin 的 PTY 两端共用终端输入队列，tcflush 会删掉尚未交付给 Host 的回显。
+    // 这里只读取 master 方向的工具尾部，写回后不再清空队列。
+    fn discard_tool_tail(port: &mut File) -> io::Result<usize> {
+        let mut total = 0;
+        let mut bytes = [0; 1024];
+        loop {
+            match port.read(&mut bytes) {
+                Ok(0) => return Ok(total),
+                Ok(count) => {
+                    total += count;
+                    if total > 64 * 1024 {
+                        return Err(io::Error::other("Unexpected pending tool output"));
+                    }
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(total),
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    #[test]
+    fn discarding_tool_tail_preserves_unread_echo() {
+        use std::os::fd::AsRawFd;
+        let mut terminal = Terminal::allocate();
+        let mut slave = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&terminal.path)
+            .unwrap();
+        let mut settings = std::mem::MaybeUninit::<libc::termios>::uninit();
+        assert_eq!(
+            unsafe { libc::tcgetattr(slave.as_raw_fd(), settings.as_mut_ptr()) },
+            0
+        );
+        let mut settings = unsafe { settings.assume_init() };
+        unsafe { libc::cfmakeraw(&mut settings) };
+        assert_eq!(
+            unsafe { libc::tcsetattr(slave.as_raw_fd(), libc::TCSANOW, &settings) },
+            0
+        );
+        let tail = b"tool tail";
+        slave.write_all(tail).unwrap();
+        assert_eq!(discard_tool_tail(&mut terminal.master).unwrap(), tail.len());
+        let echo = b"returned session echo";
+        terminal.master.write_all(echo).unwrap();
+        assert_eq!(discard_tool_tail(&mut terminal.master).unwrap(), 0);
+        let mut received = vec![0; echo.len()];
+        slave.read_exact(&mut received).unwrap();
+        assert_eq!(received, echo);
+    }
+
     pub(super) async fn run(directory: &Path) -> io::Result<()> {
         let mut primary = Terminal::allocate();
         let unrelated = Terminal::allocate();
@@ -181,14 +231,11 @@ mod acceptance {
                     &json!({"event":"written", "job":job, "hex":hex, "eraseEnd":tool.erase_end()}),
                 )?;
                 request(directory, &job, "resume-request").await?;
-                assert_eq!(
-                    unsafe { libc::tcflush(primary.master.as_raw_fd(), libc::TCIFLUSH) },
-                    0
-                );
+                let discarded = discard_tool_tail(&mut primary.master)?;
                 publish(
                     directory,
                     &format!("{job}-resumed"),
-                    &json!({"event":"resumed", "job":job}),
+                    &json!({"event":"resumed", "job":job, "discardedToolBytes":discarded}),
                 )?;
                 let mut resumed = vec![0; payload.len()];
                 tokio::time::timeout(Duration::from_secs(40), primary.read(&mut resumed))
@@ -205,10 +252,6 @@ mod acceptance {
                     &format!("{job}-returned"),
                     &json!({"event":"returned", "job":job, "payload":payload}),
                 )?;
-                assert_eq!(
-                    unsafe { libc::tcflush(primary.master.as_raw_fd(), libc::TCIFLUSH) },
-                    0
-                );
             }
         }
         std::future::pending().await

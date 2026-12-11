@@ -777,6 +777,11 @@ describeUnixSerial(
             before: session,
             after: returned,
           };
+          writeFileSync(
+            join(dir, `serial-case-${key}.json`),
+            JSON.stringify(receipts[key], null, 2) + "\n",
+            { flag: "wx" },
+          );
           session = returned;
         } finally {
           await peer.stop?.();
