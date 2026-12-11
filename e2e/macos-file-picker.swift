@@ -205,29 +205,6 @@ private final class Picker {
         }
     }
 
-    // 列表几何可早于跳转浮层收起，实际命中条目后再发鼠标事件。
-    func entryReceivesInput(_ entry: AXUIElement, at point: CGPoint, in panel: AXUIElement) -> Bool {
-        guard isForeground else { return false }
-        var hit: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success,
-              var current = hit else { return false }
-        var candidates: [AXUIElement] = []
-        var candidate = entry
-        for _ in 0..<6 {
-            if fileEntryRoles.contains(role(candidate)) { candidates.append(candidate) }
-            guard let parent = relatedElement(candidate, "AXParent"),
-                  !CFEqual(parent, panel),
-                  fileEntryRoles.contains(role(parent)) || role(parent) == "AXGroup" else { break }
-            candidate = parent
-        }
-        for _ in 0..<10 {
-            if candidates.contains(where: { CFEqual($0, current) }) { return true }
-            guard let parent = relatedElement(current, "AXParent"), !CFEqual(parent, panel) else { break }
-            current = parent
-        }
-        return false
-    }
-
     func select(_ name: String, in panel: Panel) throws {
         let row = try waitFor("the named file list entry " + name + " inside the visible panel") {
             guard self.isForeground, let panelBounds = self.bounds(panel.element) else {
@@ -241,11 +218,10 @@ private final class Picker {
                 return (item, CGPoint(x: rect.midX, y: rect.midY), self.listViewport(for: item, in: panelBounds))
             }
             for (item, point, viewport) in positions {
-                if (viewport ?? panelBounds).contains(point) && self.entryReceivesInput(item, at: point, in: panel.element) {
+                if (viewport ?? panelBounds).contains(point) {
                     return item
                 }
             }
-            if positions.contains(where: { ($0.2 ?? panelBounds).contains($0.1) }) { return nil }
             // AppKit can publish rows below the visible file list. Scroll that list before clicking.
             for (_, point, viewport) in positions {
                 if let viewport, self.scroll(point, into: viewport) { return nil }
