@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
-import { cpus, release } from "node:os";
+import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import { cpus, release, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { gunzipSync } from "node:zlib";
@@ -20,7 +20,9 @@ const fields = ["voltage", "current", "temperature", "position"];
 const freezeTerminal = process.env.SWB_LIVE_CHART_FREEZE_TERMINAL === "1";
 const verifySourceLink = process.env.SWB_LIVE_CHART_VERIFY_SOURCE === "1";
 const measurePhases = process.env.SWB_LIVE_CHART_PHASES === "1";
-const measureNetwork = process.env.SWB_LIVE_CHART_NETWORK === "1";
+const measureNetLog = process.env.SWB_LIVE_CHART_NETLOG === "1";
+const measureNetwork =
+  measureNetLog || process.env.SWB_LIVE_CHART_NETWORK === "1";
 
 function summarizeRenderingTrace(compressedTrace) {
   const { traceEvents } = JSON.parse(gunzipSync(compressedTrace));
@@ -212,26 +214,46 @@ function instrumentPhases({ includeWorker, includeSubscription }) {
 
 async function traceRawNetwork(session) {
   const subscriptions = new Map();
-  session.on("Network.webSocketFrameReceived", ({ timestamp, response }) => {
-    if (
-      response.opcode !== 1 ||
-      !response.payloadData.includes('"type":"rawBatch"')
-    ) {
-      return;
-    }
-    const { body } = JSON.parse(response.payloadData);
-    if (body?.type !== "rawBatch") return;
-    const { subscriptionId, cursor, previousCursor } = body.batch;
-    let frames = subscriptions.get(subscriptionId);
-    if (!frames) {
-      frames = new Map();
-      subscriptions.set(subscriptionId, frames);
-    }
-    const range = `${previousCursor.position}:${cursor.position}`;
-    if (!frames.has(range)) frames.set(range, timestamp);
-  });
+  const sockets = new Map();
+  session.on(
+    "Network.webSocketFrameReceived",
+    ({ requestId, timestamp, response }) => {
+      const { opcode, payloadData } = response;
+      let messageIndex;
+      if (measureNetLog && (opcode === 1 || opcode === 2)) {
+        let messages = sockets.get(requestId);
+        if (!messages) {
+          messages = [];
+          sockets.set(requestId, messages);
+        }
+        messageIndex = messages.length;
+        messages.push({
+          opcode,
+          length: Buffer.byteLength(
+            payloadData,
+            opcode === 1 ? "utf8" : "base64",
+          ),
+        });
+      }
+      if (opcode !== 1 || !payloadData.includes('"type":"rawBatch"')) {
+        return;
+      }
+      const { body } = JSON.parse(payloadData);
+      if (body?.type !== "rawBatch") return;
+      const { subscriptionId, cursor, previousCursor } = body.batch;
+      let frames = subscriptions.get(subscriptionId);
+      if (!frames) {
+        frames = new Map();
+        subscriptions.set(subscriptionId, frames);
+      }
+      const range = `${previousCursor.position}:${cursor.position}`;
+      const previous = frames.get(range);
+      if (previous) previous.duplicate = true;
+      else frames.set(range, { timestamp, requestId, messageIndex });
+    },
+  );
   await session.send("Network.enable");
-  return subscriptions;
+  return { subscriptions, sockets };
 }
 
 function matchRawNetwork(batches, frames) {
@@ -239,7 +261,7 @@ function matchRawNetwork(batches, frames) {
   let firstTimestamp;
   let previous;
   for (const { after, through, start, messageEventMs } of batches) {
-    const timestamp = frames?.get(`${after}:${through}`);
+    const timestamp = frames?.get(`${after}:${through}`)?.timestamp;
     if (timestamp === undefined) {
       previous = undefined;
       continue;
@@ -265,16 +287,135 @@ function matchRawNetwork(batches, frames) {
   return { browserBatches: batches.length, matched };
 }
 
+function netLogMessages({ constants, events }) {
+  const type = constants?.logEventTypes?.WEBSOCKET_RECV_FRAME_HEADER;
+  assert.ok(
+    Number.isInteger(type) && Array.isArray(events),
+    "Missing Chromium NetLog frame events",
+  );
+  const sources = new Map();
+  for (const event of events) {
+    if (event.type !== type) continue;
+    const { source, params } = event;
+    const {
+      opcode,
+      final,
+      payload_length,
+      masked,
+      reserved1,
+      reserved2,
+      reserved3,
+    } = params;
+    if (opcode === 8 || opcode === 9 || opcode === 10) continue;
+    let socket = sources.get(source.id);
+    if (!socket) {
+      socket = { messages: [], pending: undefined, invalid: false };
+      sources.set(source.id, socket);
+    }
+    const headerMs = Number(event.time);
+    if (
+      socket.invalid ||
+      masked ||
+      reserved1 ||
+      reserved2 ||
+      reserved3 ||
+      !Number.isSafeInteger(headerMs) ||
+      !Number.isSafeInteger(payload_length) ||
+      payload_length < 0 ||
+      typeof final !== "boolean" ||
+      (socket.pending ? opcode !== 0 : opcode !== 1 && opcode !== 2)
+    ) {
+      socket.invalid = true;
+      continue;
+    }
+    const message = socket.pending ?? { opcode, length: 0 };
+    message.length += payload_length;
+    socket.pending = final ? undefined : message;
+    if (final) socket.messages.push({ ...message, headerMs });
+  }
+  return Array.from(sources.values()).filter((socket) => !socket.invalid);
+}
+
+function addNetLogTiming(netLog, sockets, chartFrames, timing) {
+  const frames = timing.matched.map(({ after, through }) =>
+    chartFrames?.get(`${after}:${through}`),
+  );
+  const requestId = frames[0]?.requestId;
+  const cdpMessages = sockets.get(requestId);
+  assert.ok(
+    cdpMessages &&
+      frames.length === timing.browserBatches &&
+      frames.every(
+        (frame, index) =>
+          frame?.requestId === requestId &&
+          !frame.duplicate &&
+          Number.isInteger(frame.messageIndex) &&
+          (index === 0 || frame.messageIndex > frames[index - 1].messageIndex),
+      ),
+    "Expected complete chart Raw batches from one ordered CDP socket",
+  );
+  // CDP starts after pairing. Locate the entire observed message sequence,
+  // including other messages on that socket, at exactly one NetLog offset.
+  const matches = [];
+  for (const { messages } of netLogMessages(netLog)) {
+    for (
+      let start = 0;
+      start <= messages.length - cdpMessages.length;
+      start++
+    ) {
+      if (
+        cdpMessages.every(
+          ({ opcode, length }, index) =>
+            messages[start + index].opcode === opcode &&
+            messages[start + index].length === length,
+        )
+      )
+        matches.push({ messages, start });
+    }
+  }
+  assert.equal(
+    matches.length,
+    1,
+    "Expected a unique NetLog socket and message sequence",
+  );
+  const { messages, start } = matches[0];
+  const timestamps = frames.map(
+    ({ messageIndex }) => messages[start + messageIndex].headerMs,
+  );
+  assert.ok(
+    timestamps.every((ms, index) => index === 0 || ms >= timestamps[index - 1]),
+    "NetLog frame times moved backwards",
+  );
+  for (const [index, sample] of timing.matched.entries()) {
+    // The network process stamps the last fragment's header, before Blink
+    // dispatches the complete message. The two clocks have different origins.
+    sample.netLogFrameHeaderMs = timestamps[index] - timestamps[0];
+    if (sample.cdpIntervalMs !== undefined) {
+      sample.netLogFrameHeaderIntervalMs =
+        timestamps[index] - timestamps[index - 1];
+    }
+  }
+  timing.netLogMatchedMessages = cdpMessages.length;
+}
+
 const fixture = await receive("pair");
 assert.match(fixture.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.equal(fixture.width, 8);
-const browser = await chromium.launch({ headless: true });
+const netLogDirectory = measureNetLog
+  ? await mkdtemp(join(tmpdir(), "swb-live-chart-netlog-"))
+  : undefined;
+const netLogPath = netLogDirectory && join(netLogDirectory, "network.json");
+let browser;
 const rss = [];
 let sampler;
 let pending;
 let sampleError;
 let stage = "pair the production workbench";
 try {
+  browser = await chromium.launch({
+    headless: true,
+    ...(netLogPath && { args: [`--log-net-log=${netLogPath}`] }),
+  });
   const cdp = await browser.newBrowserCDPSession();
   const started = performance.now();
   const sample = () => {
@@ -373,6 +514,7 @@ try {
   }
   let diagnostics;
   let rawNetwork;
+  let chartRawFrames;
   if (measureNetwork) {
     diagnostics = await page.context().newCDPSession(page);
     rawNetwork = await traceRawNetwork(diagnostics);
@@ -609,10 +751,8 @@ try {
   if (measureNetwork) {
     const { subscriptionId, ...phases } = timing.phases;
     timing.phases = measurePhases ? phases : undefined;
-    timing.rawNetwork = matchRawNetwork(
-      phases.batches,
-      rawNetwork.get(subscriptionId),
-    );
+    chartRawFrames = rawNetwork.subscriptions.get(subscriptionId);
+    timing.rawNetwork = matchRawNetwork(phases.batches, chartRawFrames);
     assert.ok(
       timing.rawNetwork.matched.some(
         ({ cdpIntervalMs }) => cdpIntervalMs !== undefined,
@@ -779,11 +919,29 @@ try {
   await pending;
   if (sampleError) throw sampleError;
   assert.ok(rss.length > 1);
+  const browserVersion = browser.version();
+  if (netLogPath) {
+    stage = "match temporary Chromium NetLog frame timings";
+    await browser.close();
+    browser = undefined;
+    let netLog;
+    try {
+      netLog = JSON.parse(await readFile(netLogPath, "utf8"));
+    } catch {
+      throw new Error("Could not read the finalized temporary Chromium NetLog");
+    }
+    addNetLogTiming(
+      netLog,
+      rawNetwork.sockets,
+      chartRawFrames,
+      timing.rawNetwork,
+    );
+  }
   await writeFile(
     join(output, "browser-receipt.json"),
     JSON.stringify(
       {
-        browser: browser.version(),
+        browser: browserVersion,
         platform: process.platform,
         arch: process.arch,
         kernel: release(),
@@ -815,5 +973,12 @@ try {
 } finally {
   clearInterval(sampler);
   input.close();
-  await browser.close();
+  try {
+    await browser?.close();
+  } finally {
+    if (netLogPath) {
+      await rm(netLogPath, { force: true });
+      await rmdir(netLogDirectory);
+    }
+  }
 }

@@ -1034,7 +1034,7 @@ node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <�
 
 默认 harness 在 `src-tauri/target/debug/examples/`，Windows 带 .exe；从相邻 debug 查找正式程序。wrapper 只接受实际 600 秒 T06、六场景/18 断言、有效源与相对证据路径、telemetry 及全部自有进程退出记录。成功后才删除临时 profile，失败保留现场；POSIX 持有进程组有界停止，Windows 由持有的 Job 收容子进程。
 
-Windows T06 若确认退出码 `0xC00000FD` 来自 harness 主线程栈溢出，可只重链 `software_scenarios` 并设置 4 MiB 栈保留（`-C link-arg=/STACK:4194304`）。保留首次失败并用同一负载复验，Host、Node runtime 和性能预算沿用原候选。
+Windows 的 `software_scenarios` 在专用 4 MiB 栈上启动 Tokio，普通 `cargo build` 即可准备验收程序。旧候选若出现 `0xC00000FD`，可用 `harness.log` 确认栈溢出后，仅以 `-C link-arg=/STACK:4194304` 重链该候选的验收程序。保留首次失败并用同一负载复验，Host、Node runtime 和性能预算沿用原候选。
 
 | 场景 | 必须覆盖                                                 |
 | ---- | -------------------------------------------------------- |
@@ -1056,6 +1056,14 @@ node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <�
 发生器在录制、读者及签名解析任务就绪后启动。验收核对发生器、快速 Raw 读者、解析器、回放的字节与 SHA-256，以及派生页的全部偏移范围、慢读者过期和恢复。逐秒校验派生留存和读页占用、峰值与限额；读页排空后确认读页占用归零，历史峰值与留存样本仍可观测。Node 运行在独立私有 Host，并由实际 CLI 停止该 Host，再确认 Node 进程退出。组合 RSS 采集 Host、验收客户端及实际 Node owner，辅助进程另行取证。原始包、派生样本、逐秒控制及队列遥测、录制和退出证据随报告留存。
 
 Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`，以独立 network namespace、原 runner UID/GID 执行同一六场景。前后核对命名空间、仅未启用 lo、无 IP/双栈路由及父环境不变，并从外部上传原始证据。失败不回退联网；本地单元测试只验证接线。
+
+### Windows 签名解析器组合负载复验
+
+2026-12-12 在 Windows x64 候选 `3ec3ad5d` 上，普通调试构建的验收程序在 T03/T08 前序场景出现 `0xC00000FD`。保留原日志，仅把验收程序重链为 4 MiB 栈。Host、CLI、MCP、签名解析器和固定 Node 资源的 SHA-256 在重试中一致。重试通过六场景和 18 项断言，所有 13 个自有进程均已退出。
+
+采样持续 600.13 秒，共 602 个样本，实际吞吐约 11,518 B/s。发生器、快速 Raw 读者、签名解析器和封存录制均核对了 6,912,115 字节及同一 SHA-256。慢 Raw 读者得到 59 个缺口，解析读者确认 `CURSOR_EXPIRED` 后恢复，597 个派生样本全部读回，派生读页内存排空至 0 B。控制请求往返 P95 为 5.92 ms、P99 为 9.50 ms。Host、验收客户端与 Node owner 的进程树 RSS 峰值为 195.9 MiB。源、读者、录制队列峰值依次为 16.00、6.07、4.18 MiB。
+
+输入摘要与首次失败在 `.cache/t06-current-node-3ec3ad5d/`。成功收据 `receipt-retry-stack/result.json` 的 SHA-256 为 `87fbd8c6a19bfc4ec19fb9ecd6860d59ff7d26dc5bcd7a951133c1cd215b888d`，`T06-samples.json` 的 SHA-256 为 `72ce3c473d7511c1fd5565fd5a1b7033f44dcd65728b58fbbda76052425490a1`。本轮覆盖 Windows 软件参考负载。实时 60 FPS、物理高波特率、其他平台与 72 小时发行长稳继续验收。
 
 ### 文本日志（LOG-02）
 
@@ -3295,6 +3303,12 @@ Windows x64 无头 Chromium 使用 `ab09b898` 的构建，与最多合并四个�
 #### 配对浏览器的 Raw 消息派发
 
 设置 `SWB_LIVE_CHART_NETWORK=1` 时，验收脚本按独立图表订阅和相邻 Raw 游标对齐 Chromium CDP、`MessageEvent.timeStamp` 与页面观察时间。CDP 事件记录 Blink 已收到的完整 WebSocket 消息，各端按自己的时钟计算相邻批次间隔。Worker 页样本同时记录首尾事件序号，折线提交只观察实际曲线路径。收据保存时间和游标，订阅标识在匹配后移除。 [浏览器验收脚本](../e2e/paired-browser-live-chart.mjs)
+
+设置 `SWB_LIVE_CHART_NETLOG=1` 时同时启用 CDP，按消息类型、字节数及顺序，将同一图表 Raw 连接唯一匹配到 Chromium 网络进程的帧头。在各自的时钟上比较相邻游标的帧头和完整消息间隔。分片记录最后一片的帧头时刻。浏览器关闭后清理独立临时日志，证据只保存匹配计数和时间。 [Chromium 帧头事件](https://github.com/chromium/chromium/blob/main/net/log/net_log_event_type_list.h#L4902-L4912)
+
+2026-12-12，Windows x64 用 `3ec3ad5d` 的前端及 Host、Chromium 156.0.8078.4、固定节拍和四通道百万点分别复验实时终端和冻结终端。两轮各匹配 489 个 Raw 批次和 488 对相邻游标。网络进程帧头间隔的 P95 均为 26.0 ms，Blink 完整消息间隔 P95 分别为 37.0 和 30.9 ms，页面观察分别为 37.0 和 31.0 ms。实时轮在网络进程观察到 28 对相邻间隔不超过 4 ms，到 Blink 增至 68 对。由此优先验证图表独立 Raw 在 Worker 中接收的路径；帧头和完整消息处于不同阶段，间隔用各自时钟计算。
+
+两轮各通过四通道 1,032,768 点、506 个真实 RX 事件、8,262,144 原始字节、游标源字节跳转和录制封存。折线更新间隔 P95 分别为 48.6 和 38.9 ms，观察到新路径的动画时隙约为 32.8 和 38.5 个/秒。收据位于 `.cache/viz-netlog-3ec3ad5d/{live,frozen}/`。两轮 Chromium 收据的 SHA-256 分别为 `b237310861b7106bb8403bc32e36f744b9a1eeb5de78fe7d5a800714f7318dc5` 和 `5c7e588b51f10d5924ae5f250061cdd9b1a8e453f59a5180d891e062e51f147e`。
 
 Windows x64 使用相同四通道百万点固定节拍，按基线、关闭 Nagle、复用未变折线图元、复用图元、关闭 Nagle、基线的顺序做六轮。两轮基线的路径间隔 P95 为 48.9 和 63.0 ms，两个候选分别为 48.4–51.3 和 48.6–48.9 ms。两轮基线的动画最长间隔为 50.0 和 416.6 ms，两个候选也分别出现 150.0 和 150.1 ms 的长间隔。两项实验均撤回，保留候选补丁供复查。
 

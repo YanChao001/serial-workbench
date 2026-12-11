@@ -29,10 +29,36 @@ mod runner;
 #[path = "software_scenarios/scenarios.rs"]
 mod scenarios;
 
+fn main() {
+    #[cfg(windows)]
+    run_on_scenario_stack();
+    #[cfg(not(windows))]
+    run();
+}
+
+#[cfg(windows)]
+fn run_on_scenario_stack() {
+    // Debug 场景轮询多层 IPC future 时可能超过 MSVC 的默认主线程栈。
+    let thread = std::thread::Builder::new()
+        .name("software-scenarios".into())
+        .stack_size(4 * 1024 * 1024)
+        .spawn(run)
+        .unwrap_or_else(|error| {
+            exit_with_error(&format!("could not start scenario runtime: {error}"))
+        });
+    thread
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+}
+
 #[tokio::main]
-async fn main() {
+async fn run() {
     if let Err(error) = entry::run(std::env::args_os().skip(1)).await {
-        eprintln!("software scenarios failed: {error}");
-        std::process::exit(1);
+        exit_with_error(&error);
     }
+}
+
+fn exit_with_error(error: &str) -> ! {
+    eprintln!("software scenarios failed: {error}");
+    std::process::exit(1);
 }
