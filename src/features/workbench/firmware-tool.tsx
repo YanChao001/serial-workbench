@@ -367,10 +367,6 @@ function FirmwareForm({
           </Select>
         </div>
       </div>
-      <p className="wrap-anywhere text-xs text-muted-foreground">
-        {recipe.toolId} {recipe.toolVersion} · {recipe.source} ·{" "}
-        {recipe.licenses.join(", ")}
-      </p>
       <FirmwareReview
         t={t}
         filePicker={filePicker}

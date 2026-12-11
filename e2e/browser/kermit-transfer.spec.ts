@@ -49,7 +49,7 @@ test("Kermit starts with a selected file and a checked single peer name", async 
     name: "File transfer",
     exact: true,
   });
-  await dialog.getByRole("tab", { name: "Raw stream" }).press("End");
+  await dialog.getByRole("tab", { name: "Raw" }).press("End");
   await expect(dialog.getByRole("tab").last()).toBeFocused();
   await dialog.getByRole("tab", { name: "ASCII" }).press("ArrowLeft");
   await expect(dialog.getByRole("tab", { name: "Kermit" })).toBeFocused();

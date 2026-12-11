@@ -245,7 +245,7 @@ for (const narrow of [false, true]) {
       const title = label("文件传输", "File transfer");
       await page.getByRole("menuitem", { name: title, exact: true }).click();
       const dialog = page.getByRole("dialog", { name: title, exact: true });
-      const tab = label("固件烧录", "Firmware flash");
+      const tab = label("固件", "Firmware");
       await dialog.getByRole("tab", { name: tab }).click();
       const panel = dialog.getByRole("tabpanel", { name: tab });
       await panel.getByRole("radio", { name: "OpenOCD" }).click();
@@ -288,7 +288,7 @@ for (const narrow of [false, true]) {
       await expect(panel.getByText(chip.siliconUid)).toBeVisible();
       if (!narrow) {
         const recipe = await panel
-          .getByRole("combobox", { name: "Flashing recipe" })
+          .getByRole("combobox", { name: "Flash tool" })
           .boundingBox();
         const probe = await target.boundingBox();
         const button = await scan.boundingBox();

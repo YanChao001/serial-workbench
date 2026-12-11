@@ -261,7 +261,7 @@ async function firmwareTab() {
   await click($("button[aria-label='Workspace menu']"));
   await browser.keys(Key.ArrowDown);
   await click(byText("*[@role='menuitem']", "File transfer"));
-  const tab = byText("*[@role='tab']", "Firmware flash");
+  const tab = byText("*[@role='tab']", "Firmware");
   if ((await tab.getAttribute("aria-selected")) !== "true") await click(tab);
 }
 

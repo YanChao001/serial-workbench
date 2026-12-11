@@ -31,11 +31,9 @@ import { chooseFileResource, type SelectedFileResource } from "@/lib/tauri";
 import { WorkbenchFileField } from "./workbench-file-field";
 
 type FirmwareProfile = {
-  probe: { packageId: string; probeId: string; toolId: string };
+  probe: { packageId: string; probeId: string };
   displayName: string;
   toolVersion: string;
-  source: string;
-  licenses: string[];
 };
 
 function profileKey(profile: FirmwareProfile) {
@@ -152,10 +150,6 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
         </div>
         {refresh}
       </div>
-      <p className="wrap-anywhere text-xs text-muted-foreground">
-        {current.probe.toolId} {current.toolVersion} · {current.source} ·{" "}
-        {current.licenses.join(", ")}
-      </p>
       {children(current, host)}
     </div>
   );

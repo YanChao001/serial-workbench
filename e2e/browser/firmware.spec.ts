@@ -6,10 +6,15 @@ import type {
   ToolHandoffParams,
 } from "@serial-workbench/contracts";
 import bossac from "../../packages/plugin-sdk/examples/reference-bossac/manifest.json" with { type: "json" };
+import protocols from "../../packages/plugin-sdk/examples/reference-file-protocol/manifest.json" with { type: "json" };
+import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
+const fileProtocols: unknown = protocols;
+if (!validateNodePackageManifest(fileProtocols))
+  throw new Error("Invalid file protocol manifest");
 const recipes: SerialToolRecipeSummary[] = [
   {
     recipeId: "reference.esptool.flash",
@@ -101,6 +106,7 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
           capabilities: session().capabilities,
         },
         transferSource: file,
+        extraActions: fileProtocols.contributes.actions,
       });
       await page.goto("./#/");
       await page.evaluate(
@@ -238,9 +244,38 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
         name: label("文件传输", "File transfer"),
         exact: true,
       });
-      const tab = label("固件烧录", "Firmware flash");
+      const modes = dialog.getByRole("tablist", {
+        name: label("传输方式", "Transfer mode"),
+        exact: true,
+      });
+      const tabs = modes.getByRole("tab");
+      const tops = await tabs.evaluateAll((items) =>
+        items.map((item) => item.getBoundingClientRect().top),
+      );
+      expect(tops.length).toBe(8);
+      expect(new Set(tops).size).toBe(1);
+      const before = await modes.boundingBox();
+      await tabs.first().focus();
+      await tabs.first().press("End");
+      await expect(tabs.last()).toBeFocused();
+      await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+      const [bar, selectedTab] = await Promise.all([
+        modes.boundingBox(),
+        tabs.last().boundingBox(),
+      ]);
+      expect(bar!.height).toBe(before!.height);
+      expect(selectedTab!.x).toBeGreaterThanOrEqual(bar!.x);
+      expect(selectedTab!.x + selectedTab!.width).toBeLessThanOrEqual(
+        bar!.x + bar!.width,
+      );
+      const tab = label("固件", "Firmware");
       await dialog.getByRole("tab", { name: tab }).click();
       const panel = dialog.getByRole("tabpanel", { name: tab });
+      await expect(
+        panel.getByText(selected.source, { exact: false }),
+      ).toHaveCount(0);
+      for (const license of selected.licenses)
+        await expect(panel.getByText(license, { exact: false })).toHaveCount(0);
       const review = panel.getByRole("button", {
         name: label("确认烧录", "Review flash"),
       });
@@ -253,7 +288,7 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
         target: { hostId, kind: "session", sessionEpoch: "1" },
       });
       if (chinese) {
-        await panel.getByRole("combobox", { name: "烧录配方" }).click();
+        await panel.getByRole("combobox", { name: "烧录工具" }).click();
         await page
           .getByRole("option", { name: "Serial Flash Fixture 1.0.0" })
           .click();
@@ -270,7 +305,7 @@ for (const scenario of ["wide", "narrow", "whole-flash", "binary-required"]) {
       const [fileBox, recipeBox] = await Promise.all([
         filename.locator("..").boundingBox(),
         panel
-          .getByRole("combobox", { name: label("烧录配方", "Flashing recipe") })
+          .getByRole("combobox", { name: label("烧录工具", "Flash tool") })
           .boundingBox(),
       ]);
       expect(fileBox).toMatchObject({

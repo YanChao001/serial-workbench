@@ -50,7 +50,7 @@ test("ZMODEM sends only after explicit selection and a valid peer file name", as
     name: "File transfer",
     exact: true,
   });
-  const raw = dialog.getByRole("tab", { name: "Raw stream" });
+  const raw = dialog.getByRole("tab", { name: "Raw" });
   const zmodem = dialog.getByRole("tab", { name: "ZMODEM" });
   await raw.press("ArrowRight");
   await dialog.getByRole("tab", { name: "XMODEM" }).press("ArrowRight");

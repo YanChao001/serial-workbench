@@ -25,11 +25,15 @@ function Tabs({
 
 function TabsList({
   className,
+  overflow = "wrap",
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.List>) {
+}: React.ComponentProps<typeof TabsPrimitive.List> & {
+  overflow?: "wrap" | "scroll"
+}) {
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
+      data-overflow={overflow}
       className={cn("ui-segmented-control", className)}
       {...props}
     />
