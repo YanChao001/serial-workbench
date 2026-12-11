@@ -468,7 +468,7 @@ describeWindows("Two signed firmware recipes on Windows", () => {
     await firmwareTab();
     await byText(
       "*",
-      "No approved flashing recipes are available for this session.",
+      "No flash tools are available for this session.",
       panel,
     ).waitForDisplayed();
     evidence.afterRevoke = [];
