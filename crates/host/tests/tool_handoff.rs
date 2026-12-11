@@ -34,6 +34,39 @@ use std::{sync::Arc, time::Duration};
 use support::{Profile, id};
 use tokio::sync::oneshot;
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl tool_handoff_package::SignedHandoffFixture {
+    fn install_reference(
+        store: &serial_workbench_host::storage::Store,
+        profile: &std::path::Path,
+        tool: &str,
+    ) -> Self {
+        use sha2::{Digest as _, Sha256};
+        use std::fs;
+
+        let archive =
+            fs::read(std::env::var_os(format!("SWB_SIGNED_{tool}_ARCHIVE")).unwrap()).unwrap();
+        let receipt =
+            fs::read(std::env::var_os(format!("SWB_SIGNED_{tool}_RECEIPT")).unwrap()).unwrap();
+        let receipt: serde_json::Value = serde_json::from_slice(&receipt).unwrap();
+        assert_eq!(
+            receipt["archiveSha256"],
+            format!("{:x}", Sha256::digest(&archive))
+        );
+        let approval: NodeSourceApproveParams =
+            serde_json::from_value(receipt["sourceApproval"].clone()).unwrap();
+        Self::install_signed(
+            store,
+            profile,
+            profile.into(),
+            archive,
+            approval.source,
+            approval.key_id,
+            approval.public_key,
+        )
+    }
+}
+
 fn query(client: &HostClient, action: &str, target: &Target, params: Value) -> Query {
     let attached = client.attachment();
     Query {
