@@ -184,7 +184,7 @@ cargo test --locked -p serial-workbench-host --test capture_api_host hold_send_b
 cargo test --locked -p serial-workbench-host --test client_parity paired_browser_uses_signed_micropython_device_file_actions -- --ignored --test-threads=1
 ```
 
-确认每条命令命中一个用例、通过且有对应收据。实验包场景另保留浏览器生成的 `browser-receipt.json`，用于复查实际操作。文件交接在缺少输出变量时仍可完成 Host 交接断言，实际 Chromium 场景以浏览器收据为准。保留脱敏日志、收据和必要截图。CI 中的目录布局及收据检查见[里程碑工作流](../.github/workflows/ci.yml)。
+确认每条命令命中一个用例、通过且有对应收据。实验包场景另保留浏览器生成的 `browser-receipt.json`，用于复查实际操作。文件交接在缺少输出变量时仍可完成 Host 交接断言，实际 Chromium 场景以浏览器收据为准。保留脱敏日志、收据和必要截图。Windows CI 的 `paired-workbench-x86_64-pc-windows-msvc` 制品保留三条用例已生成的日志、收据和实验包界面截图，失败时也归档。 [里程碑工作流](../.github/workflows/ci.yml)
 
 ### 双 Host
 

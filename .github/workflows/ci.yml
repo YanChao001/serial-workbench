@@ -808,7 +808,7 @@ jobs:
         shell: bash
         timeout-minutes: 8
         run: |
-          output="$(cygpath -am "$RUNNER_TEMP")/paired-workbench"
+          output="$(cygpath -am "$PWD/artifacts/paired-workbench")"
           mkdir -p "$output"
           export SWB_TEST_BROWSER_TRANSFER_OUTPUT="$output/transfer"
           if ! cargo test --locked -p serial-workbench-host --test browser_pairing \
@@ -828,7 +828,7 @@ jobs:
             echo "::error::真实配对浏览器实验包交换测试进程失败。"
             exit 1
           fi
-          if ! test -s "$output/experiment/host-receipt.json"; then
+          if ! test -s "$output/experiment/host-receipt.json" || ! test -s "$output/experiment/browser-receipt.json"; then
             echo "::error::真实配对浏览器实验包交换收据缺失。"
             exit 1
           fi
@@ -847,6 +847,20 @@ jobs:
           printf '%s\n' '### 配对浏览器按住连发（IO-08）' "候选提交 $GITHUB_SHA" \
             '独立 Raw 确认两笔已接纳的写入和完整 Virtual Echo 回显。松手后没有新增发送请求。' \
             >> "$(cygpath -u "$GITHUB_STEP_SUMMARY")"
+
+      - name: 保留真实配对浏览器收据与失败日志
+        if: always() && (steps.paired-workbench-files.outcome == 'success' || steps.paired-workbench-files.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paired-workbench-x86_64-pc-windows-msvc
+          path: |
+            artifacts/paired-workbench/*.log
+            artifacts/paired-workbench/transfer/browser-transfer-receipt.json
+            artifacts/paired-workbench/**/browser-receipt.json
+            artifacts/paired-workbench/**/host-receipt.json
+            artifacts/paired-workbench/experiment/*.png
+          if-no-files-found: error
+          retention-days: 30
 
       - name: 保留独立 TCP 原始录制收据
         if: always() && (steps.mapped-capture.outcome == 'success' || steps.mapped-capture.outcome == 'failure')
