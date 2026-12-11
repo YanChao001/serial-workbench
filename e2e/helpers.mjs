@@ -153,6 +153,23 @@ export async function openDeepLink(path) {
   );
 }
 
+export async function openDiagnosticsReport(label) {
+  await openDeepLink("/settings?section=recovery");
+  const disclosure = await $("#settings-recovery").$(`button=${label}`);
+  await disclosure.waitForEnabled();
+  await disclosure.click();
+  const dialog = await $("[role=dialog]:has([data-testid=diagnostics-report])");
+  const report = await dialog.$("[data-testid=diagnostics-report]");
+  await report.waitForDisplayed();
+  return {
+    report,
+    async dismiss() {
+      await dialog.$("button[data-slot='dialog-close']").click();
+      await dialog.waitForExist({ reverse: true });
+    },
+  };
+}
+
 export async function language(locale) {
   await navigate("/settings");
   const trigger = await $(

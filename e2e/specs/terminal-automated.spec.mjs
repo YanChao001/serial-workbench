@@ -7,7 +7,12 @@ import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { browser, $ } from "@wdio/globals";
 import { Key } from "webdriverio";
-import { language, navigate, openDeepLink, ready } from "../helpers.mjs";
+import {
+  language,
+  navigate,
+  openDiagnosticsReport,
+  ready,
+} from "../helpers.mjs";
 import { hostQuery, nativeValue } from "../settings.mjs";
 import { openVirtual } from "./workbench.mjs";
 import {
@@ -51,29 +56,22 @@ async function selectFile(element, action, path) {
 }
 
 async function verifyNativeDiagnosticsExport(owner) {
-  await openDeepLink("/diagnostics");
   await expectCommittedLanguage("zh");
-  const save = $("[data-testid=diagnostics-save]");
-  await save.waitForEnabled();
-  const preview = await browser.execute(() => ({
-    text:
-      document.querySelector('main details pre code[data-language="json"]')
-        ?.textContent ?? null,
-    route: location.hash,
-    disclosures: document.querySelectorAll("main details").length,
-    blocks: document.querySelectorAll("main pre code").length,
-  }));
-  assert.ok(
-    preview.text,
-    `Missing diagnostics report in ${JSON.stringify(preview)}`,
+  const preview = await openDiagnosticsReport("报告与日志");
+  const text = await browser.execute(
+    (report) => report.textContent,
+    preview.report,
   );
-  const { text } = preview;
+  assert.ok(text, "The diagnostics report preview is empty");
   const report = JSON.parse(text);
   assert.equal(report.formatVersion, "0.1");
   assert.equal(report.platform, "windows");
   assert.equal(report.configuration.language, "zh");
   assert.match(report.recentLogs, /Application started v/);
+  await preview.dismiss();
 
+  const save = await $("#settings-recovery [data-testid=diagnostics-save]");
+  await save.waitForEnabled();
   const output = file("diagnostics.json");
   const picker = await selectWindowsFile(
     save,
@@ -81,15 +79,12 @@ async function verifyNativeDiagnosticsExport(owner) {
     output,
     "serial-workbench-diagnostics.json",
     async () => {
-      const activation = await browser.execute(() => {
-        const button = document.querySelector(
-          'main [data-testid="diagnostics-save"]',
-        );
+      const activation = await browser.execute((button) => {
         if (!(button instanceof HTMLButtonElement)) return "absent";
         if (button.disabled) return "disabled";
         button.click();
         return "activated";
-      });
+      }, save);
       assert.equal(
         activation,
         "activated",
