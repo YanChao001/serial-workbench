@@ -226,7 +226,7 @@ if [[ $mode == --desktop ]]; then
   const receipt = require(require("node:path").resolve(process.argv[2]));
   assert.equal(receipt.packages.length, 2);
   assert.equal(receipt.installed.installed.picker.returnedFocus, true);
-  assert.equal(receipt.rawInstalled.installed.picker.returnedFocus, true);
+  assert.equal(receipt.secondaryInstalled.installed.picker.returnedFocus, true);
   for (const mode of ["raw", "success", "failure", "cancel"]) {
     assert.equal(receipt.receipts[mode]?.portReturned, true, mode);
     assert.equal(receipt.receipts[mode]?.picker?.returnedFocus, true, mode);
