@@ -1,0 +1,84 @@
+# 客户端与工作区验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[原生桌面](#原生桌面) · [本机 HTTP 控制](#本机-http-控制) · [会话配置包](#会话配置包conn-06) · [工作区打开与恢复](#工作区打开与恢复sess-02) · [复现实验包](#复现实验包sess-09)
+
+[会话模板](#会话模板sess-03)
+
+## 原生桌面
+
+按[桌面边界](../testing.md#桌面边界)安排运行环境，再运行 `pnpm e2e:build`。`pnpm test:e2e --interactive --skip-build` 执行 `fresh`、`persisted` 和 `centered` 三个基础阶段。按需选择[签名参考包](./extensions.md#签名参考包)、[本机接管](./lan.md#本机接管)和[双 Host](./lan.md#双-host)的专项参数。用构建收据核对桌面及相邻 Host、CLI、MCP 同源，使用独立 profile。工作台重启场景核对旧实例退出、新 epoch、显式重新附着、订阅和未发草稿。 [运行器](../../e2e/run.mjs)
+
+Windows 测试应用在初始化 WebView 前加入自己的 Job，runner 通过独立 profile 收据核对 PID 并按持有的进程句柄停止应用。应用退出关闭 Job 并回收子进程。启动失败或回收未知时保留现场。 [进程管理](../../e2e/process.mjs)
+
+签名插件用 `pnpm e2e:build --with-node-runtime` 准备固定 Node 和同源工具。用 `pnpm test:e2e --interactive --skip-build --with-node-runtime` 复用时，runner 在开窗前重查构建收据中的资源、模式和允许的链接。 [终端参考包](./extensions.md#终端参考包验收)
+
+WebDriver 命令报错前可能已触发原生副作用，按一次投递观察结果。日常可用独立 HTTP 夹具复验驱动配置，实际界面等待由只读状态确认。 [传输用例](../../e2e/webdriver-transport.test.mjs)
+
+Native 刷新需观察旧文档被替换，再检查新窗口 IPC 就绪。同一阶段串行复用 profile，首个失败后保留现场；成功时核对实际进程退出、非空阶段日志及零意外 RPC 冲突。系统文件选择夹具、条件跳过和无头截图分别标明，不计为真实系统交互。
+
+隔离插件视图须在各平台实际验证。Windows Wry 会把标记为仅主框架的初始化脚本注入子框架，Linux 的原生 IPC 请求也可能报告主框架 URL。验证子框架拿不到 Tauri 全局和通用原生 IPC，并检查导航、旧消息端口失效、关窗回收、焦点、语言、主题及缩放。 [锁定版 Wry 接口](https://docs.rs/wry/0.57.1/wry/struct.WebViewBuilder.html) · [插件视图契约](../contracts/node-extension-v0.md#5-web-ui-与客户端效果)
+
+## 本机 HTTP 控制
+
+AUTO-12 的 HTTP、WebSocket 和 LAN TCP 使用同一候选。附着拒绝核对 `supportedProtocolVersions` 和 `upgradeTarget`，实际收发比较源 Host、会话代次、游标和原始事件。三类入口使用各自的认证和当前 Host 授权。
+
+```sh
+cargo test --locked -p serial-workbench-host --test http_control --test browser_pairing -- --test-threads=1
+cargo test --locked -p serial-workbench-host --lib paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_lan
+cargo build --locked -p serial-workbench-host -p serial-workbench-cli --bins
+node e2e/http-control.mjs <Host绝对路径> <CLI绝对路径> <新证据目录>
+```
+
+HTTP 用例以实际 Virtual Echo 核对获准的写入、同一请求重试、改参冲突、读页接续及撤权，并确认未完成的 HTTP 正文不会阻止正式 Host 退出。进程专项使用同轮且相邻的 Host 和 CLI，启动独立 profile，经继承管道取得 HTTP 入口，使用实际 CLI 授权、撤权和停止。重开时核对 Host 与 actor 保持、实例代次递增、旧凭据失效、授予范围保留以及两次进程退出。原始收据记录程序摘要，失败保留独立 profile 与进程日志。 [进程验收入口](../../e2e/http-control.mjs) · [HTTP 契约](../contracts/host-v0.md#本机-http-控制)
+
+## 会话配置包（CONN-06）
+
+在工作区打开「文件」→「导出配置包」。选择快捷命令和签名脚本，预览后点击「保存配置包」生成 `.swb-config.json`。核对文件包含所选命令正文、工作区线路参数、收发模式与编码、包版本和归档摘要。凭据位置只读取槽位和不透明引用。通过「文件」→「导出工作区文件」另存普通工作区 JSON，复查文件可通过「导入配置」读取。
+
+在另一个工作区打开「文件」→「导入配置」，选择配置包并点击「预览变更」。核对预览列出配置差异、待追加的命令、脚本状态和凭据归属。只读预览可取得两类修订。在无命令正文读取权的客户端预览同一文件后，确认仍不能读取和导出已有命令库。用独立客户端在预览后分别修改工作区和命令库。每次过期确认都显示冲突，原有工作区和命令均保持。配置包成功应用时也保留该工作区已有的录制引用。重新预览并确认，检查重名项保留、导入项的正文和分组、工作区重开和再次导出的凭据引用。确认后查看操作回执和同一原请求的重查结果，运行连接与脚本入口保持等待显式操作。
+
+运行 `cargo test --locked -p serial-workbench-host --test shared_documents --test shared_documents_host -- --test-threads=1` 核对真实 IPC、独立修订、冲突、回执和重新导出。运行 `pnpm test:ui e2e/browser/workspace-configuration.spec.ts e2e/browser/workspace-workflow.spec.ts --workers=1` 核对宽窄窗和工作区真实入口。正式候选在原生窗口确认文件对话框、回焦和重启后的读回，再用启用或停用的签名包及系统凭据服务复验依赖状态和重新绑定。配置包只验证线路参数的保存和恢复，实际线路行为使用连接及线路参数专项验收。
+
+2026-12-09 在 Windows x64 的主线 `084a7857` 上通过 36 项 Rust 与 1 项配置包 Chromium 专项验收。Rust 用例覆盖独立 IPC、工作区与命令库双修订冲突、文件预览权限、依赖状态与再次导出。浏览器在 420 px 导出并选择快捷命令，在 1,240 px 预览与应用另一工作区的配置包。窗口边界、重新选择输入、保存后的回焦和显式确认均通过。真实原生文件对话框、系统凭据实际绑定、适用平台与正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/324)
+
+本机证据位于 `.cache/conn-06-configuration-20261209-0455/`。`host-baseline.log` 的 SHA-256 为 `71a0225af5b16a227d47adbb01987adba60361d819f4f680d64ee5d4bb8d6443`，`browser-baseline.log` 为 `750153c0035c6a7edf6d6ee11f4d010403ded62b3a3d69f9e05e26c3f8422334`。
+
+## 工作区打开与恢复（SESS-02）
+
+准备一个含两个不同会话视图、非默认布局及签名动作引用的工作区。保留一份未发送草稿。重开时核对视图、布局和草稿归属，连接及脚本保持等待。在工作区打开「连接与脚本」，逐项检查已保存线路参数、同一设备的共享会话、无法唯一匹配的端口，以及签名依赖的缺失、变化或不可用状态。
+
+先只运行独立的 Host 脚本，核对目标、入参、实际包摘要和原操作回执，同时核对连接数与 Raw 无变化。再选择一个会话连接，确认只有所选端口及其线路参数进入接纳，另一个视图仍待连接，草稿无发送。对仅支持会话目标的脚本，重连后重新选择当前会话代次。脚本提交等待期间改动工作区修订、撤销包来源或切换 Host，同一请求不得跨修订或使用替代包运行。
+
+用 `cargo test --locked -p serial-workbench-host --test shared_documents_host workspace_startup_plan -- --test-threads=1` 核对独立 IPC 客户端只读恢复。配置固定 Node 运行时后运行 `cargo test --locked -p serial-workbench-host --lib native_node_workspace_startup_pins_revision_package_and_receipt -- --ignored --test-threads=1`，覆盖并发保存、签名包摘要、重复请求和撤销。用 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1` 核对实际工作台入口及独立选择。独立原生桌面、已接线串口和签名候选就绪后，复验工作区重开、系统焦点、实际线路参数、无先行写入和回执。RFC 2217 在已保存的非默认线路下只填写端点，核对实际接纳参数，对当前传输不支持的保存流控明确重新选择。
+
+## 复现实验包（SESS-09）
+
+在工作区选择「文件」 → 「实验包」。在实际界面核对导出证据选择、脱敏预览、文件保存、导入依赖检查和配置替换。
+
+导出时核对随包资料在固件版本之前。420 像素窄窗同时有多项连接预设时，录制选项在首屏可见，编辑固件版本时窗口和操作栏保持原位。已有录制使用可区分的编号，手动选取的文件显示文件名，预览沿用同一标签。导入预览核对异机录制的依赖状态，确认后仍可在目标工作区选择原有录制。异机引用留在依赖检查中。
+
+Host 软件验收应核对一致修订、篡改与未来版本、源访问受限、解析器已禁用、录制缺失或摘要不符、空工作区、仅只读检查和导入后设备重新绑定。注入命令正文、USB 序列号、路径及错误详情作为样本，核对它们没有进入导出的 JSON。工作台验收另核对宽窄布局、稳定错误、键盘操作、保存取消、修改冲突和跨 Host 提示。
+
+跨 Host 软件验收用[实验包交换专项](./lan.md#真实配对工作台专项)。场景启动两个隔离 Host 和无头 Chromium。源端封存 Virtual Echo 录制，从配对浏览器下载脱敏包。目标端检查解析器缺失和异机录制，确认前保持工作区，确认后按修订保存。设备库只列出目标工作区 Host 上可供重新绑定的设备，用户确认后保留原线路配置并使用新设备身份。查看浏览器动作收据、Host 修订及截图。实体串口、不同机器与正式安装另按相应环境复验。
+
+## 会话模板（SESS-03）
+
+宽窗并排查看模板和当前连接的线路参数，窄窗按相同阅读顺序纵排。设备名可自然换行，线路值等宽显示。打开按钮沿用工具窗尺寸并置于状态提示后。无会话时仅显示模板参数。参数不同且已有会话时，两组值同时可见，提示先关闭当前连接。
+
+```text
+宽窗                             窄窗
+会话模板 [AT 模组 ▾]              会话模板 [AT 模组 ▾]
+目标设备与用途                    目标设备与用途
+模板参数      │ 当前连接          模板参数
+115200 / 8N1  │ 19200 / 8E1       115200 / 8N1
+流控          │ 流控              当前连接
+请先关闭当前连接                 19200 / 8E1
+[按模板打开]                     请先关闭当前连接
+                                 [按模板打开]
+```
+
+在工作台选择串口、PTY 或虚拟串口，从工作区菜单打开「会话模板」。STM32 调试和 AT 模组示例使用 115200 / 8N1，Modbus RTU 从站示例使用 19200 / 8E1。按设备文档核对线路参数后选择「按模板打开」。检查 Host 收到明确的配置，超时及重连间隔按原设备配置传入。打开已有会话时，切到线路参数不同的模板，核对仍显示原配置并要求先关闭。分别查看固件日志、载入 AT 示例，以及载入 Modbus 从站模型。只有显式发送、模拟请求或启动从站才执行对应操作。用 `pnpm test:ui e2e/browser/session-templates.spec.ts --workers 1` 核对两种从站动作可见性、参数和接线。
+
+若从站动作缺失，从模板进入「管理插件」，用可信签名包启用或安装 Modbus Slave（`swb.reference.modbus.slave`），在工作台重新打开模板。检查目录已有从站动作，打开端口后以独立主站对照实际帧。STM32 接合适电平的串口设备读取启动日志，AT 模组按其实际设置核对命令回显、最终结果和异步通知。离线发行按同一签名候选分别复验首次启动和插件恢复。

@@ -1,6 +1,8 @@
 # 开发指南
 
-命令从仓库根运行。改动约束见[开发规范](./conventions.md)，证据与未验项见[路线与进度](./plan.md)。
+从仓库根目录运行命令。首次启动见[环境与启动](#环境与启动)，设备操作见[工作区](#工作区操作)和[收发](#接收与发送)。
+
+[Host、CLI 与 MCP](#hostcli-与-mcp) · [浏览器访问](#浏览器访问) · [功能接入](#契约与功能接线) · [构建与发布](#构建与发布) · [排障](#排障与清理)
 
 ## 环境与启动
 
@@ -15,21 +17,29 @@
 | 浏览器静态构建预览 | `pnpm build:web` 后运行 `pnpm exec vite preview --outDir dist-web` | `dist-web/`，用于网页预览和无头浏览器验收          |
 | 桌面配对浏览器     | 桌面[「设置 → 浏览器访问」](#浏览器访问)                           | 由 Host 提供同一构建的工作台资源并执行授权         |
 
-TSX/CSS 由 Vite 热更新。Rust、capability 和平台配置变化后重新构建并重启相应原生进程。需要刷新开发 Host 提供的配对页面时先运行 `pnpm build`。
+### 桌面启动与重启
+
+`pnpm app:dev` 在缺少 `dist/index.html` 时先构建配对页面，再构建同源 Host 和 CLI，按[运行时说明](../resources/runtime/README.md)准备固定 Node。程序从 `.cache/dev-runtime/` 中按内容标识的副本启动，避免 Windows 锁住 Cargo 输出。缓存齐全时可设置 `SWB_RUNTIME_OFFLINE=1`。
+
+| 变化或现象                            | 处理                                                                   |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| 修改 TSX 或 CSS                       | Vite 热更新开发页面。刷新 Host 提供的配对页面需运行 `pnpm build`。     |
+| 修改 Rust、capability 或平台配置      | 重新构建并重启对应原生进程。关闭桌面窗口后 Host 仍可运行。             |
+| `resource path ../dist doesn't exist` | 运行 `pnpm build`，确认 `dist/index.html` 存在后再启动。               |
+| `DEV_RUNTIME_MISMATCH`                | 正在运行的 Host 与当前副本不同。确认可以结束其会话，再按下方步骤停止。 |
+| `PROTOCOL_UNSUPPORTED`                | 用与运行实例兼容的旧版入口正常退出，再用同一 profile 启动当前构建。    |
+
+停止开发 Host 时，沿用原 `SWB_PROFILE` 运行 `pnpm host:stop --json`，也可用 `pnpm host:stop --profile "<实际绝对目录>" --json` 指定目录。`stopped: true` 表示已停止，`alreadyStopped: true` 表示该 profile 已无运行实例。确认结果后重新启动。
+
+准备阶段和桌面均使用 `src-tauri` 工作目录，相对 `SWB_PROFILE` 从此解析。target、release、target-dir、profile 和 config 参数同步给准备构建；命令行自定义 runner 被拒绝。Cargo env 注入、配置内 runner 或自定义 cwd 组合尚未验证。IDE 的 Windows Job 禁止独立启动时，可在允许独立运行的终端启动 Host，再连接同一绝对 profile。
+
+### 前端热更新与首屏排查
 
 React Provider 的组件模块只导出组件，Context、工厂和 Hook 放在相邻模块，避免实现编辑时触发 Fast Refresh 不兼容并使整个页面重载。草稿 Provider 的回归使用当前安装的 Vite React runtime 检查实际导出兼容性，见 [react-refresh.test.mjs](../scripts/react-refresh.test.mjs)。
-
-`pnpm app:dev` 在 `dist/index.html` 缺失时先构建配对浏览器资源，再构建同源 Host/CLI 并从 `.cache/dev-runtime/` 的不可变副本启动，避免 Windows 锁住 Cargo 输出。关闭窗口不会退出 Host。`DEV_RUNTIME_MISMATCH` 表示旧实例的可执行文件与当前副本不同。确认可结束该实例的会话后，沿用同一 `SWB_PROFILE` 运行 `pnpm host:stop --json`，或用 `pnpm host:stop --profile "<实际绝对目录>" --json` 明确指定。收到 `stopped: true` 后重新启动。`alreadyStopped: true` 表示原 profile 已无正在运行的实例。若 `PROTOCOL_UNSUPPORTED` 使当前 CLI 无法附着，使用与运行实例兼容的原版本入口正常退出，再用同一 profile 启动当前构建。Vite 热更新不更新后台程序。
 
 Vite 只从工作台的 [index.html](../index.html) 发现前端依赖。独立插件页面、验收产物及编译目录使用各自入口。文件监听以当前检出为界排除编译产物和缓存，位于上级 `.cache` 的隔离检出也可热更新。HTML 收到后会立即提供中英启动状态，脚本挂载时由实际界面替换。排查桌面启动延迟时，用终端中的 Cargo/Vite 输出区分窗口出现前的构建耗时，再在应用日志比较 `window-created`、`window-reveal-fallback` 与 `frontend-ready`。 [依赖预构建](../scripts/vite-linked-packages.ts) · [桌面阶段记录](../src-tauri/src/desktop.rs)
 
 应用的 Tailwind 工具类从 `src/` 和根目录 `index.html` 生成。若新增位于这两处之外并使用应用样式的模板，在共享样式入口登记其来源。独立插件页面继续随插件加载自己的样式。 [样式入口](../src/index.css) · [Tailwind 源文件配置](https://tailwindcss.com/docs/detecting-classes-in-source-files#explicitly-registering-sources)
-
-若报 `resource path ../dist doesn't exist`，从根目录运行 `pnpm build`，确认 `dist/index.html` 后再运行 `pnpm app:dev`。
-
-开发入口 `pnpm app:dev` 验证并准备固定 Node，随同 Host 和 CLI 放入按内容识别的开发目录。已有独立 Host 持有旧版本时，先结束该配置的在途工作，再用 `pnpm host:stop` 正常停止并重启开发入口。已有源文件可用 `SWB_RUNTIME_OFFLINE=1` 复用缓存。 [准备与验签](../resources/runtime/README.md)
-
-准备阶段和桌面均使用 `src-tauri` 工作目录，相对 `SWB_PROFILE` 从此解析。target、release、target-dir、profile 和 config 参数同步给准备构建；命令行自定义 runner 被拒绝。Cargo env 注入、配置内 runner 或自定义 cwd 组合尚未验证。IDE 的 Windows Job 禁止独立启动时，可在允许独立运行的终端启动 Host，再连接同一绝对 profile。
 
 ## Host、CLI 与 MCP
 
@@ -57,7 +67,7 @@ serial-workbench-cli --profile <绝对目录> operation get --request-id <原uui
 
 CLI 的 `query`、`invoke` 和 MCP 的 `tools/list` 使用当前身份可见的实际目录。目录变化后重新发现入口，已接纳的业务按原回执查询。 [插件 SDK](../packages/plugin-sdk/README.md)
 
-在支持原生 PTY 的 Host 上，用 `serial-workbench-cli --profile <目录> virtual-pair create` 创建两端。返回结果给出两个系统路径，把其中一个打开在工作台，另一个给独立串口程序。`virtual-pair list` 查看当前资源。关闭工作台会话后，运行 `virtual-pair release <资源 ID>` 回收这一对。`virtual-pair status <操作 ID>` 重查实际终态，跨 CLI 进程重试可先用 `virtual-pair context --out <新文件>` 固定上下文，再沿用原请求 ID 和上下文文件。 [专项验收](./acceptance.md#虚拟串口对conn-11)
+在支持原生 PTY 的 Host 上，用 `serial-workbench-cli --profile <目录> virtual-pair create` 创建两端。返回结果给出两个系统路径，把其中一个打开在工作台，另一个给独立串口程序。`virtual-pair list` 查看当前资源。关闭工作台会话后，运行 `virtual-pair release <资源 ID>` 回收这一对。`virtual-pair status <操作 ID>` 重查实际终态，跨 CLI 进程重试可先用 `virtual-pair context --out <新文件>` 固定上下文，再沿用原请求 ID 和上下文文件。 [专项验收](./acceptance/connections.md#虚拟串口对conn-11)
 
 `authorize`/`revoke` 是明确的本地用户控制入口。文件业务先经 `file.register` 登记再使用 ObjectRef，普通请求不自动读取用户控制凭据。MCP 使用 `serial-workbench-mcp --profile <绝对目录>`，stdout 仅承载官方 SDK 协议，工具来自同一目录和权限；取消工具等待不代替 `operation.cancel`。
 
@@ -79,11 +89,11 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 }
 ```
 
-目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。配置中的目录公钥用于验签索引。安装包的签名来源由插件管理单独认可。使用 `serial-workbench-cli --profile <实际绝对目录> market search --text "统计" --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](https://github.com/YanChao001/serial-workbench-plugins/blob/4b5f2e294b1f134f888185283ea0777a2152cd21/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+目录和签名 URL 使用直接 HTTPS 响应，证书按平台信任链验证。配置中的目录公钥用于验签索引。安装包的签名来源由插件管理单独认可。使用 `serial-workbench-cli --profile <实际绝对目录> market search --text "统计" --json` 读取兼容版本，续页提交 `--after <包 ID> --catalog-digest <首张收据的摘要>`。搜索会重新读取配置。续页期间目录改变，CLI 返回 `REVISION_CONFLICT`，可重新从首张快照搜索。 [市场目录规范](https://github.com/YanChao001/serial-workbench-plugins/blob/4b5f2e294b1f134f888185283ea0777a2152cd21/docs/catalog.md) · [市场验收](./acceptance/extensions.md#宿主市场目录与归档fut-07)
 
 安装时从检索结果取 `catalogDigest`、插件 `id`、版本 `version` 与该版本的 `archiveSha256`，以 `{catalogDigest,packageId,version,archiveSha256}` 写入参数 JSON。用 `node.packages.list` 的当前 `revision` 作为 `--expected-revision`，再运行 `market install --params-json <文件> --expected-revision <revision> --profile <实际绝对目录> --json`。发行来源需已在插件管理中认可。CLI 返回已接纳操作，使用 `operation get <操作 ID>` 查询终态，使用 `market cancel <操作 ID>` 请求停止下载或安装。首次安装后可按工作台原有流程分别确认执行信任并启用。需要跨 CLI 进程重试时，先用 `market context --out <新文件>` 保存本机控制上下文，重试沿用同一 `--request-id` 和 `--request-context-json <文件>`。 [市场 RPC](./contracts/node-extension-v0.md#2-正式包与-manifest)
 
-在本机工作台的「插件 → 插件市场」搜索并展开结果。已配置目录后可查看公开讨论、评分日期和兼容版本。选择版本后核对发布来源和公钥指纹。需要认可来源时，在「管理来源」使用从发布者取得的准确公钥。页面取消操作会等待 Host 确认安装终态，首次安装后的执行信任和启用仍在已安装包详情。 [市场安装验收](./acceptance.md#宿主市场目录与归档fut-07)
+在本机工作台的「插件 → 插件市场」搜索并展开结果。已配置目录后可查看公开讨论、评分日期和兼容版本。选择版本后核对发布来源和公钥指纹。需要认可来源时，在「管理来源」使用从发布者取得的准确公钥。页面取消操作会等待 Host 确认安装终态，首次安装后的执行信任和启用仍在已安装包详情。 [市场安装验收](./acceptance/extensions.md#宿主市场目录与归档fut-07)
 
 ### 整理市场发布候选
 
@@ -95,7 +105,7 @@ cargo run --locked -p serial-workbench-host --example stage_market_release -- <�
 
 首次整理省略最后一个参数。更新时传入同一目录身份和公钥此前已发布的索引与签名。工具按签发时间验证前版，随后以其签名序号和摘要检查候选。较低序号或同序号换内容均拒绝。每个 ZIP 通过原始长度、摘要、包签名及清单 ID、版本、协议和运行时核验后，工具输出一个新候选目录。主命令返回候选路径和收据，目录内的 `receipt.json` 可供交付核对。
 
-把候选的 `public/` 对应到配置中的 HTTPS 基础目录，核对索引、签名和归档均直接返回原字节。在托管端将整份候选作为同一版本切换，之后按实际端点复验工作台检索、评分出处、安装及升级。外层的 `marketplace-v1.json` 和 `receipt.json` 用于分发与验收交接。 [独立目录签发](https://github.com/YanChao001/serial-workbench-plugins/blob/4b5f2e294b1f134f888185283ea0777a2152cd21/docs/catalog.md) · [市场验收](./acceptance.md#宿主市场目录与归档fut-07)
+把候选的 `public/` 对应到配置中的 HTTPS 基础目录，核对索引、签名和归档均直接返回原字节。在托管端将整份候选作为同一版本切换，之后按实际端点复验工作台检索、评分出处、安装及升级。外层的 `marketplace-v1.json` 和 `receipt.json` 用于分发与验收交接。 [独立目录签发](https://github.com/YanChao001/serial-workbench-plugins/blob/4b5f2e294b1f134f888185283ea0777a2152cd21/docs/catalog.md) · [市场验收](./acceptance/extensions.md#宿主市场目录与归档fut-07)
 
 ### 局域网共享
 
@@ -152,7 +162,7 @@ const attach = await response.json();
 if (!attach.ok) throw new Error(attach.error.code);
 ```
 
-使用附着回执构建 `catalog.list` 的 Query，并按该身份的目录选择后续动作。授权参数文件用交付中的 `clientId`、所需权限和实际目标，撤权参数文件用附着结果的 `actorId`、对应权限和目标。 [RPC 信封](./contracts/host-v0.md#附着版本与目录) · [授权 DTO](../crates/core/src/auth.rs) · [本机 HTTP 控制验收](./acceptance.md#本机-http-控制)
+使用附着回执构建 `catalog.list` 的 Query，并按该身份的目录选择后续动作。授权参数文件用交付中的 `clientId`、所需权限和实际目标，撤权参数文件用附着结果的 `actorId`、对应权限和目标。 [RPC 信封](./contracts/host-v0.md#附着版本与目录) · [授权 DTO](../crates/core/src/auth.rs) · [本机 HTTP 控制验收](./acceptance/clients.md#本机-http-控制)
 
 ```sh
 serial-workbench-cli --profile <绝对目录> authorize --params-json grants.json
@@ -230,7 +240,7 @@ serial-workbench-cli fixture run --fixture shared-case.json
 
 `framing` 使用随包分帧的公开参数，事件起止与起始字节由执行器决定。开启 `fields` 后，给出 `definition` 字符串及可选 `definitionFormat`（`json` 或 `yaml`），并在每个预期帧中填写完整的 `readings` 数组。运行复用对应的字段解码动作，按顺序比较帧和读数。协议断言覆盖最多 1024 个连续事件序号的范围、64 KiB RX 和 128 帧。未成帧字节数可用 `expectedIncompleteBytes` 声明。
 
-纯 Raw 夹具保留执行器第 1 版。含协议断言的夹具生成执行器第 2 版和 `parserPins`，记录随包分帧、可选字段包的版本与签名归档摘要，以及 Node 版本。运行第 2 版需与 CLI 同包的 Host 和已验签 Node 资源。身份不匹配返回 `FIXTURE_PARSER_VERSION`。失败报告定位到规则、期望帧或字段，并在实际帧存在时给出对应录制序号。 [离线夹具验收](./acceptance.md#离线录制夹具auto-19)
+纯 Raw 夹具保留执行器第 1 版。含协议断言的夹具生成执行器第 2 版和 `parserPins`，记录随包分帧、可选字段包的版本与签名归档摘要，以及 Node 版本。运行第 2 版需与 CLI 同包的 Host 和已验签 Node 资源。身份不匹配返回 `FIXTURE_PARSER_VERSION`。失败报告定位到规则、期望帧或字段，并在实际帧存在时给出对应录制序号。 [离线夹具验收](./acceptance/replay.md#离线录制夹具auto-19)
 
 ### 工作台中的离线录制夹具
 
@@ -246,32 +256,46 @@ serial-workbench-cli fixture run --fixture shared-case.json
 
 ## 接收与发送
 
+### 接收缓存与显示
+
 - 接收显示的条数和字节数预算按窗口偏好应用于各串口，调小会裁剪实时缓存和暂停快照。上滚只停止自动跟随，暂停才固定快照；要保留完整历史请使用录制。
 - 收发编码独立，HEX 不改变原字节。自动识别只使用连续 RX 前缀，证据不足可手选编码。发送以所选编码计算正文与行尾的最终字节，不可表示时报错并保留草稿。超过生成的 `TX_MAX_BYTES` 使用文件发送，不将单次手动发送拆成可穿插的动作。
-- 发送栏的混合输入接受两位 HEX、双引号文本及字节转义，例如 `41 42 "AB" \r\n`。引号内的普通字符按发送编码转换。编辑器实时预览正文并定位无效片段。确认后正文写入当前视图的 HEX 草稿，行尾和校验沿用发送栏预览，使用发送操作时才提交 Host。
 - 接收编码菜单显示样本字节数、建议编码及其依据。统计候选附字节分布得分。选择候选会以同一批原始字节重绘，之后可恢复自动识别或保存到当前工作区视图。
 - 切换到 HEX 视图后，在显示选项调整每行字节数、1/2/4/8 字节分组和大小写。地址栏和 ASCII 栏使用固定行宽，首次启用时默认每行 16 字节。ASCII 不可打印字节显示为点号。关闭显示选项时按来源和字节位置恢复原选区。
-- 发送编辑区用主修饰键（Windows/Linux 为 Ctrl，macOS 为 Command）加右或左方括号缩进或减少缩进，每一级两个空格。混合输入可用主修饰键加斜杠切换区块注释，也可用编辑器按钮。应用前核对排除注释后的 HEX 预览，普通文本里的注释符号仍按字面发送。
 - 在接收视图的「显示选项」打开「文本高亮规则」。关键字和正则按大小写匹配，可启停、排序并设置文字色、背景色和加粗。优先级从上到下，长记录仅匹配当前展开的文本页。
 - 实时接收视图的「显示选项」可切换当前会话的静默间隔。阈值只应用于后续收到的块。将指针停在包时间上可查看当时的门限、时间来源和分辨率。
 - 超过 64 KiB 的长记录先显示摘要。展开后逐页查看当前留存的文本或 HEX，通过原始字节偏移对照记录。协议消息的声明长度和已留存长度分开显示，缺失片段可见。发送错误保留在摘要和发送回执中。
+- 「终端字体」的等宽字体、字号、行高和编程连字同时用于 ANSI、文本及 HEX 视图。ANSI 连字由所选字体塑形，鼠标仍可单独选择其中的字符。
+- 终端的显示选项可以关闭接收文本自动折行或隐藏发送回显的正文。发送回显标为 TX，隐藏正文时仍可打开发送回执。设备发回相同字节时，仍显示对应的 RX 记录。选项作用于当前打开的终端视图，记录边界、搜索位置和录制字节保持原样。
+
+### 定位、搜索与选区
+
 - 工具栏的「记录定位」可显示行、包与原事件编号，也可按其中一项跳转。包号表示工作台的显示记录分组。点击行上的复制按钮会复制首个事件的定位号，也可先按事件号跳到同一行中的其他事件再复制。完整定位号可粘贴到仍留存该事件的接收或回放视图。跳转时暂停刷新，恢复后接续当前接收。
 - 打开「搜索字节」可选择 RX、TX 或收发双向。文字可以按正则搜索，HEX 按原字节查找。选择「仅显示匹配」或「隐藏匹配」筛选当前快照中的完整记录。达到搜索上限或解码不完整时，界面提示且保留匹配筛选前的记录。关闭搜索返回全部方向，恢复跟随后获取持续接收的数据。
 - 在 HEX 或并排视图选择同一流的连续字节，再打开「字节选区」。支持文本、HEX、带时间戳文本、C 数组、Python bytes 和 Base64。文本可选择解码，带时间戳的格式还可切换来源或接收时间。每行输出时间、RX/TX、原始字节偏移及 JSON 字符串正文。同一面板提供浅色或深色 HTML 与 SVG。HTML 保存完整选区，SVG 按 1024 字节分页并保存当前页。复制和导出的选区均以 64 KiB 为上限。
 - 在 HEX 或 ASCII 栏选中同一流中的连续 1 至 8 字节，再打开工具栏的「解释数值」。面板显示源偏移、当前位宽使用的原字节、字节序、有符号和无符号十进制，以及 HEX、BIN、OCT。32 位和 64 位也显示对应浮点值。
+
+### 发送编辑与设备回执
+
+- 发送栏的混合输入接受两位 HEX、双引号文本及字节转义，例如 `41 42 "AB" \r\n`。引号内的普通字符按发送编码转换。编辑器实时预览正文并定位无效片段。确认后正文写入当前视图的 HEX 草稿，行尾和校验沿用发送栏预览，使用发送操作时才提交 Host。
+- 发送编辑区用主修饰键（Windows/Linux 为 Ctrl，macOS 为 Command）加右或左方括号缩进或减少缩进，每一级两个空格。混合输入可用主修饰键加斜杠切换区块注释，也可用编辑器按钮。应用前核对排除注释后的 HEX 预览，普通文本里的注释符号仍按字面发送。
+- 控制线与回执针对选中的设备；配置回执、写入接受范围、drain 和物理线状态不能互相替代，见[系统串口与 PTY 能力](./architecture.md#系统串口与-pty-能力)。
+
+### ANSI 终端与输入
+
 - 在终端的显示选项打开 ANSI 终端查看光标、颜色和屏幕序列。可选择收到 LF 时回到首列。选择文本、HEX 或搜索可回到原始记录。视图从最近连续 RX 段重建，缺口和来源变化会重置终端状态。
 - 无回显设备可在启用键盘发送后开启「本地键入回显」。在独立区域查看最近的本机输入，通过「活动」确认发送结果。关闭回显或键盘发送会清除该处文本。
 - 开启「发送键盘输入」后，在 ANSI 终端粘贴文本并确认字节数即可发送。剪贴板换行按终端惯例转为 CR，正文使用当前发送编码。设备启用括号粘贴时，可在本次确认中关闭。Host 按线路速率与分片间隔发送，编码后的上限为 128 KiB。操作终态和分片回执可在「活动」查看。
 - 设备启用 xterm 鼠标追踪后，可在 ANSI 终端单独开启「发送鼠标报告」。终端已聚焦时报告才会发送。按 Shift（macOS 按 Option）可使用本地选区。鼠标追踪期间可从「终端链接」打开 OSC 8 链接。链接列表支持键盘和中键，浏览器在新标签页打开。
+- 启用「发送键盘输入」后，焦点内的方向键、功能键和控制键按终端模式发送。已启用的应用快捷键优先处理，按 Shift+Tab 移出终端焦点。需要发送粘贴文本或输入法组合文本时，可使用发送编辑区预览。活动页保留实际发送回执。
+- 对端约定接收 CSI 行列时，在可写会话中开启「发送键盘输入」和「发送 CSI 窗口尺寸」。开启后先发送当前行列，后续在本地窗口尺寸稳定时上报。快速缩放只保留最新待发尺寸。冻结或重新连接后需重新启用。 [xterm 控制序列](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html)
+- 对端提供 POSIX shell 时，在可写 ANSI 会话中开启键盘输入并展开「POSIX shell 终端设置」。选择颜色兼容级别，按需调整 TERM 和行列。尺寸留空时读取当前屏幕，真彩色将 `COLORTERM` 设为 `truecolor`，其他级别由 `TERM` 告知对端。把设置命令插入空提示符，核对后在终端按 Enter，使随后启动的程序继承变量。 [terminfo 能力](https://invisible-island.net/ncurses/man/terminfo.5.html)
+
+### ANSI 历史、搜索与导出
+
 - 展开「ANSI 历史」查看当前视口行号、保留行数和早期行淘汰状态，可跳到首行、最新行或指定的保留行。回滚上限为 0 到 50,000 行，默认 3,000，按窗口偏好保存。调整后从当前保留的连续 RX 重建。冻结只固定显示，接收和录制继续运行。盘上录制从录制列表打开。
 - 展开「搜索 ANSI 屏幕」检索当前活动屏幕和可用回滚历史，可按正则和大小写查找，前后跳转并高亮当前匹配。屏幕改写、模式切换或折行变化会撤销旧结果。频繁收到数据时可冻结显示后搜索。「搜索字节」检索原始数据，仍能查到已被屏幕覆盖的文本或控制序列。
 - 「导出 ANSI 彩色屏幕」保存当前可见行的文本和显示颜色。文件为带 SGR 样式的 UTF-8 文本，可用支持真彩色的终端查看。录制及原始字节导出仍用于核对设备发来的控制序列。
-- 「终端字体」的等宽字体、字号、行高和编程连字同时用于 ANSI、文本及 HEX 视图。ANSI 连字由所选字体塑形，鼠标仍可单独选择其中的字符。
-- 对端约定接收 CSI 行列时，在可写会话中开启「发送键盘输入」和「发送 CSI 窗口尺寸」。开启后先发送当前行列，后续在本地窗口尺寸稳定时上报。快速缩放只保留最新待发尺寸。冻结或重新连接后需重新启用。 [xterm 控制序列](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html)
-- 对端提供 POSIX shell 时，在可写 ANSI 会话中开启键盘输入并展开「POSIX shell 终端设置」。选择颜色兼容级别，按需调整 TERM 和行列。尺寸留空时读取当前屏幕，真彩色将 `COLORTERM` 设为 `truecolor`，其他级别由 `TERM` 告知对端。把设置命令插入空提示符，核对后在终端按 Enter，使随后启动的程序继承变量。 [terminfo 能力](https://invisible-island.net/ncurses/man/terminfo.5.html)
-- 启用「发送键盘输入」后，焦点内的方向键、功能键和控制键按终端模式发送。已启用的应用快捷键优先处理，按 Shift+Tab 移出终端焦点。需要发送粘贴文本或输入法组合文本时，可使用发送编辑区预览。活动页保留实际发送回执。
-- 终端的显示选项可以关闭接收文本自动折行或隐藏发送回显的正文。发送回显标为 TX，隐藏正文时仍可打开发送回执。设备发回相同字节时，仍显示对应的 RX 记录。选项作用于当前打开的终端视图，记录边界、搜索位置和录制字节保持原样。
-- 控制线与回执针对选中的设备；配置回执、写入接受范围、drain 和物理线状态不能互相替代，见[系统串口与 PTY 能力](./architecture.md#系统串口与-pty-能力)。
 
 ## 契约与功能接线
 
@@ -281,9 +305,13 @@ Rust 包、共享 profile 和默认成员读取根 [Cargo.toml](../Cargo.toml)�
 2. `src/routes.tsx` 注册路由、布局、懒加载与导航；共用操作进入 `src/commands/`，同步深链和窗口路由白名单。
 3. 局部草稿由组件拥有，偏好复用 Provider/同步器；未保存工作登记 `useUnsavedWork`，文案补齐中英词典。
 4. 业务能力进入 Host 服务与目录，系统交互进入 Native 服务；命令处理边界适配，手写前端经 `src/lib/tauri.ts`。
-5. Host wire DTO 改变后依次运行 `pnpm contracts:generate`、`pnpm contracts:check`，提交 `packages/contracts/src/generated/`。Rust 同源导出类型、draft-07 schema、目录、默认值及正负 fixture，客户端校验未知输入。生成器在单一 Ajv root 中复用完全相同的定义以缩减浏览器代码，冲突及依赖保留原命名空间；出现独立 URI/anchor 时回退原编译方式。完整校验器还将可识别的 `JsonValue` 递归分支按类型合并，沿用 Rust 安全整数边界，未匹配的定义走原编译路径。Rust schema、接受规则及独立签名视图验证器保持原状。
+5. Host wire DTO 改变后依次运行 `pnpm contracts:generate`、`pnpm contracts:check`，提交 `packages/contracts/src/generated/`。Rust 同源导出类型、draft-07 schema、目录、默认值及正负 fixture，客户端校验未知输入。
 6. Native 命令/DTO 在 `src-tauri/src/bindings.rs` 注册，依次运行 `pnpm bindings:generate`、`pnpm bindings:check`，提交 `src/lib/generated/`。生成任务和共用 target 的 Cargo 检查顺序执行。
 7. 按[测试范围](./testing.md#日常验证范围)验证规则及真实入口接线；删除功能同步清理所属源码、依赖、权限、专属测试和文档。
+
+### 生成器如何复用定义
+
+生成器在单一 Ajv root 中复用完全相同的定义以缩减浏览器代码，冲突及依赖保留原命名空间；出现独立 URI/anchor 时回退原编译方式。完整校验器还将可识别的 `JsonValue` 递归分支按类型合并，沿用 Rust 安全整数边界，未匹配的定义走原编译路径。Rust schema、接受规则及独立签名视图验证器保持原状。
 
 ## 身份、资源与依赖
 
@@ -305,7 +333,7 @@ ReactDOM 的[本地补丁](../patches/react-dom@19.3.1.patch)仅跳过 textarea 
 
 ## 构建与发布
 
-当前发布/Pages 模板停用，签名和更新配置待启用。手动 CI 见[测试指南](./testing.md#持续集成)，安装包和实机验证见[安装与发行验收](./acceptance.md#安装与发行验收)。
+当前发布/Pages 模板停用，签名和更新配置待启用。手动 CI 见[测试指南](./testing.md#持续集成)，安装包和实机验证见[安装与发行验收](./acceptance/release.md#安装与发行验收)。
 
 ```sh
 pnpm version:check

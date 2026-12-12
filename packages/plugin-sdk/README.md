@@ -1,12 +1,12 @@
 # Node 插件 SDK
 
-工作区私有包，采用 Apache-2.0。`@serial-workbench/plugin-sdk/node` 提供当前 Node 后台的纯类型入口；使用 `import type`，构建后的正式包不需要加载 SDK 运行时代码。公共参数、结果和任务意图复用 [Rust 生成契约](../contracts/src/generated/types.ts)。
+工作区私有包，采用 Apache-2.0。Node 后台通过 `import type` 从 `@serial-workbench/plugin-sdk/node` 导入类型，正式包无需加载 SDK 运行时代码。公共参数、结果和任务意图复用 [Rust 生成契约](../contracts/src/generated/types.ts)。
 
-从仓库根运行 `pnpm plugin-sdk:fixture` 可编译参考入口。要验证安装、调用和退出，继续走[签名运行时与 SDK 验收](../../docs/acceptance.md#签名运行时与-sdk)。查 manifest 版本、声明、文件结果及可信安装边界时，使用 [Node 扩展契约](../../docs/contracts/node-extension-v0.md)。
+[本机脚本](#本机用户脚本) · [后台入口](#插件后台) · [子动作](#调用子动作) · [文件结果](#文件传输与结果) · [数据流](#原始流与派生流) · [连接](#连接与消息传输) · [验证示例](#验证示例)
+
+[Node 扩展契约](../../docs/contracts/node-extension-v0.md)定义清单、来源和执行信任。专业设备和芯片适配由独立签名包提供，Host 持有文件、串口和任务。
 
 签名串口配方从 SDK `"0.4"` 起可声明 `firmwarePaddingAlignment`。它必须是能整除擦除扇区的 2 至 4096 字节二次幂。Host 在用户确认的范围内以 `0xff` 补齐原始二进制的尾部，并在回执中保留原文件的长度和摘要。Arduino Due 的 BOSSA 参考包声明 256 字节对齐。 [参考清单](./examples/reference-bossac/manifest.json) · [配方契约](../../docs/contracts/node-extension-v0.md#外部工具与配方)
-
-签名包的来源和安装位置决定分发身份。可选设备和芯片适配由市场包发布。Host 继续拥有文件、串口和任务。现有工具资源声明及 Windows 受控执行的能力见[外部工具契约](../../docs/contracts/node-extension-v0.md#外部工具与配方)，通用工具入口随相应实现与 schema 发布。
 
 ## 本机用户脚本
 
@@ -65,6 +65,8 @@ worker 入口是包内普通 Node 模块。`finished` 等待实际退出，`term
 
 协议解析器在签名清单的 `contributes.parsers` 中声明为会话动作，并通过 `context.parsers.register(id, handler)` 注册。处理器沿用 `NodeActionHandler` 与 `task.streams`，客户端从常规目录选择它，并按 Operation 和来源会话读取派生页。 [协议解析器契约](../../docs/contracts/node-extension-v0.md#协议解析器)
 
+### 调用子动作
+
 动作可通过当前任务提交子动作，SDK 持有递增子键并处理接纳回执；不要自行构造根请求或更换未知结果的身份。例如，已声明并获授权的处理器可调用另一个包的动作：
 
 ```ts
@@ -80,6 +82,8 @@ context.actions.register("example.terminal.forward", async (call, task) => {
 ```
 
 `invokeChild` 返回接纳状态，`operations.get` 返回当前 Operation，结果保留生成契约的 `kind/value` 结构。处理器返回后关闭新接纳，Host 等待已接纳子项结算。进度报告计数为十进制字符串，按实际完成工作递增；报告合并为最新快照。查询处理器只接收 `Query`，没有任务第二参数。
+
+### 文件传输与结果
 
 传后校验使用会话动作 `swb.builtin.file-protocol.verify-readback`，输入类型为 `TransferReadbackParams`。父任务在会话上声明 `metadata.read` 和 `content.read`，两个操作 ID 指向当前调用者的已确认 Kermit 发送和之后保存的设备回读。选择 `md5`、`sha256` 或 `crc32`。可选的 `swb.builtin.file-protocol.verify-readback-retry` 使用 `TransferReadbackRetryParams`，额外声明会话的 `device.modify`。只有用户明确确认设备等待接收且允许同名覆盖后，才传入原始的 `overwriteName`。
 
@@ -120,6 +124,8 @@ const page = await task.streams.read({
 
 声明 `feed: "derived"` 的视图使用 `connectDerivedView({ onSession, onPage, onLocale, onError })`。`onPage` 收到打开动作所发布的留存样本，第二个参数在游标跨越缺口时提供 `previousPosition` 和 `skippedThrough`。SDK 在回调完成后确认读页，订阅语言的方式与 Raw 视图相同。生命周期、授权和预算见 [Node 扩展合同](../../docs/contracts/node-extension-v0.md)。
 
+### 连接与消息传输
+
 连接扩展在 manifest 的 `contributes.transports` 声明设备目标及权限。后台使用 `context.transports.register(actionId, open)` 登记，`open({ params, signal })` 返回实际连接。Host 为连接管理会话代次、收发及 Raw 游标。处理器按 `maxBytes` 与 `waitMs` 拉取输入，空数组表示本次等待没有数据，`null` 表示输入结束。写入返回已确认接纳的连续前缀字节数。关闭函数应可重复调用，并等待底层资源实际关闭。[TCP 参考包](./examples/reference-transport/)通过调用方提供的端口连接本机 IPv4 回环对端。
 
 连接可通过可选的 `lineControls` 声明确实支持的 DTR 和 RTS。 `lineControls.set({ line, value, waitMs, signal })` 在对端应答后返回确认的实际布尔值。能证明命令尚未提交时返回 `not_applied`。提交后失去应答时抛出错误，由插件确保旧连接的控制应答无法归给下一条命令。Host 继续管理控制权限、会话代次、读写与关闭。 [RFC 2217 参考包](./examples/reference-rfc2217/)
@@ -128,18 +134,22 @@ const page = await task.streams.read({
 
 消息连接的 Raw 事件保留 Host 分配的消息标识、总长度、偏移和类型。写入一次提交一个完整消息。返回输入长度表示全部接纳，返回零表示未接纳，入口无法确认时抛出错误。取消与关闭沿用同一资源清理约定。
 
-[首方 UDP 传输](./examples/reference-udp/)用同一消息接口实现 IPv4、IPv6 单播和组播以及 IPv4 广播。示例展示按地址族绑定、限制接收队列、交付空数据报和等待套接字释放。 [UDP 专项验收](../../docs/acceptance.md#udpnet-02)
+### 参考插件
 
-[首方 WebSocket 传输](./examples/reference-websocket/)实现设备客户端与单对端侦听，交付独立文本和二进制消息。示例使用固定消息预算与有界握手，等待套接字实际关闭。 [WebSocket 设备验收](../../docs/acceptance.md#websocket-设备net-03conn-12)
+[首方 UDP 传输](./examples/reference-udp/)用同一消息接口实现 IPv4、IPv6 单播和组播以及 IPv4 广播。示例展示按地址族绑定、限制接收队列、交付空数据报和等待套接字释放。 [UDP 专项验收](../../docs/acceptance/network.md#udpnet-02)
 
-[串口监听参考包](./examples/reference-terminal/) 提供带精确会话代次的只读视图，显示已连接串口的收发数据。编译、签名与原生管理验证见[终端参考包验收](../../docs/acceptance.md#终端参考包验收)。
+[首方 WebSocket 传输](./examples/reference-websocket/)实现设备客户端与单对端侦听，交付独立文本和二进制消息。示例使用固定消息预算与有界握手，等待套接字实际关闭。 [WebSocket 设备验收](../../docs/acceptance/network.md#websocket-设备net-03conn-12)
 
-[图表参考包](./examples/reference-chart/) 的签名解析器从调用方选定的事件游标读取 LF 或 CRLF 结尾的 ASCII 电压值，要求游标从完整样本边界开始。默认从事件 1 采集 3 个样本。每条记录最多 64 字节，每个任务最多 128 个样本。发布使用实际 RX 事件区间和半开字节范围，带单位 `V`。遇到缺口、超长帧或无效值时停止任务，已发表的样本仍可按生产 Operation 读取。桌面视图绘制成功任务的留存样本。签名与验收见[图表参考包后台采样](../../docs/acceptance.md#图表参考包后台采样)。
+[串口监听参考包](./examples/reference-terminal/) 提供带精确会话代次的只读视图，显示已连接串口的收发数据。编译、签名与原生管理验证见[终端参考包验收](../../docs/acceptance/extensions.md#终端参考包验收)。
+
+[图表参考包](./examples/reference-chart/) 的签名解析器从调用方选定的事件游标读取 LF 或 CRLF 结尾的 ASCII 电压值，要求游标从完整样本边界开始。默认从事件 1 采集 3 个样本。每条记录最多 64 字节，每个任务最多 128 个样本。发布使用实际 RX 事件区间和半开字节范围，带单位 `V`。遇到缺口、超长帧或无效值时停止任务，已发表的样本仍可按生产 Operation 读取。桌面视图绘制成功任务的留存样本。签名与验收见[图表参考包后台采样](../../docs/acceptance/extensions.md#图表参考包后台采样)。
 
 [自动化参考包](./examples/reference-automation/) 在精确的会话代次依次发送最多八步。每步等待实际发送回执，再对照相应发送意图之后的 RX 字节。成功结果保留发送子动作和匹配的来源区间。应答不符、超时、来源变化、发送未确认或取消都会停止后续步骤。
 
-可用 `rounds` 将同一序列执行一至八轮，默认一轮。两轮之间由当前任务的 worker 等待三秒，端口事务租约已释放。进度按全程完成的步骤计数。以 `executionMode: "independent"` 接纳后，发起客户端可以离开并重新附着查结果。显式取消会停止当前 worker 及剩余步骤。签名与验收见[自动化参考包后台应答](../../docs/acceptance.md#自动化参考包后台应答)。
+可用 `rounds` 将同一序列执行一至八轮，默认一轮。两轮之间由当前任务的 worker 等待三秒，端口事务租约已释放。进度按全程完成的步骤计数。以 `executionMode: "independent"` 接纳后，发起客户端可以离开并重新附着查结果。显式取消会停止当前 worker 及剩余步骤。签名与验收见[自动化参考包后台应答](../../docs/acceptance/extensions.md#自动化参考包后台应答)。
 
-[签名主题示例](./examples/reference-theme/)通过 `context.configuration.registerQuery` 登记 manifest 声明的配置查询，再选择主题 ID。资源 JSON 只提供 `accent` 的六位十六进制颜色。选择、保存、深浅配色和缺失时回退由工作台处理。验证签名、真实查询及撤权见[专项验收](../../docs/acceptance.md#签名主题)。
+[签名主题示例](./examples/reference-theme/)通过 `context.configuration.registerQuery` 登记 manifest 声明的配置查询，再选择主题 ID。资源 JSON 只提供 `accent` 的六位十六进制颜色。选择、保存、深浅配色和缺失时回退由工作台处理。验证签名、真实查询及撤权见[专项验收](../../docs/acceptance/desktop.md#签名主题)。
 
-从仓库根运行 `pnpm plugin-sdk:fixture`，检查作者类型和误用约束，编译[验收示例](./examples/native-parity.ts)。它不是可直接安装的包：[原生夹具](../../crates/host/tests/client_parity/node_plugins.rs)将占位 ID 替换为 manifest 中的 ID，选取动作或查询入口导出为 `register`，再签名、安装并经 CLI/MCP 调用。只通过编译不证明权限、重放或结果读取正确；实际运行见[测试指南](../../docs/testing.md#rust-与生成)。
+## 验证示例
+
+从仓库根目录运行 `pnpm plugin-sdk:fixture` 检查类型和误用约束，编译[验收示例](./examples/native-parity.ts)。[原生夹具](../../crates/host/tests/client_parity/node_plugins.rs)会替换占位 ID，把动作或查询入口导出为 `register`，再签名、安装并通过 CLI 和 MCP 调用。权限、重放和结果读取按[运行时验收](../../docs/acceptance/extensions.md#签名运行时与-sdk)验证。

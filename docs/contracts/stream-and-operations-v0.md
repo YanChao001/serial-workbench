@@ -4,7 +4,9 @@
 
 ## 会话与租约
 
-设备使用 `{hostId,deviceId}` 命名空间，Host 对实际物理设备建立一个持口锁和一个 sessionId。系统串口句柄由 Rust 持有；插件 TransportProvider 可持自身后端句柄，但逻辑连接、租约、TX 和关闭责任仍归 Host。两个客户端同时 `device.open`，Host 在同一锁下检查并打开一次：相同配置附着既有会话；不同配置返回 `CONFIGURATION_CONFLICT` 和可读的当前 revision，不能静默重配。标签克隆复制视图配置，同端口复用同一会话；仅脱离视图不会关闭连接。
+设备按 `{hostId,deviceId}` 定位。每台物理设备对应一个持口锁和一个 sessionId。Rust 持有系统串口句柄，插件 TransportProvider 可持有自身后端句柄。Host 管理逻辑连接、租约、发送仲裁与关闭。
+
+两个客户端同时调用 `device.open` 时，Host 在同一把锁下检查并只打开一次。配置相同则附着已有会话，配置不同则返回 `CONFIGURATION_CONFLICT` 和当前 revision，保留原配置。克隆标签只复制视图配置，同端口复用会话。脱离视图后连接继续。
 
 Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevision,state,configuration,readOnly,txGate,controlState,capabilities,reconnect?,lease?`。`state=closed|opening|open|disconnected|closing`；打开成功进入 open 并发布新 sessionEpoch，失败回 closed/disconnected 且保存稳定错误。连接重开先完成上代关闭/清线结算，再递增代次，不自动重放旧队列。`txGate=ready|configuration_pending|control_unknown|closing|disconnected`；gate 非 ready 拒绝新 TX。capabilities 按真实后端声明字段配置、信号、队列、drain、purge、有限 BREAK、流控、时间精度与报文语义；不支持的能力返回 UNSUPPORTED_CAPABILITY，不伪造成功。
 
@@ -35,7 +37,7 @@ Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevi
 
 ## 操作结算
 
-Host 持久记录 Operation，owner 指定执行 handler 或受监督插件任务，取消由 owner 结算。客户端 AbortSignal、传输超时和关闭标签只停止调用者等待或订阅。`operation.cancel` 发出合作取消请求。插件停用须停止接纳并结算其可归属任务，Rust 自持的原始采集可独立于插件 UI 继续运行。子动作及父结果的结算规则见 [Host 契约](./host-v0.md#父任务与子动作)。
+Host 持久记录 Operation。客户端的 AbortSignal、传输超时和关闭标签只结束当前等待或订阅。`operation.cancel` 请求合作取消，由执行处理器或受监督的插件任务（owner）结算。插件停用时停止接单并结算所属任务。Rust 持有的原始采集可在插件 UI 关闭后继续。[父子任务结算](./host-v0.md#父任务与子动作)
 
 | state              | 含义                                           | 允许后继                                                  |
 | ------------------ | ---------------------------------------------- | --------------------------------------------------------- |

@@ -1,0 +1,139 @@
+# 串口连接与设备验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[端口枚举与友好名](#端口枚举与友好名conn-01) · [串口热插拔](#串口热插拔conn-02) · [设备身份与重绑定](#设备身份与重绑定conn-03conn-18) · [收藏与最近连接](#收藏与最近连接conn-04) · [多端口并行](#多端口并行conn-05)
+
+[自动重连](#自动重连conn-07) · [连接故障与系统引导](#连接故障与系统引导conn-08conn-09) · [连接时序编排](#连接时序编排conn-10) · [虚拟串口对](#虚拟串口对conn-11)
+
+## 端口枚举与友好名（CONN-01）
+
+在目标系统运行 `cargo test --locked -p serial-workbench-host --test serial_backend`。用两只同型号适配器核对 Host 只读枚举，并在配对的工作台分别选中两个端口，比较端口名、友好名称、制造商和驱动。Windows 以 `Win32_PnPEntity` 的端口名称、制造商及按设备实例连接的 `Win32_PnPSignedDriver` 提供商与版本作为独立来源。Linux 以 tty 对应的 sysfs 和 USB 祖先取值，macOS 读取 IOKit 注册表。
+
+在窄窗打开「设备身份」，核对可读的 USB 标识、序列号、拓扑与身份依据。按 Esc 返回详情按钮，再切换设备，核对两只设备各自的字段。用缺少制造商、驱动或 USB 字段的夹具复验摘要仍可用。最近连接使用同一身份浮层。枚举和查看期间从 Host 请求记录核对实际打开端口次数为零。 [端口发现](../../crates/host/src/device/serial/mod.rs) · [设备库测试](../../src/features/workbench/device-library.test.tsx)
+
+2026-12-09 在 Windows x64 比对两只同型号 CH340。Windows 分别识别为 COM4 和 COM5，制造商为 `wch.cn`，驱动为 `wch.cn 4.0.2026.2`。真实 Host 的配对浏览器读取到两条不同设备 ID，名称、制造商和驱动逐字段匹配 CIM。基线已返回友好名称，设备库缺少该行且身份入口为原始 JSON。候选在 420 px 和 1,240 px 窗口显示正确的设备摘要与字段式身份详情，切换和展开期间工具窗保持 448 px 高，Esc 返回触发按钮。两轮打开串口请求均为零。
+
+本机证据位于 `.cache/conn-01-port-metadata-20261208-192654Z/`。Windows 独立字段快照 `windows-ports.json` 的 SHA-256 为 `d5fcb95678d08d4c8aab7e7c75c440cbe14e759623305ca2deb0a4e6f8e898c6`。候选 420 px 和 1,240 px 收据的 SHA-256 分别为 `b4154750c83cb1b02a9bdbeb6e73e83728b98f05e6f04d9ed6519ac21024b5ab` 和 `80ec5c7f27e9000ff954ef68e1eeb8d78fb7bbf31b75be35723686f39285216d`。
+
+Windows 原生枚举测试、39 项 Chromium 用例和 78 项组件用例通过。`browser-complete.log` 的 SHA-256 为 `1068afc6b998d0826d59e676ac1f86d974140a4e6c030911fba566fcc525d58c`，`unit-complete.log` 为 `2b85d53671510bc87e98992763352415bbe4b4006767342c56e499109d558fe2`。实机两只适配器均提供了驱动版本，缺失字段用组件与浏览器夹具复验。Linux、macOS 的实际设备字段及正式发行待验。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/318)
+
+## 串口热插拔（CONN-02）
+
+Windows、Linux 与 macOS 分别在同一 Host 连续拔插适配器。打开设备库，选中仍在线的另一端口。观察拔插前后的目录与工具窗，核对列表原地更新、选择和窗口边界保持稳定。当前使用中的端口拔出时，核对原会话报告断开。再次插入后按重连策略验证身份确认及会话恢复。记录每次从系统发现变更到界面显示的时间、失败重试和是否存在任何额外的端口打开。发起枚举、启用重连和物理拔插分别记录。
+
+软件回归复用 `cargo test --locked -p serial-workbench-host --test device_runtime --test device_runtime_host --test device_identity` 验证自动枚举投影，覆盖目录失败保留上次状态及恢复。`pnpm exec vitest run src/providers/host-controller.test.ts src/providers/host.test.tsx` 固定首次列表与订阅之间、显式枚举与增量之间的竞态。`pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts` 在已打开的设备库模拟目录失效、拔出、恢复与重插，核对相同工具窗边界、所选在线端口及无额外显式枚举和打开端口请求。 [控制器回归](../../src/providers/host-controller.test.ts) · [浏览器用例](../../e2e/browser/workbench-tool-layout.spec.ts)
+
+2026-12-09 Windows x64 验证候选 `1a075913`。基线的两个受控时序均复现旧端口残留。候选通过 44 项 Rust、127 项组件和 29 项 Chromium 用例。与本机回放同一封存录制的 LAN 用例缺少双 Host TLS 收据，按既有条件跳过。真实配对浏览器读取 COM4、COM5，三次目录读取由过期恢复到新鲜。目录稳定后观察 1.6 秒，无额外目录读取和串口打开。实机连续拔插、跨平台和正式发行待验。 [交付和验收记录](https://github.com/YanChao001/serial-workbench/pull/319)
+
+本机证据位于 `.cache/conn-02-directory-refresh-20261209-0340/`。`baseline.log` 的 SHA-256 为 `1821bd346b5b295f9e865f7817e1088e4dbbc6e2e6d09172d7c814ac43256a9e`，`host.log` 为 `96b8d251ed34f27f1a38e0a06c6eb7443ee09b9c4cbc1122effd1eb34ca0d41d`，`unit-final.log` 为 `0a6fa7448a4cae9bd808d646b2f8ff1ae1eca466b912f821fcc2b49fd991e24e`，`browser-final.log` 为 `dcda5737c83ac43226f579910b2be8ecc5f05fdf31ba9f121b3a24c446bdadc5`，`actual-paired/receipt.json` 为 `3a5f945bd3e7b54bc3732b5540fd451b210b93f15cc42de071f3a8637e1cc1aa`。
+
+## 设备身份与重绑定（CONN-03／CONN-18）
+
+在工作区保存两只同型号设备中的一只，打开「设备 → 已保存」。切换绑定只切换正在查看的原设备。选另一只后对照 USB 位置、序列号及实际可用的身份字段，核对窗口和保存按钮位置固定。目录中候选的证据变更后，检查保存恢复为禁用并提示重新选择。保存前后检查工作区修订与串口打开请求，确认仅明确保存才更新绑定，并在下一次显式连接使用它。
+
+在目标系统对照操作系统的设备位置及 USB 标识。用同型号设备进行无序列号、重复序列号和换插口检查。有唯一序列号的设备沿用原位置证据并更换系统端口号，再让不同硬件占用旧端口。视图跟随可验证的原设备或保持未匹配。只按端口名保存的旧配置继续按同 Host 的位置预选。记录目录代次、身份依据与原会话状态，并确认外部 Host 的同名设备不参与。物理拔插与跨平台另取实机证据。
+
+软件验收运行 `cargo test --locked -p serial-workbench-host --test device_identity --test device_runtime_host` 和 `pnpm exec vitest run src/features/workbench/view-device.test.ts src/features/workbench/device-library.test.tsx`。旧位置或不同指纹须被 Host 拒绝并保留原工作区修订。使用 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts e2e/browser/workspace-workflow.spec.ts` 复验窄窗和宽窗对照。 [Host 侧验收](../../crates/host/tests/device_runtime_host.rs) · [预选回归](../../src/features/workbench/view-device.test.ts)
+
+2026-12-09 对照 `66a922ff` 与 `9f8e20d8` 的浏览器候选。原硬件已经改用 COM9，另一只设备占用 COM5 时，基线仍预选 COM5，候选随可靠序列号预选 COM9。分别在 420 px 中文窄窗和 1,240 px 英文宽窗选择候选，工具窗与保存按钮保持原位。本轮 186 项 Vitest 与 42 项 Chromium 通过。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/320)
+
+本机证据位于 `.cache/conn-03-rebind-20261209-0351/`。`browser-collision-baseline.log` 的 SHA-256 为 `f181df7db8f97311b8564e3b78eb4dab3cba86dde41867e05b78072eb39ddb2b`，`browser-candidate.log` 为 `0d102b2433f87433156ddd9f21924d77244bf7b9cf0ac48bbf5df82b6f32f14b`。`unit-final.log` 为 `8e7309d3e04cbf98188a57858632ffdb11b85f6149f977bcb19b79665a90ae75`，独立系统快照 `windows-identities.json` 为 `cfa4216a238acfece4577c2f1c81692ce82d0bd3b73adad87d98e70f3b3d0b9a`。
+
+Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无可用序列号，Host 的 VID/PID 和各自 USB 位置与系统结果一致。在隔离工作区确认由 COM5 改绑至 COM4，Host 提交一次，CLI 读回修订由 1 变为 2，串口参数和重连设置保持原值，打开端口请求为零。最终前端 `27f3d6b8` 确认成功后清理候选，补测同次修订的提前发布和内容不同的外部修订。188 项 Vitest、42 项 Chromium 和 45 项 Rust 测试通过。实际 USB 换插口、跨平台和正式发行待验。
+
+同目录的 `actual-ack-final/receipt.json` 与 `actual-regular-ready/receipt.json` 分别来自集成测试同轮 Host 和常规构建，两份收据字节相同，SHA-256 为 `c05be90057163d0bfaca2c2a598419a6b1b38bbbbe79237f739d7f64080a8de6`。`host-tests.log` 为 `5be1786ef84baa01c7be54d31a0b3c7669fd6279f2e617616d03485977f52955`，`unit-ack.log` 为 `3f1eccad8f22d7512966b69803b08fc1f1221059f41cdc0c94bf906f53dc57d1`，`browser-ack.log` 为 `de4d02d1e6bbfe9b8f6f2e9f5f25d1af95752e27f83494ec9c244456d9f37262`。实机 Web 入口 `web-ack/index.html` 为 `2fb35b92793e6fec1bba0acb07b2fd26e95f7d659aadceb1362a147452c92a26`，集成测试同轮 Host 为 `f5f54b0b9cd70df46ad045a2d736f1869bc125a97e3875dd9ab80fe8d00976f0`，常规 Host 为 `7c8429dea2ca5cbca5d34f2b116aa230b8c9ea13ab6d44f5f7ca02c00295eec6`。
+
+## 收藏与最近连接（CONN-04）
+
+通过连接栏展开端口，核对当前工作区的「已保存」及当前 Host 的「最近连接」排在普通端口前。同端口用两个不同参数预设，分别选择保存项、最近项和普通端口。比较宽窗、窄窗中触发器和选择器边界。选择预设仅更新当前端口和参数，工作区修订及打开请求保持原样。显式打开后对照完整线路配置。刷新页面或重启 Host 后复读工作区收藏和最近连接。
+
+在另一只适配器占用同名端口、目录失效、设备移除、会话已打开和 Host 切换的条件下重复选择。历史只有端口名时不用于匹配另一只设备。失效收藏通过「设备 → 已保存」核对身份后重绑定。旧历史缺少端口名仍可读取。 [Host 保存测试](../../crates/host/tests/device_identity.rs) · [浏览器验收](../../e2e/browser/workspace-workflow.spec.ts)
+
+2026-12-09 Windows x64 的 45 项 Rust 和 331 项组件测试通过。隔离真实 Host 使用虚拟回环完成打开、保存收藏、进程停止和重新配对。1,240 px 窗口保存 19,200 波特的收藏，重启后在 420 px 窗口同时显示该收藏及 9,600 波特的历史。选择历史后，显式打开按原参数提交一次，预选期间没有打开请求，工作区修订保持为 2。实际串口换口、剩余适用平台和正式发行待验。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/321)
+
+界面候选 `501a67c6` 的 42 项 Chromium 用例通过。1,050 px 英文暗色和 420 px 中文浅色中，端口选择器和工具栏保持原位置，收藏项和最近项各自恢复所有线路配置。扩展回归在主线复现模板两组参数错行和插件草稿断言未跟上 Native 窗口标记的问题。候选恢复宽窗参数并排对照和窄窗纵向阅读，同时验证插件打开前后 Native 草稿标记由有到无。
+
+本机证据位于 `.cache/conn-04-presets-20261209-0417/`。`host-tests.log` 的 SHA-256 为 `2b915571c6396fcb6254c038950a296f15ca549f82ea6287838a637bc2e80f9b`，`unit.log` 为 `10af97207bcf5422397da8bf5c7acd529b45ec249e7423ebb1161855263c4ebb`，`preset-model-final.log` 为 `3a74a09d6840eb85b85c135b02cd2d2a72a77ee15e32816b35cd3498f00ba48d`。`actual-distinct-params/receipt.json` 为 `8e8a3f337e41cd688b2d5979977513e8538cb50d77b5846a4d0234dce2aec17d`，其 Web 入口 `web-delivery/index.html` 为 `069136406f3f5f8f5db18b58b75a7b93cba12ff2243c6a8567b13b66cf9b798e`。
+
+`browser-baseline.log` 的 SHA-256 为 `afd6d3e566982f1b7fd8bc4acbee62e602a3c548f7249c5a064818157d399758`，`browser-delivery.log` 为 `7db81ee8135b7d696b5cb0ff50af79333d9e38db7f00f5dd0968bd60e87d451c`。
+
+## 多端口并行（CONN-05）
+
+在一个工作区保存两个串口视图和不同线路参数，依次显式连接。检查每个标签各自的状态和固定边界，切换查看并分别发送不同内容。按 Host 请求和回执核对会话 ID、代次和载荷。关闭一端时检查另一端仍连通，确认两路有效线路参数分别读回。观察某一路重新连接时的标签和选中状态。 [工作区浏览器验收](../../e2e/browser/workspace-workflow.spec.ts) · [Host IPC 验收](../../crates/host/tests/device_runtime_host.rs)
+
+在适用系统以两只可独立控制的串口对端重复收发、关闭和重新连接。附着两个客户端并对同一会话并发修改配置，核对统一修订仲裁，再通过独立读回确认实际线路参数。对端回执、跨平台和发行证据分别登记。
+
+2026-12-09 Windows x64 候选 `2f943499` 通过 24 项 Rust、171 项 Vitest 与 48 项 Chromium 用例。Host IPC 使用受控 COM42、COM43 同时打开 9,600 和 19,200 波特会话，分别读回实际配置。一次关闭后原会话进入关闭状态，另一会话仍打开且配置一致。浏览器在 1,240 px 和 440 px 下核对各端状态、独立发送和关闭请求的会话代次。组件覆盖一端重连时另一端维持连接及选择。双实物串口、多个客户端的配置仲裁和发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/323)
+
+本机证据位于 `.cache/conn-05-multiport-20261209-0450/`。`host-final.log` 的 SHA-256 为 `763588e726c7a3e66e1d243400ae09c6c0362f6d5834f3c9dea0c4b2f95e7ad3`，`unit.log` 为 `8ba8c1ff1d64ab9b61d151f54230be961c6ee61df5d48f5fc7765d25c570b048`，`browser-final.log` 为 `213fd1e98adb90e992232ce2c55762ee88714ae7f8672109e828b3fd3f8fd7e2`，使用的 `web/index.html` 为 `ef90829ba1c0506c0ffe0445d4c9d174bdd9b4cec1468c933ab79123214c2eee`。
+
+## 自动重连（CONN-07）
+
+在已保存串口视图的连接配置中打开「自动重连」，设置首次间隔、最大间隔和最大重试次数。检查小窗浮层、键盘焦点及父窗口边界。核对工作区和设备请求，确保编辑只更新草稿。明确保存后，用匹配的端口和参数打开，Host 读回已登记的策略。临时修改参数后打开仍按当次选择。工作区导入和加载保持静态。
+
+在可控串口对端模拟断开。等待和尝试期间，连接栏用同一位置显示停止操作。停止只向当前会话代次提交一次，旧结果不得影响已恢复的新会话。分别检查最大重试次数、退避、重新打开后的显示缓冲、断线前的发送队列、授权撤销以及要求重绑的路径。在设备页确认新身份后检查视图指向新端口，需要用户显式连接。
+
+软件验收运行 `cargo test --locked -p serial-workbench-host --test device_identity --test device_runtime --test device_runtime_host`，从标准动作回执和目标快照核对原生设备目录中的绑定登记、代次、重连终态和 TX。无头浏览器使用受控串口目录检查配置浮层和实际提交参数。各适用系统用可控物理对端复验拔插，LAN 断网与恢复在双 Host 环境单独取证。 [Host 验收用例](../../crates/host/tests/device_runtime_host.rs) · [工作区浏览器验收](../../e2e/browser/workspace-workflow.spec.ts)
+
+2026-12-09 Windows x64 候选 `e5d0c97a` 通过 46 项 Rust、351 项 Vitest 与 43 项 Chromium 用例。真实 Host IPC 用原生目录的受控 COM42 验证显式打开仅执行一次，按已保存的配置登记重连，快照为待命、重试次数为 0。工作台验证 440 px 视口的独立浮层和已保存策略接线，组件另覆盖等待、正在重试、停止时的精确代次以及确认重绑后改用新端口。实机拔插、显示缓冲贯穿实机断线、双 Host LAN 和正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/322)
+
+本机证据位于 `.cache/conn-07-reconnect-20261209-0440/`。`host-reconnect.log` 的 SHA-256 为 `261d7e53374cc3ca376a1921ecac7b8a8b7ea06407db9a5a952fd6b86d64f7d3`，`units-delivery.log` 为 `720caf03eba44405a8e3abc77f873b1353692950010b14c0e56a1e5b90b6e341`，`browser-final.log` 为 `1fb38ec45442156b1e1ba47c8b1a08ec0d7192e67b83fe7097d7b77a389b6843`，使用的 `web-final/index.html` 为 `cdb2d1ee545ec504362c25ca19f65a28f3ed1a3854bf7eb7cd03a96cd96a48c6`。
+
+## 连接故障与系统引导（CONN-08／CONN-09）
+
+在连接栏打开目标端口。制造一次明确的共享冲突、一次系统拒绝访问和一次端口不可用。Windows 驱动阻止加载单独核对系统报告。打开连接按钮旁的「查看连接故障」，核对当前端口、分类和可执行步骤。明确的共享冲突提供系统侧查询占用者的方法。验证过程中只有实际查询确认的进程才计为占用者。系统拒绝访问无法区分原因时显示待检查，应用授权拒绝仍提供明确授权入口。
+
+在窄窗展开「错误码」，确认弹层和窗口边界、连接栏尺寸及回焦。按「重试连接」时只提交一次原端口，换选端口后原错误不跟随。配对浏览器连接异机时，按设备所在系统核对指引。Windows 查看设备管理器，macOS 查看系统信息及适用的扩展设置，Linux 对照设备实际所属组与当前用户组。分别使用全新用户环境和实际硬件核对系统步骤，显式修复后从端口列表复查。诊断过程不执行系统变更。
+
+软件验收运行 `cargo test --locked -p serial-workbench-host --lib device::serial::` 和 `pnpm test:ui e2e/browser/platform-guidance.spec.ts e2e/browser/troubleshooting.spec.ts --workers=1`。 [平台与尺寸回归](../../e2e/browser/platform-guidance.spec.ts) · [显式复查](../../e2e/browser/troubleshooting.spec.ts) · [Windows 系统错误](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1000-1299-)
+
+2026-12-09 Windows x64 候选 `90e7a333` 通过 31 项 Rust、167 项 Vitest 与 27 项 Chromium 用例。串口后端分别核对 Windows 共享冲突、拒绝访问、设备断开和驱动阻止加载。浏览器在 420 px 中文暗色和 880 px 英文浅色核对故障入口、窗口边界、错误码按需展开、移除重复通知、键盘回焦和单次打开请求。物理端口占用、全新系统用户环境与正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/325)
+
+本机证据位于 `.cache/conn-08-open-diagnostics-20261209-0505/`。`host.log` 的 SHA-256 为 `4c9b4f83e748de1e8eb43c8072d1ef80ad9f1968daf4925707427ae0d57f0961`，`unit-delivery.log` 为 `62489a57644c6b30b6754af2a6c588a8ddf53d4fcd1b0eb86ad5fbfcb65940e6`，`browser-delivery.log` 为 `bebe4de7c67732f8cc7f8a110426023e1e85edbe16515506fdff9d3a7dbf2802`，`browser-notice.log` 为 `6532dd0869ae2d3c4650fadb6baa47a055915bf2eef38ef23fcbfe12be408090`。两轮浏览器用的 `web-delivery/index.html` 为 `12908c71e3a2d51e7375d9c878106f29aff9bac69c9ee5536c1bfac206e5272b`。
+
+## 连接时序编排（CONN-10）
+
+在未连接串口的参数窗打开「连接时序」。核对设备与配置，编辑连接前等待和连接后的线路、延时、发送、就绪步骤。用错误的 HEX 和被硬件流控占用的线路检查确认不可用。添加步骤后焦点进入该步骤。展开类型下拉时检查窗口与「连接并运行」的位置，步骤增多时只滚动内容。重排步骤与改变时间后核对同一序列，再显式运行。观察底部状态、停止和实际结果。就绪步骤显示匹配字节数，原始区间按 Host 回执核对。关闭并重开查看原结果，通过「查看会话」定位同一代次。
+
+用 `node --test scripts/connection-sequence.test.mjs scripts/reference-repeat-send.test.mjs scripts/product-automation.test.mjs` 核对输入、匹配、取消与签名包。将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向验证过的固定 Node 运行时根目录，运行 `cargo test --locked -p serial-workbench-host --lib native_node_connection_sequence_owns_fresh_session_and_stops_before_tail -- --ignored --nocapture --test-threads=1`。Windows 本机隔离 Host 使用实际首方签名包和 Virtual Echo，核对就绪原始范围、超时后尾步跳过、已打开端口无新增写入、会话换代和打开前取消零子操作。唤醒后取消时核对只留下已接纳的唤醒字节。发起者只能查看已结算 TX 子操作的状态，读取写入结果、输入和 Raw 仍需要会话权限。
+
+运行 `cargo test --locked -p serial-workbench-host --lib node_packages::product::tests` 核对签名与受信前驱升级的启用、停用及卸载状态。运行 `cargo test --locked -p serial-workbench --lib adoption_requires_the_owners_successful_fresh_direct_open` 核对查看会话时使用同一窗口业务身份、首方签名依赖、直接新开子回执与原代次。
+
+实际接线验收时以可独立观察的对端确认 DTR/RTS 低高顺序、复位间隔和完整唤醒帧。将就绪串分成两次交付，再分场景断开、超时或停止，并核对收据保留的实际前缀。其他适用平台和正式签名安装依阶段安排复验。
+
+2026-12-09 Windows x64 候选 `e9de675c` 通过 105 项工作区组件回归和 17 项 Chromium 用例。420 px 下核对步骤下拉展开、焦点、输入全可见、底部主动作位置和单次运行。1,240 px 下核对结果、重新打开及返回原会话。同一 Host 源码通过 16 项 Node 脚本、10 项首方包签名回归及 1 项固定 Node 的真实 Host 时序。后者核对成功尾步、超时停步、已打开端口无新增写入、打开前取消无子操作，以及已确认唤醒后取消的终态归属。实际控制线电平、适用平台与正式发行继续验收。 [交付与验收记录](https://github.com/YanChao001/serial-workbench/pull/326)
+
+本机证据位于 `.cache/conn-10-sequence-20261209-0511/`。`host-baseline.log` 的 SHA-256 为 `37185eed334f8b4fb52fb882477faf5017bd5380ac2d0e01b436c367a9206555`，`host-package.log` 为 `2245880a7e0b5a95b91472fc7c6e8404ce59bb9097fc1bad9836b64e77fa6915`，`scripts-baseline.log` 为 `1d82de2d49b587a9942da587693650f537086112f37be62d3abdd2d97d9adb48`。`unit-candidate.log` 为 `8257fd8e70e691ab875c9e3416a816448f9df0fcd5aeb7e39f85930576818240`，`browser-candidate.log` 为 `770480212a96dcc2cdbf2d24dc5d576b55bbc1487460ccddad1eb3a94d541e5e`，使用的 `web-candidate/index.html` 为 `6c61762bb2334160f09f1c9d430d01ea7c91429a487b677ec8541dfe3905b176`。
+
+## 虚拟串口对（CONN-11）
+
+在独立 Linux 或 macOS Host 执行 `virtual-pair create`。核对两端真实系统路径、当前用户的 `0600` 模式和目录身份。用一端接工作台、另一端接独立程序双向发送含 `00`、`0A`、`FF` 的二进制帧。暂缓读取目标端触发背压后恢复，逐字节对照传输顺序。关闭工作台会话后重新打开同一端口。重新关闭后执行 `virtual-pair release <资源 ID>`，核对原路径被释放或已断开、目录去除原端点，随后创建的同名端口仍使用新资源身份。
+
+软件定向命令为 `cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests -- --test-threads=1` 和 `cargo test --locked -p serial-workbench-host --test virtual_serial_pairs -- --test-threads=1`。前者核对独立进程、二进制转发、从端占用、失败回收与身份，后者使用真实 Host IPC，核对本机权限、幂等请求、创建与释放终态。Windows 实测分别登记用户控制与平台能力返回，以及已安装 com0com 的实际设备。Linux tty0tty 记录驱动提供的系统端点、所属组、双向传输和释放后的驱动状态。 [PTY 自动化用例](../../crates/host/src/device/serial/pty_pair_tests.rs) · [Host IPC 用例](../../crates/host/tests/virtual_serial_pairs.rs)
+
+2026-12-09，Host 候选 `0324d534` 在 Linux x64、macOS arm64 和 macOS x64 各通过四项原生端点用例与一项真实 Host IPC。Windows x64 的真实 IPC 确认普通附着被拒，受控请求得到 Unix PTY 能力不可用的实际任务终态。Linux x64 和 macOS arm64 跨目标严格 Clippy 通过。 [交付 PR #327](https://github.com/YanChao001/serial-workbench/pull/327) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/48166530248) · [macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/48166538923) · [macOS x64](https://github.com/YanChao001/serial-workbench/actions/runs/48166548478)
+
+在桌面工作台打开「设备 → 虚拟串口」，验证新建后两端的系统路径、复制、释放占用提示和成功后键盘焦点回到「创建串口对」。Windows 无头 Chromium 的 12 项设备及工具布局回归通过。补查 420 px 中文浅色与 1,240 px 英文深色，确认剪贴板收到两端路径，窗体位置和尺寸在切换、错误和释放时保持一致。桌面 IPC 绑定由 Windows 构建核对。适用目标真实 WebView、tty0tty、com0com 和正式发行仍按原生范围分别验收。 [界面回归用例](../../e2e/browser/workbench-tool-layout.spec.ts)
+
+本机证据位于 `.cache/conn-11-virtual-pair-20261209-0535/`。原生 Windows `windows-ipc-retry.log` 的 SHA-256 为 `1bf5c4b131840c886f3b645983054c09b6cb4feac9ca78851a7f3eee47fd4a1a`，最终中英 UI `gui-theme-copy-final.log` 为 `01711e5fcc9d9565b6ba6d1addb85ebe33b83f5d2d5b59788654ce970412d81c`，桌面 IPC `desktop-bindings-check.log` 为 `71fd1b626f7f671090c748cd6be78a5035432206c2e2157beb03d0f6431e4693`。
+
+Linux 外部驱动发现的定向检查为 `cargo test --locked -p serial-workbench-host --lib tty0tty_requires_the_registered_driver_node_class_and_range`。在装有 tty0tty 的隔离 Linux 环境，使用普通 Host 用户刷新「在线设备」，核对 `/dev/tnt0` 与 `/dev/tnt1` 及驱动名称。未授权访问按系统权限拒绝，授权后用工作台和独立程序双向发送二进制帧，确认配置读回和 BREAK 入口。关闭会话后确认两端仍由系统驱动提供，再由环境维护者卸载驱动并验证刷新后的目录收回。 [tty0tty 的端点与权限](https://github.com/lcgamboa/tty0tty#module)
+
+2026-12-09，候选 `bec36c83` 的 Linux x64 运行器通过驱动表识别用例、四项原生 PTY 回归及一项真实 Host IPC。Linux x64 和 macOS arm64 严格 Clippy 通过。 [交付 PR #328](https://github.com/YanChao001/serial-workbench/pull/328) · [Linux 测试日志](https://github.com/YanChao001/serial-workbench/actions/runs/48170836616/job/147848228135)
+
+`linux-tty0tty` 预检在一次性 Linux VM 对固定上游提交构建临时内核模块。加载前和卸载后，公用串口目录均未列出这对端口。加载后记录系统端点、设备号及权限。先验证普通用户在无读写权限时被系统拒绝，再赋予组读写权限完成连接。真实串口后端使用配置读回并验证两端身份，独立子进程直接打开对端，双向对照含零字节、换行及 `FF` 的不同报文。独立读回 DTR 到 DSR 和载波、RTS 到 CTS，检查关闭后双端可重开。脚本记录内核版本、源码提交与已加载模块摘要，退出时回收临时模块。 [预检入口](../testing.md#rust-与生成) · [上游源码快照](https://github.com/lcgamboa/tty0tty/tree/e2ab36ea251ab24f91925d3dfe7bf8798d29468c)
+
+2026-12-09，候选 `45a01774` 在 GitHub 托管的 Ubuntu 22.04 x64 和 `6.8.0-1073-azure` 内核上通过实际驱动专项。`/dev/tnt0`、`/dev/tnt1` 的设备号分别为 `237:0` 和 `237:1`。将首端设为 `000` 后，普通用户得到 `ACCESS_DENIED`。以 `root:runner` 和 `0660` 打开后，通过默认 `9600 8N1` 配置读回、双向字节、三组控制线状态与两端关闭后重开。模块卸载后，系统节点和原串口目录均未列出这对端口。`tty0tty-native.log` 的 SHA-256 为 `e9a600b66a6ad76d765af3778a95851aaa65f4d30f3b2790287db1597ce35f6b`。Windows com0com、真实桌面操作与发行继续按原范围验收。 [实际 Linux 运行](https://github.com/YanChao001/serial-workbench/actions/runs/48174636719/job/147861449490) · [交付 PR #331](https://github.com/YanChao001/serial-workbench/pull/331)
+
+`windows-com0com` 预检在一次性 Windows VM 核验上游 x64 安装包后，按系统当前策略请求两个标准 COM 端口。通过条件包括两个端口的 PnP 状态正常、真实串口目录可发现、配置读回一致、占用时第二个打开请求被拒绝、独立进程双向收发字节、关闭后两端可重开，以及移除后两端从目录消失。日志记录安装退出码与实际设备状态。 [预检入口](../testing.md#rust-与生成) · [上游发行包](https://sourceforge.net/projects/com0com/files/com0com/3.0.0.0/)
+
+在已装有可用 com0com 的独立 Windows 环境，先确认同一对标准 COM 端口的 PnP 状态正常。把两端名称分别设为 `SWB_COM0COM_PORT` 和 `SWB_COM0COM_PEER`，执行 `cargo test --locked -p serial-workbench-host --test com0com_native com0com_transfers_and_releases_standard_ports -- --ignored --exact --nocapture`。由测试环境维护者移除这一对端口后，保留两项环境变量，以同一命令运行 `removed_com0com_pair_is_absent`，记录结果与实际驱动版本。 [原生串口测试](../../crates/host/tests/com0com_native.rs)
+
+2026-12-09，候选 `48d79085` 在托管 Windows x64 作业完成测试编译和上游安装器签名核验。25 分钟作业时限到达时，安装器及其 `setupc` 子进程仍在运行，尚未取得 PnP 及 COM 收发结果。后续候选分开文件部署和非交互的驱动注册。 [首轮 Windows 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48176364071/job/147867514937)
+
+候选 `d03e2593` 在 Windows Server 2022 Datacenter x64（`10.0.20348`，运行器的 Secure Boot 为关闭）完成原生测试编译，独立文件部署以 `0` 退出。上游 `setupc preinstall` 在非交互模式下超过 60 秒，系统未列出 com0com 设备。随后完成卸载，系统仍未列出相关设备。 [分阶段 Windows 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48181344350/job/147889248613)
+
+候选 `6742966c` 改用系统 PnPUtil。Windows 记录了开始添加 `cncport.inf`，直到 6 分钟步骤时限仍未返回驱动存储结果，未进入端口创建或收发。当前 Windows 验收需要一台能在现有系统策略下正常启动 com0com 的独立环境。真实桌面操作和正式发行继续取证。 [PnPUtil 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48183669269/job/147893097620)
+
+最终脚本候选 `a6b35673` 复现同一阻塞。命令等待 60 秒后退出，继续完成卸载，未发现残留的 com0com 设备，并上传了 `com0com-native.log`。该日志的 SHA-256 为 `243c4c84ab909adfb4698db3edd79da4eff2090f965419a3c2a32b5cbff72661`。 [最终复验作业](https://github.com/YanChao001/serial-workbench/actions/runs/48185380299/job/147899038201) · [日志产物](https://github.com/YanChao001/serial-workbench/actions/runs/48185380299/artifacts/16228383381)

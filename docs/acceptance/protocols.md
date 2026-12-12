@@ -1,0 +1,311 @@
+# 协议解析与报文验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[通用分帧](#通用分帧proto-01) · [会话对比](#会话对比proto-11) · [双会话对比](#双会话对比disp-17) · [帧字段定义与报文构造](#帧字段定义与报文构造proto-02proto-05proto-07proto-19) · [结构化表格](#结构化表格disp-18)
+
+[帧模板](#帧模板io-14) · [发送前预处理](#发送前预处理io-15) · [CRC 识别与验证](#crc-识别与验证proto-03) · [总线负载](#总线负载viz-10) · [帧异常检查](#帧异常检查proto-08)
+
+[协议学习模式](#协议学习模式proto-12fut-05) · [字段标定](#字段标定proto-16) · [Modbus 报文模板](#modbus-报文模板proto-04proto-20) · [Modbus 从站模拟](#modbus-从站模拟proto-17proto-20) · [Modbus 主站事务参考动作](#modbus-主站事务参考动作proto-09proto-17proto-20)
+
+[Modbus 寄存器与监视](#modbus-寄存器与监视proto-10proto-20) · [NMEA 0183 报文模板](#nmea-0183-报文模板proto-04) · [AT 响应与主动上报模板](#at-响应与主动上报模板proto-04)
+
+## 通用分帧（PROTO-01）
+
+通用分帧通过 `swb.reference.framing.scan` 动作读取获准会话代次的 Raw RX。`startEventSeq` 和 `endEventSeq` 选定左闭右开的已留存事件区间。返回的帧包含原始字节、起止事件及字节范围。`incompleteBytes` 统计范围内未组成完整帧的字节，包括噪声、超长候选和未闭合帧。
+
+签名分帧包启用后，选择实际串口会话，从「工作区菜单」打开「协议分帧」。用「使用已接收范围」填入当前可见接收数据的区间，或手动填写事件序号。扫描提交时复核动作授权。成功后核对十六进制帧、事件和字节位置，结果有续页时可请求下一页。关闭面板停止等待，已接纳的操作由 Host 结算。手动安装与启用测试签名包用现有插件管理流程，正式随包分发按发行环境验收。
+
+安装并发回归用固定 Node 触发已有包恢复，定点暂停恢复名额的归还。对另一签名包发起安装后，核对操作保持排队且尚未执行。解除恢复屏障后，核对原安装操作成功结算，新包仍待启用。用例为 `native_node_install_waits_for_other_package_recovery`，与正式 Host 首启后安装参考终端的 CI 场景互补。
+
+正式 Host 的参考终端验收还检查共享 Node 的卸载保护。停用终端并撤销其来源后，分帧仍活动时卸载返回 `HOST_BUSY`，安装快照及分帧登记保持一致。通过本机管理入口停用分帧后，按新的安装 revision 卸载终端，再恢复原分帧包。验收核对同一归档和来源、重新登记及最终安装快照。
+
+每次扫描最多处理 1024 个事件和 65,536 个 RX 字节，最多返回 128 帧。还有可返回的帧时，结果包含 `nextCursor`。下一次调用沿用原来的 `endEventSeq` 和分帧配置，把游标的 `eventSeq`、`byteStart` 分别传给 `startEventSeq`、`startByte`。未完成字节计数覆盖本次处理的区间，到下一帧起点为止。即使相邻帧在同一个 Raw 事件中，后续调用仍可从准确字节继续。
+
+- 用 `fixedLength`、`delimiterBase64` 或 `lengthField` 选择主边界。长度字段按给出的偏移、位宽和端序读无符号整数，再加 `adjustment` 得到整帧原始字节数。
+- 可添加 `headerBase64` 和 `footerBase64` 核对帧头帧尾。仅用帧尾时，它也是结束标记。指定独立分隔符时，帧尾紧邻分隔符之前。`escapeByte` 保护紧随其后的一个字节，输出保留原始转义。
+- `idleTimeoutMs` 可独立分帧，也可结束其他模式的连续段。仅按静默分帧时，由同源接收时钟的下一次收块确认边界。换钟、来源精度变化、回退、缺口和未观测到后续收块的末段保留为未完成数据。
+
+先按[签名运行时与 SDK](./extensions.md#签名运行时与-sdk)准备固定 Node 和 `SWB_NODE_RUNTIME_TEST_ROOT`，然后运行分帧的软件与原生验收。
+
+```sh
+node --test scripts/reference-framing.test.mjs
+pnpm plugin-sdk:fixture
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_reference_framing_ -- --ignored --nocapture
+```
+
+软件测试核对跨页字节、超长帧恢复、转义、缺口与同源静默。原生测试用本轮测试签名的清单安装并启用插件，以 Virtual Echo 返回一段包含无效长度的输入。通过真实 Host IPC 调用解析器，核对两帧的正文及来源和三字节未完成计数。独立设备上的线路静默和正式发行包按各自条件验收。
+
+首方归档使用 `node --test scripts/product-framing.test.mjs` 对照 TypeScript 编译结果、清单和完整 ZIP 摘要。运行 `cargo test --locked -p serial-workbench-host --lib node_packages::product::tests` 核对签名、原子安装后的内容证明和外部安装入口的来源隔离。发行描述的 `bundledNodePackages` 记录包版本、归档摘要及承载它的 Host 组件。
+
+在同一固定运行时环境执行 `cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_ -- --ignored --nocapture`。用独立 profile 验证首次自动登记、真实 Node 解析器发布、重启后 Host 换代及安装 revision 保持。产品单测另验取消后重试、同 ID 本地包保持原信任，以及停用和卸载后继续尊重用户选择。断网安装、打开真实桌面和线路样本按发行与实机专项覆盖。
+
+## 会话对比（PROTO-11）
+
+运行 `pnpm exec vitest run src/features/workbench/session-comparison-model.test.ts`。使用相同帧长读取两段只读录制，以原始事件和字节界限核对数据。位置模式保留已知缺失帧的序号，前缀和多字段模式分别用插入帧、重复键、无法解码的键及乱序设备地址核对配对。字节差检查零基半开区间，字段差检查同字段的原值和解码值。右侧相对耗时减左侧相对耗时，跨时钟、采集缺口或非单调时间返回未知。夹具校对高位纳秒、跨接收块来源及两侧边界。打开两份只读回放，各读取需要对照的页，在字段图表输入已知帧起点和帧长。把第一份用作基准、第二份用作对照，再从回放工具栏打开「会话对比」。切换对齐键后重新计算，展开结果行核对原始 HEX、事件和录制序号，以及右侧相对时间减左侧相对时间。运行 `pnpm test:ui e2e/browser/replay-layout.spec.ts --grep "two recordings compare" --workers=1`，模拟 Host 对照两份样本并验证访问撤销后收回原始内容。通过当前有内容读取权限的会话调用字段包动作 `swb.reference.fields.compareSessions`。每侧传入有序的 `position` 和 `bytesBase64`，可提供精确纳秒和连续片段编号。首次读取核对全窗摘要，使用零基 `detail.rowIndex` 选择明细，分别用 `byteOffset` 和 `fieldOffset` 分页。运行 `node --test scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs` 核对契约、签名包一致性及分页金样。原生固定 Node 用例 `native_node_bundled_protocol_registers_on_first_start_and_restart` 核对未授权拒绝、授权后读回原始差异与精确时差。对 0.1.0 和 0.2.0 分别核对启用、停用、卸载和重复启动后身份保持。
+
+## 双会话对比（DISP-17）
+
+在同一个工作台打开两个不同的串口会话，在「工作台菜单」选择「双会话对比」。检查会话名称和接收记录，宽窗并排，窄窗上下排列。两端的记录区均可独立聚焦和滚动。选择一条记录可逐页查看其完整 HEX 及半开字节范围。打开、滚动和查看字节期间核对既有读流持续运行且无新增发送。
+
+分别选择按时间、事件号和 RX 字节偏移。时间定位需要同一单调源时钟和对侧连续记录，落在容差内时显示实际差值。事件号定位只使用对侧同号记录，偏移定位检查对侧实际包含字节的半开区间。对侧缺失时留在原位置，显示无可定位记录。关闭联动时保留当前滚动位置。撤销某一会话的读取后，原字节和所选详情从该侧消失，另一侧仍可查看。
+
+用 `pnpm exec vitest run src/features/workbench/live-session-comparison-model.test.ts` 核对 64 位坐标、时钟与缺口，用 `pnpm test:ui e2e/browser/live-session-comparison.spec.ts --workers=1` 核对真实界面中的滚动、两侧位置、授权和焦点。实机使用两个不同数据源，分别注入长短不同的字节串及接收缺口，对照两侧 Host Raw 坐标和工具位置。
+
+Windows x64 无头 Chromium 用基线 `5fafacd9` 复现右侧读流撤权时，左侧从 1008 CSS px 跳回顶部。候选 `45486745` 在对话框打开期间向两侧分别追加 3 条 RX 记录，左、右滚动位置保持 1008、1904 CSS px。撤销右侧后，右侧字节及展开详情消失，左侧事件 19 仍在视口里，位置仍为 1008 CSS px，焦点保持。已复核宽窗并排、窄窗上下排列、三种定位规则、读流缺口时对侧留在原位和关闭后焦点恢复。整个流程复用两条 Raw 读流，无发送动作。
+
+9 项对比模型测试、6 项无头 Chromium 回归、生产界面构建、类型检查及限定 lint 通过。基线和候选日志分别为 `.cache/disp17-position-red.log` 和 `.cache/disp17-comparison-final.log`，SHA-256 分别为 `5898b10b2813ec75338ac9e5623f48accc2e2f21abeacc6a9ae39d3a56bf0c80` 和 `5d0a1bd5a66f4b78125555eb6695ef0000de232daeb6259b4bf64746614e2052`。候选的宽窄截图保存在 `.cache/disp17-comparison-final/`，滚动测量记录位于 `.cache/disp17-final-comparison-results.json` 的 `independent-positions` 附件。双数据源实机、原生 WebView 和其余适用平台待验。 [交付 PR #285](https://github.com/YanChao001/serial-workbench/pull/285)
+
+## 帧字段定义与报文构造（PROTO-02、PROTO-05、PROTO-07、PROTO-19）
+
+在分帧结果选择一帧，然后选择 JSON 或 YAML，填写版本为字符串 `"1"` 的定义。`byteLength` 是整帧字节数。每个字段用 `id`、`kind`、`byteOffset` 和宽度或校验算法描述。字节偏移位于帧内，结果显示折算后的半开原始字节范围和实际 HEX。十进制比例 `scale` 与偏移 `bias` 使用字符串，枚举 `labels` 以原始整数为键，可选 `unit`。整数和位域使用指定端序与符号位。校验字段以 `coverageStart` 和 `coverageEnd` 选定计算区间。
+
+在桌面工作台用「打开定义文件」选择 UTF-8 的 `.json`、`.yaml` 或 `.yml`，核对文件名、自动选择的格式和定义错误的行列。取消选择、文件超限或内容摘要不符时，先前草稿应保留。读取延迟期间继续编辑，再核对晚到的文件结果保留最新草稿。
+
+选择「编辑字段值」后输入整数或浮点值，再点「预览报文」。未连接串口时可从全零字节开始。以捕获帧为底稿时保留定义之外的字节与位。预览核对整数宽度及浮点端序、HEX 字节、解码回读和从 0 开始的生成范围。输入溢出时定位字段，修改格式、定义或字段值后检查旧结果立即失效。将同一定义改用 YAML，核对解析、构造及不支持版本的路径和行列。
+
+随包签名字段包提供 `swb.reference.fields.decode` 和 `swb.reference.fields.encode`。两者接收 `definition` 文本，`definitionFormat` 可指定为 `yaml`，缺省为 `json`。解码接收 `bytesBase64`，构造接收字符串映射 `values`，可用 `baseBytesBase64` 保留未定义位。对定义错误核对返回的 `path` 和 `position`，对字节或工程值错误核对 `path`。两个动作均沿用目标会话的读取授权。
+
+运行 `node --test scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs` 核对位宽、浮点、严格 UTF-8、独立物理位、64 位精确往返、校验依赖、定义错误、取消及归档来源。使用 `pnpm test:ui e2e/browser/framing-tool.spec.ts` 核对分帧结果上的字段值、原始字节绝对偏移、数值构造及 YAML 行列。用同一原生启动用例对照两个独立包的重启登记、会话授权、真实操作终态和文件结果。
+
+## 结构化表格（DISP-18）
+
+在工作台的协议分帧范围验证固定帧起点，使用含数值、带单位字段、校验和标定的定义开始跟随。在已确认的帧头前放入噪声，拆分同一帧横跨两个 RX 事件，随后连续送入多帧。另用转义头尾、跨事件帧头和源静默验证拆帧。核对表格只显示最新完整帧，并能按原始绝对字节范围定位。制造坏校验、标定表外值、读者缺口和源配置变更。检查质量文字、无完整值时的状态以及来源失效后不沿用旧数据。切换会话、关闭重开或编辑定义后需要重新对准，历史和构造预览继续独立使用。
+
+在寄存器监视读取保持表，观察连续读回的值与质量。从第二行进入写入，检查确认前保持零发送、地址与线上的字一致，确认后显示真正匹配的设备应答。设备拒绝或超时按原状态显示，输入寄存器保持只读。宽窄窗核对表头、滚动和焦点。
+
+本地软件回归使用 `node --test scripts/reference-framing.test.mjs scripts/product-framing.test.mjs scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs` 对照参考分帧处理器和字段管线。`pnpm test:ui e2e/browser/framing-tool.spec.ts --workers=1` 核对 420 × 460 和 1240 × 760 窗口、绝对字节回查，以及模拟对端返回的匹配写回应答和设备异常。实物用 Modbus 对端核对选址、写回应答与独立读回。独立原生窗口及正式安装后复跑该场景和 T10 的带单位金样。 [验收方案与功能映射](../requirements.md#附件验收方案与功能映射)
+
+Windows x64 无头 Chromium 的基线 `9ae8f480` 收到正确的 FC16 写回应答后，寄存器表及第二行值 `1` 消失。候选 `9c21a49d` 保留该行并标为先前读回值，显示关联的 RX 响应范围 `[12, 20)`。确认前无额外发送。明确确认后，线缆请求为 PDU 地址 102、寄存器字 `5678 1234`。下一次 FC03 独立读取才使该行更新为 `305419896`。写入拒绝及响应超时保留读数与质量，并分别显示异常码和超时。切换至输入寄存器清除旧表、隐藏写入入口。
+
+同一候选在 420 × 460 和 1240 × 760 的真实界面核对字段值、摄氏度单位、校验与标定质量、半开 RX 字节范围、跨块续帧和读者缺口后的重建。清除来源后重新扫描，再从表格回到实际 HEX 选区。Node 用例覆盖带转义分帧、源静默、紧接新帧、字段精度和签名归档。主线的图表整数采样方法曾进入两个随包编解码模块，导致协议字段及串口自动化模块与锁定摘要不一致。候选将其改为图表独立导入，两个模块重新构建后的摘要均与原签名归档匹配，归档和信任描述未修改。
+
+36 项 Node 回归、15 项 Vitest、4 项无头 Chromium 回归、类型检查、生产界面构建及限定 lint 通过。基线与候选日志分别为 `.cache/disp18-register-red.log` 和 `.cache/disp18-field-final.log`，SHA-256 分别为 `f94cff4e26bcada170c3e0bf7b00065a0ef893094a6d7790e9d151a66e0885da` 和 `feaf273ca38349b6ee753d520ef45143f73893723768032f90d2eb25d35f7724`。候选截图保存在 `.cache/disp18-field-final/`。实物对端、原生 WebView 与正式候选仍待验。 [交付 PR #286](https://github.com/YanChao001/serial-workbench/pull/286)
+
+## 帧模板（IO-14）
+
+从工作台「协议分帧」展开「帧模板」，以线上顺序查看帧头、长度、序号、负载、校验和帧尾。模板可调整无符号字段宽度和端序，给序号和负载命名，选择 HEX 或 UTF-8 负载，以及指定长度和校验覆盖范围。整帧上限为 4,096 字节。可从「模板 JSON」读取或应用版本为字符串 `"1"` 的定义。无效或未来版本应保留当前定义和待修正文本。
+
+默认模板输入序号 `258` 和负载 `10 20 30`，预览 `AA 55 03 02 01 10 20 30 03 0D`。长度 `03` 来自 `[5, 8)`，序号为小端的 `02 01`，XOR 校验 `03` 来自 `[3, 8)`。用同一定义反解，核对命名变量与 6 段原字节范围。替换校验为 `04`，应定位校验错误。改用多字节 UTF-8 时按编码后字节计算长度。整个工具可离线使用，预览、反解和应用定义都保持零发送请求。
+
+随包字段包 0.4.0 的 `swb.reference.fields.frameTemplate` 接收 `template` JSON 字符串。`mode` 为 `assemble` 时传 `values` 字符串映射，为 `decode` 时传 `bytesBase64`。用有读取权限的会话核对 `verified` 报告、精确帧字节及每段覆盖范围，损坏数据返回 `invalid` 及路径。没有相应权限时应拒绝执行。使用隔离原生 Host 的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 验证首启和重启。迁移可用 `known_predecessor_upgrades_and_preserves_the_profile_decision` 核对原启用、停用或卸载选择。
+
+定向脚本测试使用 `node --test scripts/frame-template.test.mjs scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs`。界面用 `pnpm test:ui e2e/browser/framing-tool.spec.ts`，在窄短窗和宽窗核对共享尺寸、对齐、结果表独立滚动、修改后清除过期预览，以及错误字段与原字节定位。
+
+此项实机验收不适用。工作台预览和随包编解码动作均对显式提供的完整字节构造和反解。T07 中涉及实时来源与线路的场景按相应分帧和传输条目验收。正式签名包在独立环境断网安装后，核对随包字段包自动登记、重启可用及同一金样的构造和反解。 [验收方案与功能映射](../requirements.md#附件验收方案与功能映射)
+
+## 发送前预处理（IO-15）
+
+打开有发送编辑器的会话，在发送区打开「发送前预处理」，启用后填写 JSON 步骤数组，再选「生成预览」。数组可配置一到八步，定义上限为 16,384 个 UTF-16 码元。每步接收上一阶段的字节。字符映射和发送编码先得到正文，预处理完成后追加选定的行尾，再按发送校验设置计算校验。正文、中间数据与最终发送各受 128 KiB 上限约束。
+
+- 编码转换使用 `{"kind":"encoding","from":"utf-8","to":"gb18030"}`。以 UTF-8 输入「你」，确认预览正文为 `C4 E3`。再将目标改为 ASCII，检查第 1 步报错且无发送。
+- JSON 封装使用 `{"kind":"json","field":"data","format":"text"}`，要求正文为有效 UTF-8。二进制正文选择 `"base64"`。以 UTF-8 输入 `A你`、行尾设为 CRLF、校验设为 Sum-8，确认 18 字节预览以 `0D 0A D6` 结尾。改成 `B你` 后原预览失效，重新生成后校验字节为 `D7`。
+- Node 扩展使用 `{"kind":"query","actionId":"example.transform","input":"payload","output":"result","params":{"mode":"sample"}}`。替换为当前 Host 目录中已安装、有执行信任且支持该会话的 SDK 查询。查询权限限于 `metadata.read` 和 `content.read`，由 Host 检查实际授权。输入和输出字段传递标准 Base64，`params` 可省略且不能占用输入字段。核对请求目标、解析结果和最终字节，拒权、无效 Base64、空结果、超限或换目标时预览失效。
+
+未生成预览、等待、失败或草稿过期时，核对发送不可用且 Host 收不到写入。生成成功后核对单次发送、按住连发及全局热键均取当前最终预览并继续沿用写入授权。关闭设置时丢弃等待中的晚结果。同一视图重连或会话换代后保留步骤和启用状态，重新生成前仍禁止发送。两个已打开的视图各自保留设置，切回启用的视图必须重新生成。运行 `pnpm exec vitest run src/features/workbench/send-preprocess.test.ts src/features/workbench/send-panel.test.tsx` 与 `pnpm test:ui e2e/browser/send-preprocess.spec.ts e2e/browser/hold-send.spec.ts e2e/browser/global-send.spec.ts`。
+
+M4 的签名 Host 检查使用固定 Node 和独立的 Virtual Echo 会话。按[签名运行时与 SDK](./extensions.md#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_send_preprocess_ -- --ignored --test-threads=1`。独立客户端先因缺少会话读取权限被拒，获准后查询将 `00 41 FF` 转换为 `FF 41 00`。继续核对查询授权不包含发送，另获写入授权后仅接纳 3 个转换字节，回执属于原会话和代次。 [签名用例](../../crates/host/tests/client_parity/node_plugins.rs)
+
+M5 的市场包 `swb.reference.send-preprocess` 提供 zlib 及 JWE 查询。通过市场安装，明确执行信任后启用。在发送预处理编辑器填写步骤。压缩可以独立使用，也可以放在加密之前。把下面的占位值换成接收方 2048 至 4096 位 RSA 公钥的 DER SPKI 标准 Base64。
+
+```json
+[
+  {
+    "kind": "query",
+    "actionId": "swb.reference.send-preprocess.compressZlib",
+    "input": "payload",
+    "output": "output"
+  },
+  {
+    "kind": "query",
+    "actionId": "swb.reference.send-preprocess.encryptJwe",
+    "input": "payload",
+    "output": "output",
+    "params": { "recipientPublicKey": "<Base64 DER SPKI>" }
+  }
+]
+```
+
+压缩输出是 zlib 帧。加密输出是 ASCII JWE 紧凑序列化，接收端用 RSA-OAEP-256 解封内容密钥，验证 A256GCM 标签并解密。每次重新生成加密预览均使用新的内容密钥和随机 IV。写入使用已确认的完整预览。 [JWE](https://www.rfc-editor.org/rfc/rfc7516.html) · [算法定义](https://www.rfc-editor.org/rfc/rfc7518.html)
+
+运行 `pnpm plugin-sdk:fixture`，再用 Host 示例 `sign_reference_send_preprocess` 签发 ZIP。参数依次为 `.cache/plugin-sdk/examples/reference-send-preprocess/main.mjs`、发行者 32 字节种子文件、新 ZIP、来源 ID、密钥 ID。签发收据的 `archiveSha256` 和 `sourceApproval` 用于目录发布。复现隔离验收时用测试来源 `test-source`、密钥 ID `test-key` 和 32 个值为 7 的字节作为临时种子。设置 `SWB_TEST_SEND_PREPROCESS_ARCHIVE` 为输出 ZIP 的绝对路径，并依照[签名运行时](./extensions.md#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`。构建 `cargo build --locked -p serial-workbench-host --example stage_market_release`，将 `SWB_TEST_MARKET_STAGE_TOOL` 指向生成的程序绝对路径。同时准备 OpenSSL 3，可通过 `SWB_TEST_OPENSSL` 指定路径。
+
+```sh
+node --test scripts/reference-send-preprocess.test.mjs
+cargo test --locked -p serial-workbench-host --test marketplace_https market_https_installs_preprocessing -- --ignored --nocapture
+pnpm test:ui e2e/browser/send-preprocess.spec.ts e2e/browser/hold-send.spec.ts e2e/browser/global-send.spec.ts --workers=1
+```
+
+Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，经本机 IPC 确认执行信任并启用。固定 Node 将输入 `00 41 FF` 压缩为 `78 9C 63 70 FC 0F 00 01 84 01 41`。无效公钥和仅查询授权期间 Raw 均为零 TX。补授写入后仅接纳一笔 450 字节的 JWE，Virtual Echo 回显完全一致。独立接收进程使用 Web Crypto 验证认证标签并解密，解压后恢复原 3 字节。5 项 Node、10 项 Host 市场集成和 7 项无头工作台用例通过。无头工作台用实际处理器结果核对两步顺序、失败时零发送和预览字节与写入完全一致。签发收据、ZIP 和日志在 `.cache/host-marketplace/preprocess/`。实机使用独立对端比对最终字节，正式签名候选在独立环境断网安装后复验固定运行时、已取得的扩展和同一发送路径。
+
+复验四目标软件时启用 `send_preprocess_e2e` 和 `desktop_e2e`。Host 专项复用该目标已验证的固定运行时，收据记录候选提交、运行时清单及测试 ZIP 的 SHA-256。隔离原生工作台从市场认可签发密钥、安装同一签名插件并启用，验证无效公钥时发送按钮禁用且 Raw 没有发送或写入意图。有效配置核对预览的 450 字节和实际 TX、RX 一致，接收端验证认证标签并解压回 `00 41 FF`。本机可用 `SWB_SEND_PREPROCESS_TARGET`、`SWB_NODE_RUNTIME_TEST_ROOT` 及 OpenSSL 3 配置运行 `node scripts/ci-send-preprocess.mjs`，从 `artifacts/send-preprocess/host-*/receipt.json` 核对本机收据。 [里程碑参数与产物](../testing.md#持续集成)
+
+候选 `955b08fb` 的四个 Host 和四个隔离原生桌面均通过。各目标的签发收据、Host 测试与原生安装使用同一包摘要。原生按一次归档下载、无效公钥零写入、有效配置唯一一笔 450 字节 TX 和完整 RX 验收。独立接收端验证认证标签并恢复 `00 41 FF`。Windows CH340 COM5 在 115200 8N1、无流控下通过物理短接回环。实机收据保留发送操作 ID、双向载荷摘要和已关闭会话，详见交付 PR。独立物理串口对端和正式签名安装待验。 [交付 PR #218](https://github.com/YanChao001/serial-workbench/pull/218) · [四目标 CI](https://github.com/YanChao001/serial-workbench/actions/runs/47512698986)
+
+## CRC 识别与验证（PROTO-03）
+
+在工作台的「协议分帧」内展开「CRC 识别」。分别填写参与计算的 HEX 字节和从实物或样本读取的校验字节。可限定目录中的位宽或校验字节序，也可自动寻找同字节长度的候选。非整字节位宽右对齐填写。输入 `31 32 33 34 35 36 37 38 39` 与 `37 4B`，选择 16 位，核对列出低位字节在前的 CRC-16/MODBUS，并仍提示补充样本。重复该输入时不同样本计数保持为 1，给相同报文输入不同校验值时显示冲突。
+
+添加 `01 03 00 00 00 0A` 与 `C5 CD`，核对同一目录候选与两条报文相符，多项式、初始值、输入与输出反射、末异或可读。切换为大端后核对没有匹配。另用 `00` 与 `00` 在 8 位目录核对多个候选可见。目录的范围由 104 个已列出模型定义。 [CRC 参数与金样](https://reveng.sourceforge.io/crc-catalogue/all.htm)
+
+`swb.reference.fields.identifyCrc` 以目标会话为范围。输入 `samples` 中每项含 `bytesBase64` 与 `checksumBase64`，最多 16 项，每项覆盖字节最多 4096。可传 `width` 与 `order`。核对未授权拒绝、获准后读取实际结果引用、不同样本数、候选参数和补样本提示。运行 `node --test scripts/crc-recognition.test.mjs scripts/protocol-field-actions.test.mjs` 和上述分帧浏览器、原生启动用例。
+
+## 总线负载（VIZ-10）
+
+在实时或回放的字段工具完成分帧后，展开「总线负载」，选择 10、100 或 1000 ms 窗口。检查源时钟、最大时间刻度和观测范围。只统计 RX 字节区间及 TX 最终回执的已确认区间，发送意图与未知部分不进入已确认速率。分帧核对留存来源，以帧末时间入窗，启用字段定义后再核对协议错误率。跨源或缺口不能补成完整窗口，最后一个未观测完的窗口显示已知量。翻至分帧续页或从回放块内选定起点时，检查分帧范围不足的窗口仍保留已知原始吞吐，帧率和协议错误率留空。运行 `pnpm exec vitest run src/features/workbench/bus-load-model.test.ts` 核对边界、坏校验、部分发送和高位源时间。物理线路奇偶校验和帧错误待受控设备及独立仪器核对。
+
+## 帧异常检查（PROTO-08）
+
+在「协议分帧」扫描有权读取的会话范围，再在「协议字段」下打开「帧异常」。字段定义提供期望长度、校验字段和可选整数或位序号。填入序号字段、允许推断的最大缺帧数及帧间时限。相邻序号按字段位宽回绕。有限的向前缺失显示实收序号和预期序号，越过界限显示跳变。也可显式开启相邻完整字节重复检查。
+
+用独立对端发送回绕、跳号、重复、错误校验和长度不符的帧，核对每条异常的原字节与事件区间。断开源事件或换时钟再比较，检查证据不足提示。最后一帧以后需有同源原始事件才能确认超时。运行 `pnpm exec vitest run src/features/workbench/framing-anomalies-model.test.ts` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "scans only visible"`。真实对端和发行实装按同一候选验证。
+
+## 协议学习模式（PROTO-12、FUT-05）
+
+从工作台「协议分帧」扫描实时 RX 留存选区，再在「协议学习模式」勾选完整帧。工作台优先调用已安装启用的 `swb.market.protocol-learning.infer`。动作目录只有旧首方或参考包时，依次检查 `swb.builtin.protocol-learning.infer` 与 `swb.reference.protocol-learning.infer`。三种来源的 `samples` 都是按原顺序排列的 1–16 帧 canonical Base64，每帧 1–4096 字节。回执保留独立样本及重复计数。独立样本不足三帧时返回 `insufficient`。
+
+封存录制从「回放字段图」选样。可扫描当前来源的固定宽度帧，也可在 HEX 原文选区带入的偏移和长度上逐个添加样本，再勾选送分析的帧。已登记样本按源字节偏移排序。学习动作以当前实时或回放会话为目标，由持有会话的 Host 按当前读取授权接纳。回放结果随原录制的授权收回。SDK 自带样本使用 Host 目标及 Host 内容读取权。操作数据库保留源授权和调用摘要，省略样本正文。
+
+候选给出帧首或帧尾锚点、宽度和各样本的原序号、半开区间与观测值。当前分析在前 32 字节比较固定区、长度、枚举、文本与回绕序号。校验检查帧末以及最多四个公共末尾字节之前的字段，覆盖从帧首或公共帧头之后到校验字段之前。算法沿用字段编解码器的 SUM、XOR、Modbus CRC、CCITT 与 CRC-32。生成的版本 1 草案按实际帧长分组，固定样本支持多个重叠解释时保留原始字节。草案可交由现有字段定义编译器复验。
+
+```sh
+pnpm plugin-sdk:fixture
+node --test scripts/reference-protocol-learning.test.mjs scripts/crc-recognition.test.mjs scripts/components-build.test.mjs
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_protocol_learning -- --ignored --test-threads=1 --nocapture
+pnpm test:ui e2e/browser/protocol-learning.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
+```
+
+参考编译入口是 `.cache/plugin-sdk/examples/reference-protocol-learning/main.mjs`。签发器 `sign_reference_protocol_learning` 接受编译入口、32 字节种子文件、新 ZIP、来源 ID 和密钥 ID。运行 Host 用例前准备 `SWB_NODE_RUNTIME_TEST_ROOT`。可将 `SWB_TEST_SIGNED_PROTOCOL_LEARNING` 指向测试来源签发的参考归档。
+
+产品组件清单和全新 profile 均不包含协议学习包。升级旧 profile 时，Host 按[旧首方签名记录](../../crates/host/resources/node-packages/previous/protocol-learning-0.1.0.json)复核已安装归档。Windows x64 重启验收覆盖空 profile 不预置、原启用副本重新运行、停用后重启不登记动作、卸载后重启不重装，以及仍有当前权限的客户端读取旧报告。完整签名归档只保留为[迁移测试夹具](../../crates/host/tests/node_packages/retired-protocol-learning-0.1.0.zip)。修改该归档的验证被拒绝。
+
+独立市场入口为同目录的 `market.mjs`。签发器 `sign_market_protocol_learning` 复用参考清单的输入、输出、权限及许可，使用独立市场包 ID 与动作 ID。参数与参考签发器相同。可把输出归档交给既有[目录候选整理](../development.md#整理市场发布候选)。本地验收使用独立测试发布者，先核对未认可来源时零下载，再认可来源、按目录与归档摘要安装。首次安装需另行确认执行信任并启用。
+
+```sh
+cargo run --locked -p serial-workbench-host --example sign_market_protocol_learning -- <market.mjs> <32-byte-seed> <new-zip> <source-id> <key-id>
+cargo test --locked -p serial-workbench-host --features marketplace-e2e --test marketplace_https market_https_installs_signed_protocol_learning_by_catalog_digest -- --ignored --test-threads=1 --nocapture
+```
+
+通过 `SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING` 将同一测试签名 ZIP 交给 HTTPS、Host 与真实配对回放专项。Windows 本机可通过 `SWB_TEST_OPENSSL` 指定 OpenSSL 3 的绝对路径。市场包的原生保存和其他适用平台由市场里程碑验收。完整四目标 CI 使用 `desktop_e2e=true` 与 `marketplace_e2e=true`。公开目录分发按发行环境另行取证。
+
+隔离桌面从空 profile 查找市场包。认可发布者前安装入口禁用，认可后只下载一次，安装回执和启用运行时核对同一签名归档 SHA-256。Virtual Echo 依次回显 `A5 F1 03 7E`、`A5 F1 05 7E`、`A5 F1 08 7E` 三帧，工作台核对三个候选依据的固定头。草案字段改名后通过系统保存对话框取消，检查草案仍留在编辑器且目标文件未写入。再次保存后，目标文件按 UTF-8 逐字节匹配编辑器内容，三帧分析与保存期间没有新增 TX。原生收据登记候选、签名 ZIP 和草案摘要、系统对话框回焦及截图。四份 Host 收据覆盖空 profile、升级后停用和卸载、HTTPS 安装与签名推断。Windows 配套真实浏览器验证原文回指、草案及授权收回。
+
+候选 `44ae326d9f428825adea7fbe4e569b1670ee3806` 的四平台 Rust、原生桌面及汇总门禁通过。原生收据使用对应目标 Host 收据中的同一测试签名归档，确认首次配置无预置、未认可来源时零下载、认可后一次下载及原生保存。取消零写入，取消与保存后焦点返回同一窗体。四份 363 字节草案逐字节相同，SHA-256 为 `6c30637e601071a844567c507f4c093f9ee881b47aa44703af25121638315f81`。生产浏览器 453 项通过、2 项按条件跳过，零重试。 [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668) · [Windows x64 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15955886120) · [Linux x64 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15956100154) · [macOS ARM64 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15955711334) · [macOS Intel 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15956231832)
+
+四个平台的签名 Host 复验空配置、旧安装迁移和市场推断。Windows 配套 Chromium 对封存变长样本回指原文，撤权后拒绝再次读取报告与操作回执。 [Windows x64 Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15957315720) · [Linux x64 Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15957240228) · [macOS ARM64 Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15955889618) · [macOS Intel Host 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47573254668/artifacts/15957661776)
+
+同一候选在 Windows CH340 COM5（115200 8N1、无流控）完成短接回环。收发各 12 字节，十六进制均为 `a51001a52002cca53003dd7e`。实机等待每次接收前缀完整再发送下一段，留下四个连续的 RX 事件和 12 条封存记录。真实配对 Chromium 选取 3、4、5 字节三帧，识别帧首偏移 2 的字段，回到第 5 条录制的 `[2, 3)` 区间并选中 `01`。改名后的草案 SHA-256 为 `504bab1c30e7f07df943e3e8a5ed2fbab6489fd5d5b607f649a7778826565363`。撤回录制读取权后，浏览器收回归档和分析入口，Host 拒绝报告及回执查询。测试关闭实际串口会话。封存指纹为 `bc2566233736cc0ca16538863b6713b2e3904af2dd59e4915aafa5e903202d0d`，本机证据清单 SHA-256 为 `df710df834196d2361acb4d1e0c8befbe010ef08c16c31c7bf184c7b927116d6`。 [实机证据摘要](https://github.com/YanChao001/serial-workbench/pull/224)
+
+同一 CH340 在同一候选发送既有 Modbus CRC 金样，一笔 TX 接纳 1,111 字节，按 Raw 游标逐页读取四条 RX 事件，接收字节逐一匹配。六帧宽度为 12、265、522、267、21、24 字节。识别帧首偏移 2 的大端长度、偏移 4 的枚举 `0x10` 和 `0x20`，以及距帧尾 1 字节的小端 Modbus CRC。六份草案均可解码对应实收帧，校验结果正确。两个独立样本加一份重复样本时返回 `insufficient`，无候选和草案。串口会话已关闭，证据清单 SHA-256 为 `b30ba5a6df7ed63736dc0ed415a141472cba53b1c1fa3e40a44222556e9dc8ab`。 [实机签名 Host 收据摘要](https://github.com/YanChao001/serial-workbench/pull/224)
+
+正式分发仍待可公开核对的目录身份、公钥、签发的目录及归档、实际 HTTPS 地址。取得后，使用正式安装候选在适用桌面从空配置核对来源、唯一归档下载、启用、推断和草案保存，并按同一发布者与归档摘要登记。 [市场发布整理](../development.md#整理市场发布候选)
+
+早期 Windows 固定 Node 的 17 项通过，覆盖两字节长度、枚举证据、回绕序号、尾部 CRC、有冲突的校验假设、去重、取消、草案编译、当时的首方入口复建摘要和发行清单。迁移后重新运行 17 项测试，核对退役归档摘要及当前产品组件清单。另用打包入口执行 16 帧、每帧 4096 字节的边界语料。早期两项签名 Host 用例通过。当时的首方包从空配置等待动作目录发布，动作依赖摘要为 `977121871300f76a13ea53afbbaf2d051e18b56bd675158c2eade7ee49de433b`。参考包经来源验证、执行信任和启用，动作依赖摘要为 `6bfbf74da9a6d23eb0ed2bd7b289842b63f2f1538b48f63f1f20523246ea41bf`。两条路径均核对六个独立样本、长度调整量 6、距帧尾 1 字节的 SUM 位置及六份草案。 [签名 Host 用例](../../crates/host/tests/client_parity/protocol_learning.rs)
+
+48 项定向 Vitest 和 13 项无头 Chromium 通过。覆盖跨 RX 事件和超过 JavaScript 安全整数的源偏移、回执内容校验、换选区后的晚回执、取消保存后继续编辑、提交前拒权、回执读前权限变化及在途撤权。实时学习的 Chromium 场景覆盖 420 px 中文窄窗中市场动作优先、1240 px 英文宽窗中旧首方优先，以及草案保存和原文回指。参考动作仍由回放场景核对。
+
+回放学习的 420 px 英文 Chromium 场景从 HEX 选区带入 `9007199254740997`，登记 3、4、5 字节的完整帧。核对跨事件样本、缺口拒绝、切换来源后旧样本清除、翻页后新页从空选区开始、宿主回放会话参与授权。在相同三帧上识别帧首偏移 2 的长度字段，三份观测值分别为 `01`、`02`、`03`，值加 2 等于帧长。点击第一份证据回到第二条原始记录并选中 `01`。这组 Chromium 场景使用桌面桥接夹具，保存路径由夹具提供。日志保存在 `.cache/protocol-learning/`。
+
+真实配对回放专项使用 `dist-web/`、固定 Node 和独立 Host profile。按[签名运行时与 SDK](./extensions.md#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`，并将 `SWB_TEST_PROTOCOL_LEARNING_OUTPUT` 指向新的绝对路径。
+
+```sh
+pnpm build:web
+cargo test --locked -p serial-workbench-host --test capture_api_host paired_browser_learns_from_a_sealed_replay_with_the_signed_host -- --ignored --test-threads=1 --nocapture
+```
+
+Host 装入 `SWB_TEST_SIGNED_MARKET_PROTOCOL_LEARNING` 指定的签名市场包，录制 Virtual Echo 的四条 RX 事件并封存，首帧跨前两条事件。配对 Chromium 从「活动」定位回放，读取归档并分析用户勾选的 3、4、5 字节帧。核对浏览器动作地址与样本、Host 操作所依赖的市场归档、已验证分析文件摘要、回指原文和编辑后的下载字节。撤销录制读取授权后检查归档内容和分析入口收回。用例输出 Host 与浏览器两份收据、字段定义及原文与证据截图。 [配对 Host 用例](../../crates/host/tests/support/protocol_learning_browser.rs)
+
+独立市场包首轮在 Windows x64 通过。隔离 HTTPS 目录中，来源未认可时零下载，认可后唯一一次下载对应 ZIP SHA-256 `26c751aa2e92c8422ef430145195780136999e2d52293afa853778186b42f3d9`。同一 ZIP 在固定 Node 的 Host 中核对六个独立样本、长度调整量 6、校验位置及六份草案。在真实配对浏览器选取封存回放时，Host 回执记录市场动作和相同 ZIP 摘要。原文回指选中 `01`。撤销来源权限后，同请求重查、操作回执与文件读取按各自场景拒权，持久输入省略样本正文。Host 和浏览器的市场回放收据位于 `.cache/protocol-learning/market-first/paired-market-authorized/`。报告 SHA-256 为 `94a65d047d942fd71d0cb302cde5f0b32e0469b1729fe1b6a03b7dd43ac3ae07`，编辑后下载的草案 SHA-256 为 `504bab1c30e7f07df943e3e8a5ed2fbab6489fd5d5b607f649a7778826565363`。
+
+Windows 的旧首方真实配对专项通过。封存归档含 12 条记录，浏览器回指并选中第 5 条记录的 RX 区间 `[2,3)`。首方归档摘要与冷启动专项相同，Host 与 Chromium 各自读取的分析结果 SHA-256 为 `94a65d047d942fd71d0cb302cde5f0b32e0469b1729fe1b6a03b7dd43ac3ae07`。显式下载的版本 1 草案保留改名为 `recorded_header` 的字段，两端核对相同下载摘要。撤销录制内容授权后，归档字节收回，分析入口关闭。首次构建在 LLVM 代码生成时耗尽 Windows 提交内存，限制 Rust 后端为单作业后编译及验收通过。候选与证据摘要记录在 `.cache/protocol-learning/paired-replay-candidate-receipt.json`。桌面保存对话框、公开市场分发及其他适用平台待验。
+
+在 `main@906b3e0a` 上重建协议学习签名入口。首方归档 SHA-256 为 `daded5961fff517e09d9e54202f0ac90a917b7ebddcc8e41eb5a0b356a1f9503`。两项签名 Host、32 项固定 Node、28 项定向 Vitest、13 项无头 Chromium 和真实配对专项通过。实时会话核对同键回执及撤权后重查拒绝。回放核对原字段证据与草案下载，单独撤销原录制读取权后，Raw 报告读取和操作查询均得 `PERMISSION_DENIED`。本机隔离库确认持久输入省略样本。可从 `.cache/protocol-learning/main-sync-evidence-path.txt` 定位候选、摘要和浏览器收据。 [交付 PR #124](https://github.com/YanChao001/serial-workbench/pull/124)
+
+## 字段标定（PROTO-16）
+
+字段可用 `calibration: {kind: "linear", revision: "probe-1", scale: "0.25", bias: "-1"}` 标识一组线性系数。原始码值 8 应显示物理值 1，结果保留码值 8、原字节及系数版本。已有 `scale` 和 `bias` 定义继续按原格式读写。
+
+整数与位字段可用 `kind: "table"`、`revision` 和按原始码值递增的 `points`。每点含十进制字符串 `raw` 与 `value`。默认采用精确查表。选择 `interpolation: "linear"` 时，以单调标定点验证升序、降序与分段插值。表外应显示未映射并保留原始证据。构造须能反解至唯一原始码值。运行 `node --test scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "packet editor constructs"`。
+
+整数与位字段也可用 `kind: "polynomial"`、`revision`、`coefficients` 和可选的 `rawRange: {min, max}`。系数为一至六个十进制字符串，按常数项至最高次项排列，每项支持 18 位小数。范围端点为字段位宽内的十进制整数字符串，含两个端点。省略范围时使用完整字段码域。例如 `["1", "0", "0.25"]` 计算 `1 + 0.25 × raw²`。在 `0..5` 中，从物理值 `3.25 V` 构造 `03`，解码保留原值 3、单位和系数版本。在有符号码域中，能同时对应正负码的物理值应拒绝构造。指定负半轴后验证相同物理值的唯一负码、正码未映射、底层位范围和原始字节。
+
+按签名运行时专项准备固定 Node，运行下列入口。字段包与自动化规则的测试覆盖精确解码、全宽阈值和归档摘要。
+
+```sh
+node --test scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/rule-condition.test.mjs scripts/product-protocol-fields.test.mjs scripts/product-automation.test.mjs
+cargo test --locked -p serial-workbench-host --test capture_api_host bundled_polynomial_calibration -- --ignored --test-threads=1 --nocapture
+cargo test --locked -p serial-workbench-host --lib known_predecessor_upgrades_and_preserves_the_profile_decision
+pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "packet editor constructs"
+```
+
+图表按系数版本 `sensor-3` 从 258 得到 `16642 V`，原字节 `01 02` 跨两个 RX 事件，范围外码值 8 留存并形成图表断点。工作台从 `3.25 V` 构造 `03` 并拒绝无法精确构造的 `3.251 V`。再向 64 位无符号五次标定字段粘贴 137 位物理值。输入应完整保留，构造出 `FF FF FF FF FF FF FF FF`，解码仍显示精确值、原始码 `18446744073709551615` 和版本 `wide-sensor`。规则用同一编解码器核对多项式阈值和显式原值比较。
+
+字段包 0.5.0 和首方自动化 0.1.11 由仓库的 Rust 签名器生成，并通过 Host 的 ZIP、清单、摘要及 Ed25519 校验。字段包 SHA-256 为 `21d2f632c4df218a46a7a4032766e1d9d4d154b654cef639338a830e55ce8f2e`，自动化包为 `6aaf151ed89918f307b15d50d7bdeb95c9d87844aa19c46d69c21cee18b5a444`。在 Windows 原生 Host 冷启动装载两份归档，以固定 Node 26.13.0 调用字段动作。从 `2 V` 构造 `E000`，解回码值 `-2`、物理值 `2 V`、位区间 `[4, 8)` 和版本 `probe-3`。`2000` 解回原码 `2` 并标记为未映射。
+
+字段包 0.4.0 和首方自动化 0.1.10 的原归档及清单与前次随包交付逐字节相同。在独立 profile 核对已启用、已停用及已卸载的状态，重复初始化确认快照幂等。归档和日志摘要见 `.cache/polynomial-calibration/candidate-receipt.json`。
+
+专用标定由独立市场包 `swb.market.calibration` 提供。通过公开动作 `swb.market.calibration.interpolate` 提交二至六个测量点、版本 `revision` 及可选单位 `unit`。每点的 `raw` 和 `value` 使用十进制字符串。返回现有字段编辑器可读取的 `calibration`、原始点、预测值及残差。样例点 `(0,0)` 与 `(3,1)` 生成系数 `["0","0.333333333333333333"]`，原始码 3 的残差为 `-0.000000000000000001`。读回核对版本与原码；系数只应用于首末标定点之间。
+
+运行 `node --test scripts/market-calibration.test.mjs` 核对五次标定、精确 64 位码值、取整残差和取消。准备固定 Node 运行时后，设置 `SWB_CALIBRATION_TARGET` 为目标三元组，再运行 `node scripts/ci-calibration.mjs`。该脚本使用 OpenSSL 3 启动隔离 HTTPS 市场，用同一签名 ZIP 核对未认可来源时零下载、认可后仅下载一份、独立执行授权后实际调用，以及随包字段解码回归。四目标在市场里程碑集中运行，验收保留包摘要和日志。独立设备、正式签发、公开市场安装及版本回退按各自范围继续验收。 [市场发布整理](../development.md#整理市场发布候选)
+
+候选 `8896b072` 的四目标 HTTPS 市场安装、独立授权后的 Host 标定和随包多项式回归通过。四个平台的包内文件与 Ed25519 签名逐字节一致。Windows 和 Unix 归档的摘要差异只来自 ZIP 中央目录的创建平台字段。Linux CI 的原始归档在 Windows 重新完成 HTTPS 安装和 Host 标定。Windows 本机的 CLI 和 MCP 还通过公开目录发现动作，核对原始参考点、舍入残差及同一请求重试仍得到原操作和完整结果。 [四目标门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/attempts/1) · [Windows x64 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/artifacts/16018188770) · [Linux x64 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/artifacts/16017879285) · [macOS ARM64 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/artifacts/16018865122) · [macOS Intel 收据](https://github.com/YanChao001/serial-workbench/actions/runs/47717336539/artifacts/16018607312)
+
+Windows COM5 的原生 Host 以 115200 8N1 单次发送 `03 01`。Raw 第 3 条收到同样的字节，发送终态接纳 `[0, 2)`，未知范围为空。用给定参考点生成版本 `loopback-reference-1` 后，现有字段解码保留原始码 259 和区间 `[0, 2)`，得到 `3.25 V` 并构造回原字节。会话已关闭。收据 SHA-256 为 `7d22b206e0eec3605a116308a9c8be5ddbdd92c12a87adc4760356495be467a0`。独立物理参考量与设备仍待验。 [交付 PR #234](https://github.com/YanChao001/serial-workbench/pull/234)
+
+## Modbus 报文模板（PROTO-04、PROTO-20）
+
+工作台「协议分帧」的「Modbus 报文」支持 RTU、ASCII、TCP，方向明确选择请求或响应。以读取 10 个保持寄存器的请求为例，报文 JSON 使用 `{"unitId":1,"pdu":{"functionCode":3,"address":0,"quantity":10}}`。RTU 预览为 `01 03 00 00 00 0A C5 CD`，ASCII 预览为 `:01030000000AF2` 后接 CRLF。添加 `"transactionId":1` 再构造 TCP，预览为 `00 01 00 00 00 06 01 03 00 00 00 0A`。用同一面板回读并核对单元号、零基地址、数量和事务 ID。 [Modbus 应用协议](https://www.modbus.org/file/secure/modbusprotocolspecification.pdf) · [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)
+
+FC01/02 的独立响应保留装有位值和填充的 `bitBytes`，FC03/04 响应给出 16 位 `values`。FC05 使用布尔值，FC06 使用单个寄存器值，FC15/16 请求使用 `values`，响应回显地址与数量。异常响应保留基础功能码和 `exceptionCode`。串行单元 0 只接受写请求，TCP 单元 0 按普通标识解析。验收逐项核对校验损坏、字节计数、FC15 填充位、范围超限、错误 MBAP 协议号和长度。实时主从、字序映射、迟到响应和重试按事务专项继续核验。
+
+随包动作 `swb.reference.fields.modbus` 接受 `transport` 和 `direction`。用 `mode:"encode"` 送入 `packet`，取回 `bytesBase64`，用 `mode:"decode"` 送入 `bytesBase64`，取回 `packet` 和 `broadcast`。运行 `node --test scripts/modbus-frame.test.mjs scripts/protocol-field-actions.test.mjs` 对照三个封装、八个功能码、异常和错误路径。原生启动用例仍核对具体会话读取授权，浏览器测试核对工作台预览与回读。
+
+工作台选择「比对请求与响应」并载入示例，核对匹配后修改 TCP 单元标识，确认默认网关模式报告单元不符，直连模式仍要求事务 ID 一致。核对非零位填充、读数量、写回显、异常码、串行广播和响应留空的状态。响应损坏时定位到响应输入。随包动作使用 `mode:"compare"`、`transport`、`requestBase64` 和可选 `responseBase64`，TCP 直连传 `unitRouting:"direct"`。固定 Node 的隔离 Host 用例 `native_node_bundled_protocol_registers_on_first_start_and_restart` 核对缺会话读取授权时拒绝，授权后从结果文件读回匹配的设备异常。实际事务仍要在设备场景定时等待。
+
+## Modbus 从站模拟（PROTO-17、PROTO-20）
+
+在工作台「协议分帧」中展开「Modbus 从站模拟」。设备模型 JSON 包含 `unitId` 和 `tables`。可在 `coils`、`discreteInputs`、`holdingRegisters`、`inputRegisters` 中分别配置若干 `{"start":0,"values":[...]}` 块。线圈和离散输入使用布尔值，寄存器使用 0 至 65535 的整数。每表最多 16 块、2000 个地址，`start` 为协议零基地址。相邻块可连读，跨空洞的请求返回异常 2。设备模型可加 `faults`，以 `{"functionCode":6,"behavior":"exception","exceptionCode":6}` 模拟异常，或用 `behavior:"silent"` 模拟静默。
+
+选择 TCP 并载入示例，执行 FC06 后将事务号改为 2 并用 FC03 读回地址 1。预期响应为 `00 02 00 00 00 05 01 03 02 01 02`。用 FC03 读未映射地址核对异常，随后恢复初始模型并再次读回初值。RTU 与 ASCII 的单元 0 只接受写入并保持静默。测试时还应核对目标单元错误、CRC/LRC 损坏以及一次跨空洞写入对模型的影响。
+
+随包动作 `swb.reference.fields.modbusServer` 接收 `transport`、`requestBase64`、`model` 和可选的 TCP `unitRouting`。每次调用返回新模型，需要继续模拟时将其传给后续调用。正常或异常回复的线缆字节位于 `responseBase64`。运行 `node --test scripts/modbus-server.test.mjs scripts/modbus-frame.test.mjs`，并用固定 Node 的隔离 Host 验证授权、回显与返回的寄存器模型。 [应用协议](https://www.modbus.org/file/secure/modbusprotocolspecification.pdf) · [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)
+
+实时模式沿用当前地址模型。打开并选中可写会话，在同一面板设定 100 至 120000 ms 的接收时限、1 至 64 帧和 0 至 2000 ms 的应答延迟后启动。首方动作 `swb.reference.modbus.slave.serve` 从留存尾部读取 Raw，在 65536 字节预算及同一可续期事务租约内工作。连接建立与关闭由 Host 管理。RTU 现场接线使用无本地回显的链路，真实字符间静默和线路计时仍需独立对端和仪器确认。
+
+先送分块 FC06，再在同一接收块附带 FC03。两次应答应由对端按原序收到，读取返回更新后的值，结果可查请求字节区间与发送确认。RTU 广播更新地址模型并保持静默。点击「请求停止」后核对操作真实取消与租约可重用。任务完成时回填返回的地址模型，取消时保留工作台上一次已收到的模型。运行 `node --test scripts/modbus-live-slave.test.mjs scripts/product-modbus.test.mjs` 校验组帧、广播、断档、发送不确定和签名归档，再用隔离 Host 原生用例与无头工作台验证授权、回执和入口。
+
+## Modbus 主站事务参考动作（PROTO-09、PROTO-17、PROTO-20）
+
+在生产启动配置的首次启动中核对 Host 自动登记首方 `swb.reference.modbus`，并在已打开且授予 `metadata.read`、`content.read` 和 `device.modify` 的会话调用 `swb.reference.modbus.transaction`。独立签名自动化参考包继续通过 `swb.reference.automation.modbus` 复验相同动作逻辑。参数为 `transport`、完整请求 `requestBase64` 和可选的 `startEventSeq`、`responseTimeoutMs`、`lateResponseWaitMs`。前置游标应位于当前留存范围。TCP 可指定 `unitRouting:"direct"`。默认只发一帧，串行广播按 `broadcastTurnaroundMs` 持有租约再完成。
+
+`retryLimit` 可显式开启 1 或 2 次重发，仅用于 FC01—04 单播读取。串行重试要求 `lateResponseWaitMs` 至少 50 ms。所有尝试的发送终态和观察预算须适配 30 秒租约，并预留释放时间。每次只有完整发送且响应与迟到窗口内都未配对时才允许重发。写入、广播或超预算组合在获取租约前拒绝。既有匹配迟到帧、设备异常、来源变化或不完整帧会结束尝试。启用重试时 `attempts` 保留每个操作编号和结算结果，顶层返回最终尝试。TCP 重发递增并回绕事务 ID。串行重发后的帧可能来自之前任何一次尝试，保留 TX 和 RX 源时间并设置 `attemptAttribution: "indeterminate"`，省略 `elapsedNs`。
+
+向受控对端发 FC03，先返回不同事务 ID 的完整帧，再将本次响应拆成两块。报告应跳过第一帧，返回配对的字节区间、同一源时钟的 TX 完成及末段 RX 时间和各自精度。让设备异常超出主超时但仍在迟到窗口内时，结果仍为超时，异常与原始帧保存在 `lateResponse`，随后不再发送。让对端丢弃事务 ID 65535 的首发，并在收到事务 ID 0 的重发后连续返回两条响应。结果包含两个发送操作，跳过首发的迟到帧，并将第二条响应定位到本次精确字节范围。实际用例为 `native_automation_modbus_matches_owned_tx_and_reports_a_late_exception`，使用隔离 Host 和受控虚拟对端。另用 `node --test scripts/modbus-transaction.test.mjs` 验证 RTU、ASCII 的尝试归属、重试上限、半帧与租约预算。RTU 目前按支持的功能长度与 CRC 配帧，线路静默精度、事务时序图和真实设备继续专项验收。 [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)
+
+从工作台「协议分帧」展开「Modbus 主站时序」。已打开且可写的会话会核对目录中首方主站动作是否支持 `includeTrace`。在插件页停用该包后，工作台隐藏发送表单。选择封装，填入完整请求 HEX，设置超时、迟到窗口和读取重试次数后显式发送。关闭面板停止本地等待，由 Host 继续结算动作。单次操作持有独占事务租约。
+
+本面板使用动作返回的 TX 事件和配对 RX 首尾事件绘制共同时间轴。核对各次发送的起点和应答时限，拆帧应分别显示首末接收偏移、分块跨度、源时钟、精度以及原始字节范围。相同请求与源时钟的首发成功样本至少两次时显示最近八次的耗时极差。该值来自 Host 观测。设备定时、串行线路采样、其他协议时序和正式安装包继续专项验收。
+
+运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "Modbus master timeline"`，核对实际工作台入口、错误请求不会发送、精确会话调用、超时与重发分行、共用轴和经摘要检查的结果文件。隔离 Host 另核对首发有确证 TX、分块 RX 首尾引用与重发的真实原始范围。`native_node_bundled_protocol_registers_on_first_start_and_restart` 核对随包登记、重启不改 revision、缺少会话写权限时拒绝及授权后 Virtual Echo 会话的实际 TX 终态。组件清单按 Host 记录包 ID、版本与归档摘要。
+
+### 首方主站与从站的归档升级
+
+Modbus 主站和从站分别从 0.1.0 升到 0.1.1。通过 `pnpm plugin-sdk:fixture` 重建两份入口，用 `sign_reference_modbus` 和 `sign_reference_modbus_slave` 各自签名，并执行 `node --test scripts/product-modbus.test.mjs` 核对编译产物、清单及归档摘要。原签名包作为已知前驱，`node_packages::product::tests::known_predecessor_upgrades_and_preserves_the_profile_decision` 覆盖已启用、已停用与已卸载三种配置及再次启动不重复安装。隔离原生启动用例核对新版归档在两个 Host 实例代次的实际激活，并执行主站 TX 和从站分块请求应答。实体线路和正式安装包仍按各专项验收。
+
+## Modbus 寄存器与监视（PROTO-10、PROTO-20）
+
+在可写会话打开「协议分帧」中的「Modbus 寄存器与监视」。选择 RTU、ASCII 或 TCP，设置单元标识、地址基准、变量数和响应时限。保持寄存器读取使用 FC03，输入寄存器使用 FC04。核对零基地址 100 与一基地址 101 生成相同 PDU 地址。16 位格式每变量使用一字，32 位和浮点格式每变量使用两字。检查 AB、BA 及 ABCD、BADC、CDAB、DCBA 对照样本，核对表中原始寄存器字和变量值。 [Modbus 应用协议](https://www.modbus.org/file/secure/modbusprotocolspecification.pdf)
+
+以 250 至 60000 ms 间隔启动监视，核对每次读取在前次结算之后安排。停止监视后等待在途读取结算，核对调用数停止增长。对保持寄存器选择一个对齐地址，核对 FC06 或 FC16 与预览的线缆字，确认写回执和随后重新读取的表值。输入寄存器只提供读取。返回异常 2 或让响应逾时，核对异常或迟到范围并确认监视停止。运行 `pnpm exec vitest run src/features/workbench/modbus-register-model.test.ts` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "Modbus registers"`。实际设备按三种封装分别验证。
+
+## NMEA 0183 报文模板（PROTO-04）
+
+在工作台「协议分帧」中展开「NMEA 0183」，使用示例或粘贴带 XOR 校验的样本，每行一条，最多 32 条。GGA 核对定位质量、经纬度、海拔和大地水准面差。RMC 核对 UTC、日期、数据状态、航速和航向。GSA 核对十二个卫星槽位及 DOP，GSV 核对片号、卫星槽位和可选信号标识，VTG 核对真航向、磁航向和两种速度单位。空字段保持缺失，RMC 日期保留两位年。点击字段原文应选中对应行的字节区间，修改某行 XOR 后应能定位错误并继续查看其余结果。
+
+随包动作 `swb.reference.fields.nmea` 接收 `text`，按原始行号返回字段、`invalid` 或 `unsupported`。运行 `node --test scripts/nmea.test.mjs` 核对五类报文、旧版与新版尾字段、扩展精度、无定位、错误范围和输入上限。隔离 Host 核对随包动作的会话读取权限和实际结果文件。实际接收器、真实串口数据和离线发行实装继续按 T12 验收。 [u-blox M10 接口说明第 2 章](https://content.u-blox.com/sites/default/files/documents/u-blox-M10-SPG-5.30_InterfaceDescription_UBXDOC-304424225-20395.pdf)
+
+## AT 响应与主动上报模板（PROTO-04）
+
+在「协议分帧」展开「AT 响应」，载入示例并核对 `AT+CREG?` 回显、`+CREG: 5` 主动上报、`+CREG: 2,5` 查询响应和 `OK` 结果。可留空命令独立浏览接收记录。在 ATV0 下用数字 `2` 与 `0` 核对来电和结束结果。另核对输入提示、`+CME ERROR`、`+CMS ERROR`、`CONNECT` 后数据和原始行号。只分析一条在途命令，使用 CR、LF 或 CRLF 分行，留空不将结果归给特定命令。
+
+收到 SMS PDU 头时按声明长度验证后续十六进制行。文本短信或损坏 PDU 的正文边界无法确定时保留后续原文，并避免把其中的 `OK` 当成终态。粘贴的发送短信样本若混有输入提示之后的正文回显，先按采集边界选取设备响应。随包动作 `swb.reference.fields.at` 接收 `text` 及可选 `command`、`format`，`format` 缺省为 `verbose`。运行 `node --test scripts/at-response.test.mjs` 验证交错结果、PDU 边界和输入上限。实际调制解调器、不同厂商的专有上报与离线发行实装继续按设备及包件验收。 [ITU-T V.250](https://www.itu.int/rec/T-REC-V.250-200307-I) · [3GPP TS 27.007](https://www.etsi.org/deliver/etsi_ts/127000_127099/127007/18.07.00_60/ts_127007v180700p.pdf) · [3GPP TS 27.005](https://www.etsi.org/deliver/etsi_ts/127000_127099/127005/18.00.00_60/ts_127005v180000p.pdf)

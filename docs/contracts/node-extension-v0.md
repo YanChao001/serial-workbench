@@ -4,13 +4,13 @@
 
 ## 1. 协议与类型来源
 
-所有 wire 字段使用 camelCase。外部 Host RPC 按 [Host 协议](./host-v0.md#附着版本与目录)精确协商 `"1.0"`。已签名扩展清单用 `hostProtocolVersion` 声明所需 SDK 兼容值，当前 Host 支持 `"0.1"` 至 `"0.4"`。插件通过公开 SDK 使用宿主会话、动作与查询。所有 u64 计数、revision、epoch、seq、offset、duration 使用无符号十进制字符串，禁止经过 JavaScript number 中转。包版本、manifest schema、Host 协议与私有数据 schema 分别版本化。
+先区分三个版本。外部 [Host RPC](./host-v0.md#附着版本与目录) 精确协商 `"1.0"`。签名清单的 `hostProtocolVersion` 指 SDK 兼容值，当前支持 `"0.1"` 至 `"0.4"`。清单结构由 manifest schema 定义。插件包和私有数据各自版本化。
 
-通用信封与权限见 [Host 契约](./host-v0.md)，Operation 终态与数据流见[流与操作](./stream-and-operations-v0.md)。Node SDK 与 Web UI 桥共用 Rust DTO 生成的类型和运行时校验，包括 manifest 与动态贡献。
+插件通过公开 SDK 调用宿主会话、动作与查询。Node SDK 和 Web UI 桥共用 Rust DTO 生成的类型与运行时校验。wire 字段采用 camelCase。u64 计数、revision、epoch、seq、offset 和 duration 编码为无符号十进制字符串，避免经 JavaScript number 中转。[信封与权限](./host-v0.md) · [任务终态与数据流](./stream-and-operations-v0.md)
 
 ## 2. 正式包与 manifest
 
-正式包是不可变版本目录的离线 ZIP 归档，包含 `manifest.json`、构建后的后台 JS、可选 UI 的 HTML/CSS/JS、锁定依赖及许可、完整性清单和来源收据。安装只验证、解包、提交安装记录，不执行代码、npm install、install/postinstall 或任何依赖构建钩子。依赖由发布方预构建并打入包；目标机器无需 Node/npm 或联网补依赖。
+正式包是不可变版本目录的离线 ZIP，包含 `manifest.json`、编译后的后台 JS、可选 Web UI、锁定依赖及许可、完整性清单和来源收据。发布方预构建所有依赖。安装只做验证、解包和提交记录，不运行包代码、npm 或安装钩子。用户无需另装 Node，也无需联网补依赖。
 
 当前 manifest schema 为 `0.1`。加载器和打包器使用同一 Rust DTO 生成的 schema，接受与拒绝用例见 [Node 包测试](../../crates/core/tests/node_packages.rs)。验证拒绝未知字段、重复键、缺失引用、重复贡献 ID、绝对路径、父目录跳转、链接、重解析点及大小写冲突的包路径。
 
@@ -102,7 +102,7 @@ SDK `"0.4"` 的串口配方可声明 `firmwarePaddingAlignment`。它是 2 至 4
 
 Host 对本次暂存的签名工具单独执行固定 `--version`，并在完成后复核权限和操作期限。实际版本不符时返回 `TOOL_VERSION_MISMATCH`，不会暂存固件、预约探针或派发写入。通过后用同一份暂存工具执行写入和读回，分别核对版本输出及完成标记。
 
-写入工具退出后，Host 保留探针预留，在独立进程中复核同一芯片、读回已写区间并校验字节数和 SHA-256。回执区分启动写入、写入完成、读回结果和设备归属。超时、取消、授权变化或进程退出无法确认时保留已观察到的事实。 [设计取舍](../architecture.md#windows-openocd-固定固件写入auto-18xfer-07) · [专项验收](../acceptance.md#windows-openocd-固定固件写入auto-18xfer-07)
+写入工具退出后，Host 保留探针预留，在独立进程中复核同一芯片、读回已写区间并校验字节数和 SHA-256。回执区分启动写入、写入完成、读回结果和设备归属。超时、取消、授权变化或进程退出无法确认时保留已观察到的事实。 [设计取舍](../architecture.md#windows-openocd-固定固件写入auto-18xfer-07) · [专项验收](../acceptance/firmware.md#windows-openocd-固定固件写入auto-18xfer-07)
 
 ### 完整性与来源
 
@@ -251,7 +251,7 @@ dispose 必须可重复调用，覆盖部分 register 失败、停用、升级�
 
 处理器以 `task.files.captureExport` 打开本任务的已验证录制快照和私有暂存输出。从序号 `"0"` 逐次读取，重试可以复用上一序号。`chunk` 承载 Base64 编码的逐行 `NodeCaptureExportRecord` 字节，单条记录可以跨块。收到 `end` 后完成写入、关闭暂存文件并返回 `true`。
 
-Host 发布前复核源指纹、目标身份、授权与任务状态，将暂存产物复制到目标同目录临时文件并以无覆盖语义发布。结果文件登记与操作证据在同一事务保存，调用方从终态取得结果引用。同一请求沿用原回执。取消、停用、撤权或失败后清理未发布的暂存资源，Host 重启时清理遗留暂存。 [导出实现](../../crates/host/src/capture/node_export.rs) · [SDK 示例](../../packages/plugin-sdk/README.md#录制格式导出) · [专项验收](../acceptance.md#结构化日志log-03)
+Host 发布前复核源指纹、目标身份、授权与任务状态，将暂存产物复制到目标同目录临时文件并以无覆盖语义发布。结果文件登记与操作证据在同一事务保存，调用方从终态取得结果引用。同一请求沿用原回执。取消、停用、撤权或失败后清理未发布的暂存资源，Host 重启时清理遗留暂存。 [导出实现](../../crates/host/src/capture/node_export.rs) · [SDK 示例](../../packages/plugin-sdk/README.md#录制格式导出) · [专项验收](../acceptance/logging.md#结构化日志log-03)
 
 `context.workers.start` 在动作异步链内创建的worker归属该实际任务，保留既有包/全局计数与V8限额；注册、查询和独立后台链仍按包管理。任务取消只停止所属worker，实际exit后才释放资源和结算；handler早返回只暂存结果并关闭新worker及私有SDK准入，不能靠晚回调转成后台任务。已有worker自然完成后可成功；早返回后实际停止剩余工作则Cancelled，意外worker故障以NODE_WORKER_INTERRUPTED结算所属任务Interrupted，已完成子结果保留、子Unknown仍传播。worker全部退出后handler确认的有效领域结果保留成功，Rust继续校验输出schema。
 
@@ -283,7 +283,7 @@ Host动作的`task.progress.report({completed,unit,total?})`复用Operation进�
 
 ### 协议解析器
 
-签名清单在 `contributes.parsers` 声明解析器动作。目标限定为 `session`，执行归属为 `resource_host`，声明须包含 `content.read`。后台在 `register` 内调用 `context.parsers.register(id, handler)`。Host 校验已登记 ID 和签名清单，并通过常规 `catalog.list` 公开获准解析器。调用沿用 `action.invoke`、精确会话代次及 Operation 终态，处理器可以从起始游标拉取 Raw，并按上述方式发布派生值。登记随后台运行代次，停用或撤销信任后即从目录退役。图表参考包演示跨事件组帧、来源范围、游标与撤权。 [图表参考包验收](../acceptance.md#图表参考包后台采样)
+签名清单在 `contributes.parsers` 声明解析器动作。目标限定为 `session`，执行归属为 `resource_host`，声明须包含 `content.read`。后台在 `register` 内调用 `context.parsers.register(id, handler)`。Host 校验已登记 ID 和签名清单，并通过常规 `catalog.list` 公开获准解析器。调用沿用 `action.invoke`、精确会话代次及 Operation 终态，处理器可以从起始游标拉取 Raw，并按上述方式发布派生值。登记随后台运行代次，停用或撤销信任后即从目录退役。图表参考包演示跨事件组帧、来源范围、游标与撤权。 [图表参考包验收](../acceptance/extensions.md#图表参考包后台采样)
 
 页面重开按 [快照与订阅](./host-v0.md#快照与订阅) 先拿快照再接续增量，过期 cursor 走公共恢复流程；不能把上代 instanceEpoch 的增量合入新状态。
 
@@ -346,4 +346,4 @@ Host动作的`task.progress.report({completed,unit,total?})`复用Operation进�
 | 浏览器断线、GUI 关页、A Host 失联       | 分别验证视图释放、后台继续，以及 interactive 租约到期 / independent 已接纳任务继续，不能把关页当断开 Host。            |
 | 三平台离线安装与加载                    | 正式包完整，固定 runtime 通过校验，无下载或安装钩子，无 PATH 依赖。                                                    |
 
-签名参考包见 [SDK 示例](../../packages/plugin-sdk/README.md)，验证结果见[签名运行时与 SDK](../acceptance.md#签名运行时与-sdk)。
+签名参考包见 [SDK 示例](../../packages/plugin-sdk/README.md)，验证结果见[签名运行时与 SDK](../acceptance/extensions.md#签名运行时与-sdk)。

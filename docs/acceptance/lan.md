@@ -1,0 +1,265 @@
+# 浏览器配对与局域网验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[配对浏览器与 LAN](#配对浏览器与-lan) · [配对浏览器](#配对浏览器) · [真实配对工作台专项](#真实配对工作台专项) · [双 Host](#双-host) · [IPv6 链路本地地址](#ipv6-链路本地地址net-09)
+
+[多客户端写入仲裁](#多客户端写入仲裁net-11) · [固定版本录制共享](#固定版本录制共享) · [从 A 发起 B 端录制](#从-a-发起-b-端录制) · [LAN 远端完整回放](#lan-远端完整回放) · [LAN 同样本字段与图表](#lan-同样本字段与图表)
+
+[LAN 签名分帧与独立定时发送](#lan-签名分帧与独立定时发送) · [COM5 实机封存录制与 LAN 回放](#com5-实机封存录制与-lan-回放) · [LAN MCP 断线恢复与串口回环](#lan-mcp-断线恢复与串口回环) · [LAN 慢读者的 Raw 缺口](#lan-慢读者的-raw-缺口) · [LAN 文件发送](#lan-文件发送)
+
+[本机接管](#本机接管)
+
+## 配对浏览器与 LAN
+
+### 配对浏览器
+
+配对浏览器定向验证先运行 `pnpm exec playwright install --only-shell chromium` 和 `pnpm e2e:build --with-node-runtime`。从 `src-tauri/target/e2e/build.json` 的 `components` 取同候选的 Host、CLI、MCP 路径，保留 Host 相邻的固定 Node 资源布局。该构建也为 macOS Host 设置匹配的运行时镜像。用当前构建生成的 `dist/`，运行 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP>`。脚本包含签名规则、命令序列及首方 TCP 注册检查。脚本经本机继承管道启动独立 Host，显式授权临时浏览器身份。无头 Chromium 验证错码拒绝、虚拟串口回显、保存布局及刷新后的会话代次，CLI 对照工作区与共享设置。传入 MCP 程序时，同一场景用两组命名身份和两个窗口复验跟随范围、查询轮询、暂停及草稿保留。实际设备查询在草稿编辑期间等待，离开输入框后只在绑定窗口打开目录指定面板，查询轮询不重新打开。暂停期间从实际 MCP 发送并经 Virtual Echo 回显。浏览器发起接管后从 CLI 核对等待确认的客户端与串口。关闭请求窗口后核对清理及原写入权。失败时 WebSocket 诊断记录消息类型、动作和结果码。
+
+签名终端使用同源正式工作台资源、签名归档与固定 Node，并按上文先安装 Chromium headless shell。在无头 Chromium 配对只读身份后，从「插件」页打开实际签名终端。设置 `SWB_TEST_BROWSER_ASSETS` 为 `dist/`、`SWB_TEST_BROWSER_NODE_BIN` 为固定 Node 程序、`SWB_TEST_SIGNED_TERMINAL_RECEIPT` 为签名收据、`SWB_NODE_RUNTIME_TEST_ROOT` 为准备好的 runtime 目录、`SWB_TEST_BROWSER_TERMINAL_OUTPUT` 为新的证据目录。使用绝对路径，运行 `cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_opens_and_retires_a_signed_terminal_view -- --ignored --nocapture`。测试核对包摘要、opaque frame、实际 Virtual Echo 的原始回显、关页后焦点和读取者回收、重开补读、实测撤销执行信任和原会话继续运行。浏览器签名终端支持相对路径的预构建普通脚本和样式。
+
+签名图表复用同一配对夹具。按[后台采样](./extensions.md#图表参考包后台采样)准备签名图表与固定 Node，另设 `SWB_TEST_SIGNED_CHART_RECEIPT` 和新的 `SWB_TEST_BROWSER_CHART_OUTPUT` 绝对路径，运行 `cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_reads_and_retires_a_signed_chart_view -- --ignored --nocapture`。用已签名的视图接收 Virtual Echo 派生样本，核对专属 Raw 页面确认、关页后采样继续并重开补读、浏览器与本机 Host 的样本及源字节范围一致。最后撤销执行信任，检查旧视图释放且原工作台连接与串口会话仍可用。
+
+参考图表 0.1.4 的配对场景另核对持续接收、语言切换和重开后的均值与缺点分母。浏览器无头用例 `pnpm test:ui e2e/browser/chart-view.spec.ts e2e/browser/replay-layout.spec.ts e2e/browser/framing-tool.spec.ts --workers=1` 核对过期派生序号、无效样本、工作台校验失败、固定宽度回放缺帧和筛选后的统计口径。
+
+首方 `swb.builtin.chart` 由 Host 按完整归档摘要登记。隔离 profile 的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 用例检查自动激活、无会话授权时拒绝、授权后跨块采样及 SVG 文件，并核对重启后归档摘要与安装 revision 保持。浏览器夹具覆盖共享视图的统计计算。正式离线安装需另从插件页打开「Voltage Chart」，核对随包来源、实际采样、统计和桌面 SVG 保存。
+
+视图契约变更时，运行 `node --test scripts/generate-host-contracts.test.mjs scripts/product-chart.test.mjs`。无关 RPC DTO 的变更应保留视图生成字节，实际接收的 DTO 变更应反映在构建中。视图的 Raw 与派生通道分别用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 核对。随包图表 0.1.3 按现行会话快照契约支持文件协议任务租约，保留 0.1.0、0.1.1 和 0.1.2 的签名前驱，用 `known_predecessor_upgrades_and_preserves_the_profile_decision` 验收启用、停用和卸载后的更新结果。
+
+更新内嵌归档时，从仓库根目录构建同目录的后台和视图，然后按 `sign_builtin_chart <main.js> <32 字节种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 调用 `cargo run -p serial-workbench-host --example sign_builtin_chart --`。将签名收据的归档摘要和来源审批写入 `crates/host/resources/node-packages/chart.json`，同时记录后台、清单、HTML、CSS、视图脚本的 SHA-256。用 `node --test scripts/product-chart.test.mjs` 核对仓库源码和签名描述。
+
+```sh
+pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/builtin.ts --bundle --platform=node --target=node26 --format=esm --charset=utf8 --legal-comments=none --outfile=.cache/builtin-chart/main.js
+pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle --format=iife --minify --charset=utf8 --legal-comments=none --outfile=.cache/builtin-chart/view.js
+```
+
+`cargo test --locked -p serial-workbench-host --test browser_pairing` 启动独立测试 Host 与 profile，验证本机配对、只读授权、撤销和接管。撤销后确认两个浏览器连接关闭，再在同一串口会话核对桌面发送的终态。接管用实际 WebSocket 发起，核对浏览器不能自行批准，拒绝及断开后原写入权保留，批准后只有所选 MCP 失去当前串口写入权。桌面设置的无头用例为 `pnpm test:ui e2e/browser/browser-access.spec.ts --workers=1`，验证配对与停用、窄窗口和焦点，以及明确显示端口和客户端后传递当前确认编号。正式桌面验收从实际设置页生成配对码，用该候选安装资源打开浏览器，再从真实桌面窗口确认浏览器发起的接管。
+
+Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless shell 后运行 `pnpm test:e2e --interactive --skip-build --browser-takeover`。本机只在独立环境或约定的前台时段运行。原生设置页选「查看与操作」并生成配对码，无头 Chromium 使用该入口及实际资源加入。原生确认后检查浏览器收到终态、所选 MCP 失去写入权及另一客户端仍可发送。关闭浏览器访问后核对连接退出和原会话的真实回显。`artifacts/e2e/browser-takeover-*` 保留同源构建收据、原生确认截图、权限与会话结果及日志，截图隐藏配对码。
+
+#### 四目标浏览器工作台验收（FUT-08）
+
+在 `ci.yml` 的手动运行中选择 `paired_workbench=true`，一次提交覆盖 Windows x64、Ubuntu x64 和两种架构的 macOS。各作业先执行现有 Host 配对与授权测试，再构建本平台实际使用的桌面和组件。
+
+首轮 Ubuntu 和 Apple Silicon 在 Host 交接前退出。Unix 上 Node 启动子进程时的默认流基于 socketpair，而 Host 只通过实际继承管道交接凭据。夹具在自己的私有目录创建 FIFO，打开读写句柄后移除路径，再启动 Host。`node --test e2e/host-startup-handoff.test.mjs` 核对 stdout 的实际类型、完整帧交付和提前退出。
+
+浏览器与 HTTP 验收先解析系统临时目录的真实路径再建隔离 profile，沿用原生桌面验收的做法。macOS 的 `/var` 别名由此在启动前解析，与 Host 逐级检查私有目录的规则一致。启动失败收据保留阶段、退出状态和允许公开的错误码。
+
+用 `node e2e/paired-workbench-acceptance.mjs <当前 Rust 目标> <新证据目录>` 验证同源 E2E 构建。验收绑定 Git 提交、原生目标、Host、CLI、MCP、固定 Node 和实际服务的浏览器资源。无头浏览器保持工作台页面打开，由 CLI 更新共享设置。分别核对在线更新和断开期间更新，恢复 Control 和 Raw 后核对原 Host、原授权身份、会话代次及 Virtual Echo。专项要求 MCP 跟随、暂停、编辑保护与接管断开清理都有成功回执。
+
+Windows 原生作业在同一份构建上运行桌面配对及撤权，再用相同命令附加 `--verify-native` 复核原生收据。取证归档保留摘要、明确的断言结果和脱敏诊断。一次性码、重连凭据与测试配置目录只用于隔离运行。
+
+候选 `6cc3d0155e030e65ed665b6b11e6f6b3e132b3d1` 的 Ubuntu x64 和 Apple Silicon 原生运行时验收通过。实际 Host 通过继承 FIFO 启动。Apple Silicon 的系统临时路径存在别名，Ubuntu 的路径已经规范。浏览器验证了在线设置修订 2，实际断开两条连接后由 CLI 保存修订 3，在原文档中重试并同步至修订 3。Host、授权身份和会话代次一致，恢复后的 Raw 收发与独立 CLI 读数一致。只有绑定窗口跟随指定 MCP，暂停时仍可收发，接管请求窗口断开时清除待确认项。 [Ubuntu 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16606727712) · [Apple Silicon 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16606584311)
+
+同候选的 Windows x64 通过完整无头流程和 Tauri 原生设置页验证。桌面只撤销选定 MCP 的当前写入权。停用浏览器访问后，浏览器连接全部退出，另一 MCP 仍可在原会话发送并收到回显。原生和无头收据核对了同一桌面、Host、CLI 和 MCP。权限进程证据与脱敏字段均已独立校验。 [Windows 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16607321421)
+
+同候选的 Intel macOS 通过实际 FIFO 交接和完整无头流程。临时目录的别名在创建 profile 前已解析。浏览器在原页面恢复两条连接，读取断开期间保存的设置，沿用原身份和会话。独立 Raw 读回、指定 MCP 跟随、草稿保护、暂停和接管请求清理均通过。 [Intel macOS 收据](https://github.com/YanChao001/serial-workbench/actions/runs/48950993535/artifacts/16607935078)
+
+### 真实配对工作台专项
+
+在独立环境从仓库根运行 `pnpm exec playwright install --only-shell chromium` 和 `pnpm build:web`。这些用例用 `dist-web/` 启动隔离 Host，再从无头 Chromium 实际配对。按所验场景把表中的输出变量指向新的绝对目录。字符映射和 MicroPython 设备文件需按签名运行时专项准备固定 Node，并设置 `SWB_NODE_RUNTIME_TEST_ROOT`。运行 MicroPython 用例前还需构建其独立签名入口。 [签名运行时与 SDK](./extensions.md#签名运行时与-sdk) · [设备文件配对准备](./transfer.md#micropython-设备文件真实配对xfer-06)
+
+| 场景                                                          | 输出变量                               | 通过时的非空收据                              |
+| ------------------------------------------------------------- | -------------------------------------- | --------------------------------------------- |
+| [文件交接](./transfer.md#文件拖放发送io-18)                   | `SWB_TEST_BROWSER_TRANSFER_OUTPUT`     | `browser-transfer-receipt.json`               |
+| [实验包交换](./clients.md#复现实验包sess-09)                  | `SWB_TEST_EXPERIMENT_BROWSER_OUTPUT`   | `host-receipt.json`                           |
+| [字符重映射](./io.md#字符重映射line-10)                       | `SWB_TEST_MAPPED_CAPTURE_OUTPUT`       | `host-receipt.json` 和 `browser-receipt.json` |
+| [按住连发](./io.md#一键与热键发送io-08)                       | `SWB_TEST_HOLD_SEND_OUTPUT`            | `host-receipt.json` 和 `browser-receipt.json` |
+| [设备文件](./transfer.md#micropython-设备文件真实配对xfer-06) | `SWB_TEST_DEVICE_FILES_BROWSER_OUTPUT` | `host-receipt.json` 和 `browser-receipt.json` |
+
+例如在 PowerShell 中为按住连发指定唯一的本机输出目录。
+
+```powershell
+$env:SWB_TEST_HOLD_SEND_OUTPUT = Join-Path ([System.IO.Path]::GetTempPath()) ("serial-workbench-hold-" + [guid]::NewGuid())
+```
+
+选择对应命令，顺序运行需要复验的场景。
+
+```sh
+cargo test --locked -p serial-workbench-host --test browser_pairing browser_file_upload_sends_the_selected_range_once_and_returns_quota_after_revocation -- --test-threads=1
+cargo test --locked -p serial-workbench-host --test capture_api_host experiment_browser::paired_browsers_exchange_experiment_between_two_hosts -- --ignored --exact --test-threads=1
+cargo test --locked -p serial-workbench-host --test capture_api_host mapped_capture_browser::paired_browser_maps_signed_tcp_bytes_and_keeps_raw_recording_and_receipts -- --ignored --exact --test-threads=1
+cargo test --locked -p serial-workbench-host --test capture_api_host hold_send_browser::paired_browser_held_send_settles_two_writes_and_stops_on_release -- --ignored --exact --test-threads=1
+cargo test --locked -p serial-workbench-host --test client_parity paired_browser_uses_signed_micropython_device_file_actions -- --ignored --test-threads=1
+```
+
+确认每条命令命中一个用例、通过且有对应收据。实验包场景另保留浏览器生成的 `browser-receipt.json`，用于复查实际操作。文件交接在缺少输出变量时仍可完成 Host 交接断言，实际 Chromium 场景以浏览器收据为准。保留脱敏日志、收据和必要截图。Windows CI 的 `paired-workbench-x86_64-pc-windows-msvc` 制品保留三条用例已生成的日志、收据和实验包界面截图，失败时也归档。 [里程碑工作流](../../.github/workflows/ci.yml)
+
+### 双 Host
+
+LAN 进程验收使用同源且相邻的 Host、CLI 和 MCP 程序，运行 `node e2e/lan-route.mjs <Host> <CLI> <MCP> <新证据目录>`。脚本启动两份独立 Host，在 B 打开 Virtual Echo 并共享。A 的实际 CLI 验证授权前拒绝、跨进程读写 B 的会话与原操作回执，实际 MCP 验证 B 对命名客户端的独立归属。撤销 A 的 CLI 路由权后 MCP 仍可读取，A 解除配对后确认原 MCP 路由失效，B 本地会话仍可读。收据和命令日志用于软件验收。跨机网卡、USB 设备和控制租约恢复各按相应场景验收。
+
+同机双栈角色模拟运行 `node e2e/lan-route.mjs <Host> <CLI> <MCP> <新证据目录> --loopback-roles`。runner 直接启动并持有同一对 Host，给两份独立 profile 各开一个 Virtual Echo。双方在 IPv4 和 IPv6 回环地址轮流作发起端与会话所属端，逐次核对配对身份、Host 和会话代次、CLI 写入终态以及本地与远端读回的 Raw 来源、游标和字节。每轮停用监听并确认端口释放、客户端收到连接不可用，再从原监听地址重新连接。核对同一配对 actor、Host 实例、会话代次、旧 TX 回执及原 Raw 游标，恢复后仅比较显式发起的新写入，并确认两个自有进程正常退出。四目标原生 Rust 作业复用该脚本。原始事件、程序摘要及进程日志保留在场景证据目录。
+
+CLI 授权或撤权后按操作 ID 读到 `authorization_changed` 终态，再打开设备或验证路由。授权切换时被拒绝的只读终态查询可继续等待，授权和撤权各提交一次。CI 失败时从 `rust-failures-<target>` 取回场景收据、命令结果与独立 Host 日志。
+
+### IPv6 链路本地地址（NET-09）
+
+在本机监听和远端路由输入中，IPv6 端点使用方括号和端口。链路本地地址须包含这台机器使用的数字接口索引，例如 `[fe80::1%12]:8022`。在接收端填写监听网卡的索引，在发起端填写通往对端的本地网卡索引，两台机器的索引可以不同。先核对缺失或为零的索引被拒绝，再使用各机实测索引检查端点和配对指纹。普通 IPv6 回环、ULA 和 IPv4 继续沿用现有格式。 [IPv6 区域索引](https://datatracker.ietf.org/doc/html/rfc4007#section-11) · [Rust 套接字地址](https://doc.rust-lang.org/std/net/struct.SocketAddrV6.html)
+
+同机链路本地专项运行 `node e2e/lan-route.mjs <Host> <CLI> <MCP> <新证据目录> --link-local '<本机 IPv6 地址%数字接口索引>'`。使用可用网卡的链路本地地址，由系统分配端口。恢复步骤通过停用并重开本轮 Host 的监听完成。Windows 的两种角色均通过，实际监听地址保留作用域，停用后套接字和 CLI 路由都拒绝连接，重开后沿用原配对身份、会话代次、TX 回执和 Raw 游标。两份本地 Raw 与相应远端 Raw 一致，两个自有进程正常退出。候选使用 `main@1dbb7d1b` 的同源应用程序，证据在 `.cache/ipv6-link-local/windows-scoped-initial/receipt.json`。
+
+同源 Windows 应用程序用 `--loopback-roles` 复验 IPv4 和 IPv6 的四种家族与角色组合。四个场景及两个进程的退出均通过，收据在 `.cache/ipv6-link-local/windows-loopback-roles/receipt.json`。
+
+`lan-addresses` 专项在隔离 runner 上分别运行 `--loopback-roles` 和 `--link-local`。后者省略地址时先探测实际可达的本机链路本地地址及数字接口索引。Host 和 CLI 使用数字索引。独立 Node 探测在 Unix 上把数字索引解析为系统接口名，用实际套接字核对监听停止后的连接拒绝。两种模式分别保存 `receipt.json`。同一地址用于复验签名 TCP 双角色、RFC 2217 协商和 UDP 单播。 [Node 接口信息](https://nodejs.org/download/release/v26.13.0/docs/api/os.html#osnetworkinterfaces)
+
+2026-12-09，候选 `40614d5c` 的 Windows x64、Linux x64、macOS Apple Silicon 和 Intel 专项通过。每个目标核对四个双栈回环场景和两个链路本地角色，复查监听停止后重开、同一配对身份、会话代次、Raw 游标和两个自有进程退出。签名 TCP 0.1.1、RFC 2217 0.1.2、UDP 0.1.1 在同一个有作用域的地址上与独立套接字实际通信。四目标复验旧签名包升级保留 profile 的启用和信任决定。双物理机的纯 IPv6 链路、实际 USB 串口、物理断网及正式发行待验。 [四目标收据](https://github.com/YanChao001/serial-workbench/actions/runs/48206923781) · [交付 PR #337](https://github.com/YanChao001/serial-workbench/pull/337)
+
+签名 TCP 和 RFC 2217 专项可用 `SWB_TEST_LINK_LOCAL_IPV6=fe80::…%<数字接口索引>` 指定独立对端的本机 IPv6 地址。按[签名运行时与 SDK](./extensions.md#签名运行时与-sdk)准备固定 Node 和参考包夹具，再运行以下用例。
+
+```sh
+cargo test --locked --offline -j1 -p serial-workbench-host --lib native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes -- --ignored --nocapture
+cargo test --locked --offline -j1 -p serial-workbench-host --test client_parity native_node_dynamic_transport_rfc2217_requires_confirmed_serial_settings -- --ignored --nocapture
+```
+
+在 Windows 上，随包签名 TCP 的客户端与服务端均和独立对端逐字节核对 5 字节，关闭会话后对端读到 EOF。RFC 2217 使用签名参考包，核对波特率不匹配及静默对端会关闭连接、协商成功后读回 7 字节、重开后取得新会话代次。两项的链路本地和默认 IPv4 回归均通过。日志在 `.cache/ipv6-link-local/` 的 `windows-scoped-tcp.log`、`windows-loopback-tcp.log`、`windows-scoped-rfc2217-retry.log` 和 `windows-loopback-rfc2217.log`。
+
+在两台独立机器上互换角色，检查纯 IPv6 环境中的实际串口和链路本地地址。断开链路后核对未确认写入及旧会话的实际状态。链路恢复后显式打开同一配对路由，校验当前 Host 与会话代次，再从已知游标恢复观察。通过 TCP 和 RFC 2217 连接的 IPv6 收发分别保留对端和 Raw 证据。同机回环、作用域解析和独立 IPv6 套接字用例提供软件证据。两台 Windows 实机、USB 串口及安装验证继续按 M6 执行。
+
+活动跟随核对两个 Host 所见的活动编号和操作者一致。A 只能订阅获准会话的活动，B 收回共享后终止订阅。工作台按所选客户端定位共享会话和配置面板。
+
+S12 软件用例运行 `cargo test --locked -p serial-workbench-host --lib stopped_caller_host_loses_its_interactive_lease_but_owner_settles_independent_tx`。B 共享尚未打开的 Virtual Echo 设备。A 经真实 TCP 请求打开、发现新会话并使用其收发。测试时钟只推进 B 的租约时间，派发屏障控制断线或撤权的时机。核对 B 的原始 TX/RX、旧请求回执、独立任务和 A 重启后重连。B 人工接管选中的客户端时，核对已接纳写入取消、同一对端另一客户端与 B 本机继续写入、所选客户端继续读且重连仍拒绝写入。B 重新授权后试读旧回执并发送新 TX。最后撤销整项共享，核对 A 独立任务在派发前取消而 B 本机写入继续。
+
+桌面 LAN 桥的无窗口检查在准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_lan_switch_uses_remote_business_and_local_management`。两份真实 Host 以 TCP 相连。用例核对失败切换保留本机代次，成功切换使用 B 的普通身份收发。窗口的原本机连接继续读取 A 的共享设置，配对管理也落在 A。随后验证远端重连沿用所选身份，返回本机沿用原代次并释放远端连接，B 的会话继续运行。
+
+桌面 LAN 界面用 `pnpm test:ui e2e/browser/lan-access.spec.ts --workers=1` 验证设置中的配对、监听、授权与撤销，以及工作台的连接重试、收发显示、草稿和设置归属。真实 TCP、授权及收发由桌面桥和 LAN 用例验证。
+
+Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnpm test:e2e --interactive --skip-build --lan`。运行器持有两份 Host 和配置，依次启动 B 和 A 的桌面。B 在设置中共享已打开的串口，接管实际转发的一个 MCP 客户端，验证其他客户端和 B 本机继续收发。A 从工作台连接并打开同一会话，通过桌面收发，跟随命名 MCP 客户端的参数动作，再回到本机 Host。收据、截图、进程日志和构建信息保存在 `artifacts/e2e/lan-desktop-*`。全量四目标 CI 的 Windows 原生作业执行该用例。物理机和实际 USB 串口按 M6 矩阵验收。
+
+候选 `a34739fa` 的 Windows x64 原生双 Host 收据已核对。A 与 B 指向同一 B 端会话。B 接管时只移除选中客户端的写权，读取权限和 B 的回显继续有效。A 从桌面收发，保留本机草稿并跟随 MCP 的参数操作到 19200 波特，B 的会话保持打开。两端进程退出记录与启动进程一致。 [Windows 原生收据与截图](https://github.com/YanChao001/serial-workbench/actions/runs/47229809655/artifacts/15787246801)
+
+### 多客户端写入仲裁（NET-11）
+
+在上述双 Host S12 场景中，A 的两个独立客户端从同一个 Raw 游标开始读，各自确认已收到的批次。一个读者暂不授予流量额度，另一个持续读取。持有独占租约的客户端写入含 `00` 和 `FF` 的数据后，持续读者收到完整回显，竞争写入仍在排队。暂停的读者取得额度后，核对同一份字节、源事件和会话代次。释放独占租约后，核对竞争者的写入结果和两个读者的回显。回执还核对租约持有人、两笔写入的操作者和定向接管的本机操作者。
+
+`lan-write` 专项同时验证按操作者轮转且单笔写入完整、定向接管等待已下发写入且保留另一客户端的租约、BREAK 清理结果未知时的保护，以及租约、排队和写入的独立期限。物理复验使用两台机器互换角色和已获准的 USB 串口回环，沿用同样的原始字节、授权变更和操作回执检查。 [运行方式](../testing.md#rust-与生成)
+
+2026-12-09 候选 `8867f893` 在 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 各通过五个定向用例及 Host Clippy。每个目标的 `lan-write-route.log` 记录独立读者、独占释放、事务过期、定向接管和共享撤销的结果。物理双机、USB 串口回环和正式发行继续验收。 [四目标作业与原始日志](https://github.com/YanChao001/serial-workbench/actions/runs/48196261755) · [验收 PR #335](https://github.com/YanChao001/serial-workbench/pull/335)
+
+### 固定版本录制共享
+
+已封存录制可从 B 端本机控制的 `lan --params-json` 配置共享。将 B 的录制发布回执 `captureRef` 的 Host 和 ID 用作 `target`，设 `target.kind = "capture"`、`access = "readOnly"` 和 `captureRevision` 为回执的固定版本。提交的 `setShares` 同时保留该对端其余授权项。A 由获准客户端通过原 LAN 路由提交 `capture.verify`、`capture.tail` 或 `replay.open`，传完整固定引用。撤销录制共享后复查现有回放读者和录制引用，并对照 B 的独立本地会话。
+
+B 的桌面在「设置 → 局域网共享」中选择录制及版本，A 连接 B 后从工作台菜单打开「共享录制」。`pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/capture-tail.spec.ts --workers=1` 用桌面 IPC 夹具验证窄窗授权、同一对端的串口授权保留、A 打开指定版本的只读录制、焦点返回、撤权后清除已显示内容及重开目录后不再列出记录。录制页复用最多 100 条、256 KiB 的验证尾部。截图保存在 `artifacts/browser/`。双 Host 用例同时在真实 TLS 链路验证目录在授权前、撤权后以及旧版本失效时为空，重新授权后只列出获准新版本。
+
+运行 `cargo test --locked -p serial-workbench-host --lib paired_host_reads_only_the_explicitly_shared_capture_revision -- --test-threads=1 --nocapture`。B 在 Virtual Echo 上录制 A 实际经 TLS 发送的二进制字节。录制封存后，A 从原 LAN 通道验证录制并读取回放，逐事件比对 B 的实时 Raw，覆盖两种方向、会话及实例代次、序号与源端时间。没有录制授权、请求中省略 revision、用操作权限共享录制或指定错误版本均被拒绝。撤销录制授权同时收回只读尾部与已打开的回放，B 的实时会话保持原样。B 续录发布第 2 版后，旧授权只能指向已失效的第 1 版。明确授权第 2 版才可读取，旧回放读者仍被拒绝。日志记录原始样本、指纹、已验证条数和代次。
+
+### 从 A 发起 B 端录制
+
+运行 `cargo test --locked -p serial-workbench-host --lib paired_client_starts_and_rejoins_an_owner_host_recording -- --test-threads=1 --nocapture`。用独立 Host profile、真实 TLS 和 B 的 Virtual Echo。B 保持串口共享并单独启用当前会话的 `recording`。A 用 `lan.recording.start` 以 B 的会话目标和 `independent` 接纳录制。拒绝缺少录制授权、错误会话代次及远端传入的路径。断开 A 的连接后用原 actor、requestContext 和 request ID 确认同一运行操作，再读取进度并调用 `capture.stop`。核对固定录制中结算的 TX、RX、B 的 Host ID 与会话代次。其他远端 actor 不能查看该录制回执或内容。移除录制授权后，正在运行的远端录制结算失败，已封存录制的内容访问收回，同一串口仍能正常收发。B 的录制作业查询在重连后返回同一运行回执，能读取终态，并按发起 actor 和原会话授权过滤。撤销会话共享后查询为空。
+
+桌面用 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/capture-tail.spec.ts --workers=1`。B 在 420×780 深色窄窗中单独启停录制许可，核对同一串口和已封存录制的共享。A 从已共享会话的「录制」面板开始作业，核对授权前不可操作、目标为对端、未打开本机选址、重连后保留同一运行作业。比较停止后的等待提示和封存后的「打开录制」，确认对端固定引用通过 Raw 接口读取。截图在 `artifacts/browser/`。无头测试走桌面 IPC 夹具，真实 TLS 和原始字节使用双 Host 用例验证。跨平台和物理双机按各自条件继续验收。
+
+### LAN 远端完整回放
+
+Windows 双 Host 用例沿用 `cargo test --locked -p serial-workbench-host --lib lan:: -- --test-threads=1 --nocapture`。由 A 以 B 的固定版本开启回放，逐记录比对与验证尾部和在线 Raw 的原始数据。核对同一对端的其他 actor 不能访问这个读者，暂停定位回执、单步、字节搜索和关闭有效。撤权后读取与既有控制回执均被拒绝。重新授予同一版本可重新读取。只授予续录版本时旧控制回执仍不可读。另一用例从 A 自己在 B 封存的录制回放，验证相同来源的控制和关闭回执。
+
+桌面执行 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --workers=1`。从工作台「打开回放」选择共享录制固定版本，核对无本机文件选择器、原回放区加载、暂停和单步、撤权清除已显示记录。宽窗录制选择与窄窗回放的截图保存在 `artifacts/browser/`。实际 TLS 与源端授权由双 Host 用例验证。
+
+### LAN 同样本字段与图表
+
+本机从仓库根目录准备可写的 `.cache/`，将同一收据路径传给双 Host 和无头 Chromium。以下为 PowerShell 命令。
+
+```powershell
+$env:SWB_TEST_LAN_REPLAY_RECEIPT = Join-Path (Get-Location).Path '.cache/lan-replay-parity.json'
+cargo test --locked -p serial-workbench-host --lib paired_host_reads_only_the_explicitly_shared_capture_revision -- --nocapture
+pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
+```
+
+双 Host 用 Virtual Echo 发送两次 `00 FF 52 58 0D 0A`，等待 Raw 与写入回执后封存一次录制。在 B 本机和已配对的 A 分别打开同一固定版本，逐条对照来源、方向、序号、时钟与时间、字节范围和原始数据，核对源端两次 RX 的时间差为正。Host 收据保存两份实际回放响应及已核验的源录制指纹。
+
+无头桌面将两份响应分别喂给本机活动定位和 LAN 共享录制入口。按起点 0、帧宽 2、大端无符号整数、倍率 0.5 与单位 V 解析，同样应得到 6 帧、数值 127.5／10540／1669 各两次、相同的曲线点和 CSV。第 6 帧的 `0D 0A` 定位到原录制第 5 条记录的字节区间 `[10, 12)`。撤权场景核对图表与 HEX 一并清除。无头用例在 `artifacts/browser/` 保存两张截图和 `sealed-replay-parity.json`。环境变量未设置时，日常浏览器测试仍覆盖远端的选区预填和撤权清除。物理双机、USB 串口及安装验证继续按 M6 执行。
+
+Windows 候选 `c0021e4` 中 Host 局域网 7 项、前端定向 32 项、无头 LAN 与回放 16 项通过。用于无头对照的源录制指纹为 `0430d11f9448daf62f8fafca3270e24cdb397387c45b415a58ffbdeb39bee46c`，RX 源端时间差为 52 ms。机读对照摘要的 SHA-256 为 `18533d5177e63ec4908fdf6c73864e1f2211b11e450a6e91f01a7a8505b596e3`，本机复查目录为 `.cache/lan-replay-field-parity/0430d11f/`。 [交付 PR #200](https://github.com/YanChao001/serial-workbench/pull/200)
+
+Windows 从 `main@98b5d6e8` 的代码单机复验 Virtual Echo。Host 封存 6 条记录，两次 RX 的源端时间差为 62 ms。本地与 LAN 的工作台对照得到 6 帧，相同曲线、CSV 和字节定位 `[10, 12)`。Host 与浏览器收据的 SHA-256 分别为 `22c5646dafcad3729743f2442c9764fde90647fdd409d17460a5b9219effb287` 与 `9f34abd31e45a095792592e202beac6e04867ab626f0c34bc28cb81d1ebff34f`。本机证据在 `.cache/lan-replay-parity-20261204-073346/`。
+
+四目标里程碑的 Rust 作业在原有工作区测试中保存双 Host TLS 回放收据，复用已构建的工作台和同一收据运行 Chromium 对照。双栈角色互换和 MCP 原操作恢复共用该批次编译的 Host、CLI 和 MCP。每个目标保留 `lan-core-<target>`，内含回放 Host 与浏览器收据、双栈和 MCP 收据、截图及日志。 在同一作业进入运行时构建与故障用例前上传，以便后续阶段中断时仍能复查已取得的 LAN 证据。物理双机与正式安装仍按各自专项留证。
+
+候选 `fffb7a62` 的四目标 Rust、原生桌面和质量门禁均通过。已核对同一封存录制的原字节、字段、曲线、CSV 与字节定位，以及 IPv4/IPv6 角色互换和 MCP 断线后的原操作、重复与冲突请求。候选与 `main@8bdb32bf` 的提交树一致。具体收据按目标查看。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15813116262) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15812386478) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15812921789) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15813162356) · [完整门禁](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952)
+
+Windows x64 原生桌面还核对了授权共享会话上的系统文件选择器、快捷发送、高级选区及关闭时的草稿确认。Windows 同机 COM5 证据覆盖设备和会话两级授权、源端异常重启、只读诊断、实际配对浏览器与 LAN 的写入顺序。正式 CLI 批次通过两个隔离 Host 核对会话引用、原操作恢复和失败后的零写入。独立物理双机、USB 拔插及正式签名安装继续按各自条件验收。 [Windows 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47270355952/artifacts/15810889424) · [交付 PR 与本机收据索引](https://github.com/YanChao001/serial-workbench/pull/208)
+
+### LAN 签名分帧与独立定时发送
+
+在当前目标准备已验证的 `SWB_NODE_RUNTIME_TEST_ROOT`，按签名 SDK 验收执行 `pnpm plugin-sdk:fixture`。用现有的 Host 客户端回归执行两个专项。
+
+```sh
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_reference_framing_reads_real_session_and_preserves_ranges -- --ignored --test-threads=1 --nocapture
+cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_lan_repeat_remains_on_the_owner_while_caller_is_disconnected -- --ignored --test-threads=1 --nocapture
+```
+
+只读共享下，A 以 MCP 身份调用 B 本机已确认的签名分帧插件。B 的原始字节产生相同两帧和来源区间，文件引用属于 B 并经 Raw 读取。撤销共享后，旧引用读取被拒绝。
+
+可操作共享下，A 发起由 B 的随包签名自动化接纳的独立定时发送，之后停止 B 的 LAN 监听。B 在断线期间完成三笔写入，逐笔核对终态并读回全部九字节。A 重新附着后查询原任务，核对输出中的三笔写入 ID 与 B 的 Raw 一致。按原请求上下文重试仍返回同一操作。Windows 本机两个用例已运行，四目标在已有签名 Node 动态验收步骤复验。
+
+### COM5 实机封存录制与 LAN 回放
+
+Windows 上已确认 COM5 为 TX/RX 短接回环并允许测试写入时，从仓库根目录运行。每次选用一个新的证据目录。
+
+```powershell
+$evidence = '.cache/lan-physical-replay-new'
+New-Item -ItemType Directory -Path $evidence | Out-Null
+$env:SWB_TEST_LAN_LOOPBACK_PORT = 'COM5'
+$env:SWB_TEST_LAN_REPLAY_RECEIPT = Join-Path (Resolve-Path $evidence).Path 'host-replay-receipt.json'
+cargo test --locked -p serial-workbench-host --lib paired_host_replays_physical_loopback_recording -- --ignored --test-threads=1 --nocapture
+pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
+```
+
+B 从系统枚举中选择明示端口，按 115200 8N1、无流控打开，在源侧启动原始录制。A 经实际 TLS 分两次发送 `00 FF 52 58 0D 0A`，逐字节核对回环，等待录制写入后封存一次。对照在线 Raw、固定版本验证尾部、B 的本机回放与 A 的 LAN 回放，核对原始数据、TX 接纳范围、记录号、Host 与会话代次、方向和源端时间。继续检查单步、搜索、撤权，以及只授权追加后的新版本时旧读者仍不能读取。完成后关闭实际串口。测试保存初版 `host-replay-receipt.swbr` 和通过全部检查后写出的机读收据。
+
+无头工作台使用两条路径实际读出的响应，沿用同样本字段配置，检查 6 帧数值、曲线及 CSV 一致。最后一帧的 `0D 0A` 要定位到实际覆盖 `[10, 12)` 的原录制记录，允许该区间由多个 RX 记录组成。本次单机串口回环保留 LAN-01 和 LOG-01 可复查的实机证据。物理双机、故障注入、异常退出恢复与正式安装按对应范围继续验收。
+
+Windows 候选 `6592950` 通过 Host LAN 7 项、显式 COM5 实机 1 项、使用实机回放响应的无头 Chromium 16 项，复用 Virtual Echo 收据的同样本用例另行通过。实机样本产生 6 条记录，两次首条 RX 的源端时间相差 123 ms。Host 和浏览器机读收据的 SHA-256 分别为 `74cef2e543de95fa27b48827f848c257aa5f5c8b0131566616368abaf1d3c916` 与 `d3d35f42c2e49de2b498b4380a9fa69403434e8791547895617f1acab79d7dc4`。原始目录、收据与两条路径的图表位于 `.cache/lan-physical-replay/2a0a44c5/`。 [交付 PR #202](https://github.com/YanChao001/serial-workbench/pull/202)
+
+### LAN MCP 断线恢复与串口回环
+
+在仓库根目录用以下命令构建同源 Host、CLI 和 MCP，使用新证据目录运行生产协议上的双 Host 场景。
+
+```powershell
+cargo build --locked -p serial-workbench-host -p serial-workbench-cli -p serial-workbench-mcp
+$bin = 'src-tauri/target/debug'
+node e2e/lan-route.mjs "$bin/serial-workbench-host.exe" "$bin/serial-workbench-cli.exe" "$bin/serial-workbench-mcp.exe" .cache/lan-mcp-virtual
+```
+
+A 通过实际 MCP 进程写入 B，B 的本机活动和受限会话投影指向同一 actor、请求和操作。暂停 B 的监听以断开原链路，再在同一地址启用。保留同一 MCP 进程，查询原操作终态并以原请求号重复调用。相同内容返回原操作，冲突内容返回 `REQUEST_CONFLICT`。从写入确认后的 Raw 游标查询，检查额外原始事件为零。随后复验参数同步、撤销配对和 B 本机会话连续性。
+
+Windows 已接线且明确允许 115200 8N1 的 TX/RX 短接回环时，可把证据目录改为新的目录并在末尾传入 `--serial-loopback COM5`。B 只打开明确指定的端口，使用 115200 8N1 且关闭流控。CLI 的 `00 41 0D 0A FF` 和 MCP 的 `5A` 必须逐字节回读。收据保存实际配置、原始事件、进程和二进制摘要。此场景使用一台电脑上的两个隔离 Host。
+
+工作台无头场景运行 `pnpm test:ui e2e/browser/lan-access.spec.ts e2e/browser/host-unavailable.spec.ts e2e/browser/replay-layout.spec.ts --workers=1`。保持已选择的 MCP 跟随对象，断开并在离线期间产生一条新的会话活动。显式重试后定位到新活动及原会话，已有活动不再打开旧面板，观察行为不得提交设备操作。回本机后继续检查原工作区设置与草稿。完整物理双机、USB 拔插、跨平台及发行取证依各自范围继续。
+
+Windows 候选 `6030b6f` 通过 Host LAN 7 项、MCP Rust 17 项及无头 Chromium 23 项。Virtual Echo 和 COM5 的进程测试均用实际 TLS，COM5 还确认两个隔离 Host 正常退出。收据 SHA-256 为 `c304dee5282c2cdeda94cdbc54a909b3a39cdfef33ecc45938fc5d875fe4e0a9`。本机日志和截图保存在 `.cache/lan-mcp-reconnect/`。 [交付 PR #201](https://github.com/YanChao001/serial-workbench/pull/201)
+
+LAN 写入故障专项运行 `cargo test --locked -p serial-workbench-host --test session_tx lan_receipts::mcp_route -- --test-threads=1`。两份隔离 Host 通过实际 TLS 连接，A 以 MCP 客户端身份使用正常路由。B 的测试传输只接纳五字节中的两字节，分别返回部分写入和尾部结果未知。断开监听后以原地址重新连接，A 核对同一操作、已接纳区间 `[0, 2)` 和各自的未知区间。保留原接纳上下文重试时，B 在整个场景仅调用一次写入后端。
+
+独立进程故障用例等 B 的写入已下发、范围仍未知时终止该测试进程。B 使用原配置重启后，A 查询到原操作为 `unknown`，保留 `[0, 5)`、原请求和调用者。旧 Host 代次的请求被拒绝，新实例零后端打开和零写入。两项场景均已在 Windows 本机运行，适用平台复验随 LAN-01 里程碑取证。
+
+### LAN 慢读者的 Raw 缺口
+
+运行 `cargo test --locked -p serial-workbench-host --test stream_budget small_raw_reader_can_deliver_exact_gap_after_zero_credit_backlog -- --exact`。订阅使用 64 KiB 队列与零初始授信，源端生成 24 组发送意图、终态回执和回显。恢复授信后，核对缺口、已发送记录和游标按源序号无重叠地覆盖原范围，RX 与 TX 缺失区间分别匹配源字节偏移。源端可读取全部记录，同一订阅仍可继续接收。读者内存与授信沿用原预算。
+
+### LAN 文件发送
+
+Windows Host 专项运行 `cargo test --locked -p serial-workbench-host --test session_tx lan_file_handoff -- --test-threads=1`。两端经实际 TLS 连接。只读配对、直接本机 IPC 和其他 Host 目标的上传均被拒绝。暂停或撤权前只存在临时上传时，后续分块和旧上传编号无法继续使用。有效连接封存五字节并发送区间 `[1, 4)`，B 的传输端只收到 `02 03 04`。写入接纳后断开 B 的监听，重连以原请求上下文查询到同一操作和三字节回执，未发生第二次写入。
+
+Windows 桌面桥接运行 `cargo test --locked -p serial-workbench --lib desktop_lan_switch_uses_remote_business_and_local_management -- --test-threads=1`。A 的桌面原生服务读取 65,553 字节的本机文件，通过两个上传分块交接给 B。测试拒绝用另一窗口、另一连接代次或同一票据重领文件。B 的原操作终态为成功，Raw TX 逐字节等于来源文件的选定区间，未知字节为零。前端定向测试核对取消选择和会话切换后不提交。
+
+Windows 里程碑复用原生双 Host 桌面场景。在 A 的已授权共享会话点击「发送文件」，先取消系统选择并核对 B 的接纳和未知字节计数，再通过同一选择器打开中文文件名的样本。B 的接纳数只增加样本字节数，A 读到回显，选择器回焦。该场景在隔离 Windows CI 中保存截图和回执。物理双机用同一入口复验实际串口。
+
+Windows 上使用已明确授权的 TX/RX 短接端口，通过 `SWB_TEST_LAN_FILE_COM` 指定端口，再运行 `cargo test --locked -p serial-workbench --lib desktop_lan_file_approved_com_loopback -- --ignored --nocapture --test-threads=1`。两份独立 profile 经 TLS 连接，只有 B 打开串口。COM5（CH340）在 115200 8N1、无流控条件下，两次均接纳 513 字节并逐字节回读 513 字节，未知为零。来源文件 SHA-256 为 `c2525d534358baf2020a2560015aa2adbd23d94eeec6455c24092aafdd8cf1b5`。本机复查收据在 `.cache/lan-file-com5-20261204-085353/com5-receipt.json`，产品候选为 `74f8e0b`，收据同时保留测试源码和实际测试程序的摘要。M6 的独立物理双机与正式安装继续验收。
+
+Windows 双 Host 还用 65,553 字节文件核对「传输选项」。预览从 A 的已选句柄读取，最长 16 字节，未接纳发送。B 按偏移 `37`、长度 `65497`、分块 `4096`、每秒 `512000` 字节和 `2` 毫秒分块间隔发送。Raw TX 逐字节等于选区，首笔回执保留原文件偏移并与第一个发送块一致，未知字节为零。前端用例覆盖修改范围和速率、换会话时释放票据。 候选 `43456119` 的无头预检复现了共享会话中源文件无法选择。修复后从生产工作台菜单打开共享会话的传输选项。无头夹具只替换原生命令，核对选区 HEX、一次发送请求及其偏移、长度和速率，并验证 Provider 继续隔离本机文件登记与可信脚本入口。隔离 Windows 场景安排系统选文件、预览未发送及实际选区回显，随四目标里程碑运行。 [已取消的四目标批次](https://github.com/YanChao001/serial-workbench/actions/runs/47243528732)
+
+候选 `9d3f6242` 的 Windows 原生取证已观察到系统选择器发送后的回显，但 B 的会话指标漏计分块写入。Host 回归复现了回执已接纳 3 字节、未知 1 字节而会话接纳量仍为 0。修复后运行 `cargo test --locked -p serial-workbench-host --test file_transfer`，14 项通过。测试核对分块和普通发送累加、未知范围单列、速率计数与取消后的已知前缀。双 Host 桌面桥接额外检查 B 的计数增量等于传输回执。COM5 修复后再次逐字节回读 513 字节，会话接纳量增加 513，未知量增量为 0。本机复查日志为 `.cache/lan-milestone-ci-47246506731/com5-bridge-metrics.log`。原生窗口继续按相同增量断言复验。 [失败的 Windows 原生作业](https://github.com/YanChao001/serial-workbench/actions/runs/47246506731/job/144751019111) · [候选 PR #208](https://github.com/YanChao001/serial-workbench/pull/208)
+
+候选 `cab42667` 的 Windows 原生场景核对了整文件回显和 B 端累计字节，随后高级面板因快捷发送只留有接纳回执而持续显示排队。上层继续按原操作 ID 读取至终态。定向回归覆盖关闭提交界面后保留观察，生产构建的无头工作台用例核对排队时禁用、终态后启用选源、选区预览阶段零新增发送及最终精确参数。Windows Rust 同批在 10 秒等待多块传输结束时超时。桌面桥复验改用与工作台相同的查询和 250 毫秒轮询，在资源竞争的运行器上保留 45 秒总限并输出最后观察到的进度，原始字节、偏移及未知量断言不变。 [Windows 原生失败](https://github.com/YanChao001/serial-workbench/actions/runs/47249522486/job/144774999686) · [Windows Rust 超时](https://github.com/YanChao001/serial-workbench/actions/runs/47249522486/job/144777657130)
+
+候选 `d41349a4` 的 Windows 原生截图确认整文件已经完成，B 接纳 32 字节且未知为零。高级面板的选源仍禁用。用真实双 Host 查询确认配对客户端的目录缺少普通 `transfer.file`，同时当前共享会话的 `session.tx` 可用且授权通过。原生交接入口改用当前会话的发送授权；浏览器路径继续核对其独立交接所需的动作目录。回归先按真实目录缺项复现，然后核对拒绝时禁用、允许时可选文件与精确预览、提交前零写入。 [Windows 定向复验现场](https://github.com/YanChao001/serial-workbench/actions/runs/47258160144/artifacts/15805874542)
+
+候选 `4a4f3f0d` 的 Windows 原生验收通过取消选择、32 字节整文件发送、选区预览以及 14 字节高级发送的回显和累计计数。测试随后在关闭面板时停在未保存设置的确认窗。验收脚本现显式放弃本次临时选项并继续，核对关闭后仍为同一共享会话、接纳计数与未知计数保持结算值。 [Windows 高级发送现场](https://github.com/YanChao001/serial-workbench/actions/runs/47260576280/artifacts/15806244255)
+
+同机以 WLAN IPv4 和带作用域的 IPv6 分别连接两个隔离 Host。Host、CLI 和 MCP 的可执行文件摘要一致，B 使用 CH340 COM5 驱动 `4.0.2026.2`（wch.cn），按 115200 8N1 逐字节回读两条测试载荷。每种地址的断线前后各记录 32 次已附着的只读会话查询，保留本机 IPC、网络转发与 Host 处理的合计往返，以及按 1 毫秒墙钟粒度计算的偏移区间。两次均验证恢复原操作和重复请求不新增 Raw。本机收据在 `.cache/lan-milestone-ci-47258160144/com5-dual-stack-local-summary.json`。独立物理双机的链路 RTT、载荷一致性、时钟偏移误差及升级继续按 M6 取证。
+
+### 本机接管
+
+桌面人工接管在「活动」中选择 MCP 客户端，再接管当前串口。Host 定向用例用 `cargo test --locked -p serial-workbench-host --test control_state takeover` 核对排队、在途结算和无法确认的控制结果。`takeover_waits_for_the_selected_admission_but_not_another_serial_port` 检查接纳中的请求与其他串口并发。准备 `dist` 后运行 `cargo test --locked -p serial-workbench --lib desktop_takeover_revokes_the_selected_actor_and_keeps_the_session`，使用无窗口桌面桥和实际 Host 确认撤销范围、终态及原会话代次。真实窗口按桌面运行前提验收。

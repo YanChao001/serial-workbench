@@ -1,0 +1,91 @@
+# Host 负载与契约验收
+
+[专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
+
+[Host 软件场景](#host-软件验收) · [解析器负载](#四目标签名解析器组合负载) · [背压与流控](#背压与流控perf-04) · [Host 数据库提交中断恢复](#host-数据库提交中断恢复sess-06) · [M3 契约冻结](#m3-契约冻结)
+
+## Host 软件验收
+
+T01、T03、T04、T05、T06、T08 需要单独运行。用同一提交构建 Host、CLI、MCP 和测试程序，再运行下方脚本。
+
+```sh
+cargo build --locked -p serial-workbench-host -p serial-workbench-cli -p serial-workbench-mcp --bins
+cargo build --locked -p serial-workbench-host --example software_scenarios
+node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <尚不存在的证据目录>
+```
+
+默认 harness 在 `src-tauri/target/debug/examples/`，Windows 带 .exe；从相邻 debug 查找正式程序。wrapper 只接受实际 600 秒 T06、六场景/18 断言、有效源与相对证据路径、telemetry 及全部自有进程退出记录。成功后才删除临时 profile，失败保留现场；POSIX 持有进程组有界停止，Windows 由持有的 Job 收容子进程。
+
+Windows 的 `software_scenarios` 在专用 4 MiB 栈上启动 Tokio，普通 `cargo build` 即可准备验收程序。旧候选若出现 `0xC00000FD`，可用 `harness.log` 确认栈溢出后，仅以 `-C link-arg=/STACK:4194304` 重链该候选的验收程序。保留首次失败并用同一负载复验，Host、Node runtime 和性能预算沿用原候选。
+
+| 场景 | 必须覆盖                                                 |
+| ---- | -------------------------------------------------------- |
+| T01  | 三客户端同会话，RX/TX hash，partial/unknown 不重放       |
+| T03  | 客户端离开后任务继续，退出结算，重启 epoch 不重发        |
+| T04  | 能力/逐字段配置结果、BREAK 清理和隔离                    |
+| T05  | 写盘故障、轮转恢复、崩溃前缀；注入错误与真实满盘分别记录 |
+| T06  | 慢读者隔离、控制响应、丢失核算及 600 秒遥测              |
+| T08  | 离页继续录制、完成验证、只读回放/seek                    |
+
+完整 JSON/断言名称由 [wrapper](../../scripts/test-host-scenarios.mjs) 和 [harness](../../crates/host/examples/software_scenarios.rs) 维护。样本须覆盖时长、单调时间与字节、相邻不超过 3 秒；RSS 为实际进程树，队列取 Host 指标，延迟取客户端单调时钟并按 nearest-rank 核对。11,520 B/s 是软件参考负载；记录实际目标、系统和程序哈希。
+
+Node 组合负载在同一套六场景上复用 T06 的发生器、Raw 慢读者、控制遥测和录制。先运行 `pnpm plugin-sdk:fixture`，然后指定已校验资源目录及编译后的公开 SDK 示例。证据目录与基座运行分别提供。
+
+```sh
+node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <新证据目录> --node-runtime <已准备的资源目录> --node-parser .cache/plugin-sdk/examples/t06-parser.js
+```
+
+发生器在录制、读者及签名解析任务就绪后启动。验收核对发生器、快速 Raw 读者、解析器、回放的字节与 SHA-256，以及派生页的全部偏移范围、慢读者过期和恢复。逐秒校验派生留存和读页占用、峰值与限额；读页排空后确认读页占用归零，历史峰值与留存样本仍可观测。Node 运行在独立私有 Host，并由实际 CLI 停止该 Host，再确认 Node 进程退出。组合 RSS 采集 Host、验收客户端及实际 Node owner，辅助进程另行取证。原始包、派生样本、逐秒控制及队列遥测、录制和退出证据随报告留存。
+
+Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`，以独立 network namespace、原 runner UID/GID 执行同一六场景。前后核对命名空间、仅未启用 lo、无 IP/双栈路由及父环境不变，并从外部上传原始证据。失败不回退联网；本地单元测试只验证接线。
+
+### 四目标签名解析器组合负载
+
+在[手动 CI](../../.github/workflows/ci.yml)设置 `runtime_preflight=true`、`runtime_preflight_suite=host-signed-t06` 和 `runtime_preflight_target=all`。每个目标从同一候选构建 Host、CLI、MCP 和 `software_scenarios`，用 `pnpm plugin-sdk:fixture` 准备解析器。六个场景使用同一组构建产物。T06 在固定 Node 上运行签名解析器并持续 600 秒。Linux 在断网命名空间经 `scripts/test-host-offline.mjs` 执行，Windows 和两种 macOS 架构经 `scripts/test-host-scenarios.mjs` 执行。
+
+从 `host-signed-t06-<target>-attempt-<n>` 核对候选提交、目标架构、程序与解析器摘要和固定 Node 的清单摘要。逐目标检查发生器、快速 Raw、解析器和录制的字节与摘要一致。慢 Raw 读者报告缺口，派生读者从过期游标恢复，全部派生样本可读回，排空后的读页占用归零。控制延迟、队列峰值和实际进程树 RSS 应有连续样本，所有自有进程均须退出。Linux 在 `offline/` 下另有隔离前后的网络观察和运行收据。归档只收录合成场景证据，Linux 隔离目录中的临时文件、主目录和私有 profile 留在运行器。图表可见帧率、物理高波特率和发行长稳仍走各自验收。
+
+候选 `d4e6698efbced0e9f7034802c6e771e148490b87` 在四个原生目标均通过六场景和 18 项断言。独立复核校验签名包内的解析器、逐条读回封存录制，并核对发生器、快速 Raw 读者、解析器及录制的字节与摘要。各平台收到 59 或 60 处慢读者缺口，派生游标恢复后读回全部样本，读页占用排空至零。每个平台记录 602 个遥测样本，13 个自有进程与独立统计的 Node 解析器进程均已退出。 [同候选四目标作业](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061)
+
+| 目标                | 负载时长（秒） |  接收字节 | 派生样本 | 控制往返 P95（毫秒） | 原始归档                                                                                              |
+| ------------------- | -------------: | --------: | -------: | -------------------: | ----------------------------------------------------------------------------------------------------- |
+| Windows x64         |        600.060 | 6,911,400 |      598 |                5.855 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061/artifacts/16607958631) |
+| Ubuntu x64          |        600.053 | 6,911,302 |      599 |                2.236 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061/artifacts/16609095531) |
+| macOS Apple Silicon |        600.070 | 6,909,481 |      542 |                4.300 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061/artifacts/16608823680) |
+| macOS Intel         |        600.187 | 6,911,257 |      549 |                5.929 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48953856061/artifacts/16609777119) |
+
+Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份为同一普通用户，只有关闭的回环接口，没有能对外通信的地址和路由。各归档仅包含候选收据和合成场景证据。
+
+#### 背压与流控（PERF-04）
+
+本次四目标的签名负载与既有慢盘、Raw 停止专项共同完成软件验收。慢读者的缺口不会改变快速读者和录制的数据。暂停数据卷写入后，录制到达独立队列上限会停止并释放额度，采集及快速读者继续收取。选择 Raw 停止策略时可观察到 `READER_OVERFLOW`。当前公开订阅以 `UNSUPPORTED_CAPABILITY` 拒绝源端流控请求，设备流控仍由用户明确配置。上述两个专项已在 `20c78f65` 的四目标 Rust 日志中独立查到通过，相关流与录制代码和用例逐文件等同于本次候选。本机以当前候选复验 `stream_budget` 和 `capture_integrity`，65 项通过，百万条压力用例沿用默认跳过。实体线路流控与正式发行继续验收。 [四目标策略日志](https://github.com/YanChao001/serial-workbench/actions/runs/48914613083) · [订阅契约](../contracts/stream-and-operations-v0.md#原始事件与独立-reader)
+
+### Windows 签名解析器组合负载复验
+
+2026-12-12 在 Windows x64 候选 `3ec3ad5d` 上，普通调试构建的验收程序在 T03/T08 前序场景出现 `0xC00000FD`。保留原日志，仅把验收程序重链为 4 MiB 栈。Host、CLI、MCP、签名解析器和固定 Node 资源的 SHA-256 在重试中一致。重试通过六场景和 18 项断言，所有 13 个自有进程均已退出。
+
+采样持续 600.13 秒，共 602 个样本，实际吞吐约 11,518 B/s。发生器、快速 Raw 读者、签名解析器和封存录制均核对了 6,912,115 字节及同一 SHA-256。慢 Raw 读者得到 59 个缺口，解析读者确认 `CURSOR_EXPIRED` 后恢复，597 个派生样本全部读回，派生读页内存排空至 0 B。控制请求往返 P95 为 5.92 ms、P99 为 9.50 ms。Host、验收客户端与 Node owner 的进程树 RSS 峰值为 195.9 MiB。源、读者、录制队列峰值依次为 16.00、6.07、4.18 MiB。
+
+输入摘要与首次失败在 `.cache/t06-current-node-3ec3ad5d/`。成功收据 `receipt-retry-stack/result.json` 的 SHA-256 为 `87fbd8c6a19bfc4ec19fb9ecd6860d59ff7d26dc5bcd7a951133c1cd215b888d`，`T06-samples.json` 的 SHA-256 为 `72ce3c473d7511c1fd5565fd5a1b7033f44dcd65728b58fbbda76052425490a1`。本轮覆盖 Windows 软件参考负载。实时 60 FPS、物理高波特率、其他平台与 72 小时发行长稳继续验收。
+
+标准 Cargo 构建的 `07c91b1e` 验收程序保留 PE 默认的 1 MiB 栈保留，由专用线程以 4 MiB 栈运行。7 项 example 单测通过，随后六场景再次通过 18 项断言和 13 个自有进程退出核对。采样 600.09 秒，602 个样本，发生器、快速 Raw、解析器及封存录制均核对同一份 6,911,759 字节。慢读者报告 59 个缺口，派生读者从过期游标恢复并读回全部 597 项。控制响应 P95 为 5.72 ms、P99 为 10.06 ms，采样进程树 RSS 峰值 199.1 MiB。标准构建收据 `receipt-stock/result.json` 的 SHA-256 为 `1bc1faf2beefab0462d6453fe096d4eb6b172881fd52d5ad061a8107ec755cea`，对应组件摘要见 `input-stock.json`。
+
+## Host 数据库提交中断恢复（SESS-06）
+
+在隔离 profile 中启动独立 SQLite 写入进程。用小页缓存将未提交修改写入主库，强制结束并回收进程，从只读连接得到 `SQLITE_READONLY_ROLLBACK` 后，再启动实际 Host。验证已提交的 v1、v2 文档、Host 身份和原数据恢复，v2 串口预约仍保留，原回滚日志由 SQLite 清理。用同组操作恢复测试核对未知回执和旧请求去重。 [实际子进程用例](../../crates/host/src/storage/hot_rollback_tests.rs) · [复验入口](../testing.md#持续集成)
+
+未来格式用例保留真实热日志，另外将主库头改成已支持版本，模拟中断发生在版本页已写出时。Host 以回滚后的已提交版本为准。未来数据库、Host 身份不匹配、外部超级日志引用、零页主库旁的日志和 WAL 边车分别验证拒绝及原件逐字节保留。 [SQLite 回滚错误](https://www.sqlite.org/rescode.html#readonly_rollback)
+
+候选 `8a98394b66b92e4780542b9a891c0107406226b7` 的 Windows x64、Linux x64、macOS Intel 与 Apple Silicon 均实际运行并通过 6 项启动恢复和 17 项操作恢复用例。四份工件均含同一检出提交、目标三元组、v1/v2 已提交状态恢复和未来格式原件逐字节保留的日志。 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16453306647) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16452906482) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16453056979) · [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48638272478/artifacts/16451942614) · [交付 PR #355](https://github.com/YanChao001/serial-workbench/pull/355)
+
+同一候选通过 Linux 原生 tty0tty 回归。再次确认 Host 与监护失联后旧请求未重发、受保护目标收到零字节，另一个端口能正常传输。AVRDUDE、esptool 和 BOSSA 的写入、独立读回及取消交还也通过。 [Linux 串口原始工件](https://github.com/YanChao001/serial-workbench/actions/runs/48639561890/artifacts/16451479187)
+
+## M3 契约冻结
+
+以至少两个仅使用公开 SDK 的参考插件验证终端、协议事务、长脚本、网络和独占工具交接、合成 UART 波形及图表离屏导出。核对 schema 与类型、获准入口的结果、revision/epoch、撤权、取消、unknown、写盘恢复及未来格式。完成不兼容版本拒绝、实际 MCP 产品客户端、正式 Node 离线包、后台整套升级和故障回收后冻结 v1。
+
+DIAG-08 的 M3 金样由 [签名 Host 用例](../../crates/host/tests/client_parity/uart_gold.rs) 生成双通道 8N1 电平，再通过 [公开 SDK 示例](../../packages/plugin-sdk/examples/uart-gold.ts) 读取字节、原始采样区间和相对纳秒偏移。用例核对两路共用的采样时钟、超过 JavaScript 安全整数的采样序号，以及获准客户端通过文件引用读回的实际结果。先按[签名运行时](./extensions.md#签名运行时与-sdk)准备 `SWB_NODE_RUNTIME_TEST_ROOT` 并运行 `pnpm plugin-sdk:fixture`，再按需选择 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_uart_gold_ -- --ignored --nocapture`。四目标 CI 的原生 runtime 检查包含该用例。VCD 和带采样率的 CSV 导入、校验位与 BREAK 在 M5 验收。
+
+v1 候选在本机 IPC、HTTP、配对 WebSocket 和 LAN TCP 给 0.1 客户端返回 `PROTOCOL_UNSUPPORTED`。核对 `supportedProtocolVersions` 为 `["1.0"]`、`upgradeTarget` 为 `"1.0"`，并确认同一 Host 可随后接受 1.0 客户端。原签名扩展清单按 `hostProtocolVersion: "0.1"` 复验。
+
+Windows 的 `windows-nsis-wire-v1` 运行时预检从已合入的 `ffff1fe` 构建旧套件，从当前候选构建新套件。测试密钥签名后执行实际桌面升级。两次 WebView 附着分别核对协议 0.1 与 1.0，以及相同 Host 身份、递增代次、原 profile 和卸载注册。收据记录两份源码提交、实际协商协议，以及旧 CLI 连接新 Host 时取得的版本拒绝和升级目标。正式发行签名按 T14 验收。

@@ -1,6 +1,8 @@
 # Host v1
 
-本文定义独立 Host v1 契约，实施阶段与权威来源见 [索引](./README.md)。GUI、CLI、MCP、Node 后台和远端转发调用相同业务 handler；客户端适配器只负责认证、传输、呈现与客户端系统交互。
+GUI、CLI、MCP、Node 后台和远端转发共用业务处理器。客户端适配器负责认证、传输、呈现和本地系统交互。
+
+[附着与版本](#附着版本与目录) · [调用与错误](#调用结果与错误) · [持久去重](#去重与持久状态) · [快照与订阅](#快照与订阅) · [客户端权限](#权限客户端与-lan) · [验收用例](#host-验收向量)
 
 ## Wire 基元与身份
 
@@ -35,9 +37,9 @@ Host 的期限时钟在系统休眠期间继续前进，同一实例的时钟句
 
 ## 附着、版本与目录
 
-一个数据配置仅允许一个持锁 Host。发现记录只是连接提示，客户端必须完成认证和握手；启动锁由 OS 排他机制管理，不因超时直接抢活锁。Host 健康但暂忙时返回 `HOST_BUSY`，客户端附着同一实例。关闭 GUI 不释放 Host 启动锁。
+每个 profile 同时只有一个 Host 持有系统排他锁。发现记录提供连接地址，客户端仍需认证和握手。Host 暂忙时返回 `HOST_BUSY`，客户端继续附着同一实例。等待超时不抢锁，关闭 GUI 不释放 Host 锁。
 
-本节区分传输方法（`method`）与业务目录 ID（`actionId`）。桌面、CLI 和 MCP 通过本机 IPC 附着，配对浏览器通过 WebSocket 附着，CLI 和 MCP 可由本机 Host 接入 LAN 路由，外部本机程序可通过 [HTTP](#本机-http-控制)附着。方法与结果信封以 [Rust wire DTO](../../crates/core/src/wire.rs) 为准。业务与参数以当前身份的 `catalog.list` 为准。
+桌面、CLI 和 MCP 经本机 IPC 附着，配对浏览器使用 WebSocket。CLI 和 MCP 可经本机 Host 路由到 LAN，本机程序也可通过 [HTTP](#本机-http-控制)接入。传输方法 `method` 与结果信封见 [Rust wire DTO](../../crates/core/src/wire.rs)。业务 ID `actionId` 和参数以当前身份的 `catalog.list` 为准。
 
 本机 `ClientHello` 在身份挑战前拒绝无共同版本的连接。`host.attach` 在签发 `requestContext` 前执行同一检查。`PROTOCOL_UNSUPPORTED.details` 提供 Host 的 `supportedProtocolVersions` 列表与建议的 `upgradeTarget` 协议版本。客户端可据此选择支持目标协议的程序，再附着到原 Host。
 
@@ -135,14 +137,14 @@ Host 在 attach 签发带认证码的 requestContext，内部绑定 hostId、act
 
 共享设置与工作区保存的最终验权、实例代次检查及同步CAS，与同一Host的auth.authorize/auth.revoke按共享提交锁排序。撤权先完成则保存拒绝且revision不变；保存先进入同步提交则完成后撤权才返回，已提交的成功回执保留。候选准备和投影发布不持该授权提交锁。
 
-WSS 系统客户端身份通过 `device.open` 的 `transportParams.clientCertificateSha256` 选择，值为叶证书 DER 的 SHA-256，使用 64 位小写十六进制。Windows 使用当前用户的个人证书库，macOS 使用当前用户文件型钥匙串搜索列表，Linux 使用已配置的 PKCS#11 令牌。握手签名由相应系统或令牌提供方完成。 [平台实现](../../crates/host/src/device/websocket_tls/system_wss.rs) · [专项验收](../acceptance.md#签名插件传输)
+WSS 系统客户端身份通过 `device.open` 的 `transportParams.clientCertificateSha256` 选择，值为叶证书 DER 的 SHA-256，使用 64 位小写十六进制。Windows 使用当前用户的个人证书库，macOS 使用当前用户文件型钥匙串搜索列表，Linux 使用已配置的 PKCS#11 令牌。握手签名由相应系统或令牌提供方完成。 [平台实现](../../crates/host/src/device/websocket_tls/system_wss.rs) · [专项验收](../acceptance/network.md#签名插件传输)
 
 三个平台共用本机 Control 的 `auth.authorizeDeviceIdentity`。它为已获设备权限的业务主体绑定一次打开，提交客户端、actor、设备、打开请求编号和 Rust 序列化 `OpenParams` 的 SHA-256 摘要。回执确认对应的请求编号。授权在当前 Host 内存中有效 30 秒，精确匹配后消耗。接纳打开与签名时均复核权限和取消。已结算回执可以查询。Host 重启后，再次打开需要本机 Control 提交新请求及授权。
 
 Host 在接纳新的首方 WebSocket 打开之前检查公开参数的结构。误填的私钥字段、无法解析的客户端指纹或专用 CA 引用返回 `INVALID_ARGUMENT`，按该请求编号查询返回未找到。正式请求仍在执行时核对授权、证书来源和对端。
 
 `workspace.list` 是以执行 Host 为目标的只读目录查询。`params={after?: Id}`，结果为 `WorkspaceListResult={workspaces: WorkspaceSummary[],nextCursor?: Id}`，摘要包含 `scope/name/revision`；`action.query` 的判别包装为 `kind: workspaces`。每页最多扫描 64 个已保存工作区，只返回调用者具有 `metadata.read` 权限的条目，空页仍可能带继续游标。游标是不透明的存储顺序标记，不携带被过滤工作区的标识；客户端不得据其构造资源 Target。目录跨 Host 实例保留，不依赖文档投影是否已注册，列举不隐式打开文档或连接设备。
-`workspace.experiment.export` 和 `workspace.experiment.inspect` 用 `action.query` 通过 Control 调用，目标均为已获元数据读权的工作区。导出参数包含 `workspaceRevision`、解析器包 ID `parsers`、录制引用 `recordings`、绑定序号和显式版本 `firmware`、以及已结算操作 ID `operations`。导出将 `experiment_package` 的 value 保存为版本化 JSON。检查接收 `{json:string}`，返回 `experiment_inspection`。其中的解析器、录制状态数组与包中条目依序对应。录制检查对照 Host 登记的固定引用和摘要，实际记录读取与容器完整性沿用各自授权和验证入口。导出和检查均无需接纳操作，工作区保存继续沿用修订合同。 [实验包类型](../../crates/core/src/experiment.rs) · [专项验收](../acceptance.md#复现实验包sess-09)
+`workspace.experiment.export` 和 `workspace.experiment.inspect` 用 `action.query` 通过 Control 调用，目标均为已获元数据读权的工作区。导出参数包含 `workspaceRevision`、解析器包 ID `parsers`、录制引用 `recordings`、绑定序号和显式版本 `firmware`、以及已结算操作 ID `operations`。导出将 `experiment_package` 的 value 保存为版本化 JSON。检查接收 `{json:string}`，返回 `experiment_inspection`。其中的解析器、录制状态数组与包中条目依序对应。录制检查对照 Host 登记的固定引用和摘要，实际记录读取与容器完整性沿用各自授权和验证入口。导出和检查均无需接纳操作，工作区保存继续沿用修订合同。 [实验包类型](../../crates/core/src/experiment.rs) · [专项验收](../acceptance/clients.md#复现实验包sess-09)
 
 命令库以 `workspace` 为目标。`workspace.commands.read` 要求 `content.read`，返回命令库 `revision` 和 `groups`、`commands` 或 `entry` 三种视图。分组和命令目录每页最多 32 条，续页携带上一页的 revision 和游标。命令目录包含标识、名称和备注，正文、编码及单命令行尾覆盖通过条目详情读取。列表的命令顺序由 Host 保存。
 
@@ -238,7 +240,7 @@ HTTP 支持目录、状态快照、查询、调用、操作结果与取消。通
 
 `session.takeover` 使用本机用户控制权限和精确的串口会话代次。Host 撤销参数指定 actor 在目标上的 `device.modify`，复核仍在接纳过程中的请求，并等同一 actor、会话及代次已接纳的操作结算。已在设备执行的写入按其实际结果记录。如果控制状态无法确认，接管结算为 `unknown` 并保持写入隔离。恢复跟随只恢复观看，重新授权仍走独立的本机用户入口。
 
-本地 IPC 仅当前 OS 用户可访问。Host 同源提供浏览器页面和 API，默认绑定 loopback，并校验 Host header、Origin 与 WebSocket 握手身份。无 Origin 的非浏览器客户端使用独立认证入口。首次配对经本地可信用户入口确认，URL 和日志均禁止携带配对凭据。 [配对验收](../acceptance.md#配对浏览器)
+本地 IPC 仅当前 OS 用户可访问。Host 同源提供浏览器页面和 API，默认绑定 loopback，并校验 Host header、Origin 与 WebSocket 握手身份。无 Origin 的非浏览器客户端使用独立认证入口。首次配对经本地可信用户入口确认，URL 和日志均禁止携带配对凭据。 [配对验收](../acceptance/lan.md#配对浏览器)
 
 `browser.access` 由 Host 在本机用户控制连接上处理。桌面发送 `status`、`pair` 或 `revoke`。配对提交应用的资源目录及 `readOnly` 或 `operate` 权限，成功回执一次返回配对码。状态查询返回入口及当前权限。撤销确认表示浏览器监听和已附着的控制、Raw 连接都已退出，该身份的授权已退休。配对和撤销保留同一 Host 与串口会话。普通本机客户端、浏览器和 Raw 连接均拒绝该请求。
 

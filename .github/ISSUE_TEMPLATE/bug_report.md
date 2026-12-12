@@ -7,15 +7,15 @@ labels: ["bug"]
 
 漏洞或凭据泄露请通过私密渠道报告。 [安全报告方式](https://github.com/YanChao001/serial-workbench/blob/main/SECURITY.md)
 
-<!-- 日志采集见 docs/development.md#排障与清理。 -->
+[日志采集与排障](https://github.com/YanChao001/serial-workbench/blob/main/docs/development.md#排障与清理)
 
 ## 现象与期望
 
+<!-- 做了什么？预期看到什么，实际发生了什么？ -->
+
 ## 复现步骤
 
-1.
-2.
-3.
+<!-- 从初始状态写起，附最小输入和复现频率。 -->
 
 ## 环境
 
