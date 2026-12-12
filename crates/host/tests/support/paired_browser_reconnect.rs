@@ -9,10 +9,17 @@ use tokio::{
     time::timeout,
 };
 
+#[path = "paired_browser_access.rs"]
+mod access;
+#[path = "paired_browser_receive.rs"]
+mod receive;
+
 #[derive(Clone, Copy)]
 enum Scenario {
     Reconnect,
     Configuration,
+    Receive,
+    Access,
 }
 
 #[tokio::test]
@@ -25,6 +32,18 @@ async fn paired_browser_reconnects_to_controlled_peer() {
 #[ignore = "Requires dist-web and local headless Chromium"]
 async fn paired_browser_confirms_partial_configuration_from_ipc() {
     run(Scenario::Configuration).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires dist-web and local headless Chromium"]
+async fn paired_browser_receives_while_control_stays_responsive() {
+    run(Scenario::Receive).await;
+}
+
+#[tokio::test]
+#[ignore = "Requires dist-web and local headless Chromium"]
+async fn paired_browser_observes_read_only_takeover_and_revocation() {
+    run(Scenario::Access).await;
 }
 
 async fn run(scenario: Scenario) {
@@ -54,6 +73,8 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
     let key = match scenario {
         Scenario::Reconnect => "SWB_TEST_RECONNECT_BROWSER_OUTPUT",
         Scenario::Configuration => "SWB_TEST_CONFIGURATION_BROWSER_OUTPUT",
+        Scenario::Receive => "SWB_TEST_RECEIVE_BROWSER_OUTPUT",
+        Scenario::Access => "SWB_TEST_ACCESS_BROWSER_OUTPUT",
     };
     let output = PathBuf::from(std::env::var_os(key).expect(key));
     std::fs::create_dir_all(&output).unwrap();
@@ -75,7 +96,7 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         .unwrap();
     let old = open_bound_serial(f).await;
     let initial = match scenario {
-        Scenario::Reconnect => None,
+        Scenario::Reconnect | Scenario::Receive | Scenario::Access => None,
         Scenario::Configuration => Some(snapshot(f, &old).await),
     };
     let profile = f._dir.path();
@@ -112,6 +133,8 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
     let descriptor = json!({
         "url":entry.url, "pairingCode":entry.pairing_code,
         "sessionId":old.id, "epoch":old.session_epoch,
+        "receiveCheck":matches!(scenario, Scenario::Receive),
+        "accessClient":matches!(scenario, Scenario::Access).then_some(access::CLIENT),
         "configurationCheck":initial.as_ref().map(|session| &session.configuration)
     });
     browser
@@ -122,7 +145,16 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         .await
         .unwrap();
     let mut stages = BufReader::new(browser.stdout.take().unwrap()).lines();
-    let (expected, evidence) = if let Some(initial) = initial {
+    let (expected, evidence) = if matches!(scenario, Scenario::Receive) {
+        stage(&mut stages, "receive-ready").await;
+        (vec![], receive::exercise(f, &old, peer).await)
+    } else if matches!(scenario, Scenario::Access) {
+        let result = access::exercise(f, &old, peer, probe, &control, &mut stages).await;
+        (
+            vec![b"WEB".as_slice(), b"MCP".as_slice(), b"CLI".as_slice()],
+            result,
+        )
+    } else if let Some(initial) = initial {
         let confirmation = confirm_configuration(f, &old, initial, peer, probe, &mut stages).await;
         (vec![b"CHECK".as_slice()], confirmation)
     } else {
@@ -133,12 +165,18 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         browser.wait().await.unwrap().success(),
         "Paired browser failed"
     );
+    if matches!(scenario, Scenario::Receive) {
+        let browser: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(output.join("browser-receipt.json")).unwrap())
+                .unwrap();
+        assert_eq!(browser["rawSha256"], evidence["rawSha256"]);
+    }
     let opens = f.provider.opens.load(Ordering::SeqCst);
     assert_eq!(
         opens,
         match scenario {
             Scenario::Reconnect => 2,
-            Scenario::Configuration => 1,
+            Scenario::Configuration | Scenario::Receive | Scenario::Access => 1,
         }
     );
     let writes = probe.writes.lock().unwrap();

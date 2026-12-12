@@ -132,6 +132,10 @@ Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnp
 
 ### 多客户端写入仲裁（NET-11）
 
+**单 Host 的读写切换。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_ACCESS_BROWSER_OUTPUT` 设为独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_observes_read_only_takeover_and_revocation -- --ignored --exact --test-threads=1`。使用真实配对浏览器，CLI、MCP 和本机确认端由临时 IPC 客户端承担。独立产品进程与跨机传输在下方另验。
+
+2026-12-13 在 Windows 上切到只读后，浏览器保留草稿并继续接收，Host 拒绝写入。恢复写入后显式发送，经确认接管后，指定 MCP 角色仍可读，不能再写。撤回浏览器访问后，CLI 角色可继续写。内存对端只打开一次，按顺序收到 `WEB`、`MCP`、`CLI`，会话代次未变。[联测源码](../../crates/host/tests/support/paired_browser_access.rs)
+
 在上述双 Host S12 场景中，A 的两个独立客户端从同一个 Raw 游标开始读，各自确认已收到的批次。一个读者暂不授予流量额度，另一个持续读取。持有独占租约的客户端写入含 `00` 和 `FF` 的数据后，持续读者收到完整回显，竞争写入仍在排队。暂停的读者取得额度后，核对同一份字节、源事件和会话代次。释放独占租约后，核对竞争者的写入结果和两个读者的回显。回执还核对租约持有人、两笔写入的操作者和定向接管的本机操作者。
 
 `lan-write` 专项同时验证按操作者轮转且单笔写入完整、定向接管等待已下发写入且保留另一客户端的租约、BREAK 清理结果未知时的保护，以及租约、排队和写入的独立期限。物理复验使用两台机器互换角色和已获准的 USB 串口回环，沿用同样的原始字节、授权变更和操作回执检查。 [运行方式](../testing.md#rust-与生成)

@@ -14,13 +14,14 @@ use tokio::{
     time::{Instant as TokioInstant, MissedTickBehavior, interval_at, sleep, timeout},
 };
 
-const WIDTH: usize = 8;
+#[path = "fixed_frame.rs"]
+mod fixed_frame;
+use fixed_frame::{WIDTH, frame};
 const BYTES_PER_TICK: usize = 16 * 1024;
 const TICK: Duration = Duration::from_millis(16);
 const CAPACITY: usize = 1_000_000;
 const TAIL: usize = 32_768;
 const WAIT: Duration = Duration::from_secs(45);
-const SEED: &[u8; WIDTH] = b"SWBtrace";
 
 #[tokio::test]
 #[ignore = "Requires built web assets, Chromium and SWB_NODE_RUNTIME_TEST_ROOT"]
@@ -131,7 +132,7 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         }))
         .await;
     browser.receive("live-ready", WAIT).await;
-    peer.write_all(SEED).await.unwrap();
+    peer.write_all(&frame(0)).await.unwrap();
     browser.receive("sampling", WAIT).await;
 
     let absolute_pacing =
@@ -213,18 +214,6 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         "live chart: {} real Host frames across four channels recorded and verified",
         frames + TAIL
     );
-}
-
-fn frame(ordinal: usize) -> [u8; WIDTH] {
-    if ordinal == 0 {
-        return *SEED;
-    }
-    let sample = ordinal as u16;
-    let [a, b] = sample.to_be_bytes();
-    let [c, d] = (u16::MAX - sample).to_be_bytes();
-    let [e, f] = sample.wrapping_mul(7).to_be_bytes();
-    let [g, h] = sample.wrapping_mul(31).to_be_bytes();
-    [a, b, c, d, e, f, g, h]
 }
 
 #[derive(serde::Serialize)]

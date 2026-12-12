@@ -96,7 +96,11 @@ Intel macOS [首轮](https://github.com/YanChao001/serial-workbench/actions/runs
 
 2026-12-13 在 Windows 上复测两轮，字节摘要一致。投递耗时 9.56 和 9.45 秒，最后一批到正文出现为 181 和 382 毫秒。两轮最长帧间隔均在最后 16 KiB。此项仅覆盖软件夹具。
 
-同日各做两轮调度对照。基线累计布局 4.18–4.71 秒，末批延迟 286–322 毫秒。合并到后台任务后布局降至 2.57–3.59 秒，末批延迟却达 1.89–3.85 秒。限制在两次动画回调内合并后布局为 2.62–3.09 秒，末批仍需 441–588 毫秒。两种方案均未采用。下一轮同时对照布局、脚本、末批延迟和实际控制响应，再用真实 Host 负载复验。
+同日各做两轮调度对照。基线累计布局 4.18–4.71 秒，末批延迟 286–322 毫秒。合并到后台任务后布局降至 2.57–3.59 秒，末批延迟却达 1.89–3.85 秒。限制在两次动画回调内合并后布局为 2.62–3.09 秒，末批仍需 441–588 毫秒。两种方案均未采用。
+
+**真实 Host 持续接收（PERF-02）。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_RECEIVE_BROWSER_OUTPUT` 设为本次独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_receives_while_control_stays_responsive -- --ignored --exact --test-threads=1`。内存对端按 20 ms 目标间隔送入同一份样本，独立 IPC 客户端查询 `session.metrics`。浏览器四倍降速，冻结显示期间继续输入，恢复后核对正文、末行和 HEX。读 `host-receipt.json` 中的控制响应与实际送入时刻，读 `browser-receipt.json` 中从最后一批消息到正文完整出现的时长。两端时钟分别计算，单次查询的 2 秒超时只用于识别卡死。T06 的队列、录制与长稳另验。
+
+Windows 首两轮均收齐 49,152 B、摘要一致、无发送。控制查询 P95 为 15.36 和 9.97 ms。末批到正文显示分别为 8,074 和 4,275 ms，首轮还并行运行了其他浏览器测试。该结果暴露慢视图追赶延迟，不能仅以字节完整判定呈现性能。
 
 浏览器夹具用 `pnpm test:ui e2e/browser/receive-layout-cost.spec.ts --workers=1 --repeat-each=3` 比较 1 KiB 多语言 UTF-8、16 KiB 多语言 UTF-8 和 16 KiB 四通道固定帧按文本显示。检查完整正文、跨批 UTF-8 解码、选区和末行跟随。`receive-layout-cost.json` 分别记录观察到完整正文的时点、动画回调间隔，以及 Chromium 样式和布局累计用时。正文的观测时点取 DOM 内容一致的首个动画回调。
 

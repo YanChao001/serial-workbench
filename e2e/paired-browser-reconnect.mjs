@@ -4,14 +4,71 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
 
+// 只跟踪当前会话订阅的确认和接收区间。与输入、动画帧共用页面时钟，原消息仍由应用消费。
+function watchReceive({ sessionId, epoch }) {
+  const send = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (data) {
+    if (typeof data === "string" && data.includes('"stream.subscribe"')) {
+      const { requestId, body } = JSON.parse(data);
+      const { actionId, target } = body.request.params;
+      if (
+        actionId === "stream.subscribe" &&
+        target.sessionId === sessionId &&
+        target.sessionEpoch === epoch
+      ) {
+        WebSocket.prototype.send = send;
+        this.addEventListener(
+          "message",
+          ({ data }) => {
+            if (typeof data !== "string") return;
+            const frame = JSON.parse(data);
+            if (frame.requestId === requestId && frame.body.reply) {
+              const result = frame.body.reply.result;
+              window.receiveSubscription =
+                result?.subscriptionId ?? result?.value?.subscriptionId;
+            }
+            const batch = frame.body.batch;
+            if (
+              frame.body.type !== "rawBatch" ||
+              !window.receiveSubscription ||
+              batch.subscriptionId !== window.receiveSubscription
+            )
+              return;
+            for (const item of batch.items) {
+              if (item.kind !== "source" || item.event.kind !== "rx") continue;
+              const { byteStart, byteEnd } = item.event.payload;
+              window.dispatchEvent(
+                new CustomEvent("swb-test-receive", {
+                  detail: {
+                    byteStart: Number(byteStart),
+                    byteEnd: Number(byteEnd),
+                  },
+                }),
+              );
+            }
+          },
+          true,
+        );
+      }
+    }
+    return send.call(this, data);
+  };
+}
+
 const [output] = process.argv.slice(2);
 assert.ok(output, "Missing paired serial evidence directory");
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const line = await input[Symbol.asyncIterator]().next();
 assert.ok(!line.done, "Missing local Host pairing");
-const { url, pairingCode, sessionId, epoch, configurationCheck } = JSON.parse(
-  line.value,
-);
+const {
+  url,
+  pairingCode,
+  sessionId,
+  epoch,
+  configurationCheck,
+  receiveCheck,
+  accessClient,
+} = JSON.parse(line.value);
 input.close();
 assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await chromium.launch({ headless: true });
@@ -28,7 +85,10 @@ try {
   const writes = [];
   const configurations = [];
   const subscriptions = [];
+  const liveSockets = new Set();
   page.on("websocket", (socket) => {
+    liveSockets.add(socket);
+    socket.on("close", () => liveSockets.delete(socket));
     socket.on("framesent", ({ payload }) => {
       if (typeof payload !== "string") return;
       const request = JSON.parse(payload).body?.request;
@@ -47,6 +107,10 @@ try {
         });
     });
   });
+  if (receiveCheck) {
+    await page.setViewportSize({ width: 1240, height: 760 });
+    await page.addInitScript(watchReceive, { sessionId, epoch });
+  }
   assert.ok((await page.goto(url))?.ok());
   const pairing = page.getByLabel(/^(Pairing code|配对码)$/);
   await pairing.fill(pairingCode);
@@ -158,9 +222,65 @@ try {
       currentReceived: true,
     };
   }
-  const result = configurationCheck
-    ? await confirmConfiguration(configurationCheck)
-    : await reconnect();
+  async function receive() {
+    const { checkSlowReceive } = await import("./browser/receive-view.ts");
+    await page.waitForFunction(() => !!window.receiveSubscription);
+    await page.evaluate(() => document.fonts.ready);
+    const report = await checkSlowReceive(page, browser, {
+      ready: () => process.stdout.write("receive-ready\n"),
+    });
+    assert.deepEqual(writes, []);
+    assert.deepEqual(subscriptions, [epoch]);
+    return report;
+  }
+  async function access() {
+    await draft.fill("WEB");
+    await expect(button).toBeEnabled();
+    process.stdout.write("draft-ready\n");
+    await expect(log).toContainText("monitor-only");
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAccessibleDescription("Read only");
+    await expect(draft).toHaveValue("WEB");
+    assert.deepEqual(writes, []);
+    process.stdout.write("monitor-visible\n");
+    await expect(button).toBeEnabled();
+    await expect(draft).toHaveValue("WEB");
+    assert.deepEqual(writes, []);
+    await transmit();
+    assert.deepEqual(writes, [[sessionId, epoch]]);
+    process.stdout.write("browser-written\n");
+    await expect(log).toContainText("control-ready");
+
+    await page.getByRole("button", { name: "Activity", exact: true }).click();
+    await page.getByRole("combobox", { name: "AI client to follow" }).click();
+    await page.getByRole("option", { name: accessClient, exact: true }).click();
+    await page
+      .getByRole("button", { name: "Request control of COM42" })
+      .click();
+    process.stdout.write("takeover-requested\n");
+    await expect(
+      page.getByText("AI write access to this port was revoked."),
+    ).toBeVisible();
+    assert.equal(liveSockets.size, 2);
+    process.stdout.write("takeover-visible\n");
+    await expect.poll(() => liveSockets.size).toBe(0);
+    process.stdout.write("browser-revoked\n");
+    assert.deepEqual(writes, [[sessionId, epoch]]);
+    assert.deepEqual(subscriptions, [epoch]);
+    return {
+      readOnlyRx: true,
+      draftRetained: true,
+      takeoverConfirmed: true,
+      browserSocketsClosed: true,
+    };
+  }
+  const result = accessClient
+    ? await access()
+    : receiveCheck
+      ? await receive()
+      : configurationCheck
+        ? await confirmConfiguration(configurationCheck)
+        : await reconnect();
   await writeFile(
     join(output, "browser-receipt.json"),
     JSON.stringify(
