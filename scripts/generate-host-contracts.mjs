@@ -17,6 +17,7 @@ import standaloneCode from "ajv/dist/standalone/index.js";
 import { build } from "esbuild";
 import { format } from "prettier";
 import { buildEnvironment } from "./build-lib.mjs";
+import { shareHostValidationErrors } from "./contract-error-factories.mjs";
 import {
   poolContractSchemas,
   withTaggedUnions,
@@ -159,9 +160,12 @@ async function writeValidators(artifacts, basename, { ajv, names, entry }) {
     throw new Error(
       "Generated validators must not import runtime dependencies",
     );
+  const source = bundled.outputFiles[0].text;
+  const output =
+    basename === "validators" ? shareHostValidationErrors(source) : source;
   artifacts.set(
     `${basename}.mjs`,
-    await format(GENERATED_HEADER + bundled.outputFiles[0].text, {
+    await format(GENERATED_HEADER + output, {
       parser: "babel",
     }),
   );
