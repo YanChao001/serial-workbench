@@ -2675,6 +2675,14 @@ Apple Silicon 在 macOS 15.8.3、Xcode 16.4 构建并签署 35,833,072 字节的
 
 Intel 在同版本 macOS 和 Xcode 构建 36,052,000 字节的 x86_64 工具，载荷与 Apple Silicon 逐字节一致。两项真实 Host 测试均通过，拒绝 Intel HEX 保留原会话，实际同步后取消能归还串口，并在原会话新代次复验发送。此次验收使用隔离 PTY，最低支持系统上的运行、完整写入与独立读回、原生工作台、实物及发行待验。 [Intel 原始证据](https://github.com/YanChao001/serial-workbench/actions/runs/48969587891/artifacts/16614929248)
 
+#### macOS esptool 默认 stub 写入与整片读回
+
+`macos-esptool-extension` 原生专项沿用同一次运行生成的签名包。完成拒绝和取消后，以固定 Espressif QEMU 源码和对应架构的官方 ROM 准备隔离对端，核对 UART 寄存器。Host 通过私有 Unix socket 转发的原生 PTY 写入，QEMU 正常退出后保存整片 Flash 和原始 UART。验收检查默认 stub 握手、`0x10000` 起的 4,099 个固件字节、至 `0x12000` 的擦除余量及全部范围外字节。还核对操作收据和串口交还后原会话的新代次。 [固定 QEMU 发布](https://github.com/espressif/qemu/releases/tag/esp-develop-9.2.2-20261109) · [验收脚本](../scripts/ci-macos-esptool-extension.sh)
+
+候选 `2b6698cd71904d5faee02b28f3aaa1b0116fc03c` 的 Linux x64 原生回归通过 ROM 与默认 stub 写入和串口交还。两份独立 4 MiB 快照经逐字节校验，都只改动确认的两个扇区，整片 SHA-256 均为 `3a68071c879399d9c9bd091ca097046ffd6e471c175dfaa9ff1206750a931ce7`。默认 stub UART 出现一次握手，ROM 路径没有该握手。三目标 Rust 严格 Clippy、29 项工作流测试、Bash 语法和共享校验器的故障注入通过。 [Linux 原始归档](https://github.com/YanChao001/serial-workbench/actions/runs/48972446446/artifacts/16615862876)
+
+Apple Silicon 首轮通过签名扩展的拒绝和取消交还，并完成 QEMU 链接。架构检查把文件路径解析为架构参数，运行停在 UART 检查与完整烧录前。修正候选 `1bac706c70e3abd8cef2685195d2009a504581af` 直接读取产物架构并核对当前目标。Linux 回归用到的测试和夹具源码一致。 [首轮原始归档](https://github.com/YanChao001/serial-workbench/actions/runs/48972463333/artifacts/16616218385) · [Apple Silicon 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48973511946) · [Intel 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48973525884)
+
 ### Windows 签名串口配方（AUTO-18／XFER-07）
 
 Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)
