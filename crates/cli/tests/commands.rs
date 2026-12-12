@@ -3,12 +3,17 @@ use serial_workbench_client::{ConnectOptions, HostClient, read_user_control_cred
 use serial_workbench_core::*;
 use serial_workbench_host::{
     Host,
+    clock::SystemClock,
+    device::{TransportOpener, virtual_backend::VirtualTransport},
     ipc::{ConnectionContext, HandlerFuture, HostServer, RequestHandler},
 };
 use std::{
     path::PathBuf,
     process::{Output, Stdio},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use tokio::{
@@ -26,12 +31,27 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Self {
+        Self::start(None).await
+    }
+    async fn start(opener: Option<TransportOpener>) -> Self {
         // macOS exposes /tmp through a symlink; keep production path checks intact.
         let temp = std::env::temp_dir().canonicalize().unwrap();
         let directory = tempfile::tempdir_in(temp).unwrap();
         let mut server = HostServer::bind(directory.path()).await.unwrap();
         let host_id = server.store().identity().unwrap().host_id;
-        let host = Host::new(server.store(), server.auth()).await.unwrap();
+        let host = match opener {
+            Some(opener) => {
+                Host::with_runtime(
+                    server.store(),
+                    server.auth(),
+                    Arc::new(SystemClock::new().unwrap()),
+                    opener,
+                )
+                .await
+            }
+            None => Host::new(server.store(), server.auth()).await,
+        }
+        .unwrap();
         let (stop, done) = oneshot::channel();
         let running = tokio::spawn(async move {
             server
@@ -957,6 +977,176 @@ async fn headless_denial_stops_the_batch_and_preserves_the_saved_context() {
     assert_eq!(report["steps"][0]["state"], "rejected");
     assert!(context.is_file());
     assert!(!String::from_utf8_lossy(&output.stdout).contains("requestContext"));
+    f.finish().await;
+}
+
+// 沿用虚拟设备的读写和读回，只让校验位固定为 none。
+struct FixedParity {
+    inner: VirtualTransport,
+    write_started: Arc<AtomicBool>,
+}
+
+impl Transport for FixedParity {
+    fn capabilities(&self) -> TransportCapabilities {
+        self.inner.capabilities()
+    }
+
+    fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock> {
+        self.inner.read(limit, wait)
+    }
+
+    fn begin_write(
+        &mut self,
+        bytes: WritePayload,
+        wait: Duration,
+        cancelled: Arc<AtomicBool>,
+        closing: Arc<AtomicBool>,
+    ) -> BackendResult<Box<dyn PendingWrite>> {
+        self.write_started.store(true, Ordering::SeqCst);
+        self.inner.begin_write(bytes, wait, cancelled, closing)
+    }
+
+    fn configure(&mut self, requested: &SerialConfiguration) -> BackendResult<ConfigApplication> {
+        let mut application = self.inner.configure(&SerialConfiguration {
+            parity: Parity::None,
+            ..requested.clone()
+        })?;
+        if requested.parity != Parity::None {
+            application
+                .fields
+                .iter_mut()
+                .find(|field| field.field == "parity")
+                .expect("virtual parity readback")
+                .status = FieldStatus::Rejected;
+        }
+        Ok(application)
+    }
+
+    fn control(&mut self, command: ControlCommand) -> BackendResult<ControlResult> {
+        self.inner.control(command)
+    }
+
+    fn begin_drain(&mut self, request: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
+        self.inner.begin_drain(request)
+    }
+
+    fn close(&mut self) -> BackendResult<()> {
+        self.inner.close()
+    }
+}
+
+#[tokio::test]
+async fn headless_partial_configuration_stops_before_tx_and_preserves_the_receipt() {
+    let write_started = Arc::new(AtomicBool::new(false));
+    let probe = write_started.clone();
+    let f = Fixture::start(Some(Arc::new(move |device, configuration| {
+        assert_eq!(device.as_str(), "virtual:echo");
+        Ok(Box::new(FixedParity {
+            inner: VirtualTransport::new(configuration.clone()),
+            write_started: probe.clone(),
+        }))
+    })))
+    .await;
+    f.grant_device_access().await;
+    let opened = f
+        .call(
+            "device.open",
+            json!({"hostId":f.host_id,"kind":"device","id":"virtual:echo"}),
+            json!({"configuration":SerialConfiguration::default()}),
+            &uuid::Uuid::new_v4().to_string(),
+        )
+        .await;
+    let opened = f.settled(opened).await;
+    let session = &operation(&opened)["result"]["value"];
+    let target = json!({"hostId":f.host_id,"kind":"session","id":session["sessionId"],
+        "sessionId":session["sessionId"],"sessionEpoch":session["sessionEpoch"]});
+    let configure_id = uuid::Uuid::new_v4().to_string();
+    let tx_id = uuid::Uuid::new_v4().to_string();
+    let requested = SerialConfiguration {
+        baud_rate: PositiveU64::try_from(U64::from(115200)).unwrap(),
+        parity: Parity::Even,
+        ..Default::default()
+    };
+    let mut configure = headless_invoke(
+        "session.configure",
+        target.clone(),
+        json!({"requested":requested}),
+        &configure_id,
+    );
+    configure["expectedRevision"] = session["revision"].clone();
+    let tx = headless_invoke(
+        "session.tx",
+        target,
+        json!({"bytesBase64":"YWJj","writeWaitMs":"1000"}),
+        &tx_id,
+    );
+    let path = f.file(
+        "configure.json",
+        json!({"schemaVersion":1, "steps":[configure, tx]}),
+    );
+    let context = f.directory.path().join("configure-context.json");
+    let context = context.to_str().unwrap();
+    let output = f
+        .cli(&[
+            "run",
+            "--mode",
+            "attach",
+            "--timeout-ms",
+            "10000",
+            "--batch-json",
+            path.to_str().unwrap(),
+            "--context-out",
+            context,
+        ])
+        .await;
+    let report = headless_report(&output, 1);
+    assert_eq!(report["error"]["code"], "BATCH_OPERATION_FAILED");
+    assert_eq!(report["steps"].as_array().unwrap().len(), 1);
+    let step = &report["steps"][0];
+    assert_eq!(step["state"], "terminal");
+    assert_eq!(step["requestId"], configure_id);
+    assert_eq!(step["operation"]["state"], "succeeded");
+    let receipt = &step["operation"]["result"]["value"];
+    assert_eq!(receipt["txGate"], "configuration_pending");
+    assert_eq!(receipt["readback"]["baudRate"], "115200");
+    assert_eq!(receipt["requested"]["parity"], "even");
+    assert_eq!(receipt["readback"]["parity"], "none");
+    assert!(
+        receipt["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|field| field["field"] == "parity" && field["status"] == "rejected")
+    );
+
+    let recovered = f
+        .json(&[
+            "operation",
+            "get",
+            "--request-id",
+            &configure_id,
+            "--request-context-json",
+            context,
+        ])
+        .await;
+    assert_eq!(operation(&recovered)["operationId"], step["operationId"]);
+    assert_eq!(operation(&recovered)["result"], step["operation"]["result"]);
+    let missing = f
+        .cli(&[
+            "operation",
+            "get",
+            "--request-id",
+            &tx_id,
+            "--request-context-json",
+            context,
+        ])
+        .await;
+    assert_eq!(missing.status.code(), Some(2));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&missing.stdout).unwrap()["error"]["code"],
+        "NOT_FOUND"
+    );
+    assert!(!write_started.load(Ordering::SeqCst));
     f.finish().await;
 }
 
