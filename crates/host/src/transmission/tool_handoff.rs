@@ -85,8 +85,6 @@ struct PreparedTool {
 enum ToolPlan {
     #[cfg(not(target_os = "macos"))]
     Legacy,
-    #[cfg(windows)]
-    Esptool(Box<super::esptool::PreparedFlash>),
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     Recipe(Box<super::serial_tool_recipe::PreparedSerialTool>),
 }
@@ -128,7 +126,15 @@ impl ToolPlan {
     fn prepare(
         authority: &ToolAuthority,
         tool: &VerifiedExternalTool,
+        #[cfg_attr(
+            not(any(windows, target_os = "linux", target_os = "macos")),
+            allow(unused_variables)
+        )]
         deadline: Instant,
+        #[cfg_attr(
+            not(any(windows, target_os = "linux", target_os = "macos")),
+            allow(unused_variables)
+        )]
         cancel: &AtomicBool,
     ) -> HostResult<Self> {
         #[cfg(any(windows, target_os = "linux"))]
@@ -136,7 +142,8 @@ impl ToolPlan {
             return Err(invalid());
         }
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-        if authority.params.recipe.is_some() {
+        if authority.params.recipe.is_some() || cfg!(windows) && authority.params.esptool.is_some()
+        {
             VerifiedExternalTool::require_serial_process_owner()?;
             let tool = super::serial_tool_recipe::PreparedSerialTool::prepare(
                 tool,
@@ -157,51 +164,26 @@ impl ToolPlan {
             ))
         }
         #[cfg(not(target_os = "macos"))]
-        Self::prepare_legacy(authority, tool, deadline, cancel)
+        Self::prepare_legacy(authority, tool)
     }
 
     #[cfg(not(target_os = "macos"))]
-    fn prepare_legacy(
-        authority: &ToolAuthority,
-        tool: &VerifiedExternalTool,
-        deadline: Instant,
-        cancel: &AtomicBool,
-    ) -> HostResult<Self> {
+    fn prepare_legacy(authority: &ToolAuthority, _tool: &VerifiedExternalTool) -> HostResult<Self> {
         #[cfg(target_os = "linux")]
         if authority.params.esptool.is_none() {
             return Err(invalid());
         }
-        let Some(params) = &authority.params.esptool else {
+        if authority.params.esptool.is_none() {
             #[cfg(windows)]
-            if !tool.recipes().is_empty() {
+            if !_tool.recipes().is_empty() {
                 return Err(invalid());
             }
             return Ok(Self::Legacy);
-        };
-        #[cfg(windows)]
-        {
-            if authority.params.tool_id.as_str() != super::esptool::TOOL_ID {
-                return Err(invalid());
-            }
-            let flash = super::esptool::PreparedFlash::prepare(
-                tool,
-                params,
-                &authority.files,
-                &authority.actor,
-                authority.store.profile(),
-                deadline,
-                cancel,
-            )?;
-            Ok(Self::Esptool(Box::new(flash)))
         }
-        #[cfg(not(windows))]
-        {
-            let _ = (tool, params, deadline, cancel);
-            Err(HostError::new(
-                "UNSUPPORTED_CAPABILITY",
-                "esptool support requires Windows x64",
-            ))
-        }
+        Err(HostError::new(
+            "UNSUPPORTED_CAPABILITY",
+            "esptool support requires Windows x64",
+        ))
     }
 
     fn check_device(&self, _device: &DeviceFingerprint) -> HostResult<()> {
@@ -219,16 +201,12 @@ impl ToolPlan {
         match self {
             #[cfg(not(target_os = "macos"))]
             Self::Legacy => ToolReceipt::default(),
-            #[cfg(windows)]
-            Self::Esptool(flash) => ToolReceipt {
-                esptool: Some(flash.receipt()),
-                recipe: None,
-            },
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-            Self::Recipe(tool) => ToolReceipt {
-                esptool: None,
-                recipe: Some(tool.receipt()),
-            },
+            Self::Recipe(tool) => {
+                let esptool = tool.legacy_esptool_receipt();
+                let recipe = esptool.is_none().then(|| tool.receipt());
+                ToolReceipt { esptool, recipe }
+            }
         }
     }
 
@@ -247,11 +225,6 @@ impl ToolPlan {
         match self {
             #[cfg(not(target_os = "macos"))]
             Self::Legacy => tool.run(locator, deadline, cancel),
-            #[cfg(windows)]
-            Self::Esptool(flash) => {
-                tool.check_locator(locator)?;
-                flash.run(locator, deadline, cancel, progress)
-            }
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             Self::Recipe(recipe) => {
                 tool.check_locator(locator)?;

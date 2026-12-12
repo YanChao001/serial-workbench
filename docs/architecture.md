@@ -464,7 +464,9 @@ FAT 路径段末尾的空格与点存在多种解析结果，删除拒绝这类�
 
 首个配方沿用 `session.toolHandoff` 的可信市场包、当前本机操作者、会话代次和 AUTO-18 独占交还。包声明 `esptool` 工具，Windows x64 Host 核对 Espressif 5.7.0 官方独立程序的确切摘要。验收包可在本地由已校验的官方归档组装并签名。正式市场发布另行落实 `GPL-2.0-or-later` 的分发义务，主程序和仓库不含该程序。放开 PATH 搜索、本地任意可执行路径或裸命令参数会绕开现有执行信任，首版采用固定配方与已验安装。 [官方归档](https://github.com/espressif/esptool/releases/expanded_assets/v5.7.0) · [许可证元数据](https://github.com/espressif/esptool/blob/v5.7.0/pyproject.toml#L3-L40)
 
-早期 Windows 本机调用可提交专用 `esptool` 字段，配套 0.1.0 签名包没有通用配方。现行桌面使用已安装且获准执行的签名配方。设备匹配、工具版本、输入格式及输出解释由扩展声明。Host 负责验证声明、固定输入、确认实际影响范围、预留设备、监督进程与交还。旧调用与历史回执仍受原授权约束。后续先合并两条执行路径，再评估旧调用的退役条件。适配需复验原签名包、历史回执及当前配方，尤其是无法确认进程终态时的设备预留。 [早期入口](https://github.com/YanChao001/serial-workbench/pull/144) · [通用配方](https://github.com/YanChao001/serial-workbench/pull/170)
+早期 Windows 本机调用可提交专用 `esptool` 字段，配套 0.1.0 签名包没有通用配方。现行桌面使用已安装且获准执行的签名配方。设备匹配、工具版本、输入格式及输出解释由扩展声明。Host 负责验证声明、固定输入、确认实际影响范围、预留设备、监督进程与交还。旧调用与历史回执仍受原授权约束。 [早期入口](https://github.com/YanChao001/serial-workbench/pull/144) · [通用配方](https://github.com/YanChao001/serial-workbench/pull/170)
+
+旧请求在 Host 边界采用固定兼容配方，映像仍须匹配官方 Windows x64 5.7.0。直接采用所安装的包配方会改变旧请求的参数和回执，并使没有配方的原签名包无法工作。两种入口复用固定固件、范围检查、文件暂存、版本探测和受监督运行。旧调用保留原参数、暂存名、进度解析与回执字段，设备预约、授权与交还仍由原交接操作负责。用原签名 0.1.0 包复验安装和官方探针，再用隔离进程核对进度、校验与取消，沿用通用交接测试检查实际预约与重开。
 
 调用方提交已授权的固件文件引用和字节偏移，确认实际涉及的完整 4 KiB 扇区。Host 在关闭会话前把已证明的固件与官方程序放入 profile 私有临时目录，执行离线版本探测并复核授权。写入使用当前独占串口的枚举地址和固定的单文件参数，子进程使用受控配置。烧录程序的 PyInstaller 引导进程与实际程序同属 Host 的 Job，退出前保持端口预留。其他工具沿用原单进程约束。 [写入与扇区范围](https://github.com/espressif/esptool/blob/v5.7.0/docs/en/esptool/basic-commands.rst#L9-L55) · [工具配置](https://github.com/espressif/esptool/blob/v5.7.0/esptool/config.py#L25-L43)
 

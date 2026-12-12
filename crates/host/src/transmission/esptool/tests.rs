@@ -1,8 +1,11 @@
-use super::*;
-use std::{path::PathBuf, process::Command, time::Duration};
+use super::super::*;
+use super::{FLASH_LIMIT, SECTOR, WINDOWS_IMAGE_BYTES, WINDOWS_IMAGE_SHA256, fixed_recipe};
+use serial_workbench_core::{NodePackageId, SerialToolRecipeParams};
+use std::{process::Command, time::Duration};
 
-fn params() -> EsptoolFlashParams {
+fn params() -> SerialToolRecipeParams {
     serde_json::from_value(serde_json::json!({
+        "recipeId": "swb.compat.esptool.single-image",
         "sourceRef": {"hostId":"test", "kind":"file", "id":"sample", "revision":"1"},
         "offset": 65536,
         "confirmedEraseStart": 65536,
@@ -14,17 +17,24 @@ fn params() -> EsptoolFlashParams {
 #[test]
 fn rejects_unconfirmed_or_unaligned_erase_ranges() {
     let mut params = params();
-    assert_eq!(checked_range(&params, 4097).unwrap(), (4097, 65536, 73728));
+    let recipe = fixed_recipe();
+    assert_eq!(
+        checked_range(&params, &recipe, 4097).unwrap(),
+        (4097, 73728)
+    );
     for length in [0, 4096, 8193, u64::MAX] {
-        assert!(checked_range(&params, length).is_err());
+        assert_eq!(
+            checked_range(&params, &recipe, length).unwrap_err().code,
+            "INVALID_ARGUMENT"
+        );
     }
     params.offset += 1;
-    assert!(checked_range(&params, 4097).is_err());
+    assert!(checked_range(&params, &recipe, 4097).is_err());
     params.offset = FLASH_LIMIT - SECTOR;
     params.confirmed_erase_start = params.offset;
     params.confirmed_erase_end = FLASH_LIMIT;
-    assert!(checked_range(&params, u64::from(SECTOR)).is_ok());
-    assert!(checked_range(&params, u64::from(SECTOR) + 1).is_err());
+    assert!(checked_range(&params, &recipe, u64::from(SECTOR)).is_ok());
+    assert!(checked_range(&params, &recipe, u64::from(SECTOR) + 1).is_err());
 }
 
 #[test]
@@ -37,9 +47,19 @@ fn bounded_output_does_not_recover_a_marker_from_an_overlong_line() {
     });
     parser.push(b"008 [50%]\r\n", |line| seen.push(line.to_vec()));
     assert_eq!(seen, [b"Writing at 0x00010008 [50%]"]);
-    assert_eq!(writing_progress(&seen[0], 65536, 16), Some(50));
-    assert_eq!(writing_progress(b"Writing at 0x0000ffff", 65536, 16), None);
-    assert_eq!(writing_progress(b"Writing at 0x00010014", 65536, 16), None);
+    assert_eq!(super::read_progress(&seen[0], 65536, 16), Some(50));
+    assert_eq!(
+        super::read_progress(b"Writing at 0x0000ffff", 65536, 16),
+        None
+    );
+    assert_eq!(
+        super::read_progress(b"Writing at 0x00010013", 65536, 16),
+        Some(99)
+    );
+    assert_eq!(
+        super::read_progress(b"Writing at 0x00010014", 65536, 16),
+        None
+    );
 }
 
 #[test]
@@ -61,32 +81,51 @@ fn simulated_process_preserves_progress_exit_and_verification_evidence() {
         String::from_utf8_lossy(&compile.stderr)
     );
 
-    let params = params();
     let firmware = directory.path().join("firmware.bin");
     let config = directory.path().join("esptool.cfg");
     fs::write(&config, b"[esptool]\n").unwrap();
-    let mut flash = PreparedFlash {
-        receipt: EsptoolFlashResult {
-            source_ref: params.source_ref,
-            firmware_sha256: hex_digest(Sha256::digest([0; 16])).unwrap(),
-            offset: params.offset,
-            byte_length: 16,
-            erase_start: params.confirmed_erase_start,
-            erase_end: params.confirmed_erase_end,
-            process_started: false,
-            write_verified: false,
-            reopen_error_code: None,
-        },
-        environment: environment(directory.path(), &config).unwrap(),
-        _files: [
-            lock(&executable).unwrap(),
-            lock(&config).unwrap(),
-            lock(&source).unwrap(),
-        ],
+    let environment =
+        tool_environment(directory.path(), Some(("ESPTOOL_CFGFILE", &config))).unwrap();
+    let locks = vec![lock(&executable).unwrap(), lock(&config).unwrap()];
+    let mut flash = prepared_flash(
         directory,
+        ToolFiles {
+            executable,
+            firmware: firmware.clone(),
+            config,
+            environment,
+            _locked: locks,
+        },
+    );
+    let cancel = AtomicBool::new(false);
+    let probe = |mode| {
+        probe_version(
+            &flash.files,
+            &flash.recipe,
+            mode,
+            flash.directory.path(),
+            deadline(),
+            &cancel,
+        )
     };
-    for (mode, exit, verified) in [(1, 0, true), (2, 0, false), (3, 2, false), (4, 0, false)] {
-        fs::write(&firmware, [mode; 16]).unwrap();
+    probe(RecipeMode::LegacyEsptool).unwrap();
+    fs::write(flash.directory.path().join("version-at-eof"), b"").unwrap();
+    assert_eq!(
+        probe(RecipeMode::LegacyEsptool).unwrap_err().code,
+        "TOOL_VERSION_MISMATCH"
+    );
+    probe(RecipeMode::Signed).unwrap();
+
+    for (scenario, exit, verified, first_progress) in [
+        (1, 0, true, 50),
+        (2, 0, false, 50),
+        (3, 2, false, 50),
+        (4, 0, false, 50),
+        (5, 0, false, 50),
+        (6, 0, true, 50),
+        (7, 0, true, 75),
+    ] {
+        fs::write(&firmware, [scenario; 16]).unwrap();
         let _firmware_guard = lock(&firmware).unwrap();
         flash.receipt.process_started = false;
         flash.receipt.write_verified = false;
@@ -94,14 +133,20 @@ fn simulated_process_preserves_progress_exit_and_verification_evidence() {
         let mut progress = Vec::new();
         let result = flash.run(r"\\.\COM317", deadline(), &cancelled, |percent| {
             progress.push(percent);
-            if mode == 4 && percent == 50 {
+            if scenario == 4 && percent == 50 {
                 cancelled.store(true, Ordering::Release);
             }
         });
-        assert!(flash.receipt().process_started);
-        assert_eq!(flash.receipt().write_verified, verified);
-        assert_eq!(&progress[..2], &[0, 50]);
-        match mode {
+        let receipt = flash.legacy_esptool_receipt().unwrap();
+        assert!(receipt.process_started);
+        assert_eq!(receipt.write_verified, verified);
+        assert_eq!(receipt.source_ref, params().source_ref);
+        assert_eq!(receipt.firmware_sha256, flash.receipt.firmware_sha256);
+        assert_eq!(receipt.offset, 65536);
+        assert_eq!(receipt.byte_length, 16);
+        assert_eq!((receipt.erase_start, receipt.erase_end), (65536, 73728));
+        assert_eq!(&progress[..2], &[0, first_progress]);
+        match scenario {
             4 => {
                 assert_eq!(result.unwrap_err().code, "CANCELLED");
                 assert_eq!(progress, [0, 50]);
@@ -124,7 +169,23 @@ fn simulated_process_preserves_progress_exit_and_verification_evidence() {
             .code,
         "CANCELLED"
     );
-    assert!(!flash.receipt().process_started);
+    assert!(!flash.legacy_esptool_receipt().unwrap().process_started);
+
+    flash.mode = RecipeMode::Signed;
+    assert!(flash.legacy_esptool_receipt().is_none());
+    fs::write(&firmware, [5; 16]).unwrap();
+    let _firmware_guard = lock(&firmware).unwrap();
+    let mut progress = Vec::new();
+    let cancel = AtomicBool::new(false);
+    assert_eq!(
+        flash
+            .run("COM317", deadline(), &cancel, |percent| progress
+                .push(percent))
+            .unwrap(),
+        0
+    );
+    assert!(flash.receipt().write_verified);
+    assert_eq!(progress, [0, 50, 100]);
 }
 
 #[test]
@@ -135,40 +196,86 @@ fn official_version_and_write_help_run_in_the_owned_job_without_serial() {
     let executable = directory.path().join("esptool.exe");
     let config = directory.path().join("esptool.cfg");
     let firmware = directory.path().join("firmware.bin");
-    stage_executable(&original, &executable).unwrap();
+    let digest = Digest::try_from(WINDOWS_IMAGE_SHA256).unwrap();
+    let pinned = stage_verified_file(&original, WINDOWS_IMAGE_BYTES, &digest, &executable, || {
+        Ok(())
+    })
+    .unwrap();
     fs::write(&config, b"[esptool]\n").unwrap();
     fs::write(&firmware, [1, 2, 3]).unwrap();
-    let _files = [
-        lock(&executable).unwrap(),
-        lock(&firmware).unwrap(),
-        lock(&config).unwrap(),
-    ];
-    let environment = environment(directory.path(), &config).unwrap();
+    let locks = vec![pinned, lock(&firmware).unwrap(), lock(&config).unwrap()];
+    let environment =
+        tool_environment(directory.path(), Some(("ESPTOOL_CFGFILE", &config))).unwrap();
+    let flash = prepared_flash(
+        directory,
+        ToolFiles {
+            executable,
+            firmware,
+            config,
+            environment,
+            _locked: locks,
+        },
+    );
     let cancel = AtomicBool::new(false);
-    probe_version(&executable, &environment, deadline(), &cancel).unwrap();
-
-    // Click 在执行子命令或打开串口之前处理帮助选项。
-    let mut args = write_arguments("COM4294967295", "0x10000", &firmware).to_vec();
-    args.push(OsStr::new("--help"));
-    let mut help = Vec::new();
-    let exit = run_observed_tool(
-        &executable,
-        &args,
-        Some(ObservedOutput {
-            environment: &environment,
-            observe: &mut |event| {
-                if let ToolOutput::Bytes(bytes) = event {
-                    help.extend_from_slice(bytes);
-                }
-            },
-        }),
+    probe_version(
+        &flash.files,
+        &flash.recipe,
+        flash.mode,
+        flash.directory.path(),
         deadline(),
         &cancel,
     )
     .unwrap();
+
+    // Click 在执行子命令或打开串口之前处理帮助选项。
+    let mut args = flash.write_arguments("COM4294967295");
+    args.push("--help".into());
+    let args = args.iter().map(OsString::as_os_str).collect::<Vec<_>>();
+    let mut help = Vec::new();
+    let exit = flash
+        .files
+        .run(
+            flash.directory.path(),
+            &args,
+            &mut |event| {
+                if let ToolOutput::Bytes(bytes) = event {
+                    help.extend_from_slice(bytes);
+                }
+            },
+            deadline(),
+            &cancel,
+        )
+        .unwrap();
     assert_eq!(exit, 0, "{}", String::from_utf8_lossy(&help));
     let help = String::from_utf8_lossy(&help);
     assert!(help.contains("write-flash [OPTIONS]"), "{help}");
+}
+
+fn prepared_flash(directory: tempfile::TempDir, files: ToolFiles) -> PreparedSerialTool {
+    let params = params();
+    let recipe = fixed_recipe();
+    PreparedSerialTool {
+        receipt: SerialToolRecipeResult {
+            package_id: NodePackageId::try_from("example.esptool-compatibility").unwrap(),
+            archive_sha256: hex_digest(Sha256::digest(b"test archive")).unwrap(),
+            recipe_id: recipe.id.clone(),
+            tool_id: recipe.tool_id.clone(),
+            tool_version: recipe.probe_output_line.clone(),
+            source_ref: params.source_ref,
+            firmware_sha256: hex_digest(Sha256::digest([0; 16])).unwrap(),
+            offset: params.offset,
+            byte_length: 16,
+            erase_start: params.confirmed_erase_start,
+            erase_end: params.confirmed_erase_end,
+            process_started: false,
+            write_verified: false,
+            reopen_error_code: None,
+        },
+        recipe,
+        mode: RecipeMode::LegacyEsptool,
+        files,
+        directory,
+    }
 }
 
 fn test_directory() -> tempfile::TempDir {

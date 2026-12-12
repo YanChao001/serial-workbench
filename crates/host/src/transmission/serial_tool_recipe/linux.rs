@@ -1,4 +1,6 @@
-use super::{MAX_CONFIGURATION_BYTES, invalid, recipe_padding, staging, write_firmware};
+use super::{
+    MAX_CONFIGURATION_BYTES, RecipeMode, invalid, recipe_padding, staging, write_firmware,
+};
 use crate::{
     files::FixedFile,
     linux_exec_image::{self, tool_snapshot_error as snapshot_error},
@@ -35,6 +37,7 @@ impl ToolFiles {
     pub(super) fn stage(
         tool: &VerifiedExternalTool,
         recipe: &NodeSerialToolRecipe,
+        _mode: RecipeMode,
         source: &mut FixedFile,
         length: u32,
         directory: &Path,

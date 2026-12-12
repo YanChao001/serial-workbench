@@ -52,7 +52,7 @@ Rust 来源为 [`node_package.rs`](../../crates/core/src/node_package.rs)。包 
 
 ### 外部工具与配方
 
-Windows 或具备工具监护能力的 Linux 本机控制调用可用 `session.toolHandoff` 启动已签名、安装、启用并获执行信任的同目标串口工具。可选的 `contributes.toolRecipes` 由包的完整性清单签名覆盖，无需等待 Node 后台登记。配方 ID 使用包 ID 前缀，`toolId` 对应已声明并授权的 `platformResources` 工具。配方要求声明 `firmware-flash` 执行用途。Linux 使用签名的 ELF 映像和封存输入路径。
+Windows 以及具备工具监护能力的 Linux 和 macOS 本机控制调用可用 `session.toolHandoff` 启动已签名、安装、启用并获执行信任的同目标串口工具。可选的 `contributes.toolRecipes` 由包的完整性清单签名覆盖，无需等待 Node 后台登记。配方 ID 使用包 ID 前缀，`toolId` 对应已声明并授权的 `platformResources` 工具。配方要求声明 `firmware-flash` 执行用途。Linux 使用签名的 ELF 映像和封存输入路径。macOS 使用当前架构的薄 Mach-O 和可验证的强化运行时签名。
 
 本机控制客户端可用 `session.toolRecipes` 查询当前会话的配方。缺少受监督的串口工具执行者时，查询仍返回当前安装修订及空列表，`session.toolHandoff` 在接纳操作前返回 `UNSUPPORTED_CAPABILITY`。
 
