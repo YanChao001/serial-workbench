@@ -915,6 +915,31 @@ test("numbers display records and restores an exact copied event through filteri
     .toBe(1);
 });
 
+function receiveMessageFixture() {
+  const rx = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (rx?.kind !== "source") throw new Error("Missing RX fixture");
+  return (seq: number, bytes = Buffer.alloc(0), offset = 0) => ({
+    kind: "source",
+    event: {
+      ...rx.event,
+      eventSeq: String(seq),
+      payload: {
+        byteStart: String(offset),
+        byteEnd: String(offset + bytes.length),
+        bytesBase64: bytes.toString("base64"),
+        message: {
+          messageId: `packet-${seq}`,
+          messageType: "binary",
+          messageLength: String(bytes.length),
+          fragmentOffset: "0",
+        },
+      },
+    },
+  });
+}
+
 test("empty messages survive freeze and clear at the same RX offset", async ({
   page,
 }) => {
@@ -926,28 +951,7 @@ test("empty messages survive freeze and clear at the same RX offset", async ({
       page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
     )
     .toBe(1);
-  const rx = workbenchStreamItems().find(
-    (item) => item.kind === "source" && item.event.kind === "rx",
-  );
-  if (rx?.kind !== "source") throw new Error("Missing RX fixture");
-  const message = (seq: number, bytes = "") => ({
-    kind: "source",
-    event: {
-      ...rx.event,
-      eventSeq: String(seq),
-      payload: {
-        byteStart: "0",
-        byteEnd: String(bytes.length),
-        bytesBase64: Buffer.from(bytes).toString("base64"),
-        message: {
-          messageId: `packet-${seq}`,
-          messageType: "binary",
-          messageLength: String(bytes.length),
-          fragmentOffset: "0",
-        },
-      },
-    },
-  });
+  const message = receiveMessageFixture();
   const deliver = (...items: ReturnType<typeof message>[]) =>
     page.evaluate((batch) => window.workbenchFixture.emitRaw(batch), items);
 
@@ -970,9 +974,52 @@ test("empty messages survive freeze and clear at the same RX offset", async ({
     .getByRole("button", { name: en["workbench.tools.clearView"], exact: true })
     .click();
   await expect(empty).toHaveCount(0);
-  await deliver(message(14), message(15, "next"));
+  await deliver(message(14), message(15, Buffer.from("next")));
   await expect(empty).toHaveCount(1);
   await expect(log.locator(".workbench-payload")).toHaveText("next");
+});
+
+test("copying adjacent messages keeps their HEX bytes but decodes each message separately", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const message = receiveMessageFixture();
+  await page.evaluate(
+    (batch) => window.workbenchFixture.emitRaw(batch),
+    [
+      message(11, Buffer.from("41e4", "hex")),
+      message(12, Buffer.from("b8ad42", "hex"), 2),
+    ],
+  );
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
+  const hex = terminal.getByRole("log").locator("[data-hex-source]");
+  await expect(hex).toHaveCount(2);
+  await hex.evaluateAll(([first, last]) => {
+    const start = first?.firstChild;
+    const end = last?.firstChild;
+    if (!start || !end) throw new Error("Missing message selection endpoints");
+    document.getSelection()?.setBaseAndExtent(start, 0, end, 8);
+  });
+  await terminal.getByRole("button", { name: "Byte selection" }).click();
+  const panel = page.getByRole("dialog", { name: "Byte selection" });
+  await expect(panel).toContainText("RX · 5 B");
+  const copy = panel.getByRole("button", { name: "Copy", exact: true });
+  const clipboard = () =>
+    page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1));
+  await choose(page, "Decoding", "UTF-8");
+  await copy.click();
+  await expect.poll(clipboard).toBe("A\uFFFD\uFFFD\uFFFDB");
+  await choose(page, "Selection format", "HEX");
+  await copy.click();
+  await expect.poll(clipboard).toBe("41 E4 B8 AD 42");
 });
 
 test("an incomplete RX character preserves records until a fresh search after resume", async ({
