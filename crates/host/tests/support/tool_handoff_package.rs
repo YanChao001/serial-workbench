@@ -30,10 +30,10 @@ pub(super) struct SignedHandoffFixture {
 }
 
 #[derive(Default)]
-struct ArchivePolicy {
-    recipe: bool,
-    reject_first_byte: Option<u8>,
-    named_linux_image: bool,
+pub(super) struct ArchivePolicy {
+    pub(super) recipe: bool,
+    pub(super) reject_first_byte: Option<u8>,
+    pub(super) named_linux_image: bool,
 }
 
 impl SignedHandoffFixture {
@@ -92,28 +92,7 @@ impl SignedHandoffFixture {
         )
     }
 
-    #[cfg(target_os = "linux")]
-    pub(super) fn install_named_linux_recipe(
-        store: &Store,
-        profile: &Path,
-        resource: &str,
-        executable: Vec<u8>,
-    ) -> Self {
-        Self::install_archive_with_policy(
-            store,
-            profile,
-            profile.into(),
-            resource,
-            executable,
-            ArchivePolicy {
-                recipe: true,
-                named_linux_image: true,
-                ..ArchivePolicy::default()
-            },
-        )
-    }
-
-    fn install_archive_with_policy(
+    pub(super) fn install_archive_with_policy(
         store: &Store,
         profile: &Path,
         directory: PathBuf,

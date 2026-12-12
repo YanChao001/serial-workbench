@@ -439,7 +439,7 @@ async fn linux_named_signed_recipe_writes_and_returns_the_real_serial_pair() {
 #[cfg(target_os = "linux")]
 async fn check_signed_linux_probe(named_image: bool) {
     use std::{fs, process::Command};
-    use tool_handoff_package::SignedHandoffFixture;
+    use tool_handoff_package::{ArchivePolicy, SignedHandoffFixture};
 
     const BYTES: &[u8] = b"SWB linux signed tool fixture";
     let profile = Profile::isolated("linux-signed-tool-");
@@ -470,23 +470,18 @@ async fn check_signed_linux_probe(named_image: bool) {
     // Prepare the profile through the production initializer so the store and identity pin agree.
     let seed_host = HostServer::prepare(profile.path()).await.unwrap();
     let executable = fs::read(&tool_binary).unwrap();
-    let fixture = if named_image {
-        SignedHandoffFixture::install_named_linux_recipe(
-            &seed_host.store(),
-            profile.path(),
-            "bin/serial-probe",
-            executable,
-        )
-    } else {
-        SignedHandoffFixture::install_archive(
-            &seed_host.store(),
-            profile.path(),
-            profile.path().into(),
-            "bin/serial-probe",
-            executable,
-            true,
-        )
-    };
+    let fixture = SignedHandoffFixture::install_archive_with_policy(
+        &seed_host.store(),
+        profile.path(),
+        profile.path().into(),
+        "bin/serial-probe",
+        executable,
+        ArchivePolicy {
+            recipe: true,
+            named_linux_image: named_image,
+            ..ArchivePolicy::default()
+        },
+    );
     drop(seed_host);
     check_native_linux_recipe(&profile, fixture, BYTES, NativeSerialScenario::Raw).await;
     if named_image {
