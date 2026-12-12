@@ -7,6 +7,8 @@ struct ControlProbe {
     commands: std::sync::Mutex<Vec<ControlCommand>>,
     writes: std::sync::atomic::AtomicUsize,
     configure_error: std::sync::atomic::AtomicBool,
+    configuration_unsupported: std::sync::atomic::AtomicBool,
+    next_application: std::sync::Mutex<Option<ConfigApplication>>,
     write_gate: std::sync::Mutex<Option<std::sync::Arc<support::Gate>>>,
     assert_gate: std::sync::Mutex<Option<std::sync::Arc<support::Gate>>>,
     purge_ranges: std::sync::Mutex<Vec<DirectionalRange>>,
@@ -16,7 +18,7 @@ impl Transport for ControlTransport {
     fn capabilities(&self) -> TransportCapabilities {
         TransportCapabilities {
             semantics: TransportSemantics::Stream,
-            configuration: true,
+            configuration: !self.0.configuration_unsupported.load(Ordering::SeqCst),
             dtr: true,
             rts: true,
             finite_break: true,
@@ -54,6 +56,12 @@ impl Transport for ControlTransport {
         ))
     }
     fn configure(&mut self, config: &SerialConfiguration) -> BackendResult<ConfigApplication> {
+        if self.0.configuration_unsupported.load(Ordering::SeqCst) {
+            return Err(HostError::new("UNSUPPORTED_CAPABILITY", "No line configuration").into());
+        }
+        if let Some(application) = self.0.next_application.lock().unwrap().take() {
+            return Ok(application);
+        }
         if self.0.configure_error.load(Ordering::SeqCst) {
             // 后端可能已应用部分字段，错误本身不能证明未修改硬件。
             return Err(HostError::new(
@@ -125,23 +133,101 @@ async fn control_harness() -> (support::Harness, std::sync::Arc<ControlProbe>) {
     (h, probe)
 }
 
+async fn configure_even(h: &support::Harness, target: &Target, revision: U64) -> Operation {
+    let mut call = h.call(
+        target,
+        "session.configure",
+        serde_json::json!({"requested": SerialConfiguration {
+            parity: Parity::Even,
+            ..Default::default()
+        }}),
+    );
+    call.expected_revision = Some(revision);
+    let op = h.invoke(call).await;
+    h.wait(&op.operation_id).await
+}
+
+#[tokio::test]
+async fn configuration_gate_unsupported_transport_keeps_its_writable_session() {
+    let (h, probe) = control_harness().await;
+    probe
+        .configuration_unsupported
+        .store(true, Ordering::SeqCst);
+    let target = h.open("unconfigurable").await;
+    let before = h.host.devices().snapshot(&target).await.unwrap();
+    assert!(!before.capabilities.configuration);
+    let op = configure_even(&h, &target, before.revision).await;
+    assert_eq!(op.error.unwrap().code, "UNSUPPORTED_CAPABILITY");
+    let after = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(after.tx_gate, TxGate::Ready);
+    assert_eq!(after.revision, before.revision);
+    assert_eq!(after.configuration_revision, before.configuration_revision);
+    assert_eq!(
+        support::receipt(&h.send(&target).await).outcome,
+        TxOutcome::Accepted
+    );
+    assert_eq!(probe.writes.load(Ordering::SeqCst), 1);
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn configuration_gate_requires_unambiguous_applied_fields_and_readback() {
+    let (h, probe) = control_harness().await;
+    let target = h.open("conflicting-receipt").await;
+    let mut backend = ControlTransport(probe.clone());
+    let config = SerialConfiguration {
+        parity: Parity::Even,
+        ..Default::default()
+    };
+    let mut revision = U64::from(1);
+    for duplicate in [true, false] {
+        let mut application = backend.configure(&config).unwrap();
+        if duplicate {
+            application.fields.push(ConfigField {
+                field: "parity".into(),
+                status: FieldStatus::Unknown,
+                actual: None,
+            });
+        } else {
+            application
+                .fields
+                .iter_mut()
+                .find(|field| field.field == "parity")
+                .unwrap()
+                .actual = Some(JsonValue::String("odd".into()));
+        }
+        *probe.next_application.lock().unwrap() = Some(application);
+        let op = configure_even(&h, &target, revision).await;
+        assert_eq!(op.state, OperationState::Unknown);
+        let Some(ActionResult::Configuration(receipt)) = op.result else {
+            panic!("missing ambiguous receipt");
+        };
+        assert_eq!(receipt.tx_gate, TxGate::ConfigurationPending);
+        revision = receipt.revision;
+        let snapshot = h.host.devices().snapshot(&target).await.unwrap();
+        assert_eq!(snapshot.configuration, SerialConfiguration::default());
+        assert_eq!(
+            support::receipt(&h.send(&target).await).outcome,
+            TxOutcome::Rejected
+        );
+        assert_eq!(probe.writes.load(Ordering::SeqCst), 0);
+    }
+    let confirmed = configure_even(&h, &target, revision).await;
+    assert_eq!(confirmed.state, OperationState::Succeeded);
+    assert_eq!(
+        support::receipt(&h.send(&target).await).outcome,
+        TxOutcome::Accepted
+    );
+    assert_eq!(probe.writes.load(Ordering::SeqCst), 1);
+    h.host.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn configuration_error_retains_unknown_receipt_boundary_and_closed_gate() {
     let (h, probe) = control_harness().await;
     let target = h.open("configuration-error").await;
     probe.configure_error.store(true, Ordering::SeqCst);
-    let config = SerialConfiguration {
-        parity: Parity::Even,
-        ..Default::default()
-    };
-    let mut call = h.call(
-        &target,
-        "session.configure",
-        serde_json::json!({"requested":config}),
-    );
-    call.expected_revision = Some(1.into());
-    let op = h.invoke(call).await;
-    let done = h.wait(&op.operation_id).await;
+    let done = configure_even(&h, &target, 1.into()).await;
     assert_eq!(done.state, OperationState::Unknown);
     let receipt = match done.result {
         Some(ActionResult::Configuration(v)) => v,
@@ -202,7 +288,7 @@ async fn configuration_error_retains_unknown_receipt_boundary_and_closed_gate() 
         .unwrap();
     let (page, _lease) = prepared.into_parts();
     assert!(page.events.iter().any(|event| event.event_seq==receipt.boundary_event_seq && event.configuration_revision==receipt.revision
-        && matches!(&event.payload, RawPayload::ConfigurationBoundary(v) if v.revision==U64::from(2) && v.certainty==Certainty::Uncertain && v.receipt_ref.id==op.operation_id)));
+        && matches!(&event.payload, RawPayload::ConfigurationBoundary(v) if v.revision==U64::from(2) && v.certainty==Certainty::Uncertain && v.receipt_ref.id==done.operation_id)));
     assert_eq!(
         support::receipt(&h.send(&target).await).outcome,
         TxOutcome::Rejected
@@ -606,18 +692,8 @@ async fn partial_configuration_closes_gate_until_full_confirmed_configuration() 
     let h = support::Harness::new().await;
     let target = h.open("config").await;
     h.probe.partial_configuration.store(true, Ordering::SeqCst);
-    let config = SerialConfiguration {
-        parity: Parity::Even,
-        ..Default::default()
-    };
-    let mut call = h.call(
-        &target,
-        "session.configure",
-        serde_json::json!({"requested":config}),
-    );
-    call.expected_revision = Some(1.into());
-    let initial = h.invoke(call).await;
-    let op = h.wait(&initial.operation_id).await;
+    let op = configure_even(&h, &target, 1.into()).await;
+    assert_eq!(op.state, OperationState::Succeeded);
     assert!(
         matches!(op.result,Some(ActionResult::Configuration(ref v)) if v.tx_gate==TxGate::ConfigurationPending && v.revision==U64::from(2))
     );
@@ -628,14 +704,8 @@ async fn partial_configuration_closes_gate_until_full_confirmed_configuration() 
     assert_eq!(support::receipt(&tx).outcome, TxOutcome::Rejected);
     assert_eq!(h.write_count(), 0);
     h.probe.partial_configuration.store(false, Ordering::SeqCst);
-    let mut call = h.call(
-        &target,
-        "session.configure",
-        serde_json::json!({"requested":config}),
-    );
-    call.expected_revision = Some(2.into());
-    let op = h.invoke(call).await;
-    h.wait(&op.operation_id).await;
+    let confirmed = configure_even(&h, &target, 2.into()).await;
+    assert_eq!(confirmed.state, OperationState::Succeeded);
     assert_eq!(
         support::receipt(&h.send(&target).await).outcome,
         TxOutcome::Accepted

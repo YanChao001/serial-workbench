@@ -386,6 +386,12 @@ impl TransmissionService {
         let requested = object(&params.requested)?;
         {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
+            if !state.capabilities.configuration {
+                return Err(HostError::new(
+                    "UNSUPPORTED_CAPABILITY",
+                    "Transport does not support line configuration",
+                ));
+            }
             if state.tx_gate != TxGate::ControlUnknown {
                 state.tx_gate = TxGate::ConfigurationPending;
             }
@@ -419,23 +425,30 @@ impl TransmissionService {
                 });
             }
         }
-        let all = requested.iter().all(|(key, value)| {
-            application
+        // 已补齐缺失字段，剩余的重复项或矛盾证据都不能确认配置。
+        let unknown = application.fields.len() != requested.len()
+            || application.fields.iter().any(|field| {
+                let readback = application.readback.get(&field.field);
+                field.status == FieldStatus::Unknown
+                    || (field.status == FieldStatus::Applied
+                        && readback != requested.get(&field.field))
+                    || field
+                        .actual
+                        .as_ref()
+                        .zip(readback)
+                        .is_some_and(|(actual, value)| actual != value)
+            });
+        let confirmed = !unknown
+            && application
                 .fields
                 .iter()
-                .any(|field| &field.field == key && field.status == FieldStatus::Applied)
-                && application.readback.get(key) == Some(value)
-        });
-        let unknown = application
-            .fields
-            .iter()
-            .any(|field| field.status == FieldStatus::Unknown);
+                .all(|field| field.status == FieldStatus::Applied);
         let (revision, gate) = {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
             state.revision = state.revision.checked_next()?;
             state.configuration_revision = state.revision;
             if state.tx_gate != TxGate::ControlUnknown {
-                state.tx_gate = if all {
+                state.tx_gate = if confirmed {
                     TxGate::Ready
                 } else {
                     TxGate::ConfigurationPending
@@ -447,7 +460,7 @@ impl TransmissionService {
             self.devices.meta(session)?,
             SourceBoundary::Configuration(ConfigurationBoundary {
                 revision,
-                certainty: if all {
+                certainty: if confirmed {
                     Certainty::Confirmed
                 } else {
                     Certainty::Uncertain
@@ -468,7 +481,7 @@ impl TransmissionService {
                 return Err(error);
             }
         };
-        if all {
+        if confirmed {
             let mut state = session.snapshot.lock().map_err(|_| invalid())?;
             state.configuration = params.requested.clone();
         }
