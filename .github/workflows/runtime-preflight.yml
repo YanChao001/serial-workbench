@@ -48,8 +48,8 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'sqlite-startup', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
-          if (!['all', 'sqlite-startup', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
+          if (!['all', 'host-ipc', 'host-signed-t06', 'sqlite-startup', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'linux-ser2net', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'host-signed-t06', 'sqlite-startup', 'remote-serial', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
           if (suite === 'macos-tool-owner' && !requested.endsWith('-apple-darwin')) throw new Error('The tool owner suite requires macOS');
           if (suite === 'macos-signed-serial' && !requested.endsWith('-apple-darwin')) throw new Error('The signed serial tool suite requires macOS');
@@ -76,7 +76,7 @@ jobs:
     name: 运行时预检（${{ matrix.target }}）
     needs: plan
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage') && 50 || inputs.suite == 'lan-addresses' && 45 || 25 }}
+    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage') && 50 || (inputs.suite == 'lan-addresses' || inputs.suite == 'host-signed-t06') && 45 || 25 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -345,6 +345,78 @@ jobs:
           export SWB_TEST_NODE_SDK_FIXTURE="$PWD/.cache/plugin-sdk/examples/native-parity.js"
           cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_ -- --ignored --test-threads=1 --nocapture
           if [[ "$RUNNER_OS" == "macOS" ]]; then cargo test --locked -p serial-workbench-host --lib native_macos_ -- --ignored --test-threads=1; fi
+      - name: 构建签名 T06 的同源程序和解析器
+        if: inputs.suite == 'host-signed-t06'
+        id: host-signed-t06-candidate
+        shell: bash
+        run: |
+          cargo build --locked -p serial-workbench-host -p serial-workbench-cli -p serial-workbench-mcp --bins
+          cargo build --locked -p serial-workbench-host --example software_scenarios
+          pnpm plugin-sdk:fixture
+          mkdir -p artifacts/host-signed-t06
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          import { writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          import { fileSha256 } from './scripts/artifact-lib.mjs';
+          import { readHostCandidate } from './scripts/ci-host-evidence.mjs';
+
+          const suffix = process.platform === 'win32' ? '.exe' : '';
+          const debug = 'src-tauri/target/debug';
+          const parser = '.cache/plugin-sdk/examples/t06-parser.js';
+          const runtimeDescriptor = process.platform === 'darwin' ? 'node-image.json' : 'node-release.json';
+          const resources = process.env.SWB_NODE_RUNTIME_TEST_ROOT;
+          const binaries = Object.fromEntries(
+            ['host', 'cli', 'mcp'].map(name => [name, fileSha256(join(debug, 'serial-workbench-' + name + suffix))]),
+          );
+          binaries.harness = fileSha256(join(debug, 'examples', 'software_scenarios' + suffix));
+          const receipt = {
+            ...readHostCandidate(),
+            target: process.env.RUNTIME_TARGET,
+            runner: process.env.RUNNER_OS + '/' + process.env.RUNNER_ARCH,
+            node: process.version,
+            rustc: execFileSync('rustc', ['-vV'], { encoding: 'utf8' }).trim(),
+            binaries,
+            parserSha256: fileSha256(parser),
+            runtimeDescriptor,
+            runtimeDescriptorSha256: fileSha256(join(resources, 'runtime', runtimeDescriptor)),
+          };
+          writeFileSync('artifacts/host-signed-t06/candidate.json', JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' });
+          NODE
+      - name: 运行六场景与签名解析器 600 秒负载
+        if: inputs.suite == 'host-signed-t06'
+        id: host-signed-t06
+        shell: bash
+        timeout-minutes: 16
+        run: |
+          suffix=""
+          if [[ "$RUNNER_OS" == "Windows" ]]; then suffix=".exe"; fi
+          harness="src-tauri/target/debug/examples/software_scenarios$suffix"
+          args=(--harness "$harness" --duration-seconds 600
+                --node-runtime "$SWB_NODE_RUNTIME_TEST_ROOT"
+                --node-parser .cache/plugin-sdk/examples/t06-parser.js)
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            node scripts/test-host-offline.mjs --output artifacts/host-signed-t06/offline "${args[@]}"
+          else
+            node scripts/test-host-scenarios.mjs --output artifacts/host-signed-t06/scenarios "${args[@]}"
+          fi
+      - name: 保留签名 T06 候选及场景证据
+        if: ${{ !cancelled() && steps.host-signed-t06-candidate.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: host-signed-t06-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: |
+            artifacts/host-signed-t06/candidate.json
+            artifacts/host-signed-t06/scenarios/
+            artifacts/host-signed-t06/offline/run.json
+            artifacts/host-signed-t06/offline/invocation.json
+            artifacts/host-signed-t06/offline/child-result.json
+            artifacts/host-signed-t06/offline/launcher.log
+            artifacts/host-signed-t06/offline/network/
+            artifacts/host-signed-t06/offline/scenarios/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
       - name: 定向验证 Host 管道、串口写入轮转和自动恢复
         if: inputs.suite == 'host-ipc'
         shell: bash

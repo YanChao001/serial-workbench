@@ -1459,6 +1459,90 @@ test("SQLite startup preflight runs only the required Rust setup and retains bot
   assert.match(upload, /name: runtime-preflight-\$\{\{ matrix\.target \}\}/);
 });
 
+test("signed T06 preflight binds the actual Host workload and publishes scoped evidence", () => {
+  const options = ci
+    .split(/^ {6}runtime_preflight_suite:\n/m)[1]
+    ?.split(/^ {6}\w+:/m)[0];
+  assert.ok(options);
+  assert.match(options, /^ +- host-signed-t06$/m);
+  assert.match(
+    job("runtime-preflight"),
+    /^ +suite: \$\{\{ inputs\.runtime_preflight_suite \|\| 'all' \}\}$/m,
+  );
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  const steps = job("runtime", runtime).split(/(?=^ {6}- (?:name|uses):)/m);
+  const byId = (id) =>
+    steps.find((step) => step.split("\n").includes(`        id: ${id}`));
+  const candidate = byId("host-signed-t06-candidate");
+  const workload = byId("host-signed-t06");
+  assert.ok(candidate);
+  assert.ok(workload);
+  assert.ok(steps.indexOf(candidate) < steps.indexOf(workload));
+  for (const step of [candidate, workload])
+    assert.match(step, /inputs\.suite == 'host-signed-t06'/);
+  for (const input of [
+    "serial-workbench-host",
+    "serial-workbench-cli",
+    "serial-workbench-mcp",
+    "software_scenarios",
+  ]) {
+    assert.ok(candidate.includes(input), input);
+  }
+  assert.match(candidate, /readHostCandidate/);
+  assert.match(candidate, /candidate\.json/);
+  assert.match(candidate + workload, /pnpm plugin-sdk:fixture/);
+  const lanes = workload.match(
+    /if[^\n]*RUNNER_OS[^\n]*==[^\n]*Linux[^\n]*\n([\s\S]*?)\n +else\n([\s\S]*?)\n +fi/,
+  );
+  assert.ok(lanes);
+  assert.match(
+    lanes[1],
+    /node scripts\/test-host-offline\.mjs.*"\$\{args\[@\]\}"/,
+  );
+  assert.doesNotMatch(lanes[1], /test-host-scenarios\.mjs/);
+  assert.match(
+    lanes[2],
+    /node scripts\/test-host-scenarios\.mjs.*"\$\{args\[@\]\}"/,
+  );
+  assert.match(workload, /--duration-seconds["']?\s+["']?600\b/);
+  assert.match(workload, /--node-runtime\s+"\$SWB_NODE_RUNTIME_TEST_ROOT"/);
+  assert.match(
+    workload,
+    /--node-parser\s+\.cache\/plugin-sdk\/examples\/t06-parser\.js/,
+  );
+
+  const upload = steps.find((step) =>
+    step.includes(
+      "name: host-signed-t06-${{ matrix.target }}-attempt-${{ github.run_attempt }}",
+    ),
+  );
+  assert.ok(upload);
+  assert.match(upload, /!cancelled\(\)/);
+  assert.match(
+    upload,
+    /steps\.host-signed-t06-candidate\.outcome == 'success'/,
+  );
+  const paths = upload.match(/^ {10}path: \|\n((?: {12}\S.*\n?)+)/m)?.[1];
+  assert.ok(paths);
+  assert.deepEqual(
+    paths
+      .trim()
+      .split(/\s+/)
+      .map((path) => path.replace(/\/(?:\*\*)?$/, ""))
+      .sort(),
+    [
+      "artifacts/host-signed-t06/candidate.json",
+      "artifacts/host-signed-t06/offline/child-result.json",
+      "artifacts/host-signed-t06/offline/invocation.json",
+      "artifacts/host-signed-t06/offline/launcher.log",
+      "artifacts/host-signed-t06/offline/network",
+      "artifacts/host-signed-t06/offline/run.json",
+      "artifacts/host-signed-t06/offline/scenarios",
+      "artifacts/host-signed-t06/scenarios",
+    ],
+  );
+});
+
 test("runtime preflight executes a fixed four-target plan and rejects conflicting or unknown input", (t) => {
   const runtime = read(".github/workflows/runtime-preflight.yml");
   const script = runtime
@@ -1507,6 +1591,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "udp-interfaces",
     "replay-million",
     "sqlite-startup",
+    "host-signed-t06",
   ]) {
     const focused = run("all", "false", suite);
     assert.equal(focused.result.status, 0, focused.result.stderr);
@@ -1517,11 +1602,9 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
   }
   for (const [target, suite, platform] of [
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
-    ...matrix.include.map(({ target, platform }) => [
-      target,
-      "sqlite-startup",
-      platform,
-    ]),
+    ...["sqlite-startup", "host-signed-t06"].flatMap((suite) =>
+      matrix.include.map(({ target, platform }) => [target, suite, platform]),
+    ),
     ["x86_64-unknown-linux-gnu", "linux-tty0tty", "ubuntu-22.04"],
     ["x86_64-pc-windows-msvc", "windows-com0com", "windows-2022"],
     ["x86_64-unknown-linux-gnu", "linux-ser2net", "ubuntu-22.04"],
@@ -1557,6 +1640,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
   for (const [target, conflict, suite, message] of [
     ["all", "true", "all", /mutually exclusive/],
     ["all", "true", "sqlite-startup", /mutually exclusive/],
+    ["all", "true", "host-signed-t06", /mutually exclusive/],
     ["unknown", "false", "all", /Unsupported runtime preflight target/],
     ["all", "false", "unknown", /Unsupported runtime preflight suite/],
     ["all", "false", "host-ipc", /needs one target/],

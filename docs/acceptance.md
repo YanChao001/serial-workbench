@@ -1083,6 +1083,12 @@ node scripts/test-host-scenarios.mjs --harness <harness绝对路径> --output <�
 
 Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`，以独立 network namespace、原 runner UID/GID 执行同一六场景。前后核对命名空间、仅未启用 lo、无 IP/双栈路由及父环境不变，并从外部上传原始证据。失败不回退联网；本地单元测试只验证接线。
 
+### 四目标签名解析器组合负载
+
+在[手动 CI](../.github/workflows/ci.yml)设置 `runtime_preflight=true`、`runtime_preflight_suite=host-signed-t06` 和 `runtime_preflight_target=all`。每个目标从同一候选构建 Host、CLI、MCP 和 `software_scenarios`，用 `pnpm plugin-sdk:fixture` 准备解析器。六个场景使用同一组构建产物。T06 在固定 Node 上运行签名解析器并持续 600 秒。Linux 在断网命名空间经 `scripts/test-host-offline.mjs` 执行，Windows 和两种 macOS 架构经 `scripts/test-host-scenarios.mjs` 执行。
+
+从 `host-signed-t06-<target>-attempt-<n>` 核对候选提交、目标架构、程序与解析器摘要和固定 Node 的清单摘要。逐目标检查发生器、快速 Raw、解析器和录制的字节与摘要一致。慢 Raw 读者报告缺口，派生读者从过期游标恢复，全部派生样本可读回，排空后的读页占用归零。控制延迟、队列峰值和实际进程树 RSS 应有连续样本，所有自有进程均须退出。Linux 在 `offline/` 下另有隔离前后的网络观察和运行收据。归档只收录合成场景证据，Linux 隔离目录中的临时文件、主目录和私有 profile 留在运行器。图表可见帧率、物理高波特率和发行长稳仍走各自验收。
+
 ### Windows 签名解析器组合负载复验
 
 2026-12-12 在 Windows x64 候选 `3ec3ad5d` 上，普通调试构建的验收程序在 T03/T08 前序场景出现 `0xC00000FD`。保留原日志，仅把验收程序重链为 4 MiB 栈。Host、CLI、MCP、签名解析器和固定 Node 资源的 SHA-256 在重试中一致。重试通过六场景和 18 项断言，所有 13 个自有进程均已退出。

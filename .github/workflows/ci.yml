@@ -73,6 +73,7 @@ on:
         options:
           - all
           - host-ipc
+          - host-signed-t06
           - sqlite-startup
           - linux-tty0tty
           - linux-usb-dfu

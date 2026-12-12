@@ -105,6 +105,8 @@ UDP 的接口与数据报专项用 `runtime_preflight_suite=udp-interfaces`，�
 
 百万条回放专项用 `runtime_preflight_suite=replay-million`，目标可选 `all` 或单个目标。每个目标使用实际 Host 和无头 Chromium，在同一封存归档上串行核对常速及四倍降速的滚动、搜索与并行录制。 [百万条验收](./acceptance.md#百万条归档与并行录制复验)
 
+签名解析器的 T06 软件负载使用 `runtime_preflight=true` 和 `runtime_preflight_suite=host-signed-t06`。`runtime_preflight_target=all` 会使用同一候选运行 Windows x64、Linux x64、macOS arm64 和 macOS Intel。也可选择单个目标定位差异。逐目标查看 `host-signed-t06-<target>-attempt-<n>` 内的候选记录、报告和遥测。Linux 还需核对断网观测。 [T06 专项](./acceptance.md#四目标签名解析器组合负载)
+
 Windows 连接耗时可在空闲实机端口上复测。先生成桌面 `dist/`，将 `SWB_CONNECT_SAMPLE_PORT` 设为端口名，再执行下列命令。测试在独立 Host 配置上打开并关闭端口三次，不发送字节。默认使用 9600 8N1，可用 `SWB_CONNECT_SAMPLE_CONFIGURATION` 提供 Core `SerialConfiguration` JSON。观察 `serial-connect` 回执中的授权、打开、查询和总耗时。
 
 ```sh
