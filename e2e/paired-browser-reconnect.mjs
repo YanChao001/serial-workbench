@@ -58,7 +58,8 @@ function watchReceive({ sessionId, epoch }) {
 const [output] = process.argv.slice(2);
 assert.ok(output, "Missing paired serial evidence directory");
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
-const line = await input[Symbol.asyncIterator]().next();
+const lines = input[Symbol.asyncIterator]();
+const line = await lines.next();
 assert.ok(!line.done, "Missing local Host pairing");
 const {
   url,
@@ -69,7 +70,7 @@ const {
   receiveCheck,
   accessClient,
 } = JSON.parse(line.value);
-input.close();
+if (!receiveCheck) input.close();
 assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await chromium.launch({ headless: true });
 try {
@@ -222,10 +223,23 @@ try {
       currentReceived: true,
     };
   }
+  // 只在负载前后校准。供数期间不插入额外页面操作。
+  async function sampleClock() {
+    process.stdout.write("clock-ready\n");
+    for (;;) {
+      const request = await lines.next();
+      assert.ok(!request.done, "Host ended during clock sampling");
+      if (request.value === "clock-done") return;
+      assert.equal(request.value, "clock");
+      const now = await page.evaluate(() => performance.now());
+      process.stdout.write(String(now) + "\n");
+    }
+  }
   async function receive() {
     const { checkSlowReceive } = await import("./browser/receive-view.ts");
     await page.waitForFunction(() => !!window.receiveSubscription);
     await page.evaluate(() => document.fonts.ready);
+    await sampleClock();
     let timing;
     try {
       const report = await checkSlowReceive(page, browser, {
@@ -237,6 +251,7 @@ try {
       });
       assert.deepEqual(writes, []);
       assert.deepEqual(subscriptions, [epoch]);
+      await sampleClock();
       return report;
     } catch (error) {
       // 失败时保留输入与投递时点，避免生成看似完整的成功收据。
@@ -309,5 +324,6 @@ try {
     ) + "\n",
   );
 } finally {
+  if (receiveCheck) input.close();
   await browser.close();
 }

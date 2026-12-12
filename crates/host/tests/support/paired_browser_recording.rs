@@ -153,9 +153,10 @@ impl Recording {
         target: &Target,
         peer: &PeerInput,
         control: &HostClient,
+        origin: Instant,
     ) -> serde_json::Value {
         let (mut report, (midpoint, paired)) =
-            tokio::join!(receive::exercise(f, target, peer), async {
+            tokio::join!(receive::exercise(f, target, peer, origin), async {
                 let written = self.written(f, CHUNKS / 2).await;
                 assert!(written < CHUNKS as u64);
                 (written, metrics(f, control).await)

@@ -98,11 +98,23 @@ Intel macOS [首轮](https://github.com/YanChao001/serial-workbench/actions/runs
 
 同日各做两轮调度对照。基线累计布局 4.18–4.71 秒，末批延迟 286–322 毫秒。合并到后台任务后布局降至 2.57–3.59 秒，末批延迟却达 1.89–3.85 秒。限制在两次动画回调内合并后布局为 2.62–3.09 秒，末批仍需 441–588 毫秒。两种方案均未采用。
 
-**真实 Host 持续接收（PERF-02）。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_RECEIVE_BROWSER_OUTPUT` 设为本次独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_receives_while_control_stays_responsive -- --ignored --exact --test-threads=1`。内存对端按 20 ms 目标间隔送入同一份样本，独立 IPC 客户端查询 `session.metrics`。浏览器四倍降速，冻结显示期间继续输入，恢复后核对正文、末行和 HEX。读 `host-receipt.json` 中的控制响应与实际送入时刻，读 `browser-receipt.json` 中从最后一批消息到正文完整出现的时长。两端时钟分别计算，单次查询的 2 秒超时只用于识别卡死。完整 T06 负载与长稳另验。
+**真实 Host 持续接收（PERF-02）。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_RECEIVE_BROWSER_OUTPUT` 设为本次独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_receives_while_control_stays_responsive -- --ignored --exact --test-threads=1`。内存对端按 20 ms 目标间隔送入同一份样本，独立 IPC 客户端查询 `session.metrics`。浏览器四倍降速，冻结显示期间继续输入，恢复后核对正文、末行和 HEX。读 `host-receipt.json` 中的控制响应与实际送入时刻，读 `browser-receipt.json` 中从最后一批消息到正文完整出现的时长。跨时钟估计见下表，单次查询的 2 秒超时只用于识别卡死。完整 T06 负载与长稳另验。
 
 **同负载并行录制。** 将 `SWB_TEST_CAPTURE_BROWSER_OUTPUT` 设为新的收据目录绝对路径，将上一条命令中的用例名换成 `paired_browser_reconnect::paired_browser_records_while_control_stays_responsive`。浏览器在首批到达后开始输入，通过空格键冻结和恢复，全部按键必须在投递期间发生。若操作断言失败，查看 `receive-timing.json` 中各次输入对应的批数和时点。
 
 对照 `host-receipt.json` 的 `recording` 与浏览器收据。检查停止请求接纳、停止操作终态和原录制终态的分别用时。独立验证并分页读回 192 条记录，四项水位均为 192，来源、字节区间及 SHA-256 与输入和浏览器一致。录制停止后释放队列，浏览器退出后读者预算回到基线。会话未关，源缓冲仍保留。
+
+**投递与呈现分段计时。** 只在负载前后校准。每次用测试进程的单调时钟包住一次页面 `performance.now()` 采样，前后各五次。每组取往返最短的一次，两组偏移的最小下界与最大上界组成 `hostMinusPageMs`。从 `host-receipt.json` 的 `clockSamples` 可复算估计范围。未计入页面计时取整、过程漂移或线程抢占，区间仅供定位。
+
+供数起点取内存对端成功入队后的打点，按每批末字节匹配页面收到并解析的 WebSocket 消息。页面首次观察到完整 DOM 记为正文完整，此后的动画回调另记为 `lastToNextFrameMs`。两者均不能证明物理屏幕已显示。Windows 上四倍降速、192 批并行录制的三轮复验如下，单位为毫秒。
+
+| 轮次 | 供数到页面 P95 |  末批供数到页面 | 末批到达页面后到正文完整 | 末批供数到正文完整 |
+| ---- | -------------: | --------------: | -----------------------: | -----------------: |
+| 1    |    454.7–455.4 | 1,527.7–1,528.4 |                    275.0 |    1,802.7–1,803.4 |
+| 2    |    558.7–559.4 |       13.8–14.5 |                  1,023.7 |    1,037.5–1,038.2 |
+| 3    |    792.8–793.5 |     792.8–793.5 |                    521.4 |    1,314.2–1,314.9 |
+
+三轮 Host 控制查询 P95 为 8.38–10.48 毫秒，录制全部读回，零发送，退出后读者和队列占用归零。一次早期复测在恢复后先等待按钮断言，最后两个字符到第 192 批才输入，未通过。改为恢复后立即输入再核对按钮，冻结与恢复批数按实际事件记录。三轮最后输入分别在第 92、97、124 批。保留全部输入必须发生在投递期间的断言。
 
 **接收历史编码。** [历史缓冲测试](../../src/lib/receive-history.test.ts)每追加 256 B 就读取快照，逐批比对正文和原始字节。连续 192 批仍在同一段内，复用前一快照完整的 Base64 组，只重算尾部最多两个字节和新增数据。裁掉段首后从保留字节重新编码。该样本送入 `btoa` 的累计字节数从 4,743,168 降至 49,344。这项计数不含浏览器解码与布局。
 

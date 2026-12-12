@@ -243,6 +243,7 @@ export async function checkSlowReceive(
           document.removeEventListener("keydown", record, true);
           document.removeEventListener("pointerdown", record, true);
           return {
+            pageStartMs: started,
             deliveries,
             discontinuity,
             controls,
@@ -268,8 +269,6 @@ export async function checkSlowReceive(
   const during = items ? "" : "tat";
   const suffix = items ? "tus" : "us";
   const count = () => probe.evaluate((probe) => probe.count());
-  let atFreeze: number | undefined;
-  let atResume: number | undefined;
   let rawSha256: string | undefined;
   let rendering: Awaited<ReturnType<typeof finishRendering>> | undefined;
   const stop = () => probe.evaluate((probe) => probe.stop());
@@ -287,19 +286,18 @@ export async function checkSlowReceive(
     await expect(resume).toHaveAttribute("aria-pressed", "true");
     await expect(draft).toHaveValue(prefix);
     const frozen = await payload.textContent();
-    atFreeze = await count();
+    const frozenAt = await count();
     if (during) {
       await draft.pressSequentially(during);
       await expect(draft).toHaveValue(prefix + during);
     }
-    await expect.poll(count).toBeGreaterThan(atFreeze);
+    await expect.poll(count).toBeGreaterThan(frozenAt);
     await expect(page.locator(".workbench-pending-count")).toBeVisible();
     expect(await payload.textContent()).toBe(frozen);
     await resume.press("Space");
-    await expect(freeze).toHaveAttribute("aria-pressed", "false");
-    atResume = await count();
-    expect(atResume).toBeLessThan(totalChunks);
+    // 先连续操作，再验证按钮状态。等待布局和跨进程读数会把按键推迟到接收结束后。
     await draft.pressSequentially(suffix);
+    await expect(freeze).toHaveAttribute("aria-pressed", "false");
     if (options.tailInput) {
       const box = await draft.boundingBox();
       if (!box) throw new Error("Missing receive test draft");
@@ -358,8 +356,10 @@ export async function checkSlowReceive(
       chunkBytes,
       receiveIntervalMs,
       rendering,
-      atFreeze,
-      atResume,
+      atFreeze: samples.controls.find((item) => item.action === "Freeze")
+        ?.chunks,
+      atResume: samples.controls.find((item) => item.action === "Resume")
+        ?.chunks,
       rawSha256,
       referenceMs,
       inputAtOrAboveReference: samples.controls.filter(

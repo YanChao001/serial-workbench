@@ -159,21 +159,23 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         "accessClient":matches!(scenario, Scenario::Access).then_some(access::CLIENT),
         "configurationCheck":initial.as_ref().map(|session| &session.configuration)
     });
-    browser
-        .stdin
-        .take()
-        .unwrap()
+    let mut input = browser.stdin.take().unwrap();
+    input
         .write_all(format!("{descriptor}\n").as_bytes())
         .await
         .unwrap();
     let mut stages = BufReader::new(browser.stdout.take().unwrap()).lines();
     let (expected, mut evidence) = if receive_check {
+        let origin = Instant::now();
+        let before = receive::sample_clock(origin, &mut input, &mut stages).await;
         stage(&mut stages, "receive-ready").await;
-        let report = if let Some(recording) = &recording {
-            recording.exercise(f, &old, peer, &control).await
+        let mut report = if let Some(recording) = &recording {
+            recording.exercise(f, &old, peer, &control, origin).await
         } else {
-            receive::exercise(f, &old, peer).await
+            receive::exercise(f, &old, peer, origin).await
         };
+        let after = receive::sample_clock(origin, &mut input, &mut stages).await;
+        report["clockSamples"] = json!([before, after]);
         (vec![], report)
     } else if matches!(scenario, Scenario::Access) {
         let result = access::exercise(f, &old, peer, probe, &control, &mut stages).await;
@@ -188,6 +190,7 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
         let recovery = reconnect(f, old, peer, probe, gate, &mut stages).await;
         (vec![b"FIRST".as_slice(), b"SECOND".as_slice()], recovery)
     };
+    drop(input);
     assert!(
         browser.wait().await.unwrap().success(),
         "Paired browser failed"
@@ -197,6 +200,7 @@ async fn exercise(f: &Fixture, peer: &PeerInput, probe: &Probe, gate: &Gate, sce
             serde_json::from_slice(&std::fs::read(output.join("browser-receipt.json")).unwrap())
                 .unwrap();
         assert_eq!(browser["rawSha256"], evidence["rawSha256"]);
+        evidence["latency"] = receive::latency(&evidence, &browser);
     }
     if let Some(recording) = recording {
         evidence["recording"]["afterBrowserExit"] = recording.after_exit(f, &control).await;
