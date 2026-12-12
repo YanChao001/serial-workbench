@@ -846,6 +846,7 @@ export function createHostWorkspace(
     options?: { deferProjections?: boolean; select?: boolean },
   ): Promise<WorkspaceDocumentResult> {
     if (options?.select === false) return readWorkspace(workspaceId, signal);
+    signal?.throwIfAborted();
     const selection = ++workspaceSelection;
     const result = await readWorkspace(workspaceId, signal);
     const selected =

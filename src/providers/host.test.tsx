@@ -1225,6 +1225,36 @@ it.each(["PERMISSION_DENIED", "STORAGE_UNAVAILABLE"])(
   },
 );
 
+it("keeps a pending workspace selection when the next request is already cancelled", async () => {
+  const connection = await createHostConnection(port());
+  const base = workspaceFixture();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(connection, "refreshScopes").mockResolvedValue([]);
+  const query = vi
+    .spyOn(connection.client, "query")
+    .mockImplementationOnce(async () => {
+      await gate;
+      return { kind: "workspace", value: base };
+    });
+  const workspace = createHostWorkspace(connection);
+  const pending = workspace.loadWorkspace("chosen");
+  await expect(
+    workspace.loadWorkspace("other", AbortSignal.abort()),
+  ).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  expect(query).toHaveBeenCalledTimes(1);
+  release();
+  await expect(pending).resolves.toEqual(base);
+  expect(workspace.getSnapshot().state.workspace?.scope.target.id).toBe(
+    "chosen",
+  );
+  workspace.dispose();
+});
+
 it("loads workspace configuration without opening devices and saves against the returned revision and target", async () => {
   const connection = await createHostConnection(port());
   const parsed = parseReply({
