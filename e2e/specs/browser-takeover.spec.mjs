@@ -63,12 +63,19 @@ async function grantWrites(clientId, target) {
       targets: [target],
     }),
   );
-  const { stdout } = await execute(
-    process.env.STARTER_E2E_CLI,
-    ["--profile", profile, "authorize", "--params-json", params, "--json"],
-    { windowsHide: true, timeout: 15_000 },
-  );
-  assert.equal(JSON.parse(stdout).result.operation.actionId, "auth.authorize");
+  const cli = async (...args) => {
+    const { stdout } = await execute(
+      process.env.STARTER_E2E_CLI,
+      ["--profile", profile, ...args, "--json"],
+      { windowsHide: true, timeout: 15_000 },
+    );
+    return JSON.parse(stdout).result.operation;
+  };
+  const grant = await cli("authorize", "--params-json", params);
+  assert.equal(grant.actionId, "auth.authorize");
+  await expect
+    .poll(async () => (await cli("operation", "get", grant.operationId)).state)
+    .toBe("succeeded");
 }
 
 async function liveSession() {
@@ -120,9 +127,16 @@ describe("Desktop browser takeover", () => {
         socket.on("close", () => liveSockets.delete(socket));
       });
       await page.goto(url);
-      await page.getByLabel(/^(Pairing code|配对码)$/).fill(code);
-      await page.getByRole("button", { name: /^(Connect|连接)$/ }).click();
-      await page.locator(".workbench-device-select").click();
+      try {
+        await page.getByLabel(/^(Pairing code|配对码)$/).fill(code);
+        await page.getByRole("button", { name: /^(Connect|连接)$/ }).click();
+        await page.locator(".workbench-device-select").click();
+      } catch {
+        // Playwright 的填充错误可能携带一次性配对码。
+        throw new Error(
+          "Chromium did not open the workbench with the desktop pairing code",
+        );
+      }
       await page
         .getByRole("option", { name: "virtual:echo", exact: true })
         .click();

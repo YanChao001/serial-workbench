@@ -1,5 +1,5 @@
 name: 里程碑检查
-run-name: ${{ inputs.runtime_preflight && format('运行时预检 {0} / {1}', inputs.runtime_preflight_target || 'all', inputs.runtime_preflight_suite || 'all') || inputs.native_preflight && format('原生预检 {0}', inputs.native_preflight_target || 'x86_64-unknown-linux-gnu') || '完整四目标检查' }} · ${{ github.ref_name }}
+run-name: ${{ inputs.paired_workbench && '配对浏览器工作台四目标验收（FUT-08）' || inputs.runtime_preflight && format('运行时预检 {0} / {1}', inputs.runtime_preflight_target || 'all', inputs.runtime_preflight_suite || 'all') || inputs.native_preflight && format('原生预检 {0}', inputs.native_preflight_target || 'x86_64-unknown-linux-gnu') || '完整四目标检查' }} · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -39,6 +39,10 @@ on:
         default: false
       sqlite_log_e2e:
         description: 完整检查时复验四目标的独立签名 SQLite 录制导出（LOG-03）
+        type: boolean
+        default: false
+      paired_workbench:
+        description: 专项验收配对浏览器工作台（FUT-08）。四目标使用无头浏览器，另在 Windows 验证桌面授权
         type: boolean
         default: false
       native_preflight:
@@ -132,12 +136,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ inputs.runtime_preflight && format('runtime-{0}-{1}', inputs.runtime_preflight_target || 'all', inputs.runtime_preflight_suite || 'all') || inputs.native_preflight && format('preflight-{0}', inputs.native_preflight_target || 'x86_64-unknown-linux-gnu') || 'full' }}
+  group: ci-${{ github.ref }}-${{ inputs.paired_workbench && 'paired-workbench' || inputs.runtime_preflight && format('runtime-{0}-{1}', inputs.runtime_preflight_target || 'all', inputs.runtime_preflight_suite || 'all') || inputs.native_preflight && format('preflight-{0}', inputs.native_preflight_target || 'x86_64-unknown-linux-gnu') || 'full' }}
   cancel-in-progress: false
 
 jobs:
   frontend:
-    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight }}
+    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench }}
     name: 前端校验
     runs-on: ubuntu-22.04
     timeout-minutes: 25
@@ -172,7 +176,7 @@ jobs:
           retention-days: 7
 
   browser-smoke:
-    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight }}
+    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench }}
     name: 浏览器生产构建冒烟与无障碍
     runs-on: ubuntu-22.04
     timeout-minutes: 25
@@ -205,7 +209,7 @@ jobs:
 
   rust:
     needs: linux-node-backend
-    if: ${{ !cancelled() && !inputs.native_preflight && !inputs.runtime_preflight }}
+    if: ${{ !cancelled() && !inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench }}
     name: Rust 校验（${{ matrix.platform }}）
     runs-on: ${{ matrix.platform }}
     # Intel 冷缓存的 WSS 与市场里程碑需留出原生运行时和收发恢复的完整验收时间。
@@ -947,7 +951,7 @@ jobs:
           retention-days: 7
 
   linux-node-backend:
-    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight }}
+    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench }}
     name: Linux x64 签名插件后台
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -1035,7 +1039,7 @@ jobs:
           retention-days: 7
 
   bindings:
-    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight }}
+    if: ${{ !inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench }}
     name: IPC 绑定校验
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -1071,8 +1075,15 @@ jobs:
           pnpm contracts:check
           pnpm bindings:check
 
+  paired-workbench:
+    if: inputs.paired_workbench
+    name: 配对浏览器工作台验收（FUT-08）
+    uses: ./.github/workflows/paired-workbench.yml
+    with:
+      conflicting_preflight: ${{ inputs.native_preflight || inputs.runtime_preflight }}
+
   runtime-preflight:
-    if: inputs.runtime_preflight
+    if: inputs.runtime_preflight && !inputs.paired_workbench
     name: 运行时预检（非里程碑验收）
     uses: ./.github/workflows/runtime-preflight.yml
     with:
@@ -1081,7 +1092,7 @@ jobs:
       conflicting_preflight: ${{ inputs.native_preflight }}
 
   native-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send'
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send'
     name: 原生全场景预检（${{ matrix.target }}）
     strategy:
       fail-fast: false
@@ -1106,7 +1117,7 @@ jobs:
       session_crash: ${{ inputs.desktop_e2e && (inputs.native_preflight_target == 'x86_64-unknown-linux-gnu' || (inputs.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs.device_tls_e2e)) }}
 
   macos-input-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && inputs.native_preflight_target == 'macos-input'
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target == 'macos-input'
     name: macOS 系统热键探针（${{ matrix.platform }}）
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 5
@@ -1134,7 +1145,7 @@ jobs:
           if-no-files-found: ignore
 
   wayland-global-send-preflight:
-    if: ${{ !inputs.runtime_preflight && (inputs.native_preflight && (inputs.native_preflight_target == 'wayland-global-send' || inputs.native_preflight_target == 'linux-desktop') || !inputs.native_preflight && inputs.wayland_e2e) }}
+    if: ${{ !inputs.runtime_preflight && !inputs.paired_workbench && (inputs.native_preflight && (inputs.native_preflight_target == 'wayland-global-send' || inputs.native_preflight_target == 'linux-desktop') || !inputs.native_preflight && inputs.wayland_e2e) }}
     name: KDE Wayland 全局发送
     runs-on: ubuntu-26.04
     timeout-minutes: 35
@@ -1195,7 +1206,7 @@ jobs:
           if-no-files-found: ignore
 
   desktop-e2e:
-    if: inputs.desktop_e2e && !inputs.native_preflight && !inputs.runtime_preflight
+    if: inputs.desktop_e2e && !inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench
     name: 真实桌面 E2E（${{ matrix.platform }}）
     strategy:
       fail-fast: false
@@ -1224,7 +1235,7 @@ jobs:
 
   matlab-mdf4:
     name: MATLAB 读回图表文件（VIZ-13）
-    if: inputs.desktop_chart && inputs.desktop_e2e && !inputs.native_preflight && !inputs.runtime_preflight
+    if: inputs.desktop_chart && inputs.desktop_e2e && !inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench
     needs: [rust, desktop-e2e]
     runs-on: ubuntu-22.04
     timeout-minutes: 25
@@ -1296,7 +1307,7 @@ jobs:
 
   quality-gate:
     name: ${{ inputs.native_preflight && '原生预检结果（非里程碑验收）' || '质量门禁' }}
-    if: always() && !inputs.runtime_preflight
+    if: always() && !inputs.runtime_preflight && !inputs.paired_workbench
     needs:
       [
         frontend,

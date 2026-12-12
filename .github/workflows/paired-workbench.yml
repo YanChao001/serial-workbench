@@ -1,0 +1,141 @@
+name: 配对浏览器工作台验收
+
+on:
+  workflow_call:
+    inputs:
+      conflicting_preflight:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  reject-conflicting-mode:
+    if: inputs.conflicting_preflight
+    name: 检查验收模式
+    runs-on: ubuntu-22.04
+    timeout-minutes: 2
+    steps:
+      - name: 拒绝同时选择预检
+        run: |
+          echo 'FUT-08 验收须单独运行，请关闭 native_preflight 和 runtime_preflight。'
+          exit 1
+
+  acceptance:
+    if: ${{ !inputs.conflicting_preflight }}
+    name: 配对工作台（${{ matrix.target }}）
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-2022
+            target: x86_64-pc-windows-msvc
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - platform: macos-15
+            target: aarch64-apple-darwin
+          - platform: macos-15-intel
+            target: x86_64-apple-darwin
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      FUT08_TARGET: ${{ matrix.target }}
+      FUT08_OUTPUT: artifacts/fut-08
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 安装 Linux 构建依赖
+        if: runner.os == 'Linux'
+        timeout-minutes: 12
+        run: bash scripts/ci-linux-deps.sh rust
+
+      - name: 恢复已完整下载的 Ubuntu 固定源码
+        if: runner.os == 'Linux'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/node-runtime/sources/*/*.tar.xz
+            .cache/node-runtime/sources/*/*.tar.gz
+            .cache/node-runtime/sources/*/*.dsc
+            .cache/node-runtime/sources/*/*.deb
+          key: swb-linux-runtime-sources-${{ hashFiles('resources/runtime/node-release.json', 'resources/runtime/libatomic-jammy.json', 'resources/runtime/SHASUMS256.txt.asc', 'resources/runtime/ubuntu-jammy-InRelease.asc') }}
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            packages/*/package.json
+
+      - name: 安装依赖与 Rust 工具链
+        run: |
+          pnpm install --frozen-lockfile
+          rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: . -> src-tauri/target/e2e
+          key: e2e-${{ matrix.target }}
+          cache-on-failure: true
+
+      - name: 安装 Chromium 无头运行环境
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            pnpm exec playwright install --with-deps --only-shell chromium
+          else
+            pnpm exec playwright install --only-shell chromium
+          fi
+
+      - name: 核对 Host 配对、接管授权和撤销
+        id: host-tests
+        shell: bash
+        run: |
+          log="$(mktemp)"
+          trap 'rm -f -- "$log"' EXIT
+          cargo test --color never --locked --target "$FUT08_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --test browser_pairing -- --test-threads=1 > "$log"
+          mkdir -p artifacts
+          for required_test in \
+            explicit_browser_pairing_attaches_to_the_live_host_and_owns_its_raw_connection \
+            browser_takeover_requires_live_local_approval_for_the_named_actor_and_port \
+            local_user_control_revokes_browser_access_without_closing_the_serial_session; do
+            grep -F "test $required_test ... ok" "$log" || exit 1
+          done | tee artifacts/fut-08-host.log
+
+      # 集成测试会使用自己的 Cargo 特性图，候选须在这之后构建。
+      - name: 构建同一组测试候选
+        run: pnpm e2e:build --with-node-runtime
+
+      - name: 验证无头工作台、恢复和 MCP 跟随
+        id: browser
+        shell: bash
+        run: node e2e/paired-workbench-acceptance.mjs "$FUT08_TARGET" "$FUT08_OUTPUT"
+
+      - name: 验证 Windows 原生授权与撤销
+        if: runner.os == 'Windows'
+        run: pnpm test:e2e --interactive --skip-build --browser-takeover
+
+      - name: 核对 Windows 桌面使用同一候选
+        if: runner.os == 'Windows'
+        shell: bash
+        run: node e2e/paired-workbench-acceptance.mjs "$FUT08_TARGET" "$FUT08_OUTPUT" --verify-native
+
+      - name: 保留配对验收收据
+        if: ${{ !cancelled() && (steps.host-tests.outcome == 'success' || steps.browser.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paired-workbench-${{ matrix.target }}-attempt-${{ github.run_attempt }}
+          path: |
+            artifacts/fut-08-host.log
+            artifacts/fut-08/candidate.json
+            artifacts/fut-08/paired/receipt.json
+            artifacts/fut-08/paired/wire-metadata.json
+            artifacts/fut-08/paired/failure-receipt.json
+            artifacts/fut-08/native.json
+          if-no-files-found: error
+          retention-days: 30
