@@ -578,6 +578,22 @@ fn outcome(
         _ => {}
     }
     match result {
+        // 已知部分应用也会以 succeeded 结算。保留原回执，停止依赖整套配置的后续步骤。
+        Some(ActionResult::Configuration(receipt)) if state == OperationState::Succeeded => {
+            let has = |status| receipt.fields.iter().any(|field| field.status == status);
+            if has(FieldStatus::Unknown) {
+                return Err(unknown());
+            }
+            if has(FieldStatus::Rejected) {
+                return Err(HostError::new(
+                    "BATCH_OPERATION_FAILED",
+                    "One or more requested configuration fields were rejected",
+                ));
+            }
+            if receipt.tx_gate == TxGate::ConfigurationPending {
+                return Err(unknown());
+            }
+        }
         Some(ActionResult::Tx(receipt)) if receipt.outcome == TxOutcome::Unknown => {
             return Err(unknown());
         }
@@ -834,6 +850,52 @@ mod tests {
         report.steps[1] = step(1);
         report.record_step_payload().unwrap();
         assert_eq!(report.settled_bytes, OUTPUT_LIMIT);
+    }
+
+    #[test]
+    fn configuration_exit_distinguishes_rejected_fields_from_unconfirmed_results() {
+        let configuration = |status, tx_gate| {
+            let requested = SerialConfiguration::default();
+            let mut readback = args::object(requested.clone()).unwrap();
+            let mut fields = readback
+                .keys()
+                .map(|field| ConfigField {
+                    field: field.clone(),
+                    status: FieldStatus::Applied,
+                    actual: None,
+                })
+                .collect::<Vec<_>>();
+            fields[0].status = status;
+            if status != FieldStatus::Applied {
+                readback.remove(&fields[0].field);
+            }
+            ActionResult::Configuration(ConfigReceipt {
+                requested,
+                fields,
+                readback,
+                revision: 9.into(),
+                boundary_event_seq: 10.into(),
+                tx_gate,
+            })
+        };
+        let complete = configuration(FieldStatus::Applied, TxGate::Ready);
+        outcome(OperationState::Succeeded, Some(&complete), None).unwrap();
+
+        for (status, code, exit) in [
+            (FieldStatus::Rejected, "BATCH_OPERATION_FAILED", 1),
+            (FieldStatus::Unknown, "BATCH_UNCONFIRMED", 7),
+            (FieldStatus::Applied, "BATCH_UNCONFIRMED", 7),
+        ] {
+            let receipt = configuration(status, TxGate::ConfigurationPending);
+            let error = outcome(OperationState::Succeeded, Some(&receipt), None).unwrap_err();
+            assert_eq!(error.code, code);
+            assert_eq!(output::exit_code(&error), exit);
+        }
+        let partial = configuration(FieldStatus::Rejected, TxGate::ConfigurationPending);
+        let error = outcome(OperationState::Unknown, Some(&partial), None).unwrap_err();
+        assert_eq!(output::exit_code(&error), 7);
+        let error = outcome(OperationState::Cancelled, Some(&partial), None).unwrap_err();
+        assert_eq!(output::exit_code(&error), 130);
     }
 
     #[test]
