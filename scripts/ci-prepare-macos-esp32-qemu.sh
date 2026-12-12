@@ -108,7 +108,12 @@ build_stub() (
   gtimeout --kill-after=15s 12m ninja -C build qemu-system-xtensa
   mkdir -p -- "$fixture/qemu/bin"
   install -m 0755 build/qemu-system-xtensa "$binary"
-  xcrun lipo -verify_arch "$arch" "$binary"
+  local binary_arch
+  binary_arch=$(xcrun lipo -archs "$binary")
+  if [[ $binary_arch != "$arch" ]]; then
+    printf 'Unexpected QEMU architecture %s (expected %s).\n' "$binary_arch" "$arch" >&2
+    exit 1
+  fi
   xcrun otool -L "$binary"
   shasum -a 256 "$binary"
   gtimeout --kill-after=5s 20s "$binary" --version
