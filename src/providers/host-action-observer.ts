@@ -166,16 +166,20 @@ export function createHostActionObserver(
         run();
       });
   }
-  function invalidate() {
+  function invalidate(sessionId?: string) {
     const now = performance.now();
+    const affected = new Set<Watcher>();
     for (const entry of entries.values()) {
+      if (sessionId !== undefined && entry.input.target.sessionId !== sessionId)
+        continue;
       entry.version++;
       entry.renewing = false;
       entry.value = undefined;
       entry.expiresAt = undefined;
       entry.dueAt = now;
+      for (const watcher of entry.watchers) affected.add(watcher);
     }
-    emit(watchers);
+    emit(affected);
     run();
   }
   function refresh() {

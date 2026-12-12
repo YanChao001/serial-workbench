@@ -1041,9 +1041,17 @@ export function WorkspaceLayout({
   const [sendPermissionPreview, setSendPermissionPreview] =
     useState<SendPermissionPreview | null>(null);
   const checkBytes = sendPermissionPreview?.bytes;
-  const [availability, setAvailability] = useState<
-    readonly HostActionAvailability[]
-  >([]);
+  const [observation, setObservation] = useState<{
+    owner: string;
+    watch: typeof watchActions;
+    values: readonly HostActionAvailability[];
+  }>();
+  // 快捷键在布局提交时就会注册，不能等旧订阅的清理 effect 才撤下授权。
+  const availability =
+    observation?.owner === nativeOwnershipKey &&
+    observation.watch === watchActions
+      ? observation.values
+      : [];
   const focusRevision = useRef(0);
   const pending = useRef(new Set<AbortController>());
   const watched = useRef(new Map<string, () => void>());
@@ -2482,16 +2490,20 @@ export function WorkspaceLayout({
     closeActionId,
   ]);
   useEffect(() => {
-    setAvailability([]);
     let active = true;
     const stop = watchActions(inputs, (values) => {
-      if (active) setAvailability(values);
+      if (active)
+        setObservation({
+          owner: nativeOwnershipKey,
+          watch: watchActions,
+          values,
+        });
     });
     return () => {
       active = false;
       stop();
     };
-  }, [watchActions, inputs]);
+  }, [nativeOwnershipKey, watchActions, inputs]);
   function allowed(actionId: string, checkedInput?: HostActionCheckInput) {
     const input =
       checkedInput ?? inputs.find((value) => value.actionId === actionId);
@@ -2938,10 +2950,12 @@ export function WorkspaceLayout({
     ],
   );
   const takeoverScope = JSON.stringify([
-    host.connection?.generation,
+    nativeOwnershipKey,
     target,
     mcpClient?.actorId,
   ]);
+  const activeTakeoverScope = useRef(takeoverScope);
+  activeTakeoverScope.current = takeoverScope;
   const takeoverState =
     takeoverReceipt?.scope === takeoverScope
       ? takeoverReceipt.state
@@ -2973,18 +2987,22 @@ export function WorkspaceLayout({
     setTakeoverReceipt({ scope: takeoverScope, state: "pending" });
     const takeControl = host.takeover;
     const actorId = mcpClient.actorId;
-    void act(async (signal) => {
-      try {
-        await takeControl(target, actorId, signal);
-        if (!signal.aborted)
-          setTakeoverReceipt({ scope: takeoverScope, state: "done" });
-      } catch (error) {
-        if (!signal.aborted) setTakeoverReceipt(undefined);
-        throw error;
-      } finally {
-        takeoverInProgress.current = false;
-      }
-    }, "connection");
+    void act(
+      async (signal) => {
+        try {
+          await takeControl(target, actorId, signal);
+          if (!signal.aborted)
+            setTakeoverReceipt({ scope: takeoverScope, state: "done" });
+        } catch (error) {
+          if (!signal.aborted) setTakeoverReceipt(undefined);
+          throw error;
+        } finally {
+          takeoverInProgress.current = false;
+        }
+      },
+      "connection",
+      () => activeTakeoverScope.current === takeoverScope,
+    );
   };
   function closeView(id: string) {
     focusRevision.current++;

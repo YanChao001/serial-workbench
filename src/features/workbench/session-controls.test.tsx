@@ -679,6 +679,11 @@ it.each(["succeeded", "unknown"] as const)(
     expect(props.invoke).not.toHaveBeenCalled();
     await userEvent.setup().click(button);
     await waitFor(() => expect(props.waitForOperation).toHaveBeenCalledOnce());
+    expect(props.waitForOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ actionId: "session.configure" }),
+      expect.any(AbortSignal),
+      "terminal",
+    );
     expect(props.invoke).toHaveBeenCalledWith(
       expect.objectContaining({
         expectedRevision: "8",

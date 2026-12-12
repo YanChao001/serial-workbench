@@ -316,6 +316,9 @@ export function createHostWorkspace(
       return;
     if (previous && previous.sessionEpoch !== session.sessionEpoch)
       invalidateActions();
+    else if (previous && previous.readOnly !== session.readOnly)
+      // 恢复可写时，快捷键必须等待本次权限检查，不能沿用切换前的缓存或在途结果。
+      invalidateActions(session.sessionId);
     let replaySessionEpochs = state.replaySessionEpochs;
     const replayEpoch = replaySessionEpochs?.get(session.sessionId);
     if (replay && session.state !== "closed") {

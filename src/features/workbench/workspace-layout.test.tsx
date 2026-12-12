@@ -41,7 +41,10 @@ import { createHostConnection } from "@/lib/host-client";
 import type { HostNativePort } from "@/lib/host-client";
 import type { AttachResult } from "@serial-workbench/contracts";
 import { I18nContext } from "@/providers/i18n-context";
-import { CommandsContext } from "@/providers/commands-context";
+import {
+  CommandsContext,
+  type CommandsContextValue,
+} from "@/providers/commands-context";
 import type { AppCommand } from "@/commands/types";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -2383,6 +2386,81 @@ it("closing a view only releases its reader while closing the session calls Host
   );
 });
 
+function commandContext(
+  register: CommandsContextValue["register"],
+): CommandsContextValue {
+  return {
+    commands: [],
+    execute: vi.fn().mockResolvedValue(false),
+    register,
+    paletteOpen: false,
+    shortcutHelp: false,
+    setPaletteOpen: vi.fn(),
+    aboutOpen: false,
+    setAboutOpen: vi.fn(),
+    fullscreen: false,
+  };
+}
+
+it("waits for a fresh grant before rearming the global send shortcut and retires it on view change", async () => {
+  const adapter = host();
+  const shortcuts: (() => void)[] = [];
+  const registerTarget = vi.fn((send: (signal: AbortSignal) => void) => {
+    const lifetime = new AbortController();
+    shortcuts.push(() => send(lifetime.signal));
+    return () => lifetime.abort();
+  });
+  const commands = commandContext(() => () => {});
+  commands.globalSend = {
+    binding: undefined,
+    system: undefined,
+    changeBinding: vi.fn(),
+    openSystemSettings: vi.fn(),
+    registerTarget,
+  };
+  const content = () => (
+    <CommandsContext.Provider value={commands}>
+      <WorkspaceLayout host={adapter} labels={labels} />
+    </CommandsContext.Provider>
+  );
+  const view = render(content());
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await screen.findByRole("tab", { name: "Virtual serial" });
+  fireEvent.change(screen.getByRole("textbox", { name: labels.draft }), {
+    target: { value: "AT" },
+  });
+  await waitFor(() => expect(registerTarget).toHaveBeenCalledOnce());
+  adapter.state.sessions = [{ ...session(), readOnly: true, revision: "2" }];
+  view.rerender(content());
+  expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+  let publish!: (allowed: boolean) => void;
+  adapter.watchActions = (inputs, listener) => {
+    publish = (allowed) =>
+      listener(
+        inputs.map((input) => ({
+          input,
+          result: { actionId: input.actionId, target: input.target, allowed },
+          error: null,
+        })),
+      );
+    return () => {};
+  };
+  adapter.state.sessions = [{ ...session(), revision: "3" }];
+  view.rerender(content());
+  expect(registerTarget).toHaveBeenCalledOnce();
+  act(() => publish(false));
+  expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+  act(() => publish(true));
+  expect(registerTarget).toHaveBeenCalledTimes(2);
+  await act(async () => shortcuts[0]!());
+  expect(adapter.send).not.toHaveBeenCalled();
+  await act(async () => shortcuts[1]!());
+  expect(adapter.send).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "New view" }));
+  await act(async () => shortcuts[1]!());
+  expect(adapter.send).toHaveBeenCalledOnce();
+});
+
 it("keeps the close command registered across Raw updates and rejects an old session", async () => {
   const adapter = host();
   let closeAllowed = true;
@@ -2409,17 +2487,7 @@ it("keeps the close command registered across Raw updates and rejects an old ses
   const close = vi.fn().mockResolvedValue(undefined);
   const unregister = vi.fn();
   const register = vi.fn((_commands: readonly AppCommand[]) => unregister);
-  const commands = {
-    commands: [],
-    execute: vi.fn().mockResolvedValue(false),
-    register,
-    paletteOpen: false,
-    shortcutHelp: false,
-    setPaletteOpen: vi.fn(),
-    aboutOpen: false,
-    setAboutOpen: vi.fn(),
-    fullscreen: false,
-  };
+  const commands = commandContext(register);
   const content = () => (
     <CommandsContext.Provider value={commands}>
       <WorkspaceLayout host={adapter} labels={labels} onCloseSession={close} />
@@ -3242,28 +3310,79 @@ it("restores client drafts without sending and keeps duplicate views independent
     "STATUS?",
   );
 });
+function mcpQuery(
+  id: string,
+  client: string,
+  sessionId: string,
+): ActivitySummary {
+  return {
+    activityId: id,
+    actorId: client,
+    mcpClientId: client,
+    requestId: id,
+    actionId: "session.get",
+    target: { hostId: "host", id: sessionId, kind: "session" },
+    revealTarget: { pageId: "workbench", sessionId },
+    observations: "1",
+    observedAt: "2026-11-20T00:00:00Z",
+  };
+}
+it.each([false, true])(
+  "keeps late takeover failures with the requesting MCP selection (switched: %s)",
+  async (switched) => {
+    const adapter = host();
+    adapter.state.activities = [
+      mcpQuery("first", "Bench assistant", "session"),
+      mcpQuery("second", "Other assistant", "session"),
+    ];
+    let reject!: (reason: unknown) => void;
+    vi.mocked(adapter.takeover!).mockReturnValueOnce(
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+    );
+    const formatError = vi.fn(
+      (error: { code?: string }) => error.code ?? "INTERNAL",
+    );
+    render(
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        formatError={formatError}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open Virtual serial" }),
+    );
+    await screen.findByRole("tab", { name: "Virtual serial" });
+    fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+    const selectMcp = async (name: string) => {
+      fireEvent.keyDown(
+        screen.getByRole("combobox", { name: labels.mcpClient }),
+        { key: "ArrowDown" },
+      );
+      fireEvent.click(await screen.findByRole("option", { name }));
+    };
+    await selectMcp("Bench assistant");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Take control of Virtual serial" }),
+    );
+    expect(adapter.takeover).toHaveBeenCalledOnce();
+    if (switched) await selectMcp("Other assistant");
+    await act(async () => reject({ code: "TAKEOVER_DECLINED" }));
+    if (switched)
+      expect(formatError).not.toHaveBeenCalledWith({
+        code: "TAKEOVER_DECLINED",
+      });
+    else
+      expect(await screen.findByText("TAKEOVER_DECLINED")).toBeInTheDocument();
+  },
+);
 it("follows and takes over only the selected MCP client while preserving a draft", async () => {
   const adapter = host();
-  function query(
-    id: string,
-    client: string,
-    sessionId: string,
-  ): ActivitySummary {
-    return {
-      activityId: id,
-      actorId: client,
-      mcpClientId: client,
-      requestId: id,
-      actionId: "session.get",
-      target: { hostId: "host", id: sessionId, kind: "session" },
-      revealTarget: { pageId: "workbench", sessionId },
-      observations: "1",
-      observedAt: "2026-11-20T00:00:00Z",
-    };
-  }
-  const first = query("first", "Bench assistant", "session");
-  const other = query("other", "Other assistant", "other");
-  const newer = query("newer", "Bench assistant", "other");
+  const first = mcpQuery("first", "Bench assistant", "session");
+  const other = mcpQuery("other", "Other assistant", "other");
+  const newer = mcpQuery("newer", "Bench assistant", "other");
   adapter.state = { ...adapter.state, activities: [first, other] };
   const view = render(<WorkspaceLayout host={adapter} labels={labels} />);
   fireEvent.click(screen.getByRole("button", { name: "Activity" }));

@@ -421,7 +421,12 @@ function ControlsForm({
           operationId: operation.operationId,
           executionHostId: operation.executionHostId,
         };
-      const terminal = await waitForOperation(operation, combined);
+      // 配置的 unknown 终态仍带逐字段回执，不能让默认的成功等待提前抛出。
+      const terminal = await waitForOperation(
+        operation,
+        combined,
+        action.actionId === "session.configure" ? "terminal" : "succeeded",
+      );
       combined.throwIfAborted();
       if (
         !mounted.current ||

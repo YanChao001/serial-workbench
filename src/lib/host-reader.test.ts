@@ -1056,6 +1056,63 @@ describe("Host raw reader owner", () => {
     h.workspace.dispose();
   });
 
+  it("rechecks write access across read-only transitions without reviving a late allow or restarting Raw", async () => {
+    const h = await setupReader();
+    const stop = h.workspace.watchSession(h.session.sessionId, () => {});
+    try {
+      await waitFor(() => expect(h.deliveries).toHaveLength(1));
+      const target = h.deliveries[0]!.query.target;
+      const observed: (boolean | null)[] = [];
+      let finish!: () => void;
+      let checks = 0;
+      vi.spyOn(h.connection.client, "query").mockImplementation(
+        async (query) => {
+          if (query.actionId !== "action.check")
+            throw new Error(query.actionId);
+          const check = ++checks;
+          if (check === 2)
+            await new Promise<void>((resolve) => {
+              finish = resolve;
+            });
+          return {
+            kind: "action_check",
+            value: { actionId: "session.tx", target, allowed: check < 3 },
+          };
+        },
+      );
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "performance"],
+      });
+      h.workspace.watchActions(
+        [
+          {
+            actionId: "session.tx",
+            target,
+            params: { bytesBase64: "QQ==", writeWaitMs: "10" },
+          },
+        ],
+        (values) => observed.push(values[0]?.result?.allowed ?? null),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(observed).toEqual([null, true]);
+      h.updateSession({ ...h.session, revision: "2", readOnly: true });
+      expect(observed.at(-1)).toBeNull();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(checks).toBe(2);
+      h.updateSession({ ...h.session, revision: "3", readOnly: false });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(observed.slice(2)).not.toContain(true);
+      expect(observed.at(-1)).toBe(false);
+      expect(h.deliveries).toHaveLength(1);
+      expect(h.native.rawUnsubscribe).not.toHaveBeenCalled();
+    } finally {
+      stop();
+      h.workspace.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("does not retire a live raw reader when unrelated controls or same-epoch metadata change", async () => {
     const h = await setupReader();
     const fallback = vi.mocked(h.native.request).getMockImplementation()!;
