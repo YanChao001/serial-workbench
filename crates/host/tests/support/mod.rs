@@ -165,30 +165,29 @@ pub struct Harness {
 }
 impl Harness {
     pub async fn new() -> Self {
-        let evidence =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifacts/rust-failures");
-        std::fs::create_dir_all(&evidence).unwrap();
-        let dir = tempfile::Builder::new()
-            .prefix("host-harness-")
-            .tempdir_in(evidence.canonicalize().unwrap())
-            .unwrap();
-        Self::in_profile(dir).await
+        Self::with_probe(Probe::default()).await
+    }
+    pub async fn with_probe(probe: Probe) -> Self {
+        Self::initialize(Profile::isolated("host-harness-"), None, probe).await
     }
     pub async fn in_profile(dir: tempfile::TempDir) -> Self {
-        Self::in_profile_with_node(dir, None).await
+        Self::initialize(Profile(Some(dir)), None, Probe::default()).await
     }
     pub async fn with_node_runtime(
         node: serial_workbench_host::node_runtime::VerifiedNodeRuntime,
     ) -> Self {
-        let mut profile = Profile::isolated("host-node-backend-");
-        Self::in_profile_with_node(profile.0.take().unwrap(), Some(node)).await
+        Self::initialize(
+            Profile::isolated("host-node-backend-"),
+            Some(node),
+            Probe::default(),
+        )
+        .await
     }
-    async fn in_profile_with_node(
-        dir: tempfile::TempDir,
+    async fn initialize(
+        dir: Profile,
         node: Option<serial_workbench_host::node_runtime::VerifiedNodeRuntime>,
+        probe: Probe,
     ) -> Self {
-        // 初始化失败也由同一owner保留现场，转交出去的外壳不再重复消费目录。
-        let dir = Profile(Some(dir));
         let clock = Arc::new(ManualClock(AtomicU64::new(0)));
         let store = Store::open_with_clock(dir.path(), clock.clone()).unwrap();
         let identity = store.begin_instance().unwrap();
@@ -214,7 +213,7 @@ impl Harness {
             },
         )
         .unwrap();
-        let probe = Arc::new(Probe::default());
+        let probe = Arc::new(probe);
         let opener = scripted_opener(probe.clone(), clock.clone());
         let host = match node {
             Some(node) => {

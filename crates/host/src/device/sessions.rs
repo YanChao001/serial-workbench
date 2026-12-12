@@ -3636,6 +3636,7 @@ impl DeviceService {
             let _pin = pin;
             let mut target = target;
             let mut schedule: Option<super::ReconnectResponsibility> = None;
+            let mut refresh_after = None;
             let mut attempts = 0;
             loop {
                 let Some(inner) = weak.upgrade() else {
@@ -3737,6 +3738,7 @@ impl DeviceService {
                         });
                     if settled {
                         if schedule.is_none() {
+                            refresh_after = None;
                             schedule = super::ReconnectResponsibility::new(
                                 admission.actor.id().clone(),
                                 binding.clone(),
@@ -3748,10 +3750,27 @@ impl DeviceService {
                                 .reconnect_status(&session, ReconnectState::Waiting, attempts, None)
                                 .await;
                         }
-                        let list = runtime.directory.list_with_native_stale();
-                        let identity = list
-                            .as_ref()
-                            .ok()
+                        // 断线前开始的扫描可能仍指向旧端口。等新扫描时继续检查停止和撤权，
+                        // 不占用重试次数，也不阻塞在设备枚举上。
+                        if refresh_after.is_none() {
+                            match runtime.directory.request_refresh() {
+                                Ok(started) => refresh_after = Some(started),
+                                Err(error) => {
+                                    let _ = service
+                                        .reconnect_status(
+                                            &session,
+                                            ReconnectState::Stopped,
+                                            attempts,
+                                            Some(error),
+                                        )
+                                        .await;
+                                    break;
+                                }
+                            }
+                        }
+                        let identity = refresh_after
+                            .filter(|started| runtime.directory.refreshed_since(*started))
+                            .and_then(|_| runtime.directory.list_with_native_stale().ok())
                             .filter(|(_, native_stale)| !*native_stale)
                             .map(|(list, _)| {
                                 super::IdentityMatcher::match_device(
@@ -3772,6 +3791,9 @@ impl DeviceService {
                                     )),
                                 )
                                 .await;
+                            // 重绑须由用户确认后显式打开。结束旧责任并释放身份保留，
+                            // 以免目录再次变化时沿用旧绑定自动打开。
+                            break;
                         }
                         if let Some(schedule) = schedule.as_mut() {
                             let decision = schedule.poll(super::ReconnectGate {
@@ -3830,6 +3852,7 @@ impl DeviceService {
                                         }
                                         Err(error) => {
                                             schedule.attempt_failed();
+                                            refresh_after = None;
                                             let _ = service
                                                 .reconnect_status(
                                                     &session,

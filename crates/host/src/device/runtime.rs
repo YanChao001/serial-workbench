@@ -319,8 +319,7 @@ impl DeviceRuntime {
         self.wait_for_refresh().await?;
         self.native_list()
     }
-    async fn wait_for_refresh(&self) -> HostResult<()> {
-        let mut changed = self.inner.changed.subscribe();
+    pub(super) fn request_refresh(&self) -> HostResult<u64> {
         if self.inner.stopping.load(Ordering::SeqCst) {
             return Err(stopped());
         }
@@ -330,6 +329,14 @@ impl DeviceRuntime {
             Ok(()) | Err(mpsc::TrySendError::Full(())) => {}
             Err(mpsc::TrySendError::Disconnected(())) => return Err(stopped()),
         }
+        Ok(started)
+    }
+    pub(super) fn refreshed_since(&self, started: u64) -> bool {
+        *self.inner.changed.borrow() > started && !self.inner.stopping.load(Ordering::SeqCst)
+    }
+    async fn wait_for_refresh(&self) -> HostResult<()> {
+        let mut changed = self.inner.changed.subscribe();
+        let started = self.request_refresh()?;
         changed
             .wait_for(|complete| *complete > started || self.inner.stopping.load(Ordering::SeqCst))
             .await
