@@ -7,6 +7,12 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { inflateRawSync } from "node:zlib";
+import {
+  validateNodePackageManifest,
+  validateNodePackageIntegrity,
+  validateNodePackageSignature,
+} from "../packages/contracts/src/generated/validators.mjs";
 import { parse as toml } from "smol-toml";
 import { projectFile } from "./fs-utils.mjs";
 import { loadNodeRuntimeLibrary } from "./node-runtime-library-source.mjs";
@@ -162,12 +168,12 @@ export function cargoInventory(root, registry) {
   );
 }
 
+function sha256(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
 function digest(root, path) {
-  return optional(() =>
-    createHash("sha256")
-      .update(readFileSync(projectFile(root, path)))
-      .digest("hex"),
-  );
+  return optional(() => sha256(readFileSync(projectFile(root, path))));
 }
 
 export function noticeInventory(root, dist) {
@@ -238,6 +244,122 @@ export function noticeInventory(root, dist) {
   });
 }
 
+// 仅限已按交付描述符校验过摘要的仓库 ZIP。读取当前打包器的存储和
+// Deflate 条目，不解压到磁盘。签名真实性仍由 Host 在安装时校验。
+function archiveReader(bytes) {
+  const files = new Map();
+  let offset = 0;
+  while (bytes.readUInt32LE(offset) === 0x04034b50) {
+    const flags = bytes.readUInt16LE(offset + 6);
+    const method = bytes.readUInt16LE(offset + 8);
+    const size = bytes.readUInt32LE(offset + 18);
+    const nameEnd = offset + 30 + bytes.readUInt16LE(offset + 26);
+    const name = bytes.toString("utf8", offset + 30, nameEnd);
+    const start = nameEnd + bytes.readUInt16LE(offset + 28);
+    offset = start + size;
+    if (
+      flags & ~0x800 ||
+      ![0, 8].includes(method) ||
+      files.has(name) ||
+      offset > bytes.length
+    )
+      throw new Error("Unsupported bundled archive entry: " + name);
+    files.set(name, () => {
+      const data = bytes.subarray(start, start + size);
+      return method === 0
+        ? data
+        : inflateRawSync(data, { maxOutputLength: 4 * 1024 * 1024 });
+    });
+  }
+  if (bytes.readUInt32LE(offset) !== 0x02014b50)
+    throw new Error("Expected bundled ZIP directory");
+  return (name) => files.get(name)?.();
+}
+
+function bundledPackage(root, base) {
+  const descriptor = base + ".json";
+  const archive = base + ".zip";
+  const lock = optional(() => JSON.parse(text(projectFile(root, descriptor))));
+  const { id, version, sourceApproval, archiveSha256 } = lock ?? {};
+  const item = {
+    id,
+    version,
+    descriptor,
+    archive,
+    archiveSha256,
+    source: sourceApproval?.source,
+    keyId: sourceApproval?.keyId,
+  };
+  const missing = (issue) => ({ ...describe(item, null), issue });
+  if (!lock) return missing("descriptor-missing");
+  const bytes = optional(() => readFileSync(projectFile(root, archive)));
+  if (!bytes) return missing("archive-missing");
+  if (sha256(bytes) !== archiveSha256) return missing("archive-changed");
+
+  const read = archiveReader(bytes);
+  const manifestBytes = read("manifest.json");
+  if (!manifestBytes) return missing("manifest-missing");
+  const manifest = JSON.parse(manifestBytes);
+  const integrity = JSON.parse(read("integrity.json") ?? "null");
+  const signature = JSON.parse(read("signature.json") ?? "null");
+  if (
+    !validateNodePackageIntegrity(integrity) ||
+    !validateNodePackageSignature(signature) ||
+    item.source !== "swb.product" ||
+    integrity.source !== item.source ||
+    integrity.keyId !== item.keyId ||
+    signature.keyId !== item.keyId ||
+    [manifest, integrity].some(
+      (part) => part.id !== id || part.version !== version,
+    )
+  )
+    return missing("identity-mismatch");
+
+  const hashes = new Map(
+    integrity.files.map((file) => [file.path, file.sha256]),
+  );
+  const manifestSha256 = sha256(manifestBytes);
+  // UART Waveform 的描述符只锁定整包摘要，包内 integrity.json 另有清单摘要。
+  if (
+    hashes.get("manifest.json") !== manifestSha256 ||
+    (lock.manifestSha256 && lock.manifestSha256 !== manifestSha256)
+  )
+    return missing("manifest-changed");
+  if (!manifest.license)
+    return { ...describe(item, {}), issue: "declaration-missing" };
+  if (!validateNodePackageManifest(manifest))
+    return missing("manifest-invalid");
+
+  const notices = manifest.notices.map((path) => {
+    const data = read(path);
+    const hash = data ? sha256(data) : null;
+    return {
+      path,
+      sha256: hash,
+      matches: hash !== null && hash === hashes.get(path),
+    };
+  });
+  return {
+    ...describe(item, manifest),
+    manifestSha256,
+    notices,
+    issue: notices.every((notice) => notice.matches) ? null : "notice-mismatch",
+  };
+}
+
+export function bundledInventory(root) {
+  // 仅当前随包目录，不递归扫描 previous/ 或把同版本的 SDK 示例算作交付包。
+  const folder = "crates/host/resources/node-packages";
+  const packages = new Set(
+    readdirSync(join(root, folder))
+      .filter((name) => /\.(json|zip)$/.test(name))
+      .map((name) => name.slice(0, name.lastIndexOf("."))),
+  );
+  return [...packages]
+    .sort()
+    .map((name) => bundledPackage(root, posix.join(folder, name)));
+}
+
 function summarize(packages) {
   return {
     total: packages.length,
@@ -263,9 +385,10 @@ if (
   const node = loadNodeRuntimeRelease(root);
   const library = loadNodeRuntimeLibrary(root);
   const notices = noticeInventory(root, process.argv[2]);
+  const bundledNodePackages = bundledInventory(root);
   const inventory = {
     scope:
-      "Local declarations for all locked packages, including tools and other platforms. Verify actual distribution scope and license obligations separately.",
+      "Local declarations for all locked packages, including tools and other platforms, and current bundled Node archives. Archive digests and source metadata checked locally. Signature verification remains with the Host. Verify actual distribution scope and license obligations separately.",
     lockSha256: {
       pnpm: digest(root, "pnpm-lock.yaml"),
       cargo: digest(root, "Cargo.lock"),
@@ -274,9 +397,14 @@ if (
     summary: {
       pnpm: summarize(pnpm),
       cargo: summarize(cargo),
+      bundledNodePackages: {
+        ...summarize(bundledNodePackages),
+        issues: bundledNodePackages.filter((item) => item.issue).length,
+      },
       noticeIssues: notices.filter((item) => item.issue).length,
     },
     notices,
+    bundledNodePackages,
     runtime: {
       node: node.targets.map(({ target, archive, license }) => ({
         version: node.version,

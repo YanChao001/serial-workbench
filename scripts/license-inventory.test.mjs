@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
+import chart from "../crates/host/resources/node-packages/chart.json" with { type: "json" };
+import { COMPONENTS, inspectComponents } from "./components-build.mjs";
 import { removeProjectPath } from "./fs-utils.mjs";
 import {
+  bundledInventory,
   cargoInventory,
   noticeInventory,
   npmInventory,
@@ -22,7 +25,9 @@ function fixture(t) {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(
         path,
-        typeof data === "string" ? data : JSON.stringify(data),
+        typeof data === "string" || Buffer.isBuffer(data)
+          ? data
+          : JSON.stringify(data),
       );
     },
   };
@@ -149,4 +154,73 @@ test("notice checks distinguish source, missing and changed web files from untes
     "third-party/one.LICENSE",
   );
   assert.equal(result.get("resources/two.LICENSE").issue, "source-missing");
+});
+
+test("bundled declarations follow the current release list and original archive bytes", (t) => {
+  const { root, write } = fixture(t);
+  const header = Buffer.alloc(64);
+  header.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+  header.writeUInt16LE(62, 18);
+  for (const component of COMPONENTS) write(component, header);
+  const { manifest } = inspectComponents(
+    { version: "1", target: "x86_64-unknown-linux-gnu", platform: "linux" },
+    root,
+  );
+  const rows = bundledInventory(resolve(import.meta.dirname, ".."));
+  const identities = (items) =>
+    items
+      .map(({ id, version, archiveSha256 }) => [id, version, archiveSha256])
+      .sort();
+  assert.deepEqual(identities(rows), identities(manifest.bundledNodePackages));
+  for (const row of rows) {
+    assert.equal(row.issue, null, row.id);
+    assert.equal(row.source, "swb.product");
+    assert.equal(row.license, "Apache-2.0");
+    assert.match(row.manifestSha256, /^[0-9a-f]{64}$/);
+    assert.deepEqual(
+      row.notices.slice(0, 2).map((file) => file.path),
+      ["LICENSE", "NOTICE"],
+    );
+  }
+  assert.deepEqual(
+    rows.flatMap((row) =>
+      row.notices.slice(2).map((file) => [row.id, file.path]),
+    ),
+    [
+      ["swb.reference.fields", "third-party/yaml.LICENSE"],
+      ["swb.builtin.websocket", "third-party/ws.LICENSE"],
+    ],
+  );
+});
+
+test("unmatched bundled metadata or archives cannot inherit a license from reference sources", (t) => {
+  const { root, write } = fixture(t);
+  const base = "crates/host/resources/node-packages/";
+  const archive = readFileSync(
+    resolve(import.meta.dirname, "..", base, "chart.zip"),
+  );
+  write(base + "previous/history.json", {});
+  write(base + "absent.json", chart);
+  write(base + "changed.json", chart);
+  write(base + "changed.zip", "changed");
+  write(base + "missing.zip", archive);
+  write(base + "version.json", { ...chart, version: "0.0.0" });
+  write(base + "version.zip", archive);
+  write(base + "manifest.json", { ...chart, manifestSha256: "0".repeat(64) });
+  write(base + "manifest.zip", archive);
+  const rows = bundledInventory(root);
+  assert.deepEqual(
+    rows.map(({ issue }) => issue),
+    [
+      "archive-missing",
+      "archive-changed",
+      "manifest-changed",
+      "descriptor-missing",
+      "identity-mismatch",
+    ],
+  );
+  for (const row of rows) {
+    assert.equal(row.license, null);
+    assert.equal(row.missing, "manifest");
+  }
 });
