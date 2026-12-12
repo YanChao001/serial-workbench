@@ -74,7 +74,7 @@ Ubuntu 单独核对网络命名空间在负载前后保持隔离。运行身份�
 
 ## 长稳证据（PERF-08）
 
-[离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
+[离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。保留 `producer-probe.json`。报告与独立探针中的生成、送达字节和 SHA-256 必须与快速 Raw 读者及封存录制一致，丢弃和待投递均为零。另核对末偏移、容器完整和源连续，带解析器时再核对解析器结果。仅有通过标记或缺少前缀的旧录制不能证明全程字节一致。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
 
 1. **运行前**写入 `plan.json`，用 `node scripts/check-soak.mjs --plan <长稳目录>` 检查，单独留存输出的计划摘要。候选 `candidate` 用完整提交号，`runs` 至少覆盖 Windows、macOS、Linux。每项登记 `target`（Rust 目标）、`artifactSha256`（发行包）、`machine`（机器和系统）、`workload`、`reconnect`、`handleSource`（句柄或描述符统计口径）、`roles`（常驻进程角色）及最大采样间隔 `maxGapSeconds`。
 2. **提前确定预算**。各项 `limits` 填进程树 RSS 和三个队列的峰值上限（沿用下方字节字段名）、同负载首尾净增长上限 `rssGrowthBytes` 和 `handleGrowth`、控制延迟 `controlP95Ms`。

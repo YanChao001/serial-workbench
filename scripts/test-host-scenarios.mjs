@@ -275,12 +275,53 @@ export function validateEvidence(
     number(t.bytesObserved, "observed bytes") !== previousBytes
   )
     throw new Error("Invalid throughput counters");
-  if (requireNode) validateNodeLoad(root, result, samples);
+  const sha256 = validateT06Bytes(root, result);
+  if (requireNode) validateNodeLoad(root, t, samples, sha256);
   return { ...t, observedBytesPerSecond: t.bytesObserved / previous };
 }
 
-function validateNodeLoad(root, result, measurements) {
-  const telemetry = result.telemetry;
+function validateT06Bytes(root, result) {
+  const bytes = result.telemetry.bytesObserved;
+  const { fast, capture, independentProducer } = result.cases
+    .find((entry) => entry.id === "T06")
+    .assertions.find((entry) => entry.name === "loss_accounted").actual;
+  const sha256 = fast?.sha256;
+  if (
+    !Number.isSafeInteger(bytes) ||
+    fast?.bytes !== bytes ||
+    typeof sha256 !== "string" ||
+    !/^[a-f0-9]{64}$/.test(sha256) ||
+    capture?.bytes !== bytes ||
+    capture.lastSourceOffset !== bytes ||
+    capture.sha256 !== sha256 ||
+    capture.verification?.containerComplete !== true ||
+    capture.verification.sourceContinuous !== true
+  )
+    throw new Error(
+      "T06 fast Raw reader, capture or telemetry evidence differs",
+    );
+
+  // Check both the report and the independently archived producer snapshot.
+  const probe = JSON.parse(
+    readFileSync(evidencePath(root, "producer-probe.json"), "utf8"),
+  );
+  for (const producer of [independentProducer?.producer, probe?.producer]) {
+    if (
+      producer?.generated !== bytes ||
+      producer.delivered !== bytes ||
+      producer.dropped !== 0 ||
+      producer.pending !== 0 ||
+      producer.generatedSha256 !== sha256 ||
+      producer.deliveredSha256 !== sha256
+    )
+      throw new Error(
+        "T06 producer counters or digests differ from the fast Raw reader",
+      );
+  }
+  return sha256;
+}
+
+function validateNodeLoad(root, telemetry, measurements, sha256) {
   const node = telemetry.nodeDerived;
   const digest = /^[a-f0-9]{64}$/;
   if (
@@ -304,14 +345,7 @@ function validateNodeLoad(root, result, measurements) {
     throw new Error(
       "Missing or invalid Node parser, derived cursor or owner exit evidence",
     );
-  const actual = result.cases
-    .find((entry) => entry.id === "T06")
-    .assertions.find((entry) => entry.name === "loss_accounted").actual;
-  if (
-    actual.fast?.sha256 !== node.sha256 ||
-    actual.capture?.sha256 !== node.sha256 ||
-    actual.capture.bytes !== node.bytes
-  ) {
+  if (sha256 !== node.sha256) {
     throw new Error("Node parser, fast Raw reader and recorded bytes differ");
   }
   const archive = readFileSync(evidencePath(root, node.archive));

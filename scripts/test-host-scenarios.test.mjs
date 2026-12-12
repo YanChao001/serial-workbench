@@ -24,6 +24,32 @@ import {
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "swb-evidence-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bytes = 6_912_000;
+  const sha256 = "ad".repeat(32);
+  const independentProducer = {
+    producer: {
+      generated: bytes,
+      delivered: bytes,
+      dropped: 0,
+      pending: 0,
+      generatedSha256: sha256,
+      deliveredSha256: sha256,
+    },
+  };
+  writeFileSync(
+    join(root, "producer-probe.json"),
+    JSON.stringify(independentProducer),
+  );
+  const loss = {
+    independentProducer,
+    fast: { bytes, sha256 },
+    capture: {
+      bytes,
+      sha256,
+      lastSourceOffset: bytes,
+      verification: { containerComplete: true, sourceContinuous: true },
+    },
+  };
   const cases = ["T01", "T03", "T04", "T05", "T06", "T08"].map((id) => {
     const file = `${id}.log`;
     writeFileSync(join(root, file), `${id} observed assertion\n`);
@@ -33,10 +59,10 @@ function fixture(t) {
       assertions: required[id].map((name) => ({
         name,
         passed: true,
-        actual: true,
+        actual: name === "loss_accounted" ? loss : true,
       })),
       source: "rust-harness",
-      evidence: [file],
+      evidence: id === "T06" ? [file, "producer-probe.json"] : [file],
     };
   });
   writeFileSync(
@@ -76,8 +102,8 @@ function fixture(t) {
         sourceQueueBytesPeak: 10,
         readerQueueBytesPeak: 10,
         captureQueueBytesPeak: 10,
-        bytesProduced: 6912000,
-        bytesObserved: 6912000,
+        bytesProduced: bytes,
+        bytesObserved: bytes,
         controlLatencyMs: { p50: 1, p95: 1, p99: 1 },
         samples: "samples.json",
       },
@@ -105,6 +131,41 @@ test("host scenarios require an explicit output and fixed M1 duration", () => {
 test("a passed base run cannot stand in for the Node parser workload", (t) => {
   const { root, result } = fixture(t);
   assert.throws(() => validateEvidence(root, result, 601, true), /Node parser/);
+});
+
+test("T06 rejects contradictory byte evidence even with passed flags and matching telemetry", (t) => {
+  const { root, result } = fixture(t);
+  const assertion = result.cases
+    .find(({ id }) => id === "T06")
+    .assertions.find(({ name }) => name === "loss_accounted");
+  const {
+    independentProducer: { producer },
+    fast,
+    capture,
+  } = assertion.actual;
+  const different = "bf".repeat(32);
+  const bytes = result.telemetry.bytesObserved;
+  for (const [record, field, value] of [
+    [producer, "generated", bytes + 1],
+    [producer, "delivered", bytes - 1],
+    [producer, "pending", 1],
+    [producer, "dropped", 1],
+    [producer, "generatedSha256", different],
+    [producer, "deliveredSha256", different],
+    [fast, "bytes", bytes - 1],
+    [fast, "sha256", different],
+    [capture, "bytes", bytes - 1],
+    [capture, "sha256", different],
+    [capture, "lastSourceOffset", bytes - 1],
+    [capture.verification, "sourceContinuous", false],
+    [capture.verification, "containerComplete", false],
+    [assertion, "actual", true],
+  ]) {
+    const original = record[field];
+    record[field] = value;
+    assert.throws(() => validateEvidence(root, result), /T06/, field);
+    record[field] = original;
+  }
 });
 
 test("evidence requires every named scenario, assertions and existing contained logs", (t) => {
@@ -325,6 +386,11 @@ test("runner archives verified evidence and removes only its owned profile", asy
       .observedBytesPerSecond,
     11520,
   );
+  const path = join(outcome.output, "producer-probe.json");
+  const probe = JSON.parse(readFileSync(path, "utf8"));
+  probe.producer.deliveredSha256 = "bf".repeat(32);
+  writeFileSync(path, JSON.stringify(probe));
+  await assert.rejects(checkSoak("--t06", outcome.output), /T06/);
 });
 
 test("evidence requires platform and wall-clock run identity", (t) => {
