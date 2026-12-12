@@ -43,6 +43,62 @@ function record(
 const sequences = (items: readonly StreamItem[]) =>
   items.map((item) => (item.kind === "source" ? item.event.eventSeq : "gap"));
 
+function readerGap(start: string, end: string): StreamItem {
+  return {
+    kind: "reader_gap",
+    gap: {
+      hostId: "host",
+      instanceEpoch: "1",
+      sessionId: "session",
+      sessionEpoch: "1",
+      reason: "reader_overflow",
+      missingEventRange: { start, end },
+    },
+  };
+}
+
+it("keeps the first source event after a half-open reader gap on clear and eviction", () => {
+  const gap = readerGap("100", "151");
+  const source = txItem("tx_intent");
+  if (source.kind !== "source") throw new Error("Expected source fixture");
+  const loss: StreamItem = {
+    kind: "source",
+    event: {
+      ...source.event,
+      eventSeq: "151",
+      kind: "gap",
+      payload: { reason: "backend_loss", knownExtent: false },
+    },
+  };
+  const cleared = historyPosition([gap]);
+  expect(cleared.eventSeq).toBe("150");
+  expect(historyAfter([gap, loss], cleared)).toEqual([loss]);
+  expect(historyAfter([gap], { ...cleared, eventSeq: "149" })).toEqual([gap]);
+
+  const history = new ReceiveHistoryBuffer(
+    { ...DEFAULT_RECEIVE_HISTORY, maxRecords: 1 },
+    { preserveSource: true },
+  );
+  history.append([gap, loss]);
+  expect(history.removed).toEqual(cleared);
+  expect(history.items()).toEqual([loss]);
+  expect(history.sourceItems()).toEqual([loss]);
+});
+
+it.each([
+  ["1", "2", "1"],
+  ["18446744073709551614", "18446744073709551615", "18446744073709551614"],
+  ["0", "0", "0"],
+  ["0", "3", "0"],
+  ["5", "5", "0"],
+  ["5", "3", "0"],
+])("maps reader gap [%s, %s) to history position %s", (start, end, last) => {
+  const gap = readerGap(start, end);
+  const position = historyPosition([gap]);
+  expect(position.eventSeq).toBe(last);
+  expect(historyAfter([gap], position)).toEqual([]);
+});
+
 it("retains original RX coordinates across display coalescing and a clipped history boundary", () => {
   const history = new ReceiveHistoryBuffer(
     { maxRecords: 3, maxBytes: 12 },

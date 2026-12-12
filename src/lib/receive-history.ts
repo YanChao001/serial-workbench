@@ -1,4 +1,5 @@
 import type {
+  ByteRange,
   EventTime,
   RawEvent,
   StreamItem,
@@ -93,6 +94,12 @@ const initialPosition = (): HistoryPosition => ({
 });
 const maximum = (left: string, right: string) =>
   BigInt(left) > BigInt(right) ? left : right;
+// ReaderGap 是 [start, end)，历史位置与 Raw 游标都指向已覆盖的最后一个事件。
+function lastMissingEvent({ start, end }: ByteRange): string {
+  const first = BigInt(start);
+  const after = BigInt(end);
+  return first > 0n && first < after ? String(after - 1n) : "0";
+}
 function shiftedMessage(
   message: RxEvent["payload"]["message"],
   offset: number,
@@ -135,7 +142,7 @@ export function historyPosition(
     if (item.kind === "reader_gap") {
       position.eventSeq = maximum(
         position.eventSeq,
-        item.gap.missingEventRange.end,
+        lastMissingEvent(item.gap.missingEventRange),
       );
       continue;
     }
@@ -193,7 +200,8 @@ function collectAfter(
         result.push(item);
       }
     } else if (
-      BigInt(item.gap.missingEventRange.end) > BigInt(position.eventSeq)
+      BigInt(lastMissingEvent(item.gap.missingEventRange)) >
+      BigInt(position.eventSeq)
     ) {
       result.push(item);
     }
@@ -483,7 +491,7 @@ export class ReceiveHistoryBuffer {
     if (item.kind === "reader_gap") {
       this.removed.eventSeq = maximum(
         this.removed.eventSeq,
-        item.gap.missingEventRange.end,
+        lastMissingEvent(item.gap.missingEventRange),
       );
       return;
     }
