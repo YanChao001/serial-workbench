@@ -5,7 +5,16 @@ mod support;
     all(windows, debug_assertions, feature = "firmware-e2e")
 ))]
 use support as test_support;
-#[cfg(target_os = "linux")]
+#[cfg(any(
+    target_os = "linux",
+    all(target_os = "macos", debug_assertions, feature = "firmware-e2e")
+))]
+#[path = "support/esp32_flash.rs"]
+mod esp32_flash;
+#[cfg(any(
+    target_os = "linux",
+    all(target_os = "macos", debug_assertions, feature = "firmware-e2e")
+))]
 #[path = "support/esp32_qemu.rs"]
 mod esp32_qemu;
 #[cfg(target_os = "macos")]
@@ -755,11 +764,6 @@ enum NativeSerialScenario {
 }
 
 #[cfg(target_os = "linux")]
-const ESP_FLASH_OFFSET: usize = 0x10000;
-#[cfg(target_os = "linux")]
-const ESP_FLASH_SECTOR: usize = 4096;
-
-#[cfg(target_os = "linux")]
 #[tokio::test]
 #[ignore = "requires an isolated Linux runner with native tty0tty endpoints"]
 async fn linux_signed_recipe_writes_and_returns_the_real_serial_pair() {
@@ -892,9 +896,7 @@ async fn official_linux_esptool_writes_with_default_stub_and_verifies_flash_and_
 
 #[cfg(target_os = "linux")]
 async fn check_esptool_write(mode: esp32_qemu::DownloadMode) {
-    let image: Vec<u8> = (0..ESP_FLASH_SECTOR + 3)
-        .map(|index| (index % 251) as u8)
-        .collect();
+    let image = esp32_flash::firmware();
     check_official_linux_esptool(&image, NativeSerialScenario::EsptoolWrite(mode)).await;
 }
 
@@ -1619,10 +1621,8 @@ async fn check_native_linux_recipe(
     if scenario != NativeSerialScenario::Raw {
         let recipe = params.recipe.as_mut().unwrap();
         let (offset, erase_end) = match scenario {
-            NativeSerialScenario::EsptoolWrite(_) => {
-                (ESP_FLASH_OFFSET, ESP_FLASH_OFFSET + ESP_FLASH_SECTOR * 2)
-            }
-            NativeSerialScenario::EsptoolCancel => (0, ESP_FLASH_SECTOR),
+            NativeSerialScenario::EsptoolWrite(_) => (esp32_flash::OFFSET, esp32_flash::ERASE_END),
+            NativeSerialScenario::EsptoolCancel => (0, esp32_flash::SECTOR),
             NativeSerialScenario::Bossac(_) => (0, sam_ba_peer::FLASH_BYTES),
             _ => (0, 256),
         };
@@ -1906,23 +1906,7 @@ async fn check_native_linux_recipe(
         };
         assert_eq!(recipe.recipe_id.as_str(), recipe_id);
         let flash = machine.stop_and_read(mode).await;
-        let end = ESP_FLASH_OFFSET + ESP_FLASH_SECTOR * 2;
-        assert_eq!(flash.len(), esp32_qemu::FLASH_BYTES);
-        assert_eq!(
-            &flash[ESP_FLASH_OFFSET..ESP_FLASH_OFFSET + image.len()],
-            image
-        );
-        assert!(
-            flash[ESP_FLASH_OFFSET + image.len()..end]
-                .iter()
-                .all(|byte| *byte == 0xff)
-        );
-        assert!(
-            flash[..ESP_FLASH_OFFSET]
-                .iter()
-                .chain(&flash[end..])
-                .all(|byte| *byte == esp32_qemu::INITIAL_BYTE)
-        );
+        esp32_flash::verify(&flash, image).unwrap();
     }
     if matches!(
         scenario,

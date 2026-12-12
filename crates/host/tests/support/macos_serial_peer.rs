@@ -371,16 +371,40 @@ impl MacosEsptoolCase {
         command
     }
 
-    async fn params(&self, firmware: &Path) -> ToolHandoffParams {
+    async fn params(&self, firmware: &Path, erase_end: u32, timeout_ms: u64) -> ToolHandoffParams {
         let host = host_target(&self.control);
         let source = register_firmware(&self.control, &host, firmware).await;
-        let mut params = self.fixture.params(30_000, Some(source));
+        let mut params = self.fixture.params(timeout_ms, Some(source));
         let recipe = params.recipe.as_mut().unwrap();
         recipe.offset = ESPTOOL_OFFSET;
         recipe.confirmed_erase_start = ESPTOOL_OFFSET;
-        recipe.confirmed_erase_end = ESPTOOL_OFFSET + ESPTOOL_SECTOR;
+        recipe.confirmed_erase_end = erase_end;
         bind_current_recipe(&self.control, &self.session, &mut params).await;
         params
+    }
+
+    async fn assert_rejoined(&mut self, reopened: OpenResult) {
+        assert_eq!(Some(&reopened.session_id), self.session.session_id.as_ref());
+        assert_eq!(
+            reopened.session_epoch,
+            self.session.session_epoch.unwrap().checked_next().unwrap()
+        );
+        let returned = Target {
+            session_epoch: Some(reopened.session_epoch),
+            ..self.session.clone()
+        };
+        assert_eq!(
+            unsafe { libc::tcflush(self.tty.master.as_raw_fd(), libc::TCIFLUSH) },
+            0
+        );
+        send_after_open(
+            &self.control,
+            &self.data,
+            &host_target(&self.control),
+            &returned,
+            &mut self.tty,
+        )
+        .await;
     }
 }
 
@@ -423,7 +447,9 @@ async fn macos_esptool_extension_rejects_intel_hex_before_handoff() {
         "esptool: Choose an original raw binary firmware image"
     );
 
-    let params = case.params(&firmware).await;
+    let params = case
+        .params(&firmware, ESPTOOL_OFFSET + ESPTOOL_SECTOR, 30_000)
+        .await;
     let rejected = settle(
         &case.control,
         submit(&case.control, &case.session, &params).await,
@@ -454,12 +480,97 @@ async fn macos_esptool_extension_rejects_intel_hex_before_handoff() {
 
 #[cfg(all(debug_assertions, feature = "firmware-e2e"))]
 #[tokio::test]
+#[ignore = "requires the signed macOS esptool extension, patched ESP32 QEMU, and isolated native PTYs"]
+async fn macos_esptool_stub_writes_and_reads_back_flash() {
+    use super::{
+        esp32_flash,
+        esp32_qemu::{DownloadMode, Esp32, relay_uart},
+        settle_with_timeout,
+    };
+    use sha2::{Digest as _, Sha256};
+
+    let mut case = MacosEsptoolCase::start().await;
+    let image = esp32_flash::firmware();
+    let firmware = case.profile.path().join("stub firmware.bin");
+    fs::write(&firmware, &image).unwrap();
+    let params = case
+        .params(&firmware, esp32_flash::ERASE_END as u32, 45_000)
+        .await;
+
+    let mode = DownloadMode::Stub;
+    let (mut machine, uart) = Esp32::start_with_socket(case.profile.path(), mode).await;
+    let operation = submit(&case.control, &case.session, &params).await;
+    let outcome = tokio::select! {
+        finished = settle_with_timeout(&case.control, operation, Duration::from_secs(55)) => Ok(finished),
+        relay = relay_uart(&case.tty.master, uart) => Err(relay),
+    };
+    if !matches!(&outcome, Ok(finished) if finished.state == OperationState::Succeeded) {
+        eprintln!("macOS esptool stub write did not complete: {outcome:?}");
+        machine.capture_stalled_download().await;
+    }
+    let finished = outcome.expect("ESP32 UART relay exited before the write settled");
+    assert_eq!(finished.state, OperationState::Succeeded, "{finished:?}");
+    let Some(ActionResult::ToolHandoff(receipt)) = finished.result else {
+        panic!("missing macOS esptool stub write receipt: {finished:?}");
+    };
+    assert!(!receipt.ownership_unconfirmed);
+    assert_eq!(receipt.exit_code, Some(0));
+    let recipe = receipt.recipe.unwrap();
+    let expected = params.recipe.as_ref().unwrap();
+    assert_eq!(recipe.package_id, params.package_id);
+    assert_eq!(recipe.archive_sha256, params.archive_sha256);
+    assert_eq!(recipe.tool_id, params.tool_id);
+    assert_eq!(recipe.recipe_id, expected.recipe_id);
+    assert_eq!(recipe.source_ref, expected.source_ref);
+    assert_eq!(recipe.tool_version, ESPTOOL_VERSION);
+    let image_sha256 = format!("{:x}", Sha256::digest(&image));
+    assert_eq!(recipe.firmware_sha256.as_str(), image_sha256);
+    assert_eq!(recipe.byte_length as usize, image.len());
+    assert_eq!(
+        (recipe.offset, recipe.erase_start, recipe.erase_end),
+        (
+            esp32_flash::OFFSET as u32,
+            esp32_flash::OFFSET as u32,
+            esp32_flash::ERASE_END as u32,
+        )
+    );
+    assert!(recipe.process_started && recipe.write_verified);
+    assert_eq!(recipe.reopen_error_code, None);
+
+    // The independent guest log must contain the stub handshake before flash is checked.
+    let flash = machine.stop_and_read(mode).await;
+    esp32_flash::verify(&flash, &image).expect("independent ESP32 flash readback");
+    case.assert_rejoined(
+        receipt
+            .reopened
+            .expect("esptool did not return the native PTY"),
+    )
+    .await;
+    let baseline = vec![esp32_flash::INITIAL_BYTE; esp32_flash::FLASH_BYTES];
+    eprintln!(
+        "macos_esptool_extension=stub-write archive={} executable={} tool_version={ESPTOOL_VERSION} flash_bytes={} written_bytes={} erase_start={:#x} erase_end={:#x} baseline_sha256={:x} image_sha256={image_sha256} flash_sha256={:x} stub_handshake=true erase_range_verified=true outside_range_intact=true write_verified=true port_returned=true",
+        recipe.archive_sha256.as_str(),
+        case.executable_sha256,
+        flash.len(),
+        image.len(),
+        recipe.erase_start,
+        recipe.erase_end,
+        Sha256::digest(&baseline),
+        Sha256::digest(&flash),
+    );
+    stop_native_host(case.host).await;
+}
+
+#[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+#[tokio::test]
 #[ignore = "requires the signed macOS esptool extension and an isolated native PTY"]
 async fn macos_esptool_extension_starts_owned_write_and_returns_pty() {
     let mut case = MacosEsptoolCase::start().await;
     let firmware = case.profile.path().join("raw firmware.bin");
     fs::write(&firmware, IMAGE).unwrap();
-    let params = case.params(&firmware).await;
+    let params = case
+        .params(&firmware, ESPTOOL_OFFSET + ESPTOOL_SECTOR, 30_000)
+        .await;
     let operation = submit(&case.control, &case.session, &params).await;
 
     // Observe the actual owned write, then withhold the ROM reply so no flash is changed.
@@ -517,28 +628,10 @@ async fn macos_esptool_extension_starts_owned_write_and_returns_pty() {
     assert!(recipe.process_started && !recipe.write_verified);
     assert_eq!(recipe.reopen_error_code, None);
 
-    let reopened = receipt
-        .reopened
-        .expect("esptool did not return the native PTY");
-    assert_eq!(Some(&reopened.session_id), case.session.session_id.as_ref());
-    assert_eq!(
-        reopened.session_epoch,
-        case.session.session_epoch.unwrap().checked_next().unwrap()
-    );
-    let returned = Target {
-        session_epoch: Some(reopened.session_epoch),
-        ..case.session
-    };
-    assert_eq!(
-        unsafe { libc::tcflush(case.tty.master.as_raw_fd(), libc::TCIFLUSH) },
-        0
-    );
-    send_after_open(
-        &case.control,
-        &case.data,
-        &host_target(&case.control),
-        &returned,
-        &mut case.tty,
+    case.assert_rejoined(
+        receipt
+            .reopened
+            .expect("esptool did not return the native PTY"),
     )
     .await;
     eprintln!(

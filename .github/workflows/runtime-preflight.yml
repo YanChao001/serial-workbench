@@ -782,6 +782,9 @@ jobs:
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu.log
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu-uart.log
             artifacts/rust-failures/linux-signed-tool-esptool-*/qemu-monitor.log
+            artifacts/rust-failures/macos-esptool-extension-*/qemu.log
+            artifacts/rust-failures/macos-esptool-extension-*/qemu-uart.log
+            artifacts/rust-failures/macos-esptool-extension-*/qemu-monitor.log
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

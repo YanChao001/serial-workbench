@@ -1543,6 +1543,35 @@ test("signed T06 preflight binds the actual Host workload and publishes scoped e
   );
 });
 
+test("macOS esptool preflight verifies signed handoffs before collecting flash readback", () => {
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  const script = read("scripts/ci-macos-esptool-extension.sh");
+  assert.match(
+    runtime,
+    /if: inputs\.suite == 'macos-esptool-extension'\n\s+shell: bash\n\s+run: bash scripts\/ci-macos-esptool-extension\.sh/,
+  );
+  assert.match(
+    runtime,
+    /artifacts\/runtime-preflight\/macos-esptool-extension\/\*\*/,
+  );
+  assert.match(
+    script,
+    /macos_serial_peer::macos_esptool_extension_[\s\S]+grep -Eq '\^test result: ok\\\. 2 passed;[\s\S]+bash scripts\/ci-prepare-macos-esp32-qemu\.sh/,
+  );
+  assert.match(
+    script,
+    /SWB_SIGNED_ESPTOOL_ARCHIVE="\$fixture\/signed-esptool\.zip"/,
+  );
+  assert.match(
+    script,
+    /SWB_ESP32_QEMU_STUB="\$emulator\/qemu\/bin\/qemu-system-xtensa"/,
+  );
+  assert.match(
+    script,
+    /macos_serial_peer::macos_esptool_stub_writes_and_reads_back_flash[\s\S]+--ignored --exact[\s\S]+macos_esptool_extension=stub-write[\s\S]+4194304[\s\S]+readback\.sha256/,
+  );
+});
+
 test("runtime preflight executes a fixed four-target plan and rejects conflicting or unknown input", (t) => {
   const runtime = read(".github/workflows/runtime-preflight.yml");
   const script = runtime
