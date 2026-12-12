@@ -4,11 +4,14 @@ import type { HostContextValue, HostState } from "@/providers/host-context";
 import type { WorkbenchLabels } from "./labels";
 import { CapturePanel } from "./capture-panel";
 import { OperationPanel } from "./operation-panel";
-import { MetricsPanel, type MetricsReader } from "./metrics-panel";
+import type { MetricsReader } from "./metrics-panel";
 import type { ReceiptReader } from "./transfer-receipts";
 
 import {
+  lazy,
+  Suspense,
   useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   type ReactNode,
@@ -20,11 +23,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useI18n } from "@/providers/i18n";
 import { UnsavedWorkScope, useRequestLeave } from "@/providers/unsaved-work";
 import {
   dismissWorkbenchPopup,
   WorkbenchDialogExit,
 } from "./workbench-dialog-exit";
+
+const MetricsPanel = lazy(async () => ({
+  default: (await import("./metrics-panel")).MetricsPanel,
+}));
 
 function hasFocusBox(candidate: HTMLElement) {
   if (typeof candidate.checkVisibility === "function")
@@ -63,6 +71,25 @@ function focusToolContent(content: HTMLElement) {
   // 只读工具聚焦滚动区域；辅助图标仍留给主动 Tab，避免提示先消费 Esc。
   const body = content.querySelector<HTMLElement>(".workbench-dialog-body");
   (body ?? content).focus({ preventScroll: true });
+}
+
+function ToolLoading() {
+  const { t } = useI18n();
+  return <p role="status">{t("common.loading")}</p>;
+}
+
+function ToolReady({ content }: { content: RefObject<HTMLDivElement | null> }) {
+  useLayoutEffect(() => {
+    const dialog = content.current;
+    // 加载时暂时聚焦正文。已移到关闭按钮或其他控件时，尊重用户的选择。
+    if (
+      dialog?.dataset.state === "open" &&
+      dialog.querySelector(".workbench-dialog-body") ===
+        dialog.ownerDocument.activeElement
+    )
+      focusToolContent(dialog);
+  }, [content]);
+  return null;
 }
 
 export type WorkbenchDialogSize =
@@ -166,9 +193,12 @@ export function WorkbenchDialog({
         <div className="workbench-dialog-body" tabIndex={0}>
           <UnsavedWorkScope scope={scope}>
             <WorkbenchDialogExit.Provider value={close}>
-              {typeof shown.children === "function"
-                ? shown.children(negotiate)
-                : shown.children}
+              <Suspense fallback={<ToolLoading />}>
+                <ToolReady content={content} />
+                {typeof shown.children === "function"
+                  ? shown.children(negotiate)
+                  : shown.children}
+              </Suspense>
             </WorkbenchDialogExit.Provider>
           </UnsavedWorkScope>
         </div>

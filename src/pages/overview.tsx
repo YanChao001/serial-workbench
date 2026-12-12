@@ -1,4 +1,5 @@
 import {
+  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -24,7 +25,6 @@ import { SettingsContext } from "@/providers/settings-context";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@/lib/settings-model";
 import { restoreSidebarWidth, sidebarWidthFields } from "@/lib/client-settings";
-import { WorkbenchTools } from "@/features/workbench/workbench-tools";
 import { workbenchToolLabels } from "@/features/workbench/tool-labels";
 import type { WorkbenchLabels } from "@/features/workbench/labels";
 import { operationText } from "@/features/workbench/operation-text";
@@ -46,6 +46,12 @@ import {
 } from "@/features/workbench/protocol-learning-model";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { useFirmwareTask } from "@/features/workbench/use-firmware-task";
+
+// 串口基本收发不依赖工具面板。首次打开面板时加载，保留工作台和已连接会话。
+const WorkbenchTools = lazy(async () => ({
+  default: (await import("@/features/workbench/workbench-tools"))
+    .WorkbenchTools,
+}));
 
 function advertisesReplayParam(
   catalog: readonly ActionSpec[],

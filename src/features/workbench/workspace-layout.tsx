@@ -172,7 +172,7 @@ import { resolveViewDevice } from "./view-device";
 import { ActivityPanel } from "./activity-panel";
 import { WorkbenchLogPanel } from "./workbench-log-panel";
 import type { ReceiptReader } from "./transfer-receipts";
-import { type MetricsReader } from "./metrics-panel";
+import type { MetricsReader } from "./metrics-panel";
 import {
   CaptureStorageAlerts,
   type CaptureStatusReader,

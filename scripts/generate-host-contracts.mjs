@@ -17,7 +17,10 @@ import standaloneCode from "ajv/dist/standalone/index.js";
 import { build } from "esbuild";
 import { format } from "prettier";
 import { buildEnvironment } from "./build-lib.mjs";
-import { poolContractSchemas } from "./contract-schema-pool.mjs";
+import {
+  poolContractSchemas,
+  withTaggedUnions,
+} from "./contract-schema-pool.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const EXPORTED_FILES = [
@@ -106,9 +109,12 @@ function fullValidationSchemas(schemas) {
   );
 }
 
-function validatorCompiler(schemas) {
+function validatorCompiler(schemas, { forHost = false } = {}) {
+  // 工作台只消费布尔结果，保留错误路径和关键字供生成检查使用。签名视图保留原编译配置。
   const ajv = new Ajv({
     allErrors: true,
+    messages: !forHost,
+    discriminator: forHost,
     inlineRefs: false,
     allowUnionTypes: true,
     ownProperties: true,
@@ -116,7 +122,8 @@ function validatorCompiler(schemas) {
   });
   const names = Object.keys(schemas).sort();
   const pooled = poolContractSchemas(schemas);
-  if (pooled) ajv.addSchema(pooled.schema);
+  if (pooled)
+    ajv.addSchema(forHost ? withTaggedUnions(pooled.schema) : pooled.schema);
   for (const name of names) {
     if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name))
       throw new Error(`Invalid schema name: ${name}`);
@@ -187,7 +194,9 @@ export async function buildArtifacts(files) {
     fixtures.schemaVersion !== 1
   )
     throw new Error("Unsupported Rust contract artifact version");
-  const full = validatorCompiler(fullValidationSchemas(schemas.schemas));
+  const full = validatorCompiler(fullValidationSchemas(schemas.schemas), {
+    forHost: true,
+  });
   const { ajv, names, entry } = full;
   if (!names.includes("RpcReply")) throw new Error("Missing RpcReply schema");
   for (const [group, expected] of [
@@ -200,7 +209,7 @@ export async function buildArtifacts(files) {
         throw new Error(`Unknown fixture schema: ${fixture.schema}`);
       if (validate(fixture.value) !== expected) {
         throw new Error(
-          `Rust fixture ${fixture.name} (${fixture.schema}) failed ${group} validation: ${ajv.errorsText(validate.errors)}`,
+          `Rust fixture ${fixture.name} (${fixture.schema}) failed ${group} validation: ${JSON.stringify(validate.errors)}`,
         );
       }
     }

@@ -52,6 +52,44 @@ function mapSchema(schema, visit) {
   return visit(next);
 }
 
+// 只有每个分支都是对象、同一字段必填且字面值互斥，才按标签只校验命中分支。
+export function withTaggedUnions(schema) {
+  return mapSchema(schema, (node) => {
+    if (
+      !Array.isArray(node.oneOf) ||
+      node.oneOf.length < 2 ||
+      node.discriminator ||
+      (node.type && node.type !== "object")
+    )
+      return node;
+    for (const field of ["kind", "type", "state"]) {
+      const tags = new Set();
+      const unique = node.oneOf.every((branch) => {
+        const value = branch?.properties?.[field]?.const;
+        if (
+          branch?.type !== "object" ||
+          !branch.required?.includes(field) ||
+          typeof value !== "string" ||
+          // Ajv 对空 const 和继承自 Object 的名称不能构建标签表。
+          !value ||
+          Object.hasOwn(Object.prototype, value) ||
+          tags.has(value)
+        )
+          return false;
+        tags.add(value);
+        return true;
+      });
+      if (unique)
+        return {
+          ...node,
+          type: "object",
+          discriminator: { propertyName: field },
+        };
+    }
+    return node;
+  });
+}
+
 function definitionName(reference) {
   const match = /^#\/definitions\/([^/]+)(?:\/|$)/.exec(reference);
   return match?.[1]?.replace(/~1/g, "/").replace(/~0/g, "~");

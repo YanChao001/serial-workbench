@@ -89,7 +89,26 @@ export default defineConfig(({ mode, command, isPreview }) => {
 
     // 浏览器预览与桌面共用入口；相对地址支持项目子路径和独立域名。
     base: mode === "web-preview" ? "./" : "/",
-    build: { outDir: mode === "web-preview" ? "dist-web" : "dist" },
+    build: {
+      outDir: mode === "web-preview" ? "dist-web" : "dist",
+      // 校验器和语言包独立缓存，切换文案无需重新传输整份 Host 契约。
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: "host-validators",
+                test: /\/contracts\/src\/generated\/validators\.mjs$/,
+              },
+              {
+                name: "locales",
+                test: /\/src\/i18n\/(?:en|zh-CN)(?:-shell)?\.ts$/,
+              },
+            ],
+          },
+        },
+      },
+    },
     worker: { format: "es" },
 
     // 保留终端输出，便于查看 Tauri 开发与构建过程中的 Rust 错误。

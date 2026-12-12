@@ -292,6 +292,57 @@ test("the generator refuses fixture schema names absent from Rust schemas", asyn
   await assert.rejects(buildArtifacts(files), /Missing/);
 });
 
+test("tagged Host variants preserve union constraints and only specialize disjoint required fields", async () => {
+  const files = exportedFiles();
+  const manifest = JSON.parse(files.get("schemas.json"));
+  const variant = (tag, type) => ({
+    type: "object",
+    required: ["kind", "value"],
+    properties: { kind: { type: "string", const: tag }, value: { type } },
+    additionalProperties: false,
+  });
+  const first = variant("sample", "string");
+  const second = variant("counter", "integer");
+  const optional = { ...first, required: ["value"] };
+  const literal = { oneOf: [first, second] };
+  Object.assign(manifest.schemas, {
+    Tagged: literal,
+    SameTag: { oneOf: [first, variant("sample", "integer")] },
+    OptionalTag: { oneOf: [optional, second] },
+    EmptyTag: { oneOf: [variant("", "string"), second] },
+    ReservedTag: { oneOf: [variant("constructor", "string"), second] },
+    Literal: { const: literal },
+  });
+  files.set("schemas.json", JSON.stringify(manifest));
+  const artifacts = await buildArtifacts(files);
+  const code = artifacts.get("validators.mjs");
+  const validators = await import(
+    `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
+  );
+  assert.match(code, /discriminator/);
+  assert.deepEqual(JSON.parse(artifacts.get("schemas.json")), manifest);
+  assert.equal(validators.validateTagged({ kind: "sample", value: "x" }), true);
+  assert.equal(validators.validateTagged({ kind: "counter", value: 1 }), true);
+  for (const bad of [
+    null,
+    [],
+    { value: "x" },
+    { kind: "other", value: "x" },
+    { kind: "sample", value: 1 },
+    { kind: "counter", value: 1, extra: true },
+  ]) {
+    assert.equal(validators.validateTagged(bad), false);
+  }
+  assert.equal(validators.validateSameTag({ kind: "sample", value: 1 }), true);
+  assert.equal(validators.validateOptionalTag({ value: "x" }), true);
+  assert.equal(validators.validateEmptyTag({ kind: "", value: "x" }), true);
+  assert.equal(
+    validators.validateReservedTag({ kind: "constructor", value: "x" }),
+    true,
+  );
+  assert.equal(validators.validateLiteral(literal), true);
+});
+
 test("compact JSON preserves recursive bounds in full validators and keeps view schemas canonical", async () => {
   const files = exportedFiles();
   const manifest = JSON.parse(files.get("schemas.json"));

@@ -77,7 +77,9 @@ async function connectVirtualSerial() {
   );
 }
 async function chooseWorkspace(name: string) {
-  const select = screen.getByRole("combobox", { name: "Choose workspace" });
+  const select = await screen.findByRole("combobox", {
+    name: "Choose workspace",
+  });
   await waitFor(() => expect(select).toBeEnabled());
   select.focus();
   fireEvent.keyDown(select, { key: "ArrowDown" });
@@ -466,7 +468,9 @@ describe("Serial Workbench 首页", () => {
       </I18nContext>,
     );
     await clickEnabledButton("Workspace");
-    const choice = screen.getByRole("combobox", { name: "Choose workspace" });
+    const choice = await screen.findByRole("combobox", {
+      name: "Choose workspace",
+    });
     expect(choice).toBeEnabled();
     expect(choice).toHaveAttribute("aria-busy", "true");
     await waitFor(() => expect(choice).toHaveFocus());
@@ -3125,7 +3129,7 @@ it.each(["workspace", "attachment", "selection"])(
       await clickEnabledButton("Workspace");
       for (const name of ["Alternate owner", "Capture owner"]) {
         fireEvent.click(
-          screen.getByRole("combobox", { name: "Choose workspace" }),
+          await screen.findByRole("combobox", { name: "Choose workspace" }),
         );
         fireEvent.click(await screen.findByRole("option", { name }));
         await waitFor(() =>

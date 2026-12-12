@@ -1787,6 +1787,7 @@ it("returns keyboard menu tools and internal tool jumps to the permanent menu tr
   metrics.focus();
   fireEvent.click(metrics);
   await screen.findByRole("dialog", { name: "Host metrics" });
+  await screen.findByRole("region", { name: "Host metrics" });
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   await waitFor(() =>
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
