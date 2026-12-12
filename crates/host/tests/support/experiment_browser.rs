@@ -38,6 +38,62 @@ async fn pair(host: &Fixture, assets: &Path) -> BrowserEntry {
     entry
 }
 
+async fn record(
+    host: &Fixture,
+    directory: &str,
+    bytes: &[u8],
+) -> (CaptureStatusResult, VerificationReport) {
+    let session = host.open().await;
+    let file = host.register(directory).await;
+    let (owner, live) = host.start(&host.user, &session, &file).await;
+    let sent = host
+        .action(
+            &host.user,
+            "session.tx",
+            session.clone(),
+            json!({"bytesBase64":STANDARD.encode(bytes),"writeWaitMs":"100"}),
+        )
+        .await;
+    assert_eq!(sent.state, OperationState::Succeeded);
+    let capture = host.stop_capture(&owner, &live).await;
+    assert!(capture.summary.watermarks.written.get() > 0);
+    let recording = &capture.capture_ref;
+    assert_eq!(recording.host_id, host.host().host_id);
+    assert!(recording.revision.is_some());
+    let verified = host
+        .action(
+            &host.user,
+            "capture.verify",
+            host.reference_target(recording),
+            json!({"captureRef":recording}),
+        )
+        .await;
+    assert_eq!(
+        verified.state,
+        OperationState::Succeeded,
+        "{:?}",
+        verified.error
+    );
+    let Some(ActionResult::CaptureVerification(verification)) = verified.result else {
+        panic!("Expected a capture verification report");
+    };
+    assert!(verification.container_complete);
+    assert_eq!(
+        verification.verified_prefix,
+        capture.summary.watermarks.written
+    );
+    let closed = host
+        .action(&host.user, "session.close", session, json!({}))
+        .await;
+    assert_eq!(
+        closed.state,
+        OperationState::Succeeded,
+        "{:?}",
+        closed.error
+    );
+    (capture, verification)
+}
+
 #[tokio::test]
 #[ignore = "requires built browser assets and headless Chromium"]
 async fn paired_browsers_exchange_experiment_between_two_hosts() {
@@ -54,54 +110,14 @@ async fn paired_browsers_exchange_experiment_between_two_hosts() {
     let destination = Fixture::new().await;
     assert_ne!(source.host(), destination.host());
 
-    let session = source.open().await;
-    let file = source.register("private-recording-directory").await;
-    let (owner, live) = source.start(&source.user, &session, &file).await;
-    let sent = source
-        .action(
-            &source.user,
-            "session.tx",
-            session,
-            json!({"bytesBase64":"QUJD","writeWaitMs":"100"}),
-        )
-        .await;
-    assert_eq!(sent.state, OperationState::Succeeded);
-    let stop = source
-        .action(
-            &source.user,
-            "capture.stop",
-            source.reference_target(&live),
-            json!({"captureRef":live}),
-        )
-        .await;
-    assert_eq!(stop.state, OperationState::Succeeded, "{:?}", stop.error);
-    let captured = source.wait(&owner, false).await;
-    assert_eq!(captured.state, OperationState::Succeeded);
-    let Some(ActionResult::CaptureStatus(capture)) = captured.result else {
-        panic!("Expected a settled capture");
-    };
-    let written = capture.summary.watermarks.written;
-    assert!(written.get() > 0);
-    let recording = capture.capture_ref;
-    assert!(recording.revision.is_some());
-    let verified = source
-        .action(
-            &source.user,
-            "capture.verify",
-            source.reference_target(&recording),
-            json!({"captureRef":recording}),
-        )
-        .await;
-    assert_eq!(
-        verified.state,
-        OperationState::Succeeded,
-        "{:?}",
-        verified.error
-    );
-    let Some(ActionResult::CaptureVerification(verification)) = verified.result else {
-        panic!("Expected a capture verification report");
-    };
-    assert!(verification.container_complete);
+    let (source_capture, verification) =
+        record(&source, "private-recording-directory", b"ABC").await;
+    let written = source_capture.summary.watermarks.written;
+    let recording = source_capture.capture_ref;
+    let (destination_capture, destination_verification) =
+        record(&destination, "destination-recording-directory", b"DEF").await;
+    let destination_recording = destination_capture.capture_ref;
+    assert_ne!(destination_recording, recording);
 
     let configuration = SerialConfiguration {
         baud_rate: U64::from(115_200).try_into().unwrap(),
@@ -156,6 +172,7 @@ async fn paired_browsers_exchange_experiment_between_two_hosts() {
             0.into(),
             WorkspaceDocument {
                 name: "Receiving bench".into(),
+                captures: vec![destination_recording.clone()],
                 ..WorkspaceDocument::default()
             },
         )
@@ -191,8 +208,45 @@ async fn paired_browsers_exchange_experiment_between_two_hosts() {
     assert!(status.success(), "Chromium experiment: {status}");
 
     assert_eq!(source_workspaces.read().unwrap(), source_before);
+    let operations: OperationsSnapshot = serde_json::from_value(
+        serde_json::to_value(destination.store.operation_metadata().unwrap()).unwrap(),
+    )
+    .unwrap();
+    let imports: Vec<_> = operations
+        .items
+        .iter()
+        .filter(|operation| operation.action_id.as_str() == "workspace.save")
+        .collect();
+    let [import] = imports.as_slice() else {
+        panic!("Expected one destination workspace save");
+    };
+    assert_eq!(import.target, destination.target("workspace", "default"));
+    let import = destination
+        .store
+        .get(&destination.operator, &import.operation_id)
+        .unwrap();
+    assert_eq!(
+        import.state,
+        OperationState::Succeeded,
+        "{:?}",
+        import.error
+    );
+    let Some(ActionResult::Workspace(imported_workspace)) = import.result else {
+        panic!("Expected the destination workspace saved before rebinding");
+    };
+    let imported_workspace = imported_workspace.document;
+    assert_eq!(
+        imported_workspace.revision.get(),
+        destination_before.revision.get() + 1
+    );
+    let expected_captures = std::slice::from_ref(&destination_recording);
+    assert_eq!(
+        imported_workspace.value.captures.as_slice(),
+        expected_captures
+    );
+
     let saved = destination_workspaces.read().unwrap();
-    assert_eq!(saved.revision.get(), destination_before.revision.get() + 2);
+    assert_eq!(saved.revision.get(), imported_workspace.revision.get() + 1);
     assert_eq!(saved.value.name, destination_before.value.name);
     assert_eq!(saved.value.views.len(), 1);
     let [imported] = saved.value.bindings.as_slice() else {
@@ -205,16 +259,23 @@ async fn paired_browsers_exchange_experiment_between_two_hosts() {
     assert_eq!(imported.port_name.as_deref(), Some("virtual:echo"));
     assert!(imported.fingerprint.serial_number.is_none());
     assert!(!imported.reconnect.enabled);
-    assert!(saved.value.captures.is_empty());
+    assert_eq!(saved.value.captures.as_slice(), expected_captures);
     let receipt = json!({
         "sourceHostId": source.host().host_id,
         "destinationHostId": destination.host().host_id,
         "sourceRevision": source_before.revision,
         "destinationRevisionBefore": destination_before.revision,
+        "destinationRevisionAfterImport": imported_workspace.revision,
         "destinationRevisionAfter": saved.revision,
         "recordingWritten": written,
         "verifiedCaptureContainer": verification.container_complete,
         "persistedDestinationDevice": imported.device_id,
+        "destinationRecording": {
+            "beforeImport": destination_recording,
+            "verifiedPrefix": destination_verification.verified_prefix,
+            "afterImport": imported_workspace.value.captures,
+            "afterRebind": saved.value.captures,
+        },
     });
     source.finish().await;
     destination.finish().await;

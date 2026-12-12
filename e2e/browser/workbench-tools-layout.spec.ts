@@ -813,9 +813,33 @@ for (const sample of [
     });
     await expect(custom).toHaveValue("★");
     await custom.fill("☆");
+    // Keep the exiting picker mounted while replaying a quick reopen.
+    const pausedExit =
+      sample.width === 880
+        ? await page.addStyleTag({
+            content: `.workbench-workspace-icon-picker[data-state="closed"] {
+              animation-play-state: paused !important;
+            }`,
+          })
+        : null;
+    const previousPicker = pausedExit ? await iconPicker.elementHandle() : null;
     await page.keyboard.press("Escape");
     await expect(icon).toContainText("☆");
+    await expect(icon).toHaveAttribute("aria-expanded", "false");
+    if (pausedExit)
+      await expect(iconPicker).toHaveAttribute("data-state", "closed");
     await icon.click();
+    if (pausedExit) {
+      expect(
+        await iconPicker.evaluate(
+          (node, previous) => node === previous,
+          previousPicker,
+        ),
+      ).toBe(true);
+      await pausedExit.evaluate((style) => {
+        style.parentNode?.removeChild(style);
+      });
+    }
     const options = iconPicker.getByRole("group", {
       name: t("workbench.tools.icon"),
       exact: true,
@@ -843,6 +867,26 @@ for (const sample of [
     await usb.press("Enter");
     await expect(iconPicker).toBeHidden();
     await expect(icon).toBeFocused();
+    if (sample.width === 880) {
+      await icon.click();
+      await usb.click();
+      await expect(iconPicker).toBeHidden();
+      await expect(icon).toBeFocused();
+
+      await icon.click();
+      const outside = dialog.getByRole("textbox", {
+        name: t("workbench.tools.viewName"),
+        exact: true,
+      });
+      await outside.click();
+      await expect(iconPicker).toBeHidden();
+      await expect(outside).toBeFocused();
+
+      await icon.click();
+      await page.keyboard.press("Escape");
+      await expect(iconPicker).toBeHidden();
+      await expect(icon).toBeFocused();
+    }
     await dialog
       .getByRole("button", { name: t("workbench.tools.save"), exact: true })
       .click();

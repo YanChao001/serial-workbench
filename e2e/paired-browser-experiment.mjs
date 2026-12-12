@@ -93,8 +93,12 @@ try {
   await expect(
     parserChoices.getByRole("checkbox", { name: /Automation|自动化/i }),
   ).toHaveCount(0);
-  await source.tool
-    .getByRole("checkbox", { name: fixture.recording.id, exact: true })
+  const recordingChoices = source.tool.getByRole("group", {
+    name: /^(Recording references|录制引用)$/,
+  });
+  await expect(recordingChoices).not.toContainText(fixture.recording.id);
+  await recordingChoices
+    .getByRole("checkbox", { name: /^(Recording 1|录制 1)$/ })
     .check();
   await source.tool
     .getByRole("textbox", { name: /Firmware versions|固件版本/ })

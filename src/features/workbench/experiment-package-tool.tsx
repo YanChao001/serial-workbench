@@ -211,19 +211,24 @@ export function ExperimentPackageTool({
     },
   });
 
-  const references = new Map(
-    document.captures
-      .filter(
-        (ref) =>
-          ref.hostId === base.scope.target.hostId &&
-          (ref.kind === "capture" || ref.kind === "file") &&
-          ref.revision !== undefined,
-      )
-      .map((reference) => [
-        recordingKey(reference),
-        { reference, name: reference.id },
-      ]),
-  );
+  const references = new Map<string, { reference: ObjectRef; name: string }>();
+  for (const reference of document.captures) {
+    if (
+      reference.hostId !== base.scope.target.hostId ||
+      (reference.kind !== "capture" && reference.kind !== "file") ||
+      reference.revision === undefined
+    )
+      continue;
+    const key = recordingKey(reference);
+    if (!references.has(key)) {
+      references.set(key, {
+        reference,
+        name: t("workbench.experiment.recordingNumber", {
+          number: references.size + 1,
+        }),
+      });
+    }
+  }
   for (const [key, entry] of pickedRecordings) references.set(key, entry);
   const workspaceDevices = new Set(
     document.bindings
@@ -357,6 +362,8 @@ export function ExperimentPackageTool({
         {
           ...importPreview.result.experiment.workspace,
           name: importPreview.base.document.value.name,
+          // 共享包中的录制仅用于依赖检查，本地关联沿用目标工作区的记录。
+          captures: importPreview.base.document.value.captures,
         },
         signal,
       );
@@ -446,61 +453,6 @@ export function ExperimentPackageTool({
           ) : (
             <div className="workbench-experiment-columns">
               <section>
-                <h3>{t("workbench.experiment.configuration")}</h3>
-                {document.bindings.length === 0 ? (
-                  <p className="text-muted-foreground">
-                    {t("workbench.experiment.none")}
-                  </p>
-                ) : (
-                  <div className="workbench-experiment-firmware">
-                    <div
-                      className="workbench-experiment-firmware-heading"
-                      aria-hidden="true"
-                    >
-                      <span>{t("workbench.experiment.binding")}</span>
-                      <span>{t("workbench.experiment.firmware")}</span>
-                    </div>
-                    <ul aria-label={t("workbench.experiment.binding")}>
-                      {document.bindings.map((binding, index) => {
-                        const line = `${t("workbench.experiment.binding")} ${index + 1}`;
-                        return (
-                          <li key={binding.bindingId}>
-                            <div className="workbench-experiment-line">
-                              <span>{line}</span>
-                              {binding.portName && (
-                                <span>{binding.portName}</span>
-                              )}
-                              <code>
-                                {formatSerialLine(binding.configuration)}
-                              </code>
-                            </div>
-                            <Input
-                              aria-label={`${t("workbench.experiment.firmware")} · ${line}`}
-                              disabled={locked}
-                              value={firmware[binding.bindingId] ?? ""}
-                              placeholder="—"
-                              maxLength={64}
-                              onChange={(event) => {
-                                const version = event.currentTarget.value;
-                                setFirmware((current) => ({
-                                  ...current,
-                                  [binding.bindingId]: version,
-                                }));
-                              }}
-                            />
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-                {firmwareInvalid && (
-                  <p role="alert">
-                    {t("workbench.experiment.invalidFirmware")}
-                  </p>
-                )}
-              </section>
-              <section>
                 <h3>{t("workbench.experiment.evidence")}</h3>
 
                 <EvidenceOptions
@@ -558,6 +510,61 @@ export function ExperimentPackageTool({
                   onChange={setOperations}
                   disabled={locked}
                 />
+              </section>
+              <section>
+                <h3>{t("workbench.experiment.configuration")}</h3>
+                {document.bindings.length === 0 ? (
+                  <p className="text-muted-foreground">
+                    {t("workbench.experiment.none")}
+                  </p>
+                ) : (
+                  <div className="workbench-experiment-firmware">
+                    <div
+                      className="workbench-experiment-firmware-heading"
+                      aria-hidden="true"
+                    >
+                      <span>{t("workbench.experiment.binding")}</span>
+                      <span>{t("workbench.experiment.firmware")}</span>
+                    </div>
+                    <ul aria-label={t("workbench.experiment.binding")}>
+                      {document.bindings.map((binding, index) => {
+                        const line = `${t("workbench.experiment.binding")} ${index + 1}`;
+                        return (
+                          <li key={binding.bindingId}>
+                            <div className="workbench-experiment-line">
+                              <span>{line}</span>
+                              {binding.portName && (
+                                <span>{binding.portName}</span>
+                              )}
+                              <code>
+                                {formatSerialLine(binding.configuration)}
+                              </code>
+                            </div>
+                            <Input
+                              aria-label={`${t("workbench.experiment.firmware")} · ${line}`}
+                              disabled={locked}
+                              value={firmware[binding.bindingId] ?? ""}
+                              placeholder="—"
+                              maxLength={64}
+                              onChange={(event) => {
+                                const version = event.currentTarget.value;
+                                setFirmware((current) => ({
+                                  ...current,
+                                  [binding.bindingId]: version,
+                                }));
+                              }}
+                            />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+                {firmwareInvalid && (
+                  <p role="alert">
+                    {t("workbench.experiment.invalidFirmware")}
+                  </p>
+                )}
               </section>
             </div>
           )
