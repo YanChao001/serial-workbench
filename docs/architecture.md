@@ -536,6 +536,8 @@ Host 在同一个工具连接里核对芯片、暂停后复核身份和保护位
 
 Linux x64 按固定 OpenOCD 0.12.0 源码及其随附的 JimTcl 构建签名工具，复用 Linux USB 工具监护和预约。Ubuntu 22.04 和 Debian Bookworm 提供的系统 JimTcl 版本不同，验收检查构建产物的依赖和启动。探针发现读取内核 USB 拓扑、当前设备地址及序列号，复核时同时用拓扑和序列号限定 OpenOCD 连接。输入须完整适配 0.12.0 的路径选择器。签名目标档案决定芯片和 Flash 几何，沿用每阶段身份复核与独立读回。隔离环境验收签名包、同型号歧义、身份变化和预约交还，实际芯片与写保护按板卡另行取证。 [Debian OpenOCD](https://packages.debian.org/bookworm/openocd) · [Ubuntu OpenOCD](https://packages.ubuntu.com/jammy/openocd) · [上游 USB 位置选择器](https://github.com/openocd-org/openocd/blob/v0.12.0/src/jtag/adapter.c#L283-L347)
 
+Ubuntu 的 GCC 11 补丁版本 `11.4.0-1ubuntu1~22.04.4` 由签发构建输入锁定。两台原生 runner 各重建两次，得到的新 ELF 一致，与旧制品仅相差 `.comment` 区的一个编译器版本字节，加载段保持一致。构建先确认已安装的编译器包版本，签发再校验唯一的制品长度与摘要。新制品使用递增的扩展版本，原签名包保留独立身份。验收在一次性 Ubuntu x64 runner 检查实际软件包版本、两次独立重建和 USB 对端的写入读回。 [Ubuntu 编译器更新](https://ubuntu.com/security/notices/USN-9787-1) · [首轮候选结果](https://github.com/YanChao001/serial-workbench/actions/runs/48932693142) · [独立复验](https://github.com/YanChao001/serial-workbench/actions/runs/48932991903)
+
 ### 通用受控工具交接
 
 本节定义 AUTO-18 和 XFER-07 的通用设计。Windows 首版调用使用上节的固定配方。新调用采用已验签清单提供的同目标配方，见[签名配方验收](./acceptance.md#windows-签名串口配方auto-18xfer-07)。

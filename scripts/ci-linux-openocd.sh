@@ -13,7 +13,7 @@ if (( $# > 1 )) || [[ $mode != host && $mode != --desktop ]]; then
 fi
 
 source scripts/ci-linux-deps.sh
-readonly -a packages=(gcc-11 binutils make bzip2 pkg-config libusb-1.0-0-dev)
+readonly -a packages=(binutils make bzip2 pkg-config libusb-1.0-0-dev)
 fixture_dir=$(mktemp -d "$RUNNER_TEMP/openocd.XXXXXX")
 if [[ $mode == --desktop ]]; then
   readonly receipt_dir="$PWD/artifacts/e2e/openocd"
@@ -31,14 +31,15 @@ fi
 readonly example_dir=packages/plugin-sdk/examples/reference-openocd
 source_url=$(node -p 'require("./packages/plugin-sdk/examples/reference-openocd/build-inputs.json").sourceUrl')
 source_sha=$(node -p 'require("./packages/plugin-sdk/examples/reference-openocd/build-inputs.json").sourceSha256')
-readonly fixture_dir source_url source_sha
+gcc_package_version=$(node -p 'require("./packages/plugin-sdk/examples/reference-openocd/build-inputs.json").gccPackageVersion')
+readonly fixture_dir source_url source_sha gcc_package_version
 readonly archive="$fixture_dir/openocd.tar.bz2"
 mkdir -p "$receipt_dir"
 printf 'source=%s\nscope=%s\narchive=%s\narchive_sha256=%s\n' "$GITHUB_SHA" "$scope" "$source_url" "$source_sha" > "$receipt_dir/source.txt"
 
 prepare_linux_index
-timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends "${packages[@]}"
-dpkg-query -W -f='${Package}\t${Version}\n' "${packages[@]}" libc6 libusb-1.0-0 > "$receipt_dir/toolchain-packages.txt"
+timeout 300s "${ci_apt_command[@]}" install -y --no-install-recommends "gcc-11=$gcc_package_version" "${packages[@]}"
+dpkg-query -W -f='${Package}\t${Version}\n' gcc-11 "${packages[@]}" libc6 libusb-1.0-0 > "$receipt_dir/toolchain-packages.txt"
 gcc-11 -std=c11 -O2 -Wall -Wextra -Werror -pthread crates/host/tests/support/dummy_usb_stlink.c -o "$fixture_dir/stlink-peer"
 curl --fail --location --silent --show-error --retry 2 --max-time 45 "$source_url" --output "$archive"
 printf '%s  %s\n' "$source_sha" "$archive" | sha256sum --check --strict
