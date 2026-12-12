@@ -6,8 +6,7 @@ use super::{
 use crate::files::references::{directory_identity, file_identity};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serial_workbench_core::{
-    Digest, HostResult, NodePackageId, NodePackageIdentityParams, NodePackageUninstallResult,
-    SchemaObject, U64,
+    Digest, HostResult, NodePackageId, NodePackageIdentityParams, NodePackageUninstallResult, U64,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -80,11 +79,9 @@ impl NodePackageInstaller {
         let package = selected(&mut document, &params.id, &params.archive_sha256)?.clone();
         let pre_image = document_hash(&document, &control)?;
         document.packages.remove(params.id.as_str());
+        let value = document.prepare_for_write()?;
         let post_image = document_hash(&document, &control)?;
         let expected_commit = revision.checked_next()?;
-        let value: SchemaObject =
-            serde_json::from_value(serde_json::to_value(&document).map_err(|_| storage())?)
-                .map_err(|_| storage())?;
         let locations = Locations::create(&self.profile)?;
         let name = package.object_id.to_string();
         let object = inspect_directory(&locations.objects, &name)?;

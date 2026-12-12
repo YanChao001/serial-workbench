@@ -306,7 +306,7 @@ fn future_installation_or_journal_keeps_quarantine_untouched() {
                     &document_id(),
                     0.into(),
                     serde_json::from_value(serde_json::json!({
-                        "formatVersion":"2","future":{"preserve":true}
+                        "formatVersion":"3","future":{"preserve":true}
                     }))
                     .unwrap(),
                 )
@@ -345,6 +345,192 @@ fn future_installation_or_journal_keeps_quarantine_untouched() {
                 )),
             stored
         );
+    }
+}
+
+fn install_signed_fixture(
+    installer: &NodePackageInstaller,
+    manifest: serde_json::Value,
+    revision: U64,
+    cancel: &AtomicBool,
+) -> crate::node_packages::NodePackageInstallReceipt {
+    use crate::{
+        node_packages::{NodePackageSource, verify_node_package},
+        test_support::{id, node_package},
+    };
+
+    let limits = NodePackageLimits::default();
+    let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+    let mut files = node_package::payloads();
+    files.insert(
+        "manifest.json".into(),
+        serde_json::to_vec(&manifest).unwrap(),
+    );
+    files.insert("bin/fixture".into(), b"tool metadata fixture".to_vec());
+    let package = verify_node_package(
+        node_package::archive(&node_package::with_metadata(files, true)),
+        NodePackageSource::Trusted {
+            source: &id("test-source"),
+            key_id: &id("test-key"),
+            public_key: &key.verifying_key().to_bytes(),
+        },
+        &limits,
+        cancel,
+    )
+    .unwrap();
+    installer
+        .install(package, revision, &limits, cancel)
+        .unwrap()
+}
+
+fn firmware_marker_manifest() -> serde_json::Value {
+    use serde_json::json;
+
+    let mut marker_manifest = crate::test_support::node_package::manifest();
+    marker_manifest["id"] = json!("example.marker");
+    marker_manifest["platformResources"] = json!([{
+        "id":"fixture", "target":"x86_64-unknown-linux-gnu", "path":"bin/fixture",
+        "kind":"tool", "version":"1.0.0"
+    }]);
+    marker_manifest["permissions"]["externalTools"] = json!(["fixture"]);
+    marker_manifest["permissions"]["executionPurposes"] = json!(["firmware-flash"]);
+    marker_manifest["contributes"]["toolRecipes"] = json!([{
+        "id":"example.marker.flash", "toolId":"fixture", "sectorSize":256,
+        "addressLimit":65536, "rejectFirmwareFirstByte":0, "probeArguments":["version"],
+        "probeOutputLine":"fixture", "writeArguments":[{"kind":"serialPort"},
+        {"kind":"firmwareFileName"}], "progress":{"kind":"percent","prefix":"Written "},
+        "verifiedOutputLine":"verified"
+    }]);
+    marker_manifest
+}
+
+#[test]
+fn adaptive_installation_format_preserves_legacy_records_and_recovers_final_removal() {
+    use crate::{node_packages::NodePackageInstallReceipt, test_support::node_package};
+    use serde_json::json;
+    use serial_workbench_core::SchemaValue;
+
+    let profile = Profile::isolated("node-adaptive-installation-format-");
+    let store = Store::open(profile.path()).unwrap();
+    let installer = NodePackageInstaller::new(store.clone(), profile.path()).unwrap();
+    let limits = NodePackageLimits::default();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let install =
+        |manifest, revision| install_signed_fixture(&installer, manifest, revision, &cancel);
+    let stored = || store.read_schema_document(&document_id()).unwrap().unwrap();
+    let format = || serde_json::to_value(stored().value).unwrap()["formatVersion"].clone();
+    let uninstall = |package: &NodePackageInstallReceipt, revision| {
+        installer
+            .uninstall_authorized(
+                &NodePackageIdentityParams {
+                    id: package.package.manifest.id.clone(),
+                    archive_sha256: package.package.archive_sha256.clone(),
+                },
+                revision,
+                &limits,
+                &cancel,
+                || Ok(()),
+                |_| Ok(()),
+            )
+            .unwrap()
+    };
+
+    let legacy = install(node_package::manifest(), 0.into());
+    assert_eq!(format(), "1");
+    let marker = install(firmware_marker_manifest(), legacy.revision);
+    assert_eq!(format(), "2");
+
+    // 合入输入规则的旧 Host 已可能用 v1 保存同一份带规则的签名清单。
+    let mut historical = stored().value;
+    historical.insert("formatVersion".into(), SchemaValue::String("1".into()));
+    let historical = store
+        .compare_and_swap_schema_document(&document_id(), marker.revision, historical)
+        .unwrap();
+    assert_eq!(installer.snapshot().unwrap().packages.len(), 2);
+    assert_eq!(stored(), historical);
+    let trusted = installer
+        .confirm_execution_trust(
+            &legacy.package.manifest.id,
+            historical.revision,
+            &legacy.package.archive_sha256,
+        )
+        .unwrap();
+    assert_eq!(format(), "2");
+
+    let mut recent_manifest = node_package::manifest();
+    recent_manifest["id"] = json!("example.recent");
+    recent_manifest["hostProtocolVersion"] = json!("0.2");
+    let recent = install(recent_manifest, trusted.revision);
+    let removed = uninstall(&marker, recent.revision);
+    assert_eq!(format(), "2");
+
+    *store.lose_schema_receipt_once.lock().unwrap() = Some(cancel.clone());
+    let removed = uninstall(&recent, removed.revision);
+    assert!(cancel.load(Ordering::SeqCst));
+    assert_eq!(stored().revision, removed.revision);
+    assert_eq!(format(), "1");
+    let snapshot = installer.snapshot().unwrap();
+    assert_eq!(snapshot.packages.len(), 1);
+    assert_eq!(snapshot.packages[0].manifest, legacy.package.manifest);
+    assert_eq!(
+        snapshot.packages[0].archive_sha256,
+        legacy.package.archive_sha256
+    );
+    assert!(!recent.code_directory().exists());
+    assert!(legacy.code_directory().is_dir());
+}
+
+#[test]
+fn signed_upgrade_reconfirms_declared_and_required_sdk_versions() {
+    use serde_json::json;
+    use serial_workbench_core::NodePackageHostProtocolVersion::{V0_1, V0_2};
+
+    let profile = Profile::isolated("node-upgrade-sdk-version-");
+    let store = Store::open(profile.path()).unwrap();
+    let installer = NodePackageInstaller::new(store, profile.path()).unwrap();
+    let cancel = AtomicBool::new(false);
+    let mut revision = 0.into();
+    for (version, declared, required) in [
+        ("1.0.0", V0_1, V0_1),
+        ("1.1.0", V0_1, V0_2),
+        ("1.2.0", V0_2, V0_2),
+    ] {
+        let mut manifest = firmware_marker_manifest();
+        manifest["version"] = json!(version);
+        manifest["hostProtocolVersion"] = json!(declared);
+        if required == V0_1 {
+            manifest["contributes"]["toolRecipes"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("rejectFirmwareFirstByte");
+        }
+        let installed = install_signed_fixture(&installer, manifest, revision, &cancel);
+        let package = &installed.package;
+        assert_eq!(package.manifest.host_protocol_version, declared);
+        assert_eq!(package.manifest.required_host_protocol_version(), required);
+        assert!(!package.enabled, "{version} inherited enabled state");
+        assert!(
+            package.execution_trust.is_none(),
+            "{version} inherited execution trust"
+        );
+
+        let id = &package.manifest.id;
+        let digest = &package.archive_sha256;
+        let trusted = installer
+            .confirm_execution_trust(id, installed.revision, digest)
+            .unwrap();
+        let enabled = installer
+            .set_enabled(id, true, trusted.revision, digest)
+            .unwrap();
+        let [active] = enabled.packages.as_slice() else {
+            panic!("expected one installed package: {enabled:?}");
+        };
+        assert!(active.enabled);
+        assert_eq!(
+            &active.execution_trust.as_ref().unwrap().archive_sha256,
+            digest
+        );
+        revision = enabled.revision;
     }
 }
 

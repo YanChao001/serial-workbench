@@ -147,9 +147,10 @@ fn package_key() -> [u8; 32] {
     SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes()
 }
 
-fn signed_archive(version: &str, expanded: bool) -> Vec<u8> {
+fn signed_archive(version: &str, protocol: &str, expanded: bool) -> Vec<u8> {
     let mut manifest = node_package::manifest();
     manifest["version"] = json!(version);
+    manifest["hostProtocolVersion"] = json!(protocol);
     if expanded {
         manifest["permissions"]["executionPurposes"] = json!(["terminal", "additional"]);
     }
@@ -161,10 +162,10 @@ fn signed_archive(version: &str, expanded: bool) -> Vec<u8> {
     node_package::archive(&node_package::with_metadata(files, true))
 }
 
-fn release(version: &str, runtime: &str, bytes: &[u8]) -> Value {
+fn release(version: &str, runtime: &str, protocol: &str, bytes: &[u8]) -> Value {
     let key = package_key();
     json!({
-        "version": version, "hostProtocolVersion": "0.1", "runtimeRef": runtime,
+        "version": version, "hostProtocolVersion": protocol, "runtimeRef": runtime,
         "publishedAt": PUBLISHED,
         "archive": {
             "url": format!("https://plugins.example.org/{version}/package.zip"),
@@ -200,7 +201,7 @@ fn releases() -> Vec<Value> {
         ("3.0.0", "node-27.0.0"),
     ]
     .into_iter()
-    .map(|(version, runtime)| release(version, runtime, b"fixture"))
+    .map(|(version, runtime)| release(version, runtime, "0.1", b"fixture"))
     .collect()
 }
 
@@ -313,6 +314,128 @@ fn marketplace_search_retains_rating_and_orders_compatible_versions() {
             .as_str(),
         "INTEGRITY_FAILED"
     );
+}
+
+#[test]
+fn marketplace_signed_catalog_prefers_newest_supported_host_protocol_release() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::open(directory.path()).unwrap();
+    let key = SigningKey::from_bytes(&[33; 32]);
+    let candidates = [("1.0.0", "0.1"), ("9.0.0", "99.0"), ("1.1.0", "0.2")]
+        .map(|(version, protocol)| (version, protocol, signed_archive(version, protocol, false)));
+    let rows = candidates
+        .iter()
+        .map(|(version, protocol, archive)| release(version, "node-26.13.0", protocol, archive))
+        .collect();
+    let catalog = accept(&store, &key, &document("1", rows)).unwrap();
+    let page = catalog
+        .search_page(
+            &store,
+            time(NOW),
+            NodeMarketSearchParams {
+                text: "statistics".into(),
+                after: None,
+                catalog_digest: None,
+            },
+        )
+        .unwrap();
+    let [entry] = page.packages.as_slice() else {
+        panic!("expected one compatible market package: {page:?}");
+    };
+    assert_eq!(entry.id.as_str(), PACKAGE);
+    assert_eq!(
+        entry
+            .releases
+            .iter()
+            .map(|row| row.version.as_str())
+            .collect::<Vec<_>>(),
+        ["1.1.0", "1.0.0"]
+    );
+
+    let [
+        (legacy, legacy_protocol, legacy_zip),
+        (future, _, _),
+        (current, current_protocol, current_zip),
+    ] = candidates;
+    assert_eq!(
+        catalog
+            .select(&entry.id, &NodePackageVersion::try_from(future).unwrap())
+            .unwrap_err()
+            .code
+            .as_str(),
+        "NODE_RUNTIME_INCOMPATIBLE"
+    );
+
+    NodePackageSources::new(store.clone())
+        .approve_key(
+            Id::try_from(SOURCE).unwrap(),
+            Id::try_from(KEY_ID).unwrap(),
+            package_key(),
+            0.into(),
+        )
+        .unwrap();
+    let limits = NodePackageLimits::default();
+    let cancel = AtomicBool::new(false);
+    let verified = |version: &str, protocol: &str, archive: Vec<u8>| {
+        let selection = catalog
+            .select(&entry.id, &NodePackageVersion::try_from(version).unwrap())
+            .unwrap();
+        let package = selection
+            .verify_archive(&store, time(NOW), archive, &limits, &cancel)
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(package.manifest().host_protocol_version).unwrap(),
+            json!(protocol)
+        );
+        assert_eq!(
+            package.archive_sha256(),
+            &selection.release().archive.sha256
+        );
+        package
+    };
+    let installer = NodePackageInstaller::new(store.clone(), directory.path()).unwrap();
+    let old = installer
+        .install(
+            verified(legacy, legacy_protocol, legacy_zip),
+            0.into(),
+            &limits,
+            &cancel,
+        )
+        .unwrap();
+    let trusted = installer
+        .confirm_execution_trust(&entry.id, old.revision, &old.package.archive_sha256)
+        .unwrap();
+    let enabled = installer
+        .set_enabled(
+            &entry.id,
+            true,
+            trusted.revision,
+            &old.package.archive_sha256,
+        )
+        .unwrap();
+    assert!(enabled.packages[0].enabled);
+    assert_eq!(
+        enabled.packages[0]
+            .execution_trust
+            .as_ref()
+            .map(|trust| &trust.archive_sha256),
+        Some(&old.package.archive_sha256)
+    );
+    let upgrade = installer
+        .install(
+            verified(current, current_protocol, current_zip),
+            enabled.revision,
+            &limits,
+            &cancel,
+        )
+        .unwrap();
+    assert_eq!(upgrade.package.manifest.version.as_str(), "1.1.0");
+    assert_eq!(
+        upgrade.package.archive_sha256,
+        entry.releases[0].archive_sha256
+    );
+    assert!(!upgrade.package.enabled);
+    assert!(upgrade.package.execution_trust.is_none());
 }
 
 #[test]
@@ -453,11 +576,11 @@ fn marketplace_selected_archive_requires_current_source_and_exact_signed_manifes
     let key = SigningKey::from_bytes(&[33; 32]);
     let package = NodePackageId::try_from(PACKAGE).unwrap();
     let version = NodePackageVersion::try_from("1.0.0").unwrap();
-    let bytes = signed_archive("1.0.0", false);
+    let bytes = signed_archive("1.0.0", "0.1", false);
     let catalog = accept(
         &store,
         &key,
-        &document("1", vec![release("1.0.0", "node-26.13.0", &bytes)]),
+        &document("1", vec![release("1.0.0", "node-26.13.0", "0.1", &bytes)]),
     )
     .unwrap();
     let selected = catalog.select(&package, &version).unwrap();
@@ -504,7 +627,7 @@ fn marketplace_selected_archive_requires_current_source_and_exact_signed_manifes
     let mismatch = accept(
         &store,
         &key,
-        &document("2", vec![release("1.1.0", "node-26.13.0", &bytes)]),
+        &document("2", vec![release("1.1.0", "node-26.13.0", "0.1", &bytes)]),
     )
     .unwrap();
     assert_eq!(
@@ -543,11 +666,14 @@ fn marketplace_selected_archive_requires_current_source_and_exact_signed_manifes
         .unwrap();
     let mut installed = enabled;
     for (sequence, version, expanded) in [("3", "1.1.0", false), ("4", "1.2.0", true)] {
-        let upgrade = signed_archive(version, expanded);
+        let upgrade = signed_archive(version, "0.1", expanded);
         let catalog = accept(
             &store,
             &key,
-            &document(sequence, vec![release(version, "node-26.13.0", &upgrade)]),
+            &document(
+                sequence,
+                vec![release(version, "node-26.13.0", "0.1", &upgrade)],
+            ),
         )
         .unwrap();
         let selected = catalog
@@ -575,7 +701,7 @@ fn marketplace_selected_archive_requires_current_source_and_exact_signed_manifes
     let next = accept(
         &store,
         &key,
-        &document("5", vec![release("1.3.0", "node-26.13.0", &bytes)]),
+        &document("5", vec![release("1.3.0", "node-26.13.0", "0.1", &bytes)]),
     )
     .unwrap();
     let selected = next

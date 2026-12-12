@@ -24,6 +24,8 @@
 
 Linux x64 的官方 esptool 5.7.0 默认签名配方已通过输入格式拒绝、取消与交还，以及 ESP32 隔离仿真的下载握手、写入和独立读回。默认配方与 ROM 基线各写入 4,099 字节，核对两个擦除扇区和范围外内容。实物板卡及正式分发继续验收。 [esptool 专项验收](./acceptance.md#linux-esptool-签名参考包auto-18xfer-07) · [签名包 PR #346](https://github.com/YanChao001/serial-workbench/pull/346) · [默认配方验收 PR #350](https://github.com/YanChao001/serial-workbench/pull/350)
 
+固件首字节限制已改由签名配方声明。Windows x64 已验证新版配方的混合签名目录、隔离 HTTPS 安装和新旧安装记录回退。下一步收拢旧 Windows esptool 入口与 Linux 具名映像的工具专属判断。旧签名包、历史回执、取消和端口交还纳入复验。随后按相同边界检查其他烧录工具的硬件策略。 [配方限制 PR #363](https://github.com/YanChao001/serial-workbench/pull/363) · [Linux 独立对端收据](https://github.com/YanChao001/serial-workbench/actions/runs/48926229789/artifacts/16595259667) · [市场兼容验收](./acceptance.md#宿主市场目录与归档fut-07)
+
 BOSSA 已接入 Linux x64 的同源构建签名包。隔离 SAM-BA 对端复验 Arduino Due 的 512 KiB 整片确认、末页补齐、独立读回、取消和串口交还。实物板卡与正式分发继续验收。 [BOSSA 专项验收](./acceptance.md#linux-bossa-签名参考包auto-18xfer-07) · [交付 PR #347](https://github.com/YanChao001/serial-workbench/pull/347)
 
 Linux x64 已接入 dfu-util 0.11 签名参考包。隔离 USB 总线验证了设备身份、双扇区的写入和读回、读回不符、跨 Host 预约、取消和同设备重试。原生工作台已完成 GTK 选文件、双扇区写入与独立读回。实物板卡和正式分发仍待验。 [Linux USB DFU 专项验收](./acceptance.md#linux-usb-dfu-烧录与独立读回auto-18xfer-07) · [签名包 PR #348](https://github.com/YanChao001/serial-workbench/pull/348) · [原生验收 PR #352](https://github.com/YanChao001/serial-workbench/pull/352)

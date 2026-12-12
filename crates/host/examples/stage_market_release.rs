@@ -156,6 +156,7 @@ fn copy_archive(
         || manifest.version != release.version
         || manifest.runtime_ref != release.runtime_ref
         || serde_json::to_value(manifest.host_protocol_version)? != release.host_protocol_version
+        || manifest.required_host_protocol_version() != manifest.host_protocol_version
     {
         return Err(format!(
             "Signed archive differs from catalog: {} {}",

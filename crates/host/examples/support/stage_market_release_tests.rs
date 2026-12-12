@@ -53,10 +53,11 @@ impl Fixture {
         .unwrap();
 
         let plugin_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
-        let releases = [("1.1.0", "node-26.13.0"), ("1.0.0", "node-24.0.0")]
-            .into_iter().map(|(version, runtime)| {
+        let releases = [("1.1.0", "0.2", "node-26.13.0"), ("1.0.0", "0.1", "node-24.0.0")]
+            .into_iter().map(|(version, protocol, runtime)| {
                 let mut manifest = node_package::manifest();
                 manifest["version"] = json!(version);
+                manifest["hostProtocolVersion"] = json!(protocol);
                 manifest["runtimeRef"] = json!(runtime);
                 let mut files = node_package::payloads();
                 files.insert("manifest.json".into(), serde_json::to_vec(&manifest).unwrap());
@@ -64,7 +65,7 @@ impl Fixture {
                 let sha256 = digest(&archive);
                 fs::write(input.join(format!("{sha256}.zip")), &archive).unwrap();
                 json!({
-                    "version":version,"hostProtocolVersion":"0.1","runtimeRef":runtime,
+                    "version":version,"hostProtocolVersion":protocol,"runtimeRef":runtime,
                     "publishedAt":PUBLISHED,
                     "archive":{"url":format!("{BASE}packages/{sha256}.zip"),"bytes":archive.len(),"sha256":sha256},
                     "sourceApproval":{"source":"test-source","keyId":"test-key","publicKey":plugin_key,"publicKeySha256":digest(&plugin_key)}

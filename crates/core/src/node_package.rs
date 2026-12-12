@@ -172,6 +172,18 @@ pub enum NodePackageSchemaVersion {
 pub enum NodePackageHostProtocolVersion {
     #[serde(rename = "0.1")]
     V0_1,
+    #[serde(rename = "0.2")]
+    V0_2,
+}
+
+impl NodePackageHostProtocolVersion {
+    pub fn from_wire(value: &str) -> Option<Self> {
+        match value {
+            "0.1" => Some(Self::V0_1),
+            "0.2" => Some(Self::V0_2),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
@@ -871,6 +883,20 @@ impl NodePackageRegistration {
 }
 
 impl NodePackageManifest {
+    /// 含新字段的早期验收包可在新版 Host 读取，但写盘和市场必须识别实际兼容边界。
+    pub fn required_host_protocol_version(&self) -> NodePackageHostProtocolVersion {
+        if self
+            .contributes
+            .tool_recipes
+            .iter()
+            .any(|recipe| recipe.reject_firmware_first_byte.is_some())
+        {
+            NodePackageHostProtocolVersion::V0_2
+        } else {
+            self.host_protocol_version
+        }
+    }
+
     pub fn validate(&self) -> HostResult<()> {
         let text = |value: &str| !value.trim().is_empty();
         if [
