@@ -662,40 +662,45 @@ async fn reconnect_after_finite_break_depends_on_confirmed_clear() {
     }
 }
 
+async fn gated_configuration(partial: bool) -> (support::Harness, Target, Target, Arc<Gate>, Id) {
+    let gate = Arc::new(Gate::default());
+    let hold = gate.clone();
+    let h = support::Harness::with_probe(support::Probe {
+        on_configured: Some(Box::new(move |_| hold.hold())),
+        ..Default::default()
+    })
+    .await;
+    let (_, provider, device, _) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
+    let target = session_target(&h, &opened);
+    h.probe
+        .partial_configuration
+        .store(partial, Ordering::SeqCst);
+    let mut requested = SerialConfiguration::default();
+    if partial {
+        requested.parity = Parity::Even;
+    }
+    let mut call = h.call(
+        &target,
+        "session.configure",
+        serde_json::json!({"requested": requested}),
+    );
+    call.expected_revision = Some(opened.revision);
+    let operation = h.invoke(call).await;
+    gate.entered().await;
+    let during = observe_reconnect_during_control(&h, &provider, &target).await;
+    let status = during.reconnect.unwrap();
+    assert_eq!(status.state, ReconnectState::Idle, "{status:?}");
+    assert_eq!(during.tx_gate, TxGate::ConfigurationPending);
+    (h, device, target, gate, operation.operation_id)
+}
+
 #[tokio::test]
 async fn reconnect_waits_for_configuration_result_before_stopping() {
     for partial in [false, true] {
-        let gate = Arc::new(Gate::default());
-        let hold = gate.clone();
-        let h = support::Harness::with_probe(support::Probe {
-            on_configured: Some(Box::new(move |_| hold.hold())),
-            ..Default::default()
-        })
-        .await;
-        let (_, provider, device, _) = attach(&h, true).await;
-        let opened = open_bound(&h, &device).await.unwrap();
-        let target = session_target(&h, &opened);
-        h.probe
-            .partial_configuration
-            .store(partial, Ordering::SeqCst);
-        let mut requested = SerialConfiguration::default();
-        if partial {
-            requested.parity = Parity::Even;
-        }
-        let mut call = h.call(
-            &target,
-            "session.configure",
-            serde_json::json!({"requested": requested}),
-        );
-        call.expected_revision = Some(opened.revision);
-        let operation = h.invoke(call).await;
-        gate.entered().await;
-        let during = observe_reconnect_during_control(&h, &provider, &target).await;
+        let (h, device, target, gate, operation) = gated_configuration(partial).await;
         gate.release();
-        let done = h.wait(&operation.operation_id).await;
-        let status = during.reconnect.unwrap();
-        assert_eq!(status.state, ReconnectState::Idle, "{status:?}");
-        assert_eq!(during.tx_gate, TxGate::ConfigurationPending);
+        let done = h.wait(&operation).await;
         assert_eq!(done.state, OperationState::Succeeded);
         let Some(ActionResult::Configuration(receipt)) = done.result else {
             panic!("expected configuration receipt");
@@ -740,18 +745,34 @@ async fn explicit_close_cancels_registered_reconnect_responsibility() {
 async fn actual_revocation_stops_responsibility_and_restored_permission_does_not_revive_it() {
     let h = support::Harness::new().await;
     let (_, _, device, _) = attach(&h, true).await;
-    let opened = h
-        .host
-        .devices()
-        .open_authorized(
-            &h.actor,
-            &device,
-            bound_params(),
-            Arc::new(AtomicBool::new(false)),
-        )
-        .await
-        .unwrap();
+    let opened = open_bound(&h, &device).await.unwrap();
     let target = session_target(&h, &opened);
+    revoke_and_restore_permission(&h, &device, &target).await;
+    assert_no_reconnect_after_revocation(&h, &target).await;
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn revocation_stops_reconnect_before_pending_configuration_returns() {
+    let (h, device, target, gate, operation) = gated_configuration(false).await;
+    // 在途配置仍持有临时隔离。撤权须独立停止重连，恢复权限也不能重建原责任。
+    revoke_and_restore_permission(&h, &device, &target).await;
+    let pending = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(pending.tx_gate, TxGate::ConfigurationPending);
+    assert_eq!(
+        h.store.get(&h.actor, &operation).unwrap().state,
+        OperationState::Running
+    );
+    gate.release();
+    let done = h.wait(&operation).await;
+    assert_eq!(done.state, OperationState::Succeeded);
+    let resumed = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(resumed.tx_gate, TxGate::Ready);
+    assert_no_reconnect_after_revocation(&h, &target).await;
+    h.host.shutdown().await.unwrap();
+}
+
+async fn revoke_and_restore_permission(h: &support::Harness, device: &Target, target: &Target) {
     let operator = h
         .auth
         .authenticate_user_control(
@@ -769,25 +790,34 @@ async fn actual_revocation_stops_responsibility_and_restored_permission_does_not
             },
         )
         .unwrap();
-    await_reconnect_state(&h, &device, &target, "stopped").await;
+    await_reconnect_state(h, device, target, "stopped").await;
+    let snapshot = h.host.devices().snapshot(target).await.unwrap();
+    let stopped = snapshot.reconnect.unwrap();
+    assert_eq!(stopped.last_error.unwrap().code, "PERMISSION_DENIED");
     h.auth
         .authorize(
             &operator,
             AuthorizeParams {
                 client_id: h.actor.client_id().clone(),
                 permissions: vec!["device.modify".into()],
-                targets: vec![device],
+                targets: vec![device.clone()],
                 expires_at: None,
             },
         )
         .unwrap();
+    h.auth.require(&h.actor, "device.modify", device).unwrap();
+}
+
+async fn assert_no_reconnect_after_revocation(h: &support::Harness, target: &Target) {
     h.probe.read_fails.store(true, Ordering::SeqCst);
     support::until(|| h.probe.closes.load(Ordering::SeqCst) == 1).await;
     h.probe.read_fails.store(false, Ordering::SeqCst);
     h.clock.advance_ms(100000);
     tokio::time::sleep(Duration::from_millis(60)).await;
     assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
-    h.host.shutdown().await.unwrap();
+    let state = h.host.devices().snapshot(target).await.unwrap();
+    assert_eq!(state.state, SessionState::Disconnected);
+    assert_eq!(state.reconnect.unwrap().state, ReconnectState::Stopped);
 }
 #[tokio::test]
 async fn binding_change_and_cancel_each_stop_future_reconnects() {
