@@ -2659,6 +2659,18 @@ Windows x64 用 `249ea337de82ac6feb8dea2f9e056f60574b7671` 的独立构建生成
 
 同候选在 Apple Silicon 和 Intel macOS 分别通过 3 项通用签名串口原生 PTY 测试和 17 项单元测试。核对了 8 字节写入回读、原会话新代次交还、取消回收和进程身份验证。强制结束 Host 后，原端点保持隔离，独立端点收到 3 字节。本组证据使用 `example.tool-handoff` 通用夹具，覆盖共用准备与交接。实体 ESP32 板卡及各平台正式市场扩展另行验收。 [Apple Silicon 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48942839826/artifacts/16603164186) · [Intel 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48942840192/artifacts/16603910983)
 
+### macOS esptool 独立签名扩展（AUTO-18／XFER-07）
+
+候选 `ec47926aee337188179c3b5685459bd4f3138b09` 将 esptool 5.7.0、固定 CPython 和烧录需要的资源置于扩展制品。旧候选的原版 Mach-O 与对应源码证明用于对照。通用 Host 的产品代码沿用原有执行入口。 [构建取舍](./architecture.md#macos-esptool-扩展构建)
+
+Windows 使用隔离 CPython 3.13.14 从同一固定输入得到两份逐字节一致的 19,481,418 字节载荷，SHA-256 为 `9f6f83ba39e2d3cdada406d3b9a906759529074ddbfe36c6b43e440570a7b2c7`。真实 esptool 报告 5.7.0，上游 ESP32 loader 读取 6,436 字节 stub。另核对 Host 使用的相对 `firmware.bin`、私有暂存清理、被篡改来源及标准库拒绝。五项入口测试、28 项工作流测试及两个 Darwin 目标的 Rust 交叉 Clippy 通过。载荷收据见 `.cache/esptool-payload-smoke-altntwcj/`。
+
+原生专项在 [手动 CI](../.github/workflows/ci.yml) 启用 `runtime_preflight`，选择 `macos-esptool-extension` 和一个对应的 Darwin 目标。脚本编译及签署当前架构的薄 Mach-O，测试签包留在隔离运行器。结果归档记录代码提交、固定来源、映像和包摘要、签名诊断及真 Host 用例日志。用例验证工具和配方拒绝 Intel HEX，继而在隔离 PTY 观察实际 ROM 同步帧，等待取消和原会话的新代次，复验串口发送。完整写入、独立读回、工作台文件选择和最低支持系统另行验收。
+
+首轮两架构卡在 OpenSSL 的完整软件安装目标。并行安装重复编译相同应用目标，竞争临时依赖文件，Python 构建和两项原生断言均未执行。候选 `ecc77d04ac1598b81fd61ec79e9ca9a8d70bbbda` 只构建所需静态库，再串行安装开发文件。 [Apple Silicon 首轮归档](https://github.com/YanChao001/serial-workbench/actions/runs/48968505952/artifacts/16613699471) · [Intel 首轮归档](https://github.com/YanChao001/serial-workbench/actions/runs/48968512575/artifacts/16614082735) · [Apple Silicon 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48968979702) · [Intel 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48968980446)
+
+第二轮两架构完成 OpenSSL 和静态 CPython 构建。打包阶段因精简运行时缺少 lzma 而无法打开 xz 归档。候选 `b65ba1f8076029515059eac1c3e371bf9df1a8a2` 改用同版本官方 gzip 源包，解压后的完整 tar 逐字节一致，重新生成的载荷摘要也与本机前一轮一致。Windows 另用两份官方原版 Mach-O 验证签名器的架构选择、包内路径、原始映像字节、拒绝 Intel HEX 的配方和签名回执摘要。该控制样本只验证包结构，实际执行由新制品的原生作业取证。 [第二轮 Apple Silicon 归档](https://github.com/YanChao001/serial-workbench/actions/runs/48968979702/artifacts/16614911308) · [第二轮 Intel 归档](https://github.com/YanChao001/serial-workbench/actions/runs/48968980446/artifacts/16614338328) · [官方 CPython 源包](https://www.python.org/downloads/release/python-31318/#files) · [Apple Silicon 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48969586646) · [Intel 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48969587891)
+
 ### Windows 签名串口配方（AUTO-18／XFER-07）
 
 Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)
