@@ -252,6 +252,7 @@ fn official_version_and_write_help_run_in_the_owned_job_without_serial() {
 }
 
 fn prepared_flash(directory: tempfile::TempDir, files: ToolFiles) -> PreparedSerialTool {
+    const FIRMWARE_LENGTH: u32 = 16;
     let params = params();
     let recipe = fixed_recipe();
     PreparedSerialTool {
@@ -262,15 +263,16 @@ fn prepared_flash(directory: tempfile::TempDir, files: ToolFiles) -> PreparedSer
             tool_id: recipe.tool_id.clone(),
             tool_version: recipe.probe_output_line.clone(),
             source_ref: params.source_ref,
-            firmware_sha256: hex_digest(Sha256::digest([0; 16])).unwrap(),
+            firmware_sha256: hex_digest(Sha256::digest([0; FIRMWARE_LENGTH as usize])).unwrap(),
             offset: params.offset,
-            byte_length: 16,
+            byte_length: FIRMWARE_LENGTH,
             erase_start: params.confirmed_erase_start,
             erase_end: params.confirmed_erase_end,
             process_started: false,
             write_verified: false,
             reopen_error_code: None,
         },
+        staged_firmware_length: FIRMWARE_LENGTH,
         recipe,
         mode: RecipeMode::LegacyEsptool,
         files,
