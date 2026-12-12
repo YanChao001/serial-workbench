@@ -1,29 +1,31 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::json;
-use serial_workbench_client::{ConnectOptions, HostClient};
+use serial_workbench_client::{ConnectOptions, HostClient, RawConnection};
 use serial_workbench_core::*;
 use serial_workbench_host::{
     Host,
     auth::{AuthService, AuthenticatedActor},
-    device::{DeviceProvider, virtual_backend::VirtualTransport},
+    device::{DeviceProvider, TransportOpener, virtual_backend::VirtualTransport},
     ipc::HostServer,
     storage::Store,
     workspace::WorkspaceService,
 };
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
 };
 use tokio::sync::oneshot;
-fn id(value: &str) -> Id {
-    Id::try_from(value).unwrap()
-}
+mod support;
+use support::{Gate, ManualClock, Probe, id, scripted_opener};
+
 struct Provider {
     host: Id,
     opens: AtomicUsize,
     second_port: bool,
+    opener: Option<TransportOpener>,
 }
 impl DeviceProvider for Provider {
     fn enumerate(&self) -> HostResult<Vec<DeviceDescriptor>> {
@@ -61,10 +63,13 @@ impl DeviceProvider for Provider {
     }
     fn open(
         &self,
-        _: &DeviceDescriptor,
+        device: &DeviceDescriptor,
         configuration: &SerialConfiguration,
     ) -> BackendResult<Box<dyn Transport>> {
         self.opens.fetch_add(1, Ordering::SeqCst);
+        if let Some(open) = &self.opener {
+            return open(&device.device_id, configuration);
+        }
         Ok(Box::new(VirtualTransport::new(configuration.clone())))
     }
 }
@@ -83,6 +88,9 @@ impl Fixture {
         Self::with_second_port(false).await
     }
     async fn with_second_port(second_port: bool) -> Self {
+        Self::with_provider(second_port, None).await
+    }
+    async fn with_provider(second_port: bool, opener: Option<TransportOpener>) -> Self {
         let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         let mut server = HostServer::bind(dir.path()).await.unwrap();
         let store = server.store();
@@ -101,6 +109,7 @@ impl Fixture {
             host: store.identity().unwrap().host_id,
             opens: AtomicUsize::new(0),
             second_port,
+            opener,
         });
         let host = Host::with_device_provider(
             store.clone(),
@@ -554,9 +563,7 @@ async fn simultaneous_serial_ports_keep_independent_configuration_and_close_targ
     f.finish().await;
 }
 
-#[tokio::test]
-async fn bound_serial_open_registers_the_saved_reconnect_policy() {
-    let f = Fixture::new().await;
+async fn open_bound_serial(f: &Fixture) -> Target {
     let QueryResult::Devices(directory) = f.read(&f.host(), "device.refresh").await else {
         panic!("device directory")
     };
@@ -608,6 +615,274 @@ async fn bound_serial_open_registers_the_saved_reconnect_policy() {
     assert_eq!(status.state, ReconnectState::Idle);
     assert_eq!(status.attempts, U64::from(0));
     assert_eq!(f.provider.opens.load(Ordering::SeqCst), 1);
+    target
+}
+
+#[tokio::test]
+async fn bound_serial_open_registers_the_saved_reconnect_policy() {
+    let f = Fixture::new().await;
+    open_bound_serial(&f).await;
+    f.finish().await;
+}
+
+async fn session_scope(f: &Fixture, session_id: &Id) -> StateScopeRef {
+    let QueryResult::Scopes(scopes) = f.read(&f.host(), "state.scopes").await else {
+        panic!("missing state scopes")
+    };
+    let expected = id(&format!("session:{session_id}"));
+    scopes
+        .scopes
+        .into_iter()
+        .find(|scope| scope.scope_id == expected)
+        .unwrap()
+}
+
+async fn watch_session(f: &Fixture, scope: &StateScopeRef) -> (Id, Cursor, SessionSnapshot) {
+    let query = f.query(
+        &scope.target,
+        "state.snapshot",
+        json!({"scopeId":scope.scope_id}),
+    );
+    let RpcResult::Snapshot(snapshot) = success(
+        f.client
+            .request(RpcRequest::StateSnapshot(query))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("missing session snapshot")
+    };
+    let session: SessionSnapshot = serde_json::from_value(json!(snapshot.state)).unwrap();
+    assert_eq!(session.session_id, scope.target.id);
+    assert_eq!(Some(session.session_epoch), scope.target.session_epoch);
+    let query = f.query(
+        &scope.target,
+        "state.subscribe",
+        json!({"scopeId":scope.scope_id,"after":snapshot.cursor}),
+    );
+    let RpcResult::Subscription(subscription) = success(
+        f.client
+            .request(RpcRequest::StateSubscribe(query))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("missing session subscription")
+    };
+    (subscription.subscription_id, snapshot.cursor, session)
+}
+
+fn session_change(message: IpcMessage, expected: &Id, cursor: &mut Cursor) -> SessionSnapshot {
+    let IpcMessage::Delta {
+        subscription_id,
+        delta,
+    } = message
+    else {
+        panic!("expected a session delta: {message:?}")
+    };
+    assert_eq!(&subscription_id, expected);
+    assert_eq!(delta.event_type.as_str(), "session.changed");
+    assert_eq!(&delta.previous_cursor, cursor);
+    assert_eq!(
+        delta.cursor.position,
+        cursor.position.checked_next().unwrap()
+    );
+    *cursor = delta.cursor;
+    serde_json::from_value(json!(delta.payload)).unwrap()
+}
+
+type PeerInput = std::sync::mpsc::SyncSender<Option<&'static [u8]>>;
+
+async fn receive_from_peer(
+    f: &Fixture,
+    raw: &RawConnection,
+    target: &Target,
+    peer: &PeerInput,
+    bytes: &'static [u8],
+) -> (Id, Cursor) {
+    // 每次按当前会话目标取 cursor，订阅使用 Host 返回的 scope 和起点。
+    let query = f.query(target, "stream.cursor", json!({}));
+    let RpcResult::Query(QueryResult::StreamCursor(source)) =
+        success(raw.request(RpcRequest::Query(query)).await.unwrap())
+    else {
+        panic!("missing Raw cursor")
+    };
+    assert_eq!(&source.target, target);
+    let query = f.query(
+        target,
+        "stream.subscribe",
+        json!({
+            "scopeId":source.cursor.scope_id, "after":source.cursor,
+            "queueBytes":"65536", "initialCreditBytes":"65536", "overflowPolicy":"drop_with_gap"
+        }),
+    );
+    let RpcResult::Query(QueryResult::StreamSubscribe(subscription)) =
+        success(raw.request(RpcRequest::Query(query)).await.unwrap())
+    else {
+        panic!("missing Raw subscription")
+    };
+    peer.try_send(Some(bytes)).unwrap();
+    let frame = raw.next_event().await.unwrap().unwrap();
+    let IpcMessage::RawBatch { batch } = frame.body else {
+        panic!("expected Raw batch: {:?}", frame.body)
+    };
+    assert_eq!(batch.subscription_id, subscription.subscription_id);
+    assert_eq!(batch.previous_cursor, source.cursor);
+    let [StreamItem::Source { event }] = batch.items.as_slice() else {
+        panic!("unexpected Raw items: {:?}", batch.items)
+    };
+    assert_eq!(event.session_id, target.id);
+    assert_eq!(Some(event.session_epoch), target.session_epoch);
+    assert_eq!(event.event_seq, batch.cursor.position);
+    let RawPayload::Rx(rx) = &event.payload else {
+        panic!("expected peer RX: {:?}", event.payload)
+    };
+    assert_eq!(STANDARD.decode(rx.bytes_base64.as_str()).unwrap(), bytes);
+    (subscription.subscription_id, batch.cursor)
+}
+
+fn assert_ended(message: IpcMessage, expected: &Id, code: &str) {
+    let IpcMessage::SubscriptionEnded {
+        subscription_id,
+        error,
+    } = message
+    else {
+        panic!("expected subscription end: {message:?}")
+    };
+    assert_eq!(&subscription_id, expected);
+    assert_eq!(error.code, code);
+}
+
+#[tokio::test]
+async fn host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replaying_tx() {
+    let (peer, incoming) = std::sync::mpsc::sync_channel::<Option<&'static [u8]>>(1);
+    let incoming = Mutex::new(incoming);
+    let probe = Arc::new(Probe {
+        read_source: Some(Box::new(move |_, wait| {
+            let bytes = match incoming.lock().unwrap().recv_timeout(wait) {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => {
+                    return Err(HostError::new("BACKEND_DISCONNECTED", "peer unplugged").into());
+                }
+                Err(_) => &[],
+            };
+            Ok(ReadBlock {
+                bytes: bytes.into(),
+                message: None,
+            })
+        })),
+        ..Default::default()
+    });
+    let open = scripted_opener(probe.clone(), Arc::new(ManualClock(Default::default())));
+    // 新代提交会清除旧代积压的投影。让客户端先收到正在重试，再允许第二次打开完成。
+    let gate = Arc::new(Gate::default());
+    let reopen = gate.clone();
+    let attempts = probe.clone();
+    let f = Fixture::with_provider(
+        false,
+        Some(Arc::new(move |device, config| {
+            if attempts.opens.load(Ordering::SeqCst) == 1 {
+                reopen.hold();
+            }
+            open(device, config)
+        })),
+    )
+    .await;
+    f.auth
+        .authorize(
+            &f.operator,
+            AuthorizeParams {
+                client_id: f.client.attachment().client_id.clone(),
+                permissions: vec!["content.read".into()],
+                targets: vec![f.host()],
+                expires_at: None,
+            },
+        )
+        .unwrap();
+    let old = open_bound_serial(&f).await;
+    let tx = f
+        .invoke(
+            &old,
+            "session.tx",
+            json!({"bytesBase64":"AQID","writeWaitMs":"1000"}),
+            None,
+        )
+        .await;
+    assert_eq!(support::receipt(&tx).outcome, TxOutcome::Accepted);
+    let raw = f.client.connect_raw().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(12), async {
+        let scope = session_scope(&f, &old.id).await;
+        assert_eq!(scope.target, old);
+        let (subscription, mut cursor, initial) = watch_session(&f, &scope).await;
+        assert_eq!(initial.state, SessionState::Open);
+        let (old_raw, old_cursor) = receive_from_peer(&f, &raw, &old, &peer, b"before").await;
+        peer.try_send(None).unwrap();
+        let mut stages = [
+            (ReconnectState::Idle, 0),
+            (ReconnectState::Waiting, 0),
+            (ReconnectState::Attempting, 1),
+        ]
+        .into_iter();
+        let mut last = None;
+        loop {
+            let message = f.client.next_event().await.unwrap().unwrap().body;
+            if matches!(message, IpcMessage::SubscriptionEnded { .. }) {
+                assert_ended(message, &subscription, "EPOCH_MISMATCH");
+                break;
+            }
+            let change = session_change(message, &subscription, &mut cursor);
+            assert_eq!(change.session_id, old.id);
+            assert_eq!(Some(change.session_epoch), old.session_epoch);
+            assert_eq!(change.state, SessionState::Disconnected);
+            let status = change.reconnect.unwrap();
+            // 旧会话结算时能再次发布相同阶段。逐条验证游标，只按状态变化推进。
+            let stage = (status.state, status.attempts.get());
+            if last == Some(stage) {
+                continue;
+            }
+            assert_eq!(stages.next(), Some(stage));
+            last = Some(stage);
+            if status.state == ReconnectState::Attempting {
+                gate.entered().await;
+                gate.release();
+            }
+        }
+        assert_eq!(stages.next(), None);
+        assert_ended(
+            raw.next_event().await.unwrap().unwrap().body,
+            &old_raw,
+            "BACKEND_DISCONNECTED",
+        );
+        let current = session_scope(&f, &old.id).await;
+        let expected = Target {
+            session_epoch: Some(initial.session_epoch.checked_next().unwrap()),
+            ..old
+        };
+        assert_eq!(current.target, expected);
+        let (new_subscription, mut new_cursor, mut session) = watch_session(&f, &current).await;
+        assert_ne!(new_subscription, subscription);
+        // 新代 open 快照可能先于自动重连登记到达，也可能已经是 idle。
+        if session.reconnect.is_none() {
+            let message = f.client.next_event().await.unwrap().unwrap().body;
+            session = session_change(message, &new_subscription, &mut new_cursor);
+        }
+        assert_eq!(session.session_id, expected.id);
+        assert_eq!(Some(session.session_epoch), expected.session_epoch);
+        assert_eq!(session.state, SessionState::Open);
+        let status = session.reconnect.unwrap();
+        assert_eq!(
+            (status.state, status.attempts.get()),
+            (ReconnectState::Idle, 0)
+        );
+        let (new_raw, new_cursor) =
+            receive_from_peer(&f, &raw, &current.target, &peer, b"after").await;
+        assert_ne!(new_raw, old_raw);
+        assert_ne!(new_cursor.scope_id, old_cursor.scope_id);
+    })
+    .await
+    .expect("client did not observe the reconnect");
+    assert_eq!(f.provider.opens.load(Ordering::SeqCst), 2);
+    assert_eq!(probe.writes.lock().unwrap().len(), 1);
+    assert_eq!(probe.writes.lock().unwrap()[0].1, [1, 2, 3]);
+    drop(raw);
     f.finish().await;
 }
 
