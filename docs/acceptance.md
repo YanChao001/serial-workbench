@@ -2687,6 +2687,8 @@ Apple Silicon 在 macOS 15.8.3 通过 UART 寄存器检查与真实 Host 的默�
 
 Intel 首轮通过两项原生交接检查，随后在准备 QEMU 时从源码构建 Homebrew 依赖，作业已取消。候选 `4ccb77efc44026b5079684545dbbe85f4b3028a3` 缩减验收夹具的依赖，保留无网卡场景所需的 QEMU 组件、同一 ROM、UART 补丁和 Host 测试。运行仍使用 CI 作业时限及 Host 操作时限。 [Intel 首轮部分归档](https://github.com/YanChao001/serial-workbench/actions/runs/48972457644/artifacts/16617226219) · [精简后 Apple Silicon 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48975945068) · [精简后 Intel 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48975954518)
 
+精简依赖后的两架构作业均跳过 slirp 依赖探测，却仍编译了 `net/slirp.c`，因缺少 `libslirp.h` 退出。固定版本的 Espressif Meson 在关闭选项时仍会构造该依赖。候选 `1cb7b7f4b0157e7190cbd4616728460f3e176c32` 修正这一配置条件，并在编译前核对生成的 `config-host.h`。 [固定 Meson 源码](https://github.com/espressif/qemu/blob/7411393a2f61e6f0b05af00276d30780769e0839/meson.build#L1218-L1232) · [Apple Silicon 编译归档](https://github.com/YanChao001/serial-workbench/actions/runs/48975945068/artifacts/16617043515) · [Intel 编译归档](https://github.com/YanChao001/serial-workbench/actions/runs/48975954518/artifacts/16618330354) · [当前 Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/48977432199) · [当前 Intel](https://github.com/YanChao001/serial-workbench/actions/runs/48977469679)
+
 ### Windows 签名串口配方（AUTO-18／XFER-07）
 
 Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)
