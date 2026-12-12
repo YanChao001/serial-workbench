@@ -3528,8 +3528,9 @@ Windows x64 另用独立基准把录制容量设为 2 MiB、预留设为 0。负
 | Windows x64         |        600.107 | 6,911,952 |      598 |               12.568 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48963085088/artifacts/16613126145) |
 | Ubuntu x64          |        600.043 | 6,911,238 |      600 |                1.482 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48963085088/artifacts/16612815707) |
 | macOS Apple Silicon |        600.104 | 6,910,959 |      541 |                3.615 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48963085088/artifacts/16613171086) |
+| macOS Intel         |        600.173 | 6,911,735 |      549 |                5.939 | [收据](https://github.com/YanChao001/serial-workbench/actions/runs/48963085088/artifacts/16613069777) |
 
-四目标签名 T06 首轮的 Intel macOS 在签名解析器制包前返回 `Elapsed(())`。其余五个场景通过，T06 的三项断言均未运行，也没有负载采样。超时时专用 Host 进程仍在，随后由夹具回收。现有证据将超时定位到专用 Host 和控制客户端的准备流程。随后仅以同一候选复跑 Intel 作业。 [Intel 首轮原始归档](https://github.com/YanChao001/serial-workbench/actions/runs/48963085088/artifacts/16612207968)
+四目标签名 T06 首轮的 Intel macOS 在签名解析器制包前返回 `Elapsed(())`。其余五个场景通过，T06 的三项断言均未运行，也没有负载采样。超时时专用 Host 进程仍在，随后由夹具回收。现有证据将超时定位到专用 Host 和控制客户端的准备流程。仅复跑同一候选的 Intel 作业，第二轮通过完整负载。本机另通过正式 Host 的就绪发布、客户端注册锁及启动凭据通过私有管道传递的三项定向回归。 [Intel 首轮原始归档](https://github.com/YanChao001/serial-workbench/actions/runs/48963085088/artifacts/16612207968)
 
 ### 连续接收正文布局（VIZ-02、DISP-15）
 
