@@ -20,6 +20,8 @@
 
 签名图表复用同一配对夹具。按[后台采样](./extensions.md#图表参考包后台采样)准备签名图表与固定 Node，另设 `SWB_TEST_SIGNED_CHART_RECEIPT` 和新的 `SWB_TEST_BROWSER_CHART_OUTPUT` 绝对路径，运行 `cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_reads_and_retires_a_signed_chart_view -- --ignored --nocapture`。用已签名的视图接收 Virtual Echo 派生样本，核对专属 Raw 页面确认、关页后采样继续并重开补读、浏览器与本机 Host 的样本及源字节范围一致。最后撤销执行信任，检查旧视图释放且原工作台连接与串口会话仍可用。
 
+重开图表时让旧会话的授权检查延迟，期间将同一会话换代。旧回复无论允许复用还是报告采样结束，都不得打开旧视图或补发旧请求。其他会话换代不影响当前视图。关页只结束等待，已接纳的独立采样仍由 Host 结算。[视图生命周期回归](../../src/features/plugins/plugin-view-launcher.test.tsx)
+
 参考图表 0.1.4 的配对场景另核对持续接收、语言切换和重开后的均值与缺点分母。浏览器无头用例 `pnpm test:ui e2e/browser/chart-view.spec.ts e2e/browser/replay-layout.spec.ts e2e/browser/framing-tool.spec.ts --workers=1` 核对过期派生序号、无效样本、工作台校验失败、固定宽度回放缺帧和筛选后的统计口径。
 
 首方 `swb.builtin.chart` 由 Host 按完整归档摘要登记。隔离 profile 的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 用例检查自动激活、无会话授权时拒绝、授权后跨块采样及 SVG 文件，并核对重启后归档摘要与安装 revision 保持。浏览器夹具覆盖共享视图的统计计算。正式离线安装需另从插件页打开「Voltage Chart」，核对随包来源、实际采样、统计和桌面 SVG 保存。

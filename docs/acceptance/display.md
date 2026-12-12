@@ -22,7 +22,7 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 ## 状态栏与运行状态（UX-06）
 
-在 440 px 窗口打开具备会话指标权限的 Virtual Echo。底栏收发字节数统计当前显示的数据，冻结和过滤后仍按视图计算。用键盘聚焦底栏的「运行状态」，按 Enter 查看 Host 的会话累计量和速率，按 Escape 关闭并回到入口。未打开详情时不额外轮询，缺测项显示未知。用 [m1b-observability](../../e2e/browser/m1b-observability.spec.ts) 核对窄窗、显示口径和焦点。
+在 440 px 窗口打开具备会话指标权限的 Virtual Echo。底栏收发字节数统计当前显示的数据，冻结和过滤后仍按视图计算。用键盘聚焦底栏的「运行状态」，按 Enter 查看 Host 的会话累计量和速率，按 Escape 关闭并回到入口。未打开详情时不额外轮询。会话累计量跨重连保留。撤权、读取失败或指标来自其他 Host、实例或会话时，清除对应旧值并显示不可用。下一次有效采样应恢复显示。用 [m1b-observability](../../e2e/browser/m1b-observability.spec.ts) 核对窄窗、显示口径和焦点。
 
 ## 接收区右键操作（UX-08）
 
