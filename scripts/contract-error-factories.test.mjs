@@ -1,9 +1,128 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import Ajv from "ajv";
 import { build } from "esbuild";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { shareHostValidationErrors } from "./contract-error-factories.mjs";
+import { hostValidatorCompiler } from "./generate-host-contracts.mjs";
+
+test("all generated Host validators agree with Ajv on complete diagnostics", async (t) => {
+  const directory = new URL(
+    "../packages/contracts/src/generated/",
+    import.meta.url,
+  );
+  const read = async (file) =>
+    JSON.parse(await readFile(new URL(file, directory), "utf8"));
+  const { schemas } = await read("schemas.json");
+  const fixtures = await read("fixtures.json");
+  const defaults = await read("defaults.json");
+  const validators = await import(new URL("validators.mjs", directory));
+  const { ajv, entry, names } = hostValidatorCompiler(schemas);
+  assert.deepEqual(
+    Object.keys(validators).sort(),
+    names.map((name) => "validate" + name),
+  );
+  let checked = 0;
+  let errors = 0;
+  function compare(schema, value, description) {
+    const compiled = ajv.getSchema(entry(schema));
+    const generated = validators["validate" + schema];
+    const label = schema + " (" + description + ")";
+    assert.equal(generated(value), compiled(value), label);
+    assert.deepEqual(generated.errors, compiled.errors, label);
+    checked++;
+    errors += generated.errors?.length ?? 0;
+  }
+
+  // 全部入口都覆盖边界值、嵌套容器、缺字段、额外属性与继承属性。
+  const probes = [
+    undefined,
+    null,
+    true,
+    false,
+    0,
+    -1,
+    1,
+    1.5,
+    NaN,
+    Infinity,
+    Number.MAX_SAFE_INTEGER,
+    Number.MAX_SAFE_INTEGER + 1,
+    "",
+    "a",
+    "Ω",
+    "🐱",
+    "0",
+    "1",
+    "2",
+    "-1",
+    "18446744073709551615",
+    "18446744073709551616",
+    "0".repeat(64),
+    [],
+    [1],
+    [{}],
+    [null],
+    [[1]],
+    {},
+    Object.create(null),
+    Object.create({ kind: "session", id: "a" }),
+    { id: "a" },
+    { kind: "session" },
+    { kind: "session", id: "a", hostId: "host" },
+    { state: "open" },
+    { ok: true },
+    { ok: false },
+    { type: "hello" },
+    { invalid: true },
+    { value: null },
+    { params: {} },
+    { items: [1, 2] },
+    { name: "a", id: "b" },
+    { hostId: "a" },
+    { sessionId: "s", sessionEpoch: "2" },
+    { value: 1.5 },
+    { value: 1 },
+    { value: [] },
+    { value: [null, {}] },
+    { params: { a: 0.1 } },
+    { oneOf: [1, 2] },
+  ];
+  for (const name of names) {
+    for (const [index, value] of probes.entries())
+      compare(name, value, "probe " + index);
+  }
+  const startup = {
+    SharedSettings: defaults.settings,
+    WorkspaceDocument: defaults.workspace,
+    SerialConfiguration: defaults.serialConfiguration,
+    TerminalTypography: defaults.terminalTypography,
+    CaptureStorageLimits: defaults.captureStorageLimits,
+  };
+  for (const { schema, value, name } of [
+    ...fixtures.valid,
+    ...fixtures.invalid,
+    ...Object.entries(startup).map(([schema, value]) => ({
+      schema,
+      value,
+      name: "startup",
+    })),
+  ]) {
+    compare(schema, value, name);
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    compare(schema, { ...value, unexpected: true }, name + " extra");
+    for (const field of Object.keys(value).slice(0, 6)) {
+      const missing = { ...value };
+      delete missing[field];
+      compare(schema, missing, name + " missing " + field);
+      compare(schema, { ...value, [field]: null }, name + " null " + field);
+    }
+  }
+  t.diagnostic(
+    `${names.length} exports, ${checked} cases, ${errors} diagnostics`,
+  );
+});
 
 test("Host child validators retain cumulative errors and reset between calls", async () => {
   const ajv = new Ajv({

@@ -134,6 +134,10 @@ function validatorCompiler(schemas, { forHost = false } = {}) {
   return { ajv, names, entry: (name) => pooled?.entries[name] ?? name };
 }
 
+export function hostValidatorCompiler(schemas) {
+  return validatorCompiler(fullValidationSchemas(schemas), { forHost: true });
+}
+
 async function writeValidators(artifacts, basename, { ajv, names, entry }) {
   const standalone = standaloneCode(
     ajv,
@@ -199,9 +203,7 @@ export async function buildArtifacts(files) {
     fixtures.schemaVersion !== 1
   )
     throw new Error("Unsupported Rust contract artifact version");
-  const full = validatorCompiler(fullValidationSchemas(schemas.schemas), {
-    forHost: true,
-  });
+  const full = hostValidatorCompiler(schemas.schemas);
   const { ajv, names, entry } = full;
   if (!names.includes("RpcReply")) throw new Error("Missing RpcReply schema");
   for (const [group, expected] of [
