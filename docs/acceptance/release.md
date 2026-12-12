@@ -2,6 +2,12 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
+## 许可清单（SEC-06）
+
+构建桌面前端后，从仓库根目录运行 `node scripts/license-inventory.mjs dist`，保存 JSON 输出。先核对清单缺失或许可未声明的条目，再按候选实际携带的库、工具、字体、随包插件和运行时复核版本、来源、许可原文与声明文件。对照 `NOTICE`、原始文件摘要和交付目录，记录需要随包提供的材料。锁文件还包括开发工具和其他平台依赖，离线扫描只能提供审查线索。
+
+2026-12-13 Windows 本地扫描得到 904 条 pnpm 依赖和 697 条 Cargo 依赖，分别有 107 和 51 条缺少本地清单。另有 `css-value@0.0.1` 未在包清单中声明许可，需核对其 Readme。14 份来源文件可读，8 份对应的前端构建文件摘要一致。各平台正式产物仍须逐一核对。
+
 ## 安装与发行验收
 
 Windows 更新准备的原生测试用 `cargo test --locked -p serial-workbench --lib updater::host::tests -- --test-threads=1 --nocapture`。用例在独立 profile 启动真实旧进程，观察正常退出、已释放锁时的等待和非零退出。关闭进程句柄后重试，检查原代次的失败仍会拒绝准备。
