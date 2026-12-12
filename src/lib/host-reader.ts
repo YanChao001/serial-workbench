@@ -9,6 +9,7 @@ import {
   ContractValidationError,
   parseCaptureRecord,
 } from "@serial-workbench/contracts";
+import { base64ToBytes } from "./base64";
 import { parseU64 } from "./u64";
 
 type FileReader = (
@@ -70,7 +71,7 @@ export async function readVerifiedFile(
         );
       bytes = new Uint8Array(Number(length));
     }
-    const binary = atob(page.bytesBase64);
+    const binary = base64ToBytes(page.bytesBase64);
     const next = offset + binary.length;
     if (
       binary.length === 0 ||
@@ -80,8 +81,7 @@ export async function readVerifiedFile(
       page.atEnd !== (next === bytes.length)
     )
       throw new ContractValidationError("File result page range changed");
-    for (let index = 0; index < binary.length; index++)
-      bytes[offset + index] = binary.charCodeAt(index);
+    bytes.set(binary, offset);
     offset = next;
   } while (offset < bytes.length);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));

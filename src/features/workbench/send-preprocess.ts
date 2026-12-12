@@ -4,7 +4,7 @@ import {
   type Query,
   type TextEncoding,
 } from "@serial-workbench/contracts";
-import { bytesToBase64 } from "../../lib/base64";
+import { base64ToBytes, bytesToBase64 } from "../../lib/base64";
 import {
   createTextDecoder,
   encodeText,
@@ -152,12 +152,10 @@ async function transformWithQuery(
   if (encoded.length > Math.ceil(TX_MAX_BYTES / 3) * 4)
     throw new SendPreprocessError("limit", index);
   try {
-    const decoded = Uint8Array.from(atob(encoded), (byte) =>
-      byte.charCodeAt(0),
-    );
+    const decoded = base64ToBytes(encoded);
     if (bytesToBase64(decoded) === encoded) return decoded;
   } catch {
-    // atob rejects invalid input. The re-encode check also rejects noncanonical input.
+    // 解码失败和回写后不一致都属于无效输出。
   }
   throw new SendPreprocessError("output", index);
 }

@@ -1,4 +1,5 @@
 import { ContractValidationError } from "@serial-workbench/contracts";
+import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 
@@ -220,18 +221,18 @@ export function parseDeviceFilesReport(
     typeof value.hasMore !== "boolean"
   )
     invalidReport();
-  const binary = atob(value.bytesBase64);
+  const bytes = base64ToBytes(value.bytesBase64);
   if (
-    btoa(binary) !== value.bytesBase64 ||
-    binary.length > request.length ||
-    (value.hasMore && binary.length !== request.length)
+    bytesToBase64(bytes) !== value.bytesBase64 ||
+    bytes.length > request.length ||
+    (value.hasMore && bytes.length !== request.length)
   )
     invalidReport();
   return {
     kind: "read",
     path: request.path,
     offset: request.offset,
-    bytes: Uint8Array.from(binary, (character) => character.charCodeAt(0)),
+    bytes,
     hasMore: value.hasMore,
   };
 }

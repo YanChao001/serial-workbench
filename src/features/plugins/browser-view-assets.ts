@@ -3,6 +3,7 @@ import {
   type NodeViewAssetReadResult,
   type Target,
 } from "@serial-workbench/contracts";
+import { base64ToBytes } from "@/lib/base64";
 import type { HostConnection } from "@/lib/host-client";
 import { sha256Hex } from "./node-management";
 
@@ -99,10 +100,9 @@ export async function prepareBrowserView(
         asset.bytesBase64.length !== 4 * Math.ceil(length / 3)
       )
         throw invalid();
-      const decoded = atob(asset.bytesBase64);
+      const decoded = base64ToBytes(asset.bytesBase64);
       if (decoded.length !== length) throw invalid();
-      for (let i = 0; i < decoded.length; i++)
-        file[offset + i] = decoded.charCodeAt(i);
+      file.set(decoded, offset);
       offset += length;
       if (offset < total) asset = await page(offset, first.path);
     }

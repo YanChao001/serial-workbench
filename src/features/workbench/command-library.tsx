@@ -34,7 +34,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { bytesToBase64 } from "@/lib/base64";
+import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
 import { nativeErrorText } from "@/lib/native-error";
 import { isMacOS } from "@/lib/platform";
 import { ENCODING_NAMES, TEXT_ENCODINGS } from "@/lib/text-encoding";
@@ -1285,14 +1285,7 @@ function CommandFields({
           <Input
             ref={customEndingField}
             aria-invalid={invalidEnding}
-            value={
-              endingInput ??
-              formatHex(
-                Uint8Array.from(atob(custom.bytesBase64), (byte) =>
-                  byte.charCodeAt(0),
-                ),
-              )
-            }
+            value={endingInput ?? formatHex(base64ToBytes(custom.bytesBase64))}
             onChange={(event) => {
               const value = event.target.value;
               const bytes = customEndingBytes(value);

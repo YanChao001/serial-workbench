@@ -1,7 +1,8 @@
 import type { StreamItem } from "@serial-workbench/contracts";
 import { encodeSend } from "@serial-workbench/host-client";
+import { base64ToBytes as decodeBytes } from "@/lib/base64";
 import { streamSourceKey } from "@/lib/stream-source";
-export { streamSourceKey } from "@/lib/stream-source";
+export { decodeBytes, streamSourceKey };
 
 export type StreamDirection = "rx" | "tx";
 export type StreamMatch = {
@@ -10,15 +11,6 @@ export type StreamMatch = {
   itemIndex: number;
   span?: { lastItemIndex: number; direction: StreamDirection };
 };
-
-export function decodeBytes(bytesBase64: string): Uint8Array {
-  const decoded = atob(bytesBase64);
-  const bytes = new Uint8Array(decoded.length);
-  for (let index = 0; index < decoded.length; index++) {
-    bytes[index] = decoded.charCodeAt(index);
-  }
-  return bytes;
-}
 
 export function sliceRawBytes(
   encoded: string,
