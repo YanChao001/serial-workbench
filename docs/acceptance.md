@@ -2671,6 +2671,10 @@ Windows 使用隔离 CPython 3.13.14 从同一固定输入得到两份逐字节�
 
 第二轮两架构完成 OpenSSL 和静态 CPython 构建。打包阶段因精简运行时缺少 lzma 而无法打开 xz 归档。候选 `b65ba1f8076029515059eac1c3e371bf9df1a8a2` 改用同版本官方 gzip 源包，解压后的完整 tar 逐字节一致，重新生成的载荷摘要也与本机前一轮一致。Windows 另用两份官方原版 Mach-O 验证签名器的架构选择、包内路径、原始映像字节、拒绝 Intel HEX 的配方和签名回执摘要。该控制样本只验证包结构，实际执行由新制品的原生作业取证。 [第二轮 Apple Silicon 归档](https://github.com/YanChao001/serial-workbench/actions/runs/48968979702/artifacts/16614911308) · [第二轮 Intel 归档](https://github.com/YanChao001/serial-workbench/actions/runs/48968980446/artifacts/16614338328) · [官方 CPython 源包](https://www.python.org/downloads/release/python-31318/#files) · [Apple Silicon 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48969586646) · [Intel 复验](https://github.com/YanChao001/serial-workbench/actions/runs/48969587891)
 
+Apple Silicon 在 macOS 15.8.3、Xcode 16.4 构建并签署 35,833,072 字节的 ARM64 工具，映像最低版本字段为 14.0。固定 17 个来源和 ZIP 载荷摘要与已登记值一致。两项真实 Host 测试绑定同一签包与可执行文件。第一项在启动工具前拒绝 Intel HEX，原会话可收发。第二项观察到 46 字节的实际 ROM 同步帧，取消后确认操作未完成写入，原会话换代并恢复发包。 [Apple Silicon 原始证据](https://github.com/YanChao001/serial-workbench/actions/runs/48969586646/artifacts/16614749234)
+
+Intel 在同版本 macOS 和 Xcode 构建 36,052,000 字节的 x86_64 工具，载荷与 Apple Silicon 逐字节一致。两项真实 Host 测试均通过，拒绝 Intel HEX 保留原会话，实际同步后取消能归还串口，并在原会话新代次复验发送。此次验收使用隔离 PTY，最低支持系统上的运行、完整写入与独立读回、原生工作台、实物及发行待验。 [Intel 原始证据](https://github.com/YanChao001/serial-workbench/actions/runs/48969587891/artifacts/16614929248)
+
 ### Windows 签名串口配方（AUTO-18／XFER-07）
 
 Windows 本地验证覆盖一项官方签名 esptool 离线探测、四项隔离交接、四项旧 esptool 检查、一项本机 IPC 和五项文件 API 回归。0.2.0 验收归档 SHA-256 为 `38735bf1e20a0d32a08bc53b712c9b4ea6067c0228d723533387815bf550e834`。 [交付 PR #170](https://github.com/YanChao001/serial-workbench/pull/170)
