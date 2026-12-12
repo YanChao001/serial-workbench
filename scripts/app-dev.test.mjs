@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { runDev } from "./app-dev.mjs";
 import { buildEnvironment } from "./build-lib.mjs";
+import { guardRustDisk } from "./rust-disk.mjs";
 
 const root = resolve("/project");
 const output = resolve("/external cache/custom-target/custom-profile");
@@ -53,6 +54,7 @@ function runner({ lines = artifacts, buildCode = 0, cliCode = 0 } = {}) {
   const calls = [];
   return {
     calls,
+    checkDisk: () => {},
     frontendReady: async () => true,
     prepareRuntime: async () => ({
       plan: { target: "x86_64-pc-windows-msvc" },
@@ -78,6 +80,39 @@ function runner({ lines = artifacts, buildCode = 0, cliCode = 0 } = {}) {
     },
   };
 }
+
+test("dev checks the selected Cargo volume before launching any build", async () => {
+  for (const direct of [true, false]) {
+    const fixture = runner();
+    const cwd = join(root, "src-tauri");
+    const checked = [];
+    const configs = ["--config", "local.toml", "--config", "build.jobs=1"];
+    const args = ["--", ...configs, ...(direct ? ["--target-dir=custom"] : [])];
+    const calls = [];
+    await assert.rejects(
+      runDev(root, args, {
+        ...fixture,
+        metadata(directory, _env, selected) {
+          calls.push({ directory, selected });
+          return { target_directory: output };
+        },
+        checkDisk(getTarget) {
+          guardRustDisk(getTarget, (path) => {
+            checked.push(path);
+            return { bsize: 1024 ** 3, bavail: 4 };
+          });
+        },
+      }),
+      /5 GiB/,
+    );
+    assert.deepEqual(
+      calls,
+      direct ? [] : [{ directory: cwd, selected: configs }],
+    );
+    assert.deepEqual(checked, [direct ? join(cwd, "custom") : output]);
+    assert.deepEqual(fixture.calls, []);
+  }
+});
 
 test("dev prepares missing browser resources before Tauri and reuses the built assets", async (t) => {
   const checkout = await mkdtemp(join(tmpdir(), "swb-app-dev-dist-"));
@@ -117,6 +152,7 @@ test("dev prepares missing browser resources before Tauri and reuses the built a
 test("dev reports a failed frontend build before starting Cargo or Tauri", async () => {
   const calls = [];
   const status = await runDev(root, [], {
+    checkDisk: () => {},
     frontendReady: async () => false,
     async run(cmd, args) {
       calls.push([cmd, args[1]]);

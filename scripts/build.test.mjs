@@ -412,6 +412,10 @@ test("desktop build prepares the same runtime resources before Tauri and retains
   };
   const order = [];
   const built = await buildTools.buildApplication(plan, {
+    checkDisk: (resolveTarget) => {
+      assert.equal(resolveTarget(), plan.metadata.target_directory);
+      order.push("disk");
+    },
     buildComponents: async (selected) => {
       order.push("components");
       assert.equal(
@@ -450,7 +454,7 @@ test("desktop build prepares the same runtime resources before Tauri and retains
       return [executable];
     },
   });
-  assert.deepEqual(order, ["runtime", "components", "tauri"]);
+  assert.deepEqual(order, ["disk", "runtime", "components", "tauri"]);
   assert.equal(built.runtime.manifest.runtimeRef, "fixed-runtime");
   assert.equal(built.target, plan.target);
   assert.match(plan.bundleArgs.join(" "), /sidecar/);

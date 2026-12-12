@@ -28,6 +28,14 @@
 | 浏览器静态构建预览 | `pnpm build:web` 后运行 `pnpm exec vite preview --outDir dist-web` | `dist-web/`，用于网页预览和无头浏览器验收          |
 | 桌面配对浏览器     | 桌面[「设置 → 浏览器访问」](#浏览器访问)                           | 由 Host 提供同一构建的工作台资源并执行授权         |
 
+### 桌面构建空间
+
+`node scripts/doctor.mjs --disk` 只读检查 Rust target 所在卷的可用空间，无需安装依赖或运行 Cargo。检查依次采用 `CARGO_TARGET_DIR`、`CARGO_BUILD_TARGET_DIR` 和仓库默认值 `src-tauri/target`。相对路径从仓库根目录解析，目录尚未创建时检查最近的已有父目录。
+
+`pnpm app:dev`、`pnpm app:build` 和需要编译的 `pnpm app:portable` 在构建前检查实际目标卷。目标路径来自 Cargo 元数据。`app:dev` 优先采用传给 Cargo 的 `--target-dir`，相对路径从 `src-tauri/` 解析。单独诊断不会解析这些构建参数。`pnpm app:portable --skip-build`、纯前端命令和直接运行的 Cargo 命令不经过这项检查。
+
+可用空间低于 5 GiB 时停止本次构建，`--disk` 诊断返回退出码 1。剩余空间达到 5 GiB 但不足 20 GiB，或无法读取余量时，只警告并继续。空间不足时先核对[可清理的构建产物](#清理构建产物)，也可将 `CARGO_TARGET_DIR` 指向空间充足的磁盘后重试。
+
 ### 桌面启动与重启
 
 `pnpm app:dev` 在缺少 `dist/index.html` 时先构建配对页面，再按[运行时说明](../resources/runtime/README.md)准备固定 Node，随后构建同源 Host 和 CLI。程序从 `.cache/dev-runtime/` 中按内容标识的副本启动，避免 Windows 锁住 Cargo 输出。缓存齐全时可设置 `SWB_RUNTIME_OFFLINE=1`。

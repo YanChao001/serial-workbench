@@ -77,6 +77,7 @@ test("desktop and all components accept equivalent real Cargo paths but reject d
   };
   let receipt;
   const built = await buildApplication(plan, {
+    checkDisk: () => {},
     buildComponents: async (current) => {
       receipt = await components.buildComponents(current, {
         run: async (_command, _args, options) => {
@@ -108,6 +109,7 @@ test("desktop and all components accept equivalent real Cargo paths but reject d
     buildApplication(
       { ...plan, explicitTarget: undefined },
       {
+        checkDisk: () => {},
         buildComponents: async () => receipt,
         buildNodeRuntime: async () => ({
           resources: join(root, "runtime-fixture"),

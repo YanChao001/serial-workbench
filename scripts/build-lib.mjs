@@ -27,6 +27,7 @@ import {
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { parse as parseToml } from "smol-toml";
+import { guardRustDisk } from "./rust-disk.mjs";
 import { checkVersions } from "./version.mjs";
 import { fileSha256 } from "./artifact-lib.mjs";
 import {
@@ -235,6 +236,23 @@ export function mainCargoBinary(pkg) {
   return binary;
 }
 
+export function cargoMetadata(cwd, env, configs = [], run = execFileSync) {
+  return JSON.parse(
+    run(
+      "cargo",
+      [
+        "metadata",
+        "--no-deps",
+        "--locked",
+        "--format-version",
+        "1",
+        ...configs,
+      ],
+      { cwd, env, encoding: "utf8", windowsHide: true },
+    ),
+  );
+}
+
 /** 统一版本、JSON 配置与 Cargo 元数据；不解析或覆盖 Cargo 的 target 设置。 */
 export function prepareBuild(
   root,
@@ -258,17 +276,7 @@ export function prepareBuild(
   const version = checkVersions(root);
   const tauriDir = join(root, "src-tauri");
   const config = effectiveConfig(root, options, version, platform);
-  const metadata = JSON.parse(
-    run(
-      "cargo",
-      ["metadata", "--no-deps", "--locked", "--format-version", "1"],
-      {
-        cwd: tauriDir,
-        env,
-        encoding: "utf8",
-      },
-    ),
-  );
+  const metadata = cargoMetadata(tauriDir, env, [], run);
   const manifest = realpathSync(join(tauriDir, "Cargo.toml"));
   const pkg = metadata.packages.find(
     (entry) => realpathSync(entry.manifest_path) === manifest,
@@ -495,12 +503,14 @@ export function configureBuildTarget(plan, target) {
 export async function buildApplication(
   plan,
   {
+    checkDisk = guardRustDisk,
     buildComponents: build = buildComponents,
     stageComponents: stage = stageComponents,
     buildNodeRuntime: runtimeBuild = buildNodeRuntime,
     runTauri: run = runTauri,
   } = {},
 ) {
+  checkDisk(() => plan.metadata.target_directory);
   console.log(`Build optimization: ${plan.optimize} (release)`);
   const runtime = await runtimeBuild(plan);
   delete plan.env.SWB_NODE_RUNTIME_BUILD_IMAGE;

@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { rustDiskCheck } from "./rust-disk.mjs";
 
 export function runProbe(command, args = [], options = {}) {
   const result = spawnSync(command, args, {
@@ -46,10 +47,20 @@ export function diagnose(
     env = process.env,
     nodeVersion = process.version,
     probe = runProbe,
+    diskOnly = false,
+    statfs,
     exists = existsSync,
     read = (path) => readFileSync(path, "utf8"),
   } = {},
 ) {
+  // doctor 可在未安装 Rust 和前端依赖时运行，按仓库默认目录或根目录环境覆盖探测。
+  const target = resolve(
+    root,
+    env.CARGO_TARGET_DIR || env.CARGO_BUILD_TARGET_DIR || "src-tauri/target",
+  );
+  const disk = rustDiskCheck(target, statfs);
+  if (diskOnly)
+    return { platform, ok: disk.status !== "error", checks: [disk] };
   const pkg = JSON.parse(read(join(root, "package.json")));
   const readOnlyEnv = {
     ...env,
@@ -58,7 +69,7 @@ export function diagnose(
     COREPACK_ENABLE_AUTO_PIN: "0",
     npm_config_manage_package_manager_versions: "false",
   };
-  const results = [];
+  const results = [disk];
   const add = (name, ok, detail, remedy, required = true) =>
     results.push({
       name,

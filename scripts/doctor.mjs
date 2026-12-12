@@ -3,14 +3,18 @@ import { diagnose } from "./doctor-lib.mjs";
 
 try {
   const args = process.argv.slice(2);
-  if (args.some((arg) => !["--json", "--help", "-h"].includes(arg)))
-    throw new Error("用法: node scripts/doctor.mjs [--json]");
+  const usage = "用法: node scripts/doctor.mjs [--disk] [--json]";
+  if (args.some((arg) => !["--disk", "--json", "--help", "-h"].includes(arg)))
+    throw new Error(usage);
   if (args.includes("--help") || args.includes("-h"))
     console.log(
-      "用法: node scripts/doctor.mjs [--json]\n只读取环境，不安装工具；缺少必要组件时退出码为 1。",
+      usage +
+        "\n只读诊断，必要条件未满足时退出码为 1。--disk 仅按根目录环境与仓库默认路径检查 Rust 目标盘，不运行 Cargo。",
     );
   else {
-    const report = diagnose(fileURLToPath(new URL("..", import.meta.url)));
+    const report = diagnose(fileURLToPath(new URL("..", import.meta.url)), {
+      diskOnly: args.includes("--disk"),
+    });
     if (args.includes("--json")) console.log(JSON.stringify(report, null, 2));
     else
       for (const item of report.checks)
