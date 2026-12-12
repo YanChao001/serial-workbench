@@ -160,12 +160,13 @@ export function CaptureTailPanel({
     value?.records.flatMap((record) =>
       record.kind === "inline" ? [record.record] : [],
     ) ?? [];
-  const unknownTx = records.flatMap((record) =>
-    record.entry.kind === "tx_settlement" &&
-    record.entry.value.receipt.outcome === "unknown"
-      ? [record.entry.value.receipt.outcome]
-      : [],
-  )[0];
+  const unknownTx = records.some(
+    (record) =>
+      record.entry.kind === "tx_settlement" &&
+      record.entry.value.receipt.outcome === "unknown",
+  )
+    ? `TX · ${labels.unknown}`
+    : undefined;
   const errors: Record<string, string> = {
     HOST_BUSY: labels.captureBusy,
     SOURCE_CHANGED: labels.captureChanged,
@@ -194,8 +195,8 @@ export function CaptureTailPanel({
         <span role="status">{labels.captureStates.incomplete}</span>
       ) : null}
       {unknownTx && (
-        <span role="status" aria-label={labels.txUnknownBytes}>
-          TX · {labels.unknown}
+        <span role="status" aria-label={unknownTx}>
+          {unknownTx}
         </span>
       )}
       <Popover>

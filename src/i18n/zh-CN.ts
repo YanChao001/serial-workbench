@@ -1130,7 +1130,7 @@ export const zhCN = {
   "workbench.connectionDuration": "本次连接时长",
   "workbench.rxBytes": "跨重连累计接收",
   "workbench.txAcceptedBytes": "跨重连累计接纳发送",
-  "workbench.txUnknownBytes": "结果未知的发送",
+  "workbench.txUnknownBytes": "跨重连累计发送（结果未知）",
   "workbench.rxReadErrors": "跨重连累计读取错误",
   "workbench.txWriteErrors": "跨重连累计写入错误",
   "workbench.rxBytesPerSecond": "接收速率",

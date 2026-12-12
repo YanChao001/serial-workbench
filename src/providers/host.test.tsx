@@ -3866,6 +3866,26 @@ it("reads the selected file metadata through its exact object reference and reje
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
 });
 
+it("only accepts metrics from the attached Host and instance", async () => {
+  const native = port();
+  const workspace = createHostWorkspace(await createHostConnection(native));
+  const sample = fixture("HostMetrics");
+  if (!sample || typeof sample !== "object") throw new Error("fixture");
+  const current = { ...sample, hostId: "host", instanceEpoch: "7" };
+  function respond(value: unknown) {
+    native.request.mockResolvedValueOnce(
+      parseReply({ ok: true, result: { kind: "host_metrics", value } }),
+    );
+  }
+  respond(current);
+  await expect(workspace.metrics()).resolves.toEqual(current);
+  respond({ ...current, hostId: "foreign" });
+  await expect(workspace.metrics()).rejects.toThrow(ContractValidationError);
+  respond({ ...current, instanceEpoch: "6" });
+  await expect(workspace.metrics()).rejects.toThrow(ContractValidationError);
+  workspace.dispose();
+});
+
 it("queries session observations with exact target epochs and rejects foreign or mismatched snapshots", async () => {
   const connection = await createHostConnection(port());
   const target = {

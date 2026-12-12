@@ -1228,7 +1228,7 @@ export const en = {
   "workbench.connectionDuration": "Current connection",
   "workbench.rxBytes": "Received data across reconnects",
   "workbench.txAcceptedBytes": "Accepted send data across reconnects",
-  "workbench.txUnknownBytes": "Send data with unknown outcome",
+  "workbench.txUnknownBytes": "TX with unknown outcome across reconnects",
   "workbench.rxReadErrors": "Read errors across reconnects",
   "workbench.txWriteErrors": "Write errors across reconnects",
   "workbench.rxBytesPerSecond": "Receive rate",

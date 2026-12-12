@@ -118,7 +118,7 @@ export const labels: WorkbenchLabels = {
   connectionDuration: "Current connection (ms)",
   rxBytes: "RX bytes across reconnects",
   txAcceptedBytes: "TX bytes accepted by Host across reconnects",
-  txUnknownBytes: "TX bytes with unknown outcome",
+  txUnknownBytes: "TX with unknown outcome across reconnects",
   rxReadErrors: "RX I/O errors across reconnects",
   txWriteErrors: "TX I/O errors across reconnects",
   rxBytesPerSecond: "RX bytes/s (recent 1s)",

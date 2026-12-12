@@ -1522,7 +1522,12 @@ export function createHostWorkspace(
       connection.buildQuery("host.metrics", connection.hostTarget),
       signal ?? lifetime.signal,
     );
-    if (result.kind !== "host_metrics") throw new ContractValidationError();
+    if (
+      result.kind !== "host_metrics" ||
+      result.value.hostId !== connection.attachment.hostId ||
+      result.value.instanceEpoch !== connection.attachment.instanceEpoch
+    )
+      throw new ContractValidationError();
     return result.value;
   }
   async function sessionMetrics(target: Target, signal?: AbortSignal) {

@@ -437,7 +437,7 @@ it("keeps historical source identities, verified gaps and unknown TX settlement"
   );
   expect(await screen.findByText(/reader_overflow/)).toBeInTheDocument();
   expect(
-    screen.getByRole("status", { name: labels.txUnknownBytes }),
+    screen.getByRole("status", { name: `TX · ${labels.unknown}` }),
   ).toHaveTextContent(labels.unknown);
   fireEvent.click(
     screen.getByRole("button", {

@@ -70,6 +70,7 @@ export function SessionMetricsView({
           </span>
         ) : null}
       </WorkbenchNotice>
+      {error && <p>{labels.metricUnavailable}</p>}
       {current && (
         <dl className="workbench-metrics-values">
           <div>
