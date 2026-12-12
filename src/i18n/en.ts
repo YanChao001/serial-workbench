@@ -686,6 +686,7 @@ export const en = {
   "workbench.configurationUncertain":
     "Connection parameter change needs confirmation",
   "workbench.controlEvent": "Serial control event",
+  "workbench.emptyMessage": "Empty message · 0 B",
   "workbench.emptyStream": "Waiting for bytes",
   "workbench.send": "Send",
   "workbench.unconnectedDraft": "Unconnected draft",

@@ -80,6 +80,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { WorkbenchLabels } from "./labels";
+import { continuesMessage, isEmptyMessage } from "@/lib/stream-source";
 import { projectStreamItems, type StreamMatch } from "./stream-model";
 import {
   presentStreamTimes,
@@ -795,6 +796,7 @@ export function StreamView({
       }
       if (event.kind === "rx") {
         const longRecord = longRecords.get(itemIndex);
+        const previous = projected[displayIndex - 1]?.item;
         const { source, text, bytes } = receive.present(
           event,
           longRecord !== undefined,
@@ -804,6 +806,12 @@ export function StreamView({
           displayIndex,
           kind: "rx",
           longRecord,
+          // 原始回放没有显示分组，仍须按报文边界分行。
+          joinsPrevious:
+            previous?.kind === "source" &&
+            previous.event.kind === "rx" &&
+            continuesMessage(previous.event, event),
+          emptyMessage: isEmptyMessage(event),
           text,
           hex: bytes && mode !== "text" ? formatHex(bytes) : undefined,
           hexSource: streamHexEventSource(event),
@@ -891,6 +899,7 @@ export function StreamView({
         (mode === "text" || !!row.recordId) &&
         row.kind === "rx" &&
         previous?.kind === "rx" &&
+        row.joinsPrevious &&
         row.source === previous.source &&
         row.offset === previous.byteEnd &&
         row.recordId === previous.recordId &&
@@ -1678,7 +1687,11 @@ export function StreamView({
             style={typographyStyle}
             hidden={row.kind === "tx" && !showTransmitEcho}
           >
-            {row.longRecord ? (
+            {row.emptyMessage ? (
+              <span className="select-none text-xs text-muted-foreground">
+                {labels.emptyMessage}
+              </span>
+            ) : row.longRecord ? (
               <LongStreamRecordView
                 key={row.longRecord.key}
                 revealRequest={locateRequest}

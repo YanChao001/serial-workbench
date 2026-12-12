@@ -550,6 +550,7 @@ export default function Overview({
       configurationApplied: t("workbench.configurationApplied"),
       configurationUncertain: t("workbench.configurationUncertain"),
       controlEvent: t("workbench.controlEvent"),
+      emptyMessage: t("workbench.emptyMessage"),
       emptyStream: t("workbench.emptyStream"),
       send: t("workbench.send"),
       draft: t("workbench.draft"),

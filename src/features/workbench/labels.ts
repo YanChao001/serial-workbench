@@ -171,6 +171,7 @@ export type WorkbenchLabels = {
   | "configurationApplied"
   | "configurationUncertain"
   | "controlEvent"
+  | "emptyMessage"
   | "emptyStream"
   | "send"
   | "unconnectedDraft"

@@ -17,6 +17,44 @@ import { StreamView } from "./stream-view";
 import { workbenchToolLabels } from "./tool-labels";
 import { labels, txItem } from "./test-fixtures";
 import { compactStreamTime } from "./stream-presentation";
+it.each(["text", "hex"] as const)(
+  "keeps empty messages distinct at the same byte offset during %s replay",
+  (mode) => {
+    const source = txItem("tx");
+    if (source.kind !== "source") throw new Error("Expected source fixture");
+    const items: StreamItem[] = ["a", "", "", "b"].map((value, index) => ({
+      kind: "source",
+      event: {
+        ...source.event,
+        kind: "rx",
+        eventSeq: String(index + 1),
+        payload: {
+          byteStart: index === 0 ? "0" : "1",
+          byteEnd: index === 3 ? "2" : "1",
+          bytesBase64: btoa(value),
+          message: {
+            messageId: `message-${index}`,
+            messageType: "binary",
+            messageLength: String(value.length),
+            fragmentOffset: "0",
+          },
+        },
+      },
+    }));
+    render(<StreamView items={items} labels={labels} replay mode={mode} />);
+    const log = screen.getByRole("log");
+    const rows = log.querySelectorAll('[data-direction="rx"]');
+    expect(rows).toHaveLength(4);
+    for (const row of [rows[1]!, rows[2]!]) {
+      expect(row).toHaveTextContent("Empty message · 0 B");
+      expect(row.querySelector(".workbench-payload")).toBeNull();
+      expect(row.querySelector("[data-hex-source]")).toBeNull();
+    }
+    expect(rows[0]).toHaveTextContent(mode === "text" ? "a" : "61");
+    expect(rows[3]).toHaveTextContent(mode === "text" ? "b" : "62");
+  },
+);
+
 it("notifies live configuration changes without adding rows to received data", async () => {
   const source = txItem("tx");
   if (source.kind !== "source") throw new Error("Missing source");

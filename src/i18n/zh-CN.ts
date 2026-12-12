@@ -627,6 +627,7 @@ export const zhCN = {
   "workbench.configurationApplied": "连接参数已应用",
   "workbench.configurationUncertain": "连接参数变更尚未确认，请查看配置回执",
   "workbench.controlEvent": "串口控制事件",
+  "workbench.emptyMessage": "空消息 · 0 B",
   "workbench.emptyStream": "等待接收字节",
   "workbench.send": "发送",
   "workbench.unconnectedDraft": "未连接草稿",

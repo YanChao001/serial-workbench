@@ -915,6 +915,66 @@ test("numbers display records and restores an exact copied event through filteri
     .toBe(1);
 });
 
+test("empty messages survive freeze and clear at the same RX offset", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const rx = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (rx?.kind !== "source") throw new Error("Missing RX fixture");
+  const message = (seq: number, bytes = "") => ({
+    kind: "source",
+    event: {
+      ...rx.event,
+      eventSeq: String(seq),
+      payload: {
+        byteStart: "0",
+        byteEnd: String(bytes.length),
+        bytesBase64: Buffer.from(bytes).toString("base64"),
+        message: {
+          messageId: `packet-${seq}`,
+          messageType: "binary",
+          messageLength: String(bytes.length),
+          fragmentOffset: "0",
+        },
+      },
+    },
+  });
+  const deliver = (...items: ReturnType<typeof message>[]) =>
+    page.evaluate((batch) => window.workbenchFixture.emitRaw(batch), items);
+
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const log = terminal.getByRole("log");
+  const empty = log.getByText(en["workbench.emptyMessage"], { exact: true });
+  await deliver(message(11), message(12));
+  await expect(empty).toHaveCount(2);
+  await terminal
+    .getByRole("button", { name: en["workbench.freeze"], exact: true })
+    .click();
+  await deliver(message(13));
+  await expect(terminal.locator(".workbench-pending-count")).toBeVisible();
+  await expect(empty).toHaveCount(2);
+  await terminal
+    .getByRole("button", { name: en["workbench.resume"], exact: true })
+    .click();
+  await expect(empty).toHaveCount(3);
+  await terminal
+    .getByRole("button", { name: en["workbench.tools.clearView"], exact: true })
+    .click();
+  await expect(empty).toHaveCount(0);
+  await deliver(message(14), message(15, "next"));
+  await expect(empty).toHaveCount(1);
+  await expect(log.locator(".workbench-payload")).toHaveText("next");
+});
+
 test("an incomplete RX character preserves records until a fresh search after resume", async ({
   page,
 }) => {

@@ -188,6 +188,7 @@ export const labels: WorkbenchLabels = {
   configurationApplied: "Connection parameters applied",
   configurationUncertain: "Connection parameter change needs confirmation",
   controlEvent: "Serial control event",
+  emptyMessage: "Empty message · 0 B",
   emptyStream: "Waiting for bytes",
   send: "Send",
   unconnectedDraft: "Unconnected draft",
