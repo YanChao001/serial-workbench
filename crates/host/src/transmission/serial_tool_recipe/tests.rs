@@ -4,11 +4,12 @@ use crate::{
     node_packages::{NodePackageInstaller, NodePackageLimits, NodePackageSources},
     storage::Store,
     test_support::{Profile, id},
+    transmission::tool_handoff::resolve_serial_recipe,
 };
 use serde_json::{Value, json};
 use serial_workbench_core::{
-    ContextToken, FilePurpose, NodePackageHostProtocolVersion, NodeSourceApproveParams,
-    RegisterFileParams,
+    ContextToken, EsptoolFlashResult, FilePurpose, NodePackageHostProtocolVersion,
+    NodeSourceApproveParams, RegisterFileParams, ToolHandoffParams,
 };
 use std::time::Duration;
 
@@ -28,7 +29,7 @@ fn official_package_recipe_probes_its_version_through_the_owned_job() {
     assert_eq!(receipt.byte_length, 3);
     assert!(!receipt.process_started);
     assert!(!receipt.write_verified);
-    assert!(prepared.legacy_esptool_receipt().is_none());
+    assert!(legacy_esptool::project_receipt(&prepared).is_none());
     drop(prepared);
 }
 
@@ -43,7 +44,7 @@ fn official_legacy_esptool_package_probes_and_preserves_receipt_shape() {
         &[1, 2, 3],
         65536..69632,
     );
-    let receipt = prepared.legacy_esptool_receipt().unwrap();
+    let receipt = legacy_esptool::project_receipt(&prepared).unwrap();
     let value = serde_json::to_value(&receipt).unwrap();
     assert_eq!(
         value,
@@ -187,8 +188,7 @@ fn prepare_reference(
         )
         .unwrap();
     let prepared = PreparedSerialTool::prepare(
-        &tool,
-        &handoff,
+        resolve_serial_recipe(&tool, &handoff).unwrap(),
         &files,
         &actor,
         profile.path(),

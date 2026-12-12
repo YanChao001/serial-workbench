@@ -8,9 +8,9 @@ use crate::{
     tool_process::ToolOutput,
 };
 use serial_workbench_core::{
-    DeviceFingerprint, Digest, EsptoolFlashResult, HostError, HostResult,
-    MAX_FIRMWARE_PADDING_ALIGNMENT, NodeSerialToolArgument, NodeSerialToolProgress,
-    NodeSerialToolRecipe, SerialToolRecipeParams, SerialToolRecipeResult, ToolHandoffParams,
+    DeviceFingerprint, Digest, HostError, HostResult, MAX_FIRMWARE_PADDING_ALIGNMENT,
+    NodePackageId, NodeSerialToolArgument, NodeSerialToolProgress, NodeSerialToolRecipe,
+    SerialToolRecipeParams, SerialToolRecipeResult,
 };
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -34,7 +34,7 @@ use windows_sys::Win32::{
 
 #[cfg(windows)]
 #[path = "esptool.rs"]
-mod legacy_esptool;
+pub(super) mod legacy_esptool;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -68,6 +68,46 @@ impl RecipeMode {
     }
 }
 
+pub(super) struct SerialRecipeRequest<'tool> {
+    tool: &'tool VerifiedExternalTool,
+    package_id: NodePackageId,
+    archive_sha256: Digest,
+    params: SerialToolRecipeParams,
+    recipe: NodeSerialToolRecipe,
+    mode: RecipeMode,
+    legacy_first_byte: Option<u8>,
+}
+
+impl<'tool> SerialRecipeRequest<'tool> {
+    pub(super) fn signed(
+        tool: &'tool VerifiedExternalTool,
+        package_id: &NodePackageId,
+        archive_sha256: &Digest,
+        params: &SerialToolRecipeParams,
+    ) -> HostResult<Self> {
+        let recipe = tool
+            .recipes()
+            .iter()
+            .find(|recipe| recipe.id == params.recipe_id)
+            .ok_or_else(|| {
+                HostError::new(
+                    "UNSUPPORTED_CAPABILITY",
+                    "The signed tool recipe is unavailable",
+                )
+            })?;
+        let legacy_first_byte = tool.serial_recipe_legacy_firmware_first_byte(recipe)?;
+        Ok(Self {
+            tool,
+            package_id: package_id.clone(),
+            archive_sha256: archive_sha256.clone(),
+            params: params.clone(),
+            recipe: recipe.clone(),
+            mode: RecipeMode::Signed,
+            legacy_first_byte,
+        })
+    }
+}
+
 pub(super) struct PreparedSerialTool {
     receipt: SerialToolRecipeResult,
     staged_firmware_length: u32,
@@ -79,55 +119,22 @@ pub(super) struct PreparedSerialTool {
 
 impl PreparedSerialTool {
     pub(super) fn prepare(
-        tool: &VerifiedExternalTool,
-        handoff: &ToolHandoffParams,
+        request: SerialRecipeRequest<'_>,
         files: &FileService,
         actor: &AuthenticatedActor,
         profile: &Path,
         deadline: Instant,
         cancel: &AtomicBool,
     ) -> HostResult<Self> {
-        let (params, recipe, mode, legacy_first_byte) = if let Some(params) = &handoff.recipe {
-            let recipe = tool
-                .recipes()
-                .iter()
-                .find(|item| item.id == params.recipe_id)
-                .ok_or_else(|| {
-                    HostError::new(
-                        "UNSUPPORTED_CAPABILITY",
-                        "The signed tool recipe is unavailable",
-                    )
-                })?;
-            let legacy_first_byte = tool.serial_recipe_legacy_firmware_first_byte(recipe)?;
-            (
-                params.clone(),
-                recipe.clone(),
-                RecipeMode::Signed,
-                legacy_first_byte,
-            )
-        } else {
-            #[cfg(windows)]
-            {
-                let params = handoff.esptool.as_ref().ok_or_else(invalid)?;
-                legacy_esptool::require_official_tool(tool, &handoff.tool_id)?;
-                let recipe = legacy_esptool::fixed_recipe();
-                let params = SerialToolRecipeParams {
-                    recipe_id: recipe.id.clone(),
-                    source_ref: params.source_ref.clone(),
-                    offset: params.offset,
-                    confirmed_erase_start: params.confirmed_erase_start,
-                    confirmed_erase_end: params.confirmed_erase_end,
-                };
-                (
-                    params,
-                    recipe,
-                    RecipeMode::LegacyEsptool,
-                    Some(crate::reference_esptool::INTEL_HEX_MARKER),
-                )
-            }
-            #[cfg(not(windows))]
-            return Err(invalid());
-        };
+        let SerialRecipeRequest {
+            tool,
+            package_id,
+            archive_sha256,
+            params,
+            recipe,
+            mode,
+            legacy_first_byte,
+        } = request;
         let check = || {
             if cancel.load(Ordering::Acquire) {
                 return Err(cancelled());
@@ -186,8 +193,8 @@ impl PreparedSerialTool {
 
         Ok(Self {
             receipt: SerialToolRecipeResult {
-                package_id: handoff.package_id.clone(),
-                archive_sha256: handoff.archive_sha256.clone(),
+                package_id,
+                archive_sha256,
                 recipe_id: recipe.id.clone(),
                 tool_id: recipe.tool_id.clone(),
                 tool_version: tool.version().to_owned(),
@@ -215,23 +222,6 @@ impl PreparedSerialTool {
 
     pub(super) fn receipt(&self) -> SerialToolRecipeResult {
         self.receipt.clone()
-    }
-
-    pub(super) fn legacy_esptool_receipt(&self) -> Option<EsptoolFlashResult> {
-        self.mode.is_legacy_esptool().then(|| {
-            let receipt = &self.receipt;
-            EsptoolFlashResult {
-                source_ref: receipt.source_ref.clone(),
-                firmware_sha256: receipt.firmware_sha256.clone(),
-                offset: receipt.offset,
-                byte_length: receipt.byte_length,
-                erase_start: receipt.erase_start,
-                erase_end: receipt.erase_end,
-                process_started: receipt.process_started,
-                write_verified: receipt.write_verified,
-                reopen_error_code: receipt.reopen_error_code.clone(),
-            }
-        })
     }
 
     fn write_arguments(&self, locator: &str) -> Vec<OsString> {

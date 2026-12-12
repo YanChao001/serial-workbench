@@ -1,3 +1,7 @@
+#[cfg(windows)]
+use super::serial_tool_recipe::legacy_esptool;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+use super::serial_tool_recipe::{PreparedSerialTool, SerialRecipeRequest};
 use super::*;
 use crate::{
     auth::AuthService,
@@ -86,7 +90,7 @@ enum ToolPlan {
     #[cfg(not(target_os = "macos"))]
     Legacy,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    Recipe(Box<super::serial_tool_recipe::PreparedSerialTool>),
+    Recipe(Box<PreparedSerialTool>),
 }
 
 #[derive(Default)]
@@ -122,6 +126,29 @@ impl ToolReceipt {
     }
 }
 
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub(super) fn resolve_serial_recipe<'tool>(
+    tool: &'tool VerifiedExternalTool,
+    handoff: &ToolHandoffParams,
+) -> HostResult<SerialRecipeRequest<'tool>> {
+    if let Some(params) = &handoff.recipe {
+        return SerialRecipeRequest::signed(
+            tool,
+            &handoff.package_id,
+            &handoff.archive_sha256,
+            params,
+        );
+    }
+    #[cfg(windows)]
+    {
+        legacy_esptool::normalize_request(tool, handoff)
+    }
+    #[cfg(not(windows))]
+    {
+        Err(invalid())
+    }
+}
+
 impl ToolPlan {
     fn prepare(
         authority: &ToolAuthority,
@@ -145,9 +172,9 @@ impl ToolPlan {
         if authority.params.recipe.is_some() || cfg!(windows) && authority.params.esptool.is_some()
         {
             VerifiedExternalTool::require_serial_process_owner()?;
-            let tool = super::serial_tool_recipe::PreparedSerialTool::prepare(
-                tool,
-                &authority.params,
+            let request = resolve_serial_recipe(tool, &authority.params)?;
+            let tool = PreparedSerialTool::prepare(
+                request,
                 &authority.files,
                 &authority.actor,
                 authority.store.profile(),
@@ -203,9 +230,17 @@ impl ToolPlan {
             Self::Legacy => ToolReceipt::default(),
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             Self::Recipe(tool) => {
-                let esptool = tool.legacy_esptool_receipt();
-                let recipe = esptool.is_none().then(|| tool.receipt());
-                ToolReceipt { esptool, recipe }
+                #[cfg(windows)]
+                if let Some(esptool) = legacy_esptool::project_receipt(tool) {
+                    return ToolReceipt {
+                        esptool: Some(esptool),
+                        recipe: None,
+                    };
+                }
+                ToolReceipt {
+                    esptool: None,
+                    recipe: Some(tool.receipt()),
+                }
             }
         }
     }

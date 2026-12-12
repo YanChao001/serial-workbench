@@ -1,5 +1,7 @@
 use super::super::*;
-use super::{FLASH_LIMIT, SECTOR, WINDOWS_IMAGE_BYTES, WINDOWS_IMAGE_SHA256, fixed_recipe};
+use super::{
+    FLASH_LIMIT, SECTOR, WINDOWS_IMAGE_BYTES, WINDOWS_IMAGE_SHA256, fixed_recipe, project_receipt,
+};
 use serial_workbench_core::{NodePackageId, SerialToolRecipeParams};
 use std::{process::Command, time::Duration};
 
@@ -137,7 +139,7 @@ fn simulated_process_preserves_progress_exit_and_verification_evidence() {
                 cancelled.store(true, Ordering::Release);
             }
         });
-        let receipt = flash.legacy_esptool_receipt().unwrap();
+        let receipt = project_receipt(&flash).unwrap();
         assert!(receipt.process_started);
         assert_eq!(receipt.write_verified, verified);
         assert_eq!(receipt.source_ref, params().source_ref);
@@ -169,10 +171,10 @@ fn simulated_process_preserves_progress_exit_and_verification_evidence() {
             .code,
         "CANCELLED"
     );
-    assert!(!flash.legacy_esptool_receipt().unwrap().process_started);
+    assert!(!project_receipt(&flash).unwrap().process_started);
 
     flash.mode = RecipeMode::Signed;
-    assert!(flash.legacy_esptool_receipt().is_none());
+    assert!(project_receipt(&flash).is_none());
     fs::write(&firmware, [5; 16]).unwrap();
     let _firmware_guard = lock(&firmware).unwrap();
     let mut progress = Vec::new();

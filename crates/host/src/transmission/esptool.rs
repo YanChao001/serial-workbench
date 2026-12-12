@@ -1,19 +1,66 @@
 //! 旧 Windows esptool 请求的固定策略。执行由通用串口烧录器负责。
 
-use super::invalid;
+use super::{PreparedSerialTool, RecipeMode, SerialRecipeRequest, invalid};
 use crate::{
     node_packages::VerifiedExternalTool,
-    reference_esptool::image::{WINDOWS_IMAGE_BYTES, WINDOWS_IMAGE_SHA256},
+    reference_esptool::{
+        INTEL_HEX_MARKER,
+        image::{WINDOWS_IMAGE_BYTES, WINDOWS_IMAGE_SHA256},
+    },
 };
 use serial_workbench_core::{
-    HostError, HostResult, Id, NodeSerialToolArgument, NodeSerialToolConfiguration,
-    NodeSerialToolProgress, NodeSerialToolRecipe,
+    EsptoolFlashResult, HostError, HostResult, Id, NodeSerialToolArgument,
+    NodeSerialToolConfiguration, NodeSerialToolProgress, NodeSerialToolRecipe,
+    SerialToolRecipeParams, ToolHandoffParams,
 };
 
 const TOOL_ID: &str = "esptool";
 const PROGRESS_PREFIX: &str = "Writing at 0x";
 pub(super) const SECTOR: u32 = 4096;
 pub(super) const FLASH_LIMIT: u32 = 128 * 1024 * 1024;
+
+pub(in crate::transmission) fn normalize_request<'tool>(
+    tool: &'tool VerifiedExternalTool,
+    handoff: &ToolHandoffParams,
+) -> HostResult<SerialRecipeRequest<'tool>> {
+    let params = handoff.esptool.as_ref().ok_or_else(invalid)?;
+    require_official_tool(tool, &handoff.tool_id)?;
+    let recipe = fixed_recipe();
+    Ok(SerialRecipeRequest {
+        tool,
+        package_id: handoff.package_id.clone(),
+        archive_sha256: handoff.archive_sha256.clone(),
+        params: SerialToolRecipeParams {
+            recipe_id: recipe.id.clone(),
+            source_ref: params.source_ref.clone(),
+            offset: params.offset,
+            confirmed_erase_start: params.confirmed_erase_start,
+            confirmed_erase_end: params.confirmed_erase_end,
+        },
+        recipe,
+        mode: RecipeMode::LegacyEsptool,
+        legacy_first_byte: Some(INTEL_HEX_MARKER),
+    })
+}
+
+pub(in crate::transmission) fn project_receipt(
+    tool: &PreparedSerialTool,
+) -> Option<EsptoolFlashResult> {
+    tool.mode.is_legacy_esptool().then(|| {
+        let receipt = &tool.receipt;
+        EsptoolFlashResult {
+            source_ref: receipt.source_ref.clone(),
+            firmware_sha256: receipt.firmware_sha256.clone(),
+            offset: receipt.offset,
+            byte_length: receipt.byte_length,
+            erase_start: receipt.erase_start,
+            erase_end: receipt.erase_end,
+            process_started: receipt.process_started,
+            write_verified: receipt.write_verified,
+            reopen_error_code: receipt.reopen_error_code.clone(),
+        }
+    })
+}
 
 pub(super) fn fixed_recipe() -> NodeSerialToolRecipe {
     use NodeSerialToolArgument::{FirmwareFile, Literal, OffsetHex, SerialPort};
@@ -57,7 +104,7 @@ pub(super) fn fixed_recipe() -> NodeSerialToolRecipe {
     }
 }
 
-pub(super) fn require_official_tool(tool: &VerifiedExternalTool, tool_id: &Id) -> HostResult<()> {
+fn require_official_tool(tool: &VerifiedExternalTool, tool_id: &Id) -> HostResult<()> {
     if tool_id.as_str() != TOOL_ID {
         return Err(invalid());
     }

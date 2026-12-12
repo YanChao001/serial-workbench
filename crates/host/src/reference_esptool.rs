@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "linux", test))]
+use serial_workbench_core::NodeLinuxToolLaunch;
 use serial_workbench_core::{
     HostError, HostResult, NodePackageFile, NodePackageHostProtocolVersion, NodeSerialToolRecipe,
 };
@@ -5,6 +7,18 @@ use serial_workbench_core::{
 pub(crate) mod image;
 
 pub(crate) const INTEL_HEX_MARKER: u8 = b':';
+
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn legacy_linux_launch(
+    protocol: NodePackageHostProtocolVersion,
+    file: &NodePackageFile,
+) -> Option<NodeLinuxToolLaunch> {
+    // 已签发的官方 esptool 归档早于具名启动声明。
+    (protocol < NodePackageHostProtocolVersion::V0_3
+        && file.size.get() == image::LINUX_IMAGE_BYTES
+        && file.sha256.as_str() == image::LINUX_IMAGE_SHA256)
+        .then_some(NodeLinuxToolLaunch::NamedImage)
+}
 
 pub(crate) fn legacy_firmware_first_byte(
     protocol: NodePackageHostProtocolVersion,
@@ -56,6 +70,29 @@ mod tests {
             path: "tool-image".try_into().unwrap(),
             size: size.into(),
             sha256: sha256.try_into().unwrap(),
+        }
+    }
+
+    #[test]
+    fn legacy_named_launch_requires_the_exact_linux_image_and_old_protocol() {
+        use NodePackageHostProtocolVersion::{V0_1, V0_2, V0_3};
+
+        let official = image(LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256);
+        assert_eq!(
+            legacy_linux_launch(V0_1, &official),
+            Some(NodeLinuxToolLaunch::NamedImage)
+        );
+        assert_eq!(
+            legacy_linux_launch(V0_2, &official),
+            Some(NodeLinuxToolLaunch::NamedImage)
+        );
+        assert_eq!(legacy_linux_launch(V0_3, &official), None);
+        for different_image in [
+            image(LINUX_IMAGE_BYTES - 1, LINUX_IMAGE_SHA256),
+            image(LINUX_IMAGE_BYTES, WINDOWS_IMAGE_SHA256),
+            image(WINDOWS_IMAGE_BYTES, WINDOWS_IMAGE_SHA256),
+        ] {
+            assert_eq!(legacy_linux_launch(V0_2, &different_image), None);
         }
     }
 
