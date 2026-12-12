@@ -333,7 +333,15 @@ export function WorkbenchConnection({
               onCloseAutoFocus={(event) => {
                 if (disabled && onUnavailableFocus) {
                   event.preventDefault();
-                  onUnavailableFocus();
+                  // 退场回调可能晚于用户的下一次焦点切换，只接管仍归菜单的焦点。
+                  const active = document.activeElement;
+                  if (
+                    !active ||
+                    active === document.body ||
+                    (event.currentTarget instanceof Node &&
+                      event.currentTarget.contains(active))
+                  )
+                    onUnavailableFocus();
                 }
               }}
             >
