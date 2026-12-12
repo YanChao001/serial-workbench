@@ -471,18 +471,22 @@ impl CaptureService {
                 writer.report_checkpoint_status(summary_tx.clone());
                 let mut failure = None;
                 let mut last_synced = U64::from(0);
-                let mut publish_summary = |summary: CaptureSummary| -> HostResult<()> {
-                    if summary.watermarks.synced > last_synced {
+                let mut save_progress = |synced: U64| -> HostResult<()> {
+                    if synced > last_synced {
                         progress_store.record_progress(
                             &progress_owner,
                             &Progress {
-                                completed: summary.watermarks.synced,
+                                completed: synced,
                                 unit: "records".into(),
                                 total: None,
                             },
                         )?;
-                        last_synced = summary.watermarks.synced;
+                        last_synced = synced;
                     }
+                    Ok(())
+                };
+                let mut publish_summary = |summary: CaptureSummary| -> HostResult<()> {
+                    save_progress(summary.watermarks.synced)?;
                     summary_tx.send_replace(summary);
                     Ok(())
                 };
@@ -557,15 +561,12 @@ impl CaptureService {
                         drop(batch);
                     }
                 }
-                if let Some(error) = failure {
-                    let summary = writer.fail();
-                    summary_tx.send_replace(summary);
-                    Err(error)
-                } else {
-                    let result = writer
+                let result = match failure {
+                    Some(error) => Err(error),
+                    None => writer
                         .finish_in_place(redaction_resume)
                         .and_then(|summary| {
-                            publish_summary(summary.clone())?;
+                            save_progress(summary.watermarks.synced)?;
                             let fingerprint = summary
                                 .source_fingerprint
                                 .as_ref()
@@ -577,14 +578,17 @@ impl CaptureService {
                                 &publication_actor,
                             )?;
                             Ok(summary)
-                        });
-                    if let Ok(summary) = &result {
-                        summary_tx.send_replace(summary.clone());
-                    } else {
-                        summary_tx.send_replace(writer.fail());
-                    }
-                    result
+                        }),
+                };
+                if let Ok(summary) = &result {
+                    summary_tx.send_replace(summary.clone());
+                } else {
+                    let failed = writer.fail();
+                    // 分卷或故障清理时仍可能提交完整前缀。更新任务进度，保留最初的错误。
+                    let _ = save_progress(failed.watermarks.synced);
+                    summary_tx.send_replace(failed);
                 }
+                result
             };
             drop(reader_local);
             drop(reader_global);

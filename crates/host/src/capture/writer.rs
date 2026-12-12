@@ -714,7 +714,7 @@ impl CaptureWriter {
     fn checkpoint(&mut self) -> HostResult<()> {
         let pending_flush = self.file.is_some()
             && self.manifest.watermarks.flushed < self.manifest.watermarks.written;
-        if pending_flush {
+        if pending_flush || self.manifest.state == CaptureState::Finalizing {
             self.publish_checkpoint_status();
         }
         if let Some(file) = &mut self.file {
@@ -753,6 +753,10 @@ impl CaptureWriter {
         )?;
         self.manifest = candidate;
         self.checkpoint_bytes = self.total;
+        // 下一卷的创建和最终回读都可能阻塞，先公布本次已提交的前缀。
+        if pending_flush {
+            self.publish_checkpoint_status();
+        }
         Ok(())
     }
     pub fn summary(&self) -> CaptureSummary {
