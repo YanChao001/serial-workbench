@@ -24,11 +24,13 @@ struct Lane {
     pending: Option<Pending>,
 }
 struct Pending {
+    observed_ns: u64,
     record: CaptureRedactedRecord,
     bytes: Vec<u8>,
     omitted: Option<CaptureRedactionOmission>,
 }
 struct Chunk<'a> {
+    observed_ns: u64,
     direction: Direction,
     start: U64,
     end: U64,
@@ -77,6 +79,7 @@ impl RecordingRedactor {
     pub(in crate::capture) fn push(
         &mut self,
         entry: CaptureEntry,
+        observed_ns: u64,
         mut emit: impl FnMut(CaptureEntry) -> HostResult<()>,
     ) -> HostResult<()> {
         let identity = SourceIdentity::entry(&entry);
@@ -90,6 +93,7 @@ impl RecordingRedactor {
                 RawPayload::Rx(rx) => source.rx.push(
                     &event,
                     Chunk {
+                        observed_ns,
                         direction: Direction::Rx,
                         start: rx.byte_start,
                         end: rx.byte_end,
@@ -101,6 +105,7 @@ impl RecordingRedactor {
                 RawPayload::TxIntent(tx) => source.tx.push(
                     &event,
                     Chunk {
+                        observed_ns,
                         direction: Direction::Tx,
                         start: tx.byte_start,
                         end: tx.byte_end,
@@ -130,15 +135,23 @@ impl RecordingRedactor {
 
     pub(in crate::capture) fn finish(
         &mut self,
-        mut emit: impl FnMut(CaptureEntry) -> HostResult<()>,
+        mut emit: impl FnMut(CaptureEntry, u64) -> HostResult<()>,
     ) -> HostResult<Vec<RedactionSourcePosition>> {
+        // 每源每方向至多一条残行。按末块入队时间收尾，同刻保留原有源和方向次序。
+        let mut tails = Vec::new();
         for source in &mut self.sources {
-            source
-                .rx
-                .omit(CaptureRedactionOmission::Incomplete, &mut emit)?;
-            source
-                .tx
-                .omit(CaptureRedactionOmission::Incomplete, &mut emit)?;
+            for lane in [&mut source.rx, &mut source.tx] {
+                if let Some(pending) = lane.pending.take() {
+                    tails.push((
+                        pending.observed_ns,
+                        pending.into_omission(CaptureRedactionOmission::Incomplete),
+                    ));
+                }
+            }
+        }
+        tails.sort_by_key(|(observed_ns, _)| *observed_ns);
+        for (observed_ns, entry) in tails {
+            emit(entry, observed_ns)?;
         }
         Ok(self
             .sources
@@ -185,24 +198,12 @@ impl Lane {
         &mut self,
         emit: &mut impl FnMut(CaptureEntry) -> HostResult<()>,
     ) -> HostResult<()> {
-        self.omit(CaptureRedactionOmission::Boundary, emit)?;
+        if let Some(pending) = self.pending.take() {
+            emit(pending.into_omission(CaptureRedactionOmission::Boundary))?;
+        }
         self.resync = true;
         self.expected = None;
         self.verified_line_end = false;
-        Ok(())
-    }
-
-    fn omit(
-        &mut self,
-        reason: CaptureRedactionOmission,
-        emit: &mut impl FnMut(CaptureEntry) -> HostResult<()>,
-    ) -> HostResult<()> {
-        if let Some(mut pending) = self.pending.take() {
-            pending.record.result = CaptureRedactedResult::Omitted {
-                reason: pending.omitted.unwrap_or(reason),
-            };
-            emit(CaptureEntry::Redacted(Box::new(pending.record)))?;
-        }
         Ok(())
     }
 
@@ -241,6 +242,7 @@ impl Lane {
             if let Some(pending) = &mut self.pending {
                 pending.record.event_end = event.event_seq.checked_next()?;
                 pending.record.timestamp = event.time.received_wall_time.clone();
+                pending.observed_ns = chunk.observed_ns;
                 pending.record.byte_range.as_mut().ok_or_else(corrupt)?.end = end.into();
             } else {
                 let record = record_for_event(
@@ -252,6 +254,7 @@ impl Lane {
                     }),
                 )?;
                 self.pending = Some(Pending {
+                    observed_ns: chunk.observed_ns,
                     record,
                     bytes: Vec::new(),
                     omitted: self.resync.then_some(CaptureRedactionOmission::Boundary),
@@ -281,6 +284,13 @@ impl Lane {
 }
 
 impl Pending {
+    fn into_omission(mut self, reason: CaptureRedactionOmission) -> CaptureEntry {
+        self.record.result = CaptureRedactedResult::Omitted {
+            reason: self.omitted.unwrap_or(reason),
+        };
+        CaptureEntry::Redacted(Box::new(self.record))
+    }
+
     fn complete(&self, rules: &CompiledRules) -> HostResult<CaptureRedactedResult> {
         if let Some(reason) = self.omitted {
             return Ok(CaptureRedactedResult::Omitted { reason });
@@ -386,11 +396,13 @@ mod tests {
         );
         let first = b"token=FIRST\n";
         redactor
-            .push(receive(1, 0, first), |entry| writer.push(entry, 0))
+            .push(receive(1, 0, first), 0, |entry| writer.push(entry, 0))
             .unwrap();
         // The raw cursor advances through observed events that produce no transformed record.
         redactor.processed(0, 3.into()).unwrap();
-        let resume = redactor.finish(|entry| writer.push(entry, 0)).unwrap();
+        let resume = redactor
+            .finish(|entry, observed| writer.push(entry, observed))
+            .unwrap();
         writer.finish_in_place(Some(resume)).unwrap();
         drop(writer);
         let volume = path.join("volume-000001.swbr");
@@ -409,12 +421,16 @@ mod tests {
         let (mut writer, resume) = append(3.into()).unwrap();
         let (mut next, _) = RecordingRedactor::new(rules).unwrap();
         next.bind_sources(identities(), resume.unwrap());
-        next.push(receive(4, first.len() as u64, b"token=SECOND\n"), |entry| {
-            writer.push(entry, 1)
-        })
+        next.push(
+            receive(4, first.len() as u64, b"token=SECOND\n"),
+            1,
+            |entry| writer.push(entry, 1),
+        )
         .unwrap();
         next.processed(0, 5.into()).unwrap();
-        let resume = next.finish(|entry| writer.push(entry, 1)).unwrap();
+        let resume = next
+            .finish(|entry, observed| writer.push(entry, observed))
+            .unwrap();
         writer.finish_in_place(Some(resume)).unwrap();
         drop(writer);
 
@@ -456,15 +472,16 @@ mod tests {
         assert_eq!(std::fs::read(volume).unwrap(), original);
     }
 
-    #[test]
-    fn discontinuity_invalid_text_and_stop_never_return_pending_bytes() {
+    fn test_redactor() -> RecordingRedactor {
         let rules = vec![CaptureRedactionRule {
             pattern: "secret=[^ ]+".into(),
             replacement: "secret=[hidden]".into(),
         }];
-        let (mut redactor, _) = RecordingRedactor::new(rules).unwrap();
-        let mut records = Vec::new();
-        let base: RawEvent = serde_json::from_value(serde_json::json!({
+        RecordingRedactor::new(rules).unwrap().0
+    }
+
+    fn receive_event() -> RawEvent {
+        serde_json::from_value(serde_json::json!({
             "hostId":"host","instanceEpoch":"1","sessionId":"session","sessionEpoch":"1",
             "eventSeq":"1","configurationRevision":"1",
             "time":{
@@ -473,7 +490,70 @@ mod tests {
             },
             "kind":"rx","payload":{"bytesBase64":"AA==","byteStart":"0","byteEnd":"1"}
         }))
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn pending_lines_keep_their_own_source_and_direction_clock() {
+        let mut redactor = test_redactor();
+        let mut first = receive_event();
+        let mut other = first.clone();
+        other.session_id = Id::try_from("other").unwrap();
+        let identities = [&first, &other]
+            .map(|event| SourceIdentity::entry(&CaptureEntry::Event(Box::new(event.clone()))));
+        redactor.bind_sources(
+            identities.into(),
+            vec![RedactionSourcePosition::without_line_ends(0.into()); 2],
+        );
+        let mut tx = first.clone();
+        tx.payload = RawPayload::TxIntent(TxIntent {
+            operation_id: Id::try_from("write").unwrap(),
+            bytes_base64: Bytes::try_from("QQ==").unwrap(),
+            byte_start: 0.into(),
+            byte_end: 1.into(),
+        });
+        first.event_seq = 2.into();
+        let mut control = first.clone();
+        control.event_seq = 3.into();
+        control.payload = RawPayload::Control(JsonObject::default());
+        for (observed, event) in [(50, tx), (100, other), (150, first), (500, control)] {
+            redactor
+                .push(CaptureEntry::Event(Box::new(event)), observed, |_| {
+                    panic!("no line has ended")
+                })
+                .unwrap();
+        }
+
+        let mut tails = Vec::new();
+        redactor
+            .finish(|entry, observed| {
+                let CaptureEntry::Redacted(record) = entry else {
+                    panic!("missing omission")
+                };
+                tails.push((
+                    observed,
+                    record.session_id,
+                    record.byte_range.unwrap().direction,
+                ));
+                Ok(())
+            })
+            .unwrap();
+        let session = Id::try_from("session").unwrap();
+        assert_eq!(
+            tails,
+            [
+                (50, session.clone(), Direction::Tx),
+                (100, Id::try_from("other").unwrap(), Direction::Rx),
+                (150, session, Direction::Rx),
+            ]
+        );
+    }
+
+    #[test]
+    fn discontinuity_invalid_text_and_stop_never_return_pending_bytes() {
+        let mut redactor = test_redactor();
+        let mut records = Vec::new();
+        let base = receive_event();
         redactor.bind_sources(
             vec![SourceIdentity::entry(&CaptureEntry::Event(Box::new(
                 base.clone(),
@@ -505,14 +585,18 @@ mod tests {
                 message: None,
             });
             redactor
-                .push(CaptureEntry::Event(Box::new(event)), |entry| {
-                    records.push(entry);
-                    Ok(())
-                })
+                .push(
+                    CaptureEntry::Event(Box::new(event)),
+                    index as u64,
+                    |entry| {
+                        records.push(entry);
+                        Ok(())
+                    },
+                )
                 .unwrap();
         }
         redactor
-            .finish(|entry| {
+            .finish(|entry, _| {
                 records.push(entry);
                 Ok(())
             })

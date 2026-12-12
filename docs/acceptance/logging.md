@@ -28,6 +28,10 @@ Windows x64 候选 `e3a424cd` 在 COM5 短接回环（115200 8N1，无流控）�
 
 ## 自动命名与分卷（LOG-04）
 
+[写入端回归](../../crates/host/src/capture/writer_tests.rs)用固定时钟分别模拟慢盘和积压后集中写入。0.2 起按批次入队的相对录制时间分卷，0.1 维持原计时。同步和磁盘检查仍按实际写盘时间。运行 `cargo test --locked -p serial-workbench-host --lib -- capture::writer::tests redacted_tail_ capture::redaction::recording::tests --test-threads=1`。脱敏录制在 0 ms 写入完整行，150 ms 追加未闭合片段，650 ms 停止。分卷阈值 100 ms 时应有两卷，收尾省略记录位置为 150 ms。同批残行应只生成一卷。
+
+原始录制允许从会话中段开始。之后按源和代次分别检查事件与缺口的连续性，跨卷也不能跳号、回退或回绕。用 `node --test scripts/test-capture-container-independent.test.mjs` 对照独立读回，异常记录前的完整前缀应可定位。
+
 从串口工作台的录制入口打开保存对话框，核对建议名称包含打开会话的端口、实时波特率、UTC 时间及短标识。同秒打开两次时建议名称不同。选用已存在的录制目录时，新建拒绝写入，原录制指纹保持一致。按默认阈值，待写记录会使当前卷超过 64 MiB，或距该卷首条记录已满 60 分钟时，Host 将完整记录写入下一卷。
 
 运行 `cargo test --locked -p serial-workbench --lib file_resource_commands::tests::capture_name` 校验文件名和实际日期边界。运行 `cargo test --locked -p serial-workbench-host --test capture_integrity --test capture_storage_limits`，用短阈值分别触发时间和大小分卷。独立校验卷及索引，逐条比对记录序号、原始字节范围与回放正文。样例使用 UTC 午夜前后的接收时间并模拟系统时钟回拨，核对换卷继续按单调录制时间。用同名路径重复新建并核对原件指纹。 [录制容器格式](../contracts/capture-container-v0.md)

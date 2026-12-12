@@ -114,7 +114,13 @@ impl CaptureFormat {
     pub(crate) fn validate_entry(self, entry: &CaptureEntry) -> HostResult<()> {
         let redacted = self.mode() == CaptureMode::Redacted;
         match entry {
-            CaptureEntry::ReaderGap(_) => Ok(()),
+            CaptureEntry::ReaderGap(gap) => {
+                let range = &gap.missing_event_range;
+                if range.start.get() == 0 || range.end <= range.start {
+                    return Err(corrupt());
+                }
+                Ok(())
+            }
             CaptureEntry::Redacted(record) if redacted => {
                 if record.event_start.get() == 0
                     || record.event_end <= record.event_start
@@ -133,7 +139,8 @@ impl CaptureFormat {
                 }
                 Ok(())
             }
-            CaptureEntry::Event(_) | CaptureEntry::TxSettlement(_) if !redacted => Ok(()),
+            CaptureEntry::Event(event) if !redacted && event.event_seq.get() != 0 => Ok(()),
+            CaptureEntry::TxSettlement(_) if !redacted => Ok(()),
             _ => Err(corrupt()),
         }
     }

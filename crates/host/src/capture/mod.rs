@@ -514,7 +514,7 @@ impl CaptureService {
                             publish_summary(writer.summary())
                         };
                         let result = match &mut redactor {
-                            Some(redactor) => redactor.push(entry, persist),
+                            Some(redactor) => redactor.push(entry, batch.observed_ns, persist),
                             None => persist(entry),
                         };
                         if let Err(error) = result {
@@ -542,8 +542,8 @@ impl CaptureService {
                 if failure.is_none()
                     && let Some(redactor) = &mut redactor
                 {
-                    match redactor.finish(|output| {
-                        writer.push(output, clock.mono_ns())?;
+                    match redactor.finish(|output, observed_ns| {
+                        writer.push_observed(output, clock.mono_ns(), Some(observed_ns))?;
                         publish_summary(writer.summary())
                     }) {
                         Ok(positions) => redaction_resume = Some(positions),

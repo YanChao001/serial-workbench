@@ -629,10 +629,12 @@ impl CaptureWriter {
         let time = recorded.map(u64::to_le_bytes);
         let time_bytes = time.as_ref().map_or(&[][..], |value| value.as_slice());
         let size = self.record_size(json.len())?;
+        // 分卷沿用帧中保存的录制时间，磁盘采样和检查点仍按写入时刻推进。
+        let volume_time = recorded.unwrap_or(now);
         let rotate = self.volume_size > self.format.magic().len() as u64
             && (self.volume_size + size > self.limits.volume_bytes
                 || self.volume_clock.is_some_and(|start| {
-                    now.saturating_sub(start) >= self.limits.volume_duration_ns
+                    volume_time.saturating_sub(start) >= self.limits.volume_duration_ns
                 }));
         self.ensure_capacity(size, 1, u64::from(rotate), now)?;
         if rotate {
@@ -641,7 +643,7 @@ impl CaptureWriter {
             self.volume_index.take();
             self.new_volume()?;
         }
-        self.volume_clock.get_or_insert(now);
+        self.volume_clock.get_or_insert(volume_time);
         let offset = self.volume_size;
         let file = self.file.as_mut().ok_or_else(corrupt)?;
         file.write_all(&(json.len() as u32).to_le_bytes())
@@ -903,3 +905,7 @@ impl CaptureWriter {
         Ok(self.summary())
     }
 }
+
+#[cfg(test)]
+#[path = "writer_tests.rs"]
+mod tests;

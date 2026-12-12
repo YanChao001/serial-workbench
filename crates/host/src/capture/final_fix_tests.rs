@@ -844,6 +844,74 @@ async fn final_fix_host_append_records_real_pause_gap_without_damaging_old_segme
 }
 
 #[tokio::test]
+async fn redacted_tail_omissions_do_not_add_the_idle_wait_before_stop() {
+    check_redacted_tail(false).await;
+}
+
+#[tokio::test]
+async fn redacted_tail_keeps_a_later_input_batch_after_the_last_complete_line() {
+    check_redacted_tail(true).await;
+}
+
+async fn check_redacted_tail(split: bool) {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    let f = Fixture::new(CaptureLimits {
+        volume_duration_ns: 100_000_000,
+        ..CaptureLimits::default()
+    })
+    .await;
+    let rules = [CaptureRedactionRule {
+        pattern: "token=[^ ]+".into(),
+        replacement: "token=[hidden]".into(),
+    }];
+    let (owner, live) = f.start_with_options(false, Some(&rules)).await;
+    let capture = &f.h.host.inner.capture_api;
+    let baseline = capture.memory_usage().queued_bytes;
+    f.tx(&STANDARD.encode(b"token=first\ntoken=")).await;
+    f.written(&live, 2).await;
+    if split {
+        f.h.clock.advance_ms(150);
+        // 先确认 RX 正在入队，再等本批配额归还。推进模拟时间前确证两方向都已处理。
+        let mut rx = capture.capture_queue_gate().arm();
+        f.tx(&STANDARD.encode(b"unfinished")).await;
+        rx.entered().await;
+        rx.release();
+        crate::test_support::until(|| capture.memory_usage().queued_bytes == baseline).await;
+    }
+    // 未闭合的残行直到停止才输出。停止时刻不属于输入时间。
+    f.h.clock.advance_ms(500);
+    let (stopped, owner) = f.stop(&owner, &live).await;
+    assert_eq!(
+        stopped.state,
+        OperationState::Succeeded,
+        "{:?}",
+        stopped.error
+    );
+    assert_eq!(owner.state, OperationState::Succeeded, "{:?}", owner.error);
+    let mut scan = verify_directory(&f.path).unwrap();
+    assert_eq!(scan.report.verified_prefix.get(), 4);
+    scan.bind_files(&f.path).unwrap();
+    for position in 2..4 {
+        let CaptureEntry::Redacted(record) = scan.read_verified_record(position).unwrap().entry
+        else {
+            panic!("missing unfinished line")
+        };
+        assert!(matches!(
+            record.result,
+            CaptureRedactedResult::Omitted {
+                reason: CaptureRedactionOmission::Incomplete
+            }
+        ));
+    }
+    assert_eq!(
+        scan.last_recorded_ns,
+        Some(if split { 150_000_000 } else { 0 })
+    );
+    assert_eq!(scan.manifest.volumes.len(), if split { 2 } else { 1 });
+    f.h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn redacted_host_append_preserves_pause_gap_and_rejects_another_policy() {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     let f = Fixture::new(CaptureLimits::default()).await;
