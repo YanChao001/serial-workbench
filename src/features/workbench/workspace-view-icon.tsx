@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Activity,
   Binary,
@@ -87,6 +87,13 @@ export function WorkspaceViewIconPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function closeToTrigger() {
+    trigger.current?.focus({ preventScroll: true });
+    setOpen(false);
+  }
+
   const selected = ICONS.find((item) => item.value === value);
   const name = selected
     ? (optionLabels?.[selected.value] ??
@@ -108,6 +115,7 @@ export function WorkspaceViewIconPicker({
           variant="outline"
           disabled={disabled}
           aria-label={label}
+          ref={trigger}
           className="workbench-workspace-icon-trigger"
         >
           <span className="flex min-w-0 items-center gap-2">
@@ -123,6 +131,15 @@ export function WorkspaceViewIconPicker({
         aria-label={label}
         layout="choices"
         className="workbench-workspace-icon-picker"
+        onEscapeKeyDown={(event) => {
+          if (!open) return;
+          event.preventDefault();
+          closeToTrigger();
+        }}
+        onCloseAutoFocus={(event) => {
+          // Keep the focus chosen by the closing action while the picker exits.
+          event.preventDefault();
+        }}
       >
         <div
           role="group"
@@ -141,7 +158,7 @@ export function WorkspaceViewIconPicker({
               aria-pressed={value === item.value}
               onClick={() => {
                 onValueChange(item.value);
-                setOpen(false);
+                closeToTrigger();
               }}
             >
               <item.icon aria-hidden="true" className="size-4" />

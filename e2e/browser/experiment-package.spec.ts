@@ -16,6 +16,18 @@ const recording = {
   id: "registered-capture",
   revision: "2",
 } as const;
+const localCapture = {
+  hostId: recording.hostId,
+  kind: "capture",
+  id: "capture-7fd62051-3f6e-4ca1-a68e-f94b427bd8d0",
+  revision: "1",
+} as const;
+const pickedRecording = {
+  reference: { ...recording, id: "registered-thermal-pass" },
+  name: "Thermal pass 2.swbc",
+  mime: "application/octet-stream",
+  length: "64",
+};
 const localBinding: DeviceBinding = {
   bindingId: "local-device",
   hostId: recording.hostId,
@@ -54,7 +66,7 @@ const workspace: WorkspaceDocument = {
       sendMode: "text",
     },
   ],
-  captures: [recording],
+  captures: [recording, localCapture, localCapture],
 };
 const inspection: ExperimentInspection = {
   experiment: {
@@ -92,6 +104,14 @@ const inspection: ExperimentInspection = {
   recordingStatus: ["other_host"],
 };
 
+const exportPackage: ExperimentInspection["experiment"] = {
+  ...inspection.experiment,
+  recordings: [
+    { reference: localCapture, fingerprint: "b".repeat(64) },
+    { reference: pickedRecording.reference, fingerprint: "c".repeat(64) },
+  ],
+};
+
 for (const { width, height, columns, language, theme, dictionary } of [
   {
     width: 420,
@@ -119,6 +139,8 @@ for (const { width, height, columns, language, theme, dictionary } of [
     await seedWorkbenchFixture(page, {
       workspace,
       experiment: inspection,
+      experimentExport: exportPackage,
+      captureSource: pickedRecording,
       fileMetadata: {
         fileRef: recording,
         purpose: "capture_source",
@@ -186,14 +208,51 @@ for (const { width, height, columns, language, theme, dictionary } of [
     ).toBe(columns);
     if (columns === 2) {
       const groups = tool.locator(".workbench-experiment-columns > section");
-      const configuration = (await groups.first().boundingBox())!;
-      const evidence = (await groups.last().boundingBox())!;
+      const section = (name: string) =>
+        groups.filter({
+          has: page.getByRole("heading", { name, exact: true }),
+        });
+      const evidence = (await section(
+        dictionary["workbench.experiment.evidence"],
+      ).boundingBox())!;
+      const configuration = (await section(
+        dictionary["workbench.experiment.configuration"],
+      ).boundingBox())!;
       expect(
-        evidence.x - configuration.x - configuration.width,
+        configuration.x - evidence.x - evidence.width,
       ).toBeGreaterThanOrEqual(8);
     }
+    const recordingLabel = (number: number) =>
+      dictionary["workbench.experiment.recordingNumber"].replace(
+        "{number}",
+        String(number),
+      );
+    await expect(
+      tool.getByRole("checkbox", { name: recordingLabel(1), exact: true }),
+    ).toBeInViewport({ ratio: 0.75 });
+    await dialog.screenshot({
+      path: info.outputPath("experiment-export-evidence.png"),
+    });
     await tool.getByRole("checkbox", { name: "swb.reference.framing" }).check();
-    await tool.getByRole("checkbox", { name: "registered-capture" }).check();
+    const capture = tool.getByRole("checkbox", {
+      name: recordingLabel(2),
+      exact: true,
+    });
+    await expect(capture).toBeVisible();
+    await expect(
+      tool.getByRole("checkbox", { name: recordingLabel(3), exact: true }),
+    ).toHaveCount(0);
+    await expect(tool).not.toContainText(localCapture.id);
+    await expect(tool).not.toContainText(recording.id);
+    await capture.check();
+    await tool
+      .getByRole("button", {
+        name: dictionary["workbench.experiment.chooseRecording"],
+      })
+      .click();
+    await expect(
+      tool.getByRole("checkbox", { name: pickedRecording.name, exact: true }),
+    ).toBeChecked();
     const firmware = tool.getByRole("textbox", {
       name: new RegExp(dictionary["workbench.experiment.firmware"]),
     });
@@ -213,6 +272,14 @@ for (const { width, height, columns, language, theme, dictionary } of [
       tool.getByText(dictionary["workbench.experiment.redactions"]),
     ).toBeVisible();
     expect(await bounds()).toEqual(stable);
+    await expect(
+      tool.getByText(recordingLabel(2), { exact: true }),
+    ).toBeVisible();
+    await expect(
+      tool.getByText(pickedRecording.name, { exact: true }),
+    ).toBeVisible();
+    await expect(tool).not.toContainText(localCapture.id);
+    await expect(tool).not.toContainText(pickedRecording.reference.id);
     await expect(tool).not.toContainText("COM71");
     await expect(tool).not.toContainText("private-serial");
     await expect(tool.getByText("a".repeat(64), { exact: true })).toHaveCount(
@@ -272,13 +339,13 @@ for (const { width, height, columns, language, theme, dictionary } of [
     }));
     expect(exported.input?.params).toMatchObject({
       parsers: ["swb.reference.framing"],
-      recordings: [recording],
+      recordings: [localCapture, pickedRecording.reference],
       firmware: [{ binding: 1, version: "v1.4.2" }],
     });
     expect(exported.files).toEqual([
       {
         name: dictionary["workbench.experiment.fileName"],
-        content: JSON.stringify(inspection.experiment),
+        content: JSON.stringify(exportPackage),
       },
     ]);
 
@@ -310,6 +377,10 @@ for (const { width, height, columns, language, theme, dictionary } of [
         exact: true,
       }),
     ).toBeVisible();
+    await expect(
+      tool.getByText(recordingLabel(1), { exact: true }),
+    ).toBeVisible();
+    await expect(tool).not.toContainText(recording.id);
     await expect(
       tool.getByText(dictionary["workbench.experiment.verifyFirmware"], {
         exact: true,
@@ -352,8 +423,20 @@ for (const { width, height, columns, language, theme, dictionary } of [
       {
         ...inspection.experiment.workspace,
         name: workspace.name,
+        captures: workspace.captures,
       },
     ]);
+    await tool
+      .getByRole("radio", { name: dictionary["workbench.experiment.export"] })
+      .click();
+    await expect(
+      tool
+        .getByRole("group", {
+          name: dictionary["workbench.experiment.recordings"],
+        })
+        .getByRole("checkbox")
+        .first(),
+    ).toBeVisible();
     await tool
       .getByRole("button", { name: dictionary["workbench.experiment.back"] })
       .click();

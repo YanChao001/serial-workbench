@@ -303,6 +303,7 @@ export async function seedWorkbenchFixture(
     observations,
     readOnly = false,
     captureTarget,
+    captureSource,
     captureRedactionPreview,
     certificateSource,
     transferSource,
@@ -340,6 +341,7 @@ export async function seedWorkbenchFixture(
     automation,
     diagnosticLogs,
     experiment,
+    experimentExport,
     extraActions = [],
     extensionQueryResults = {},
     deviceFilesReports = {},
@@ -348,6 +350,7 @@ export async function seedWorkbenchFixture(
     backgroundIntensity?: number;
     diagnosticLogs?: string;
     experiment?: ExperimentInspection;
+    experimentExport?: ExperimentInspection["experiment"];
     motion?: "full" | "reduced";
     currentPage?: "workbench" | "settings";
     language?: "en" | "zh";
@@ -360,6 +363,7 @@ export async function seedWorkbenchFixture(
     credentialOutcomeUnknown?: boolean;
     readOnly?: boolean;
     captureTarget?: SelectedFileResource;
+    captureSource?: SelectedFileResource;
     captureRedactionPreview?: CaptureRedactionPreviewResult;
     certificateSource?: SelectedFileResource;
     transferSource?: SelectedFileResource;
@@ -700,7 +704,7 @@ export async function seedWorkbenchFixture(
       ? {
           "workspace.experiment.export": {
             kind: "experiment_package",
-            value: experiment.experiment,
+            value: experimentExport ?? experiment.experiment,
           },
           "workspace.experiment.inspect": {
             kind: "experiment_inspection",
@@ -771,6 +775,7 @@ export async function seedWorkbenchFixture(
       : undefined,
     observationProfile: observations ?? null,
     captureTarget: captureTarget ?? null,
+    captureSource,
     captureRedactionPreview,
     certificateSource,
     transferSource,
@@ -823,6 +828,7 @@ export async function seedWorkbenchFixture(
       secondSession,
       observationProfile,
       captureTarget,
+      captureSource,
       captureRedactionPreview,
       certificateSource,
       transferSource,
@@ -2337,6 +2343,8 @@ export async function seedWorkbenchFixture(
                 generation: String(args.generation),
                 captureNameHint: args.captureNameHint as CaptureNameHint | null,
               });
+              if (args.role === "captureSource" && captureSource)
+                return captureSource;
               if (args.role === "captureSource" && peerOperation)
                 return {
                   reference: { ...peerOperation.target, revision: "1" },
