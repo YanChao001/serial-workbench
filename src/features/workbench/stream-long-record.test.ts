@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { HistoryStreamItem } from "@/lib/receive-history";
-import { bytesToBase64 } from "@/lib/base64";
+import * as base64 from "@/lib/base64";
 import {
   collectLongStreamRecords,
   createStreamRowTextDecoder,
@@ -27,7 +27,7 @@ function packet(
       eventSeq: sequence,
       kind: "rx",
       payload: {
-        bytesBase64: bytesToBase64(data),
+        bytesBase64: base64.bytesToBase64(data),
         byteStart: (address + BigInt(offset)).toString(),
         byteEnd: (address + BigInt(offset + data.length)).toString(),
         message: {
@@ -119,7 +119,7 @@ it("reads only the UTF-8 lookbehind for a late page, preserving an interior BOM 
   decoder.decode(prefix, { stream: true });
   const expected = decoder.decode(tail);
 
-  const atob = vi.spyOn(globalThis, "atob");
+  const decode = vi.spyOn(base64, "base64ToBytes");
   try {
     expect(presentLongRecordPage(record, 8, "split", "utf-8")).toEqual({
       offset: address + BigInt(prefix.length),
@@ -127,13 +127,14 @@ it("reads only the UTF-8 lookbehind for a late page, preserving an interior BOM 
       text: expected,
       hex: "AA EF BB BF E2 28 A1 F0",
     });
-    const decoded = atob.mock.calls.reduce(
+    const decoded = decode.mock.calls.reduce(
       (length, [encoded]) => length + encoded.length,
       0,
     );
+    expect(decoded).toBeGreaterThan(0);
     expect(decoded).toBeLessThanOrEqual(24);
   } finally {
-    atob.mockRestore();
+    decode.mockRestore();
   }
 });
 
@@ -190,19 +191,20 @@ it.each(["utf-16le", "utf-16be"] as const)(
       items,
     ).get(0);
     if (!record) throw new Error("Missing long message");
-    const atob = vi.spyOn(globalThis, "atob");
+    const decode = vi.spyOn(base64, "base64ToBytes");
     try {
       expect(presentLongRecordPage(record, 3, "text", encoding).text).toBe(
         "🧪\uFEFF",
       );
+      expect(decode).toHaveBeenCalled();
       expect(
-        atob.mock.calls.reduce(
+        decode.mock.calls.reduce(
           (length, [encoded]) => length + encoded.length,
           0,
         ),
       ).toBeLessThanOrEqual(12);
     } finally {
-      atob.mockRestore();
+      decode.mockRestore();
     }
   },
 );
@@ -225,14 +227,14 @@ it.each([
       items,
     ).get(0);
     if (!record) throw new Error("Missing long message");
-    const atob = vi.spyOn(globalThis, "atob");
+    const decode = vi.spyOn(base64, "base64ToBytes");
     try {
       expect(presentLongRecordPage(record, 2, "text", encoding).text).toBe(
         expected,
       );
-      expect(atob.mock.calls).toEqual([["Qek="]]);
+      expect(decode.mock.calls).toEqual([["Qek="]]);
     } finally {
-      atob.mockRestore();
+      decode.mockRestore();
     }
   },
 );
