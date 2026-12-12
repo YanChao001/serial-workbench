@@ -390,7 +390,7 @@ Rust 包、共享 profile 和默认成员读取根 [Cargo.toml](../Cargo.toml)�
 
 生成器在单一 Ajv 根下复用相同定义。发生冲突时，该定义及依赖保留原命名空间。出现独立 URI 或锚点时沿用原编译方式。完整校验器按类型合并可识别的 `JsonValue` 递归分支，沿用 Rust 安全整数边界。
 
-仅主校验器复用[常见错误的构造函数](../scripts/contract-error-factories.mjs)。语法树未匹配的代码原样保留。升级生成依赖时，检查布尔结果、错误路径、参数和顺序，复核冷启动与无效输入开销。Rust schema 和独立签名视图校验器保持原状。
+主校验器[复用诊断构造、错误累积和子字段上下文](../scripts/contract-error-factories.mjs)。只处理完整匹配的语法节点，保留其他代码和原有校验分支。升级生成依赖时，对照[生成前后结果](../scripts/contract-error-factories.test.mjs)，检查父对象、根对象、错误路径、参数和顺序，复核冷启动和连续校验开销。Rust schema 和独立签名视图校验器保持原状。
 
 ## 身份、资源与依赖
 

@@ -1,8 +1,100 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import Ajv from "ajv";
+import { build } from "esbuild";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { shareHostValidationErrors } from "./contract-error-factories.mjs";
+
+test("Host child validators retain cumulative errors and reset between calls", async () => {
+  const ajv = new Ajv({
+    allErrors: true,
+    messages: false,
+    inlineRefs: false,
+    ownProperties: true,
+    code: { source: true, esm: true },
+  });
+  ajv.addSchema({ type: "integer", minimum: 0 }, "count");
+  ajv.addSchema(
+    {
+      type: "object",
+      properties: {
+        a: { $ref: "count" },
+        b: { $ref: "count" },
+        "c/d": { $ref: "count" },
+      },
+      required: ["a", "b"],
+      additionalProperties: false,
+    },
+    "pair",
+  );
+  const source = standaloneCode(ajv, { validatePair: "pair" });
+  const { outputFiles } = await build({
+    stdin: { contents: source, resolveDir: process.cwd() },
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    target: "es2022",
+    write: false,
+  });
+  const bundled = outputFiles[0].text;
+  const output = shareHostValidationErrors(bundled);
+  for (const helper of ["__swbAppend", "__swbMerge", "__swbChild"])
+    assert.ok(output.includes("function " + helper + "("), helper);
+  const before = (await load(bundled)).validatePair;
+  const after = (await load(output)).validatePair;
+  const context = { instancePath: "/envelope", rootData: {} };
+  for (const value of [
+    {},
+    { a: -1, b: -2, "c/d": false, extra: 1 },
+    { a: -1, b: "x" },
+    { a: 0, b: 1 },
+  ]) {
+    assert.equal(after(value, context), before(value, context));
+    assert.deepEqual(after.errors, before.errors);
+  }
+  assert.equal(after.errors, null);
+  const invalid = { a: -1, b: false };
+  assert.equal(before(invalid, context), false);
+  assert.equal(after(invalid, context), false);
+  const retained = after.errors;
+  assert.equal(after(invalid, context), false);
+  assert.notEqual(after.errors, retained);
+  assert.equal(after({ a: 1, b: 2 }, context), true);
+  assert.deepEqual(retained, before.errors);
+});
+
+test("Host field helpers preserve parent, root and field identity", async () => {
+  const source = `export function inspect(data, instancePath, rootData, validate7) {
+    return validate7(data.child, {
+      instancePath: instancePath + "/child",
+      parentData: data,
+      parentDataProperty: "child",
+      rootData
+    });
+  }`;
+  const output = shareHostValidationErrors(source);
+  assert.notEqual(output, source);
+  const { inspect } = await load(output);
+  const data = { child: [] };
+  const root = { data };
+  const context = inspect(data, "/data", root, (child, context) => {
+    assert.equal(child, data.child);
+    return context;
+  });
+  assert.equal(context.instancePath, "/data/child");
+  assert.equal(context.parentData, data);
+  assert.equal(context.parentDataProperty, "child");
+  assert.equal(context.rootData, root);
+  for (const changed of [
+    source.replace("parentData: data", "...data"),
+    source.replace("rootData\n", "rootData, extra: true\n"),
+    source + "const __swbChild = 1;",
+    "const text = " + JSON.stringify(source),
+    "if (vErrors === null) { vErrors = [err0]; } else { vErrors.push(err1); }",
+    "vErrors = vErrors === null ? validate3.errors : vErrors.concat(validate2.errors);",
+  ])
+    assert.equal(shareHostValidationErrors(changed), changed);
+});
 
 function load(source) {
   return import(
