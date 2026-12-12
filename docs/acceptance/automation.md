@@ -12,7 +12,9 @@
 
 使用真实 CLI 和独立 Host 检查附着、离线与多步骤执行。附着用已有 Host，对照设备列表、Virtual Echo 打开及最终发送回执。重放相同请求上下文及请求 ID，核对同一操作。检查拒绝授权、Host 目标不匹配和目录空闲时的纯附着行为。批次期限用长任务区分接纳与终态，并按原上下文恢复查询。Unix 用例向批次自己的 CLI 子进程发送终止信号，核对取消回执和后续真实终态。
 
-离线第一次运行针对已被 Host 占用的 profile，确认拒绝且原 Host 继续运行。关闭原测试 Host 后，使用已核准的 profile 运行同套 Host 可执行文件。检查真实终态、实际独立进程退出及 profile 仍可访问。
+离线第一次运行针对已被 Host 占用的 profile，确认返回 `HOST_BUSY`（退出码 5），原 Host 继续运行。关闭原测试 Host 后，使用已核准的 profile 运行同套 Host 可执行文件。检查真实终态、实际独立进程退出及 profile 仍可访问。
+
+第三条命令显式运行离线用例，执行前将 `SWB_TEST_HEADLESS_HOST_BIN` 设为第一条命令构建的 Host 可执行文件绝对路径。默认目录见[命令行入门](../development.md#从命令行查看目录)。
 
 ```sh
 cargo build --locked -p serial-workbench-cli -p serial-workbench-host --bins
@@ -20,7 +22,7 @@ cargo test --locked -p serial-workbench-cli --test commands headless_ -- --test-
 cargo test --locked -p serial-workbench-cli --test commands headless_offline_ -- --ignored --test-threads=1
 ```
 
-离线用例的 `SWB_TEST_HEADLESS_HOST_BIN` 指向同次构建的独立 Host 可执行文件。现场串口、四目标门禁和正式离线包按各自环境验收。
+批次参数和报告字段见[无头批次](../development.md#无头批次auto-11auto-17)。现场串口、四目标门禁和正式离线包按各自环境验收。
 
 组合验收使用真实 CLI 在同一批次开始录制搜索、执行控制查询并继续第二页。核对 64 和 6 个命中及原始字节边界，再用第二个批次请求原游标，确认该游标仍归属第一条 Raw 通道。将 `SWB_TEST_CLI_BIN` 指向同源 CLI，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host cli_batch_replay_search_ -- --ignored --test-threads=1`。
 

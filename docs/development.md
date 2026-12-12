@@ -2,13 +2,24 @@
 
 从仓库根目录运行命令。首次启动见[环境与启动](#环境与启动)，设备操作见[工作区](#工作区操作)和[收发](#接收与发送)。
 
-[Host、CLI 与 MCP](#hostcli-与-mcp) · [浏览器访问](#浏览器访问) · [功能接入](#契约与功能接线) · [构建与发布](#构建与发布) · [排障](#排障与清理)
+- 连接与自动化　[命令行入门](#从命令行查看目录) · [MCP](#mcp-与共享配置) · [浏览器](#浏览器访问) · [局域网](#局域网共享) · [无头批次](#无头批次auto-11auto-17)
+- 开发与交付　[功能接入](#契约与功能接线) · [市场配置](#宿主市场来源) · [构建与发布](#构建与发布)
+- 排障　[设备与数据](#收发与录制排障) · [启动与构建](#排障与清理) · [清理产物](#清理构建产物)
 
 ## 环境与启动
 
-工具版本读取 [package.json](../package.json) 的 engines/packageManager、[.nvmrc](../.nvmrc) 和 [rust-toolchain.toml](../rust-toolchain.toml)。Windows 需要 C++ Build Tools、Windows SDK 和 WebView2；macOS 需要 Xcode Command Line Tools；Linux 需要编译工具与 WebKitGTK 开发库，具体安装见 [Tauri 前置条件](https://v2.tauri.app/start/prerequisites/)。
+按使用方式准备环境。首次安装和启动命令见[项目首页](../README.md#从源码运行)。
 
-安装见[项目首页](../README.md#从源码运行)。`pnpm run doctor` 只读诊断，未装依赖可用 `node scripts/doctor.mjs`。工作区补丁查 [pnpm-workspace.yaml](../pnpm-workspace.yaml)，Rust target 查 [.cargo/config.toml](../.cargo/config.toml)。
+| 使用方式                      | 需要的工具                                                                                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 界面预览                      | [Node](../.nvmrc) 和 [pnpm](../package.json)（`packageManager`）。项目接受的版本范围见 `engines`。                                                                                                      |
+| Rust Host、CLI、MCP           | rustup 和[固定 Rust 工具链](../rust-toolchain.toml)，以及本机编译工具。                                                                                                                                 |
+| 桌面开发                      | 上述工具，加上对应平台的 [Tauri 依赖](https://v2.tauri.app/start/prerequisites/)。Windows 用 C++ Build Tools、Windows SDK 和 WebView2，macOS 用 Xcode Command Line Tools，Linux 需要 WebKitGTK 开发库。 |
+| 桌面启动与打包时准备随包 Node | `gpgv` 和系统 `tar`，Linux 另需 `dpkg-deb`。首次准备会获取[固定运行时资源](../resources/runtime/README.md#准备目标资源)。                                                                               |
+
+本机 Node 运行开发脚本。插件使用构建时准备的固定 Node，安装版用户无需另装 Node。
+
+`pnpm run doctor` 只读诊断，未装依赖可用 `node scripts/doctor.mjs`。工作区补丁查 [pnpm-workspace.yaml](../pnpm-workspace.yaml)，Rust target 查 [.cargo/config.toml](../.cargo/config.toml)。
 
 | 场景               | 命令或入口                                                         | 资源                                               |
 | ------------------ | ------------------------------------------------------------------ | -------------------------------------------------- |
@@ -19,7 +30,7 @@
 
 ### 桌面启动与重启
 
-`pnpm app:dev` 在缺少 `dist/index.html` 时先构建配对页面，再构建同源 Host 和 CLI，按[运行时说明](../resources/runtime/README.md)准备固定 Node。程序从 `.cache/dev-runtime/` 中按内容标识的副本启动，避免 Windows 锁住 Cargo 输出。缓存齐全时可设置 `SWB_RUNTIME_OFFLINE=1`。
+`pnpm app:dev` 在缺少 `dist/index.html` 时先构建配对页面，再按[运行时说明](../resources/runtime/README.md)准备固定 Node，随后构建同源 Host 和 CLI。程序从 `.cache/dev-runtime/` 中按内容标识的副本启动，避免 Windows 锁住 Cargo 输出。缓存齐全时可设置 `SWB_RUNTIME_OFFLINE=1`。
 
 | 变化或现象                            | 处理                                                                   |
 | ------------------------------------- | ---------------------------------------------------------------------- |
@@ -47,29 +58,57 @@ Vite 只从工作台的 [index.html](../index.html) 发现前端依赖。独立�
 cargo build --locked -p serial-workbench-host -p serial-workbench-cli -p serial-workbench-mcp --bins
 ```
 
-默认程序在 `src-tauri/target/debug/`，Windows 带 `.exe`；Host、CLI 和 MCP 放在同一输出目录。CLI/MCP 首次连接可启动相邻 Host，普通客户端默认只有元数据权限。
+### 从命令行查看目录
 
-以下示例在正式程序目录已加入 PATH 后执行，参数文件采用当前 [Core 类型](../crates/core/src/)：
+默认输出在 `src-tauri/target/debug/`，Host、CLI 和 MCP 位于同一目录。Windows 的程序名带 `.exe`。在仓库根目录按当前终端选择一组命令。例子使用单独的 profile，不打开设备。首次执行 `catalog` 时，CLI 可以启动相邻的 Host。
 
-```sh
-serial-workbench-cli --profile <绝对目录> catalog --json
-serial-workbench-cli --profile <绝对目录> context --out request-context.json --json
-serial-workbench-cli --profile <绝对目录> invoke <actionId> --target-json target.json --params-json params.json --request-id <uuid> --request-context-json request-context.json --json
+**Windows PowerShell**
+
+```powershell
+$swbCli = (Resolve-Path -LiteralPath '.\src-tauri\target\debug\serial-workbench-cli.exe').Path
+$swbDir = Join-Path ([IO.Path]::GetTempPath()) ("swb-demo-" + [guid]::NewGuid().ToString('N'))
+& $swbCli --help
+& $swbCli --profile $swbDir catalog --json
 ```
 
-`context --out` 新建 UTF-8 AttachResult，不覆盖原文件。重试保持相同上下文、requestId 和参数，异参返回 `REQUEST_CONFLICT`；Host 重启后不重发旧 invoke，按原上下文查询持久结果：
+**macOS 或 Linux**
 
 ```sh
-serial-workbench-cli --profile <绝对目录> operation get --request-id <原uuid> --request-context-json request-context.json --json
+swb_cli=./src-tauri/target/debug/serial-workbench-cli
+"$swb_cli" --help
+swb_dir="$(mktemp -d)" && "$swb_cli" --profile "$swb_dir" catalog --json
 ```
 
-正常调用返回接纳 Operation，使用 `operation get <operationId>` 查询终态；`operation cancel` 请求合作取消，退出客户端保留任务。`host stop` 的接纳和实际停止分别确认。目录定义 query/invoke、目标和参数 schema，CAS 写入通过 `--expected-revision`；完整参数与退出码以 [args.rs](../crates/cli/src/args.rs) 和 `--help` 为准。
+帮助应列出可用命令，`catalog` 输出当前身份能发现的动作和参数。普通客户端默认只有元数据权限。完成后在同一终端停止示例 Host，PowerShell 用 `& $swbCli --profile $swbDir host stop --json`，macOS/Linux 用 `"$swb_cli" --profile "$swb_dir" host stop --json`。确认 `stopped: true` 或 `alreadyStopped: true`。示例目录留在系统临时目录。
 
-CLI 的 `query`、`invoke` 和 MCP 的 `tools/list` 使用当前身份可见的实际目录。目录变化后重新发现入口，已接纳的业务按原回执查询。 [插件 SDK](../packages/plugin-sdk/README.md)
+### 查询、提交与重试
+
+下文假设程序目录已加入 PATH。命令中的 `<…>` 需换成实际值，含空格的路径用引号包裹。参数文件按目录及 [Core 类型](../crates/core/src/)准备。
+
+| 目的                        | CLI 子命令                                                                                                                              |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 查询数据                    | `query <actionId> --target-json target.json --params-json params.json`                                                                  |
+| 保存本次附着上下文          | `context --out request-context.json`，新建 UTF-8 文件。文件已存在时换一个名称。                                                         |
+| 提交操作                    | `invoke <actionId> --target-json target.json --params-json params.json --request-id <uuid> --request-context-json request-context.json` |
+| 根据操作 ID 查终态          | `operation get <operationId>`                                                                                                           |
+| 未收到操作 ID，按原请求查询 | `operation get --request-id <原uuid> --request-context-json request-context.json`                                                       |
+| 请求取消并复查结果          | `operation cancel <operationId>` 后再次执行 `operation get <operationId>`                                                               |
+
+每个子命令前加 `serial-workbench-cli --profile <绝对目录>`。有修订要求的写入附 `--expected-revision`。目录变化后重新查询可用动作，已接纳任务按原回执跟踪。
+
+`invoke` 返回已接纳的 Operation，客户端退出后任务可以继续。重试同一请求时复用原上下文、请求 ID 和参数。换参数会得到 `REQUEST_CONFLICT`。Host 重启后用原上下文查询持久结果，不重发旧操作。[参数与退出码](../crates/cli/src/args.rs) · [去重规则](./contracts/host-v0.md#去重与持久状态)
+
+### 虚拟串口对
+
+需要在工作台与另一个串口程序之间传输数据时使用此功能。单独体验收发可直接选 [`virtual:echo`](../README.md#不接硬件试收发)。
 
 在支持原生 PTY 的 Host 上，用 `serial-workbench-cli --profile <目录> virtual-pair create` 创建两端。返回结果给出两个系统路径，把其中一个打开在工作台，另一个给独立串口程序。`virtual-pair list` 查看当前资源。关闭工作台会话后，运行 `virtual-pair release <资源 ID>` 回收这一对。`virtual-pair status <操作 ID>` 重查实际终态，跨 CLI 进程重试可先用 `virtual-pair context --out <新文件>` 固定上下文，再沿用原请求 ID 和上下文文件。 [专项验收](./acceptance/connections.md#虚拟串口对conn-11)
 
-`authorize`/`revoke` 是明确的本地用户控制入口。文件业务先经 `file.register` 登记再使用 ObjectRef，普通请求不自动读取用户控制凭据。MCP 使用 `serial-workbench-mcp --profile <绝对目录>`，stdout 仅承载官方 SDK 协议，工具来自同一目录和权限；取消工具等待不代替 `operation.cancel`。
+### MCP 与共享配置
+
+在 MCP 客户端中把启动程序设为 `serial-workbench-mcp` 的实际路径，参数依次为 `--profile` 和目标 profile 的绝对路径。与桌面共用数据时填同一目录。通过 `tools/list` 查看当前身份可用的工具。MCP 的 stdout 只传输协议消息，取消工具等待后仍可用 `operation.cancel` 请求停止任务。
+
+本地用户通过 `authorize` 和 `revoke` 管理权限。普通请求使用自身身份。文件先经 `file.register` 登记，后续业务使用 ObjectRef。[权限与客户端](./contracts/host-v0.md#权限客户端与-lan) · [插件 SDK](../packages/plugin-sdk/README.md)
 
 需要在同一 Host 上区分多个 MCP 客户端时，为各自的 MCP 配置追加 `--client-id <名称>`。名称用字母、数字及 `._:-`，作为该客户端的授权身份和工作台「活动」中的选择项。已有未命名的配置沿用 `serial-workbench-mcp`。新增名称首次连接按新身份注册，由本地用户按实际目标授权。
 
@@ -99,7 +138,7 @@ Host/CLI/MCP 按 `--profile`、`SWB_PROFILE`、平台默认目录选择配置。
 
 在主库根运行 `git submodule update --init -- marketplace`，进入 `marketplace/` 后按独立目录规范签发。候选的 `catalog.json`、`catalog.sig` 和来源配置 `marketplace-v1.json` 放在同一输入目录。整理前回到主库根目录。目录公钥由发布者通过独立渠道确认。静态布局使用同一个 HTTPS 基础目录，目录和签名分别命名为 `catalog.json` 和 `catalog.sig`，每项归档的 URL 采用 `packages/<sha256>.zip`。把原始签名 ZIP 按 `<sha256>.zip` 命名放入第二个输入目录。 [来源配置](#宿主市场来源)
 
-```sh
+```text
 cargo run --locked -p serial-workbench-host --example stage_market_release -- <已签发目录> <归档目录> <现有输出父目录> [上次已发布的public目录]
 ```
 
@@ -123,12 +162,17 @@ CLI 管理用同一 profile 的本机用户控制身份。`lan status` 查看身
 
 ### 本机 HTTP 控制
 
-本机调用方启动受信任的 Host 程序时可显式开启 HTTP。下面的 Node 示例使用独立 profile，`hostExe` 和 `profile` 均使用绝对路径。将示例放在仓库根的 `.mjs` 文件中，填入这两个路径。启动器通过[共享读取器](../e2e/host-startup-handoff.mjs)读取有界启动帧，并把本轮凭据直接放入请求头。
+本机调用方启动受信任的 Host 程序时可显式开启 HTTP。将下方示例保存为仓库根目录的 `http-demo.mjs`。用 `node http-demo.mjs <Host程序绝对路径> <独立profile绝对路径>` 启动。启动器通过[共享读取器](../e2e/host-startup-handoff.mjs)读取有界启动帧，并把本轮凭据直接放入请求头。
 
 ```js
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readHostStartupHandoff } from "./e2e/host-startup-handoff.mjs";
+
+const [, , hostExe, profile] = process.argv;
+if (!hostExe || !profile) {
+  throw new Error("Usage: node http-demo.mjs <host> <profile>");
+}
 
 const host = spawn(hostExe, ["--profile", profile, "--http-control-stdio"], {
   stdio: ["ignore", "pipe", "inherit"],
@@ -160,11 +204,14 @@ const response = await fetch(url, {
 });
 const attach = await response.json();
 if (!attach.ok) throw new Error(attach.error.code);
+console.log("Attached to the local Host");
 ```
 
-使用附着回执构建 `catalog.list` 的 Query，并按该身份的目录选择后续动作。授权参数文件用交付中的 `clientId`、所需权限和实际目标，撤权参数文件用附着结果的 `actorId`、对应权限和目标。 [RPC 信封](./contracts/host-v0.md#附着版本与目录) · [授权 DTO](../crates/core/src/auth.rs) · [本机 HTTP 控制验收](./acceptance/clients.md#本机-http-控制)
+看到 `Attached to the local Host` 后，示例仍在等待子进程退出。用另一个终端对同一 profile 执行下方 `host stop` 即可结束。要继续调用，在示例内用附着回执构建 `catalog.list` 的 Query，按当前身份的目录选择后续动作。授权参数文件用交付中的 `clientId`、所需权限和实际目标，撤权参数文件用附着结果的 `actorId`、对应权限和目标。 [RPC 信封](./contracts/host-v0.md#附着版本与目录) · [授权 DTO](../crates/core/src/auth.rs) · [本机 HTTP 控制验收](./acceptance/clients.md#本机-http-控制)
 
-```sh
+以下授权和撤权命令仅供需要调整权限时选用。
+
+```text
 serial-workbench-cli --profile <绝对目录> authorize --params-json grants.json
 serial-workbench-cli --profile <绝对目录> revoke --params-json revocations.json
 serial-workbench-cli --profile <绝对目录> host stop
@@ -172,7 +219,7 @@ serial-workbench-cli --profile <绝对目录> host stop
 
 ### 无头批次（AUTO-11／AUTO-17）
 
-在脚本或 CI 中用 `run` 执行版本化 JSON 批次。附着模式使用所选 profile 的已运行 Host。离线模式要求显式指定本机 profile，由 CLI 启动同套 Host，验证其进程身份并在批次结束后关闭该进程。若 profile 被运行中的 Host 占用，离线执行返回冲突。两种模式都用原 CLI 身份和当前授权。附着批次结束不影响独立 Host，已接纳任务继续按原执行模式结算。
+在脚本或 CI 中用 `run` 执行版本化 JSON 批次。附着模式使用所选 profile 的已运行 Host。离线模式要求显式指定本机 profile，由 CLI 启动同套 Host，验证其进程身份并在批次结束后关闭该进程。若 profile 已被占用，离线执行返回 `HOST_BUSY`（退出码 5），现有 Host 继续运行。两种模式都用原 CLI 身份和当前授权。附着批次结束不影响独立 Host，已接纳任务继续按原执行模式结算。
 
 最小的 `batch.json` 示例查询设备列表。
 
@@ -190,20 +237,32 @@ serial-workbench-cli --profile <绝对目录> host stop
 }
 ```
 
-```sh
+```text
 serial-workbench-cli --profile <已有Host目录> run --mode attach --timeout-ms 10000 --batch-json batch.json
 serial-workbench-cli --profile <独立或已停止的本机目录> run --mode offline --timeout-ms 15000 --batch-json batch.json
 ```
 
-每个批次包含 1 到 64 步。目标可用 `{"kind":"host"}` 指向经认证的当前 Host，也可使用完整 Host RPC Target。`{"openedBy":0}` 使用第 0 步返回的会话 ID 和代次。写入步骤为 `invoke`，须提供唯一的 `requestId`、动作、目标和参数，可选原调用支持的 `expectedRevision`、`leaseId`、`executionMode`。写入批次用 `--context-out new-context.json` 保存新上下文，复验同一批次用 `--request-context-json saved-context.json`。原上下文和请求 ID 是恢复查询依据，同一 Host 代次内可重试原参数。离线 Host 每次启动使用新的代次，重启后用旧上下文查询原操作。挂起的共享 Host 通过专用 `host stop` 命令管理。
+两条命令任选其一。示例成功时，报告的 `ok` 为 `true`，`steps[0].result.kind` 为 `devices`。离线批次正常关闭自有 Host 时，`offlineHostExit` 为 `graceful`。[CLI 集成用例](../crates/cli/tests/commands.rs)
+
+每个批次包含 1 到 64 步。目标可用 `{"kind":"host"}` 指向经认证的当前 Host，也可使用完整 Host RPC Target。`{"openedBy":0}` 使用第 0 步返回的会话 ID 和代次。写入步骤为 `invoke`，须提供唯一的 `requestId`、动作、目标和参数，可选原调用支持的 `expectedRevision`、`leaseId`、`executionMode`。写入批次用 `--context-out new-context.json` 保存新上下文，复验同一批次用 `--request-context-json saved-context.json`。原上下文和请求 ID 是恢复查询依据，同一 Host 代次内可重试原参数。离线 Host 每次启动使用新的代次，重启后用旧上下文查询原操作。
 
 同一批次中的录制搜索开始、后续页和停止共用本次 Raw 通道。普通控制查询可以穿插执行。批次退出释放通道，下一批次需要重新开始搜索。
 
 执行期限以毫秒计，范围 1 到 1,800,000，覆盖附着或启动及所有步骤。按 Ctrl+C 请求取消。超时停止等待并保留已观察的回执。Ctrl+C 对已经确认接纳的当前操作提交一次取消请求，报告分别保留取消接纳与原操作状态。离线 Host 正常停止和进程确认分别报告，可能晚于执行期限。
 
-stdout 仅写一行 JSON。报告给出 `schemaVersion`、`mode`、`ok`、步骤编号和状态，以及适用的请求 ID、操作 ID、响应或错误。stderr 输出诊断。沿用 CLI 的 0–5 退出分类，6 表示部分结果，7 表示结果未知或中断，130 表示操作或批次已收到了取消。参数或定义校验失败使用既有 CLI 错误信封。超时或取消后可用报告中的操作 ID，或原请求 ID 和上下文文件执行 `operation get`。请求上下文留在指定文件。
+stdout 仅写一行 JSON。报告给出 `schemaVersion`、`mode`、`ok`、步骤编号和状态，以及适用的请求 ID、操作 ID、响应或错误。stderr 输出诊断。退出码沿用 [CLI 定义](../crates/cli/src/args.rs)，批次另有 6、7 和 130。参数或定义校验失败使用既有 CLI 错误信封。超时或取消后可用报告中的操作 ID，或原请求 ID 和上下文文件执行 `operation get`。请求上下文留在指定文件。
+
+| 退出码 | 含义                                    |
+| ------ | --------------------------------------- |
+| 0 / 1  | 成功 / 其他失败                         |
+| 2 / 3  | 输入无效或不支持的动作 / 认证或权限问题 |
+| 4 / 5  | 冲突或状态过期 / 不可用、忙或超时       |
+| 6 / 7  | 部分传输 / 结果未确认或中断             |
+| 130    | 操作或批次收到取消                      |
 
 ### 离线录制夹具
+
+`fixture` 直接操作本地文件，不接受 `--profile` 或 LAN 路由。它和上面的 `run --mode offline` 是两个独立入口。
 
 先封存一份连续的单来源 Raw 录制，再另写 `definition.json`。`preambleBase64` 是首轮请求前顺序到达的 RX 记录。每轮声明实际要提交的完整请求和预期 RX 记录，空响应可用空数组。使用标准 Base64 和字符串形式的无符号十进制时钟及种子。
 
@@ -218,7 +277,7 @@ stdout 仅写一行 JSON。报告给出 `schemaVersion`、`mode`、`ok`、步骤
 }
 ```
 
-```sh
+```text
 serial-workbench-cli fixture create --capture <已封存录制目录> --definition definition.json --out case.json
 serial-workbench-cli fixture export --fixture case.json --out shared-case.json
 serial-workbench-cli fixture run --fixture shared-case.json
@@ -373,9 +432,28 @@ Windows portable 包含程序、组件和许可证，需要 WebView2，数据写
 
 发布说明从 tag 源提交对应的已合入 PR 读取“变更内容”和“影响范围”，也支持显式的“变更摘要”和“升级与限制”；这些标题是工具契约。版本 PR 覆盖上一公开正式版以来的全部变化，可用 `pnpm release:notes` 预览（需完整 Git 历史及 gh 认证）。命令读取 GitHub 并写入本地 `artifacts/<version>/release-notes.md`，已有同路径文件会被覆盖。更新清单生成后再编辑 Release 正文不会自动同步其中的说明。
 
+## 收发与录制排障
+
+先用 [`virtual:echo`](../README.md#不接硬件试收发) 验证工作台。回环通过后，再换成目标设备，逐项核对串口参数和协议。
+
+| 现象                   | 先检查                                           | 下一步                                                                                                         |
+| ---------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| 找不到设备或无法打开   | 确认使用桌面或已配对的浏览器，查看连接栏的错误码 | 刷新设备。若只缺物理端口，检查系统设备列表、驱动和访问权限。                                                   |
+| 能发送，没看到回复     | 区分 TX 和 RX，检查过滤、暂停和跟随状态          | 查看发送回执。若写入完整，核对设备要求的波特率、校验位、行尾和请求格式。                                       |
+| 收到乱码或多出几个字节 | 切换 HEX，核对原始字节                           | 只改显示时调整接收编码。发送前核对发送编码、行尾、校验和字节数。                                               |
+| 发送结果未知           | 在「任务」中查询原操作和回执                     | 对照已接纳与未知范围。先确认设备实际状态，避免重复执行同一命令。                                               |
+| 看不到早先的数据       | 区分实时缓存和录制                               | 上滚只停止跟随，暂停固定显示快照。查看已保存的历史请打开录制目录。                                             |
+| 回放未显示新记录       | 检查录制是否完成、目录是否正确及是否有读取权限   | 用「单步读取」观察下一条记录。不完整录制先保留原目录，再查[恢复步骤](./acceptance/logging.md#崩溃安全log-12)。 |
+
+### 哪个操作会停止任务
+
+- **暂停显示、关闭视图**只改变查看方式。录制和独立任务可以继续运行。
+- **停止录制**后等到「录制完成」再核对文件。普通「打开回放」只读，向设备写入需另选「发送式回放」。
+- **关闭会话**用于释放本次连接。关闭整个桌面窗口后，Host 仍可能在运行。需要更换开发构建时按[桌面启动与重启](#桌面启动与重启)处理。
+
 ## 排障与清理
 
-先记录应用/源码版本、系统、稳定错误 code 和触发步骤，再检查实际进程及日志。诊断区可复制脱敏报告；文件日志由 Tauri 路径 API 定位，见 [diagnostics.rs](../src-tauri/src/diagnostics.rs)，反馈前复核私有内容。
+设备、数据和回放问题先查[收发与录制排障](#收发与录制排障)。启动或构建问题请记录应用版本或源码提交、系统、错误码和触发步骤，再检查进程及日志。诊断区可复制脱敏报告；文件日志由 Tauri 路径 API 定位，见 [diagnostics.rs](../src-tauri/src/diagnostics.rs)，反馈前复核私有内容。
 
 | 现象                                                | 检查                                                                                                                                                                                                |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -392,6 +470,8 @@ Windows portable 包含程序、组件和许可证，需要 WebView2，数据写
 | EPERM / 归档失败                                    | 确认占用来自本轮程序或扫描，停止自己的相关进程再重试；保留失败证据                                                                                                                                  |
 | 图标或安装器仍旧                                    | 核对源 SVG、生成资源、实际 exe/快捷方式和系统图标缓存，重新构建                                                                                                                                     |
 | 保存/恢复失败                                       | 区分 Host CAS 与 ClientState，重读冲突，损坏/未来格式保留原件，不编辑版本号强行覆盖                                                                                                                 |
+
+### 清理构建产物
 
 日常优先清理已确认闲置、可重建的具体目录。使用下表的清理命令前，给同一命令追加 `--dry-run` 预览实际路径。运行中的 Host、仍要复查的验收证据和正常使用的编译缓存需要保留。
 

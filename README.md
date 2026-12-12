@@ -4,13 +4,13 @@
 
 **项目已暂停开发。** [路线与进度](./docs/plan.md)记录暂停时的验收结果、恢复开发的起点和首发待决事项。
 
-在 Tauri 桌面、CLI 或 MCP 中收发文本和十六进制数据、发送文件、录制串口数据并只读回放。三个入口共用 Rust Host 和工作区。也可以[配对浏览器](./docs/development.md#浏览器访问)，或[在局域网共享串口](./docs/development.md#局域网共享)。
+Serial Workbench 是跨平台串口调试工具，支持文本与 HEX 收发、文件发送、录制和只读回放。Tauri 桌面、命令行（CLI）和 MCP 客户端共用同一个 Rust 后台服务（Host）和工作区。也可以[配对浏览器](./docs/development.md#浏览器访问)，或[在局域网共享串口](./docs/development.md#局域网共享)。
 
 Host 和随包 Node 插件提供常用功能，特定设备和专业工具可通过[独立签名插件](./docs/architecture.md#宿主随包和市场插件)扩展。公共市场和正式发行尚在[规划中](./docs/plan.md#首发范围与平台决策)。
 
 ## 从源码运行
 
-安装 rustup 和[平台依赖](./docs/development.md#环境与启动)，按 [.nvmrc](./.nvmrc) 和 [package.json](./package.json) 准备 Node 与 pnpm。在仓库根目录运行以下命令。
+先按[环境清单](./docs/development.md#环境与启动)准备 rustup、平台依赖和运行时工具。Node 版本见 [.nvmrc](./.nvmrc)，pnpm 版本见 [package.json](./package.json)。在仓库根目录运行以下命令。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -20,6 +20,16 @@ pnpm app:dev
 ```
 
 只预览界面用 `pnpm dev`，连接设备用 `pnpm app:dev`。依赖安装失败时，可直接运行 `node scripts/doctor.mjs`，参见[排障指南](./docs/development.md#排障与清理)。
+
+## 不接硬件试收发
+
+1. 在桌面工作台顶部的设备列表选择 `virtual:echo`，点「打开」。连接后会出现「关闭会话」按钮。
+2. 在接收工具栏点「录制 → 开始录制」，选择新的保存位置，等到「录制中」后关闭录制面板。
+3. 在底部选「文本」，行尾选「无」，关闭发送校验。在「发送草稿」输入 `PING`，确认显示 4 字节，点「发送」。接收区的 RX 应出现 `PING`。切到 HEX 查看，四个字节是 `50 49 4E 47`。
+4. 回到「录制」，点「停止录制」，等到「录制完成」再关闭面板。从「工作区菜单 → 打开回放」选择刚保存的录制目录，用「单步读取」查看记录。
+5. 结束后回到 `virtual:echo` 标签，点「关闭会话」。
+
+TX 表示发送，RX 表示收到的数据。虚拟设备会把数据原样送回。真实设备是否回复取决于它的协议。[常见问题](./docs/development.md#收发与录制排障) · [更多收发操作](./docs/development.md#接收与发送)
 
 ## 构建与维护
 

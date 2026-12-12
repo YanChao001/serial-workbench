@@ -2,17 +2,21 @@
 
 **开发已暂停（2026-12-12）。** 记录基于主线 [`3b90a1f6`](https://github.com/YanChao001/serial-workbench/commit/3b90a1f6de14c7e67e5fda100f34e043beb04614)。恢复时从 [macOS 工作台烧录](#当前任务顺序)接续。
 
-[验收统计](#验收统计) · [软件进展](#软件验收进展) · [首发范围](#首发范围与平台决策) · [阶段路线](#阶段路线) · [历史证据](#历史证据与阶段交付)
+[恢复开发前](#恢复开发前) · [验收统计](#验收统计) · [软件进展](#软件验收进展) · [首发范围](#首发范围与平台决策) · [阶段路线](#阶段路线) · [历史证据](#历史证据与阶段交付)
 
 ## 当前执行与下一步
+
+### 恢复开发前
+
+1. 在主工作区运行 `git status --short --branch` 和 `git log -1 --oneline`，对照上方基准确认暂停后的变化。
+2. 暂停时检出的分支为 `test/macos-esptool-desktop`，工作树中的 [macOS 测试对端](../crates/host/examples/macos_firmware_peer.rs)有未提交改动。用 `git diff HEAD -- crates/host/examples/macos_firmware_peer.rs` 查看当前差异。这部分尚未计入主线验收。
+3. 对照[烧录需求](./requirements.md#文件传输与固件烧录--9-条)、[补充需求](./requirements.md#旧项目补充需求承接--28-条)和[预检选项](./testing.md#运行时预检)，确认本轮要补的证据。沿用[单任务流程](./conventions.md#主工作区与单任务)。
 
 ### 当前任务顺序
 
 1. **AUTO-18 / XFER-07，macOS esptool。** Apple Silicon 和 Intel 已用独立签名扩展和隔离对端验证版本探测、非法输入拒绝、取消、默认 stub 写入、整片读回和串口交还。恢复后在原生工作台验证系统选文件、擦除范围确认和串口恢复后的双向收发。[扩展验收](./acceptance/firmware.md#macos-esptool-默认-stub-写入与整片读回) · [已有 AVRDUDE 和 BOSSA 工作台用例](./acceptance/firmware.md#macos-原生工作台烧录auto-18xfer-07)
 2. **首发核心流程。** 软件验收已覆盖 AUTO-19、LOG-01、LOG-08、LOG-09、LOG-14、SESS-06 和 LAN-01。按条件补测独立接线、USB 拔插、跨物理机通信和签名安装。[原始日志](./acceptance/logging.md#原始字节日志log-01) · [会话恢复](./acceptance/logging.md#会话崩溃恢复sess-06) · [配对与 LAN](./acceptance/lan.md#配对浏览器与-lan)
 3. **按需扩展与发行。** 对照[首发范围](#首发范围与平台决策)选择工具和适用平台，补齐实物板卡、最低系统和公开市场签名分发证据。[烧录配方](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07) · [市场验收](./acceptance/extensions.md#fut-07-software-acceptance)
-
-暂停时检出的分支为 `test/macos-esptool-desktop`，工作树中的 [macOS 测试对端](../crates/host/examples/macos_firmware_peer.rs)有未提交改动。恢复时先核对工作树和已有夹具。这部分尚未计入主线验收。
 
 ### 验收统计
 
@@ -23,6 +27,8 @@
 | 软件 |   84 |    124 |     36 |    0 |      0 |
 | 硬件 |    5 |     15 |    207 |    9 |      8 |
 | 发行 |    0 |      0 |    227 |   17 |      0 |
+
+账本的 `in-progress` 表示已有工作但该项验收尚未完成。项目暂停期间也保留这个状态。查证据时先定位需求 ID，再看对应阶段的 `evidence`，具体场景见[专项验收](./acceptance.md)。
 
 ### 软件验收进展
 

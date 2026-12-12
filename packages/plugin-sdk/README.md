@@ -10,7 +10,7 @@
 
 ## 本机用户脚本
 
-工作台的「运行脚本」接受一个 JS 或 TS 模块，入口是默认导出函数。TypeScript 使用固定 Node 的类型擦除。下面的类型导入在执行前擦除。
+在桌面[打开 `virtual:echo`](../../README.md#不接硬件试收发)，再用「运行脚本」试下面的 TypeScript 模块。它会向当前会话发送 `00 FF`，运行前先确认选中虚拟设备。入口为默认导出函数，也支持 JavaScript。固定 Node 会在执行前擦除类型导入。
 
 ```ts
 import type { TrustedScriptApi } from "@serial-workbench/plugin-sdk/node";
@@ -26,6 +26,8 @@ export default async function run({ serial, delay, log }: TrustedScriptApi) {
   return { operationId: receipt.operationId, nextEventSeq: page.nextEventSeq };
 }
 ```
+
+示例记录的是从序号 `1` 读到的事件数，其中可能有更早的收发。`delay(30)` 只延后读取，确认响应时还要核对 RX 方向和实际字节。
 
 `serial.read` 从显式事件序号读取已授权会话的留存页。续页使用 `nextEventSeq`，并按真实缺口处理过期或换代。每次等待当前串口请求结束后再发起下一项。写入返回真实 TX 回执，任务不会自动重试。日志用 `log` 收集纯文本，函数返回可序列化 JSON。运行前核对目标会话和脚本 SHA-256，仅从明确的本机控制确认启动。 [脚本运行架构](../../docs/architecture.md#用户脚本运行auto-01)
 
