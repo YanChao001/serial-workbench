@@ -3636,7 +3636,7 @@ impl DeviceService {
             let _pin = pin;
             let mut target = target;
             let mut schedule: Option<super::ReconnectResponsibility> = None;
-            let mut refresh_after = None;
+            let mut refresh_after: Option<(u64, bool)> = None;
             let mut attempts = 0;
             loop {
                 let Some(inner) = weak.upgrade() else {
@@ -3750,11 +3750,12 @@ impl DeviceService {
                                 .reconnect_status(&session, ReconnectState::Waiting, attempts, None)
                                 .await;
                         }
-                        // 断线前开始的扫描可能仍指向旧端口。等新扫描时继续检查停止和撤权，
-                        // 不占用重试次数，也不阻塞在设备枚举上。
-                        if refresh_after.is_none() {
+                        // 断线时先查是否需要重绑，实际打开前须等退避到期后发起的新扫描。
+                        // 每个阶段只请求一次，等候期间继续轮询停止和撤权。
+                        let due = schedule.as_ref().is_some_and(|s| s.backoff_elapsed());
+                        if refresh_after.is_none_or(|(_, at_deadline)| due && !at_deadline) {
                             match runtime.directory.request_refresh() {
-                                Ok(started) => refresh_after = Some(started),
+                                Ok(started) => refresh_after = Some((started, due)),
                                 Err(error) => {
                                     let _ = service
                                         .reconnect_status(
@@ -3769,7 +3770,7 @@ impl DeviceService {
                             }
                         }
                         let identity = refresh_after
-                            .filter(|started| runtime.directory.refreshed_since(*started))
+                            .filter(|(started, _)| runtime.directory.refreshed_since(*started))
                             .and_then(|_| runtime.directory.list_with_native_stale().ok())
                             .filter(|(_, native_stale)| !*native_stale)
                             .map(|(list, _)| {
@@ -3798,7 +3799,7 @@ impl DeviceService {
                         if let Some(schedule) = schedule.as_mut() {
                             let decision = schedule.poll(super::ReconnectGate {
                                 authorized: true,
-                                identity_exact: exact,
+                                identity_exact: due && exact,
                                 configuration_settled: true,
                                 epoch_current: true,
                                 closed: false,

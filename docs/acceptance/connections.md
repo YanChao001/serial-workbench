@@ -76,6 +76,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 2026-12-13 在 Windows 分层验证。真实 Host IPC 与受控对端跑通断线、等待、重试和换代。旧状态与 Raw 订阅分别以 `EPOCH_MISMATCH`、`BACKEND_DISCONNECTED` 结束，按新目标重新订阅后读到新数据，旧数据仍可查，对端只收到一次发送。[工作台四项无头用例](../../e2e/browser/session-reconnect.spec.ts)用同样的终态驱动浏览器夹具，检查历史只读、旧帧迟到、撤权、重绑和停止。两组测试可独立运行。
 
+断线后先扫描身份。让第一次扫描仍返回原设备，再在退避期间更换同名端口的插口。到期后阻塞新扫描，检查不会沿用旧身份打开，仍可处理停止和撤权。放行后应进入 `requires_rebind`，不消耗重试次数。 [内存目录回归](../../crates/host/tests/device_runtime.rs)
+
 **真实 Host 与浏览器联测。** 在仓库根目录构建 `pnpm build:web`，准备项目要求的 Node 和无头 Chromium。将 `SWB_TEST_RECONNECT_BROWSER_OUTPUT` 设为本次独立收据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_reconnects_to_controlled_peer -- --ignored --exact --test-threads=1`。该用例默认跳过。[Host](../../crates/host/tests/support/paired_browser_reconnect.rs) 使用临时配置和内存对端，[浏览器](../../e2e/paired-browser-reconnect.mjs) 经本机配对访问同一实例。`COM42` 是测试提供的目录项，不访问系统串口。
 
 三轮均从代次 1 切到 2。核对 `browser-receipt.json` 的订阅、旧历史只读和发送代次，以及 `host-receipt.json` 的打开次数和实际写入。断线前只写一次 `FIRST`，重试时禁止发送，重新订阅后可见新数据，显式提交才写入 `SECOND`。阻塞第二次打开期间，另一 IPC 客户端查询目标分别用时 16、17 和 22 毫秒。原生窗口、实机拔插和双机 LAN 仍待验证。

@@ -699,31 +699,61 @@ async fn reconnect_waits_for_a_scan_started_after_disconnect_before_using_the_po
     h.clock.advance_ms(500);
     old.release();
     fresh.entered().await;
-    // 等待跨过多个重连检查轮次，目录阻塞不能妨碍撤权和停止检查。
+    assert_rebind_after_scan(&h, &p, &device, &target, &fresh).await;
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn reconnect_rechecks_identity_when_backoff_expires_even_after_a_successful_scan() {
+    let h = support::Harness::new().await;
+    let (runtime, p, device, _) = attach(&h, true).await;
+    let opened = open_bound(&h, &device).await.unwrap();
+    let target = session_target(&h, &opened);
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    await_reconnect_state(&h, &device, &target, "waiting").await;
+    h.probe.read_fails.store(false, Ordering::SeqCst);
+
+    // 退避期间已成功扫描到原设备。下一次扫描尚未交付时，同名端口换了插口。
+    runtime.refresh().await.unwrap();
+    let fresh = Arc::new(Gate::default());
+    *p.gate.lock().unwrap() = Some(fresh.clone());
+    fresh.entered().await;
+    p.devices.lock().unwrap().as_mut().unwrap()[0]
+        .fingerprint
+        .topology_path = Some("different-socket".into());
+    h.clock.advance_ms(500);
+    assert_rebind_after_scan(&h, &p, &device, &target, &fresh).await;
+    h.host.shutdown().await.unwrap();
+}
+
+async fn assert_rebind_after_scan(
+    h: &support::Harness,
+    p: &Provider,
+    device: &Target,
+    target: &Target,
+    fresh: &Gate,
+) {
+    // 足够跨过一次尝试的全部绑定复核，目录阻塞不能妨碍撤权和停止检查。
     let checks = p.binding_checks.load(Ordering::SeqCst);
     support::until(|| {
         h.probe.opens.load(Ordering::SeqCst) != 1
-            || p.binding_checks.load(Ordering::SeqCst) >= checks + 3
+            || p.binding_checks.load(Ordering::SeqCst) >= checks + 8
     })
     .await;
     let opens = h.probe.opens.load(Ordering::SeqCst);
     fresh.release();
-    assert_eq!(
-        opens, 1,
-        "reopened using the scan that started before disconnect"
-    );
-    await_reconnect_state(&h, &device, &target, "requires_rebind").await;
+    assert_eq!(opens, 1, "reopened using a stale device identity");
+    await_reconnect_state(h, device, target, "requires_rebind").await;
     let status = h
         .host
         .devices()
-        .snapshot(&target)
+        .snapshot(target)
         .await
         .unwrap()
         .reconnect
         .unwrap();
     assert_eq!(status.attempts, U64::from(0));
     assert_eq!(h.probe.opens.load(Ordering::SeqCst), 1);
-    h.host.shutdown().await.unwrap();
 }
 
 #[tokio::test]

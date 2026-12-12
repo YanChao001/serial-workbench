@@ -69,6 +69,9 @@ impl ReconnectResponsibility {
             stopped,
         })
     }
+    pub(super) fn backoff_elapsed(&self) -> bool {
+        self.clock.mono_ns() >= self.deadline_ns
+    }
     pub fn poll(&mut self, gate: ReconnectGate) -> ReconnectDecision {
         if self.stopped || !gate.authorized || !gate.epoch_current || gate.closed || gate.cancelled
         {
@@ -82,10 +85,7 @@ impl ReconnectResponsibility {
             self.stopped = true;
             return ReconnectDecision::Stopped;
         }
-        if !gate.identity_exact
-            || !gate.configuration_settled
-            || self.clock.mono_ns() < self.deadline_ns
-        {
+        if !gate.identity_exact || !gate.configuration_settled || !self.backoff_elapsed() {
             return ReconnectDecision::Wait;
         }
         self.attempts += 1;
