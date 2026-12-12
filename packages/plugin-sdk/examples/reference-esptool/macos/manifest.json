@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.reference.esptool.macos",
+  "version": "0.1.0",
+  "displayName": "Espressif Firmware Flash",
+  "description": "A local acceptance package for flashing one Espressif binary firmware image on macOS.",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE", "third-party/esptool/LICENSE"],
+  "hostProtocolVersion": "0.3",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [
+    {
+      "name": "Espressif esptool",
+      "version": "5.7.0",
+      "path": "third-party/esptool/LICENSE",
+      "license": "GPL-2.0-or-later"
+    }
+  ],
+  "platformResources": [
+    {
+      "id": "esptool",
+      "target": "aarch64-apple-darwin",
+      "path": "bin/macos-arm64/esptool",
+      "kind": "tool",
+      "version": "5.7.0"
+    },
+    {
+      "id": "esptool",
+      "target": "x86_64-apple-darwin",
+      "path": "bin/macos-x64/esptool",
+      "kind": "tool",
+      "version": "5.7.0"
+    }
+  ],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [],
+    "executionPurposes": ["firmware-flash"],
+    "externalTools": ["esptool"]
+  },
+  "contributes": {
+    "actions": [],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": [],
+    "toolRecipes": [
+      {
+        "id": "swb.reference.esptool.macos.single-image",
+        "toolId": "esptool",
+        "sectorSize": 4096,
+        "addressLimit": 134217728,
+        "rejectFirmwareFirstByte": 58,
+        "probeArguments": ["version"],
+        "probeOutputLine": "5.7.0",
+        "writeArguments": [
+          {
+            "kind": "literal",
+            "value": "--chip"
+          },
+          {
+            "kind": "literal",
+            "value": "auto"
+          },
+          {
+            "kind": "literal",
+            "value": "--port"
+          },
+          {
+            "kind": "serialPort"
+          },
+          {
+            "kind": "literal",
+            "value": "write-flash"
+          },
+          {
+            "kind": "offsetHex"
+          },
+          {
+            "kind": "firmwareFile",
+            "prefix": "",
+            "suffix": ""
+          }
+        ],
+        "progress": {
+          "kind": "hexAddress",
+          "prefix": "Writing at 0x"
+        },
+        "verifiedOutputLine": "Hash of data verified."
+      }
+    ]
+  },
+  "dataSchemaVersion": "1"
+}

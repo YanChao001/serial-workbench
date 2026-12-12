@@ -1,4 +1,4 @@
-//! 用已核验的 Espressif 官方资源组装本机验收包，保留上游许可。
+//! 用已核验的 Espressif 输入组装本机验收包，保留上游许可。
 #[path = "../src/reference_esptool/image.rs"]
 mod reference_esptool;
 #[path = "support/reference_package.rs"]
@@ -8,16 +8,18 @@ use reference_esptool::{LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256, is_official_image
 use serial_workbench_core::{
     NodePackageHostProtocolVersion, NodePackageManifest, NodePackageTarget,
 };
+use serial_workbench_host::node_packages::NodePackageLimits;
 use sha2::{Digest as _, Sha256};
 use std::{
     ffi::OsStr,
     fs::File,
     io::{Cursor, Read},
+    path::Path,
 };
 
 const ZIP_SHA256: &str = "c97911246149141eab535b3a6dd5367cd3c16ba17098bce27ac6af780708c9e9";
 const ZIP_LIMIT: u64 = 70 * 1024 * 1024;
-const LINUX_LICENSE_SHA256: &str =
+const SOURCE_LICENSE_SHA256: &str =
     "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6";
 
 fn pinned(path: &OsStr, limit: u64, digest: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
@@ -50,6 +52,17 @@ fn windows(source: &OsStr) -> Result<(Vec<u8>, Vec<u8>), Box<dyn std::error::Err
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let macos = std::env::var_os("SWB_ESPTOOL_MACOS_BUILD");
+    let macos_license = std::env::var_os("SWB_ESPTOOL_MACOS_LICENSE");
+    if macos.is_some() || macos_license.is_some() {
+        let (Some(image), Some(license)) = (macos, macos_license) else {
+            return Err(
+                "Set SWB_ESPTOOL_MACOS_BUILD and SWB_ESPTOOL_MACOS_LICENSE together".into(),
+            );
+        };
+        return sign_macos_fixture(&image, &license);
+    }
+
     let mut manifest: NodePackageManifest = serde_json::from_slice(include_bytes!(
         "../../../packages/plugin-sdk/examples/reference-esptool/manifest.json"
     ))?;
@@ -63,7 +76,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ) {
         (Some(image), Some(license)) => Some((
             pinned(&image, LINUX_IMAGE_BYTES, LINUX_IMAGE_SHA256)?,
-            pinned(&license, 32 * 1024, LINUX_LICENSE_SHA256)?,
+            pinned(&license, 32 * 1024, SOURCE_LICENSE_SHA256)?,
         )),
         (None, None) => None,
         _ => return Err("Set both official Linux input paths".into()),
@@ -111,4 +124,66 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None,
         &assets,
     )
+}
+
+/// Package the native build for local acceptance. Public release needs corresponding sources
+/// and notices for all embedded components in addition to this upstream esptool license.
+fn sign_macos_fixture(image: &OsStr, license: &OsStr) -> Result<(), Box<dyn std::error::Error>> {
+    if [
+        "SWB_ESPTOOL_OFFICIAL_ZIP",
+        "SWB_ESPTOOL_OFFICIAL_LINUX_ELF",
+        "SWB_ESPTOOL_OFFICIAL_LINUX_LICENSE",
+    ]
+    .into_iter()
+    .any(|variable| std::env::var_os(variable).is_some())
+        || std::env::var_os("SWB_ESPTOOL_QEMU_ROM").as_deref() == Some(OsStr::new("1"))
+    {
+        return Err("The macOS fixture cannot be combined with Windows or Linux inputs".into());
+    }
+    let image = Path::new(image);
+    if !image.is_absolute() || !image.metadata()?.is_file() {
+        return Err("SWB_ESPTOOL_MACOS_BUILD must be an absolute path to a regular file".into());
+    }
+    let limit = NodePackageLimits::default().max_file_bytes;
+    let mut bytes = Vec::new();
+    File::open(image)?.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err("The macOS build exceeds the signed package file limit".into());
+    }
+    let target = macos_target(&bytes).ok_or("Expected a thin arm64 or x86_64 Mach-O executable")?;
+    let license = pinned(license, 32 * 1024, SOURCE_LICENSE_SHA256)?;
+    let mut manifest: NodePackageManifest = serde_json::from_slice(include_bytes!(
+        "../../../packages/plugin-sdk/examples/reference-esptool/macos/manifest.json"
+    ))?;
+    manifest
+        .platform_resources
+        .retain(|resource| resource.target == target);
+    let [resource] = manifest.platform_resources.as_slice() else {
+        return Err("The macOS fixture requires one tool for the selected target".into());
+    };
+    reference_package::sign(
+        "sign_reference_esptool",
+        &serde_json::to_vec(&manifest)?,
+        None,
+        &[
+            (resource.path.as_str(), &bytes),
+            ("third-party/esptool/LICENSE", &license),
+        ],
+    )
+}
+
+fn macos_target(image: &[u8]) -> Option<NodePackageTarget> {
+    let ([magic, cpu, subtype, file_type, _, _, _, _, ..], _) = image.as_chunks::<4>() else {
+        return None;
+    };
+    match (
+        u32::from_le_bytes(*magic),
+        u32::from_le_bytes(*cpu),
+        u32::from_le_bytes(*subtype),
+        u32::from_le_bytes(*file_type),
+    ) {
+        (0xfeed_facf, 0x0100_000c, 0, 2) => Some(NodePackageTarget::MacosArm64),
+        (0xfeed_facf, 0x0100_0007, 3, 2) => Some(NodePackageTarget::MacosX64),
+        _ => None,
+    }
 }

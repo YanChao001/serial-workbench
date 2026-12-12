@@ -248,6 +248,307 @@ async fn bind_current_recipe(
     params.expected_install_revision = recipes.install_revision;
 }
 
+#[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+const ESPTOOL_VERSION: &str = "5.7.0";
+#[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+const ESPTOOL_SECTOR: u32 = 4096;
+#[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+const ESPTOOL_OFFSET: u32 = 0x10000;
+
+#[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+struct MacosEsptoolCase {
+    host: Child,
+    control: HostClient,
+    data: HostClient,
+    session: Target,
+    tty: Terminal,
+    _unrelated: Terminal,
+    fixture: SignedHandoffFixture,
+    executable: PathBuf,
+    executable_sha256: String,
+    profile: Profile,
+}
+
+#[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+impl MacosEsptoolCase {
+    async fn start() -> Self {
+        use serial_workbench_host::node_packages::{NodePackageInstaller, NodePackageLimits};
+        use sha2::{Digest as _, Sha256};
+        use std::sync::atomic::AtomicBool;
+
+        require_isolated_runner();
+        let executable = PathBuf::from(
+            std::env::var_os("SWB_ESPTOOL_MACOS_BUILD")
+                .expect("set SWB_ESPTOOL_MACOS_BUILD to the signed native esptool executable"),
+        );
+        assert!(executable.is_absolute());
+        let executable = executable.canonicalize().unwrap();
+        let executable_sha256 = format!("{:x}", Sha256::digest(fs::read(&executable).unwrap()));
+        let profile = Profile::isolated("macos-esptool-extension-");
+        let seed = HostServer::prepare(profile.path()).await.unwrap();
+        let fixture =
+            SignedHandoffFixture::install_reference(&seed.store(), profile.path(), "ESPTOOL");
+        let selection = fixture.params(30_000, None);
+        let installer = NodePackageInstaller::new(seed.store(), profile.path()).unwrap();
+        let verified = installer
+            .verify_installed(
+                &selection.package_id,
+                selection.expected_install_revision,
+                &selection.archive_sha256,
+                &NodePackageLimits::default(),
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+        let manifest = &verified.package().manifest;
+        assert_eq!(selection.package_id.as_str(), "swb.reference.esptool.macos");
+        assert_eq!(manifest.version.as_str(), "0.1.0");
+        let target = serial_workbench_host::node_runtime::current_node_target().unwrap();
+        let [resource] = manifest.platform_resources.as_slice() else {
+            panic!("expected the signed, single-target Darwin tool");
+        };
+        assert_eq!(resource.target, target);
+        assert_eq!(resource.kind, NodePackageResourceKind::Tool);
+        assert_eq!(resource.id.as_str(), "esptool");
+        assert_eq!(resource.version, ESPTOOL_VERSION);
+        let installed = fs::read(verified.code_directory().join(resource.path.as_str())).unwrap();
+        assert_eq!(
+            format!("{:x}", Sha256::digest(installed)),
+            executable_sha256
+        );
+        let [recipe] = manifest.contributes.tool_recipes.as_slice() else {
+            panic!("expected the signed macOS esptool recipe");
+        };
+        assert_eq!(
+            recipe.id.as_str(),
+            "swb.reference.esptool.macos.single-image"
+        );
+        assert_eq!(recipe.sector_size, ESPTOOL_SECTOR);
+        assert_eq!(recipe.reject_firmware_first_byte, Some(b':'));
+        assert_eq!(recipe.probe_output_line, ESPTOOL_VERSION);
+        drop(verified);
+        drop(installer);
+        drop(seed);
+
+        let mut tty = Terminal::allocate();
+        let unrelated = Terminal::allocate();
+        let roster = format!("{},{}", tty.path, unrelated.path);
+        let (host, control) = start_native_host(
+            &profile,
+            "macos-esptool-control",
+            Some((FIXTURE_ENV, &roster)),
+        )
+        .await;
+        let host_target = host_target(&control);
+        let data = data_client(&profile).await;
+        let device = fixture_device(&control, &host_target, &tty, PRIMARY).await;
+        let session = opened_session(
+            open_device(&control, &data, &host_target, &device).await,
+            &device,
+        );
+        send_after_open(&control, &data, &host_target, &session, &mut tty).await;
+
+        Self {
+            host,
+            control,
+            data,
+            session,
+            tty,
+            _unrelated: unrelated,
+            fixture,
+            executable,
+            executable_sha256,
+            profile,
+        }
+    }
+
+    fn command(&self) -> tokio::process::Command {
+        let mut command = tokio::process::Command::new(&self.executable);
+        command
+            .env_clear()
+            .current_dir(self.profile.path())
+            .stdin(Stdio::null())
+            .kill_on_drop(true);
+        command
+    }
+
+    async fn params(&self, firmware: &Path) -> ToolHandoffParams {
+        let host = host_target(&self.control);
+        let source = register_firmware(&self.control, &host, firmware).await;
+        let mut params = self.fixture.params(30_000, Some(source));
+        let recipe = params.recipe.as_mut().unwrap();
+        recipe.offset = ESPTOOL_OFFSET;
+        recipe.confirmed_erase_start = ESPTOOL_OFFSET;
+        recipe.confirmed_erase_end = ESPTOOL_OFFSET + ESPTOOL_SECTOR;
+        bind_current_recipe(&self.control, &self.session, &mut params).await;
+        params
+    }
+}
+
+#[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+#[tokio::test]
+#[ignore = "requires the signed macOS esptool extension and an isolated native PTY"]
+async fn macos_esptool_extension_rejects_intel_hex_before_handoff() {
+    let mut case = MacosEsptoolCase::start().await;
+    let version = tokio::time::timeout(
+        Duration::from_secs(8),
+        case.command().arg("version").output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let version = require_command(version, "esptool version");
+    assert!(
+        String::from_utf8_lossy(&version.stdout)
+            .lines()
+            .any(|line| line == ESPTOOL_VERSION)
+    );
+
+    let firmware = case.profile.path().join("hex named as binary.bin");
+    // The valid Intel HEX record addresses 0x20000, outside the confirmed sector.
+    fs::write(&firmware, b":020000040002F8\n:01000000AB54\n:00000001FF\n").unwrap();
+    let direct = tokio::time::timeout(
+        Duration::from_secs(8),
+        case.command()
+            .args(["--chip", "auto", "--port", case.tty.path.as_str()])
+            .args(["write-flash", &format!("{ESPTOOL_OFFSET:#x}")])
+            .arg(&firmware)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(direct.status.code(), Some(2), "{direct:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&direct.stderr).trim_end(),
+        "esptool: Choose an original raw binary firmware image"
+    );
+
+    let params = case.params(&firmware).await;
+    let rejected = settle(
+        &case.control,
+        submit(&case.control, &case.session, &params).await,
+    )
+    .await;
+    assert_eq!(rejected.state, OperationState::Interrupted, "{rejected:?}");
+    assert_eq!(
+        rejected.error.as_ref().map(|error| error.code.as_str()),
+        Some("FIRMWARE_FORMAT_UNSUPPORTED")
+    );
+    assert!(rejected.started_at.is_none() && rejected.result.is_none());
+    let mut byte = [0];
+    assert!(
+        tokio::time::timeout(Duration::from_millis(150), case.tty.read(&mut byte))
+            .await
+            .is_err(),
+        "a rejected tool request wrote to the isolated PTY"
+    );
+    assert_tx_remains_usable(&case.data, &case.session).await;
+    case.tty.receive(&[1, 2, 3]).await;
+    eprintln!(
+        "macos_esptool_extension=reject-hex archive={} executable={} process_started=false session_unchanged=true",
+        params.archive_sha256.as_str(),
+        case.executable_sha256,
+    );
+    stop_native_host(case.host).await;
+}
+
+#[cfg(all(debug_assertions, feature = "firmware-e2e"))]
+#[tokio::test]
+#[ignore = "requires the signed macOS esptool extension and an isolated native PTY"]
+async fn macos_esptool_extension_starts_owned_write_and_returns_pty() {
+    let mut case = MacosEsptoolCase::start().await;
+    let firmware = case.profile.path().join("raw firmware.bin");
+    fs::write(&firmware, IMAGE).unwrap();
+    let params = case.params(&firmware).await;
+    let operation = submit(&case.control, &case.session, &params).await;
+
+    // Observe the actual owned write, then withhold the ROM reply so no flash is changed.
+    let mut sync = [0; 46];
+    let wire = tokio::time::timeout(Duration::from_secs(12), case.tty.read(&mut sync)).await;
+    if !matches!(wire, Ok(Ok(()))) {
+        let observed = inspect_operation(&case.control, &operation).await;
+        panic!(
+            "esptool did not send ROM sync after the owned version probe: {wire:?}; {observed:?}"
+        );
+    }
+    assert_eq!(
+        &sync[..13],
+        &[0xc0, 0, 8, 36, 0, 0, 0, 0, 0, 0x07, 0x07, 0x12, 0x20]
+    );
+    assert_eq!(&sync[13..45], &[0x55; 32]);
+    assert_eq!(sync[45], 0xc0);
+    let active = inspect_operation(&case.control, &operation).await;
+    assert_eq!(active.state, OperationState::Running, "{active:?}");
+    let cancel = accepted(
+        invoke(
+            &case.control,
+            "operation.cancel",
+            &operation_target(&active),
+            json!({"reason":"user"}),
+        )
+        .await,
+    );
+    assert_eq!(
+        settle(&case.control, cancel).await.state,
+        OperationState::Succeeded
+    );
+
+    let finished = settle(&case.control, operation).await;
+    assert_eq!(finished.state, OperationState::Cancelled, "{finished:?}");
+    assert_eq!(
+        finished.error.as_ref().map(|error| error.code.as_str()),
+        Some("CANCELLED")
+    );
+    let Some(ActionResult::ToolHandoff(receipt)) = finished.result else {
+        panic!("missing signed macOS esptool handoff receipt: {finished:?}");
+    };
+    assert!(!receipt.ownership_unconfirmed);
+    assert_eq!(receipt.exit_code, None);
+    let recipe = receipt.recipe.unwrap();
+    assert_eq!(recipe.package_id, params.package_id);
+    assert_eq!(recipe.archive_sha256, params.archive_sha256);
+    assert_eq!(recipe.tool_id, params.tool_id);
+    assert_eq!(recipe.tool_version, ESPTOOL_VERSION);
+    assert_eq!(recipe.byte_length, IMAGE.len() as u32);
+    assert_eq!(
+        (recipe.erase_start, recipe.erase_end),
+        (ESPTOOL_OFFSET, ESPTOOL_OFFSET + ESPTOOL_SECTOR)
+    );
+    assert!(recipe.process_started && !recipe.write_verified);
+    assert_eq!(recipe.reopen_error_code, None);
+
+    let reopened = receipt
+        .reopened
+        .expect("esptool did not return the native PTY");
+    assert_eq!(Some(&reopened.session_id), case.session.session_id.as_ref());
+    assert_eq!(
+        reopened.session_epoch,
+        case.session.session_epoch.unwrap().checked_next().unwrap()
+    );
+    let returned = Target {
+        session_epoch: Some(reopened.session_epoch),
+        ..case.session
+    };
+    assert_eq!(
+        unsafe { libc::tcflush(case.tty.master.as_raw_fd(), libc::TCIFLUSH) },
+        0
+    );
+    send_after_open(
+        &case.control,
+        &case.data,
+        &host_target(&case.control),
+        &returned,
+        &mut case.tty,
+    )
+    .await;
+    eprintln!(
+        "macos_esptool_extension=cancel-sync archive={} executable={} tool_version={ESPTOOL_VERSION} sync_bytes=46 write_verified=false port_returned=true",
+        params.archive_sha256.as_str(),
+        case.executable_sha256,
+    );
+    stop_native_host(case.host).await;
+}
+
 #[tokio::test]
 #[ignore = "requires the fixed signed macOS AVRDUDE archive and isolated native PTYs"]
 async fn official_macos_avrdude_writes_and_verifies_optiboot_pages() {
