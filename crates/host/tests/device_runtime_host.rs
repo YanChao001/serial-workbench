@@ -18,6 +18,8 @@ use std::{
     time::Duration,
 };
 use tokio::sync::oneshot;
+#[path = "support/paired_browser_reconnect.rs"]
+mod paired_browser_reconnect;
 mod support;
 use support::{Gate, ManualClock, Probe, id, scripted_opener};
 
@@ -751,8 +753,7 @@ fn assert_ended(message: IpcMessage, expected: &Id, code: &str) {
     assert_eq!(error.code, code);
 }
 
-#[tokio::test]
-async fn host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replaying_tx() {
+async fn reconnect_fixture() -> (Fixture, PeerInput, Arc<Probe>, Arc<Gate>) {
     let (peer, incoming) = std::sync::mpsc::sync_channel::<Option<&'static [u8]>>(1);
     let incoming = Mutex::new(incoming);
     let probe = Arc::new(Probe {
@@ -786,6 +787,12 @@ async fn host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replayi
         })),
     )
     .await;
+    (f, peer, probe, gate)
+}
+
+#[tokio::test]
+async fn host_ipc_reconnect_replaces_state_and_raw_subscriptions_without_replaying_tx() {
+    let (f, peer, probe, gate) = reconnect_fixture().await;
     f.auth
         .authorize(
             &f.operator,
