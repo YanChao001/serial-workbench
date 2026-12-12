@@ -165,6 +165,7 @@ fn copy_archive(
         )
         .into());
     }
+    manifest.validate_usb_dfu_installation()?;
     write_new(&public.join(&relative), checked.archive_bytes())?;
     Ok(ArchiveReceipt {
         package_id: package_id.clone(),

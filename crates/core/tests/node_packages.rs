@@ -1,9 +1,10 @@
 use serde_json::{Value, json};
 use serial_workbench_core::{
     ActionKind, MAX_FIRMWARE_PADDING_ALIGNMENT, NodeLinuxToolLaunch,
-    NodePackageHostProtocolVersion, NodePackageResourceKind, NodePackageTarget, NodePackageVersion,
-    OPENOCD_012_RUNTIME_PATHS, builtin_catalog, parse_node_integrity, parse_node_manifest,
-    parse_node_registration, parse_node_signature, validate_node_package_metadata,
+    NodePackageHostProtocolVersion, NodePackageManifest, NodePackageResourceKind,
+    NodePackageTarget, NodePackageVersion, OPENOCD_012_RUNTIME_PATHS, builtin_catalog,
+    parse_node_integrity, parse_node_manifest, parse_node_registration, parse_node_signature,
+    validate_node_package_metadata,
 };
 
 fn manifest() -> Value {
@@ -355,6 +356,99 @@ fn named_linux_image_cannot_be_shared_with_usb_firmware_probes() {
         manifest.contributes.tool_recipes.push(serial);
         assert!(manifest.validate().is_err());
     }
+}
+
+#[test]
+fn usb_dfu_installation_accepts_native_tools_and_ignores_unrelated_resources() {
+    let mut manifest = parse_node_manifest(include_bytes!(
+        "../../../packages/plugin-sdk/examples/reference-dfu-util/manifest.json"
+    ))
+    .unwrap();
+    let tool_id = manifest.contributes.usb_dfu_probes[0].tool_id.clone();
+    manifest.validate_usb_dfu_installation().unwrap();
+
+    for target in [NodePackageTarget::WindowsX64, NodePackageTarget::LinuxX64] {
+        let mut single_target = manifest.clone();
+        single_target
+            .platform_resources
+            .retain(|resource| resource.target == target);
+        single_target.validate().unwrap();
+        single_target.validate_usb_dfu_installation().unwrap();
+        assert!(single_target.tool_for_target(&tool_id, target).is_some());
+    }
+
+    let mut data = manifest
+        .tool_for_target(&tool_id, NodePackageTarget::LinuxX64)
+        .unwrap()
+        .clone();
+    data.target = NodePackageTarget::MacosArm64;
+    data.kind = NodePackageResourceKind::Data;
+    data.path = "tools/dfu-data".try_into().unwrap();
+    data.version = "1.0.0".into();
+    let mut unrelated = data.clone();
+    unrelated.id = "unrelated-tool".try_into().unwrap();
+    unrelated.kind = NodePackageResourceKind::Tool;
+    unrelated.path = "tools/unrelated".try_into().unwrap();
+    manifest.platform_resources.extend([data, unrelated]);
+    manifest.validate().unwrap();
+    manifest.validate_usb_dfu_installation().unwrap();
+    assert!(
+        manifest
+            .tool_for_target(&tool_id, NodePackageTarget::MacosArm64)
+            .is_none()
+    );
+}
+
+#[test]
+fn usb_dfu_installation_rejects_unsupported_tools_without_invalidating_legacy_manifests() {
+    let manifest = parse_node_manifest(include_bytes!(
+        "../../../packages/plugin-sdk/examples/reference-dfu-util/manifest.json"
+    ))
+    .unwrap();
+    let tool_id = &manifest.contributes.usb_dfu_probes[0].tool_id;
+    let reject_legacy = |legacy: &NodePackageManifest| {
+        let decoded = parse_node_manifest(&serde_json::to_vec(legacy).unwrap()).unwrap();
+        assert_eq!(&decoded, legacy);
+        assert_eq!(
+            decoded.validate_usb_dfu_installation().unwrap_err().code,
+            "INVALID_ARGUMENT"
+        );
+    };
+
+    for target in [NodePackageTarget::WindowsX64, NodePackageTarget::LinuxX64] {
+        let mut mixed = manifest.clone();
+        let wrong_version = mixed
+            .platform_resources
+            .iter_mut()
+            .find(|tool| &tool.id == tool_id && tool.target == target)
+            .unwrap();
+        wrong_version.version = "0.12".into();
+        reject_legacy(&mixed);
+    }
+
+    for target in [NodePackageTarget::MacosArm64, NodePackageTarget::MacosX64] {
+        let mut macos_tool = manifest
+            .tool_for_target(tool_id, NodePackageTarget::LinuxX64)
+            .unwrap()
+            .clone();
+        macos_tool.target = target;
+        macos_tool.path = "tools/dfu-macos".try_into().unwrap();
+        let mut mixed = manifest.clone();
+        mixed.platform_resources.push(macos_tool.clone());
+        reject_legacy(&mixed);
+
+        let mut macos_only = manifest.clone();
+        macos_only.platform_resources = vec![macos_tool];
+        macos_only.contributes.usb_dfu_probes[0].flash = None;
+        reject_legacy(&macos_only);
+    }
+
+    let mut missing = manifest;
+    missing.platform_resources.clear();
+    assert_eq!(
+        missing.validate_usb_dfu_installation().unwrap_err().code,
+        "INVALID_ARGUMENT"
+    );
 }
 
 #[test]

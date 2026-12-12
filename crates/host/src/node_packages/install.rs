@@ -457,6 +457,7 @@ impl NodePackageInstaller {
         {
             let _authority = (lifecycle.authorize)()?;
         }
+        package.manifest().validate_usb_dfu_installation()?;
         let (revision, mut document) = Self::load(&self.store)?;
         if revision != expected_revision {
             return Err(conflict());

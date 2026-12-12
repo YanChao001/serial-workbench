@@ -2812,6 +2812,24 @@ Linux x64 参考包使用 Debian `dfu-util` 0.11-1 的 ELF，运行时由系统�
 
 CLI 退出后可以继续查询。若受理回包丢失，用原上下文和 UUID 执行 `dfu status --request-id … --request-context-json …` 找回已接纳的操作。实机用独立测试板、备份数据及现有 USB 驱动，分别验证跨两种扇区大小的写入、摘要一致、缺席或换机、写入期间取消及再次枚举。保留操作终态、擦除范围、实际摘要与设备选择器。真实板卡、其他适用平台和市场发行另行登记。
 
+### USB DFU 签名工具平台准入（AUTO-18／XFER-07）
+
+用 `cargo test --locked -p serial-workbench-host --features firmware-e2e --test node_packages signed_usb_dfu_installation_` 核对已验签的 Windows、Linux 单平台和双平台包。两个错版本方向分别在首次安装和升级时拒绝，并检查安装记录修订、执行信任、原签名 ZIP 及已安装文件。用 `cargo test --locked -p serial-workbench-host --features firmware-e2e --example stage_market_release` 核对签名目录收录混合版本包时整理失败，原目录和归档可继续使用。
+
+以旧 Host 在两个隔离配置中分别安装混合包。新 Host 重启后核对旧安装仍可管理，当前平台满足版本的工具允许只读枚举，当前平台版本错误的工具不显示并拒绝直接查询。检查两种混合包在新版的新装或升级路径被拒绝，旧包可正常卸载，同一配置中的其他签名包及其文件保持一致。复验新签发的 0.3.1 双平台参考包，以及原 Windows 签名包的当前权限和缺席设备处理。 [DFU 准入契约](./contracts/node-extension-v0.md#usb-dfu-探测与烧录)
+
+候选 `f2eb4d243acc9709dd1578fd464caa3b3316e1ed` 在 Ubuntu x64 通过 USB DFU 原生预检。`swb.reference.dfu-util` 0.3.1 使用已签名的 Linux `dfu-util` 0.11，通过系统 USB 栈写入隔离设备。原始 USB 记录中，每次完整操作擦除两个 16 KiB 扇区，以各 17 帧完成 16,387 字节写入和独立读回，尾帧为 3 字节。损坏读回被检出，过期的设备选择在写入前被拒。取消时只写入首帧 1,024 字节，另一 Host 的并发请求被拒绝，随后在同一 USB 路径和序列号上成功重试。工件记录签名收据、原始 USB 请求与独立 Flash 断言。 [Linux 原生 USB 工件](https://github.com/YanChao001/serial-workbench/actions/runs/48940305090/artifacts/16602222087)
+
+同候选的 4 项无头浏览器用例通过，覆盖 USB DFU 和 OpenOCD 的非均匀擦除范围、窄窗口确认、停止等待和晚结果。 [USB DFU 用例](../e2e/browser/usb-dfu.spec.ts) · [OpenOCD 用例](../e2e/browser/openocd.spec.ts)
+
+同候选的 Ubuntu x64 原生工作台完成 GTK 归档与固件选择，两次均回焦。按 Esc 退出确认后没有派发。重新确认后，工作台通过 Linux USB 栈枚举隔离设备并完成独立 `usb.dfuFlash`。原始工件包含可独立验签的 0.3.1 Linux 参考包、17 帧写入与 17 帧读回轨迹和 1 MiB Flash 数据。复核了尾部擦除值与相邻范围原值。 [Linux 原生工作台工件](https://github.com/YanChao001/serial-workbench/actions/runs/48940304893/artifacts/16602367373)
+
+同候选的 Windows x64 原生工作台使用独立签名的 `swb.test.firmware-dfu` 0.3.1 测试夹具。归档和固件经过系统文件对话框并回焦。可写接口筛选只保留 alt 0，确认层显示 47 字节固件及 `[0x08000000, 0x08004000)` 擦除范围。进程记录包含写入和独立读回，停止路径在写入后结束且无读回，撤回执行信任后候选消失。 [Windows 工作台工件](https://github.com/YanChao001/serial-workbench/actions/runs/48940304794/artifacts/16602522010)
+
+Windows x64 本机候选 `4bf8191cb17cf4ee2b2e0ea703de5f7b611bcd5c` 通过 2 项签名安装测试、9 项市场整理测试和 7 项 DFU 检查。它和上面的原生候选仅相差测试夹具的版本输出一行。用 0.3.1 双平台归档及原 Windows 0.2.0 签名归档分别运行实际 `dfu-util`，两次均完成只读枚举，并在目标缺席时拒绝派发。双平台包独立验过 Ed25519 签名、全部成员及两份工具摘要，对应归档 `56dc91d822ba9ccd4e3178de813363bd47e68cb88dd8667145d76db39cf4646c`。实物板卡和正式分发继续验收。 [验收汇总](https://github.com/YanChao001/serial-workbench/pull/369)
+
+旧 Host `d577a23b` 在两个隔离配置中安装了版本不一致的签名包，分别将 Windows 和 Linux 的工具版本标为 `0.12`。新版重新打开后，Windows 声明为 `0.11` 的旧包仍可只读枚举，另一包仍可管理，直接查询返回 `UNSUPPORTED_CAPABILITY`。新版拒绝带错版本的新装和升级，安装文件及登记未改变。卸载两份旧包后，逐字节核对了同一配置的其他归档和文件，随后成功安装并用合规双平台包枚举。重启复验收据 SHA-256 为 `c3dda57c15341190fced35440927b81815d4eaee0a78615ed3b92e208b4fbbfe`。 [验收汇总](https://github.com/YanChao001/serial-workbench/pull/369)
+
 ### Windows 工作台 USB DFU（AUTO-18／XFER-07）
 
 从工作区菜单打开「文件传输」，切换「固件」中的 USB DFU。保持串口关闭。选择已启用的签名配方，扫描并明确选择设备，再通过系统文件选择器登记 raw BIN。确认层核对设备路径和序列号、固件字节和整扇区擦除范围。按 Esc 退回，焦点回到确认按钮。设备进度和停止在原工具中显示。读回校验通过后检查设备仍处于 DFU 模式。

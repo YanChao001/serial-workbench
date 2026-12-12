@@ -15,7 +15,7 @@ use serial_workbench_core::{NodeLinuxToolLaunch, NodePackageHostProtocolVersion}
 use serial_workbench_core::{
     NodeOpenOcdProbe, NodeOpenOcdTargetProfile, NodeUsbDfuProbe, OpenOcdAdaptersParams,
     OpenOcdProfileList, OpenOcdProfileSummary, UsbDfuProfileList, UsbDfuProfileSummary,
-    UsbDfuTargetsParams,
+    UsbDfuTargetsParams, usb_dfu_tool_supported,
 };
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use serial_workbench_core::{NodePackageResource, NodeSerialToolRecipe};
@@ -353,11 +353,7 @@ impl NodePackageInstaller {
                 {
                     continue;
                 }
-                let Some(resource) = manifest.platform_resources.iter().find(|resource| {
-                    resource.target == target
-                        && resource.kind == NodePackageResourceKind::Tool
-                        && resource.id == recipe.tool_id
-                }) else {
+                let Some(resource) = manifest.tool_for_target(&recipe.tool_id, target) else {
                     continue;
                 };
                 result.recipes.push(SerialToolRecipeSummary {
@@ -408,12 +404,10 @@ impl NodePackageInstaller {
                 else {
                     continue;
                 };
-                let Some(tool) = manifest.platform_resources.iter().find(|resource| {
-                    resource.target == platform
-                        && resource.kind == NodePackageResourceKind::Tool
-                        && resource.id == probe.tool_id
-                        && resource.version == "0.12.0"
-                }) else {
+                let Some(tool) = manifest
+                    .tool_for_target(&probe.tool_id, platform)
+                    .filter(|resource| resource.version == "0.12.0")
+                else {
                     continue;
                 };
                 profiles.push(OpenOcdProfileSummary {
@@ -457,12 +451,10 @@ impl NodePackageInstaller {
                 let Some(profile) = &probe.flash else {
                     continue;
                 };
-                let Some(tool) = manifest.platform_resources.iter().find(|resource| {
-                    resource.target == platform
-                        && resource.kind == NodePackageResourceKind::Tool
-                        && resource.id == probe.tool_id
-                        && resource.version == "0.11"
-                }) else {
+                let Some(tool) = manifest
+                    .tool_for_target(&probe.tool_id, platform)
+                    .filter(|resource| usb_dfu_tool_supported(resource.target, &resource.version))
+                else {
                     continue;
                 };
                 profiles.push(UsbDfuProfileSummary {
@@ -515,13 +507,7 @@ impl NodePackageInstaller {
         let target = crate::node_runtime::current_node_target()?;
         let resource = package
             .manifest
-            .platform_resources
-            .iter()
-            .find(|resource| {
-                &resource.id == tool_id
-                    && resource.target == target
-                    && resource.kind == NodePackageResourceKind::Tool
-            })
+            .tool_for_target(tool_id, target)
             .ok_or_else(|| failure("UNSUPPORTED_CAPABILITY", "externalToolTarget"))?;
         let file = installation
             .tool_input(&resource.path)
