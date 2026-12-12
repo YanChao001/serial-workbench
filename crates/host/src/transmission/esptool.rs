@@ -27,6 +27,7 @@ pub(super) fn fixed_recipe() -> NodeSerialToolRecipe {
         tool_id: Id::try_from(TOOL_ID).expect("static esptool id"),
         sector_size: SECTOR,
         address_limit: FLASH_LIMIT,
+        firmware_padding_alignment: None,
         reject_firmware_first_byte: None,
         usb_ids: None,
         probe_arguments: vec!["version".into()],

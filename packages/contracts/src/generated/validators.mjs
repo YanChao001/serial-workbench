@@ -14718,7 +14718,7 @@ function validate569(
   validate569.errors = vErrors;
   return errors === 0;
 }
-var func402 = require_ucs2length().default;
+var func403 = require_ucs2length().default;
 var pattern6 = new RegExp("^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$", "u");
 function validate183(
   data,
@@ -14727,7 +14727,7 @@ function validate183(
   let vErrors = null;
   let errors = 0;
   if (typeof data === "string") {
-    if (func402(data) > 128) {
+    if (func403(data) > 128) {
       const err0 = {
         instancePath,
         schemaPath: "#/maxLength",
@@ -17753,7 +17753,7 @@ function validate645(
     if (data.fontFamily !== void 0 && func0.call(data, "fontFamily")) {
       let data0 = data.fontFamily;
       if (typeof data0 === "string") {
-        if (func402(data0) > 128) {
+        if (func403(data0) > 128) {
           const err5 = {
             instancePath: instancePath + "/fontFamily",
             schemaPath: "#/properties/fontFamily/maxLength",
@@ -17768,7 +17768,7 @@ function validate645(
           }
           errors++;
         }
-        if (func402(data0) < 1) {
+        if (func403(data0) < 1) {
           const err6 = {
             instancePath: instancePath + "/fontFamily",
             schemaPath: "#/properties/fontFamily/minLength",
@@ -46949,7 +46949,7 @@ function validate1454(
     if (data.replacement !== void 0 && func0.call(data, "replacement")) {
       let data0 = data.replacement;
       if (typeof data0 === "string") {
-        if (func402(data0) > 32) {
+        if (func403(data0) > 32) {
           const err3 = {
             instancePath: instancePath + "/replacement",
             schemaPath: "#/properties/replacement/maxLength",
@@ -46983,7 +46983,7 @@ function validate1454(
     if (data.source !== void 0 && func0.call(data, "source")) {
       let data1 = data.source;
       if (typeof data1 === "string") {
-        if (func402(data1) > 1) {
+        if (func403(data1) > 1) {
           const err5 = {
             instancePath: instancePath + "/source",
             schemaPath: "#/properties/source/maxLength",
@@ -46998,7 +46998,7 @@ function validate1454(
           }
           errors++;
         }
-        if (func402(data1) < 1) {
+        if (func403(data1) < 1) {
           const err6 = {
             instancePath: instancePath + "/source",
             schemaPath: "#/properties/source/minLength",
@@ -68808,7 +68808,7 @@ function validate2490(
     if (data.unit !== void 0 && func0.call(data, "unit")) {
       let data4 = data.unit;
       if (typeof data4 === "string") {
-        if (func402(data4) > 64) {
+        if (func403(data4) > 64) {
           const err10 = {
             instancePath: instancePath + "/unit",
             schemaPath: "#/properties/unit/maxLength",
@@ -68823,7 +68823,7 @@ function validate2490(
           }
           errors++;
         }
-        if (func402(data4) < 1) {
+        if (func403(data4) < 1) {
           const err11 = {
             instancePath: instancePath + "/unit",
             schemaPath: "#/properties/unit/minLength",
@@ -116654,7 +116654,7 @@ function validate1445(
         let valid3 = false;
         const _errs12 = errors;
         if (typeof data2 === "string") {
-          if (func402(data2) > 174760) {
+          if (func403(data2) > 174760) {
             const err5 = {
               instancePath: instancePath + "/utf8Base64",
               schemaPath:
@@ -116690,7 +116690,7 @@ function validate1445(
         if (!valid3) {
           const _errs14 = errors;
           if (typeof data2 === "string") {
-            if (func402(data2) > 174764) {
+            if (func403(data2) > 174764) {
               const err7 = {
                 instancePath: instancePath + "/utf8Base64",
                 schemaPath:
@@ -116766,7 +116766,7 @@ function validate1445(
           }
         }
         if (typeof data2 === "string") {
-          if (func402(data2) < 4) {
+          if (func403(data2) < 4) {
             const err11 = {
               instancePath: instancePath + "/utf8Base64",
               schemaPath: "#/properties/utf8Base64/anyOf/1/allOf/1/minLength",
@@ -117070,7 +117070,7 @@ function validate1437(
       let valid2 = false;
       const _errs7 = errors;
       if (typeof data0 === "string") {
-        if (func402(data0) > 174760) {
+        if (func403(data0) > 174760) {
           const err3 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
@@ -117105,7 +117105,7 @@ function validate1437(
       if (!valid2) {
         const _errs9 = errors;
         if (typeof data0 === "string") {
-          if (func402(data0) > 174764) {
+          if (func403(data0) > 174764) {
             const err5 = {
               instancePath: instancePath + "/bytesBase64",
               schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/maxLength",
@@ -117178,7 +117178,7 @@ function validate1437(
         }
       }
       if (typeof data0 === "string") {
-        if (func402(data0) < 4) {
+        if (func403(data0) < 4) {
           const err9 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/properties/bytesBase64/allOf/1/minLength",
@@ -117850,7 +117850,7 @@ function validate1479(
       let valid2 = false;
       const _errs7 = errors;
       if (typeof data0 === "string") {
-        if (func402(data0) > 174760) {
+        if (func403(data0) > 174760) {
           const err5 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
@@ -117885,7 +117885,7 @@ function validate1479(
       if (!valid2) {
         const _errs9 = errors;
         if (typeof data0 === "string") {
-          if (func402(data0) > 174764) {
+          if (func403(data0) > 174764) {
             const err7 = {
               instancePath: instancePath + "/bytesBase64",
               schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/maxLength",
@@ -117958,7 +117958,7 @@ function validate1479(
         }
       }
       if (typeof data0 === "string") {
-        if (func402(data0) < 4) {
+        if (func403(data0) < 4) {
           const err11 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/properties/bytesBase64/allOf/1/minLength",
@@ -145990,7 +145990,7 @@ function validate279(
     if (data.text !== void 0 && func0.call(data, "text")) {
       let data2 = data.text;
       if (typeof data2 === "string") {
-        if (func402(data2) > 256) {
+        if (func403(data2) > 256) {
           const err2 = {
             instancePath: instancePath + "/text",
             schemaPath: "#/properties/text/maxLength",
@@ -146961,7 +146961,7 @@ var schema716 = {
   $schema: "http://json-schema.org/draft-07/schema#",
   description:
     "\u6E05\u5355\u4FDD\u7559\u65E2\u6709 SDK \u517C\u5BB9\u6807\u8BB0\uFF0C\u7B7E\u540D\u5305\u7684\u683C\u5F0F\u4E0E\u5916\u90E8 IPC \u63E1\u624B\u5206\u522B\u6F14\u8FDB\u3002",
-  enum: ["0.1", "0.2", "0.3"],
+  enum: ["0.1", "0.2", "0.3", "0.4"],
   title: "NodePackageHostProtocolVersion",
   type: "string",
 };
@@ -146986,7 +146986,7 @@ function validate2956(
     }
     errors++;
   }
-  if (!(data === "0.1" || data === "0.2" || data === "0.3")) {
+  if (!(data === "0.1" || data === "0.2" || data === "0.3" || data === "0.4")) {
     const err1 = {
       instancePath,
       schemaPath: "#/enum",
@@ -147012,7 +147012,7 @@ function validate210(
   let vErrors = null;
   let errors = 0;
   if (typeof data === "string") {
-    if (func402(data) > 128) {
+    if (func403(data) > 128) {
       const err0 = {
         instancePath,
         schemaPath: "#/maxLength",
@@ -148589,6 +148589,7 @@ var schema42 = {
       $ref: "#/definitions/shared/definitions/NodeSerialToolConfiguration",
     },
     configurationResource: { $ref: "#/definitions/shared/definitions/Id" },
+    firmwarePaddingAlignment: { maximum: 4096, minimum: 2, type: "integer" },
     id: { $ref: "#/definitions/shared/definitions/Id" },
     probeArguments: { items: { type: "string" }, type: "array" },
     probeOutputLine: { type: "string" },
@@ -150606,6 +150607,64 @@ function validate146(
         errors = vErrors.length;
       }
     }
+    if (
+      data.firmwarePaddingAlignment !== void 0 &&
+      func0.call(data, "firmwarePaddingAlignment")
+    ) {
+      let data3 = data.firmwarePaddingAlignment;
+      if (!(
+        typeof data3 == "number" &&
+        !(data3 % 1) &&
+        !isNaN(data3) &&
+        isFinite(data3)
+      )) {
+        const err12 = {
+          instancePath: instancePath + "/firmwarePaddingAlignment",
+          schemaPath: "#/properties/firmwarePaddingAlignment/type",
+          keyword: "type",
+          params: { type: "integer" },
+          message: "must be integer",
+        };
+        if (vErrors === null) {
+          vErrors = [err12];
+        } else {
+          vErrors.push(err12);
+        }
+        errors++;
+      }
+      if (typeof data3 == "number" && isFinite(data3)) {
+        if (data3 > 4096 || isNaN(data3)) {
+          const err13 = {
+            instancePath: instancePath + "/firmwarePaddingAlignment",
+            schemaPath: "#/properties/firmwarePaddingAlignment/maximum",
+            keyword: "maximum",
+            params: { comparison: "<=", limit: 4096 },
+            message: "must be <= 4096",
+          };
+          if (vErrors === null) {
+            vErrors = [err13];
+          } else {
+            vErrors.push(err13);
+          }
+          errors++;
+        }
+        if (data3 < 2 || isNaN(data3)) {
+          const err14 = {
+            instancePath: instancePath + "/firmwarePaddingAlignment",
+            schemaPath: "#/properties/firmwarePaddingAlignment/minimum",
+            keyword: "minimum",
+            params: { comparison: ">=", limit: 2 },
+            message: "must be >= 2",
+          };
+          if (vErrors === null) {
+            vErrors = [err14];
+          } else {
+            vErrors.push(err14);
+          }
+          errors++;
+        }
+      }
+    }
     if (data.id !== void 0 && func0.call(data, "id")) {
       if (
         !validate28(data.id, {
@@ -150623,12 +150682,12 @@ function validate146(
       }
     }
     if (data.probeArguments !== void 0 && func0.call(data, "probeArguments")) {
-      let data4 = data.probeArguments;
-      if (Array.isArray(data4)) {
-        const len0 = data4.length;
+      let data5 = data.probeArguments;
+      if (Array.isArray(data5)) {
+        const len0 = data5.length;
         for (let i0 = 0; i0 < len0; i0++) {
-          if (typeof data4[i0] !== "string") {
-            const err12 = {
+          if (typeof data5[i0] !== "string") {
+            const err15 = {
               instancePath: instancePath + "/probeArguments/" + i0,
               schemaPath: "#/properties/probeArguments/items/type",
               keyword: "type",
@@ -150636,15 +150695,15 @@ function validate146(
               message: "must be string",
             };
             if (vErrors === null) {
-              vErrors = [err12];
+              vErrors = [err15];
             } else {
-              vErrors.push(err12);
+              vErrors.push(err15);
             }
             errors++;
           }
         }
       } else {
-        const err13 = {
+        const err16 = {
           instancePath: instancePath + "/probeArguments",
           schemaPath: "#/properties/probeArguments/type",
           keyword: "type",
@@ -150652,9 +150711,9 @@ function validate146(
           message: "must be array",
         };
         if (vErrors === null) {
-          vErrors = [err13];
+          vErrors = [err16];
         } else {
-          vErrors.push(err13);
+          vErrors.push(err16);
         }
         errors++;
       }
@@ -150664,7 +150723,7 @@ function validate146(
       func0.call(data, "probeOutputLine")
     ) {
       if (typeof data.probeOutputLine !== "string") {
-        const err14 = {
+        const err17 = {
           instancePath: instancePath + "/probeOutputLine",
           schemaPath: "#/properties/probeOutputLine/type",
           keyword: "type",
@@ -150672,9 +150731,9 @@ function validate146(
           message: "must be string",
         };
         if (vErrors === null) {
-          vErrors = [err14];
+          vErrors = [err17];
         } else {
-          vErrors.push(err14);
+          vErrors.push(err17);
         }
         errors++;
       }
@@ -150699,62 +150758,7 @@ function validate146(
       data.rejectFirmwareFirstByte !== void 0 &&
       func0.call(data, "rejectFirmwareFirstByte")
     ) {
-      let data8 = data.rejectFirmwareFirstByte;
-      if (!(
-        typeof data8 == "number" &&
-        !(data8 % 1) &&
-        !isNaN(data8) &&
-        isFinite(data8)
-      )) {
-        const err15 = {
-          instancePath: instancePath + "/rejectFirmwareFirstByte",
-          schemaPath: "#/properties/rejectFirmwareFirstByte/type",
-          keyword: "type",
-          params: { type: "integer" },
-          message: "must be integer",
-        };
-        if (vErrors === null) {
-          vErrors = [err15];
-        } else {
-          vErrors.push(err15);
-        }
-        errors++;
-      }
-      if (typeof data8 == "number" && isFinite(data8)) {
-        if (data8 > 255 || isNaN(data8)) {
-          const err16 = {
-            instancePath: instancePath + "/rejectFirmwareFirstByte",
-            schemaPath: "#/properties/rejectFirmwareFirstByte/maximum",
-            keyword: "maximum",
-            params: { comparison: "<=", limit: 255 },
-            message: "must be <= 255",
-          };
-          if (vErrors === null) {
-            vErrors = [err16];
-          } else {
-            vErrors.push(err16);
-          }
-          errors++;
-        }
-        if (data8 < 0 || isNaN(data8)) {
-          const err17 = {
-            instancePath: instancePath + "/rejectFirmwareFirstByte",
-            schemaPath: "#/properties/rejectFirmwareFirstByte/minimum",
-            keyword: "minimum",
-            params: { comparison: ">=", limit: 0 },
-            message: "must be >= 0",
-          };
-          if (vErrors === null) {
-            vErrors = [err17];
-          } else {
-            vErrors.push(err17);
-          }
-          errors++;
-        }
-      }
-    }
-    if (data.sectorSize !== void 0 && func0.call(data, "sectorSize")) {
-      let data9 = data.sectorSize;
+      let data9 = data.rejectFirmwareFirstByte;
       if (!(
         typeof data9 == "number" &&
         !(data9 % 1) &&
@@ -150762,8 +150766,8 @@ function validate146(
         isFinite(data9)
       )) {
         const err18 = {
-          instancePath: instancePath + "/sectorSize",
-          schemaPath: "#/properties/sectorSize/type",
+          instancePath: instancePath + "/rejectFirmwareFirstByte",
+          schemaPath: "#/properties/rejectFirmwareFirstByte/type",
           keyword: "type",
           params: { type: "integer" },
           message: "must be integer",
@@ -150776,13 +150780,13 @@ function validate146(
         errors++;
       }
       if (typeof data9 == "number" && isFinite(data9)) {
-        if (data9 > 4294967295 || isNaN(data9)) {
+        if (data9 > 255 || isNaN(data9)) {
           const err19 = {
-            instancePath: instancePath + "/sectorSize",
-            schemaPath: "#/properties/sectorSize/maximum",
+            instancePath: instancePath + "/rejectFirmwareFirstByte",
+            schemaPath: "#/properties/rejectFirmwareFirstByte/maximum",
             keyword: "maximum",
-            params: { comparison: "<=", limit: 4294967295 },
-            message: "must be <= 4294967295",
+            params: { comparison: "<=", limit: 255 },
+            message: "must be <= 255",
           };
           if (vErrors === null) {
             vErrors = [err19];
@@ -150793,8 +150797,8 @@ function validate146(
         }
         if (data9 < 0 || isNaN(data9)) {
           const err20 = {
-            instancePath: instancePath + "/sectorSize",
-            schemaPath: "#/properties/sectorSize/minimum",
+            instancePath: instancePath + "/rejectFirmwareFirstByte",
+            schemaPath: "#/properties/rejectFirmwareFirstByte/minimum",
             keyword: "minimum",
             params: { comparison: ">=", limit: 0 },
             message: "must be >= 0",
@@ -150803,6 +150807,61 @@ function validate146(
             vErrors = [err20];
           } else {
             vErrors.push(err20);
+          }
+          errors++;
+        }
+      }
+    }
+    if (data.sectorSize !== void 0 && func0.call(data, "sectorSize")) {
+      let data10 = data.sectorSize;
+      if (!(
+        typeof data10 == "number" &&
+        !(data10 % 1) &&
+        !isNaN(data10) &&
+        isFinite(data10)
+      )) {
+        const err21 = {
+          instancePath: instancePath + "/sectorSize",
+          schemaPath: "#/properties/sectorSize/type",
+          keyword: "type",
+          params: { type: "integer" },
+          message: "must be integer",
+        };
+        if (vErrors === null) {
+          vErrors = [err21];
+        } else {
+          vErrors.push(err21);
+        }
+        errors++;
+      }
+      if (typeof data10 == "number" && isFinite(data10)) {
+        if (data10 > 4294967295 || isNaN(data10)) {
+          const err22 = {
+            instancePath: instancePath + "/sectorSize",
+            schemaPath: "#/properties/sectorSize/maximum",
+            keyword: "maximum",
+            params: { comparison: "<=", limit: 4294967295 },
+            message: "must be <= 4294967295",
+          };
+          if (vErrors === null) {
+            vErrors = [err22];
+          } else {
+            vErrors.push(err22);
+          }
+          errors++;
+        }
+        if (data10 < 0 || isNaN(data10)) {
+          const err23 = {
+            instancePath: instancePath + "/sectorSize",
+            schemaPath: "#/properties/sectorSize/minimum",
+            keyword: "minimum",
+            params: { comparison: ">=", limit: 0 },
+            message: "must be >= 0",
+          };
+          if (vErrors === null) {
+            vErrors = [err23];
+          } else {
+            vErrors.push(err23);
           }
           errors++;
         }
@@ -150825,14 +150884,14 @@ function validate146(
       }
     }
     if (data.usbIds !== void 0 && func0.call(data, "usbIds")) {
-      let data11 = data.usbIds;
-      if (Array.isArray(data11)) {
-        const len1 = data11.length;
+      let data12 = data.usbIds;
+      if (Array.isArray(data12)) {
+        const len1 = data12.length;
         for (let i1 = 0; i1 < len1; i1++) {
           if (
-            !validate154(data11[i1], {
+            !validate154(data12[i1], {
               instancePath: instancePath + "/usbIds/" + i1,
-              parentData: data11,
+              parentData: data12,
               parentDataProperty: i1,
               rootData,
             })
@@ -150845,7 +150904,7 @@ function validate146(
           }
         }
       } else {
-        const err21 = {
+        const err24 = {
           instancePath: instancePath + "/usbIds",
           schemaPath: "#/properties/usbIds/type",
           keyword: "type",
@@ -150853,9 +150912,9 @@ function validate146(
           message: "must be array",
         };
         if (vErrors === null) {
-          vErrors = [err21];
+          vErrors = [err24];
         } else {
-          vErrors.push(err21);
+          vErrors.push(err24);
         }
         errors++;
       }
@@ -150884,7 +150943,7 @@ function validate146(
       func0.call(data, "verifiedOutputLine")
     ) {
       if (typeof data.verifiedOutputLine !== "string") {
-        const err22 = {
+        const err25 = {
           instancePath: instancePath + "/verifiedOutputLine",
           schemaPath: "#/properties/verifiedOutputLine/type",
           keyword: "type",
@@ -150892,22 +150951,22 @@ function validate146(
           message: "must be string",
         };
         if (vErrors === null) {
-          vErrors = [err22];
+          vErrors = [err25];
         } else {
-          vErrors.push(err22);
+          vErrors.push(err25);
         }
         errors++;
       }
     }
     if (data.writeArguments !== void 0 && func0.call(data, "writeArguments")) {
-      let data15 = data.writeArguments;
-      if (Array.isArray(data15)) {
-        const len2 = data15.length;
+      let data16 = data.writeArguments;
+      if (Array.isArray(data16)) {
+        const len2 = data16.length;
         for (let i2 = 0; i2 < len2; i2++) {
           if (
-            !validate158(data15[i2], {
+            !validate158(data16[i2], {
               instancePath: instancePath + "/writeArguments/" + i2,
-              parentData: data15,
+              parentData: data16,
               parentDataProperty: i2,
               rootData,
             })
@@ -150920,7 +150979,7 @@ function validate146(
           }
         }
       } else {
-        const err23 = {
+        const err26 = {
           instancePath: instancePath + "/writeArguments",
           schemaPath: "#/properties/writeArguments/type",
           keyword: "type",
@@ -150928,15 +150987,15 @@ function validate146(
           message: "must be array",
         };
         if (vErrors === null) {
-          vErrors = [err23];
+          vErrors = [err26];
         } else {
-          vErrors.push(err23);
+          vErrors.push(err26);
         }
         errors++;
       }
     }
   } else {
-    const err24 = {
+    const err27 = {
       instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -150944,9 +151003,9 @@ function validate146(
       message: "must be object",
     };
     if (vErrors === null) {
-      vErrors = [err24];
+      vErrors = [err27];
     } else {
-      vErrors.push(err24);
+      vErrors.push(err27);
     }
     errors++;
   }
@@ -151902,7 +151961,7 @@ function validate177(
 var schema54 = {
   description:
     "\u6E05\u5355\u4FDD\u7559\u65E2\u6709 SDK \u517C\u5BB9\u6807\u8BB0\uFF0C\u7B7E\u540D\u5305\u7684\u683C\u5F0F\u4E0E\u5916\u90E8 IPC \u63E1\u624B\u5206\u522B\u6F14\u8FDB\u3002",
-  enum: ["0.1", "0.2", "0.3"],
+  enum: ["0.1", "0.2", "0.3", "0.4"],
   type: "string",
 };
 function validate181(
@@ -151926,7 +151985,7 @@ function validate181(
     }
     errors++;
   }
-  if (!(data === "0.1" || data === "0.2" || data === "0.3")) {
+  if (!(data === "0.1" || data === "0.2" || data === "0.3" || data === "0.4")) {
     const err1 = {
       instancePath,
       schemaPath: "#/enum",
@@ -171841,7 +171900,7 @@ function validate3117(
       let valid2 = false;
       const _errs7 = errors;
       if (typeof data0 === "string") {
-        if (func402(data0) > 174760) {
+        if (func403(data0) > 174760) {
           const err5 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
@@ -171876,7 +171935,7 @@ function validate3117(
       if (!valid2) {
         const _errs9 = errors;
         if (typeof data0 === "string") {
-          if (func402(data0) > 174764) {
+          if (func403(data0) > 174764) {
             const err7 = {
               instancePath: instancePath + "/bytesBase64",
               schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/maxLength",
@@ -171949,7 +172008,7 @@ function validate3117(
         }
       }
       if (typeof data0 === "string") {
-        if (func402(data0) < 4) {
+        if (func403(data0) < 4) {
           const err11 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/properties/bytesBase64/allOf/1/minLength",
@@ -194003,7 +194062,7 @@ function validate3204(
       let valid3 = false;
       const _errs9 = errors;
       if (typeof data0 === "string") {
-        if (func402(data0) > 340) {
+        if (func403(data0) > 340) {
           const err4 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath:
@@ -194070,7 +194129,7 @@ function validate3204(
         }
       }
       if (typeof data0 === "string") {
-        if (func402(data0) > 344) {
+        if (func403(data0) > 344) {
           const err7 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/oneOf/0/properties/bytesBase64/allOf/1/maxLength",
@@ -194085,7 +194144,7 @@ function validate3204(
           }
           errors++;
         }
-        if (func402(data0) < 4) {
+        if (func403(data0) < 4) {
           const err8 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/oneOf/0/properties/bytesBase64/allOf/1/minLength",
@@ -195001,7 +195060,7 @@ function validate1595(
       let valid3 = false;
       const _errs9 = errors;
       if (typeof data0 === "string") {
-        if (func402(data0) > 340) {
+        if (func403(data0) > 340) {
           const err4 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath:
@@ -195068,7 +195127,7 @@ function validate1595(
         }
       }
       if (typeof data0 === "string") {
-        if (func402(data0) > 344) {
+        if (func403(data0) > 344) {
           const err7 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/oneOf/0/properties/bytesBase64/allOf/1/maxLength",
@@ -195083,7 +195142,7 @@ function validate1595(
           }
           errors++;
         }
-        if (func402(data0) < 4) {
+        if (func403(data0) < 4) {
           const err8 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/oneOf/0/properties/bytesBase64/allOf/1/minLength",
@@ -210400,7 +210459,7 @@ function validate3370(
     if (data.fontFamily !== void 0 && func0.call(data, "fontFamily")) {
       let data0 = data.fontFamily;
       if (typeof data0 === "string") {
-        if (func402(data0) > 128) {
+        if (func403(data0) > 128) {
           const err5 = {
             instancePath: instancePath + "/fontFamily",
             schemaPath: "#/properties/fontFamily/maxLength",
@@ -210415,7 +210474,7 @@ function validate3370(
           }
           errors++;
         }
-        if (func402(data0) < 1) {
+        if (func403(data0) < 1) {
           const err6 = {
             instancePath: instancePath + "/fontFamily",
             schemaPath: "#/properties/fontFamily/minLength",
@@ -215803,7 +215862,7 @@ function validate2381(
       let valid2 = false;
       const _errs7 = errors;
       if (typeof data0 === "string") {
-        if (func402(data0) > 174760) {
+        if (func403(data0) > 174760) {
           const err3 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/0/maxLength",
@@ -215838,7 +215897,7 @@ function validate2381(
       if (!valid2) {
         const _errs9 = errors;
         if (typeof data0 === "string") {
-          if (func402(data0) > 174764) {
+          if (func403(data0) > 174764) {
             const err5 = {
               instancePath: instancePath + "/bytesBase64",
               schemaPath: "#/properties/bytesBase64/allOf/1/anyOf/1/maxLength",
@@ -215911,7 +215970,7 @@ function validate2381(
         }
       }
       if (typeof data0 === "string") {
-        if (func402(data0) < 4) {
+        if (func403(data0) < 4) {
           const err9 = {
             instancePath: instancePath + "/bytesBase64",
             schemaPath: "#/properties/bytesBase64/allOf/1/minLength",
@@ -216676,7 +216735,7 @@ function validate2398(
         let valid3 = false;
         const _errs12 = errors;
         if (typeof data2 === "string") {
-          if (func402(data2) > 174760) {
+          if (func403(data2) > 174760) {
             const err5 = {
               instancePath: instancePath + "/utf8Base64",
               schemaPath:
@@ -216712,7 +216771,7 @@ function validate2398(
         if (!valid3) {
           const _errs14 = errors;
           if (typeof data2 === "string") {
-            if (func402(data2) > 174764) {
+            if (func403(data2) > 174764) {
               const err7 = {
                 instancePath: instancePath + "/utf8Base64",
                 schemaPath:
@@ -216788,7 +216847,7 @@ function validate2398(
           }
         }
         if (typeof data2 === "string") {
-          if (func402(data2) < 4) {
+          if (func403(data2) < 4) {
             const err11 = {
               instancePath: instancePath + "/utf8Base64",
               schemaPath: "#/properties/utf8Base64/anyOf/1/allOf/1/minLength",

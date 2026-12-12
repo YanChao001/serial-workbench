@@ -1,12 +1,12 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.bossac",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "BOSSA · Arduino Due (Programming Port)",
   "description": "Erase the entire 512 KiB flash, then program a raw binary on the Arduino Due Programming Port.",
   "license": "Apache-2.0",
   "notices": ["LICENSE", "NOTICE", "third-party/bossa/LICENSE"],
-  "hostProtocolVersion": "0.1",
+  "hostProtocolVersion": "0.4",
   "runtimeRef": "node-26.13.0",
   "main": "dist/main.mjs",
   "dependencies": [
@@ -67,6 +67,7 @@
         "toolId": "bossac",
         "sectorSize": 524288,
         "addressLimit": 524288,
+        "firmwarePaddingAlignment": 256,
         "usbIds": [
           {
             "vid": 9025,

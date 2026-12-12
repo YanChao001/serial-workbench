@@ -53,14 +53,14 @@ impl Fixture {
         .unwrap();
 
         let plugin_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
-        let releases = [("1.1.0", "0.3", "node-26.13.0"), ("1.0.0", "0.1", "node-24.0.0")]
+        let releases = [("1.1.0", "0.4", "node-26.13.0"), ("1.0.0", "0.1", "node-24.0.0")]
             .into_iter().map(|(version, protocol, runtime)| {
                 let mut manifest = node_package::manifest();
                 manifest["version"] = json!(version);
                 manifest["hostProtocolVersion"] = json!(protocol);
                 manifest["runtimeRef"] = json!(runtime);
                 let mut files = node_package::payloads();
-                if protocol == "0.3" {
+                if protocol == "0.4" {
                     let tool = "bin/fixture-tool";
                     manifest["platformResources"] = json!([{
                         "id": "fixture-tool",
@@ -77,6 +77,7 @@ impl Fixture {
                         "toolId": "fixture-tool",
                         "sectorSize": 256,
                         "addressLimit": 65536,
+                        "firmwarePaddingAlignment": 128,
                         "probeArguments": ["version"],
                         "probeOutputLine": "Fixture tool 1.0.0",
                         "writeArguments": [{"kind": "serialPort"}, {"kind": "firmwareFileName"}],

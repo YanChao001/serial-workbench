@@ -80,7 +80,17 @@ fn exports_self_contained_schemas_and_rust_owned_types_only_to_requested_directo
     );
     assert_eq!(
         schemas["schemas"]["NodePackageHostProtocolVersion"]["enum"],
-        serde_json::json!(["0.1", "0.2", "0.3"])
+        serde_json::json!(["0.1", "0.2", "0.3", "0.4"])
+    );
+    let serial_recipe =
+        &schemas["schemas"]["NodePackageManifest"]["definitions"]["NodeSerialToolRecipe"];
+    assert_eq!(
+        serial_recipe["properties"]["firmwarePaddingAlignment"],
+        serde_json::json!({
+            "type": "integer",
+            "minimum": 2,
+            "maximum": serial_workbench_core::MAX_FIRMWARE_PADDING_ALIGNMENT
+        })
     );
     assert_eq!(
         schemas["schemas"]["RpcReply"]["$schema"],
@@ -91,6 +101,7 @@ fn exports_self_contained_schemas_and_rust_owned_types_only_to_requested_directo
     assert!(types.contains("ok: false"));
     assert!(types.contains("export type U64 = string"));
     assert!(types.contains("export type NodeLinuxToolLaunch ="));
+    assert!(types.contains("firmwarePaddingAlignment?: number"));
     for name in [
         "IpcChannel",
         "IpcMessage",
@@ -117,6 +128,7 @@ fn exports_self_contained_schemas_and_rust_owned_types_only_to_requested_directo
         "revoke",
         "node-package-manifest",
         "node-package-manifest-linux-named-image",
+        "node-package-manifest-firmware-padding",
         "node-package-integrity",
         "node-package-signature",
         "node-package-registration",
@@ -136,6 +148,8 @@ fn exports_self_contained_schemas_and_rust_owned_types_only_to_requested_directo
         "node-package-manifest-unknown-field",
         "node-package-manifest-linux-named-image-null",
         "node-package-manifest-linux-named-image-unknown",
+        "node-package-manifest-firmware-padding-null",
+        "node-package-manifest-firmware-padding-fraction",
         "node-package-integrity-numeric-size",
         "node-package-signature-noncanonical",
         "node-package-registration-replaced-metadata",

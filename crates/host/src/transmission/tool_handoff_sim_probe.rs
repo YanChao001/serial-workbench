@@ -12,6 +12,8 @@ fn main() -> ExitCode {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
     let locator = env!("SWB_TOOL_HANDOFF_PROBE_LOCATOR");
     let directory = Path::new(env!("SWB_TOOL_HANDOFF_PROBE_DIRECTORY"));
+    let report_staged_bytes =
+        option_env!("SWB_TOOL_HANDOFF_PROBE_REPORT_STAGED_BYTES") == Some("1");
     let mut firmware = None;
     match args.as_slice() {
         [first] if first == "identify" => {
@@ -35,13 +37,18 @@ fn main() -> ExitCode {
             if !path.is_absolute() || path.file_name().is_none_or(|name| name != "firmware.bin") {
                 return ExitCode::from(2);
             }
-            firmware = fs::read(path).ok();
-            if !matches!(
-                firmware.as_deref(),
-                Some([1, 2, 3] | [1, 2, 4] | [1, 2, 5] | [b':', 2, 3])
-            ) {
+            let Ok(bytes) = fs::read(path) else {
+                return ExitCode::from(2);
+            };
+            if !report_staged_bytes
+                && !matches!(
+                    bytes.as_slice(),
+                    [1, 2, 3] | [1, 2, 4] | [1, 2, 5] | [b':', 2, 3]
+                )
+            {
                 return ExitCode::from(2);
             }
+            firmware = Some(bytes);
         }
         _ => return ExitCode::from(2),
     }
@@ -77,6 +84,12 @@ fn main() -> ExitCode {
         return ExitCode::from(6);
     }
     match firmware.as_deref() {
+        Some(bytes) if report_staged_bytes => {
+            if fs::write(directory.join("tool-staged-firmware.bin"), bytes).is_err() {
+                return ExitCode::from(8);
+            }
+            println!("Fixture verified {} bytes", bytes.len());
+        }
         Some([1, 2, 3] | [b':', 2, 3]) => println!("Fixture readback verified"),
         Some([1, 2, 4]) => return ExitCode::from(7),
         _ => {}

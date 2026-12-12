@@ -639,9 +639,15 @@ async fn market_https_requires_exact_archive_sdk_protocol() {
     manifest["hostProtocolVersion"] = json!("0.3");
     manifest["platformResources"][0]["target"] = json!(NodePackageTarget::LinuxX64);
     manifest["platformResources"][0]["linuxLaunch"] = json!(NodeLinuxToolLaunch::NamedImage);
-    let (named, named_archive) = sign_fixture(manifest, files);
+    let (named, named_archive) = sign_fixture(manifest.clone(), files.clone());
     let mut named_mislabelled = named.clone();
     named_mislabelled.host_protocol_version = NodePackageHostProtocolVersion::V0_2;
+    manifest["version"] = json!("1.2.0");
+    manifest["hostProtocolVersion"] = json!("0.4");
+    manifest["contributes"]["toolRecipes"][0]["firmwarePaddingAlignment"] = json!(128);
+    let (padded, padded_archive) = sign_fixture(manifest, files);
+    let mut padded_mislabelled = padded.clone();
+    padded_mislabelled.host_protocol_version = NodePackageHostProtocolVersion::V0_3;
     assert_ne!(digest(&legacy_archive), archive_sha256);
     assert_eq!(
         legacy.host_protocol_version,
@@ -658,6 +664,10 @@ async fn market_https_requires_exact_archive_sdk_protocol() {
     assert_eq!(
         named.required_host_protocol_version(),
         NodePackageHostProtocolVersion::V0_3
+    );
+    assert_eq!(
+        padded.required_host_protocol_version(),
+        NodePackageHostProtocolVersion::V0_4
     );
 
     let (market, tls) = Market::start().await;
@@ -706,6 +716,12 @@ async fn market_https_requires_exact_archive_sdk_protocol() {
             named_archive.clone(),
             "0.2 directory with a 0.3 named image",
         ),
+        (
+            4,
+            &padded_mislabelled,
+            padded_archive.clone(),
+            "0.3 directory with a 0.4 firmware padding rule",
+        ),
     ] {
         let archive_digest = digest(&rejected_archive);
         let selection = market.publish_archive(downloads as u64, listed, rejected_archive, false);
@@ -731,7 +747,11 @@ async fn market_https_requires_exact_archive_sdk_protocol() {
     }
 
     let mut revision = before.revision;
-    for (downloads, manifest, archive) in [(4, current, archive), (5, named, named_archive)] {
+    for (downloads, manifest, archive) in [
+        (5, current, archive),
+        (6, named, named_archive),
+        (7, padded, padded_archive),
+    ] {
         let archive_sha256 = digest(&archive);
         let selection = market.publish_archive(downloads as u64, &manifest, archive, false);
         assert_eq!(selection.archive_sha256, archive_sha256);

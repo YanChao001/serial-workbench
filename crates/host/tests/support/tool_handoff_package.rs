@@ -33,6 +33,7 @@ pub(super) struct SignedHandoffFixture {
 pub(super) struct ArchivePolicy {
     pub(super) recipe: bool,
     pub(super) reject_first_byte: Option<u8>,
+    pub(super) firmware_padding_alignment: Option<u32>,
     pub(super) named_linux_image: bool,
     pub(super) host_protocol: Option<NodePackageHostProtocolVersion>,
     pub(super) tool_id: Option<&'static str>,
@@ -50,7 +51,11 @@ impl SignedHandoffFixture {
         let directory = control_dir.canonicalize().unwrap();
         // 模拟提供器和独立工具进程争用同一个 Windows 独占文件句柄。
         fs::File::create(directory.join("device.lock")).unwrap();
-        let executable = compile_probe(&directory, locator);
+        let executable = compile_probe(
+            &directory,
+            locator,
+            policy.firmware_padding_alignment.is_some(),
+        );
         Self::install_archive_with_policy(
             store,
             control_dir
@@ -134,6 +139,21 @@ impl SignedHandoffFixture {
             }]);
             if let Some(byte) = policy.reject_first_byte {
                 manifest["contributes"]["toolRecipes"][0]["rejectFirmwareFirstByte"] = json!(byte);
+            }
+            if let Some(alignment) = policy.firmware_padding_alignment {
+                let recipe = manifest["contributes"]["toolRecipes"][0]
+                    .as_object_mut()
+                    .unwrap();
+                recipe.insert("firmwarePaddingAlignment".into(), json!(alignment));
+                recipe.remove("verifiedOutputLine");
+                recipe.insert(
+                    "verifiedOutputBytes".into(),
+                    json!({
+                        "prefix": "Fixture verified ",
+                        "singularSuffix": " byte",
+                        "pluralSuffix": " bytes"
+                    }),
+                );
             }
         }
 
@@ -291,7 +311,7 @@ impl SignedHandoffFixture {
 }
 
 #[cfg(windows)]
-fn compile_probe(directory: &Path, locator: &str) -> Vec<u8> {
+fn compile_probe(directory: &Path, locator: &str, report_staged_bytes: bool) -> Vec<u8> {
     let source = directory.join("tool_handoff_sim_probe.rs");
     let executable = directory.join("serial-probe.exe");
     fs::write(
@@ -316,6 +336,10 @@ fn compile_probe(directory: &Path, locator: &str) -> Vec<u8> {
         .arg(&executable)
         .env("SWB_TOOL_HANDOFF_PROBE_DIRECTORY", directory)
         .env("SWB_TOOL_HANDOFF_PROBE_LOCATOR", locator)
+        .env(
+            "SWB_TOOL_HANDOFF_PROBE_REPORT_STAGED_BYTES",
+            if report_staged_bytes { "1" } else { "0" },
+        )
         .output()
         .unwrap();
     assert!(

@@ -122,6 +122,7 @@ impl InstallDocument {
                     NodePackageHostProtocolVersion::V0_1 => 1,
                     NodePackageHostProtocolVersion::V0_2 => 2,
                     NodePackageHostProtocolVersion::V0_3 => 3,
+                    NodePackageHostProtocolVersion::V0_4 => 4,
                 },
             )
             .max()
@@ -170,7 +171,7 @@ impl NodePackageInstaller {
         let raw = serde_json::to_value(stored.value).map_err(|_| storage())?;
         if !matches!(
             raw.get("formatVersion").and_then(serde_json::Value::as_str),
-            Some("1" | "2" | "3")
+            Some("1" | "2" | "3" | "4")
         ) {
             return Err(failure("FUTURE_FORMAT", "installationFormat"));
         }
@@ -519,10 +520,11 @@ impl NodePackageInstaller {
             } else {
                 previous.and_then(|previous| inherited_trust(previous, &package))
             };
-            // 已知首方前驱也不能自动取得此前未经批准的具名工具能力。
+            // 已知首方前驱也必须重新确认新增的具名工具或会改变固件字节的补齐规则。
             let execution_trust = execution_trust.filter(|_| {
                 previous.is_none_or(|installed| {
                     retains_named_linux_launch(&installed.manifest, package.manifest())
+                        && retains_firmware_padding(&installed.manifest, package.manifest())
                 })
             });
             let enabled = product_initial
@@ -693,6 +695,22 @@ fn retains_named_linux_launch(previous: &NodePackageManifest, next: &NodePackage
                     && before.linux_launch == named
             })
         })
+}
+
+fn retains_firmware_padding(previous: &NodePackageManifest, next: &NodePackageManifest) -> bool {
+    fn rules(manifest: &NodePackageManifest) -> BTreeMap<(&str, &str), u32> {
+        manifest
+            .contributes
+            .tool_recipes
+            .iter()
+            .filter_map(|recipe| {
+                recipe
+                    .firmware_padding_alignment
+                    .map(|alignment| ((recipe.id.as_str(), recipe.tool_id.as_str()), alignment))
+            })
+            .collect()
+    }
+    rules(previous) == rules(next)
 }
 
 fn permissions_within(
